@@ -9,14 +9,11 @@
   html, body, #root { height: 100%; margin: 0; }
   body { background: #101418; color: #f2f4f6; overflow: hidden; }
 
-  /* A slide is typeset in em, so the pane it is in gives it a size by --u: the smaller of 1vw and 1.8vh, a unit of the window. */
-  .slide { --u: min(1vw, 1.8vh); font-size: calc(var(--u) * 2.4); box-sizing: border-box; height: 100%; padding: calc(var(--u) * 5); display: flex; flex-direction: column; justify-content: center; gap: 0.8em; }
-  .slide .title { font-size: 2.6em; margin: 0; }
-  .slide .heading { font-size: 1.8em; margin: 0; }
-  .slide .words { margin: 0; }
-  .slide .bullets { margin: 0; padding-left: 1.2em; }
-  .slide .bullets li { margin-block: 0.3em; }
-  .slide .code { margin: 0; padding: 0.6em 0.9em; background: #1d242c; border-radius: 0.3em; font-size: 0.8em; overflow: hidden; }
+  /* A slide is a page of the deck's Typst, which fits itself to the slide's box by the page's aspect ratio. */
+  .slide { height: 100%; }
+  .typeset { display: flex; align-items: center; justify-content: center; color: #8a96a3; }
+  .typeset.refused { justify-content: start; }
+  .typeset.refused pre { margin: 2rem; color: #ff9a8a; white-space: pre-wrap; font-size: 1.1rem; }
 
   .audience { position: relative; height: 100%; }
   .audience .back, .audience .next { position: absolute; top: 0; bottom: 0; width: 50%; }
@@ -26,12 +23,12 @@
   .presenter { height: 100%; display: grid; grid-template: "now notes" 1fr "upcoming bar" 1fr / 3fr 2fr; gap: 1px; background: #2a323b; }
   .presenter > * { background: #101418; min-width: 0; min-height: 0; overflow: hidden; }
   .presenter .now { grid-area: now; }
-  .presenter .notes { grid-area: notes; padding: 1.5rem; font-size: 1.3rem; }
+  .presenter .slide { box-sizing: border-box; padding: 1rem; }
+  .presenter .notes { grid-area: notes; padding: 1.5rem; font-size: 1.3rem; overflow: auto; }
+  .presenter .notes .words { margin: 0 0 0.8em; }
   .presenter .upcoming { grid-area: upcoming; display: flex; flex-direction: column; }
   .presenter .upcoming .slide { flex: 1; height: auto; min-height: 0; }
   .presenter .bar { grid-area: bar; display: flex; align-items: center; justify-content: center; gap: 1.5rem; }
-  .presenter .now .slide { --u: min(0.6vw, 1.1vh); }
-  .presenter .upcoming .slide { --u: min(0.45vw, 0.8vh); }
   .presenter .notes > h2, .presenter .upcoming > h2 { font-size: 0.9rem; font-weight: 600; margin: 0 0 0.5rem; text-transform: uppercase; letter-spacing: 0.08em; color: #8a96a3; }
   .presenter .upcoming > h2 { margin: 0.75rem 1.5rem 0; }
   .presenter .end { padding: 1.5rem; color: #8a96a3; }

@@ -8,21 +8,21 @@ export namespace painter {
   // True when the host brought a part to new props in place; false when the painter is to draw it anew.
   export type Refresh = (node: Node, kind: string, key: string, props: string) => boolean
   // What the host gives for a block (a part of the view that is the host's own content, kept under a key) and for the
-  // addresses a view may name. A block shows `plain` of its fallback text at first. `held` answers the content the
-  // host holds for its key, or null, and the block shows `placed` of it if it still shows that key then, so a block
-  // given up costs nothing. `owns` says whether a path is the application's own: only such a path loads as an `src`,
-  // and one opens in a new tab as a link.
+  // addresses a view may name. A block shows `plain` of its fallback text at first. `held` answers how to draw the
+  // content the host holds for its key, or null, and the block shows that drawing if it still shows that key then, so a
+  // block given up costs nothing. `owns` says whether a path is the application's own: only such a path loads as an
+  // `src`, and one opens in a new tab as a link.
   export type Door = {
     readonly plain: (text: string) => HTMLElement
-    readonly held: (key: string) => Promise<string | null>
-    readonly placed: (content: string, fallback: string) => HTMLElement
+    readonly held: (key: string) => Promise<Drawing | null>
     readonly owns: (path: string) => boolean
   }
+  // A block's content as the host draws it, given the block's fallback text.
+  export type Drawing = (fallback: string) => HTMLElement
   // A door for a host that draws no block and owns no path.
   export const PLAIN: Door = {
     plain: text => Object.assign(document.createElement("div"), { textContent: text }),
     held: () => Promise.resolve(null),
-    placed: (_content, fallback) => PLAIN.plain(fallback),
     owns: () => false,
   }
   // Answers whether the view took it: an event no handler takes (a key left to the browser) keeps its own effect.
@@ -158,8 +158,8 @@ export namespace painter {
     // `fallback` now, and the door's element for `key` once it answers, if the block still shows `key` then.
     const block = (id: number, key: string, fallback: string): HTMLElement => {
       keys.set(id, key)
-      void door.held(key).then(content => {
-        if (content !== null && keys.get(id) === key) replaced(id, door.placed(content, fallback))
+      void door.held(key).then(drawing => {
+        if (drawing !== null && keys.get(id) === key) replaced(id, drawing(fallback))
       })
       return door.plain(fallback)
     }

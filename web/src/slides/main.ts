@@ -1,13 +1,14 @@
-// The deck's page: the framework's host over the deck's program (`crates/prosopon-slides`) and the three things this page
-// gives it. The program names the keys it listens to, and `sources.keys` hears them. It asks the address to hold the slide
-// (`Replace`), which is `history.replaceState`, and is told when the address moves (`hashchange`). It reaches the
-// framework alone (`test/framework.test.ts`).
+// The deck's page: the framework's host over the deck's program (`crates/prosopon-slides`) and the four things this page
+// gives it. The deck is `deck.typ`, which `typeset` compiles in the page: each slide's block is a page of it, and the
+// program's ask for its pages is answered with their count and notes. The program names the keys it listens to, and
+// `sources.keys` hears them. It asks the address to hold the slide (`Replace`), which is `history.replaceState`, and is
+// told when the address moves (`hashchange`). It reaches the framework alone (`test/framework.test.ts`).
 
 import host from "../prosopon/host"
 import effects from "../prosopon/effects"
-import painter from "../prosopon/painter"
 import plain from "../prosopon/plain"
 import sources from "../prosopon/sources"
+import typeset from "../prosopon/typeset"
 import { VERDICTS } from "../wire/generated/prosopon"
 import type { Effect, Input, Sub } from "../wire/generated/prosopon"
 import type { Handle } from "../wire/generated/viewtree"
@@ -20,15 +21,29 @@ type Out = Effect<Handle, never>
 type Source = Sub<never, string>
 type Around = { readonly box: () => Element }
 
-// The deck asks and posts nothing, so every path is refused.
+// The typesetter and the fonts the deck names, which the build puts in `typst/` beside the page.
+const here = (path: string): URL => new URL(path, import.meta.url)
+const deck = typeset.of({
+  source: here("./deck.typ"),
+  compiler: { script: here("./typst/typst_ts_web_compiler.mjs"), wasm: here("./typst/typst_ts_web_compiler_bg.wasm") },
+  renderer: { script: here("./typst/typst_ts_renderer.mjs"), wasm: here("./typst/typst_ts_renderer_bg.wasm") },
+  fonts: ["DejaVuSans.ttf", "DejaVuSans-Bold.ttf", "DejaVuSansMono.ttf"].map(font => here(`./typst/${font}`)),
+})
+
+// `/pages/<label>`: the deck's pages, with the metadata the source labels so. The deck posts nothing.
+const PAGES = /^\/pages\/([\w-]+)$/
+
 const ports: effects.Ports = {
-  read: path => Promise.resolve(plain.refused(path)),
+  read: path => {
+    const label = PAGES.exec(path)?.[1]
+    return label === undefined ? Promise.resolve(plain.refused(path)) : deck.read(label)
+  },
   post: path => Promise.resolve(plain.refused(path)),
   toast: plain.toast,
   offered: 5000,
 }
 
-// The deck has no block, and no tile, register or second page, so an effect that names one is told to the reader.
+// The deck has no rendered HTML, and no tile, register or second page, so an effect that names one is told to the reader.
 const nowhere = plain.nowhere<In, Around>
 
 const handlers: host.Handlers<In, Out, Around> = {
@@ -62,7 +77,7 @@ plain.mount<In, Out, Handle, Source, Around>(
     page: "slides",
     flags: () => JSON.stringify({ hash: location.hash }),
     make: flags => new SlidesPage(flags),
-    door: painter.PLAIN,
+    door: deck.door,
     box,
     around: { box },
     verdicts: VERDICTS,

@@ -1,5 +1,6 @@
 use crate::Effect;
 use crate::address::Number;
+use crate::ask::Ask;
 use crate::deck::{Deck, Place};
 use crate::msg::Msg;
 
@@ -21,37 +22,50 @@ impl View {
     }
 }
 
-/// The deck and the place in it.
+/// Where the deck stands: its pages are being typeset and the address names the slide to open
+/// at, or they are typeset and the place is in them.
+#[derive(Debug, Clone)]
+pub enum At {
+    Opening(Number),
+    Open { deck: Deck, place: Place },
+}
+
+impl At {
+    /// The slide shown, or to be shown once the deck is typeset.
+    #[must_use]
+    pub fn number(&self) -> Number {
+        match self {
+            At::Opening(wanted) => *wanted,
+            At::Open { place, .. } => place.number(),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Model {
-    deck: Deck,
-    place: Place,
+    at: At,
     view: View,
 }
 
 impl Model {
-    /// A deck opened at the slide the address names, if it names one, in the audience's view.
-    /// The address is written back, so a reload and a shared link open the same slide.
+    /// The deck asks for its pages, in the audience's view, to open at the slide the address
+    /// names, if it names one.
     #[must_use]
-    pub fn start(deck: Deck, address: Option<Number>) -> (Self, Vec<Effect>) {
-        let place = address.map_or_else(|| deck.first(), |n| deck.place(n));
+    pub fn start(address: Option<Number>) -> (Self, Vec<Effect>) {
         let model = Self {
-            deck,
-            place,
+            at: At::Opening(address.unwrap_or(Number::FIRST)),
             view: View::Audience,
         };
-        let written = model.write();
-        (model, vec![written])
+        let asked = Effect::Get {
+            ask: Ask::Pages,
+            path: Ask::PATH.to_owned(),
+        };
+        (model, vec![asked])
     }
 
     #[must_use]
-    pub fn deck(&self) -> &Deck {
-        &self.deck
-    }
-
-    #[must_use]
-    pub fn place(&self) -> Place {
-        self.place
+    pub fn at(&self) -> &At {
+        &self.at
     }
 
     #[must_use]
@@ -59,38 +73,58 @@ impl Model {
         self.view
     }
 
-    /// The address holds the slide number after every step that moves the place, and after a
-    /// `To` that the place does not agree with (a number past the deck's end).
+    /// The address holds the slide number once the deck opens (so a reload and a shared link
+    /// open the same slide), after every step that moves the place, and after a `To` that the
+    /// place does not agree with (a number past the deck's end).
     pub fn update(&mut self, msg: Msg) -> Vec<Effect> {
-        let before = self.place;
-        let said = match msg {
-            Msg::Next => {
-                self.place = self.place.next();
-                before.number()
-            }
-            Msg::Back => {
-                self.place = self.place.back();
-                before.number()
-            }
-            Msg::To(number) => {
-                self.place = self.deck.place(number);
-                number
-            }
+        match msg {
             Msg::Show(view) => {
                 self.view = view;
-                before.number()
+                Vec::new()
             }
-        };
-        if said == self.place.number() {
-            Vec::new()
-        } else {
-            vec![self.write()]
+            Msg::Unread(words) => vec![Effect::Toast { words }],
+            Msg::Opened(deck) => {
+                let place = deck.place(self.at.number());
+                self.at = At::Open { deck, place };
+                vec![write(place)]
+            }
+            Msg::To(number) => match &mut self.at {
+                At::Opening(wanted) => {
+                    *wanted = number;
+                    Vec::new()
+                }
+                At::Open { deck, place } => {
+                    *place = deck.place(number);
+                    written(number, *place)
+                }
+            },
+            Msg::Next => self.moved(Place::next),
+            Msg::Back => self.moved(Place::back),
         }
     }
 
-    fn write(&self) -> Effect {
-        Effect::Replace {
-            href: self.place.number().href(),
+    fn moved(&mut self, by: fn(Place) -> Place) -> Vec<Effect> {
+        match &mut self.at {
+            At::Opening(_) => Vec::new(),
+            At::Open { place, .. } => {
+                let was = place.number();
+                *place = by(*place);
+                written(was, *place)
+            }
         }
+    }
+}
+
+fn written(said: Number, place: Place) -> Vec<Effect> {
+    if said == place.number() {
+        Vec::new()
+    } else {
+        vec![write(place)]
+    }
+}
+
+fn write(place: Place) -> Effect {
+    Effect::Replace {
+        href: place.number().href(),
     }
 }

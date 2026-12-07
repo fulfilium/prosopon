@@ -6,11 +6,13 @@
 #   web/run.sh <app> [<port>]      build into a new directory and serve it (default port 8788)
 #   web/run.sh <app> build <dir>   build into <dir> and stop (what `nix build .#prosopon-<app>` runs)
 #
-# `nix run .#prosopon-<app>` is the same without a checkout's shell: nix builds the two inputs below and serves the
+# `nix run .#prosopon-<app>` is the same without a checkout's shell: nix builds the three inputs below and serves the
 # result. This script needs `esbuild` and `node` on PATH (`nix develop`) and nix for its inputs, unless the caller
 # passes them:
-#   $PROSOPON_WASM   the program's module: `web/<app>.js` and `web/<app>_bg.wasm` (`.#prosopon-<app>-wasm`)
-#   $PROSOPON_TS     the framework's generated types: `viewtree.ts` and `prosopon.ts` (`scripts/wire.sh <dir>`)
+#   $PROSOPON_WASM     the program's module: `web/<app>.js` and `web/<app>_bg.wasm` (`.#prosopon-<app>-wasm`)
+#   $PROSOPON_TS       the framework's generated types: `viewtree.ts` and `prosopon.ts` (`scripts/wire.sh <dir>`)
+#   $PROSOPON_ASSETS   what else the page serves, copied as it is (`.#prosopon-<app>-assets`: the deck's typesetter)
+# Every file of `web/<app>/` (its HTML, and any file the page reads) is served beside them.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -23,6 +25,10 @@ shift
 if [[ -z "${PROSOPON_WASM:-}" ]]; then
   echo "==> resolving the module (nix build .#prosopon-$app-wasm; no PROSOPON_WASM supplied)" >&2
   PROSOPON_WASM="$(nix build "$root#prosopon-$app-wasm" --no-link --print-out-paths)"
+fi
+if [[ -z "${PROSOPON_ASSETS:-}" ]]; then
+  echo "==> resolving the assets (nix build .#prosopon-$app-assets; no PROSOPON_ASSETS supplied)" >&2
+  PROSOPON_ASSETS="$(nix build "$root#prosopon-$app-assets" --no-link --print-out-paths)"
 fi
 if [[ -z "${PROSOPON_TS:-}" ]]; then
   PROSOPON_TS="$(mktemp -d "${TMPDIR:-/tmp}/prosopon-ts.XXXXXX")"
@@ -40,8 +46,9 @@ build() {
   cp "$PROSOPON_TS/viewtree.ts" "$PROSOPON_TS/prosopon.ts" "$scratch/web/src/wire/generated/"
   echo "==> esbuild web/src/$app/main.ts -> $out/main.js"
   esbuild "$scratch/web/src/$app/main.ts" --bundle --minify --format=esm --target=es2022 "--external:./$app.js" --outfile="$out/main.js"
-  cp "$PROSOPON_WASM/web/$app.js" "$PROSOPON_WASM/web/${app}_bg.wasm" "web/$app/index.html" web/serve.mjs "$out/"
-  chmod u+w "$out"/*
+  cp "$PROSOPON_WASM/web/$app.js" "$PROSOPON_WASM/web/${app}_bg.wasm" "web/$app/"* web/serve.mjs "$out/"
+  cp -r "$PROSOPON_ASSETS/." "$out/"
+  chmod -R u+w "$out"
 }
 
 if [[ "${1:-}" == "build" ]]; then

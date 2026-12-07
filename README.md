@@ -6,8 +6,9 @@ A page framework: a page is a model, a pure `update` and a `view`; a small host 
 - `crates/tiles`: a tree of pages arranged for a viewport
 - `crates/prosopon`: the effects a page asks of its host and the inputs the host answers with
 - `crates/prosopon-example`, `web/src/example`: a counter, a keyed list and a block
-- `crates/prosopon-slides`, `web/src/slides`: a slide deck you present from
-- `web/src/prosopon`: the painter and the host
+- `crates/prosopon-slides`, `web/src/slides`, `web/slides/deck.typ`: a slide deck you present from, each slide a page of
+  a Typst document
+- `web/src/prosopon`: the painter, the host, and `typeset.ts`, which compiles a Typst document in the page
 
 ## Run an application
 
@@ -17,8 +18,9 @@ nix run .#prosopon-slides
 ```
 
 Each builds the application and serves it on http://127.0.0.1:8788/ (an argument names another port). The slides open
-on a deck that presents Prosopon: right, space or page down for the next slide, left or page up for the one before, `p`
-for the presenter's view, a tap on the right or left half of a phone. The address (`#7`) holds the slide.
+on a deck that presents Prosopon, typeset in the browser from `web/slides/deck.typ`: right, space or page down for the
+next slide, left or page up for the one before, `p` for the presenter's view, a tap on the right or left half of a
+phone. The address (`#7`) holds the slide.
 
 ## Test
 

@@ -1,7 +1,8 @@
 use crate::address::Number;
+use crate::deck::Deck;
 use crate::model::View;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Msg {
     Next,
     Back,
@@ -9,4 +10,8 @@ pub enum Msg {
     /// host's edge does not hold, so the step makes it.
     To(Number),
     Show(View),
+    /// The host typeset the deck.
+    Opened(Deck),
+    /// The host's answer could not be read, in the words that say why.
+    Unread(String),
 }
