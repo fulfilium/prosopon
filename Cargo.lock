@@ -281,6 +281,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "prosopon-slides"
+version = "0.0.0"
+dependencies = [
+ "prodrome-json",
+ "proptest",
+ "prosopon",
+ "serde",
+ "viewtree",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "quick-error"
 version = "1.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
