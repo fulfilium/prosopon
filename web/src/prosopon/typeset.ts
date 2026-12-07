@@ -71,7 +71,6 @@ export namespace typeset {
     const whole = [...(read.content.firstElementChild?.children ?? [])]
     const shared = whole.filter(e => e.localName === "style" || e.localName === "defs")
     const pages = whole.filter(e => e.classList.contains("typst-page"))
-    if (pages.length === 0) throw new Error("the renderer drew no page")
     return pages.map(group => {
       const page = document.createElementNS(SVG, "svg")
       page.setAttribute("viewBox", `0 0 ${group.getAttribute("data-page-width")} ${group.getAttribute("data-page-height")}`)
