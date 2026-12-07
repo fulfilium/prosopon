@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# A Prosopon application in a browser, with no deployment behind it: no server, no model. It builds the application's
+# program (`crates/prosopon-<app>`) to wasm, bundles its page (`web/src/<app>/main.ts`, which reaches the framework in
+# `web/src/prosopon/` alone) and serves both on this machine's loopback. `<app>` is `example` or `slides`.
+#
+#   web/run.sh <app> [<port>]      build into a new directory and serve it (default port 8788)
+#   web/run.sh <app> build <dir>   build into <dir> and stop (what `nix build .#prosopon-<app>` runs)
+#
+# `nix run .#prosopon-<app>` is the same without a checkout's shell: nix builds the two inputs below and serves the
+# result. This script needs `esbuild` and `node` on PATH (`nix develop`) and nix for its inputs, unless the caller
+# passes them:
+#   $PROSOPON_WASM   the program's module: `web/<app>.js` and `web/<app>_bg.wasm` (`.#prosopon-<app>-wasm`)
+#   $PROSOPON_TS     the framework's generated types: `viewtree.ts` and `prosopon.ts` (`scripts/wire.sh <dir>`)
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$root"
+
+[[ $# -ge 1 ]] || { echo "usage: web/run.sh <app> [<port> | build <dir>]" >&2; exit 64; }
+app="$1"
+shift
+[[ -f "web/src/$app/main.ts" ]] || { echo "no application named $app (web/src/$app/main.ts)" >&2; exit 64; }
+
+if [[ -z "${PROSOPON_WASM:-}" ]]; then
+  echo "==> resolving the module (nix build .#prosopon-$app-wasm; no PROSOPON_WASM supplied)" >&2
+  PROSOPON_WASM="$(nix build "$root#prosopon-$app-wasm" --no-link --print-out-paths)"
+fi
+if [[ -z "${PROSOPON_TS:-}" ]]; then
+  PROSOPON_TS="$(mktemp -d "${TMPDIR:-/tmp}/prosopon-ts.XXXXXX")"
+  echo "==> generating the contract's types into $PROSOPON_TS (scripts/wire.sh; no PROSOPON_TS supplied)" >&2
+  scripts/wire.sh "$PROSOPON_TS"
+fi
+
+build() {
+  local out="$1"
+  # Bundled from a copy of what the page imports, so a build never writes into the checkout's `web/src`.
+  local scratch
+  scratch="$(mktemp -d "${TMPDIR:-/tmp}/prosopon-$app-src.XXXXXX")"
+  mkdir -p "$scratch/web/src/wire/generated" "$out"
+  cp -r "web/src/$app" web/src/prosopon "$scratch/web/src/"
+  cp "$PROSOPON_TS/viewtree.ts" "$PROSOPON_TS/prosopon.ts" "$scratch/web/src/wire/generated/"
+  echo "==> esbuild web/src/$app/main.ts -> $out/main.js"
+  esbuild "$scratch/web/src/$app/main.ts" --bundle --minify --format=esm --target=es2022 "--external:./$app.js" --outfile="$out/main.js"
+  cp "$PROSOPON_WASM/web/$app.js" "$PROSOPON_WASM/web/${app}_bg.wasm" "web/$app/index.html" web/serve.mjs "$out/"
+  chmod u+w "$out"/*
+}
+
+if [[ "${1:-}" == "build" ]]; then
+  [[ $# -eq 2 ]] || { echo "usage: web/run.sh <app> build <dir>" >&2; exit 64; }
+  build "$2"
+else
+  [[ $# -le 1 ]] || { echo "usage: web/run.sh <app> [<port>]" >&2; exit 64; }
+  site="$(mktemp -d "${TMPDIR:-/tmp}/prosopon-$app.XXXXXX")"
+  build "$site"
+  exec node "$site/serve.mjs" "$site" "${1:-8788}"
+fi

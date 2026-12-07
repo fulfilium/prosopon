@@ -1,8 +1,9 @@
 // What a browser scene needs: one headless browser for the file, a phone-sized page, and `scene`, which names a test and
 // keeps a screenshot of the page when it fails.
 
+import { execFileSync, spawn } from "node:child_process";
 import { after, test } from "node:test";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -43,4 +44,17 @@ export async function suite(prefix: string, size: readonly [number, number] = PH
       });
     },
   };
+}
+
+/** Builds the application `app` (`web/run.sh`), serves it on a free loopback port until the file's tests end, and answers its address. */
+export async function serve(app: string): Promise<string> {
+  const site = mkdtempSync(join(tmpdir(), `prosopon-${app}-`));
+  execFileSync("web/run.sh", [app, "build", site], { encoding: "utf8" });
+  const server = spawn("node", ["web/serve.mjs", site, "0"], { stdio: ["ignore", "pipe", "pipe"] });
+  after(() => void server.kill());
+  // The server prints its address as its one line.
+  return new Promise<string>((found, lost) => {
+    server.on("error", lost);
+    server.stdout?.on("data", (line) => found(line.toString().trim()));
+  });
 }
