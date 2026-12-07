@@ -40,10 +40,11 @@ const ports: effects.Ports = {
 const blocks = awaited.kept()
 
 // A block shows its words as text, never as markup.
+const words = (text: string): HTMLElement => Object.assign(document.createElement("div"), { className: "block", textContent: text })
+
 const door: painter.Door = {
-  plain: text => Object.assign(document.createElement("div"), { className: "block", textContent: text }),
-  held: blocks.held,
-  placed: (content, fallback) => Object.assign(document.createElement("div"), { className: "block", textContent: content === "" ? fallback : content }),
+  plain: words,
+  held: key => blocks.held(key).then(content => (content === null ? null : fallback => words(content === "" ? fallback : content))),
   owns: () => false,
 }
 
