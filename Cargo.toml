@@ -1,0 +1,34 @@
+[workspace]
+resolver = "3"
+members = ["crates/viewtree", "crates/tiles", "crates/prosopon", "crates/prosopon-example"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.97"
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+# By revision, never by branch: the Prodrome's own commit, so a build reads the same spec every time.
+prodrome_json = { package = "prodrome-json", git = "https://github.com/fulfilium/prodrome", rev = "955b7440d463f2551ab98245aa81264cfa75130e" }
+proptest = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ts-rs = "11"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+# Each typed error's `#[error(..)]` says what went wrong; an `# Errors` section would restate it.
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+
+[workspace.lints.rust]
+missing_docs = "allow"
+
+# The browser's build of the example: small, whole-program LTO, and a panic aborts.
+[profile.wasm-release]
+inherits = "release"
+opt-level = "s"
+codegen-units = 1
+lto = true
+panic = "abort"
