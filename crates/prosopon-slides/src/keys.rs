@@ -1,10 +1,8 @@
 use std::collections::BTreeSet;
 
-use serde::{Serialize, Serializer};
-use viewtree::Kinded;
-
 use crate::model::View;
 use crate::msg::Msg;
+use serde::{Serialize, Serializer};
 
 /// A key the deck listens to. The host reports a press by the name `KeyboardEvent.key` gives it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -63,16 +61,5 @@ impl Key {
 impl Serialize for Key {
     fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
         to.serialize_str(self.name())
-    }
-}
-
-/// The source of the keys while `View` is shown. The slot differs between the views so that a
-/// key's frame says which view it was pressed in, and `p` can leave it without asking the model.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Pressing(pub View);
-
-impl Kinded for Pressing {
-    fn kind(&self) -> &'static str {
-        "Pressing"
     }
 }

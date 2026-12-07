@@ -2,14 +2,16 @@ use prosopon::{Never, Reply, answered};
 use viewtree::host::Hosted;
 use viewtree::{Handle, Node, Program, Subs};
 
-use crate::address::Address;
+use crate::address::Sharing;
+use crate::address::{Address, Number};
 use crate::ask::{Ask, Pages};
-use crate::keys::{Key, Pressing};
+use crate::hearing::Hearing;
+use crate::keys::Key;
 use crate::model::Model;
 use crate::msg::Msg;
 use crate::{Effect, Slot, Wire};
 
-type Input = prosopon::Input<Address, Never, Ask, Pressing>;
+type Input = prosopon::Input<Address, Never, Ask, Hearing>;
 
 pub struct Slides;
 
@@ -34,35 +36,62 @@ impl Program for Slides {
     }
 
     fn subscriptions(model: &Model) -> Subs<Slot, Self::Sub> {
-        [prosopon::keys(Pressing(model.shown()), Key::all())]
-            .into_iter()
-            .collect()
+        let keys = prosopon::keys(Hearing::Pressing(model.shown()), Key::all());
+        match model.sharing() {
+            Sharing::Alone => [keys].into_iter().collect(),
+            Sharing::With(name) => [keys, prosopon::stream(Hearing::Place, name.stream())]
+                .into_iter()
+                .collect(),
+        }
     }
 }
 
-/// The address says which slide, a key says what it does in the view it was pressed in, and the
-/// answer about the pages is read into the deck here, once.
+/// The address says which slide, a key says what it does in the view it was pressed in, the
+/// store says which place, and the answer about the pages is read into the deck here, once.
 fn heard(input: Input) -> Option<Msg> {
     match input {
-        Input::Context(address) => address.number().map(Msg::To),
+        Input::Context(address) => address.located().map(|at| Msg::To(at.number)),
         Input::Heard {
-            ask: Pressing(shown),
+            ask: Hearing::Pressing(shown),
             frame,
         } => Key::read(&frame).map(|key| key.means(shown)),
+        Input::Heard {
+            ask: Hearing::Place,
+            frame,
+        } => Some(
+            match prodrome_json::from_slice::<Number>(frame.as_bytes()) {
+                Ok(number) => Msg::Stored(number),
+                Err(e) => Msg::Failed(format!(
+                    "the store sent a place that is not a slide number ({e})"
+                )),
+            },
+        ),
         Input::Answered {
             ask: Ask::Pages,
             answer,
         } => Some(match answered::<Pages>(answer).and_then(Pages::deck) {
             Ok(deck) => Msg::Opened(deck),
-            Err(words) => Msg::Unread(words),
+            Err(words) => Msg::Failed(words),
         }),
+        Input::Answered {
+            ask: Ask::Said,
+            answer,
+        } => answered::<Number>(answer).err().map(Msg::Failed),
+        Input::Lost {
+            ask: Hearing::Place,
+        } => Some(Msg::Failed(
+            "lost the connection to the deck's place".to_owned(),
+        )),
         Input::Held { ask, .. } => match ask {},
-        Input::Opened { .. } | Input::Lost { .. } => None,
+        Input::Opened { .. }
+        | Input::Lost {
+            ask: Hearing::Pressing(_),
+        } => None,
     }
 }
 
 impl Hosted for Slides {
-    type Told = prosopon::Effect<Handle, Never, Never>;
+    type Told = prosopon::Effect<Handle, Number, Never>;
     fn told(effect: Effect, ask: impl FnMut(Slot) -> Handle) -> Self::Told {
         prosopon::told(effect, ask)
     }
