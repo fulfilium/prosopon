@@ -5,7 +5,7 @@
 use std::num::NonZeroUsize;
 
 use proptest::prelude::*;
-use prosopon_slides::{At, Deck, Model, Msg, Number, Pages, View};
+use prosopon_slides::{Address, At, Deck, Model, Msg, Number, Pages, View};
 
 fn deck(count: NonZeroUsize) -> Deck {
     Deck::new(count, [])
@@ -16,7 +16,12 @@ fn msg() -> impl Strategy<Value = Msg> {
         Just(Msg::Next),
         Just(Msg::Back),
         any::<usize>().prop_map(|n| Msg::To(Number::of(n))),
-        prop_oneof![Just(View::Audience), Just(View::Presenter)].prop_map(Msg::Show),
+        prop_oneof![
+            Just(View::Audience),
+            Just(View::Presenter),
+            Just(View::Remote)
+        ]
+        .prop_map(Msg::Show),
         (1usize..8).prop_filter_map("a deck has a page", |n| NonZeroUsize::new(n)
             .map(|count| Msg::Opened(deck(count)))),
     ]
@@ -35,7 +40,8 @@ proptest! {
         address in proptest::option::of(any::<usize>()),
         msgs in proptest::collection::vec(msg(), 0..40),
     ) {
-        let (mut model, _) = Model::start(address.map(Number::of));
+        let hash = address.map_or_else(String::new, |n| Number::of(n).href());
+        let (mut model, _) = Model::start(&Address { hash, search: String::new() });
         for m in msgs {
             model.update(m);
             prop_assert!(inside(&model));
@@ -82,4 +88,20 @@ fn the_address_reads_back_what_it_wrote_and_nothing_else() {
     }
     // Zero and the first slide's number name the same slide.
     assert_eq!(Number::read("#0").map(Number::index), Some(0));
+}
+
+#[test]
+fn the_query_opens_the_remote_and_nothing_else_does() {
+    let view = |search: &str| {
+        Address {
+            hash: String::new(),
+            search: search.to_owned(),
+        }
+        .view()
+    };
+    assert_eq!(view("?view=remote"), View::Remote);
+    assert_eq!(view("?a=1&view=remote"), View::Remote);
+    for audience in ["", "?", "?view=presenter", "?view=remotely", "view=remote"] {
+        assert_eq!(view(audience), View::Audience, "{audience:?}");
+    }
 }

@@ -1,5 +1,5 @@
 use crate::Effect;
-use crate::address::Number;
+use crate::address::{Address, Number};
 use crate::ask::Ask;
 use crate::deck::{Deck, Place};
 use crate::msg::Msg;
@@ -10,14 +10,18 @@ pub enum View {
     Audience,
     /// The current slide, its notes, the next slide and where the deck stands.
     Presenter,
+    /// A second device's controls: a big Next and Back, the notes and where the deck stands.
+    Remote,
 }
 
 impl View {
+    /// The view `p` goes to. The remote is what a device is for, not a view to leave by a key.
     #[must_use]
     pub fn other(self) -> Self {
         match self {
             View::Audience => View::Presenter,
             View::Presenter => View::Audience,
+            View::Remote => View::Remote,
         }
     }
 }
@@ -48,13 +52,13 @@ pub struct Model {
 }
 
 impl Model {
-    /// The deck asks for its pages, in the audience's view, to open at the slide the address
+    /// The deck asks for its pages, in the view the address names, to open at the slide it
     /// names, if it names one.
     #[must_use]
-    pub fn start(address: Option<Number>) -> (Self, Vec<Effect>) {
+    pub fn start(address: &Address) -> (Self, Vec<Effect>) {
         let model = Self {
-            at: At::Opening(address.unwrap_or(Number::FIRST)),
-            view: View::Audience,
+            at: At::Opening(address.number().unwrap_or(Number::FIRST)),
+            view: address.view(),
         };
         let asked = Effect::Get {
             ask: Ask::Pages,

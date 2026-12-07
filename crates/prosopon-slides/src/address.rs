@@ -1,5 +1,7 @@
 use prodrome_json::FromJson;
 
+use crate::model::View;
+
 /// A slide as a person counts it, from 1, and as the address writes it (`#7`). It is what was
 /// read, so it may name a slide the deck does not have.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, FromJson)]
@@ -40,15 +42,28 @@ impl Number {
     }
 }
 
-/// What the host tells the page of the address: its fragment, as `location.hash` holds it.
+/// What the host tells the page of the address: its fragment and its query, as `location.hash`
+/// and `location.search` hold them.
 #[derive(Debug, Clone, FromJson)]
 pub struct Address {
     pub hash: String,
+    pub search: String,
 }
 
 impl Address {
     #[must_use]
     pub fn number(&self) -> Option<Number> {
         Number::read(&self.hash)
+    }
+
+    /// The view the page opens in: the remote when the query says `view=remote`, the audience's
+    /// otherwise.
+    #[must_use]
+    pub fn view(&self) -> View {
+        let asked = self
+            .search
+            .strip_prefix('?')
+            .is_some_and(|query| query.split('&').any(|pair| pair == "view=remote"));
+        if asked { View::Remote } else { View::Audience }
     }
 }

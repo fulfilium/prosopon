@@ -22,7 +22,7 @@ impl Program for Slides {
     type Sub = prosopon::Sub<Never, Key>;
 
     fn init(address: Address) -> (Model, Vec<Effect>) {
-        Model::start(address.number())
+        Model::start(&address)
     }
 
     fn update(model: &mut Model, msg: Msg) -> Vec<Effect> {

@@ -15,7 +15,7 @@ import type { Handle } from "../wire/generated/viewtree"
 import init, { SlidesPage } from "./slides.js"
 
 // What the host tells the program of the address, and the keys it names (as `KeyboardEvent.key` spells them).
-type Context = { readonly hash: string }
+type Context = { readonly hash: string; readonly search: string }
 type In = Input<Context, Handle, Handle, Handle>
 type Out = Effect<Handle, never>
 type Source = Sub<never, string>
@@ -75,7 +75,7 @@ const box = (): Element => document.scrollingElement ?? document.documentElement
 plain.mount<In, Out, Handle, Source, Around>(
   {
     page: "slides",
-    flags: () => JSON.stringify({ hash: location.hash }),
+    flags: () => JSON.stringify({ hash: location.hash, search: location.search }),
     make: flags => new SlidesPage(flags),
     door: deck.door,
     box,
@@ -83,7 +83,7 @@ plain.mount<In, Out, Handle, Source, Around>(
     verdicts: VERDICTS,
     handlers,
     listen,
-    surroundings: { input: () => ({ type: "Context", hash: location.hash }), hear: [hashchange] },
+    surroundings: { input: () => ({ type: "Context", hash: location.hash, search: location.search }), hear: [hashchange] },
   },
   root,
 )
