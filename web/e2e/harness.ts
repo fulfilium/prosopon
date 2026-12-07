@@ -16,6 +16,8 @@ const SHOTS = process.env["PROSOPON_E2E_SHOTS"] ?? join(tmpdir(), "prosopon-e2e-
 
 export interface Suite {
   readonly page: Page;
+  /** Another tab of the same browser, of the size the suite's page has. */
+  tab: () => Promise<Page>;
   /** Register one test; on failure its screenshot is written under the name. */
   scene: (name: string, body: () => Promise<void>) => void;
 }
@@ -30,6 +32,11 @@ export async function suite(prefix: string, size: readonly [number, number] = PH
   await page.viewport(size[0], size[1]);
   return {
     page,
+    tab: async () => {
+      const other = await browser.tab();
+      await other.viewport(size[0], size[1]);
+      return other;
+    },
     scene(name, body) {
       test(`${prefix}: ${name}`, async () => {
         try {

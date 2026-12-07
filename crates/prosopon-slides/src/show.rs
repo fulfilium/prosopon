@@ -19,27 +19,30 @@ impl Model {
     #[must_use]
     pub fn view(&self) -> Node<Msg> {
         match (self.at(), self.shown()) {
+            (At::Opening(_), View::Remote) => {
+                view! { Div "remote" [para("count", "Typesetting")] }
+            }
             (at @ At::Opening(_), View::Audience | View::Presenter) | (at, View::Audience) => {
                 audience(at.number())
+            }
+            (At::Open { deck, place }, View::Remote) => {
+                view! { Div "remote" [
+                    notes(deck.notes(*place)),
+                    para("count", format!("{} of {}", place.number().get(), deck.count())),
+                    view! { Nav "bar" [
+                        button("back", "Back", Msg::Back, false),
+                        button("next", "Next", Msg::Next, false),
+                    ] },
+                ] }
             }
             (At::Open { deck, place }, View::Presenter) => {
                 let upcoming = match place.after() {
                     Upcoming::Page(next) => page(next.number()),
                     Upcoming::End => para("end", "End of the deck"),
                 };
-                let notes = el(Tag::Aside)
-                    .set(Attr::Class, "notes")
-                    .child(view! { H2 ["Notes"] })
-                    .child(
-                        deck.notes(*place)
-                            .iter()
-                            .map(|words| para("words", words.as_str()))
-                            .collect::<Vec<_>>(),
-                    )
-                    .node();
                 view! { Div "presenter" [
                     view! { Section "now" [page(place.number())] },
-                    notes,
+                    notes(deck.notes(*place)),
                     view! { Section "upcoming" [view! { H2 ["Next"] }, upcoming] },
                     view! { Nav "bar" [
                         button("back", "Back", Msg::Back, false),
@@ -61,4 +64,18 @@ fn audience(number: Number) -> Node<Msg> {
         view! { Div "back" @click(Msg::Back) },
         view! { Div "next" @click(Msg::Next) },
     ] }
+}
+
+/// What the source says of the slide, one paragraph for each note.
+fn notes(words: &[String]) -> Node<Msg> {
+    el(Tag::Aside)
+        .set(Attr::Class, "notes")
+        .child(view! { H2 ["Notes"] })
+        .child(
+            words
+                .iter()
+                .map(|words| para("words", words.as_str()))
+                .collect::<Vec<_>>(),
+        )
+        .node()
 }

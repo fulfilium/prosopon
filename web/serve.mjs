@@ -1,20 +1,60 @@
-// Serves a built application (`web/run.sh <app> build`) on this machine's loopback: `node serve.mjs <dir> [port]`.
-// Port 0 takes any free port. It prints the address it serves, as one line.
+// Serves a built application (`web/run.sh <app> build`): `node serve.mjs <dir> [<address>]`. The address is a port, which
+// is served on this machine's loopback, or `<host>:<port>` (a bracketed host for IPv6) to serve on another address, such
+// as a private network's. It is never served on every interface unless the address says so. Port 0 takes any free port.
+// It prints the address it serves, as one line.
 
 import { createServer } from "node:http"
 import { readFile } from "node:fs/promises"
 import { extname, join, normalize, resolve, sep } from "node:path"
 
-const [dir, port = "8788"] = process.argv.slice(2)
-if (dir === undefined) {
-  console.error("usage: node serve.mjs <dir> [port]")
+const [dir, address = "8788"] = process.argv.slice(2)
+const listening = /^(?:(?<host>[^:[\]]+|\[[^\]]+\]):)?(?<port>\d+)$/.exec(address)?.groups
+if (dir === undefined || listening === undefined) {
+  console.error("usage: node serve.mjs <dir> [<port> | <host>:<port>]")
   process.exit(64)
 }
+const { host = "127.0.0.1", port } = listening
 const base = resolve(dir)
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm", ".ttf": "font/ttf", ".typ": "text/plain; charset=utf-8" }
 
+// The place of each deck a remote moves, held in memory by the deck's name: the last write wins and nothing outlives the
+// server. `GET /place/<deck>` reads it, `POST /place/<deck>` writes it (a slide number, from 1, as JSON) and answers with
+// it, and `GET /place/<deck>/stream` sends it as server-sent events, at once if the deck has one and at every write.
+const PLACE = /^\/place\/([\w-]+)(\/stream)?$/
+const decks = new Map()
+const deck = name => decks.get(name) ?? decks.set(name, { number: undefined, watching: new Set() }).get(name)
+const BODY_LIMIT = 32
+
+const text = request =>
+  new Promise((done, lost) => {
+    const chunks = []
+    let size = 0
+    request.on("data", chunk => ((size += chunk.length) > BODY_LIMIT ? lost(new Error("too long")) : chunks.push(chunk)))
+    request.on("end", () => done(Buffer.concat(chunks).toString()))
+    request.on("error", lost)
+  })
+
+async function place(request, response, held, stream) {
+  const frame = number => `data: ${number}\n\n`
+  if (request.method === "GET" && stream) {
+    response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" })
+    if (held.number !== undefined) response.write(frame(held.number))
+    held.watching.add(response)
+    return void response.on("close", () => held.watching.delete(response))
+  }
+  if (request.method === "GET") return void (held.number === undefined ? response.writeHead(404).end("no place yet") : response.writeHead(200).end(String(held.number)))
+  if (request.method !== "POST" || stream) return void response.writeHead(405).end()
+  const written = await text(request).then(Number, () => NaN)
+  if (!Number.isSafeInteger(written) || written < 1) return void response.writeHead(400).end("a slide number, from 1")
+  held.number = written
+  for (const watcher of held.watching) watcher.write(frame(written))
+  response.writeHead(200).end(String(written))
+}
+
 createServer(async (request, response) => {
   const path = normalize(decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname))
+  const named = PLACE.exec(path)
+  if (named !== null) return place(request, response, deck(named[1]), named[2] !== undefined)
   const file = resolve(join(base, path.endsWith("/") ? `${path}index.html` : path))
   if (!file.startsWith(base + sep)) return void response.writeHead(403).end()
   try {
@@ -23,6 +63,6 @@ createServer(async (request, response) => {
   } catch {
     response.writeHead(404).end("not found")
   }
-}).listen(Number(port), "127.0.0.1", function () {
-  console.log(`http://127.0.0.1:${this.address().port}/`)
+}).listen(Number(port), host.replace(/^\[(.*)\]$/, "$1"), function () {
+  console.log(`http://${host}:${this.address().port}/`)
 })

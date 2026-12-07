@@ -9,9 +9,11 @@ use crate::deck::{Deck, Note};
 pub enum Ask {
     /// The deck's pages, once they are typeset.
     Pages,
+    /// The store's answer to a write of the place.
+    Said,
 }
 
-viewtree::kinded!(Ask: Pages);
+viewtree::kinded!(Ask: Pages, Said);
 
 impl Ask {
     /// The host reads the label in the path and answers with each `metadata` the source labels

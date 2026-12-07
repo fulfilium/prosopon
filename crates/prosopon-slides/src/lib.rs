@@ -6,6 +6,7 @@
 pub mod address;
 pub mod ask;
 pub mod deck;
+pub mod hearing;
 pub mod keys;
 pub mod model;
 pub mod msg;
@@ -15,21 +16,22 @@ pub mod slides;
 use prosopon::Never;
 use viewtree::{Beside, Handle};
 
-pub use address::{Address, Number};
+pub use address::{Address, Located, Name, Number, Sharing};
 pub use ask::{Ask, Pages};
 pub use deck::{Deck, Note, Place, Upcoming};
-pub use keys::{Key, Pressing};
+pub use hearing::Hearing;
+pub use keys::Key;
 pub use model::{At, Model, View};
 pub use msg::Msg;
 pub use slides::Slides;
 
-/// What `update` asks the host to do: the framework's effects, with no POST body and none of
-/// this program's own.
-pub type Effect = prosopon::Effect<Ask, Never, Never>;
+/// What `update` asks the host to do: the framework's effects, with the place as the body of a
+/// POST and none of this program's own.
+pub type Effect = prosopon::Effect<Ask, Number, Never>;
 
-/// The name of each ask and source of this program: its pages, and the keys of the view that is
-/// shown.
-pub type Slot = prosopon::Slot<Never, Ask, Pressing>;
+/// The name of each ask and source of this program: its pages, its writes of the place, the keys
+/// of the view that is shown and the store's place.
+pub type Slot = prosopon::Slot<Never, Ask, Hearing>;
 
 /// What the host tells this program, as it prints it: each source a handle.
 pub type Wire = prosopon::Input<Address, Handle, Handle, Handle, Beside>;
