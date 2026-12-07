@@ -35,17 +35,14 @@ const deck = typeset.of({
 // `/pages/<label>`: the deck's pages, with the metadata the source labels so.
 const PAGES = /^\/pages\/([\w-]+)$/
 
-// `/place/<deck>`: the place of a deck, written to the server that served the page, which answers with the place it kept.
-const PLACE = /^\/place\/[\w-]+$/
+// The deck posts its place to the server that served the page, which answers with the place it kept.
 const UNREACHED = 503
 
 const write = (path: string, body: unknown): Promise<Answer> =>
-  !PLACE.test(path)
-    ? Promise.resolve(plain.refused(path))
-    : fetch(path, { method: "POST", body: JSON.stringify(body) }).then(
-        async (r): Promise<Answer> => (r.ok ? { type: "Done", body: new Uint8Array(await r.arrayBuffer()) } : { type: "Refused", status: r.status, words: await r.text() }),
-        (e: unknown): Answer => ({ type: "Refused", status: UNREACHED, words: e instanceof Error ? e.message : String(e) }),
-      )
+  fetch(path, { method: "POST", body: JSON.stringify(body) }).then(
+    async (r): Promise<Answer> => (r.ok ? { type: "Done", body: new Uint8Array(await r.arrayBuffer()) } : { type: "Refused", status: r.status, words: await r.text() }),
+    (e: unknown): Answer => ({ type: "Refused", status: UNREACHED, words: e instanceof Error ? e.message : String(e) }),
+  )
 
 const ports: effects.Ports = {
   read: path => {

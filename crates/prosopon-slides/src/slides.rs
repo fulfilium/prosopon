@@ -2,8 +2,7 @@ use prosopon::{Never, Reply, answered};
 use viewtree::host::Hosted;
 use viewtree::{Handle, Node, Program, Subs};
 
-use crate::address::Sharing;
-use crate::address::{Address, Number};
+use crate::address::{Address, Number, Sharing};
 use crate::ask::{Ask, Pages};
 use crate::hearing::Hearing;
 use crate::keys::Key;
