@@ -41,19 +41,23 @@ jobs:
           tsc -p web
       - name: TypeScript unit test
         run: scripts/web-test.sh web/test/framework.test.ts
-      - name: Browser scene over the served example
+      - name: Browser scenes over the served applications
         env:
           PROSOPON_CHROMIUM: chromium
-        run: scripts/web-test.sh web/e2e/example.test.ts
-      - name: The one command serves the page
+        run: scripts/web-test.sh web/e2e/example.test.ts web/e2e/slides.test.ts
+      - name: The one command serves each page
         run: |
-          nix run .#prosopon-example > serve.log &
-          server=$!
-          trap 'kill $server' EXIT
-          for _ in $(seq 60); do
-            curl --silent --fail http://127.0.0.1:8788/ --output index.html && break
-            sleep 2
+          port=8788
+          for app in example slides; do
+            nix run ".#prosopon-$app" -- "$port" > "serve-$app.log" &
+            server=$!
+            for _ in $(seq 60); do
+              curl --silent --fail "http://127.0.0.1:$port/" --output index.html && break
+              sleep 2
+            done
+            grep --quiet '<script' index.html
+            curl --silent --fail "http://127.0.0.1:$port/main.js" --output /dev/null
+            curl --silent --fail "http://127.0.0.1:$port/${app}_bg.wasm" --output /dev/null
+            kill "$server"
+            port=$((port + 1))
           done
-          grep --quiet '<script' index.html
-          curl --silent --fail http://127.0.0.1:8788/main.js --output /dev/null
-          curl --silent --fail http://127.0.0.1:8788/example_bg.wasm --output /dev/null

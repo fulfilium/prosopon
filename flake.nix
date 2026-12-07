@@ -1,5 +1,5 @@
 {
-  description = "Prosopon: a page framework, with its example application";
+  description = "Prosopon: a page framework, with its applications";
 
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
@@ -29,29 +29,35 @@
           doCheck = false;
         };
 
+        # The applications this repository builds: each is the crate `prosopon-<name>` and the page `web/src/<name>`.
+        names = [ "example" "slides" ];
+
         # The program as a browser module. `wasm-bindgen-cli` is pinned in lockstep with the `=0.2.127` crate; nixpkgs'
         # rustc carries the wasm32 std but not its linker, so `lld` is on PATH.
-        wasmBuild = "cargo build --offline --frozen --profile wasm-release --target wasm32-unknown-unknown -p prosopon-example";
-        wasmDeps = craneLib.buildDepsOnly (common // {
-          pname = "prosopon-example-wasm";
-          nativeBuildInputs = [ pkgs.lld ];
-          buildPhaseCargoCommand = wasmBuild;
-        });
-        prosopon-example-wasm = craneLib.mkCargoDerivation (common // {
-          pname = "prosopon-example-wasm";
-          cargoArtifacts = wasmDeps;
-          nativeBuildInputs = [ pkgs.lld pkgs.wasm-bindgen-cli_0_2_127 ];
-          buildPhaseCargoCommand = wasmBuild;
-          doInstallCargoArtifacts = false;
-          installPhaseCommand = ''
-            wasm-bindgen --target web --out-dir "$out/web" --out-name example \
-              target/wasm32-unknown-unknown/wasm-release/prosopon_example.wasm
-          '';
-        });
+        wasmOf = name:
+          let
+            build = "cargo build --offline --frozen --profile wasm-release --target wasm32-unknown-unknown -p prosopon-${name}";
+            deps = craneLib.buildDepsOnly (common // {
+              pname = "prosopon-${name}-wasm";
+              nativeBuildInputs = [ pkgs.lld ];
+              buildPhaseCargoCommand = build;
+            });
+          in
+          craneLib.mkCargoDerivation (common // {
+            pname = "prosopon-${name}-wasm";
+            cargoArtifacts = deps;
+            nativeBuildInputs = [ pkgs.lld pkgs.wasm-bindgen-cli_0_2_127 ];
+            buildPhaseCargoCommand = build;
+            doInstallCargoArtifacts = false;
+            installPhaseCommand = ''
+              wasm-bindgen --target web --out-dir "$out/web" --out-name ${name} \
+                target/wasm32-unknown-unknown/wasm-release/prosopon_${name}.wasm
+            '';
+          });
 
         # The TypeScript of the contract, written by the two crates' contract tests (`scripts/wire.sh`).
-        prosopon-example-ts = craneLib.mkCargoDerivation (common // {
-          pname = "prosopon-example-ts";
+        prosopon-ts = craneLib.mkCargoDerivation (common // {
+          pname = "prosopon-ts";
           cargoArtifacts = null;
           buildPhaseCargoCommand = ''
             CARGO_NET_OFFLINE=true bash scripts/wire.sh "$out"
@@ -61,41 +67,42 @@
         });
 
         # The page, bundled with the module and ready to serve.
-        prosopon-example = pkgs.stdenv.mkDerivation {
-          pname = "prosopon-example";
+        pageOf = name: pkgs.stdenv.mkDerivation {
+          pname = "prosopon-${name}";
           version = "0";
           src = lib.fileset.toSource {
             root = ./.;
-            fileset = lib.fileset.unions [ ./web/src/prosopon ./web/src/example ./web/example ];
+            fileset = lib.fileset.unions [ ./web/src/prosopon (./web/src + "/${name}") (./web + "/${name}") ./web/run.sh ./web/serve.mjs ];
           };
           nativeBuildInputs = [ pkgs.esbuild ];
-          PROSOPON_EXAMPLE_WASM = "${prosopon-example-wasm}";
-          PROSOPON_EXAMPLE_TS = "${prosopon-example-ts}";
+          PROSOPON_WASM = "${wasmOf name}";
+          PROSOPON_TS = "${prosopon-ts}";
           dontConfigure = true;
           buildPhase = ''
             runHook preBuild
-            bash web/example/run.sh build $out
+            bash web/run.sh ${name} build $out
             runHook postBuild
           '';
           dontInstall = true;
-          meta.description = "The Prosopon example application's page and module, ready to serve";
+          meta.description = "The Prosopon ${name} application's page and module, ready to serve";
+        };
+
+        # Builds the application and serves it on 127.0.0.1:8788; an argument names another port.
+        appOf = name: {
+          type = "app";
+          program = toString (pkgs.writeShellScript "prosopon-${name}" ''
+            exec ${pkgs.nodejs_24}/bin/node ${pageOf name}/serve.mjs ${pageOf name} "$@"
+          '');
+          meta.description = "Build the Prosopon ${name} application and serve it on localhost";
         };
       in
       {
-        packages = {
-          inherit prosopon-example prosopon-example-wasm prosopon-example-ts;
-          default = prosopon-example;
-        };
+        packages = { inherit prosopon-ts; default = pageOf "example"; }
+          // lib.genAttrs (map (n: "prosopon-${n}") names) (n: pageOf (lib.removePrefix "prosopon-" n))
+          // lib.genAttrs (map (n: "prosopon-${n}-wasm") names) (n: wasmOf (lib.removeSuffix "-wasm" (lib.removePrefix "prosopon-" n)));
 
-        # Builds the example and serves it on 127.0.0.1:8788; an argument names another port.
-        apps.prosopon-example = {
-          type = "app";
-          program = toString (pkgs.writeShellScript "prosopon-example" ''
-            exec ${pkgs.nodejs_24}/bin/node ${prosopon-example}/serve.mjs ${prosopon-example} "$@"
-          '');
-          meta.description = "Build the Prosopon example application and serve it on localhost";
-        };
-        apps.default = self.apps.${system}.prosopon-example;
+        apps = lib.genAttrs (map (n: "prosopon-${n}") names) (n: appOf (lib.removePrefix "prosopon-" n))
+          // { default = appOf "example"; };
 
         # `nodejs_24` by name, not the alias, which moves with nixpkgs.
         devShells.default = pkgs.mkShell {

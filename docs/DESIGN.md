@@ -28,22 +28,26 @@ supplies.
   loop, the host with its drain and subscriptions, the timing measure, and the handlers of the
   effects that need nothing of an application (`effects.ts`: `Get`, `Post`, `Timer`, `Focus`,
   `Scroll`, `Copy`, `Toast`, `Offer`, `Mark`). Sources are listened to in `sources.ts`: `At`
-  (through a clock port), `Frames` and `Stream`.
-- **`web/src/example/`** and **`web/example/`**: the example's page and the script that builds and
-  serves it.
+  (through a clock port), `Frames`, `Stream` and `Keys`.
+- **`prosopon-slides`**: a slide deck to present from: the deck and the place in it, next and
+  back as steps, a presenter's view, the keys, and the place in the address. It depends on the same
+  three crates as the example.
+- **`web/src/example/`**, **`web/src/slides/`** and **`web/run.sh`**: each application's page, and
+  the one script that builds and serves any of them by name. `web/src/prosopon/plain.ts` fills what a
+  page that is always on screen would otherwise repeat.
 
 ## Dependencies point one way
 
 ```
-prosopon-example -> prosopon -> viewtree -> Prodrome JSON crate
-                 \-----------> viewtree
+prosopon-example, prosopon-slides -> prosopon -> viewtree -> Prodrome JSON crate
+                                 \-----------> viewtree
 tiles
 ```
 
 The Prodrome is taken by git revision, one sha, so the framework and an application read the
 same specification. The repository depends on no application crate, and no application crate
 is named in it. `web/test/framework.test.ts` holds the TypeScript to the same rule: files under
-`web/src/prosopon/` and `web/src/example/` import only each other and the two generated files.
+`web/src/prosopon/` and each application's directory import only each other and the two generated files.
 
 ## The contract is declared once, in Rust
 
@@ -58,8 +62,9 @@ slot by its handle.
 The framework passes the host a table of ports: how to read, how to post, how to show a toast, and
 how long an offer stays. The application also supplies the handlers of the effects that name
 its own registers, address or tiles (`Again`, `Rendered`, `Go`, `Replace`, `Leave`, `Back`,
-`Release`, `Press`), and the listeners for sources that read its own state (`Hold`, `Watch`,
-`Keys`). A framework wrapper over those would only call a port, so they stay out.
+`Release`, `Press`), and the listeners for sources that read its own state (`Hold`, `Watch`).
+`sources.keys` listens for the keys a `Keys` source names, since which keys a page wants is its own and
+how a browser reports one is not. A framework wrapper over those would only call a port, so they stay out.
 
 An application fixes the generic parameters once, in aliases; the example's are in
 `crates/prosopon-example/src/lib.rs`.
@@ -72,6 +77,19 @@ own ports: the answer to the block's ask (the count and its square as plain word
 compiler runs in the page), a notice, and handlers for the effects the framework leaves to an
 application. The scene `web/e2e/example.test.ts` opens the served page, counts, adds two rows,
 types, reorders, and checks each row kept its words.
+
+## The slides
+
+`nix run .#prosopon-slides` serves a deck of eight slides that presents Prosopon. The model is the
+deck and the place in it (a `Place` holds its deck's last index, so next and back are total). The
+program asks for nothing and listens to the keys through a `Keys` source, one slot for each view so a
+key's frame says which view it was pressed in. The address holds the slide: the page reads
+`location.hash` as the program's flags and, when the address moves, as an `Input::Context`; the
+program writes it back with `Effect::Replace`. A slide is drawn from the view tree, not typeset: the
+framework has a `Block` that the host fills with HTML from an ask, and no Typst compiler to
+answer it. The presenter's view is laid out by the page's CSS: `tiles` arranges separate pages,
+and nothing in `web/src/prosopon/` draws one. The scene `web/e2e/slides.test.ts` goes next, back and
+to the presenter's view, and reloads.
 
 ## Not in the framework
 

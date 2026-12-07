@@ -10,7 +10,7 @@ publish = false
 [lib]
 name = "prosopon_example"
 path = "src/lib.rs"
-# The browser's module (`web/example/run.sh`) and a library the scene test links.
+# The browser's module (`web/run.sh example`) and a library the scene test links.
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]

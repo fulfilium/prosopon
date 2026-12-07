@@ -1,29 +1,14 @@
 /**
- * The Prosopon example application, built and served with no deployment behind it (`web/example/run.sh`), in a
+ * The Prosopon example application, built and served with no deployment behind it (`web/run.sh`), in a
  * browser: the counter counts and its block is filled by the page's port, a new row takes the focus, and each row keeps
  * its words when the rows are moved.
  */
 
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
-import { mkdtempSync } from "node:fs";
-import { after } from "node:test";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-
-import { PHONE, suite } from "./harness";
+import { PHONE, serve, suite } from "./harness";
 
 const app = await suite("example", PHONE);
-
-const site = mkdtempSync(join(tmpdir(), "prosopon-example-"));
-execFileSync("web/example/run.sh", ["build", site], { encoding: "utf8" });
-const server = spawn("node", ["web/example/serve.mjs", site, "0"], { stdio: ["ignore", "pipe", "pipe"] });
-after(() => void server.kill());
-// The server prints its address as its one line.
-const BASE = await new Promise<string>((found, lost) => {
-  server.on("error", lost);
-  server.stdout?.on("data", (line) => found(line.toString().trim()));
-});
+const BASE = await serve("example");
 
 const fields = `[...document.querySelectorAll("[data-field]")].map((n) => [n.dataset.field, n.value])`;
 

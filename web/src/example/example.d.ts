@@ -1,4 +1,4 @@
-// The example's wasm module (`crates/prosopon-example`), copied beside the bundle by `web/example/run.sh`: declared
+// The example's wasm module (`crates/prosopon-example`), copied beside the bundle by `web/run.sh`: declared
 // so `tsc` resolves `import("./example.js")` while esbuild keeps it external.
 
 import type run from "../prosopon/run"

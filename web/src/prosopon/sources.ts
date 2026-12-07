@@ -1,6 +1,5 @@
 // The listeners of the sources of `prosopon::Sub` that the browser makes the same way for any application. The
-// application turns each other source into its listener itself, since those name its readings, its locals and its
-// keyboard.
+// application turns each other source into its listener itself, since those name its readings and its locals.
 
 import type { Input } from "../wire/generated/prosopon"
 import type { Handle } from "../wire/generated/viewtree"
@@ -21,6 +20,20 @@ export namespace sources {
   // A stream the box keeps open (`stream.ts`): told when it opens, for each frame, and when it gives up.
   export const open = (path: string, ask: Handle, send: (input: Heard) => void): (() => void) =>
     stream.open(stream.of(path), { opened: () => send({ type: "Opened", ask }), gaveUp: () => send({ type: "Lost", ask }), frame: frame => send({ type: "Heard", ask, frame }) }, stream.browser)
+
+  // A `Keys` source: each press of a key named in `names`, as `KeyboardEvent.key` spells it, is heard with that name as its
+  // frame and is kept from the browser's own use of it (a space scrolls). A press with ctrl, meta or alt is a shortcut of
+  // the browser's and is left to it.
+  export const keys = (names: readonly string[], ask: Handle, send: (input: Heard) => void): (() => void) => {
+    const wanted = new Set(names)
+    const press = (e: KeyboardEvent): void => {
+      if (e.ctrlKey || e.metaKey || e.altKey || !wanted.has(e.key)) return
+      e.preventDefault()
+      send({ type: "Heard", ask, frame: e.key })
+    }
+    document.addEventListener("keydown", press)
+    return () => document.removeEventListener("keydown", press)
+  }
 
   // The next frame is asked before this one is answered: the answer may end the source, which cancels the next.
   export const frames = (ask: Handle, send: Send): (() => void) => {

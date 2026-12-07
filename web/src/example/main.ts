@@ -8,6 +8,7 @@
 import host from "../prosopon/host"
 import effects from "../prosopon/effects"
 import painter from "../prosopon/painter"
+import plain from "../prosopon/plain"
 import awaited from "../prosopon/awaited"
 import { VERDICTS } from "../wire/generated/prosopon"
 import type { Effect, Input } from "../wire/generated/prosopon"
@@ -24,30 +25,15 @@ const TYPESET = /^\/typeset\/(-?\d+)$/
 // The words the host answers a block's ask with.
 const typeset = (path: string): Answer => {
   const count = TYPESET.exec(path)?.[1]
-  if (count === undefined) return { type: "Refused", status: 404, words: `no such path: ${path}` }
+  if (count === undefined) return plain.refused(path)
   const n = BigInt(count)
   return effects.done({ html: `${n} squared is ${n * n}` })
 }
 
-const toast = (words: string, action: effects.Action | undefined, within: HTMLElement): void => {
-  const notice = document.createElement("div")
-  notice.className = "toast"
-  notice.setAttribute("role", "status")
-  notice.append(words)
-  if (action !== undefined) {
-    const button = document.createElement("button")
-    button.textContent = action.label
-    button.onclick = () => (action.onClick(), notice.remove())
-    notice.append(button)
-  }
-  within.append(notice)
-  setTimeout(() => notice.remove(), 5000)
-}
-
 const ports: effects.Ports = {
   read: path => Promise.resolve(typeset(path)),
-  post: path => Promise.resolve<Answer>({ type: "Refused", status: 404, words: `no such path: ${path}` }),
-  toast,
+  post: path => Promise.resolve(plain.refused(path)),
+  toast: plain.toast,
   offered: 5000,
 }
 
@@ -62,7 +48,7 @@ const door: painter.Door = {
 }
 
 // This page holds no question to ask again, no address and no tile, so an effect that names one is told to the reader.
-const nowhere = (e: Out, at: host.At<In, Around>): void => ports.toast(`This page has no ${e.type}.`, undefined, at.root)
+const nowhere = plain.nowhere<In, Around>
 
 const handlers: host.Handlers<In, Out, Around> = {
   ...effects.performs<Around>(ports),
@@ -81,25 +67,18 @@ const root = document.getElementById("root")
 if (root === null) throw new Error("the page has no #root")
 const box = (): Element => document.scrollingElement ?? document.documentElement
 
-host.mount<In, Out, Handle, never, Around>(
+plain.mount<In, Out, Handle, never, Around>(
   {
     page: "example",
     flags: () => "{}",
     make: flags => new ExamplePage(flags),
-    parts: { draw: () => document.createTextNode(""), gone: () => {}, refresh: () => false },
     door,
-    layer: null,
     box,
     around: { box },
-    standing: { shown: () => "Drawn", hear: () => () => {} },
     verdicts: VERDICTS,
     handlers,
-    keeps: () => false,
     listen: () => () => {},
     surroundings: { input: () => ({ type: "Context" }), hear: [] },
-    hid: () => {},
-    showed: () => {},
-    painted: () => {},
   },
   root,
 )

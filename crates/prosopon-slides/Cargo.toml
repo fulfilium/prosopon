@@ -1,0 +1,29 @@
+[package]
+name = "prosopon-slides"
+description = "A slide deck you present from, written against the framework and nothing else"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "prosopon_slides"
+path = "src/lib.rs"
+# The browser's module (`web/run.sh slides`) and a library the law test links.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+viewtree = { path = "../viewtree", features = ["host"] }
+prosopon = { path = "../prosopon" }
+prodrome_json.workspace = true
+serde.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.127"
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true
