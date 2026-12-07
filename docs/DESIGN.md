@@ -58,8 +58,9 @@ slot by its handle.
 The framework passes the host a table of ports: how to read, how to post, how to show a toast, and
 how long an offer stays. The application also supplies the handlers of the effects that name
 its own registers, address or tiles (`Again`, `Rendered`, `Go`, `Replace`, `Leave`, `Back`,
-`Release`, `Press`), and the listeners for sources that read its own state (`Hold`, `Watch`,
-`Keys`). A framework wrapper over those would only call a port, so they stay out.
+`Release`, `Press`), and the listeners for sources that read its own state (`Hold`, `Watch`).
+`sources.keys` listens for the keys a `Keys` source names, since which keys a page wants is its own and
+how a browser reports one is not. A framework wrapper over those would only call a port, so they stay out.
 
 An application fixes the generic parameters once, in aliases; the example's are in
 `crates/prosopon-example/src/lib.rs`.
