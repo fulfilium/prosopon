@@ -1,12 +1,12 @@
 import { availableParallelism, loadavg } from "node:os";
 
 /**
- * How long a wait may take, from `SUZATARY_E2E_WAIT_MS`: every wait is real time, because the page holds an SSE
+ * How long a wait may take, from `PROSOPON_E2E_WAIT_MS`: every wait is real time, because the page holds an SSE
  * connection and Chromium's virtual-time budgets then never expire. A value that is not a positive number is the
  * default, so a mistyped variable cannot make every timeout zero.
  */
 function budget(): number {
-  const asked = Number(process.env["SUZATARY_E2E_WAIT_MS"]);
+  const asked = Number(process.env["PROSOPON_E2E_WAIT_MS"]);
   return Number.isFinite(asked) && asked > 0 ? asked : loaded();
 }
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The Prosopon example application (`app/prosopon-example`) in a browser, with no deployment behind it: no box, no
-# tailnet, no model. It builds the program to wasm, bundles its page (`web/src/example/main.ts`, which reaches the
+# The Prosopon example application (`crates/prosopon-example`) in a browser, with no deployment behind it: no server, no
+# model. It builds the program to wasm, bundles its page (`web/src/example/main.ts`, which reaches the
 # framework in `web/src/prosopon/` alone) and serves both on this machine's loopback.
 #
 #   web/example/run.sh [<port>]      build into a new directory and serve it (default port 8788)

@@ -30,24 +30,24 @@ async function within<T>(promise: Promise<T>, ms: number, what: string): Promise
 }
 
 function chromiumBinary(): string {
-  return process.env["SUZATARY_CHROMIUM"] ?? "chromium";
+  return process.env["PROSOPON_CHROMIUM"] ?? "chromium";
 }
 
 /**
- * A slow device's whole CPU: `SUZATARY_E2E_BROWSER_CPU` cores for the browser and every process it starts, as a cgroup
+ * A slow device's whole CPU: `PROSOPON_E2E_BROWSER_CPU` cores for the browser and every process it starts, as a cgroup
  * of its own; `Emulation.setCPUThrottlingRate` slows a page's main thread alone and Chromium refuses it for a worker.
  * A machine whose cgroups this user cannot write refuses the run rather than measuring an unslowed browser.
  */
 function cpuCap(): string | null {
-  const cores = process.env["SUZATARY_E2E_BROWSER_CPU"];
+  const cores = process.env["PROSOPON_E2E_BROWSER_CPU"];
   if (cores === undefined || cores === "") return null;
   const share = Number(cores);
-  if (!(share > 0)) throw new Error(`SUZATARY_E2E_BROWSER_CPU is a count of cores above 0, not '${cores}'`);
+  if (!(share > 0)) throw new Error(`PROSOPON_E2E_BROWSER_CPU is a count of cores above 0, not '${cores}'`);
   const period = 100000;
   const quota = Math.round(share * period);
   // cgroup v2 names the controller in one file; v1 mounts it as a directory of its own.
   const v2 = existsSync("/sys/fs/cgroup/cgroup.controllers");
-  const group = join(v2 ? "/sys/fs/cgroup" : "/sys/fs/cgroup/cpu", `suzatary-e2e-${process.pid}`);
+  const group = join(v2 ? "/sys/fs/cgroup" : "/sys/fs/cgroup/cpu", `prosopon-e2e-${process.pid}`);
   try {
     mkdirSync(group, { recursive: true });
     if (v2) {
@@ -57,7 +57,7 @@ function cpuCap(): string | null {
       writeFileSync(join(group, "cpu.cfs_quota_us"), String(quota));
     }
   } catch (error: unknown) {
-    throw new Error(`SUZATARY_E2E_BROWSER_CPU needs a cgroup this user can write (${String(error)})`);
+    throw new Error(`PROSOPON_E2E_BROWSER_CPU needs a cgroup this user can write (${String(error)})`);
   }
   return group;
 }
@@ -99,9 +99,9 @@ function flags(profile: string, scrollbars: Scrollbars = "Hidden"): string[] {
     // 0: the kernel picks, and DevToolsActivePort in the profile says which, so two runs on one box never collide.
     "--remote-debugging-port=0",
     // The fixture servers' test certificate is trusted by the hash of its key alone, so any other still fails.
-    ...((process.env["SUZATARY_E2E_SPKI"] ?? "") === "" ? [] : [`--ignore-certificate-errors-spki-list=${process.env["SUZATARY_E2E_SPKI"]}`]),
+    ...((process.env["PROSOPON_E2E_SPKI"] ?? "") === "" ? [] : [`--ignore-certificate-errors-spki-list=${process.env["PROSOPON_E2E_SPKI"]}`]),
     // V8's own switches for a measurement (`--no-wasm-lazy-compilation`, say); no scene sets it.
-    ...((process.env["SUZATARY_E2E_JS_FLAGS"] ?? "") === "" ? [] : [`--js-flags=${process.env["SUZATARY_E2E_JS_FLAGS"]}`]),
+    ...((process.env["PROSOPON_E2E_JS_FLAGS"] ?? "") === "" ? [] : [`--js-flags=${process.env["PROSOPON_E2E_JS_FLAGS"]}`]),
     "about:blank",
   ];
 }
@@ -211,7 +211,7 @@ interface KeySpec {
   readonly text?: string;
 }
 
-/** The named keys these tests press, each because a shortcut in `app/pages/src/keys.rs` uses it. */
+/** The named keys these tests press, the ones a page's shortcuts use. */
 const NAMED: Record<string, KeySpec> = {
   Enter: { key: "Enter", code: "Enter", keyCode: 13, text: "\r" },
   Escape: { key: "Escape", code: "Escape", keyCode: 27 },
@@ -986,7 +986,7 @@ export class Page {
     await this.command("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
   }
 
-  /** The cache a worker shares with the page, as last set. Its CPU is the browser's (`SUZATARY_E2E_BROWSER_CPU`): Chromium
+  /** The cache a worker shares with the page, as last set. Its CPU is the browser's (`PROSOPON_E2E_BROWSER_CPU`): Chromium
    * throttles a page's main thread alone, and refuses the throttle for a worker. */
   private async toWorker(child: string): Promise<void> {
     await this.connection.send("Network.setCacheDisabled", { cacheDisabled: this.coldOn }, child).catch(() => {});
@@ -1338,7 +1338,7 @@ async function devtoolsUrl(profile: string, child: ChildProcess, stderr: () => s
 }
 
 export async function launch(scrollbars: Scrollbars = "Hidden"): Promise<Browser> {
-  const profile = mkdtempSync(join(tmpdir(), "suzatary-e2e-profile-"));
+  const profile = mkdtempSync(join(tmpdir(), "prosopon-e2e-profile-"));
   const group = cpuCap();
   // In the group before it execs, so every process it starts is born in it.
   const child =
@@ -1349,9 +1349,9 @@ export async function launch(scrollbars: Scrollbars = "Hidden"): Promise<Browser
   child.stderr?.on("data", (chunk) => {
     said += chunk.toString();
   });
-  // What the browser and its renderers print (V8's `--trace-gc`, say), appended to `$SUZATARY_E2E_BROWSER_LOG`; without
+  // What the browser and its renderers print (V8's `--trace-gc`, say), appended to `$PROSOPON_E2E_BROWSER_LOG`; without
   // it the output is read and dropped, so a full pipe never stops a renderer.
-  const log = process.env["SUZATARY_E2E_BROWSER_LOG"] ?? "";
+  const log = process.env["PROSOPON_E2E_BROWSER_LOG"] ?? "";
   const printed = (chunk: { toString: () => string }): void => (log === "" ? undefined : appendFileSync(log, chunk.toString()));
   child.stdout?.on("data", printed);
   child.stderr?.on("data", printed);

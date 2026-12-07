@@ -2,7 +2,7 @@
 
 The face a program shows. `prosopon` is the vocabulary between a page program and the host that
 runs it, for a page that is a model, an update and a view (`viewtree::Program`). It knows nothing
-of Suzatary, and no crate of this repository but `viewtree` stands under it.
+of any application, and no crate of this repository but `viewtree` stands under it.
 
 ## Use
 
@@ -22,6 +22,6 @@ A page's `update` returns `Effect`s, which are data the host performs, and the h
 - `answered`, `read` and `Held`: the default reading of an answer, which fails in words.
 - `component` and `search`: a query string as `encodeURIComponent` spells it.
 
-An application fixes the parameters once, in aliases (`app/pages/src/runtime.rs` is the example),
+An application fixes the parameters once, in aliases (`crates/prosopon-example/src/lib.rs` is the example),
 and the generated TypeScript names the application's part (`AppEffect<A>`, `Local`, `KeyKind`,
 `Context`) where the Rust has a parameter.

@@ -53,5 +53,5 @@ const codeOf = (file: string): string =>
   readFileSync(join(SRC, file), "utf8").split("\n").filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join("\n");
 
 test("no file of the framework names the application, an API path or a stored name", () => {
-  for (const file of [...filesOf("prosopon"), ...filesOf("example")]) assert.ok(!/suzatary|\/api\/|rich"/i.test(codeOf(file)), `${file} names the application`);
+  for (const file of [...filesOf("prosopon"), ...filesOf("example")]) assert.ok(!/\/api\/|rich"/i.test(codeOf(file)), `${file} names the application`);
 });

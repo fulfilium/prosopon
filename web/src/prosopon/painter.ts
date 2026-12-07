@@ -1,4 +1,4 @@
-// The DOM painter: applies a program's patches (`app/viewtree/src/patch.rs`) and reports events by element id.
+// The DOM painter: applies a program's patches (`crates/viewtree/src/patch.rs`) and reports events by element id.
 
 import { EVENTS, OP, TAGS } from "../wire/generated/viewtree"
 import files from "./files"

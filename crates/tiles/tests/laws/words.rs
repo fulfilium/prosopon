@@ -3,11 +3,10 @@
 use std::path::Path;
 
 /// Words of the application the layout was made for, or of the devices it was first drawn on.
-const FOREIGN: [&str; 12] = [
+const FOREIGN: [&str; 11] = [
     "route",
     "phone",
     "browser",
-    "suzatary",
     "secretary",
     "todo",
     "todos",

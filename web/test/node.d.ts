@@ -20,13 +20,6 @@ declare module "node:test" {
   export function it(name: string, fn: () => void | Promise<void>): void;
 }
 
-declare module "node:module" {
-  /** The one door from an ES module to a CommonJS one. `suzatary-wasm`'s
-   * `--target nodejs` glue is CommonJS and reads its `.wasm` off disk, so this
-   * is how `wasm.test.ts` loads the same module a browser loads. */
-  export function createRequire(from: string): (id: string) => unknown;
-}
-
 declare module "node:assert/strict" {
   interface Assertions {
     (value: unknown, message?: string): void;

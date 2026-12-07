@@ -5,9 +5,6 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-# Depends on the framework's crates alone, so it can move with them to the framework's own
-# repository (docs/FRAMEWORK-PLAN-2026-11-02.md §4). `scripts/context.sh` refuses a dependency on
-# any other unit of this repository.
 publish = false
 
 [lib]

@@ -1,7 +1,7 @@
 # viewtree
 
 A page's view as data, the keyed diff that paints it, and the patches a painter applies. It
-knows nothing of Suzatary.
+knows nothing of any application.
 
 ## Use
 
@@ -73,16 +73,16 @@ impl Application for Shell {
 - A view is a tree of `node::Node`s whose handlers are messages, never closures. A `Foreign`
   node is a part another painter draws from its props alone.
 - `paint::Painter` keeps the last tree and answers the smallest list of `patch::Patch`es;
-  `patch::encode` prints them as the bytes `web/src/painter` applies.
+  `patch::encode` prints them as the bytes `web/src/prosopon` applies.
 - With the `host` feature, `viewtree::export_element!` makes an element a class for the
   browser, and `export_application!` makes an application one, with `changed(url)` and
   `requested(json)` beside the element's methods.
 
 ## Depends on
 
-Nothing of this repository; `serde` and `ts-rs` only with the `host` feature.
+Nothing of the other crates here; `serde` and `ts-rs` only with the `host` feature.
 
 ## Develop
 
 `cargo test -p viewtree`. The patch format is `src/patch.rs`, and the painter in
-`web/src/painter/painter.ts` reads it.
+`web/src/prosopon/painter.ts` reads it.

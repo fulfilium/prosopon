@@ -1,5 +1,5 @@
 // The example application's page: the framework's host (`prosopon/host.ts`) over the example's program
-// (`app/prosopon-example`) and the ports this page gives it. It reaches the framework alone (`test/framework.test.ts`).
+// (`crates/prosopon-example`) and the ports this page gives it. It reaches the framework alone (`test/framework.test.ts`).
 //
 // The program asks `/typeset/<count>` for its count as a block. No Typst compiler runs in this page, so the port answers
 // with the count and its square as plain words in the answer's `html` field, which holds no markup, and the door places

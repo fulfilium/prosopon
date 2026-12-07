@@ -54,7 +54,7 @@ pub fn declares_in(decls: &[String], decl: &str) -> bool {
 #[must_use]
 pub fn typescript() -> String {
     let mut out = module(
-        "// GENERATED FROM app/viewtree BY `cargo test -p viewtree --features host --test contract`. DO NOT EDIT.\n",
+        "// GENERATED FROM crates/viewtree BY `cargo test -p viewtree --features host --test contract`. DO NOT EDIT.\n",
         declared(),
     );
     out.push_str(&crate::patch::typescript());
