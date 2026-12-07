@@ -9,7 +9,7 @@
   html, body, #root { height: 100%; margin: 0; }
   body { background: #101418; color: #f2f4f6; overflow: hidden; }
 
-  /* A slide is typeset in em, so the pane it is in gives it a size by --u, one hundredth of its width or fifth-hundredth of its height. */
+  /* A slide is typeset in em, so the pane it is in gives it a size by --u: the smaller of 1vw and 1.8vh, a unit of the window. */
   .slide { --u: min(1vw, 1.8vh); font-size: calc(var(--u) * 2.4); box-sizing: border-box; height: 100%; padding: calc(var(--u) * 5); display: flex; flex-direction: column; justify-content: center; gap: 0.8em; }
   .slide .title { font-size: 2.6em; margin: 0; }
   .slide .heading { font-size: 1.8em; margin: 0; }

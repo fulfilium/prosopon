@@ -19,7 +19,6 @@ cd "$root"
 [[ $# -ge 1 ]] || { echo "usage: web/run.sh <app> [<port> | build <dir>]" >&2; exit 64; }
 app="$1"
 shift
-[[ -f "web/src/$app/main.ts" ]] || { echo "no application named $app (web/src/$app/main.ts)" >&2; exit 64; }
 
 if [[ -z "${PROSOPON_WASM:-}" ]]; then
   echo "==> resolving the module (nix build .#prosopon-$app-wasm; no PROSOPON_WASM supplied)" >&2
