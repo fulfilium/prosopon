@@ -28,7 +28,8 @@ supplies.
   loop, the host with its drain and subscriptions, the timing measure, and the handlers of the
   effects that need nothing of an application (`effects.ts`: `Get`, `Post`, `Timer`, `Focus`,
   `Scroll`, `Copy`, `Toast`, `Offer`, `Mark`). Sources are listened to in `sources.ts`: `At`
-  (through a clock port), `Frames`, `Stream` and `Keys`.
+  (through a clock port), `Frames`, `Stream` and `Keys`. `typeset.ts` is a door for blocks that
+  are pages of one Typst document (below).
 - **`prosopon-slides`**: a slide deck to present from: the deck and the place in it, next and
   back as steps, a presenter's view, the keys, and the place in the address. It depends on the same
   three crates as the example.
@@ -77,6 +78,22 @@ own ports: the answer to the block's ask (the count and its square as plain word
 compiler runs in the page), a notice, and handlers for the effects the framework leaves to an
 application. The scene `web/e2e/example.test.ts` opens the served page, counts, adds two rows,
 types, reorders, and checks each row kept its words.
+
+## A Typst document in the page
+
+`typeset.of(assets)` (`web/src/prosopon/typeset.ts`) compiles one Typst source in the tab with
+typst.ts's WebAssembly compiler and renderer, which the application serves beside the page with
+the fonts the source names. It gives the host two things:
+
+- a door (`painter.Door`): a block keyed by a page's number, from 1, shows that page as an SVG
+  whose view box is the page's size, so it fills its pane at the page's aspect ratio;
+- `read(label)`, the answer to a document-level ask: the count of pages and the value of each
+  `metadata` labelled `label`, in the document's order.
+
+The source is compiled once, on the first ask of either kind, and every block and ask is answered
+from that compile; a page that never asks never loads the compiler. A document the compiler
+refuses has one page, which shows the compiler's words (`deck.typ:5:13: error: ...`): Typst
+compiles a document whole, so an error leaves no other page to show.
 
 ## The slides
 
