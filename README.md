@@ -17,7 +17,7 @@ nix run .#prosopon-example
 nix run .#prosopon-slides
 ```
 
-Each builds the application and serves it on http://127.0.0.1:8788/ (an argument names another port). The slides open
+Each builds the application and serves it on http://127.0.0.1:8788/ (an argument names another port, or a `host:port` to listen on another address; it never listens on every interface unless you say so). The slides open
 on a deck that presents Prosopon, typeset in the browser from `web/slides/deck.typ`: right, space or page down for the
 next slide, left or page up for the one before, `p` for the presenter's view, a tap on the right or left half of a
 phone. The address (`#7`) holds the slide.

@@ -106,7 +106,7 @@
           meta.description = "The Prosopon ${name} application's page and module, ready to serve";
         };
 
-        # Builds the application and serves it on 127.0.0.1:8788; an argument names another port.
+        # Builds the application and serves it on 127.0.0.1:8788; an argument names another port or a host:port.
         appOf = name: {
           type = "app";
           program = toString (pkgs.writeShellScript "prosopon-${name}" ''
