@@ -30,7 +30,7 @@
         };
 
         # The applications this repository builds: each is the crate `prosopon-<name>` and the page `web/src/<name>`.
-        names = [ "example" ];
+        names = [ "example" "slides" ];
 
         # The program as a browser module. `wasm-bindgen-cli` is pinned in lockstep with the `=0.2.127` crate; nixpkgs'
         # rustc carries the wasm32 std but not its linker, so `lld` is on PATH.

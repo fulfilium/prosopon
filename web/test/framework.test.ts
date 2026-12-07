@@ -1,7 +1,7 @@
 // The framework's files name nothing of the application: `prosopon/` imports only itself and the framework's generated
 // contract (`wire/generated/viewtree.ts`, `prosopon.ts`). A second application then takes the directory by moving it,
-// and the moved files compile unchanged. The example application's page, `example/`, is held to the same rule, with its
-// own wasm module (`example.js`, copied beside the bundle) as the one file besides.
+// and the moved files compile unchanged. Each application's page (`example/`, `slides/`) is held to the same rule, with
+// its own wasm module (`<app>.js`, copied beside the bundle) as the one file besides.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -13,8 +13,10 @@ const SRC = "web/src";
 // What a framework file may reach, by path from web/src.
 const FRAMEWORK = [/^prosopon\//, /^wire\/generated\/(viewtree|prosopon)\.ts$/];
 
-// What a file of the example's page may reach besides: its own wasm module.
-const EXAMPLE = [...FRAMEWORK, /^example\/example\.js$/];
+const APPS = ["example", "slides"];
+
+// What a file of an application's page may reach besides: its own wasm module.
+const allowed = (app: string): RegExp[] => [...FRAMEWORK, new RegExp(`^${app}/${app}\\.js$`)];
 
 const filesOf = (dir: string): string[] => readdirSync(join(SRC, dir)).filter((f) => f.endsWith(".ts") && !f.endsWith(".d.ts")).map((f) => `${dir}/${f}`);
 
@@ -43,15 +45,17 @@ test("the framework imports nothing of the application, by path, however far an 
   for (const [to, by] of reached(roots)) assert.ok(FRAMEWORK.some((ok) => ok.test(to)), `${by} reaches ${to}, which is the application's`);
 });
 
-test("the example's page imports nothing of the application, by path, however far an import leads", () => {
-  const roots = filesOf("example");
-  assert.ok(roots.length >= 1, "the example's page was found");
-  for (const [to, by] of reached(roots)) assert.ok(EXAMPLE.some((ok) => ok.test(to)), `${by} reaches ${to}, which is the application's`);
-});
+for (const app of APPS) {
+  test(`the ${app}'s page imports nothing of the application, by path, however far an import leads`, () => {
+    const roots = filesOf(app);
+    assert.ok(roots.length >= 1, `the ${app}'s page was found`);
+    for (const [to, by] of reached(roots)) assert.ok(allowed(app).some((ok) => ok.test(to)), `${by} reaches ${to}, which is the application's`);
+  });
+}
 
 const codeOf = (file: string): string =>
   readFileSync(join(SRC, file), "utf8").split("\n").filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join("\n");
 
 test("no file of the framework names the application, an API path or a stored name", () => {
-  for (const file of [...filesOf("prosopon"), ...filesOf("example")]) assert.ok(!/\/api\/|rich"/i.test(codeOf(file)), `${file} names the application`);
+  for (const file of [...filesOf("prosopon"), ...APPS.flatMap(filesOf)]) assert.ok(!/\/api\/|rich"/i.test(codeOf(file)), `${file} names the application`);
 });
