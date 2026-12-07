@@ -13,7 +13,7 @@ import { join } from "node:path";
 
 import { PHONE, suite } from "./harness";
 
-const app = await suite("example", PHONE, "Reads");
+const app = await suite("example", PHONE);
 
 const site = mkdtempSync(join(tmpdir(), "prosopon-example-"));
 execFileSync("web/example/run.sh", ["build", site], { encoding: "utf8" });

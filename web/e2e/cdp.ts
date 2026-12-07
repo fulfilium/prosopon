@@ -10,7 +10,6 @@ import type { ChildProcess } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import * as box from "../src/wire/box";
 import { BASELINE_MS, WAIT_MS } from "./budget";
 
 const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
@@ -249,11 +248,10 @@ export interface WaitOptions {
 }
 
 /**
- * What the network does with an intercepted request: `lose` lets it reach the box and fails its answer; `stale` sends
- * the next one as an older build would, without its write contract, and lets the rest through; `refuse` answers it as
+ * What the network does with an intercepted request: `lose` lets it reach the box and fails its answer; `refuse` answers it as
  * the box answers a request it decided no to, a 403 with its sentence.
  */
-type Verdict = "fail" | "hold" | "continue" | "lose" | "stale" | "refuse";
+type Verdict = "fail" | "hold" | "continue" | "lose" | "refuse";
 type Stage = "Request" | "Response";
 
 /** A response's body as `captureNetwork` read it at its headers, or why it could not be read. */
@@ -716,17 +714,6 @@ export class Page {
     }
     const sent = params["request"];
     const posted = typeof sent === "object" && sent !== null && "method" in sent && sent.method === "POST";
-    if (verdict === "stale" && posted) {
-      this.answer = "continue";
-      const headers =
-        typeof sent === "object" && sent !== null && "headers" in sent && typeof sent.headers === "object" && sent.headers !== null
-          ? Object.entries(sent.headers)
-              .filter(([name]) => name.toLowerCase() !== box.CLIENT_HEADER.toLowerCase())
-              .map(([name, value]) => ({ name, value: String(value) }))
-          : [];
-      void this.command("Fetch.continueRequest", { requestId: id, headers }).catch(() => {});
-      return;
-    }
     // A lost answer is a gateway's 502 in its place: the box acted, the page hears nothing usable.
     const refused = { responseCode: 403, responseHeaders: [{ name: "content-type", value: "application/json" }], body: btoa(JSON.stringify({ error: this.refusal })) };
     const [method, args] =
@@ -755,11 +742,6 @@ export class Page {
   /** Let every request whose URL contains one of these reach the box, and fail its answer on the way back. */
   async loseResponses(fragments: readonly string[]): Promise<void> {
     await this.intercept(fragments, "lose", "Response");
-  }
-
-  /** Send the next request whose URL contains one of these as a build older than the box takes would. */
-  async sendNextAsStale(fragments: readonly string[]): Promise<void> {
-    await this.intercept(fragments, "stale");
   }
 
   /** Answer every POST whose URL contains one of these with the box's 403 and `said`, never reaching the box. */

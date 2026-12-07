@@ -9,35 +9,34 @@
 # `nix run .#prosopon-example` is the same without a checkout's shell: nix builds the two inputs below and serves the
 # result. This script needs `esbuild` and `node` on PATH (`nix develop .#triage`) and nix for its inputs, unless the
 # caller passes them:
-#   $SUZATARY_EXAMPLE_WASM   the program's module: `web/example.js` and `web/example_bg.wasm` (`.#prosopon-example-wasm`)
-#   $SUZATARY_EXAMPLE_TS     the framework's generated types: `viewtree.ts` and `prosopon.ts` (`.#prosopon-example-ts`)
+#   $PROSOPON_EXAMPLE_WASM   the program's module: `web/example.js` and `web/example_bg.wasm` (`.#prosopon-example-wasm`)
+#   $PROSOPON_EXAMPLE_TS     the framework's generated types: `viewtree.ts` and `prosopon.ts` (`scripts/wire.sh <dir>`)
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$root"
 
-input() {
-  local var="$1" out="$2" built
-  if [[ -z "${!var:-}" ]]; then
-    echo "==> resolving $out (nix build .#$out; no $var supplied)" >&2
-    built="$(nix build "$root#$out" --no-link --print-out-paths)"
-    printf -v "$var" '%s' "$built"
-  fi
-}
+if [[ -z "${PROSOPON_EXAMPLE_WASM:-}" ]]; then
+  echo "==> resolving the module (nix build .#prosopon-example-wasm; no PROSOPON_EXAMPLE_WASM supplied)" >&2
+  PROSOPON_EXAMPLE_WASM="$(nix build "$root#prosopon-example-wasm" --no-link --print-out-paths)"
+fi
+if [[ -z "${PROSOPON_EXAMPLE_TS:-}" ]]; then
+  PROSOPON_EXAMPLE_TS="$(mktemp -d "${TMPDIR:-/tmp}/prosopon-example-ts.XXXXXX")"
+  echo "==> generating the contract's types into $PROSOPON_EXAMPLE_TS (scripts/wire.sh; no PROSOPON_EXAMPLE_TS supplied)" >&2
+  scripts/wire.sh "$PROSOPON_EXAMPLE_TS"
+fi
 
 build() {
   local out="$1"
-  input SUZATARY_EXAMPLE_WASM prosopon-example-wasm
-  input SUZATARY_EXAMPLE_TS prosopon-example-ts
   # Bundled from a copy of what the page imports, so a build never writes into the checkout's `web/src`.
   local scratch
   scratch="$(mktemp -d "${TMPDIR:-/tmp}/prosopon-example-src.XXXXXX")"
   mkdir -p "$scratch/web/src/wire/generated" "$out"
   cp -r web/src/example web/src/prosopon "$scratch/web/src/"
-  cp "$SUZATARY_EXAMPLE_TS/viewtree.ts" "$SUZATARY_EXAMPLE_TS/prosopon.ts" "$scratch/web/src/wire/generated/"
+  cp "$PROSOPON_EXAMPLE_TS/viewtree.ts" "$PROSOPON_EXAMPLE_TS/prosopon.ts" "$scratch/web/src/wire/generated/"
   echo "==> esbuild web/src/example/main.ts -> $out/main.js"
   esbuild "$scratch/web/src/example/main.ts" --bundle --minify --format=esm --target=es2022 --external:./example.js --outfile="$out/main.js"
-  cp "$SUZATARY_EXAMPLE_WASM/web/example.js" "$SUZATARY_EXAMPLE_WASM/web/example_bg.wasm" web/example/index.html web/example/serve.mjs "$out/"
+  cp "$PROSOPON_EXAMPLE_WASM/web/example.js" "$PROSOPON_EXAMPLE_WASM/web/example_bg.wasm" web/example/index.html web/example/serve.mjs "$out/"
   chmod u+w "$out"/*
 }
 

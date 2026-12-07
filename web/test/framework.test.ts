@@ -1,8 +1,7 @@
 // The framework's files name nothing of the application: `prosopon/` imports only itself and the framework's generated
 // contract (`wire/generated/viewtree.ts`, `prosopon.ts`). A second application then takes the directory by moving it,
 // and the moved files compile unchanged. The example application's page, `example/`, is held to the same rule, with its
-// own wasm module (`example.js`, copied beside the bundle) as the one file besides. The Prodrome's device host, `prodrome/`, is held to the same rule: the
-// application's stores and databases reach it as data.
+// own wasm module (`example.js`, copied beside the bundle) as the one file besides.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -16,9 +15,6 @@ const FRAMEWORK = [/^prosopon\//, /^wire\/generated\/(viewtree|prosopon)\.ts$/];
 
 // What a file of the example's page may reach besides: its own wasm module.
 const EXAMPLE = [...FRAMEWORK, /^example\/example\.js$/];
-
-// What a file of the device host may reach: IndexedDB, the decoders and the timing measure (the framework's) besides the algebra.
-const DEVICE = [/^prodrome\//, /^algebra\//, /^app\/idb\.ts$/, /^prosopon\/measure\.ts$/, /^wire\/decoder\.ts$/];
 
 const filesOf = (dir: string): string[] => readdirSync(join(SRC, dir)).filter((f) => f.endsWith(".ts") && !f.endsWith(".d.ts")).map((f) => `${dir}/${f}`);
 
@@ -58,15 +54,4 @@ const codeOf = (file: string): string =>
 
 test("no file of the framework names the application, an API path or a stored name", () => {
   for (const file of [...filesOf("prosopon"), ...filesOf("example")]) assert.ok(!/suzatary|\/api\/|rich"/i.test(codeOf(file)), `${file} names the application`);
-});
-
-test("the device host imports nothing of the application, by path, however far an import leads", () => {
-  const roots = filesOf("prodrome");
-  assert.ok(roots.length >= 7, "the device host's files were found");
-  for (const [to, by] of reached(roots)) assert.ok(DEVICE.some((ok) => ok.test(to)), `${by} reaches ${to}, which is the application's`);
-});
-
-test("no file of the device host names the application, an API path or one of its stores", () => {
-  for (const file of filesOf("prodrome"))
-    assert.ok(!/suzatary|\/api\/|"(inbox|lines|topics|topic-aliases|asks|chain|blocks)"/i.test(codeOf(file)), `${file} names the application`);
 });
