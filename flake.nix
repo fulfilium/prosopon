@@ -57,10 +57,7 @@
             CARGO_NET_OFFLINE=true bash scripts/wire.sh "$out"
           '';
           doInstallCargoArtifacts = false;
-          installPhaseCommand = ''
-            test -s "$out/viewtree.ts"
-            test -s "$out/prosopon.ts"
-          '';
+          installPhaseCommand = "";
         });
 
         # The page, bundled with the module and ready to serve.

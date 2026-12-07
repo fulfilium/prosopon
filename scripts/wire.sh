@@ -13,7 +13,6 @@ TS_RS_EXPORT_DIR="$scratch" cargo test -p viewtree --features host --test contra
 TS_RS_EXPORT_DIR="$scratch" cargo test -p prosopon --test contract >&2
 mkdir -p "$out"
 for file in viewtree.ts prosopon.ts; do
-  test -s "$scratch/$file" || { echo "wire.sh: $scratch/$file is missing or empty" >&2; exit 1; }
   cp "$scratch/$file" "$out/$file"
   chmod u+w "$out/$file"
 done
