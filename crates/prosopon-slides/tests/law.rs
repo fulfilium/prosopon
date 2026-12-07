@@ -1,18 +1,14 @@
-//! No sequence of messages takes the place outside the deck, and the address reads back what it
-//! wrote and nothing else.
+//! No sequence of messages takes the place outside the deck, the host's answer about the pages
+//! reads into a deck with each note on its page, and the address reads back what it wrote and
+//! nothing else.
+
+use std::num::NonZeroUsize;
 
 use proptest::prelude::*;
-use prosopon_slides::{Deck, Model, Msg, Number, Slide, View};
+use prosopon_slides::{At, Deck, Model, Msg, Number, Pages, View};
 
-fn slide() -> Slide {
-    Slide {
-        parts: Vec::new(),
-        notes: String::new(),
-    }
-}
-
-fn deck(count: usize) -> Deck {
-    Deck::new(slide(), (1..count).map(|_| slide()).collect())
+fn deck(count: NonZeroUsize) -> Deck {
+    Deck::new(count, [])
 }
 
 fn msg() -> impl Strategy<Value = Msg> {
@@ -21,23 +17,49 @@ fn msg() -> impl Strategy<Value = Msg> {
         Just(Msg::Back),
         any::<usize>().prop_map(|n| Msg::To(Number::of(n))),
         prop_oneof![Just(View::Audience), Just(View::Presenter)].prop_map(Msg::Show),
+        (1usize..8).prop_filter_map("a deck has a page", |n| NonZeroUsize::new(n)
+            .map(|count| Msg::Opened(deck(count)))),
     ]
+}
+
+fn inside(model: &Model) -> bool {
+    match model.at() {
+        At::Opening(_) => true,
+        At::Open { deck, place } => place.index() < deck.count(),
+    }
 }
 
 proptest! {
     #[test]
     fn the_place_stays_in_the_deck(
-        count in 1usize..8,
         address in proptest::option::of(any::<usize>()),
         msgs in proptest::collection::vec(msg(), 0..40),
     ) {
-        let (mut model, _) = Model::start(deck(count), address.map(Number::of));
-        prop_assert!(model.place().index() < count);
+        let (mut model, _) = Model::start(address.map(Number::of));
         for m in msgs {
             model.update(m);
-            prop_assert!(model.place().index() < count);
+            prop_assert!(inside(&model));
         }
     }
+}
+
+#[test]
+fn the_pages_read_into_a_deck_with_each_note_on_its_page() {
+    let read = |json: &str| {
+        prodrome_json::from_slice::<Pages>(json.as_bytes())
+            .map_err(|e| e.to_string())
+            .and_then(Pages::deck)
+    };
+    let deck = read(
+        r#"{"pages": 3, "metadata": [{"page": 3, "words": "c"}, {"page": 1, "words": "a"}, {"page": 3, "words": "d"}, {"page": 9, "words": "past the end"}]}"#,
+    )
+    .expect("three pages");
+    let notes = |n: usize| deck.notes(deck.place(Number::of(n - 1))).to_vec();
+    assert_eq!(deck.count(), 3);
+    assert_eq!(notes(1), ["a"]);
+    assert!(notes(2).is_empty());
+    assert_eq!(notes(3), ["c", "d"]);
+    assert!(read(r#"{"pages": 0, "metadata": []}"#).is_err());
 }
 
 #[test]

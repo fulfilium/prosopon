@@ -30,9 +30,9 @@ supplies.
   `Scroll`, `Copy`, `Toast`, `Offer`, `Mark`). Sources are listened to in `sources.ts`: `At`
   (through a clock port), `Frames`, `Stream` and `Keys`. `typeset.ts` is a door for blocks that
   are pages of one Typst document (below).
-- **`prosopon-slides`**: a slide deck to present from: the deck and the place in it, next and
-  back as steps, a presenter's view, the keys, and the place in the address. It depends on the same
-  three crates as the example.
+- **`prosopon-slides`**: a slide deck to present from: the deck's pages and their notes, the
+  place in it, next and back as steps, a presenter's view, the keys, and the place in the address.
+  It depends on the same three crates as the example.
 - **`web/src/example/`**, **`web/src/slides/`** and **`web/run.sh`**: each application's page, and
   the one script that builds and serves any of them by name. `web/src/prosopon/plain.ts` fills what a
   page that is always on screen would otherwise repeat.
@@ -97,15 +97,18 @@ compiles a document whole, so an error leaves no other page to show.
 
 ## The slides
 
-`nix run .#prosopon-slides` serves a deck of eight slides that presents Prosopon. The model is the
-deck and the place in it (a `Place` holds its deck's last index, so next and back are total). The
-program asks for nothing and listens to the keys through a `Keys` source, one slot for each view so a
-key's frame says which view it was pressed in. The address holds the slide: the page reads
-`location.hash` as the program's flags and, when the address moves, as an `Input::Context`; the
-program writes it back with `Effect::Replace`. A slide is drawn from the view tree, not typeset: the
-framework has a `Block` that the host fills with HTML from an ask, and no Typst compiler to
-answer it. The presenter's view is laid out by the page's CSS: `tiles` arranges separate pages,
-and nothing in `web/src/prosopon/` draws one. The scene `web/e2e/slides.test.ts` goes next, back and
+`nix run .#prosopon-slides` serves a deck of eight slides that presents Prosopon. The deck is
+`web/slides/deck.typ`, one page a slide, and each slide's notes are a `metadata` labelled
+`<notes>` on its page. The program opens by asking for its pages; the page answers from
+`typeset.read("notes")`, and the program reads that answer once into a `Deck`: the count of
+pages and the notes of each. The model is the deck and the place in it (a `Place` holds its
+deck's last index, so next and back are total). A slide is a block keyed by its page's number.
+The program listens to the keys through a `Keys` source, one slot for each view so a key's frame
+says which view it was pressed in. The address holds the slide: the page reads `location.hash` as
+the program's flags and, when the address moves, as an `Input::Context`; the program writes it
+back with `Effect::Replace`. The presenter's view is laid out by the page's CSS: `tiles` arranges
+separate pages, and nothing in `web/src/prosopon/` draws one. The scene `web/e2e/slides.test.ts`
+checks that a page is drawn as SVG, goes next (to the page the presenter showed as next), back and
 to the presenter's view, and reloads.
 
 ## Not in the framework

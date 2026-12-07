@@ -1,14 +1,15 @@
-use prosopon::{Never, Reply};
+use prosopon::{Never, Reply, answered};
 use viewtree::host::Hosted;
 use viewtree::{Handle, Node, Program, Subs};
 
 use crate::address::Address;
+use crate::ask::{Ask, Pages};
 use crate::keys::{Key, Pressing};
 use crate::model::Model;
 use crate::msg::Msg;
-use crate::{Effect, Slot, Wire, sample};
+use crate::{Effect, Slot, Wire};
 
-type Input = prosopon::Input<Address, Never, Never, Pressing>;
+type Input = prosopon::Input<Address, Never, Ask, Pressing>;
 
 pub struct Slides;
 
@@ -21,7 +22,7 @@ impl Program for Slides {
     type Sub = prosopon::Sub<Never, Key>;
 
     fn init(address: Address) -> (Model, Vec<Effect>) {
-        Model::start(sample::deck(), address.number())
+        Model::start(address.number())
     }
 
     fn update(model: &mut Model, msg: Msg) -> Vec<Effect> {
@@ -39,7 +40,8 @@ impl Program for Slides {
     }
 }
 
-/// The address says which slide, and a key says what it does in the view it was pressed in.
+/// The address says which slide, a key says what it does in the view it was pressed in, and the
+/// answer about the pages is read into the deck here, once.
 fn heard(input: Input) -> Option<Msg> {
     match input {
         Input::Context(address) => address.number().map(Msg::To),
@@ -47,7 +49,14 @@ fn heard(input: Input) -> Option<Msg> {
             ask: Pressing(shown),
             frame,
         } => Key::read(&frame).map(|key| key.means(shown)),
-        Input::Held { ask, .. } | Input::Answered { ask, .. } => match ask {},
+        Input::Answered {
+            ask: Ask::Pages,
+            answer,
+        } => Some(match answered::<Pages>(answer).and_then(Pages::deck) {
+            Ok(deck) => Msg::Opened(deck),
+            Err(words) => Msg::Unread(words),
+        }),
+        Input::Held { ask, .. } => match ask {},
         Input::Opened { .. } | Input::Lost { .. } => None,
     }
 }
