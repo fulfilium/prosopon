@@ -11,7 +11,7 @@ if (dir === undefined) {
   process.exit(64)
 }
 const base = resolve(dir)
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm" }
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm", ".ttf": "font/ttf", ".typ": "text/plain; charset=utf-8" }
 
 createServer(async (request, response) => {
   const path = normalize(decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname))
