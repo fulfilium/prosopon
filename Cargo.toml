@@ -10,7 +10,7 @@ license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
 # By revision, never by branch: the Prodrome's own commit, so a build reads the same spec every time.
-prodrome_json = { package = "prodrome-json", git = "https://github.com/fulfilium/prodrome", rev = "62d9f5e7e79bcd3b5c9619484555fcac1a80e728" }
+prodrome_json = { package = "prodrome-json", git = "https://github.com/fulfilium/prodrome", rev = "52e55909a9cee41e3d4f482af86a65abaa10a0b4" }
 proptest = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
