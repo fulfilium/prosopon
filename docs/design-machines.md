@@ -72,15 +72,16 @@ tick is `b`'s input at that tick: `⟦a ▷ b⟧ = ⟦b⟧ ∘ ⟦a⟧`. *Produc
 both on their own inputs: `⟦a ⊗ b⟧ = zip ∘ (⟦a⟧ × ⟦b⟧) ∘ unzip`. **Laws:** pipe is associative, with the
 stateless identity as its unit. Product is associative, with the machine on `()` as its unit, up to the
 reshaping of pairs (`(x, (y, z)) ≅ ((x, y), z)` on input, output and state). And the two interchange:
-`(a ▷ b) ⊗ (c ▷ d) = (a ⊗ c) ▷ (b ⊗ d)` (a test checks associativity and interchange bit for bit). Fan-out is product after duplication, `arr dup ▷ (a ⊗ b)`.
-*Feedback* cannot be built from these. Pipe and product only pair existing states and wire a graph
-without cycles, while feedback needs an output of tick n to reach the input of tick n + 1, which takes a
-new state, the delay. So it is the third primitive: `(oₙ, zₙ) = a(xₙ, zₙ₋₁)` with `z₋₁` given. With the
-delay it is defined for every `a`, and it slides through a pipe before or after it. In Rust, `Pipe<A,
-B>` and `(A, B)` implement `Machine`, but an author mostly writes the same thing as calls (`let y =
-self.a.step(t, x); self.b.step(t, y)`), and writes feedback as a field `z: Prev<Z>`, read before the
-step and set after it. Borrowing a field is the lens that focuses a step on its part; two calls side by
-side are a split borrow, which the borrow checker proves disjoint.
+`(a ▷ b) ⊗ (c ▷ d) = (a ⊗ c) ▷ (b ⊗ d)` (a test checks associativity and interchange bit for bit).
+Fan-out is product after duplication, `arr dup ▷ (a ⊗ b)`. *Feedback* cannot be built from these. Pipe
+and product only pair existing states and wire a graph without cycles, while feedback needs an output of
+tick n to reach the input of tick n + 1, which takes a new state, the delay. So it is the third
+primitive: `(oₙ, zₙ) = a(xₙ, zₙ₋₁)` with `z₋₁` given. With the delay it is defined for every `a`, and it
+slides through a pipe before or after it. In Rust, `Pipe<A, B>` and `(A, B)` implement `Machine`, but an
+author mostly writes the same thing as calls (`let y = self.a.step(t, x); self.b.step(t, y)`), and
+writes feedback as a field `z: Prev<Z>`, read before the step and set after it. Borrowing a field is the
+lens that focuses a step on its part; two calls side by side are a split borrow, which the borrow
+checker proves disjoint.
 
 **What the monad does not give.** It does not compose different states (the product: struct fields), it
 has no product or feedback (the arrows' `***` and `loop`), and it has no static structure: a monadic
@@ -100,7 +101,8 @@ meter) and the painter of its control page once in each candidate: **wired**, a 
 **plain**, structs whose fields are the parts. A test checks that the three give equal outputs at every
 tick of a scripted second. In release they cost the same (5.2–5.9 ns a sample); in debug, wired costs 82
 ns against 17. Wired reads worst: its middle is tuple plumbing (`lift(|((x, mode), to)| ((x, to),
-mode))`). Held splits each machine in two types and buys nothing `&mut self` lacks. **Plain wins**; the
+mode))`). Held splits each machine in two types and buys nothing `&mut self` lacks. **Plain wins**,
+accepting the chain's 3.5 ns against the combinators' 2.2 until §11 settles the cause §9 finds; the
 framework gives only what plain Rust does not: clocks, buffers, runners, recorded inputs, pools and the
 scene.
 
@@ -190,7 +192,7 @@ quantising to the bar is sample-exact); readings return in a `Latest<Reading>`.
 ## 4. The runner
 
 ```rust
-pub struct Runner<C> { next: u64 }       // the one owner of clock C; mints its ticks
+pub struct Runner<C> { next: u64 }       // mints the ticks of clock C
 impl<C: Clock> Runner<C> {
     pub fn step<M: Machine<Clock = C>>(&mut self, m: &mut M, input: M::In) -> M::Out;
     pub fn run<M: Machine<Clock = C>>(&mut self, m: &mut M, input: &[M::In], out: &mut [M::Out]);
@@ -204,8 +206,10 @@ impl<C: Periodic> Fixed<C> {
 }
 ```
 
-The sound card's runner calls `run` per block; an event runner (the page's `Runtime`) steps once per
-input. `Fixed` keeps its remainder as an integer: `phase += elapsed_ns · RATE`, a step per 10⁹ in
+The types prove only that a tick steps a machine on its own clock; one runner per clock will come from
+`Runner::new` taking the clock's driver by value, with no `Default` (the measurement crate still has
+one). The sound card's runner calls `run` per block; an event runner (the page's `Runtime`) steps once
+per input. `Fixed` keeps its remainder as an integer: `phase += elapsed_ns · RATE`, a step per 10⁹ in
 `phase`, `alpha = phase / 10⁹`. **Law:** after a total elapsed E it has stepped ⌊E·RATE / 10⁹⌋ times,
 however E was split (a float accumulator drifts). Before a batch's last tick `previous` takes `current`,
 and the frame draws `lerp(previous, current, alpha)` of *readings*, not state, so a 768 KB take is never
@@ -235,18 +239,19 @@ steals the oldest, or says so. A stale `Id` answers `Gone`. Slots step in index 
 The machine tree is one value, built once at start in one `Box`; all that grows is a pool of constant
 capacity, its parts named by small integers (`Id`). A store's folded state lives in columns (an array
 per field, indexed by `Id`), because queries scan a field; a pool of voices keeps each voice whole. A
-widget's local store borrows from its owner (`Local<'o, S>` holds an `&'o mut` into the owner's
-columns), so it cannot outlive the owner and needs no `Rc`.
+widget's local store is lent, not stored: for one step the owner passes down a `Local<'o, S>` (an `&'o
+mut` into its columns) as an input, so the widget stores only its own fields (keeping the borrow would
+make the block borrow from itself). The lifetime proves the widget cannot keep it past the step, and
+that meanwhile nothing else touches those columns.
 
 **Nothing may allocate after start** in the sound card callback (runner, tree, buffer ends), pool spawn
 and free, the fixed step, or a frame after the first (the scene's vectors keep their capacity); the
 typesetter and the log may, on the UI thread. **The test** is a counting `#[global_allocator]` with a
 thread-local count; it checks it sees one allocation, then steps and asserts the count did not move.
 
-**Stable Rust 1.97:** `GlobalAlloc`, `#[global_allocator]`, `Box::new_uninit` and `Box::new_zeroed`
-(finished with `unsafe`) are stable; `Allocator` and `Vec::new_in` are not (`allocator_api`;
-`allocator-api2` and `bumpalo` carry them). We need none. With no safe placement, a state larger than
-the stack goes through `vec![..].into_boxed_slice()`, as the take's tape does.
+**Stable Rust 1.97:** `GlobalAlloc`, `#[global_allocator]` and `Box::new_zeroed` are stable; `Allocator`
+and `Vec::new_in` are not. We need neither; a state larger than the stack goes through
+`vec![..].into_boxed_slice()`.
 
 ## 7. The scene; painting is a machine
 
@@ -257,36 +262,34 @@ pub enum Item { Fill { rect: Rect, rgba: u32 }, Text { at: Point, run: TextRun }
 impl<N: Copy> Scene<N> { pub fn hit(&self, x: f32, y: f32) -> Option<N>; }
 ```
 
-**Law:** `hit` gives the message of the last drawn region holding the point (the one on top), or
-nothing. Painting is a machine on the frame clock: its inputs are the states it shows, read only; its
-output is a press's message; it owns a cache of typeset pieces keyed by content, and animation phases.
-Plain drawing code and Typst both produce scenes. A Typst page marks a region with
-`#region("mute-2")[mute]`, a box that records its name and rectangle as `metadata` labelled `<region>`;
-the producer queries these and parses each name once, at that edge, into `N` (one that does not parse is
-a typesetting error). The page is **typeset when a decision changes**, into a `Layer`, and **composed
-every frame** with items drawn by code (the playhead, meters) placed by behaviours sampled at the frame,
-or by a GPU shader given the same behaviour's parameters.
+**Law:** `hit` gives the message of the last drawn region holding the point, or nothing. Painting is a
+machine on the frame clock: its inputs are the states it shows, read only; its output is a press's
+message; it owns typeset pieces keyed by content, and animation phases. Plain code and Typst both
+produce scenes: a Typst page marks a region with `#region("mute-2")[mute]`, a box that records its name
+and rectangle as `metadata` labelled `<region>`, and the producer parses each name once, at that edge,
+into `N`. The page is **typeset when a decision changes**, into a `Layer`, and **composed every frame**
+with items drawn by code (the playhead, meters) placed by behaviours sampled at the frame, or by a GPU
+shader.
 
 ## 8. The page today
 
 `viewtree::Program` is one machine on the event clock: `Model` is its state, `update` its step (`In =
-Msg`, `Out = Vec<Effect>`), `view` and `subscriptions` are readings, `Runtime` its runner, and
-`viewtree::Stepper` the plain form. **All of it stays.** A page whose part is its own machine already
-holds it as a field and maps its messages by hand. What changes: a part on another clock becomes a
-buffer end; `Frames` and `At` become behaviours the painter samples; a widget's state becomes a private
-field, and the page receives only its messages.
+Msg`, `Out = Vec<Effect>`), `view` and `subscriptions` are readings, `Runtime` its runner. **All of it
+stays.** A page whose part is its own machine already holds it as a field. What changes: a part on
+another clock becomes a buffer end; `Frames` and `At` become behaviours the painter samples; a widget's
+state becomes a private field, and the page receives only its messages.
 
 ## 9. Measurements
 
 Intel Xeon at 2.30 GHz, Rust 1.97, release, thin LTO; ranges over five runs, each a median of 15 rounds
-of 100 s of sound or of 21 Typst runs. `cargo run --release --bin step` (or `--bin typeset`) in
-`docs/design-machines/measure` prints them.
+of 100 s of sound or of 21 Typst runs; `cargo run --release --bin step` (or `typeset`) in `measure`
+prints them.
 
 | Typst 0.15.1 as a library, in this process | ms |
 |---|---|
 | embedded fonts and the standard library loaded | 2.4–2.5 |
-| first compile of the control page (title, two buttons, four loops of two regions each) | 3.8–4.8 |
-| recompile: nothing changed / one decided value changed / a loop's row added | 0.01 / 0.28–0.30 / 0.31–0.38 |
+| first compile of the control page (two buttons, four loops) | 3.8–4.8 |
+| recompile: unchanged / a value changed / a row added | 0.01 / 0.28–0.30 / 0.31–0.38 |
 | draw the page to a 640 × 343 pixel buffer at 2 px/pt | 0.20–0.22 |
 
 Each changed value was new, so Typst's memo could not answer; all ten regions come back by name.
@@ -299,22 +302,20 @@ Each changed value was new, so Typst's memo could not answer; all ten regions co
 | the looper's core: wired / held / plain | 5.23–5.61 / 5.19–5.85 / 5.19–5.67 |
 | one painter frame (scene rebuilt, one hit test), ns a frame | 12–20 |
 
-Composition costs nothing: the plain chain costs what the same code by hand over a struct costs, with
-equal output bit for bit. Both lose 1.4 ns to a loop holding its scalars in locals: the echo's store
-`samples[at] = y` lands at a run-time index in the block that holds the smoother's value and `at`, so
-LLVM reloads both every sample (the combinators escaped by a quirk of alias analysis). Overriding `run`
-to keep scalars in locals recovers it. **Allocations:** 10,000 steps of the chain and of the looper, and
-a painted frame with a press, allocate **0** times.
+Composition costs nothing over the same code by hand over a struct (equal output, bit for bit). Both
+lose 1.4 ns to a loop holding scalars in locals: the echo's store `samples[at] = y` lands at a run-time
+index in the block holding the smoother's value and `at`, so LLVM reloads both every sample (the
+combinators escaped by a quirk of alias analysis). **Allocations:** 10,000 steps of the chain and of the
+looper, and a painted frame with a press, allocate **0** times.
 
 ## 10. Reading: what we take, what we leave
 
-**Elliott and Hudak, *Functional Reactive Animation* (1997)**: we take behaviours of continuous time and
-timed events, so animation is sampled; we leave integration as a primitive, which hides the step that
-determinism needs. **Elliott, *Push-Pull FRP* (2009)**: we take decisions pushed and closed forms pulled
-at the frame; we leave its runtime (`unamb`, racing threads), which is not deterministic. **Elliott,
-*Denotational Design with Type Class Morphisms* (2009)**: we take the method, a meaning that is a
-homomorphism for each operation (our composition laws, the sampling law); Rust has no classes to carry
-the laws, so they live here and in tests.
+**Elliott and Hudak, *Functional Reactive Animation* (1997)**: we take behaviours of time and timed
+events, so animation is sampled; we leave integration as a primitive, which hides the step. **Elliott,
+*Push-Pull FRP* (2009)**: we take decisions pushed and closed forms pulled at the frame; we leave its
+runtime (`unamb`, racing threads). **Elliott, *Denotational Design with Type Class Morphisms* (2009)**:
+we take a meaning that is a homomorphism for each operation (our composition and sampling laws); Rust
+has no classes to carry laws, so they live here and in tests.
 
 **Yampa (Nilsson, Courtney, Peterson 2002)**: we take signal functions, primary and causal; we leave a
 variable `dt`, dynamic collections (`pSwitch`; we have pools), and combinator wiring, which read worse
@@ -328,16 +329,22 @@ product of states; a Moore machine is a comonad that always has a reading (our `
 is a monoid homomorphism is incremental, which we take for store columns (rebuilt in chunks, merged,
 kept up as the log grows); we leave the coroutine `Plan` style, which needs boxed continuations.
 **SuperCollider (McCartney 2002)**: a server steps unit generators in blocks at an audio and a control
-rate, driven by a client's timestamped messages, and synths meet on buses. It confirms that decisions
-travel as timestamped messages apart from running state, and that two rates in one runner are cheap and
-deterministic (control rate is a `Periodic` clock at RATE/64 stepped by the audio runner). We leave the
-graph built at run time (`/s_new`, node numbers), buses named by bare integers, and the network.
+rate, driven by a client's timestamped messages. It confirms that decisions travel as timestamped
+messages apart from running state, and that two rates in one runner are cheap (control rate is a
+`Periodic` clock at RATE/64). We leave the graph built at run time.
+
+**Faust (Orlarey, Fober, Letz 2009)**: its algebra (sequence, parallel, split, merge, recursion with a
+one-sample delay: our pipe, product, fan-out and feedback) compiles a whole graph to one loop per block
+over one object's state. We take that loop (our inlined `run`) and the state as one value. Compiling the
+graph whole decides once which state stays in registers across the block, the decision behind §9's 1.4
+ns gap, which plain machines leave to `run` until §11 settles it. We leave a separate language. **Game
+engines' fixed timestep (Fiedler 2004)**: a constant `dt` fed from an accumulator of wall time, the
+remainder carried, a cap on the spiral of death, and drawing at `alpha` between the last two states. We
+take all of it (§4) but the float accumulator, which drifts, and interpolating whole states rather than
+readings.
 
 ## 11. Not settled
 
-- Whether a delay line gets a type that keeps its scalars out of the reloaded block, or `run` is left to
-  the author to override (1.4 ns a sample per echo is at stake).
-- Whether flooper's log holds each press's tick; safe placement of a state larger than the stack
-  (bytemuck's `zeroed_box` needs `Zeroable`, which rules out most enums).
-- How flooper draws natively (`tiny-skia`, as Typst does, or the GPU); the scene does not depend on it.
-
+- Whether a delay-line type keeps scalars in registers, or each `run` does (1.4 ns a sample per echo);
+  what flooper's log holds; safe placement of a state larger than the stack (bytemuck's `zeroed_box`
+  rules out most enums); and whether flooper draws with `tiny-skia` or the GPU.
