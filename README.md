@@ -1,6 +1,6 @@
 # Prosopon
 
-A page framework: a page is a model, a pure `update` and a `view`; a small host paints the view and runs the effects the page asks for. Written in Rust, painted by a small TypeScript host. Design: [docs/DESIGN.md](docs/DESIGN.md).
+A page framework: a page is a model, a pure `update` and a `view`; a small host paints the view and runs the effects the page asks for. Written in Rust, painted by a small TypeScript host. Design: [docs/DESIGN.md](docs/DESIGN.md); state that lives over time, clocks and the scene: [docs/design-machines.md](docs/design-machines.md).
 
 - `crates/viewtree`: the view tree, the keyed diff, the patch format and the runtime
 - `crates/tiles`: a tree of pages arranged for a viewport
