@@ -7,6 +7,7 @@ pub mod chain;
 pub mod combinators;
 pub mod looper;
 pub mod pages;
+pub mod records;
 
 /// A domain of ticks. Two clocks at the same rate are still two clocks: two sound cards at 48 kHz drift.
 pub trait Clock: 'static {}
@@ -75,6 +76,43 @@ pub trait Machine {
             *out = self.step(tick, *x);
             tick = tick.next();
         }
+    }
+}
+
+/// Pipe: `a`'s output is `b`'s input at the same tick, and the state is the pair.
+pub struct Pipe<A, B>(pub A, pub B);
+
+impl<A: Machine, B: Machine<Clock = A::Clock, In = A::Out>> Machine for Pipe<A, B> {
+    type Clock = A::Clock;
+    type In = A::In;
+    type Out = B::Out;
+    fn step(&mut self, tick: Tick<Self::Clock>, input: A::In) -> B::Out {
+        self.1.step(tick, self.0.step(tick, input))
+    }
+}
+
+/// Product: a pair of machines on one clock is a machine of pairs, each part stepped on its own input.
+impl<A: Machine, B: Machine<Clock = A::Clock>> Machine for (A, B) {
+    type Clock = A::Clock;
+    type In = (A::In, B::In);
+    type Out = (A::Out, B::Out);
+    fn step(&mut self, tick: Tick<Self::Clock>, (a, b): Self::In) -> Self::Out {
+        (self.0.step(tick, a), self.1.step(tick, b))
+    }
+}
+
+/// Product of `N`: an array of machines is a machine of arrays, the parts stepped in index order.
+impl<M: Machine, const N: usize> Machine for [M; N] {
+    type Clock = M::Clock;
+    type In = [M::In; N];
+    type Out = [M::Out; N];
+    fn step(&mut self, tick: Tick<Self::Clock>, input: Self::In) -> Self::Out {
+        let mut at = 0;
+        input.map(|x| {
+            let out = self[at].step(tick, x);
+            at += 1;
+            out
+        })
     }
 }
 

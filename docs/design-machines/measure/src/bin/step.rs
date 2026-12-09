@@ -106,6 +106,18 @@ fn main() {
     println!("looper, state held by the runner: {held_ns:.3} ns a sample");
     println!("looper, plain structs: {plain_ns:.3} ns a sample");
 
+    let cues = machines_measure::records::cues(BLOCK);
+    let (mut derived, mut kinded, mut plain, mut array) = machines_measure::records::bands();
+    let mut mixed = vec![(0.0, 0.0); BLOCK];
+    let derived_ns = timed(|| audio.run(&mut derived, black_box(&cues), black_box(&mut mixed)));
+    let kinded_ns = timed(|| audio.run(&mut kinded, black_box(&cues), black_box(&mut mixed)));
+    let plain_ns = timed(|| audio.run(&mut plain, black_box(&cues), black_box(&mut mixed)));
+    let array_ns = timed(|| audio.run(&mut array, black_box(&cues), black_box(&mut mixed)));
+    println!("band of three loops, derived: {derived_ns:.3} ns a sample");
+    println!("band of three loops, kinded: {kinded_ns:.3} ns a sample");
+    println!("band of three loops, plain: {plain_ns:.3} ns a sample");
+    println!("band of three loops, array: {array_ns:.3} ns a sample");
+
     let mut frames = Runner::<Frame>::default();
     let mut painter = plain::Painter::default();
     let look = Look {

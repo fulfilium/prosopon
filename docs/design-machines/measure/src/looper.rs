@@ -270,3 +270,30 @@ pub fn paint(shown: &mut Shown, reading: Reading, scene: &mut Scene<Press>) {
         rgba: 0x4caf_50ff,
     });
 }
+
+impl crate::Machine for Take {
+    type Clock = crate::Audio;
+    type In = (f32, Option<Press>);
+    type Out = f32;
+    fn step(&mut self, _: crate::Tick<crate::Audio>, (mic, press): Self::In) -> f32 {
+        self.hear(mic, press)
+    }
+}
+
+impl crate::Machine for Ramp {
+    type Clock = crate::Audio;
+    type In = (f32, Option<f32>);
+    type Out = f32;
+    fn step(&mut self, _: crate::Tick<crate::Audio>, (x, to): Self::In) -> f32 {
+        self.apply(x, to)
+    }
+}
+
+impl crate::Machine for Meter {
+    type Clock = crate::Audio;
+    type In = f32;
+    type Out = (f32, f32);
+    fn step(&mut self, _: crate::Tick<crate::Audio>, x: f32) -> (f32, f32) {
+        (x, self.level(x))
+    }
+}

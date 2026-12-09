@@ -1,5 +1,6 @@
 //! The claims the note's numbers rest on: each composite computes what the hand-written loop computes, bit for bit;
-//! the three looper pages are one looper; and stepping allocates nothing after start.
+//! the three looper pages are one looper, as are the four forms of a record of loops; pipe and product keep their
+//! laws; and stepping allocates nothing after start.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
@@ -101,4 +102,52 @@ fn ten_thousand_steps_allocate_nothing() {
     let pressed = frames.step(&mut painter, look(Some((40.0, 20.0))));
     assert_eq!(taken() - before, 0);
     assert_eq!(pressed, Some(Press::Record));
+}
+
+#[test]
+fn every_form_of_the_record_is_one_band() {
+    let (mut derived, mut kinded, mut plain, mut array) = machines_measure::records::bands();
+    let mut runners = [(); 4].map(|()| Runner::<Audio>::default());
+    for cue in machines_measure::records::cues(48_000) {
+        let out = runners[0].step(&mut plain, cue);
+        assert_eq!(out, runners[1].step(&mut derived, cue));
+        assert_eq!(out, runners[2].step(&mut kinded, cue));
+        assert_eq!(out, runners[3].step(&mut array, cue));
+    }
+}
+
+#[test]
+fn pipe_is_associative_and_interchanges_with_product() {
+    use machines_measure::Pipe;
+    use machines_measure::chain::{Echo, Gain, Ring, Smooth};
+    use machines_measure::looper::{Meter, Take};
+    let smooth = || Smooth {
+        y: machines_measure::Prev::new(0.0),
+    };
+    let echo = || Echo {
+        ring: Ring::silent(),
+    };
+    let mut left = Pipe(Pipe(Gain, smooth()), echo());
+    let mut right = Pipe(Gain, Pipe(smooth(), echo()));
+    let mut piped_products = Pipe(
+        (Take::empty(), Take::empty()),
+        (Meter::default(), Meter::default()),
+    );
+    let mut product_of_pipes = (
+        Pipe(Take::empty(), Meter::default()),
+        Pipe(Take::empty(), Meter::default()),
+    );
+    let mut runners = [(); 4].map(|()| Runner::<Audio>::default());
+    for (h, x) in session(20_000).into_iter().zip(tone(20_000)) {
+        let (l, r) = (
+            runners[0].step(&mut left, x),
+            runners[1].step(&mut right, x),
+        );
+        assert_eq!(l.to_bits(), r.to_bits());
+        let input = ((h.mic, h.press), (x, h.press));
+        assert_eq!(
+            runners[2].step(&mut piped_products, input),
+            runners[3].step(&mut product_of_pipes, input)
+        );
+    }
 }
