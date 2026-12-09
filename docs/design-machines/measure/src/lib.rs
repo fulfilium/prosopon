@@ -1,0 +1,183 @@
+//! The least of `docs/design-machines.md` that the measurements need: clocks, the tick only a runner makes, the
+//! machine trait, a runner over blocks, and the candidates the note compares.
+
+use std::marker::PhantomData;
+
+pub mod chain;
+pub mod combinators;
+pub mod looper;
+pub mod pages;
+pub mod records;
+
+/// A domain of ticks. Two clocks at the same rate are still two clocks: two sound cards at 48 kHz drift.
+pub trait Clock: 'static {}
+
+/// A clock whose tick `n` falls at `n / RATE` seconds.
+pub trait Periodic: Clock {
+    const RATE: u32;
+}
+
+/// The sound card's clock.
+pub struct Audio;
+impl Clock for Audio {}
+impl Periodic for Audio {
+    const RATE: u32 = 48_000;
+}
+
+/// The display's clock: a tick at each frame the screen asks for, at no fixed rate.
+pub struct Frame;
+impl Clock for Frame {}
+
+/// The `n`th tick of `C`. Only a runner of `C` makes one, so only a machine on `C` can be stepped with it.
+pub struct Tick<C> {
+    n: u64,
+    clock: PhantomData<fn() -> C>,
+}
+
+impl<C> Clone for Tick<C> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<C> Copy for Tick<C> {}
+
+impl<C> Tick<C> {
+    #[must_use]
+    pub fn n(self) -> u64 {
+        self.n
+    }
+
+    /// The tick after this one, on the same clock.
+    #[must_use]
+    pub fn next(self) -> Self {
+        Self {
+            n: self.n + 1,
+            clock: PhantomData,
+        }
+    }
+}
+
+/// A causal function from a stream of `In` to a stream of `Out`, one of each per tick of `Clock`. `&mut self` is
+/// the state it threads from one tick to the next.
+pub trait Machine {
+    type Clock: Clock;
+    type In;
+    type Out;
+    fn step(&mut self, tick: Tick<Self::Clock>, input: Self::In) -> Self::Out;
+
+    /// One tick for each input, from `first`. A machine may override this to hold its scalars in locals for
+    /// the block.
+    fn run(&mut self, first: Tick<Self::Clock>, input: &[Self::In], output: &mut [Self::Out])
+    where
+        Self::In: Copy,
+    {
+        let mut tick = first;
+        for (x, out) in input.iter().zip(output.iter_mut()) {
+            *out = self.step(tick, *x);
+            tick = tick.next();
+        }
+    }
+}
+
+/// Pipe: `a`'s output is `b`'s input at the same tick, and the state is the pair.
+pub struct Pipe<A, B>(pub A, pub B);
+
+impl<A: Machine, B: Machine<Clock = A::Clock, In = A::Out>> Machine for Pipe<A, B> {
+    type Clock = A::Clock;
+    type In = A::In;
+    type Out = B::Out;
+    fn step(&mut self, tick: Tick<Self::Clock>, input: A::In) -> B::Out {
+        self.1.step(tick, self.0.step(tick, input))
+    }
+}
+
+/// Product: a pair of machines on one clock is a machine of pairs, each part stepped on its own input.
+impl<A: Machine, B: Machine<Clock = A::Clock>> Machine for (A, B) {
+    type Clock = A::Clock;
+    type In = (A::In, B::In);
+    type Out = (A::Out, B::Out);
+    fn step(&mut self, tick: Tick<Self::Clock>, (a, b): Self::In) -> Self::Out {
+        (self.0.step(tick, a), self.1.step(tick, b))
+    }
+}
+
+/// Product of `N`: an array of machines is a machine of arrays, the parts stepped in index order.
+impl<M: Machine, const N: usize> Machine for [M; N] {
+    type Clock = M::Clock;
+    type In = [M::In; N];
+    type Out = [M::Out; N];
+    fn step(&mut self, tick: Tick<Self::Clock>, input: Self::In) -> Self::Out {
+        let mut at = 0;
+        input.map(|x| {
+            let out = self[at].step(tick, x);
+            at += 1;
+            out
+        })
+    }
+}
+
+/// A value carried from one tick to the next: the delay that makes a feedback loop well defined.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Prev<T>(T);
+
+impl<T: Copy> Prev<T> {
+    #[must_use]
+    pub const fn new(first: T) -> Self {
+        Self(first)
+    }
+    #[must_use]
+    pub fn get(&self) -> T {
+        self.0
+    }
+    pub fn set(&mut self, next: T) {
+        self.0 = next;
+    }
+}
+
+/// The one thing that owns a clock and steps a machine on it, one tick at a time or a block the sound card asks for.
+pub struct Runner<C> {
+    next: u64,
+    clock: PhantomData<fn() -> C>,
+}
+
+impl<C: Clock> Default for Runner<C> {
+    fn default() -> Self {
+        Self {
+            next: 0,
+            clock: PhantomData,
+        }
+    }
+}
+
+impl<C: Clock> Runner<C> {
+    /// The next tick.
+    pub fn step<M: Machine<Clock = C>>(&mut self, machine: &mut M, input: M::In) -> M::Out {
+        let tick = Tick {
+            n: self.next,
+            clock: PhantomData,
+        };
+        self.next += 1;
+        machine.step(tick, input)
+    }
+
+    /// One tick a sample of `input`, each output written into `output`.
+    pub fn run<M: Machine<Clock = C>>(
+        &mut self,
+        machine: &mut M,
+        input: &[M::In],
+        output: &mut [M::Out],
+    ) where
+        M::In: Copy,
+    {
+        let ticks = input.len().min(output.len());
+        machine.run(
+            Tick {
+                n: self.next,
+                clock: PhantomData,
+            },
+            input,
+            output,
+        );
+        self.next += ticks as u64;
+    }
+}
