@@ -1,0 +1,24 @@
+[package]
+name = "machines-measure"
+description = "The three measurements of docs/design-machines.md, and the sketch of the types they need"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.97"
+license = "MIT OR Apache-2.0"
+publish = false
+
+# Outside the workspace, so Typst enters no lockfile of the framework.
+[workspace]
+
+[dependencies]
+typst = "=0.15.1"
+typst-layout = "=0.15.1"
+typst-render = "=0.15.1"
+typst-assets = { version = "=0.15.1", features = ["fonts"] }
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
