@@ -1,12 +1,15 @@
 //! Nanoseconds a sample, as the median of 15 rounds of 100 blocks of one second at 48 kHz: three composed audio
-//! machines against the same code written by hand.
+//! machines against the same code written by hand, then the looper's core as each candidate page writes it, then
+//! one frame of its painter.
 
 use std::hint::black_box;
 use std::time::Instant;
 
 use machines_measure::chain::{Chain, Hand, run_wired, tone, wired};
 use machines_measure::combinators::Arrow;
-use machines_measure::{Audio, Runner};
+use machines_measure::looper::{Heard, Mode, Played, Reading};
+use machines_measure::pages::{Look, held, plain, session};
+use machines_measure::{Audio, Frame, Runner};
 
 const BLOCK: usize = 48_000;
 const BLOCKS: u32 = 100;
@@ -25,6 +28,17 @@ fn timed(mut block: impl FnMut()) -> f64 {
         .collect();
     rounds.sort_by(f64::total_cmp);
     rounds[ROUNDS / 2]
+}
+
+fn sound<M: Arrow<In = Heard, Out = Played>>(
+    machine: &M,
+    state: &mut M::State,
+    heard: &[Heard],
+    out: &mut [Played],
+) {
+    for (h, o) in heard.iter().zip(out.iter_mut()) {
+        *o = machine.step(state, *h);
+    }
 }
 
 fn main() {
@@ -57,4 +71,57 @@ fn main() {
     println!("three machines, combinators: {wired_ns:.3} ns a sample");
     println!("by hand, state in fields: {fields:.3} ns a sample");
     println!("by hand, state in locals: {locals:.3} ns a sample");
+
+    let heard = session(BLOCK);
+    let quiet = Played {
+        out: 0.0,
+        reading: Reading {
+            mode: Mode::Empty,
+            level: 0.0,
+        },
+    };
+    let mut played = vec![quiet; BLOCK];
+    let looper = machines_measure::pages::wired::looper();
+    let mut looper_state = Box::new(looper.start());
+    let wired_ns = timed(|| {
+        sound(
+            &looper,
+            &mut looper_state,
+            black_box(&heard),
+            black_box(&mut played),
+        );
+    });
+    let mut running = Box::new(held::Looper.start());
+    let held_ns = timed(|| {
+        sound(
+            &held::Looper,
+            &mut running,
+            black_box(&heard),
+            black_box(&mut played),
+        );
+    });
+    let mut looper = Box::new(plain::Looper::new());
+    let plain_ns = timed(|| audio.run(&mut *looper, black_box(&heard), black_box(&mut played)));
+    println!("looper, wired by combinators: {wired_ns:.3} ns a sample");
+    println!("looper, state held by the runner: {held_ns:.3} ns a sample");
+    println!("looper, plain structs: {plain_ns:.3} ns a sample");
+
+    let mut frames = Runner::<Frame>::default();
+    let mut painter = plain::Painter::default();
+    let look = Look {
+        reading: Reading {
+            mode: Mode::Playing { len: 10, at: 3 },
+            level: 0.5,
+        },
+        pointer: Some((40.0, 20.0)),
+    };
+    let count = 100_000u32;
+    let start = Instant::now();
+    for _ in 0..count {
+        black_box(frames.step(&mut painter, black_box(look)));
+    }
+    println!(
+        "painter, one frame of the control page: {:.0} ns",
+        start.elapsed().as_secs_f64() * 1e9 / f64::from(count)
+    );
 }

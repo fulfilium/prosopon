@@ -1,10 +1,12 @@
 //! The least of `docs/design-machines.md` that the measurements need: clocks, the tick only a runner makes, the
-//! machine trait, a runner, and three audio machines composed.
+//! machine trait, a runner over blocks, and the candidates the note compares.
 
 use std::marker::PhantomData;
 
 pub mod chain;
 pub mod combinators;
+pub mod looper;
+pub mod pages;
 
 /// A domain of ticks. Two clocks at the same rate are still two clocks: two sound cards at 48 kHz drift.
 pub trait Clock: 'static {}
@@ -20,6 +22,10 @@ impl Clock for Audio {}
 impl Periodic for Audio {
     const RATE: u32 = 48_000;
 }
+
+/// The display's clock: a tick at each frame the screen asks for, at no fixed rate.
+pub struct Frame;
+impl Clock for Frame {}
 
 /// The `n`th tick of `C`. Only a runner of `C` makes one, so only a machine on `C` can be stepped with it.
 pub struct Tick<C> {
