@@ -1,4 +1,4 @@
-//! The least of `docs/design-machines.md` that the measurements need: clocks, the tick only a runner makes, the
+//! The least of `docs/design-machines.md` that the measurements need: clocks, the ticks only a runner makes, the
 //! machine trait, a runner over blocks, and the candidates the note compares.
 
 use std::marker::PhantomData;
@@ -46,14 +46,34 @@ impl<C> Tick<C> {
     pub fn n(self) -> u64 {
         self.n
     }
+}
 
-    /// The tick after this one, on the same clock.
-    #[must_use]
-    pub fn next(self) -> Self {
-        Self {
-            n: self.n + 1,
-            clock: PhantomData,
-        }
+/// The ticks of one block. Only a runner makes one, so a machine that holds a tick cannot make the ticks after it.
+pub struct Ticks<C> {
+    first: u64,
+    len: usize,
+    clock: PhantomData<fn() -> C>,
+}
+
+impl<C> Ticks<C> {
+    /// Each tick of the block with its input and the place for its output; as many as the block has ticks.
+    pub fn each<'a, I, O>(
+        self,
+        input: &'a [I],
+        output: &'a mut [O],
+    ) -> impl Iterator<Item = (Tick<C>, &'a I, &'a mut O)> {
+        let (first, len) = (self.first, self.len.min(input.len()).min(output.len()));
+        input[..len]
+            .iter()
+            .zip(&mut output[..len])
+            .enumerate()
+            .map(move |(at, (x, out))| {
+                let tick = Tick {
+                    n: first + at as u64,
+                    clock: PhantomData,
+                };
+                (tick, x, out)
+            })
     }
 }
 
@@ -65,16 +85,13 @@ pub trait Machine {
     type Out;
     fn step(&mut self, tick: Tick<Self::Clock>, input: Self::In) -> Self::Out;
 
-    /// One tick for each input, from `first`. A machine may override this to hold its scalars in locals for
-    /// the block.
-    fn run(&mut self, first: Tick<Self::Clock>, input: &[Self::In], output: &mut [Self::Out])
+    /// One tick for each input. A machine may override this to hold its scalars in locals for the block.
+    fn run(&mut self, ticks: Ticks<Self::Clock>, input: &[Self::In], output: &mut [Self::Out])
     where
         Self::In: Copy,
     {
-        let mut tick = first;
-        for (x, out) in input.iter().zip(output.iter_mut()) {
+        for (tick, x, out) in ticks.each(input, output) {
             *out = self.step(tick, *x);
-            tick = tick.next();
         }
     }
 }
@@ -169,15 +186,13 @@ impl<C: Clock> Runner<C> {
     ) where
         M::In: Copy,
     {
-        let ticks = input.len().min(output.len());
-        machine.run(
-            Tick {
-                n: self.next,
-                clock: PhantomData,
-            },
-            input,
-            output,
-        );
-        self.next += ticks as u64;
+        let len = input.len().min(output.len());
+        let ticks = Ticks {
+            first: self.next,
+            len,
+            clock: PhantomData,
+        };
+        self.next += len as u64;
+        machine.run(ticks, input, output);
     }
 }
