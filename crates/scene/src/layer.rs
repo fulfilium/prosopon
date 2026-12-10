@@ -6,7 +6,7 @@
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use clocked::{Clock, Full, Machine, Queue, Read, Tick, Write, queue};
+use clocked::{Clock, Machine, Queue, Read, Tick, Write, queue};
 
 use crate::{Item, Place, Scene};
 
@@ -30,19 +30,12 @@ impl Key {
     }
 }
 
-/// The typesetter, on its own clock `A`: each tick it typesets the oldest content asked for and sends the layer back.
-/// When the way back is full it holds the layer and sends it at a later tick, before it takes the next content.
+/// The typesetter, on its own clock `A`: each tick it typesets the oldest content asked for and sends the layer back,
+/// when the way back has room for it.
 pub struct Typesetter<A, T: Typeset, const N: usize> {
     typeset: T,
     asked: Read<A, Queue<T::Content, N>>,
     typeset_out: Write<A, Queue<(Key, T::Layer), N>>,
-    hand: Hand<T::Layer>,
-}
-
-/// What the typesetter holds between ticks.
-enum Hand<L> {
-    Empty,
-    Holding(Key, L),
 }
 
 impl<A: Clock, T: Typeset, const N: usize> Machine for Typesetter<A, T, N> {
@@ -50,17 +43,10 @@ impl<A: Clock, T: Typeset, const N: usize> Machine for Typesetter<A, T, N> {
     type In<'t> = ();
     type Out = ();
     fn step(&mut self, t: Tick<A>, (): ()) {
-        let next = match std::mem::replace(&mut self.hand, Hand::Empty) {
-            Hand::Holding(key, layer) => Some((key, layer)),
-            Hand::Empty => self
-                .asked
-                .pop(t)
-                .map(|content| (Key::of(content), self.typeset.typeset(content))),
-        };
-        if let Some(made) = next
-            && let Err(Full((key, layer))) = self.typeset_out.push(t, made)
+        if let Some(room) = self.typeset_out.reserve(t)
+            && let Some(content) = self.asked.pop(t)
         {
-            self.hand = Hand::Holding(key, layer);
+            room.put((Key::of(content), self.typeset.typeset(content)));
         }
     }
 }
@@ -105,7 +91,6 @@ where
             typeset,
             asked,
             typeset_out,
-            hand: Hand::Empty,
         },
         Memo {
             ask,
@@ -193,8 +178,9 @@ impl<B: Clock, T: Typeset, const N: usize, const S: usize, const P: usize> Memo<
             })
             .min_by_key(|(age, _)| *age);
         if let Some((_, slot)) = evictable
-            && self.ask.push(t, content).is_ok()
+            && let Some(room) = self.ask.reserve(t)
         {
+            room.put(content);
             *slot = Slot::Asked(key);
         }
     }
