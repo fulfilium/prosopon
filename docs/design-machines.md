@@ -3,7 +3,7 @@
 The abstractions Prosopon uses for state that lives over time, so that an application's state layout,
 clocks and capacities are fixed when it is compiled. The clocked core of §13 is built: `crates/clocked`,
 with its law kit and the looper's core as its example (`cargo run --release -p clocked --example
-looper`). The numbers that chose its forms come from `docs/design-machines/measure`, a crate outside the
+looper`). So is the scene crate, `crates/scene`, which draws the looper's panel. The numbers that chose its forms come from `docs/design-machines/measure`, a crate outside the
 workspace. Its first program will be flooper, a looper at 48 kHz run as a Linux program with no browser.
 
 Two rules decide most of what follows. **Every state has exactly one writer**, the machine that steps
@@ -158,8 +158,10 @@ pub fn lerp<A: Periodic, B, T: Lerp + Send>(first: T) -> Ends<A, B, Lerped<A, T>
 *Latest* reads the last value written at or before tₘ; *Queue* gives each value once, in order, and a
 full queue hands back `Full(value)`; *Lerp* draws the line through the writer's last two values at the
 writer's fraction of a tick, `Alpha<A>`, which only the fixed step makes (§5), so the reader is one
-writer tick behind. Payloads are `Copy`, so a crossing is one copy and neither end drops a value; no case
-in the looper needed more. Each end is `Send` and moves to its clock's thread; neither locks or
+writer tick behind. A latest's payload is `Copy`, since its reader may read one slot twice; a queue's
+moves through it, so it may own storage, as a typeset layer does (§7), and the values never read are
+dropped with the ring. A writer whose value is costly to make asks for room first (`reserve(Tick<A>) ->
+Option<Room>`, then `room.put(value)`); `push` is the two together. Each end is `Send` and moves to its clock's thread; neither locks or
 allocates after it is made. Latest is a **triple buffer**, not the seqlock this note first named: a
 seqlock's reader copies a value while the writer may be writing it, a data race in Rust's memory model
 whatever the retry, while three slots handed over by one atomic swap never share a slot. Queue is a
@@ -248,27 +250,63 @@ generic associated type) to take `&'t S`, and the core has it: the measurement c
 
 ## 7. The scene, and typesetting as a memoised derivation
 
+Built as `crates/scene`:
+
 ```rust
-pub struct Scene<N> { pub items: Vec<Item>, pub regions: Vec<(Rect, N)> }
-pub enum Item { Fill { rect: Rect, rgba: u32 }, Text { at: Point, run: TextRun },
-                Image { rect: Rect, id: Id }, Layer { at: Affine, key: Hash } }
-impl<N: Copy> Scene<N> { pub fn hit(&self, x: f32, y: f32) -> Option<N>; }
-pub fn layer(key: Hash) -> Layer;   // pure: the typeset content whose hash is `key`
+pub struct Scene<N, C> { pub items: Vec<Item<C>>, pub regions: Vec<(Rect, N)> }
+pub enum Item<C> { Fill { rect: Rect, rgba: u32 }, Layer { at: Point, place: Place, content: C } }
+impl<N: Copy, C> Scene<N, C> { pub fn hit(&self, at: Point) -> Option<N>; }
+impl<N, C> Scene<N, C> { pub fn paint(&self, memo: &Memo<..>, canvas: &mut impl Canvas<T::Layer>); }
+pub trait Canvas<L> { fn fill(&mut self, rect: Rect, rgba: u32); fn layer(&mut self, at: Point, layer: &L); }
 ```
 
 **Law:** `hit` gives the message of the last drawn region holding the point, or nothing (regions searched
-in reverse order). Plain code and Typst both produce scenes: a Typst page marks a region with
+in reverse order). A rectangle holds its left and top edges and not its right and bottom ones, so two
+that touch share no point. Plain code and Typst both produce scenes: a Typst page marks a region with
 `#region("mute-2")[mute]`, a box that records its name and rectangle as `metadata` labelled `<region>`,
-and the producer parses each name once, at that edge, into `N`.
+and the producer parses each name once, at that edge, into `N`. A painter clears and refills one scene
+each frame, so its vectors keep their storage.
 
-**Typesetting is a pure function from a content hash** (or a store version) to a layer, memoised outside
-the frame step. The painter does not re-typeset "when a decision changes": it names the content it shows
-by hash, and a typesetter on its own clock fills the memo, fed by a `Queue` of hashes and answering
-through a `Latest` of the hashes ready. The frame machine only composes cached layers (a hash not yet
-ready draws the last ready layer for that place), samples behaviours (play head, fades, meters) and
-hit-tests. No dirty flags: a changed content is a new key, an unchanged one a hit. Typesetting thus
-leaves the frame's critical path: §10's recompile (0.5–0.7 ms) and first compile (5–6 ms) run beside the
-frame, and the frame costs 14–15 ns plus the drawing.
+**Typesetting is a pure function from content to a layer**, memoised outside the frame step:
+
+```rust
+pub trait Typeset { type Content: Copy + Hash + Send; type Layer: Send; fn typeset(&mut self, c: Self::Content) -> Self::Layer; }
+pub fn typesetting<A, B, T, const N: usize, const S: usize, const P: usize>(t: T) -> (Typesetter<A, T, N>, Memo<B, T, N, S, P>);
+impl Machine for Typesetter<A, T, N> { type Clock = A; type In<'t> = (); type Out = (); }
+impl Memo<B, T, N, S, P> { pub fn frame(&mut self, Tick<B>, &Scene<R, T::Content>); pub fn shown(&self, Place) -> Option<&T::Layer>; }
+```
+
+The painter names the content it shows; the memo keys it by the content's hash. Each frame the memo takes
+the layers typeset since the last, and each place draws the layer of its content when it is ready and
+the last layer it drew when not. Content with no layer is asked for through a `Queue` to the typesetter,
+which on each tick of its own clock takes the oldest content asked for and sends the layer back through
+another `Queue`, when that queue has room. No dirty flags: a changed content is a new key, an unchanged
+one a hit. Typesetting thus leaves the frame's critical path: §10's recompile (0.5–0.7 ms) and first
+compile (5–6 ms) run beside the frame. A frame allocates nothing; an evicted layer is dropped.
+
+**Eviction is by the hashes the frame draws.** The memo has `S` slots, fixed at start. A slot whose
+layer the frame being drawn shows, as its content or as a place's last layer, is kept, and so is one
+whose layer is on its way; any other may be taken, the one drawn longest ago first. Eviction by count
+alone could drop the last layer a place shows while its next is typeset, and the place would flash empty;
+keeping what the frame draws never does, and the rest stays as a cache, so the looper's mode line,
+which cycles through five words, is typeset five times in a session and then always hits. The cost is a
+rule on `S`: at least twice the layers a frame draws (each place's last and its next), or content waits
+to be asked for. The policy is the one `filter_map` in `Memo::ask`.
+
+**Where the code differs from the sketch.** *Content, not a hash, in the item.* The sketch's `Layer { at,
+key: Hash }` named content by hash alone, but a typesetter cannot typeset a hash; the item holds the
+content (`Copy`: a `&'static str`, a store's version) and the memo hashes it, so the key is still all the
+memo knows a layer by, and `Hash` stays std's trait. *Layers come back through a queue, not a `Latest`
+of the hashes ready.* A layer is the typesetter's output and has one owner once it crosses; a `Latest` of
+ready hashes would need a memo both clocks share, a second kind of buffer. *Places.* "The last ready
+layer for that place" needs places to be named, so an item names its `Place`, an index below `P`. *No
+`Text` or `Image` item, and a `Point`, not an `Affine`.* Text is a typeset layer, and no example draws an
+image or turns a layer, so neither is in the sum until one does. *Behaviours.* `Behaviour<F>` holds a
+function `F: Fn(Time) -> A`; `map`, `zip` (the applicative's `<*>`, as a pair) and `pure` make the rest
+from `time()`, and `sample(Tick<C>)` takes a periodic clock's tick to its time, `n / RATE`, rounded once,
+so tick 1 at 60 Hz and tick 2 at 120 Hz are one time. A frame has no rate, so the host gives its time
+with it (`Time::from_nanos`). The looper's reading crosses to the panel with the time it was read, and
+the meter and the play head are behaviours of it, sampled at the frame's time.
 
 ## 8. The page today, and the host's effects
 
@@ -286,8 +324,9 @@ rendered; becomes a content-keyed layer, §7). This note proposes the change; th
 ## 9. The law kit
 
 Rust cannot state an equation in a trait bound, so a machine, buffer, behaviour, painter or store
-adapter proves membership by passing reusable functions (`clocked::laws`), as the event-store library
-does. A law no example can violate today is stated, not built.
+adapter proves membership by passing reusable functions (`clocked::laws`, and `scene::laws` for
+behaviours and painters, since `clocked` depends on nothing), as the event-store library does. A law no
+example can violate today is stated, not built.
 
 | Law | State |
 |---|---|
@@ -299,8 +338,8 @@ does. A law no example can violate today is stated, not built.
 | nothing allocates after start | built: `allocations` under `Counting`, on ten seconds of the looper on two clocks, the pool and the chain |
 | a lent store keeps interchange, and the order of stepping does not reach it | built in the measurement crate's test, for §6's form, with `In<'t> = &'t S` |
 | each composite equals its loop by hand, bit for bit | built in the measurement crate's test |
-| sampling commutes with `map` and `<*>` for any increasing ticks | stated: no behaviour type yet; built with the scene |
-| an incremental paint equals a fresh paint; a layer depends only on its hash | stated: the painter repaints whole and nothing caches a layer yet |
+| sampling commutes with `map` and `<*>` for any increasing ticks | built: `scene::laws::sampling_commutes`, on the looper's meter and play head, at every tick, 60 Hz, 120 Hz and uneven gaps; a behaviour that keeps a `Cell` fails it |
+| an incremental paint equals a fresh paint; a layer depends only on its hash | built: `scene::laws::painting_is_fresh`, on three seconds of the looper's panel, with a typesetter that keeps up and one that falls behind with fewer slots than labels; a place that never takes its new layer, or a memo that shows another key's layer, fails it |
 | joins commutative, associative, idempotent; rollback; warm restore equals cold load | the event-store library proves these; this framework relies on them |
 
 ## 10. Measurements
@@ -309,7 +348,7 @@ Intel Xeon at 2.10 GHz (the last note's numbers came from a 2.30 GHz machine), R
 LTO. Stepping: medians of nine runs, each a median of 15 rounds of 100 s of sound, the runs of the tree
 before this change (afaf41a) and after it interleaved. `cargo run --release --bin step` still prints the
 chain's rows; the looper's, the band's and the painter's code was there at 2281abb and has since moved
-to the core's example (the looper and the band) or waits for the scene crate (the painter).
+to the core's example (the looper and the band) and its panel, drawn on the scene crate (the painter).
 
 | One step, ns a sample | before | after |
 |---|---|---|
@@ -320,6 +359,7 @@ to the core's example (the looper and the band) or waits for the scene crate (th
 | the looper's core: wired / held (still `Played` each tick) | 6.98 / 6.89 | 6.85 / 7.00 |
 | band of three loops: `product!` / plain / array | 8.40 / 8.38 / 8.47 | 8.63 / 8.29 / 8.60 |
 | one painter frame (scene rebuilt, one hit test), ns a frame | 17 | 15 |
+| one panel frame on the scene crate (also its five labels through the memo, and painted), ns a frame | | 144–145 |
 
 The boxed delay line closes the gap: every form of the chain now costs what the loop over locals costs,
 within 0.1 ns. Splitting the reading saves 8% of the looper, less than the 32-byte `Played` a tick
@@ -348,6 +388,11 @@ read it as no slower, not as faster.
 
 Each changed value was new, so Typst's memo could not answer; all ten regions come back by name.
 
+The panel frame on the scene crate ran three times on the 2.30 GHz machine of the core's table. It costs
+ten times the measurement's painter, which drew text in place and kept no layers: hashing each label's
+content twice a frame and scanning sixteen slots for it dominate. That is a tenth of a microsecond in a
+frame of 16 ms, so the hash is not cached.
+
 ## 11. Reading: what we take, what we leave
 
 **Elliott**: behaviours sampled, not integrated (*FRAN*, 1997); decisions pushed, closed forms pulled
@@ -361,8 +406,8 @@ behind a box. **Fiedler's fixed timestep**: all but its float accumulator.
 
 ## 12. Not settled
 
-What flooper's log holds; whether flooper draws with `tiny-skia` or the GPU; how a typeset layer is
-evicted (by count, or by the hashes the last frame drew).
+What flooper's log holds; whether flooper draws with `tiny-skia` or the GPU (either is a `Canvas`).
+Eviction is settled (§7).
 
 `type In<'t>` is settled: the core has it. Its costs are three. `Pipe` needs `B: for<'t> Machine<In<'t>
 = A::Out>`, so an output cannot borrow, which a decision never does. A `run` override repeats the trait's
@@ -376,7 +421,10 @@ the unmet bound `<Reads as Machine>::In<'t> = u32`, which names the mismatch.
    `Runner` taking its driver, `Fixed`, the buffers (`Latest`, `Queue`, `Lerp`), `Pool`, `Prev`,
    `DelayLine`, `Reset`, `Machine` with `type In<'t>` and `Readout`, `product!`, and the law kit. It
    depends on nothing; flooper is built on it next, with no browser.
-2. **A scene crate**: `Scene` and `hit`, behaviours as a rate-free applicative with the sampling laws,
-   and content-keyed layers with their memo and typesetter clock.
+2. **A scene crate**, built as `crates/scene`: `Scene`, `hit` and `paint` onto a `Canvas`, behaviours
+   as a rate-free applicative with the sampling law, and content-keyed layers with their memo, the
+   typesetter on its own clock, Typst behind `Typeset`, and the painting law. It depends on `clocked`;
+   the looper's example draws its panel with it (a dev-dependency back, which Cargo allows), and its own
+   tests need no Typst.
 3. **The browser host**: `Program` as a machine on the event clock, `Stepper` and `machine::Machine`
    migrated before it (§3), and the effect vocabulary of §8 with its one `Decide` seam to the store.
