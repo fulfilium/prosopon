@@ -95,6 +95,9 @@ dependencies = [
 [[package]]
 name = "clocked"
 version = "0.0.0"
+dependencies = [
+ "scene",
+]
 
 [[package]]
 name = "core_detect"

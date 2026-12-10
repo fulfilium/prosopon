@@ -14,5 +14,9 @@ name = "looper"
 path = "examples/looper/main.rs"
 test = true
 
+# The looper's panel draws a scene; the scene crate depends on this one, which Cargo allows for an example.
+[dev-dependencies]
+scene = { path = "../scene" }
+
 [lints]
 workspace = true
