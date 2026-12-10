@@ -1,0 +1,112 @@
+//! What a frame draws, as `docs/design-machines.md` §7 defines it. A painter builds a [`Scene`] each frame: placed
+//! fills, typeset layers named by their content, and the regions a press lands in, each carrying its message.
+//! [`Scene::hit`] answers which message a press at a point sends.
+
+/// A rectangle on the page, in points from its top left. It holds the points of its left and top edges, not of its
+/// right and bottom ones, so two rectangles that touch share no point.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rect {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+impl Rect {
+    #[must_use]
+    pub fn holds(self, at: Point) -> bool {
+        at.x >= self.x && at.x < self.x + self.w && at.y >= self.y && at.y < self.y + self.h
+    }
+}
+
+/// A point on the page, in points from its top left.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Point {
+    pub x: f32,
+    pub y: f32,
+}
+
+/// Where a layer is drawn, as the painter names it from one frame to the next: an index below the memo's count of
+/// places. While a place's new content is being typeset it draws the layer it drew last.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Place(pub usize);
+
+/// One thing drawn, in order: a filled rectangle, or the layer typeset from `content`, its top left at `at`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Item<C> {
+    Fill { rect: Rect, rgba: u32 },
+    Layer { at: Point, place: Place, content: C },
+}
+
+/// A frame's drawing: its items in the order drawn, and the regions a press lands in, in the same order, each with
+/// the message `N` it sends. `C` is what a layer is typeset from. A painter clears and refills one scene each frame,
+/// so after the first frame its vectors keep their storage and nothing is allocated.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Scene<N, C> {
+    pub items: Vec<Item<C>>,
+    pub regions: Vec<(Rect, N)>,
+}
+
+impl<N, C> Scene<N, C> {
+    /// An empty scene with room for `items` items and `regions` regions.
+    #[must_use]
+    pub fn with_capacity(items: usize, regions: usize) -> Self {
+        Self {
+            items: Vec::with_capacity(items),
+            regions: Vec::with_capacity(regions),
+        }
+    }
+
+    /// Empties the scene, keeping its storage.
+    pub fn clear(&mut self) {
+        self.items.clear();
+        self.regions.clear();
+    }
+}
+
+impl<N: Copy, C> Scene<N, C> {
+    /// The message of the last drawn region holding `at`, which is the one on top; nothing when no region holds it.
+    #[must_use]
+    pub fn hit(&self, at: Point) -> Option<N> {
+        self.regions
+            .iter()
+            .rev()
+            .find(|(rect, _)| rect.holds(at))
+            .map(|&(_, n)| n)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Point, Rect, Scene};
+
+    /// Of two overlapping regions the one drawn last answers where they overlap; each answers alone elsewhere.
+    #[test]
+    fn the_last_drawn_region_answers() {
+        let mut scene = Scene::<char, ()>::with_capacity(0, 2);
+        scene.regions.push((
+            Rect {
+                x: 0.0,
+                y: 0.0,
+                w: 10.0,
+                h: 10.0,
+            },
+            'a',
+        ));
+        scene.regions.push((
+            Rect {
+                x: 5.0,
+                y: 5.0,
+                w: 10.0,
+                h: 10.0,
+            },
+            'b',
+        ));
+        let hit = |x, y| scene.hit(Point { x, y });
+        assert_eq!(hit(7.0, 7.0), Some('b'));
+        assert_eq!(hit(2.0, 2.0), Some('a'));
+        assert_eq!(hit(12.0, 12.0), Some('b'));
+        assert_eq!(hit(10.0, 2.0), None, "a right edge is outside");
+        assert_eq!(hit(20.0, 20.0), None);
+    }
+}

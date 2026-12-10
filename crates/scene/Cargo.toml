@@ -1,0 +1,14 @@
+[package]
+name = "scene"
+description = "What a frame draws: a scene and its hit test, behaviours sampled at a tick, and typeset layers memoised by content"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+clocked = { path = "../clocked" }
+
+[lints]
+workspace = true

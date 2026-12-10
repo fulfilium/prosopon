@@ -380,6 +380,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "scene"
+version = "0.0.0"
+dependencies = [
+ "clocked",
+]
+
+[[package]]
 name = "serde"
 version = "1.0.229"
 source = "registry+https://github.com/rust-lang/crates.io-index"
