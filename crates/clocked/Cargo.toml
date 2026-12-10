@@ -1,0 +1,11 @@
+[package]
+name = "clocked"
+description = "Machines on clocks: ticks only a runner makes, the fixed step, buffers between clocks, a pool, and the laws they keep"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
