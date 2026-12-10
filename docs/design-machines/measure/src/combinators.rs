@@ -2,7 +2,7 @@
 
 use std::marker::PhantomData;
 
-use crate::{Clock, Prev};
+use crate::Clock;
 
 /// Candidate one's library: a machine as a description, `&self`, and a state it is handed, so the combinators
 /// below build the product of the parts' states.
@@ -49,7 +49,7 @@ pub fn mealy<C: Clock, I, O, S: Clone, F: Fn(&mut S, I) -> O>(rest: S, f: F) -> 
 }
 
 /// `m` with its second output fed back as its second input one tick later; `first` is the input of tick 0.
-pub fn feedback<I, O, Z: Copy, M: Arrow<In = (I, Prev<Z>), Out = (O, Z)>>(
+pub fn feedback<I, O, Z: Copy, M: Arrow<In = (I, Z), Out = (O, Z)>>(
     m: M,
     first: Z,
 ) -> Feedback<M, Z> {
@@ -106,7 +106,7 @@ impl<A: Arrow, B: Arrow<Clock = A::Clock>> Arrow for Beside<A, B> {
     }
 }
 
-impl<I, O, Z: Copy, M: Arrow<In = (I, Prev<Z>), Out = (O, Z)>> Arrow for Feedback<M, Z> {
+impl<I, O, Z: Copy, M: Arrow<In = (I, Z), Out = (O, Z)>> Arrow for Feedback<M, Z> {
     type Clock = M::Clock;
     type In = I;
     type Out = O;
@@ -115,7 +115,7 @@ impl<I, O, Z: Copy, M: Arrow<In = (I, Prev<Z>), Out = (O, Z)>> Arrow for Feedbac
         (self.0.start(), self.1)
     }
     fn step(&self, (m, z): &mut Self::State, input: I) -> O {
-        let (out, next) = self.0.step(m, (input, Prev::new(*z)));
+        let (out, next) = self.0.step(m, (input, *z));
         *z = next;
         out
     }

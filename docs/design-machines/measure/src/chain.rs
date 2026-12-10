@@ -35,8 +35,8 @@ impl Ring {
 pub fn wired() -> impl Arrow<Clock = Audio, In = f32, Out = f32> {
     let gain = lift::<Audio, _, _, _>(|x: f32| x * GAIN);
     let smooth = feedback(
-        lift::<Audio, _, _, _>(|(x, y): (f32, Prev<f32>)| {
-            let y = y.get() + SMOOTH * (x - y.get());
+        lift::<Audio, _, _, _>(|(x, y): (f32, f32)| {
+            let y = y + SMOOTH * (x - y);
             (y, y)
         }),
         0.0,
@@ -129,9 +129,10 @@ impl Machine for Smooth {
     type In = f32;
     type Out = f32;
     fn step(&mut self, _: Tick<Audio>, x: f32) -> f32 {
-        let y = self.y.get() + SMOOTH * (x - self.y.get());
-        self.y.set(y);
-        y
+        self.y.feed(|y| {
+            let y = y + SMOOTH * (x - y);
+            (y, y)
+        })
     }
 }
 

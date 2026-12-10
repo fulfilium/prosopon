@@ -133,7 +133,9 @@ impl<M: Machine, const N: usize> Machine for [M; N] {
     }
 }
 
-/// A value carried from one tick to the next: the delay that makes a feedback loop well defined.
+/// A value carried from one tick to the next: the delay that makes a feedback loop well defined. `feed` is the
+/// only access, so the value of the previous tick is read before the next is written, and the next is always
+/// written.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Prev<T>(T);
 
@@ -142,12 +144,13 @@ impl<T: Copy> Prev<T> {
     pub const fn new(first: T) -> Self {
         Self(first)
     }
-    #[must_use]
-    pub fn get(&self) -> T {
-        self.0
-    }
-    pub fn set(&mut self, next: T) {
+
+    /// One tick of feedback, `(o, zₙ) = f(zₙ₋₁)`: `f` is handed the previous tick's value and answers this
+    /// tick's output and the value for the next. Several siblings read one delay by stepping inside `f`.
+    pub fn feed<O>(&mut self, f: impl FnOnce(T) -> (O, T)) -> O {
+        let (out, next) = f(self.0);
         self.0 = next;
+        out
     }
 }
 
