@@ -1,6 +1,12 @@
 //! What a frame draws, as `docs/design-machines.md` §7 defines it. A painter builds a [`Scene`] each frame: placed
 //! fills, typeset layers named by their content, and the regions a press lands in, each carrying its message.
-//! [`Scene::hit`] answers which message a press at a point sends.
+//! [`Scene::hit`] answers which message a press at a point sends. What moves on its own between frames, a play head
+//! or a falling meter, is a [`Behaviour`], sampled at the frame's time.
+
+mod behaviour;
+pub mod laws;
+
+pub use behaviour::{Behaviour, Time, pure, time};
 
 /// A rectangle on the page, in points from its top left. It holds the points of its left and top edges, not of its
 /// right and bottom ones, so two rectangles that touch share no point.
