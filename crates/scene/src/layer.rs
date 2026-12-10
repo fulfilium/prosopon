@@ -22,6 +22,13 @@ pub trait Typeset {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Key(u64);
 
+/// The slot an ask took and the key it waits for, which the typesetter sends back with the layer.
+#[derive(Clone, Copy)]
+struct Ticket {
+    slot: usize,
+    key: Key,
+}
+
 impl Key {
     fn of(content: impl Hash) -> Self {
         let mut hasher = DefaultHasher::new();
@@ -34,8 +41,8 @@ impl Key {
 /// when the way back has room for it.
 pub struct Typesetter<A, T: Typeset, const N: usize> {
     typeset: T,
-    asked: Read<A, Queue<T::Content, N>>,
-    typeset_out: Write<A, Queue<(Key, T::Layer), N>>,
+    asked: Read<A, Queue<(Ticket, T::Content), N>>,
+    typeset_out: Write<A, Queue<(Ticket, T::Layer), N>>,
 }
 
 impl<A: Clock, T: Typeset, const N: usize> Machine for Typesetter<A, T, N> {
@@ -44,9 +51,9 @@ impl<A: Clock, T: Typeset, const N: usize> Machine for Typesetter<A, T, N> {
     type Out = ();
     fn step(&mut self, t: Tick<A>, (): ()) {
         if let Some(room) = self.typeset_out.reserve(t)
-            && let Some(content) = self.asked.pop(t)
+            && let Some((ticket, content)) = self.asked.pop(t)
         {
-            room.put((Key::of(content), self.typeset.typeset(content)));
+            room.put((ticket, self.typeset.typeset(content)));
         }
     }
 }
@@ -70,8 +77,8 @@ enum Slot<L> {
 /// or asked, so `S` should be at least twice the layers a frame draws: one for each place's last layer, one for its
 /// next.
 pub struct Memo<B, T: Typeset, const N: usize, const S: usize, const P: usize> {
-    ask: Write<B, Queue<T::Content, N>>,
-    typeset_in: Read<B, Queue<(Key, T::Layer), N>>,
+    ask: Write<B, Queue<(Ticket, T::Content), N>>,
+    typeset_in: Read<B, Queue<(Ticket, T::Layer), N>>,
     slots: [Slot<T::Layer>; S],
     places: [Option<Key>; P],
     frame: u64,
@@ -107,14 +114,12 @@ impl<B: Clock, T: Typeset, const N: usize, const S: usize, const P: usize> Memo<
     /// of its content when it is ready and its last layer when not, and content with no layer is asked for. Nothing
     /// is allocated; an evicted layer is dropped.
     pub fn frame<R>(&mut self, t: Tick<B>, scene: &Scene<R, T::Content>) {
-        while let Some((key, layer)) = self.typeset_in.pop(t) {
-            if let Some(slot) = self.slot(key) {
-                *slot = Slot::Ready {
-                    key,
-                    layer,
-                    drawn: 0,
-                };
-            }
+        while let Some((Ticket { slot, key }, layer)) = self.typeset_in.pop(t) {
+            self.slots[slot] = Slot::Ready {
+                key,
+                layer,
+                drawn: 0,
+            };
         }
         self.frame += 1;
         let frame = self.frame;
@@ -170,18 +175,19 @@ impl<B: Clock, T: Typeset, const N: usize, const S: usize, const P: usize> Memo<
         let frame = self.frame;
         let evictable = self
             .slots
-            .iter_mut()
-            .filter_map(|slot| match slot {
-                Slot::Free => Some((0, slot)),
-                Slot::Ready { drawn, .. } if *drawn < frame => Some((*drawn + 1, slot)),
+            .iter()
+            .enumerate()
+            .filter_map(|(at, slot)| match slot {
+                Slot::Free => Some((0, at)),
+                Slot::Ready { drawn, .. } if *drawn < frame => Some((drawn + 1, at)),
                 Slot::Asked(_) | Slot::Ready { .. } => None,
             })
-            .min_by_key(|(age, _)| *age);
+            .min();
         if let Some((_, slot)) = evictable
             && let Some(room) = self.ask.reserve(t)
         {
-            room.put(content);
-            *slot = Slot::Asked(key);
+            room.put((Ticket { slot, key }, content));
+            self.slots[slot] = Slot::Asked(key);
         }
     }
 }
