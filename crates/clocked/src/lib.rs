@@ -5,8 +5,10 @@
 use std::marker::PhantomData;
 
 mod delay;
+mod fixed;
 
 pub use delay::{DelayLine, Prev};
+pub use fixed::{Alpha, Due, Fixed};
 
 /// A domain of ticks t₀ < t₁ < …, named by a type. Two clocks at one rate are still two clocks: two sound cards at
 /// 48 kHz drift. A value of the type is the clock's driver (a sound card, a display, or a test standing in for one),
