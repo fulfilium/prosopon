@@ -1,12 +1,15 @@
 //! What a frame draws, as `docs/design-machines.md` §7 defines it. A painter builds a [`Scene`] each frame: placed
 //! fills, typeset layers named by their content, and the regions a press lands in, each carrying its message.
 //! [`Scene::hit`] answers which message a press at a point sends. What moves on its own between frames, a play head
-//! or a falling meter, is a [`Behaviour`], sampled at the frame's time.
+//! or a falling meter, is a [`Behaviour`], sampled at the frame's time. A layer is typeset on a clock of its own and
+//! kept in a [`Memo`] by its content; [`Scene::paint`] draws the scene with the memo's layers onto a [`Canvas`].
 
 mod behaviour;
 pub mod laws;
+mod layer;
 
 pub use behaviour::{Behaviour, Time, pure, time};
+pub use layer::{Memo, Typeset, Typesetter, typesetting};
 
 /// A rectangle on the page, in points from its top left. It holds the points of its left and top edges, not of its
 /// right and bottom ones, so two rectangles that touch share no point.
@@ -79,6 +82,36 @@ impl<N: Copy, C> Scene<N, C> {
             .rev()
             .find(|(rect, _)| rect.holds(at))
             .map(|&(_, n)| n)
+    }
+}
+
+/// What draws a scene: a window's painter, or a test's record of what was drawn.
+pub trait Canvas<L> {
+    fn fill(&mut self, rect: Rect, rgba: u32);
+    fn layer(&mut self, at: Point, layer: &L);
+}
+
+impl<N, C> Scene<N, C> {
+    /// Draws each item in order: a fill as it is, a layer as the one `memo` shows at its place. A place that has
+    /// shown no layer yet draws nothing.
+    pub fn paint<B, T, const Q: usize, const S: usize, const P: usize>(
+        &self,
+        memo: &Memo<B, T, Q, S, P>,
+        canvas: &mut impl Canvas<T::Layer>,
+    ) where
+        B: clocked::Clock,
+        T: Typeset<Content = C>,
+    {
+        for item in &self.items {
+            match *item {
+                Item::Fill { rect, rgba } => canvas.fill(rect, rgba),
+                Item::Layer { at, place, .. } => {
+                    if let Some(layer) = memo.shown(place) {
+                        canvas.layer(at, layer);
+                    }
+                }
+            }
+        }
     }
 }
 
