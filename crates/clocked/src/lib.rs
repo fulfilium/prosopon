@@ -4,9 +4,11 @@
 
 use std::marker::PhantomData;
 
+mod buffer;
 mod delay;
 mod fixed;
 
+pub use buffer::{Ends, Full, Kind, Latest, Lerp, Lerped, Queue, Read, Write, latest, lerp, queue};
 pub use delay::{DelayLine, Prev};
 pub use fixed::{Alpha, Due, Fixed};
 
