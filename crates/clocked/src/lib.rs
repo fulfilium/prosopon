@@ -1,12 +1,14 @@
 //! Machines on clocks, as `docs/design-machines.md` defines them. A machine is a causal function from a stream of
 //! inputs to a stream of outputs, one of each per tick of its clock, plus a reading of its state. Only a runner makes
 //! ticks; machines compose by pipe, product and feedback through a delay; two clocks meet only through a buffer.
+//! The law kit in [`laws`] is how a machine shows it is one.
 
 use std::marker::PhantomData;
 
 mod buffer;
 mod delay;
 mod fixed;
+pub mod laws;
 mod pool;
 
 pub use buffer::{Ends, Full, Kind, Latest, Lerp, Lerped, Queue, Read, Write, latest, lerp, queue};
