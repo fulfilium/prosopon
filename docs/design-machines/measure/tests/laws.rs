@@ -7,9 +7,9 @@ use std::cell::Cell;
 
 use machines_measure::chain::{Chain, Hand, run_wired, tone, wired};
 use machines_measure::combinators::Arrow;
-use machines_measure::looper::{Mode, Press, Reading};
+use machines_measure::looper::{Mode, Played, Press, Reading};
 use machines_measure::pages::{Look, held, plain, session};
-use machines_measure::{Audio, Frame, Runner};
+use machines_measure::{Audio, Frame, Readout, Runner};
 
 /// The system allocator, counting every allocation and reallocation on the thread that asks; tests run side by
 /// side on threads of their own.
@@ -64,7 +64,10 @@ fn the_three_looper_pages_are_one_looper() {
     let mut looper = plain::Looper::new();
     let mut audio = Runner::<Audio>::default();
     for h in session(48_000) {
-        let played = audio.step(&mut looper, h);
+        let played = Played {
+            out: audio.step(&mut looper, h),
+            reading: looper.reading(),
+        };
         assert_eq!(played, wired.step(&mut wired_state, h));
         assert_eq!(played, held::Looper.step(&mut running, h));
     }
@@ -109,10 +112,19 @@ fn every_form_of_the_record_is_one_band() {
     let (mut derived, mut kinded, mut plain, mut array) = machines_measure::records::bands();
     let mut runners = [(); 4].map(|()| Runner::<Audio>::default());
     for cue in machines_measure::records::cues(48_000) {
-        let out = runners[0].step(&mut plain, cue);
-        assert_eq!(out, runners[1].step(&mut derived, cue));
-        assert_eq!(out, runners[2].step(&mut kinded, cue));
-        assert_eq!(out, runners[3].step(&mut array, cue));
+        let out = [
+            runners[0].step(&mut plain, cue),
+            runners[1].step(&mut derived, cue),
+            runners[2].step(&mut kinded, cue),
+            runners[3].step(&mut array, cue),
+        ];
+        let levels = [
+            plain.meter.reading(),
+            derived.meter.reading(),
+            kinded.meter.reading(),
+            array.meter.reading(),
+        ];
+        assert!(same(&out, &[out[0]; 4]) && same(&levels, &[levels[0]; 4]));
     }
 }
 

@@ -9,7 +9,7 @@ use machines_measure::chain::{Chain, Hand, run_wired, tone, wired};
 use machines_measure::combinators::Arrow;
 use machines_measure::looper::{Heard, Mode, Played, Reading};
 use machines_measure::pages::{Look, held, plain, session};
-use machines_measure::{Audio, Frame, Runner};
+use machines_measure::{Audio, Frame, Readout, Runner};
 
 const BLOCK: usize = 48_000;
 const BLOCKS: u32 = 100;
@@ -101,14 +101,21 @@ fn main() {
         );
     });
     let mut looper = Box::new(plain::Looper::new());
-    let plain_ns = timed(|| audio.run(&mut *looper, black_box(&heard), black_box(&mut played)));
+    let mut sounded = vec![0.0; BLOCK];
+    // The sound card asks for blocks of 256 samples; after each the runner publishes one reading.
+    let plain_ns = timed(|| {
+        for (h, o) in heard.chunks(256).zip(sounded.chunks_mut(256)) {
+            audio.run(&mut *looper, black_box(h), black_box(o));
+            black_box(looper.reading());
+        }
+    });
     println!("looper, wired by combinators: {wired_ns:.3} ns a sample");
     println!("looper, state held by the runner: {held_ns:.3} ns a sample");
-    println!("looper, plain structs: {plain_ns:.3} ns a sample");
+    println!("looper, plain structs, a reading a block of 256: {plain_ns:.3} ns a sample");
 
     let cues = machines_measure::records::cues(BLOCK);
     let (mut derived, mut kinded, mut plain, mut array) = machines_measure::records::bands();
-    let mut mixed = vec![(0.0, 0.0); BLOCK];
+    let mut mixed = vec![0.0; BLOCK];
     let derived_ns = timed(|| audio.run(&mut derived, black_box(&cues), black_box(&mut mixed)));
     let kinded_ns = timed(|| audio.run(&mut kinded, black_box(&cues), black_box(&mut mixed)));
     let plain_ns = timed(|| audio.run(&mut plain, black_box(&cues), black_box(&mut mixed)));

@@ -3,7 +3,7 @@
 
 use crate::combinators::{Arrow, lift, mealy};
 use crate::looper::{Heard, Meter, Mode, Played, Press, Ramp, Reading, Scene, Shown, Take, paint};
-use crate::{Audio, Frame, Machine, Tick};
+use crate::{Audio, Frame, Machine, Readout, Tick};
 
 /// What the painter hears at a frame: the last reading, and a press if the pointer went down.
 #[derive(Clone, Copy, Debug)]
@@ -122,10 +122,11 @@ pub mod held {
 }
 
 /// Candidate three, the one the note chooses: plain structs whose fields are the parts, and a step that calls them.
+/// Its looper sounds a sample a tick and shows its reading apart.
 pub mod plain {
     use super::paint;
     use super::{
-        Audio, Frame, Heard, Look, Machine, Meter, Played, Press, Ramp, Reading, Scene, Shown,
+        Audio, Frame, Heard, Look, Machine, Meter, Press, Ramp, Reading, Readout, Scene, Shown,
         Take, Tick,
     };
 
@@ -152,21 +153,26 @@ pub mod plain {
         }
     }
 
+    /// A sample out at each tick; what the page shows is a reading, taken once a block.
     impl Machine for Looper {
         type Clock = Audio;
         type In = Heard;
-        type Out = Played;
+        type Out = f32;
 
-        fn step(&mut self, _: Tick<Audio>, heard: Heard) -> Played {
+        fn step(&mut self, t: Tick<Audio>, heard: Heard) -> f32 {
             let out = self
                 .gain
                 .apply(self.take.hear(heard.mic, heard.press), heard.gain);
-            Played {
-                out,
-                reading: Reading {
-                    mode: self.take.mode,
-                    level: self.meter.level(out),
-                },
+            self.meter.step(t, out)
+        }
+    }
+
+    impl Readout for Looper {
+        type Reading = Reading;
+        fn reading(&self) -> Reading {
+            Reading {
+                mode: self.take.mode,
+                level: self.meter.reading(),
             }
         }
     }

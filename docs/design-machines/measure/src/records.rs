@@ -51,8 +51,8 @@ pub mod derived {
     impl Machine for Band {
         type Clock = Audio;
         type In = Cue;
-        type Out = (f32, f32);
-        fn step(&mut self, t: Tick<Audio>, cue: Cue) -> (f32, f32) {
+        type Out = f32;
+        fn step(&mut self, t: Tick<Audio>, cue: Cue) -> f32 {
             let LoopsOut { kick, bass, voice } = self.loops.step(
                 t,
                 LoopsIn {
@@ -116,8 +116,8 @@ pub mod kinded {
     impl Machine for Band {
         type Clock = Audio;
         type In = Cue;
-        type Out = (f32, f32);
-        fn step(&mut self, t: Tick<Audio>, cue: Cue) -> (f32, f32) {
+        type Out = f32;
+        fn step(&mut self, t: Tick<Audio>, cue: Cue) -> f32 {
             let Loops { kick, bass, voice } = self.loops.step(
                 t,
                 Loops {
@@ -147,8 +147,8 @@ pub mod plain {
     impl Machine for Band {
         type Clock = Audio;
         type In = Cue;
-        type Out = (f32, f32);
-        fn step(&mut self, t: Tick<Audio>, cue: Cue) -> (f32, f32) {
+        type Out = f32;
+        fn step(&mut self, t: Tick<Audio>, cue: Cue) -> f32 {
             let kick = self.kick.step(t, (cue.mic, cue.kick));
             let bass = self.bass.step(t, (cue.mic, cue.bass));
             let voice = self.voice.step(t, (cue.mic, cue.voice));
@@ -172,8 +172,8 @@ pub mod array {
     impl Machine for Band {
         type Clock = Audio;
         type In = Cue;
-        type Out = (f32, f32);
-        fn step(&mut self, t: Tick<Audio>, cue: Cue) -> (f32, f32) {
+        type Out = f32;
+        fn step(&mut self, t: Tick<Audio>, cue: Cue) -> f32 {
             let [kick, bass, voice] = self.loops.step(
                 t,
                 [

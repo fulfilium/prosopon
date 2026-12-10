@@ -97,6 +97,13 @@ pub trait Machine {
     }
 }
 
+/// What a machine shows between its steps: a reading of its state alone, which takes no input and steps nothing,
+/// so a runner reads it once a block, as often as another clock samples it.
+pub trait Readout: Machine {
+    type Reading;
+    fn reading(&self) -> Self::Reading;
+}
+
 /// Pipe: `a`'s output is `b`'s input at the same tick, and the state is the pair.
 pub struct Pipe<A, B>(pub A, pub B);
 

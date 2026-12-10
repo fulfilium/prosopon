@@ -157,7 +157,7 @@ pub struct Reading {
     pub level: f32,
 }
 
-/// One tick of every candidate: the sample it sounds and what it shows.
+/// One tick of the wired and held candidates: the sample they sound and what they show, made at every tick.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Played {
     pub out: f32,
@@ -289,11 +289,20 @@ impl crate::Machine for Ramp {
     }
 }
 
+/// The meter hears a sample and passes it on; its level is a reading.
 impl crate::Machine for Meter {
     type Clock = crate::Audio;
     type In = f32;
-    type Out = (f32, f32);
-    fn step(&mut self, _: crate::Tick<crate::Audio>, x: f32) -> (f32, f32) {
-        (x, self.level(x))
+    type Out = f32;
+    fn step(&mut self, _: crate::Tick<crate::Audio>, x: f32) -> f32 {
+        self.level(x);
+        x
+    }
+}
+
+impl crate::Readout for Meter {
+    type Reading = f32;
+    fn reading(&self) -> f32 {
+        self.peak
     }
 }
