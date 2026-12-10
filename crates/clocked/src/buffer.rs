@@ -190,16 +190,36 @@ pub fn queue<A, B, T: Send, const N: usize>() -> Ends<A, B, Queue<T, N>> {
 pub struct Full<T>(pub T);
 
 impl<C, T, const N: usize> Write<C, Queue<T, N>> {
-    pub fn push(&mut self, _: Tick<C>, value: T) -> Result<(), Full<T>> {
-        let end = &mut self.end;
-        if end.tail.wrapping_sub(end.ring.head.load(Ordering::Acquire)) == N {
-            return Err(Full(value));
+    pub fn push(&mut self, t: Tick<C>, value: T) -> Result<(), Full<T>> {
+        match self.reserve(t) {
+            Some(room) => {
+                room.put(value);
+                Ok(())
+            }
+            None => Err(Full(value)),
         }
+    }
+
+    /// Room for one value, when the queue holds fewer than `N`: a writer that makes its value only once it knows the
+    /// value will fit asks for room first. Room dropped unused writes nothing.
+    pub fn reserve(&mut self, _: Tick<C>) -> Option<Room<'_, T, N>> {
+        let end = &mut self.end;
+        (end.tail.wrapping_sub(end.ring.head.load(Ordering::Acquire)) < N).then_some(Room { end })
+    }
+}
+
+/// Room in a queue for one value; see [`Write::reserve`].
+pub struct Room<'a, T, const N: usize> {
+    end: &'a mut QueueWriter<T, N>,
+}
+
+impl<T, const N: usize> Room<'_, T, N> {
+    pub fn put(self, value: T) {
+        let end = self.end;
         // SAFETY: the slot was read, or never written, and the reader does not touch it until `tail` passes it.
         unsafe { (*end.ring.slots[end.tail % N].get()).write(value) };
         end.tail = end.tail.wrapping_add(1);
         end.ring.tail.store(end.tail, Ordering::Release);
-        Ok(())
     }
 }
 
