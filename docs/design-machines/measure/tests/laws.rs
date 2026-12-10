@@ -187,3 +187,116 @@ fn reset_answers_as_new_and_allocates_nothing() {
     loops.reset();
     assert_eq!(taken() - taken_before, 0);
 }
+
+/// The store an owner lends its parts for one tick: a column of counts, one an entity.
+type Counts = [u32; 4];
+
+/// A change a part answers; the owner folds the tick's changes once, after every part has stepped.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Add {
+    to: usize,
+    by: u32,
+}
+
+/// A part that reads the version of the store its tick began with, keeps a total of what it read, and asks for a
+/// change to another entity.
+struct Tally {
+    at: usize,
+    seen: u32,
+}
+
+impl machines_measure::Machine for Tally {
+    type Clock = Audio;
+    type In = (Counts, u32);
+    type Out = Add;
+    fn step(&mut self, _: machines_measure::Tick<Audio>, (counts, x): (Counts, u32)) -> Add {
+        self.seen = self.seen.wrapping_mul(31).wrapping_add(counts[self.at] ^ x);
+        Add {
+            to: (self.at + 1) % 4,
+            by: self.seen % 7,
+        }
+    }
+}
+
+/// A part after a tally, with state of its own: it doubles every third change it is handed.
+struct Every {
+    handed: u32,
+}
+
+impl machines_measure::Machine for Every {
+    type Clock = Audio;
+    type In = Add;
+    type Out = Add;
+    fn step(&mut self, _: machines_measure::Tick<Audio>, add: Add) -> Add {
+        self.handed += 1;
+        Add {
+            by: add.by << u32::from(self.handed.is_multiple_of(3)),
+            ..add
+        }
+    }
+}
+
+/// The product with its second part stepped first, to show the order of stepping does not reach the store.
+struct Backwards<A, B>(A, B);
+
+impl<A: machines_measure::Machine<Clock = Audio>, B: machines_measure::Machine<Clock = Audio>>
+    machines_measure::Machine for Backwards<A, B>
+{
+    type Clock = Audio;
+    type In = (A::In, B::In);
+    type Out = (A::Out, B::Out);
+    fn step(&mut self, t: machines_measure::Tick<Audio>, (a, b): Self::In) -> Self::Out {
+        let b = self.1.step(t, b);
+        (self.0.step(t, a), b)
+    }
+}
+
+/// The owner of the store: each tick it lends the parts one version, then folds their changes in the product's
+/// order.
+struct Owner<M> {
+    counts: Counts,
+    parts: M,
+}
+
+impl<M> Owner<M>
+where
+    M: machines_measure::Machine<
+            Clock = Audio,
+            In = ((Counts, u32), (Counts, u32)),
+            Out = (Add, Add),
+        >,
+{
+    fn step(&mut self, runner: &mut Runner<Audio>, (x, y): (u32, u32)) -> Counts {
+        let (first, second) = runner.step(&mut self.parts, ((self.counts, x), (self.counts, y)));
+        for Add { to, by } in [first, second] {
+            self.counts[to] = self.counts[to].wrapping_add(by);
+        }
+        self.counts
+    }
+}
+
+#[test]
+fn a_lent_store_keeps_interchange_and_ignores_the_order_of_stepping() {
+    use machines_measure::Pipe;
+    let tally = |at| Tally { at, seen: 0 };
+    let every = || Every { handed: 0 };
+    let mut piped_products = Owner {
+        counts: [0; 4],
+        parts: Pipe((tally(0), tally(2)), (every(), every())),
+    };
+    let mut product_of_pipes = Owner {
+        counts: [0; 4],
+        parts: (Pipe(tally(0), every()), Pipe(tally(2), every())),
+    };
+    let mut backwards = Owner {
+        counts: [0; 4],
+        parts: Backwards(Pipe(tally(0), every()), Pipe(tally(2), every())),
+    };
+    let mut runners = [(); 3].map(|()| Runner::<Audio>::default());
+    for n in 0..10_000u32 {
+        let x = (n.wrapping_mul(2_654_435_761), n % 13);
+        let counts = piped_products.step(&mut runners[0], x);
+        assert_eq!(counts, product_of_pipes.step(&mut runners[1], x));
+        assert_eq!(counts, backwards.step(&mut runners[2], x));
+    }
+}
