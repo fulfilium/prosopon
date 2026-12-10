@@ -1,6 +1,6 @@
 //! The claims the note's numbers rest on: each composite computes what the hand-written loop computes, bit for bit;
-//! the three looper pages are one looper, as are the three forms of a record of loops; pipe and product keep their
-//! laws; and stepping allocates nothing after start.
+//! the three looper pages are one looper, as are the three forms of a record of loops; pipe, product, the delay and
+//! reset keep the laws of `machines_measure::laws`; and stepping allocates nothing after start.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
@@ -127,37 +127,42 @@ fn every_form_of_the_record_is_one_band() {
 }
 
 #[test]
-fn pipe_is_associative_and_interchanges_with_product() {
-    use machines_measure::Pipe;
+fn pipe_and_product_keep_their_laws() {
     use machines_measure::chain::{Echo, Gain, Smooth, line};
-    use machines_measure::looper::{Meter, Take};
+    use machines_measure::laws;
+    use machines_measure::looper::{Meter, Ramp, Take};
     let smooth = || Smooth {
         y: machines_measure::Prev::new(0.0),
     };
     let echo = || Echo { line: line() };
-    let mut left = Pipe(Pipe(Gain, smooth()), echo());
-    let mut right = Pipe(Gain, Pipe(smooth(), echo()));
-    let mut piped_products = Pipe(
-        (Take::empty(), Take::empty()),
-        (Meter::default(), Meter::default()),
+    let heard = session(20_000);
+    let tone = tone(20_000);
+    laws::pipe_associates(|| Gain, smooth, echo, &tone);
+    let pairs: Vec<_> = heard
+        .iter()
+        .zip(&tone)
+        .map(|(h, &x)| ((h.mic, h.press), (x, h.press)))
+        .collect();
+    laws::pipe_interchanges_with_product(
+        Take::empty,
+        Meter::default,
+        Take::empty,
+        Meter::default,
+        &pairs,
     );
-    let mut product_of_pipes = (
-        Pipe(Take::empty(), Meter::default()),
-        Pipe(Take::empty(), Meter::default()),
-    );
-    let mut runners = [(); 4].map(|()| Runner::<Audio>::default());
-    for (h, x) in session(20_000).into_iter().zip(tone(20_000)) {
-        let (l, r) = (
-            runners[0].step(&mut left, x),
-            runners[1].step(&mut right, x),
-        );
-        assert_eq!(l.to_bits(), r.to_bits());
-        let input = ((h.mic, h.press), (x, h.press));
-        assert_eq!(
-            runners[2].step(&mut piped_products, input),
-            runners[3].step(&mut product_of_pipes, input)
-        );
-    }
+    let triples: Vec<_> = heard
+        .iter()
+        .zip(&tone)
+        .map(|(h, &x)| ((h.mic, h.press), (x, h.gain), x))
+        .collect();
+    laws::product_associates(Take::empty, || Ramp::UNITY, Meter::default, &triples);
+    let presses: Vec<_> = heard.iter().map(|h| (h.mic, h.press)).collect();
+    laws::product_has_unit(Take::empty, &presses);
+    let smoothing = |x: f32, y: f32| {
+        let y = y + 0.01 * (x - y);
+        (y, y)
+    };
+    laws::delay_slides(smoothing, |y| 0.5 * y, 0.25, &tone);
 }
 
 #[test]
