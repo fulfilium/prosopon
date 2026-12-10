@@ -241,3 +241,23 @@ impl<C: Clock> Runner<C> {
         machine.run(ticks, input, output);
     }
 }
+
+/// A record whose every field is a machine on one clock, stepped once each tick: the product, written as one
+/// machine whose input and output are records of the same fields. It cannot forget a field, since each record
+/// names them all.
+#[macro_export]
+macro_rules! product {
+    ($vis:vis struct $name:ident, $input:ident, $output:ident on $clock:ty { $($field:ident: $ty:ty),* $(,)? }) => {
+        $vis struct $name { $(pub $field: $ty),* }
+        $vis struct $input { $(pub $field: <$ty as $crate::Machine>::In),* }
+        $vis struct $output { $(pub $field: <$ty as $crate::Machine>::Out),* }
+        impl $crate::Machine for $name {
+            type Clock = $clock;
+            type In = $input;
+            type Out = $output;
+            fn step(&mut self, tick: $crate::Tick<$clock>, input: $input) -> $output {
+                $output { $($field: self.$field.step(tick, input.$field)),* }
+            }
+        }
+    };
+}

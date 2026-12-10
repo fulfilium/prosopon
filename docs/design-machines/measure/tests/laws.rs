@@ -1,5 +1,5 @@
 //! The claims the note's numbers rest on: each composite computes what the hand-written loop computes, bit for bit;
-//! the three looper pages are one looper, as are the four forms of a record of loops; pipe and product keep their
+//! the three looper pages are one looper, as are the three forms of a record of loops; pipe and product keep their
 //! laws; and stepping allocates nothing after start.
 
 use std::alloc::{GlobalAlloc, Layout, System};
@@ -109,22 +109,20 @@ fn ten_thousand_steps_allocate_nothing() {
 
 #[test]
 fn every_form_of_the_record_is_one_band() {
-    let (mut derived, mut kinded, mut plain, mut array) = machines_measure::records::bands();
-    let mut runners = [(); 4].map(|()| Runner::<Audio>::default());
+    let (mut derived, mut plain, mut array) = machines_measure::records::bands();
+    let mut runners = [(); 3].map(|()| Runner::<Audio>::default());
     for cue in machines_measure::records::cues(48_000) {
         let out = [
             runners[0].step(&mut plain, cue),
             runners[1].step(&mut derived, cue),
-            runners[2].step(&mut kinded, cue),
-            runners[3].step(&mut array, cue),
+            runners[2].step(&mut array, cue),
         ];
         let levels = [
             plain.meter.reading(),
             derived.meter.reading(),
-            kinded.meter.reading(),
             array.meter.reading(),
         ];
-        assert!(same(&out, &[out[0]; 4]) && same(&levels, &[levels[0]; 4]));
+        assert!(same(&out, &[out[0]; 3]) && same(&levels, &[levels[0]; 3]));
     }
 }
 
