@@ -2,6 +2,7 @@
 //! machine trait, a runner over blocks, and the candidates the note compares.
 
 use std::marker::PhantomData;
+use std::num::NonZeroUsize;
 
 pub mod chain;
 pub mod combinators;
@@ -150,6 +151,40 @@ impl<T: Copy> Prev<T> {
     pub fn feed<O>(&mut self, f: impl FnOnce(T) -> (O, T)) -> O {
         let (out, next) = f(self.0);
         self.0 = next;
+        out
+    }
+}
+
+/// A delay of `len` ticks: `Prev` over a run of samples. Its samples are taken once, at start, in a boxed slice, so
+/// a store into them cannot be a store into the fields of the machine that holds it, and the compiler keeps those
+/// fields in registers across a block.
+#[derive(Clone)]
+pub struct DelayLine {
+    samples: Box<[f32]>,
+    /// Below `samples.len()`.
+    at: usize,
+}
+
+impl DelayLine {
+    /// Silent, `len` ticks long.
+    #[must_use]
+    pub fn silent(len: NonZeroUsize) -> Self {
+        Self {
+            samples: vec![0.0; len.get()].into_boxed_slice(),
+            at: 0,
+        }
+    }
+
+    /// One tick, `(o, xₙ) = f(xₙ₋ₗₑₙ)`: `f` is handed the sample written `len` ticks ago and answers this tick's
+    /// output and the sample to write in its place.
+    pub fn feed<O>(&mut self, f: impl FnOnce(f32) -> (O, f32)) -> O {
+        let (out, next) = f(self.samples[self.at]);
+        self.samples[self.at] = next;
+        self.at = if self.at + 1 == self.samples.len() {
+            0
+        } else {
+            self.at + 1
+        };
         out
     }
 }

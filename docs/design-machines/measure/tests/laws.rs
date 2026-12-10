@@ -119,14 +119,12 @@ fn every_form_of_the_record_is_one_band() {
 #[test]
 fn pipe_is_associative_and_interchanges_with_product() {
     use machines_measure::Pipe;
-    use machines_measure::chain::{Echo, Gain, Ring, Smooth};
+    use machines_measure::chain::{Echo, Gain, Smooth, line};
     use machines_measure::looper::{Meter, Take};
     let smooth = || Smooth {
         y: machines_measure::Prev::new(0.0),
     };
-    let echo = || Echo {
-        ring: Ring::silent(),
-    };
+    let echo = || Echo { line: line() };
     let mut left = Pipe(Pipe(Gain, smooth()), echo());
     let mut right = Pipe(Gain, Pipe(smooth(), echo()));
     let mut piped_products = Pipe(

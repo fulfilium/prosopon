@@ -2,32 +2,20 @@
 //! by combinators, and the same three written by hand as one loop.
 
 use crate::combinators::{Arrow, feedback, lift, mealy};
-use crate::{Audio, Machine, Prev, Tick};
+use std::num::NonZeroUsize;
+
+use crate::{Audio, DelayLine, Machine, Prev, Tick};
 
 /// The echo's delay: 100 ms at 48 kHz.
-pub const DELAY: usize = 4_800;
+pub const DELAY: NonZeroUsize = NonZeroUsize::new(4_800).unwrap();
 pub const GAIN: f32 = 0.5;
 pub const SMOOTH: f32 = 0.01;
 pub const ECHO: f32 = 0.4;
 
-/// A delay line and the place in it.
-#[derive(Clone)]
-pub struct Ring {
-    pub samples: [f32; DELAY],
-    pub at: usize,
-}
-
-impl Ring {
-    /// The ring is part of the machine's one block of state, so it is an array, not a boxed slice; at 19 KB it is
-    /// built once at start on a stack that holds it.
-    #[must_use]
-    #[expect(clippy::large_stack_arrays)]
-    pub const fn silent() -> Self {
-        Self {
-            samples: [0.0; DELAY],
-            at: 0,
-        }
-    }
+/// The echo's line, silent.
+#[must_use]
+pub fn line() -> DelayLine {
+    DelayLine::silent(DELAY)
 }
 
 /// A gain, a one-pole smoother written as feedback, and an echo, wired by combinators.
@@ -41,11 +29,11 @@ pub fn wired() -> impl Arrow<Clock = Audio, In = f32, Out = f32> {
         }),
         0.0,
     );
-    let echo = mealy::<Audio, _, _, _, _>(Ring::silent(), |ring: &mut Ring, x: f32| {
-        let out = x + ECHO * ring.samples[ring.at];
-        ring.samples[ring.at] = out;
-        ring.at = if ring.at + 1 == DELAY { 0 } else { ring.at + 1 };
-        out
+    let echo = mealy::<Audio, _, _, _, _>(line(), |line: &mut DelayLine, x: f32| {
+        line.feed(|old| {
+            let y = x + ECHO * old;
+            (y, y)
+        })
     });
     gain.then(smooth).then(echo)
 }
@@ -53,15 +41,17 @@ pub fn wired() -> impl Arrow<Clock = Audio, In = f32, Out = f32> {
 /// The same three machines as one loop over one struct, written by hand.
 pub struct Hand {
     pub smooth: f32,
-    pub ring: Ring,
+    pub samples: Box<[f32]>,
+    pub at: usize,
 }
 
 impl Hand {
     #[must_use]
-    pub const fn start() -> Self {
+    pub fn start() -> Self {
         Self {
             smooth: 0.0,
-            ring: Ring::silent(),
+            samples: vec![0.0; DELAY.get()].into_boxed_slice(),
+            at: 0,
         }
     }
 
@@ -69,12 +59,12 @@ impl Hand {
         for (x, out) in input.iter().zip(output.iter_mut()) {
             let x = x * GAIN;
             self.smooth += SMOOTH * (x - self.smooth);
-            let y = self.smooth + ECHO * self.ring.samples[self.ring.at];
-            self.ring.samples[self.ring.at] = y;
-            self.ring.at = if self.ring.at + 1 == DELAY {
+            let y = self.smooth + ECHO * self.samples[self.at];
+            self.samples[self.at] = y;
+            self.at = if self.at + 1 == DELAY.get() {
                 0
             } else {
-                self.ring.at + 1
+                self.at + 1
             };
             *out = y;
         }
@@ -82,16 +72,16 @@ impl Hand {
 
     /// The same loop with the running values held in locals for the block, as an engine programmer writes it.
     pub fn run_in_registers(&mut self, input: &[f32], output: &mut [f32]) {
-        let (mut smooth, mut at) = (self.smooth, self.ring.at);
+        let (mut smooth, mut at) = (self.smooth, self.at);
         for (x, out) in input.iter().zip(output.iter_mut()) {
             let x = x * GAIN;
             smooth += SMOOTH * (x - smooth);
-            let y = smooth + ECHO * self.ring.samples[at];
-            self.ring.samples[at] = y;
-            at = if at + 1 == DELAY { 0 } else { at + 1 };
+            let y = smooth + ECHO * self.samples[at];
+            self.samples[at] = y;
+            at = if at + 1 == DELAY.get() { 0 } else { at + 1 };
             *out = y;
         }
-        (self.smooth, self.ring.at) = (smooth, at);
+        (self.smooth, self.at) = (smooth, at);
     }
 }
 
@@ -138,7 +128,7 @@ impl Machine for Smooth {
 
 /// The echo: a delay line fed back into itself.
 pub struct Echo {
-    pub ring: Ring,
+    pub line: DelayLine,
 }
 
 impl Machine for Echo {
@@ -146,11 +136,10 @@ impl Machine for Echo {
     type In = f32;
     type Out = f32;
     fn step(&mut self, _: Tick<Audio>, x: f32) -> f32 {
-        let ring = &mut self.ring;
-        let out = x + ECHO * ring.samples[ring.at];
-        ring.samples[ring.at] = out;
-        ring.at = if ring.at + 1 == DELAY { 0 } else { ring.at + 1 };
-        out
+        self.line.feed(|old| {
+            let y = x + ECHO * old;
+            (y, y)
+        })
     }
 }
 
@@ -164,13 +153,11 @@ pub struct Chain {
 
 impl Chain {
     #[must_use]
-    pub const fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             gain: Gain,
             smooth: Smooth { y: Prev::new(0.0) },
-            echo: Echo {
-                ring: Ring::silent(),
-            },
+            echo: Echo { line: line() },
         }
     }
 }
