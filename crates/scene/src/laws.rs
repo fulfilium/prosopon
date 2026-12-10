@@ -80,17 +80,17 @@ fn fresh<R, T: Typeset>(
 }
 
 /// An incremental paint equals a fresh paint, and a layer depends only on its content's hash. A memo with `S` slots
-/// and `P` places draws `scenes` in turn, a frame each, its typesetter stepping `per_frame` (at least 1) times
-/// between frames. At each frame, each place shows the layer a fresh typesetter makes from the place's content, or,
+/// and `P` places draws `scenes` in turn, a frame each; after frame `n` its typesetter steps `pace(n)` times, so a
+/// slow typesetter falls behind and a fast one keeps up. At each frame, each place shows the layer a fresh typesetter makes from the place's content, or,
 /// while that layer is on its way, the layer it showed the frame before; a frame allocates nothing. Then the last
-/// scene is drawn again until the memo has every layer it names, and its paint must equal the fresh paint, stroke for
+/// scene is drawn again, the typesetter stepping once a frame, until the memo has every layer it names, and its paint must equal the fresh paint, stroke for
 /// stroke. The places are each drawn in every scene.
 pub fn painting_is_fresh<A, B, T, R, const N: usize, const S: usize, const P: usize>(
     mut typing: Runner<A>,
     mut frames: Runner<B>,
     make: impl Fn() -> T,
     scenes: &[Scene<R, T::Content>],
-    per_frame: usize,
+    pace: impl Fn(usize) -> usize,
 ) where
     A: Clock,
     B: Clock,
@@ -99,8 +99,8 @@ pub fn painting_is_fresh<A, B, T, R, const N: usize, const S: usize, const P: us
 {
     let (mut typesetter, mut memo) = typesetting::<A, B, T, N, S, P>(make());
     let mut last: [Option<T::Layer>; P] = std::array::from_fn(|_| None);
-    let mut typeset = |typesetter: &mut _| {
-        for _ in 0..per_frame {
+    let mut typeset = |typesetter: &mut _, steps| {
+        for _ in 0..steps {
             typing.step(typesetter, ());
         }
     };
@@ -119,7 +119,7 @@ pub fn painting_is_fresh<A, B, T, R, const N: usize, const S: usize, const P: us
                 last[place.0] = shown;
             }
         }
-        typeset(&mut typesetter);
+        typeset(&mut typesetter, pace(n));
     }
 
     let Some(scene) = scenes.last() else { return };
@@ -133,7 +133,7 @@ pub fn painting_is_fresh<A, B, T, R, const N: usize, const S: usize, const P: us
         if got == want {
             return;
         }
-        typeset(&mut typesetter);
+        typeset(&mut typesetter, 1);
     }
     panic!("the memo never drew the last scene as a fresh paint does");
 }
