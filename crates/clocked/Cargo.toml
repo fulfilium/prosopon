@@ -1,0 +1,18 @@
+[package]
+name = "clocked"
+description = "Machines on clocks: ticks only a runner makes, the fixed step, buffers between clocks, a pool, and the laws they keep"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+# The looper's core, run by a test on the audio and frame clocks; `cargo test` runs its tests, and
+# `cargo run --release --example looper` prints its step time.
+[[example]]
+name = "looper"
+path = "examples/looper/main.rs"
+test = true
+
+[lints]
+workspace = true

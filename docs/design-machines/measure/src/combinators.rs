@@ -2,7 +2,7 @@
 
 use std::marker::PhantomData;
 
-use crate::Clock;
+use clocked::Clock;
 
 /// Candidate one's library: a machine as a description, `&self`, and a state it is handed, so the combinators
 /// below build the product of the parts' states.

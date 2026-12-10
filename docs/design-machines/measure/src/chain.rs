@@ -4,7 +4,9 @@
 use crate::combinators::{Arrow, feedback, lift, mealy};
 use std::num::NonZeroUsize;
 
-use crate::{Audio, DelayLine, Machine, Prev, Reset, Tick};
+use clocked::{DelayLine, Machine, Prev, Reset, Tick};
+
+use crate::Audio;
 
 /// The echo's delay: 100 ms at 48 kHz.
 pub const DELAY: NonZeroUsize = NonZeroUsize::new(4_800).unwrap();
@@ -14,8 +16,8 @@ pub const ECHO: f32 = 0.4;
 
 /// The echo's line, silent.
 #[must_use]
-pub fn line() -> DelayLine {
-    DelayLine::silent(DELAY)
+pub fn line() -> DelayLine<f32> {
+    DelayLine::new(DELAY, 0.0)
 }
 
 /// A gain, a one-pole smoother written as feedback, and an echo, wired by combinators.
@@ -29,7 +31,7 @@ pub fn wired() -> impl Arrow<Clock = Audio, In = f32, Out = f32> {
         }),
         0.0,
     );
-    let echo = mealy::<Audio, _, _, _, _>(line(), |line: &mut DelayLine, x: f32| {
+    let echo = mealy::<Audio, _, _, _, _>(line(), |line: &mut DelayLine<f32>, x: f32| {
         line.feed(|old| {
             let y = x + ECHO * old;
             (y, y)
@@ -102,7 +104,7 @@ pub struct Gain;
 
 impl Machine for Gain {
     type Clock = Audio;
-    type In = f32;
+    type In<'t> = f32;
     type Out = f32;
     fn step(&mut self, _: Tick<Audio>, x: f32) -> f32 {
         x * GAIN
@@ -120,7 +122,7 @@ pub struct Smooth {
 
 impl Machine for Smooth {
     type Clock = Audio;
-    type In = f32;
+    type In<'t> = f32;
     type Out = f32;
     fn step(&mut self, _: Tick<Audio>, x: f32) -> f32 {
         self.y.feed(|y| {
@@ -132,18 +134,18 @@ impl Machine for Smooth {
 
 impl Reset for Smooth {
     fn reset(&mut self) {
-        self.y = Prev::new(0.0);
+        self.y.reset();
     }
 }
 
 /// The echo: a delay line fed back into itself.
 pub struct Echo {
-    pub line: DelayLine,
+    pub line: DelayLine<f32>,
 }
 
 impl Machine for Echo {
     type Clock = Audio;
-    type In = f32;
+    type In<'t> = f32;
     type Out = f32;
     fn step(&mut self, _: Tick<Audio>, x: f32) -> f32 {
         self.line.feed(|old| {
@@ -194,7 +196,7 @@ impl Reset for Chain {
 
 impl Machine for Chain {
     type Clock = Audio;
-    type In = f32;
+    type In<'t> = f32;
     type Out = f32;
     fn step(&mut self, tick: Tick<Audio>, x: f32) -> f32 {
         let x = self.gain.step(tick, x);
