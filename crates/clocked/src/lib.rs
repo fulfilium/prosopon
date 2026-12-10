@@ -102,6 +102,15 @@ impl<C> Ticks<C> {
     }
 }
 
+/// The block's ticks in order, for a part that needs only the tick: a behaviour sampled at each.
+impl<C> IntoIterator for Ticks<C> {
+    type Item = Tick<C>;
+    type IntoIter = std::iter::Map<std::ops::Range<u64>, fn(u64) -> Tick<C>>;
+    fn into_iter(self) -> Self::IntoIter {
+        (self.first..self.first + self.len as u64).map(Tick::at)
+    }
+}
+
 impl<C> Tick<C> {
     const fn at(n: u64) -> Self {
         Self {
