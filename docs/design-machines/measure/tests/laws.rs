@@ -1,15 +1,15 @@
 //! The claims the note's numbers rest on: each composite computes what the hand-written loop computes, bit for bit;
-//! the three looper pages are one looper, as are the four forms of a record of loops; pipe and product keep their
-//! laws; and stepping allocates nothing after start.
+//! the three looper pages are one looper, as are the three forms of a record of loops; pipe, product, the delay and
+//! reset keep the laws of `machines_measure::laws`; and stepping allocates nothing after start.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
 use machines_measure::chain::{Chain, Hand, run_wired, tone, wired};
 use machines_measure::combinators::Arrow;
-use machines_measure::looper::{Mode, Press, Reading};
+use machines_measure::looper::{Mode, Played, Press, Reading};
 use machines_measure::pages::{Look, held, plain, session};
-use machines_measure::{Audio, Frame, Runner};
+use machines_measure::{Audio, Frame, Readout, Runner};
 
 /// The system allocator, counting every allocation and reallocation on the thread that asks; tests run side by
 /// side on threads of their own.
@@ -64,7 +64,10 @@ fn the_three_looper_pages_are_one_looper() {
     let mut looper = plain::Looper::new();
     let mut audio = Runner::<Audio>::default();
     for h in session(48_000) {
-        let played = audio.step(&mut looper, h);
+        let played = Played {
+            out: audio.step(&mut looper, h),
+            reading: looper.reading(),
+        };
         assert_eq!(played, wired.step(&mut wired_state, h));
         assert_eq!(played, held::Looper.step(&mut running, h));
     }
@@ -106,48 +109,194 @@ fn ten_thousand_steps_allocate_nothing() {
 
 #[test]
 fn every_form_of_the_record_is_one_band() {
-    let (mut derived, mut kinded, mut plain, mut array) = machines_measure::records::bands();
-    let mut runners = [(); 4].map(|()| Runner::<Audio>::default());
+    let (mut derived, mut plain, mut array) = machines_measure::records::bands();
+    let mut runners = [(); 3].map(|()| Runner::<Audio>::default());
     for cue in machines_measure::records::cues(48_000) {
-        let out = runners[0].step(&mut plain, cue);
-        assert_eq!(out, runners[1].step(&mut derived, cue));
-        assert_eq!(out, runners[2].step(&mut kinded, cue));
-        assert_eq!(out, runners[3].step(&mut array, cue));
+        let out = [
+            runners[0].step(&mut plain, cue),
+            runners[1].step(&mut derived, cue),
+            runners[2].step(&mut array, cue),
+        ];
+        let levels = [
+            plain.meter.reading(),
+            derived.meter.reading(),
+            array.meter.reading(),
+        ];
+        assert!(same(&out, &[out[0]; 3]) && same(&levels, &[levels[0]; 3]));
     }
 }
 
 #[test]
-fn pipe_is_associative_and_interchanges_with_product() {
-    use machines_measure::Pipe;
-    use machines_measure::chain::{Echo, Gain, Ring, Smooth};
-    use machines_measure::looper::{Meter, Take};
+fn pipe_and_product_keep_their_laws() {
+    use machines_measure::chain::{Echo, Gain, Smooth, line};
+    use machines_measure::laws;
+    use machines_measure::looper::{Meter, Ramp, Take};
     let smooth = || Smooth {
         y: machines_measure::Prev::new(0.0),
     };
-    let echo = || Echo {
-        ring: Ring::silent(),
+    let echo = || Echo { line: line() };
+    let heard = session(20_000);
+    let tone = tone(20_000);
+    laws::pipe_associates(|| Gain, smooth, echo, &tone);
+    let pairs: Vec<_> = heard
+        .iter()
+        .zip(&tone)
+        .map(|(h, &x)| ((h.mic, h.press), (x, h.press)))
+        .collect();
+    laws::pipe_interchanges_with_product(
+        Take::empty,
+        Meter::default,
+        Take::empty,
+        Meter::default,
+        &pairs,
+    );
+    let triples: Vec<_> = heard
+        .iter()
+        .zip(&tone)
+        .map(|(h, &x)| ((h.mic, h.press), (x, h.gain), x))
+        .collect();
+    laws::product_associates(Take::empty, || Ramp::UNITY, Meter::default, &triples);
+    let presses: Vec<_> = heard.iter().map(|h| (h.mic, h.press)).collect();
+    laws::product_has_unit(Take::empty, &presses);
+    let smoothing = |x: f32, y: f32| {
+        let y = y + 0.01 * (x - y);
+        (y, y)
     };
-    let mut left = Pipe(Pipe(Gain, smooth()), echo());
-    let mut right = Pipe(Gain, Pipe(smooth(), echo()));
-    let mut piped_products = Pipe(
-        (Take::empty(), Take::empty()),
-        (Meter::default(), Meter::default()),
-    );
-    let mut product_of_pipes = (
-        Pipe(Take::empty(), Meter::default()),
-        Pipe(Take::empty(), Meter::default()),
-    );
-    let mut runners = [(); 4].map(|()| Runner::<Audio>::default());
-    for (h, x) in session(20_000).into_iter().zip(tone(20_000)) {
-        let (l, r) = (
-            runners[0].step(&mut left, x),
-            runners[1].step(&mut right, x),
-        );
-        assert_eq!(l.to_bits(), r.to_bits());
-        let input = ((h.mic, h.press), (x, h.press));
-        assert_eq!(
-            runners[2].step(&mut piped_products, input),
-            runners[3].step(&mut product_of_pipes, input)
-        );
+    laws::delay_slides(smoothing, |y| 0.5 * y, 0.25, &tone);
+}
+
+#[test]
+fn reset_answers_as_new_and_allocates_nothing() {
+    use machines_measure::Reset;
+    use machines_measure::laws::reset_is_fresh;
+    let heard = session(30_000);
+    let (before, after) = heard.split_at(20_000);
+    reset_is_fresh(plain::Looper::new, Readout::reading, before, after);
+    let cues = machines_measure::records::cues(30_000);
+    let (before, after) = cues.split_at(17_000);
+    let band = || machines_measure::records::bands().0;
+    reset_is_fresh(band, |b| b.meter.reading(), before, after);
+    let input = tone(30_000);
+    let (before, after) = input.split_at(20_000);
+    reset_is_fresh(Chain::new, |_| (), before, after);
+
+    let (mut looper, mut chain, mut loops) = (plain::Looper::new(), Chain::new(), band().loops);
+    let taken_before = taken();
+    looper.reset();
+    chain.reset();
+    loops.reset();
+    assert_eq!(taken() - taken_before, 0);
+}
+
+/// The store an owner lends its parts for one tick: a column of counts, one an entity.
+type Counts = [u32; 4];
+
+/// A change a part answers; the owner folds the tick's changes once, after every part has stepped.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Add {
+    to: usize,
+    by: u32,
+}
+
+/// A part that reads the version of the store its tick began with, keeps a total of what it read, and asks for a
+/// change to another entity.
+struct Tally {
+    at: usize,
+    seen: u32,
+}
+
+impl machines_measure::Machine for Tally {
+    type Clock = Audio;
+    type In = (Counts, u32);
+    type Out = Add;
+    fn step(&mut self, _: machines_measure::Tick<Audio>, (counts, x): (Counts, u32)) -> Add {
+        self.seen = self.seen.wrapping_mul(31).wrapping_add(counts[self.at] ^ x);
+        Add {
+            to: (self.at + 1) % 4,
+            by: self.seen % 7,
+        }
+    }
+}
+
+/// A part after a tally, with state of its own: it doubles every third change it is handed.
+struct Every {
+    handed: u32,
+}
+
+impl machines_measure::Machine for Every {
+    type Clock = Audio;
+    type In = Add;
+    type Out = Add;
+    fn step(&mut self, _: machines_measure::Tick<Audio>, add: Add) -> Add {
+        self.handed += 1;
+        Add {
+            by: add.by << u32::from(self.handed.is_multiple_of(3)),
+            ..add
+        }
+    }
+}
+
+/// The product with its second part stepped first, to show the order of stepping does not reach the store.
+struct Backwards<A, B>(A, B);
+
+impl<A: machines_measure::Machine<Clock = Audio>, B: machines_measure::Machine<Clock = Audio>>
+    machines_measure::Machine for Backwards<A, B>
+{
+    type Clock = Audio;
+    type In = (A::In, B::In);
+    type Out = (A::Out, B::Out);
+    fn step(&mut self, t: machines_measure::Tick<Audio>, (a, b): Self::In) -> Self::Out {
+        let b = self.1.step(t, b);
+        (self.0.step(t, a), b)
+    }
+}
+
+/// The owner of the store: each tick it lends the parts one version, then folds their changes in the product's
+/// order.
+struct Owner<M> {
+    counts: Counts,
+    parts: M,
+}
+
+impl<M> Owner<M>
+where
+    M: machines_measure::Machine<
+            Clock = Audio,
+            In = ((Counts, u32), (Counts, u32)),
+            Out = (Add, Add),
+        >,
+{
+    fn step(&mut self, runner: &mut Runner<Audio>, (x, y): (u32, u32)) -> Counts {
+        let (first, second) = runner.step(&mut self.parts, ((self.counts, x), (self.counts, y)));
+        for Add { to, by } in [first, second] {
+            self.counts[to] = self.counts[to].wrapping_add(by);
+        }
+        self.counts
+    }
+}
+
+#[test]
+fn a_lent_store_keeps_interchange_and_ignores_the_order_of_stepping() {
+    use machines_measure::Pipe;
+    let tally = |at| Tally { at, seen: 0 };
+    let every = || Every { handed: 0 };
+    let mut piped_products = Owner {
+        counts: [0; 4],
+        parts: Pipe((tally(0), tally(2)), (every(), every())),
+    };
+    let mut product_of_pipes = Owner {
+        counts: [0; 4],
+        parts: (Pipe(tally(0), every()), Pipe(tally(2), every())),
+    };
+    let mut backwards = Owner {
+        counts: [0; 4],
+        parts: Backwards(Pipe(tally(0), every()), Pipe(tally(2), every())),
+    };
+    let mut runners = [(); 3].map(|()| Runner::<Audio>::default());
+    for n in 0..10_000u32 {
+        let x = (n.wrapping_mul(2_654_435_761), n % 13);
+        let counts = piped_products.step(&mut runners[0], x);
+        assert_eq!(counts, product_of_pipes.step(&mut runners[1], x));
+        assert_eq!(counts, backwards.step(&mut runners[2], x));
     }
 }

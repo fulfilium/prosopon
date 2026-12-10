@@ -2,349 +2,326 @@
 
 The abstractions Prosopon uses for state that lives over time, so that an application's state layout,
 clocks and capacities are fixed when it is compiled. No framework code yet: types as Rust signatures,
-and numbers from `docs/design-machines/measure`, a crate outside the workspace. Its first program will
-be flooper, a looper at 48 kHz run as a Linux program with no browser.
+and numbers and laws from `docs/design-machines/measure`, a crate outside the workspace. Its first
+program will be flooper, a looper at 48 kHz run as a Linux program with no browser.
 
-One rule decides most of what follows. **Every state has exactly one writer**, the machine that steps
-it; every other part sees it only as a value given as input. This is Rust's rule (one unique borrow or
-many shared ones), and it keeps concerns apart: a part cannot reach what it was not given.
+Two rules decide most of what follows. **Every state has exactly one writer**, the machine that steps
+it; every other part sees it only as a value given as input (Rust's rule: one unique borrow or many
+shared ones). And **theory chooses the boundaries and states the laws; plain Rust writes the insides**:
+structs, split borrows, boxed slices and bounded queues, never arrows, lenses or transformer stacks
+(§3 measured those and rejected them).
 
-## 1. Meanings
+## 1. Four domains
 
-Time `T` is a real number of seconds. A **clock** is a set of ticks t₀ < t₁ < …, named by a type. A
-*periodic* clock has tₙ = n / RATE. Two clocks at one rate are still two clocks, since two sound cards
-at 48 kHz drift apart.
+| Domain | Meaning | Structure | Role |
+|---|---|---|---|
+| Behaviour `B a` | `T → a`, continuous time, no state | applicative; sampling on any clock is an applicative homomorphism | play heads, fades, animation |
+| Causal log | a finite causal partial order of content-addressed changes | join-semilattice, monotone folds, rollback; non-monotone effects explicit as owed, claimed, outcome | decisions from several devices, offline, asynchronous |
+| Machine on clock `C` | a causal transducer `(ℕ → I) → (ℕ → O)` on C's ticks, plus a reading of its state | traced symmetric monoidal category on one clock: pipe, product, feedback through a one-tick delay | local real-time state, replayed bit for bit |
+| Buffer `A ⇒ B` | a resampling of a stream on A into one on B | latest, queue, interpolated | the only place nondeterminism enters, so what a replay records |
 
-| Abstraction | Meaning |
+Each domain is one module boundary. A clock is a set of ticks t₀ < t₁ < …, named by a type; a
+*periodic* clock has tₙ = n / RATE, and two clocks at one rate are two clocks (two sound cards drift). A
+machine's meaning is its discrete stream: a sound *is* its samples. `sample_C b = λn. b(tₙ)` joins
+domains 1 and 3; a behaviour gives the same values at any rate, a machine with state does not (an Euler
+step differs at 60 and 120 Hz), so it runs on a **fixed step**, and replay is a law: the same build,
+start state and recorded crossings give the same states, bit for bit.
+
+**Two layers, never conflated.** *Layer 1*, durable shared decisions, is domain 2: the event-store
+library's causal graph, its monotone readings and its laws. This framework does not re-implement it.
+*Layer 2*, local clocked running state and drawing, is domains 1, 3 and 4. A `Store<M>`, `state = foldl
+step s₀ log`, is the degenerate case of domain 2 whose order is total: one writer on one clock, such as
+the looper's presses replayed into the audio machine. It stays for that alone (replay of audio or
+control). Decisions from two writers, an offline device or an asynchronous worker have no total order of
+ticks, and folding them in arrival order corrupts state; they live in layer 1. **The bridge is a clock
+crossing.** Layer 1 to 2: a versioned reading of the store, keyed by its heads, enters a clock through
+`Latest` (the newest version wins) or `Queue` (each version in order). Layer 2 to 1: a machine outputs a
+decision, the event runner writes it to the local replica, and no machine on a frame, audio or event
+clock awaits its completion; the outcome comes back as a later reading.
+
+## 2. Each piece of theory to one Rust mechanism
+
+| Theory | Rust |
 |---|---|
-| Behaviour `B a` | `T → a`: a value with a closed form between events; no state |
-| Event `E a` | `[(T, a)]` in time order: a decision |
-| Machine on `C`, `I → O` | a causal `(ℕ → I) → (ℕ → O)` on the ticks of `C`: output n depends on inputs 0..=n only |
-| Buffer `A ⇒ B` | a named resampling of a stream on `A` into a stream on `B` |
-| Scene `S n` | placed shapes, text and images, and regions `Rect × n` |
+| the category's internal language | struct fields and split unique borrows; holds because ticks cannot be forged, a delay reads before it writes by type, and a pure product cannot forget a field (§3) |
+| Mealy step, Moore reading | `Machine::step(&mut self, Tick, In) -> Out`; `Readout::reading(&self)` |
+| lens | the borrow of a field: two focused steps commute exactly when their parts are disjoint; fields get this free, dynamic columns need §6's rule |
+| fold | a machine whose output is `()` plus a reading; folds are applicative, so a product of folds is one pass over the input |
+| lifecycle | `Reset::reset(&mut self)`, in place, allocating nothing |
+| effects | data the runner interprets: bounded buffer operations on audio and frame clocks; host verbs and one decision on the event clock |
 
-A Mealy machine `(s₀, S × I → S × O)` writes a causal function down (every causal function is one, with
-the history as its state). A step `I → (S → (O, S))` is a Kleisli arrow of the state monad, and in Rust
-`fn step(&mut self, input: I) -> O` *is* that arrow: the unique borrow is the threaded state.
+Wiring a reading into an input is always guarded: a reading taken during tick n reflects steps up to
+n − 1, so it closes no same-tick loop. A reading takes no input, so caching it by state version or content
+hash is sound by construction. A fold whose state is a monoid or a semilattice and whose step is a
+homomorphism is incremental and cacheable by version. The framework needs no fold type of its own: a
+fold over local inputs is a machine with a reading, and a fold over decisions is the library's monotone
+reading. Interface models use one or the other instead of mutable caches.
 
-**What is primary.** A machine's meaning is the discrete stream on its clock, not a sampling of a
-continuous one. Elliott makes continuous time primary; for behaviours we agree, but a sound at 48 kHz
-*is* its samples, a filter *is* its difference equation, and replay needs the step, not its limit.
-Sampling, `sample_C b = λn. b(tₙ)`, joins the two.
-
-**Law (rate-free).** `sample_C` is an applicative morphism, for every clock C: `sample_C (f <$> b) = f
-<$> sample_C b` and `sample_C (b₁ <*> b₂) = sample_C b₁ <*> sample_C b₂`. So a behaviour, and a
-stateless machine (`arr f`), give the same values at any rate. A machine with state does not (an Euler
-step or a one-pole filter differs at 60 and 120 Hz), so it runs on a **fixed step**. Determinism is then
-a law, and replay rests on it: the same build, start state and inputs give the same states, bit for bit.
-
-**Three kinds of state.** *Decisions* are events, recorded and durable (a press, a view chosen). *Closed
-forms* are behaviours of the last decision, with no state (a playhead `p₀ + (t − t₀)·rate`, a fade).
-*Running state* is owned and stepped by the part that computes it (a take, a meter's peak). A **store**
-is a machine whose inputs are recorded, so `state = foldl step s₀ log` and the state can be rebuilt. A
-**local** machine's inputs are not recorded. To **export** is to record them: the field's type changes
-from `M` to `Store<M>`, and `M` does not change. Running state whose inputs nobody records (a take) is
-kept as a snapshot instead.
-
-## 2. Types and composition
+## 3. The machine
 
 ```rust
 pub trait Clock: 'static {}                          // a domain of ticks
 pub trait Periodic: Clock { const RATE: u32; }       // tick n at n / RATE s
-pub struct Tick<C> { n: u64, .. }                    // Copy; made only by a Runner<C>
-pub struct Prev<T>(T);                               // a value carried to the next tick
+pub struct Tick<C> { n: u64, .. }                    // Copy; no public constructor, no `next`
+pub struct Ticks<C> { first: u64, len: usize, .. }   // one block's ticks; only a Runner makes one
+impl<C> Ticks<C> { pub fn each<'a, I, O>(self, &'a [I], &'a mut [O]) -> impl Iterator<Item = (Tick<C>, &'a I, &'a mut O)>; }
 
 pub trait Machine {
     type Clock: Clock;
     type In;
     type Out;
     fn step(&mut self, tick: Tick<Self::Clock>, input: Self::In) -> Self::Out;
-    /// One tick for each input, from `first`. The default calls `step`; a machine may override it.
-    fn run(&mut self, first: Tick<Self::Clock>, input: &[Self::In], out: &mut [Self::Out]) where Self::In: Copy;
+    fn run(&mut self, ticks: Ticks<Self::Clock>, input: &[Self::In], out: &mut [Self::Out]) where Self::In: Copy;
 }
+pub trait Readout: Machine { type Reading; fn reading(&self) -> Self::Reading; }
+pub trait Reset { fn reset(&mut self); }
+pub struct Prev<T>(T);       // fn feed<O>(&mut self, f: impl FnOnce(T) -> (O, T)) -> O
+pub struct DelayLine { samples: Box<[f32]>, at: usize }   // feed likewise, over len ticks
 ```
 
-A machine never steps itself and starts no thread: `step` needs a `Tick<C>`, which only C's runner
-makes, so stepping a machine of another clock does not compile.
+**Three holes closed.** *Ticks.* `Tick::next` was public, so a machine holding one tick could make later
+ones. Only a runner makes ticks now; an overriding `run` gets them from `Ticks::each`, capped at the
+block's length and counted from the input's place, which keeps the loop tight. A `Tick` is still `Copy`,
+since both parts of a product need it, so a parent can step one child twice at one tick; no type stops
+that. *Delays.* `Prev` had `get` and `set`:
+a caller could set first (a same-tick delay) or never. Its one access is now `feed`, which is the
+feedback primitive itself, `(oₙ, zₙ) = f(zₙ₋₁)`. The brief asked for `exchange(next) -> T`; that is
+`feed(|p| (p, next))`, and the looper's smoother needs `zₙ₋₁` before it can say `zₙ`, which `exchange`
+cannot express, so we did not add it. Several siblings read one delay by stepping inside `f`: the closure
+borrows their fields apart from the delay's, so no two-phase type is needed. *Products.* A plain struct
+lets an author forget to step a field; `product!` (below) cannot.
 
-**Two compositions and a third primitive.** *Pipe* `a ▷ b` has state `S_a × S_b`, and `a`'s output at a
-tick is `b`'s input at that tick: `⟦a ▷ b⟧ = ⟦b⟧ ∘ ⟦a⟧`. *Product* `a ⊗ b` has the same state, and steps
-both on their own inputs: `⟦a ⊗ b⟧ = zip ∘ (⟦a⟧ × ⟦b⟧) ∘ unzip`. **Laws:** pipe is associative, with the
-stateless identity as its unit. Product is associative, with the machine on `()` as its unit, up to the
-reshaping of pairs (`(x, (y, z)) ≅ ((x, y), z)` on input, output and state). And the two interchange:
-`(a ▷ b) ⊗ (c ▷ d) = (a ⊗ c) ▷ (b ⊗ d)` (a test checks associativity and interchange bit for bit).
-Fan-out is product after duplication, `arr dup ▷ (a ⊗ b)`. *Feedback* cannot be built from these. Pipe
-and product only pair existing states and wire a graph without cycles, while feedback needs an output of
-tick n to reach the input of tick n + 1, which takes a new state, the delay. So it is the third
-primitive: `(oₙ, zₙ) = a(xₙ, zₙ₋₁)` with `z₋₁` given. With the delay it is defined for every `a`, and it
-slides through a pipe before or after it. In Rust, `Pipe<A, B>` and `(A, B)` implement `Machine`, but an
-author mostly writes the same thing as calls (`let y = self.a.step(t, x); self.b.step(t, y)`), and
-writes feedback as a field `z: Prev<Z>`, read before the step and set after it. Borrowing a field is the
-lens that focuses a step on its part; two calls side by side are a split borrow, which the borrow
-checker proves disjoint.
+**Composition and its laws.** *Pipe* `a ▷ b` has state `S_a × S_b`, and `⟦a ▷ b⟧ = ⟦b⟧ ∘ ⟦a⟧`. *Product*
+`a ⊗ b` steps both on their own inputs. Pipe is associative with the stateless identity as unit; product
+is associative with the machine on `()` as unit, up to reshaping pairs; they interchange: `(a ▷ b) ⊗ (c ▷
+d) = (a ⊗ c) ▷ (b ⊗ d)`. *Feedback* needs a new state, the delay, so it is the third primitive, and the
+delay slides across a stateless map on its wire. `Pipe<A, B>`, `(A, B)` and `[M; N]` implement `Machine`
+and `Reset`; an author mostly writes calls (`let y = self.a.step(t, x); self.b.step(t, y)`).
 
-**What the monad does not give.** It does not compose different states (the product: struct fields), it
-has no product or feedback (the arrows' `***` and `loop`), and it has no static structure: a monadic
-step may do anything depending on its state. Rust's types fix the layout whatever `step` does. Against
-arrows we lose a graph we could draw, as Faust can. **Hidden or exposed:** the author sees the state as
-`Self` (the state monad's view); the parent sees a type with a `step` and private fields (the Mealy
-view). Both name the type, so `Runner<Audio>::run::<Looper>` monomorphises to one function with every
-step inlined, no vtable and no box, and `const _: () = assert!(size_of::<Looper>() <= 1 << 20);` holds a
-budget.
-
-### The one-page test
-
-`measure/src/pages.rs` writes the looper's core (record, stop, overdub, play, a gain that slews, a level
-meter) and the painter of its control page once in each candidate: **wired**, a combinator library
-(`lift`, `mealy`, `then`, `beside`, `feedback`) whose machines are handed their state; **held**, a trait
-`fn step(&self, state: &mut Self::State, input)` whose runner holds a separate state type; and
-**plain**, structs whose fields are the parts. A test checks that the three give equal outputs at every
-tick of a scripted second. In release they cost the same (5.2–5.9 ns a sample); in debug, wired costs 82
-ns against 17. Wired reads worst: its middle is tuple plumbing (`lift(|((x, mode), to)| ((x, to),
-mode))`). Held splits each machine in two types and buys nothing `&mut self` lacks. **Plain wins**,
-accepting the chain's 3.5 ns against the combinators' 2.2 until §11 settles the cause §9 finds; the
-framework gives only what plain Rust does not: clocks, buffers, runners, recorded inputs, pools and the
-scene.
+**Plain wins, with one helper.** `measure/src/pages.rs` writes the looper (record, stop, overdub, play,
+a slewed gain, a meter) and its painter three ways: **wired** by combinators handed their state;
+**held**, `fn step(&self, state: &mut Self::State, input)`; and **plain** structs. They are one looper
+at every tick and cost the same; wired reads worst and ran five times slower in debug; held splits each
+machine in two types (§6 reconsiders it). For a record that is a **pure product**
+(every field stepped once a tick: channel strips, a bank of loops), `product!` is the supported form, "a
+structure of machines to a machine of structures":
 
 ```rust
-pub struct Looper { take: Take, gain: Ramp, meter: Meter }
-
-impl Machine for Looper {
-    type Clock = Audio;
-    type In = Heard;      // { mic: f32, press: Option<Press>, gain: Option<f32> }
-    type Out = Played;    // { out: f32, reading: Reading { mode, level } }
-    fn step(&mut self, _: Tick<Audio>, heard: Heard) -> Played {
-        let out = self.gain.apply(self.take.hear(heard.mic, heard.press), heard.gain);
-        Played { out, reading: Reading { mode: self.take.mode, level: self.meter.level(out) } }
-    }
-}
-
-pub struct Painter { shown: Shown, scene: Scene<Press> }   // owns the meter's shown height and its scene
-
-impl Machine for Painter {
-    type Clock = Frame;
-    type In = Look;            // { reading: Reading, pointer: Option<(f32, f32)> }
-    type Out = Option<Press>;  // a press goes up, to whoever owns the take
-    fn step(&mut self, _: Tick<Frame>, look: Look) -> Option<Press> {
-        paint(&mut self.shown, look.reading, &mut self.scene);
-        look.pointer.and_then(|(x, y)| self.scene.hit(x, y))
-    }
-}
-```
-
-A caller writes `audio.run(&mut *looper, &heard, &mut played)`, where `looper: Box<Looper>` is built
-once and `audio: Runner<Audio>`. `Mode::decide` is a total match over a sum whose cases carry their
-data.
-
-### A machine of structures
-
-A record whose every field is a machine is one machine whose input, output and state are records of the
-same shape: the product, sequenced through a structure (higher-kinded data). `measure/src/records.rs`
-writes three named loops driving a band (mixed, a gain, a meter) in each form; a test checks they are
-one band, and each costs 6.8–6.9 ns a sample.
-
-```rust
-// A derive (here a macro_rules! stand-in) writes LoopsIn, LoopsOut and the product's step:
-machines! { pub struct Loops, LoopsIn, LoopsOut on Audio { kick: Take, bass: Take, voice: Take } }
+product! { pub struct Loops, LoopsIn, LoopsOut on Audio { kick: Take, bass: Take, voice: Take } }
 let LoopsOut { kick, bass, voice } = self.loops.step(t, LoopsIn { kick: (mic, k), bass: (mic, b), voice: (mic, v) });
-// One struct over a shape (a GAT): Loops<Machines>, Loops<Ins>, Loops<Outs>; the step is still by hand.
-pub struct Loops<F: Shape> { kick: F::Of<Take>, bass: F::Of<Take>, voice: F::Of<Take> }
-// Plain, by name, or through the instance `[M; N]: Machine` (likewise `(A, B)`):
-let (kick, bass) = (self.kick.step(t, (mic, k)), self.bass.step(t, (mic, b)));
-let [kick, bass, voice] = self.loops.step(t, [(mic, k), (mic, b), (mic, v)]);
 ```
 
-For a wrong field, the derive says ``missing field `bass` in initializer of `LoopsIn` `` or ``the trait
-bound `f32: Machine` is not satisfied``, and for a field on another clock ``expected `Tick<Frame>`,
-found `Tick<Audio>` ``, pointing at the macro rather than the field. The GAT form gives the trait error
-at the field. Plain gives each error at the call (``expected `f32`, found `(f32, Option<_>)` ``,
-``expected an array with a size of 3, found one with a size of 2``), but a part never stepped compiles.
-All three compile to the same field-by-field calls. **We choose plain structs, with `(A, B)` and `[M;
-N]` implementing `Machine` as instances of the product, and `Pool<M, N>` as its case whose N changes at
-run time.** The derive adds no meaning and, on the looper, no brevity, since a pipe is still routed by
-hand, yet it costs a proc-macro crate and errors at the macro. It earns its place when an application
-has a named record that is a pure product, such as a mixer's named channels.
+It writes the two records, the step and the reset; a missing field is ``missing field `bass` in
+initializer of `LoopsIn` ``. Pipes and routing stay plain structs with steps written by hand; `[M; N]`
+names parts by index. The form generic over a shape through a GAT went: it wrote the same step by hand.
 
-**A tree of machines.** With one writer per state, each clock's program is a tree: the runner is the
-root, machines own their children as fields, values flow down as inputs and messages up as outputs.
-Navigation is not special: "which view is shown" has an owner (a `View` machine), to which the painter's
-parent routes a press. A tree is not enough in two places. Two siblings that need each other's output
-are ordered by their parent, and the backward edge goes through a `Prev` in the parent, one tick late.
-Two clocks cut the tree: each clock has its own tree and runner, joined only by buffers.
+**The Moore reading apart from the Mealy output.** The looper used to output `Played { out, reading }`
+at each of 48,000 ticks a second, though the frame clock samples the reading 60 times. Now it outputs
+one `f32`, and `Readout::reading` gives `Reading { mode, level }`; the audio runner runs a block and puts
+`reading()` once into a `Latest`. A companion trait, not a method with a unit default, because stable
+Rust has no associated type defaults and most parts (a gain, a smoother) show nothing.
 
-## 3. Buffers between clocks
+**Three interfaces, one notion.** The repository has three. `viewtree::Program` is a Mealy step on the
+event clock (`update: (Model, Msg) → (Model, Vec<Effect>)`) with two Moore readings, `view` and
+`subscriptions`, and `Runtime` as its runner. `viewtree::machine::Stepper` is a Mealy step (`step(&mut
+self, Event) -> Step`) and a Moore reading (`reading`). `viewtree::machine::Machine` steps by value
+(`step(&self, Event) -> Option<Self>`, `None` when nothing moved) and answers `ask(&self, &Question)`, a
+reading indexed by a question. Each becomes `Machine<Clock = Event> + Readout`: Stepper first (a rename),
+then `machine::Machine` (`&mut self`, the "moved" answer becomes its output, `ask` a reading), then
+`Program` last, since `Runtime`, the diff and the host read its view. Their JSON stays at the host's edge.
+
+**A tree of machines.** Each clock's program is a tree: the runner is the root, machines own children as
+fields, values flow down as inputs and messages up as outputs; a backward edge between siblings goes
+through a `Prev` in their parent. Two clocks cut the tree, joined only by buffers.
+`Runner<Audio>::run::<Looper>` monomorphises to one function with every step inlined.
+
+## 4. Buffers between clocks
 
 ```rust
 pub fn latest<A: Clock, B: Clock, T: Copy>(first: T) -> (Write<A, Latest<T>>, Read<B, Latest<T>>);
 pub fn queue<A: Clock, B: Clock, T, const N: usize>() -> (Write<A, Queue<T, N>>, Read<B, Queue<T, N>>);
 pub fn lerp<A: Periodic, B: Clock, T: Lerp>(first: T) -> (Write<A, Lerped<T>>, Read<B, Lerped<T>>);
-// Each end takes a tick of its own clock: put(Tick<A>, T); push(Tick<A>, T) -> Result<(), Full<T>>;
-// read(Tick<B>) -> T; drain(Tick<B>, impl FnMut(T)).
+// put(Tick<A>, T); push(Tick<A>, T) -> Result<(), Full<T>>; read(Tick<B>) -> T; drain(Tick<B>, impl FnMut(T)).
 ```
 
-*Latest* reads the last value written at or before tₘ. *Queue* gives each value once, in order; a full
-queue hands back `Full(value)`. *Lerp* interpolates the writer's samples around tₘ − 1/RATE_A. Across
-threads Latest is a seqlock and Queue a single-producer ring, with no lock or allocation. A crossing is
-deterministic only when one runner steps both clocks, so a store records what it *read*. Flooper's
-presses cross in a `Queue<(At<Audio>, Press), 64>`, where `At` is the tick a press takes effect (so
-quantising to the bar is sample-exact); readings return in a `Latest<Reading>`.
+*Latest* reads the last value written at or before tₘ; *Queue* gives each value once, in order, and a
+full queue hands back `Full(value)`; *Lerp* interpolates the writer's samples around tₘ − 1/RATE_A.
+Across threads Latest is a seqlock and Queue a single-producer ring, with no lock or allocation. A
+crossing is deterministic only when one runner steps both clocks, so a replay records what each crossing
+*read*. Flooper's presses cross in a `Queue<(At<Audio>, Press), 64>` (`At` is the tick a press takes
+effect, so quantising to the bar is sample-exact); readings return in a `Latest<Reading>`. On audio and
+frame clocks every effect is one of these operations, and `push` answers `Full` rather than wait.
 
-## 4. The runner
+## 5. The runner and the fixed step
 
-```rust
-pub struct Runner<C> { next: u64 }       // mints the ticks of clock C
-impl<C: Clock> Runner<C> {
-    pub fn step<M: Machine<Clock = C>>(&mut self, m: &mut M, input: M::In) -> M::Out;
-    pub fn run<M: Machine<Clock = C>>(&mut self, m: &mut M, input: &[M::In], out: &mut [M::Out]);
-}
-pub struct Fixed<C: Periodic> { runner: Runner<C>, phase: u64 }   // ns × RATE, below 10⁹
-pub struct Kept<O> { previous: O, current: O }
-pub enum Advanced { Drawn { alpha: f32 }, Behind { dropped_ns: u64 } }
-impl<C: Periodic> Fixed<C> {
-    pub fn advance<M: Machine<Clock = C>>(&mut self, m: &mut M, elapsed_ns: u64,
-        input: impl FnMut(Tick<C>) -> M::In, kept: &mut Kept<M::Out>) -> Advanced;
-}
+`Runner<C> { next: u64 }` mints C's ticks; `Fixed<C: Periodic> { runner, phase: u64 }` advances a
+machine by elapsed nanoseconds and answers `Drawn { alpha }` or `Behind { dropped_ns }`. One runner per clock will come from `Runner::new` taking the clock's driver by value, with no `Default`
+(the measurement crate still has one). The sound card's runner calls `run` per block; an event runner
+(the page's `Runtime`) steps once per input. `Fixed` keeps its remainder as an integer, `phase +=
+elapsed_ns · RATE`, a step per 10⁹, `alpha = phase / 10⁹`, and keeps the last two *readings*, so the frame
+draws `lerp(previous, current, alpha)` and a 768 KB take is never copied. A frame owing more than `MAX`
+ticks drops the excess wall time and answers `Behind`; replay counts ticks, so it stays exact.
+
+## 6. Memory, reset, configuration, and a lent store
+
+The machine tree is one value built once at start; all that grows is a pool of constant capacity,
+`Pool<M, N>` (slots `Free { next, generation }` or `Busy { generation, machine }`, `Id { index,
+generation }`), the product whose N changes at run time. `spawn` answers `Full(machine)` and the caller
+refuses, steals the oldest or says so; a stale `Id` answers `Gone`; slots step in index order. **Nothing
+allocates after start** in the sound card callback, pool spawn and free, the fixed step, a reset, or a
+frame after the first; a counting `#[global_allocator]` checks it.
+
+**Large storage in a boxed slice.** The echo held `[f32; 4800]` inline beside the smoother's value and
+its index, in one `&mut self`. A store at a run-time index could land on either field, so LLVM reloaded
+both every sample: 1.7 ns of 4.5. In a `DelayLine` whose samples are a `Box<[f32]>` taken at start, the
+store goes through a pointer loaded from the machine, which `&mut`'s `noalias` keeps apart from the
+machine's fields. The chain's `run`, each sample, before and after (`rdi` is the machine):
+
+```
+before (inline ring)                          after (DelayLine)
+movss xmm4, [rdi + 19208]   ; load smoother    movaps xmm4, xmm0           ; smoother lives in xmm0
+...                                            ...
+movss [rdi + 19208], xmm3   ; store smoother   (stored once, after the loop)
+movss [rdi + 4*rax], xmm3   ; store sample     movss [r9 + 4*rax], xmm4    ; store through the box
+mov   r11, [rdi + 19200]    ; reload index     mov r11, rax                ; index lives in rax
+mov   [rdi + 19200], rax    ; store index      mov [rdi + 16], rax         ; stored, never reloaded
 ```
 
-The types prove only that a tick steps a machine on its own clock; one runner per clock will come from
-`Runner::new` taking the clock's driver by value, with no `Default` (the measurement crate still has
-one). The sound card's runner calls `run` per block; an event runner (the page's `Runtime`) steps once
-per input. `Fixed` keeps its remainder as an integer: `phase += elapsed_ns · RATE`, a step per 10⁹ in
-`phase`, `alpha = phase / 10⁹`. **Law:** after a total elapsed E it has stepped ⌊E·RATE / 10⁹⌋ times,
-however E was split (a float accumulator drifts). Before a batch's last tick `previous` takes `current`,
-and the frame draws `lerp(previous, current, alpha)` of *readings*, not state, so a 768 KB take is never
-copied. A frame owing more than `MAX` ticks drops the excess wall time and answers `Behind`; replay
-counts ticks, so it stays exact.
+The index's store stays because the bounds check's panic must see it.
 
-## 5. Parts whose number changes
+By hand over fields now costs what the loop over locals costs (2.69 against 2.71 ns), so a
+`DelayLine::run` that holds its index in a local buys nothing and was not added. This settles placing a
+state larger than the stack: large buffers are boxed slices taken once, the machine tree stays small
+(the chain's state is 32 bytes) and moves freely; the machine tree's own box needs no `zeroed_box`.
 
-```rust
-pub struct Id { index: u16, generation: u16 }
-pub struct Pool<M, const N: usize> { slots: [Slot<M>; N], free: u16 }
-enum Slot<M> { Free { next: u16, generation: u16 }, Busy { generation: u16, machine: M } }
-impl<M: Machine, const N: usize> Pool<M, N> {
-    pub fn spawn(&mut self, machine: M) -> Result<Id, Full<M>>;
-    pub fn free(&mut self, id: Id) -> Result<M, Gone>;
-    pub fn get_mut(&mut self, id: Id) -> Result<&mut M, Gone>;
-    pub fn step_each(&mut self, t: Tick<M::Clock>, input: M::In, each: impl FnMut(Id, M::Out)) where M::In: Copy;
-}
-```
+**Reset, not a split.** "Clear the take", "new song", "replay from a checkpoint", recycling a pool slot
+and leaving a page each return running state to rest and keep configuration (sample rate, routing,
+capacity). `Reset::reset` does it in place: a take empties without clearing its tape (nothing reads a
+sample before it is recorded again), a delay line silences its samples, `product!` resets every field.
+Configuration is fixed at construction: constants, constructor arguments, and immutable tables held as
+`&'static [f32]` built once at start, so cloning a machine for a checkpoint copies a pointer, not a
+table. A checkpoint is then a clone of running state taken off the audio thread. Splitting each machine
+into configuration and a state type (the held candidate) would make the same guarantee with two types
+per machine; one trait and a convention cost less.
 
-Loops, voices and rows are a pool whose capacity is in its type: the product whose N changes at run
-time. **Full is an answer**: `spawn` hands the machine back, the pool unchanged, and the caller refuses,
-steals the oldest, or says so. A stale `Id` answers `Gone`. Slots step in index order.
+**A lent store.** A widget's local store is owned by a parent, in columns. Lending `Local<'o, S>`, a
+unique borrow into those columns, as a step input breaks interchange when two siblings get overlapping
+columns: the order of stepping changes the result, silently. And it never compiled as written: `type
+In` has no lifetime, so `impl<'o> Machine for Widget` leaves `'o` unconstrained. **The chosen form:** the
+owner lends each part the version its tick began with (`&S`), each part answers typed changes, and the
+owner folds them once, in the product's order. A part's input is then a reading of the store and its
+output a decision: the Moore/Mealy split again, one level up. The core trait needs `type In<'t>` (a
+generic associated type) to take `&'t S`; the test uses a small `Copy` column, which means the same.
 
-## 6. Memory
-
-The machine tree is one value, built once at start in one `Box`; all that grows is a pool of constant
-capacity, its parts named by small integers (`Id`). A store's folded state lives in columns (an array
-per field, indexed by `Id`), because queries scan a field; a pool of voices keeps each voice whole. A
-widget's local store is lent, not stored: for one step the owner passes down a `Local<'o, S>` (an `&'o
-mut` into its columns) as an input, so the widget stores only its own fields (keeping the borrow would
-make the block borrow from itself). The lifetime proves the widget cannot keep it past the step, and
-that meanwhile nothing else touches those columns.
-
-**Nothing may allocate after start** in the sound card callback (runner, tree, buffer ends), pool spawn
-and free, the fixed step, or a frame after the first (the scene's vectors keep their capacity); the
-typesetter and the log may, on the UI thread. **The test** is a counting `#[global_allocator]` with a
-thread-local count; it checks it sees one allocation, then steps and asserts the count did not move.
-
-**Stable Rust 1.97:** `GlobalAlloc`, `#[global_allocator]` and `Box::new_zeroed` are stable; `Allocator`
-and `Vec::new_in` are not. We need neither; a state larger than the stack goes through
-`vec![..].into_boxed_slice()`.
-
-## 7. The scene; painting is a machine
+## 7. The scene, and typesetting as a memoised derivation
 
 ```rust
 pub struct Scene<N> { pub items: Vec<Item>, pub regions: Vec<(Rect, N)> }
 pub enum Item { Fill { rect: Rect, rgba: u32 }, Text { at: Point, run: TextRun },
-                Image { rect: Rect, id: Id }, Layer { at: Affine, id: Id } }
+                Image { rect: Rect, id: Id }, Layer { at: Affine, key: Hash } }
 impl<N: Copy> Scene<N> { pub fn hit(&self, x: f32, y: f32) -> Option<N>; }
+pub fn layer(key: Hash) -> Layer;   // pure: the typeset content whose hash is `key`
 ```
 
-**Law:** `hit` gives the message of the last drawn region holding the point, or nothing. Painting is a
-machine on the frame clock: its inputs are the states it shows, read only; its output is a press's
-message; it owns typeset pieces keyed by content, and animation phases. Plain code and Typst both
-produce scenes: a Typst page marks a region with `#region("mute-2")[mute]`, a box that records its name
-and rectangle as `metadata` labelled `<region>`, and the producer parses each name once, at that edge,
-into `N`. The page is **typeset when a decision changes**, into a `Layer`, and **composed every frame**
-with items drawn by code (the playhead, meters) placed by behaviours sampled at the frame, or by a GPU
-shader.
+**Law:** `hit` gives the message of the last drawn region holding the point, or nothing (regions searched
+in reverse order). Plain code and Typst both produce scenes: a Typst page marks a region with
+`#region("mute-2")[mute]`, a box that records its name and rectangle as `metadata` labelled `<region>`,
+and the producer parses each name once, at that edge, into `N`.
 
-## 8. The page today
+**Typesetting is a pure function from a content hash** (or a store version) to a layer, memoised outside
+the frame step. The painter does not re-typeset "when a decision changes": it names the content it shows
+by hash, and a typesetter on its own clock fills the memo, fed by a `Queue` of hashes and answering
+through a `Latest` of the hashes ready. The frame machine only composes cached layers (a hash not yet
+ready draws the last ready layer for that place), samples behaviours (play head, fades, meters) and
+hit-tests. No dirty flags: a changed content is a new key, an unchanged one a hit. Typesetting thus
+leaves the frame's critical path: §10's recompile (0.5–0.7 ms) and first compile (5–6 ms) run beside the
+frame, and the frame costs 14–15 ns plus the drawing.
 
-`viewtree::Program` is one machine on the event clock: `Model` is its state, `update` its step (`In =
-Msg`, `Out = Vec<Effect>`), `view` and `subscriptions` are readings, `Runtime` its runner. **All of it
-stays.** A page whose part is its own machine already holds it as a field. What changes: a part on
-another clock becomes a buffer end; `Frames` and `At` become behaviours the painter samples; a widget's
-state becomes a private field, and the page receives only its messages.
+## 8. The page today, and the host's effects
 
-## 9. Measurements
+`viewtree::Program` is a machine on the event clock (§3), and **all of it stays**: a part on another
+clock becomes a buffer end; `Frames` and `At` become behaviours the painter samples; a widget's state
+becomes a private field. The host's effect vocabulary, `Effect<A, P, X>` in
+`crates/prosopon/src/effect.rs`, should become local host verbs plus one seam. **Local verbs:** `Timer`,
+`Focus`, `Scroll`, `Copy`, `Toast`, `Offer`, `Go`, `Leave`, `Replace`, `Back`, `Mark`, `Release`, and
+`Other(X)` for an application's own local verbs. **The seam:** one `Decide(D)`, a decision written to the
+local replica of the store, never awaited. **Request-era leftovers** to leave the framework's sum: `Get`
+and `Post` (a round trip a page awaits; reads become store readings through §1's bridge, writes become
+`Decide`), `Again` (fetch a path again; a reading updates itself) and `Rendered` (HTML pairs the box
+rendered; becomes a content-keyed layer, §7). This note proposes the change; the code is unchanged.
 
-Intel Xeon at 2.30 GHz, Rust 1.97, release, thin LTO; ranges over five runs, each a median of 15 rounds
-of 100 s of sound or of 21 Typst runs; `cargo run --release --bin step` (or `typeset`) in `measure`
-prints them.
+## 9. The law kit
 
-| Typst 0.15.1 as a library, in this process | ms |
+Rust cannot state an equation in a trait bound, so a machine, buffer, behaviour, painter or store
+adapter proves membership by passing reusable functions (`measure/src/laws.rs`), as the event-store
+library does. A law no example can violate today is stated, not built.
+
+| Law | State |
 |---|---|
-| embedded fonts and the standard library loaded | 2.4–2.5 |
-| first compile of the control page (two buttons, four loops) | 3.8–4.8 |
-| recompile: unchanged / a value changed / a row added | 0.01 / 0.28–0.30 / 0.31–0.38 |
-| draw the page to a 640 × 343 pixel buffer at 2 px/pt | 0.20–0.22 |
+| pipe associative; product associative, with unit; interchange; a delay slides across a stateless map | built: `pipe_associates`, `product_associates`, `product_has_unit`, `pipe_interchanges_with_product`, `delay_slides` |
+| after any steps, `reset` answers and reads as a new machine, and allocates nothing | built: `reset_is_fresh`, on the looper, the band and the chain; a forgotten field fails it |
+| a lent store keeps interchange, and the order of stepping does not reach it | built, for §6's form |
+| each composite equals its loop by hand, bit for bit; stepping allocates nothing | built |
+| Moore purity: `reading` k times between steps changes no reading or later output | stated: `&self` without a `Cell` makes it hold by type |
+| replay of (start state, recorded crossings) is bit for bit | stated: no example reads time, randomness or a hash map's order |
+| the fixed step takes ⌊E·RATE/10⁹⌋ steps however E is split | stated: `Fixed` is not in the crate; built with the core |
+| sampling commutes with `map` and `<*>` for any increasing ticks | stated: no behaviour type yet; built with the scene |
+| an incremental paint equals a fresh paint; a layer depends only on its hash | stated: the painter repaints whole and nothing caches a layer yet |
+| joins commutative, associative, idempotent; rollback; warm restore equals cold load | the event-store library proves these; this framework relies on them |
+
+## 10. Measurements
+
+Intel Xeon at 2.10 GHz (the last note's numbers came from a 2.30 GHz machine), Rust 1.97, release, thin
+LTO. Stepping: medians of nine runs, each a median of 15 rounds of 100 s of sound, the runs of the tree
+before this change (afaf41a) and after it interleaved; `cargo run --release --bin step` prints them.
+
+| One step, ns a sample | before | after |
+|---|---|---|
+| gain → smoother (by feedback) → echo, plain structs | 4.46 | 2.72 |
+| the same, combinators | 2.67 | 2.61 |
+| the same code by hand: state in fields / scalars in locals | 4.45 / 2.70 | 2.69 / 2.71 |
+| the looper's core, plain: `Played` each tick / a sample, a reading a block of 256 | 6.90 | 6.37 |
+| the looper's core: wired / held (still `Played` each tick) | 6.98 / 6.89 | 6.85 / 7.00 |
+| band of three loops: `product!` / plain / array | 8.40 / 8.38 / 8.47 | 8.63 / 8.29 / 8.60 |
+| one painter frame (scene rebuilt, one hit test), ns a frame | 17 | 15 |
+
+The boxed delay line closes the gap: every form of the chain now costs what the loop over locals costs,
+within 0.1 ns. Splitting the reading saves 8% of the looper, less than the 32-byte `Played` a tick
+suggested, since the take's match dominates. The band's forms differ by less than run-to-run noise.
+
+| Typst 0.15.1 as a library, in this process, three runs | ms |
+|---|---|
+| embedded fonts and the standard library loaded | 2.9–6.4 |
+| first compile of the control page (two buttons, four loops) | 5.4–6.3 |
+| recompile: unchanged / a value changed / a row added | 0.02 / 0.49–0.73 / 0.48–0.65 |
+| draw the page to a 640 × 343 pixel buffer at 2 px/pt | 0.28–0.30 |
 
 Each changed value was new, so Typst's memo could not answer; all ten regions come back by name.
 
-| One step | ns a sample |
-|---|---|
-| gain → smoother (by feedback) → echo, plain structs | 3.54–3.76 |
-| the same, combinators | 2.18–2.22 |
-| the same code by hand: state in a struct's fields / scalars in locals | 3.57–3.79 / 2.14–2.43 |
-| the looper's core: wired / held / plain | 5.23–5.61 / 5.19–5.85 / 5.19–5.67 |
-| one painter frame (scene rebuilt, one hit test), ns a frame | 12–20 |
+## 11. Reading: what we take, what we leave
 
-Composition costs nothing over the same code by hand over a struct (equal output, bit for bit). Both
-lose 1.4 ns to a loop holding scalars in locals: the echo's store `samples[at] = y` lands at a run-time
-index in the block holding the smoother's value and `at`, so LLVM reloads both every sample (the
-combinators escaped by a quirk of alias analysis). **Allocations:** 10,000 steps of the chain and of the
-looper, and a painted frame with a press, allocate **0** times.
+**Elliott**: behaviours sampled, not integrated (*FRAN*, 1997); decisions pushed, closed forms pulled
+(*Push-Pull FRP*, 2009); each operation's meaning a homomorphism, its laws in §9's kit (*Type Class
+Morphisms*, 2009). **Yampa** and **Rhine**: causal signal functions, clocks in types, buffers named by
+their resampling; we leave a variable `dt`, combinator wiring and schedules as values. **Kmett**: a fold
+is applicative, its `<*>` our product; a Moore machine always has a reading, a Mealy machine an output a
+tick; we leave `Plan`. **SuperCollider**: decisions as timestamped messages apart from running state.
+**Faust**: one loop per block over one object's state, which plain machines reach once large buffers sit
+behind a box. **Fiedler's fixed timestep**: all but its float accumulator.
 
-## 10. Reading: what we take, what we leave
+## 12. Not settled
 
-**Elliott and Hudak, *Functional Reactive Animation* (1997)**: we take behaviours of time and timed
-events, so animation is sampled; we leave integration as a primitive, which hides the step. **Elliott,
-*Push-Pull FRP* (2009)**: we take decisions pushed and closed forms pulled at the frame; we leave its
-runtime (`unamb`, racing threads). **Elliott, *Denotational Design with Type Class Morphisms* (2009)**:
-we take a meaning that is a homomorphism for each operation (our composition and sampling laws); Rust
-has no classes to carry laws, so they live here and in tests.
+What flooper's log holds; whether flooper draws with `tiny-skia` or the GPU; whether `type In<'t>` costs
+anything in error messages and inference across the core, which only the core crate will show; how a
+typeset layer is evicted (by count, or by the hashes the last frame drew).
 
-**Yampa (Nilsson, Courtney, Peterson 2002)**: we take signal functions, primary and causal; we leave a
-variable `dt`, dynamic collections (`pSwitch`; we have pools), and combinator wiring, which read worse
-and ran five times slower in debug. **Monadic stream functions and Rhine (Perez, Bärenz, Nilsson 2016;
-Bärenz, Perez 2018)**: we take the MSF as a Mealy machine in a monad (here `&mut self`), clocks in
-types, and buffers named by their resampling; we leave schedules as values (hardware drives our clocks)
-and transformer stacks.
+## 13. Crates, in order of building
 
-**Kmett's `folds` and `machines`**: `Fold a b = ∃x. (x → a → x, x, x → b)` is applicative, its `<*>` our
-product of states; a Moore machine is a comonad that always has a reading (our `Out`); a fold whose step
-is a monoid homomorphism is incremental, which we take for store columns (rebuilt in chunks, merged,
-kept up as the log grows); we leave the coroutine `Plan` style, which needs boxed continuations.
-**SuperCollider (McCartney 2002)**: a server steps unit generators in blocks at an audio and a control
-rate, driven by a client's timestamped messages. It confirms that decisions travel as timestamped
-messages apart from running state, and that two rates in one runner are cheap (control rate is a
-`Periodic` clock at RATE/64). We leave the graph built at run time.
-
-**Faust (Orlarey, Fober, Letz 2009)**: its algebra (sequence, parallel, split, merge, recursion with a
-one-sample delay: our pipe, product, fan-out and feedback) compiles a whole graph to one loop per block
-over one object's state. We take that loop (our inlined `run`) and the state as one value. Compiling the
-graph whole decides once which state stays in registers across the block, the decision behind §9's 1.4
-ns gap, which plain machines leave to `run` until §11 settles it. We leave a separate language. **Game
-engines' fixed timestep (Fiedler 2004)**: a constant `dt` fed from an accumulator of wall time, the
-remainder carried, a cap on the spiral of death, and drawing at `alpha` between the last two states. We
-take all of it (§4) but the float accumulator, which drifts, and interpolating whole states rather than
-readings.
-
-## 11. Not settled
-
-- Whether a delay-line type keeps scalars in registers, or each `run` does (1.4 ns a sample per echo);
-  what flooper's log holds; safe placement of a state larger than the stack (bytemuck's `zeroed_box`
-  rules out most enums); and whether flooper draws with `tiny-skia` or the GPU.
+1. **A clocked core**: `Clock`, `Periodic`, `Tick` and `Ticks` (unforgeable), `Runner` taking its driver,
+   `Fixed`, the buffers (`Latest`, `Queue`, `Lerp`), `Pool`, `Prev`, `DelayLine`, `Reset`, `Machine` with
+   `type In<'t>` and `Readout`, `product!`, and the law kit. It depends on nothing; flooper is built on it
+   next, with no browser.
+2. **A scene crate**: `Scene` and `hit`, behaviours as a rate-free applicative with the sampling laws,
+   and content-keyed layers with their memo and typesetter clock.
+3. **The browser host**: `Program` as a machine on the event clock, `Stepper` and `machine::Machine`
+   migrated before it (§3), and the effect vocabulary of §8 with its one `Decide` seam to the store.
