@@ -306,3 +306,22 @@ impl crate::Readout for Meter {
         self.peak
     }
 }
+
+/// The take empties; its tape stays, since nothing reads a sample before it is recorded again.
+impl crate::Reset for Take {
+    fn reset(&mut self) {
+        self.mode = Mode::Empty;
+    }
+}
+
+impl crate::Reset for Ramp {
+    fn reset(&mut self) {
+        *self = Ramp::UNITY;
+    }
+}
+
+impl crate::Reset for Meter {
+    fn reset(&mut self) {
+        self.peak = 0.0;
+    }
+}

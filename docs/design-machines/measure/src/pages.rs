@@ -3,7 +3,7 @@
 
 use crate::combinators::{Arrow, lift, mealy};
 use crate::looper::{Heard, Meter, Mode, Played, Press, Ramp, Reading, Scene, Shown, Take, paint};
-use crate::{Audio, Frame, Machine, Readout, Tick};
+use crate::{Audio, Frame, Machine, Readout, Reset, Tick};
 
 /// What the painter hears at a frame: the last reading, and a press if the pointer went down.
 #[derive(Clone, Copy, Debug)]
@@ -126,8 +126,8 @@ pub mod held {
 pub mod plain {
     use super::paint;
     use super::{
-        Audio, Frame, Heard, Look, Machine, Meter, Press, Ramp, Reading, Readout, Scene, Shown,
-        Take, Tick,
+        Audio, Frame, Heard, Look, Machine, Meter, Press, Ramp, Reading, Readout, Reset, Scene,
+        Shown, Take, Tick,
     };
 
     pub struct Looper {
@@ -164,6 +164,14 @@ pub mod plain {
                 .gain
                 .apply(self.take.hear(heard.mic, heard.press), heard.gain);
             self.meter.step(t, out)
+        }
+    }
+
+    impl Reset for Looper {
+        fn reset(&mut self) {
+            self.take.reset();
+            self.gain.reset();
+            self.meter.reset();
         }
     }
 

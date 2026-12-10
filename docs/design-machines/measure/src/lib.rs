@@ -6,6 +6,7 @@ use std::num::NonZeroUsize;
 
 pub mod chain;
 pub mod combinators;
+pub mod laws;
 pub mod looper;
 pub mod pages;
 pub mod records;
@@ -104,6 +105,12 @@ pub trait Readout: Machine {
     fn reading(&self) -> Self::Reading;
 }
 
+/// Running state back to rest, in place: configuration and storage stay, nothing is allocated. Clearing a take,
+/// recycling a pool's slot, replaying from the start and leaving a page are each a reset.
+pub trait Reset {
+    fn reset(&mut self);
+}
+
 /// Pipe: `a`'s output is `b`'s input at the same tick, and the state is the pair.
 pub struct Pipe<A, B>(pub A, pub B);
 
@@ -116,6 +123,13 @@ impl<A: Machine, B: Machine<Clock = A::Clock, In = A::Out>> Machine for Pipe<A, 
     }
 }
 
+impl<A: Reset, B: Reset> Reset for Pipe<A, B> {
+    fn reset(&mut self) {
+        self.0.reset();
+        self.1.reset();
+    }
+}
+
 /// Product: a pair of machines on one clock is a machine of pairs, each part stepped on its own input.
 impl<A: Machine, B: Machine<Clock = A::Clock>> Machine for (A, B) {
     type Clock = A::Clock;
@@ -123,6 +137,13 @@ impl<A: Machine, B: Machine<Clock = A::Clock>> Machine for (A, B) {
     type Out = (A::Out, B::Out);
     fn step(&mut self, tick: Tick<Self::Clock>, (a, b): Self::In) -> Self::Out {
         (self.0.step(tick, a), self.1.step(tick, b))
+    }
+}
+
+impl<A: Reset, B: Reset> Reset for (A, B) {
+    fn reset(&mut self) {
+        self.0.reset();
+        self.1.reset();
     }
 }
 
@@ -138,6 +159,12 @@ impl<M: Machine, const N: usize> Machine for [M; N] {
             at += 1;
             out
         })
+    }
+}
+
+impl<M: Reset, const N: usize> Reset for [M; N] {
+    fn reset(&mut self) {
+        self.iter_mut().for_each(Reset::reset);
     }
 }
 
@@ -196,6 +223,13 @@ impl DelayLine {
     }
 }
 
+impl Reset for DelayLine {
+    fn reset(&mut self) {
+        self.samples.fill(0.0);
+        self.at = 0;
+    }
+}
+
 /// The one thing that owns a clock and steps a machine on it, one tick at a time or a block the sound card asks for.
 pub struct Runner<C> {
     next: u64,
@@ -243,8 +277,8 @@ impl<C: Clock> Runner<C> {
 }
 
 /// A record whose every field is a machine on one clock, stepped once each tick: the product, written as one
-/// machine whose input and output are records of the same fields. It cannot forget a field, since each record
-/// names them all.
+/// machine whose input and output are records of the same fields, and whose reset resets each. It cannot forget a
+/// field, since each record names them all.
 #[macro_export]
 macro_rules! product {
     ($vis:vis struct $name:ident, $input:ident, $output:ident on $clock:ty { $($field:ident: $ty:ty),* $(,)? }) => {
@@ -257,6 +291,11 @@ macro_rules! product {
             type Out = $output;
             fn step(&mut self, tick: $crate::Tick<$clock>, input: $input) -> $output {
                 $output { $($field: self.$field.step(tick, input.$field)),* }
+            }
+        }
+        impl $crate::Reset for $name {
+            fn reset(&mut self) {
+                $($crate::Reset::reset(&mut self.$field);)*
             }
         }
     };

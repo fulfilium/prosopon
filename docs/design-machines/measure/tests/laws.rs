@@ -159,3 +159,26 @@ fn pipe_is_associative_and_interchanges_with_product() {
         );
     }
 }
+
+#[test]
+fn reset_answers_as_new_and_allocates_nothing() {
+    use machines_measure::Reset;
+    use machines_measure::laws::reset_is_fresh;
+    let heard = session(30_000);
+    let (before, after) = heard.split_at(20_000);
+    reset_is_fresh(plain::Looper::new, Readout::reading, before, after);
+    let cues = machines_measure::records::cues(30_000);
+    let (before, after) = cues.split_at(17_000);
+    let band = || machines_measure::records::bands().0;
+    reset_is_fresh(band, |b| b.meter.reading(), before, after);
+    let input = tone(30_000);
+    let (before, after) = input.split_at(20_000);
+    reset_is_fresh(Chain::new, |_| (), before, after);
+
+    let (mut looper, mut chain, mut loops) = (plain::Looper::new(), Chain::new(), band().loops);
+    let taken_before = taken();
+    looper.reset();
+    chain.reset();
+    loops.reset();
+    assert_eq!(taken() - taken_before, 0);
+}

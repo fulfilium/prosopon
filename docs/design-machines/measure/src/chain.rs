@@ -4,7 +4,7 @@
 use crate::combinators::{Arrow, feedback, lift, mealy};
 use std::num::NonZeroUsize;
 
-use crate::{Audio, DelayLine, Machine, Prev, Tick};
+use crate::{Audio, DelayLine, Machine, Prev, Reset, Tick};
 
 /// The echo's delay: 100 ms at 48 kHz.
 pub const DELAY: NonZeroUsize = NonZeroUsize::new(4_800).unwrap();
@@ -109,6 +109,10 @@ impl Machine for Gain {
     }
 }
 
+impl Reset for Gain {
+    fn reset(&mut self) {}
+}
+
 /// The smoother: its output fed back one tick later.
 pub struct Smooth {
     pub y: Prev<f32>,
@@ -126,6 +130,12 @@ impl Machine for Smooth {
     }
 }
 
+impl Reset for Smooth {
+    fn reset(&mut self) {
+        self.y = Prev::new(0.0);
+    }
+}
+
 /// The echo: a delay line fed back into itself.
 pub struct Echo {
     pub line: DelayLine,
@@ -140,6 +150,12 @@ impl Machine for Echo {
             let y = x + ECHO * old;
             (y, y)
         })
+    }
+}
+
+impl Reset for Echo {
+    fn reset(&mut self) {
+        self.line.reset();
     }
 }
 
@@ -165,6 +181,14 @@ impl Chain {
 impl Default for Chain {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+impl Reset for Chain {
+    fn reset(&mut self) {
+        self.gain.reset();
+        self.smooth.reset();
+        self.echo.reset();
     }
 }
 

@@ -22,3 +22,5 @@ lto = "thin"
 
 [lints.clippy]
 pedantic = { level = "warn", priority = -1 }
+# A law panics when it does not hold; the panic is its answer.
+missing_panics_doc = "allow"

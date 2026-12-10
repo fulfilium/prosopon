@@ -18,6 +18,7 @@ pub struct Cue {
 /// The supported form: `product!` writes the records and the step.
 pub mod derived {
     use super::{Audio, Cue, Machine, Meter, Ramp, Take, Tick};
+    use crate::Reset;
 
     crate::product! {
         pub struct Loops, LoopsIn, LoopsOut on Audio { kick: Take, bass: Take, voice: Take }
@@ -44,6 +45,15 @@ pub mod derived {
             );
             let out = self.gain.step(t, (kick + bass + voice, cue.gain));
             self.meter.step(t, out)
+        }
+    }
+
+    /// The band routes, so its reset is written by hand; the loops' is the product's.
+    impl Reset for Band {
+        fn reset(&mut self) {
+            self.loops.reset();
+            self.gain.reset();
+            self.meter.reset();
         }
     }
 }
