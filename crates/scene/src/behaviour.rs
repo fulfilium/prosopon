@@ -11,6 +11,9 @@ use clocked::{Periodic, Tick};
 pub struct Time(f64);
 
 impl Time {
+    /// The start of the run.
+    pub const ZERO: Time = Time(0.0);
+
     /// The time of `tick`, `n / RATE`. The division is rounded once, so it is the nearest `f64` to the fraction.
     #[must_use]
     #[allow(clippy::cast_precision_loss)]
