@@ -28,7 +28,7 @@ impl Object {
 
 /// What the host gave of a store: the objects it served, the names it did not serve (with its words), and whether
 /// the listing of the names was cut short.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Fetched {
     pub cut: Cut,
     pub held: Vec<Object>,

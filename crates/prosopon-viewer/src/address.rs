@@ -33,8 +33,6 @@ pub enum Refused {
         "the address names no store: add `?gh:owner/repository` or `?https://host/path/` after the `#`"
     )]
     NoStore,
-    #[error("this page shows one store, and the address names {0}")]
-    Several(usize),
     #[error("a link names at most {MOST_STORES} stores, and this one names {0}")]
     TooMany(usize),
     #[error("two stores of the link are both labelled {0:?}")]
@@ -464,11 +462,6 @@ impl Stores {
         let first = Address::read(parts.next().ok_or(Refused::NoStore)?)?;
         let rest = parts.map(Address::read).collect::<Result<_, _>>()?;
         Stores::new(first, rest)
-    }
-
-    #[must_use]
-    pub fn first(&self) -> &Address {
-        &self.first
     }
 
     /// The stores in the link's order, as [`Stores::labels`] labels them.

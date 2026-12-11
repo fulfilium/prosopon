@@ -6,6 +6,7 @@
 pub mod address;
 pub mod ask;
 pub mod bounds;
+pub mod fetch;
 pub mod list;
 pub mod model;
 pub mod msg;

@@ -337,7 +337,7 @@ impl Reading<'_> {
 /// The addresses that the library reads, the index of each in `labels`, and what the page says of reading them
 /// and of the stores whose reading failed.
 fn addresses(
-    outcomes: &[Outcome],
+    outcomes: &[&Outcome],
     stores: &Stores,
     labels: &[Name],
 ) -> (Vec<Address<Composite>>, Vec<usize>, Vec<Notice>) {
@@ -405,7 +405,7 @@ impl Listing {
     /// object, is left out with everything that rests on it, as the library's `Replica` reads it. A store that
     /// could not be read, or whose genesis the link pins and it does not hold, is a notice, and the other
     /// stores are listed.
-    pub fn read(outcomes: &[Outcome], stores: &Stores, now: Datetime) -> Result<Self, Unread> {
+    pub fn read(outcomes: &[&Outcome], stores: &Stores, now: Datetime) -> Result<Self, Unread> {
         let labels = stores.labels();
         let (addresses, at, mut notices) = addresses(outcomes, stores, &labels);
         let grouped = join::group(addresses);

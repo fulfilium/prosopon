@@ -28,7 +28,7 @@ impl Model {
                 (Load::Listed(listing), Route::List) => {
                     view! { Div "viewer" [listing.notices(), list()] }
                 }
-                (Load::Naming { .. } | Load::Fetching(_) | Load::Typesetting(_), _) => {
+                (Load::Reading { .. } | Load::Typesetting(_), _) => {
                     view! { Div "viewer" [para("reading", "Reading the store")] }
                 }
             },
