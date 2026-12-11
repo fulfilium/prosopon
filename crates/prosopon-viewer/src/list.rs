@@ -9,7 +9,7 @@ use prodrome::composed::Composed;
 use prodrome::dag::{Excluded, Unread as Unparsed};
 use prodrome::event::{Hash, TodoEvent, TodoId};
 use prodrome::fold;
-use prodrome::fpl::{self, Env, Stores};
+use prodrome::fpl::{self, Env};
 use prodrome::groups::{Plan, Root};
 use prodrome::literal::Datetime;
 use prodrome::policy::Untrusted;
@@ -19,7 +19,7 @@ use prodrome::view::{self, Entry};
 use prodrome_wasm_exports::{Replica, Sender, SideReplica};
 use serde::Serialize;
 
-use crate::address::{Address, Fragment, Pin, Route};
+use crate::address::{Fragment, Key, Pin, Route, Stores};
 use crate::names::Cut;
 
 /// One object as the host fetched it: the name it was asked by and the print it answered.
@@ -208,7 +208,7 @@ fn found(geneses: &BTreeSet<Hash>) -> String {
 impl Listing {
     /// The open todos of what the host served, at `now`. An object that does not hash to its name, or is not an
     /// object, is left out with everything that rests on it, as the library's `Replica` reads it.
-    pub fn read(fetched: &Fetched, store: &Address, now: Datetime) -> Result<Self, Unread> {
+    pub fn read(fetched: &Fetched, stores: &Stores, now: Datetime) -> Result<Self, Unread> {
         let replica = Replica::<Composed<Todo>>::composed(
             &serde_json::to_string(&fetched.held).map_err(|e| Unread::Library(e.to_string()))?,
             Sender::Stranger,
@@ -216,7 +216,7 @@ impl Listing {
         .map(SideReplica::of)
         .map_err(Unread::Library)?;
         let (read, (nodes, library)) = replica.read().map_err(Unread::Library)?;
-        if let Pin::Genesis(wanted) = &store.pin {
+        if let Pin::Genesis(wanted) = &stores.first().pin {
             let held = read.dag.geneses();
             if !held.contains(wanted) {
                 return Err(Unread::Unpinned {
@@ -227,7 +227,7 @@ impl Listing {
         }
         let left_out = left_out(read.excluded, &fetched.missing);
         let view::Read { set, entries } =
-            view::read_with(nodes, library, now, &Untrusted::none(), &Stores::new())
+            view::read_with(nodes, library, now, &Untrusted::none(), &fpl::Stores::new())
                 .map_err(|e| Unread::Library(e.to_string()))?;
         let (mut entries, closed): (Vec<_>, Vec<_>) = entries.into_iter().partition(Entry::is_open);
 
@@ -282,8 +282,11 @@ impl Listing {
                 price: plan.price(&entry.key),
                 groups: groups(entry),
                 href: Fragment {
-                    route: Route::Todo(entry.key.clone()),
-                    store: store.clone(),
+                    route: Route::Todo(Key {
+                        part: None,
+                        id: entry.key.clone(),
+                    }),
+                    stores: stores.clone(),
                 }
                 .to_string(),
             })

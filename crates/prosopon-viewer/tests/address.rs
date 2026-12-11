@@ -6,12 +6,14 @@
 //! 3. the address printed is the address fetched: for each `gh:` text that parses, `.` and `..` attacks
 //!    included, the URLs the page fetches lie under the owner and repository the text names, with no `.`,
 //!    `..` or empty part, which a browser would rewrite;
-//! 4. a fragment, whose route is the list or a todo, prints then parses to itself.
+//! 4. a fragment, whose route is the list or a todo and which names one store or several, prints then parses to
+//!    itself.
 
 use prodrome::event::TodoId;
 use proptest::prelude::*;
 use prosopon_viewer::address::{
-    Address, Base, Fragment, Github, Label, Name, Pin, Ref, Refused, Rev, Route, Whence,
+    Address, Base, Fragment, Github, Key, Label, Name, Part, Pin, Ref, Refused, Rev, Route, Stores,
+    Whence,
 };
 
 /// Text that holds the characters the grammar reserves, beside plain ones and some outside ASCII.
@@ -92,10 +94,22 @@ fn address() -> impl Strategy<Value = Address> {
 }
 
 fn route() -> impl Strategy<Value = Route> {
+    let key = (
+        prop::option::of("[a-z0-9_-]{1,97}".prop_map(|part| Part::new(&part).expect("a part"))),
+        "[a-z0-9_-]{1,40}".prop_map(|id| TodoId::new(id).expect("an id")),
+    );
     prop_oneof![
         Just(Route::List),
-        "[a-z0-9_-]{1,40}".prop_map(|id| Route::Todo(TodoId::new(id).expect("an id"))),
+        key.prop_map(|(part, id)| Route::Todo(Key { part, id })),
     ]
+}
+
+/// One to eight stores, of which no two are named alike.
+fn stores() -> impl Strategy<Value = Stores> {
+    prop::collection::vec(address(), 1..=8).prop_filter_map("labels told apart", |mut all| {
+        let first = all.remove(0);
+        Stores::new(first, all).ok()
+    })
 }
 
 proptest! {
@@ -105,8 +119,8 @@ proptest! {
     }
 
     #[test]
-    fn a_fragment_prints_and_parses_to_itself(route in route(), store in address()) {
-        let fragment = Fragment { route, store };
+    fn a_fragment_prints_and_parses_to_itself(route in route(), stores in stores()) {
+        let fragment = Fragment { route, stores };
         prop_assert_eq!(Fragment::read(&fragment.to_string()), Ok(fragment));
     }
 
@@ -151,23 +165,58 @@ proptest! {
 }
 
 #[test]
-fn a_fragment_names_a_route_and_one_store() {
+fn a_fragment_names_a_route_and_its_stores() {
     let read = |hash| Fragment::read(hash).map(|f| f.route);
+    let key = |part: Option<&str>, id: &str| {
+        Route::Todo(Key {
+            part: part.map(|part| Part::new(part).expect("a part")),
+            id: TodoId::new(id).expect("an id"),
+        })
+    };
     assert_eq!(read("#/"), Err(Refused::NoStore));
     assert_eq!(read("#/?"), Err(Refused::NoStore));
-    assert_eq!(read("#/?gh:a/b&gh:c/d"), Err(Refused::Several(2)));
+    assert_eq!(read("#/?gh:a/b&gh:c/d"), Ok(Route::List));
     assert_eq!(read("#/?gh:a/b"), Ok(Route::List));
-    assert_eq!(
-        read("#/todo/build?gh:a/b"),
-        Ok(Route::Todo(TodoId::new("build").expect("an id")))
-    );
+    assert_eq!(read("#/todo/build?gh:a/b"), Ok(key(None, "build")));
+    assert_eq!(read("#/todo/b/build?gh:a/b"), Ok(key(Some("b"), "build")));
     assert_eq!(
         read("#/todo/Build?gh:a/b"),
         Err(Refused::Todo("Build".to_owned()))
+    );
+    assert_eq!(
+        read("#/todo/B/build?gh:a/b"),
+        Err(Refused::Part("B".to_owned()))
     );
     assert_eq!(read("#/todo/?gh:a/b"), Err(Refused::Todo(String::new())));
     assert_eq!(
         read("#/other?gh:a/b"),
         Err(Refused::Route("/other".to_owned()))
     );
+
+    let stores = |text: &str| Stores::read(text).map(|s| s.labels());
+    let names = |labels: &[&str]| -> Vec<Name> {
+        labels
+            .iter()
+            .map(|l| Name::new(l).expect("a label"))
+            .collect()
+    };
+    // A label the link wrote stays; a derived one is the store's last directory, told apart by `-2`, `-3`.
+    assert_eq!(
+        stores("gh:a/b/x/store&gh:c/store&mine=gh:d/store&gh:e/f"),
+        Ok(names(&["store", "store-2", "mine", "f"]))
+    );
+    assert_eq!(
+        stores("store-2=gh:a/b&gh:c/d/store&gh:e/f/store"),
+        Ok(names(&["store-2", "store", "store-3"]))
+    );
+    assert_eq!(
+        stores("http://localhost:8000/&gh:a/b/Odd%20Name.x"),
+        Ok(names(&["localhost", "odd-name-x"]))
+    );
+    assert_eq!(
+        stores("x=gh:a/b&x=gh:c/d"),
+        Err(Refused::Twice("x".to_owned()))
+    );
+    let nine = ["gh:a/b"; 9].join("&");
+    assert_eq!(stores(&nine), Err(Refused::TooMany(9)));
 }

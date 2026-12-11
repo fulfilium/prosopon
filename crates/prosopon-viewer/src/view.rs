@@ -1,9 +1,8 @@
-use prodrome::event::TodoId;
 use viewtree::kit::para;
 use viewtree::node::block;
 use viewtree::{Attr, Node, view};
 
-use crate::address::{Address, Fragment, Route};
+use crate::address::{Fragment, Key, Route, Stores};
 use crate::list::{Listing, Order, Page, Standing};
 use crate::model::{Load, Model};
 use crate::msg::Msg;
@@ -16,12 +15,16 @@ impl Model {
             Model::Refused(refused) => {
                 view! { Div "viewer" [para("refused", refused.to_string())] }
             }
-            Model::Open { store, route, load } => match (load, route) {
+            Model::Open {
+                stores,
+                route,
+                load,
+            } => match (load, route) {
                 (Load::Failed(words), _) => {
                     view! { Div "viewer" [para("failed", words.as_str())] }
                 }
-                (Load::Typesetting(listing) | Load::Listed(listing), Route::Todo(id)) => {
-                    view! { Div "viewer" [listing.notices(), todo(listing, store, id)] }
+                (Load::Typesetting(listing) | Load::Listed(listing), Route::Todo(key)) => {
+                    view! { Div "viewer" [listing.notices(), todo(listing, stores, key)] }
                 }
                 (Load::Listed(listing), Route::List) => {
                     view! { Div "viewer" [listing.notices(), list()] }
@@ -63,24 +66,24 @@ fn list() -> Node<Msg> {
 }
 
 /// A link to the store's list, the one place every page of a todo leads back to.
-fn to_list(store: &Address) -> Node<Msg> {
+fn to_list(stores: &Stores) -> Node<Msg> {
     let href = Fragment {
         route: Route::List,
-        store: store.clone(),
+        stores: stores.clone(),
     }
     .to_string();
     view! { A "to-list" {Attr::Href => href} ["The open todos"] }
 }
 
-/// The page of the todo `id`, or the words that the store holds none.
-fn todo(listing: &Listing, store: &Address, id: &TodoId) -> Node<Msg> {
-    match listing.pages.get(id) {
+/// The page of the todo `key`, or the words that the store holds none.
+fn todo(listing: &Listing, stores: &Stores, key: &Key) -> Node<Msg> {
+    match listing.pages.get(&key.id) {
         None => view! { Section "todo" [
-            to_list(store),
-            para("not-held", format!("The store holds no todo {}.", id.as_str())),
+            to_list(stores),
+            para("not-held", format!("The store holds no todo {}.", key.id.as_str())),
         ] },
         Some(page) => view! { Section "todo" [
-            to_list(store),
+            to_list(stores),
             view! { H1 "text" [page.todo.text.as_str()] },
             para("price", price(&listing.order, page)),
             groups(page),

@@ -19,7 +19,7 @@ use prodrome::registers::Node;
 use prodrome::view::{self, Entry};
 use prodrome_wasm_exports::{Replica, Sender, SideReplica};
 use prosopon_viewer::Viewer;
-use prosopon_viewer::address::{Fragment, Route};
+use prosopon_viewer::address::{Fragment, Key, Route};
 use prosopon_viewer::list::{Object, Unpriced};
 use serde_json::{Value, json};
 use support::fixture;
@@ -443,7 +443,10 @@ fn a_todos_page_shows_what_the_library_reads_of_its_entry() {
     let href = row["href"].as_str().expect("a link");
     assert_eq!(
         Fragment::read(href).map(|f| f.route),
-        Ok(Route::Todo(TodoId::new("lint").expect("an id")))
+        Ok(Route::Todo(Key {
+            part: None,
+            id: TodoId::new("lint").expect("an id")
+        }))
     );
     page.moved(href);
     let lint = library(&dir.join("rooted"), "lint");

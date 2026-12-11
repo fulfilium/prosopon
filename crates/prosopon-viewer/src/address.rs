@@ -1,15 +1,17 @@
-//! What the page shows, read once from the page's fragment: `#<route>?[label=]where[!genesis]`, where
-//! the route is `/` for the list or `/todo/<id>` for a todo's page, and `where` is
-//! `gh:owner/repo[@ref][/dir...]` or a base URL. A value of [`Address`] is one that can be fetched, and a
-//! value of [`Fragment`] names a route and one such store, so nothing after the parse checks either again.
+//! What the page shows, read once from the page's fragment: `#<route>?<store>[&<store>...]`, where the route
+//! is `/` for the list or `/todo/[<part>/]<id>` for a todo's page, and a store is `[label=]where[!genesis]`
+//! with `where` as `gh:owner/repo[@ref][/dir...]` or a base URL. A value of [`Address`] is one that can be
+//! fetched, a value of [`Stores`] is one to eight of them whose labels are told apart, and a value of
+//! [`Fragment`] names a route and such stores, so nothing after the parse checks any of them again.
 //!
 //! Four laws hold, and `tests/address.rs` checks them:
 //!
 //! - what [`Address::read`] reads, [`Display`](fmt::Display) prints back to the same value, and so does
-//!   what [`Fragment::read`] reads, whether its route is the list or a todo;
+//!   what [`Fragment::read`] reads, whether its route is the list or a todo and however many stores it names;
 //! - the URLs of a `gh:` address have the owner and repository the address names, whatever `.` and `..`
 //!   its text holds, because a `.` or `..` part of a ref or a directory is refused.
 
+use std::collections::BTreeSet;
 use std::fmt;
 
 use prodrome::event::{Hash, TodoId};
@@ -19,6 +21,12 @@ use url::{Host, Url};
 /// The most text one store takes in the fragment, escapes included.
 const LONGEST_STORE: usize = 1024;
 
+/// The most stores one link names.
+pub const MOST_STORES: usize = 8;
+
+/// The longest label of a part: a store's label of 32 characters, `-`, and a genesis of 64.
+const LONGEST_PART: usize = 32 + 1 + 64;
+
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Refused {
     #[error(
@@ -27,6 +35,10 @@ pub enum Refused {
     NoStore,
     #[error("this page shows one store, and the address names {0}")]
     Several(usize),
+    #[error("a link names at most {MOST_STORES} stores, and this one names {0}")]
+    TooMany(usize),
+    #[error("two stores of the link are both labelled {0:?}")]
+    Twice(String),
     #[error("a store's text is at most {LONGEST_STORE} characters")]
     TooLong,
     #[error("{0:?} has a broken % escape")]
@@ -63,6 +75,8 @@ pub enum Refused {
     Reopen { shown: String, asked: String },
     #[error("{0:?} is not a todo's id (a-z, 0-9, _ and -)")]
     Todo(String),
+    #[error("{0:?} is not the label of a part of the list (a-z, 0-9, _ and -)")]
+    Part(String),
 }
 
 /// The characters a component prints as they are; every other byte prints as `%XX`. The set leaves out
@@ -100,11 +114,17 @@ fn unescape(text: &str) -> Result<String, Refused> {
     String::from_utf8(bytes).map_err(|_| broken())
 }
 
-/// A short name for a store, chosen by the link's author: 1 to 32 characters of `a-z`, `0-9`, `_` and `-`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// A short name for a store, chosen by the link's author or derived from its place: 1 to 32 characters of
+/// `a-z`, `0-9`, `_` and `-`.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Name(String);
 
 impl Name {
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
     pub fn new(text: &str) -> Result<Self, Refused> {
         let fits = (1..=32).contains(&text.len())
             && text
@@ -318,6 +338,47 @@ pub enum Whence {
     Base(Base),
 }
 
+impl Whence {
+    /// The text a label is derived from: a store's last directory, else its repository or its host.
+    fn last(&self) -> Option<String> {
+        match self {
+            Whence::Github(github) => Some(
+                github
+                    .dir
+                    .last()
+                    .map_or_else(|| github.repo.clone(), Clone::clone),
+            ),
+            Whence::Base(Base(url)) => url
+                .path_segments()
+                .into_iter()
+                .flatten()
+                .rfind(|segment| !segment.is_empty())
+                .and_then(|segment| unescape(segment).ok())
+                .or_else(|| url.host_str().map(str::to_owned)),
+        }
+    }
+
+    /// The label the page gives a store whose link gives none, before it is told apart from the others': the
+    /// text of [`Whence::last`] in lower case, each run of other characters one `-`, none at either end, at
+    /// most 32 characters.
+    fn derived(&self) -> String {
+        let mut label = String::new();
+        for ch in self.last().unwrap_or_default().to_ascii_lowercase().chars() {
+            if ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '_' || ch == '-' {
+                label.push(ch);
+            } else if !label.ends_with('-') {
+                label.push('-');
+            }
+        }
+        let label = label.trim_matches('-');
+        if label.is_empty() {
+            "store".to_owned()
+        } else {
+            label.chars().take(32).collect()
+        }
+    }
+}
+
 /// A store to show: where it is, what the link calls it, and the genesis it expects.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Address {
@@ -373,13 +434,170 @@ impl Address {
     }
 }
 
-/// What the page shows of the store.
+/// The stores a link names: one to [`MOST_STORES`], no two with one label the link wrote.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stores {
+    first: Address,
+    rest: Vec<Address>,
+}
+
+impl Stores {
+    pub fn new(first: Address, rest: Vec<Address>) -> Result<Self, Refused> {
+        let count = 1 + rest.len();
+        if count > MOST_STORES {
+            return Err(Refused::TooMany(count));
+        }
+        let mut written = BTreeSet::new();
+        for address in std::iter::once(&first).chain(&rest) {
+            if let Label::Named(name) = &address.label
+                && !written.insert(name)
+            {
+                return Err(Refused::Twice(name.as_str().to_owned()));
+            }
+        }
+        Ok(Stores { first, rest })
+    }
+
+    /// The text after the `?`: stores joined by `&`.
+    pub fn read(text: &str) -> Result<Self, Refused> {
+        let mut parts = text.split('&').filter(|part| !part.is_empty());
+        let first = Address::read(parts.next().ok_or(Refused::NoStore)?)?;
+        let rest = parts.map(Address::read).collect::<Result<_, _>>()?;
+        Stores::new(first, rest)
+    }
+
+    #[must_use]
+    pub fn first(&self) -> &Address {
+        &self.first
+    }
+
+    /// The stores in the link's order, as [`Stores::labels`] labels them.
+    pub fn iter(&self) -> impl Iterator<Item = &Address> {
+        std::iter::once(&self.first).chain(&self.rest)
+    }
+
+    /// The label of each store, in the link's order: the one its link wrote, else one derived from its place
+    /// (`-2`, `-3` and so on where another store holds the derived one).
+    #[must_use]
+    pub fn labels(&self) -> Vec<Name> {
+        let mut taken: BTreeSet<String> = self
+            .iter()
+            .filter_map(|address| match &address.label {
+                Label::Named(name) => Some(name.0.clone()),
+                Label::Derived => None,
+            })
+            .collect();
+        self.iter()
+            .map(|address| match &address.label {
+                Label::Named(name) => name.clone(),
+                Label::Derived => {
+                    let free = told_apart(&address.whence.derived(), &taken);
+                    taken.insert(free.clone());
+                    Name(free)
+                }
+            })
+            .collect()
+    }
+}
+
+/// `base`, or the first of `base-2`, `base-3` and so on that is not in `taken`, within 32 characters.
+fn told_apart(base: &str, taken: &BTreeSet<String>) -> String {
+    let mut label = base.to_owned();
+    let mut n = 1;
+    while taken.contains(&label) {
+        n += 1;
+        let suffix = format!("-{n}");
+        let kept: String = base.chars().take(32 - suffix.len()).collect();
+        label = kept + &suffix;
+    }
+    label
+}
+
+impl fmt::Display for Stores {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let texts: Vec<String> = self.iter().map(ToString::to_string).collect();
+        f.write_str(&texts.join("&"))
+    }
+}
+
+/// What the page calls a part of the list: a store, or one prodrome of a store that holds several, as `Name`
+/// and a genesis make it. 1 to 97 characters of `a-z`, `0-9`, `_` and `-`.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Part(String);
+
+impl Part {
+    pub fn new(text: &str) -> Result<Self, Refused> {
+        let fits = (1..=LONGEST_PART).contains(&text.len())
+            && text
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-');
+        if fits {
+            Ok(Part(text.to_owned()))
+        } else {
+            Err(Refused::Part(text.to_owned()))
+        }
+    }
+
+    /// A store's own label.
+    #[must_use]
+    pub fn of(name: &Name) -> Self {
+        Part(name.0.clone())
+    }
+
+    /// The part of a store that holds several prodromes: its label, `-`, and the text `genesis` of the
+    /// prodrome's genesis, in hex.
+    #[must_use]
+    pub fn within(name: &Name, genesis: &str) -> Self {
+        Part(format!("{}-{genesis}", name.0))
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for Part {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// A todo in the list: its id, and the part it is read in. The list leaves the part out while it shows one part,
+/// and a link that leaves it out names the first row that holds the id.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Key {
+    pub part: Option<Part>,
+    pub id: TodoId,
+}
+
+impl Key {
+    fn read(text: &str) -> Result<Self, Refused> {
+        let (part, id) = match text.rsplit_once('/') {
+            Some((part, id)) => (Some(Part::new(part)?), id),
+            None => (None, text),
+        };
+        let id = TodoId::new(id).map_err(|_| Refused::Todo(id.to_owned()))?;
+        Ok(Key { part, id })
+    }
+}
+
+impl fmt::Display for Key {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.part {
+            Some(part) => write!(f, "{part}/{}", self.id.as_str()),
+            None => f.write_str(self.id.as_str()),
+        }
+    }
+}
+
+/// What the page shows of the stores.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Route {
     /// The open todos, in the order of their price.
     List,
-    /// One todo's text, price, groups and history. The id is well formed; the store may not hold it.
-    Todo(TodoId),
+    /// One todo's text, price, groups, waits and history. The key is well formed; the stores may not hold it.
+    Todo(Key),
 }
 
 impl Route {
@@ -387,12 +605,10 @@ impl Route {
         if text == "/" {
             return Ok(Route::List);
         }
-        let id = text
+        let key = text
             .strip_prefix("/todo/")
             .ok_or_else(|| Refused::Route(text.to_owned()))?;
-        TodoId::new(id)
-            .map(Route::Todo)
-            .map_err(|_| Refused::Todo(id.to_owned()))
+        Key::read(key).map(Route::Todo)
     }
 }
 
@@ -400,38 +616,32 @@ impl fmt::Display for Route {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Route::List => f.write_str("/"),
-            Route::Todo(id) => write!(f, "/todo/{}", id.as_str()),
+            Route::Todo(key) => write!(f, "/todo/{key}"),
         }
     }
 }
 
-/// A page's fragment, `location.hash`: `#<route>?<store>`.
+/// A page's fragment, `location.hash`: `#<route>?<store>[&<store>...]`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fragment {
     pub route: Route,
-    pub store: Address,
+    pub stores: Stores,
 }
 
 impl Fragment {
     pub fn read(hash: &str) -> Result<Self, Refused> {
         let fragment = hash.strip_prefix('#').unwrap_or(hash);
         let (route, stores) = fragment.split_once('?').ok_or(Refused::NoStore)?;
-        let mut stores = stores.split('&').filter(|text| !text.is_empty());
-        let store = match (stores.next(), stores.count()) {
-            (None, _) => Err(Refused::NoStore),
-            (Some(store), 0) => Address::read(store),
-            (Some(_), more) => Err(Refused::Several(more + 1)),
-        }?;
         Ok(Fragment {
+            stores: Stores::read(stores)?,
             route: Route::read(route)?,
-            store,
         })
     }
 }
 
 impl fmt::Display for Fragment {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "#{}?{}", self.route, self.store)
+        write!(f, "#{}?{}", self.route, self.stores)
     }
 }
 
