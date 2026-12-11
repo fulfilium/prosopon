@@ -1,7 +1,7 @@
 //! The audio path allocates nothing; the fold of the log is the state the audio thread has; the loop the log names is
 //! the loop the audio thread plays; the parts keep the framework's laws; and the panel's scene keeps the scene's.
 
-use clocked::laws::{self, Counting};
+use clocked::laws::{self, Counting, Recorded};
 use std::num::NonZeroUsize;
 
 use clocked::{Readout, Runner, Tick};
@@ -152,6 +152,16 @@ fn the_parts_keep_the_laws_of_composition() {
     laws::reading_is_pure(M::new, 3, &mics);
     let (before, after) = mics.split_at(12_000);
     laws::reset_is_fresh(M::new, M::reading, before, after);
+    let (mut live, mut mint) = (M::new(), Runner::new(Audio48::new()));
+    let tape: Vec<_> = mics
+        .iter()
+        .map(|&input| Recorded {
+            input,
+            output: mint.step(&mut live, input),
+            observed: live.reading(),
+        })
+        .collect();
+    laws::replay_is_exact(M::new, M::reading, &tape);
 }
 
 /// The panel's meter and play head sample the same at any increasing ticks of the audio clock, at 60 Hz, at 120 Hz, at
