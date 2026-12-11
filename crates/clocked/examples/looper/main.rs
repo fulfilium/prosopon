@@ -1,6 +1,7 @@
 //! The looper's core on the clocked crate: a take that records, stops, overdubs and plays, a gain that slews, and a
-//! meter, on the audio clock; a panel on the frame clock that sends presses through a queue and reads the looper's
-//! reading through a latest. No sound card and no window: the tests drive both clocks, and `main` times a step.
+//! meter, on the audio clock; a panel on the frame clock that draws a scene, sends the presses its buttons answer
+//! through a queue and reads the looper's reading through a latest; and a typesetter on a clock of its own for the
+//! panel's labels. No sound card and no window: the tests drive the clocks, and `main` times a step and a frame.
 
 use std::hint::black_box;
 use std::num::NonZeroUsize;
@@ -9,7 +10,11 @@ use std::time::Instant;
 use clocked::{
     Clock, Full, Latest, Machine, Periodic, Prev, Queue, Read, Readout, Reset, Runner, Tick, Write,
 };
+use scene::{Canvas, Memo, Point, Scene, Time, Typesetter};
 
+use panel::{BUTTONS, Boxes, PLACES, Seen, Typing};
+
+mod panel;
 #[cfg(test)]
 mod tests;
 
@@ -365,11 +370,11 @@ impl Reset for Band {
 }
 
 /// The audio clock's root: the looper, the queue's reading end its presses come through, and the latest its reading
-/// goes out through.
+/// goes out through, with the time it was read.
 pub struct Sound {
     pub looper: Looper,
     presses: Read<Audio, Queue<Press, 64>>,
-    shown: Write<Audio, Latest<Reading>>,
+    shown: Write<Audio, Latest<Seen>>,
 }
 
 impl Sound {
@@ -404,7 +409,11 @@ impl Machine for Sound {
             last = Some(t);
         }
         if let Some(t) = last {
-            self.shown.put(t, self.looper.reading());
+            let seen = Seen {
+                at: Time::of(t),
+                reading: self.looper.reading(),
+            };
+            self.shown.put(t, seen);
         }
     }
 }
@@ -424,35 +433,67 @@ pub struct Drawn {
     pub sent: Sent,
 }
 
-/// The frame clock's root: the queue's writing end presses go through, and the latest the looper's reading comes
-/// from. Its input is the press the pointer made this frame, parsed by the host.
-pub struct Panel {
-    presses: Write<Frame, Queue<Press, 64>>,
-    shown: Read<Frame, Latest<Reading>>,
+/// What the host gives a frame: the display's time for it, and where the pointer went down, if it did.
+#[derive(Clone, Copy, Debug)]
+pub struct Look {
+    pub now: Time,
+    pub pointer: Option<Point>,
 }
 
+/// The panel's typeset layers: a slot for each place's last label and one for its next, and a few more for labels
+/// shown before.
+pub type Labels = Memo<Frame, Boxes, 8, 16, PLACES>;
+
+/// The frame clock's root: the queue's writing end presses go through, the latest the looper's reading comes from,
+/// the scene it drew last, and its labels.
+pub struct Panel {
+    presses: Write<Frame, Queue<Press, 64>>,
+    shown: Read<Frame, Latest<Seen>>,
+    scene: Scene<Press, &'static str>,
+    labels: Labels,
+}
+
+/// A press lands on the scene the frame before drew, which is what the pointer pressed; then the panel draws anew.
 impl Machine for Panel {
     type Clock = Frame;
-    type In<'t> = Option<Press>;
+    type In<'t> = Look;
     type Out = Drawn;
-    fn step(&mut self, t: Tick<Frame>, press: Option<Press>) -> Drawn {
+    fn step(&mut self, t: Tick<Frame>, look: Look) -> Drawn {
+        let press = look.pointer.and_then(|at| self.scene.hit(at));
         let sent = match press.map(|press| self.presses.push(t, press)) {
             None => Sent::Nothing,
             Some(Ok(())) => Sent::Queued,
             Some(Err(Full(press))) => Sent::Refused(press),
         };
+        let seen = self.shown.read(t);
+        panel::draw(&mut self.scene, seen, look.now);
+        self.labels.frame(t, &self.scene);
         Drawn {
-            reading: self.shown.read(t),
+            reading: seen.reading,
             sent,
         }
     }
 }
 
-/// The two roots, joined by their buffers.
+impl Panel {
+    /// The scene the last frame drew.
+    #[must_use]
+    pub fn scene(&self) -> &Scene<Press, &'static str> {
+        &self.scene
+    }
+
+    /// Paints the last frame onto `canvas`.
+    pub fn paint(&self, canvas: &mut impl Canvas<Vec<scene::Rect>>) {
+        self.scene.paint(&self.labels, canvas);
+    }
+}
+
+/// The three roots, joined by their buffers: the sound card's, the panel's, and the typesetter's.
 #[must_use]
-pub fn wired() -> (Sound, Panel) {
+pub fn wired() -> (Sound, Panel, Typesetter<Typing, Boxes, 8>) {
     let (press_in, press_out) = clocked::queue();
-    let (shown_in, shown_out) = clocked::latest(Reading::REST);
+    let (shown_in, shown_out) = clocked::latest(Seen::REST);
+    let (typesetter, labels) = scene::typesetting(Boxes);
     (
         Sound {
             looper: Looper::new(),
@@ -462,7 +503,10 @@ pub fn wired() -> (Sound, Panel) {
         Panel {
             presses: press_in,
             shown: shown_out,
+            scene: Scene::with_capacity(16, BUTTONS.len()),
+            labels,
         },
+        typesetter,
     )
 }
 
@@ -565,6 +609,48 @@ fn second<M: Machine<Clock = Audio, Out = f32> + Readout>(
     }
 }
 
+/// A canvas that only sums what it would cover, so that a timed frame paints without a window.
+struct Ink(f32);
+
+impl Canvas<Vec<scene::Rect>> for Ink {
+    fn fill(&mut self, rect: scene::Rect, _: u32) {
+        self.0 += rect.w * rect.h;
+    }
+    fn layer(&mut self, _: Point, layer: &Vec<scene::Rect>) {
+        self.0 += layer.iter().map(|rect| rect.w * rect.h).sum::<f32>();
+    }
+}
+
+/// The median over rounds of a panel frame's time: the scene drawn, one hit test that lands on no button, the labels
+/// from the memo, and the paint, in nanoseconds a frame.
+fn frame_ns() -> f64 {
+    const FRAMES: u32 = 100_000;
+    let (_, mut panel, mut typesetter) = wired();
+    let (mut frames, mut typing) = (Runner::new(Frame), Runner::new(Typing));
+    let look = Look {
+        now: Time::ZERO,
+        pointer: Some(Point { x: 0.0, y: 0.0 }),
+    };
+    for _ in 0..4 * PLACES {
+        frames.step(&mut panel, look);
+        typing.step(&mut typesetter, ());
+    }
+    let mut ink = Ink(0.0);
+    let mut rounds: Vec<f64> = (0..ROUNDS)
+        .map(|_| {
+            let start = Instant::now();
+            for _ in 0..FRAMES {
+                black_box(frames.step(&mut panel, black_box(look)));
+                panel.paint(&mut ink);
+            }
+            start.elapsed().as_secs_f64() * 1e9 / f64::from(FRAMES)
+        })
+        .collect();
+    black_box(ink.0);
+    rounds.sort_by(f64::total_cmp);
+    rounds[ROUNDS / 2]
+}
+
 fn main() {
     let mut audio = Runner::new(Audio);
     let mut output = vec![0.0; SECOND];
@@ -583,5 +669,9 @@ fn main() {
     );
     println!(
         "a band of three loops by product!: {band_ns:.2} ns a sample (the note's figure: 8.63)"
+    );
+    println!(
+        "one panel frame, drawn, hit-tested and painted: {:.0} ns (the note's figure: 145)",
+        frame_ns()
     );
 }

@@ -11,7 +11,9 @@ mod fixed;
 pub mod laws;
 mod pool;
 
-pub use buffer::{Ends, Full, Kind, Latest, Lerp, Lerped, Queue, Read, Write, latest, lerp, queue};
+pub use buffer::{
+    Ends, Full, Kind, Latest, Lerp, Lerped, Queue, Read, Room, Write, latest, lerp, queue,
+};
 pub use delay::{DelayLine, Prev};
 pub use fixed::{Alpha, Due, Fixed};
 pub use pool::{Gone, Id, Pool};
@@ -99,6 +101,15 @@ impl<C> Ticks<C> {
             .zip(output)
             .enumerate()
             .map(move |(at, (x, out))| (Tick::at(first + at as u64), x, out))
+    }
+}
+
+/// The block's ticks in order, for a part that needs only the tick: a behaviour sampled at each.
+impl<C> IntoIterator for Ticks<C> {
+    type Item = Tick<C>;
+    type IntoIter = std::iter::Map<std::ops::Range<u64>, fn(u64) -> Tick<C>>;
+    fn into_iter(self) -> Self::IntoIter {
+        (self.first..self.first + self.len as u64).map(Tick::at)
     }
 }
 

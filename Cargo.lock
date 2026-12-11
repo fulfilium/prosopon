@@ -95,6 +95,9 @@ dependencies = [
 [[package]]
 name = "clocked"
 version = "0.0.0"
+dependencies = [
+ "scene",
+]
 
 [[package]]
 name = "core_detect"
@@ -377,6 +380,13 @@ dependencies = [
  "quick-error",
  "tempfile",
  "wait-timeout",
+]
+
+[[package]]
+name = "scene"
+version = "0.0.0"
+dependencies = [
+ "clocked",
 ]
 
 [[package]]

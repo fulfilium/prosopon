@@ -1,7 +1,8 @@
 //! Buffers between clocks: the only place two clocks meet, and so the only place nondeterminism enters; a replay
 //! records what each read end gave. Each is a writing end on one clock and a reading end on another, safe to move to
-//! the thread that runs each clock, with no lock and no allocation after it is made. Payloads are `Copy`: a crossing
-//! is one copy, and nothing is dropped on either side.
+//! the thread that runs each clock, with no lock and no allocation after it is made. A latest's payload is `Copy`,
+//! since its reader may read one slot again; a queue's payload moves through it, so it may own storage, such as a
+//! typeset layer.
 
 use std::cell::UnsafeCell;
 use std::marker::PhantomData;
@@ -138,6 +139,19 @@ struct Ring<T, const N: usize> {
 // has published as written; the release and acquire on `head` and `tail` order those accesses.
 unsafe impl<T: Send, const N: usize> Sync for Ring<T, N> {}
 
+/// The values written and never read are dropped with the ring, once both ends are gone.
+impl<T, const N: usize> Drop for Ring<T, N> {
+    fn drop(&mut self) {
+        let tail = *self.tail.get_mut();
+        let mut at = *self.head.get_mut();
+        while at != tail {
+            // SAFETY: the slots from `head` to `tail` were written and not read.
+            unsafe { self.slots[at % N].get_mut().assume_init_drop() };
+            at = at.wrapping_add(1);
+        }
+    }
+}
+
 pub struct QueueWriter<T, const N: usize> {
     ring: Arc<Ring<T, N>>,
     tail: usize,
@@ -155,7 +169,7 @@ impl<T, const N: usize> Kind for Queue<T, N> {
 
 /// A buffer from `A` to `B` holding at most `N` values not yet read.
 #[must_use]
-pub fn queue<A, B, T: Copy + Send, const N: usize>() -> Ends<A, B, Queue<T, N>> {
+pub fn queue<A, B, T: Send, const N: usize>() -> Ends<A, B, Queue<T, N>> {
     const { assert!(N > 0, "a queue holds at least one value") };
     let ring = Arc::new(Ring {
         slots: [(); N].map(|()| UnsafeCell::new(MaybeUninit::uninit())),
@@ -175,21 +189,41 @@ pub fn queue<A, B, T: Copy + Send, const N: usize>() -> Ends<A, B, Queue<T, N>> 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Full<T>(pub T);
 
-impl<C, T: Copy, const N: usize> Write<C, Queue<T, N>> {
-    pub fn push(&mut self, _: Tick<C>, value: T) -> Result<(), Full<T>> {
-        let end = &mut self.end;
-        if end.tail.wrapping_sub(end.ring.head.load(Ordering::Acquire)) == N {
-            return Err(Full(value));
+impl<C, T, const N: usize> Write<C, Queue<T, N>> {
+    pub fn push(&mut self, t: Tick<C>, value: T) -> Result<(), Full<T>> {
+        match self.reserve(t) {
+            Some(room) => {
+                room.put(value);
+                Ok(())
+            }
+            None => Err(Full(value)),
         }
+    }
+
+    /// Room for one value, when the queue holds fewer than `N`: a writer that makes its value only once it knows the
+    /// value will fit asks for room first. Room dropped unused writes nothing.
+    pub fn reserve(&mut self, _: Tick<C>) -> Option<Room<'_, T, N>> {
+        let end = &mut self.end;
+        (end.tail.wrapping_sub(end.ring.head.load(Ordering::Acquire)) < N).then_some(Room { end })
+    }
+}
+
+/// Room in a queue for one value; see [`Write::reserve`].
+pub struct Room<'a, T, const N: usize> {
+    end: &'a mut QueueWriter<T, N>,
+}
+
+impl<T, const N: usize> Room<'_, T, N> {
+    pub fn put(self, value: T) {
+        let end = self.end;
         // SAFETY: the slot was read, or never written, and the reader does not touch it until `tail` passes it.
         unsafe { (*end.ring.slots[end.tail % N].get()).write(value) };
         end.tail = end.tail.wrapping_add(1);
         end.ring.tail.store(end.tail, Ordering::Release);
-        Ok(())
     }
 }
 
-impl<C, T: Copy, const N: usize> Read<C, Queue<T, N>> {
+impl<C, T, const N: usize> Read<C, Queue<T, N>> {
     /// The oldest value written and not yet read, if any.
     pub fn pop(&mut self, _: Tick<C>) -> Option<T> {
         let end = &mut self.end;
