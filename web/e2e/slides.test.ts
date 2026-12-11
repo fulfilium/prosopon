@@ -93,6 +93,6 @@ app.scene("a second device on the same deck name follows the place and moves it"
 
   // A page that opens at another number is moved to the server's place.
   const late = await app.tab();
-  await late.navigate(`${BASE}#${deck}/5`);
-  await late.waitFor(`${hash} === "#${deck}/2" && ${page(".audience")} !== ""`);
+  await late.navigate(`${BASE}#${deck}/5`, `${hash} === "#${deck}/2"`);
+  await late.waitFor(`${page(".audience")} !== ""`);
 });

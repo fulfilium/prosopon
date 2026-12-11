@@ -25,9 +25,8 @@ type Around = { readonly box: () => Element }
 const here = (path: string): URL => new URL(path, import.meta.url)
 const list = typeset.of({
   source: here("./list.typ"),
-  compiler: { script: here("./typst/typst_ts_web_compiler.mjs"), wasm: here("./typst/typst_ts_web_compiler_bg.wasm") },
-  renderer: { script: here("./typst/typst_ts_renderer.mjs"), wasm: here("./typst/typst_ts_renderer_bg.wasm") },
-  fonts: ["DejaVuSans.ttf", "DejaVuSans-Bold.ttf", "DejaVuSansMono.ttf"].map(font => here(`./typst/${font}`)),
+  compiler: { script: here("./typst/typeset.js"), wasm: here("./typst/typeset_bg.wasm") },
+  fonts: ["DejaVuSans.ttf", "DejaVuSans-Bold.ttf"].map(font => here(`./typst/${font}`)),
 })
 
 const NO_ANSWER = 0

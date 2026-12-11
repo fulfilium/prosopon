@@ -32,26 +32,32 @@
         # The applications this repository builds: each is the crate `prosopon-<name>` and the page `web/src/<name>`.
         names = [ "example" "slides" "viewer" ];
 
-        # The program as a browser module. `wasm-bindgen-cli` is pinned in lockstep with the `=0.2.127` crate; nixpkgs'
-        # rustc carries the wasm32 std but not its linker, so `lld` is on PATH.
-        wasmOf = name:
+        # A crate as a browser module: `wasm-bindgen`'s script and wasm, the wasm then through `wasm-opt`, which drops the name
+        # section (more than half of an application's module) and shrinks the code. `wasm-bindgen-cli` is pinned in lockstep
+        # with the `=0.2.127` crate; nixpkgs' rustc carries the wasm32 std but not its linker, so `lld` is on PATH. The module
+        # is named for its crate without the `prosopon-` of an application's.
+        wasmOf = crate:
           let
-            build = "cargo build --offline --frozen --profile wasm-release --target wasm32-unknown-unknown -p prosopon-${name}";
+            module = lib.removePrefix "prosopon-" crate;
+            build = "cargo build --offline --frozen --profile wasm-release --target wasm32-unknown-unknown -p ${crate}";
             deps = craneLib.buildDepsOnly (common // {
-              pname = "prosopon-${name}-wasm";
+              pname = "${crate}-wasm";
               nativeBuildInputs = [ pkgs.lld ];
               buildPhaseCargoCommand = build;
             });
           in
           craneLib.mkCargoDerivation (common // {
-            pname = "prosopon-${name}-wasm";
+            pname = "${crate}-wasm";
             cargoArtifacts = deps;
-            nativeBuildInputs = [ pkgs.lld pkgs.wasm-bindgen-cli_0_2_127 ];
+            nativeBuildInputs = [ pkgs.lld pkgs.wasm-bindgen-cli_0_2_127 pkgs.binaryen ];
             buildPhaseCargoCommand = build;
             doInstallCargoArtifacts = false;
             installPhaseCommand = ''
-              wasm-bindgen --target web --out-dir "$out/web" --out-name ${name} \
-                target/wasm32-unknown-unknown/wasm-release/prosopon_${name}.wasm
+              wasm-bindgen --target web --out-dir "$out/web" --out-name ${module} \
+                target/wasm32-unknown-unknown/wasm-release/${builtins.replaceStrings [ "-" ] [ "_" ] crate}.wasm
+              wasm-opt -Oz --enable-bulk-memory --enable-bulk-memory-opt --enable-sign-ext --enable-nontrapping-float-to-int \
+                --enable-mutable-globals --enable-multivalue --enable-reference-types \
+                -o "$out/web/${module}_bg.wasm" "$out/web/${module}_bg.wasm"
             '';
           });
 
@@ -66,23 +72,28 @@
           installPhaseCommand = "";
         });
 
-        # typst.ts's compiler and renderer for the browser (Apache-2.0), as npm publishes them: each a wasm-bindgen script
-        # and its wasm.
-        typstModule = name: hash: pkgs.fetchurl {
-          url = "https://registry.npmjs.org/@myriaddreamin/${name}/-/${name}-0.7.0.tgz";
-          inherit hash;
-        };
-        typst = pkgs.runCommand "prosopon-typst" { } ''
-          mkdir -p $out/typst
-          for tarball in ${typstModule "typst-ts-web-compiler" "sha512-nMwMcfOBy5pABPDuVM7/u8425SxhPUM+OJe6daqqgVOT3+neCTz4JKwx2L8XasfEHTNvd0cUI07LR9q5ADo7Gw=="} \
-                         ${typstModule "typst-ts-renderer" "sha512-3sXIGxZn9MufPrPn6251DeuLf2FIEILYNzY5lX0XOJmaIYqgvQ3qpfqkCjgQD+splBvt5R1N3BuuNFrZKsHhMw=="}; do
-            tar -xzf "$tarball" -C $out/typst --strip-components=2 --wildcards 'package/pkg/*_bg.wasm' 'package/pkg/typst_ts_*.mjs'
+        # The fonts of the deck and the list: DejaVu, with its hinting dropped, which Typst never runs, and its glyphs cut to the
+        # scripts the pages' text is in (Latin, Greek and Cyrillic, punctuation, arrows, mathematical and other symbols).
+        # A face the page does not name is served and never fetched.
+        fonts = pkgs.runCommand "prosopon-fonts" { nativeBuildInputs = [ pkgs.python3Packages.fonttools ]; } ''
+          mkdir -p $out
+          for face in DejaVuSans DejaVuSans-Bold DejaVuSansMono; do
+            pyftsubset ${pkgs.dejavu_fonts}/share/fonts/truetype/$face.ttf --no-hinting --layout-features='*' --notdef-outline \
+              --name-IDs='*' --unicodes=${scripts} --output-file=$out/$face.ttf
           done
-          cp ${pkgs.dejavu_fonts}/share/fonts/truetype/DejaVuSans{,-Bold,Mono}.ttf $out/typst/
         '';
+        scripts = lib.concatStringsSep "," [
+          "U+0000-024F" "U+0300-036F" "U+0370-03FF" "U+0400-052F" "U+1E00-1FFF" "U+2000-23FF" "U+2400-243F" "U+25A0-27BF" "U+FB00-FB06" "U+FFFD"
+        ];
 
-        # What each application's page serves besides its program and its own files: the typesetter and fonts of the deck and the list.
-        assets = { example = pkgs.emptyDirectory; slides = typst; viewer = typst; };
+        # What the deck's page and the list's page serve besides their programs and their own files: the typesetter, which is
+        # the `typeset` crate's module, and the fonts.
+        typesetWasm = wasmOf "typeset";
+        typeset = pkgs.runCommand "prosopon-typeset" { } ''
+          mkdir -p $out/typst
+          cp ${typesetWasm}/web/typeset.js ${typesetWasm}/web/typeset_bg.wasm ${fonts}/*.ttf $out/typst/
+        '';
+        assets = { example = pkgs.emptyDirectory; slides = typeset; viewer = typeset; };
 
         # The page, bundled with the module and ready to serve.
         pageOf = name: pkgs.stdenv.mkDerivation {
@@ -93,7 +104,7 @@
             fileset = lib.fileset.unions [ ./web/src/prosopon (./web/src + "/${name}") (./web + "/${name}") ./web/run.sh ./web/serve.mjs ];
           };
           nativeBuildInputs = [ pkgs.esbuild ];
-          PROSOPON_WASM = "${wasmOf name}";
+          PROSOPON_WASM = "${wasmOf "prosopon-${name}"}";
           PROSOPON_TS = "${prosopon-ts}";
           PROSOPON_ASSETS = "${assets.${name}}";
           dontConfigure = true;
@@ -116,9 +127,9 @@
         };
       in
       {
-        packages = { inherit prosopon-ts; default = pageOf "example"; }
+        packages = { inherit prosopon-ts; typeset-wasm = typesetWasm; default = pageOf "example"; }
           // lib.genAttrs (map (n: "prosopon-${n}") names) (n: pageOf (lib.removePrefix "prosopon-" n))
-          // lib.genAttrs (map (n: "prosopon-${n}-wasm") names) (n: wasmOf (lib.removeSuffix "-wasm" (lib.removePrefix "prosopon-" n)))
+          // lib.genAttrs (map (n: "prosopon-${n}-wasm") names) (n: wasmOf (lib.removeSuffix "-wasm" n))
           // lib.genAttrs (map (n: "prosopon-${n}-assets") names) (n: assets.${lib.removeSuffix "-assets" (lib.removePrefix "prosopon-" n)});
 
         apps = lib.genAttrs (map (n: "prosopon-${n}") names) (n: appOf (lib.removePrefix "prosopon-" n))

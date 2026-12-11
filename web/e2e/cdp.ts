@@ -342,7 +342,8 @@ export class Page {
   }
 
   /**
-   * Go somewhere and wait until the location is the one asked for and the document is complete: a hash route fires no
+   * Go somewhere and wait until the location is the one asked for (or `settled`, an expression that is true once the page is
+   * where it ends up) and the document is complete: a hash route fires no
    * load event, and a full navigation publishes its href only at commit, when `readyState` is "loading".
    * ⚠️ A fragment change is made from inside the page, since after an act on the write fixture, a full load elsewhere,
    * then a fragment-only `Page.navigate`, every later request of the page stayed unresolved.
@@ -351,7 +352,7 @@ export class Page {
    * app after the document's own load, so a complete document is not yet an app listening for keys. */
   static readonly STARTED = `(document.documentElement.dataset["booting"] === undefined || document.documentElement.dataset["started"] !== undefined)`;
 
-  async navigate(url: string): Promise<void> {
+  async navigate(url: string, settled?: string): Promise<void> {
     const target = new URL(url).href;
     const current = await this.evaluate<string>("location.href");
     const here = new URL(current);
@@ -372,7 +373,8 @@ export class Page {
       const problem = result["errorText"];
       if (typeof problem === "string") throw new Error(`navigate ${target}: ${problem}`);
     }
-    await this.waitFor(`location.href === ${JSON.stringify(target)} && document.readyState === "complete" && ${Page.STARTED}`, {
+    // A page that moves its own address as it starts is not seen at the one asked for, so such a scene says where it settles.
+    await this.waitFor(`${settled ?? `location.href === ${JSON.stringify(target)}`} && document.readyState === "complete" && ${Page.STARTED}`, {
       timeout: 20000,
     });
   }

@@ -104,9 +104,14 @@ the wire, which I did not measure):
 
 | What | Requests | Bytes |
 | --- | ---: | ---: |
-| The site's own files (page, script, two Typst modules, fonts) | 14 | 5,070,601 |
+| The site's own files (page, script, the Prodrome and Typst modules, fonts) | 14 | 27,135,292 |
 | GitHub's tree listing (the store has no `index.json`: `raw` answers 404) | 1 | 85,305 |
 | The store's objects | 284 | 123,796 |
+
+This table first said 5,070,601 bytes for the site's files. That figure leaves out the Typst module, `wasm/typst_bg.wasm`, whose
+body is 22,064,360 bytes decoded (8,501,517 on the wire, gzip): the other thirteen files sum to 5,070,932. Reading the live
+site's requests again with Chromium's network events (the bodies as decoded, on 2026-12-11) gives the 27,135,292 above. The target
+below is that figure, the old viewer's real cost, and not the 5.07 MB of its files without its compiler.
 
 The listing is GitHub's API, which allows 60 an hour to a visitor who is not signed in; committing
 `index.json` to `roadmap-data` (`prodrome manifest`) would remove it. That is a change in the
@@ -115,7 +120,7 @@ library's repository, outside this plan.
 **The new viewer** is measured by the same script, with the same stop (the list on screen), cold
 cache, three runs, on the same store, and reported in the pull request of stage 1 on a fixture
 served from loopback and in stage 4 on the roadmap store. The target is not to exceed the old
-figures: 3.4 s, 5.07 MB of the site's files, and 124 KB of objects. The script goes in `web/e2e/`
+figures: 3.4 s, 27.1 MB of the site's files, and 124 KB of objects. The script goes in `web/e2e/`
 with the other measures so the figures can be repeated.
 
 ## 4. Stages

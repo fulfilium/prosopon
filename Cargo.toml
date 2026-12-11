@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/viewtree", "crates/tiles", "crates/clocked", "crates/scene", "crates/prosopon", "crates/prosopon-example", "crates/prosopon-slides", "crates/prosopon-viewer"]
+members = ["crates/viewtree", "crates/tiles", "crates/clocked", "crates/scene", "crates/prosopon", "crates/prosopon-example", "crates/prosopon-slides", "crates/prosopon-viewer", "crates/typeset"]
 
 [workspace.package]
 version = "0.0.0"
@@ -28,10 +28,11 @@ missing_panics_doc = "allow"
 [workspace.lints.rust]
 missing_docs = "allow"
 
-# The browser's build of the example: small, whole-program LTO, and a panic aborts.
+# The browser's builds: small, whole-program LTO, and a panic aborts. `z` over `s` takes 9% off the typesetter's module and
+# slows a compile of the deck by a fifth.
 [profile.wasm-release]
 inherits = "release"
-opt-level = "s"
+opt-level = "z"
 codegen-units = 1
 lto = true
 panic = "abort"
