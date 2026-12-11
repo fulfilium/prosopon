@@ -106,7 +106,7 @@ impl App {
             self.panel
                 .paint(&mut Skia::new(&mut pixmap, scale(&open.window)));
         }
-        for (pixel, rgba) in buffer.iter_mut().zip(bytes.chunks_exact(4)) {
+        for (pixel, rgba) in buffer.iter_mut().zip(bytes.as_chunks::<4>().0) {
             *pixel = u32::from(rgba[0]) << 16 | u32::from(rgba[1]) << 8 | u32::from(rgba[2]);
         }
         if buffer.present().is_err() {

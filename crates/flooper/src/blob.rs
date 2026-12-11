@@ -14,8 +14,8 @@ pub fn name_of(samples: &[f32]) -> Name {
     let mut sha = Sha256::new();
     for chunk in samples.chunks(1024) {
         let mut bytes = [0_u8; 4096];
-        for (sample, out) in chunk.iter().zip(bytes.chunks_exact_mut(4)) {
-            out.copy_from_slice(&sample.to_le_bytes());
+        for (sample, out) in chunk.iter().zip(bytes.as_chunks_mut::<4>().0) {
+            *out = sample.to_le_bytes();
         }
         sha.update(&bytes[..4 * chunk.len()]);
     }
