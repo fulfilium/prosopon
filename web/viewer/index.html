@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prosopon store viewer</title>
+<style>
+  :root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif; }
+  body { margin: 0 auto; max-width: 40rem; padding: 1rem; }
+  .reading, .refused, .failed, .notice { margin: 1rem 0; }
+  .failed { color: #b3261e; }
+  .notice { padding: 0.5rem 0.75rem; border-left: 4px solid #e6a817; }
+  .list { margin-top: 1rem; }
+  .typeset.refused pre { white-space: pre-wrap; color: #b3261e; }
+  .toast { position: fixed; bottom: 1rem; left: 1rem; padding: 0.5rem 1rem; background: CanvasText; color: Canvas; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
