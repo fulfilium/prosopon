@@ -3,10 +3,23 @@
 // library's own `alpha`, `beta` and `gamma` (`crates/prosopon-viewer/tests/stores`), in `fixture/library/`.
 
 import { execFileSync } from "node:child_process";
-import { cpSync } from "node:fs";
+import { cpSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export function fixtureStores(site: string): void {
   execFileSync("cargo", ["run", "--quiet", "-p", "prosopon-viewer", "--example", "fixture", "--", join(site, "fixture")], { encoding: "utf8" });
   cpSync("crates/prosopon-viewer/tests/stores", join(site, "fixture", "library"), { recursive: true });
+}
+
+/**
+ * A store of the library as it lies in a directory with an `objects/`, copied into `<site>/fixture/measured/` with the
+ * `index.json` that `prodrome manifest` would write, which a store served from a plain host needs.
+ */
+export function measuredStore(directory: string): (site: string) => void {
+  return (site) => {
+    const target = join(site, "fixture", "measured");
+    cpSync(join(directory, "objects"), join(target, "objects"), { recursive: true });
+    const names = readdirSync(join(target, "objects")).filter((file) => file.endsWith(".py")).map((file) => file.slice(0, -3)).sort();
+    writeFileSync(join(target, "index.json"), JSON.stringify(names));
+  };
 }
