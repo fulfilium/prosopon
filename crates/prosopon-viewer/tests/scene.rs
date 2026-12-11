@@ -6,7 +6,7 @@
 mod support;
 
 use std::cell::RefCell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use prosopon_viewer::Viewer;
 use prosopon_viewer::list::Unpriced;
@@ -115,6 +115,60 @@ fn loopback(host: std::net::SocketAddr) -> impl Fn(&str) -> Got {
     }
 }
 
+/// The name of the object of the store at `store` whose print holds `text`.
+fn object_saying(store: &Path, text: &str) -> String {
+    std::fs::read_dir(store.join("objects"))
+        .expect("the objects")
+        .map(|file| file.expect("a file").path())
+        .find(|path| std::fs::read_to_string(path).is_ok_and(|print| print.contains(text)))
+        .and_then(|path| Some(path.file_stem()?.to_str()?.to_owned()))
+        .expect("an object that says it")
+}
+
+/// GitHub as the host of the store at `store`, as the directory `store` of the repository `ada/fixture`: it has no
+/// `index.json`, lists the files of the repository (a file of another directory among them), and serves every object
+/// but `unserved`.
+fn github(store: &Path, unserved: &str) -> impl Fn(&str) -> Got {
+    const RAW: &str = "https://raw.githubusercontent.com/ada/fixture/HEAD/store/";
+    let objects = store.join("objects");
+    let files: Vec<Value> = std::fs::read_dir(&objects)
+        .expect("the objects")
+        .map(|file| {
+            file.expect("a file")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .map(|file| json!({"path": format!("store/objects/{file}"), "type": "blob"}))
+        .chain([
+            json!({"path": "README.md", "type": "blob"}),
+            json!({"path": format!("other/objects/{}.py", "0".repeat(64)), "type": "blob"}),
+        ])
+        .collect();
+    let tree = json!({"tree": files, "truncated": false}).to_string();
+    let unserved = unserved.to_owned();
+    move |url| {
+        if url == "https://api.github.com/repos/ada/fixture/git/trees/HEAD?recursive=1" {
+            Got::Body(tree.clone().into_bytes())
+        } else if let Some(file) = url.strip_prefix(&format!("{RAW}objects/")) {
+            if file.starts_with(&unserved) {
+                Got::Refused(404)
+            } else {
+                Got::Body(std::fs::read(objects.join(file)).expect("an object"))
+            }
+        } else {
+            assert_eq!(url, format!("{RAW}index.json"));
+            Got::Refused(404)
+        }
+    }
+}
+
+fn sorted(rows: &[Value]) -> Vec<&str> {
+    let mut ids = ids(rows);
+    ids.sort_unstable();
+    ids
+}
+
 fn fixtures() -> (PathBuf, std::net::SocketAddr) {
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -144,8 +198,8 @@ fn groups(row: &Value) -> Vec<&str> {
 }
 
 #[test]
-fn the_rooted_store_lists_by_price_with_its_groups_and_the_unrooted_one_by_value_with_a_notice() {
-    let (_dir, host) = fixtures();
+fn the_store_lists_what_the_library_keeps_and_says_what_it_leaves_out() {
+    let (dir, host) = fixtures();
 
     // The rooted store: each open todo with its price against the root, lowest first; the completed todo
     // is not a row, and the todo in no group has the price 1 and comes last.
@@ -208,4 +262,50 @@ fn the_rooted_store_lists_by_price_with_its_groups_and_the_unrooted_one_by_value
         ]
     );
     assert!(words.contains("a small number of listings"), "{words}");
+
+    // An object that does not hash to its name: it is left out with what rests on it (its `SpecRevised`), the page
+    // names it above the list, and the rest of the store lists.
+    let mut page = Browser::open(&format!("#/?http://{host}/tampered/"));
+    let rows = page.settle(&loopback(host)).expect("a list");
+    assert_eq!(
+        sorted(&rows),
+        [
+            "build", "compile", "docs", "guide", "lint", "plan", "triage"
+        ]
+    );
+    let name = &object_saying(&dir.join("rooted"), "Water the plants")[..12];
+    let notices = page.words("left-out");
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    assert!(
+        notices[0].starts_with(&format!(
+            "object {name} is left out: does not hash to its own name (tampered/corrupt)"
+        )),
+        "{notices:?}"
+    );
+    assert!(
+        notices[0].ends_with(", and 1 object that rests on it is left out with it"),
+        "{notices:?}"
+    );
+
+    // An object the host does not serve, in a `gh:` store that GitHub's tree lists: the same.
+    let unserved = object_saying(&dir.join("rooted"), "Water the plants");
+    let mut page = Browser::open("#/?gh:ada/fixture/store");
+    let rows = page
+        .settle(&github(&dir.join("rooted"), &unserved))
+        .expect("a list");
+    assert_eq!(
+        sorted(&rows),
+        [
+            "build", "compile", "docs", "guide", "lint", "plan", "triage"
+        ]
+    );
+    let notices = page.words("left-out");
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    assert!(
+        notices[0].starts_with(&format!(
+            "object {} is left out: the host did not serve it",
+            &unserved[..12]
+        )),
+        "{notices:?}"
+    );
 }

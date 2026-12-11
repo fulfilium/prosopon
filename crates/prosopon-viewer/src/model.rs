@@ -11,7 +11,7 @@ use crate::Effect;
 use crate::address::{Address, Github, Refused, Whence};
 use crate::ask::Ask;
 use crate::bounds;
-use crate::list::{Listing, Object};
+use crate::list::{Fetched, Listing, Missing, Object};
 use crate::msg::Msg;
 use crate::names::Names;
 
@@ -23,14 +23,14 @@ pub struct Opening {
     pub now: String,
 }
 
-/// The objects still to ask of the host, the ones asked and awaited, and the ones that came.
+/// The objects still to ask of the host, the ones asked and awaited, and what came.
 #[derive(Debug, Clone)]
 pub struct Fetching {
     address: Address,
     now: Datetime,
     queue: VecDeque<Hash>,
     waiting: BTreeSet<Hash>,
-    held: Vec<Object>,
+    fetched: Fetched,
     bytes: usize,
 }
 
@@ -126,31 +126,22 @@ impl Model {
                 Ok(names) => Fetching::begin(address, *now, names),
                 Err(words) => failed(words),
             },
-            (Model::Fetching(fetching), Ask::Object(name)) => match text(answer) {
-                Ok(text) => {
-                    fetching.waiting.remove(&name);
-                    fetching.bytes += text.len();
-                    fetching.held.push(Object::new(&name, text));
-                    if fetching.bytes > bounds::STORE_BYTES {
-                        failed(format!(
-                            "the store holds more than {} bytes of objects, the page's bound",
-                            bounds::STORE_BYTES
-                        ))
-                    } else {
-                        let asked = fetching.ask_more();
-                        if fetching.waiting.is_empty() {
-                            fetching.listed()
-                        } else {
-                            return asked;
-                        }
-                    }
+            (Model::Fetching(fetching), Ask::Object(name)) => {
+                fetching.arrived(name, answer);
+                let asked = fetching.ask_more();
+                if fetching.waiting.is_empty() {
+                    fetching.listed()
+                } else {
+                    return asked;
                 }
-                Err(words) => failed(format!("object {}: {words}", name.to_hex())),
-            },
-            (Model::Naming { .. } | Model::Fetching(_), Ask::Deadline) => failed(format!(
-                "the store was not read within {} s, the page's bound",
-                bounds::DEADLINE_MS / 1000
-            )),
+            }
+            (Model::Fetching(fetching), Ask::Deadline) => {
+                fetching.give_up(&deadline_words());
+                fetching.listed()
+            }
+            (Model::Naming { .. }, Ask::Deadline) => {
+                failed(format!("the store's names were {}", deadline_words()))
+            }
             (Model::Typesetting(listing), Ask::Typeset) => match answer {
                 Answer::Done { .. } => (Model::Listed(listing.clone()), Vec::new()),
                 Answer::Refused { words, .. } => failed(words),
@@ -183,7 +174,11 @@ impl Fetching {
                 .into_iter()
                 .collect(),
             waiting: BTreeSet::new(),
-            held: Vec::new(),
+            fetched: Fetched {
+                cut: names.cut,
+                held: Vec::new(),
+                missing: Vec::new(),
+            },
             bytes: 0,
         };
         let asked = fetching.ask_more();
@@ -192,6 +187,47 @@ impl Fetching {
         } else {
             (Model::Fetching(Box::new(fetching)), asked)
         }
+    }
+
+    /// The host's answer to the ask for `name`: the object is held, or left out with the host's words.
+    fn arrived(&mut self, name: Hash, answer: Answer) {
+        self.waiting.remove(&name);
+        match text(answer) {
+            Ok(text) => {
+                self.bytes += text.len();
+                self.fetched.held.push(Object::new(&name, text));
+                if self.bytes > bounds::STORE_BYTES {
+                    let words = format!(
+                        "the store holds more than {} bytes of objects, the page's bound",
+                        bounds::STORE_BYTES
+                    );
+                    self.leave_queue(&words);
+                }
+            }
+            Err(words) => self.leave_out(vec![name], &words),
+        }
+    }
+
+    /// Stops asking, and leaves out every object not yet held, those asked and those not.
+    fn give_up(&mut self, words: &str) {
+        let asked: Vec<Hash> = std::mem::take(&mut self.waiting).into_iter().collect();
+        self.leave_out(asked, words);
+        self.leave_queue(words);
+    }
+
+    fn leave_queue(&mut self, words: &str) {
+        let rest: Vec<Hash> = self.queue.drain(..).collect();
+        self.leave_out(rest, words);
+    }
+
+    fn leave_out(&mut self, names: Vec<Hash>, words: &str) {
+        let words = words.to_owned();
+        self.fetched
+            .missing
+            .extend(names.into_iter().map(|name| Missing {
+                name,
+                words: words.clone(),
+            }));
     }
 
     /// Asks for as many of the objects still to ask as the bound on requests at once leaves room for.
@@ -211,7 +247,7 @@ impl Fetching {
 
     /// Every object is here: the list is read, and its rows go to the host to typeset.
     fn listed(&self) -> (Model, Vec<Effect>) {
-        match Listing::read(&self.held, self.now) {
+        match Listing::read(&self.fetched, self.now) {
             Ok(listing) => {
                 let asked = Effect::Post {
                     ask: Ask::Typeset,
@@ -227,6 +263,13 @@ impl Fetching {
 
 fn failed(words: String) -> (Model, Vec<Effect>) {
     (Model::Failed(words.clone()), vec![Effect::Toast { words }])
+}
+
+fn deadline_words() -> String {
+    format!(
+        "not read within {} s, the page's bound",
+        bounds::DEADLINE_MS / 1000
+    )
 }
 
 /// GitHub's listing, which is JSON.

@@ -5,6 +5,9 @@
 //!   completed. `errands` is open and in no group, so it has the price 1.
 //! - `unrooted`: two open todos and no group, so the store has no one root.
 //!
+//! - `tampered`: `rooted` with the print that says "Water the plants" changed to say "Water the lawn", under
+//!   its old name, so its bytes no longer hash to it.
+//!
 //! The files are `objects/<name>.py` and `index.json`, which `prodrome manifest` writes.
 
 use std::fs;
@@ -86,7 +89,27 @@ fn write(dir: &Path, label: &str, events: Vec<Event>) -> Result<(), ProdromeErro
     .map_err(|e| ProdromeError::Store(e.to_string()))
 }
 
-/// Writes `rooted/` and `unrooted/` under `dir`.
+fn io(e: &std::io::Error) -> ProdromeError {
+    ProdromeError::Store(e.to_string())
+}
+
+/// Copies `from`'s files to `to`, with the one print that says `old` saying `new` instead and keeping its name.
+fn tampered(from: &Path, to: &Path, old: &str, new: &str) -> Result<(), ProdromeError> {
+    fs::create_dir_all(to.join("objects")).map_err(|e| io(&e))?;
+    fs::copy(from.join("index.json"), to.join("index.json")).map_err(|e| io(&e))?;
+    for file in fs::read_dir(from.join("objects")).map_err(|e| io(&e))? {
+        let file = file.map_err(|e| io(&e))?;
+        let print = fs::read_to_string(file.path()).map_err(|e| io(&e))?;
+        fs::write(
+            to.join("objects").join(file.file_name()),
+            print.replace(old, new),
+        )
+        .map_err(|e| io(&e))?;
+    }
+    Ok(())
+}
+
+/// Writes `rooted/`, `unrooted/` and `tampered/` under `dir`.
 pub fn write_all(dir: &Path) -> Result<(), ProdromeError> {
     let mut rooted = Vec::new();
     rooted.extend(group(
@@ -104,6 +127,12 @@ pub fn write_all(dir: &Path) -> Result<(), ProdromeError> {
     rooted.extend(created("release", "Tag the previous release", 0.9, 10)?);
     rooted.push(todo(mk_completed("release", at(5, 9)?, "ada", "")?));
     write(&dir.join("rooted"), "fixture-rooted", rooted)?;
+    tampered(
+        &dir.join("rooted"),
+        &dir.join("tampered"),
+        "Water the plants",
+        "Water the lawn",
+    )?;
 
     let mut unrooted = Vec::new();
     unrooted.extend(created("alpha", "Read the first report", 0.9, 20)?);
