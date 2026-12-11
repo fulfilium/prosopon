@@ -1,6 +1,7 @@
-//! The list of a store's open todos, read from the objects the host fetched. The order and the prices are
-//! the library's (`view::list_order_by` over `Plan::price`, or `view::list_order` where the store has no one
-//! root); this module sorts and prices nothing.
+//! The list of a store's open todos and the page of each todo, read from the objects the host fetched. The order
+//! and the prices are the library's (`view::list_order_by` over `Plan::price`, or `view::list_order` where the
+//! store has no one root), the groups are `Plan::groups_of`, and a todo's history is the stream of its entry
+//! (`Entry::stream`, read as `registers::Folded::stream` stamps it); this module sorts and prices nothing.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -18,7 +19,7 @@ use prodrome::view::{self, Entry};
 use prodrome_wasm_exports::{Replica, Sender, SideReplica};
 use serde::Serialize;
 
-use crate::address::Pin;
+use crate::address::{Address, Fragment, Pin, Route};
 use crate::names::Cut;
 
 /// One object as the host fetched it: the name it was asked by and the print it answered.
@@ -98,14 +99,45 @@ pub struct Named {
     pub text: String,
 }
 
-/// An open todo: the price against the root, which a store with no one root does not give, and the groups
-/// that name it.
+/// An open todo: the price against the root, which a store with no one root does not give, the groups
+/// that name it, and the address of its page.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Row {
     #[serde(flatten)]
     pub todo: Named,
     pub price: Option<f64>,
     pub groups: Vec<Named>,
+    pub href: String,
+}
+
+/// Whether a todo is in the list.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Standing {
+    /// Open, with the price against the root where the store has one.
+    Open(Option<f64>),
+    /// Completed or cancelled: the list has no row for it, and it has no price.
+    Closed,
+}
+
+/// One event of a todo's entry, as the library stamps it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Event {
+    /// The instant the writer stamped, in ISO form.
+    pub at: String,
+    pub kind: &'static str,
+    pub actor: String,
+    /// The object that carries the event.
+    pub object: Hash,
+}
+
+/// A todo's page: what it says, where it stands, the groups that name it, and the events of its entry in the
+/// library's causal order.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Page {
+    pub todo: Named,
+    pub standing: Standing,
+    pub groups: Vec<Named>,
+    pub history: Vec<Event>,
 }
 
 /// Why a store has no price: the groups that no group names are none, or several.
@@ -140,7 +172,10 @@ pub enum Order {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Listing {
     pub order: Order,
+    /// The open todos, in the order the page lists them.
     pub rows: Vec<Row>,
+    /// Every todo the store holds, open or not.
+    pub pages: BTreeMap<TodoId, Page>,
     /// What the list does not hold, in the order of the names.
     pub left_out: Vec<LeftOut>,
     pub cut: Cut,
@@ -173,7 +208,7 @@ fn found(geneses: &BTreeSet<Hash>) -> String {
 impl Listing {
     /// The open todos of what the host served, at `now`. An object that does not hash to its name, or is not an
     /// object, is left out with everything that rests on it, as the library's `Replica` reads it.
-    pub fn read(fetched: &Fetched, pin: &Pin, now: Datetime) -> Result<Self, Unread> {
+    pub fn read(fetched: &Fetched, store: &Address, now: Datetime) -> Result<Self, Unread> {
         let replica = Replica::<Composed<Todo>>::composed(
             &serde_json::to_string(&fetched.held).map_err(|e| Unread::Library(e.to_string()))?,
             Sender::Stranger,
@@ -181,7 +216,7 @@ impl Listing {
         .map(SideReplica::of)
         .map_err(Unread::Library)?;
         let (read, (nodes, library)) = replica.read().map_err(Unread::Library)?;
-        if let Pin::Genesis(wanted) = pin {
+        if let Pin::Genesis(wanted) = &store.pin {
             let held = read.dag.geneses();
             if !held.contains(wanted) {
                 return Err(Unread::Unpinned {
@@ -191,10 +226,10 @@ impl Listing {
             }
         }
         let left_out = left_out(read.excluded, &fetched.missing);
-        let view::Read { set, mut entries } =
+        let view::Read { set, entries } =
             view::read_with(nodes, library, now, &Untrusted::none(), &Stores::new())
                 .map_err(|e| Unread::Library(e.to_string()))?;
-        entries.retain(Entry::is_open);
+        let (mut entries, closed): (Vec<_>, Vec<_>) = entries.into_iter().partition(Entry::is_open);
 
         let none = Env::new();
         let env = entries
@@ -204,7 +239,8 @@ impl Listing {
         let plan =
             Plan::read(&entries, env, fpl::instant_of(now)).map_err(|e| Unread::Library(e.0))?;
 
-        let texts = texts(nodes, now);
+        let folded = registers::fold(nodes);
+        let texts = texts(nodes, &folded, now);
         let said = |id: &TodoId| Named {
             id: id.as_str().to_owned(),
             text: texts.get(id).cloned().unwrap_or_default(),
@@ -221,17 +257,47 @@ impl Listing {
                 .sort_by(|a, b| view::list_order_by(|entry| plan.price(&entry.key), |_| (), a, b)),
             Order::Unpriced(_) => entries.sort_by(view::list_order),
         }
+        let groups = |entry: &Entry<TodoEvent<Todo>>| -> Vec<Named> {
+            plan.groups_of(&entry.key).map(said).collect()
+        };
+        let page = |entry: &Entry<TodoEvent<Todo>>, standing| Page {
+            todo: said(&entry.key),
+            standing,
+            groups: groups(entry),
+            history: folded
+                .stream(&entry.genesis, &entry.key)
+                .iter()
+                .map(|stamp| Event {
+                    at: fpl::iso(fpl::instant_of(stamp.event.at())),
+                    kind: stamp.event.kind_name(),
+                    actor: stamp.event.actor().as_str().to_owned(),
+                    object: stamp.name,
+                })
+                .collect(),
+        };
         let rows = entries
             .iter()
             .map(|entry| Row {
                 todo: said(&entry.key),
                 price: plan.price(&entry.key),
-                groups: plan.groups_of(&entry.key).map(said).collect(),
+                groups: groups(entry),
+                href: Fragment {
+                    route: Route::Todo(entry.key.clone()),
+                    store: store.clone(),
+                }
+                .to_string(),
             })
+            .collect();
+        let pages = entries
+            .iter()
+            .map(|entry| (entry, Standing::Open(plan.price(&entry.key))))
+            .chain(closed.iter().map(|entry| (entry, Standing::Closed)))
+            .map(|(entry, standing)| (entry.key.clone(), page(entry, standing)))
             .collect();
         Ok(Listing {
             order,
             rows,
+            pages,
             left_out,
             cut: fetched.cut,
         })
@@ -283,14 +349,18 @@ fn unread(name: &Hash, why: &Unparsed) -> String {
 
 /// What each todo says: the body of its content record where it has one, and the text of its `Created`
 /// otherwise.
-fn texts(nodes: &[registers::Node<TodoEvent<Todo>>], now: Datetime) -> BTreeMap<TodoId, String> {
+fn texts(
+    nodes: &[registers::Node<TodoEvent<Todo>>],
+    folded: &registers::Folded<TodoEvent<Todo>>,
+    now: Datetime,
+) -> BTreeMap<TodoId, String> {
     let mut texts = BTreeMap::new();
     for event in nodes.iter().filter_map(registers::Node::event) {
         if let TodoEvent::Created(created) = event {
             texts.insert(created.todo.clone(), created.text.clone());
         }
     }
-    for prodrome in registers::fold(nodes).prodromes().values() {
+    for prodrome in folded.prodromes().values() {
         for (todo, records) in fold::content(prodrome, fpl::instant_of(now)) {
             let body: Vec<&str> = records.iter().map(|r| r.payload.body.as_str()).collect();
             let body = body.join(" | ");
