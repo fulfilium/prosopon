@@ -72,6 +72,20 @@
           installPhaseCommand = "";
         });
 
+        # The fonts of the deck and the list: DejaVu, with its hinting dropped, which Typst never runs, and its glyphs cut to the
+        # scripts the pages' text is in (Latin, Greek and Cyrillic, punctuation, arrows, mathematical and other symbols).
+        # A face the page does not name is served and never fetched.
+        fonts = pkgs.runCommand "prosopon-fonts" { nativeBuildInputs = [ pkgs.python3Packages.fonttools ]; } ''
+          mkdir -p $out
+          for face in DejaVuSans DejaVuSans-Bold DejaVuSansMono; do
+            pyftsubset ${pkgs.dejavu_fonts}/share/fonts/truetype/$face.ttf --no-hinting --layout-features='*' --notdef-outline \
+              --name-IDs='*' --unicodes=${scripts} --output-file=$out/$face.ttf
+          done
+        '';
+        scripts = lib.concatStringsSep "," [
+          "U+0000-024F" "U+0300-036F" "U+0370-03FF" "U+0400-052F" "U+1E00-1FFF" "U+2000-23FF" "U+2400-243F" "U+25A0-27BF" "U+FB00-FB06" "U+FFFD"
+        ];
+
         # typst.ts's compiler and renderer for the browser (Apache-2.0), as npm publishes them: each a wasm-bindgen script
         # and its wasm.
         typstModule = name: hash: pkgs.fetchurl {
@@ -84,7 +98,7 @@
                          ${typstModule "typst-ts-renderer" "sha512-3sXIGxZn9MufPrPn6251DeuLf2FIEILYNzY5lX0XOJmaIYqgvQ3qpfqkCjgQD+splBvt5R1N3BuuNFrZKsHhMw=="}; do
             tar -xzf "$tarball" -C $out/typst --strip-components=2 --wildcards 'package/pkg/*_bg.wasm' 'package/pkg/typst_ts_*.mjs'
           done
-          cp ${pkgs.dejavu_fonts}/share/fonts/truetype/DejaVuSans{,-Bold,Mono}.ttf $out/typst/
+          cp ${fonts}/*.ttf $out/typst/
         '';
 
         # What each application's page serves besides its program and its own files: the typesetter and fonts of the deck and the list.
