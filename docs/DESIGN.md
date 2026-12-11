@@ -86,8 +86,11 @@ types, reorders, and checks each row kept its words.
 ## A Typst document in the page
 
 `typeset.of(assets)` (`web/src/prosopon/typeset.ts`) compiles one Typst source in the tab with
-typst.ts's WebAssembly compiler and renderer, which the application serves beside the page with
-the fonts the source names. It gives the host two things:
+the `typeset` crate's WebAssembly module (`crates/typeset`), which the application serves beside the
+page with the fonts the source names. The module is Typst's compiler for paged documents and its
+SVG export and nothing else: no PDF, HTML, bibliography or package code is reached. Each page
+comes out as an SVG of outlines, with the page's words as invisible text over it, so a search of
+the page finds them and `textContent` reads them. It gives the host two things:
 
 - a door (`painter.Door`): a block keyed by a page's number, from 1, shows that page as an SVG
   whose view box is the page's size, so it fills its pane at the page's aspect ratio;

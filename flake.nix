@@ -86,23 +86,14 @@
           "U+0000-024F" "U+0300-036F" "U+0370-03FF" "U+0400-052F" "U+1E00-1FFF" "U+2000-23FF" "U+2400-243F" "U+25A0-27BF" "U+FB00-FB06" "U+FFFD"
         ];
 
-        # typst.ts's compiler and renderer for the browser (Apache-2.0), as npm publishes them: each a wasm-bindgen script
-        # and its wasm.
-        typstModule = name: hash: pkgs.fetchurl {
-          url = "https://registry.npmjs.org/@myriaddreamin/${name}/-/${name}-0.7.0.tgz";
-          inherit hash;
-        };
-        typst = pkgs.runCommand "prosopon-typst" { } ''
+        # What the deck's page and the list's page serve besides their programs and their own files: the typesetter, which is
+        # the `typeset` crate's module, and the fonts.
+        typesetWasm = wasmOf "typeset";
+        typeset = pkgs.runCommand "prosopon-typeset" { } ''
           mkdir -p $out/typst
-          for tarball in ${typstModule "typst-ts-web-compiler" "sha512-nMwMcfOBy5pABPDuVM7/u8425SxhPUM+OJe6daqqgVOT3+neCTz4JKwx2L8XasfEHTNvd0cUI07LR9q5ADo7Gw=="} \
-                         ${typstModule "typst-ts-renderer" "sha512-3sXIGxZn9MufPrPn6251DeuLf2FIEILYNzY5lX0XOJmaIYqgvQ3qpfqkCjgQD+splBvt5R1N3BuuNFrZKsHhMw=="}; do
-            tar -xzf "$tarball" -C $out/typst --strip-components=2 --wildcards 'package/pkg/*_bg.wasm' 'package/pkg/typst_ts_*.mjs'
-          done
-          cp ${fonts}/*.ttf $out/typst/
+          cp ${typesetWasm}/web/typeset.js ${typesetWasm}/web/typeset_bg.wasm ${fonts}/*.ttf $out/typst/
         '';
-
-        # What each application's page serves besides its program and its own files: the typesetter and fonts of the deck and the list.
-        assets = { example = pkgs.emptyDirectory; slides = typst; viewer = typst; };
+        assets = { example = pkgs.emptyDirectory; slides = typeset; viewer = typeset; };
 
         # The page, bundled with the module and ready to serve.
         pageOf = name: pkgs.stdenv.mkDerivation {
@@ -136,7 +127,7 @@
         };
       in
       {
-        packages = { inherit prosopon-ts; typeset-wasm = wasmOf "typeset"; default = pageOf "example"; }
+        packages = { inherit prosopon-ts; typeset-wasm = typesetWasm; default = pageOf "example"; }
           // lib.genAttrs (map (n: "prosopon-${n}") names) (n: pageOf (lib.removePrefix "prosopon-" n))
           // lib.genAttrs (map (n: "prosopon-${n}-wasm") names) (n: wasmOf (lib.removeSuffix "-wasm" n))
           // lib.genAttrs (map (n: "prosopon-${n}-assets") names) (n: assets.${lib.removeSuffix "-assets" (lib.removePrefix "prosopon-" n)});
