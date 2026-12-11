@@ -10,6 +10,7 @@ pub mod font;
 pub mod log;
 pub mod panel;
 pub mod sound;
+pub mod stored;
 pub mod window;
 pub mod wire;
 pub mod writer;

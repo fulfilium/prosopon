@@ -176,8 +176,8 @@ fn audio_side(
 
 /// The time from each press to the first sample of the block that sounds it, as the log stamped it.
 fn delays(log: &Log, pressed: &[Instant], start: Instant) {
-    let decided = log
-        .entries()
+    let entries = log.entries();
+    let decided = entries
         .iter()
         .filter(|entry| matches!(entry.decision, Decision::Press(_)));
     let ms: Vec<f64> = decided
