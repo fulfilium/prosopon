@@ -35,21 +35,26 @@
         # A crate as a browser module: `wasm-bindgen`'s script and wasm, the wasm then through `wasm-opt`, which drops the name
         # section (more than half of an application's module) and shrinks the code. `wasm-bindgen-cli` is pinned in lockstep
         # with the `=0.2.127` crate; nixpkgs' rustc carries the wasm32 std but not its linker, so `lld` is on PATH. The module
-        # is named for its crate without the `prosopon-` of an application's.
-        wasmOf = crate:
+        # is named for its crate without the `prosopon-` of an application's. `features` are the crate's cargo features, and
+        # `name` tells builds of one crate with different features apart.
+        #
+        # Beside the wasm go its brotli file at quality 11, which a host serves as `Content-Encoding: br` and never compresses
+        # on a request, and `SIZES`, the two sizes in bytes: the compressed one is what a first visit pays.
+        wasmOf = { crate, features ? [ ], name ? crate }:
           let
             module = lib.removePrefix "prosopon-" crate;
-            build = "cargo build --offline --frozen --profile wasm-release --target wasm32-unknown-unknown -p ${crate}";
+            selected = lib.optionalString (features != [ ]) " --features ${lib.concatStringsSep "," features}";
+            build = "cargo build --offline --frozen --profile wasm-release --target wasm32-unknown-unknown -p ${crate}${selected}";
             deps = craneLib.buildDepsOnly (common // {
-              pname = "${crate}-wasm";
+              pname = "${name}-wasm";
               nativeBuildInputs = [ pkgs.lld ];
               buildPhaseCargoCommand = build;
             });
           in
           craneLib.mkCargoDerivation (common // {
-            pname = "${crate}-wasm";
+            pname = "${name}-wasm";
             cargoArtifacts = deps;
-            nativeBuildInputs = [ pkgs.lld pkgs.wasm-bindgen-cli_0_2_127 pkgs.binaryen ];
+            nativeBuildInputs = [ pkgs.lld pkgs.wasm-bindgen-cli_0_2_127 pkgs.binaryen pkgs.brotli ];
             buildPhaseCargoCommand = build;
             doInstallCargoArtifacts = false;
             installPhaseCommand = ''
@@ -58,6 +63,9 @@
               wasm-opt -Oz --enable-bulk-memory --enable-bulk-memory-opt --enable-sign-ext --enable-nontrapping-float-to-int \
                 --enable-mutable-globals --enable-multivalue --enable-reference-types \
                 -o "$out/web/${module}_bg.wasm" "$out/web/${module}_bg.wasm"
+              brotli -q 11 -o "$out/web/${module}_bg.wasm.br" "$out/web/${module}_bg.wasm"
+              printf '${module}_bg.wasm\t%s bytes raw\t%s bytes brotli\n' \
+                "$(stat -c %s "$out/web/${module}_bg.wasm")" "$(stat -c %s "$out/web/${module}_bg.wasm.br")" | tee "$out/SIZES"
             '';
           });
 
@@ -88,7 +96,10 @@
 
         # What the deck's page and the list's page serve besides their programs and their own files: the typesetter, which is
         # the `typeset` crate's module, and the fonts.
-        typesetWasm = wasmOf "typeset";
+        typesetWasm = wasmOf { crate = "typeset"; };
+        # The same crate with the HTML export and the editor, which the viewer does not carry: an application that typesets
+        # with Prosopon alone serves this module.
+        typesetFullWasm = wasmOf { crate = "typeset"; features = [ "html" "ide" ]; name = "typeset-full"; };
         typeset = pkgs.runCommand "prosopon-typeset" { } ''
           mkdir -p $out/typst
           cp ${typesetWasm}/web/typeset.js ${typesetWasm}/web/typeset_bg.wasm ${fonts}/*.ttf $out/typst/
@@ -104,7 +115,7 @@
             fileset = lib.fileset.unions [ ./web/src/prosopon (./web/src + "/${name}") (./web + "/${name}") ./web/run.sh ./web/serve.mjs ];
           };
           nativeBuildInputs = [ pkgs.esbuild ];
-          PROSOPON_WASM = "${wasmOf "prosopon-${name}"}";
+          PROSOPON_WASM = "${wasmOf { crate = "prosopon-${name}"; }}";
           PROSOPON_TS = "${prosopon-ts}";
           PROSOPON_ASSETS = "${assets.${name}}";
           dontConfigure = true;
@@ -127,9 +138,9 @@
         };
       in
       {
-        packages = { inherit prosopon-ts; typeset-wasm = typesetWasm; default = pageOf "example"; }
+        packages = { inherit prosopon-ts; typeset-wasm = typesetWasm; typeset-full-wasm = typesetFullWasm; default = pageOf "example"; }
           // lib.genAttrs (map (n: "prosopon-${n}") names) (n: pageOf (lib.removePrefix "prosopon-" n))
-          // lib.genAttrs (map (n: "prosopon-${n}-wasm") names) (n: wasmOf (lib.removeSuffix "-wasm" n))
+          // lib.genAttrs (map (n: "prosopon-${n}-wasm") names) (n: wasmOf { crate = lib.removeSuffix "-wasm" n; })
           // lib.genAttrs (map (n: "prosopon-${n}-assets") names) (n: assets.${lib.removeSuffix "-assets" (lib.removePrefix "prosopon-" n)});
 
         apps = lib.genAttrs (map (n: "prosopon-${n}") names) (n: appOf (lib.removePrefix "prosopon-" n))
