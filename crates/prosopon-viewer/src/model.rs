@@ -11,7 +11,7 @@ use crate::Effect;
 use crate::address::{Address, Fragment, Github, Refused, Route, Stores, Whence};
 use crate::ask::Ask;
 use crate::bounds;
-use crate::list::{Fetched, Listing, Missing, Object};
+use crate::list::{Fetched, Listing, Missing, Object, Outcome};
 use crate::msg::Msg;
 use crate::names::Names;
 
@@ -307,7 +307,8 @@ impl Fetching {
 
     /// Every object is here: the list is read, and its rows go to the host to typeset.
     fn listed(&self, stores: &Stores) -> (Load, Vec<Effect>) {
-        match Listing::read(&self.fetched, stores, self.now) {
+        let outcomes = [Outcome::Fetched(self.fetched.clone())];
+        match Listing::read(&outcomes, stores, self.now) {
             Ok(listing) => {
                 let asked = Effect::Post {
                     ask: Ask::Typeset,
