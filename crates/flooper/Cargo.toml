@@ -1,0 +1,18 @@
+[package]
+name = "flooper"
+description = "An audio looper for Linux: a window, a sound card, and the framework's clocks between them"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+clocked = { path = "../clocked" }
+scene = { path = "../scene" }
+# The name of a blob is the Prodrome's name of an object: the SHA-256 of its bytes.
+prodrome.workspace = true
+sha2 = "0.10"
+
+[lints]
+workspace = true
