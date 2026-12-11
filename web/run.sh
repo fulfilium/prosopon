@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # A Prosopon application in a browser, with no deployment behind it: no server, no model. It builds the application's
 # program (`crates/prosopon-<app>`) to wasm, bundles its page (`web/src/<app>/main.ts`, which reaches the framework in
-# `web/src/prosopon/` alone) and serves both on this machine's loopback. `<app>` is `example` or `slides`.
+# `web/src/prosopon/` alone) and serves both on this machine's loopback. `<app>` is `example`, `slides` or `viewer`.
 #
 #   web/run.sh <app> [<port>]      build into a new directory and serve it (default port 8788)
 #   web/run.sh <app> build <dir>   build into <dir> and stop (what `nix build .#prosopon-<app>` runs)
@@ -11,7 +11,7 @@
 # passes them:
 #   $PROSOPON_WASM     the program's module: `web/<app>.js` and `web/<app>_bg.wasm` (`.#prosopon-<app>-wasm`)
 #   $PROSOPON_TS       the framework's generated types: `viewtree.ts` and `prosopon.ts` (`scripts/wire.sh <dir>`)
-#   $PROSOPON_ASSETS   what else the page serves, copied as it is (`.#prosopon-<app>-assets`: the deck's typesetter)
+#   $PROSOPON_ASSETS   what else the page serves, copied as it is (`.#prosopon-<app>-assets`: the typesetter of the deck and the list)
 # Every file of `web/<app>/` (its HTML, and any file the page reads) is served beside them.
 set -euo pipefail
 

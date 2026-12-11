@@ -1,0 +1,35 @@
+[package]
+name = "prosopon-viewer"
+description = "A store's open todos in the order of their price under its groups, written against the framework and the library"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "prosopon_viewer"
+path = "src/lib.rs"
+# The browser's module (`web/run.sh viewer`) and a library the scene test links.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+viewtree = { path = "../viewtree", features = ["host"] }
+prosopon = { path = "../prosopon" }
+prodrome_json.workspace = true
+# The reference payload is the record shape the library's vectors and its viewer read.
+prodrome = { workspace = true, features = ["reference"] }
+prodrome_wasm_exports.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror = "2"
+url = "2"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.127"
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

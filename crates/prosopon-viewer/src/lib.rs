@@ -1,0 +1,35 @@
+//! A store's open todos in the order of their price under its groups, written against the framework
+//! and the library: the address names a store, the host fetches its objects, the library reads them,
+//! and the host typesets the list from the rows `update` hands it.
+#![forbid(unsafe_code)]
+
+pub mod address;
+pub mod ask;
+pub mod list;
+pub mod model;
+pub mod msg;
+mod view;
+pub mod viewer;
+
+use prosopon::{Never, Nothing};
+use viewtree::{Beside, Handle};
+
+pub use address::{Address, Refused};
+pub use ask::Ask;
+pub use list::{Listing, Row};
+pub use model::{Model, Opening};
+pub use msg::Msg;
+pub use viewer::Viewer;
+
+/// What `update` asks the host to do: the framework's effects, with the rows as the body of the one POST
+/// and none of this program's own.
+pub type Effect = prosopon::Effect<Ask, Vec<Row>, Never>;
+
+/// The name of each ask of this program: it holds no reading and listens to nothing.
+pub type Slot = prosopon::Slot<Never, Ask>;
+
+/// What the host tells this program, as it prints it: each ask a handle, and an answer's body beside it.
+pub type Wire = prosopon::Input<Nothing, Handle, Handle, Handle, Beside>;
+
+#[cfg(target_arch = "wasm32")]
+viewtree::export_element!(ViewerPage = viewer::Viewer);

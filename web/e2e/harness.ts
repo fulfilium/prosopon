@@ -53,10 +53,14 @@ export async function suite(prefix: string, size: readonly [number, number] = PH
   };
 }
 
-/** Builds the application `app` (`web/run.sh`), serves it on a free loopback port until the file's tests end, and answers its address. */
-export async function serve(app: string): Promise<string> {
+/**
+ * Builds the application `app` (`web/run.sh`), serves it on a free loopback port until the file's tests end, and answers its
+ * address. `prepare` adds what the scene reads from the same host to the built directory before it is served.
+ */
+export async function serve(app: string, prepare: (site: string) => void = () => {}): Promise<string> {
   const site = mkdtempSync(join(tmpdir(), `prosopon-${app}-`));
   execFileSync("web/run.sh", [app, "build", site], { encoding: "utf8" });
+  prepare(site);
   const server = spawn("node", ["web/serve.mjs", site, "0"], { stdio: ["ignore", "pipe", "pipe"] });
   after(() => void server.kill());
   // The server prints its address as its one line.

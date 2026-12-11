@@ -30,7 +30,7 @@
         };
 
         # The applications this repository builds: each is the crate `prosopon-<name>` and the page `web/src/<name>`.
-        names = [ "example" "slides" ];
+        names = [ "example" "slides" "viewer" ];
 
         # The program as a browser module. `wasm-bindgen-cli` is pinned in lockstep with the `=0.2.127` crate; nixpkgs'
         # rustc carries the wasm32 std but not its linker, so `lld` is on PATH.
@@ -81,8 +81,8 @@
           cp ${pkgs.dejavu_fonts}/share/fonts/truetype/DejaVuSans{,-Bold,Mono}.ttf $out/typst/
         '';
 
-        # What each application's page serves besides its program and its own files: the deck's typesetter and fonts.
-        assets = { example = pkgs.emptyDirectory; slides = typst; };
+        # What each application's page serves besides its program and its own files: the typesetter and fonts of the deck and the list.
+        assets = { example = pkgs.emptyDirectory; slides = typst; viewer = typst; };
 
         # The page, bundled with the module and ready to serve.
         pageOf = name: pkgs.stdenv.mkDerivation {

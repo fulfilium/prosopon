@@ -33,15 +33,19 @@ supplies.
 - **`prosopon-slides`**: a slide deck to present from: the deck's pages and their notes, the
   place in it, next and back as steps, a presenter's view, the keys, and the place in the address.
   It depends on the same three crates as the example.
-- **`web/src/example/`**, **`web/src/slides/`** and **`web/run.sh`**: each application's page, and
+- **`prosopon-viewer`**: a store's open todos in the order of their price under its groups. The
+  address names the store, the host fetches its objects (`Get`), the program reads them with the
+  Prodrome library and hands the rows to the host's typesetter as the body of a `Post`
+  (`docs/viewer-plan.md`).
+- **`web/src/example/`**, **`web/src/slides/`**, **`web/src/viewer/`** and **`web/run.sh`**: each application's page, and
   the one script that builds and serves any of them by name. `web/src/prosopon/plain.ts` fills what a
   page that is always on screen would otherwise repeat.
 
 ## Dependencies point one way
 
 ```
-prosopon-example, prosopon-slides -> prosopon -> viewtree -> Prodrome JSON crate
-                                 \-----------> viewtree
+prosopon-example, prosopon-slides, prosopon-viewer -> prosopon -> viewtree -> Prodrome JSON crate
+                                                   \-----------> viewtree
 tiles
 ```
 
@@ -88,10 +92,13 @@ the fonts the source names. It gives the host two things:
 - a door (`painter.Door`): a block keyed by a page's number, from 1, shows that page as an SVG
   whose view box is the page's size, so it fills its pane at the page's aspect ratio;
 - `read(label)`, the answer to a document-level ask: the count of pages and the value of each
-  `metadata` labelled `label`, in the document's order.
+  `metadata` labelled `label`, in the document's order. `read(label, data)` compiles the document
+  again with `data` as the JSON file `/data.json`, which the source reads with `json("/data.json")`:
+  a program's rows reach the document as values, and no text in them is read as markup. The blocks
+  then draw the pages of that compile.
 
-The source is compiled once, on the first ask of either kind, and every block and ask is answered
-from that compile; a page that never asks never loads the compiler. A document the compiler
+The source is compiled once, on the first ask with no data, and every block and ask is answered
+from the last compile; a page that never asks never loads the compiler. A document the compiler
 refuses has one page, which shows the compiler's words (`deck.typ:5:13: error: ...`): Typst
 compiles a document whole, so an error leaves no other page to show.
 

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/viewtree", "crates/tiles", "crates/clocked", "crates/scene", "crates/prosopon", "crates/prosopon-example", "crates/prosopon-slides"]
+members = ["crates/viewtree", "crates/tiles", "crates/clocked", "crates/scene", "crates/prosopon", "crates/prosopon-example", "crates/prosopon-slides", "crates/prosopon-viewer"]
 
 [workspace.package]
 version = "0.0.0"
@@ -10,7 +10,10 @@ license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
 # By revision, never by branch: the Prodrome's own commit, so a build reads the same spec every time.
-prodrome_json = { package = "prodrome-json", git = "https://github.com/fulfilium/prodrome", rev = "52e55909a9cee41e3d4f482af86a65abaa10a0b4" }
+prodrome_json = { package = "prodrome-json", git = "https://github.com/fulfilium/prodrome", rev = "57efbbdbb49a8703e53a31e930f417feab549255" }
+# The library's reading of a store, and the exports that check a set of objects against their names.
+prodrome = { package = "prodrome-core", git = "https://github.com/fulfilium/prodrome", rev = "57efbbdbb49a8703e53a31e930f417feab549255", default-features = false }
+prodrome_wasm_exports = { package = "prodrome-wasm-exports", git = "https://github.com/fulfilium/prodrome", rev = "57efbbdbb49a8703e53a31e930f417feab549255" }
 proptest = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

@@ -3,7 +3,9 @@
 // page with the fonts the source names; they are loaded on the first ask of the document, so a page that shows none of
 // it never loads them. Nothing is fetched from anywhere else.
 //
-// A document the compiler refuses has one page, which shows the compiler's words.
+// A document the compiler refuses has one page, which shows the compiler's words. A page that has data for the document
+// gives it with the ask (`read(label, data)`): the document reads it as the JSON file `/data.json` (`json("/data.json")`),
+// so the data is values in the document and never markup.
 
 import type { Answer } from "../wire/generated/viewtree"
 import effects from "./effects"
@@ -26,8 +28,9 @@ export namespace typeset {
     // names no page leaves the block at its fallback.
     readonly door: painter.Door
     // The document, as the answer to an ask: `{ pages, metadata }`, its count of pages and the value of each `metadata`
-    // labelled `label`, in the document's order.
-    readonly read: (label: string) => Promise<Answer>
+    // labelled `label`, in the document's order. With `data`, the document is compiled again with that data and the
+    // blocks draw its pages; without, it is the document as it was last compiled, or with no data on the first ask.
+    readonly read: (label: string, data?: unknown) => Promise<Answer>
   }
 
   // The part of typst.ts's modules this host calls.
@@ -59,6 +62,9 @@ export namespace typeset {
   type Page = { readonly type: "Drawn"; readonly svg: SVGSVGElement } | { readonly type: "Refused"; readonly words: string }
   type Document = { readonly pages: readonly Page[]; readonly metadata: (label: string) => unknown }
 
+  // The file the document reads its data from.
+  const DATA = "/data.json"
+
   const refused = (words: string): Document => ({ pages: [{ type: "Refused", words }], metadata: () => [] })
 
   // The renderer draws the pages one under another in one SVG, each a group that carries its size. Each page becomes an
@@ -89,9 +95,9 @@ export namespace typeset {
     return response
   }
 
+  // The compiler and the renderer, loaded and built once; the answer compiles the source with `data` and draws its pages.
   // The source's file name is its path for the compiler, so its words name the file the application serves.
-  const compile = async (assets: Assets): Promise<Document> => {
-    const start = performance.now()
+  const prepare = async (assets: Assets): Promise<(data: unknown) => Document> => {
     const main = assets.source.pathname.slice(assets.source.pathname.lastIndexOf("/"))
     const [compilers, renderers, source, fonts] = await Promise.all([
       import(assets.compiler.script.href) as Promise<CompilerModule>,
@@ -105,15 +111,19 @@ export namespace typeset {
     for (const font of fonts) await builder.add_raw_font(new Uint8Array(font))
     const compiler = await builder.build()
     compiler.add_source(main, source)
-    const compiled = compiler.compile(main, null, "vector", UNIX)
-    const compiledAt = performance.now()
-    if (compiled.result === undefined) return refused((compiled.diagnostics ?? []).join("\n"))
     const renderer = await new renderers.TypstRendererBuilder().build()
-    const session = renderer.session_from_artifact(compiled.result, "vector")
-    const pages = cut(renderer.svg_data(session))
-    session.free()
-    measure("typeset:compile", start, { pages: pages.length, drawn: Math.round(performance.now() - compiledAt) })
-    return { pages, metadata: label => JSON.parse(compiler.query(main, null, `<${label}>`, "value")) }
+    return data => {
+      const start = performance.now()
+      if (data !== undefined) compiler.add_source(DATA, JSON.stringify(data))
+      const compiled = compiler.compile(main, null, "vector", UNIX)
+      const compiledAt = performance.now()
+      if (compiled.result === undefined) return refused((compiled.diagnostics ?? []).join("\n"))
+      const session = renderer.session_from_artifact(compiled.result, "vector")
+      const pages = cut(renderer.svg_data(session))
+      session.free()
+      measure("typeset:compile", start, { pages: pages.length, drawn: Math.round(performance.now() - compiledAt) })
+      return { pages, metadata: label => JSON.parse(compiler.query(main, null, `<${label}>`, "value")) }
+    }
   }
 
   const box = (className: string): HTMLDivElement => {
@@ -143,10 +153,13 @@ export namespace typeset {
   const numbered = (key: string): number | null => (/^[1-9]\d*$/.test(key) ? Number(key) : null)
 
   export const of = (assets: Assets): T => {
-    // Compiled on the first ask, once.
-    let compiled: Promise<Document> | null = null
-    const loaded = (): Promise<Document> =>
-      (compiled ??= compile(assets).catch((e: unknown) => refused(e instanceof Error ? e.message : String(e))))
+    // Prepared on the first ask, once.
+    let prepared: Promise<(data: unknown) => Document> | null = null
+    const compile = (data: unknown): Promise<Document> =>
+      (prepared ??= prepare(assets)).then(typeset => typeset(data)).catch((e: unknown) => refused(e instanceof Error ? e.message : String(e)))
+    // The document the blocks draw: the last one compiled.
+    let current: Promise<Document> | null = null
+    const loaded = (): Promise<Document> => (current ??= compile(undefined))
     return {
       door: {
         plain: text => Object.assign(box("typeset"), { textContent: text }),
@@ -159,8 +172,8 @@ export namespace typeset {
         },
         owns: () => false,
       },
-      read: label =>
-        loaded().then(d => {
+      read: (label, data) =>
+        (data === undefined ? loaded() : (current = compile(data))).then(d => {
           try {
             return effects.done({ pages: d.pages.length, metadata: d.metadata(label) })
           } catch (e: unknown) {

@@ -44,11 +44,11 @@ jobs:
       - name: Browser scenes over the served applications
         env:
           PROSOPON_CHROMIUM: chromium
-        run: scripts/web-test.sh web/e2e/example.test.ts web/e2e/slides.test.ts
+        run: scripts/web-test.sh web/e2e/example.test.ts web/e2e/slides.test.ts web/e2e/viewer.test.ts
       - name: The one command serves each page
         run: |
           port=8788
-          for app in example slides; do
+          for app in example slides viewer; do
             nix run ".#prosopon-$app" -- "$port" > "serve-$app.log" &
             server=$!
             for _ in $(seq 60); do
