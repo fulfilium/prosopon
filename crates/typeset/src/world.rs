@@ -1,14 +1,19 @@
 //! What a compilation sees: the files and fonts the page handed over, and nothing else.
 
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+use std::str::FromStr;
 use std::sync::OnceLock;
 
-use typst::diag::{FileError, FileResult, Severity, SourceDiagnostic};
+use typst::World;
+use typst::diag::{FileError, FileResult};
 use typst::foundations::{Bytes, Datetime, Duration};
+use typst::syntax::package::PackageSpec;
 use typst::syntax::{FileId, RootedPath, Source, VirtualPath, VirtualRoot};
 use typst::text::{Font, FontBook};
 use typst::utils::LazyHash;
-use typst::{Library, LibraryExt, World, WorldExt};
+
+use crate::Library;
 
 /// A file: its bytes, and its parse once a compilation asked for one (a JSON file is never parsed as Typst).
 struct File {
@@ -18,16 +23,16 @@ struct File {
 
 /// The files and fonts, which outlive the compilations made from them.
 pub struct Project {
-    library: LazyHash<Library>,
+    library: LazyHash<typst::Library>,
     fonts: Vec<Font>,
     book: LazyHash<FontBook>,
     files: HashMap<FileId, File>,
 }
 
-impl Default for Project {
-    fn default() -> Project {
+impl Project {
+    pub fn new(library: Library) -> Project {
         Project {
-            library: LazyHash::new(Library::default()),
+            library: LazyHash::new(library.build()),
             fonts: Vec::new(),
             book: LazyHash::new(FontBook::new()),
             files: HashMap::new(),
@@ -35,9 +40,30 @@ impl Default for Project {
     }
 }
 
-fn id_of(path: &str) -> Result<FileId, String> {
-    let path = VirtualPath::new(path).map_err(|e| format!("{path:?}: {e:?}"))?;
-    Ok(RootedPath::new(VirtualRoot::Project, path).intern())
+/// The file a key names: `/path` in the project, or `@namespace/name:version/path` inside a package.
+fn id_of(key: &str) -> Result<FileId, String> {
+    let (root, path) = if key.starts_with('@') {
+        let slash = key
+            .find(':')
+            .and_then(|colon| key[colon..].find('/').map(|at| colon + at))
+            .ok_or_else(|| format!("{key:?}: a package file is @namespace/name:version/path"))?;
+        let spec = PackageSpec::from_str(&key[..slash]).map_err(|e| format!("{key:?}: {e}"))?;
+        (VirtualRoot::Package(spec), &key[slash..])
+    } else {
+        (VirtualRoot::Project, key)
+    };
+    let path = VirtualPath::new(path).map_err(|e| format!("{key:?}: {e:?}"))?;
+    Ok(RootedPath::new(root, path).intern())
+}
+
+/// The key a file is set under, which [`id_of`] reads back.
+pub(crate) fn key_of(id: FileId) -> String {
+    let path = id.get();
+    let vpath = path.vpath().get_with_slash();
+    match path.root() {
+        VirtualRoot::Package(spec) => format!("{spec}{vpath}"),
+        VirtualRoot::Project => vpath.to_owned(),
+    }
 }
 
 impl Project {
@@ -48,15 +74,32 @@ impl Project {
         self.fonts.len() - before
     }
 
+    /// Sets a file. The same text again changes nothing, so what was memoised from the file still holds; new text over a file
+    /// that was parsed is an edit of the parse.
     pub fn set(&mut self, path: &str, text: &str) -> Result<(), String> {
-        self.files.insert(
-            id_of(path)?,
-            File {
-                text: text.to_owned(),
-                source: OnceLock::new(),
-            },
-        );
+        match self.files.entry(id_of(path)?) {
+            Entry::Occupied(mut held) => {
+                let file = held.get_mut();
+                if file.text != text {
+                    text.clone_into(&mut file.text);
+                    if let Some(source) = file.source.get_mut() {
+                        source.replace(text);
+                    }
+                }
+            }
+            Entry::Vacant(free) => {
+                free.insert(File {
+                    text: text.to_owned(),
+                    source: OnceLock::new(),
+                });
+            }
+        }
         Ok(())
+    }
+
+    /// Drops a file; answers whether there was one.
+    pub fn remove(&mut self, path: &str) -> Result<bool, String> {
+        Ok(self.files.remove(&id_of(path)?).is_some())
     }
 
     /// The world that compiles the file at `main`.
@@ -74,6 +117,11 @@ pub struct Compilation<'a> {
 }
 
 impl Compilation<'_> {
+    /// The text of a file the project holds.
+    pub fn text(&self, id: FileId) -> Option<&str> {
+        self.project.files.get(&id).map(|file| file.text.as_str())
+    }
+
     fn file(&self, id: FileId) -> FileResult<&File> {
         self.project
             .files
@@ -83,7 +131,7 @@ impl Compilation<'_> {
 }
 
 impl World for Compilation<'_> {
-    fn library(&self) -> &LazyHash<Library> {
+    fn library(&self) -> &LazyHash<typst::Library> {
         &self.project.library
     }
 
@@ -116,27 +164,14 @@ impl World for Compilation<'_> {
     }
 }
 
-/// A diagnostic as `path:line:column: severity: message`, the line and column from 1, the path and position left out where
-/// the diagnostic is about no file.
-pub fn describe(world: &Compilation<'_>, diagnostic: &SourceDiagnostic) -> String {
-    let severity = match diagnostic.severity {
-        Severity::Error => "error",
-        Severity::Warning => "warning",
-    };
-    let place = diagnostic.span.id().and_then(|id| {
-        let source = world.source(id).ok()?;
-        let start = world.range(diagnostic.span)?.start;
-        let (line, column) = source.lines().byte_to_line_column(start)?;
-        Some(format!(
-            "{}:{}:{}: ",
-            id.get().vpath().get_without_slash(),
-            line + 1,
-            column + 1
-        ))
-    });
-    format!(
-        "{}{severity}: {}",
-        place.unwrap_or_default(),
-        diagnostic.message
-    )
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_round_trip() {
+        for key in ["/main.typ", "/data.json", "@local/ada-design:0.1.0/lib.typ"] {
+            assert_eq!(key_of(id_of(key).expect("a key")), key);
+        }
+    }
 }

@@ -4078,8 +4078,12 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 name = "typeset"
 version = "0.0.0"
 dependencies = [
+ "proptest",
+ "serde",
  "serde_json",
  "typst",
+ "typst-html",
+ "typst-ide",
  "typst-layout",
  "typst-svg",
  "wasm-bindgen",
@@ -4156,6 +4160,25 @@ dependencies = [
  "typst-timing",
  "typst-utils",
  "unicode-math-class",
+]
+
+[[package]]
+name = "typst-ide"
+version = "0.15.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6ffbba2bc8bb6b08410e4ee6f8ca04f12e79c9f42d37d03b0776870a8920c08b"
+dependencies = [
+ "comemo",
+ "ecow",
+ "indexmap",
+ "rustc-hash",
+ "serde",
+ "typst",
+ "typst-eval",
+ "typst-html",
+ "typst-layout",
+ "typst-utils",
+ "unscanny",
 ]
 
 [[package]]

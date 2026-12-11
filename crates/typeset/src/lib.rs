@@ -5,8 +5,22 @@
 //! The module's use is the framework's `typeset.ts`: it sets the document's files, adds the fonts, compiles, and takes the
 //! pages as SVG and the values of the `metadata` a label names as JSON.
 
+mod diagnostic;
+#[cfg(feature = "html")]
+mod html;
+#[cfg(feature = "ide")]
+mod ide;
+mod library;
+mod offsets;
 mod text;
 mod world;
+
+pub use diagnostic::{Diagnostic, Place, Severity, lines};
+#[cfg(feature = "html")]
+pub use html::{Html, answer};
+#[cfg(feature = "ide")]
+pub use ide::{Completions, Highlight, Hover, HoverKind, Item, highlight, json};
+pub use library::Library;
 
 use typst::foundations::{Label, Selector};
 use typst::introspection::Introspector;
@@ -15,18 +29,25 @@ use typst_layout::PagedDocument;
 use typst_svg::SvgOptions;
 use world::Project;
 
-/// The pages of a compiled document as SVG, one string each; or what the compiler said, as `path:line:column: severity:
-/// message` lines.
-pub type Compiled = Result<Vec<String>, String>;
+/// The pages of a compiled document as SVG, one string each; or what the compiler said.
+pub type Compiled = Result<Vec<String>, Vec<Diagnostic>>;
 
 /// The files and fonts a document is compiled from, and the last document compiled.
-#[derive(Default)]
 pub struct Typesetter {
     project: Project,
     document: Option<PagedDocument>,
 }
 
 impl Typesetter {
+    /// A typesetter with no files or fonts, whose markup is evaluated in `library`.
+    #[must_use]
+    pub fn new(library: Library) -> Typesetter {
+        Typesetter {
+            project: Project::new(library),
+            document: None,
+        }
+    }
+
     /// Adds the faces of a TTF, OTF or collection file; answers how many it held, so zero means the bytes were no font.
     pub fn add_font(&mut self, data: Vec<u8>) -> usize {
         self.project.add_font(data)
@@ -37,10 +58,18 @@ impl Typesetter {
         self.project.set(path, text)
     }
 
+    /// Drops the file at `path`; answers whether there was one.
+    pub fn remove(&mut self, path: &str) -> Result<bool, String> {
+        self.project.remove(path)
+    }
+
     /// Compiles the file at `main`. The document stays for [`Typesetter::metadata`] until the next compile.
     pub fn compile(&mut self, main: &str) -> Compiled {
         self.document = None;
-        let world = self.project.world(main)?;
+        let world = self
+            .project
+            .world(main)
+            .map_err(|e| vec![Diagnostic::error(e)])?;
         let warned = typst::compile::<PagedDocument>(&world);
         let compiled = match warned.output {
             Ok(document) => {
@@ -61,9 +90,8 @@ impl Typesetter {
                 .warnings
                 .iter()
                 .chain(errors.iter())
-                .map(|diagnostic| world::describe(&world, diagnostic))
-                .collect::<Vec<_>>()
-                .join("\n")),
+                .map(|diagnostic| Diagnostic::of(&world, diagnostic))
+                .collect()),
         };
         typst::comemo::evict(10);
         compiled
@@ -100,7 +128,13 @@ mod export {
         #[must_use]
         #[allow(clippy::new_without_default)] // a JavaScript constructor, not a Rust API
         pub fn new() -> Typesetter {
-            Typesetter(crate::Typesetter::default())
+            Typesetter(crate::Typesetter::new(crate::Library::Open))
+        }
+
+        /// A typesetter for markup whose author is not trusted: its library has no `html` and no `plugin`.
+        #[must_use]
+        pub fn closed() -> Typesetter {
+            Typesetter(crate::Typesetter::new(crate::Library::Closed))
         }
 
         pub fn add_font(&mut self, data: Vec<u8>) -> usize {
@@ -111,12 +145,79 @@ mod export {
             self.0.set_file(path, text)
         }
 
+        pub fn remove(&mut self, path: &str) -> Result<bool, String> {
+            self.0.remove(path)
+        }
+
         pub fn compile(&mut self, main: &str) -> Result<Vec<String>, String> {
-            self.0.compile(main)
+            self.0.compile(main).map_err(|d| crate::lines(&d))
         }
 
         pub fn metadata(&self, label: &str) -> Result<String, String> {
             self.0.metadata(label)
         }
+
+        /// The document as `{html, diagnostics}` JSON: a document that does not compile is `html: null` and its diagnostics,
+        /// not an exception.
+        #[cfg(feature = "html")]
+        pub fn compile_html(&mut self, main: &str) -> Result<String, String> {
+            crate::answer(self.0.compile_html(main))
+        }
+
+        /// The spans of `source` by syntax, as a JSON array of `{from, to, tag}`, UTF-16, sorted and not overlapping.
+        #[cfg(feature = "ide")]
+        pub fn highlight(source: &str) -> Result<String, String> {
+            serde_json::to_string(&crate::highlight(source)).map_err(|e| e.to_string())
+        }
+
+        /// What could go at `cursor` (UTF-16) in the file at `path`: `{from, items}` as JSON, or `null`.
+        #[cfg(feature = "ide")]
+        pub fn complete(
+            &self,
+            path: &str,
+            cursor: usize,
+            explicit: bool,
+        ) -> Result<String, String> {
+            crate::json(&self.0.complete(path, cursor, explicit)?)
+        }
+
+        /// What is under `cursor` (UTF-16) in the file at `path`: `{kind, text}` as JSON, or `null`.
+        #[cfg(feature = "ide")]
+        pub fn hover(&self, path: &str, cursor: usize) -> Result<String, String> {
+            crate::json(&self.0.hover(path, cursor)?)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_diagnostic_places_its_range_in_utf16_units() {
+        // `é` is two bytes and one unit, so `nope` is bytes 4 to 8 and units 3 to 7.
+        let mut typesetter = Typesetter::new(Library::Open);
+        typesetter.set_file("/main.typ", "é #nope").expect("a path");
+        let Err(diagnostics) = typesetter.compile("/main.typ") else {
+            panic!("an unknown name compiled")
+        };
+        let place = diagnostics
+            .iter()
+            .find_map(|d| d.place.clone())
+            .expect("the error has a place");
+        assert_eq!(
+            place,
+            Place {
+                file: "/main.typ".to_owned(),
+                from: 3,
+                to: 7,
+                line: 1,
+                column: 4
+            }
+        );
+        assert_eq!(
+            lines(&diagnostics),
+            "/main.typ:1:4: error: unknown variable: nope"
+        );
     }
 }
