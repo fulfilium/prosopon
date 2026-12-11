@@ -1,6 +1,8 @@
-//! What the page shows, read once from the page's fragment: `#<route>?<store>[&<store>...]`, where the route
+//! What the page shows, read once from the page's fragment: `#<route>[?<store>[&<store>...]]`, where the route
 //! is `/` for the list or `/todo/[<part>/]<id>` for a todo's page, and a store is `[label=]where[!genesis]`
-//! with `where` as `gh:owner/repo[@ref][/dir...]` or a base URL. A value of [`Address`] is one that can be
+//! with `where` as `gh:owner/repo[@ref][/dir...]` or a base URL. A fragment that names no store, an empty one
+//! or `#/` or `#/todo/<id>` or any of these with a bare `?`, means the one store at the page's own base URL: the
+//! directory the page is served from, which the host gives with the fragment. A value of [`Address`] is one that can be
 //! fetched, a value of [`Stores`] is one to eight of them whose labels are told apart, and a value of
 //! [`Fragment`] names a route and such stores, so nothing after the parse checks any of them again.
 //!
@@ -29,10 +31,6 @@ const LONGEST_PART: usize = 32 + 1 + 64;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Refused {
-    #[error(
-        "the address names no store: add `?gh:owner/repository` or `?https://host/path/` after the `#`"
-    )]
-    NoStore,
     #[error("a link names at most {MOST_STORES} stores, and this one names {0}")]
     TooMany(usize),
     #[error("two stores of the link are both labelled {0:?}")]
@@ -386,6 +384,15 @@ pub struct Address {
 }
 
 impl Address {
+    /// The store the page is served beside: `site`, the page's base URL, with no label and no pin.
+    fn beside(site: &str) -> Result<Self, Refused> {
+        Ok(Address {
+            label: Label::Derived,
+            whence: Whence::Base(Base::read(site)?),
+            pin: Pin::Any,
+        })
+    }
+
     /// One store's text, as the fragment holds it after `?`.
     pub fn read(text: &str) -> Result<Self, Refused> {
         if text.len() > LONGEST_STORE {
@@ -456,10 +463,17 @@ impl Stores {
         Ok(Stores { first, rest })
     }
 
-    /// The text after the `?`: stores joined by `&`.
-    pub fn read(text: &str) -> Result<Self, Refused> {
+    /// The text after the `?`: stores joined by `&`. Text that names none means the store at `site`, the
+    /// page's base URL.
+    pub fn read(site: &str, text: &str) -> Result<Self, Refused> {
         let mut parts = text.split('&').filter(|part| !part.is_empty());
-        let first = Address::read(parts.next().ok_or(Refused::NoStore)?)?;
+        let Some(first) = parts.next() else {
+            return Ok(Stores {
+                first: Address::beside(site)?,
+                rest: Vec::new(),
+            });
+        };
+        let first = Address::read(first)?;
         let rest = parts.map(Address::read).collect::<Result<_, _>>()?;
         Stores::new(first, rest)
     }
@@ -595,7 +609,7 @@ pub enum Route {
 
 impl Route {
     fn read(text: &str) -> Result<Self, Refused> {
-        if text == "/" {
+        if matches!(text, "" | "/") {
             return Ok(Route::List);
         }
         let key = text
@@ -614,7 +628,7 @@ impl fmt::Display for Route {
     }
 }
 
-/// A page's fragment, `location.hash`: `#<route>?<store>[&<store>...]`.
+/// A page's fragment, `location.hash`: `#<route>[?<store>[&<store>...]]`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fragment {
     pub route: Route,
@@ -622,11 +636,12 @@ pub struct Fragment {
 }
 
 impl Fragment {
-    pub fn read(hash: &str) -> Result<Self, Refused> {
+    /// The fragment `hash` of a page served from the base URL `site`.
+    pub fn read(site: &str, hash: &str) -> Result<Self, Refused> {
         let fragment = hash.strip_prefix('#').unwrap_or(hash);
-        let (route, stores) = fragment.split_once('?').ok_or(Refused::NoStore)?;
+        let (route, stores) = fragment.split_once('?').unwrap_or((fragment, ""));
         Ok(Fragment {
-            stores: Stores::read(stores)?,
+            stores: Stores::read(site, stores)?,
             route: Route::read(route)?,
         })
     }
