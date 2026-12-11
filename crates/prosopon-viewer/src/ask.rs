@@ -9,11 +9,13 @@ pub enum Ask {
     Tree,
     /// One object's print.
     Object(Hash),
+    /// The instant the page stops waiting for the store.
+    Deadline,
     /// The list laid out as a Typst document.
     Typeset,
 }
 
-viewtree::kinded!(Ask: Index, Tree, Object, Typeset);
+viewtree::kinded!(Ask: Index, Tree, Object, Deadline, Typeset);
 
 impl Ask {
     /// Where the host typesets the list, which it answers with the page count of the document.

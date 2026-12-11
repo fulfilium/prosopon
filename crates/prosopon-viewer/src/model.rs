@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 
 use prodrome::event::Hash;
 use prodrome::fpl;
@@ -10,6 +10,7 @@ use viewtree::Answer;
 use crate::Effect;
 use crate::address::{Address, Github, Refused, Whence};
 use crate::ask::Ask;
+use crate::bounds;
 use crate::list::{Listing, Object};
 use crate::msg::Msg;
 use crate::names::Names;
@@ -22,12 +23,15 @@ pub struct Opening {
     pub now: String,
 }
 
-/// The objects asked of the host, the ones still awaited, and the ones that came.
+/// The objects still to ask of the host, the ones asked and awaited, and the ones that came.
 #[derive(Debug, Clone)]
 pub struct Fetching {
+    address: Address,
     now: Datetime,
+    queue: VecDeque<Hash>,
     waiting: BTreeSet<Hash>,
     held: Vec<Object>,
+    bytes: usize,
 }
 
 /// Where the store's names are asked: its `index.json`, and where a `gh:` store has none, GitHub's listing.
@@ -47,7 +51,7 @@ pub enum Model {
         now: Datetime,
         from: Source,
     },
-    Fetching(Fetching),
+    Fetching(Box<Fetching>),
     /// The list is read, and its rows are with the host to typeset.
     Typesetting(Listing),
     /// The host typeset the list, and the block of its page shows it.
@@ -73,7 +77,11 @@ impl Model {
                     path: address.index_url(),
                 };
                 let from = Source::Index;
-                (Model::Naming { address, now, from }, vec![asked])
+                let deadline = Effect::Timer {
+                    ask: Ask::Deadline,
+                    after: bounds::DEADLINE_MS,
+                };
+                (Model::Naming { address, now, from }, vec![asked, deadline])
             }
         }
     }
@@ -103,7 +111,7 @@ impl Model {
                     "{base} has no index.json, and a plain host cannot list objects/: write one with `prodrome manifest`"
                 )),
                 (answer, _) => match answered::<Vec<String>>(answer).and_then(Names::of_index) {
-                    Ok(names) => Fetching::begin(address, *now, &names),
+                    Ok(names) => Fetching::begin(address, *now, names),
                     Err(words) => failed(format!("index.json: {words}")),
                 },
             },
@@ -115,20 +123,34 @@ impl Model {
                 },
                 Ask::Tree,
             ) => match tree(answer).and_then(|listing| Names::of_tree(github, &listing)) {
-                Ok(names) => Fetching::begin(address, *now, &names),
+                Ok(names) => Fetching::begin(address, *now, names),
                 Err(words) => failed(words),
             },
             (Model::Fetching(fetching), Ask::Object(name)) => match text(answer) {
                 Ok(text) => {
                     fetching.waiting.remove(&name);
+                    fetching.bytes += text.len();
                     fetching.held.push(Object::new(&name, text));
-                    if !fetching.waiting.is_empty() {
-                        return Vec::new();
+                    if fetching.bytes > bounds::STORE_BYTES {
+                        failed(format!(
+                            "the store holds more than {} bytes of objects, the page's bound",
+                            bounds::STORE_BYTES
+                        ))
+                    } else {
+                        let asked = fetching.ask_more();
+                        if fetching.waiting.is_empty() {
+                            fetching.listed()
+                        } else {
+                            return asked;
+                        }
                     }
-                    fetching.listed()
                 }
                 Err(words) => failed(format!("object {}: {words}", name.to_hex())),
             },
+            (Model::Naming { .. } | Model::Fetching(_), Ask::Deadline) => failed(format!(
+                "the store was not read within {} s, the page's bound",
+                bounds::DEADLINE_MS / 1000
+            )),
             (Model::Typesetting(listing), Ask::Typeset) => match answer {
                 Answer::Done { .. } => (Model::Listed(listing.clone()), Vec::new()),
                 Answer::Refused { words, .. } => failed(words),
@@ -140,7 +162,7 @@ impl Model {
                 | Model::Typesetting(_)
                 | Model::Listed(_)
                 | Model::Failed(_),
-                Ask::Index | Ask::Tree | Ask::Object(_) | Ask::Typeset,
+                Ask::Index | Ask::Tree | Ask::Object(_) | Ask::Deadline | Ask::Typeset,
             ) => return Vec::new(),
         };
         *self = next;
@@ -149,26 +171,42 @@ impl Model {
 }
 
 impl Fetching {
-    /// The store's names are here: every object is asked for.
-    fn begin(address: &Address, now: Datetime, names: &Names) -> (Model, Vec<Effect>) {
-        let asked: Vec<Effect> = names
-            .hashes
-            .iter()
-            .map(|name| Effect::Get {
-                ask: Ask::Object(*name),
-                path: address.object_url(name),
-            })
-            .collect();
-        let fetching = Fetching {
+    /// The store's names are here: the first objects are asked for.
+    fn begin(address: &Address, now: Datetime, names: Names) -> (Model, Vec<Effect>) {
+        let mut fetching = Fetching {
+            address: address.clone(),
             now,
-            waiting: names.hashes.iter().copied().collect(),
+            queue: names
+                .hashes
+                .into_iter()
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect(),
+            waiting: BTreeSet::new(),
             held: Vec::new(),
+            bytes: 0,
         };
+        let asked = fetching.ask_more();
         if fetching.waiting.is_empty() {
             fetching.listed()
         } else {
-            (Model::Fetching(fetching), asked)
+            (Model::Fetching(Box::new(fetching)), asked)
         }
+    }
+
+    /// Asks for as many of the objects still to ask as the bound on requests at once leaves room for.
+    fn ask_more(&mut self) -> Vec<Effect> {
+        let room = bounds::AT_ONCE.saturating_sub(self.waiting.len());
+        let next: Vec<Hash> = self.queue.drain(..room.min(self.queue.len())).collect();
+        next.into_iter()
+            .map(|name| {
+                self.waiting.insert(name);
+                Effect::Get {
+                    ask: Ask::Object(name),
+                    path: self.address.object_url(&name),
+                }
+            })
+            .collect()
     }
 
     /// Every object is here: the list is read, and its rows go to the host to typeset.
