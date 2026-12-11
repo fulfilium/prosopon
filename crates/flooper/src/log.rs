@@ -4,7 +4,13 @@
 
 use std::num::NonZeroUsize;
 
+use prodrome::event::{Envelope, canonical_envelope, seal_hash};
+use prodrome::genesis::mk_genesis;
+use prodrome::schema::headed::Constructors;
+use prodrome::store::{MemoryStore, Replica as _, Sender};
+
 use crate::blob::Name;
+use crate::stored::{Numbered, SESSION, Stored, stored};
 
 /// A time, counted in samples of the audio clock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -154,19 +160,68 @@ pub struct Entry {
     pub decision: Decision,
 }
 
-/// The decisions of a session in the order the writer received them. The repository has no store of its own to hold
-/// them, so this is a `Vec` whose only way in is [`Log::record`].
-#[derive(Default)]
-pub struct Log(Vec<Entry>);
+/// The decisions of a session in the order the writer received them, held as events in the Prodrome's in-memory
+/// store. The only way in is [`Log::record`]; the only way out is [`Log::fold`].
+pub struct Log {
+    store: MemoryStore<Stored>,
+    genesis: Name,
+    /// The decisions recorded so far, which is the number of the next.
+    next: u64,
+}
+
+impl Default for Log {
+    fn default() -> Self {
+        let genesis = Envelope::<Stored>::Genesis(
+            mk_genesis("flooper", NONCE).expect("the nonce is 32 lowercase hex digits"),
+        );
+        let name = seal_hash(&genesis);
+        let print = canonical_envelope(&genesis).into_bytes();
+        let store = MemoryStore::at(Constructors::<Numbered>::default()).in_genesis(name);
+        store
+            .receive(
+                [name].into(),
+                &|held| (*held == name).then(|| print.clone()),
+                Sender::Stranger,
+            )
+            .expect("a store in memory receives its genesis");
+        Log {
+            store,
+            genesis: name,
+            next: 0,
+        }
+    }
+}
+
+/// Every session starts at the same genesis, so that the same decisions make the same objects.
+const NONCE: &str = "00000000000000000000000000000000";
 
 impl Log {
     pub fn record(&mut self, entry: Entry) {
-        self.0.push(entry);
+        self.store
+            .append(stored(self.next, entry))
+            .expect("an event of this schema always seals");
+        self.next += 1;
+    }
+
+    /// The fold of the decisions in the order they were recorded.
+    pub fn fold<A>(&self, init: A, step: impl FnMut(A, Entry) -> A) -> A {
+        let held = self
+            .store
+            .held()
+            .expect("a store in memory is always readable");
+        held.folded
+            .stream(&held.dag.key(&self.genesis), &SESSION.to_owned())
+            .iter()
+            .map(|stamp| stamp.event.body().entry)
+            .fold(init, step)
     }
 
     #[must_use]
-    pub fn entries(&self) -> &[Entry] {
-        &self.0
+    pub fn entries(&self) -> Vec<Entry> {
+        self.fold(Vec::new(), |mut entries, entry| {
+            entries.push(entry);
+            entries
+        })
     }
 }
 
@@ -211,8 +266,36 @@ impl Replica {
     /// The fold of the log from rest.
     #[must_use]
     pub fn fold(log: &Log) -> Replica {
-        log.entries()
-            .iter()
-            .fold(Replica::REST, |replica, &entry| replica.apply(entry))
+        log.fold(Replica::REST, Replica::apply)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The log answers what was recorded, in order, also when decisions print alike: the store keeps one event for
+    /// one print, so each decision carries its number.
+    #[test]
+    fn decisions_that_print_alike_are_all_kept() {
+        let at = Sample(5);
+        let entries: Vec<Entry> = [
+            Press::Record,
+            Press::Stop,
+            Press::Record,
+            Press::Gain(0.5),
+            Press::Gain(0.5),
+        ]
+        .into_iter()
+        .map(|press| Entry {
+            at,
+            decision: Decision::Press(press),
+        })
+        .collect();
+        let mut log = Log::default();
+        for &entry in &entries {
+            log.record(entry);
+        }
+        assert_eq!(log.entries(), entries);
     }
 }

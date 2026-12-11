@@ -13,6 +13,7 @@ scene = { path = "../scene" }
 # The name of a blob is the Prodrome's name of an object: the SHA-256 of its bytes.
 prodrome.workspace = true
 sha2 = "0.10"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
 cpal = "0.18.2"
 winit = "0.30.13"
 softbuffer = "0.4.8"
