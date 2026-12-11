@@ -29,10 +29,33 @@ const list = typeset.of({
 
 const NO_ANSWER = 0
 
+// The most bytes of one body, as the library's old viewer bounds them: an object's print (`.py`) at 1 MiB, a listing at 16 MiB.
+const atMost = (url: string): number => (url.endsWith(".py") ? 1 << 20 : 16 << 20)
+
+// A body read as it arrives, so that a host that sends no end, or a false length, costs at most `most` bytes. Undefined where it is longer.
+const bounded = async (body: ReadableStream<Uint8Array> | null, most: number): Promise<Uint8Array | undefined> => {
+  const chunks: Uint8Array[] = []
+  let total = 0
+  const reader = body?.getReader()
+  for (let chunk = await reader?.read(); chunk !== undefined && !chunk.done; chunk = await reader?.read()) {
+    total += chunk.value.length
+    if (total > most) return void (await reader?.cancel())
+    chunks.push(chunk.value)
+  }
+  const bytes = new Uint8Array(total)
+  chunks.reduce((at, chunk) => (bytes.set(chunk, at), at + chunk.length), 0)
+  return bytes
+}
+
 // A file of the store, as the bytes the host sent.
 const stored = (url: string): Promise<Answer> =>
   fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", redirect: "follow", mode: "cors" }).then(
-    async (r): Promise<Answer> => (r.ok ? { type: "Done", body: new Uint8Array(await r.arrayBuffer()) } : { type: "Refused", status: r.status, words: `${url}: HTTP ${r.status}` }),
+    async (r): Promise<Answer> => {
+      if (!r.ok) return { type: "Refused", status: r.status, words: `${url}: HTTP ${r.status}` }
+      const most = atMost(url)
+      const body = await bounded(r.body, most)
+      return body === undefined ? { type: "Refused", status: r.status, words: `${url}: larger than ${most} bytes, the page's bound` } : { type: "Done", body }
+    },
     (e: unknown): Answer => ({ type: "Refused", status: NO_ANSWER, words: `${url}: ${e instanceof Error ? e.message : String(e)}` }),
   )
 

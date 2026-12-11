@@ -2,9 +2,10 @@ use viewtree::kit::para;
 use viewtree::node::block;
 use viewtree::{Node, view};
 
-use crate::list::Order;
+use crate::list::{Listing, Order};
 use crate::model::Model;
 use crate::msg::Msg;
+use crate::names::Cut;
 
 impl Model {
     #[must_use]
@@ -17,13 +18,31 @@ impl Model {
                 view! { Div "viewer" [para("reading", "Reading the store")] }
             }
             Model::Failed(words) => view! { Div "viewer" [para("failed", words.as_str())] },
-            Model::Listed(listing) => match &listing.order {
-                Order::Priced => view! { Div "viewer" [list()] },
-                Order::Unpriced(why) => {
-                    view! { Div "viewer" [para("notice", why.notice()), list()] }
-                }
-            },
+            Model::Listed(listing) => view! { Div "viewer" [listing.notices(), list()] },
         }
+    }
+}
+
+impl Listing {
+    /// What the page says above the list: why no todo has a price, that the names are not all of them, and each
+    /// object left out.
+    fn notices(&self) -> Vec<Node<Msg>> {
+        let unpriced = match &self.order {
+            Order::Priced => None,
+            Order::Unpriced(why) => Some(para("notice", why.notice())),
+        };
+        let cut = match self.cut {
+            Cut::Whole => None,
+            Cut::Short => Some(para(
+                "notice",
+                "GitHub cut its listing short, so some objects may be missing: add an index.json to the store",
+            )),
+        };
+        let left_out = self
+            .left_out
+            .iter()
+            .map(|out| para("left-out", out.notice()));
+        unpriced.into_iter().chain(cut).chain(left_out).collect()
     }
 }
 

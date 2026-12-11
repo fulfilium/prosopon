@@ -217,6 +217,27 @@ impl Github {
             .collect();
         format!("https://raw.githubusercontent.com/{}/", path.join("/"))
     }
+
+    /// GitHub's listing of every file of the ref, which names the objects of a store with no `index.json`.
+    #[must_use]
+    pub fn tree_url(&self) -> String {
+        let rev = match &self.rev {
+            Rev::Default => "HEAD".to_owned(),
+            Rev::Named(Ref(name)) => component(name),
+        };
+        format!(
+            "https://api.github.com/repos/{}/{}/git/trees/{rev}?recursive=1",
+            component(&self.owner),
+            component(&self.repo)
+        )
+    }
+
+    /// Where the store's `objects/` lies in that listing, with its `/`.
+    #[must_use]
+    pub fn objects_path(&self) -> String {
+        let dir = self.dir.iter().map(String::as_str);
+        dir.chain(["objects", ""]).collect::<Vec<_>>().join("/")
+    }
 }
 
 impl fmt::Display for Github {

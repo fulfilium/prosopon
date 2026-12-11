@@ -2,9 +2,10 @@
 //! the library's (`view::list_order_by` over `Plan::price`, or `view::list_order` where the store has no one
 //! root); this module sorts and prices nothing.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome::composed::Composed;
+use prodrome::dag::{Excluded, Unread as Unparsed};
 use prodrome::event::{Hash, TodoEvent, TodoId};
 use prodrome::fold;
 use prodrome::fpl::{self, Env, Stores};
@@ -16,6 +17,9 @@ use prodrome::registers;
 use prodrome::view::{self, Entry};
 use prodrome_wasm_exports::{Replica, Sender, SideReplica};
 use serde::Serialize;
+
+use crate::address::Pin;
+use crate::names::Cut;
 
 /// One object as the host fetched it: the name it was asked by and the print it answered.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -31,6 +35,59 @@ impl Object {
             hash: name.to_hex(),
             text,
         }
+    }
+}
+
+/// What the host gave of a store: the objects it served, the names it did not serve (with its words), and whether
+/// the listing of the names was cut short.
+#[derive(Debug, Clone)]
+pub struct Fetched {
+    pub cut: Cut,
+    pub held: Vec<Object>,
+    pub missing: Vec<Missing>,
+}
+
+/// A name the listing gave and the host did not serve.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Missing {
+    pub name: Hash,
+    pub words: String,
+}
+
+/// Why an object is not in the list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Why {
+    /// The host did not serve it, or not within the page's bounds: its words.
+    Unserved(String),
+    /// What the library says of the print: it does not hash to its name, or it is not an object.
+    Unread(String),
+    /// Objects rest on it, and the listing does not name it.
+    Unlisted,
+}
+
+/// An object the list leaves out, with the number of objects that rest on it, which it leaves out with it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeftOut {
+    pub name: Hash,
+    pub why: Why,
+    pub resting: usize,
+}
+
+impl LeftOut {
+    /// What the page says above the list.
+    #[must_use]
+    pub fn notice(&self) -> String {
+        let why = match &self.why {
+            Why::Unserved(words) => format!("the host did not serve it ({words})"),
+            Why::Unread(words) => words.clone(),
+            Why::Unlisted => "no object of the store is it".to_owned(),
+        };
+        let resting = match self.resting {
+            0 => String::new(),
+            1 => ", and 1 object that rests on it is left out with it".to_owned(),
+            n => format!(", and {n} objects that rest on it are left out with it"),
+        };
+        format!("object {} is left out: {why}{resting}", short(&self.name))
     }
 }
 
@@ -84,26 +141,59 @@ pub enum Order {
 pub struct Listing {
     pub order: Order,
     pub rows: Vec<Row>,
+    /// What the list does not hold, in the order of the names.
+    pub left_out: Vec<LeftOut>,
+    pub cut: Cut,
 }
 
-/// What the page says is wrong: the library's words.
+/// Why the page shows no list.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{0}")]
-pub struct Unread(String);
+pub enum Unread {
+    /// The library's words.
+    #[error("{0}")]
+    Library(String),
+    /// The link pins a genesis that the store does not hold (the check of `join::group`, for the one address).
+    #[error("the link expects the genesis {}, and this store holds {}", short(.wanted), found(.held))]
+    Unpinned { wanted: Hash, held: BTreeSet<Hash> },
+}
+
+/// A genesis by its first 12 characters.
+fn short(name: &Hash) -> String {
+    name.to_hex()[..12].to_owned()
+}
+
+fn found(geneses: &BTreeSet<Hash>) -> String {
+    if geneses.is_empty() {
+        "none".to_owned()
+    } else {
+        geneses.iter().map(short).collect::<Vec<_>>().join(", ")
+    }
+}
 
 impl Listing {
-    /// The open todos of `objects`, at `now`.
-    pub fn read(objects: &[Object], now: Datetime) -> Result<Self, Unread> {
+    /// The open todos of what the host served, at `now`. An object that does not hash to its name, or is not an
+    /// object, is left out with everything that rests on it, as the library's `Replica` reads it.
+    pub fn read(fetched: &Fetched, pin: &Pin, now: Datetime) -> Result<Self, Unread> {
         let replica = Replica::<Composed<Todo>>::composed(
-            &serde_json::to_string(objects).map_err(|e| Unread(e.to_string()))?,
+            &serde_json::to_string(&fetched.held).map_err(|e| Unread::Library(e.to_string()))?,
             Sender::Stranger,
         )
         .map(SideReplica::of)
-        .map_err(Unread)?;
-        let (_, (nodes, library)) = replica.read().map_err(Unread)?;
+        .map_err(Unread::Library)?;
+        let (read, (nodes, library)) = replica.read().map_err(Unread::Library)?;
+        if let Pin::Genesis(wanted) = pin {
+            let held = read.dag.geneses();
+            if !held.contains(wanted) {
+                return Err(Unread::Unpinned {
+                    wanted: *wanted,
+                    held,
+                });
+            }
+        }
+        let left_out = left_out(read.excluded, &fetched.missing);
         let view::Read { set, mut entries } =
             view::read_with(nodes, library, now, &Untrusted::none(), &Stores::new())
-                .map_err(|e| Unread(e.to_string()))?;
+                .map_err(|e| Unread::Library(e.to_string()))?;
         entries.retain(Entry::is_open);
 
         let none = Env::new();
@@ -111,7 +201,8 @@ impl Listing {
             .first()
             .and_then(|entry| set.member(&fold::prodrome_of(entry.genesis.as_ref())))
             .map_or(&none, |member| &member.env);
-        let plan = Plan::read(&entries, env, fpl::instant_of(now)).map_err(|e| Unread(e.0))?;
+        let plan =
+            Plan::read(&entries, env, fpl::instant_of(now)).map_err(|e| Unread::Library(e.0))?;
 
         let texts = texts(nodes, now);
         let said = |id: &TodoId| Named {
@@ -138,7 +229,55 @@ impl Listing {
                 groups: plan.groups_of(&entry.key).map(said).collect(),
             })
             .collect();
-        Ok(Listing { order, rows })
+        Ok(Listing {
+            order,
+            rows,
+            left_out,
+            cut: fetched.cut,
+        })
+    }
+}
+
+/// The objects `excluded` names, and the names the host did not serve, which the library knows only where
+/// something rests on them.
+fn left_out(excluded: &[Excluded], missing: &[Missing]) -> Vec<LeftOut> {
+    let mut all: BTreeMap<Hash, LeftOut> = excluded
+        .iter()
+        .map(|out| {
+            let why = out
+                .why
+                .as_ref()
+                .map_or(Why::Unlisted, |why| Why::Unread(unread(&out.name, why)));
+            let resting = out.resting.len();
+            let name = out.name;
+            (name, LeftOut { name, why, resting })
+        })
+        .collect();
+    for Missing { name, words } in missing {
+        let resting = all.get(name).map_or(0, |out| out.resting);
+        let why = Why::Unserved(words.clone());
+        all.insert(
+            *name,
+            LeftOut {
+                name: *name,
+                why,
+                resting,
+            },
+        );
+    }
+    all.into_values().collect()
+}
+
+/// The library's words for a print that is not an object (`prodrome-wasm-exports`, in the notice of `join::list`).
+fn unread(name: &Hash, why: &Unparsed) -> String {
+    match why {
+        Unparsed::Tampered(computed) => format!(
+            "does not hash to its own name (tampered/corrupt): its bytes hash to {}",
+            computed.to_hex()
+        ),
+        Unparsed::Io(_) | Unparsed::NotText | Unparsed::Unparsed(_) => {
+            format!("failed to parse: {}", why.refusal(name))
+        }
     }
 }
 
