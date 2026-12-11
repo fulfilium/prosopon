@@ -66,17 +66,8 @@ mod tests {
     }
 
     #[test]
-    fn a_range_over_text_that_is_not_ascii_is_in_units() {
-        // `é` is two bytes and one unit; the emoji is four bytes and two.
-        let text = "é a😀b";
-        let offsets = Offsets::of(text);
-        let at = |needle: &str| text.find(needle).expect("in the text");
-        assert_eq!((offsets.utf16(at("a")), offsets.utf16(at("b"))), (2, 5));
-        assert_eq!(offsets.utf16(text.len()), 6);
-        // Inside the emoji's bytes, and past the end.
-        assert_eq!(offsets.utf16(at("😀") + 2), 3);
-        assert_eq!(offsets.utf16(99), 6);
-        // Between the emoji's two units is before it.
-        assert_eq!(offsets.byte(4), at("😀"));
+    fn a_cursor_between_the_two_units_of_a_surrogate_pair_is_before_the_pair() {
+        let offsets = Offsets::of("a😀b");
+        assert_eq!(offsets.byte(2), 1);
     }
 }

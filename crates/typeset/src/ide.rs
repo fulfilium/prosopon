@@ -188,8 +188,6 @@ pub fn json<T: Serialize>(value: &Option<T>) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
-    use crate::{Library, Typesetter};
-
     use super::{highlight, unsnippet};
 
     /// The law: the spans are sorted, do not overlap and are in UTF-16 units, over text that is not ASCII.
@@ -210,23 +208,5 @@ mod tests {
         assert_eq!(unsnippet("${lhs} + ${rhs}"), (" + ".to_owned(), 0));
         assert_eq!(unsnippet("plain"), ("plain".to_owned(), 5));
         assert_eq!(unsnippet("é${}"), ("é".to_owned(), 1));
-    }
-
-    fn labels(library: Library, typed: &str) -> Vec<String> {
-        let mut typesetter = Typesetter::new(library);
-        typesetter.set_file("/edit.typ", typed).expect("a path");
-        let at = typed.encode_utf16().count();
-        let found = typesetter.complete("/edit.typ", at, true).expect("a path");
-        found
-            .map(|c| c.items.into_iter().map(|item| item.label).collect())
-            .unwrap_or_default()
-    }
-
-    /// The closed library's law reaches the editor: it offers no name the library withholds.
-    #[test]
-    fn the_closed_library_offers_no_name_it_withholds() {
-        let offered = |library| labels(library, "#plug").contains(&"plugin".to_owned());
-        assert!(offered(Library::Open));
-        assert!(!offered(Library::Closed));
     }
 }

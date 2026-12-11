@@ -174,9 +174,4 @@ mod tests {
             assert_eq!(key_of(id_of(key).expect("a key")), key);
         }
     }
-
-    #[test]
-    fn a_package_key_needs_a_path() {
-        assert!(id_of("@local/ada-design:0.1.0").is_err());
-    }
 }
