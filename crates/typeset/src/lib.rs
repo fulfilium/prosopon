@@ -40,6 +40,11 @@ impl Typesetter {
         self.project.set(path, text)
     }
 
+    /// Drops the file at `path`; answers whether there was one.
+    pub fn remove(&mut self, path: &str) -> Result<bool, String> {
+        self.project.remove(path)
+    }
+
     /// Compiles the file at `main`. The document stays for [`Typesetter::metadata`] until the next compile.
     pub fn compile(&mut self, main: &str) -> Compiled {
         self.document = None;
@@ -114,6 +119,10 @@ mod export {
 
         pub fn set_file(&mut self, path: &str, text: &str) -> Result<(), String> {
             self.0.set_file(path, text)
+        }
+
+        pub fn remove(&mut self, path: &str) -> Result<bool, String> {
+            self.0.remove(path)
         }
 
         pub fn compile(&mut self, main: &str) -> Result<Vec<String>, String> {

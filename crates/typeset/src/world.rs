@@ -82,6 +82,11 @@ impl Project {
         Ok(())
     }
 
+    /// Drops a file; answers whether there was one.
+    pub fn remove(&mut self, path: &str) -> Result<bool, String> {
+        Ok(self.files.remove(&id_of(path)?).is_some())
+    }
+
     /// The world that compiles the file at `main`.
     pub fn world(&self, main: &str) -> Result<Compilation<'_>, String> {
         Ok(Compilation {
