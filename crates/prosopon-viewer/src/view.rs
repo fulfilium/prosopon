@@ -1,13 +1,11 @@
-use prodrome::event::TodoId;
 use viewtree::kit::para;
 use viewtree::node::block;
 use viewtree::{Attr, Node, view};
 
-use crate::address::{Address, Fragment, Route};
-use crate::list::{Listing, Order, Page, Standing};
+use crate::address::{Fragment, Key, Route, Stores};
+use crate::list::{Listing, Order, Page, Standing, Wait};
 use crate::model::{Load, Model};
 use crate::msg::Msg;
-use crate::names::Cut;
 
 impl Model {
     #[must_use]
@@ -16,17 +14,21 @@ impl Model {
             Model::Refused(refused) => {
                 view! { Div "viewer" [para("refused", refused.to_string())] }
             }
-            Model::Open { store, route, load } => match (load, route) {
+            Model::Open {
+                stores,
+                route,
+                load,
+            } => match (load, route) {
                 (Load::Failed(words), _) => {
                     view! { Div "viewer" [para("failed", words.as_str())] }
                 }
-                (Load::Typesetting(listing) | Load::Listed(listing), Route::Todo(id)) => {
-                    view! { Div "viewer" [listing.notices(), todo(listing, store, id)] }
+                (Load::Typesetting(listing) | Load::Listed(listing), Route::Todo(key)) => {
+                    view! { Div "viewer" [listing.notices(), todo(listing, stores, key)] }
                 }
                 (Load::Listed(listing), Route::List) => {
                     view! { Div "viewer" [listing.notices(), list()] }
                 }
-                (Load::Naming { .. } | Load::Fetching(_) | Load::Typesetting(_), _) => {
+                (Load::Reading { .. } | Load::Typesetting(_), _) => {
                     view! { Div "viewer" [para("reading", "Reading the store")] }
                 }
             },
@@ -35,25 +37,13 @@ impl Model {
 }
 
 impl Listing {
-    /// What the page says above the list: why no todo has a price, that the names are not all of them, and each
-    /// object left out.
+    /// What the page says above the list: what could not be read, why no todo has a price, that the names are
+    /// not all of them, and each object left out.
     fn notices(&self) -> Vec<Node<Msg>> {
-        let unpriced = match &self.order {
-            Order::Priced => None,
-            Order::Unpriced(why) => Some(para("notice", why.notice())),
-        };
-        let cut = match self.cut {
-            Cut::Whole => None,
-            Cut::Short => Some(para(
-                "notice",
-                "GitHub cut its listing short, so some objects may be missing: add an index.json to the store",
-            )),
-        };
-        let left_out = self
-            .left_out
+        self.notices
             .iter()
-            .map(|out| para("left-out", out.notice()));
-        unpriced.into_iter().chain(cut).chain(left_out).collect()
+            .map(|notice| para(notice.class(), notice.said(self.several())))
+            .collect()
     }
 }
 
@@ -63,34 +53,36 @@ fn list() -> Node<Msg> {
 }
 
 /// A link to the store's list, the one place every page of a todo leads back to.
-fn to_list(store: &Address) -> Node<Msg> {
+fn to_list(stores: &Stores) -> Node<Msg> {
     let href = Fragment {
         route: Route::List,
-        store: store.clone(),
+        stores: stores.clone(),
     }
     .to_string();
     view! { A "to-list" {Attr::Href => href} ["The open todos"] }
 }
 
-/// The page of the todo `id`, or the words that the store holds none.
-fn todo(listing: &Listing, store: &Address, id: &TodoId) -> Node<Msg> {
-    match listing.pages.get(id) {
+/// The page of the todo `key`, or the words that the store holds none.
+fn todo(listing: &Listing, stores: &Stores, key: &Key) -> Node<Msg> {
+    match listing.page(key) {
         None => view! { Section "todo" [
-            to_list(store),
-            para("not-held", format!("The store holds no todo {}.", id.as_str())),
+            to_list(stores),
+            para("not-held", format!("The store holds no todo {}.", key.id.as_str())),
         ] },
         Some(page) => view! { Section "todo" [
-            to_list(store),
+            to_list(stores),
             view! { H1 "text" [page.todo.text.as_str()] },
-            para("price", price(&listing.order, page)),
+            para("price", price(page)),
             groups(page),
+            view! { Div "waits" [wait_list("Waits on", &page.waits)] },
+            view! { Div "waited-by" [wait_list("Waited on by", &page.waited_by)] },
             history(page),
         ] },
     }
 }
 
-fn price(order: &Order, page: &Page) -> String {
-    match (&page.standing, order) {
+fn price(page: &Page) -> String {
+    match (&page.standing, &page.order) {
         (Standing::Open(Some(price)), _) => {
             format!("Price {price:.2}, where lower is more urgent")
         }
@@ -124,4 +116,22 @@ fn history(page: &Page) -> Node<Msg> {
         })
         .collect();
     view! { Div "history" [para("heading", "History"), view! { Ol [events] }] }
+}
+
+/// The todos a todo waits on, or that wait on it, each linked where the list holds it, and nothing where there are none.
+fn wait_list(heading: &str, waits: &[Wait]) -> Vec<Node<Msg>> {
+    let items: Vec<Node<Msg>> = waits
+        .iter()
+        .map(|wait| match wait {
+            Wait::Loaded { label, href } => {
+                view! { Li "wait" [view! { A "loaded" {Attr::Href => href.as_str()} [label.as_str()] }] }
+            }
+            Wait::Elsewhere { .. } | Wait::Unheld { .. } => view! { Li "wait" [wait.said()] },
+        })
+        .collect();
+    if items.is_empty() {
+        Vec::new()
+    } else {
+        vec![para("heading", heading), view! { Ul [items] }]
+    }
 }

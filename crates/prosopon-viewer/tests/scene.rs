@@ -13,13 +13,14 @@ use prodrome::event::{Hash, TodoEvent, TodoId};
 use prodrome::fold;
 use prodrome::fpl::{self, Env, Stores};
 use prodrome::groups::Plan;
+use prodrome::join;
 use prodrome::policy::Untrusted;
 use prodrome::reference::Todo;
 use prodrome::registers::Node;
 use prodrome::view::{self, Entry};
 use prodrome_wasm_exports::{Replica, Sender, SideReplica};
 use prosopon_viewer::Viewer;
-use prosopon_viewer::address::{Fragment, Route};
+use prosopon_viewer::address::{Fragment, Key, Route};
 use prosopon_viewer::list::{Object, Unpriced};
 use serde_json::{Value, json};
 use support::fixture;
@@ -31,6 +32,9 @@ use viewtree::patch::{self, ROOT};
 /// The instant the page reads at: a week after the fixtures began, before each of their deadlines.
 const NOW: &str = "2026-09-08T09:00:00";
 
+/// The instant the page reads the library's own stores at (`tests/stores`), which were written on 1 to 3 November.
+const LATER: &str = "2026-11-10T09:00:00";
+
 struct Browser {
     host: Host<Viewer>,
     dom: Dom,
@@ -38,7 +42,11 @@ struct Browser {
 
 impl Browser {
     fn open(hash: &str) -> Self {
-        let flags = json!({"hash": hash, "now": NOW}).to_string();
+        Self::open_at(hash, NOW)
+    }
+
+    fn open_at(hash: &str, now: &str) -> Self {
+        let flags = json!({"hash": hash, "now": now}).to_string();
         let (host, first) = Host::<Viewer>::start(&flags).expect("flags");
         let mut browser = Self {
             host,
@@ -364,7 +372,8 @@ struct Library {
     history: Vec<String>,
 }
 
-fn library(store: &Path, id: &str) -> Library {
+/// The objects of the store at `store`, as a host serves them.
+fn objects(store: &Path) -> String {
     let objects: Vec<Object> = std::fs::read_dir(store.join("objects"))
         .expect("the objects")
         .map(|file| {
@@ -374,7 +383,11 @@ fn library(store: &Path, id: &str) -> Library {
             Object::new(&Hash::new(name.to_owned()).expect("a hash"), text)
         })
         .collect();
-    let sent = serde_json::to_string(&objects).expect("objects print");
+    serde_json::to_string(&objects).expect("objects print")
+}
+
+fn library(store: &Path, id: &str) -> Library {
+    let sent = objects(store);
     let replica = Replica::<Composed<Todo>>::composed(&sent, Sender::Stranger)
         .map(SideReplica::of)
         .expect("the store reads");
@@ -443,7 +456,10 @@ fn a_todos_page_shows_what_the_library_reads_of_its_entry() {
     let href = row["href"].as_str().expect("a link");
     assert_eq!(
         Fragment::read(href).map(|f| f.route),
-        Ok(Route::Todo(TodoId::new("lint").expect("an id")))
+        Ok(Route::Todo(Key {
+            part: None,
+            id: TodoId::new("lint").expect("an id")
+        }))
     );
     page.moved(href);
     let lint = library(&dir.join("rooted"), "lint");
@@ -492,4 +508,215 @@ fn a_todos_page_shows_what_the_library_reads_of_its_entry() {
     );
     assert_eq!(page.words("text"), Vec::<String>::new());
     assert_eq!(page.links("to-list"), [format!("#/?{store}")]);
+}
+
+/// The library's own stores, written with its command line (the old viewer's fixtures): `alpha` holds `a1` and `a2`,
+/// `beta` holds `b1`, which waits on `a1` of `alpha`, and `b2`, and `gamma` holds an `a1` of its own.
+fn library_stores() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/stores")
+}
+
+/// One open or closed todo of the library's join of the stores named `names`, in the order of its list.
+struct Joined {
+    /// `<store>/<id>`, or the id alone where the join lists one store.
+    key: String,
+    open: bool,
+    /// The keys of the todos it waits on that the list holds, and the labels of the others.
+    waits: Vec<String>,
+    by: Vec<String>,
+}
+
+fn joined(names: &[&str]) -> Vec<Joined> {
+    let addresses = names
+        .iter()
+        .map(|name| {
+            let replica = Replica::<Composed<Todo>>::composed(
+                &objects(&library_stores().join(name)),
+                Sender::Stranger,
+            )
+            .expect("the store reads");
+            join::Address {
+                dag: replica.read().expect("a DAG").dag.clone(),
+                pin: join::Pin::Any,
+            }
+        })
+        .collect();
+    let grouped = join::group(addresses);
+    let now = fpl::datetime_of(fpl::parse_iso(LATER).expect("an instant")).expect("a moment");
+    let listed = join::list(&grouped, now, &Untrusted::none()).expect("a list");
+    let key_of = |part: usize, id: &str| {
+        let store = names[grouped.stores[grouped.parts[part].store].first];
+        if grouped.parts.len() > 1 {
+            format!("{store}/{id}")
+        } else {
+            id.to_owned()
+        }
+    };
+    let keys: Vec<String> = listed
+        .lines
+        .iter()
+        .map(|line| key_of(line.part, line.entry.key.as_str()))
+        .collect();
+    listed
+        .lines
+        .iter()
+        .zip(&keys)
+        .map(|(line, key)| Joined {
+            key: key.clone(),
+            open: line.entry.is_open(),
+            waits: line
+                .waits
+                .iter()
+                .map(|wait| match wait {
+                    join::Wait::Loaded { row } => keys[*row].clone(),
+                    join::Wait::Unheld { part, key } => key_of(*part, key),
+                    join::Wait::Elsewhere { store, entity } => {
+                        let store = Hash::new(store.clone()).expect("a genesis");
+                        format!("{}…/{entity}", prosopon_viewer::list::short(&store))
+                    }
+                })
+                .collect(),
+            by: line.by.iter().map(|row| keys[*row].clone()).collect(),
+        })
+        .collect()
+}
+
+/// The labels of each wait of a row, as the list hands them to the typesetter.
+fn waits(row: &Value) -> Vec<&str> {
+    row["waits"]
+        .as_array()
+        .expect("waits")
+        .iter()
+        .map(|w| w["label"].as_str().expect("a label"))
+        .collect()
+}
+
+fn key(row: &Value) -> String {
+    format!(
+        "{}/{}",
+        row["store"].as_str().expect("a store"),
+        row["id"].as_str().expect("an id")
+    )
+}
+
+#[test]
+fn stores_list_together_as_the_library_joins_them() {
+    let host = serve(&library_stores());
+    let store = |name: &str| format!("http://{host}/{name}/");
+    let all = format!("#/?{}&{}&{}", store("alpha"), store("beta"), store("gamma"));
+
+    // The rows are the open todos of the library's join, in its order (no store has a root group, so each todo's
+    // own value orders them), each named by its store: `alpha` and `gamma` both hold `a1`, and they are two rows.
+    let mut page = Browser::open_at(&all, LATER);
+    let rows = page.settle(&loopback(host)).expect("a list");
+    let library = joined(&["alpha", "beta", "gamma"]);
+    let open: Vec<&Joined> = library.iter().filter(|todo| todo.open).collect();
+    assert_eq!(
+        rows.iter().map(key).collect::<Vec<_>>(),
+        open.iter().map(|todo| todo.key.clone()).collect::<Vec<_>>()
+    );
+    let a1: Vec<&str> = rows
+        .iter()
+        .filter(|row| row["id"] == "a1")
+        .map(|row| row["text"].as_str().expect("a text"))
+        .collect();
+    assert_eq!(a1.len(), 2, "{a1:?}");
+    assert!(a1.contains(&"Ship the parser"), "{a1:?}");
+    assert!(
+        a1.contains(&"An item with the id of an item of alpha"),
+        "{a1:?}"
+    );
+
+    // A wait across stores is the row it names, where the list holds it: what the library's join says of each row.
+    for (row, todo) in rows.iter().zip(&open) {
+        assert_eq!(waits(row), todo.waits, "{}", todo.key);
+    }
+    assert_eq!(
+        library
+            .iter()
+            .find(|t| t.key == "beta/b1")
+            .map(|t| &t.waits),
+        Some(&vec!["alpha/a1".to_owned()])
+    );
+    let row_of = |key: &str| {
+        rows.iter()
+            .find(|row| self::key(row) == key)
+            .expect("a row")
+    };
+    let waiting_link = row_of("beta/b1")["href"].as_str().expect("a link");
+    page.moved(waiting_link);
+    assert_eq!(page.words("loaded"), ["alpha/a1"]);
+    let waited_link = row_of("alpha/a1")["href"].as_str().expect("a link");
+    assert_eq!(
+        Fragment::read(waited_link).map(|f| f.route.to_string()),
+        Ok("/todo/alpha/a1".to_owned())
+    );
+    page.moved(waited_link);
+    let by = library
+        .iter()
+        .find(|t| t.key == "alpha/a1")
+        .map(|t| t.by.clone());
+    assert_eq!(by.as_deref(), Some(&["beta/b1".to_owned()][..]));
+    assert_eq!(page.words("loaded"), ["beta/b1"]);
+    assert_eq!(page.words("text"), ["Ship the parser"]);
+
+    // The id alone names the first row that holds it; the part names the one it is in.
+    page.moved(&format!(
+        "#/todo/a1?{}",
+        all.split_once('?').expect("stores").1
+    ));
+    assert_eq!(
+        page.words("text"),
+        [
+            rows.iter().find(|r| r["id"] == "a1").expect("a row")["text"]
+                .as_str()
+                .expect("a text")
+        ]
+    );
+    page.moved(&format!(
+        "#/todo/gamma/a1?{}",
+        all.split_once('?').expect("stores").1
+    ));
+    assert_eq!(
+        page.words("text"),
+        ["An item with the id of an item of alpha"]
+    );
+}
+
+#[test]
+fn a_wait_on_a_store_not_listed_and_a_store_not_served_are_said_so() {
+    let host = serve(&library_stores());
+    let store = |name: &str| format!("http://{host}/{name}/");
+
+    // A wait on a store that the list does not hold is said so, with the store's genesis.
+    let mut page = Browser::open_at(&format!("#/?{}", store("beta")), LATER);
+    let rows = page.settle(&loopback(host)).expect("a list");
+    let alone = joined(&["beta"]);
+    let b1 = rows.iter().find(|r| r["id"] == "b1").expect("a row");
+    assert_eq!(
+        waits(b1),
+        alone
+            .iter()
+            .find(|t| t.key == "b1")
+            .map(|t| t.waits.iter().map(String::as_str).collect::<Vec<_>>())
+            .expect("b1")
+    );
+    assert_eq!(b1["waits"][0]["kind"], "elsewhere");
+
+    // A store that cannot be read is a notice, and the other stores list.
+    let mut page = Browser::open_at(&format!("#/?{}&{}", store("alpha"), store("absent")), LATER);
+    let rows = page.settle(&loopback(host)).expect("a list");
+    let alpha: Vec<String> = joined(&["alpha"])
+        .into_iter()
+        .filter(|todo| todo.open)
+        .map(|todo| format!("alpha/{}", todo.key))
+        .collect();
+    assert_eq!(rows.iter().map(key).collect::<Vec<_>>(), alpha);
+    let notices = page.words("notice");
+    assert!(
+        notices
+            .iter()
+            .any(|n| n.starts_with("absent: ") && n.contains("has no index.json")),
+        "{notices:?}"
+    );
 }

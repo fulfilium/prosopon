@@ -7,8 +7,9 @@ use crate::address::Github;
 use crate::bounds;
 
 /// Whether the host says its listing stopped short of the whole.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Cut {
+    #[default]
     Whole,
     Short,
 }

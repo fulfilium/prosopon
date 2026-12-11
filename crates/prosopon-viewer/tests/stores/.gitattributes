@@ -1,0 +1,2 @@
+# An object is named by the hash of its bytes, so git must never rewrite one.
+**/objects/** -text -diff

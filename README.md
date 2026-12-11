@@ -8,8 +8,8 @@ A page framework: a page is a model, a pure `update` and a `view`; a small host 
 - `crates/prosopon-example`, `web/src/example`: a counter, a keyed list and a block
 - `crates/prosopon-slides`, `web/src/slides`, `web/slides/deck.typ`: a slide deck you present from, each slide a page of
   a Typst document
-- `crates/prosopon-viewer`, `web/src/viewer`, `web/viewer/list.typ`: a store's open todos in the order of their price under
-  its groups, read from the address's store with the Prodrome library and typeset from the rows ([plan](docs/viewer-plan.md))
+- `crates/prosopon-viewer`, `web/src/viewer`, `web/viewer/list.typ`: the open todos of one or several stores in the order of
+  their price under their groups, read from the address's stores with the Prodrome library and typeset from the rows ([plan](docs/viewer-plan.md))
 - `web/src/prosopon`: the painter, the host, and `typeset.ts`, which compiles a Typst document in the page
 
 ## Run an application
@@ -25,6 +25,7 @@ on a deck that presents Prosopon, typeset in the browser from `web/slides/deck.t
 next slide, left or page up for the one before, `p` for the presenter's view, a tap on the right or left half of a
 phone. The address (`#7`) holds the slide. The viewer takes a store's address in the page's: `#/?gh:owner/repo@ref/dir`, or
 `#/?https://host/path/` for a static host whose `objects/` and `index.json` lie under it, and lists the store's open todos.
+Several stores in one list are joined by `&`: `#/?gh:a/b&mine=https://host/path/`, each optionally labelled with `label=`.
 
 A phone can be the deck's remote. Start the deck on a private network address, `nix run .#prosopon-slides -- <host>:8788`,
 open `http://<host>:8788/#prosopon/1` on the computer that shows it and `http://<host>:8788/?view=remote#prosopon/1` on the

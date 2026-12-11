@@ -1,0 +1,511 @@
+//! The stores' objects, read by the library and listed as it lists them. `join::group` puts the addresses that hold
+//! one prodrome into one store and splits each store into its prodromes, and `join::list` reads every listed
+//! prodrome together, so a row belongs to a prodrome and two stores that hold one id give two rows. The prices are
+//! `Plan::price` of each prodrome's own plan, the order is `view::list_order_by` over them (`view::list_order`
+//! among rows with none), the groups are `Plan::groups_of`, and a todo's history is the stream of its entry; this
+//! module sorts and prices nothing itself.
+
+use std::collections::BTreeMap;
+
+use prodrome::composed::Composed;
+use prodrome::dag::{Excluded, Unread as Unparsed};
+use prodrome::event::{Hash, TodoEvent, TodoId};
+use prodrome::fold;
+use prodrome::fpl::{self, Env, Prodrome};
+use prodrome::groups::{Plan, Root};
+use prodrome::join::{self, Address, Grouped, Line, Placed};
+use prodrome::literal::Datetime;
+use prodrome::policy::Untrusted;
+use prodrome::reference::Todo;
+use prodrome::registers::{self, Genesis};
+use prodrome::sides::Sided;
+use prodrome::view::{self, Entry};
+use prodrome_wasm_exports::{Replica, Sender};
+
+use crate::address::{Fragment, Key, Name, Part, Pin, Route, Stores};
+use crate::list::{
+    Event, Fetched, LeftOut, Listing, Missing, Named, Notice, Order, Outcome, Page, Row, Standing,
+    Unpriced, Unread, Wait, Why,
+};
+use crate::names::Cut;
+
+type Composite = Composed<Todo>;
+
+/// An address of the list as the library's join takes it, and the notices of reading it.
+fn read_address(
+    store: &Name,
+    pin: &Pin,
+    fetched: &Fetched,
+) -> Result<(Address<Composite>, Vec<Notice>), String> {
+    let sent = serde_json::to_string(&fetched.held).map_err(|e| e.to_string())?;
+    let replica = Replica::<Composite>::composed(&sent, Sender::Stranger)?;
+    let read = replica.read()?;
+    let pin = match pin {
+        Pin::Any => join::Pin::Any,
+        Pin::Genesis(genesis) => join::Pin::Genesis(*genesis),
+    };
+    let notices = left_out(read.excluded, &fetched.missing)
+        .into_iter()
+        .map(|out| Notice::LeftOut {
+            store: store.clone(),
+            out,
+        })
+        .chain(match fetched.cut {
+            Cut::Whole => None,
+            Cut::Short => Some(Notice::Cut {
+                store: store.clone(),
+            }),
+        })
+        .collect();
+    Ok((
+        Address {
+            dag: read.dag.clone(),
+            pin,
+        },
+        notices,
+    ))
+}
+
+/// The objects `excluded` names, and the names the host did not serve, which the library knows only where
+/// something rests on them.
+fn left_out(excluded: &[Excluded], missing: &[Missing]) -> Vec<LeftOut> {
+    let mut all: BTreeMap<Hash, LeftOut> = excluded
+        .iter()
+        .map(|out| {
+            let why = out
+                .why
+                .as_ref()
+                .map_or(Why::Unlisted, |why| Why::Unread(unread(&out.name, why)));
+            let resting = out.resting.len();
+            let name = out.name;
+            (name, LeftOut { name, why, resting })
+        })
+        .collect();
+    for Missing { name, words } in missing {
+        let resting = all.get(name).map_or(0, |out| out.resting);
+        let why = Why::Unserved(words.clone());
+        all.insert(
+            *name,
+            LeftOut {
+                name: *name,
+                why,
+                resting,
+            },
+        );
+    }
+    all.into_values().collect()
+}
+
+/// The library's words for a print that is not an object (`prodrome-wasm-exports`, in the notice of `join::list`).
+fn unread(name: &Hash, why: &Unparsed) -> String {
+    match why {
+        Unparsed::Tampered(computed) => format!(
+            "does not hash to its own name (tampered/corrupt): its bytes hash to {}",
+            computed.to_hex()
+        ),
+        Unparsed::Io(_) | Unparsed::NotText | Unparsed::Unparsed(_) => {
+            format!("failed to parse: {}", why.refusal(name))
+        }
+    }
+}
+
+/// The label of each listed part of `grouped`: its store's label where the store holds one prodrome, and
+/// otherwise that label, `-`, and the first 8 characters of the genesis. Where two parts would have one label, or
+/// a part of a store of several would have the label of a store, each such part takes the whole genesis, which no
+/// label of 32 characters can be.
+fn part_labels(grouped: &Grouped<Composite>, labels: &[Name]) -> Vec<Part> {
+    let store_label = |part: &join::Part| &labels[grouped.stores[part.store].first];
+    let several = |part: &join::Part| {
+        grouped
+            .parts
+            .iter()
+            .filter(|other| other.store == part.store)
+            .count()
+            > 1
+    };
+    let short: Vec<Part> = grouped
+        .parts
+        .iter()
+        .map(|part| {
+            if several(part) {
+                Part::within(store_label(part), &part.genesis.to_hex()[..8])
+            } else {
+                Part::of(store_label(part))
+            }
+        })
+        .collect();
+    grouped
+        .parts
+        .iter()
+        .zip(&short)
+        .map(|(part, label)| {
+            let twice = short.iter().filter(|other| *other == label).count() > 1;
+            let a_store =
+                several(part) && labels.iter().any(|name| name.as_str() == label.as_str());
+            if twice || a_store {
+                Part::within(store_label(part), &part.genesis.to_hex())
+            } else {
+                label.clone()
+            }
+        })
+        .collect()
+}
+
+/// What each todo says, by its prodrome: the body of its content record where it has one, and the text of its
+/// `Created` otherwise.
+fn texts(
+    folded: &registers::Folded<TodoEvent<Todo>>,
+    now: Datetime,
+) -> BTreeMap<(Genesis, TodoId), String> {
+    let mut texts = BTreeMap::new();
+    for (genesis, prodrome) in folded.prodromes() {
+        for (todo, stamps) in prodrome {
+            for stamp in stamps {
+                if let TodoEvent::Created(created) = &*stamp.event {
+                    texts.insert((*genesis, todo.clone()), created.text.clone());
+                }
+            }
+        }
+        for (todo, records) in fold::content(prodrome, fpl::instant_of(now)) {
+            let body: Vec<&str> = records.iter().map(|r| r.payload.body.as_str()).collect();
+            let body = body.join(" | ");
+            if !body.is_empty() {
+                texts.insert((*genesis, todo), body);
+            }
+        }
+    }
+    texts
+}
+
+/// The list order: rows with a price first, lowest first, then rows with none in each row's own value.
+fn order(
+    price: impl Fn(&Entry<TodoEvent<Todo>>) -> Option<f64>,
+    a: &Entry<TodoEvent<Todo>>,
+    b: &Entry<TodoEvent<Todo>>,
+) -> std::cmp::Ordering {
+    match (price(a), price(b)) {
+        (None, None) => view::list_order(a, b),
+        _ => view::list_order_by(&price, |_| (), a, b),
+    }
+}
+
+/// What a row waits on, and what waits on it, as the page says it: a row of the list is linked, and a todo that
+/// no row holds is named with the reason.
+struct Waits<'a> {
+    /// The label of each part, where the list shows several; a todo is then named by its part and its id.
+    shown: Option<&'a [Part]>,
+    keys: &'a [Key],
+    stores: &'a Stores,
+}
+
+impl Waits<'_> {
+    fn within(&self, part: usize, id: &str) -> String {
+        match self.shown {
+            Some(parts) => format!("{}/{id}", parts[part]),
+            None => id.to_owned(),
+        }
+    }
+
+    fn loaded(&self, row: usize) -> Wait {
+        let key = &self.keys[row];
+        Wait::Loaded {
+            label: key.to_string(),
+            href: Fragment {
+                route: Route::Todo(key.clone()),
+                stores: self.stores.clone(),
+            }
+            .to_string(),
+        }
+    }
+
+    fn of(&self, line: &Line<TodoEvent<Todo>>) -> Vec<Wait> {
+        line.waits
+            .iter()
+            .map(|wait| match wait {
+                join::Wait::Loaded { row } => self.loaded(*row),
+                join::Wait::Unheld { part, key } => Wait::Unheld {
+                    label: self.within(*part, key),
+                },
+                join::Wait::Elsewhere { store, entity } => Wait::Elsewhere {
+                    label: format!("{}/{entity}", qualifier(store)),
+                },
+            })
+            .collect()
+    }
+
+    fn by(&self, line: &Line<TodoEvent<Todo>>) -> Vec<Wait> {
+        line.by.iter().map(|row| self.loaded(*row)).collect()
+    }
+}
+
+/// The qualifier of a reference to a store that the list does not hold: a genesis by its first 12 characters.
+fn qualifier(store: &str) -> String {
+    Hash::new(store).map_or_else(
+        |_| store.to_owned(),
+        |genesis| format!("{}…", crate::list::short(&genesis)),
+    )
+}
+
+/// What the library read of the stores together, with what the page needs to say of each row.
+struct Reading<'a> {
+    folded: registers::Folded<TodoEvent<Todo>>,
+    texts: BTreeMap<(Genesis, TodoId), String>,
+    /// The plan of each listed prodrome, over its own open todos.
+    plans: BTreeMap<Prodrome, Plan>,
+    parts: &'a [Part],
+    waits: Waits<'a>,
+}
+
+impl Reading<'_> {
+    fn plan_of(&self, entry: &Entry<TodoEvent<Todo>>) -> Option<&Plan> {
+        self.plans.get(&fold::prodrome_of(entry.genesis.as_ref()))
+    }
+
+    fn price(&self, entry: &Entry<TodoEvent<Todo>>) -> Option<f64> {
+        self.plan_of(entry).and_then(|plan| plan.price(&entry.key))
+    }
+
+    fn said(&self, genesis: &Genesis, id: &TodoId) -> Named {
+        Named {
+            id: id.as_str().to_owned(),
+            text: self
+                .texts
+                .get(&(*genesis, id.clone()))
+                .cloned()
+                .unwrap_or_default(),
+        }
+    }
+
+    fn groups(&self, entry: &Entry<TodoEvent<Todo>>) -> Vec<Named> {
+        self.plan_of(entry)
+            .into_iter()
+            .flat_map(|plan| plan.groups_of(&entry.key))
+            .map(|id| self.said(&entry.genesis, id))
+            .collect()
+    }
+
+    fn row(&self, line: &Line<TodoEvent<Todo>>, key: &Key, stores: &Stores) -> Row {
+        let entry = &line.entry;
+        Row {
+            todo: self.said(&entry.genesis, &entry.key),
+            store: self.parts[line.part].to_string(),
+            price: self.price(entry),
+            groups: self.groups(entry),
+            waits: self.waits.of(line),
+            href: Fragment {
+                route: Route::Todo(key.clone()),
+                stores: stores.clone(),
+            }
+            .to_string(),
+        }
+    }
+
+    fn page(&self, line: &Line<TodoEvent<Todo>>) -> Page {
+        let entry = &line.entry;
+        let standing = if entry.is_open() {
+            Standing::Open(self.price(entry))
+        } else {
+            Standing::Closed
+        };
+        let order = self
+            .plan_of(entry)
+            .and_then(unpriced)
+            .map_or(Order::Priced, Order::Unpriced);
+        Page {
+            todo: self.said(&entry.genesis, &entry.key),
+            part: self.parts[line.part].clone(),
+            order,
+            standing,
+            groups: self.groups(entry),
+            waits: self.waits.of(line),
+            waited_by: self.waits.by(line),
+            history: self
+                .folded
+                .stream(&entry.genesis, &entry.key)
+                .iter()
+                .map(|stamp| Event {
+                    at: fpl::iso(fpl::instant_of(stamp.event.at())),
+                    kind: stamp.event.kind_name(),
+                    actor: stamp.event.actor().as_str().to_owned(),
+                    object: stamp.name,
+                })
+                .collect(),
+        }
+    }
+}
+
+/// The addresses that the library reads, the index of each in `labels`, and what the page says of reading them
+/// and of the stores whose reading failed.
+fn addresses(
+    outcomes: &[&Outcome],
+    stores: &Stores,
+    labels: &[Name],
+) -> (Vec<Address<Composite>>, Vec<usize>, Vec<Notice>) {
+    let mut notices = Vec::new();
+    let mut addresses = Vec::new();
+    let mut at = Vec::new();
+    for (index, ((outcome, label), store)) in
+        outcomes.iter().zip(labels).zip(stores.iter()).enumerate()
+    {
+        let read = match outcome {
+            Outcome::Fetched(fetched) => read_address(label, &store.pin, fetched),
+            Outcome::Failed(words) => Err(words.clone()),
+        };
+        match read {
+            Ok((address, own)) => {
+                addresses.push(address);
+                at.push(index);
+                notices.extend(own);
+            }
+            Err(words) => notices.push(Notice::Unread {
+                store: label.clone(),
+                words,
+            }),
+        }
+    }
+    (addresses, at, notices)
+}
+
+/// The plan of each listed prodrome of `grouped`, and a notice for each that has no price.
+fn plans(
+    grouped: &Grouped<Composite>,
+    listed: &join::Listed<TodoEvent<Todo>>,
+    parts: &[Part],
+    now: Datetime,
+) -> Result<(BTreeMap<Prodrome, Plan>, Vec<Notice>), Unread> {
+    let none = Env::new();
+    let mut plans = BTreeMap::new();
+    let mut notices = Vec::new();
+    for (index, part) in grouped.parts.iter().enumerate() {
+        if part.listing != join::Listing::Listed {
+            continue;
+        }
+        let open: Vec<Entry<TodoEvent<Todo>>> = listed
+            .lines
+            .iter()
+            .filter(|line| line.part == index && line.entry.is_open())
+            .map(|line| line.entry.clone())
+            .collect();
+        let env = listed.set.member(&part.prodrome).map_or(&none, |m| &m.env);
+        let plan =
+            Plan::read(&open, env, fpl::instant_of(now)).map_err(|e| Unread::Library(e.0))?;
+        if let Some(why) = unpriced(&plan) {
+            notices.push(Notice::Unpriced {
+                part: parts[index].clone(),
+                why,
+            });
+        }
+        plans.insert(part.prodrome.clone(), plan);
+    }
+    Ok((plans, notices))
+}
+
+impl Listing {
+    /// The open todos of what the hosts served, at `now`. An object that does not hash to its name, or is not an
+    /// object, is left out with everything that rests on it, as the library's `Replica` reads it. A store that
+    /// could not be read, or whose genesis the link pins and it does not hold, is a notice, and the other
+    /// stores are listed.
+    pub fn read(outcomes: &[&Outcome], stores: &Stores, now: Datetime) -> Result<Self, Unread> {
+        let labels = stores.labels();
+        let (addresses, at, mut notices) = addresses(outcomes, stores, &labels);
+        let grouped = join::group(addresses);
+        for (place, index) in grouped.placed.iter().zip(&at) {
+            if let Placed::Unpinned { wanted, held } = place {
+                notices.push(Notice::Unpinned {
+                    store: labels[*index].clone(),
+                    wanted: *wanted,
+                    held: held.clone(),
+                });
+            }
+        }
+        if grouped.stores.is_empty() {
+            let several = labels.len() > 1;
+            let words: Vec<String> = notices.iter().map(|n| n.said(several)).collect();
+            return Err(Unread::Nothing(words.join("; ")));
+        }
+        let named: Vec<Name> = at.iter().map(|index| labels[*index].clone()).collect();
+        for store in grouped
+            .stores
+            .iter()
+            .filter(|store| !store.others.is_empty())
+        {
+            let stores = store.addresses().map(|a| named[a].clone()).collect();
+            notices.push(Notice::Joined { stores });
+        }
+        let parts = part_labels(&grouped, &named);
+        for (part, label) in grouped.parts.iter().zip(&parts) {
+            if part.listing == join::Listing::BesideLegacy {
+                notices.push(Notice::Hidden {
+                    part: label.clone(),
+                });
+            }
+        }
+
+        let library = |e: &dyn std::fmt::Display| Unread::Library(e.to_string());
+        let listed = join::list(&grouped, now, &Untrusted::none()).map_err(|e| library(&e))?;
+        let (nodes, _) = Composite::sides(grouped.union.nodes().map_err(|e| library(&e))?);
+        let (plans, unpriced) = plans(&grouped, &listed, &parts, now)?;
+        notices.extend(unpriced);
+
+        let listed_parts = grouped
+            .parts
+            .iter()
+            .filter(|part| part.listing == join::Listing::Listed)
+            .count();
+        let shown = (listed_parts > 1).then_some(parts.as_slice());
+        let keys: Vec<Key> = listed
+            .lines
+            .iter()
+            .map(|line| Key {
+                part: shown.map(|parts| parts[line.part].clone()),
+                id: line.entry.key.clone(),
+            })
+            .collect();
+        let folded = registers::fold(&nodes);
+        let reading = Reading {
+            texts: texts(&folded, now),
+            folded,
+            plans,
+            parts: &parts,
+            waits: Waits {
+                shown,
+                keys: &keys,
+                stores,
+            },
+        };
+        let mut sorted: Vec<usize> = (0..listed.lines.len()).collect();
+        sorted.sort_by(|a, b| {
+            order(
+                |entry| reading.price(entry),
+                &listed.lines[*a].entry,
+                &listed.lines[*b].entry,
+            )
+        });
+        let rows = sorted
+            .iter()
+            .filter(|index| listed.lines[**index].entry.is_open())
+            .map(|index| reading.row(&listed.lines[*index], &keys[*index], stores))
+            .collect();
+        let pages = sorted
+            .iter()
+            .map(|index| (keys[*index].clone(), reading.page(&listed.lines[*index])))
+            .collect();
+        Ok(Listing {
+            stores: labels,
+            notices,
+            rows,
+            pages,
+        })
+    }
+}
+
+/// Why `plan` gives no price, where it gives none.
+fn unpriced(plan: &Plan) -> Option<Unpriced> {
+    match plan.root() {
+        Root::One(_) => None,
+        Root::Missing => Some(Unpriced::NoRoot),
+        Root::Several(roots) => Some(Unpriced::Several(
+            roots.iter().map(|id| id.as_str().to_owned()).collect(),
+        )),
+    }
+}
