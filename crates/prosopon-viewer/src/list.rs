@@ -2,7 +2,7 @@
 //! the library's (`view::list_order_by` over `Plan::price`, or `view::list_order` where the store has no one
 //! root); this module sorts and prices nothing.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome::composed::Composed;
 use prodrome::dag::{Excluded, Unread as Unparsed};
@@ -18,6 +18,7 @@ use prodrome::view::{self, Entry};
 use prodrome_wasm_exports::{Replica, Sender, SideReplica};
 use serde::Serialize;
 
+use crate::address::Pin;
 use crate::names::Cut;
 
 /// One object as the host fetched it: the name it was asked by and the print it answered.
@@ -86,10 +87,7 @@ impl LeftOut {
             1 => ", and 1 object that rests on it is left out with it".to_owned(),
             n => format!(", and {n} objects that rest on it are left out with it"),
         };
-        format!(
-            "object {} is left out: {why}{resting}",
-            &self.name.to_hex()[..12]
-        )
+        format!("object {} is left out: {why}{resting}", short(&self.name))
     }
 }
 
@@ -148,26 +146,54 @@ pub struct Listing {
     pub cut: Cut,
 }
 
-/// What the page says is wrong: the library's words.
+/// Why the page shows no list.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{0}")]
-pub struct Unread(String);
+pub enum Unread {
+    /// The library's words.
+    #[error("{0}")]
+    Library(String),
+    /// The link pins a genesis that the store does not hold (the check of `join::group`, for the one address).
+    #[error("the link expects the genesis {}, and this store holds {}", short(.wanted), found(.held))]
+    Unpinned { wanted: Hash, held: BTreeSet<Hash> },
+}
+
+/// A genesis by its first 12 characters.
+fn short(name: &Hash) -> String {
+    name.to_hex()[..12].to_owned()
+}
+
+fn found(geneses: &BTreeSet<Hash>) -> String {
+    if geneses.is_empty() {
+        "none".to_owned()
+    } else {
+        geneses.iter().map(short).collect::<Vec<_>>().join(", ")
+    }
+}
 
 impl Listing {
     /// The open todos of what the host served, at `now`. An object that does not hash to its name, or is not an
     /// object, is left out with everything that rests on it, as the library's `Replica` reads it.
-    pub fn read(fetched: &Fetched, now: Datetime) -> Result<Self, Unread> {
+    pub fn read(fetched: &Fetched, pin: &Pin, now: Datetime) -> Result<Self, Unread> {
         let replica = Replica::<Composed<Todo>>::composed(
-            &serde_json::to_string(&fetched.held).map_err(|e| Unread(e.to_string()))?,
+            &serde_json::to_string(&fetched.held).map_err(|e| Unread::Library(e.to_string()))?,
             Sender::Stranger,
         )
         .map(SideReplica::of)
-        .map_err(Unread)?;
-        let (read, (nodes, library)) = replica.read().map_err(Unread)?;
+        .map_err(Unread::Library)?;
+        let (read, (nodes, library)) = replica.read().map_err(Unread::Library)?;
+        if let Pin::Genesis(wanted) = pin {
+            let held = read.dag.geneses();
+            if !held.contains(wanted) {
+                return Err(Unread::Unpinned {
+                    wanted: *wanted,
+                    held,
+                });
+            }
+        }
         let left_out = left_out(read.excluded, &fetched.missing);
         let view::Read { set, mut entries } =
             view::read_with(nodes, library, now, &Untrusted::none(), &Stores::new())
-                .map_err(|e| Unread(e.to_string()))?;
+                .map_err(|e| Unread::Library(e.to_string()))?;
         entries.retain(Entry::is_open);
 
         let none = Env::new();
@@ -175,7 +201,8 @@ impl Listing {
             .first()
             .and_then(|entry| set.member(&fold::prodrome_of(entry.genesis.as_ref())))
             .map_or(&none, |member| &member.env);
-        let plan = Plan::read(&entries, env, fpl::instant_of(now)).map_err(|e| Unread(e.0))?;
+        let plan =
+            Plan::read(&entries, env, fpl::instant_of(now)).map_err(|e| Unread::Library(e.0))?;
 
         let texts = texts(nodes, now);
         let said = |id: &TodoId| Named {

@@ -247,7 +247,7 @@ impl Fetching {
 
     /// Every object is here: the list is read, and its rows go to the host to typeset.
     fn listed(&self) -> (Model, Vec<Effect>) {
-        match Listing::read(&self.fetched, self.now) {
+        match Listing::read(&self.fetched, &self.address.pin, self.now) {
             Ok(listing) => {
                 let asked = Effect::Post {
                     ask: Ask::Typeset,

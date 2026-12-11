@@ -163,6 +163,27 @@ fn github(store: &Path, unserved: &str) -> impl Fn(&str) -> Got {
     }
 }
 
+/// The page lists the store without the todo `name` was the print of, and says above the list that the object is left
+/// out for `why`, with the one object that rests on it.
+fn left_out(page: &Browser, rows: &[Value], name: &str, why: &str) {
+    assert_eq!(
+        sorted(rows),
+        [
+            "build", "compile", "docs", "guide", "lint", "plan", "triage"
+        ]
+    );
+    let notices = page.words("left-out");
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    assert!(
+        notices[0].starts_with(&format!("object {} is left out: {why}", &name[..12])),
+        "{notices:?}"
+    );
+    assert!(
+        notices[0].ends_with(", and 1 object that rests on it is left out with it"),
+        "{notices:?}"
+    );
+}
+
 fn sorted(rows: &[Value]) -> Vec<&str> {
     let mut ids = ids(rows);
     ids.sort_unstable();
@@ -263,49 +284,42 @@ fn the_store_lists_what_the_library_keeps_and_says_what_it_leaves_out() {
     );
     assert!(words.contains("a small number of listings"), "{words}");
 
-    // An object that does not hash to its name: it is left out with what rests on it (its `SpecRevised`), the page
-    // names it above the list, and the rest of the store lists.
+    // An object that does not hash to its name is left out with what rests on it (its `SpecRevised`), and an
+    // object the host does not serve is left out the same way, in a `gh:` store that GitHub's tree lists. The page
+    // names each above the list, and the rest of the store lists.
+    let name = object_saying(&dir.join("rooted"), "Water the plants");
     let mut page = Browser::open(&format!("#/?http://{host}/tampered/"));
     let rows = page.settle(&loopback(host)).expect("a list");
-    assert_eq!(
-        sorted(&rows),
-        [
-            "build", "compile", "docs", "guide", "lint", "plan", "triage"
-        ]
+    left_out(
+        &page,
+        &rows,
+        &name,
+        "does not hash to its own name (tampered/corrupt)",
     );
-    let name = &object_saying(&dir.join("rooted"), "Water the plants")[..12];
-    let notices = page.words("left-out");
-    assert_eq!(notices.len(), 1, "{notices:?}");
-    assert!(
-        notices[0].starts_with(&format!(
-            "object {name} is left out: does not hash to its own name (tampered/corrupt)"
-        )),
-        "{notices:?}"
-    );
-    assert!(
-        notices[0].ends_with(", and 1 object that rests on it is left out with it"),
-        "{notices:?}"
-    );
-
-    // An object the host does not serve, in a `gh:` store that GitHub's tree lists: the same.
-    let unserved = object_saying(&dir.join("rooted"), "Water the plants");
     let mut page = Browser::open("#/?gh:ada/fixture/store");
     let rows = page
-        .settle(&github(&dir.join("rooted"), &unserved))
+        .settle(&github(&dir.join("rooted"), &name))
         .expect("a list");
+    left_out(&page, &rows, &name, "the host did not serve it");
+
+    // A pin: the store that holds the genesis lists, and one that does not fails the load, saying which it holds.
+    let genesis = object_saying(&dir.join("rooted"), "Genesis(");
+    let mut page = Browser::open(&format!("#/?http://{host}/rooted/!{genesis}"));
     assert_eq!(
-        sorted(&rows),
-        [
-            "build", "compile", "docs", "guide", "lint", "plan", "triage"
-        ]
+        page.settle(&loopback(host)).expect("a list").len(),
+        8,
+        "the pinned store lists"
     );
-    let notices = page.words("left-out");
-    assert_eq!(notices.len(), 1, "{notices:?}");
-    assert!(
-        notices[0].starts_with(&format!(
-            "object {} is left out: the host did not serve it",
-            &unserved[..12]
-        )),
-        "{notices:?}"
+    let unheld = "e".repeat(64);
+    let mut page = Browser::open(&format!("#/?http://{host}/rooted/!{unheld}"));
+    let words = page.settle(&loopback(host)).expect_err("a refusal");
+    assert_eq!(
+        words,
+        format!(
+            "the link expects the genesis {}, and this store holds {}",
+            &unheld[..12],
+            &genesis[..12]
+        )
     );
+    assert_eq!(page.words("failed"), [words]);
 }
