@@ -2,7 +2,8 @@
  * The store viewer, built and served with no deployment behind it (`web/run.sh viewer`), in a browser: its address names a
  * store on the host that served the page (`#/?<base>/fixture/rooted/`), the page fetches the store's `index.json` and objects
  * from that host, and shows the list of open todos, typeset from the rows the program read: each todo's text, and the
- * groups that name it. A row links to its todo's page, which the page opens as the address moves.
+ * groups that name it. A row links to its todo's page, which the page opens as the address moves. A link may name several
+ * stores, whose open todos list together, each row saying its store and what it waits on.
  */
 
 import assert from "node:assert/strict";
@@ -38,4 +39,16 @@ app.scene("a row of the list links to its todo's page, which shows its history a
     assert.ok(words.includes(text), `the page of the todo shows ${text}`);
   }
   assert.equal(await app.page.evaluate<string>(`document.querySelector(".to-list").getAttribute("href")`), `#/?${store}`);
+});
+
+app.scene("several stores list together, each row says its store, and a wait across stores names the row it waits on", async () => {
+  const stores = ["alpha", "beta"].map((name) => `${BASE}fixture/library/${name}/`).join("&");
+  // Other stores than the page of the first scene shows, so a page of their own.
+  const tab = await app.tab();
+  await tab.navigate(`${BASE}#/?${stores}`);
+  await tab.waitFor(`document.querySelector(".list .typst-page") !== null`);
+  const words = await tab.evaluate<string>(`document.querySelector(".list").textContent`);
+  for (const text of ["Ship the parser", "Write the guide to the parser", "alpha", "beta", "waits on alpha/a1"]) {
+    assert.ok(words.includes(text), `the list shows ${text}`);
+  }
 });

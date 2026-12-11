@@ -1,11 +1,16 @@
-// The list of a store's open todos: one row each, in the order the page gives, with its price (low is urgent) and the
-// groups that name it. The text of a row links to the page of its todo. The page's rows are the data `/data.json`: every text in them is a string value here, and no
+// The list of the open todos of one or several stores: one row each, in the order the page gives, with its price (low is
+// urgent), the groups that name it, and what it waits on. The text of a row links to the page of its todo; where the
+// list holds several stores, each row says which store it is of. The page's rows are the data `/data.json`: every text in them is a string value here, and no
 // text of a store is read as markup.
 
 #set page(width: 36em, height: auto, margin: (x: 1em, y: 1.2em), fill: white)
 #set text(font: "DejaVu Sans", size: 11pt, fill: rgb("#1c2126"))
 
 #let rows = json("/data.json")
+#let several = rows.map(row => row.store).dedup().len() > 1
+
+// A wait: linked where the list holds the todo, and otherwise said as the old viewer says it.
+#let wait(w) = if w.kind == "loaded" { link(w.href, w.label) } else if w.kind == "elsewhere" { w.label + ", in a store not loaded" } else { w.label + ", which its store does not hold" }
 
 // Red at 0, through yellow, to green at 1.
 #let tint(price) = if price == none { luma(150) } else {
@@ -23,9 +28,16 @@
     text(fill: tint(row.price), weight: "bold", if row.price == none { "–" } else { str(calc.round(row.price, digits: 2)) }),
     {
       link(row.href, row.text)
+      if several {
+        text(size: 0.8em, fill: luma(110), "  " + row.store)
+      }
       if row.groups.len() > 0 {
         linebreak()
         text(size: 0.8em, fill: luma(110), "in " + row.groups.map(group => group.text).join(", "))
+      }
+      if row.waits.len() > 0 {
+        linebreak()
+        text(size: 0.8em, fill: luma(110), [waits on #row.waits.map(wait).join([, ])])
       }
     },
   )
