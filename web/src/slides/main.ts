@@ -74,11 +74,6 @@ const listen = (slot: Handle, source: Source, send: (input: In) => void): (() =>
   : source.type === "Stream" ? sources.open(source.path, slot, send)
   : () => {}
 
-const hashchange = (moved: () => void): (() => void) => {
-  addEventListener("hashchange", moved)
-  return () => removeEventListener("hashchange", moved)
-}
-
 await init({ module_or_path: new URL("./slides_bg.wasm", import.meta.url) })
 
 const root = document.getElementById("root")
@@ -96,7 +91,7 @@ plain.mount<In, Out, Handle, Source, Around>(
     verdicts: VERDICTS,
     handlers,
     listen,
-    surroundings: { input: () => ({ type: "Context", hash: location.hash, search: location.search }), hear: [hashchange] },
+    surroundings: { input: () => ({ type: "Context", hash: location.hash, search: location.search }), hear: [sources.hashchange] },
   },
   root,
 )
