@@ -230,7 +230,7 @@ dependencies = [
 [[package]]
 name = "prodrome-derive"
 version = "0.12.0"
-source = "git+https://github.com/fulfilium/prodrome?rev=52e55909a9cee41e3d4f482af86a65abaa10a0b4#52e55909a9cee41e3d4f482af86a65abaa10a0b4"
+source = "git+https://github.com/fulfilium/prodrome?rev=57efbbdbb49a8703e53a31e930f417feab549255#57efbbdbb49a8703e53a31e930f417feab549255"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -240,7 +240,7 @@ dependencies = [
 [[package]]
 name = "prodrome-json"
 version = "0.12.0"
-source = "git+https://github.com/fulfilium/prodrome?rev=52e55909a9cee41e3d4f482af86a65abaa10a0b4#52e55909a9cee41e3d4f482af86a65abaa10a0b4"
+source = "git+https://github.com/fulfilium/prodrome?rev=57efbbdbb49a8703e53a31e930f417feab549255#57efbbdbb49a8703e53a31e930f417feab549255"
 dependencies = [
  "prodrome-derive",
 ]
