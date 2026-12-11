@@ -7,7 +7,9 @@
 //!    included, the URLs the page fetches lie under the owner and repository the text names, with no `.`,
 //!    `..` or empty part, which a browser would rewrite;
 //! 4. a fragment, whose route is the list or a todo and which names one store or several, prints then parses to
-//!    itself.
+//!    itself;
+//! 5. a fragment that names no store means the one store at the page's base URL, and one that names stores
+//!    means those alone.
 
 use prodrome::event::TodoId;
 use proptest::prelude::*;
@@ -15,6 +17,9 @@ use prosopon_viewer::address::{
     Address, Base, Fragment, Github, Key, Label, Name, Part, Pin, Ref, Refused, Rev, Route, Stores,
     Whence,
 };
+
+/// The directory a page is served from.
+const SITE: &str = "https://example.test/pages/";
 
 /// Text that holds the characters the grammar reserves, beside plain ones and some outside ASCII.
 const ANY: &str = "[a-zA-Z0-9._~:$'()*+,;%&=!?#@ é€日-]{1,8}";
@@ -121,7 +126,7 @@ proptest! {
     #[test]
     fn a_fragment_prints_and_parses_to_itself(route in route(), stores in stores()) {
         let fragment = Fragment { route, stores };
-        prop_assert_eq!(Fragment::read(&fragment.to_string()), Ok(fragment));
+        prop_assert_eq!(Fragment::read(SITE, &fragment.to_string()), Ok(fragment));
     }
 
     #[test]
@@ -165,16 +170,38 @@ proptest! {
 }
 
 #[test]
+fn a_fragment_that_names_no_store_means_the_store_at_the_pages_base() {
+    let of = |hash| Fragment::read(SITE, hash).map(|f| (f.route.to_string(), f.stores.to_string()));
+    let at_base = |route: &str| Ok((route.to_owned(), SITE.to_owned()));
+    for hash in ["", "#", "#/", "#/?", "#/?&"] {
+        assert_eq!(of(hash), at_base("/"), "{hash:?}");
+    }
+    assert_eq!(of("#/todo/build"), at_base("/todo/build"));
+    assert_eq!(of("#/todo/b/build?"), at_base("/todo/b/build"));
+    // A named store is read alone: the base is not added to it.
+    let named = "gh:a/b";
+    assert_eq!(of("#/?gh:a/b"), Ok(("/".to_owned(), named.to_owned())));
+    assert_eq!(
+        of("#/todo/build?https://other.test/x/"),
+        Ok(("/todo/build".to_owned(), "https://other.test/x/".to_owned()))
+    );
+    // The base is read only where it is the store, so a page on a host the grammar refuses can still open a link.
+    assert_eq!(
+        Fragment::read("file:///pages/", "#/?gh:a/b").map(|f| f.stores.to_string()),
+        Ok(named.to_owned())
+    );
+    assert_eq!(Fragment::read("file:///pages/", "#/"), Err(Refused::Scheme));
+}
+
+#[test]
 fn a_fragment_names_a_route_and_its_stores() {
-    let read = |hash| Fragment::read(hash).map(|f| f.route);
+    let read = |hash| Fragment::read(SITE, hash).map(|f| f.route);
     let key = |part: Option<&str>, id: &str| {
         Route::Todo(Key {
             part: part.map(|part| Part::new(part).expect("a part")),
             id: TodoId::new(id).expect("an id"),
         })
     };
-    assert_eq!(read("#/"), Err(Refused::NoStore));
-    assert_eq!(read("#/?"), Err(Refused::NoStore));
     assert_eq!(read("#/?gh:a/b&gh:c/d"), Ok(Route::List));
     assert_eq!(read("#/?gh:a/b"), Ok(Route::List));
     assert_eq!(read("#/todo/build?gh:a/b"), Ok(key(None, "build")));
@@ -193,7 +220,7 @@ fn a_fragment_names_a_route_and_its_stores() {
         Err(Refused::Route("/other".to_owned()))
     );
 
-    let stores = |text: &str| Stores::read(text).map(|s| s.labels());
+    let stores = |text: &str| Stores::read(SITE, text).map(|s| s.labels());
     let names = |labels: &[&str]| -> Vec<Name> {
         labels
             .iter()

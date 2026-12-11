@@ -21,7 +21,10 @@ and an optional pin of the genesis. The application parses the fragment once, in
 holds only an address that can be fetched (the way `crates/prosopon-slides/src/address.rs` parses
 the deck's place), and keeps the old parser's four laws (print then parse is the identity, and a
 `gh:` address with `.` or `..` stays inside its repository). Stage 1 takes one store; several
-stores in one list are stage 4.
+stores in one list are stage 4. An address that names no store means the one store at the page's own
+base URL (the directory it is served from, which the page tells the program beside the fragment), so the
+library's Pages site, which serves the store beside the viewer, opens with no fragment. A fragment that names
+stores reads those alone; the base is parsed only where it is the store.
 
 **It fetches** with the framework's `Get` effect, to the store's host alone and with no
 credentials. It reads `index.json` beside `objects/`, and for a `gh:` address with none it asks
@@ -83,7 +86,7 @@ pull request in the library's repository changes `pages.yml` to publish this app
 deletes `viewer/`, `typst-wasm/` and the viewer's Typst package in the same pull request, so the old
 viewer is gone when the new one is live. The maintainers launch that pull request as part of stage 4.
 The old links keep working because the route and address grammar are kept (`#/`, `#/todo/<id>`,
-`#/?<store>`).
+`#/?<store>`); `#/` and `#/todo/<id>` with no store read the site's own store.
 
 ## 3. The measures
 

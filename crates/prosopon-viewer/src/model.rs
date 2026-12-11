@@ -11,17 +11,18 @@ use crate::fetch::Reading;
 use crate::list::{Listing, Outcome};
 use crate::msg::Msg;
 
-/// What the host tells the page when it opens: the fragment of its address, and the instant its clock
-/// reads, in ISO form. The library has no clock; every reading is at an instant the page gives.
+/// What the host tells the page when it opens: the fragment of its address, the directory it is served from
+/// (its address without fragment or query, ending in `/`), and the instant its clock reads, in ISO form. The library has no clock; every reading is at an instant the page gives.
 #[derive(Debug, Clone, FromJson)]
 pub struct Opening {
+    pub base: String,
     pub hash: String,
     pub now: String,
 }
 
 #[derive(Debug, Clone)]
 pub enum Model {
-    /// The fragment names no store this page can fetch, or the page moved to stores it cannot show.
+    /// The fragment names a store this page cannot fetch, or the page moved to stores it cannot show.
     Refused(Refused),
     /// The page shows `route` of `stores`, which load as `load` says.
     Open {
@@ -45,14 +46,14 @@ pub enum Load {
 }
 
 impl Model {
-    /// Asks for each store's names, where the fragment names stores.
+    /// Asks for each store's names.
     #[must_use]
     pub fn start(opening: &Opening) -> (Self, Vec<Effect>) {
         let now = fpl::parse_iso(&opening.now)
             .map_err(|e| e.to_string())
             .and_then(|instant| fpl::datetime_of(instant).map_err(|e| e.to_string()))
             .map_err(|e| format!("the page's clock: {e}"));
-        match (Fragment::read(&opening.hash), now) {
+        match (Fragment::read(&opening.base, &opening.hash), now) {
             (Err(refused), _) => (Model::Refused(refused), Vec::new()),
             (Ok(Fragment { route, stores }), Err(words)) => {
                 let load = Load::Failed(words);

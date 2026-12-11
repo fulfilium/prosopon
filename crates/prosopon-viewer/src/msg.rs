@@ -12,8 +12,10 @@ pub enum Msg {
     Moved(Result<Fragment, Refused>),
 }
 
-/// What the host tells the page of its address when the address moves: the fragment, as `location.hash` holds it.
+/// What the host tells the page of its address when the address moves: the fragment, as `location.hash` holds it,
+/// and the directory the page is served from, as [`Opening`](crate::Opening) holds it.
 #[derive(Debug, Clone, FromJson)]
 pub struct Location {
+    pub base: String,
     pub hash: String,
 }

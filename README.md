@@ -26,6 +26,7 @@ next slide, left or page up for the one before, `p` for the presenter's view, a 
 phone. The address (`#7`) holds the slide. The viewer takes a store's address in the page's: `#/?gh:owner/repo@ref/dir`, or
 `#/?https://host/path/` for a static host whose `objects/` and `index.json` lie under it, and lists the store's open todos.
 Several stores in one list are joined by `&`: `#/?gh:a/b&mine=https://host/path/`, each optionally labelled with `label=`.
+An address that names no store (`#/`, `#/todo/<id>`, or none) lists the store beside the page: the one under the directory the page is served from.
 
 A phone can be the deck's remote. Start the deck on a private network address, `nix run .#prosopon-slides -- <host>:8788`,
 open `http://<host>:8788/#prosopon/1` on the computer that shows it and `http://<host>:8788/?view=remote#prosopon/1` on the

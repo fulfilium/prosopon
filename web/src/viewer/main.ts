@@ -16,7 +16,7 @@ import type { Answer, Handle } from "../wire/generated/viewtree"
 import init, { ViewerPage } from "./viewer.js"
 
 // The program's context is the page's fragment, which it reads again each time the address moves.
-type Context = { readonly hash: string }
+type Context = { readonly base: string; readonly hash: string }
 type In = Input<Context, Handle, Handle, Handle>
 type Out = Effect<Handle, never>
 type Around = { readonly box: () => Element }
@@ -89,13 +89,16 @@ const root = document.getElementById("root")
 if (root === null) throw new Error("the page has no #root")
 const box = (): Element => document.scrollingElement ?? document.documentElement
 
+// The directory the page is served from, with no query and no fragment: the store a fragment that names none means.
+const base = (): string => new URL(".", location.href).href
+
 // The library has no clock: the page says what instant to read at, as an ISO instant with no zone, which reads as UTC.
 const now = (): string => new Date().toISOString().slice(0, 19)
 
 plain.mount<In, Out, Handle, never, Around>(
   {
     page: "viewer",
-    flags: () => JSON.stringify({ hash: location.hash, now: now() }),
+    flags: () => JSON.stringify({ base: base(), hash: location.hash, now: now() }),
     make: flags => new ViewerPage(flags),
     door: list.door,
     box,
@@ -103,7 +106,7 @@ plain.mount<In, Out, Handle, never, Around>(
     verdicts: VERDICTS,
     handlers,
     listen: () => () => {},
-    surroundings: { input: () => ({ type: "Context", hash: location.hash }), hear: [sources.hashchange] },
+    surroundings: { input: () => ({ type: "Context", base: base(), hash: location.hash }), hear: [sources.hashchange] },
   },
   root,
 )

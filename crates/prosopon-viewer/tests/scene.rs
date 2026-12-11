@@ -35,7 +35,12 @@ const NOW: &str = "2026-09-08T09:00:00";
 /// The instant the page reads the library's own stores at (`tests/stores`), which were written on 1 to 3 November.
 const LATER: &str = "2026-11-10T09:00:00";
 
+/// The directory the page is served from when a scene names no store of its own: it holds none, so the
+/// address of such a scene names its stores.
+const SITE: &str = "https://page.example.test/";
+
 struct Browser {
+    base: String,
     host: Host<Viewer>,
     dom: Dom,
 }
@@ -46,9 +51,15 @@ impl Browser {
     }
 
     fn open_at(hash: &str, now: &str) -> Self {
-        let flags = json!({"hash": hash, "now": now}).to_string();
+        Self::open_from(SITE, hash, now)
+    }
+
+    /// The page served from the directory `base`, at the fragment `hash`.
+    fn open_from(base: &str, hash: &str, now: &str) -> Self {
+        let flags = json!({"base": base, "hash": hash, "now": now}).to_string();
         let (host, first) = Host::<Viewer>::start(&flags).expect("flags");
         let mut browser = Self {
+            base: base.to_owned(),
             host,
             dom: Dom::default(),
         };
@@ -125,7 +136,7 @@ impl Browser {
 
     /// The address moves to `hash`, as the host tells the page when the fragment changes.
     fn moved(&mut self, hash: &str) {
-        let told = json!({"type": "Context", "hash": hash}).to_string();
+        let told = json!({"type": "Context", "base": self.base, "hash": hash}).to_string();
         let patches = self.host.input(&told).expect("an input");
         self.paint(&patches.expect("a context the host holds"));
     }
@@ -288,6 +299,11 @@ fn the_store_lists_what_the_library_keeps_and_says_what_it_leaves_out() {
     assert_eq!(groups(row("plan")), Vec::<&str>::new());
     assert_eq!(row("guide")["text"], "Draft the guide");
     assert_eq!(page.words("notice"), Vec::<String>::new());
+
+    // A page served from the store's own directory, at no fragment, lists that store.
+    let mut page = Browser::open_from(&format!("http://{host}/rooted/"), "", NOW);
+    let rows = page.settle(&loopback(host)).expect("a list");
+    assert_eq!(ids(&rows).len(), 8);
 
     // The store with no root group: no price, each todo's own value orders the rows, and the page says why.
     let mut page = Browser::open(&format!("#/?http://{host}/unrooted/"));
@@ -455,7 +471,7 @@ fn a_todos_page_shows_what_the_library_reads_of_its_entry() {
     let row = rows.iter().find(|r| r["id"] == "lint").expect("a row");
     let href = row["href"].as_str().expect("a link");
     assert_eq!(
-        Fragment::read(href).map(|f| f.route),
+        Fragment::read(SITE, href).map(|f| f.route),
         Ok(Route::Todo(Key {
             part: None,
             id: TodoId::new("lint").expect("an id")
@@ -648,7 +664,7 @@ fn stores_list_together_as_the_library_joins_them() {
     assert_eq!(page.words("loaded"), ["alpha/a1"]);
     let waited_link = row_of("alpha/a1")["href"].as_str().expect("a link");
     assert_eq!(
-        Fragment::read(waited_link).map(|f| f.route.to_string()),
+        Fragment::read(SITE, waited_link).map(|f| f.route.to_string()),
         Ok("/todo/alpha/a1".to_owned())
     );
     page.moved(waited_link);

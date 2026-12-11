@@ -8,11 +8,18 @@
 
 import assert from "node:assert/strict";
 
+import { cpSync } from "node:fs";
+import { join } from "node:path";
+
 import { fixtureStores } from "./fixture";
 import { serve, suite } from "./harness";
 
 const app = await suite("viewer", [1280, 720]);
-const BASE = await serve("viewer", fixtureStores);
+// The rooted fixture store is also the site's own: its `index.json` and `objects/` lie beside the page.
+const BASE = await serve("viewer", (site) => {
+  fixtureStores(site);
+  cpSync(join(site, "fixture", "rooted"), site, { recursive: true });
+});
 
 app.scene("the page reads a store's objects from the host and shows the list of its open todos with their groups", async () => {
   await app.page.navigate(`${BASE}#/?${BASE}fixture/rooted/`);
@@ -23,6 +30,14 @@ app.scene("the page reads a store's objects from the host and shows the list of 
   }
   assert.ok(!words.includes("Tag the previous release"), "a completed todo is not in the list");
   assert.ok(words.includes("in Build it, Write it down"), "a todo shows the groups that name it");
+});
+
+app.scene("a page opened with no store in its address lists the store beside it", async () => {
+  const tab = await app.tab();
+  await tab.navigate(BASE);
+  await tab.waitFor(`document.querySelector(".list .typst-page") !== null`);
+  const words = await tab.evaluate<string>(`document.querySelector(".list").textContent`);
+  assert.ok(words.includes("Ship the first release"), "the list shows the store beside the page");
 });
 
 app.scene("a row of the list links to its todo's page, which shows its history and leads back to the list", async () => {
