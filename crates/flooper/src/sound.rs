@@ -14,7 +14,8 @@ use scene::Time;
 use crate::log::{Decision, Entry, Phase, Press, Sample, State, TAPE};
 
 const SLEW: f32 = 0.001;
-const DECAY: f32 = 0.9995;
+/// The meter's level falls by this factor each sample.
+pub const DECAY: f32 = 0.9995;
 
 /// The presses that may wait for the audio thread, the microphone's samples, the spare tapes, and the messages to the
 /// writer.
@@ -183,7 +184,7 @@ pub fn hear(phase: Phase, tape: &[f32], at: Sample, mic: f32) -> f32 {
 /// Where a loop that plays from `from` is at `at`.
 // The remainder is below `len`.
 #[allow(clippy::cast_possible_truncation)]
-fn position(from: Sample, len: NonZeroUsize, at: Sample) -> usize {
+pub(crate) fn position(from: Sample, len: NonZeroUsize, at: Sample) -> usize {
     (at.since(from) % len.get() as u64) as usize
 }
 

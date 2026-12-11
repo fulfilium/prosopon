@@ -4,7 +4,9 @@
 
 pub mod blob;
 pub mod clocks;
+pub mod font;
 pub mod log;
+pub mod panel;
 pub mod sound;
 pub mod wire;
 pub mod writer;
