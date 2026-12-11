@@ -10,6 +10,8 @@ mod delay;
 mod fixed;
 pub mod laws;
 mod pool;
+#[cfg(test)]
+mod tests;
 
 pub use buffer::{
     Ends, Full, Kind, Latest, Lerp, Lerped, Queue, Read, Room, Write, latest, lerp, queue,
