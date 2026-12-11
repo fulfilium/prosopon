@@ -6,12 +6,16 @@
 //! pages as SVG and the values of the `metadata` a label names as JSON.
 
 mod diagnostic;
+#[cfg(feature = "html")]
+mod html;
 mod library;
 mod offsets;
 mod text;
 mod world;
 
 pub use diagnostic::{Diagnostic, Place, Severity, lines};
+#[cfg(feature = "html")]
+pub use html::{Html, answer};
 pub use library::Library;
 
 use typst::foundations::{Label, Selector};
@@ -147,6 +151,13 @@ mod export {
 
         pub fn metadata(&self, label: &str) -> Result<String, String> {
             self.0.metadata(label)
+        }
+
+        /// The document as `{html, diagnostics}` JSON: a document that does not compile is `html: null` and its diagnostics,
+        /// not an exception.
+        #[cfg(feature = "html")]
+        pub fn compile_html(&mut self, main: &str) -> Result<String, String> {
+            crate::answer(self.0.compile_html(main))
         }
     }
 }

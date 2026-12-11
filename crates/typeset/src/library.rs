@@ -17,7 +17,10 @@ pub enum Library {
 const WITHHELD: [&str; 2] = ["html", "plugin"];
 
 fn open() -> typst::Library {
-    typst::Library::builder().build()
+    let builder = typst::Library::builder();
+    #[cfg(feature = "html")]
+    let builder = builder.with_features([typst::Feature::Html].into_iter().collect());
+    builder.build()
 }
 
 impl Library {
@@ -70,6 +73,14 @@ mod tests {
             "#std.plugin(bytes(()))",
             "#eval(\"plugin\")",
             "#eval(\"std.plugin\")",
+            #[cfg(feature = "html")]
+            "#html.elem(\"script\")[x]",
+            #[cfg(feature = "html")]
+            "#std.html.elem(\"script\")[x]",
+            #[cfg(feature = "html")]
+            "#eval(\"html.elem(\\\"script\\\")[x]\")",
+            #[cfg(feature = "html")]
+            "#eval(\"std.html\")",
         ];
         for markup in reaches {
             let refused = compiled(Library::Closed, markup).expect_err(markup);
