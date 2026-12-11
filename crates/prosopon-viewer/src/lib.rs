@@ -13,14 +13,14 @@ pub mod names;
 mod view;
 pub mod viewer;
 
-use prosopon::{Never, Nothing};
+use prosopon::Never;
 use viewtree::{Beside, Handle};
 
 pub use address::{Address, Refused};
 pub use ask::Ask;
 pub use list::{Listing, Row};
-pub use model::{Model, Opening};
-pub use msg::Msg;
+pub use model::{Load, Model, Opening};
+pub use msg::{Location, Msg};
 pub use viewer::Viewer;
 
 /// What `update` asks the host to do: the framework's effects, with the rows as the body of the one POST
@@ -31,7 +31,7 @@ pub type Effect = prosopon::Effect<Ask, Vec<Row>, Never>;
 pub type Slot = prosopon::Slot<Never, Ask>;
 
 /// What the host tells this program, as it prints it: each ask a handle, and an answer's body beside it.
-pub type Wire = prosopon::Input<Nothing, Handle, Handle, Handle, Beside>;
+pub type Wire = prosopon::Input<Location, Handle, Handle, Handle, Beside>;
 
 #[cfg(target_arch = "wasm32")]
 viewtree::export_element!(ViewerPage = viewer::Viewer);

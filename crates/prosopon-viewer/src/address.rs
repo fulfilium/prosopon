@@ -57,6 +57,10 @@ pub enum Refused {
     Credentials,
     #[error("the page is `#/` for the list or `#/todo/<id>` for a todo, and {0:?} is neither")]
     Route(String),
+    #[error(
+        "this page shows {shown} and the address now names {asked}: open that link as a page of its own"
+    )]
+    Reopen { shown: String, asked: String },
     #[error("{0:?} is not a todo's id (a-z, 0-9, _ and -)")]
     Todo(String),
 }

@@ -1,13 +1,14 @@
-use prosopon::{Never, Nothing, Reply};
+use prosopon::{Never, Reply};
 use viewtree::host::Hosted;
 use viewtree::{Handle, Node, Program};
 
+use crate::address::Fragment;
 use crate::list::Row;
 use crate::model::{Model, Opening};
-use crate::msg::Msg;
+use crate::msg::{Location, Msg};
 use crate::{Ask, Effect, Slot, Wire};
 
-type Input = prosopon::Input<Nothing, Never, Ask, Never>;
+type Input = prosopon::Input<Location, Never, Ask, Never>;
 
 pub struct Viewer;
 
@@ -32,11 +33,11 @@ impl Program for Viewer {
     }
 }
 
-/// An input says nothing to this program but an answer.
-fn heard(input: Input) -> Option<Msg> {
+/// An input says an answer, or that the address moved.
+fn heard(input: Input) -> Msg {
     match input {
-        Input::Answered { ask, answer } => Some(Msg::Answered(ask, answer)),
-        Input::Context(Nothing {}) => None,
+        Input::Answered { ask, answer } => Msg::Answered(ask, answer),
+        Input::Context(Location { hash }) => Msg::Moved(Fragment::read(&hash)),
         Input::Held { ask, .. }
         | Input::Heard { ask, .. }
         | Input::Opened { ask }
@@ -52,7 +53,7 @@ impl Hosted for Viewer {
 
     type Input = Wire;
     fn input(input: Wire, ask: impl FnOnce(Handle) -> Option<Slot>) -> Option<Msg> {
-        input.resolve(ask).and_then(|i| heard(i.bare()))
+        input.resolve(ask).map(|i| heard(i.bare()))
     }
 
     type Reply = Reply<Handle, Handle>;
@@ -61,6 +62,6 @@ impl Hosted for Viewer {
         text: Vec<u8>,
         ask: impl FnOnce(Handle) -> Option<Slot>,
     ) -> Option<Msg> {
-        reply.resolve(ask).and_then(|r| heard(r.with(text)))
+        reply.resolve(ask).map(|r| heard(r.with(text)))
     }
 }
