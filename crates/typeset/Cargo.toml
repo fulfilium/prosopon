@@ -1,0 +1,23 @@
+[package]
+name = "typeset"
+description = "Typst for the page: a compiler that lays a document out as SVG pages, with only what the framework's typesetter needs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+typst = "=0.15.1"
+typst-svg = "=0.15.1"
+typst-layout = "=0.15.1"
+serde_json.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.127"
+
+[lints]
+workspace = true
