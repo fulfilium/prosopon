@@ -32,26 +32,32 @@
         # The applications this repository builds: each is the crate `prosopon-<name>` and the page `web/src/<name>`.
         names = [ "example" "slides" "viewer" ];
 
-        # The program as a browser module. `wasm-bindgen-cli` is pinned in lockstep with the `=0.2.127` crate; nixpkgs'
-        # rustc carries the wasm32 std but not its linker, so `lld` is on PATH.
-        wasmOf = name:
+        # A crate as a browser module: `wasm-bindgen`'s script and wasm, the wasm then through `wasm-opt`, which drops the name
+        # section (more than half of an application's module) and shrinks the code. `wasm-bindgen-cli` is pinned in lockstep
+        # with the `=0.2.127` crate; nixpkgs' rustc carries the wasm32 std but not its linker, so `lld` is on PATH. The module
+        # is named for its crate without the `prosopon-` of an application's.
+        wasmOf = crate:
           let
-            build = "cargo build --offline --frozen --profile wasm-release --target wasm32-unknown-unknown -p prosopon-${name}";
+            module = lib.removePrefix "prosopon-" crate;
+            build = "cargo build --offline --frozen --profile wasm-release --target wasm32-unknown-unknown -p ${crate}";
             deps = craneLib.buildDepsOnly (common // {
-              pname = "prosopon-${name}-wasm";
+              pname = "${crate}-wasm";
               nativeBuildInputs = [ pkgs.lld ];
               buildPhaseCargoCommand = build;
             });
           in
           craneLib.mkCargoDerivation (common // {
-            pname = "prosopon-${name}-wasm";
+            pname = "${crate}-wasm";
             cargoArtifacts = deps;
-            nativeBuildInputs = [ pkgs.lld pkgs.wasm-bindgen-cli_0_2_127 ];
+            nativeBuildInputs = [ pkgs.lld pkgs.wasm-bindgen-cli_0_2_127 pkgs.binaryen ];
             buildPhaseCargoCommand = build;
             doInstallCargoArtifacts = false;
             installPhaseCommand = ''
-              wasm-bindgen --target web --out-dir "$out/web" --out-name ${name} \
-                target/wasm32-unknown-unknown/wasm-release/prosopon_${name}.wasm
+              wasm-bindgen --target web --out-dir "$out/web" --out-name ${module} \
+                target/wasm32-unknown-unknown/wasm-release/${builtins.replaceStrings [ "-" ] [ "_" ] crate}.wasm
+              wasm-opt -Oz --enable-bulk-memory --enable-bulk-memory-opt --enable-sign-ext --enable-nontrapping-float-to-int \
+                --enable-mutable-globals --enable-multivalue --enable-reference-types \
+                -o "$out/web/${module}_bg.wasm" "$out/web/${module}_bg.wasm"
             '';
           });
 
@@ -93,7 +99,7 @@
             fileset = lib.fileset.unions [ ./web/src/prosopon (./web/src + "/${name}") (./web + "/${name}") ./web/run.sh ./web/serve.mjs ];
           };
           nativeBuildInputs = [ pkgs.esbuild ];
-          PROSOPON_WASM = "${wasmOf name}";
+          PROSOPON_WASM = "${wasmOf "prosopon-${name}"}";
           PROSOPON_TS = "${prosopon-ts}";
           PROSOPON_ASSETS = "${assets.${name}}";
           dontConfigure = true;
@@ -116,9 +122,9 @@
         };
       in
       {
-        packages = { inherit prosopon-ts; default = pageOf "example"; }
+        packages = { inherit prosopon-ts; typeset-wasm = wasmOf "typeset"; default = pageOf "example"; }
           // lib.genAttrs (map (n: "prosopon-${n}") names) (n: pageOf (lib.removePrefix "prosopon-" n))
-          // lib.genAttrs (map (n: "prosopon-${n}-wasm") names) (n: wasmOf (lib.removeSuffix "-wasm" (lib.removePrefix "prosopon-" n)))
+          // lib.genAttrs (map (n: "prosopon-${n}-wasm") names) (n: wasmOf (lib.removeSuffix "-wasm" n))
           // lib.genAttrs (map (n: "prosopon-${n}-assets") names) (n: assets.${lib.removeSuffix "-assets" (lib.removePrefix "prosopon-" n)});
 
         apps = lib.genAttrs (map (n: "prosopon-${n}") names) (n: appOf (lib.removePrefix "prosopon-" n))
