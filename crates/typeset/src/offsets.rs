@@ -25,6 +25,14 @@ impl Offsets {
         let after = self.marks.partition_point(|&(b, _)| b <= byte);
         self.marks[after - 1].1
     }
+
+    /// The byte offset of a UTF-16 offset, rounded down the same way: a cursor between the two halves of a surrogate pair is
+    /// before the pair.
+    #[cfg(any(feature = "ide", test))]
+    pub fn byte(&self, unit: usize) -> usize {
+        let after = self.marks.partition_point(|&(_, u)| u <= unit);
+        self.marks[after - 1].0
+    }
 }
 
 #[cfg(test)]
@@ -46,6 +54,17 @@ mod tests {
         }
     }
 
+    proptest! {
+        /// The two conversions are inverse at every character boundary.
+        #[test]
+        fn boundaries_round_trip(text in "\\PC{0,24}") {
+            let offsets = Offsets::of(&text);
+            for byte in text.char_indices().map(|(at, _)| at).chain([text.len()]) {
+                prop_assert_eq!(offsets.byte(offsets.utf16(byte)), byte);
+            }
+        }
+    }
+
     #[test]
     fn a_range_over_text_that_is_not_ascii_is_in_units() {
         // `é` is two bytes and one unit; the emoji is four bytes and two.
@@ -57,5 +76,7 @@ mod tests {
         // Inside the emoji's bytes, and past the end.
         assert_eq!(offsets.utf16(at("😀") + 2), 3);
         assert_eq!(offsets.utf16(99), 6);
+        // Between the emoji's two units is before it.
+        assert_eq!(offsets.byte(4), at("😀"));
     }
 }

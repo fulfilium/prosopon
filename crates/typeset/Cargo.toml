@@ -11,6 +11,8 @@ publish = false
 [features]
 # HTML export (`Typesetter::compile_html`), and `html` in the library.
 html = ["dep:typst-html"]
+# The editor: `highlight`, `complete` and `hover`.
+ide = ["dep:typst-ide"]
 
 [lib]
 crate-type = ["cdylib", "rlib"]
@@ -20,6 +22,7 @@ typst = "=0.15.1"
 typst-svg = "=0.15.1"
 typst-layout = "=0.15.1"
 typst-html = { version = "=0.15.1", optional = true }
+typst-ide = { version = "=0.15.1", optional = true }
 serde.workspace = true
 serde_json.workspace = true
 

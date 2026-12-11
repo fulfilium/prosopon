@@ -8,6 +8,8 @@
 mod diagnostic;
 #[cfg(feature = "html")]
 mod html;
+#[cfg(feature = "ide")]
+mod ide;
 mod library;
 mod offsets;
 mod text;
@@ -16,6 +18,8 @@ mod world;
 pub use diagnostic::{Diagnostic, Place, Severity, lines};
 #[cfg(feature = "html")]
 pub use html::{Html, answer};
+#[cfg(feature = "ide")]
+pub use ide::{Completions, Highlight, Hover, HoverKind, Item, highlight, json};
 pub use library::Library;
 
 use typst::foundations::{Label, Selector};
@@ -158,6 +162,29 @@ mod export {
         #[cfg(feature = "html")]
         pub fn compile_html(&mut self, main: &str) -> Result<String, String> {
             crate::answer(self.0.compile_html(main))
+        }
+
+        /// The spans of `source` by syntax, as a JSON array of `{from, to, tag}`, UTF-16, sorted and not overlapping.
+        #[cfg(feature = "ide")]
+        pub fn highlight(source: &str) -> Result<String, String> {
+            serde_json::to_string(&crate::highlight(source)).map_err(|e| e.to_string())
+        }
+
+        /// What could go at `cursor` (UTF-16) in the file at `path`: `{from, items}` as JSON, or `null`.
+        #[cfg(feature = "ide")]
+        pub fn complete(
+            &self,
+            path: &str,
+            cursor: usize,
+            explicit: bool,
+        ) -> Result<String, String> {
+            crate::json(&self.0.complete(path, cursor, explicit)?)
+        }
+
+        /// What is under `cursor` (UTF-16) in the file at `path`: `{kind, text}` as JSON, or `null`.
+        #[cfg(feature = "ide")]
+        pub fn hover(&self, path: &str, cursor: usize) -> Result<String, String> {
+            crate::json(&self.0.hover(path, cursor)?)
         }
     }
 }
