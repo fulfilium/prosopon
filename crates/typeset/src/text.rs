@@ -50,6 +50,8 @@ fn escaped(text: &str) -> String {
 
 /// `svg`, a page's drawing, with `layer` as its last element.
 pub fn over(svg: &str, layer: &str) -> String {
-    let open = svg.strip_suffix("</svg>").unwrap_or(svg);
+    let open = svg
+        .strip_suffix("</svg>")
+        .expect("typst-svg ends every page with </svg>");
     format!("{open}{layer}</svg>")
 }

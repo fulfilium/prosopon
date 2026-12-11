@@ -62,15 +62,15 @@ export namespace typeset {
     svgs.map((text, index) => {
       const read = document.createElement("template")
       read.innerHTML = text
-      const drawn = read.content.firstElementChild
+      const drawn = read.content.firstElementChild as SVGSVGElement
       const page = document.createElementNS(SVG, "svg")
-      page.setAttribute("viewBox", drawn?.getAttribute("viewBox") ?? "0 0 1 1")
+      page.setAttribute("viewBox", drawn.getAttribute("viewBox") as string)
       page.setAttribute("width", "100%")
       page.setAttribute("height", "100%")
       const own = document.createElementNS(SVG, "g")
       own.setAttribute("class", "typst-page")
       own.setAttribute("data-tid", String(index + 1))
-      own.append(...[...(drawn?.childNodes ?? [])].map(node => document.importNode(node, true)))
+      own.append(...[...drawn.childNodes].map(node => document.importNode(node, true)))
       page.append(own)
       return { type: "Drawn", svg: page }
     })

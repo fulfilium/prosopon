@@ -61,15 +61,10 @@ impl Project {
 
     /// The world that compiles the file at `main`.
     pub fn world(&self, main: &str) -> Result<Compilation<'_>, String> {
-        let main = id_of(main)?;
-        if self.files.contains_key(&main) {
-            Ok(Compilation {
-                project: self,
-                main,
-            })
-        } else {
-            Err(format!("{main:?} is not set"))
-        }
+        Ok(Compilation {
+            project: self,
+            main: id_of(main)?,
+        })
     }
 }
 
