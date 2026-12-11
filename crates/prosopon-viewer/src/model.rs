@@ -8,10 +8,11 @@ use prosopon::answered;
 use viewtree::Answer;
 
 use crate::Effect;
-use crate::address::{Address, Refused};
+use crate::address::{Address, Github, Refused, Whence};
 use crate::ask::Ask;
 use crate::list::{Listing, Object};
 use crate::msg::Msg;
+use crate::names::Names;
 
 /// What the host tells the page when it opens: the fragment of its address, and the instant its clock
 /// reads, in ISO form. The library has no clock; every reading is at an instant the page gives.
@@ -29,6 +30,13 @@ pub struct Fetching {
     held: Vec<Object>,
 }
 
+/// Where the store's names are asked: its `index.json`, and where a `gh:` store has none, GitHub's listing.
+#[derive(Debug, Clone)]
+pub enum Source {
+    Index,
+    Tree(Box<Github>),
+}
+
 #[derive(Debug, Clone)]
 pub enum Model {
     /// The fragment names no store this page can fetch.
@@ -37,6 +45,7 @@ pub enum Model {
     Naming {
         address: Address,
         now: Datetime,
+        from: Source,
     },
     Fetching(Fetching),
     /// The list is read, and its rows are with the host to typeset.
@@ -60,10 +69,11 @@ impl Model {
             (Ok(_), Err(words)) => (Model::Failed(words), Vec::new()),
             (Ok(address), Ok(now)) => {
                 let asked = Effect::Get {
-                    ask: Ask::Names,
+                    ask: Ask::Index,
                     path: address.index_url(),
                 };
-                (Model::Naming { address, now }, vec![asked])
+                let from = Source::Index;
+                (Model::Naming { address, now, from }, vec![asked])
             }
         }
     }
@@ -71,26 +81,41 @@ impl Model {
     pub fn update(&mut self, msg: Msg) -> Vec<Effect> {
         let Msg::Answered(ask, answer) = msg;
         let (next, asked) = match (&mut *self, ask) {
-            (Model::Naming { address, now }, Ask::Names) => match names(answer) {
-                Ok(names) => {
-                    let asked: Vec<Effect> = names
-                        .iter()
-                        .map(|name| Effect::Get {
-                            ask: Ask::Object(*name),
-                            path: address.object_url(name),
-                        })
-                        .collect();
-                    let fetching = Fetching {
-                        now: *now,
-                        waiting: names.into_iter().collect(),
-                        held: Vec::new(),
+            (
+                Model::Naming {
+                    address,
+                    now,
+                    from: Source::Index,
+                },
+                Ask::Index,
+            ) => match (answer, &address.whence) {
+                // A host with no `index.json` may still be listed, if it is GitHub.
+                (Answer::Refused { status: 404, .. }, Whence::Github(github)) => {
+                    let asked = Effect::Get {
+                        ask: Ask::Tree,
+                        path: github.tree_url(),
                     };
-                    if fetching.waiting.is_empty() {
-                        fetching.listed()
-                    } else {
-                        (Model::Fetching(fetching), asked)
-                    }
+                    let from = Source::Tree(Box::new(github.clone()));
+                    let (address, now) = (address.clone(), *now);
+                    (Model::Naming { address, now, from }, vec![asked])
                 }
+                (Answer::Refused { status: 404, .. }, Whence::Base(base)) => failed(format!(
+                    "{base} has no index.json, and a plain host cannot list objects/: write one with `prodrome manifest`"
+                )),
+                (answer, _) => match answered::<Vec<String>>(answer).and_then(Names::of_index) {
+                    Ok(names) => Fetching::begin(address, *now, &names),
+                    Err(words) => failed(format!("index.json: {words}")),
+                },
+            },
+            (
+                Model::Naming {
+                    address,
+                    now,
+                    from: Source::Tree(github),
+                },
+                Ask::Tree,
+            ) => match tree(answer).and_then(|listing| Names::of_tree(github, &listing)) {
+                Ok(names) => Fetching::begin(address, *now, &names),
                 Err(words) => failed(words),
             },
             (Model::Fetching(fetching), Ask::Object(name)) => match text(answer) {
@@ -115,7 +140,7 @@ impl Model {
                 | Model::Typesetting(_)
                 | Model::Listed(_)
                 | Model::Failed(_),
-                Ask::Names | Ask::Object(_) | Ask::Typeset,
+                Ask::Index | Ask::Tree | Ask::Object(_) | Ask::Typeset,
             ) => return Vec::new(),
         };
         *self = next;
@@ -124,6 +149,28 @@ impl Model {
 }
 
 impl Fetching {
+    /// The store's names are here: every object is asked for.
+    fn begin(address: &Address, now: Datetime, names: &Names) -> (Model, Vec<Effect>) {
+        let asked: Vec<Effect> = names
+            .hashes
+            .iter()
+            .map(|name| Effect::Get {
+                ask: Ask::Object(*name),
+                path: address.object_url(name),
+            })
+            .collect();
+        let fetching = Fetching {
+            now,
+            waiting: names.hashes.iter().copied().collect(),
+            held: Vec::new(),
+        };
+        if fetching.waiting.is_empty() {
+            fetching.listed()
+        } else {
+            (Model::Fetching(fetching), asked)
+        }
+    }
+
     /// Every object is here: the list is read, and its rows go to the host to typeset.
     fn listed(&self) -> (Model, Vec<Effect>) {
         match Listing::read(&self.held, self.now) {
@@ -144,14 +191,15 @@ fn failed(words: String) -> (Model, Vec<Effect>) {
     (Model::Failed(words.clone()), vec![Effect::Toast { words }])
 }
 
-/// The names of `index.json`.
-fn names(answer: Answer) -> Result<Vec<Hash>, String> {
-    answered::<Vec<String>>(answer)?
-        .into_iter()
-        .map(|name| {
-            Hash::new(name.clone()).map_err(|_| format!("{name:?} is not an object's name"))
-        })
-        .collect()
+/// GitHub's listing, which is JSON.
+fn tree(answer: Answer) -> Result<Vec<u8>, String> {
+    match answer {
+        Answer::Done { body } => Ok(body.bytes().to_vec()),
+        Answer::Refused {
+            status: 403 | 429, ..
+        } => Err("GitHub allows a visitor who is not signed in a small number of listings an hour, and this browser may have used them: a store with an index.json needs no listing".to_owned()),
+        Answer::Refused { words, .. } => Err(format!("the GitHub listing: {words}")),
+    }
 }
 
 /// An object's print, which is not JSON.

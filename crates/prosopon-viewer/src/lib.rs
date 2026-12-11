@@ -5,9 +5,11 @@
 
 pub mod address;
 pub mod ask;
+pub mod bounds;
 pub mod list;
 pub mod model;
 pub mod msg;
+pub mod names;
 mod view;
 pub mod viewer;
 
