@@ -1,5 +1,5 @@
-//! The pool answers `Full` and `Gone`, and the fixed step counts the same however time is split, on a clock and a
-//! machine of the test's own.
+//! The pool answers `Full` and `Gone`, the fixed step counts the same however time is split, and `product!` steps and
+//! resets every field it names, on a clock and a machine of the test's own.
 
 use std::num::NonZeroUsize;
 
@@ -66,4 +66,32 @@ fn the_fixed_step_counts_the_same_however_time_is_split() {
     laws::fixed_step_ignores_the_split(make, &[total]);
     laws::fixed_step_ignores_the_split(make, &vec![1; 100_000]);
     laws::fixed_step_ignores_the_split(make, &[total / 3, 1, total / 3, 250_000_000]);
+}
+
+crate::product! {
+    struct Pair, PairIn, PairOut on Beat { left: Count, right: Count }
+}
+
+#[test]
+fn a_product_steps_and_resets_each_field() {
+    let make = || Pair {
+        left: Count(0),
+        right: Count(10),
+    };
+    let mut runner = Runner::new(Beat);
+    let mut pair = make();
+    let mut step = |pair: &mut Pair| {
+        let out = runner.step(
+            pair,
+            PairIn {
+                left: (),
+                right: (),
+            },
+        );
+        (out.left, out.right)
+    };
+    assert_eq!(step(&mut pair), (1, 11));
+    assert_eq!(step(&mut pair), (2, 12));
+    pair.reset();
+    assert_eq!(step(&mut pair), (1, 1), "a reset reaches every field");
 }
