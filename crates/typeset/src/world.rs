@@ -5,13 +5,15 @@ use std::collections::hash_map::Entry;
 use std::str::FromStr;
 use std::sync::OnceLock;
 
+use typst::World;
 use typst::diag::{FileError, FileResult};
 use typst::foundations::{Bytes, Datetime, Duration};
 use typst::syntax::package::PackageSpec;
 use typst::syntax::{FileId, RootedPath, Source, VirtualPath, VirtualRoot};
 use typst::text::{Font, FontBook};
 use typst::utils::LazyHash;
-use typst::{Library, LibraryExt, World};
+
+use crate::Library;
 
 /// A file: its bytes, and its parse once a compilation asked for one (a JSON file is never parsed as Typst).
 struct File {
@@ -21,16 +23,16 @@ struct File {
 
 /// The files and fonts, which outlive the compilations made from them.
 pub struct Project {
-    library: LazyHash<Library>,
+    library: LazyHash<typst::Library>,
     fonts: Vec<Font>,
     book: LazyHash<FontBook>,
     files: HashMap<FileId, File>,
 }
 
-impl Default for Project {
-    fn default() -> Project {
+impl Project {
+    pub fn new(library: Library) -> Project {
         Project {
-            library: LazyHash::new(Library::default()),
+            library: LazyHash::new(library.build()),
             fonts: Vec::new(),
             book: LazyHash::new(FontBook::new()),
             files: HashMap::new(),
@@ -129,7 +131,7 @@ impl Compilation<'_> {
 }
 
 impl World for Compilation<'_> {
-    fn library(&self) -> &LazyHash<Library> {
+    fn library(&self) -> &LazyHash<typst::Library> {
         &self.project.library
     }
 

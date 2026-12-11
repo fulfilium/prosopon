@@ -6,11 +6,13 @@
 //! pages as SVG and the values of the `metadata` a label names as JSON.
 
 mod diagnostic;
+mod library;
 mod offsets;
 mod text;
 mod world;
 
 pub use diagnostic::{Diagnostic, Place, Severity, lines};
+pub use library::Library;
 
 use typst::foundations::{Label, Selector};
 use typst::introspection::Introspector;
@@ -23,13 +25,21 @@ use world::Project;
 pub type Compiled = Result<Vec<String>, Vec<Diagnostic>>;
 
 /// The files and fonts a document is compiled from, and the last document compiled.
-#[derive(Default)]
 pub struct Typesetter {
     project: Project,
     document: Option<PagedDocument>,
 }
 
 impl Typesetter {
+    /// A typesetter with no files or fonts, whose markup is evaluated in `library`.
+    #[must_use]
+    pub fn new(library: Library) -> Typesetter {
+        Typesetter {
+            project: Project::new(library),
+            document: None,
+        }
+    }
+
     /// Adds the faces of a TTF, OTF or collection file; answers how many it held, so zero means the bytes were no font.
     pub fn add_font(&mut self, data: Vec<u8>) -> usize {
         self.project.add_font(data)
@@ -110,7 +120,13 @@ mod export {
         #[must_use]
         #[allow(clippy::new_without_default)] // a JavaScript constructor, not a Rust API
         pub fn new() -> Typesetter {
-            Typesetter(crate::Typesetter::default())
+            Typesetter(crate::Typesetter::new(crate::Library::Open))
+        }
+
+        /// A typesetter for markup whose author is not trusted: its library has no `html` and no `plugin`.
+        #[must_use]
+        pub fn closed() -> Typesetter {
+            Typesetter(crate::Typesetter::new(crate::Library::Closed))
         }
 
         pub fn add_font(&mut self, data: Vec<u8>) -> usize {
@@ -142,7 +158,7 @@ mod tests {
     #[test]
     fn a_diagnostic_places_its_range_in_utf16_units() {
         // `é` is two bytes and one unit, so `nope` is bytes 4 to 8 and units 3 to 7.
-        let mut typesetter = Typesetter::default();
+        let mut typesetter = Typesetter::new(Library::Open);
         typesetter.set_file("/main.typ", "é #nope").expect("a path");
         let Err(diagnostics) = typesetter.compile("/main.typ") else {
             panic!("an unknown name compiled")
