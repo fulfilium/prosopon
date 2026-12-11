@@ -50,8 +50,8 @@ The page then orders the rows with `view::list_order` (each row's own value, as 
 does) and says above the list why no price is shown, naming the several roots when there are
 several. I checked the library's public roadmap store (`roadmap-data`, directory `roadmap`): none
 of its 284 objects mentions a `Group`, so today that store lists in this fallback. The groups
-reading is shown on a fixture until the owner writes a root group into the roadmap store.
-That is a decision for the owner, outside this repository.
+reading is shown on a fixture until a root group is written into the roadmap store. That is a
+change in the library's repository, outside this plan.
 
 **A todo's page** (`#/todo/<id>`) shows the todo's text and price, its groups, and its history: the
 events of its entry, in order, as `view.ts` of the old viewer reads them from the core's
@@ -67,8 +67,9 @@ Prosopon `update` calls the library's Rust directly. The reason is that `prodrom
 plan (`grep` of `wasm/` finds no `groups`), and the library may not change here. **Typst** is
 reused as the framework already carries it: `typeset.ts` with the typst.ts compiler and renderer
 that `flake.nix` fetches for the slides. The viewer's Typst package (`typst/lib.typ`: the list, one
-item, the pie charts) is copied into the application as its document and changed to show the price
-and the groups. The old viewer's sanitiser and its rule that no item's text runs as Typst stay: the
+item, the pie charts) is moved into the application as its document and changed to show the price
+and the groups. Until stage 4 there are two copies; stage 4's library pull request deletes the old
+one, so one copy remains. The old viewer's sanitiser and its rule that no item's text runs as Typst stay: the
 application passes text as data to the document, never as markup.
 
 **Replaced:** `viewer/src/*.ts` (address, fetch, stores, main, view, the painter by string) by the
@@ -77,11 +78,12 @@ checked objects, by the browser's own HTTP cache until stage 4 measures a need; 
 library's own Typst build, by the framework's. The one thing the old viewer does that the new one
 does not do at first is the editor on the item page; it saved nothing and is not carried over.
 
-**The old site** (<https://fulfilium.github.io/prodrome/>) keeps serving until stage 4 passes its
-measures on the roadmap store. Then the library's owner changes the site's `pages.yml` to publish
-this application's build; the old links keep working because the route and address grammar are
-kept (`#/`, `#/todo/<id>`, `#/?<store>`). That change is in the library's repository, so this plan
-does not make it.
+**The old site** (<https://fulfilium.github.io/prodrome/>) keeps serving until stage 4. In stage 4 a
+pull request in the library's repository changes `pages.yml` to publish this application's build and
+deletes `viewer/`, `typst-wasm/` and the viewer's Typst package in the same pull request, so the old
+viewer is gone when the new one is live. The maintainers launch that pull request as part of stage 4.
+The old links keep working because the route and address grammar are kept (`#/`, `#/todo/<id>`,
+`#/?<store>`).
 
 ## 3. The measures
 
@@ -107,8 +109,8 @@ the wire, which I did not measure):
 | The store's objects | 284 | 123,796 |
 
 The listing is GitHub's API, which allows 60 an hour to a visitor who is not signed in; committing
-`index.json` to `roadmap-data` (`prodrome manifest`) would remove it. That is the owner's change in
-the library's repository.
+`index.json` to `roadmap-data` (`prodrome manifest`) would remove it. That is a change in the
+library's repository, outside this plan.
 
 **The new viewer** is measured by the same script, with the same stop (the list on screen), cold
 cache, three runs, on the same store, and reported in the pull request of stage 1 on a fixture
@@ -134,10 +136,13 @@ warnings`, `cargo fmt --check`, and `nix flake check` where the stage adds a pac
    object the host does not serve, a refusing host, and a pin the store does not hold.
 3. **A todo's page and its history.** The route `#/todo/<id>`, groups and history. Checked by a
    scene that opens a todo of the fixture and compares its history with the library's own events.
-4. **Several stores and the switch.** `join::group` and `join::list`, labels and waits across
-   stores, the measures of section 3 on the roadmap store, and the written proposal for the old
-   site's change. Checked by the old viewer's store fixtures (two stores with one id, a wait across
-   stores) and by the measures, whose figures go in the pull request.
+4. **Several stores and the switch.** Two pull requests. In this repository: `join::group` and
+   `join::list`, labels and waits across stores, and the measures of section 3 on the roadmap
+   store. Checked by the old viewer's store fixtures (two stores with one id, a wait across stores)
+   and by the measures, whose figures go in the pull request. In the library's repository: the
+   change of `pages.yml` to this application's build, with the deletion of `viewer/`,
+   `typst-wasm/` and the viewer's Typst package, launched by the maintainers once the measures are
+   no worse than section 3's. Stage 4 is done only when both have merged.
 
 Stage 1 leaves `crates/prosopon-slides` and the framework's crates unedited except for the workspace
 member list, the lock file, and `flake.nix`'s package names, which an application adds as the slides did.
