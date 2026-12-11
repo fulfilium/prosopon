@@ -1,0 +1,372 @@
+//! The store the page shows, read once from the page's fragment: `#/?[label=]where[!genesis]`, where
+//! `where` is `gh:owner/repo[@ref][/dir...]` or a base URL. A value of [`Address`] is one that can be
+//! fetched, so nothing after the parse checks it again.
+//!
+//! Two laws hold, and `tests/address.rs` checks both:
+//!
+//! - what [`Address::read`] reads, [`Display`](fmt::Display) prints back to the same value;
+//! - the URLs of a `gh:` address have the owner and repository the address names, whatever `.` and `..`
+//!   its text holds, because a `.` or `..` part of a ref or a directory is refused.
+
+use std::fmt;
+
+use prodrome::event::Hash;
+use prosopon::component;
+use url::{Host, Url};
+
+/// The most text one store takes in the fragment, escapes included.
+const LONGEST_STORE: usize = 1024;
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Refused {
+    #[error(
+        "the address names no store: add `?gh:owner/repository` or `?https://host/path/` after the `#`"
+    )]
+    NoStore,
+    #[error("this page shows one store, and the address names {0}")]
+    Several(usize),
+    #[error("a store's text is at most {LONGEST_STORE} characters")]
+    TooLong,
+    #[error("{0:?} has a broken % escape")]
+    Escape(String),
+    #[error("{0:?} is not a label (a-z, 0-9, _ and -, at most 32)")]
+    Label(String),
+    #[error("the text after ! is a genesis: 64 lowercase hex")]
+    Genesis,
+    #[error("a store is gh:owner/repository or a base URL that starts with https://")]
+    Where,
+    #[error("{0:?} is not a GitHub owner")]
+    Owner(String),
+    #[error("gh: needs owner/repository")]
+    Repository,
+    #[error("{0:?} is not a repository name")]
+    Repo(String),
+    #[error("the ref {0:?} has an empty part, or a part . or ..")]
+    Ref(String),
+    #[error("the directory segment {0:?} is not allowed")]
+    Segment(String),
+    #[error("{0:?} is not a URL")]
+    Url(String),
+    #[error("a base URL holds no query and no fragment")]
+    Query,
+    #[error("a base URL is https (plain http only for this machine)")]
+    Scheme,
+    #[error("a base URL holds no user or password")]
+    Credentials,
+}
+
+/// The characters a component prints as they are; every other byte prints as `%XX`. The set leaves out
+/// the characters the grammar reserves: `% & = ! ? # @ /` and space.
+fn plain(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || b"-._~:$'()*+,;".contains(&byte)
+}
+
+fn escape(text: &str) -> String {
+    text.bytes()
+        .map(|byte| {
+            if plain(byte) {
+                char::from(byte).to_string()
+            } else {
+                format!("%{byte:02X}")
+            }
+        })
+        .collect()
+}
+
+fn unescape(text: &str) -> Result<String, Refused> {
+    let broken = || Refused::Escape(text.to_owned());
+    let mut bytes = Vec::with_capacity(text.len());
+    let mut rest = text.bytes();
+    while let Some(byte) = rest.next() {
+        if byte == b'%' {
+            let hex = |b: Option<u8>| b.and_then(|b| char::from(b).to_digit(16));
+            let (high, low) = (hex(rest.next()), hex(rest.next()));
+            let both = high.zip(low).ok_or_else(broken)?;
+            bytes.push(u8::try_from(both.0 * 16 + both.1).map_err(|_| broken())?);
+        } else {
+            bytes.push(byte);
+        }
+    }
+    String::from_utf8(bytes).map_err(|_| broken())
+}
+
+/// A short name for a store, chosen by the link's author: 1 to 32 characters of `a-z`, `0-9`, `_` and `-`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Name(String);
+
+impl Name {
+    pub fn new(text: &str) -> Result<Self, Refused> {
+        let fits = (1..=32).contains(&text.len())
+            && text
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-');
+        if fits {
+            Ok(Name(text.to_owned()))
+        } else {
+            Err(Refused::Label(text.to_owned()))
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Label {
+    /// The page derives one.
+    Derived,
+    Named(Name),
+}
+
+/// What a link expects of the store: anything, or that it holds one genesis.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Pin {
+    Any,
+    Genesis(Hash),
+}
+
+/// A ref's name, whose `/` separates the parts of a name such as `feature/x`. No part is empty, `.` or `..`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ref(String);
+
+impl Ref {
+    pub fn new(name: String) -> Result<Self, Refused> {
+        if name.split('/').any(|part| matches!(part, "" | "." | "..")) {
+            Err(Refused::Ref(name))
+        } else {
+            Ok(Ref(name))
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Rev {
+    /// The host's default branch.
+    Default,
+    Named(Ref),
+}
+
+/// A store in a repository on GitHub, in the directory `dir` of `rev`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Github {
+    owner: String,
+    repo: String,
+    rev: Rev,
+    dir: Vec<String>,
+}
+
+impl Github {
+    pub fn new(owner: String, repo: String, rev: Rev, dir: Vec<String>) -> Result<Self, Refused> {
+        let owner_fits = owner.len() <= 39
+            && owner.starts_with(|c: char| c.is_ascii_alphanumeric())
+            && owner
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-');
+        if !owner_fits {
+            return Err(Refused::Owner(owner));
+        }
+        let repo_fits = (1..=100).contains(&repo.len())
+            && !matches!(repo.as_str(), "." | "..")
+            && repo
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b".-_".contains(&b));
+        if !repo_fits {
+            return Err(Refused::Repo(repo));
+        }
+        if let Some(segment) = dir
+            .iter()
+            .find(|s| matches!(s.as_str(), "" | "." | "..") || s.contains('/'))
+        {
+            return Err(Refused::Segment(segment.clone()));
+        }
+        Ok(Github {
+            owner,
+            repo,
+            rev,
+            dir,
+        })
+    }
+
+    /// `owner/repo[@ref][/dir...]`, as the fragment spells it.
+    fn read(text: &str) -> Result<Self, Refused> {
+        let (owner, rest) = text.split_once('/').ok_or(Refused::Repository)?;
+        let (repo_text, dir) = rest
+            .split_once('/')
+            .map_or((rest, None), |(repo, dir)| (repo, Some(dir)));
+        let (repo, rev) = match repo_text.split_once('@') {
+            None => (repo_text, Rev::Default),
+            Some((repo, rev)) => (repo, Rev::Named(Ref::new(unescape(rev)?)?)),
+        };
+        let dir = dir
+            .into_iter()
+            .flat_map(|dir| dir.split('/'))
+            .map(unescape)
+            .collect::<Result<_, _>>()?;
+        Github::new(unescape(owner)?, unescape(repo)?, rev, dir)
+    }
+
+    /// The URL under which the store's `objects/` lies, with its `/`. `raw.githubusercontent.com` reads a
+    /// ref's `/` as part of the ref.
+    fn base(&self) -> String {
+        let rev = match &self.rev {
+            Rev::Default => vec!["HEAD"],
+            Rev::Named(Ref(name)) => name.split('/').collect(),
+        };
+        let path: Vec<String> = [self.owner.as_str(), self.repo.as_str()]
+            .into_iter()
+            .chain(rev)
+            .chain(self.dir.iter().map(String::as_str))
+            .map(component)
+            .collect();
+        format!("https://raw.githubusercontent.com/{}/", path.join("/"))
+    }
+}
+
+impl fmt::Display for Github {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "gh:{}/{}", escape(&self.owner), escape(&self.repo))?;
+        if let Rev::Named(Ref(name)) = &self.rev {
+            write!(f, "@{}", escape(name))?;
+        }
+        self.dir
+            .iter()
+            .try_for_each(|segment| write!(f, "/{}", escape(segment)))
+    }
+}
+
+/// A store on a static host, under a URL that ends with `/`: https, or http on this machine, which no
+/// network carries.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Base(Url);
+
+impl Base {
+    pub fn read(text: &str) -> Result<Self, Refused> {
+        if text.contains(['?', '#']) {
+            return Err(Refused::Query);
+        }
+        let url = Url::parse(text).map_err(|_| Refused::Url(text.to_owned()))?;
+        let here = match url.host() {
+            Some(Host::Domain(name)) => name == "localhost",
+            Some(Host::Ipv4(ip)) => ip.is_loopback(),
+            Some(Host::Ipv6(ip)) => ip.is_loopback(),
+            None => false,
+        };
+        if !(url.scheme() == "https" || url.scheme() == "http" && here) {
+            return Err(Refused::Scheme);
+        }
+        if !url.username().is_empty() || url.password().is_some() {
+            return Err(Refused::Credentials);
+        }
+        // Each segment in the one form that keeps it: decoded, then escaped, so two spellings of a path are one
+        // address and no reserved character is raw in it.
+        let segments = url
+            .path_segments()
+            .into_iter()
+            .flatten()
+            .map(|segment| unescape(segment).map(|decoded| escape(&decoded)))
+            .collect::<Result<Vec<_>, _>>()?;
+        let path = segments.join("/");
+        let slash = if path.is_empty() || path.ends_with('/') {
+            ""
+        } else {
+            "/"
+        };
+        let canonical = format!("{}/{path}{slash}", url.origin().ascii_serialization());
+        Url::parse(&canonical)
+            .map(Base)
+            .map_err(|_| Refused::Url(canonical))
+    }
+}
+
+impl fmt::Display for Base {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.0.as_str())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Whence {
+    Github(Github),
+    Base(Base),
+}
+
+/// A store to show: where it is, what the link calls it, and the genesis it expects.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Address {
+    pub label: Label,
+    pub whence: Whence,
+    pub pin: Pin,
+}
+
+impl Address {
+    /// One store's text, as the fragment holds it after `?`.
+    pub fn read(text: &str) -> Result<Self, Refused> {
+        if text.len() > LONGEST_STORE {
+            return Err(Refused::TooLong);
+        }
+        let (label, rest) = match text.split_once('=') {
+            Some((name, rest)) => (Label::Named(Name::new(name)?), rest),
+            None => (Label::Derived, text),
+        };
+        let (rest, pin) = match rest.rsplit_once('!') {
+            Some((rest, genesis)) => (
+                rest,
+                Pin::Genesis(Hash::new(genesis.to_owned()).map_err(|_| Refused::Genesis)?),
+            ),
+            None => (rest, Pin::Any),
+        };
+        let whence = match rest.strip_prefix("gh:") {
+            Some(github) => Whence::Github(Github::read(github)?),
+            None if rest.starts_with("https:") || rest.starts_with("http:") => {
+                Whence::Base(Base::read(rest)?)
+            }
+            None => return Err(Refused::Where),
+        };
+        Ok(Address { label, whence, pin })
+    }
+
+    /// The store of a page's fragment, `location.hash`: `#/?store`. The route before the `?` is the list
+    /// until a later stage reads it.
+    pub fn of_fragment(hash: &str) -> Result<Self, Refused> {
+        let fragment = hash.strip_prefix('#').unwrap_or(hash);
+        let (_route, stores) = fragment.split_once('?').ok_or(Refused::NoStore)?;
+        let mut stores = stores.split('&').filter(|text| !text.is_empty());
+        match (stores.next(), stores.count()) {
+            (None, _) => Err(Refused::NoStore),
+            (Some(store), 0) => Address::read(store),
+            (Some(_), more) => Err(Refused::Several(more + 1)),
+        }
+    }
+
+    /// The URL under which the store's `objects/` lies, with its `/`.
+    fn base(&self) -> String {
+        match &self.whence {
+            Whence::Github(github) => github.base(),
+            Whence::Base(base) => base.to_string(),
+        }
+    }
+
+    /// The names of the store's objects, a JSON array (`prodrome manifest` writes it).
+    #[must_use]
+    pub fn index_url(&self) -> String {
+        format!("{}index.json", self.base())
+    }
+
+    #[must_use]
+    pub fn object_url(&self, name: &Hash) -> String {
+        format!("{}objects/{}.py", self.base(), name.to_hex())
+    }
+}
+
+impl fmt::Display for Address {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Label::Named(Name(name)) = &self.label {
+            write!(f, "{name}=")?;
+        }
+        match &self.whence {
+            Whence::Github(github) => write!(f, "{github}")?,
+            Whence::Base(base) => write!(f, "{base}")?,
+        }
+        if let Pin::Genesis(genesis) = &self.pin {
+            write!(f, "!{}", genesis.to_hex())?;
+        }
+        Ok(())
+    }
+}
