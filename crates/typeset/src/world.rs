@@ -1,6 +1,7 @@
 //! What a compilation sees: the files and fonts the page handed over, and nothing else.
 
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::str::FromStr;
 use std::sync::OnceLock;
 
@@ -71,14 +72,26 @@ impl Project {
         self.fonts.len() - before
     }
 
+    /// Sets a file. The same text again changes nothing, so what was memoised from the file still holds; new text over a file
+    /// that was parsed is an edit of the parse.
     pub fn set(&mut self, path: &str, text: &str) -> Result<(), String> {
-        self.files.insert(
-            id_of(path)?,
-            File {
-                text: text.to_owned(),
-                source: OnceLock::new(),
-            },
-        );
+        match self.files.entry(id_of(path)?) {
+            Entry::Occupied(mut held) => {
+                let file = held.get_mut();
+                if file.text != text {
+                    text.clone_into(&mut file.text);
+                    if let Some(source) = file.source.get_mut() {
+                        source.replace(text);
+                    }
+                }
+            }
+            Entry::Vacant(free) => {
+                free.insert(File {
+                    text: text.to_owned(),
+                    source: OnceLock::new(),
+                });
+            }
+        }
         Ok(())
     }
 
