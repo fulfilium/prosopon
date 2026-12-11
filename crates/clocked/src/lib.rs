@@ -10,6 +10,8 @@ mod delay;
 mod fixed;
 pub mod laws;
 mod pool;
+#[cfg(test)]
+mod tests;
 
 pub use buffer::{
     Ends, Full, Kind, Latest, Lerp, Lerped, Queue, Read, Room, Write, latest, lerp, queue,
@@ -306,7 +308,7 @@ impl<M: Reset, const N: usize> Reset for [M; N] {
 
 /// A record whose every field is a machine on one clock, stepped once a tick in the order written: the product,
 /// written as one machine whose input and output are records of the same fields, and whose reset resets each. It
-/// cannot forget a field, since each record names them all; `examples/looper` writes a bank of loops with it.
+/// cannot forget a field, since each record names them all.
 #[macro_export]
 macro_rules! product {
     ($vis:vis struct $name:ident, $input:ident, $output:ident on $clock:ty { $($field:ident: $ty:ty),* $(,)? }) => {
