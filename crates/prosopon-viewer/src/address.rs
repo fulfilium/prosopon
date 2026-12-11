@@ -1,16 +1,18 @@
-//! The store the page shows, read once from the page's fragment: `#/?[label=]where[!genesis]`, where
-//! `where` is `gh:owner/repo[@ref][/dir...]` or a base URL. A value of [`Address`] is one that can be
-//! fetched, so nothing after the parse checks it again.
+//! What the page shows, read once from the page's fragment: `#<route>?[label=]where[!genesis]`, where
+//! the route is `/` for the list or `/todo/<id>` for a todo's page, and `where` is
+//! `gh:owner/repo[@ref][/dir...]` or a base URL. A value of [`Address`] is one that can be fetched, and a
+//! value of [`Fragment`] names a route and one such store, so nothing after the parse checks either again.
 //!
-//! Two laws hold, and `tests/address.rs` checks both:
+//! Four laws hold, and `tests/address.rs` checks them:
 //!
-//! - what [`Address::read`] reads, [`Display`](fmt::Display) prints back to the same value;
+//! - what [`Address::read`] reads, [`Display`](fmt::Display) prints back to the same value, and so does
+//!   what [`Fragment::read`] reads, whether its route is the list or a todo;
 //! - the URLs of a `gh:` address have the owner and repository the address names, whatever `.` and `..`
 //!   its text holds, because a `.` or `..` part of a ref or a directory is refused.
 
 use std::fmt;
 
-use prodrome::event::Hash;
+use prodrome::event::{Hash, TodoId};
 use prosopon::component;
 use url::{Host, Url};
 
@@ -53,6 +55,10 @@ pub enum Refused {
     Scheme,
     #[error("a base URL holds no user or password")]
     Credentials,
+    #[error("the page is `#/` for the list or `#/todo/<id>` for a todo, and {0:?} is neither")]
+    Route(String),
+    #[error("{0:?} is not a todo's id (a-z, 0-9, _ and -)")]
+    Todo(String),
 }
 
 /// The characters a component prints as they are; every other byte prints as `%XX`. The set leaves out
@@ -343,19 +349,6 @@ impl Address {
         Ok(Address { label, whence, pin })
     }
 
-    /// The store of a page's fragment, `location.hash`: `#/?store`. The route before the `?` is the list
-    /// until a later stage reads it.
-    pub fn of_fragment(hash: &str) -> Result<Self, Refused> {
-        let fragment = hash.strip_prefix('#').unwrap_or(hash);
-        let (_route, stores) = fragment.split_once('?').ok_or(Refused::NoStore)?;
-        let mut stores = stores.split('&').filter(|text| !text.is_empty());
-        match (stores.next(), stores.count()) {
-            (None, _) => Err(Refused::NoStore),
-            (Some(store), 0) => Address::read(store),
-            (Some(_), more) => Err(Refused::Several(more + 1)),
-        }
-    }
-
     /// The URL under which the store's `objects/` lies, with its `/`.
     fn base(&self) -> String {
         match &self.whence {
@@ -373,6 +366,68 @@ impl Address {
     #[must_use]
     pub fn object_url(&self, name: &Hash) -> String {
         format!("{}objects/{}.py", self.base(), name.to_hex())
+    }
+}
+
+/// What the page shows of the store.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Route {
+    /// The open todos, in the order of their price.
+    List,
+    /// One todo's text, price, groups and history. The id is well formed; the store may not hold it.
+    Todo(TodoId),
+}
+
+impl Route {
+    fn read(text: &str) -> Result<Self, Refused> {
+        if text == "/" {
+            return Ok(Route::List);
+        }
+        let id = text
+            .strip_prefix("/todo/")
+            .ok_or_else(|| Refused::Route(text.to_owned()))?;
+        TodoId::new(id)
+            .map(Route::Todo)
+            .map_err(|_| Refused::Todo(id.to_owned()))
+    }
+}
+
+impl fmt::Display for Route {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Route::List => f.write_str("/"),
+            Route::Todo(id) => write!(f, "/todo/{}", id.as_str()),
+        }
+    }
+}
+
+/// A page's fragment, `location.hash`: `#<route>?<store>`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Fragment {
+    pub route: Route,
+    pub store: Address,
+}
+
+impl Fragment {
+    pub fn read(hash: &str) -> Result<Self, Refused> {
+        let fragment = hash.strip_prefix('#').unwrap_or(hash);
+        let (route, stores) = fragment.split_once('?').ok_or(Refused::NoStore)?;
+        let mut stores = stores.split('&').filter(|text| !text.is_empty());
+        let store = match (stores.next(), stores.count()) {
+            (None, _) => Err(Refused::NoStore),
+            (Some(store), 0) => Address::read(store),
+            (Some(_), more) => Err(Refused::Several(more + 1)),
+        }?;
+        Ok(Fragment {
+            route: Route::read(route)?,
+            store,
+        })
+    }
+}
+
+impl fmt::Display for Fragment {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "#{}?{}", self.route, self.store)
     }
 }
 

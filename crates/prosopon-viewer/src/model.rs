@@ -8,7 +8,7 @@ use prosopon::answered;
 use viewtree::Answer;
 
 use crate::Effect;
-use crate::address::{Address, Github, Refused, Whence};
+use crate::address::{Address, Fragment, Github, Refused, Whence};
 use crate::ask::Ask;
 use crate::bounds;
 use crate::list::{Fetched, Listing, Missing, Object};
@@ -68,7 +68,7 @@ impl Model {
             .map_err(|e| e.to_string())
             .and_then(|instant| fpl::datetime_of(instant).map_err(|e| e.to_string()))
             .map_err(|e| format!("the page's clock: {e}"));
-        match (Address::of_fragment(&opening.hash), now) {
+        match (Fragment::read(&opening.hash).map(|f| f.store), now) {
             (Err(refused), _) => (Model::Refused(refused), Vec::new()),
             (Ok(_), Err(words)) => (Model::Failed(words), Vec::new()),
             (Ok(address), Ok(now)) => {

@@ -5,11 +5,13 @@
 //! 2. one form: a text that parses prints as an address that parses to the same value;
 //! 3. the address printed is the address fetched: for each `gh:` text that parses, `.` and `..` attacks
 //!    included, the URLs the page fetches lie under the owner and repository the text names, with no `.`,
-//!    `..` or empty part, which a browser would rewrite.
+//!    `..` or empty part, which a browser would rewrite;
+//! 4. a fragment, whose route is the list or a todo, prints then parses to itself.
 
+use prodrome::event::TodoId;
 use proptest::prelude::*;
 use prosopon_viewer::address::{
-    Address, Base, Github, Label, Name, Pin, Ref, Refused, Rev, Whence,
+    Address, Base, Fragment, Github, Label, Name, Pin, Ref, Refused, Rev, Route, Whence,
 };
 
 /// Text that holds the characters the grammar reserves, beside plain ones and some outside ASCII.
@@ -89,10 +91,23 @@ fn address() -> impl Strategy<Value = Address> {
         .prop_map(|(label, whence, pin)| Address { label, whence, pin })
 }
 
+fn route() -> impl Strategy<Value = Route> {
+    prop_oneof![
+        Just(Route::List),
+        "[a-z0-9_-]{1,40}".prop_map(|id| Route::Todo(TodoId::new(id).expect("an id"))),
+    ]
+}
+
 proptest! {
     #[test]
     fn what_is_printed_parses_back_to_the_same_address(address in address()) {
         prop_assert_eq!(Address::read(&address.to_string()), Ok(address));
+    }
+
+    #[test]
+    fn a_fragment_prints_and_parses_to_itself(route in route(), store in address()) {
+        let fragment = Fragment { route, store };
+        prop_assert_eq!(Fragment::read(&fragment.to_string()), Ok(fragment));
     }
 
     #[test]
@@ -136,12 +151,23 @@ proptest! {
 }
 
 #[test]
-fn a_fragment_names_one_store() {
-    assert_eq!(Address::of_fragment("#/"), Err(Refused::NoStore));
-    assert_eq!(Address::of_fragment("#/?"), Err(Refused::NoStore));
+fn a_fragment_names_a_route_and_one_store() {
+    let read = |hash| Fragment::read(hash).map(|f| f.route);
+    assert_eq!(read("#/"), Err(Refused::NoStore));
+    assert_eq!(read("#/?"), Err(Refused::NoStore));
+    assert_eq!(read("#/?gh:a/b&gh:c/d"), Err(Refused::Several(2)));
+    assert_eq!(read("#/?gh:a/b"), Ok(Route::List));
     assert_eq!(
-        Address::of_fragment("#/?gh:a/b&gh:c/d"),
-        Err(Refused::Several(2))
+        read("#/todo/build?gh:a/b"),
+        Ok(Route::Todo(TodoId::new("build").expect("an id")))
     );
-    assert!(Address::of_fragment("#/?gh:a/b").is_ok());
+    assert_eq!(
+        read("#/todo/Build?gh:a/b"),
+        Err(Refused::Todo("Build".to_owned()))
+    );
+    assert_eq!(read("#/todo/?gh:a/b"), Err(Refused::Todo(String::new())));
+    assert_eq!(
+        read("#/other?gh:a/b"),
+        Err(Refused::Route("/other".to_owned()))
+    );
 }
