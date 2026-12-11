@@ -5,8 +5,12 @@
 //! The module's use is the framework's `typeset.ts`: it sets the document's files, adds the fonts, compiles, and takes the
 //! pages as SVG and the values of the `metadata` a label names as JSON.
 
+mod diagnostic;
+mod offsets;
 mod text;
 mod world;
+
+pub use diagnostic::{Diagnostic, Place, Severity, lines};
 
 use typst::foundations::{Label, Selector};
 use typst::introspection::Introspector;
@@ -15,9 +19,8 @@ use typst_layout::PagedDocument;
 use typst_svg::SvgOptions;
 use world::Project;
 
-/// The pages of a compiled document as SVG, one string each; or what the compiler said, as `path:line:column: severity:
-/// message` lines.
-pub type Compiled = Result<Vec<String>, String>;
+/// The pages of a compiled document as SVG, one string each; or what the compiler said.
+pub type Compiled = Result<Vec<String>, Vec<Diagnostic>>;
 
 /// The files and fonts a document is compiled from, and the last document compiled.
 #[derive(Default)]
@@ -40,7 +43,10 @@ impl Typesetter {
     /// Compiles the file at `main`. The document stays for [`Typesetter::metadata`] until the next compile.
     pub fn compile(&mut self, main: &str) -> Compiled {
         self.document = None;
-        let world = self.project.world(main)?;
+        let world = self
+            .project
+            .world(main)
+            .map_err(|e| vec![Diagnostic::error(e)])?;
         let warned = typst::compile::<PagedDocument>(&world);
         let compiled = match warned.output {
             Ok(document) => {
@@ -61,9 +67,8 @@ impl Typesetter {
                 .warnings
                 .iter()
                 .chain(errors.iter())
-                .map(|diagnostic| world::describe(&world, diagnostic))
-                .collect::<Vec<_>>()
-                .join("\n")),
+                .map(|diagnostic| Diagnostic::of(&world, diagnostic))
+                .collect()),
         };
         typst::comemo::evict(10);
         compiled
@@ -112,11 +117,44 @@ mod export {
         }
 
         pub fn compile(&mut self, main: &str) -> Result<Vec<String>, String> {
-            self.0.compile(main)
+            self.0.compile(main).map_err(|d| crate::lines(&d))
         }
 
         pub fn metadata(&self, label: &str) -> Result<String, String> {
             self.0.metadata(label)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_diagnostic_places_its_range_in_utf16_units() {
+        // `é` is two bytes and one unit, so `nope` is bytes 4 to 8 and units 3 to 7.
+        let mut typesetter = Typesetter::default();
+        typesetter.set_file("/main.typ", "é #nope").expect("a path");
+        let Err(diagnostics) = typesetter.compile("/main.typ") else {
+            panic!("an unknown name compiled")
+        };
+        let place = diagnostics
+            .iter()
+            .find_map(|d| d.place.clone())
+            .expect("the error has a place");
+        assert_eq!(
+            place,
+            Place {
+                file: "/main.typ".to_owned(),
+                from: 3,
+                to: 7,
+                line: 1,
+                column: 4
+            }
+        );
+        assert_eq!(
+            lines(&diagnostics),
+            "/main.typ:1:4: error: unknown variable: nope"
+        );
     }
 }
