@@ -8,8 +8,19 @@ mod support;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
+use prodrome::composed::Composed;
+use prodrome::event::{Hash, TodoEvent, TodoId};
+use prodrome::fold;
+use prodrome::fpl::{self, Env, Stores};
+use prodrome::groups::Plan;
+use prodrome::policy::Untrusted;
+use prodrome::reference::Todo;
+use prodrome::registers::Node;
+use prodrome::view::{self, Entry};
+use prodrome_wasm_exports::{Replica, Sender, SideReplica};
 use prosopon_viewer::Viewer;
-use prosopon_viewer::list::Unpriced;
+use prosopon_viewer::address::{Fragment, Route};
+use prosopon_viewer::list::{Object, Unpriced};
 use serde_json::{Value, json};
 use support::fixture;
 use support::serve::{Got, get, serve};
@@ -88,6 +99,27 @@ impl Browser {
                 self.answer(effect, serve(effect["path"].as_str().expect("a path")));
             }
         }
+    }
+
+    /// The `href` of each element with this class, in page order.
+    fn links(&self, class: &str) -> Vec<String> {
+        let mut all = Vec::new();
+        self.dom.ids(ROOT, &mut all);
+        all.into_iter()
+            .filter_map(|id| match &self.dom.nodes[&id] {
+                Shape::Element { attrs, .. } if attrs.get("class").is_some_and(|c| c == class) => {
+                    attrs.get("href").cloned()
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The address moves to `hash`, as the host tells the page when the fragment changes.
+    fn moved(&mut self, hash: &str) {
+        let told = json!({"type": "Context", "hash": hash}).to_string();
+        let patches = self.host.input(&told).expect("an input");
+        self.paint(&patches.expect("a context the host holds"));
     }
 
     /// The words of each text node under the elements with this class, in page order.
@@ -322,4 +354,142 @@ fn the_store_lists_what_the_library_keeps_and_says_what_it_leaves_out() {
         )
     );
     assert_eq!(page.words("failed"), [words]);
+}
+
+/// What the library says of the todo `id` of the store at `store`, read as the page reads it, at `NOW`.
+struct Library {
+    price: Option<f64>,
+    groups: Vec<String>,
+    /// Each event of its entry, in the entry's own order, as `<at> <kind> by <actor>`.
+    history: Vec<String>,
+}
+
+fn library(store: &Path, id: &str) -> Library {
+    let objects: Vec<Object> = std::fs::read_dir(store.join("objects"))
+        .expect("the objects")
+        .map(|file| {
+            let path = file.expect("a file").path();
+            let name = path.file_stem().and_then(|n| n.to_str()).expect("a name");
+            let text = std::fs::read_to_string(&path).expect("a print");
+            Object::new(&Hash::new(name.to_owned()).expect("a hash"), text)
+        })
+        .collect();
+    let sent = serde_json::to_string(&objects).expect("objects print");
+    let replica = Replica::<Composed<Todo>>::composed(&sent, Sender::Stranger)
+        .map(SideReplica::of)
+        .expect("the store reads");
+    let (_, (nodes, definitions)) = replica.read().expect("the store holds a DAG");
+    let now = fpl::datetime_of(fpl::parse_iso(NOW).expect("an instant")).expect("a moment");
+    let view::Read { set, entries } =
+        view::read_with(nodes, definitions, now, &Untrusted::none(), &Stores::new())
+            .expect("a reading");
+    let id = TodoId::new(id).expect("an id");
+    let open: Vec<Entry<TodoEvent<Todo>>> =
+        entries.iter().filter(|e| e.is_open()).cloned().collect();
+    let none = Env::new();
+    let env = open
+        .first()
+        .and_then(|e| set.member(&fold::prodrome_of(e.genesis.as_ref())))
+        .map_or(&none, |member| &member.env);
+    let plan = Plan::read(&open, env, fpl::instant_of(now)).expect("a plan");
+    let created = |todo: &TodoId| {
+        nodes
+            .iter()
+            .find_map(|node: &Node<TodoEvent<Todo>>| match node.event() {
+                Some(TodoEvent::Created(created)) if &created.todo == todo => {
+                    Some(created.text.clone())
+                }
+                _ => None,
+            })
+    };
+    let entry = entries.iter().find(|e| e.key == id).expect("an entry");
+    let history = entry
+        .stream
+        .iter()
+        .map(|name| {
+            let event = nodes
+                .iter()
+                .find(|node| node.name() == name)
+                .and_then(Node::event)
+                .expect("the event of an object of the stream");
+            format!(
+                "{} {} by {}",
+                fpl::iso(fpl::instant_of(event.at())),
+                event.kind_name(),
+                event.actor().as_str()
+            )
+        })
+        .collect();
+    Library {
+        price: plan.price(&id),
+        groups: plan
+            .groups_of(&id)
+            .map(|group| created(group).expect("a group's text"))
+            .collect(),
+        history,
+    }
+}
+
+#[test]
+fn a_todos_page_shows_what_the_library_reads_of_its_entry() {
+    let (dir, host) = fixtures();
+    let store = format!("http://{host}/rooted/");
+
+    // The list's own link to a todo is the address the page moves to, and the page there says what the library
+    // reads: the todo's price and groups, and each event of its entry, in order.
+    let mut page = Browser::open(&format!("#/?{store}"));
+    let rows = page.settle(&loopback(host)).expect("a list");
+    let row = rows.iter().find(|r| r["id"] == "lint").expect("a row");
+    let href = row["href"].as_str().expect("a link");
+    assert_eq!(
+        Fragment::read(href).map(|f| f.route),
+        Ok(Route::Todo(TodoId::new("lint").expect("an id")))
+    );
+    page.moved(href);
+    let lint = library(&dir.join("rooted"), "lint");
+    assert_eq!(page.words("text"), ["Fix the lints"]);
+    assert_eq!(
+        page.words("price"),
+        [format!(
+            "Price {:.2}, where lower is more urgent",
+            lint.price.expect("a price")
+        )]
+    );
+    let listed = row["price"].as_f64().expect("a price");
+    assert!((lint.price.expect("a price") - listed).abs() < 1e-12);
+    assert_eq!(page.words("group"), lint.groups);
+    assert_eq!(page.words("event"), lint.history);
+    assert_eq!(lint.history.len(), 2);
+    assert_eq!(page.links("to-list"), [format!("#/?{store}")]);
+
+    // A completed todo is held but not in the list: it has no price, and its history ends where it was completed.
+    let mut page = Browser::open(&format!("#/todo/release?{store}"));
+    page.settle(&loopback(host)).expect("a list");
+    let release = library(&dir.join("rooted"), "release");
+    assert_eq!(page.words("event"), release.history);
+    assert!(
+        release
+            .history
+            .last()
+            .is_some_and(|e| e.contains("Completed"))
+    );
+    assert_eq!(
+        page.words("price"),
+        ["No longer open, so it is not in the list and has no price"]
+    );
+
+    // A store with no root says why the todo has no price, as the list does.
+    let mut page = Browser::open(&format!("#/todo/alpha?http://{host}/unrooted/"));
+    page.settle(&loopback(host)).expect("a list");
+    assert_eq!(page.words("price"), [Unpriced::NoRoot.notice()]);
+
+    // An id the store does not hold: the page says so, and the list is one link away.
+    let mut page = Browser::open(&format!("#/todo/nonesuch?{store}"));
+    page.settle(&loopback(host)).expect("a list");
+    assert_eq!(
+        page.words("not-held"),
+        ["The store holds no todo nonesuch."]
+    );
+    assert_eq!(page.words("text"), Vec::<String>::new());
+    assert_eq!(page.links("to-list"), [format!("#/?{store}")]);
 }

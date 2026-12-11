@@ -1,9 +1,11 @@
+use prodrome::event::TodoId;
 use viewtree::kit::para;
 use viewtree::node::block;
-use viewtree::{Node, view};
+use viewtree::{Attr, Node, view};
 
-use crate::list::{Listing, Order};
-use crate::model::Model;
+use crate::address::{Address, Fragment, Route};
+use crate::list::{Listing, Order, Page, Standing};
+use crate::model::{Load, Model};
 use crate::msg::Msg;
 use crate::names::Cut;
 
@@ -14,11 +16,20 @@ impl Model {
             Model::Refused(refused) => {
                 view! { Div "viewer" [para("refused", refused.to_string())] }
             }
-            Model::Naming { .. } | Model::Fetching(_) | Model::Typesetting(_) => {
-                view! { Div "viewer" [para("reading", "Reading the store")] }
-            }
-            Model::Failed(words) => view! { Div "viewer" [para("failed", words.as_str())] },
-            Model::Listed(listing) => view! { Div "viewer" [listing.notices(), list()] },
+            Model::Open { store, route, load } => match (load, route) {
+                (Load::Failed(words), _) => {
+                    view! { Div "viewer" [para("failed", words.as_str())] }
+                }
+                (Load::Typesetting(listing) | Load::Listed(listing), Route::Todo(id)) => {
+                    view! { Div "viewer" [listing.notices(), todo(listing, store, id)] }
+                }
+                (Load::Listed(listing), Route::List) => {
+                    view! { Div "viewer" [listing.notices(), list()] }
+                }
+                (Load::Naming { .. } | Load::Fetching(_) | Load::Typesetting(_), _) => {
+                    view! { Div "viewer" [para("reading", "Reading the store")] }
+                }
+            },
         }
     }
 }
@@ -49,4 +60,68 @@ impl Listing {
 /// The page of the list's document that the host typesets into the block.
 fn list() -> Node<Msg> {
     view! { Section "list" [block("1", "Typesetting")] }
+}
+
+/// A link to the store's list, the one place every page of a todo leads back to.
+fn to_list(store: &Address) -> Node<Msg> {
+    let href = Fragment {
+        route: Route::List,
+        store: store.clone(),
+    }
+    .to_string();
+    view! { A "to-list" {Attr::Href => href} ["The open todos"] }
+}
+
+/// The page of the todo `id`, or the words that the store holds none.
+fn todo(listing: &Listing, store: &Address, id: &TodoId) -> Node<Msg> {
+    match listing.pages.get(id) {
+        None => view! { Section "todo" [
+            to_list(store),
+            para("not-held", format!("The store holds no todo {}.", id.as_str())),
+        ] },
+        Some(page) => view! { Section "todo" [
+            to_list(store),
+            view! { H1 "text" [page.todo.text.as_str()] },
+            para("price", price(&listing.order, page)),
+            groups(page),
+            history(page),
+        ] },
+    }
+}
+
+fn price(order: &Order, page: &Page) -> String {
+    match (&page.standing, order) {
+        (Standing::Open(Some(price)), _) => {
+            format!("Price {price:.2}, where lower is more urgent")
+        }
+        (Standing::Open(None), Order::Unpriced(why)) => why.notice(),
+        (Standing::Open(None), Order::Priced) => "No price".to_owned(),
+        (Standing::Closed, _) => {
+            "No longer open, so it is not in the list and has no price".to_owned()
+        }
+    }
+}
+
+fn groups(page: &Page) -> Node<Msg> {
+    let named: Vec<Node<Msg>> = page
+        .groups
+        .iter()
+        .map(|group| view! { Li "group" [group.text.as_str()] })
+        .collect();
+    if named.is_empty() {
+        para("groups", "In no group")
+    } else {
+        view! { Div "groups" [para("heading", "In the groups"), view! { Ul [named] }] }
+    }
+}
+
+fn history(page: &Page) -> Node<Msg> {
+    let events: Vec<Node<Msg>> = page
+        .history
+        .iter()
+        .map(|event| {
+            view! { Li "event" [format!("{} {} by {}", event.at, event.kind, event.actor)] }
+        })
+        .collect();
+    view! { Div "history" [para("heading", "History"), view! { Ol [events] }] }
 }

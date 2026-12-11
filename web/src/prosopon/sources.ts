@@ -35,6 +35,13 @@ export namespace sources {
     return () => document.removeEventListener("keydown", press)
   }
 
+  // The address's fragment moved: `moved` is called at each `hashchange`, and the returned function stops it. This is a source
+  // of a page's surroundings (`plain.mount`'s `hear`), not of a program's `Sub`.
+  export const hashchange = (moved: () => void): (() => void) => {
+    addEventListener("hashchange", moved)
+    return () => removeEventListener("hashchange", moved)
+  }
+
   // The next frame is asked before this one is answered: the answer may end the source, which cancels the next.
   export const frames = (ask: Handle, send: Send): (() => void) => {
     let f = requestAnimationFrame(function tick() {

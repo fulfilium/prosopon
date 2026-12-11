@@ -2,19 +2,22 @@
 // it. The program names the store's files by URL and the page fetches them, with no credentials and no referrer, from the
 // store's own host and nowhere else; it never reads them. The program hands the rows of the list to `/typeset/list`, which
 // compiles `list.typ` in the page with the rows as its data (`typeset.ts`), and the block of the list shows the page.
+// A todo's page is nodes of the program's own view; the program hears the address move as its context.
 // It reaches the framework alone (`test/framework.test.ts`).
 
 import host from "../prosopon/host"
 import effects from "../prosopon/effects"
 import plain from "../prosopon/plain"
+import sources from "../prosopon/sources"
 import typeset from "../prosopon/typeset"
 import { VERDICTS } from "../wire/generated/prosopon"
 import type { Effect, Input } from "../wire/generated/prosopon"
 import type { Answer, Handle } from "../wire/generated/viewtree"
 import init, { ViewerPage } from "./viewer.js"
 
-// The program's context holds nothing (`prosopon::Nothing`); `object` stands for it, as the generated `Nothing` admits no `type` tag.
-type In = Input<object, Handle, Handle, Handle>
+// The program's context is the page's fragment, which it reads again each time the address moves.
+type Context = { readonly hash: string }
+type In = Input<Context, Handle, Handle, Handle>
 type Out = Effect<Handle, never>
 type Around = { readonly box: () => Element }
 
@@ -101,7 +104,7 @@ plain.mount<In, Out, Handle, never, Around>(
     verdicts: VERDICTS,
     handlers,
     listen: () => () => {},
-    surroundings: { input: () => ({ type: "Context" }), hear: [] },
+    surroundings: { input: () => ({ type: "Context", hash: location.hash }), hear: [sources.hashchange] },
   },
   root,
 )

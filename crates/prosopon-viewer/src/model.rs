@@ -8,7 +8,7 @@ use prosopon::answered;
 use viewtree::Answer;
 
 use crate::Effect;
-use crate::address::{Address, Github, Refused, Whence};
+use crate::address::{Address, Fragment, Github, Refused, Route, Whence};
 use crate::ask::Ask;
 use crate::bounds;
 use crate::list::{Fetched, Listing, Missing, Object};
@@ -26,7 +26,6 @@ pub struct Opening {
 /// The objects still to ask of the host, the ones asked and awaited, and what came.
 #[derive(Debug, Clone)]
 pub struct Fetching {
-    address: Address,
     now: Datetime,
     queue: VecDeque<Hash>,
     waiting: BTreeSet<Hash>,
@@ -43,16 +42,26 @@ pub enum Source {
 
 #[derive(Debug, Clone)]
 pub enum Model {
-    /// The fragment names no store this page can fetch.
+    /// The fragment names no store this page can fetch, or the page moved to one it cannot show.
     Refused(Refused),
+    /// The page shows `route` of `store`, which loads as `load` says.
+    Open {
+        store: Box<Address>,
+        route: Route,
+        load: Load,
+    },
+}
+
+/// How far the store is read.
+#[derive(Debug, Clone)]
+pub enum Load {
     /// The store's names, asked.
     Naming {
-        address: Address,
         now: Datetime,
         from: Source,
     },
     Fetching(Box<Fetching>),
-    /// The list is read, and its rows are with the host to typeset.
+    /// The store is read, and the rows of its list are with the host to typeset.
     Typesetting(Listing),
     /// The host typeset the list, and the block of its page shows it.
     Listed(Listing),
@@ -68,35 +77,72 @@ impl Model {
             .map_err(|e| e.to_string())
             .and_then(|instant| fpl::datetime_of(instant).map_err(|e| e.to_string()))
             .map_err(|e| format!("the page's clock: {e}"));
-        match (Address::of_fragment(&opening.hash), now) {
+        match (Fragment::read(&opening.hash), now) {
             (Err(refused), _) => (Model::Refused(refused), Vec::new()),
-            (Ok(_), Err(words)) => (Model::Failed(words), Vec::new()),
-            (Ok(address), Ok(now)) => {
+            (Ok(Fragment { route, store }), Err(words)) => {
+                let load = Load::Failed(words);
+                let store = Box::new(store);
+                (Model::Open { store, route, load }, Vec::new())
+            }
+            (Ok(Fragment { route, store }), Ok(now)) => {
                 let asked = Effect::Get {
                     ask: Ask::Index,
-                    path: address.index_url(),
+                    path: store.index_url(),
                 };
                 let from = Source::Index;
                 let deadline = Effect::Timer {
                     ask: Ask::Deadline,
                     after: bounds::DEADLINE_MS,
                 };
-                (Model::Naming { address, now, from }, vec![asked, deadline])
+                let load = Load::Naming { now, from };
+                let store = Box::new(store);
+                (Model::Open { store, route, load }, vec![asked, deadline])
             }
         }
     }
 
     pub fn update(&mut self, msg: Msg) -> Vec<Effect> {
-        let Msg::Answered(ask, answer) = msg;
+        match (&mut *self, msg) {
+            (
+                Model::Open { store, route, .. },
+                Msg::Moved(Ok(Fragment {
+                    route: to,
+                    store: at,
+                })),
+            ) if **store == at => {
+                *route = to;
+            }
+            (Model::Open { .. }, Msg::Moved(Err(refused))) => *self = Model::Refused(refused),
+            (Model::Open { store, .. }, Msg::Moved(Ok(Fragment { store: other, .. }))) => {
+                *self = Model::Refused(Refused::Reopen {
+                    shown: store.to_string(),
+                    asked: other.to_string(),
+                });
+            }
+            (Model::Open { store, load, .. }, Msg::Answered(ask, answer)) => {
+                let (next, asked) = load.update(store, ask, answer);
+                if let Some(next) = next {
+                    *load = next;
+                }
+                return asked;
+            }
+            (Model::Refused(_), Msg::Moved(_) | Msg::Answered(..)) => {}
+        }
+        Vec::new()
+    }
+}
+
+impl Load {
+    /// What the load becomes at the host's answer to `ask`, where it changes, and what is asked next.
+    fn update(&mut self, store: &Address, ask: Ask, answer: Answer) -> (Option<Load>, Vec<Effect>) {
         let (next, asked) = match (&mut *self, ask) {
             (
-                Model::Naming {
-                    address,
+                Load::Naming {
                     now,
                     from: Source::Index,
                 },
                 Ask::Index,
-            ) => match (answer, &address.whence) {
+            ) => match (answer, &store.whence) {
                 // A host with no `index.json` may still be listed, if it is GitHub.
                 (Answer::Refused { status: 404, .. }, Whence::Github(github)) => {
                     let asked = Effect::Get {
@@ -104,68 +150,63 @@ impl Model {
                         path: github.tree_url(),
                     };
                     let from = Source::Tree(Box::new(github.clone()));
-                    let (address, now) = (address.clone(), *now);
-                    (Model::Naming { address, now, from }, vec![asked])
+                    (Load::Naming { now: *now, from }, vec![asked])
                 }
                 (Answer::Refused { status: 404, .. }, Whence::Base(base)) => failed(format!(
                     "{base} has no index.json, and a plain host cannot list objects/: write one with `prodrome manifest`"
                 )),
                 (answer, _) => match answered::<Vec<String>>(answer).and_then(Names::of_index) {
-                    Ok(names) => Fetching::begin(address, *now, names),
+                    Ok(names) => Fetching::begin(store, *now, names),
                     Err(words) => failed(format!("index.json: {words}")),
                 },
             },
             (
-                Model::Naming {
-                    address,
+                Load::Naming {
                     now,
                     from: Source::Tree(github),
                 },
                 Ask::Tree,
             ) => match tree(answer).and_then(|listing| Names::of_tree(github, &listing)) {
-                Ok(names) => Fetching::begin(address, *now, names),
+                Ok(names) => Fetching::begin(store, *now, names),
                 Err(words) => failed(words),
             },
-            (Model::Fetching(fetching), Ask::Object(name)) => {
+            (Load::Fetching(fetching), Ask::Object(name)) => {
                 fetching.arrived(name, answer);
-                let asked = fetching.ask_more();
+                let asked = fetching.ask_more(store);
                 if fetching.waiting.is_empty() {
-                    fetching.listed()
+                    fetching.listed(store)
                 } else {
-                    return asked;
+                    return (None, asked);
                 }
             }
-            (Model::Fetching(fetching), Ask::Deadline) => {
+            (Load::Fetching(fetching), Ask::Deadline) => {
                 fetching.give_up(&deadline_words());
-                fetching.listed()
+                fetching.listed(store)
             }
-            (Model::Naming { .. }, Ask::Deadline) => {
+            (Load::Naming { .. }, Ask::Deadline) => {
                 failed(format!("the store's names were {}", deadline_words()))
             }
-            (Model::Typesetting(listing), Ask::Typeset) => match answer {
-                Answer::Done { .. } => (Model::Listed(listing.clone()), Vec::new()),
+            (Load::Typesetting(listing), Ask::Typeset) => match answer {
+                Answer::Done { .. } => (Load::Listed(listing.clone()), Vec::new()),
                 Answer::Refused { words, .. } => failed(words),
             },
             (
-                Model::Refused(_)
-                | Model::Naming { .. }
-                | Model::Fetching(_)
-                | Model::Typesetting(_)
-                | Model::Listed(_)
-                | Model::Failed(_),
+                Load::Naming { .. }
+                | Load::Fetching(_)
+                | Load::Typesetting(_)
+                | Load::Listed(_)
+                | Load::Failed(_),
                 Ask::Index | Ask::Tree | Ask::Object(_) | Ask::Deadline | Ask::Typeset,
-            ) => return Vec::new(),
+            ) => return (None, Vec::new()),
         };
-        *self = next;
-        asked
+        (Some(next), asked)
     }
 }
 
 impl Fetching {
     /// The store's names are here: the first objects are asked for.
-    fn begin(address: &Address, now: Datetime, names: Names) -> (Model, Vec<Effect>) {
+    fn begin(store: &Address, now: Datetime, names: Names) -> (Load, Vec<Effect>) {
         let mut fetching = Fetching {
-            address: address.clone(),
             now,
             queue: names
                 .hashes
@@ -181,11 +222,11 @@ impl Fetching {
             },
             bytes: 0,
         };
-        let asked = fetching.ask_more();
+        let asked = fetching.ask_more(store);
         if fetching.waiting.is_empty() {
-            fetching.listed()
+            fetching.listed(store)
         } else {
-            (Model::Fetching(Box::new(fetching)), asked)
+            (Load::Fetching(Box::new(fetching)), asked)
         }
     }
 
@@ -231,7 +272,7 @@ impl Fetching {
     }
 
     /// Asks for as many of the objects still to ask as the bound on requests at once leaves room for.
-    fn ask_more(&mut self) -> Vec<Effect> {
+    fn ask_more(&mut self, store: &Address) -> Vec<Effect> {
         let room = bounds::AT_ONCE.saturating_sub(self.waiting.len());
         let next: Vec<Hash> = self.queue.drain(..room.min(self.queue.len())).collect();
         next.into_iter()
@@ -239,30 +280,30 @@ impl Fetching {
                 self.waiting.insert(name);
                 Effect::Get {
                     ask: Ask::Object(name),
-                    path: self.address.object_url(&name),
+                    path: store.object_url(&name),
                 }
             })
             .collect()
     }
 
     /// Every object is here: the list is read, and its rows go to the host to typeset.
-    fn listed(&self) -> (Model, Vec<Effect>) {
-        match Listing::read(&self.fetched, &self.address.pin, self.now) {
+    fn listed(&self, store: &Address) -> (Load, Vec<Effect>) {
+        match Listing::read(&self.fetched, store, self.now) {
             Ok(listing) => {
                 let asked = Effect::Post {
                     ask: Ask::Typeset,
                     path: Ask::LIST.to_owned(),
                     body: listing.rows.clone(),
                 };
-                (Model::Typesetting(listing), vec![asked])
+                (Load::Typesetting(listing), vec![asked])
             }
             Err(unread) => failed(unread.to_string()),
         }
     }
 }
 
-fn failed(words: String) -> (Model, Vec<Effect>) {
-    (Model::Failed(words.clone()), vec![Effect::Toast { words }])
+fn failed(words: String) -> (Load, Vec<Effect>) {
+    (Load::Failed(words.clone()), vec![Effect::Toast { words }])
 }
 
 fn deadline_words() -> String {
