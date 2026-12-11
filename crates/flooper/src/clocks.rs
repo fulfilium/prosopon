@@ -23,14 +23,17 @@ impl Clock for Capture {}
 pub struct Control;
 impl Clock for Control {}
 
+/// The sound card's rate, in samples a second.
+pub const RATE: u32 = 48_000;
+
 /// The kind of a [`Card`] that a sound card's callback drives.
 pub enum Device {}
 
 /// The kind of a [`Card`] that a test or a measurement steps, block by block, with no device.
 pub enum Stepped {}
 
-/// The audio clock at 48 kHz, and the driver its runner owns. A callback or a test loop runs the looper through
-/// [`Card::timed`], which counts the blocks that took longer than the sound they made.
+/// The audio clock at 48 kHz, and the driver its runner owns. A callback or a test loop makes each block through
+/// [`Deadlines::timed`], which counts the blocks that took longer than the sound they made.
 pub struct Card<K> {
     deadlines: Arc<Deadlines>,
     kind: PhantomData<fn() -> K>,
@@ -38,7 +41,7 @@ pub struct Card<K> {
 
 impl<K: 'static> Clock for Card<K> {}
 impl<K: 'static> Periodic for Card<K> {
-    const RATE: u32 = 48_000;
+    const RATE: u32 = RATE;
 }
 
 /// How the blocks of one run met their deadlines. A block misses when it took longer to make than it lasts, or when
@@ -71,6 +74,22 @@ impl Deadlines {
     pub fn ran_dry(&self) {
         self.missed.fetch_add(1, Ordering::Relaxed);
     }
+
+    /// Makes a block of `len` samples with `block`, and counts it against the time the block lasts.
+    pub fn timed<T>(&self, len: usize, block: impl FnOnce() -> T) -> T {
+        let start = Instant::now();
+        let made = block();
+        let took = start.elapsed();
+        #[allow(clippy::cast_precision_loss)]
+        let lasts = Duration::from_secs_f64(len as f64 / f64::from(RATE));
+        let ns = u64::try_from(took.as_nanos()).unwrap_or(u64::MAX);
+        self.blocks.fetch_add(1, Ordering::Relaxed);
+        self.worst_ns.fetch_max(ns, Ordering::Relaxed);
+        if took > lasts {
+            self.missed.fetch_add(1, Ordering::Relaxed);
+        }
+        made
+    }
 }
 
 impl<K: 'static> Card<K> {
@@ -86,22 +105,6 @@ impl<K: 'static> Card<K> {
     #[must_use]
     pub fn deadlines(&self) -> Arc<Deadlines> {
         Arc::clone(&self.deadlines)
-    }
-
-    /// Makes a block of `len` samples with `block`, and counts it against the time the block lasts.
-    pub fn timed<T>(&self, len: usize, block: impl FnOnce() -> T) -> T {
-        let start = Instant::now();
-        let made = block();
-        let took = start.elapsed();
-        #[allow(clippy::cast_precision_loss)]
-        let lasts = Duration::from_secs_f64(len as f64 / f64::from(Self::RATE));
-        let ns = u64::try_from(took.as_nanos()).unwrap_or(u64::MAX);
-        self.deadlines.blocks.fetch_add(1, Ordering::Relaxed);
-        self.deadlines.worst_ns.fetch_max(ns, Ordering::Relaxed);
-        if took > lasts {
-            self.deadlines.missed.fetch_add(1, Ordering::Relaxed);
-        }
-        made
     }
 }
 

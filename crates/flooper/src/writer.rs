@@ -1,7 +1,12 @@
 //! The writer: the one thread that owns the log and the blobs. It appends what the audio thread decided, hashes each
 //! loop it sealed and names it in the log, and gives the tape back as a spare.
 
-use clocked::{Machine, Queue, Read, Tick, Write};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
+
+use clocked::{Machine, Queue, Read, Runner, Tick, Write};
 
 use crate::blob::Blobs;
 use crate::clocks::Control;
@@ -30,6 +35,24 @@ impl Writer {
             spares,
             owed: SPARES,
         }
+    }
+
+    /// Runs the writer on a thread of its own, one tick about every millisecond, until [`Running::stop`].
+    #[must_use]
+    pub fn spawn(mut self) -> Running {
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopped = Arc::clone(&stop);
+        let thread = thread::spawn(move || {
+            let mut control = Runner::new(Control);
+            while !stopped.load(Ordering::Acquire) {
+                control.step(&mut self, ());
+                thread::sleep(Duration::from_millis(1));
+            }
+            // One more tick, for what was sent before the stop.
+            control.step(&mut self, ());
+            self
+        });
+        Running { stop, thread }
     }
 
     #[must_use]
@@ -72,5 +95,22 @@ impl Machine for Writer {
                 }
             }
         }
+    }
+}
+
+/// A writer on its thread.
+pub struct Running {
+    stop: Arc<AtomicBool>,
+    thread: JoinHandle<Writer>,
+}
+
+impl Running {
+    /// Stops the thread and takes the writer back, with everything the audio thread sent it before.
+    #[must_use]
+    pub fn stop(self) -> Writer {
+        self.stop.store(true, Ordering::Release);
+        self.thread
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
     }
 }

@@ -3,11 +3,14 @@
 //! writer thread keeps the log and the loops, named by their hash.
 
 pub mod blob;
+pub mod canvas;
 pub mod clocks;
+pub mod device;
 pub mod font;
 pub mod log;
 pub mod panel;
 pub mod sound;
+pub mod window;
 pub mod wire;
 pub mod writer;
 
