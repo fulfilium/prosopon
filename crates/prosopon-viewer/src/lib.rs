@@ -1,6 +1,6 @@
-//! A store's open todos in the order of their price under its groups, written against the framework
-//! and the library: the address names a store, the host fetches its objects, the library reads them,
-//! and the host typesets the list from the rows `update` hands it.
+//! The open todos of one or several stores, in the order of their price under their groups, written against the
+//! framework and the library: the address names the stores, the host fetches their objects, the library reads and
+//! joins them, and the host typesets the list from the rows `update` hands it.
 #![forbid(unsafe_code)]
 
 pub mod address;
