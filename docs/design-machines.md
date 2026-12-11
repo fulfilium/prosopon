@@ -406,8 +406,9 @@ behind a box. **Fiedler's fixed timestep**: all but its float accumulator.
 
 ## 12. Not settled
 
-What flooper's log holds; whether flooper draws with `tiny-skia` or the GPU (either is a `Canvas`).
-Eviction is settled (§7).
+Eviction is settled (§7). So are flooper's two open points: its log holds decisions only (record, play, overdub, stop, a
+gain, each at a sample of the audio clock, and a loop's length once it is sealed), and it draws with `tiny-skia` on the CPU
+through a `Canvas`, so a GPU canvas changes nothing in the scene (§13).
 
 `type In<'t>` is settled: the core has it. Its costs are three. `Pipe` needs `B: for<'t> Machine<In<'t>
 = A::Out>`, so an output cannot borrow, which a decision never does. A `run` override repeats the trait's
@@ -425,5 +426,15 @@ the unmet bound `<Reads as Machine>::In<'t> = u32`, which names the mismatch.
    as a rate-free applicative with the sampling law, and content-keyed layers with their memo, the
    typesetter on its own clock, Typst behind `Typeset`, and the painting law. It depends on `clocked`;
    flooper draws its panel with it, and its own tests need no Typst.
+
+   Flooper, `crates/flooper`, is built on those two before the host: the log is a typed `Vec` of entries `(sample, decision)` behind
+   `Log::record`, since the repository has no store of its own; a loop's samples are a blob named by the SHA-256 of
+   them, the Prodrome's name of an object, hashed on the writer's thread. The audio thread applies a press with
+   `State::press` at the tick it pops it and stamps it with that tick; the writer folds the same entries with the same
+   function, and a test checks that the fold after every block is the state the audio thread has and that the blob
+   the log names is the loop it plays. A loop's position is `(n - from) mod len` of the sample clock, so no counter
+   is kept. The sound card is the `Device` kind of the audio clock's driver, `Card<K>`; tests and the measurement use
+   the `Stepped` kind, which is a different clock at the same rate. The window is `winit` and `softbuffer`; its labels
+   are set by a pixel font until Typst can be used there.
 3. **The browser host**: `Program` as a machine on the event clock, `Stepper` and `machine::Machine`
    migrated before it (§3), and the effect vocabulary of §8 with its one `Decide` seam to the store.

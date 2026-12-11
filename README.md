@@ -10,9 +10,17 @@ A page framework: a page is a model, a pure `update` and a `view`; a small host 
   a Typst document
 - `crates/prosopon-viewer`, `web/src/viewer`, `web/viewer/list.typ`: the open todos of one or several stores in the order of
   their price under their groups, read from the address's stores with the Prodrome library and typeset from the rows ([plan](docs/viewer-plan.md))
+- `crates/clocked`, `crates/scene`: machines on clocks, and what a frame draws ([docs/design-machines.md](docs/design-machines.md))
+- `crates/flooper`: an audio looper for Linux on those two, with a window and a sound card and no browser
 - `web/src/prosopon`: the painter, the host, and `typeset.ts`, which compiles a Typst document in the page
 
 ## Run an application
+
+flooper is a Linux program, not a page: `nix run .#flooper` opens its window and takes the default sound card, which must
+give 32-bit floats at 48 kHz in and out. `r` records, `s` stops, `o` overdubs, `p` plays; the up and down arrows set the gain;
+escape quits; a click on a button presses it. It prints its log's loops and the blocks that missed their deadline when it
+closes. `cargo run --release -p flooper --example measure` runs a minute of play on a driver with no device and prints the
+same counts, the delay from a press to its sound and the allocations inside the audio blocks.
 
 ```
 nix run .#prosopon-example
