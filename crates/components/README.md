@@ -14,16 +14,24 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   (`role="switch"`, `aria-checked`). `PlacedToggle` is the link form.
 - `Checkbox` is a toggle whose reading, `Tick`, has a third value, `Mixed`, which only a page sets. Its answer is
   `Became(Switch)`, so it cannot say `Mixed`; a press on `Mixed` gives `On`.
+- `Button` does one thing. It is `Ready`, `Pending` or `Unavailable(words)`; only a `Ready` one answers a `Press` with
+  `Pressed`, and the other two say so to a screen reader (`aria-disabled`, and the words). Its press is not a click: the node
+  is marked `data-gesture` (`gesture::DRIVEN`) and a `Recogniser` makes the `Press`.
+- `gesture::Recogniser` is the one pointer machine, on the clock `Events`: the host's edge parses the browser into
+  `PointerEvent` (down, move, up, cancel, scroll, key), and each event, with the scene lent for it, gives `Option<Gesture>`:
+  `Press`, `Drag { from, to }` or `Release { velocity }`. A press is a down and an up on the node `Scene::hit` finds at the
+  origin, with no move past `SLOP`; a scroll, a cancel, a second pointer or a move off the node cancels it; Enter or
+  Space presses a focused node once, not on a repeat. `web/src/prosopon/pointer.ts` is the edge.
 - `Settle` moves a `Share` to a new one over a time, as a machine on the host's frame clock. Its reading `shown(at)`
   is a closed form of the instant and the last `set`, so a late or skipped frame draws the same picture; `moving()`
   says whether the host must keep asking for frames. A `Share` is a number in [0, 1], made once where a number enters.
 - A `Label` is words, and perhaps a count a screen reader names.
 - `laws` holds the checks every part must pass: the draw is idempotent, each handler's event is
-  taken by `step`, and everything a tap lands on carries the class `tap`.
-- `web/src/prosopon/components.css` gives `.tap` its thumb height, `.choice` its look and `.toggle` (and, as a switch, its track) and `.checkbox` their looks,
+  taken by `step`, and everything a tap lands on, a node a gesture drives included, carries the class `tap`.
+- `web/src/prosopon/components.css` gives `.tap` its thumb height, `.choice` its look, `.toggle` (and, as a switch, its track), `.checkbox` and `.button` their looks,
   over custom properties the page sets and with no colour of its own.
-- `components.ts`, written by `scripts/wire.sh`, holds the wire types of `Settle` and `Share`.
+- `components.ts`, written by `scripts/wire.sh`, holds the wire types of `Settle`, `Share` and `PointerEvent`.
 
 ## Depends on
 
-`viewtree`, with its `host` feature (the machine door).
+`viewtree`, with its `host` feature (the machine door); `clocked` for the machine; `scene` for the hit test.

@@ -1,9 +1,10 @@
-//! The wire types of `Settle` and `Share` as TypeScript, written by `tests/contract.rs`, for an
+//! The wire types of `Settle`, `Share` and `PointerEvent` as TypeScript, written by `tests/contract.rs`, for an
 //! application whose page drives a `Settle` through the machine door.
 
 use ts_rs::TS;
 use viewtree::contract::module;
 
+use crate::gesture::{Held, PointerEvent, PointerId, PressKey};
 use crate::settle::{Event, Question};
 use crate::{Settle, Share};
 
@@ -17,6 +18,10 @@ pub fn typescript() -> String {
             Settle::decl(),
             Event::decl(),
             Question::decl(),
+            PointerId::decl(),
+            PressKey::decl(),
+            Held::decl(),
+            PointerEvent::decl(),
         ],
     )
 }

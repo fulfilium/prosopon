@@ -197,6 +197,8 @@ pub enum Attr {
     For,
     Required,
     Pattern,
+    /// A control that is shown but does nothing now, which a screen reader says.
+    AriaDisabled,
     Data(&'static str),
 }
 
@@ -243,6 +245,7 @@ impl Attr {
             Attr::For => "for".to_owned(),
             Attr::Required => "required".to_owned(),
             Attr::Pattern => "pattern".to_owned(),
+            Attr::AriaDisabled => "aria-disabled".to_owned(),
             Attr::Data(suffix) => format!("data-{suffix}"),
         }
     }

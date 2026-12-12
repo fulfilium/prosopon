@@ -175,3 +175,39 @@
   font-variant-numeric: tabular-nums;
   color: var(--ink-muted);
 }
+
+/* Do one thing (`Button`): filled. A gesture drives it, so the browser leaves it its pan and zoom, and its own click and
+   long-press menu do nothing. One that is waiting or cannot be pressed is dimmed, and says why in `.why`, which only a
+   screen reader reads. */
+.button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35em; /* em: beside a glyph */
+  padding: 0 var(--s-3h);
+  border: 2px solid var(--primary);
+  border-radius: var(--r-pill);
+  background: var(--primary);
+  color: var(--on-primary);
+  font: 600 var(--t-body) / 1 var(--f-sans);
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+.button[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.button .why {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

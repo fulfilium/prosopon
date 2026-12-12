@@ -13,16 +13,22 @@ path = "src/lib.rs"
 
 [dependencies]
 clocked = { path = "../clocked" }
+scene = { path = "../scene" }
 serde.workspace = true
 ts-rs.workspace = true
 viewtree = { path = "../viewtree", features = ["host"] }
 
 [dev-dependencies]
 proptest.workspace = true
+serde_json.workspace = true
 
 [[test]]
 name = "contract"
 path = "tests/contract.rs"
+
+[[test]]
+name = "gesture"
+path = "tests/gesture.rs"
 
 [[test]]
 name = "laws"

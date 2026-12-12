@@ -1,19 +1,23 @@
 //! Parts of a page that name no application. See the README.
 #![forbid(unsafe_code)]
 
+pub mod button;
 pub mod checkbox;
 pub mod choice;
 pub mod component;
 pub mod contract;
+pub mod gesture;
 pub mod label;
 pub mod laws;
 pub mod settle;
 pub mod share;
 pub mod toggle;
 
+pub use button::{Availability, Button, Pressed};
 pub use checkbox::{Checkbox, Tick};
 pub use choice::{Choice, Chosen, Out, Pick, PlacedChoice};
 pub use component::Component;
+pub use gesture::{Gesture, PointerEvent, Recogniser};
 pub use label::{Count, Label};
 pub use settle::Settle;
 pub use share::Share;
