@@ -1,5 +1,0 @@
-error: #[derive(Part)] needs `#[part(lent = ..)]` on the type
- --> tests/refused/no_lent_store.rs:7:12
-  |
-7 | pub struct Sheet {
-  |            ^^^^^

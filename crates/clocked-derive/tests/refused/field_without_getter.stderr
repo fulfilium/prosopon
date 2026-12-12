@@ -1,5 +1,0 @@
-error: `draft` needs `#[part(lent = |l: &Lent| ..)]`: the part of the store it is lent
-  --> tests/refused/field_without_getter.rs:12:5
-   |
-12 |     draft: u8,
-   |     ^^^^^

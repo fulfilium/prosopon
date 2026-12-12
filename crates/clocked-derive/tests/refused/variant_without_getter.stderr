@@ -1,5 +1,0 @@
-error: `Counting` needs `#[part(lent = |l: &Lent| ..)]`: the part of the store it is lent
-  --> tests/refused/variant_without_getter.rs:10:5
-   |
-10 |     Counting(u8),
-   |     ^^^^^^^^

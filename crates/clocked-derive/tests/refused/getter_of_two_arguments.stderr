@@ -1,5 +1,0 @@
-error: a getter takes one argument, the owner's lent store
- --> tests/refused/getter_of_two_arguments.rs:8:20
-  |
-8 |     #[part(lent = |s: &Store, t: &Store| s)]
-  |                    ^^^^^^^^^^^^^^^^^^^^

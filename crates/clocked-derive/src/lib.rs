@@ -122,11 +122,6 @@ impl Composite {
                     .collect::<Result<_>>()?;
                 (Kind::Product, children)
             }
-            Data::Enum(data) if data.variants.is_empty() => {
-                return refused(
-                    "#[derive(Part)] takes an enum with a variant: a sum is in one of them",
-                );
-            }
             Data::Enum(data) => {
                 let children = data
                     .variants
@@ -301,8 +296,8 @@ impl Composite {
                         &self,
                         lent: <Self as ::clocked::Part>::Lent<'_>,
                     ) -> ::viewtree::Node<<Self as ::clocked::Part>::Ev> {
-                        match self {
-                            #(#name::#tags(part) => ::viewtree::Node::map(
+                        match *self {
+                            #(#name::#tags(ref part) => ::viewtree::Node::map(
                                 ::viewtree::View::view(part, Self::#getters(lent)),
                                 #one::#tags,
                             ),)*
@@ -451,7 +446,7 @@ impl Composite {
                     let (tag, getter) = (&child.tag, &child.getter_name);
                     let others = tags.iter().filter(|other| **other != tag);
                     quote! {
-                        #name::#tag(part) => match event {
+                        #name::#tag(ref mut part) => match event {
                             #one::#tag(event) => ::core::result::Result::Ok(#one::#tag(
                                 ::clocked::Machine::step(part, tick, (Self::#getter(lent), event)),
                             )),
@@ -461,9 +456,9 @@ impl Composite {
                 });
                 (
                     quote!(::core::result::Result<#out #of, ::clocked::Gone>),
-                    quote!(match self { #(#arms,)* }),
-                    quote!(match self { #(#name::#tags(part) => #one::#tags(::clocked::Readout::reading(part)),)* }),
-                    quote!(match self { #(#name::#tags(part) => ::clocked::Reset::reset(part),)* }),
+                    quote!(match *self { #(#arms,)* }),
+                    quote!(match *self { #(#name::#tags(ref part) => #one::#tags(::clocked::Readout::reading(part)),)* }),
+                    quote!(match *self { #(#name::#tags(ref mut part) => ::clocked::Reset::reset(part),)* }),
                 )
             }
         };

@@ -176,3 +176,8 @@ fn a_change_of_variant_is_the_owners() {
     let out = runner.step(&mut mode, (&store, ModeEv::Counting(Count::Up)));
     assert_eq!(out, Ok(ModeVariant::Counting(7)));
 }
+
+/// No variants: the empty sum, which no value inhabits, still expands.
+#[derive(Part)]
+#[part(clock = Event, lent = Store)]
+pub enum Never {}

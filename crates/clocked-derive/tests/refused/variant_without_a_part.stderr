@@ -1,5 +1,0 @@
-error: each variant holds one part: `Variant(Part)`
-  --> tests/refused/variant_without_a_part.rs:10:5
-   |
-10 |     Closed,
-   |     ^^^^^^

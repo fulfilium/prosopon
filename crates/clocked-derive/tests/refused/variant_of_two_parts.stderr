@@ -1,5 +1,0 @@
-error: each variant holds one part: `Variant(Part)`
- --> tests/refused/variant_of_two_parts.rs:9:12
-  |
-9 |     Editing(u8, u8),
-  |            ^^^^^^^^

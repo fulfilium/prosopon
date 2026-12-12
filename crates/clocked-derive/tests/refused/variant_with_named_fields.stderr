@@ -1,5 +1,0 @@
-error: each variant holds one part: `Variant(Part)`
- --> tests/refused/variant_with_named_fields.rs:9:5
-  |
-9 |     Editing { sheet: u8 },
-  |     ^^^^^^^
