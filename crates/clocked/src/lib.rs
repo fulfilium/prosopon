@@ -8,6 +8,7 @@ use std::marker::PhantomData;
 mod buffer;
 mod delay;
 mod fixed;
+mod keyed;
 pub mod laws;
 mod pool;
 #[cfg(test)]
@@ -18,7 +19,8 @@ pub use buffer::{
 };
 pub use delay::{DelayLine, Prev};
 pub use fixed::{Alpha, Due, Fixed};
-pub use pool::{Gone, Id, Pool};
+pub use keyed::Keyed;
+pub use pool::{Id, Pool};
 
 /// A domain of ticks t₀ < t₁ < …, named by a type. Two clocks at one rate are still two clocks: two sound cards at
 /// 48 kHz drift. A value of the type is the clock's driver (a sound card, a display, or a test standing in for one),
@@ -192,6 +194,20 @@ pub trait Readout: Machine {
     type Reading;
     fn reading(&self) -> Self::Reading;
 }
+
+/// A part: a machine whose input each tick is the store its owner lent it for the tick, and one event. Its output is
+/// a decision the owner folds, and its reading shows its state. A part composes with others by routing: a parent's
+/// event names the one child it is for, and the parent lends each child only its own part of the store.
+pub trait Part: Readout + Reset + for<'t> Machine<In<'t> = (Self::Lent<'t>, Self::Ev)> {
+    /// The store as the part is lent it for a tick: `&'t S`, or a record of borrows taken from its owner's store.
+    type Lent<'t>;
+    type Ev;
+}
+
+/// The answer to an event or an id whose target is not there: a pool's slot freed since, a key a keyed list no longer
+/// holds, or a variant a sum is not in. Such an event steps nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Gone;
 
 /// Running state back to rest, in place: configuration and storage stay, nothing is allocated. Clearing a take,
 /// recycling a pool's slot, replaying from the start and leaving a page are each a reset.
