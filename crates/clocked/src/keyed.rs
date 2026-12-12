@@ -1,0 +1,90 @@
+//! The keyed list: the routed product whose children are named by the application's keys.
+
+use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
+
+use crate::{Full, Gone, Id, Machine, Part, Pool, Readout, Reset, Tick};
+
+/// A part for each key of a set the owner's store decides, within a capacity of `N`. An event names its key, and
+/// only that key's part steps on it. The owner never reaches a part's state: it sees the parts' readings and their
+/// outputs, each tagged with its key, and changes the key set with [`Keyed::reconcile`].
+///
+/// Its lent store is `&S`, the store the rows are read from. `lend`, given at construction, lends each key's part its
+/// own entry and nothing more.
+pub struct Keyed<K, M: Part, S: ?Sized, const N: usize> {
+    pool: Pool<M, N>,
+    ids: BTreeMap<K, Id>,
+    pub(crate) lend: for<'t> fn(&'t S, &K) -> Option<M::Lent<'t>>,
+}
+
+impl<K: Ord, M: Part, S: ?Sized, const N: usize> Keyed<K, M, S, N> {
+    /// No keys yet, and `N` parts from `make`, at rest.
+    pub fn new(
+        make: impl FnMut() -> M,
+        lend: for<'t> fn(&'t S, &K) -> Option<M::Lent<'t>>,
+    ) -> Self {
+        Self {
+            pool: Pool::new(make),
+            ids: BTreeMap::new(),
+            lend,
+        }
+    }
+
+    /// Follows the key set `keys`, in any order and with any repeats. A new key gets a part at rest; a key that has
+    /// gone has its part reset and freed; a key that stays keeps its part as it is.
+    ///
+    /// New keys take parts in key order. When the `N` parts are all held, the first new key that finds none comes
+    /// back in `Full`, and it and the new keys after it have no part.
+    pub fn reconcile(&mut self, keys: impl IntoIterator<Item = K>) -> Result<(), Full<K>> {
+        let keys: BTreeSet<K> = keys.into_iter().collect();
+        self.ids.retain(|key, _| keys.contains(key));
+        let ids = &self.ids;
+        self.pool.retain(|id| ids.values().any(|&held| held == id));
+        for key in keys {
+            if let Entry::Vacant(place) = self.ids.entry(key) {
+                match self.pool.spawn() {
+                    Ok(id) => place.insert(id),
+                    Err(Full(())) => return Err(Full(place.into_key())),
+                };
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The event for a key steps that key's part, lent its own entry. A key the list does not hold, or one the store has
+/// no entry for, answers `Gone`.
+impl<K: Ord, M: Part, S: ?Sized + 'static, const N: usize> Machine for Keyed<K, M, S, N> {
+    type Clock = M::Clock;
+    type In<'t> = (&'t S, (K, M::Ev));
+    type Out = Result<(K, M::Out), Gone>;
+    fn step(&mut self, tick: Tick<Self::Clock>, (store, (key, event)): Self::In<'_>) -> Self::Out {
+        let id = *self.ids.get(&key).ok_or(Gone)?;
+        let lent = (self.lend)(store, &key).ok_or(Gone)?;
+        let out = self.pool.held_mut(id).step(tick, (lent, event));
+        Ok((key, out))
+    }
+}
+
+/// The map from each key to its part's reading.
+impl<K: Ord + Clone, M: Part, S: ?Sized + 'static, const N: usize> Readout for Keyed<K, M, S, N> {
+    type Reading = BTreeMap<K, M::Reading>;
+    fn reading(&self) -> Self::Reading {
+        self.ids
+            .iter()
+            .map(|(key, &id)| (key.clone(), self.pool.held(id).reading()))
+            .collect()
+    }
+}
+
+/// No keys, every part at rest.
+impl<K, M: Part, S: ?Sized, const N: usize> Reset for Keyed<K, M, S, N> {
+    fn reset(&mut self) {
+        self.pool.reset();
+        self.ids.clear();
+    }
+}
+
+impl<K: Ord + Clone, M: Part, S: ?Sized + 'static, const N: usize> Part for Keyed<K, M, S, N> {
+    type Lent<'t> = &'t S;
+    type Ev = (K, M::Ev);
+}

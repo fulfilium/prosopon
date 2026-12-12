@@ -333,6 +333,21 @@ impl<A, B> std::fmt::Debug for Handler<A, B> {
     }
 }
 
+impl<M: Clone> Listener<M> {
+    /// The message this listener answers when its event comes with the host's `words`: a key's name for a key, a
+    /// file list's print for files, and anything not empty for a box that is now ticked. `None` when the handler
+    /// answers none, or `words` read as no key.
+    pub fn answer(&self, words: String) -> Option<M> {
+        match self {
+            Listener::Click(m) | Listener::Submit(m) => Some(m.clone()),
+            Listener::Input(f) | Listener::Intent(f) => Some(f.call(words)),
+            Listener::Keydown(f) => Key::read(&words).and_then(|k| f.call(k)),
+            Listener::Toggle(f) => Some(f.call(!words.is_empty())),
+            Listener::Files(f) => Some(f.call(Picked::read(&words))),
+        }
+    }
+}
+
 impl<M: 'static> Listener<M> {
     fn map<N: 'static>(self, f: &Rc<dyn Fn(M) -> N>) -> Listener<N> {
         let g = Rc::clone(f);
@@ -346,6 +361,24 @@ impl<M: 'static> Listener<M> {
             Listener::Toggle(h) => Listener::Toggle(h.then(g)),
             Listener::Files(h) => Listener::Files(h.then(g)),
             Listener::Intent(h) => Listener::Intent(h.then(g)),
+        }
+    }
+}
+
+impl<M: Clone + 'static> Node<M> {
+    /// What every listener in the view answers to `words`, in the order they are drawn, lazy parts drawn: the
+    /// events the view offers.
+    #[must_use]
+    pub fn answers(&self, words: &str) -> Vec<M> {
+        match self {
+            Node::Element(e) => {
+                e.on.iter()
+                    .filter_map(|l| l.answer(words.to_owned()))
+                    .chain(e.kids.nodes().flat_map(|n| n.answers(words)))
+                    .collect()
+            }
+            Node::Lazy(l) => l.draw().answers(words),
+            Node::Text(..) | Node::Foreign(..) | Node::Block(..) => Vec::new(),
         }
     }
 }

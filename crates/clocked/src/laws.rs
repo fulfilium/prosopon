@@ -15,7 +15,9 @@ use std::fmt::Debug;
 use std::hint::black_box;
 use std::marker::PhantomData;
 
-use crate::{Clock, Fixed, Machine, Mint, Periodic, Pipe, Prev, Readout, Reset, Tick};
+use crate::{
+    Clock, Fixed, Full, Keyed, Machine, Mint, Part, Periodic, Pipe, Prev, Readout, Reset, Tick,
+};
 
 /// The system allocator, counting the allocations and reallocations made on each thread.
 pub struct Counting;
@@ -51,23 +53,58 @@ pub fn allocations<T>(f: impl FnOnce() -> T) -> (T, usize) {
     (out, TAKEN.with(Cell::get) - before)
 }
 
-/// Steps `left` and `right` from tick 0 on one input each tick, and checks their outputs agree.
-fn agree<'a, L: Machine, R: Machine<Clock = L::Clock>, X: Copy, O: PartialEq + Debug>(
-    mut left: L,
-    mut right: R,
+/// One side of [`agree`]: a machine, how the common input becomes its input, and how its output and what is observed
+/// of it become the common ones.
+pub struct Shape<M, I, O, V> {
+    pub machine: M,
+    pub input: I,
+    pub output: O,
+    pub observe: V,
+}
+
+/// Two machines are one machine up to reshaping: stepped from tick 0 on one input each tick, put in each one's shape,
+/// their outputs agree at every tick, and so do their observations after it.
+pub fn agree<'a, L, R, X, O, V>(
+    left: Shape<L, impl Fn(X) -> L::In<'a>, impl Fn(L::Out) -> O, impl Fn(&L) -> V>,
+    right: Shape<R, impl Fn(X) -> R::In<'a>, impl Fn(R::Out) -> O, impl Fn(&R) -> V>,
     input: &[X],
-    on_left: impl Fn(X) -> L::In<'a>,
-    on_right: impl Fn(X) -> R::In<'a>,
-    from_left: impl Fn(L::Out) -> O,
-    from_right: impl Fn(R::Out) -> O,
-) {
-    let (mut l, mut r) = (Mint::new(), Mint::new());
-    for (n, &x) in input.iter().enumerate() {
+) where
+    L: Machine,
+    R: Machine<Clock = L::Clock>,
+    X: Clone,
+    O: PartialEq + Debug,
+    V: PartialEq + Debug,
+{
+    let (mut l, mut r) = (left.machine, right.machine);
+    let (mut lm, mut rm) = (Mint::new(), Mint::new());
+    for (n, x) in input.iter().enumerate() {
         assert_eq!(
-            from_left(l.step(&mut left, on_left(x))),
-            from_right(r.step(&mut right, on_right(x))),
-            "at tick {n}"
+            (left.output)(lm.step(&mut l, (left.input)(x.clone()))),
+            (right.output)(rm.step(&mut r, (right.input)(x.clone()))),
+            "output at tick {n}"
         );
+        assert_eq!(
+            (left.observe)(&l),
+            (right.observe)(&r),
+            "observed at tick {n}"
+        );
+    }
+}
+
+/// A machine taken as it is, with nothing observed.
+type Plain<'a, M> = Shape<
+    M,
+    fn(<M as Machine>::In<'a>) -> <M as Machine>::In<'a>,
+    fn(<M as Machine>::Out) -> <M as Machine>::Out,
+    fn(&M),
+>;
+
+fn plain<'a, M: Machine>(machine: M) -> Plain<'a, M> {
+    Shape {
+        machine,
+        input: identity,
+        output: identity,
+        observe: |_| (),
     }
 }
 
@@ -85,13 +122,9 @@ pub fn pipe_associates<'a, A, B, C>(
     C::Out: PartialEq + Debug,
 {
     agree(
-        Pipe(Pipe(a(), b()), c()),
-        Pipe(a(), Pipe(b(), c())),
+        plain(Pipe(Pipe(a(), b()), c())),
+        plain(Pipe(a(), Pipe(b(), c()))),
         input,
-        identity,
-        identity,
-        identity,
-        identity,
     );
 }
 
@@ -109,13 +142,19 @@ pub fn product_associates<'a, A, B, C>(
     (A::Out, B::Out, C::Out): PartialEq + Debug,
 {
     agree(
-        ((a(), b()), c()),
-        (a(), (b(), c())),
+        Shape {
+            machine: ((a(), b()), c()),
+            input: |(x, y, z)| ((x, y), z),
+            output: |((x, y), z)| (x, y, z),
+            observe: |_: &_| (),
+        },
+        Shape {
+            machine: (a(), (b(), c())),
+            input: |(x, y, z)| (x, (y, z)),
+            output: |(x, (y, z))| (x, y, z),
+            observe: |_: &_| (),
+        },
         input,
-        |(x, y, z)| ((x, y), z),
-        |(x, y, z)| (x, (y, z)),
-        |((x, y), z)| (x, y, z),
-        |(x, (y, z))| (x, y, z),
     );
 }
 
@@ -137,13 +176,14 @@ where
     A::Out: PartialEq + Debug,
 {
     agree(
-        (a(), Unit(PhantomData)),
-        a(),
+        Shape {
+            machine: (a(), Unit(PhantomData)),
+            input: |x| (x, ()),
+            output: |(x, ())| x,
+            observe: |_: &_| (),
+        },
+        plain(a()),
         input,
-        |x| (x, ()),
-        identity,
-        |(x, ())| x,
-        identity,
     );
 }
 
@@ -163,13 +203,9 @@ pub fn pipe_interchanges_with_product<'a, A, B, C, D>(
     (B::Out, D::Out): PartialEq + Debug,
 {
     agree(
-        (Pipe(a(), b()), Pipe(c(), d())),
-        Pipe((a(), c()), (b(), d())),
+        plain((Pipe(a(), b()), Pipe(c(), d()))),
+        plain(Pipe((a(), c()), (b(), d()))),
         input,
-        identity,
-        identity,
-        identity,
-        identity,
     );
 }
 
@@ -199,18 +235,22 @@ pub fn delay_slides<X: Copy, Z: Copy, O: PartialEq + Debug>(
 pub fn reading_is_pure<'a, M>(make: impl Fn() -> M, times: usize, input: &[M::In<'a>])
 where
     M: Readout,
-    M::In<'a>: Copy,
+    M::In<'a>: Clone,
     M::Out: PartialEq + Debug,
     M::Reading: PartialEq + Debug,
 {
     let (mut read, mut once) = (make(), make());
     let (mut r, mut o) = (Mint::new(), Mint::new());
-    for (n, &x) in input.iter().enumerate() {
+    for (n, x) in input.iter().enumerate() {
         let reading = once.reading();
         for _ in 0..times {
             assert_eq!(read.reading(), reading, "reading again at tick {n}");
         }
-        assert_eq!(r.step(&mut read, x), o.step(&mut once, x), "at tick {n}");
+        assert_eq!(
+            r.step(&mut read, x.clone()),
+            o.step(&mut once, x.clone()),
+            "at tick {n}"
+        );
     }
 }
 
@@ -276,24 +316,245 @@ pub fn reset_is_fresh<'a, M, R>(
     after: &[M::In<'a>],
 ) where
     M: Machine + Reset,
-    M::In<'a>: Copy,
+    M::In<'a>: Clone,
     M::Out: PartialEq + Debug,
     R: PartialEq + Debug,
 {
     let (mut used, mut fresh) = (make(), make());
     let mut runner = Mint::new();
-    for &x in before {
-        runner.step(&mut used, x);
+    for x in before {
+        runner.step(&mut used, x.clone());
     }
     let ((), taken) = allocations(|| used.reset());
     assert_eq!(taken, 0, "reset allocates");
     let mut again = Mint::new();
-    for (n, &x) in after.iter().enumerate() {
+    for (n, x) in after.iter().enumerate() {
         assert_eq!(
-            runner.step(&mut used, x),
-            again.step(&mut fresh, x),
+            runner.step(&mut used, x.clone()),
+            again.step(&mut fresh, x.clone()),
             "at tick {n}"
         );
         assert_eq!(observe(&used), observe(&fresh), "observed at tick {n}");
     }
+}
+
+/// Child `k` of a composite part, as [`locality`] sees it: the match that picks `k`'s events and outputs out of the
+/// parent's, and the getter that picks `k`'s reading out of the parent's. Each answers `None` for what is not `k`'s.
+pub struct Route<E, O, R> {
+    pub event: E,
+    pub output: O,
+    pub reading: R,
+}
+
+/// Locality: an event for one child steps that child alone, as it would step on its own, and an event for another
+/// child leaves it as it was. `child` is the parent's child `k` as the parent holds it at the start, lent `child_lent`
+/// when the parent is lent `lent`. Stepped alone on the events `route` picks out of `events`, it answers and reads as
+/// the parent shows it: after every tick, the route's reading of the parent is the child's reading, and the route's
+/// output of the parent is the child's output when the event was the child's, and nothing when it was not.
+pub fn locality<'a, P, C>(
+    parent: P,
+    child: C,
+    lent: P::Lent<'a>,
+    child_lent: C::Lent<'a>,
+    route: &Route<
+        impl Fn(P::Ev) -> Option<C::Ev>,
+        impl Fn(P::Out) -> Option<C::Out>,
+        impl Fn(P::Reading) -> Option<C::Reading>,
+    >,
+    events: &[P::Ev],
+) where
+    P: Part,
+    C: Part<Clock = P::Clock>,
+    P::Lent<'a>: Copy,
+    C::Lent<'a>: Copy,
+    P::Ev: Clone,
+    C::Out: PartialEq + Debug,
+    C::Reading: PartialEq + Debug,
+{
+    let (mut parent, mut child) = (parent, child);
+    let (mut p, mut c) = (Mint::new(), Mint::new());
+    assert_eq!(
+        (route.reading)(parent.reading()),
+        Some(child.reading()),
+        "read at the start"
+    );
+    for (n, event) in events.iter().enumerate() {
+        let out = p.step(&mut parent, (lent, event.clone()));
+        let alone = (route.event)(event.clone()).map(|e| c.step(&mut child, (child_lent, e)));
+        assert_eq!((route.output)(out), alone, "output at tick {n}");
+        assert_eq!(
+            (route.reading)(parent.reading()),
+            Some(child.reading()),
+            "read at tick {n}"
+        );
+    }
+}
+
+/// Interchange: after `before`, stepping `a` then `b` and stepping `b` then `a` answer each event alike and leave
+/// equal readings. Two events for different children commute.
+pub fn events_commute<'a, P>(
+    make: impl Fn() -> P,
+    lent: P::Lent<'a>,
+    before: &[P::Ev],
+    a: &P::Ev,
+    b: &P::Ev,
+) where
+    P: Part,
+    P::Lent<'a>: Copy,
+    P::Ev: Clone,
+    P::Out: PartialEq + Debug,
+    P::Reading: PartialEq + Debug,
+{
+    let after = |first: &P::Ev, second: &P::Ev| {
+        let mut part = make();
+        let mut mint = Mint::new();
+        for event in before {
+            mint.step(&mut part, (lent, event.clone()));
+        }
+        let one = mint.step(&mut part, (lent, first.clone()));
+        let two = mint.step(&mut part, (lent, second.clone()));
+        (one, two, part.reading())
+    };
+    let (a_first, b_second, ab) = after(a, b);
+    let (b_first, a_second, ba) = after(b, a);
+    assert_eq!(a_first, a_second, "the first event's output");
+    assert_eq!(b_second, b_first, "the second event's output");
+    assert_eq!(ab, ba, "the reading after both");
+}
+
+/// Two keyed lists that answer every event in `probe` alike and read alike after each.
+fn keyed_agree<K, M, S, const N: usize>(
+    left: Keyed<K, M, S, N>,
+    right: Keyed<K, M, S, N>,
+    store: &S,
+    probe: &[(K, M::Ev)],
+) where
+    K: Ord + Clone + Debug,
+    M: Part,
+    S: ?Sized + 'static,
+    M::Ev: Clone,
+    M::Out: PartialEq + Debug,
+    M::Reading: PartialEq + Debug,
+{
+    let shape = |keyed| Shape {
+        machine: keyed,
+        input: |event| (store, event),
+        output: identity,
+        observe: Readout::reading,
+    };
+    agree(shape(left), shape(right), probe);
+}
+
+/// Reconciling to `keys` twice leaves the list as reconciling once does.
+pub fn reconcile_is_idempotent<K, M, S, const N: usize>(
+    make: impl Fn() -> Keyed<K, M, S, N>,
+    store: &S,
+    keys: &[K],
+    probe: &[(K, M::Ev)],
+) where
+    K: Ord + Clone + Debug,
+    M: Part,
+    S: ?Sized + 'static,
+    M::Ev: Clone,
+    M::Out: PartialEq + Debug,
+    M::Reading: PartialEq + Debug,
+{
+    let (mut once, mut twice) = (make(), make());
+    let first = once.reconcile(keys.iter().cloned());
+    assert_eq!(twice.reconcile(keys.iter().cloned()), first, "the first");
+    assert_eq!(twice.reconcile(keys.iter().cloned()), first, "the second");
+    keyed_agree(once, twice, store, probe);
+}
+
+/// The order of the keys changes no part: reconciling to `keys` and to `reordered`, the same keys in another order,
+/// leaves the same list.
+pub fn reconcile_ignores_order<K, M, S, const N: usize>(
+    make: impl Fn() -> Keyed<K, M, S, N>,
+    store: &S,
+    keys: &[K],
+    reordered: &[K],
+    probe: &[(K, M::Ev)],
+) where
+    K: Ord + Clone + Debug,
+    M: Part,
+    S: ?Sized + 'static,
+    M::Ev: Clone,
+    M::Out: PartialEq + Debug,
+    M::Reading: PartialEq + Debug,
+{
+    let (mut one, mut other) = (make(), make());
+    assert_eq!(
+        one.reconcile(keys.iter().cloned()),
+        other.reconcile(reordered.iter().cloned())
+    );
+    keyed_agree(one, other, store, probe);
+}
+
+/// Reconciling to `keys` and stepping `event`, whose key is among them and was held before, commute.
+pub fn reconcile_commutes_with_step<K, M, S, const N: usize>(
+    make: impl Fn() -> Keyed<K, M, S, N>,
+    store: &S,
+    keys: &[K],
+    event: &(K, M::Ev),
+    probe: &[(K, M::Ev)],
+) where
+    K: Ord + Clone + Debug,
+    M: Part,
+    S: ?Sized + 'static,
+    M::Ev: Clone,
+    M::Out: PartialEq + Debug,
+    M::Reading: PartialEq + Debug,
+{
+    let (mut first, mut then) = (make(), make());
+    let (mut f, mut t) = (Mint::new(), Mint::new());
+    let reconciled = first.reconcile(keys.iter().cloned());
+    let out = f.step(&mut first, (store, event.clone()));
+    assert_eq!(
+        t.step(&mut then, (store, event.clone())),
+        out,
+        "the step's output"
+    );
+    assert_eq!(then.reconcile(keys.iter().cloned()), reconciled);
+    keyed_agree(first, then, store, probe);
+}
+
+/// A new key's part is a fresh one: after reconciling to `keys` with `new` among them and not held before, the part
+/// at `new` reads, answers and steps as `fresh()` does, by [`locality`] over `events`.
+pub fn new_key_is_fresh<K, M, S, const N: usize>(
+    make: impl Fn() -> Keyed<K, M, S, N>,
+    fresh: impl Fn() -> M,
+    store: &S,
+    keys: &[K],
+    new: &K,
+    events: &[(K, M::Ev)],
+) where
+    K: Ord + Clone + Debug,
+    M: Part,
+    S: ?Sized + 'static,
+    for<'t> M::Lent<'t>: Copy,
+    M::Ev: Clone,
+    M::Out: PartialEq + Debug,
+    M::Reading: PartialEq + Debug,
+{
+    let mut keyed = make();
+    assert!(
+        !keyed.reading().contains_key(new),
+        "the new key is not held before"
+    );
+    assert_eq!(keyed.reconcile(keys.iter().cloned()), Ok::<(), Full<K>>(()));
+    let lent = (keyed.lend)(store, new).expect("the store has an entry for the new key");
+    locality(
+        keyed,
+        fresh(),
+        store,
+        lent,
+        &Route {
+            event: |(key, event)| (key == *new).then_some(event),
+            output: |out: Result<(K, M::Out), _>| {
+                out.ok().and_then(|(key, out)| (key == *new).then_some(out))
+            },
+            reading: |mut reading: std::collections::BTreeMap<K, M::Reading>| reading.remove(new),
+        },
+        events,
+    );
 }

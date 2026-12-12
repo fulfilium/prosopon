@@ -16,6 +16,7 @@ path = "src/lib.rs"
 host = ["dep:prodrome_json", "dep:serde", "dep:serde_json", "dep:ts-rs"]
 
 [dependencies]
+clocked = { path = "../clocked" }
 prodrome_json = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }

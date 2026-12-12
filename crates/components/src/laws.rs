@@ -1,6 +1,6 @@
 //! The laws every part obeys, as checks a part's standing test runs over its own views.
 
-use viewtree::node::{Element, Listener};
+use viewtree::node::Element;
 use viewtree::{Attr, Node, Painter};
 
 use crate::choice::Choice;
@@ -54,36 +54,19 @@ where
     assert!(again.is_empty(), "a second view painted {again:?}");
 }
 
-/// Law 2: the events are closed. Each click handler of the view yields an event that `step` takes,
+/// Law 2: the events are closed. Each handler of the view yields an event that `step` takes,
 /// and the answers are returned, one list for each handler, for the part's own assertions.
 pub fn events_are_taken<'a, C: Component>(state: &C::State, lent: C::Lent<'a>) -> Vec<Vec<C::Out>>
 where
     C::State: Clone,
+    C::Ev: 'static,
     C::Lent<'a>: Copy,
 {
-    let mut events = Vec::new();
-    clicks(&C::view(state, lent), &mut events);
-    events
+    C::view(state, lent)
+        .answers("")
         .into_iter()
         .map(|ev| C::step(&mut state.clone(), lent, ev))
         .collect()
-}
-
-fn clicks<M: Clone>(node: &Node<M>, into: &mut Vec<M>) {
-    match node {
-        Node::Element(e) => {
-            for l in &e.on {
-                if let Listener::Click(m) = l {
-                    into.push(m.clone());
-                }
-            }
-            for kid in e.kids.nodes() {
-                clicks(kid, into);
-            }
-        }
-        Node::Lazy(l) => clicks(&l.draw(), into),
-        Node::Text(..) | Node::Foreign(..) | Node::Block(..) => {}
-    }
 }
 
 /// Law 3: the thumb size. Everything that takes a tap, a handler or a link, carries the `tap` class,

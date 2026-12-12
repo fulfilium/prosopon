@@ -8,6 +8,7 @@ use std::marker::PhantomData;
 mod buffer;
 mod delay;
 mod fixed;
+mod keyed;
 pub mod laws;
 mod pool;
 #[cfg(test)]
@@ -18,7 +19,8 @@ pub use buffer::{
 };
 pub use delay::{DelayLine, Prev};
 pub use fixed::{Alpha, Due, Fixed};
-pub use pool::{Gone, Id, Pool};
+pub use keyed::Keyed;
+pub use pool::{Id, Pool};
 
 /// A domain of ticks t₀ < t₁ < …, named by a type. Two clocks at one rate are still two clocks: two sound cards at
 /// 48 kHz drift. A value of the type is the clock's driver (a sound card, a display, or a test standing in for one),
@@ -193,6 +195,20 @@ pub trait Readout: Machine {
     fn reading(&self) -> Self::Reading;
 }
 
+/// A part: a machine whose input each tick is the store its owner lent it for the tick, and one event. Its output is
+/// a decision the owner folds, and its reading shows its state. A part composes with others by routing: a parent's
+/// event names the one child it is for, and the parent lends each child only its own part of the store.
+pub trait Part: Readout + Reset + for<'t> Machine<In<'t> = (Self::Lent<'t>, Self::Ev)> {
+    /// The store as the part is lent it for a tick: `&'t S`, or a record of borrows taken from its owner's store.
+    type Lent<'t>;
+    type Ev;
+}
+
+/// The answer to an event or an id whose target is not there: a pool's slot freed since, a key a keyed list no longer
+/// holds, or a variant a sum is not in. Such an event steps nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Gone;
+
 /// Running state back to rest, in place: configuration and storage stay, nothing is allocated. Clearing a take,
 /// recycling a pool's slot, replaying from the start and leaving a page are each a reset.
 pub trait Reset {
@@ -285,6 +301,14 @@ impl<A: Reset, B: Reset> Reset for (A, B) {
     }
 }
 
+/// A pair's reading is the pair of its parts' readings.
+impl<A: Readout, B: Readout<Clock = A::Clock>> Readout for (A, B) {
+    type Reading = (A::Reading, B::Reading);
+    fn reading(&self) -> Self::Reading {
+        (self.0.reading(), self.1.reading())
+    }
+}
+
 /// Product of `N`: an array of machines is a machine of arrays, the parts stepped in index order.
 impl<M: Machine, const N: usize> Machine for [M; N] {
     type Clock = M::Clock;
@@ -306,12 +330,34 @@ impl<M: Reset, const N: usize> Reset for [M; N] {
     }
 }
 
+/// An array's reading is the array of its parts' readings.
+impl<M: Readout, const N: usize> Readout for [M; N] {
+    type Reading = [M::Reading; N];
+    fn reading(&self) -> Self::Reading {
+        self.each_ref().map(Readout::reading)
+    }
+}
+
 /// A record whose every field is a machine on one clock, stepped once a tick in the order written: the product,
 /// written as one machine whose input and output are records of the same fields, and whose reset resets each. It
-/// cannot forget a field, since each record names them all.
+/// cannot forget a field, since each record names them all. A fourth name declares the record of the fields'
+/// readings, and makes the product a [`Readout`] whose reading is that record.
 #[macro_export]
 macro_rules! product {
     ($vis:vis struct $name:ident, $input:ident, $output:ident on $clock:ty { $($field:ident: $ty:ty),* $(,)? }) => {
+        $crate::product!(@machine $vis struct $name, $input, $output on $clock { $($field: $ty),* });
+    };
+    ($vis:vis struct $name:ident, $input:ident, $output:ident, $reading:ident on $clock:ty { $($field:ident: $ty:ty),* $(,)? }) => {
+        $crate::product!(@machine $vis struct $name, $input, $output on $clock { $($field: $ty),* });
+        $vis struct $reading { $(pub $field: <$ty as $crate::Readout>::Reading),* }
+        impl $crate::Readout for $name {
+            type Reading = $reading;
+            fn reading(&self) -> $reading {
+                $reading { $($field: $crate::Readout::reading(&self.$field)),* }
+            }
+        }
+    };
+    (@machine $vis:vis struct $name:ident, $input:ident, $output:ident on $clock:ty { $($field:ident: $ty:ty),* }) => {
         $vis struct $name { $(pub $field: $ty),* }
         $vis struct $input<'t> { $(pub $field: <$ty as $crate::Machine>::In<'t>),* }
         $vis struct $output { $(pub $field: <$ty as $crate::Machine>::Out),* }

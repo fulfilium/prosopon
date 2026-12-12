@@ -12,9 +12,9 @@ supplies.
 ## What the repository holds
 
 - **`viewtree`**: the view vocabulary and `kit`, the keyed diff, the patch format, `Program` and
-  `Application`, the runtime, the JSON host and `export_element!` / `export_application!`.
-  It depends on nothing but `serde`, `serde_json`, `ts-rs` and the Prodrome's JSON crate, all
-  behind the `host` feature.
+  `Application`, the runtime, the JSON host and `export_element!` / `export_application!`, and
+  `View`, the view of a part on the event clock. It depends on `clocked`, and on `serde`,
+  `serde_json`, `ts-rs` and the Prodrome's JSON crate, all behind the `host` feature.
 - **`tiles`**: one tree of pages, changed by acts and arranged for a viewport. It depends on
   nothing else here.
 - **`prosopon`**: the vocabulary between a page and its host: `Effect`, `Input`, `Reply`, `Sub`
@@ -45,7 +45,8 @@ supplies.
 
 ```
 prosopon-example, prosopon-slides, prosopon-viewer -> prosopon -> viewtree -> Prodrome JSON crate
-                                                   \-----------> viewtree
+                                                   \-----------> viewtree -> clocked
+clocked-derive (a proc macro; its expansion names clocked and viewtree)
 tiles
 ```
 
