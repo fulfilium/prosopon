@@ -3,7 +3,8 @@
 //! `&'t S` keeps interchange however the parts are ordered.
 
 use clocked::laws::{self, Counting, allocations};
-use clocked::{Machine, Pipe, Prev, Runner, Tick};
+use clocked::{Machine, Pipe, Prev, Readout, Reset, Runner, Tick};
+use clocked_derive::Part;
 use machines_measure::Audio;
 use machines_measure::chain::{Chain, Echo, Gain, Hand, Smooth, line, run_wired, tone, wired};
 use machines_measure::combinators::Arrow;
@@ -82,6 +83,19 @@ impl Machine for Tally {
     }
 }
 
+impl Reset for Tally {
+    fn reset(&mut self) {
+        self.seen = 0;
+    }
+}
+
+impl Readout for Tally {
+    type Reading = u32;
+    fn reading(&self) -> u32 {
+        self.seen
+    }
+}
+
 /// A part after a tally, with state of its own: it doubles every third change it is handed.
 struct Every {
     handed: u32,
@@ -100,16 +114,46 @@ impl Machine for Every {
     }
 }
 
+impl Reset for Every {
+    fn reset(&mut self) {
+        self.handed = 0;
+    }
+}
+
+impl Readout for Every {
+    type Reading = u32;
+    fn reading(&self) -> u32 {
+        self.handed
+    }
+}
+
+/// Two parts stepped in the order written, first then second.
+#[derive(Part)]
+#[part(clock = Audio, every_tick)]
+struct Both<
+    A: Machine<Clock = Audio> + Readout + Reset,
+    B: Machine<Clock = Audio> + Readout + Reset,
+> {
+    first: A,
+    second: B,
+}
+
 /// The product with its second part stepped first, to show the order of stepping does not reach the store.
-struct Backwards<A, B>(A, B);
+struct Backwards<A, B> {
+    first: A,
+    second: B,
+}
 
 impl<A: Machine<Clock = Audio>, B: Machine<Clock = Audio>> Machine for Backwards<A, B> {
     type Clock = Audio;
-    type In<'t> = (A::In<'t>, B::In<'t>);
-    type Out = (A::Out, B::Out);
-    fn step(&mut self, t: Tick<Audio>, (a, b): Self::In<'_>) -> Self::Out {
-        let b = self.1.step(t, b);
-        (self.0.step(t, a), b)
+    type In<'t> = BothFields<A::In<'t>, B::In<'t>>;
+    type Out = BothFields<A::Out, B::Out>;
+    fn step(&mut self, t: Tick<Audio>, input: Self::In<'_>) -> Self::Out {
+        let second = self.second.step(t, input.second);
+        BothFields {
+            first: self.first.step(t, input.first),
+            second,
+        }
     }
 }
 
@@ -124,12 +168,18 @@ impl<M> Owner<M>
 where
     M: for<'t> Machine<
             Clock = Audio,
-            In<'t> = ((&'t Counts, u32), (&'t Counts, u32)),
-            Out = (Add, Add),
+            In<'t> = BothFields<(&'t Counts, u32), (&'t Counts, u32)>,
+            Out = BothFields<Add, Add>,
         >,
 {
     fn step(&mut self, runner: &mut Runner<Audio>, (x, y): (u32, u32)) -> Counts {
-        let (first, second) = runner.step(&mut self.parts, ((&self.counts, x), (&self.counts, y)));
+        let BothFields { first, second } = runner.step(
+            &mut self.parts,
+            BothFields {
+                first: (&self.counts, x),
+                second: (&self.counts, y),
+            },
+        );
         for Add { to, by } in [first, second] {
             self.counts[to] = self.counts[to].wrapping_add(by);
         }
@@ -143,15 +193,30 @@ fn a_lent_store_keeps_interchange_and_ignores_the_order_of_stepping() {
     let every = || Every { handed: 0 };
     let mut piped_products = Owner {
         counts: [0; 4],
-        parts: Pipe((tally(0), tally(2)), (every(), every())),
+        parts: Pipe(
+            Both {
+                first: tally(0),
+                second: tally(2),
+            },
+            Both {
+                first: every(),
+                second: every(),
+            },
+        ),
     };
     let mut product_of_pipes = Owner {
         counts: [0; 4],
-        parts: (Pipe(tally(0), every()), Pipe(tally(2), every())),
+        parts: Both {
+            first: Pipe(tally(0), every()),
+            second: Pipe(tally(2), every()),
+        },
     };
     let mut backwards = Owner {
         counts: [0; 4],
-        parts: Backwards(Pipe(tally(0), every()), Pipe(tally(2), every())),
+        parts: Backwards {
+            first: Pipe(tally(0), every()),
+            second: Pipe(tally(2), every()),
+        },
     };
     let mut runners = [(); 3].map(|()| Runner::new(Audio));
     for n in 0..10_000u32 {
