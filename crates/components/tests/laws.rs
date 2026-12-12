@@ -1,13 +1,22 @@
-//! The laws of `components::laws`, run over `Choice`, `Toggle` and their placed forms.
+//! The laws of `components::laws`, run over `Choice`, `Toggle`, `Button` and the placed forms.
 
 use components::laws::{draw_is_idempotent, events_are_taken, required_is_lit_once, thumb_size};
 use components::{
-    Became, Choice, Chosen, Component, Out, PlacedChoice, PlacedToggle, Press, Switch, Toggle,
+    Availability, Became, Button, Choice, Chosen, Component, Out, PlacedChoice, PlacedToggle,
+    Press, Pressed, Switch, Toggle,
 };
 use proptest::prelude::*;
 
 fn words() -> impl Strategy<Value = Vec<String>> {
     proptest::collection::btree_set("[a-z]{1,6}", 1..6).prop_map(|s| s.into_iter().collect())
+}
+
+fn availability() -> impl Strategy<Value = Availability> {
+    prop_oneof![
+        Just(Availability::Ready),
+        Just(Availability::Pending),
+        "[a-z ]{1,12}".prop_map(Availability::Unavailable),
+    ]
 }
 
 fn switch() -> impl Strategy<Value = Switch> {
@@ -59,6 +68,18 @@ proptest! {
         let taken = events_are_taken::<Toggle>(&(), &t);
         prop_assert_eq!(taken, vec![vec![Became(state.flip())]]);
         prop_assert_eq!(Toggle::step(&mut (), &t, Press), vec![Became(state.flip())]);
+    }
+
+    #[test]
+    fn a_button_obeys_the_laws(availability in availability()) {
+        let ready = availability == Availability::Ready;
+        let b = Button::new("Save", availability);
+        draw_is_idempotent::<Button>(&(), &b);
+        thumb_size(&Button::view(&(), &b));
+        // The press comes from the gesture, so the view holds no handler.
+        prop_assert!(events_are_taken::<Button>(&(), &b).is_empty());
+        let out = Button::step(&mut (), &b, Press);
+        prop_assert_eq!(out, if ready { vec![Pressed] } else { vec![] });
     }
 
     #[test]

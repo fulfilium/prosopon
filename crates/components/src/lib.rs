@@ -1,6 +1,7 @@
 //! Parts of a page that name no application. See the README.
 #![forbid(unsafe_code)]
 
+pub mod button;
 pub mod choice;
 pub mod component;
 pub mod contract;
@@ -11,6 +12,7 @@ pub mod settle;
 pub mod share;
 pub mod toggle;
 
+pub use button::{Availability, Button, Pressed};
 pub use choice::{Choice, Chosen, Out, Pick, PlacedChoice};
 pub use component::Component;
 pub use gesture::{Gesture, PointerEvent, Recogniser};
