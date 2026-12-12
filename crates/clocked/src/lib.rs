@@ -284,6 +284,26 @@ impl<A: Reset, B: Reset> Reset for Pipe<A, B> {
     }
 }
 
+/// A pipe's reading: each stage's reading, named by its place in the pipe.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PipeReading<A, B> {
+    pub first: A,
+    pub second: B,
+}
+
+impl<A: Readout, B> Readout for Pipe<A, B>
+where
+    B: Readout + for<'t> Machine<Clock = A::Clock, In<'t> = A::Out>,
+{
+    type Reading = PipeReading<A::Reading, B::Reading>;
+    fn reading(&self) -> Self::Reading {
+        PipeReading {
+            first: self.0.reading(),
+            second: self.1.reading(),
+        }
+    }
+}
+
 /// An array of machines is a machine of arrays, the parts stepped in index order. Use it only where the parts are
 /// interchangeable and the index means nothing else, as the voices of a looper do; parts that differ are the fields of
 /// a struct, and parts named by identity are a [`Keyed`] list.

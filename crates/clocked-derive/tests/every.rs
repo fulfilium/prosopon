@@ -222,29 +222,6 @@ fn a_record_of_one_field_is_that_field() {
     );
 }
 
-/// A pipe of two totals, shown as nothing: a pipe has no reading of its own, and a field of a record needs one.
-struct Chain(Pipe<Total, Total>);
-
-impl Machine for Chain {
-    type Clock = Beat;
-    type In<'t> = u32;
-    type Out = u32;
-    fn step(&mut self, tick: Tick<Beat>, x: u32) -> u32 {
-        self.0.step(tick, x)
-    }
-}
-
-impl Reset for Chain {
-    fn reset(&mut self) {
-        self.0.reset();
-    }
-}
-
-impl Readout for Chain {
-    type Reading = ();
-    fn reading(&self) {}
-}
-
 /// `(a ▷ b) ⊗ (c ▷ d) = (a ⊗ c) ▷ (b ⊗ d)`.
 #[test]
 fn pipe_interchanges_with_product() {
@@ -252,14 +229,14 @@ fn pipe_interchanges_with_product() {
     laws::agree(
         Shape {
             machine: Both {
-                first: Chain(Pipe(make(), make())),
-                second: Chain(Pipe(make(), make())),
+                first: Pipe(make(), make()),
+                second: Pipe(make(), make()),
             },
             input: |x: u32| BothFields {
                 first: x,
                 second: x + 1,
             },
-            output: |out: BothOut<Chain, Chain>| (out.first, out.second),
+            output: |out: BothOut<Pipe<Total, Total>, Pipe<Total, Total>>| (out.first, out.second),
             observe: |_: &_| (),
         },
         Shape {
