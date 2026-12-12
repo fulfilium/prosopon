@@ -1,8 +1,6 @@
 //! The six laws of the gesture. Each law over sequences is a property; law 4 replays a recorded tape.
 
 use clocked::Runner;
-use components::Settle;
-use components::Share;
 use components::gesture::{
     Events, Gesture, Held, PointerEvent, PointerId, PressKey, Recogniser, SLOP,
 };
@@ -135,18 +133,15 @@ proptest! {
     }
 }
 
-// Law 5, the second half: on release the value passes to a `Settle`, which starts from where the drag left it.
+// Law 5, the second half: a release carries the pointer's velocity, also when one move crossed the slop.
 #[test]
-fn a_release_passes_the_value_to_a_settle() {
+fn a_release_carries_the_velocity() {
     let out = run(&[
         down(100.0, 100.0),
         mv(120.0, 100.0, 10),
         mv(140.0, 100.0, 20),
         up(140.0, 100.0, 30),
     ]);
-    let Some(Gesture::Drag { to, .. }) = out[2] else {
-        panic!("a drag, not {:?}", out[2])
-    };
     let Some(Gesture::Release { velocity }) = out[3] else {
         panic!("a release, not {:?}", out[3])
     };
@@ -154,11 +149,16 @@ fn a_release_passes_the_value_to_a_settle() {
         (velocity.x - 2000.0).abs() < 1.0 && velocity.y == 0.0,
         "{velocity:?}"
     );
-    let dragged = Share::clamped(f64::from(to.x) / 200.0);
-    let mut settle = Settle::resting(dragged);
-    settle.set(Share::clamped(1.0), 30, 200);
-    assert_eq!(settle.shown(30), dragged);
-    assert_eq!(settle.shown(230), Share::clamped(1.0));
+
+    let flick = run(&[
+        down(100.0, 100.0),
+        mv(150.0, 100.0, 10),
+        up(150.0, 100.0, 12),
+    ]);
+    let Some(Gesture::Release { velocity }) = flick[2] else {
+        panic!("a release, not {:?}", flick[2])
+    };
+    assert!((velocity.x - 5000.0).abs() < 1.0, "{velocity:?}");
 }
 
 // Law 6.
