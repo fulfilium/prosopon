@@ -1,6 +1,6 @@
 use clocked::{Machine, Part, Readout, Reset, Tick};
-use viewtree::Attr::{AriaControls, AriaExpanded, Class, Id, Type};
-use viewtree::node::el;
+use viewtree::Attr::{AriaControls, AriaExpanded, AriaLabel, Class, Id, Type};
+use viewtree::node::{Never, el};
 use viewtree::{Node, Tag};
 
 use crate::component::Component;
@@ -63,20 +63,48 @@ impl Part for Fold {
     type Ev = Press;
 }
 
+/// What a disclosure's header shows. Words are named by what they say. Drawn nodes are named by `name`, which a screen
+/// reader says in their place: a chart, an icon, a typeset title, or a symbol-only header such as a "…" named "More".
+/// The nodes sit inside the header button, so they hold no handler that can fire.
+#[derive(Debug, Clone)]
+pub enum Header {
+    Words(Label),
+    Drawn {
+        name: String,
+        nodes: Vec<Node<Never>>,
+    },
+}
+
+impl Header {
+    #[must_use]
+    pub fn drawn(name: impl Into<String>, nodes: Vec<Node<Never>>) -> Self {
+        Header::Drawn {
+            name: name.into(),
+            nodes,
+        }
+    }
+}
+
+impl<L: Into<Label>> From<L> for Header {
+    fn from(label: L) -> Self {
+        Header::Words(label.into())
+    }
+}
+
 /// A header that opens and shuts a body. The page holds the `Fold` and flips it on a `Press`; the part holds nothing.
 /// `body_id` is the id of the region that holds the body, which the header names in `aria-controls`.
 #[derive(Debug, Clone)]
 pub struct Disclosure {
-    label: Label,
+    header: Header,
     fold: Fold,
     body_id: String,
 }
 
 impl Disclosure {
     #[must_use]
-    pub fn new(label: impl Into<Label>, fold: Fold, body_id: impl Into<String>) -> Self {
+    pub fn new(header: impl Into<Header>, fold: Fold, body_id: impl Into<String>) -> Self {
         Self {
-            label: label.into(),
+            header: header.into(),
             fold,
             body_id: body_id.into(),
         }
@@ -85,14 +113,25 @@ impl Disclosure {
     /// The header, and when the fold is open the region holding `body`, which the caller's nodes fill and which is
     /// not built at all while shut. A press on the header is `flip`, the caller's own message for it.
     #[must_use]
-    pub fn drawn<M>(&self, flip: M, body: impl FnOnce() -> Vec<Node<M>>) -> Node<M> {
+    pub fn drawn<M: 'static>(&self, flip: M, body: impl FnOnce() -> Vec<Node<M>>) -> Node<M> {
+        let (name, content) = match &self.header {
+            Header::Words(label) => (None, label.nodes()),
+            Header::Drawn { name, nodes } => (
+                Some(name.as_str()),
+                nodes
+                    .iter()
+                    .map(|n| n.clone().map(|never| match never {}))
+                    .collect(),
+            ),
+        };
         let header = el(Tag::Button)
             .set(Class, "tap fold")
             .set(Type, "button")
             .set(AriaExpanded, self.fold.aria())
             .set(AriaControls, self.body_id.as_str())
+            .set(AriaLabel, name)
             .click(flip)
-            .child(self.label.nodes())
+            .child(content)
             .child(el(Tag::Span).set(Class, "chevron").node())
             .node();
         let region = match self.fold {

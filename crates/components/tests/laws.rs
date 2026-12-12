@@ -5,9 +5,12 @@ use components::laws::{
 };
 use components::{
     Availability, Became, Button, Checkbox, Choice, Chosen, Component, Disclosure, Fold, Folds,
-    Out, PlacedChoice, PlacedToggle, Press, Pressed, Role, Switch, Tick, Toggle,
+    Header, Out, PlacedChoice, PlacedToggle, Press, Pressed, Role, Switch, Tick, Toggle,
 };
 use proptest::prelude::*;
+use viewtree::Attr::Class;
+use viewtree::Tag;
+use viewtree::node::{Never, el};
 
 fn words() -> impl Strategy<Value = Vec<String>> {
     proptest::collection::btree_set("[a-z]{1,6}", 1..6).prop_map(|s| s.into_iter().collect())
@@ -155,12 +158,18 @@ proptest! {
     }
 
     #[test]
-    fn a_disclosure_obeys_the_laws(fold in fold()) {
-        let d = Disclosure::new("Details", fold, "details-body");
+    fn a_disclosure_obeys_the_laws(fold in fold(), drawn in any::<bool>()) {
+        let (header, name) = if drawn {
+            let icon = el::<Never>(Tag::Span).set(Class, "icon").node();
+            (Header::drawn("More", vec![icon]), Some("More"))
+        } else {
+            (Header::from("Details"), None)
+        };
+        let d = Disclosure::new(header, fold, "details-body");
         draw_is_idempotent::<Disclosure>(&(), &d);
         thumb_size(&Disclosure::view(&(), &d));
         prop_assert_eq!(events_are_taken::<Disclosure>(&(), &d), vec![vec![Press]]);
-        expanded_is_the_fold(&Disclosure::view(&(), &d), fold);
+        expanded_is_the_fold(&Disclosure::view(&(), &d), fold, name);
     }
 
     #[test]
