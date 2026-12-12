@@ -195,7 +195,7 @@ impl<N: Copy + PartialEq, C> Recogniser<N, C> {
         &mut self,
         scene: &Scene<N, C>,
         ev: PointerEvent,
-        (mine, origin): (PointerId, Point),
+        (mine, last, origin): (PointerId, Sample, Point),
     ) -> Option<Gesture> {
         match ev {
             PointerEvent::Key { held, .. } => key(held),
@@ -210,7 +210,7 @@ impl<N: Copy + PartialEq, C> Recogniser<N, C> {
                         pointer,
                         origin,
                         at,
-                        velocity: Velocity { x: 0.0, y: 0.0 },
+                        velocity: last.velocity_to(at),
                     };
                     Some(Gesture::Drag {
                         from: origin,
@@ -308,8 +308,10 @@ impl<N: Copy + PartialEq + 'static, C: 'static> Machine for Recogniser<N, C> {
         match self.state {
             State::Idle => self.idle(scene, ev),
             State::Down {
-                pointer, origin, ..
-            } => self.down(scene, ev, (pointer, origin)),
+                pointer,
+                at,
+                origin,
+            } => self.down(scene, ev, (pointer, at, origin)),
             State::Dragging {
                 pointer,
                 origin,
