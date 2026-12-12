@@ -233,6 +233,15 @@ name = "clocked"
 version = "0.0.0"
 
 [[package]]
+name = "clocked-derive"
+version = "0.0.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "cobs"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1096,6 +1105,7 @@ name = "machines-measure"
 version = "0.0.0"
 dependencies = [
  "clocked",
+ "clocked-derive",
  "typst",
  "typst-assets",
  "typst-layout",

@@ -17,6 +17,9 @@ typst-layout = "=0.15.1"
 typst-render = "=0.15.1"
 typst-assets = { version = "=0.15.1", features = ["fonts"] }
 
+[dev-dependencies]
+clocked-derive = { path = "../../../crates/clocked-derive" }
+
 [profile.release]
 codegen-units = 1
 lto = "thin"

@@ -1,5 +1,5 @@
 //! A struct of parts is the routed product of its fields: each field steps alone on its own events, events for two
-//! fields commute, and the product agrees with `product!` over its fields lifted to optional inputs, nests
+//! fields commute, and the product agrees with the record of its fields on every tick, lifted to optional inputs, nests
 //! associatively, and has the struct of one field as its unit. Its reading is pure and its reset fresh.
 
 mod support;
@@ -98,11 +98,12 @@ impl<M: Reset> Reset for Lift<M> {
     }
 }
 
-clocked::product! {
-    struct Tabulated, TabulatedIn, TabulatedOut, TabulatedReading on Event {
-        count: Lift<Counter>,
-        draft: Lift<Draft>,
-    }
+/// The same two fields stepped every tick, each by its own optional input.
+#[derive(Part)]
+#[part(clock = Event, every_tick)]
+struct Tabulated {
+    count: Lift<Counter>,
+    draft: Lift<Draft>,
 }
 
 proptest! {
@@ -153,7 +154,7 @@ proptest! {
     }
 
     #[test]
-    fn the_product_is_product_over_its_fields_lifted(events in sheet_evs()) {
+    fn the_product_is_the_record_of_its_fields_lifted(events in sheet_evs()) {
         let store = store();
         laws::agree(
             Shape {
@@ -171,18 +172,18 @@ proptest! {
             Shape {
                 machine: Tabulated { count: Lift(Counter(0)), draft: Lift(Draft(String::new())) },
                 input: |event| match event {
-                    SheetEv::Count(event) => TabulatedIn {
+                    SheetEv::Count(event) => TabulatedFields {
                         count: Some((Sheet::lent_count(&store), event)),
                         draft: None,
                     },
-                    SheetEv::Draft(event) => TabulatedIn {
+                    SheetEv::Draft(event) => TabulatedFields {
                         count: None,
                         draft: Some((Sheet::lent_draft(&store), event)),
                     },
                 },
                 output: |out: TabulatedOut| (out.count, out.draft),
                 observe: |product: &Tabulated| {
-                    let TabulatedReading { count, draft } = product.reading();
+                    let TabulatedFields { count, draft } = product.reading();
                     (count, draft)
                 },
             },

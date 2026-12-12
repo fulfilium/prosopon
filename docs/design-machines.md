@@ -97,34 +97,38 @@ feedback primitive itself, `(oₙ, zₙ) = f(zₙ₋₁)`. The brief asked for `
 `feed(|p| (p, next))`, and the looper's smoother needs `zₙ₋₁` before it can say `zₙ`, which `exchange`
 cannot express, so we did not add it. Several siblings read one delay by stepping inside `f`: the closure
 borrows their fields apart from the delay's, so no two-phase type is needed. *Products.* A plain struct
-lets an author forget to step a field; `product!` (below) cannot.
+lets an author forget to step a field; a struct that derives `Part` on every tick (below) cannot.
 
 **Composition and its laws.** *Pipe* `a ▷ b` has state `S_a × S_b`, and `⟦a ▷ b⟧ = ⟦b⟧ ∘ ⟦a⟧`. *Product*
 `a ⊗ b` steps both on their own inputs. Pipe is associative with the stateless identity as unit; product
-is associative with the machine on `()` as unit, up to reshaping pairs; they interchange: `(a ▷ b) ⊗ (c ▷
+is associative, up to reshaping records, and a record of one field is that field; they interchange: `(a ▷ b) ⊗ (c ▷
 d) = (a ⊗ c) ▷ (b ⊗ d)`. *Feedback* needs a new state, the delay, so it is the third primitive, and the
-delay slides across a stateless map on its wire. `Pipe<A, B>`, `(A, B)` and `[M; N]` implement `Machine`
-and `Reset`, and the pair and the array `Readout`, read as the pair or array of their parts' readings; an
-author mostly writes calls (`let y = self.a.step(t, x); self.b.step(t, y)`).
+delay slides across a stateless map on its wire. `Pipe<A, B>` and `[M; N]` implement `Machine`,
+`Reset` and `Readout`, read as a `PipeReading { first, second }` and as the array of the parts' readings; a product of parts that differ is
+a struct, whose fields are named (below), and there is no pair of machines, since a part known only by its place
+loses what it means. An array stays where the parts are interchangeable and the index means nothing else, as the
+voices of a looper do; a list keyed by identity is a `Keyed`. An author mostly writes calls (`let y = self.a.step(t, x); self.b.step(t, y)`).
 
 **Plain wins, with one helper.** The measurement crate (at 2281abb; its looper has since moved to the
 core's example) wrote the looper (record, stop, overdub, play, a slewed gain, a meter) and its painter three ways: **wired** by combinators handed their state;
 **held**, `fn step(&self, state: &mut Self::State, input)`; and **plain** structs. They are one looper
 at every tick and cost the same; wired reads worst and ran five times slower in debug; held splits each
 machine in two types (§6 reconsiders it). For a record that is a **pure product**
-(every field stepped once a tick: channel strips, a bank of loops), `product!` is the supported form, "a
+(every field stepped once a tick: channel strips, a bank of loops), `#[derive(Part)]` with `every_tick` is the form, "a
 structure of machines to a machine of structures":
 
 ```rust
-clocked::product! { pub struct Loops, LoopsIn, LoopsOut on Audio { kick: Take, bass: Take, voice: Take } }
-let LoopsOut { kick, bass, voice } = self.loops.step(t, LoopsIn { kick: (mic, k), bass: (mic, b), voice: (mic, v) });
+#[derive(Part)]
+#[part(clock = Audio, every_tick)]
+pub struct Loops { kick: Take, bass: Take, voice: Take }
+let LoopsFields { kick, bass, voice } = self.loops.step(t, LoopsFields { kick: (mic, k), bass: (mic, b), voice: (mic, v) });
 ```
 
-It writes the two records (the input record takes the tick's lifetime, `LoopsIn<'t>`, elided where it
-is built), the step and the reset; a missing field is ``missing field `bass` in
-initializer of `LoopsIn` ``. A fourth name, `Loops, LoopsIn, LoopsOut, LoopsReading`, declares the record
-of the fields' readings and makes the product a `Readout`. Pipes stay plain structs with steps written by
-hand; routing on the event clock is derived (below); `[M; N]` names parts by index. The form generic over a shape through a GAT went: it wrote the same step by hand.
+It writes one record generic in a type for each field, `LoopsFields<Kick, Bass, Voice>`, named at the fields' inputs
+(`LoopsIn<'t>`), outputs (`LoopsOut`) and readings (`LoopsReading`), with the step, the reading and the reset; a
+missing field is ``missing field `bass` in initializer of `LoopsFields` ``. It takes no lent store, and writes no
+`Part`, since a `Part` takes one event. Pipes stay plain structs with steps written by
+hand; routing on the event clock is derived (below). The form generic over a shape through a GAT went: it wrote the same step by hand.
 
 **The Moore reading apart from the Mealy output.** The looper used to output `Played { out, reading }`
 at each of 48,000 ticks a second, though the frame clock samples the reading 60 times. Now it outputs
@@ -147,7 +151,7 @@ through a `Prev` in their parent. Two clocks cut the tree, joined only by buffer
 `Runner<Audio>::run::<Looper>` monomorphises to one function with every step inlined.
 
 **Parts, and the routed product.** On the event clock an event belongs to one child, so a struct of
-children is not `product!`'s record. A **part** is a machine whose input is the store its owner lent it
+children is not the every-tick record. A **part** is a machine whose input is the store its owner lent it
 and one event, `Part: for<'t> Machine<In<'t> = (Self::Lent<'t>, Self::Ev)>`, with a reading and a reset.
 The parallel composition of parts with disjoint events multiplies their states and adds their inputs:
 `#[derive(Part)]` (`crates/clocked-derive`) on a struct an author wrote makes it one part whose event is a
@@ -250,7 +254,7 @@ grow, so the take holds one and `DelayLine` is the ring over one.
 **Reset, not a split.** "Clear the take", "new song", "replay from a checkpoint", recycling a pool slot
 and leaving a page each return running state to rest and keep configuration (sample rate, routing,
 capacity). `Reset::reset` does it in place: a take empties without clearing its tape (nothing reads a
-sample before it is recorded again), a delay line silences its samples, `product!` resets every field.
+sample before it is recorded again), a delay line silences its samples, a derived struct resets every field.
 Configuration is fixed at construction: constants, constructor arguments, and immutable tables held as
 `&'static [f32]` built once at start, so cloning a machine for a checkpoint copies a pointer, not a
 table. A checkpoint is then a clone of running state taken off the audio thread. Splitting each machine
@@ -321,7 +325,7 @@ ready hashes would need a memo both clocks share, a second kind of buffer. *Plac
 layer for that place" needs places to be named, so an item names its `Place`, an index below `P`. *No
 `Text` or `Image` item, and a `Point`, not an `Affine`.* Text is a typeset layer, and no example draws an
 image or turns a layer, so neither is in the sum until one does. *Behaviours.* `Behaviour<F>` holds a
-function `F: Fn(Time) -> A`; `map`, `zip` (the applicative's `<*>`, as a pair) and `pure` make the rest
+function `F: Fn(Time) -> A`; `map`, `map2` (the applicative's `liftA2`: the caller's function names what the two make) and `pure` make the rest
 from `time()`, and `sample(Tick<C>)` takes a periodic clock's tick to its time, `n / RATE`, rounded once,
 so tick 1 at 60 Hz and tick 2 at 120 Hz are one time. A frame has no rate, so the host gives its time
 with it (`Time::from_nanos`). The looper's reading crosses to the panel with the time it was read, and
@@ -349,7 +353,7 @@ example can violate today is stated, not built.
 
 | Law | State |
 |---|---|
-| pipe associative; product associative, with unit; interchange; a delay slides across a stateless map | built: `pipe_associates`, `product_associates`, `product_has_unit`, `pipe_interchanges_with_product`, `delay_slides`, on flooper's meter and gain and the chain |
+| pipe associative; product associative, with unit; interchange; a delay slides across a stateless map | built: `pipe_associates`, `delay_slides`, on flooper's meter and gain and the chain; product associativity, one field as its unit and interchange with pipe, on derived every-tick records with `agree` |
 | after any steps, `reset` answers and reads as a new machine, and allocates nothing | built: `reset_is_fresh`, on flooper's meter and the chain; a forgotten field fails it |
 | Moore purity: `reading` k times between steps changes no reading or later output | built: `reading_is_pure`, on flooper's meter; a `Cell` in a reading can break it |
 | replay of (start state, recorded crossings) equals the live run | built: `replay_is_exact`, on flooper's meter from a recorded tape; equal by `PartialEq`, so a sample's sign of zero is not checked |
@@ -359,7 +363,7 @@ example can violate today is stated, not built.
 | each composite equals its loop by hand, bit for bit | built in the measurement crate's test |
 | locality: an event steps its child alone, as the child alone; another child's event leaves it | built: `locality`, over a route, on derived products and sums (generic ones too) and on `Keyed` per key |
 | events for different children commute | built: `events_commute`, on derived products and on `Keyed` |
-| a derived product is `product!` over its fields lifted to optional inputs; nesting associates; one field is that field | built: with `agree`, two machines one up to reshaping, readings included |
+| a routed derived product agrees with the every-tick derived record of its fields lifted to optional inputs; nested derives agree with the flat one; one field is that field | built: with `agree`, two machines one up to reshaping, readings included |
 | `reconcile` is idempotent, ignores the keys' order, commutes with a step on a surviving key, and gives a new key a fresh part | built: `reconcile_is_idempotent`, `reconcile_ignores_order`, `reconcile_commutes_with_step`, `new_key_is_fresh`, on `Keyed` |
 | `Node::map` is a functor, and a derived view is each child's view mapped once by its tag | built: viewtree's law 6, and the derive's view tests over runs made of the events the views offer |
 | sampling commutes with `map` and `<*>` for any increasing ticks | built: `scene::laws::sampling_commutes`, on flooper's meter and play head, at every tick, 60 Hz, 120 Hz and uneven gaps; a behaviour that keeps a `Cell` fails it |
@@ -444,7 +448,7 @@ the unmet bound `<Reads as Machine>::In<'t> = u32`, which names the mismatch.
 
 1. **A clocked core**, built as `crates/clocked`: `Clock`, `Periodic`, `Tick` and `Ticks` (unforgeable),
    `Runner` taking its driver, `Fixed`, the buffers (`Latest`, `Queue`, `Lerp`), `Pool`, `Prev`,
-   `DelayLine`, `Reset`, `Machine` with `type In<'t>` and `Readout`, `product!`, `Part`, `Keyed`, and the law kit. It
+   `DelayLine`, `Reset`, `Machine` with `type In<'t>` and `Readout`, `Part`, `Keyed`, and the law kit. It
    depends on nothing; flooper is built on it next, with no browser. `#[derive(Part, Views)]` is a
    proc-macro crate beside it, `crates/clocked-derive`, so the core still depends on nothing.
 2. **A scene crate**, built as `crates/scene`: `Scene`, `hit` and `paint` onto a `Canvas`, behaviours

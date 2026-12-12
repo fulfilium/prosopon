@@ -11,7 +11,7 @@ use crate::clocks::{Capture, Card, Control, Frame, Stepped, Typing};
 use crate::font::Pixels;
 use crate::log::{Audio, Decision, Phase, Press, Replica, Sample, State, TAPE};
 use crate::panel::{Look, PLACES, Sent, head, meter};
-use crate::sound::{Meter, Ramp, Reading, Seen, Trouble, slew};
+use crate::sound::{Meter, Reading, Seen, Trouble, slew};
 use crate::wire::{Wired, wired};
 
 #[global_allocator]
@@ -142,11 +142,6 @@ fn the_parts_keep_the_laws_of_composition() {
         .map(|n| (f32::from(n) * 0.07).sin())
         .collect();
     laws::pipe_associates(M::new, M::new, M::new, &mics);
-    laws::product_has_unit(M::new, &mics);
-    let pairs: Vec<_> = mics.iter().map(|&x| (x, -x)).collect();
-    laws::pipe_interchanges_with_product(M::new, M::new, M::new, M::new, &pairs);
-    let triples: Vec<_> = mics.iter().map(|&x| ((x, 0.5), x, -x)).collect();
-    laws::product_associates(Ramp::<Audio48>::unity, M::new, M::new, &triples);
     let ramp = |x: f32, now: f32| (x * slew(now, 0.5), slew(now, 0.5));
     laws::delay_slides(ramp, |now| 0.5 * now, 1.0, &mics);
     laws::reading_is_pure(M::new, 3, &mics);

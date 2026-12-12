@@ -1,6 +1,5 @@
-//! The pool answers `Full` and `Gone`, the fixed step counts the same however time is split, `product!` steps, reads
-//! and resets every field it names, and a keyed list keeps the laws of a routed product and of its key set, on a clock
-//! and machines of the test's own.
+//! The pool answers `Full` and `Gone`, the fixed step counts the same however time is split, and a keyed list keeps
+//! the laws of a routed product and of its key set, on a clock and machines of the test's own.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroUsize;
@@ -79,83 +78,6 @@ fn the_fixed_step_counts_the_same_however_time_is_split() {
     laws::fixed_step_ignores_the_split(make, &[total]);
     laws::fixed_step_ignores_the_split(make, &vec![1; 100_000]);
     laws::fixed_step_ignores_the_split(make, &[total / 3, 1, total / 3, 250_000_000]);
-}
-
-crate::product! {
-    struct Pair, PairIn, PairOut, PairReading on Beat { left: Count, right: Count }
-}
-
-#[test]
-fn a_product_steps_and_resets_each_field() {
-    let make = || Pair {
-        left: Count(0),
-        right: Count(10),
-    };
-    let mut runner = Runner::new(Beat);
-    let mut pair = make();
-    let mut step = |pair: &mut Pair| {
-        let out = runner.step(
-            pair,
-            PairIn {
-                left: (),
-                right: (),
-            },
-        );
-        (out.left, out.right)
-    };
-    assert_eq!(step(&mut pair), (1, 11));
-    assert_eq!(step(&mut pair), (2, 12));
-    pair.reset();
-    assert_eq!(step(&mut pair), (1, 1), "a reset reaches every field");
-}
-
-/// `product!`, the pair and the array of two are one product, read as the record, pair or array of the fields'
-/// readings.
-#[test]
-fn a_product_reads_each_field() {
-    let pair = || (Count(0), Count(10));
-    laws::agree(
-        Shape {
-            machine: Pair {
-                left: Count(0),
-                right: Count(10),
-            },
-            input: |()| PairIn {
-                left: (),
-                right: (),
-            },
-            output: |out: PairOut| (out.left, out.right),
-            observe: |m: &Pair| {
-                let PairReading { left, right } = m.reading();
-                (left, right)
-            },
-        },
-        Shape {
-            machine: pair(),
-            input: |()| ((), ()),
-            output: |out| out,
-            observe: Readout::reading,
-        },
-        &[(); 5],
-    );
-    laws::agree(
-        Shape {
-            machine: [Count(0), Count(10)],
-            input: |()| [(); 2],
-            output: |[l, r]: [u32; 2]| (l, r),
-            observe: |m: &[Count; 2]| {
-                let [l, r] = m.reading();
-                (l, r)
-            },
-        },
-        Shape {
-            machine: pair(),
-            input: |()| ((), ()),
-            output: |out| out,
-            observe: Readout::reading,
-        },
-        &[(); 5],
-    );
 }
 
 /// What a tally is told: add its step, or clear.

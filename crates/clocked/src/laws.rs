@@ -13,11 +13,8 @@ use std::cell::Cell;
 use std::convert::identity;
 use std::fmt::Debug;
 use std::hint::black_box;
-use std::marker::PhantomData;
 
-use crate::{
-    Clock, Fixed, Full, Keyed, Machine, Mint, Part, Periodic, Pipe, Prev, Readout, Reset, Tick,
-};
+use crate::{Fixed, Full, Keyed, Machine, Mint, Part, Periodic, Pipe, Prev, Readout, Reset};
 
 /// The system allocator, counting the allocations and reallocations made on each thread.
 pub struct Counting;
@@ -124,87 +121,6 @@ pub fn pipe_associates<'a, A, B, C>(
     agree(
         plain(Pipe(Pipe(a(), b()), c())),
         plain(Pipe(a(), Pipe(b(), c()))),
-        input,
-    );
-}
-
-/// `(a ⊗ b) ⊗ c ≅ a ⊗ (b ⊗ c)`, up to the reshaping of pairs on input and output.
-pub fn product_associates<'a, A, B, C>(
-    a: impl Fn() -> A,
-    b: impl Fn() -> B,
-    c: impl Fn() -> C,
-    input: &[(A::In<'a>, B::In<'a>, C::In<'a>)],
-) where
-    A: Machine,
-    B: Machine<Clock = A::Clock>,
-    C: Machine<Clock = A::Clock>,
-    (A::In<'a>, B::In<'a>, C::In<'a>): Copy,
-    (A::Out, B::Out, C::Out): PartialEq + Debug,
-{
-    agree(
-        Shape {
-            machine: ((a(), b()), c()),
-            input: |(x, y, z)| ((x, y), z),
-            output: |((x, y), z)| (x, y, z),
-            observe: |_: &_| (),
-        },
-        Shape {
-            machine: (a(), (b(), c())),
-            input: |(x, y, z)| (x, (y, z)),
-            output: |(x, (y, z))| (x, y, z),
-            observe: |_: &_| (),
-        },
-        input,
-    );
-}
-
-/// The machine on `()`: no state, nothing in or out.
-struct Unit<C>(PhantomData<fn() -> C>);
-
-impl<C: Clock> Machine for Unit<C> {
-    type Clock = C;
-    type In<'t> = ();
-    type Out = ();
-    fn step(&mut self, _: Tick<C>, (): ()) {}
-}
-
-/// `a ⊗ unit ≅ a`.
-pub fn product_has_unit<'a, A>(a: impl Fn() -> A, input: &[A::In<'a>])
-where
-    A: Machine,
-    A::In<'a>: Copy,
-    A::Out: PartialEq + Debug,
-{
-    agree(
-        Shape {
-            machine: (a(), Unit(PhantomData)),
-            input: |x| (x, ()),
-            output: |(x, ())| x,
-            observe: |_: &_| (),
-        },
-        plain(a()),
-        input,
-    );
-}
-
-/// `(a ▷ b) ⊗ (c ▷ d) = (a ⊗ c) ▷ (b ⊗ d)`.
-pub fn pipe_interchanges_with_product<'a, A, B, C, D>(
-    a: impl Fn() -> A,
-    b: impl Fn() -> B,
-    c: impl Fn() -> C,
-    d: impl Fn() -> D,
-    input: &[(A::In<'a>, C::In<'a>)],
-) where
-    A: Machine,
-    B: for<'t> Machine<Clock = A::Clock, In<'t> = A::Out>,
-    C: Machine<Clock = A::Clock>,
-    D: for<'t> Machine<Clock = A::Clock, In<'t> = C::Out>,
-    (A::In<'a>, C::In<'a>): Copy,
-    (B::Out, D::Out): PartialEq + Debug,
-{
-    agree(
-        plain((Pipe(a(), b()), Pipe(c(), d()))),
-        plain(Pipe((a(), c()), (b(), d()))),
         input,
     );
 }

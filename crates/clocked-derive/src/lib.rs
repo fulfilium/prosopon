@@ -35,6 +35,13 @@
 //! mapped once by its field's variant, for the owner to place. On an enum it writes `View`: the view of the variant it
 //! is in, mapped by that variant.
 //!
+//! **A struct on every tick**, `#[part(clock = Audio, every_tick)]`, is the product that steps every field once a tick,
+//! as a block of audio or a frame needs: no event names a field, and no store is lent, so it takes no `lent`. Its
+//! input is the record of its fields' inputs, its output the record of their outputs, and its reading the record of
+//! their readings, all one generic shape `AddSheetFields<Body, Group>`. `AddSheetIn<'tick>`, `AddSheetOut` and
+//! `AddSheetReading` name it at the fields' inputs, outputs and readings. It writes `Machine`, `Readout` and `Reset`,
+//! and not `Part`, since a `Part` takes one event. A missing field is a missing field of the input record.
+//!
 //! In a type with generics, build and match through the shapes (`AddSheetField::Body`), since a projection in an alias
 //! cannot be inferred back.
 
@@ -51,8 +58,11 @@ use syn::{
 #[proc_macro_derive(Part, attributes(part))]
 pub fn derive_part(input: TokenStream) -> TokenStream {
     let input = syn::parse_macro_input!(input as DeriveInput);
-    Composite::parse(&input)
-        .map_or_else(Error::into_compile_error, |composite| composite.part())
+    Parsed::parse(&input)
+        .map_or_else(Error::into_compile_error, |parsed| match parsed {
+            Parsed::Routed(composite) => composite.part(),
+            Parsed::Every(every) => every.part(),
+        })
         .into()
 }
 
@@ -60,9 +70,43 @@ pub fn derive_part(input: TokenStream) -> TokenStream {
 #[proc_macro_derive(Views, attributes(part))]
 pub fn derive_views(input: TokenStream) -> TokenStream {
     let input = syn::parse_macro_input!(input as DeriveInput);
-    Composite::parse(&input)
-        .map_or_else(Error::into_compile_error, |composite| composite.views())
+    Parsed::parse(&input)
+        .and_then(|parsed| match parsed {
+            Parsed::Routed(composite) => Ok(composite.views()),
+            Parsed::Every(_) => Err(Error::new_spanned(
+                &input.ident,
+                "#[derive(Views)] takes a routed part: a struct on every tick has no events to place",
+            )),
+        })
+        .unwrap_or_else(Error::into_compile_error)
         .into()
+}
+
+/// A declaration read as one of the two forms it can take.
+enum Parsed {
+    Routed(Box<Composite>),
+    Every(Box<Every>),
+}
+
+impl Parsed {
+    fn parse(input: &DeriveInput) -> Result<Self> {
+        let container = container(input)?;
+        match container.form {
+            Form::Routed => Composite::parse(input, container).map(|c| Self::Routed(Box::new(c))),
+            Form::EveryTick => Every::parse(input, container).map(|e| Self::Every(Box::new(e))),
+        }
+    }
+}
+
+/// A struct of machines stepped every tick, read from its declaration: the names it gives, its clock and its fields.
+struct Every {
+    name: Ident,
+    vis: Visibility,
+    generics: Generics,
+    clock: Type,
+    derives: Vec<Path>,
+    /// Each field's name, the type parameter that stands for its value in the shapes, and its machine's type.
+    fields: Vec<(Ident, Ident, Type)>,
 }
 
 /// A struct or enum of parts, read from its declaration: the names it gives, its clock and lent store, and its
@@ -96,8 +140,15 @@ struct Child {
 }
 
 impl Composite {
-    fn parse(input: &DeriveInput) -> Result<Self> {
-        let (clock, lent, derives) = container(input)?;
+    fn parse(input: &DeriveInput, container: Container) -> Result<Self> {
+        let Container {
+            clock,
+            lent,
+            derives,
+            ..
+        } = container;
+        let clock = clock.ok_or_else(|| missing(input, "clock"))?;
+        let lent = lent.ok_or_else(|| missing(input, "lent"))?;
         let refused = |why: &str| Err(Error::new_spanned(&input.ident, why));
         let (kind, children) = match &input.data {
             Data::Struct(data) => {
@@ -187,26 +238,8 @@ impl Composite {
         }
     }
 
-    /// The type's own parameters, without their bounds or defaults, as an alias declares them.
     fn bare_params(&self) -> Vec<Tokens> {
-        self.generics
-            .params
-            .iter()
-            .map(|param| match param {
-                GenericParam::Lifetime(l) => {
-                    let l = &l.lifetime;
-                    quote!(#l)
-                }
-                GenericParam::Type(t) => {
-                    let t = &t.ident;
-                    quote!(#t)
-                }
-                GenericParam::Const(c) => {
-                    let (name, ty) = (&c.ident, &c.ty);
-                    quote!(const #name: #ty)
-                }
-            })
-            .collect()
+        params(&self.generics, true)
     }
 
     /// `alias` as the shape `shape` at each child's associated type `<Child as #traited>::#assoc`.
@@ -218,17 +251,18 @@ impl Composite {
         traited: &Tokens,
         assoc: &str,
     ) -> Tokens {
-        let vis = &self.vis;
-        let params = self.bare_params();
-        let assoc = format_ident!("{assoc}");
-        let projected = self.children.iter().map(|child| {
-            let ty = &child.ty;
-            quote!(<#ty as #traited>::#assoc)
-        });
-        quote! {
-            #[doc = #doc]
-            #vis type #alias<#(#params),*> = #shape<#(#projected),*>;
-        }
+        let tys: Vec<&Type> = self.children.iter().map(|child| &child.ty).collect();
+        alias_of(
+            &self.vis,
+            &self.generics,
+            alias,
+            doc,
+            shape,
+            &tys,
+            traited,
+            assoc,
+            false,
+        )
     }
 
     fn part(&self) -> Tokens {
@@ -501,36 +535,267 @@ impl Composite {
     }
 }
 
-/// The container's `#[part(clock = .., lent = .., derive(..))]`.
-fn container(input: &DeriveInput) -> Result<(Type, Type, Vec<Path>)> {
-    let (mut clock, mut lent, mut derives) = (None, None, Vec::new());
+/// The type's own parameters without their bounds or defaults, as an alias declares them (`const N: usize`) or as a
+/// use names them (`N`).
+fn params(generics: &Generics, declared: bool) -> Vec<Tokens> {
+    generics
+        .params
+        .iter()
+        .map(|param| match param {
+            GenericParam::Lifetime(l) => {
+                let l = &l.lifetime;
+                quote!(#l)
+            }
+            GenericParam::Type(t) => {
+                let t = &t.ident;
+                quote!(#t)
+            }
+            GenericParam::Const(c) => {
+                let (name, ty) = (&c.ident, &c.ty);
+                if declared {
+                    quote!(const #name: #ty)
+                } else {
+                    quote!(#name)
+                }
+            }
+        })
+        .collect()
+}
+
+/// `alias` as the shape `shape` at each type's associated type `<Type as #traited>::#assoc`. With `tick`, the alias
+/// takes a lifetime `'tick` first, which the associated type is taken at.
+#[allow(clippy::too_many_arguments)]
+fn alias_of(
+    vis: &Visibility,
+    generics: &Generics,
+    alias: &Ident,
+    doc: &str,
+    shape: &Ident,
+    tys: &[&Type],
+    traited: &Tokens,
+    assoc: &str,
+    tick: bool,
+) -> Tokens {
+    let params = params(generics, true);
+    let assoc = format_ident!("{assoc}");
+    let at = tick.then(|| quote!(<'tick>));
+    let tick_param = tick.then(|| quote!('tick,));
+    let projected = tys.iter().map(|ty| quote!(<#ty as #traited>::#assoc #at));
+    quote! {
+        #[doc = #doc]
+        #vis type #alias<#tick_param #(#params),*> = #shape<#(#projected),*>;
+    }
+}
+
+impl Every {
+    fn parse(input: &DeriveInput, container: Container) -> Result<Self> {
+        let Container {
+            clock,
+            lent,
+            derives,
+            ..
+        } = container;
+        if lent.is_some() {
+            return Err(Error::new_spanned(
+                &input.ident,
+                "`lent` has no meaning with `every_tick`: no store is lent, each field takes its own input",
+            ));
+        }
+        let Data::Struct(data) = &input.data else {
+            return Err(Error::new_spanned(
+                &input.ident,
+                "`every_tick` takes a struct with named fields",
+            ));
+        };
+        let Fields::Named(fields) = &data.fields else {
+            return Err(Error::new_spanned(
+                &input.ident,
+                "`every_tick` takes a struct with named fields: each field's name names its input",
+            ));
+        };
+        let fields = fields
+            .named
+            .iter()
+            .map(|field| {
+                if let Some(attr) = field.attrs.iter().find(|a| a.path().is_ident("part")) {
+                    return Err(Error::new_spanned(
+                        attr,
+                        "a field on every tick has no `#[part(..)]`: it is lent nothing",
+                    ));
+                }
+                let name = field.ident.clone().expect("a named field has a name");
+                let tag = Ident::new(&camel(&name.to_string()), name.span());
+                Ok((name, tag, field.ty.clone()))
+            })
+            .collect::<Result<_>>()?;
+        Ok(Self {
+            name: input.ident.clone(),
+            vis: input.vis.clone(),
+            generics: input.generics.clone(),
+            clock: clock.ok_or_else(|| missing(input, "clock"))?,
+            derives,
+            fields,
+        })
+    }
+
+    /// The record of the fields' values, aliases that name it at their inputs, outputs and readings, and the
+    /// machine that steps each field once a tick.
+    fn part(&self) -> Tokens {
+        let Self {
+            name,
+            vis,
+            generics,
+            clock,
+            derives,
+            fields,
+        } = self;
+        let record = format_ident!("{name}Fields");
+        let (input, out, reading) = (
+            format_ident!("{name}In"),
+            format_ident!("{name}Out"),
+            format_ident!("{name}Reading"),
+        );
+        let members: Vec<&Ident> = fields.iter().map(|(member, ..)| member).collect();
+        let tags: Vec<&Ident> = fields.iter().map(|(_, tag, _)| tag).collect();
+        let tys: Vec<&Type> = fields.iter().map(|(.., ty)| ty).collect();
+        let derives = (!derives.is_empty()).then(|| quote!(#[derive(#(#derives),*)]));
+        let record_doc =
+            format!("Each of [`{name}`]'s fields, holding a value of that field's type.");
+        let machine = quote!(::clocked::Machine);
+        let aliases = [
+            alias_of(
+                vis,
+                generics,
+                &input,
+                &format!("The input of [`{name}`]: each field's input."),
+                &record,
+                &tys,
+                &machine,
+                "In",
+                true,
+            ),
+            alias_of(
+                vis,
+                generics,
+                &out,
+                &format!("The output of [`{name}`]: each field's output."),
+                &record,
+                &tys,
+                &machine,
+                "Out",
+                false,
+            ),
+            alias_of(
+                vis,
+                generics,
+                &reading,
+                &format!("The reading of [`{name}`]: each field's reading."),
+                &record,
+                &tys,
+                &quote!(::clocked::Readout),
+                "Reading",
+                false,
+            ),
+        ];
+        let (implied, of, whered) = generics.split_for_impl();
+        let tick_of = {
+            let used = params(generics, false);
+            quote!(<'tick, #(#used),*>)
+        };
+        quote! {
+            #[doc = #record_doc]
+            #derives
+            #vis struct #record<#(#tags),*> {
+                #(#vis #members: #tags,)*
+            }
+
+            #(#aliases)*
+
+            #[automatically_derived]
+            impl #implied ::clocked::Machine for #name #of #whered {
+                type Clock = #clock;
+                type In<'tick> = #input #tick_of;
+                type Out = #out #of;
+                fn step(
+                    &mut self,
+                    tick: ::clocked::Tick<Self::Clock>,
+                    input: Self::In<'_>,
+                ) -> Self::Out {
+                    #record {
+                        #(#members: ::clocked::Machine::step(&mut self.#members, tick, input.#members),)*
+                    }
+                }
+            }
+
+            #[automatically_derived]
+            impl #implied ::clocked::Readout for #name #of #whered {
+                type Reading = #reading #of;
+                fn reading(&self) -> Self::Reading {
+                    #record { #(#members: ::clocked::Readout::reading(&self.#members),)* }
+                }
+            }
+
+            #[automatically_derived]
+            impl #implied ::clocked::Reset for #name #of #whered {
+                fn reset(&mut self) {
+                    #(::clocked::Reset::reset(&mut self.#members);)*
+                }
+            }
+        }
+    }
+}
+
+/// The container's `#[part(clock = .., lent = .., derive(..), every_tick)]`.
+struct Container {
+    clock: Option<Type>,
+    lent: Option<Type>,
+    derives: Vec<Path>,
+    form: Form,
+}
+
+/// How a struct is stepped: by the events that name a field, or every field each tick.
+enum Form {
+    Routed,
+    EveryTick,
+}
+
+fn container(input: &DeriveInput) -> Result<Container> {
+    let mut found = Container {
+        clock: None,
+        lent: None,
+        derives: Vec::new(),
+        form: Form::Routed,
+    };
     for attr in input.attrs.iter().filter(|a| a.path().is_ident("part")) {
         attr.parse_nested_meta(|meta| {
             if meta.path.is_ident("clock") {
-                clock = Some(meta.value()?.parse()?);
+                found.clock = Some(meta.value()?.parse()?);
             } else if meta.path.is_ident("lent") {
-                lent = Some(meta.value()?.parse()?);
+                found.lent = Some(meta.value()?.parse()?);
+            } else if meta.path.is_ident("every_tick") {
+                found.form = Form::EveryTick;
             } else if meta.path.is_ident("derive") {
                 let content;
                 syn::parenthesized!(content in meta.input);
-                derives.extend(Punctuated::<Path, Token![,]>::parse_terminated(&content)?);
+                found
+                    .derives
+                    .extend(Punctuated::<Path, Token![,]>::parse_terminated(&content)?);
             } else {
-                return Err(meta.error("expected `clock = ..`, `lent = ..` or `derive(..)`"));
+                return Err(
+                    meta.error("expected `clock = ..`, `lent = ..`, `derive(..)` or `every_tick`")
+                );
             }
             Ok(())
         })?;
     }
-    let missing = |what: &str| {
-        Error::new_spanned(
-            &input.ident,
-            format!("#[derive(Part)] needs `#[part({what} = ..)]` on the type"),
-        )
-    };
-    Ok((
-        clock.ok_or_else(|| missing("clock"))?,
-        lent.ok_or_else(|| missing("lent"))?,
-        derives,
-    ))
+    Ok(found)
+}
+
+fn missing(input: &DeriveInput, what: &str) -> Error {
+    Error::new_spanned(
+        &input.ident,
+        format!("#[derive(Part)] needs `#[part({what} = ..)]` on the type"),
+    )
 }
 
 /// A child's `#[part(lent = |l: &Lent| ..)]`: a closure of one argument, the owner's lent store.

@@ -1,6 +1,6 @@
 //! Machines on clocks, as `docs/design-machines.md` defines them. A machine is a causal function from a stream of
 //! inputs to a stream of outputs, one of each per tick of its clock, plus a reading of its state. Only a runner makes
-//! ticks; machines compose by pipe, product and feedback through a delay; two clocks meet only through a buffer.
+//! ticks; machines compose by pipe, product (a derived struct) and feedback through a delay; two clocks meet only through a buffer.
 //! The law kit in [`laws`] is how a machine shows it is one.
 
 use std::marker::PhantomData;
@@ -284,32 +284,29 @@ impl<A: Reset, B: Reset> Reset for Pipe<A, B> {
     }
 }
 
-/// Product, `a ⊗ b`: a pair of machines on one clock is a machine of pairs, each part stepped on its own input.
-impl<A: Machine, B: Machine<Clock = A::Clock>> Machine for (A, B) {
-    type Clock = A::Clock;
-    type In<'t> = (A::In<'t>, B::In<'t>);
-    type Out = (A::Out, B::Out);
-    fn step(&mut self, tick: Tick<Self::Clock>, (a, b): Self::In<'_>) -> Self::Out {
-        (self.0.step(tick, a), self.1.step(tick, b))
-    }
+/// A pipe's reading: each stage's reading, named by its place in the pipe.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PipeReading<A, B> {
+    pub first: A,
+    pub second: B,
 }
 
-impl<A: Reset, B: Reset> Reset for (A, B) {
-    fn reset(&mut self) {
-        self.0.reset();
-        self.1.reset();
-    }
-}
-
-/// A pair's reading is the pair of its parts' readings.
-impl<A: Readout, B: Readout<Clock = A::Clock>> Readout for (A, B) {
-    type Reading = (A::Reading, B::Reading);
+impl<A: Readout, B> Readout for Pipe<A, B>
+where
+    B: Readout + for<'t> Machine<Clock = A::Clock, In<'t> = A::Out>,
+{
+    type Reading = PipeReading<A::Reading, B::Reading>;
     fn reading(&self) -> Self::Reading {
-        (self.0.reading(), self.1.reading())
+        PipeReading {
+            first: self.0.reading(),
+            second: self.1.reading(),
+        }
     }
 }
 
-/// Product of `N`: an array of machines is a machine of arrays, the parts stepped in index order.
+/// An array of machines is a machine of arrays, the parts stepped in index order. Use it only where the parts are
+/// interchangeable and the index means nothing else, as the voices of a looper do; parts that differ are the fields of
+/// a struct, and parts named by identity are a [`Keyed`] list.
 impl<M: Machine, const N: usize> Machine for [M; N] {
     type Clock = M::Clock;
     type In<'t> = [M::In<'t>; N];
@@ -336,43 +333,4 @@ impl<M: Readout, const N: usize> Readout for [M; N] {
     fn reading(&self) -> Self::Reading {
         self.each_ref().map(Readout::reading)
     }
-}
-
-/// A record whose every field is a machine on one clock, stepped once a tick in the order written: the product,
-/// written as one machine whose input and output are records of the same fields, and whose reset resets each. It
-/// cannot forget a field, since each record names them all. A fourth name declares the record of the fields'
-/// readings, and makes the product a [`Readout`] whose reading is that record.
-#[macro_export]
-macro_rules! product {
-    ($vis:vis struct $name:ident, $input:ident, $output:ident on $clock:ty { $($field:ident: $ty:ty),* $(,)? }) => {
-        $crate::product!(@machine $vis struct $name, $input, $output on $clock { $($field: $ty),* });
-    };
-    ($vis:vis struct $name:ident, $input:ident, $output:ident, $reading:ident on $clock:ty { $($field:ident: $ty:ty),* $(,)? }) => {
-        $crate::product!(@machine $vis struct $name, $input, $output on $clock { $($field: $ty),* });
-        $vis struct $reading { $(pub $field: <$ty as $crate::Readout>::Reading),* }
-        impl $crate::Readout for $name {
-            type Reading = $reading;
-            fn reading(&self) -> $reading {
-                $reading { $($field: $crate::Readout::reading(&self.$field)),* }
-            }
-        }
-    };
-    (@machine $vis:vis struct $name:ident, $input:ident, $output:ident on $clock:ty { $($field:ident: $ty:ty),* }) => {
-        $vis struct $name { $(pub $field: $ty),* }
-        $vis struct $input<'t> { $(pub $field: <$ty as $crate::Machine>::In<'t>),* }
-        $vis struct $output { $(pub $field: <$ty as $crate::Machine>::Out),* }
-        impl $crate::Machine for $name {
-            type Clock = $clock;
-            type In<'t> = $input<'t>;
-            type Out = $output;
-            fn step(&mut self, tick: $crate::Tick<$clock>, input: $input<'_>) -> $output {
-                $output { $($field: $crate::Machine::step(&mut self.$field, tick, input.$field)),* }
-            }
-        }
-        impl $crate::Reset for $name {
-            fn reset(&mut self) {
-                $($crate::Reset::reset(&mut self.$field);)*
-            }
-        }
-    };
 }
