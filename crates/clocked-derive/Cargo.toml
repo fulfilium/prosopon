@@ -1,6 +1,6 @@
 [package]
 name = "clocked-derive"
-description = "#[derive(Part)]: a struct of parts as a routed product, an enum of parts as a sum, with their views"
+description = "#[derive(Part, Views)]: a struct of parts as a routed product, an enum of parts as a sum, and their views"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -19,6 +19,7 @@ syn = { version = "2", features = ["full"] }
 clocked = { path = "../clocked" }
 proptest.workspace = true
 trybuild = "1"
+viewtree = { path = "../viewtree" }
 
 [lints]
 workspace = true

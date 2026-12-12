@@ -17,6 +17,7 @@ pub mod kit;
 pub mod machine;
 pub mod node;
 pub mod paint;
+pub mod parts;
 pub mod patch;
 pub mod program;
 #[cfg(feature = "host")]
@@ -35,6 +36,7 @@ pub use application::{Application, Navigate, Requested};
 pub use asks::{Asks, Handle, Kinded};
 pub use node::{Attr, Key, Kids, Listener, Node, On, Picked, Printed, Rows, Tag};
 pub use paint::{Painter, stays};
+pub use parts::View;
 pub use patch::Patch;
 pub use program::{Frame, Program, Runtime, Stepped};
 #[cfg(feature = "host")]

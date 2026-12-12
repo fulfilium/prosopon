@@ -1,10 +1,12 @@
-//! Two leaf parts on a test's own event clock, one lent a borrow and one lent a record of borrows, a sheet of the two,
-//! and the strategies that make their events.
+//! Two leaf parts on a test's own event clock, one lent a borrow and one lent a record of borrows, with their views, a
+//! sheet of the two, and the strategies that make their events.
 #![allow(dead_code, reason = "each test uses some of the support")]
 
 use clocked::{Clock, Machine, Part, Readout, Reset, Tick};
-use clocked_derive::Part;
+use clocked_derive::{Part, Views};
 use proptest::prelude::*;
+use viewtree::node::{el, text};
+use viewtree::{Node, Tag, View};
 
 /// The test's event clock.
 pub struct Event;
@@ -49,6 +51,27 @@ impl Reset for Counter {
 impl Part for Counter {
     type Lent<'t> = &'t u32;
     type Ev = Count;
+}
+
+/// The count, and a button for each way it moves by the step.
+impl View for Counter {
+    fn view(&self, step: &u32) -> Node<Count> {
+        el(Tag::Div)
+            .child(text(self.0.to_string()))
+            .child(
+                el(Tag::Button)
+                    .click(Count::Up)
+                    .child(format!("+{step}"))
+                    .node(),
+            )
+            .child(
+                el(Tag::Button)
+                    .click(Count::Down)
+                    .child(format!("-{step}"))
+                    .node(),
+            )
+            .node()
+    }
 }
 
 /// What a draft is told: a letter typed, or the last one erased.
@@ -114,6 +137,21 @@ impl Part for Draft {
     type Ev = Key;
 }
 
+/// The label and the words, a button for each letter while there is room, and one that erases.
+impl View for Draft {
+    fn view(&self, lent: DraftLent<'_>) -> Node<Key> {
+        let room = self.0.chars().count() < lent.limit;
+        let letters = ('a'..='c')
+            .filter(|_| room)
+            .map(|letter| el(Tag::Button).click(Key::Type(letter)).node());
+        el(Tag::Div)
+            .child(text(format!("{}: {}", lent.label, self.0)))
+            .child(letters.collect::<Vec<_>>())
+            .child(el(Tag::Button).click(Key::Erase).node())
+            .node()
+    }
+}
+
 pub fn count() -> impl Strategy<Value = Count> {
     prop_oneof![3 => Just(Count::Up), 1 => Just(Count::Down)]
 }
@@ -151,7 +189,7 @@ pub fn store() -> Store {
 }
 
 /// A sheet: a counter and a draft, each lent its own part of the store.
-#[derive(Part)]
+#[derive(Part, Views)]
 #[part(clock = Event, lent = Store, derive(Clone, Debug, PartialEq))]
 pub struct Sheet {
     #[part(lent = |s: &Store| &s.step)]

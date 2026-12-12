@@ -6,6 +6,8 @@
 //! 3. The bytes read back as the patches they print.
 //! 4. Reordering keyed rows makes and removes nothing: every row keeps its node.
 //! 5. An event is answered by the handler the current view put on that node.
+//! 6. `Node::map` is a functor: mapping by the identity draws the lazy parts and changes nothing
+//!    else, and mapping by `f` then by `g` is mapping by `g ∘ f`.
 //!
 //! The generated views hold lazy parts too, so laws 1, 2 and 5 hold of a part kept whole.
 
@@ -14,9 +16,10 @@ use std::cell::Cell;
 use proptest::prelude::*;
 use viewtree::Attr::{Disabled, Value};
 use viewtree::dom::{Dom, Shape, fresh};
+use viewtree::node::Element;
 use viewtree::node::{block, el, foreign, lazy, text};
 use viewtree::patch::{self, ROOT};
-use viewtree::{Node, On, Painter, Patch, Tag, view};
+use viewtree::{Listener, Node, On, Painter, Patch, Tag, view};
 
 type Msg = u8;
 
@@ -98,8 +101,62 @@ enum Kids {
     Keyed(Vec<(u8, Node<Msg>)>),
 }
 
+/// The view with every lazy part replaced by its drawing.
+fn unfolded<M: Clone + 'static>(node: Node<M>) -> Node<M> {
+    match node {
+        Node::Lazy(lazy) => unfolded(lazy.draw()),
+        Node::Element(element) => {
+            let Element {
+                id,
+                tag,
+                attrs,
+                on,
+                kids,
+            } = *element;
+            Node::Element(Box::new(Element {
+                id,
+                tag,
+                attrs,
+                on,
+                kids: kids.map(unfolded),
+            }))
+        }
+        Node::Text(..) | Node::Foreign(..) | Node::Block(..) => node,
+    }
+}
+
+/// What every handler in the view answers, in order: a click's or a submit's message, and each
+/// other handler called on an input of its kind.
+fn heard<M: Clone + 'static>(node: &Node<M>) -> Vec<Option<M>> {
+    match node {
+        Node::Element(element) => element
+            .on
+            .iter()
+            .map(|listener| match listener {
+                Listener::Click(m) | Listener::Submit(m) => Some(m.clone()),
+                Listener::Input(h) | Listener::Intent(h) => Some(h.call("two".to_owned())),
+                Listener::Keydown(h) => viewtree::Key::read("Enter").and_then(|key| h.call(key)),
+                Listener::Toggle(h) => Some(h.call(true)),
+                Listener::Files(h) => Some(h.call(Vec::new())),
+            })
+            .chain(element.kids.nodes().flat_map(heard))
+            .collect(),
+        Node::Lazy(lazy) => heard(&lazy.draw()),
+        Node::Text(..) | Node::Foreign(..) | Node::Block(..) => Vec::new(),
+    }
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(512))]
+
+    /// Law 6, compared by the printed tree and by what each handler answers.
+    #[test]
+    fn map_is_a_functor(v in view()) {
+        let same = |a: &Node<Msg>, b: &Node<Msg>| (format!("{a:?}"), heard(a)) == (format!("{b:?}"), heard(b));
+        prop_assert!(same(&v.clone().map(|m| m), &unfolded(v.clone())));
+        let (f, g) = (|m: Msg| m.wrapping_mul(3), |m: Msg| m ^ 5);
+        prop_assert!(same(&v.clone().map(f).map(g), &v.map(move |m| g(f(m)))));
+    }
 
     /// Law 1, over a run of views walked there and back, so a view returns after another was
     /// painted over it: after each, the patched DOM is the fresh draw of that view.

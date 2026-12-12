@@ -30,6 +30,11 @@
 //! outputs and readings. An event for the variant the sum is in steps that variant's part; an event for another
 //! variant steps nothing, and answers `Err(Gone)`. A change of variant is the owner's: it assigns a new value.
 //!
+//! **`#[derive(Views)]`**, beside `#[derive(Part)]`, places each child's view (`viewtree::View`) in its owner's events.
+//! On a struct it writes `AddSheet::views(&self, &AddLent) -> AddSheetViews`, the record of the fields' views, each
+//! mapped once by its field's variant, for the owner to place. On an enum it writes `View`: the view of the variant it
+//! is in, mapped by that variant.
+//!
 //! In a type with generics, build and match through the shapes (`AddSheetField::Body`), since a projection in an alias
 //! cannot be inferred back.
 
@@ -48,6 +53,15 @@ pub fn derive_part(input: TokenStream) -> TokenStream {
     let input = syn::parse_macro_input!(input as DeriveInput);
     Composite::parse(&input)
         .map_or_else(Error::into_compile_error, |composite| composite.part())
+        .into()
+}
+
+/// The views of a struct or enum of parts: see the crate's documentation.
+#[proc_macro_derive(Views, attributes(part))]
+pub fn derive_views(input: TokenStream) -> TokenStream {
+    let input = syn::parse_macro_input!(input as DeriveInput);
+    Composite::parse(&input)
+        .map_or_else(Error::into_compile_error, |composite| composite.views())
         .into()
 }
 
@@ -230,6 +244,72 @@ impl Composite {
             #shapes
             #getters
             #machine
+        }
+    }
+
+    /// A struct's record of its fields' views, or an enum's `View`, each child's view mapped by its tag.
+    fn views(&self) -> Tokens {
+        let Self {
+            name,
+            vis,
+            generics,
+            lent,
+            kind,
+            children,
+            ..
+        } = self;
+        let (one, ev) = (self.one(), self.named("Ev"));
+        let (implied, of, _) = generics.split_for_impl();
+        let mut generics = generics.clone();
+        generics
+            .make_where_clause()
+            .predicates
+            .push(syn::parse_quote!(#ev #of: 'static));
+        let whered = &generics.where_clause;
+        let tags: Vec<&Ident> = children.iter().map(|c| &c.tag).collect();
+        let getters: Vec<&Ident> = children.iter().map(|c| &c.getter_name).collect();
+        match kind {
+            Kind::Product => {
+                let (views, each) = (self.named("Views"), self.read_shape());
+                let members: Vec<&Ident> = children.iter().map(|c| &c.member).collect();
+                let params = self.bare_params();
+                let nodes = children.iter().map(|_| quote!(::viewtree::Node<#ev #of>));
+                let doc = format!(
+                    "The views of [`{name}`]'s fields, each mapped into [`{name}`]'s events by its field's variant."
+                );
+                quote! {
+                    #[doc = #doc]
+                    #vis type #views<#(#params),*> = #each<#(#nodes),*>;
+
+                    impl #implied #name #of #whered {
+                        /// Each field's view, lent its part of `lent`, for the owner to place.
+                        #vis fn views(&self, lent: &#lent) -> #views #of {
+                            #each {
+                                #(#members: ::viewtree::Node::map(
+                                    ::viewtree::View::view(&self.#members, Self::#getters(lent)),
+                                    #one::#tags,
+                                ),)*
+                            }
+                        }
+                    }
+                }
+            }
+            Kind::Sum => quote! {
+                #[automatically_derived]
+                impl #implied ::viewtree::View for #name #of #whered {
+                    fn view(
+                        &self,
+                        lent: <Self as ::clocked::Part>::Lent<'_>,
+                    ) -> ::viewtree::Node<<Self as ::clocked::Part>::Ev> {
+                        match self {
+                            #(#name::#tags(part) => ::viewtree::Node::map(
+                                ::viewtree::View::view(part, Self::#getters(lent)),
+                                #one::#tags,
+                            ),)*
+                        }
+                    }
+                }
+            },
         }
     }
 
