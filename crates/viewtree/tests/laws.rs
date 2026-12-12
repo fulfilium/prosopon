@@ -19,7 +19,7 @@ use viewtree::dom::{Dom, Shape, fresh};
 use viewtree::node::Element;
 use viewtree::node::{block, el, foreign, lazy, text};
 use viewtree::patch::{self, ROOT};
-use viewtree::{Listener, Node, On, Painter, Patch, Tag, view};
+use viewtree::{Node, On, Painter, Patch, Tag, view};
 
 type Msg = u8;
 
@@ -125,34 +125,14 @@ fn unfolded<M: Clone + 'static>(node: Node<M>) -> Node<M> {
     }
 }
 
-/// What every handler in the view answers, in order: a click's or a submit's message, and each
-/// other handler called on an input of its kind.
-fn heard<M: Clone + 'static>(node: &Node<M>) -> Vec<Option<M>> {
-    match node {
-        Node::Element(element) => element
-            .on
-            .iter()
-            .map(|listener| match listener {
-                Listener::Click(m) | Listener::Submit(m) => Some(m.clone()),
-                Listener::Input(h) | Listener::Intent(h) => Some(h.call("two".to_owned())),
-                Listener::Keydown(h) => viewtree::Key::read("Enter").and_then(|key| h.call(key)),
-                Listener::Toggle(h) => Some(h.call(true)),
-                Listener::Files(h) => Some(h.call(Vec::new())),
-            })
-            .chain(element.kids.nodes().flat_map(heard))
-            .collect(),
-        Node::Lazy(lazy) => heard(&lazy.draw()),
-        Node::Text(..) | Node::Foreign(..) | Node::Block(..) => Vec::new(),
-    }
-}
-
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(512))]
 
-    /// Law 6, compared by the printed tree and by what each handler answers.
+    /// Law 6, compared by the printed tree and by what each listener answers.
     #[test]
     fn map_is_a_functor(v in view()) {
-        let same = |a: &Node<Msg>, b: &Node<Msg>| (format!("{a:?}"), heard(a)) == (format!("{b:?}"), heard(b));
+        let heard = |n: &Node<Msg>| (format!("{n:?}"), n.answers("two"), n.answers("Enter"));
+        let same = |a: &Node<Msg>, b: &Node<Msg>| heard(a) == heard(b);
         prop_assert!(same(&v.clone().map(|m| m), &unfolded(v.clone())));
         let (f, g) = (|m: Msg| m.wrapping_mul(3), |m: Msg| m ^ 5);
         prop_assert!(same(&v.clone().map(f).map(g), &v.map(move |m| g(f(m)))));

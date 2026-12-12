@@ -13,7 +13,7 @@ use support::{
     Counter, Draft, DraftLent, Event, Sheet, SheetEv, SheetField, SheetOut, SheetReading, Store,
     sheet, store,
 };
-use viewtree::{Listener, Node, View};
+use viewtree::View;
 
 /// A choice of one part: counting, lent the step, or drafting, lent the inner store's limit and label.
 #[derive(Part, Views)]
@@ -25,31 +25,13 @@ pub enum Pick {
     Drafting(Draft),
 }
 
-/// Every message a click or a submit in `node` makes, in order, lazy parts drawn.
-fn clicks<M: Clone + 'static>(node: &Node<M>) -> Vec<M> {
-    match node {
-        Node::Element(element) => element
-            .on
-            .iter()
-            .filter_map(|listener| match listener {
-                Listener::Click(m) | Listener::Submit(m) => Some(m.clone()),
-                Listener::Input(_)
-                | Listener::Keydown(_)
-                | Listener::Toggle(_)
-                | Listener::Files(_)
-                | Listener::Intent(_) => None,
-            })
-            .chain(element.kids.nodes().flat_map(clicks))
-            .collect(),
-        Node::Lazy(lazy) => clicks(&lazy.draw()),
-        Node::Text(..) | Node::Foreign(..) | Node::Block(..) => Vec::new(),
-    }
-}
-
 /// The events the sheet's views offer, every field's in turn.
 fn offered(sheet: &Sheet, store: &Store) -> Vec<SheetEv> {
     let views = sheet.views(store);
-    [views.count, views.draft].iter().flat_map(clicks).collect()
+    [views.count, views.draft]
+        .iter()
+        .flat_map(|view| view.answers(""))
+        .collect()
 }
 
 /// A run of events, each picked from those the sheet's views offer at that moment.
@@ -91,8 +73,8 @@ proptest! {
                 count.view(Sheet::lent_count(&store)).map(SheetField::Count),
                 draft.view(Sheet::lent_draft(&store)).map(SheetField::Draft),
             );
-            prop_assert_eq!(clicks(&views.count), clicks(&alone.0));
-            prop_assert_eq!(clicks(&views.draft), clicks(&alone.1));
+            prop_assert_eq!(views.count.answers(""), alone.0.answers(""));
+            prop_assert_eq!(views.draft.answers(""), alone.1.answers(""));
             prop_assert_eq!(format!("{:?}", views.count), format!("{:?}", alone.0));
             prop_assert_eq!(format!("{:?}", views.draft), format!("{:?}", alone.1));
         }
@@ -147,8 +129,9 @@ fn a_sums_view_is_its_variants_mapped_by_that_variant() {
     let counting = Pick::Counting(Counter(4));
     let alone = Counter(4).view(Pick::lent_counting(&store));
     assert_eq!(
-        clicks(&counting.view(&store)),
-        clicks(&alone)
+        counting.view(&store).answers(""),
+        alone
+            .answers("")
             .into_iter()
             .map(PickVariant::Counting)
             .collect::<Vec<_>>()
