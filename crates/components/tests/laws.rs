@@ -2,7 +2,7 @@
 
 use components::laws::{draw_is_idempotent, events_are_taken, required_is_lit_once, thumb_size};
 use components::{
-    Became, Choice, Chosen, Component, Out, PlacedChoice, PlacedToggle, Press, Switch, Toggle,
+    Became, Choice, Chosen, Component, Out, PlacedChoice, PlacedToggle, Press, Role, Switch, Toggle,
 };
 use proptest::prelude::*;
 
@@ -12,6 +12,10 @@ fn words() -> impl Strategy<Value = Vec<String>> {
 
 fn switch() -> impl Strategy<Value = Switch> {
     prop_oneof![Just(Switch::Off), Just(Switch::On)]
+}
+
+fn role() -> impl Strategy<Value = Role> {
+    prop_oneof![Just(Role::Pressed), Just(Role::Switch)]
 }
 
 /// A choice over `words`, and which of them is chosen: none, when it is optional and `at` is past the end.
@@ -52,8 +56,8 @@ proptest! {
     }
 
     #[test]
-    fn a_toggle_obeys_the_laws(state in switch()) {
-        let t = Toggle::new("Waiting", state);
+    fn a_toggle_obeys_the_laws(role in role(), state in switch()) {
+        let t = Toggle::new(role, "Waiting", state);
         draw_is_idempotent::<Toggle>(&(), &t);
         thumb_size(&Toggle::view(&(), &t));
         let taken = events_are_taken::<Toggle>(&(), &t);
@@ -61,12 +65,24 @@ proptest! {
         prop_assert_eq!(Toggle::step(&mut (), &t, Press), vec![Became(state.flip())]);
     }
 
+    /// Two presses of a toggle, the page taking each answer, are the identity.
     #[test]
-    fn the_placed_forms_take_the_thumb_size(words in words(), at in 0usize..6, state in switch()) {
+    fn two_presses_are_the_identity(role in role(), state in switch()) {
+        let press = |s| {
+            let Became(next) = Toggle::step(&mut (), &Toggle::new(role, "Waiting", s), Press)
+                .pop()
+                .expect("a press answers");
+            next
+        };
+        prop_assert_eq!(press(press(state)), state);
+    }
+
+    #[test]
+    fn the_placed_forms_take_the_thumb_size(words in words(), at in 0usize..6, state in switch(), role in role()) {
         let chosen = Chosen::Required(words[at % words.len()].clone());
         let options = words.iter().map(|w| (w.clone(), w.as_str().into(), format!("#/{w}")));
         let choice = PlacedChoice::new("which", chosen, options);
         thumb_size(&choice.view::<()>());
-        thumb_size(&PlacedToggle::new("Waiting", state, "#/elsewhere").view::<()>());
+        thumb_size(&PlacedToggle::new(role, "Waiting", state, "#/elsewhere").view::<()>());
     }
 }

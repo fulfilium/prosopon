@@ -15,4 +15,4 @@ pub use component::Component;
 pub use label::{Count, Label};
 pub use settle::Settle;
 pub use share::Share;
-pub use toggle::{Became, PlacedToggle, Press, Switch, Toggle};
+pub use toggle::{Became, PlacedToggle, Press, Role, Switch, Toggle};
