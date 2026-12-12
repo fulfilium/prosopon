@@ -1,10 +1,10 @@
-//! The pool answers `Full` and `Gone`, the fixed step counts the same however time is split, and `product!` steps and
-//! resets every field it names, on a clock and a machine of the test's own.
+//! The pool answers `Full` and `Gone`, the fixed step counts the same however time is split, and `product!` steps,
+//! reads and resets every field it names, on a clock and a machine of the test's own.
 
 use std::num::NonZeroUsize;
 
-use crate::laws::{self, Counting};
-use crate::{Clock, Fixed, Full, Gone, Machine, Periodic, Pool, Reset, Runner, Tick};
+use crate::laws::{self, Counting, Shape};
+use crate::{Clock, Fixed, Full, Gone, Machine, Periodic, Pool, Readout, Reset, Runner, Tick};
 
 #[global_allocator]
 static COUNTING: Counting = Counting;
@@ -31,6 +31,13 @@ impl Machine for Count {
 impl Reset for Count {
     fn reset(&mut self) {
         self.0 = 0;
+    }
+}
+
+impl Readout for Count {
+    type Reading = u32;
+    fn reading(&self) -> u32 {
+        self.0
     }
 }
 
@@ -69,7 +76,7 @@ fn the_fixed_step_counts_the_same_however_time_is_split() {
 }
 
 crate::product! {
-    struct Pair, PairIn, PairOut on Beat { left: Count, right: Count }
+    struct Pair, PairIn, PairOut, PairReading on Beat { left: Count, right: Count }
 }
 
 #[test]
@@ -94,4 +101,53 @@ fn a_product_steps_and_resets_each_field() {
     assert_eq!(step(&mut pair), (2, 12));
     pair.reset();
     assert_eq!(step(&mut pair), (1, 1), "a reset reaches every field");
+}
+
+/// `product!`, the pair and the array of two are one product, read as the record, pair or array of the fields'
+/// readings.
+#[test]
+fn a_product_reads_each_field() {
+    let pair = || (Count(0), Count(10));
+    laws::agree(
+        Shape {
+            machine: Pair {
+                left: Count(0),
+                right: Count(10),
+            },
+            input: |()| PairIn {
+                left: (),
+                right: (),
+            },
+            output: |out: PairOut| (out.left, out.right),
+            observe: |m: &Pair| {
+                let PairReading { left, right } = m.reading();
+                (left, right)
+            },
+        },
+        Shape {
+            machine: pair(),
+            input: |()| ((), ()),
+            output: |out| out,
+            observe: Readout::reading,
+        },
+        &[(); 5],
+    );
+    laws::agree(
+        Shape {
+            machine: [Count(0), Count(10)],
+            input: |()| [(); 2],
+            output: |[l, r]: [u32; 2]| (l, r),
+            observe: |m: &[Count; 2]| {
+                let [l, r] = m.reading();
+                (l, r)
+            },
+        },
+        Shape {
+            machine: pair(),
+            input: |()| ((), ()),
+            output: |out| out,
+            observe: Readout::reading,
+        },
+        &[(); 5],
+    );
 }

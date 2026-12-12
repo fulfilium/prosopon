@@ -285,6 +285,14 @@ impl<A: Reset, B: Reset> Reset for (A, B) {
     }
 }
 
+/// A pair's reading is the pair of its parts' readings.
+impl<A: Readout, B: Readout<Clock = A::Clock>> Readout for (A, B) {
+    type Reading = (A::Reading, B::Reading);
+    fn reading(&self) -> Self::Reading {
+        (self.0.reading(), self.1.reading())
+    }
+}
+
 /// Product of `N`: an array of machines is a machine of arrays, the parts stepped in index order.
 impl<M: Machine, const N: usize> Machine for [M; N] {
     type Clock = M::Clock;
@@ -306,12 +314,34 @@ impl<M: Reset, const N: usize> Reset for [M; N] {
     }
 }
 
+/// An array's reading is the array of its parts' readings.
+impl<M: Readout, const N: usize> Readout for [M; N] {
+    type Reading = [M::Reading; N];
+    fn reading(&self) -> Self::Reading {
+        self.each_ref().map(Readout::reading)
+    }
+}
+
 /// A record whose every field is a machine on one clock, stepped once a tick in the order written: the product,
 /// written as one machine whose input and output are records of the same fields, and whose reset resets each. It
-/// cannot forget a field, since each record names them all.
+/// cannot forget a field, since each record names them all. A fourth name declares the record of the fields'
+/// readings, and makes the product a [`Readout`] whose reading is that record.
 #[macro_export]
 macro_rules! product {
     ($vis:vis struct $name:ident, $input:ident, $output:ident on $clock:ty { $($field:ident: $ty:ty),* $(,)? }) => {
+        $crate::product!(@machine $vis struct $name, $input, $output on $clock { $($field: $ty),* });
+    };
+    ($vis:vis struct $name:ident, $input:ident, $output:ident, $reading:ident on $clock:ty { $($field:ident: $ty:ty),* $(,)? }) => {
+        $crate::product!(@machine $vis struct $name, $input, $output on $clock { $($field: $ty),* });
+        $vis struct $reading { $(pub $field: <$ty as $crate::Readout>::Reading),* }
+        impl $crate::Readout for $name {
+            type Reading = $reading;
+            fn reading(&self) -> $reading {
+                $reading { $($field: $crate::Readout::reading(&self.$field)),* }
+            }
+        }
+    };
+    (@machine $vis:vis struct $name:ident, $input:ident, $output:ident on $clock:ty { $($field:ident: $ty:ty),* }) => {
         $vis struct $name { $(pub $field: $ty),* }
         $vis struct $input<'t> { $(pub $field: <$ty as $crate::Machine>::In<'t>),* }
         $vis struct $output { $(pub $field: <$ty as $crate::Machine>::Out),* }

@@ -51,23 +51,58 @@ pub fn allocations<T>(f: impl FnOnce() -> T) -> (T, usize) {
     (out, TAKEN.with(Cell::get) - before)
 }
 
-/// Steps `left` and `right` from tick 0 on one input each tick, and checks their outputs agree.
-fn agree<'a, L: Machine, R: Machine<Clock = L::Clock>, X: Copy, O: PartialEq + Debug>(
-    mut left: L,
-    mut right: R,
+/// One side of [`agree`]: a machine, how the common input becomes its input, and how its output and what is observed
+/// of it become the common ones.
+pub struct Shape<M, I, O, V> {
+    pub machine: M,
+    pub input: I,
+    pub output: O,
+    pub observe: V,
+}
+
+/// Two machines are one machine up to reshaping: stepped from tick 0 on one input each tick, put in each one's shape,
+/// their outputs agree at every tick, and so do their observations after it.
+pub fn agree<'a, L, R, X, O, V>(
+    left: Shape<L, impl Fn(X) -> L::In<'a>, impl Fn(L::Out) -> O, impl Fn(&L) -> V>,
+    right: Shape<R, impl Fn(X) -> R::In<'a>, impl Fn(R::Out) -> O, impl Fn(&R) -> V>,
     input: &[X],
-    on_left: impl Fn(X) -> L::In<'a>,
-    on_right: impl Fn(X) -> R::In<'a>,
-    from_left: impl Fn(L::Out) -> O,
-    from_right: impl Fn(R::Out) -> O,
-) {
-    let (mut l, mut r) = (Mint::new(), Mint::new());
-    for (n, &x) in input.iter().enumerate() {
+) where
+    L: Machine,
+    R: Machine<Clock = L::Clock>,
+    X: Clone,
+    O: PartialEq + Debug,
+    V: PartialEq + Debug,
+{
+    let (mut l, mut r) = (left.machine, right.machine);
+    let (mut lm, mut rm) = (Mint::new(), Mint::new());
+    for (n, x) in input.iter().enumerate() {
         assert_eq!(
-            from_left(l.step(&mut left, on_left(x))),
-            from_right(r.step(&mut right, on_right(x))),
-            "at tick {n}"
+            (left.output)(lm.step(&mut l, (left.input)(x.clone()))),
+            (right.output)(rm.step(&mut r, (right.input)(x.clone()))),
+            "output at tick {n}"
         );
+        assert_eq!(
+            (left.observe)(&l),
+            (right.observe)(&r),
+            "observed at tick {n}"
+        );
+    }
+}
+
+/// A machine taken as it is, with nothing observed.
+type Plain<'a, M> = Shape<
+    M,
+    fn(<M as Machine>::In<'a>) -> <M as Machine>::In<'a>,
+    fn(<M as Machine>::Out) -> <M as Machine>::Out,
+    fn(&M),
+>;
+
+fn plain<'a, M: Machine>(machine: M) -> Plain<'a, M> {
+    Shape {
+        machine,
+        input: identity,
+        output: identity,
+        observe: |_| (),
     }
 }
 
@@ -85,13 +120,9 @@ pub fn pipe_associates<'a, A, B, C>(
     C::Out: PartialEq + Debug,
 {
     agree(
-        Pipe(Pipe(a(), b()), c()),
-        Pipe(a(), Pipe(b(), c())),
+        plain(Pipe(Pipe(a(), b()), c())),
+        plain(Pipe(a(), Pipe(b(), c()))),
         input,
-        identity,
-        identity,
-        identity,
-        identity,
     );
 }
 
@@ -109,13 +140,19 @@ pub fn product_associates<'a, A, B, C>(
     (A::Out, B::Out, C::Out): PartialEq + Debug,
 {
     agree(
-        ((a(), b()), c()),
-        (a(), (b(), c())),
+        Shape {
+            machine: ((a(), b()), c()),
+            input: |(x, y, z)| ((x, y), z),
+            output: |((x, y), z)| (x, y, z),
+            observe: |_: &_| (),
+        },
+        Shape {
+            machine: (a(), (b(), c())),
+            input: |(x, y, z)| (x, (y, z)),
+            output: |(x, (y, z))| (x, y, z),
+            observe: |_: &_| (),
+        },
         input,
-        |(x, y, z)| ((x, y), z),
-        |(x, y, z)| (x, (y, z)),
-        |((x, y), z)| (x, y, z),
-        |(x, (y, z))| (x, y, z),
     );
 }
 
@@ -137,13 +174,14 @@ where
     A::Out: PartialEq + Debug,
 {
     agree(
-        (a(), Unit(PhantomData)),
-        a(),
+        Shape {
+            machine: (a(), Unit(PhantomData)),
+            input: |x| (x, ()),
+            output: |(x, ())| x,
+            observe: |_: &_| (),
+        },
+        plain(a()),
         input,
-        |x| (x, ()),
-        identity,
-        |(x, ())| x,
-        identity,
     );
 }
 
@@ -163,13 +201,9 @@ pub fn pipe_interchanges_with_product<'a, A, B, C, D>(
     (B::Out, D::Out): PartialEq + Debug,
 {
     agree(
-        (Pipe(a(), b()), Pipe(c(), d())),
-        Pipe((a(), c()), (b(), d())),
+        plain((Pipe(a(), b()), Pipe(c(), d()))),
+        plain(Pipe((a(), c()), (b(), d()))),
         input,
-        identity,
-        identity,
-        identity,
-        identity,
     );
 }
 
