@@ -585,6 +585,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "components"
+version = "0.0.0"
+dependencies = [
+ "clocked",
+ "proptest",
+ "serde",
+ "ts-rs",
+ "viewtree",
+]
+
+[[package]]
 name = "concurrent-queue"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

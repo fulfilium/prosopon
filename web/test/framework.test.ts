@@ -1,5 +1,5 @@
 // The framework's files name nothing of the application: `prosopon/` imports only itself and the framework's generated
-// contract (`wire/generated/viewtree.ts`, `prosopon.ts`). A second application then takes the directory by moving it,
+// contract (`wire/generated/viewtree.ts`, `prosopon.ts`, `components.ts`). A second application then takes the directory by moving it,
 // and the moved files compile unchanged. Each application's page (`example/`, `slides/`, `viewer/`) is held to the same rule, with
 // its own wasm module (`<app>.js`, copied beside the bundle) as the one file besides.
 
@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 const SRC = "web/src";
 
 // What a framework file may reach, by path from web/src.
-const FRAMEWORK = [/^prosopon\//, /^wire\/generated\/(viewtree|prosopon)\.ts$/];
+const FRAMEWORK = [/^prosopon\//, /^wire\/generated\/(viewtree|prosopon|components)\.ts$/];
 
 const APPS = ["example", "slides", "viewer"];
 
@@ -53,9 +53,47 @@ for (const app of APPS) {
   });
 }
 
+const NAMES_THE_APPLICATION = /\/api\/|rich"/i;
+
 const codeOf = (file: string): string =>
   readFileSync(join(SRC, file), "utf8").split("\n").filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join("\n");
 
 test("no file of the framework names the application, an API path or a stored name", () => {
-  for (const file of [...filesOf("prosopon"), ...APPS.flatMap(filesOf)]) assert.ok(!/\/api\/|rich"/i.test(codeOf(file)), `${file} names the application`);
+  for (const file of [...filesOf("prosopon"), ...APPS.flatMap(filesOf)]) assert.ok(!NAMES_THE_APPLICATION.test(codeOf(file)), `${file} names the application`);
+});
+
+// The parts of `crates/components` and their stylesheet are the framework's too: no application's name, no colour of their own.
+
+const CRATE = "crates/components";
+
+// The crate's files: those at its root, and in `src` and `tests`.
+const crateFiles = (): string[] => ["", "src", "tests"].flatMap((d) => readdirSync(join(CRATE, d)).filter((f) => f.includes(".")).map((f) => join(CRATE, d, f)));
+
+test("the components crate names no application and depends on no application's crate", () => {
+  const files = crateFiles();
+  assert.ok(files.length >= 10, "the crate's files were found");
+  for (const file of files) assert.ok(!NAMES_THE_APPLICATION.test(readFileSync(file, "utf8")), `${file} names the application`);
+  const manifest = readFileSync(join(CRATE, "Cargo.toml"), "utf8");
+  const dependencies = [...manifest.matchAll(/^\[(?:dev-)?dependencies\]\n((?:[^\[\n][^\n]*\n)*)/gm)]
+    .flatMap((m) => (m[1] ?? "").split("\n"))
+    .flatMap((line) => /^([a-z0-9_-]+)\s*[.=]/.exec(line)?.slice(1) ?? []);
+  assert.deepEqual([...dependencies].sort(), ["clocked", "proptest", "serde", "ts-rs", "viewtree"]);
+});
+
+// The properties whose values may carry a colour. Beside `var(…)`, a number or a unit they take only these words.
+const COLOURED = /^(color|background(-color)?|border(-(top|right|bottom|left))?(-color)?|outline(-color)?|fill|stroke|box-shadow|text-shadow|caret-color|accent-color)$/;
+const STRUCTURAL = new Set(["none", "solid", "dashed", "dotted", "inherit", "initial", "unset", "currentcolor"]);
+
+test("the stylesheet of the parts sets structure over custom properties and holds no colour", () => {
+  const css = readFileSync(join(SRC, "prosopon/components.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/"[^"]*"/g, '""');
+  assert.ok(!/@import|url\(/.test(css), "the stylesheet reaches no other file");
+  assert.ok(!/#[0-9a-f]{3,8}\b|\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)\(/i.test(css), "a colour is written out");
+  const declarations = [...css.matchAll(/\{([^{}]*)\}/g)].flatMap((m) => (m[1] ?? "").split(";")).map((d) => d.trim()).filter((d) => d !== "");
+  assert.ok(declarations.length >= 30, "the declarations were found");
+  for (const declaration of declarations) {
+    const [property = "", ...rest] = declaration.split(":");
+    if (!COLOURED.test(property.trim())) continue;
+    const words = rest.join(":").replace(/var\(--[a-z0-9-]+\)/g, "").replace(/-?[0-9.]+[a-z%]*/g, "").split(/\s+/).filter((w) => w !== "");
+    for (const word of words) assert.ok(STRUCTURAL.has(word.toLowerCase()), `\`${declaration}\` sets a colour of its own: ${word}`);
+  }
 });
