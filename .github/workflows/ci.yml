@@ -40,7 +40,7 @@ jobs:
           scripts/wire.sh
           tsc -p web
       - name: TypeScript unit test
-        run: scripts/web-test.sh web/test/framework.test.ts
+        run: scripts/web-test.sh web/test/framework.test.ts web/test/pointer.test.ts
       - name: Browser scenes over the served applications
         env:
           PROSOPON_CHROMIUM: chromium
