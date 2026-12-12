@@ -4,8 +4,8 @@ use components::laws::{
     draw_is_idempotent, events_are_taken, expanded_is_the_fold, required_is_lit_once, thumb_size,
 };
 use components::{
-    Availability, Became, Button, Checkbox, Choice, Chosen, Component, Disclosure, Fold, Out,
-    PlacedChoice, PlacedToggle, Press, Pressed, Role, Switch, Tick, Toggle,
+    Availability, Became, Button, Checkbox, Choice, Chosen, Component, Disclosure, Fold, Folds,
+    Out, PlacedChoice, PlacedToggle, Press, Pressed, Role, Switch, Tick, Toggle,
 };
 use proptest::prelude::*;
 
@@ -27,6 +27,24 @@ fn switch() -> impl Strategy<Value = Switch> {
 
 fn fold() -> impl Strategy<Value = Fold> {
     prop_oneof![Just(Fold::Shut), Just(Fold::Open)]
+}
+
+/// Folds over keys 0..6, which `Folds<u8, 8>` always has room for.
+fn sets() -> impl Strategy<Value = Vec<(u8, Fold)>> {
+    proptest::collection::vec((0u8..6, fold()), 0..12)
+}
+
+fn folds(sets: &[(u8, Fold)]) -> Folds<u8, 8> {
+    let mut folds = Folds::new();
+    for &(key, want) in sets {
+        assert!(folds.set(key, want).is_ok());
+    }
+    folds
+}
+
+/// Whether `key` was set: an unset key reads whatever default it is asked with.
+fn is_set(folds: &Folds<u8, 8>, key: u8) -> bool {
+    folds.of(&key, Fold::Shut) == folds.of(&key, Fold::Open)
 }
 
 fn tick() -> impl Strategy<Value = Tick> {
@@ -143,5 +161,32 @@ proptest! {
         thumb_size(&Disclosure::view(&(), &d));
         prop_assert_eq!(events_are_taken::<Disclosure>(&(), &d), vec![vec![Press]]);
         expanded_is_the_fold(&Disclosure::view(&(), &d), fold);
+    }
+
+    #[test]
+    fn folds_follow_the_keys_that_still_name_something(
+        sets in sets(),
+        names in proptest::collection::btree_set(0u8..6, 0..6),
+    ) {
+        let before = folds(&sets);
+        let mut after = before.clone();
+        after.follow(names.iter().copied());
+        for key in 0u8..6 {
+            prop_assert_eq!(is_set(&after, key), is_set(&before, key) && names.contains(&key));
+            if is_set(&after, key) {
+                prop_assert_eq!(after.of(&key, Fold::Shut), before.of(&key, Fold::Shut));
+            }
+        }
+    }
+
+    #[test]
+    fn folds_restore_by_printed_key(sets in sets(), unparsable in "[a-z]{1,4}|300|-1") {
+        let shown = folds(&sets);
+        let names = shown.open_names();
+        let mut restored = Folds::<u8, 8>::new();
+        prop_assert!(restored.open_named(&names).is_ok());
+        prop_assert_eq!(restored.open_names(), names.clone());
+        prop_assert!(restored.open_named(vec![unparsable]).is_ok());
+        prop_assert_eq!(restored.open_names(), Vec::<String>::new());
     }
 }
