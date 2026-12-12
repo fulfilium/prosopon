@@ -18,7 +18,7 @@ pub use button::{Availability, Button, Pressed};
 pub use checkbox::{Checkbox, Tick};
 pub use choice::{Choice, Chosen, Out, Pick, PlacedChoice};
 pub use component::Component;
-pub use disclosure::Fold;
+pub use disclosure::{Disclosure, Fold};
 pub use gesture::{Gesture, PointerEvent, Recogniser};
 pub use label::{Count, Label};
 pub use settle::Settle;
