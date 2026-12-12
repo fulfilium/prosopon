@@ -84,6 +84,15 @@ compiler runs in the page), a notice, and handlers for the effects the framework
 application. The scene `web/e2e/example.test.ts` opens the served page, counts, adds two rows,
 types, reorders, and checks each row kept its words.
 
+## Browser scenes for an application outside this repository
+
+The harness of this repository's browser scenes is in `web/e2e/`: `cdp.ts` drives Chromium over the DevTools Protocol
+with no dependency, and `harness.ts` gives a file one headless browser, a phone-sized page and `scene`, which keeps a
+screenshot of the page when it fails. An application in another repository takes the directory from its framework input
+(`${prosopon}/web/e2e/`, and `web/test/node.d.ts`, which the one in `web/e2e/` augments) and bundles its
+scenes with `esbuild` as `scripts/web-test.sh` does. It serves its own built page, which holds `serve.mjs` beside it, with
+`serveSite(site)`; `serve(app)` is that after building one of this repository's applications.
+
 ## A Typst document in the page
 
 `typeset.of(assets)` (`web/src/prosopon/typeset.ts`) compiles one Typst source in the tab with
