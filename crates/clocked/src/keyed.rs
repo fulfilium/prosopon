@@ -1,6 +1,7 @@
 //! The keyed list: the routed product whose children are named by the application's keys.
 
 use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
+use std::fmt;
 
 use crate::{Full, Gone, Id, Machine, Part, Pool, Readout, Reset, Tick};
 
@@ -29,6 +30,14 @@ impl<K: Ord, M: Part, S: ?Sized, const N: usize> Keyed<K, M, S, N> {
         }
     }
 
+    /// Drops the keys `keep` refuses: each has its part reset and freed, and the others keep theirs as they are. No
+    /// key is added, so it cannot be `Full`.
+    pub fn retain(&mut self, mut keep: impl FnMut(&K) -> bool) {
+        self.ids.retain(|key, _| keep(key));
+        let ids = &self.ids;
+        self.pool.retain(|id| ids.values().any(|&held| held == id));
+    }
+
     /// Follows the key set `keys`, in any order and with any repeats. A new key gets a part at rest; a key that has
     /// gone has its part reset and freed; a key that stays keeps its part as it is.
     ///
@@ -36,9 +45,7 @@ impl<K: Ord, M: Part, S: ?Sized, const N: usize> Keyed<K, M, S, N> {
     /// back in `Full`, and it and the new keys after it have no part.
     pub fn reconcile(&mut self, keys: impl IntoIterator<Item = K>) -> Result<(), Full<K>> {
         let keys: BTreeSet<K> = keys.into_iter().collect();
-        self.ids.retain(|key, _| keys.contains(key));
-        let ids = &self.ids;
-        self.pool.retain(|id| ids.values().any(|&held| held == id));
+        self.retain(|key| keys.contains(key));
         for key in keys {
             if let Entry::Vacant(place) = self.ids.entry(key) {
                 match self.pool.spawn() {
@@ -87,4 +94,26 @@ impl<K, M: Part, S: ?Sized, const N: usize> Reset for Keyed<K, M, S, N> {
 impl<K: Ord + Clone, M: Part, S: ?Sized + 'static, const N: usize> Part for Keyed<K, M, S, N> {
     type Lent<'t> = &'t S;
     type Ev = (K, M::Ev);
+}
+
+/// A copy holds the same keys, and each key's part in the state it is in.
+impl<K: Clone, M: Part + Clone, S: ?Sized, const N: usize> Clone for Keyed<K, M, S, N> {
+    fn clone(&self) -> Self {
+        Self {
+            pool: self.pool.clone(),
+            ids: self.ids.clone(),
+            lend: self.lend,
+        }
+    }
+}
+
+/// Prints the readings, which are what the owner sees of the list.
+impl<K: Ord + Clone + fmt::Debug, M: Part, S: ?Sized + 'static, const N: usize> fmt::Debug
+    for Keyed<K, M, S, N>
+where
+    M::Reading: fmt::Debug,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_map().entries(self.reading()).finish()
+    }
 }
