@@ -1,17 +1,18 @@
 use std::num::NonZeroU32;
 use std::time::Duration;
 
+use clocked::{Periodic, Tick};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use viewtree::machine::Machine;
 
 use crate::share::Share;
 
-/// A share that moves to a new one over a time, as a machine on the host's frame clock. Its reading,
+/// A share that moves to a new one over a time, as a machine on the display's clock. Its reading,
 /// `shown`, is a closed form of the instant and of the last `set`, so a frame that comes late or never
 /// leaves the same picture; the frames only tell the machine that it has arrived.
 ///
-/// An instant is milliseconds on the host's frame clock.
+/// An instant is milliseconds from the start of the run, which is where the display's tick 0 falls.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, TS)]
 #[serde(tag = "type")]
 #[ts(rename = "Settle")]
@@ -41,7 +42,7 @@ pub enum Event {
         at: u64,
         over: u32,
     },
-    /// One tick of the frame clock.
+    /// One frame, told by a host that has no runner (a browser) with the time it fell at.
     Frame {
         #[ts(type = "number")]
         at: u64,
@@ -120,8 +121,13 @@ impl Settle {
         };
     }
 
-    /// One tick of the frame clock, from the host's loop alone: a share that has arrived rests.
-    pub fn frame(&mut self, at: u64) {
+    /// One tick of the display clock, which only the display's runner makes: a share that has arrived rests.
+    pub fn frame<C: Periodic>(&mut self, tick: Tick<C>) {
+        self.arrive(tick.n() * 1000 / u64::from(C::RATE));
+    }
+
+    /// A share that has spent its time by `at` rests on where it was going.
+    fn arrive(&mut self, at: u64) {
         if let Settle::Moving {
             to, since, over, ..
         } = *self
@@ -142,7 +148,7 @@ impl Machine for Settle {
         match event {
             Event::Rest { to } => next = Settle::resting(to),
             Event::Set { to, at, over } => next.set(to, at, over),
-            Event::Frame { at } => next.frame(at),
+            Event::Frame { at } => next.arrive(at),
         }
         (next != *self).then_some(next)
     }

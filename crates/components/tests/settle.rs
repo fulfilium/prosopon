@@ -1,9 +1,26 @@
 //! The laws of `Settle` (§4 of the components plan), over random tick sequences. Run once at
 //! `PROPTEST_CASES=20000` before a change to the machine; the committed count is the default.
 
+use clocked::{Clock, Periodic, Runner, Tick};
 use components::{Settle, Share};
 use proptest::prelude::*;
 use viewtree::machine::Machine;
+
+/// A display that ticks once a millisecond, so tick `n` falls at `n` milliseconds.
+struct Millis;
+impl Clock for Millis {}
+impl Periodic for Millis {
+    const RATE: u32 = 1000;
+}
+
+fn tick(ms: u64) -> Tick<Millis> {
+    let block = usize::try_from(ms + 1).expect("an instant fits a block");
+    Runner::new(Millis)
+        .block(block)
+        .into_iter()
+        .next_back()
+        .expect("a block of one or more ticks has a last one")
+}
 
 /// Rounding of one interpolation step.
 const EPS: f64 = 1e-9;
@@ -36,7 +53,7 @@ proptest! {
     fn a_resting_share_stays(s in share(), at in 0u64..10_000, ticks in ticks(0), probe in 0u64..20_000) {
         let mut m = Settle::resting(s);
         for t in ticks {
-            m.frame(t);
+            m.frame(tick(t));
         }
         prop_assert_eq!(m, Settle::resting(s));
         prop_assert_eq!(m.shown(at.max(probe)), s);
@@ -53,9 +70,9 @@ proptest! {
     ) {
         let mut m = moving(from, to, at, over);
         for t in early {
-            m.frame(at + t % u64::from(over));
+            m.frame(tick(at + t % u64::from(over)));
         }
-        m.frame(at + u64::from(over) + late);
+        m.frame(tick(at + u64::from(over) + late));
         prop_assert_eq!(m, Settle::resting(to));
     }
 
@@ -71,8 +88,8 @@ proptest! {
         let untouched = moving(from, to, at, over);
         let mut ticked = untouched;
         let t = at + end;
-        for tick in ticks.into_iter().map(|g| at + g).filter(|g| *g <= t) {
-            ticked.frame(tick);
+        for frame in ticks.into_iter().map(|g| at + g).filter(|g| *g <= t) {
+            ticked.frame(tick(frame));
         }
         prop_assert_eq!(ticked.shown(t), untouched.shown(t));
     }

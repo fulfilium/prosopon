@@ -12,6 +12,7 @@ name = "components"
 path = "src/lib.rs"
 
 [dependencies]
+clocked = { path = "../clocked" }
 serde.workspace = true
 ts-rs.workspace = true
 viewtree = { path = "../viewtree", features = ["host"] }

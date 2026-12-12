@@ -573,6 +573,7 @@ dependencies = [
 name = "components"
 version = "0.0.0"
 dependencies = [
+ "clocked",
  "proptest",
  "serde",
  "ts-rs",
