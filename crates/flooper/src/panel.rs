@@ -69,6 +69,12 @@ pub fn head(seen: Seen) -> Behaviour<impl Fn(Time) -> f32> {
     })
 }
 
+/// The meter's level and the play head's place at one time.
+struct Gauges {
+    level: f32,
+    head: f32,
+}
+
 fn label(press: Press) -> &'static str {
     match press {
         Press::Record => "RECORD",
@@ -113,7 +119,9 @@ pub fn draw(scene: &mut Scene<Press, &'static str>, seen: Seen, now: Time) {
         place: STATUS,
         content: name(seen.reading.state.phase),
     });
-    let (level, head) = meter(seen).zip(head(seen)).at(now);
+    let Gauges { level, head } = meter(seen)
+        .map2(head(seen), |level, head| Gauges { level, head })
+        .at(now);
     scene.items.push(Item::Fill {
         rect: Rect {
             x: 12.0,

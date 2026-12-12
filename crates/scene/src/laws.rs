@@ -11,7 +11,7 @@ use crate::{Behaviour, Canvas, Item, Point, Rect, Scene, Time, Typeset, pure, ty
 
 /// Sampling is an applicative homomorphism, at any increasing ticks. `gaps` names the ticks: from tick 0, each gap
 /// more. At each of them, a sample of `left` or `right` is what the same behaviour gives at that tick when every tick
-/// is sampled, so it depends on its time alone; `left.zip(right).map(join)` samples as `join` of their samples; and
+/// is sampled, so it depends on its time alone; `left.map2(right, join)` samples as `join` of their samples; and
 /// `pure` samples as its value.
 pub fn sampling_commutes<C, A, B, O, F, G>(
     runner: impl Fn() -> Runner<C>,
@@ -36,7 +36,7 @@ pub fn sampling_commutes<C, A, B, O, F, G>(
 
     let mut ticks = runner();
     let (some_left, some_right) = (left(), right());
-    let both = left().zip(right()).map(move |(l, r)| join(l, r));
+    let both = left().map2(right(), join);
     let mut at = 0;
     for &gap in gaps {
         at += gap;
@@ -46,7 +46,7 @@ pub fn sampling_commutes<C, A, B, O, F, G>(
             assert_eq!(some_left.sample(t), l, "left at tick {n}");
             assert_eq!(some_right.sample(t), r, "right at tick {n}");
             assert_eq!(pure(l.clone()).sample(t), l, "pure at tick {n}");
-            assert_eq!(both.sample(t), join(l, r), "zip and map at tick {n}");
+            assert_eq!(both.sample(t), join(l, r), "map2 at tick {n}");
         }
     }
 }

@@ -1,6 +1,6 @@
 //! Behaviours: values that are functions of time, `B a = T → a`, with no state and no rate. A painter samples one at
 //! the time it draws, so a play head or a falling meter shows the same value at a given time whether frames come at
-//! 60 or 120 Hz. Sampling on a clock is `λn. b(tₙ)`, and it commutes with `map` and `zip`: the sampled stream of
+//! 60 or 120 Hz. Sampling on a clock is `λn. b(tₙ)`, and it commutes with `map` and `map2`: the sampled stream of
 //! `b.map(f)` is `f` over the sampled stream of `b`.
 
 use clocked::{Periodic, Tick};
@@ -55,12 +55,14 @@ impl<A, F: Fn(Time) -> A> Behaviour<F> {
         Behaviour(move |t| f((self.0)(t)))
     }
 
-    /// Both values at every time: the applicative's `<*>`, as a pair. `a.zip(b).map(|(f, x)| f(x))` is `a <*> b`.
-    pub fn zip<B, G: Fn(Time) -> B>(
+    /// `f` of both values, at every time: the applicative's `liftA2`, so `a.map2(b, |f, x| f(x))` is `a <*> b`. The
+    /// caller's `f` names what the two make.
+    pub fn map2<B, C, G: Fn(Time) -> B>(
         self,
         other: Behaviour<G>,
-    ) -> Behaviour<impl Fn(Time) -> (A, B)> {
-        Behaviour(move |t| ((self.0)(t), (other.0)(t)))
+        f: impl Fn(A, B) -> C,
+    ) -> Behaviour<impl Fn(Time) -> C> {
+        Behaviour(move |t| f((self.0)(t), (other.0)(t)))
     }
 }
 
@@ -69,7 +71,7 @@ pub fn pure<A: Clone>(a: A) -> Behaviour<impl Fn(Time) -> A> {
     Behaviour(move |_| a.clone())
 }
 
-/// The time itself: every other behaviour is this, mapped and zipped.
+/// The time itself: every other behaviour is this, mapped and combined with `map2`.
 #[must_use]
 pub fn time() -> Behaviour<impl Fn(Time) -> Time> {
     Behaviour(|t| t)
