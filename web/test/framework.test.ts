@@ -5,7 +5,9 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 const SRC = "web/src";
@@ -95,5 +97,26 @@ test("the stylesheet of the parts sets structure over custom properties and hold
     if (!COLOURED.test(property.trim())) continue;
     const words = rest.join(":").replace(/var\(--[a-z0-9-]+\)/g, "").replace(/-?[0-9.]+[a-z%]*/g, "").split(/\s+/).filter((w) => w !== "");
     for (const word of words) assert.ok(STRUCTURAL.has(word.toLowerCase()), `\`${declaration}\` sets a colour of its own: ${word}`);
+  }
+});
+
+test("the file server gives a stylesheet and a data file the media types a browser needs", async () => {
+  // A browser refuses a stylesheet that is not served as `text/css`, so a page that links one cannot be served without it.
+  const site = mkdtempSync(join(tmpdir(), "prosopon-serve-"));
+  const served = { "style.css": "text/css", "data.json": "application/json", "index.html": "text/html", "main.js": "text/javascript" };
+  for (const name of Object.keys(served)) writeFileSync(join(site, name), "x");
+  const server = spawn("node", ["web/serve.mjs", site, "0"], { stdio: ["ignore", "pipe", "pipe"] });
+  try {
+    // The server prints its address as its one line.
+    const base = await new Promise<string>((found, lost) => {
+      server.on("error", lost);
+      server.stdout?.on("data", (line) => found(line.toString().trim()));
+    });
+    for (const [name, type] of Object.entries(served)) {
+      const response = await fetch(`${base}${name}`);
+      assert.equal(response.headers.get("content-type")?.split(";")[0], type, name);
+    }
+  } finally {
+    server.kill();
   }
 });
