@@ -23,7 +23,16 @@ use viewtree::{Node, On, Painter, Patch, Tag, view};
 
 type Msg = u8;
 
-const TAGS: [Tag; 4] = [Tag::Div, Tag::P, Tag::Section, Tag::Span];
+// The last three stand past the first twenty-eight codes, so the laws also run over the table's tags and the meter.
+const TAGS: [Tag; 7] = [
+    Tag::Div,
+    Tag::P,
+    Tag::Section,
+    Tag::Span,
+    Tag::Table,
+    Tag::Td,
+    Tag::Meter,
+];
 const CLASSES: [&str; 3] = ["a", "b", "c"];
 
 fn words(n: u8) -> String {
@@ -64,7 +73,7 @@ fn view() -> impl Strategy<Value = Node<Msg>> {
     ];
     leaf.prop_recursive(4, 40, 6, |inner| {
         (
-            0usize..4,
+            0usize..TAGS.len(),
             proptest::option::of(0usize..3),
             proptest::option::of(0u8..3),
             any::<bool>(),
