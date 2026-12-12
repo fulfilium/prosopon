@@ -233,3 +233,48 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* Open and shut a body (`Disclosure`): a full-width header with a chevron at its end. `aria-expanded` turns the
+   chevron a quarter turn over `--motion-fold`; the fallback in `var()` applies where the application sets no token,
+   and reduced motion removes the turn. */
+.fold {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6em; /* em: beside a glyph */
+  width: 100%;
+  padding: 0 var(--s-3);
+  border: 0;
+  background: none;
+  color: var(--primary);
+  font: 600 var(--t-body) / 1 var(--f-sans);
+  text-align: start;
+  cursor: pointer;
+}
+
+.fold .chevron {
+  flex: none;
+  box-sizing: border-box;
+  width: 0.6em;
+  height: 0.6em;
+  border-right: 2px solid currentcolor;
+  border-bottom: 2px solid currentcolor;
+  transform: rotate(-45deg); /* points right when shut */
+  transition: transform var(--motion-fold, 150ms);
+}
+
+.fold[aria-expanded="true"] .chevron {
+  transform: rotate(45deg); /* points down when open */
+}
+
+.fold .count {
+  font-size: var(--t-tiny);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fold .chevron {
+    transition: none;
+  }
+}
