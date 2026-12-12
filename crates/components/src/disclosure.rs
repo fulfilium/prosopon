@@ -24,7 +24,7 @@ impl Fold {
         }
     }
 
-    fn aria(self) -> &'static str {
+    pub(crate) fn aria(self) -> &'static str {
         match self {
             Fold::Shut => "false",
             Fold::Open => "true",

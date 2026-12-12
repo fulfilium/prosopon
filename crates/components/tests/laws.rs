@@ -1,9 +1,11 @@
 //! The laws of `components::laws`, run over `Choice`, `Toggle`, `Button` and the placed forms.
 
-use components::laws::{draw_is_idempotent, events_are_taken, required_is_lit_once, thumb_size};
+use components::laws::{
+    draw_is_idempotent, events_are_taken, expanded_is_the_fold, required_is_lit_once, thumb_size,
+};
 use components::{
-    Availability, Became, Button, Checkbox, Choice, Chosen, Component, Out, PlacedChoice,
-    PlacedToggle, Press, Pressed, Role, Switch, Tick, Toggle,
+    Availability, Became, Button, Checkbox, Choice, Chosen, Component, Disclosure, Fold, Out,
+    PlacedChoice, PlacedToggle, Press, Pressed, Role, Switch, Tick, Toggle,
 };
 use proptest::prelude::*;
 
@@ -21,6 +23,10 @@ fn availability() -> impl Strategy<Value = Availability> {
 
 fn switch() -> impl Strategy<Value = Switch> {
     prop_oneof![Just(Switch::Off), Just(Switch::On)]
+}
+
+fn fold() -> impl Strategy<Value = Fold> {
+    prop_oneof![Just(Fold::Shut), Just(Fold::Open)]
 }
 
 fn tick() -> impl Strategy<Value = Tick> {
@@ -128,5 +134,14 @@ proptest! {
         let choice = PlacedChoice::new("which", chosen, options);
         thumb_size(&choice.view::<()>());
         thumb_size(&PlacedToggle::new(role, "Waiting", state, "#/elsewhere").view::<()>());
+    }
+
+    #[test]
+    fn a_disclosure_obeys_the_laws(fold in fold()) {
+        let d = Disclosure::new("Details", fold, "details-body");
+        draw_is_idempotent::<Disclosure>(&(), &d);
+        thumb_size(&Disclosure::view(&(), &d));
+        prop_assert_eq!(events_are_taken::<Disclosure>(&(), &d), vec![vec![Press]]);
+        expanded_is_the_fold(&Disclosure::view(&(), &d), fold);
     }
 }

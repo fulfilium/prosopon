@@ -14,6 +14,10 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   (`role="switch"`, `aria-checked`). `PlacedToggle` is the link form.
 - `Checkbox` is a toggle whose reading, `Tick`, has a third value, `Mixed`, which only a page sets. Its answer is
   `Became(Switch)`, so it cannot say `Mixed`; a press on `Mixed` gives `On`.
+- `Disclosure` is a header that opens and shuts a body: a button with `aria-expanded` and `aria-controls`, a chevron,
+  and, only while open, a region the caller fills (`drawn(flip, body)`; the part does not own the body). Its answer is
+  `Press`. `Fold` (`Shut`, `Open`) is the page's state and is a `clocked::Part`, so folds live in one `Keyed<FoldKey, Fold>`
+  and `reconcile` drops the folds whose key went.
 - `Button` does one thing. It is `Ready`, `Pending` or `Unavailable(words)`; only a `Ready` one answers a `Press` with
   `Pressed`, and the other two say so to a screen reader (`aria-disabled`, and the words). Its press is not a click: the node
   is marked `data-gesture` (`gesture::DRIVEN`) and a `Recogniser` makes the `Press`.
@@ -28,7 +32,7 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
 - A `Label` is words, and perhaps a count a screen reader names.
 - `laws` holds the checks every part must pass: the draw is idempotent, each handler's event is
   taken by `step`, and everything a tap lands on, a node a gesture drives included, carries the class `tap`.
-- `web/src/prosopon/components.css` gives `.tap` its thumb height, `.choice` its look, `.toggle` (and, as a switch, its track), `.checkbox` and `.button` their looks,
+- `web/src/prosopon/components.css` gives `.tap` its thumb height, `.choice` its look, `.toggle` (and, as a switch, its track), `.checkbox`, `.button` and `.fold` their looks,
   over custom properties the page sets and with no colour of its own.
 - `components.ts`, written by `scripts/wire.sh`, holds the wire types of `Settle`, `Share` and `PointerEvent`.
 
