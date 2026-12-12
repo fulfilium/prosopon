@@ -2,11 +2,12 @@ use prosopon::{Never, Reply};
 use viewtree::host::Hosted;
 use viewtree::{Handle, Node, Program};
 
-use crate::address::Fragment;
-use crate::list::Row;
 use crate::model::{Model, Opening};
 use crate::msg::{Location, Msg};
-use crate::{Ask, Effect, Slot, Wire};
+use crate::{Slot, Wire};
+use prosopon_store::address::Fragment;
+use prosopon_store::list::Row;
+use prosopon_store::{Ask, Effect};
 
 type Input = prosopon::Input<Location, Never, Ask, Never>;
 

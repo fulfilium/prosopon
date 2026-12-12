@@ -1,0 +1,25 @@
+[package]
+name = "prosopon-store"
+description = "A Prodrome store read in a page: its address, the fetches of its objects, and the open todos the library reads from them"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+viewtree = { path = "../viewtree", features = ["host"] }
+prosopon = { path = "../prosopon" }
+# The reference payload is the record shape the library's vectors and its viewer read.
+prodrome = { workspace = true, features = ["reference"] }
+prodrome_wasm_exports.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror = "2"
+url = "2"
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

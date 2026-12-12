@@ -8,6 +8,9 @@ A page framework: a page is a model, a pure `update` and a `view`; a small host 
 - `crates/prosopon-example`, `web/src/example`: a counter, a keyed list and a block
 - `crates/prosopon-slides`, `web/src/slides`, `web/slides/deck.typ`: a slide deck you present from, each slide a page of
   a Typst document
+- `crates/prosopon-store`: a Prodrome store read in a page: the address that names stores, the fetches of their objects and the
+  open todos the library reads from them. It has no page and no module of its own, so an application that lists or prices a
+  store takes it and not the viewer
 - `crates/prosopon-viewer`, `web/src/viewer`, `web/viewer/list.typ`: the open todos of one or several stores in the order of
   their price under their groups, read from the address's stores with the Prodrome library and typeset from the rows ([plan](docs/viewer-plan.md))
 - `crates/clocked`, `crates/scene`: machines on clocks, and what a frame draws ([docs/design-machines.md](docs/design-machines.md))

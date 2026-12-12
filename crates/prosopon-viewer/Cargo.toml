@@ -16,20 +16,18 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 viewtree = { path = "../viewtree", features = ["host"] }
 prosopon = { path = "../prosopon" }
+prosopon-store = { path = "../prosopon-store" }
 prodrome_json.workspace = true
-# The reference payload is the record shape the library's vectors and its viewer read.
-prodrome = { workspace = true, features = ["reference"] }
-prodrome_wasm_exports.workspace = true
-serde.workspace = true
-serde_json.workspace = true
-thiserror = "2"
-url = "2"
+prodrome.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "=0.2.127"
 
 [dev-dependencies]
-proptest.workspace = true
+# The scene reads the fixture stores with the library's own replica, and builds them with its reference payload.
+prodrome = { workspace = true, features = ["reference"] }
+prodrome_wasm_exports.workspace = true
+serde_json.workspace = true
 
 [lints]
 workspace = true

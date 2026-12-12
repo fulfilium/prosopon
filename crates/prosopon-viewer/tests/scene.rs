@@ -19,9 +19,9 @@ use prodrome::reference::Todo;
 use prodrome::registers::Node;
 use prodrome::view::{self, Entry};
 use prodrome_wasm_exports::{Replica, Sender, SideReplica};
+use prosopon_store::address::{Fragment, Key, Route};
+use prosopon_store::list::{Object, Unpriced};
 use prosopon_viewer::Viewer;
-use prosopon_viewer::address::{Fragment, Key, Route};
-use prosopon_viewer::list::{Object, Unpriced};
 use serde_json::{Value, json};
 use support::fixture;
 use support::serve::{Got, get, serve};
@@ -588,7 +588,7 @@ fn joined(names: &[&str]) -> Vec<Joined> {
                     join::Wait::Unheld { part, key } => key_of(*part, key),
                     join::Wait::Elsewhere { store, entity } => {
                         let store = Hash::new(store.clone()).expect("a genesis");
-                        format!("{}…/{entity}", prosopon_viewer::list::short(&store))
+                        format!("{}…/{entity}", prosopon_store::list::short(&store))
                     }
                 })
                 .collect(),

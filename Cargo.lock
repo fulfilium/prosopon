@@ -3024,11 +3024,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "prosopon-viewer"
+name = "prosopon-store"
 version = "0.0.0"
 dependencies = [
  "prodrome-core",
- "prodrome-json",
  "prodrome-wasm-exports",
  "proptest",
  "prosopon",
@@ -3036,6 +3035,19 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "url",
+ "viewtree",
+]
+
+[[package]]
+name = "prosopon-viewer"
+version = "0.0.0"
+dependencies = [
+ "prodrome-core",
+ "prodrome-json",
+ "prodrome-wasm-exports",
+ "prosopon",
+ "prosopon-store",
+ "serde_json",
  "viewtree",
  "wasm-bindgen",
 ]
