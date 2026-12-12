@@ -5,6 +5,7 @@ use viewtree::{Attr, Node, Painter};
 
 use crate::choice::Choice;
 use crate::component::Component;
+use crate::disclosure::Fold;
 use crate::gesture::DRIVEN;
 
 fn elements<M>(node: &Node<M>, into: &mut Vec<ElementInfo>) {
@@ -31,6 +32,9 @@ enum Touch {
 struct ElementInfo {
     class: String,
     selected: Option<String>,
+    expanded: Option<String>,
+    controls: Option<String>,
+    id: Option<String>,
     touch: Option<Touch>,
 }
 
@@ -54,6 +58,9 @@ impl ElementInfo {
         Self {
             class: attr(Attr::Class).unwrap_or_default(),
             selected: attr(Attr::AriaSelected),
+            expanded: attr(Attr::AriaExpanded),
+            controls: attr(Attr::AriaControls),
+            id: attr(Attr::Id),
             touch,
         }
     }
@@ -113,4 +120,27 @@ pub fn required_is_lit_once<T: Clone + PartialEq>(choice: &Choice<T>, chosen: &T
         Choice::step(&mut (), choice, crate::choice::Pick(chosen.clone())).is_empty(),
         "a pick of the chosen emitted something"
     );
+}
+
+/// The `Fold` law: `aria-expanded` of the header is the fold, the region the header controls is in the view exactly
+/// when the fold is open, and two flips are the identity.
+pub fn expanded_is_the_fold<M>(view: &Node<M>, fold: Fold) {
+    let mut all = Vec::new();
+    elements(view, &mut all);
+    let header = all
+        .iter()
+        .find(|e| e.expanded.is_some())
+        .expect("the view has a header with aria-expanded");
+    assert_eq!(header.expanded.as_deref(), Some(fold.aria()));
+    let controls = header
+        .controls
+        .as_deref()
+        .expect("the header names its body");
+    let region = all.iter().any(|e| e.id.as_deref() == Some(controls));
+    assert_eq!(
+        region,
+        fold == Fold::Open,
+        "the body is drawn when open only"
+    );
+    assert_eq!(fold.flip().flip(), fold, "two flips are the identity");
 }
