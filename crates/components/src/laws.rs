@@ -34,6 +34,7 @@ struct ElementInfo {
     selected: Option<String>,
     expanded: Option<String>,
     controls: Option<String>,
+    label: Option<String>,
     id: Option<String>,
     touch: Option<Touch>,
 }
@@ -60,6 +61,7 @@ impl ElementInfo {
             selected: attr(Attr::AriaSelected),
             expanded: attr(Attr::AriaExpanded),
             controls: attr(Attr::AriaControls),
+            label: attr(Attr::AriaLabel),
             id: attr(Attr::Id),
             touch,
         }
@@ -123,8 +125,9 @@ pub fn required_is_lit_once<T: Clone + PartialEq>(choice: &Choice<T>, chosen: &T
 }
 
 /// The `Fold` law: `aria-expanded` of the header is the fold, the region the header controls is in the view exactly
-/// when the fold is open, and two flips are the identity.
-pub fn expanded_is_the_fold<M>(view: &Node<M>, fold: Fold) {
+/// when the fold is open, and two flips are the identity. The header's `aria-label` is `name`: the name of a drawn
+/// header, and none for words, which name themselves.
+pub fn expanded_is_the_fold<M>(view: &Node<M>, fold: Fold, name: Option<&str>) {
     let mut all = Vec::new();
     elements(view, &mut all);
     let header = all
@@ -132,6 +135,7 @@ pub fn expanded_is_the_fold<M>(view: &Node<M>, fold: Fold) {
         .find(|e| e.expanded.is_some())
         .expect("the view has a header with aria-expanded");
     assert_eq!(header.expanded.as_deref(), Some(fold.aria()));
+    assert_eq!(header.label.as_deref(), name);
     let controls = header
         .controls
         .as_deref()
