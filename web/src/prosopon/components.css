@@ -96,9 +96,12 @@
   color: var(--ink-muted);
 }
 
-/* The same parts with `Role::Switch`: the label, then a track whose thumb rests at the left when off and
-   the right when on. It is drawn at each resting place and moves between them by no transition. */
+/* The same parts with `Role::Switch`: the label, then a track (`::after`) with a thumb (`::before`) over it. The
+   thumb sits at the track's right edge and is shifted left by a transform when off; `aria-checked` changes the
+   transform, and the thumb slides between the two places over `--motion-press`. The fallback in `var()` applies
+   where the application sets no token, and reduced motion removes the slide. */
 .toggle[role="switch"] {
+  position: relative;
   gap: 0.75em; /* em: beside a track */
   padding: 0 var(--s-3);
   font-size: var(--t-body);
@@ -112,16 +115,35 @@
   height: 1.5em;
   border-radius: var(--r-pill);
   background-color: var(--line);
-  background-image: linear-gradient(var(--sheet), var(--sheet));
-  background-repeat: no-repeat;
-  background-size: 1.1em 1.1em;
-  background-position: 0.2em 50%;
+}
+
+.toggle[role="switch"]::before {
+  content: "";
+  position: absolute;
+  top: calc(50% - 0.55em);
+  right: calc(var(--s-3) + 0.2em);
+  width: 1.1em;
+  height: 1.1em;
+  border-radius: var(--r-pill);
+  background-color: var(--sheet);
+  z-index: 1;
+  transform: translateX(-1em); /* 2.5em track - 2 * 0.2em inset - 1.1em thumb */
+  transition: transform var(--motion-press, 150ms);
 }
 
 .toggle[role="switch"][aria-checked="true"]::after {
   background-color: var(--primary);
-  background-image: linear-gradient(var(--on-primary), var(--on-primary));
-  background-position: calc(100% - 0.2em) 50%;
+}
+
+.toggle[role="switch"][aria-checked="true"]::before {
+  background-color: var(--on-primary);
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toggle[role="switch"]::before {
+    transition: none;
+  }
 }
 
 /* Tick one thing (`Checkbox`): a box before the label, with a check when on and a dash when mixed. */
