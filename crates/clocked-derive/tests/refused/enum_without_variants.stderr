@@ -1,0 +1,5 @@
+error: #[derive(Part)] takes an enum with a variant: a sum is in one of them
+ --> tests/refused/enum_without_variants.rs:7:10
+  |
+7 | pub enum Mode {}
+  |          ^^^^

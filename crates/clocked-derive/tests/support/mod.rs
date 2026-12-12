@@ -1,7 +1,9 @@
-//! Two leaf parts on a test's own event clock, one lent a borrow and one lent a record of borrows, and the strategies
-//! that make their events.
+//! Two leaf parts on a test's own event clock, one lent a borrow and one lent a record of borrows, a sheet of the two,
+//! and the strategies that make their events.
+#![allow(dead_code, reason = "each test uses some of the support")]
 
 use clocked::{Clock, Machine, Part, Readout, Reset, Tick};
+use clocked_derive::Part;
 use proptest::prelude::*;
 
 /// The test's event clock.
@@ -118,4 +120,60 @@ pub fn count() -> impl Strategy<Value = Count> {
 
 pub fn key() -> impl Strategy<Value = Key> {
     prop_oneof![3 => prop::char::range('a', 'e').prop_map(Key::Type), 1 => Just(Key::Erase)]
+}
+
+pub struct Store {
+    pub step: u32,
+    pub big_step: u32,
+    pub limit: usize,
+    pub label: String,
+    pub inner: Inner,
+}
+
+pub struct Inner {
+    pub step: u32,
+    pub limit: usize,
+    pub label: String,
+}
+
+pub fn store() -> Store {
+    Store {
+        step: 2,
+        big_step: 7,
+        limit: 3,
+        label: "What".to_owned(),
+        inner: Inner {
+            step: 3,
+            limit: 2,
+            label: "Note".to_owned(),
+        },
+    }
+}
+
+/// A sheet: a counter and a draft, each lent its own part of the store.
+#[derive(Part)]
+#[part(clock = Event, lent = Store, derive(Clone, Debug, PartialEq))]
+pub struct Sheet {
+    #[part(lent = |s: &Store| &s.step)]
+    count: Counter,
+    #[part(lent = |s: &Store| DraftLent { limit: s.limit, label: &s.label })]
+    draft: Draft,
+}
+
+pub fn sheet() -> Sheet {
+    Sheet {
+        count: Counter(0),
+        draft: Draft(String::new()),
+    }
+}
+
+pub fn sheet_ev() -> impl Strategy<Value = SheetEv> {
+    prop_oneof![
+        count().prop_map(SheetEv::Count),
+        key().prop_map(SheetEv::Draft)
+    ]
+}
+
+pub fn sheet_evs() -> impl Strategy<Value = Vec<SheetEv>> {
+    prop::collection::vec(sheet_ev(), 0..24)
 }
