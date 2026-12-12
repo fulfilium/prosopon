@@ -17,6 +17,9 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
 - A `Label` is words, and perhaps a count a screen reader names.
 - `laws` holds the checks every part must pass: the draw is idempotent, each handler's event is
   taken by `step`, and everything a tap lands on carries the class `tap`.
+- `web/src/prosopon/components.css` gives `.tap` its thumb height, `.choice` its look and `.toggle` its look,
+  over custom properties the page sets and with no colour of its own.
+- `components.ts`, written by `scripts/wire.sh`, holds the wire types of `Settle` and `Share`.
 
 ## Depends on
 
