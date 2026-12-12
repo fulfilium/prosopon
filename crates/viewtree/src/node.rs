@@ -38,10 +38,21 @@ pub enum Tag {
     Aside,
     /// `ol`.
     Ol,
+    /// A table and its parts, which lay out rows and columns of words and numbers.
+    Table,
+    Thead,
+    Tbody,
+    Tr,
+    Th,
+    Td,
+    /// How far a task is along (`value` out of `max`), and where a reading lies in a range (`min`, `max`, `value`), as the
+    /// browser draws each.
+    Progress,
+    Meter,
 }
 
 impl Tag {
-    pub const ALL: [Tag; 28] = [
+    pub const ALL: [Tag; 36] = [
         Tag::Div,
         Tag::Section,
         Tag::H2,
@@ -70,6 +81,14 @@ impl Tag {
         Tag::Label,
         Tag::Aside,
         Tag::Ol,
+        Tag::Table,
+        Tag::Thead,
+        Tag::Tbody,
+        Tag::Tr,
+        Tag::Th,
+        Tag::Td,
+        Tag::Progress,
+        Tag::Meter,
     ];
 
     #[must_use]
@@ -113,6 +132,14 @@ impl Tag {
             Tag::Label => "label",
             Tag::Aside => "aside",
             Tag::Ol => "ol",
+            Tag::Table => "table",
+            Tag::Thead => "thead",
+            Tag::Tbody => "tbody",
+            Tag::Tr => "tr",
+            Tag::Th => "th",
+            Tag::Td => "td",
+            Tag::Progress => "progress",
+            Tag::Meter => "meter",
         }
     }
 }

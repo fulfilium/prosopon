@@ -15,7 +15,7 @@ if (dir === undefined || listening === undefined) {
 }
 const { host = "127.0.0.1", port } = listening
 const base = resolve(dir)
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm", ".ttf": "font/ttf", ".typ": "text/plain; charset=utf-8" }
+const TYPES = { ".html": "text/html", ".css": "text/css; charset=utf-8", ".json": "application/json", ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm", ".ttf": "font/ttf", ".typ": "text/plain; charset=utf-8" }
 
 // The place of each deck a remote moves, held in memory by the deck's name: the last write wins and nothing outlives the
 // server. `GET /place/<deck>` reads it, `POST /place/<deck>` writes it (a slide number, from 1, as JSON) and answers with

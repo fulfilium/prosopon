@@ -1,8 +1,8 @@
 use prodrome_json::FromJson;
 use viewtree::{Answer, Text};
 
-use crate::address::{Fragment, Refused};
-use crate::ask::Ask;
+use prosopon_store::Ask;
+use prosopon_store::address::{Fragment, Refused};
 
 #[derive(Debug, Clone)]
 pub enum Msg {

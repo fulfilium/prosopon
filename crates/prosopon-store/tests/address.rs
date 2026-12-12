@@ -13,7 +13,7 @@
 
 use prodrome::event::TodoId;
 use proptest::prelude::*;
-use prosopon_viewer::address::{
+use prosopon_store::address::{
     Address, Base, Fragment, Github, Key, Label, Name, Part, Pin, Ref, Refused, Rev, Route, Stores,
     Whence,
 };

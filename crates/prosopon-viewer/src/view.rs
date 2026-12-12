@@ -2,10 +2,10 @@ use viewtree::kit::para;
 use viewtree::node::block;
 use viewtree::{Attr, Node, view};
 
-use crate::address::{Fragment, Key, Route, Stores};
-use crate::list::{Listing, Order, Page, Standing, Wait};
 use crate::model::{Load, Model};
 use crate::msg::Msg;
+use prosopon_store::address::{Fragment, Key, Route, Stores};
+use prosopon_store::list::{Listing, Order, Page, Standing, Wait};
 
 impl Model {
     #[must_use]
@@ -23,10 +23,10 @@ impl Model {
                     view! { Div "viewer" [para("failed", words.as_str())] }
                 }
                 (Load::Typesetting(listing) | Load::Listed(listing), Route::Todo(key)) => {
-                    view! { Div "viewer" [listing.notices(), todo(listing, stores, key)] }
+                    view! { Div "viewer" [notices(listing), todo(listing, stores, key)] }
                 }
                 (Load::Listed(listing), Route::List) => {
-                    view! { Div "viewer" [listing.notices(), list()] }
+                    view! { Div "viewer" [notices(listing), list()] }
                 }
                 (Load::Reading { .. } | Load::Typesetting(_), _) => {
                     view! { Div "viewer" [para("reading", "Reading the store")] }
@@ -36,15 +36,14 @@ impl Model {
     }
 }
 
-impl Listing {
-    /// What the page says above the list: what could not be read, why no todo has a price, that the names are
-    /// not all of them, and each object left out.
-    fn notices(&self) -> Vec<Node<Msg>> {
-        self.notices
-            .iter()
-            .map(|notice| para(notice.class(), notice.said(self.several())))
-            .collect()
-    }
+/// What the page says above the list: what could not be read, why no todo has a price, that the names are not all of
+/// them, and each object left out.
+fn notices(listing: &Listing) -> Vec<Node<Msg>> {
+    listing
+        .notices
+        .iter()
+        .map(|notice| para(notice.class(), notice.said(listing.several())))
+        .collect()
 }
 
 /// The page of the list's document that the host typesets into the block.

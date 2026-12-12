@@ -33,10 +33,14 @@ supplies.
 - **`prosopon-slides`**: a slide deck to present from: the deck's pages and their notes, the
   place in it, next and back as steps, a presenter's view, the keys, and the place in the address.
   It depends on the same three crates as the example.
+- **`prosopon-store`**: a Prodrome store read in a page, with no page of its own: the address that names the stores
+  (`address`), the fetches of their objects with their bounds (`fetch`, `bounds`, `names`), and the rows of the open
+  todos and the page of each todo that the library reads from what was fetched (`list`, `Listing::read`). It depends on
+  `viewtree`, `prosopon` and the Prodrome's crates.
 - **`prosopon-viewer`**: a store's open todos in the order of their price under its groups. The
-  address names the store, the host fetches its objects (`Get`), the program reads them with the
-  Prodrome library and hands the rows to the host's typesetter as the body of a `Post`
-  (`docs/viewer-plan.md`).
+  address names the store, the host fetches its objects (`Get`), the program reads them with
+  `prosopon-store` and hands the rows to the host's typesetter as the body of a `Post`
+  (`docs/viewer-plan.md`). It holds the program, its view and the export of its browser module.
 - **`web/src/example/`**, **`web/src/slides/`**, **`web/src/viewer/`** and **`web/run.sh`**: each application's page, and
   the one script that builds and serves any of them by name. `web/src/prosopon/plain.ts` fills what a
   page that is always on screen would otherwise repeat.
@@ -46,6 +50,7 @@ supplies.
 ```
 prosopon-example, prosopon-slides, prosopon-viewer -> prosopon -> viewtree -> Prodrome JSON crate
                                                    \-----------> viewtree -> clocked
+prosopon-viewer -> prosopon-store -> prosopon
 clocked-derive (a proc macro; its expansion names clocked and viewtree)
 tiles
 ```
@@ -99,6 +104,15 @@ own ports: the answer to the block's ask (the count and its square as plain word
 compiler runs in the page), a notice, and handlers for the effects the framework leaves to an
 application. The scene `web/e2e/example.test.ts` opens the served page, counts, adds two rows,
 types, reorders, and checks each row kept its words.
+
+## Browser scenes for an application outside this repository
+
+The harness of this repository's browser scenes is in `web/e2e/`: `cdp.ts` drives Chromium over the DevTools Protocol
+with no dependency, and `harness.ts` gives a file one headless browser, a phone-sized page and `scene`, which keeps a
+screenshot of the page when it fails. An application in another repository takes the directory from its framework input
+(`${prosopon}/web/e2e/`, and `web/test/node.d.ts`, which the one in `web/e2e/` augments) and bundles its
+scenes with `esbuild` as `scripts/web-test.sh` does. It serves its own built page, which holds `serve.mjs` beside it, with
+`serveSite(site)`; `serve(app)` is that after building one of this repository's applications.
 
 ## A Typst document in the page
 
