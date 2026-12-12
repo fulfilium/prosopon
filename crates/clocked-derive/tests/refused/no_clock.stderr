@@ -1,0 +1,5 @@
+error: #[derive(Part)] needs `#[part(clock = ..)]` on the type
+ --> tests/refused/no_clock.rs:7:12
+  |
+7 | pub struct Sheet {
+  |            ^^^^^

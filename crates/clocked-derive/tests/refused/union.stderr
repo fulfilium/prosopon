@@ -1,0 +1,5 @@
+error: #[derive(Part)] takes a struct with named fields
+ --> tests/refused/union.rs:7:11
+  |
+7 | pub union Sheet {
+  |           ^^^^^

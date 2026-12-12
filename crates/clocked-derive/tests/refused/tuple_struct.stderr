@@ -1,0 +1,5 @@
+error: #[derive(Part)] takes a struct with named fields: each field's name names its events
+ --> tests/refused/tuple_struct.rs:7:12
+  |
+7 | pub struct Sheet(#[part(lent = |s: &Store| s)] u8);
+  |            ^^^^^

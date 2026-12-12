@@ -1,0 +1,5 @@
+error: expected `clock = ..`, `lent = ..` or `derive(..)`
+ --> tests/refused/unknown_key.rs:6:34
+  |
+6 | #[part(clock = (), lent = Store, colour = Red)]
+  |                                  ^^^^^^

@@ -235,18 +235,22 @@ pub fn delay_slides<X: Copy, Z: Copy, O: PartialEq + Debug>(
 pub fn reading_is_pure<'a, M>(make: impl Fn() -> M, times: usize, input: &[M::In<'a>])
 where
     M: Readout,
-    M::In<'a>: Copy,
+    M::In<'a>: Clone,
     M::Out: PartialEq + Debug,
     M::Reading: PartialEq + Debug,
 {
     let (mut read, mut once) = (make(), make());
     let (mut r, mut o) = (Mint::new(), Mint::new());
-    for (n, &x) in input.iter().enumerate() {
+    for (n, x) in input.iter().enumerate() {
         let reading = once.reading();
         for _ in 0..times {
             assert_eq!(read.reading(), reading, "reading again at tick {n}");
         }
-        assert_eq!(r.step(&mut read, x), o.step(&mut once, x), "at tick {n}");
+        assert_eq!(
+            r.step(&mut read, x.clone()),
+            o.step(&mut once, x.clone()),
+            "at tick {n}"
+        );
     }
 }
 
@@ -312,22 +316,22 @@ pub fn reset_is_fresh<'a, M, R>(
     after: &[M::In<'a>],
 ) where
     M: Machine + Reset,
-    M::In<'a>: Copy,
+    M::In<'a>: Clone,
     M::Out: PartialEq + Debug,
     R: PartialEq + Debug,
 {
     let (mut used, mut fresh) = (make(), make());
     let mut runner = Mint::new();
-    for &x in before {
-        runner.step(&mut used, x);
+    for x in before {
+        runner.step(&mut used, x.clone());
     }
     let ((), taken) = allocations(|| used.reset());
     assert_eq!(taken, 0, "reset allocates");
     let mut again = Mint::new();
-    for (n, &x) in after.iter().enumerate() {
+    for (n, x) in after.iter().enumerate() {
         assert_eq!(
-            runner.step(&mut used, x),
-            again.step(&mut fresh, x),
+            runner.step(&mut used, x.clone()),
+            again.step(&mut fresh, x.clone()),
             "at tick {n}"
         );
         assert_eq!(observe(&used), observe(&fresh), "observed at tick {n}");
