@@ -4,10 +4,12 @@ use crate::{Full, Gone, Machine, Reset, Tick};
 
 /// `N` machines made at start, each busy or free. A spawn takes a free one, already at rest; freeing one resets it in
 /// place, so neither allocates. Busy machines step in index order; a free one is not stepped.
+#[derive(Clone)]
 pub struct Pool<M, const N: usize> {
     slots: [Slot<M>; N],
 }
 
+#[derive(Clone)]
 struct Slot<M> {
     generation: u64,
     held: Held,
