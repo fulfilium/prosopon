@@ -4,6 +4,7 @@
 pub mod choice;
 pub mod component;
 pub mod contract;
+pub mod gesture;
 pub mod label;
 pub mod laws;
 pub mod settle;
@@ -12,6 +13,7 @@ pub mod toggle;
 
 pub use choice::{Choice, Chosen, Out, Pick, PlacedChoice};
 pub use component::Component;
+pub use gesture::{Gesture, PointerEvent, Recogniser};
 pub use label::{Count, Label};
 pub use settle::Settle;
 pub use share::Share;
