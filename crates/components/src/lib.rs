@@ -3,6 +3,7 @@
 
 pub mod choice;
 pub mod component;
+pub mod contract;
 pub mod label;
 pub mod laws;
 pub mod settle;

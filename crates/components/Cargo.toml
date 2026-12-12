@@ -21,6 +21,10 @@ viewtree = { path = "../viewtree", features = ["host"] }
 proptest.workspace = true
 
 [[test]]
+name = "contract"
+path = "tests/contract.rs"
+
+[[test]]
 name = "laws"
 path = "tests/laws.rs"
 

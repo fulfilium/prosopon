@@ -1,0 +1,13 @@
+//! `web/src/wire/generated/components.ts` is declared here, once.
+
+#[test]
+fn generates_the_settle_types() {
+    let out = components::contract::typescript();
+    assert!(out.contains("export type Share = number"), "{out}");
+    assert!(out.contains("export type SettleEvent"), "{out}");
+    if let Ok(dir) = std::env::var("TS_RS_EXPORT_DIR") {
+        std::fs::create_dir_all(&dir).expect("the export directory is writable");
+        std::fs::write(std::path::Path::new(&dir).join("components.ts"), out)
+            .expect("components.ts is writable");
+    }
+}
