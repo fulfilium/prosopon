@@ -104,7 +104,8 @@ lets an author forget to step a field; `product!` (below) cannot.
 is associative with the machine on `()` as unit, up to reshaping pairs; they interchange: `(a ▷ b) ⊗ (c ▷
 d) = (a ⊗ c) ▷ (b ⊗ d)`. *Feedback* needs a new state, the delay, so it is the third primitive, and the
 delay slides across a stateless map on its wire. `Pipe<A, B>`, `(A, B)` and `[M; N]` implement `Machine`
-and `Reset`; an author mostly writes calls (`let y = self.a.step(t, x); self.b.step(t, y)`).
+and `Reset`, and the pair and the array `Readout`, read as the pair or array of their parts' readings; an
+author mostly writes calls (`let y = self.a.step(t, x); self.b.step(t, y)`).
 
 **Plain wins, with one helper.** The measurement crate (at 2281abb; its looper has since moved to the
 core's example) wrote the looper (record, stop, overdub, play, a slewed gain, a meter) and its painter three ways: **wired** by combinators handed their state;
@@ -121,8 +122,9 @@ let LoopsOut { kick, bass, voice } = self.loops.step(t, LoopsIn { kick: (mic, k)
 
 It writes the two records (the input record takes the tick's lifetime, `LoopsIn<'t>`, elided where it
 is built), the step and the reset; a missing field is ``missing field `bass` in
-initializer of `LoopsIn` ``. Pipes and routing stay plain structs with steps written by hand; `[M; N]`
-names parts by index. The form generic over a shape through a GAT went: it wrote the same step by hand.
+initializer of `LoopsIn` ``. A fourth name, `Loops, LoopsIn, LoopsOut, LoopsReading`, declares the record
+of the fields' readings and makes the product a `Readout`. Pipes stay plain structs with steps written by
+hand; routing on the event clock is derived (below); `[M; N]` names parts by index. The form generic over a shape through a GAT went: it wrote the same step by hand.
 
 **The Moore reading apart from the Mealy output.** The looper used to output `Played { out, reading }`
 at each of 48,000 ticks a second, though the frame clock samples the reading 60 times. Now it outputs
@@ -143,6 +145,23 @@ then `machine::Machine` (`&mut self`, the "moved" answer becomes its output, `as
 fields, values flow down as inputs and messages up as outputs; a backward edge between siblings goes
 through a `Prev` in their parent. Two clocks cut the tree, joined only by buffers.
 `Runner<Audio>::run::<Looper>` monomorphises to one function with every step inlined.
+
+**Parts, and the routed product.** On the event clock an event belongs to one child, so a struct of
+children is not `product!`'s record. A **part** is a machine whose input is the store its owner lent it
+and one event, `Part: for<'t> Machine<In<'t> = (Self::Lent<'t>, Self::Ev)>`, with a reading and a reset.
+The parallel composition of parts with disjoint events multiplies their states and adds their inputs:
+`#[derive(Part)]` (`crates/clocked-derive`) on a struct an author wrote makes it one part whose event is a
+sum tagged by field, whose output is a sum, and whose reading is the record of the fields' readings. A
+getter on each field, `#[part(lent = |l: &Lent| ..)]`, lends it its own part of the store: the read half
+of a lens, as a plain function. The derive writes one enum shape and one struct shape, generic in a type
+for each field, and names them at the events, outputs and readings, so `derive(..)` asks its traits of
+the field types alone. On an enum it makes the sum: the variant it is in steps, and another variant's
+event answers `Gone`. `#[derive(Views)]` places each child's `viewtree::View` in the owner's events,
+mapped once by its tag. `Keyed<K, M, S, N>` is the product over a key set the store decides, on a `Pool`
+with a table from key to id and no `get` or `get_mut`: `reconcile` gives a new key a part at rest and
+resets and frees a part whose key has gone, and a `lend` function given at construction lends each part
+its own entry. One law, locality, states all three: stepped alone on the events a route picks out, a child
+answers and reads as its owner shows it, and another child's event leaves it as it was.
 
 ## 4. Buffers between clocks
 
@@ -338,6 +357,11 @@ example can violate today is stated, not built.
 | nothing allocates after start | built: `allocations` under `Counting`, on ten seconds of flooper's audio blocks and window frames, the pool and the chain |
 | a lent store keeps interchange, and the order of stepping does not reach it | built in the measurement crate's test, for §6's form, with `In<'t> = &'t S` |
 | each composite equals its loop by hand, bit for bit | built in the measurement crate's test |
+| locality: an event steps its child alone, as the child alone; another child's event leaves it | built: `locality`, over a route, on derived products and sums (generic ones too) and on `Keyed` per key |
+| events for different children commute | built: `events_commute`, on derived products and on `Keyed` |
+| a derived product is `product!` over its fields lifted to optional inputs; nesting associates; one field is that field | built: with `agree`, two machines one up to reshaping, readings included |
+| `reconcile` is idempotent, ignores the keys' order, commutes with a step on a surviving key, and gives a new key a fresh part | built: `reconcile_is_idempotent`, `reconcile_ignores_order`, `reconcile_commutes_with_step`, `new_key_is_fresh`, on `Keyed` |
+| `Node::map` is a functor, and a derived view is each child's view mapped once by its tag | built: viewtree's law 6, and the derive's view tests over runs made of the events the views offer |
 | sampling commutes with `map` and `<*>` for any increasing ticks | built: `scene::laws::sampling_commutes`, on flooper's meter and play head, at every tick, 60 Hz, 120 Hz and uneven gaps; a behaviour that keeps a `Cell` fails it |
 | an incremental paint equals a fresh paint; a layer depends only on its hash | built: `scene::laws::painting_is_fresh`, on flooper's panel over its session, with a typesetter that keeps up and one that falls behind with fewer slots than labels; a place that never takes its new layer, or a memo that shows another key's layer, fails it |
 | joins commutative, associative, idempotent; rollback; warm restore equals cold load | the event-store library proves these; this framework relies on them |
@@ -420,8 +444,9 @@ the unmet bound `<Reads as Machine>::In<'t> = u32`, which names the mismatch.
 
 1. **A clocked core**, built as `crates/clocked`: `Clock`, `Periodic`, `Tick` and `Ticks` (unforgeable),
    `Runner` taking its driver, `Fixed`, the buffers (`Latest`, `Queue`, `Lerp`), `Pool`, `Prev`,
-   `DelayLine`, `Reset`, `Machine` with `type In<'t>` and `Readout`, `product!`, and the law kit. It
-   depends on nothing; flooper is built on it next, with no browser.
+   `DelayLine`, `Reset`, `Machine` with `type In<'t>` and `Readout`, `product!`, `Part`, `Keyed`, and the law kit. It
+   depends on nothing; flooper is built on it next, with no browser. `#[derive(Part, Views)]` is a
+   proc-macro crate beside it, `crates/clocked-derive`, so the core still depends on nothing.
 2. **A scene crate**, built as `crates/scene`: `Scene`, `hit` and `paint` onto a `Canvas`, behaviours
    as a rate-free applicative with the sampling law, and content-keyed layers with their memo, the
    typesetter on its own clock, Typst behind `Typeset`, and the painting law. It depends on `clocked`;
