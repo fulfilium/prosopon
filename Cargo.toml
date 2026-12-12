@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/viewtree", "crates/tiles", "crates/clocked", "crates/clocked-derive", "crates/flooper", "crates/scene", "crates/prosopon", "crates/prosopon-example", "crates/prosopon-slides", "crates/prosopon-viewer", "crates/typeset", "crates/components"]
+members = ["crates/viewtree", "crates/tiles", "crates/clocked", "crates/clocked-derive", "crates/flooper", "crates/scene", "crates/prosopon", "crates/prosopon-example", "crates/prosopon-slides", "crates/prosopon-store", "crates/prosopon-viewer", "crates/typeset", "crates/components"]
 
 [workspace.package]
 version = "0.0.0"

@@ -33,10 +33,14 @@ supplies.
 - **`prosopon-slides`**: a slide deck to present from: the deck's pages and their notes, the
   place in it, next and back as steps, a presenter's view, the keys, and the place in the address.
   It depends on the same three crates as the example.
+- **`prosopon-store`**: a Prodrome store read in a page, with no page of its own: the address that names the stores
+  (`address`), the fetches of their objects with their bounds (`fetch`, `bounds`, `names`), and the rows of the open
+  todos and the page of each todo that the library reads from what was fetched (`list`, `Listing::read`). It depends on
+  `viewtree`, `prosopon` and the Prodrome's crates.
 - **`prosopon-viewer`**: a store's open todos in the order of their price under its groups. The
-  address names the store, the host fetches its objects (`Get`), the program reads them with the
-  Prodrome library and hands the rows to the host's typesetter as the body of a `Post`
-  (`docs/viewer-plan.md`).
+  address names the store, the host fetches its objects (`Get`), the program reads them with
+  `prosopon-store` and hands the rows to the host's typesetter as the body of a `Post`
+  (`docs/viewer-plan.md`). It holds the program, its view and the export of its browser module.
 - **`web/src/example/`**, **`web/src/slides/`**, **`web/src/viewer/`** and **`web/run.sh`**: each application's page, and
   the one script that builds and serves any of them by name. `web/src/prosopon/plain.ts` fills what a
   page that is always on screen would otherwise repeat.
@@ -46,6 +50,7 @@ supplies.
 ```
 prosopon-example, prosopon-slides, prosopon-viewer -> prosopon -> viewtree -> Prodrome JSON crate
                                                    \-----------> viewtree -> clocked
+prosopon-viewer -> prosopon-store -> prosopon
 clocked-derive (a proc macro; its expansion names clocked and viewtree)
 tiles
 ```

@@ -3,13 +3,13 @@ use prodrome::literal::Datetime;
 use prodrome_json::FromJson;
 use viewtree::Answer;
 
-use crate::Effect;
-use crate::address::{Fragment, Refused, Route, Stores};
-use crate::ask::Ask;
-use crate::bounds;
-use crate::fetch::Reading;
-use crate::list::{Listing, Outcome};
 use crate::msg::Msg;
+use prosopon_store::Ask;
+use prosopon_store::Effect;
+use prosopon_store::address::{Fragment, Refused, Route, Stores};
+use prosopon_store::bounds;
+use prosopon_store::fetch::Reading;
+use prosopon_store::list::{Listing, Outcome};
 
 /// What the host tells the page when it opens: the fragment of its address, the directory it is served from
 /// (its address without fragment or query, ending in `/`), and the instant its clock reads, in ISO form. The library has no clock; every reading is at an instant the page gives.
