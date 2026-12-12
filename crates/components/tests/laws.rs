@@ -2,7 +2,8 @@
 
 use components::laws::{draw_is_idempotent, events_are_taken, required_is_lit_once, thumb_size};
 use components::{
-    Became, Choice, Chosen, Component, Out, PlacedChoice, PlacedToggle, Press, Role, Switch, Toggle,
+    Became, Checkbox, Choice, Chosen, Component, Out, PlacedChoice, PlacedToggle, Press, Role,
+    Switch, Tick, Toggle,
 };
 use proptest::prelude::*;
 
@@ -12,6 +13,10 @@ fn words() -> impl Strategy<Value = Vec<String>> {
 
 fn switch() -> impl Strategy<Value = Switch> {
     prop_oneof![Just(Switch::Off), Just(Switch::On)]
+}
+
+fn tick() -> impl Strategy<Value = Tick> {
+    prop_oneof![Just(Tick::Off), Just(Tick::On), Just(Tick::Mixed)]
 }
 
 fn role() -> impl Strategy<Value = Role> {
@@ -75,6 +80,25 @@ proptest! {
             next
         };
         prop_assert_eq!(press(press(state)), state);
+    }
+
+    #[test]
+    fn a_checkbox_obeys_the_laws(state in tick()) {
+        let c = Checkbox::new("All", state);
+        draw_is_idempotent::<Checkbox>(&(), &c);
+        thumb_size(&Checkbox::view(&(), &c));
+        let taken = events_are_taken::<Checkbox>(&(), &c);
+        prop_assert_eq!(taken, vec![vec![Became(state.pressed())]]);
+    }
+
+    /// A press on a mixed box gives On, and on a whole one is the toggle's: two presses are the identity.
+    #[test]
+    fn a_checkbox_press_makes_mixed_whole_and_otherwise_flips(state in switch()) {
+        let press = |t| Checkbox::step(&mut (), &Checkbox::new("All", t), Press);
+        prop_assert_eq!(press(Tick::Mixed), vec![Became(Switch::On)]);
+        let Became(once) = press(state.into())[0];
+        let Became(twice) = press(once.into())[0];
+        prop_assert_eq!(twice, state);
     }
 
     #[test]
