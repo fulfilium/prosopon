@@ -111,9 +111,15 @@ impl Disclosure {
     }
 
     /// The header, and when the fold is open the region holding `body`, which the caller's nodes fill and which is
-    /// not built at all while shut. A press on the header is `flip`, the caller's own message for it.
+    /// not built at all while shut. A press on the header is `flip`, the caller's own message for it. The wrapper has
+    /// the class `disclosure` and then `class`, which may be empty.
     #[must_use]
-    pub fn drawn<M: 'static>(&self, flip: M, body: impl FnOnce() -> Vec<Node<M>>) -> Node<M> {
+    pub fn drawn<M: 'static>(
+        &self,
+        class: &str,
+        flip: M,
+        body: impl FnOnce() -> Vec<Node<M>>,
+    ) -> Node<M> {
         let (name, content) = match &self.header {
             Header::Words(label) => (None, label.nodes()),
             Header::Drawn { name, nodes } => (
@@ -145,7 +151,7 @@ impl Disclosure {
             ),
         };
         el(Tag::Div)
-            .set(Class, "disclosure")
+            .set(Class, format!("disclosure {class}").trim_end())
             .child(header)
             .child(region)
             .node()
@@ -164,6 +170,6 @@ impl Component for Disclosure {
 
     /// With no body: a page that has one draws with `drawn`.
     fn view((): &(), lent: &Disclosure) -> Node<Press> {
-        lent.drawn(Press, Vec::new)
+        lent.drawn("", Press, Vec::new)
     }
 }
