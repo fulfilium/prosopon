@@ -103,8 +103,8 @@ lets an author forget to step a field; a struct that derives `Part` on every tic
 `a ⊗ b` steps both on their own inputs. Pipe is associative with the stateless identity as unit; product
 is associative, up to reshaping records, and a record of one field is that field; they interchange: `(a ▷ b) ⊗ (c ▷
 d) = (a ⊗ c) ▷ (b ⊗ d)`. *Feedback* needs a new state, the delay, so it is the third primitive, and the
-delay slides across a stateless map on its wire. `Pipe<A, B>` and `[M; N]` implement `Machine`
-and `Reset`, and the array `Readout`, read as the array of its parts' readings; a product of parts that differ is
+delay slides across a stateless map on its wire. `Pipe<A, B>` and `[M; N]` implement `Machine`,
+`Reset` and `Readout`, read as a `PipeReading { first, second }` and as the array of the parts' readings; a product of parts that differ is
 a struct, whose fields are named (below), and there is no pair of machines, since a part known only by its place
 loses what it means. An array stays where the parts are interchangeable and the index means nothing else, as the
 voices of a looper do; a list keyed by identity is a `Keyed`. An author mostly writes calls (`let y = self.a.step(t, x); self.b.step(t, y)`).
