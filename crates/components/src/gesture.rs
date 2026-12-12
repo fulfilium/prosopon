@@ -7,6 +7,10 @@ use clocked::{Clock, Machine, Reset, Tick};
 use scene::{Point, Scene};
 use serde::Deserialize;
 use ts_rs::TS;
+use viewtree::Attr;
+
+/// What marks a node a gesture drives, for the host's edge to find (`pointer.ts`) and for the laws to check.
+pub const DRIVEN: Attr = Attr::Data("gesture");
 
 /// The clock of the host's events: one tick for each event the edge parses.
 pub struct Events;

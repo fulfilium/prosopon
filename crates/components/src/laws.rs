@@ -5,6 +5,7 @@ use viewtree::{Attr, Node, Painter};
 
 use crate::choice::Choice;
 use crate::component::Component;
+use crate::gesture::DRIVEN;
 
 fn elements<M>(node: &Node<M>, into: &mut Vec<ElementInfo>) {
     match node {
@@ -19,11 +20,18 @@ fn elements<M>(node: &Node<M>, into: &mut Vec<ElementInfo>) {
     }
 }
 
+/// What takes a touch on a node: the gesture that drives it, a handler of the view, or a link.
+#[derive(Debug)]
+enum Touch {
+    Gesture,
+    Handler,
+    Link,
+}
+
 struct ElementInfo {
     class: String,
     selected: Option<String>,
-    clickable: bool,
-    handlers: usize,
+    touch: Option<Touch>,
 }
 
 impl ElementInfo {
@@ -34,12 +42,19 @@ impl ElementInfo {
                 .find(|(b, _)| *b == a)
                 .map(|(_, v)| v.clone())
         };
+        let touch = if attr(DRIVEN).is_some() {
+            Some(Touch::Gesture)
+        } else if !e.on.is_empty() {
+            Some(Touch::Handler)
+        } else if e.tag == viewtree::Tag::A && attr(Attr::Href).is_some() {
+            Some(Touch::Link)
+        } else {
+            None
+        };
         Self {
             class: attr(Attr::Class).unwrap_or_default(),
             selected: attr(Attr::AriaSelected),
-            clickable: !e.on.is_empty()
-                || (e.tag == viewtree::Tag::A && attr(Attr::Href).is_some()),
-            handlers: e.on.len(),
+            touch,
         }
     }
 }
@@ -69,16 +84,15 @@ where
         .collect()
 }
 
-/// Law 3: the thumb size. Everything that takes a tap, a handler or a link, carries the `tap` class,
-/// whose one rule sets `min-height: var(--tap)`.
+/// Law 3: the thumb size. Every node a gesture drives, and everything else that takes a tap, a handler or a link,
+/// carries the `tap` class, whose one rule sets `min-height: var(--tap)`.
 pub fn thumb_size<M>(node: &Node<M>) {
     let mut all = Vec::new();
     elements(node, &mut all);
-    for e in all.iter().filter(|e| e.clickable) {
+    for (e, touch) in all.iter().filter_map(|e| Some((e, e.touch.as_ref()?))) {
         assert!(
             e.class.split_whitespace().any(|c| c == "tap"),
-            "a node with {} handlers has class {:?}, not `tap`",
-            e.handlers,
+            "a node taking a touch as {touch:?} has class {:?}, not `tap`",
             e.class
         );
     }
