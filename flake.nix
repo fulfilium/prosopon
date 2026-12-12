@@ -19,15 +19,15 @@
           root = ./.;
           fileset = lib.fileset.unions [ ./Cargo.toml ./Cargo.lock ./crates ./scripts/wire.sh ];
         };
-        cargoVendorDir = craneLib.vendorCargoDeps { src = rustSrc; };
-        common = {
+        commonOf = src: {
           pname = "prosopon";
           version = "0";
-          src = rustSrc;
-          inherit cargoVendorDir;
+          inherit src;
+          cargoVendorDir = craneLib.vendorCargoDeps { inherit src; };
           strictDeps = true;
           doCheck = false;
         };
+        common = commonOf rustSrc;
 
         # The applications this repository builds: each is the crate `prosopon-<name>` and the page `web/src/<name>`.
         names = [ "example" "slides" "viewer" ];
@@ -35,14 +35,16 @@
         # A crate as a browser module: `wasm-bindgen`'s script and wasm, the wasm then through `wasm-opt`, which drops the name
         # section (more than half of an application's module) and shrinks the code. `wasm-bindgen-cli` is pinned in lockstep
         # with the `=0.2.127` crate; nixpkgs' rustc carries the wasm32 std but not its linker, so `lld` is on PATH. The module
-        # is named for its crate without the `prosopon-` of an application's. `features` are the crate's cargo features, and
-        # `name` tells builds of one crate with different features apart.
+        # is named `module`, by default its crate without the `prosopon-` of an application's. `features` are the crate's
+        # cargo features, and `name` tells builds of one crate with different features apart. An application outside this
+        # repository builds its own workspace with `src`, a source tree holding its `Cargo.toml` and `Cargo.lock` (the
+        # default is `rustSrc`, this repository's), and names its crate by `crate` and its module by `module`.
         #
         # Beside the wasm go its brotli file at quality 11, which a host serves as `Content-Encoding: br` and never compresses
         # on a request, and `SIZES`, the two sizes in bytes: the compressed one is what a first visit pays.
-        wasmOf = { crate, features ? [ ], name ? crate }:
+        wasmOf = { crate, features ? [ ], name ? crate, module ? lib.removePrefix "prosopon-" crate, src ? rustSrc }:
           let
-            module = lib.removePrefix "prosopon-" crate;
+            common = commonOf src;
             selected = lib.optionalString (features != [ ]) " --features ${lib.concatStringsSep "," features}";
             build = "cargo build --offline --frozen --profile wasm-release --target wasm32-unknown-unknown -p ${crate}${selected}";
             deps = craneLib.buildDepsOnly (common // {
@@ -146,6 +148,41 @@
           meta.description = "The Prosopon ${name} application's page and module, ready to serve";
         };
 
+        # The page of an application outside this repository: `src` holds its `main.ts` (which reaches the framework in
+        # `web/src/prosopon/` alone, as `../prosopon/...`), its other TypeScript, its `<module>.d.ts` and any file the page
+        # serves as it is (its HTML). The framework's TypeScript and the contract's generated types are put beside it and
+        # checked and bundled with it, so the application gets the types its framework revision was tested with.
+        # `wasm` is the application's `wasmOf` build, `module` the name it gave its module, and `assets` what else the page
+        # serves (the typesetter and fonts of `typeset`, for instance). `components.css`, the look of `components`' parts,
+        # is served beside the page for it to link, and `serve.mjs`, the file server, to serve it.
+        outsidePageOf = { name, src, wasm, module ? name, assets ? pkgs.emptyDirectory }:
+          pkgs.stdenv.mkDerivation {
+            pname = "${name}-page";
+            version = "0";
+            inherit src;
+            nativeBuildInputs = [ pkgs.esbuild pkgs.typescript ];
+            dontConfigure = true;
+            dontInstall = true;
+            buildPhase = ''
+              runHook preBuild
+              tree="$(mktemp -d)"
+              mkdir -p "$tree/src/${name}" "$tree/src/prosopon" "$tree/src/wire/generated" "$out"
+              cp -r --no-preserve=mode . "$tree/src/${name}/"
+              cp ${./web/src/prosopon}/*.ts "$tree/src/prosopon/"
+              cp ${prosopon-ts}/*.ts "$tree/src/wire/generated/"
+              cp ${./web/tsconfig.json} "$tree/tsconfig.json"
+              (cd "$tree" && tsc -p .)
+              esbuild "$tree/src/${name}/main.ts" --bundle --minify --format=esm --target=es2022 \
+                "--external:./${module}.js" --outfile="$out/main.js"
+              find . -type f ! -name '*.ts' -exec cp --parents --no-preserve=mode -t "$out" {} +
+              cp ${wasm}/web/${module}.js ${wasm}/web/${module}_bg.wasm "$out/"
+              cp ${./web/src/prosopon/components.css} "$out/components.css"
+              cp ${./web/serve.mjs} "$out/serve.mjs"
+              cp -r --no-preserve=mode ${assets}/. "$out/"
+              runHook postBuild
+            '';
+          };
+
         # Builds the application and serves it on 127.0.0.1:8788; an argument names another port or a host:port.
         appOf = name: {
           type = "app";
@@ -156,6 +193,10 @@
         };
       in
       {
+        # What an application outside this repository builds itself with, for its program and its page (`wasmOf` and
+        # `outsidePageOf` above): `inputs.prosopon.lib.${system}.wasmOf` and `.pageOf`.
+        lib = { inherit wasmOf; pageOf = outsidePageOf; };
+
         packages = { inherit prosopon-ts flooper; typeset-wasm = typesetWasm; typeset-full-wasm = typesetFullWasm; default = pageOf "example"; }
           // lib.genAttrs (map (n: "prosopon-${n}") names) (n: pageOf (lib.removePrefix "prosopon-" n))
           // lib.genAttrs (map (n: "prosopon-${n}-wasm") names) (n: wasmOf { crate = lib.removeSuffix "-wasm" n; })

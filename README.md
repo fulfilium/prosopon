@@ -12,7 +12,7 @@ A page framework: a page is a model, a pure `update` and a `view`; a small host 
   their price under their groups, read from the address's stores with the Prodrome library and typeset from the rows ([plan](docs/viewer-plan.md))
 - `crates/clocked`, `crates/scene`: machines on clocks, and what a frame draws ([docs/design-machines.md](docs/design-machines.md))
 - `crates/clocked-derive`: `#[derive(Part, Views)]`, a struct of parts as one part routed by field, an enum of parts as their sum
-- `crates/components`: parts of a page that name no application: a choice of a few, a toggle, and a share that settles
+- `crates/components`: parts of a page that name no application: a choice of a few, a toggle or switch, a checkbox, and a share that settles
 - `crates/flooper`: an audio looper for Linux on those two, with a window and a sound card and no browser
 - `web/src/prosopon`: the painter, the host, and `typeset.ts`, which compiles a Typst document in the page
 

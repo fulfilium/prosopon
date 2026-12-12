@@ -143,6 +143,8 @@ pub enum Attr {
     /// Set as the property, and only when the field holds another.
     Value,
     AriaPressed,
+    /// `true`, `false` or `mixed`, on a `switch` or a `checkbox`.
+    AriaChecked,
     AriaExpanded,
     /// Which option of a list is the chosen one.
     AriaSelected,
@@ -195,6 +197,7 @@ impl Attr {
             Attr::Disabled => "disabled".to_owned(),
             Attr::Value => "value".to_owned(),
             Attr::AriaPressed => "aria-pressed".to_owned(),
+            Attr::AriaChecked => "aria-checked".to_owned(),
             Attr::AriaExpanded => "aria-expanded".to_owned(),
             Attr::AriaSelected => "aria-selected".to_owned(),
             Attr::AriaModal => "aria-modal".to_owned(),

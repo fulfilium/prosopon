@@ -63,7 +63,7 @@
   opacity: 0.75;
 }
 
-/* Switch one thing on or off (`Toggle`, `PlacedToggle`): outlined, and a check when on. */
+/* Switch one thing on or off (`Toggle`, `PlacedToggle`) as a held-down button: outlined, and a check when on. */
 .toggle {
   flex: none;
   display: inline-flex;
@@ -95,6 +95,85 @@
   font-variant-numeric: tabular-nums;
   color: var(--ink-muted);
 }
+
+/* The same parts with `Role::Switch`: the label, then a track whose thumb rests at the left when off and
+   the right when on. It is drawn at each resting place and moves between them by no transition. */
+.toggle[role="switch"] {
+  gap: 0.75em; /* em: beside a track */
+  padding: 0 var(--s-3);
+  font-size: var(--t-body);
+}
+
+.toggle[role="switch"]::after {
+  content: "";
+  flex: none;
+  box-sizing: border-box;
+  width: 2.5em;
+  height: 1.5em;
+  border-radius: var(--r-pill);
+  background-color: var(--line);
+  background-image: linear-gradient(var(--sheet), var(--sheet));
+  background-repeat: no-repeat;
+  background-size: 1.1em 1.1em;
+  background-position: 0.2em 50%;
+}
+
+.toggle[role="switch"][aria-checked="true"]::after {
+  background-color: var(--primary);
+  background-image: linear-gradient(var(--on-primary), var(--on-primary));
+  background-position: calc(100% - 0.2em) 50%;
+}
+
+/* Tick one thing (`Checkbox`): a box before the label, with a check when on and a dash when mixed. */
+.checkbox {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6em; /* em: beside a box */
+  padding: 0 var(--s-3);
+  border: 0;
+  background: none;
+  color: var(--primary);
+  font: 400 var(--t-body) / 1 var(--f-sans);
+  text-align: start;
+  cursor: pointer;
+}
+
+.checkbox::before {
+  content: "";
+  flex: none;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.4em;
+  height: 1.4em;
+  border: 2px solid var(--line);
+  border-radius: 0.3em;
+  background: var(--sheet);
+  color: var(--on-primary);
+  font-size: 0.9em;
+  font-weight: 700;
+}
+
+.checkbox[aria-checked="true"]::before,
+.checkbox[aria-checked="mixed"]::before {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+
+.checkbox[aria-checked="true"]::before {
+  content: "\2713";
+}
+
+.checkbox[aria-checked="mixed"]::before {
+  content: "\2212";
+}
+
+.checkbox .count {
+  font-size: var(--t-tiny);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
 
 /* Do one thing (`Button`): filled. A gesture drives it, so the browser leaves it its pan and zoom, and its own click and
    long-press menu do nothing. One that is waiting or cannot be pressed is dimmed, and says why in `.why`, which only a

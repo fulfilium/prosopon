@@ -1,6 +1,6 @@
-// Mounting a page that is always on screen, draws no foreign part and owns no layer, which is every field of
-// `host.Spec` an application like that would write the same way. It also holds the notice such a page shows and the
-// answer it gives a path it serves nothing at.
+// Mounting a page that is always on screen and owns no layer, which is every field of `host.Spec` an application like that
+// would write the same way. It draws no foreign part unless the application gives `parts`. It also holds the notice such a
+// page shows and the answer it gives a path it serves nothing at.
 
 import type { Answer } from "../wire/generated/viewtree"
 import type effects from "./effects"
@@ -8,13 +8,18 @@ import host from "./host"
 
 export namespace plain {
   // What such an application still says: its program, its door, its handlers, and how it listens and reads its surroundings.
-  export type Spec<I extends host.Input, E extends host.Effect, K, V, X> = Omit<host.Spec<I, E, K, V, X>, "parts" | "layer" | "keeps" | "standing" | "hid" | "showed" | "painted">
+  // `parts` says how it draws each foreign part and what it stops when one goes; left out, the page has no foreign part.
+  export type Spec<I extends host.Input, E extends host.Effect, K, V, X> = Omit<host.Spec<I, E, K, V, X>, "parts" | "layer" | "keeps" | "standing" | "hid" | "showed" | "painted"> & {
+    readonly parts?: host.Spec<I, E, K, V, X>["parts"]
+  }
+
+  const noParts: host.Spec<host.Input, host.Effect, never, never, never>["parts"] = { draw: () => document.createTextNode(""), gone: () => {}, refresh: () => false }
 
   export const mount = <I extends host.Input, E extends host.Effect, K, V, X>(spec: Spec<I, E, K, V, X>, root: HTMLElement): host.Mounted =>
     host.mount<I, E, K, V, X>(
       {
         ...spec,
-        parts: { draw: () => document.createTextNode(""), gone: () => {}, refresh: () => false },
+        parts: spec.parts ?? noParts,
         layer: null,
         keeps: () => false,
         standing: { shown: () => "Drawn", hear: () => () => {} },

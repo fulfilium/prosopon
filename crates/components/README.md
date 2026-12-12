@@ -10,7 +10,10 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
 - `Choice<T>` picks one of a few options, each a button. `Chosen::Required` always has its value
   among the options, and a pick of it emits nothing; `Chosen::Optional` may hold none, and a pick of
   the chosen one clears it. `PlacedChoice<T>` is the same with each option a link that keeps its address.
-- `Toggle` switches one thing on or off. `PlacedToggle` is the link form.
+- `Toggle` switches one thing on or off. Its `Role` is `Pressed` (a button held down, `aria-pressed`) or `Switch`
+  (`role="switch"`, `aria-checked`). `PlacedToggle` is the link form.
+- `Checkbox` is a toggle whose reading, `Tick`, has a third value, `Mixed`, which only a page sets. Its answer is
+  `Became(Switch)`, so it cannot say `Mixed`; a press on `Mixed` gives `On`.
 - `Button` does one thing. It is `Ready`, `Pending` or `Unavailable(words)`; only a `Ready` one answers a `Press` with
   `Pressed`, and the other two say so to a screen reader (`aria-disabled`, and the words). Its press is not a click: the node
   is marked `data-gesture` (`gesture::DRIVEN`) and a `Recogniser` makes the `Press`.
@@ -25,7 +28,7 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
 - A `Label` is words, and perhaps a count a screen reader names.
 - `laws` holds the checks every part must pass: the draw is idempotent, each handler's event is
   taken by `step`, and everything a tap lands on, a node a gesture drives included, carries the class `tap`.
-- `web/src/prosopon/components.css` gives `.tap` its thumb height, `.choice`, `.toggle` and `.button` their look,
+- `web/src/prosopon/components.css` gives `.tap` its thumb height, `.choice` its look, `.toggle` (and, as a switch, its track), `.checkbox` and `.button` their looks,
   over custom properties the page sets and with no colour of its own.
 - `components.ts`, written by `scripts/wire.sh`, holds the wire types of `Settle`, `Share` and `PointerEvent`.
 
