@@ -1,6 +1,6 @@
 //! The pool: the product whose number of parts changes at run time, within a capacity fixed at start.
 
-use crate::{Full, Machine, Reset, Tick};
+use crate::{Full, Gone, Machine, Reset, Tick};
 
 /// `N` machines made at start, each busy or free. A spawn takes a free one, already at rest; freeing one resets it in
 /// place, so neither allocates. Busy machines step in index order; a free one is not stepped.
@@ -26,10 +26,6 @@ pub struct Id {
     index: usize,
     generation: u64,
 }
-
-/// The answer to an id whose slot has been freed since.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Gone;
 
 impl<M: Reset, const N: usize> Pool<M, N> {
     /// `N` machines from `make`, every slot free.
@@ -60,10 +56,7 @@ impl<M: Reset, const N: usize> Pool<M, N> {
 
     /// Frees `id`'s slot, its machine back at rest.
     pub fn free(&mut self, id: Id) -> Result<(), Gone> {
-        let slot = self.busy(id)?;
-        slot.machine.reset();
-        slot.held = Held::Free;
-        slot.generation += 1;
+        self.busy(id)?.release();
         Ok(())
     }
 
@@ -72,8 +65,26 @@ impl<M: Reset, const N: usize> Pool<M, N> {
         slot.spawned(id).then_some(&slot.machine).ok_or(Gone)
     }
 
-    pub fn get_mut(&mut self, id: Id) -> Result<&mut M, Gone> {
-        self.busy(id).map(|slot| &mut slot.machine)
+    /// Frees every busy slot whose id `keep` refuses.
+    pub(crate) fn retain(&mut self, mut keep: impl FnMut(Id) -> bool) {
+        for (index, slot) in self.slots.iter_mut().enumerate() {
+            let id = Id {
+                index,
+                generation: slot.generation,
+            };
+            if slot.held == Held::Busy && !keep(id) {
+                slot.release();
+            }
+        }
+    }
+
+    /// The machine of a busy slot whose id the crate holds and has not freed.
+    pub(crate) fn held(&self, id: Id) -> &M {
+        &self.slots[id.index].machine
+    }
+
+    pub(crate) fn held_mut(&mut self, id: Id) -> &mut M {
+        &mut self.slots[id.index].machine
     }
 
     fn busy(&mut self, id: Id) -> Result<&mut Slot<M>, Gone> {
@@ -90,6 +101,15 @@ impl<M> Slot<M> {
     /// Whether `id` was given by this slot's current spawn.
     fn spawned(&self, id: Id) -> bool {
         self.held == Held::Busy && self.generation == id.generation
+    }
+}
+
+impl<M: Reset> Slot<M> {
+    /// Free, the machine back at rest, and every id given before gone.
+    fn release(&mut self) {
+        self.machine.reset();
+        self.held = Held::Free;
+        self.generation += 1;
     }
 }
 
@@ -114,12 +134,6 @@ impl<M: Machine, const N: usize> Machine for Pool<M, N> {
 /// Every slot freed, as at start; the ids given before are gone.
 impl<M: Reset, const N: usize> Reset for Pool<M, N> {
     fn reset(&mut self) {
-        for slot in &mut self.slots {
-            if slot.held == Held::Busy {
-                slot.machine.reset();
-                slot.held = Held::Free;
-                slot.generation += 1;
-            }
-        }
+        self.retain(|_| false);
     }
 }

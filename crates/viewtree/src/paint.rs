@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::Hash;
 
-use crate::node::{Element, Key, Kids, Lazy, Listener, Never, Node, On, Picked, Rows};
+use crate::node::{Element, Kids, Lazy, Listener, Never, Node, On, Rows};
 use crate::patch::{Patch, ROOT};
 
 type Painted<M> = Node<M, u32, Never>;
@@ -48,14 +48,8 @@ impl<M: Clone> Painter<M> {
         self.handlers
             .get(&id)?
             .iter()
-            .find(|l| l.on() == on)
-            .map(|l| match l {
-                Listener::Click(m) | Listener::Submit(m) => Some(m.clone()),
-                Listener::Input(f) | Listener::Intent(f) => Some(f.call(words)),
-                Listener::Keydown(f) => Key::read(&words).and_then(|k| f.call(k)),
-                Listener::Toggle(f) => Some(f.call(!words.is_empty())),
-                Listener::Files(f) => Some(f.call(Picked::read(&words))),
-            })?
+            .find(|l| l.on() == on)?
+            .answer(words)
     }
 
     fn id(&mut self) -> u32 {

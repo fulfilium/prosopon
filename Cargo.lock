@@ -501,6 +501,21 @@ dependencies = [
 [[package]]
 name = "clocked"
 version = "0.0.0"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
+name = "clocked-derive"
+version = "0.0.0"
+dependencies = [
+ "clocked",
+ "proc-macro2",
+ "proptest",
+ "quote",
+ "syn 2.0.119",
+ "viewtree",
+]
 
 [[package]]
 name = "cobs"
@@ -4648,6 +4663,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 name = "viewtree"
 version = "0.0.0"
 dependencies = [
+ "clocked",
  "prodrome-json",
  "proptest",
  "serde",
