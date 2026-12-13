@@ -10,7 +10,7 @@ A page's `update` returns `Effect`s, which are data the host performs, and the h
 `Input`s. Each ask a page makes is its own type `A`; the host names it by a `viewtree::Handle`
 (`Slot` tells which kind of input the ask comes back as).
 
-- `Effect<A, P, X>`: the verbs every host performs (`Get`, `Post`, `Go`, `Back`, `Toast`, `Timer`,
+- `Effect<A, P, X>`: the verbs every host performs (`Get`, `Post`, `Go`, `Back`, `Toast` (of a `ToastKind`), `Announce` (words for a screen reader, `Polite` or `Assertive`), `Timer`,
   `Focus`, `Scroll`, `Copy`, …). `P` is what a POST carries. `X` holds the effects of one
   application, as `Effect::Other(x)`; it implements `Asks` so that `Effect::map` maps its asks too.
 - `Input<C, H, A, S, B>`: the host's context `C`, a held reading, an answer, or a stream's frame.

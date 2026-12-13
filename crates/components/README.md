@@ -18,6 +18,11 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   and, only while open, a region the caller fills (`drawn(flip, body)`; the part does not own the body). Its answer is
   `Press`. `Fold` (`Shut`, `Open`) is the page's state and is a `clocked::Part`, so folds live in one `Keyed<FoldKey, Fold>`
   and `reconcile` drops the folds whose key went.
+- `Field` is words or a day typed in a control: a `Label` (required), a `Kind`, the text, an optional hint and a `Said`. `Kind` is
+  `Line`, `Lines { most }` (a textarea one line high that the host grows to `most` lines and then scrolls, showing its last
+  line), `Search`, or `Day { min }` (the browser's date input; a `Date` is read once from `YYYY-MM-DD`). A `Said::Refused(words)`
+  is drawn once, under the field, which is `aria-invalid` and `aria-describedby` it. Its answer is `Typed(text)`. The page's `id`
+  for it is also the `data-field` that `Focus` names.
 - `Button` does one thing. It is `Ready`, `Pending` or `Unavailable(words)`; only a `Ready` one answers a `Press` with
   `Pressed`, and the other two say so to a screen reader (`aria-disabled`, and the words). Its press is not a click: the node
   is marked `data-gesture` (`gesture::DRIVEN`) and a `Recogniser` makes the `Press`.
@@ -31,8 +36,9 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   says whether the host must keep asking for frames. A `Share` is a number in [0, 1], made once where a number enters.
 - A `Label` is words, and perhaps a count a screen reader names.
 - `laws` holds the checks every part must pass: the draw is idempotent, each handler's event is
-  taken by `step`, and everything a tap lands on, a node a gesture drives included, carries the class `tap`.
-- `web/src/prosopon/components.css` gives `.tap` its thumb height, `.choice` its look, `.toggle` (and, as a switch, its track), `.checkbox`, `.button` and `.fold` their looks,
+  taken by `step`, and everything a tap lands on, a node a gesture drives included, carries the class `tap`; and a field has one label that names its
+  one control, and a refusal is marked on the control, named by it and drawn once.
+- `web/src/prosopon/components.css` gives `.tap` its thumb height, `.choice` its look, `.toggle` (and, as a switch, its track), `.checkbox`, `.button`, `.fold` and `.field` their looks,
   over custom properties the page sets and with no colour of its own.
 - `components.ts`, written by `scripts/wire.sh`, holds the wire types of `Settle`, `Share` and `PointerEvent`.
 

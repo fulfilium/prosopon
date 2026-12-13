@@ -1,5 +1,5 @@
 use prodrome_json::FromJson;
-use prosopon::answered;
+use prosopon::{ToastKind, answered};
 use viewtree::kit::{button, para};
 use viewtree::node::block;
 use viewtree::{Answer, Node, Text, view};
@@ -125,6 +125,9 @@ fn typeset(count: i64, answer: Answer<Text>) -> Vec<Effect> {
         Ok(Typeset { html }) => vec![Effect::Rendered {
             pairs: vec![(Ask::key(count), html)],
         }],
-        Err(words) => vec![Effect::Toast { words }],
+        Err(words) => vec![Effect::Toast {
+            words,
+            kind: ToastKind::Error,
+        }],
     }
 }

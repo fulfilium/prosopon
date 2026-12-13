@@ -1,13 +1,16 @@
 //! The laws of `components::laws`, run over `Choice`, `Toggle`, `Button` and the placed forms.
 
 use components::laws::{
-    draw_is_idempotent, events_are_taken, expanded_is_the_fold, required_is_lit_once, thumb_size,
+    draw_is_idempotent, events_are_taken, expanded_is_the_fold, field_is_named_and_said,
+    required_is_lit_once, thumb_size,
 };
 use components::{
     Availability, Became, Button, Checkbox, Choice, Chosen, Component, Disclosure, Fold, Folds,
     Header, Out, PlacedChoice, PlacedToggle, Press, Pressed, Role, Switch, Tick, Toggle,
 };
+use components::{Date, Field, Kind, Said, Typed};
 use proptest::prelude::*;
+use std::num::NonZeroU8;
 use viewtree::Attr::Class;
 use viewtree::Tag;
 use viewtree::node::{Never, el};
@@ -48,6 +51,27 @@ fn folds(sets: &[(u8, Fold)]) -> Folds<u8, 8> {
 /// Whether `key` was set: an unset key reads whatever default it is asked with.
 fn is_set(folds: &Folds<u8, 8>, key: u8) -> bool {
     folds.of(&key, Fold::Shut) == folds.of(&key, Fold::Open)
+}
+
+fn day() -> impl Strategy<Value = Date> {
+    (1u16..=9999, 1u8..=12, 1u8..=28).prop_map(|(y, m, d)| {
+        Date::parse(&format!("{y:04}-{m:02}-{d:02}")).expect("a day of every month")
+    })
+}
+
+fn kind() -> impl Strategy<Value = Kind> {
+    prop_oneof![
+        Just(Kind::Line),
+        (1u8..=9).prop_map(|n| Kind::Lines {
+            most: NonZeroU8::new(n).expect("n is at least 1")
+        }),
+        Just(Kind::Search),
+        proptest::option::of(day()).prop_map(|min| Kind::Day { min }),
+    ]
+}
+
+fn said() -> impl Strategy<Value = Said> {
+    prop_oneof![Just(Said::Quiet), "[a-z ]{1,20}".prop_map(Said::Refused)]
 }
 
 fn tick() -> impl Strategy<Value = Tick> {
@@ -93,6 +117,33 @@ proptest! {
                 vec![Out::Cleared]
             );
         }
+    }
+
+    #[test]
+    fn a_field_obeys_the_laws(
+        kind in kind(),
+        said in said(),
+        hint in proptest::option::of("[A-Z][a-z ]{1,20}"),
+        text in "[a-z \n]{0,40}",
+    ) {
+        let mut field = Field::new("when", "When", kind, text.clone()).said(said.clone());
+        if let Some(hint) = hint {
+            field = field.hint(hint);
+        }
+        draw_is_idempotent::<Field>(&(), &field);
+        let view = Field::view(&(), &field);
+        thumb_size(&view);
+        field_is_named_and_said(&view, &said);
+        prop_assert_eq!(events_are_taken::<Field>(&(), &field), vec![vec![Typed(String::new())]]);
+    }
+
+    /// A day is read once: what reads prints as it was written, and a day of the calendar always reads.
+    #[test]
+    fn a_day_reads_only_what_it_prints_back(words in "[0-9]{0,4}-?[0-9]{0,2}-?[0-9]{0,2}", day in day()) {
+        if let Some(read) = Date::parse(&words) {
+            prop_assert_eq!(read.to_string(), words);
+        }
+        prop_assert_eq!(Date::parse(&day.to_string()), Some(day));
     }
 
     #[test]
@@ -198,4 +249,20 @@ proptest! {
         prop_assert!(restored.open_named(vec![unparsable]).is_ok());
         prop_assert_eq!(restored.open_names(), Vec::<String>::new());
     }
+}
+
+#[test]
+fn a_day_not_on_the_calendar_is_refused() {
+    for words in [
+        "2023-02-29",
+        "2024-04-31",
+        "2024-13-01",
+        "0000-01-01",
+        "2024-1-01",
+        "+024-01-01",
+        "2024-01-01-",
+    ] {
+        assert!(Date::parse(words).is_none(), "{words}");
+    }
+    assert!(Date::parse("2024-02-29").is_some());
 }

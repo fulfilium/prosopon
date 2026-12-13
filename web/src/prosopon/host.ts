@@ -4,6 +4,7 @@
 
 import type { Handle, SubPatch } from "../wire/generated/viewtree"
 import type painter from "./painter"
+import grow from "./grow"
 import run from "./run"
 import soon from "./soon"
 import { measure } from "./measure"
@@ -162,6 +163,7 @@ export namespace host {
       } else if (now === "Drawn" && life.type === "Hidden") {
         lived("Showed")
         spec.showed(spec.around)
+        grow.all(root)
         const due = [...waiting.values()]
         waiting.clear()
         due.forEach(([e, send]) => handle(e, send))
