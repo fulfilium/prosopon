@@ -1,6 +1,6 @@
 /* The look of the parts in `crates/components`: structure only, over custom properties. A page sets
    these on a root it owns: --tap, --line, --sheet, --rule, --primary, --on-primary, --tint, --ink-muted,
-   --r-pill, --s-3, --s-3h, --t-body, --t-small, --t-tiny, --f-sans, and for a sheet --scrim, --z-sheet, --s-4. This
+   --r-pill, --s-3, --s-3h, --t-body, --t-small, --t-tiny, --f-sans, and for a sheet --scrim, --destructive, --z-sheet, --s-4. This
    file holds no colour of its own. */
 
 .tap {
@@ -346,5 +346,5 @@
 }
 
 .actions .action.destructive {
-  color: var(--destructive, var(--primary));
+  color: var(--destructive);
 }
