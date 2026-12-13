@@ -1,5 +1,6 @@
 # Changelog
 
+- Add `Disclosure::with_button`, which puts attributes such as `data-key` on the header button; the button's own `class`, `type` and `aria-*` stay as the disclosure sets them.
 - Add `Folds::set_ones`, the folds that were set, shut ones included.
 - Add `components::ActionSheet`, a `Sheet` over one to five `Action`s (a label, a `Tone` and the caller's value), with the roles `menu` and `menuitem`.
 - Add `components::Sheet`, a `Disclosure` in a layer that stands above the keyboard and is drawn while it shows, `Grab`, the pull on its grabber, and `Seat`, its place in `Layers`; and the `data-prop-x` attribute, which the painter also sets as the custom property `--x`.

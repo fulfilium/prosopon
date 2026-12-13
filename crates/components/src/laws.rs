@@ -51,6 +51,8 @@ struct ElementInfo {
     expanded: Option<String>,
     controls: Option<String>,
     label: Option<String>,
+    kind: Option<String>,
+    attrs: Vec<(Attr, String)>,
     id: Option<String>,
     touch: Option<Touch>,
 }
@@ -83,6 +85,8 @@ impl ElementInfo {
             expanded: attr(Attr::AriaExpanded),
             controls: attr(Attr::AriaControls),
             label: attr(Attr::AriaLabel),
+            kind: attr(Attr::Type),
+            attrs: e.attrs.clone(),
             id: attr(Attr::Id),
             touch,
         }
@@ -147,8 +151,14 @@ pub fn required_is_lit_once<T: Clone + PartialEq>(choice: &Choice<T>, chosen: &T
 
 /// The `Fold` law: `aria-expanded` of the header is the fold, the region the header controls is in the view exactly
 /// when the fold is open, and two flips are the identity. The header's `aria-label` is `name`: the name of a drawn
-/// header, and none for words, which name themselves.
-pub fn expanded_is_the_fold<M>(view: &Node<M>, fold: Fold, name: Option<&str>) {
+/// header, and none for words, which name themselves. The header is a `button`, and holds each of `kept`, the caller's
+/// attributes that the disclosure does not set itself.
+pub fn expanded_is_the_fold<M>(
+    view: &Node<M>,
+    fold: Fold,
+    name: Option<&str>,
+    kept: &[(Attr, &str)],
+) {
     let mut all = Vec::new();
     elements(view, &mut all);
     let header = all
@@ -157,6 +167,13 @@ pub fn expanded_is_the_fold<M>(view: &Node<M>, fold: Fold, name: Option<&str>) {
         .expect("the view has a header with aria-expanded");
     assert_eq!(header.expanded.as_deref(), Some(fold.aria()));
     assert_eq!(header.label.as_deref(), name);
+    assert_eq!(header.kind.as_deref(), Some("button"));
+    for &(a, v) in kept {
+        assert!(
+            header.attrs.iter().any(|(b, w)| *b == a && w == v),
+            "the header lost {a:?}"
+        );
+    }
     let controls = header
         .controls
         .as_deref()
