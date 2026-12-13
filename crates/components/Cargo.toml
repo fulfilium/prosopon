@@ -31,6 +31,10 @@ name = "gesture"
 path = "tests/gesture.rs"
 
 [[test]]
+name = "layers"
+path = "tests/layers.rs"
+
+[[test]]
 name = "laws"
 path = "tests/laws.rs"
 
