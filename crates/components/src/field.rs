@@ -2,7 +2,8 @@ use std::fmt;
 use std::num::NonZeroU8;
 
 use viewtree::Attr::{
-    self, AriaDescribedby, AriaInvalid, Class, EnterKeyHint, For, Id, Min, Rows, Type, Value,
+    self, AriaDescribedby, AriaInvalid, Class, EnterKeyHint, For, Id, Min, Placeholder, Rows, Type,
+    Value,
 };
 use viewtree::node::{el, text};
 use viewtree::{Node, Tag};
@@ -86,6 +87,7 @@ pub struct Field {
     kind: Kind,
     text: String,
     hint: Option<String>,
+    prompt: Option<String>,
     said: Said,
 }
 
@@ -103,6 +105,7 @@ impl Field {
             kind,
             text: text.into(),
             hint: None,
+            prompt: None,
             said: Said::Quiet,
         }
     }
@@ -111,6 +114,15 @@ impl Field {
     #[must_use]
     pub fn hint(mut self, hint: impl Into<String>) -> Self {
         self.hint = Some(hint.into());
+        self
+    }
+
+    /// Words drawn inside the box while it is empty, for a compact box with no room for a visible label or hint. The
+    /// label stays the field's name; the prompt never replaces it. A `Day` field draws none: the browser's date input
+    /// ignores `placeholder`.
+    #[must_use]
+    pub fn prompt(mut self, prompt: impl Into<String>) -> Self {
+        self.prompt = Some(prompt.into());
         self
     }
 
@@ -156,6 +168,7 @@ impl Component for Field {
             .set(Attr::Data("field"), lent.id.as_str())
             .set(Class, "tap field-input")
             .set(Value, lent.text.as_str())
+            .set(Placeholder, lent.prompt.as_deref())
             .set(
                 AriaInvalid,
                 matches!(lent.said, Said::Refused(_)).then_some("true"),
