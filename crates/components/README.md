@@ -41,7 +41,7 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   grabber's to the page's scene. `Grab` is the pull on the grabber: past `0.4` of the panel's height, letting go is
   `Dismiss`; less, and the page's `Settle` carries the sheet back open. `Seat` is its place in `Layers`: Escape is
   `Dismiss`. Its answers are `Became(Fold)`, and on shutting `Focus(opener)`. The page starts the sheet's `Settle`
-  (`Sheet::target`, over `OVER_MS`) when its layer is first shown, not at the flip.
+  with `Sheet::motion` when its layer is first shown (`sources.painted`), not at the flip.
 - `ActionSheet<T>` is a sheet over one to five `Action`s (a label, a `Tone` and the caller's value), a `menu` of
   `menuitem`s. `Pick(index)` answers `Chose(value)` and shuts; `Dismiss` shuts.
 - `Inset` is the keyboard's height, never negative: the host reads it from `visualViewport` (`sources.inset`, and

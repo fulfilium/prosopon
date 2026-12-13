@@ -9,6 +9,7 @@ use crate::disclosure::{Disclosure, Fold, Header};
 use crate::gesture::{Events, Gesture};
 use crate::inset::Inset;
 use crate::layers::{Key, Opener};
+use crate::settle;
 
 /// How long a sheet takes to go between shut and open, in ms, for the page's `Settle`.
 pub const OVER_MS: u32 = 280;
@@ -46,7 +47,7 @@ pub enum Out {
 ///
 /// The motion starts only after the sheet's layer is shown: a first Typst compile holds the main thread for up to
 /// 0.6 s, and a motion that began at the flip would be over before the sheet was seen. The page therefore sets its
-/// `Settle` to [`Sheet::target`] over [`OVER_MS`] at the instant its layer is first drawn, not at the flip.
+/// `Settle` to [`Sheet::motion`] at the instant its layer is first drawn (`sources.painted` tells it), not at the flip.
 #[derive(Debug, Clone)]
 pub struct Sheet {
     disclosure: Disclosure,
@@ -75,12 +76,16 @@ impl Sheet {
         }
     }
 
-    /// The share a sheet's `Settle` goes to for `fold`.
+    /// What a sheet's `Settle` is told, at `at`, to go to `fold`'s share over [`OVER_MS`].
     #[must_use]
-    pub fn target(fold: Fold) -> Share {
-        match fold {
-            Fold::Shut => Share::EMPTY,
-            Fold::Open => Share::FULL,
+    pub fn motion(fold: Fold, at: u64) -> settle::Event {
+        settle::Event::Set {
+            to: match fold {
+                Fold::Shut => Share::EMPTY,
+                Fold::Open => Share::FULL,
+            },
+            at,
+            over: OVER_MS,
         }
     }
 

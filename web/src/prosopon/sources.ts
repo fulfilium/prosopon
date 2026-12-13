@@ -60,6 +60,16 @@ export namespace sources {
     return () => (v.removeEventListener("resize", moved), v.removeEventListener("scroll", moved))
   }
 
+  // Calls `then` with the instant (epoch ms) once the browser has painted what the program's last step drew: after two
+  // frames, since the first only schedules the paint. A sheet's motion starts here and not at its flip, because a first
+  // Typst compile holds the main thread for up to 0.6 s and a motion begun before it would be over when the sheet appeared.
+  export const painted = (then: (instant: number) => void): (() => void) => {
+    let f = requestAnimationFrame(() => {
+      f = requestAnimationFrame(() => then(Date.now()))
+    })
+    return () => cancelAnimationFrame(f)
+  }
+
   // The next frame is asked before this one is answered: the answer may end the source, which cancels the next.
   export const frames = (ask: Handle, send: Send): (() => void) => {
     let f = requestAnimationFrame(function tick() {
