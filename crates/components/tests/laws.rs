@@ -10,6 +10,7 @@ use components::{
 };
 use components::{Date, Field, Kind, Said, Typed};
 use proptest::prelude::*;
+use std::collections::BTreeMap;
 use std::num::NonZeroU8;
 use viewtree::Attr::Class;
 use viewtree::Tag;
@@ -237,6 +238,24 @@ proptest! {
                 prop_assert_eq!(after.of(&key, Fold::Shut), before.of(&key, Fold::Shut));
             }
         }
+    }
+
+    /// After any sets and a follow, `set_ones` is the model map: each key set, at its last `want`, and only those
+    /// that `follow` kept.
+    #[test]
+    fn folds_list_the_folds_that_were_set(
+        sets in sets(),
+        names in proptest::collection::btree_set(0u8..6, 0..6),
+        keep in any::<bool>(),
+    ) {
+        let mut shown = folds(&sets);
+        let mut model: BTreeMap<u8, Fold> = sets.iter().copied().collect();
+        prop_assert_eq!(shown.set_ones(), model.clone());
+        if keep {
+            shown.follow(names.iter().copied());
+            model.retain(|key, _| names.contains(key));
+        }
+        prop_assert_eq!(shown.set_ones(), model);
     }
 
     #[test]
