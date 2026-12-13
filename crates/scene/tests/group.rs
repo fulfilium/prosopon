@@ -1,5 +1,5 @@
-//! The four laws of the wrapper item: `Affine` is a monoid, `Opacity` is a number in [0, 1], `hit` goes through a
-//! frame by its inverse, and an item at opacity 0 is not drawn and holds no point.
+//! The laws of the wrapper item: `Affine` is a monoid, `hit` goes through a frame by its inverse, and an item at
+//! opacity 0 is not drawn and holds no point. `Opacity` is a `Share`, whose range its type holds.
 
 use proptest::prelude::*;
 use scene::{Affine, Frame, Group, Item, Look, Opacity, Point, Rect, Scene};
@@ -93,13 +93,6 @@ proptest! {
         prop_assert_eq!(x.then(y).then(z), x.then(y.then(z)));
         let p = Point { x: f32::from(at.0), y: f32::from(at.1) };
         prop_assert_eq!(x.then(y).apply(p), y.apply(x.apply(p)));
-    }
-
-    #[test]
-    fn opacity_is_made_in_the_unit_interval(x in any::<f64>(), y in any::<f64>()) {
-        let made = Opacity::clamped(x);
-        prop_assert!((0.0..=1.0).contains(&made.get()));
-        prop_assert!((0.0..=1.0).contains(&made.of(Opacity::clamped(y)).get()));
     }
 
     /// A point is in a framed region exactly when its inverse image is in the region, and the image of a point in the

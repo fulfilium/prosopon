@@ -4,6 +4,7 @@ use prodrome_json::FromJson;
 use viewtree::Answer;
 
 use crate::msg::Msg;
+use prosopon::ToastKind;
 use prosopon_store::Ask;
 use prosopon_store::Effect;
 use prosopon_store::address::{Fragment, Refused, Route, Stores};
@@ -167,5 +168,11 @@ fn listed(outcomes: &[&Outcome], stores: &Stores, now: Datetime) -> (Load, Vec<E
 }
 
 fn failed(words: String) -> (Load, Vec<Effect>) {
-    (Load::Failed(words.clone()), vec![Effect::Toast { words }])
+    (
+        Load::Failed(words.clone()),
+        vec![Effect::Toast {
+            words,
+            kind: ToastKind::Error,
+        }],
+    )
 }

@@ -71,7 +71,8 @@ impl<N, C> Group<N, C> {
 
 /// A frame's drawing: its items in the order drawn, and the regions a press lands in, in the same order, each with
 /// the message `N` it sends. `C` is what a layer is typeset from. A painter clears and refills one scene each frame,
-/// so after the first frame its vectors keep their storage and nothing is allocated.
+/// so after the first frame a scene without groups keeps its vectors' storage and allocates nothing; each `Group` is a
+/// box with a scene of its own, allocated whenever the frame builds it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Scene<N, C> {
     pub items: Vec<Item<N, C>>,

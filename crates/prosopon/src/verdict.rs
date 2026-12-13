@@ -23,6 +23,7 @@ pub enum Kind {
     Replace,
     Back,
     Toast,
+    Announce,
     Offer,
     Mark,
     Release,
@@ -53,6 +54,7 @@ impl Kind {
             Effect::Replace { .. } => Case::Framework(Kind::Replace),
             Effect::Back { .. } => Case::Framework(Kind::Back),
             Effect::Toast { .. } => Case::Framework(Kind::Toast),
+            Effect::Announce { .. } => Case::Framework(Kind::Announce),
             Effect::Offer { .. } => Case::Framework(Kind::Offer),
             Effect::Mark { .. } => Case::Framework(Kind::Mark),
             Effect::Release => Case::Framework(Kind::Release),
@@ -60,7 +62,7 @@ impl Kind {
         }
     }
 
-    pub const ALL: [Kind; 16] = [
+    pub const ALL: [Kind; 17] = [
         Kind::Again,
         Kind::Rendered,
         Kind::Get,
@@ -74,13 +76,14 @@ impl Kind {
         Kind::Replace,
         Kind::Back,
         Kind::Toast,
+        Kind::Announce,
         Kind::Offer,
         Kind::Mark,
         Kind::Release,
     ];
 
     /// A page that is hidden keeps what it asked for answered, waits to move what the reader sees
-    /// and drops what only the page on screen may do. A page let go keeps a write and a notice,
+    /// and drops what only the page on screen may do. A page let go keeps a write and a notice (a toast, an announcement),
     /// and drops the rest.
     #[must_use]
     pub const fn verdicts(self) -> Verdicts {
@@ -90,7 +93,7 @@ impl Kind {
                 leaving: Performs,
                 owing: Owing::Answer,
             },
-            Kind::Toast | Kind::Offer => Verdicts {
+            Kind::Toast | Kind::Announce | Kind::Offer => Verdicts {
                 hidden: Performs,
                 leaving: Performs,
                 owing: Owing::Nothing,

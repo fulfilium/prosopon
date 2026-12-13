@@ -5,17 +5,19 @@ use ts_rs::TS;
 use viewtree::Text;
 use viewtree::contract::{declares_in, module};
 
-use crate::{Behind, Effect, Input, Never, Nothing, Reply, Sub};
+use crate::{Behind, Effect, Input, Never, Nothing, Politeness, Reply, Sub, ToastKind};
 
 /// Each declaration, which names no type but those that follow it, its own parameters and the
 /// view tree's.
-fn declared() -> [String; 7] {
+fn declared() -> [String; 9] {
     [
         Never::decl(),
         Behind::decl(),
         Nothing::decl(),
         Reply::<String, String>::decl(),
         Sub::<String, String>::decl(),
+        Politeness::decl(),
+        ToastKind::decl(),
         Effect::<String, Never, Never>::decl(),
         Input::<Never, String, String, String, Text>::decl(),
     ]

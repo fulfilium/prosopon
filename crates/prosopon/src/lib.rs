@@ -20,7 +20,7 @@ pub mod verdict;
 
 pub use answered::{UNREAD, answered, read};
 pub use behind::Behind;
-pub use effect::{Asks, Effect, told};
+pub use effect::{Asks, Effect, Politeness, ToastKind, told};
 pub use held::Held;
 pub use input::Input;
 pub use never::Never;
