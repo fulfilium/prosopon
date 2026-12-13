@@ -1,6 +1,7 @@
 // A Rust program in the tab: its patches painted, each effect handed to the host, one input at a time.
 
 import type { Handle, SubPatch } from "../wire/generated/viewtree"
+import announce from "./announce"
 import deliver, { named } from "./deliver"
 import grow from "./grow"
 import mailbox from "./mailbox"
@@ -77,7 +78,7 @@ export namespace run {
         return true
       })
     const send = inputs.send
-    const dom = painter.create(root, foreign, door, (id, on, words) => step("event", () => page.event(id, on, words)), gone, refresh, layer)
+    const dom = painter.create(root, foreign, door, (id, on, words) => (announce.shared().reset(), step("event", () => page.event(id, on, words))), gone, refresh, layer)
     const unwatched = grow.watch(root)
     step("first", () => page.first())
     return { send, destroy: () => ((live = false), unwatched(), dom.destroy(), page.free()) }

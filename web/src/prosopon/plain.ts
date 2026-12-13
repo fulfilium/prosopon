@@ -3,6 +3,7 @@
 // page shows and the answer it gives a path it serves nothing at.
 
 import type { Answer } from "../wire/generated/viewtree"
+import announce from "./announce"
 import type effects from "./effects"
 import host from "./host"
 
@@ -31,10 +32,10 @@ export namespace plain {
     )
 
   // A notice in the page's root that goes after five seconds; `action` adds a button that does it and removes the notice.
+  // It is not a live region: the host's `Toast` and `Offer` handlers say the words through theirs.
   export const toast: effects.Ports["toast"] = (words, action, within) => {
     const notice = document.createElement("div")
     notice.className = "toast"
-    notice.setAttribute("role", "status")
     notice.append(words)
     if (action !== undefined) {
       const button = document.createElement("button")
@@ -49,7 +50,10 @@ export namespace plain {
   export const refused = (path: string): Answer => ({ type: "Refused", status: 404, words: `no such path: ${path}` })
 
   // The handler of an effect the page has no use for: it tells the reader which one was asked.
-  export const nowhere = <I extends host.Input, X extends { readonly box: () => Element }>(e: host.Effect, at: host.At<I, X>): void =>
-    toast(`This page has no ${e.type}.`, undefined, at.root)
+  export const nowhere = <I extends host.Input, X extends { readonly box: () => Element }>(e: host.Effect, at: host.At<I, X>): void => {
+    const words = `This page has no ${e.type}.`
+    toast(words, undefined, at.root)
+    announce.shared().say(words, "Assertive")
+  }
 }
 export default plain
