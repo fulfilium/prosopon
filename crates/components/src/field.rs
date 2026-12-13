@@ -2,8 +2,8 @@ use std::fmt;
 use std::num::NonZeroU8;
 
 use viewtree::Attr::{
-    self, AriaDescribedby, AriaInvalid, Class, EnterKeyHint, For, Id, Min, Placeholder, Rows, Type,
-    Value,
+    self, AriaDescribedby, AriaInvalid, Autocapitalize, Autocomplete, Autocorrect, Class,
+    EnterKeyHint, For, Id, Min, Placeholder, Rows, Spellcheck, Type, Value,
 };
 use viewtree::node::{el, text};
 use viewtree::{Key, Node, Tag};
@@ -53,6 +53,15 @@ impl fmt::Display for Date {
     }
 }
 
+/// How a keyboard capitalises words that it takes as typed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Case {
+    /// Left as typed, as a secret is.
+    AsTyped,
+    /// Capitals, as a code that is shown in capitals is.
+    Capitals,
+}
+
 /// What a field takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -62,6 +71,9 @@ pub enum Kind {
     Lines { most: NonZeroU8 },
     /// A line the keyboard offers to search with.
     Search,
+    /// A line of characters, such as a code or a secret, that the keyboard takes as they are typed: it does not
+    /// complete, correct or spell-check them, and capitalises them as `case` says.
+    Verbatim { case: Case },
     /// A day, picked in the browser's own date input, not before `min`.
     Day { min: Option<Date> },
 }
@@ -78,7 +90,7 @@ pub enum Said {
 pub struct Typed(pub String);
 
 /// What a person did in a field that the page hears. `Typed` comes from every kind. `Enter` and `Escape` come only from
-/// the one-line kinds (`Line` and `Search`): in `Lines` Enter starts a new line, and in `Day` both belong to the
+/// the one-line kinds (`Line`, `Search` and `Verbatim`): in `Lines` Enter starts a new line, and in `Day` both belong to the
 /// browser's date picker, so those two draw no key handler. A key held with Ctrl, Meta or Shift is not heard, and the
 /// browser keeps its own effect for it. A heard `Enter` or `Escape` has no effect of the browser's: a `Search` is not
 /// cleared by `Escape` unless the page clears it.
@@ -190,7 +202,7 @@ impl Component for Field {
         .collect::<Vec<_>>();
         let tag = match lent.kind {
             Kind::Lines { .. } => Tag::Textarea,
-            Kind::Line | Kind::Search | Kind::Day { .. } => Tag::Input,
+            Kind::Line | Kind::Search | Kind::Verbatim { .. } | Kind::Day { .. } => Tag::Input,
         };
         let typed = el(tag)
             .set(Id, lent.id.as_str())
@@ -212,6 +224,19 @@ impl Component for Field {
             Kind::Search => typed
                 .set(Type, "search")
                 .set(EnterKeyHint, "search")
+                .keydown(Heard::pressed),
+            Kind::Verbatim { case } => typed
+                .set(Type, "text")
+                .set(Autocomplete, "off")
+                .set(Autocorrect, "off")
+                .set(Spellcheck, "false")
+                .set(
+                    Autocapitalize,
+                    match case {
+                        Case::AsTyped => "none",
+                        Case::Capitals => "characters",
+                    },
+                )
                 .keydown(Heard::pressed),
             Kind::Lines { most } => typed
                 .set(Rows, "1")

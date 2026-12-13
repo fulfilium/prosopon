@@ -8,7 +8,7 @@ use components::{
     Availability, Became, Button, Checkbox, Choice, Chosen, Component, Disclosure, Fold, Folds,
     Header, Out, PlacedChoice, PlacedToggle, Press, Pressed, Role, Switch, Tick, Toggle,
 };
-use components::{Date, Field, Heard, Kind, Said, Typed};
+use components::{Case, Date, Field, Heard, Kind, Said, Typed};
 use proptest::prelude::*;
 use std::collections::BTreeMap;
 use std::num::NonZeroU8;
@@ -67,6 +67,8 @@ fn kind() -> impl Strategy<Value = Kind> {
             most: NonZeroU8::new(n).expect("n is at least 1")
         }),
         Just(Kind::Search),
+        prop_oneof![Just(Case::AsTyped), Just(Case::Capitals)]
+            .prop_map(|case| Kind::Verbatim { case }),
         proptest::option::of(day()).prop_map(|min| Kind::Day { min }),
     ]
 }
@@ -138,11 +140,11 @@ proptest! {
         draw_is_idempotent::<Field>(&(), &field);
         let view = Field::view(&(), &field);
         thumb_size(&view);
-        field_is_named_and_said(&view, &said, prompt.as_deref());
+        field_is_named_and_said(&view, &said, prompt.as_deref(), kind);
         prop_assert_eq!(events_are_taken::<Field>(&(), &field), vec![vec![Heard::Typed(Typed(String::new()))]]);
         // Plain Enter and Escape are heard from a one-line kind and from no other; a key with a modifier, or any other
         // key, is heard from none.
-        let one_line = matches!(kind, Kind::Line | Kind::Search);
+        let one_line = matches!(kind, Kind::Line | Kind::Search | Kind::Verbatim { .. });
         let heard = |name: &str, shift: bool| {
             let key = Key { name: name.into(), ctrl: false, meta: false, shift, words: String::new() };
             let print = key.print();
