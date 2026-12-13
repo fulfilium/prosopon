@@ -164,7 +164,11 @@ export namespace painter {
       return door.plain(fallback)
     }
 
+    // `data-prop-x` is also the custom property `--x` of the element, the one way a view hands a number to the CSS (a
+    // sheet's offset and the keyboard's height). Nothing else of the element's style is the view's.
+    const PROP = "data-prop-"
     const set = (e: Element, name: string, value: string): void => {
+      if (name.startsWith(PROP) && e instanceof HTMLElement) e.style.setProperty(`--${name.slice(PROP.length)}`, value)
       if (name === "value" && field(e)) {
         if (e.value !== value) e.value = value
       } else if (name === "checked" && e instanceof HTMLInputElement) {
@@ -220,6 +224,7 @@ export namespace painter {
             if (name === "value" && field(e)) e.value = ""
             if (name === "checked" && e instanceof HTMLInputElement) e.checked = false
             if (name === "href") (e.removeAttribute("target"), e.removeAttribute("rel"))
+            if (name.startsWith(PROP) && e instanceof HTMLElement) e.style.removeProperty(`--${name.slice(PROP.length)}`)
             e.removeAttribute(name)
             break
           }
