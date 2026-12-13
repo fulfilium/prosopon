@@ -148,7 +148,7 @@ where
     /// The scene of the layers drawn together, in `into`: items from the bottom layer up, so the top is drawn last.
     /// A layer below the head claims no region, since the head holds it inert. The regions of a floating layer come
     /// before the head's, so where one lies over a target of the head's, `Scene::hit` answers the head's.
-    pub fn compose<'a, N2: Copy + 'a, C: Copy + 'a>(
+    pub fn compose<'a, N2: Copy + 'a, C: Clone + 'a>(
         &self,
         into: &mut Scene<N2, C>,
         scene_of: impl Fn(LayerId) -> Option<&'a Scene<N2, C>>,

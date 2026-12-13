@@ -3395,6 +3395,9 @@ name = "scene"
 version = "0.0.0"
 dependencies = [
  "clocked",
+ "proptest",
+ "serde",
+ "ts-rs",
 ]
 
 [[package]]

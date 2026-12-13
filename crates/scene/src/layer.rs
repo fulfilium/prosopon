@@ -8,7 +8,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use clocked::{Clock, Machine, Queue, Read, Tick, Write, queue};
 
-use crate::{Item, Place, Scene};
+use crate::{Item, Look, Place, Scene};
 
 /// What makes a layer from content: Typst in a host, a stand-in in a test. Its meaning is a pure function of the
 /// content, so a memo may answer for it; `&mut self` lets it keep caches of its own, which change no answer.
@@ -123,22 +123,25 @@ impl<B: Clock, T: Typeset, const N: usize, const S: usize, const P: usize> Memo<
         }
         self.frame += 1;
         let frame = self.frame;
-        for (place, key) in layers(scene) {
-            let shown = if self.ready(key) {
-                Some(key)
-            } else {
-                self.places[place.0]
-            };
-            self.places[place.0] = shown;
-            if let Some(Slot::Ready { drawn, .. }) = shown.and_then(|key| self.slot(key)) {
-                *drawn = frame;
+        scene.each_drawn(Look::PLAIN, &mut |_, item| {
+            if let Item::Layer { place, content, .. } = *item {
+                let key = Key::of(content);
+                let shown = if self.ready(key) {
+                    Some(key)
+                } else {
+                    self.places[place.0]
+                };
+                self.places[place.0] = shown;
+                if let Some(Slot::Ready { drawn, .. }) = shown.and_then(|key| self.slot(key)) {
+                    *drawn = frame;
+                }
             }
-        }
-        for item in &scene.items {
+        });
+        scene.each_drawn(Look::PLAIN, &mut |_, item| {
             if let Item::Layer { content, .. } = *item {
                 self.ask(t, content);
             }
-        }
+        });
     }
 
     /// The layer `place` draws this frame, if it has drawn one.
@@ -190,12 +193,4 @@ impl<B: Clock, T: Typeset, const N: usize, const S: usize, const P: usize> Memo<
             self.slots[slot] = Slot::Asked(key);
         }
     }
-}
-
-/// Each layer of `scene`, as its place and its content's key.
-fn layers<R, C: Hash + Copy>(scene: &Scene<R, C>) -> impl Iterator<Item = (Place, Key)> + '_ {
-    scene.items.iter().filter_map(|item| match *item {
-        Item::Layer { place, content, .. } => Some((place, Key::of(content))),
-        Item::Fill { .. } => None,
-    })
 }

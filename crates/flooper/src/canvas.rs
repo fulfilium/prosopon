@@ -1,6 +1,6 @@
 //! A canvas for the scene that draws with `tiny-skia`, on the CPU.
 
-use scene::{Canvas, Point, Rect};
+use scene::{Canvas, Look, Point, Rect};
 use tiny_skia::{Color, Paint, PixmapMut, Transform};
 
 /// The colour of a typeset layer's squares.
@@ -20,25 +20,33 @@ impl<'a, 'p> Skia<'a, 'p> {
         }
     }
 
-    /// Fills `rect`, which draws nothing when it has no area.
-    fn paint(&mut self, rect: Rect, rgba: u32) {
+    /// Fills `rect` as `look` places and fades it, which draws nothing when it has no area.
+    fn paint(&mut self, look: Look, rect: Rect, rgba: u32) {
         let [r, g, b, a] = rgba.to_be_bytes();
         let mut paint = Paint::default();
-        paint.set_color(Color::from_rgba8(r, g, b, a));
+        let mut color = Color::from_rgba8(r, g, b, a);
+        #[allow(clippy::cast_possible_truncation)]
+        color.apply_opacity(look.opacity.get() as f32);
+        paint.set_color(color);
+        let to = look.to;
+        let placed = self
+            .scale
+            .pre_concat(Transform::from_row(to.a, to.b, to.c, to.d, to.e, to.f));
         if let Some(rect) = tiny_skia::Rect::from_xywh(rect.x, rect.y, rect.w, rect.h) {
-            self.pixmap.fill_rect(rect, &paint, self.scale, None);
+            self.pixmap.fill_rect(rect, &paint, placed, None);
         }
     }
 }
 
 impl Canvas<Vec<Rect>> for Skia<'_, '_> {
-    fn fill(&mut self, rect: Rect, rgba: u32) {
-        self.paint(rect, rgba);
+    fn fill(&mut self, look: Look, rect: Rect, rgba: u32) {
+        self.paint(look, rect, rgba);
     }
 
-    fn layer(&mut self, at: Point, layer: &Vec<Rect>) {
+    fn layer(&mut self, look: Look, at: Point, layer: &Vec<Rect>) {
         for square in layer {
             self.paint(
+                look,
                 Rect {
                     x: at.x + square.x,
                     y: at.y + square.y,

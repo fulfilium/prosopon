@@ -4,12 +4,16 @@
 //! or a falling meter, is a [`Behaviour`], sampled at the frame's time. A layer is typeset on a clock of its own and
 //! kept in a [`Memo`] by its content; [`Scene::paint`] draws the scene with the memo's layers onto a [`Canvas`].
 
+mod affine;
 mod behaviour;
 pub mod laws;
 mod layer;
+mod share;
 
+pub use affine::{Affine, Frame, Look};
 pub use behaviour::{Behaviour, Time, pure, time};
 pub use layer::{Memo, Typeset, Typesetter, typesetting};
+pub use share::{Opacity, Share};
 
 /// A rectangle on the page, in points from its top left. It holds the points of its left and top edges, not of its
 /// right and bottom ones, so two rectangles that touch share no point.
@@ -40,11 +44,29 @@ pub struct Point {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Place(pub usize);
 
-/// One thing drawn, in order: a filled rectangle, or the layer typeset from `content`, its top left at `at`.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Item<C> {
+/// One thing drawn, in order: a filled rectangle, the layer typeset from `content` with its top left at `at`, or a
+/// group, which is a scene of its own drawn inside a [`Frame`] at an opacity.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Item<N, C> {
     Fill { rect: Rect, rgba: u32 },
     Layer { at: Point, place: Place, content: C },
+    Group(Box<Group<N, C>>),
+}
+
+/// A part of a scene that moves and fades as one: its own items and regions, in its own coordinates.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Group<N, C> {
+    pub frame: Frame,
+    pub opacity: Opacity,
+    pub scene: Scene<N, C>,
+}
+
+impl<N, C> Group<N, C> {
+    /// Whether any of it is drawn or holds a point: a group at opacity 0 is neither.
+    #[must_use]
+    pub fn shows(&self) -> bool {
+        self.opacity != Opacity::EMPTY
+    }
 }
 
 /// A frame's drawing: its items in the order drawn, and the regions a press lands in, in the same order, each with
@@ -52,7 +74,7 @@ pub enum Item<C> {
 /// so after the first frame its vectors keep their storage and nothing is allocated.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Scene<N, C> {
-    pub items: Vec<Item<C>>,
+    pub items: Vec<Item<N, C>>,
     pub regions: Vec<(Rect, N)>,
 }
 
@@ -71,24 +93,51 @@ impl<N, C> Scene<N, C> {
         self.items.clear();
         self.regions.clear();
     }
+
+    /// Calls `each` with every fill and layer that is drawn, in order, and the look it is drawn with, seen from a scene
+    /// that is itself drawn with `look`. A group at opacity 0 is not entered.
+    pub fn each_drawn(&self, look: Look, each: &mut impl FnMut(Look, &Item<N, C>)) {
+        for item in &self.items {
+            match item {
+                Item::Fill { .. } | Item::Layer { .. } => each(look, item),
+                Item::Group(group) if group.shows() => {
+                    group
+                        .scene
+                        .each_drawn(look.within(group.frame, group.opacity), each);
+                }
+                Item::Group(_) => {}
+            }
+        }
+    }
 }
 
 impl<N: Copy, C> Scene<N, C> {
     /// The message of the last drawn region holding `at`, which is the one on top; nothing when no region holds it.
+    /// The regions of a group lie above the scene's own, a later group above an earlier one, and a group holds the
+    /// points whose inverse image under its frame its own scene holds. A group at opacity 0 holds none.
     #[must_use]
     pub fn hit(&self, at: Point) -> Option<N> {
-        self.regions
+        self.items
             .iter()
             .rev()
-            .find(|(rect, _)| rect.holds(at))
-            .map(|&(_, n)| n)
+            .find_map(|item| match item {
+                Item::Group(group) if group.shows() => group.scene.hit(group.frame.back(at)),
+                Item::Group(_) | Item::Fill { .. } | Item::Layer { .. } => None,
+            })
+            .or_else(|| {
+                self.regions
+                    .iter()
+                    .rev()
+                    .find(|(rect, _)| rect.holds(at))
+                    .map(|&(_, n)| n)
+            })
     }
 }
 
-/// What draws a scene: a window's painter, or a test's record of what was drawn.
+/// What draws a scene: a window's painter, or a test's record of what was drawn. Each is told the look it is drawn with.
 pub trait Canvas<L> {
-    fn fill(&mut self, rect: Rect, rgba: u32);
-    fn layer(&mut self, at: Point, layer: &L);
+    fn fill(&mut self, look: Look, rect: Rect, rgba: u32);
+    fn layer(&mut self, look: Look, at: Point, layer: &L);
 }
 
 impl<N, C> Scene<N, C> {
@@ -102,16 +151,15 @@ impl<N, C> Scene<N, C> {
         B: clocked::Clock,
         T: Typeset<Content = C>,
     {
-        for item in &self.items {
-            match *item {
-                Item::Fill { rect, rgba } => canvas.fill(rect, rgba),
-                Item::Layer { at, place, .. } => {
-                    if let Some(layer) = memo.shown(place) {
-                        canvas.layer(at, layer);
-                    }
+        self.each_drawn(Look::PLAIN, &mut |look, item| match *item {
+            Item::Fill { rect, rgba } => canvas.fill(look, rect, rgba),
+            Item::Layer { at, place, .. } => {
+                if let Some(layer) = memo.shown(place) {
+                    canvas.layer(look, at, layer);
                 }
             }
-        }
+            Item::Group(_) => {}
+        });
     }
 }
 
