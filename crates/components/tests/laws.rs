@@ -125,16 +125,20 @@ proptest! {
         kind in kind(),
         said in said(),
         hint in proptest::option::of("[A-Z][a-z ]{1,20}"),
+        prompt in proptest::option::of("[A-Z][a-z ]{1,20}"),
         text in "[a-z \n]{0,40}",
     ) {
         let mut field = Field::new("when", "When", kind, text.clone()).said(said.clone());
         if let Some(hint) = hint {
             field = field.hint(hint);
         }
+        if let Some(prompt) = &prompt {
+            field = field.prompt(prompt.as_str());
+        }
         draw_is_idempotent::<Field>(&(), &field);
         let view = Field::view(&(), &field);
         thumb_size(&view);
-        field_is_named_and_said(&view, &said, None);
+        field_is_named_and_said(&view, &said, prompt.as_deref());
         prop_assert_eq!(events_are_taken::<Field>(&(), &field), vec![vec![Typed(String::new())]]);
     }
 

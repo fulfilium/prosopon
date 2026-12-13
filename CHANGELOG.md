@@ -1,5 +1,6 @@
 # Changelog
 
+- Add `Field::prompt`, words drawn inside the empty box as its `placeholder`; the label stays the field's name.
 - Add `Fold::of_open`, the fold for a saved open flag.
 - Add `Disclosure::with_button`, which puts attributes such as `data-key` on the header button; the button's own `class`, `type` and `aria-*` stay as the disclosure sets them.
 - Add `Folds::set_ones`, the folds that were set, shut ones included.
