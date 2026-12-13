@@ -245,30 +245,17 @@ proptest! {
         let before = folds(&sets);
         let mut after = before.clone();
         after.follow(names.iter().copied());
+        // `set_ones` lists the model: each set key at its last fold, and only those `follow` kept.
+        let mut model: BTreeMap<u8, Fold> = sets.iter().copied().collect();
+        prop_assert_eq!(before.set_ones(), model.clone());
+        model.retain(|key, _| names.contains(key));
+        prop_assert_eq!(after.set_ones(), model);
         for key in 0u8..6 {
             prop_assert_eq!(is_set(&after, key), is_set(&before, key) && names.contains(&key));
             if is_set(&after, key) {
                 prop_assert_eq!(after.of(&key, Fold::Shut), before.of(&key, Fold::Shut));
             }
         }
-    }
-
-    /// After any sets and a follow, `set_ones` is the model map: each key set, at its last `want`, and only those
-    /// that `follow` kept.
-    #[test]
-    fn folds_list_the_folds_that_were_set(
-        sets in sets(),
-        names in proptest::collection::btree_set(0u8..6, 0..6),
-        keep in any::<bool>(),
-    ) {
-        let mut shown = folds(&sets);
-        let mut model: BTreeMap<u8, Fold> = sets.iter().copied().collect();
-        prop_assert_eq!(shown.set_ones(), model.clone());
-        if keep {
-            shown.follow(names.iter().copied());
-            model.retain(|key, _| names.contains(key));
-        }
-        prop_assert_eq!(shown.set_ones(), model);
     }
 
     #[test]
