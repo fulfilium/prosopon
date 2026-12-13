@@ -109,11 +109,19 @@ impl Heard {
         Heard::Typed(Typed(words))
     }
 
-    fn pressed(key: Key) -> Option<Self> {
-        if key.ctrl || key.meta || key.shift {
+    fn pressed(
+        Key {
+            name,
+            ctrl,
+            meta,
+            shift,
+            ..
+        }: Key,
+    ) -> Option<Self> {
+        if ctrl || meta || shift {
             return None;
         }
-        match key.name.as_str() {
+        match name.as_str() {
             "Enter" => Some(Heard::Enter),
             "Escape" => Some(Heard::Escape),
             _ => None,

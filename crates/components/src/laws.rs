@@ -214,43 +214,8 @@ fn collect<'a, M>(view: &'a Node<M>, into: &mut Vec<&'a Node<M>>, role: &str) {
     }
 }
 
-/// The `Field` law: one label names the one control, which has words under it; a refusal is marked on the control,
-/// named by it, and drawn once, and a field that is not refused has no mark and no words of the kind. The control shows
-/// `prompt` as its placeholder, and no element shows a placeholder where there is no prompt. A `Verbatim` kind sets the
-/// four keyboard attributes its `case` says, and every other kind sets none of them. A one-line kind sets `maxlength` to its
-/// limit where it has one, and no other kind sets it.
-pub fn field_is_named_and_said<M>(view: &Node<M>, said: &Said, prompt: Option<&str>, kind: Kind) {
-    let mut all = Vec::new();
-    elements(view, &mut all);
-    let labels: Vec<_> = all
-        .iter()
-        .filter(|e| e.tag == viewtree::Tag::Label)
-        .collect();
-    let [label] = labels.as_slice() else {
-        panic!("the view has {} labels, not one", labels.len())
-    };
-    assert!(!label.text.is_empty(), "the label has no words");
-    let name = label
-        .named_by
-        .as_deref()
-        .expect("the label names a control");
-    let controls: Vec<_> = all
-        .iter()
-        .filter(|e| e.id.as_deref() == Some(name))
-        .collect();
-    let [control] = controls.as_slice() else {
-        panic!("{} elements have the id the label names", controls.len())
-    };
-    assert_eq!(
-        control.placeholder.as_deref(),
-        prompt,
-        "the prompt is not the placeholder"
-    );
-    assert_eq!(
-        all.iter().filter(|e| e.placeholder.is_some()).count(),
-        usize::from(prompt.is_some()),
-        "a placeholder is drawn outside the control"
-    );
+/// The attributes a control takes from its `Kind`: see `field_is_named_and_said`.
+fn keyboard_is_the_kinds(control: &ElementInfo, kind: Kind) {
     let given = |a: Attr| {
         control
             .attrs
@@ -296,6 +261,46 @@ pub fn field_is_named_and_said<M>(view: &Node<M>, said: &Said, prompt: Option<&s
         most.map(|most| most.to_string()),
         "the control's maxlength is not the kind's"
     );
+}
+
+/// The `Field` law: one label names the one control, which has words under it; a refusal is marked on the control,
+/// named by it, and drawn once, and a field that is not refused has no mark and no words of the kind. The control shows
+/// `prompt` as its placeholder, and no element shows a placeholder where there is no prompt. A `Verbatim` kind sets the
+/// four keyboard attributes its `case` says, and every other kind sets none of them. A one-line kind sets `maxlength` to its
+/// limit where it has one, and no other kind sets it.
+pub fn field_is_named_and_said<M>(view: &Node<M>, said: &Said, prompt: Option<&str>, kind: Kind) {
+    let mut all = Vec::new();
+    elements(view, &mut all);
+    let labels: Vec<_> = all
+        .iter()
+        .filter(|e| e.tag == viewtree::Tag::Label)
+        .collect();
+    let [label] = labels.as_slice() else {
+        panic!("the view has {} labels, not one", labels.len())
+    };
+    assert!(!label.text.is_empty(), "the label has no words");
+    let name = label
+        .named_by
+        .as_deref()
+        .expect("the label names a control");
+    let controls: Vec<_> = all
+        .iter()
+        .filter(|e| e.id.as_deref() == Some(name))
+        .collect();
+    let [control] = controls.as_slice() else {
+        panic!("{} elements have the id the label names", controls.len())
+    };
+    assert_eq!(
+        control.placeholder.as_deref(),
+        prompt,
+        "the prompt is not the placeholder"
+    );
+    assert_eq!(
+        all.iter().filter(|e| e.placeholder.is_some()).count(),
+        usize::from(prompt.is_some()),
+        "a placeholder is drawn outside the control"
+    );
+    keyboard_is_the_kinds(control, kind);
     let described: Vec<_> = control
         .described_by
         .iter()
