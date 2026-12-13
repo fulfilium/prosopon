@@ -44,7 +44,7 @@ jobs:
       - name: Browser scenes over the served applications
         env:
           PROSOPON_CHROMIUM: chromium
-        run: scripts/web-test.sh web/e2e/example.test.ts web/e2e/slides.test.ts web/e2e/viewer.test.ts
+        run: scripts/web-test.sh web/e2e/example.test.ts web/e2e/slides.test.ts web/e2e/viewer.test.ts web/e2e/field.test.ts
       - name: The one command serves each page
         run: |
           port=8788

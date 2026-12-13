@@ -2,6 +2,7 @@
 
 import type { Handle, SubPatch } from "../wire/generated/viewtree"
 import deliver, { named } from "./deliver"
+import grow from "./grow"
 import mailbox from "./mailbox"
 import painter from "./painter"
 import scroll from "./scroll"
@@ -63,7 +64,7 @@ export namespace run {
         const measured = drawn()
         const kept = measured && effects.some(keeps) ? scroll.anchor(box()) : null
         dom.apply(bytes)
-        if (measured) scroll.settle(box())
+        if (measured) (grow.all(root), scroll.settle(box()))
         if (kept !== null) scroll.keep(kept)
         // Its listeners change before any of its effects is performed, so an effect may name one the step starts.
         const s0 = performance.now()
@@ -77,8 +78,9 @@ export namespace run {
       })
     const send = inputs.send
     const dom = painter.create(root, foreign, door, (id, on, words) => step("event", () => page.event(id, on, words)), gone, refresh, layer)
+    const unwatched = grow.watch(root)
     step("first", () => page.first())
-    return { send, destroy: () => ((live = false), dom.destroy(), page.free()) }
+    return { send, destroy: () => ((live = false), unwatched(), dom.destroy(), page.free()) }
   }
 }
 export default run
