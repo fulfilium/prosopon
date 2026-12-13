@@ -170,6 +170,31 @@ pub fn expanded_is_the_fold<M>(view: &Node<M>, fold: Fold, name: Option<&str>) {
     assert_eq!(fold.flip().flip(), fold, "two flips are the identity");
 }
 
+/// The `menu` law: the view holds one `menu`, and it holds each of its `items` as a `menuitem`, none of them outside it.
+pub fn menu_holds_its_items<M>(view: &Node<M>, items: usize) {
+    let mut menus = Vec::new();
+    collect(view, &mut menus, "menu");
+    assert_eq!(menus.len(), 1, "the view holds {} menus", menus.len());
+    let mut inside = Vec::new();
+    collect(menus[0], &mut inside, "menuitem");
+    let mut anywhere = Vec::new();
+    collect(view, &mut anywhere, "menuitem");
+    assert_eq!(inside.len(), items, "the menu holds {} items", inside.len());
+    assert_eq!(anywhere.len(), items, "an item lies outside the menu");
+}
+
+/// The nodes of `view` that have the role `role`, each with the nodes under it.
+fn collect<'a, M>(view: &'a Node<M>, into: &mut Vec<&'a Node<M>>, role: &str) {
+    if let Node::Element(e) = view {
+        if e.attrs.iter().any(|(a, v)| *a == Attr::Role && v == role) {
+            into.push(view);
+        }
+        for kid in e.kids.nodes() {
+            collect(kid, into, role);
+        }
+    }
+}
+
 /// The `Field` law: one label names the one control, which has words under it; a refusal is marked on the control,
 /// named by it, and drawn once, and a field that is not refused has no mark and no words of the kind.
 pub fn field_is_named_and_said<M>(view: &Node<M>, said: &Said) {

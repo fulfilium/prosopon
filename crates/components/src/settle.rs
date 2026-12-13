@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use viewtree::machine::Machine;
 
-use crate::share::Share;
+use scene::Share;
 
 /// A share that moves to a new one over a time, as a machine on the display's clock. Its reading,
 /// `shown`, is a closed form of the instant and of the last `set`, so a frame that comes late or never

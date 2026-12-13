@@ -7,7 +7,7 @@ use std::fmt::Debug;
 use clocked::laws::allocations;
 use clocked::{Clock, Periodic, Runner};
 
-use crate::{Behaviour, Canvas, Item, Point, Rect, Scene, Time, Typeset, pure, typesetting};
+use crate::{Behaviour, Canvas, Item, Look, Point, Rect, Scene, Time, Typeset, pure, typesetting};
 
 /// Sampling is an applicative homomorphism, at any increasing ticks. `gaps` names the ticks: from tick 0, each gap
 /// more. At each of them, a sample of `left` or `right` is what the same behaviour gives at that tick when every tick
@@ -54,16 +54,16 @@ pub fn sampling_commutes<C, A, B, O, F, G>(
 /// What a canvas was asked to draw, in order, so that two paints can be compared.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Stroke<L> {
-    Fill(Rect, u32),
-    Layer(Point, L),
+    Fill(Look, Rect, u32),
+    Layer(Look, Point, L),
 }
 
 impl<L: Clone> Canvas<L> for Vec<Stroke<L>> {
-    fn fill(&mut self, rect: Rect, rgba: u32) {
-        self.push(Stroke::Fill(rect, rgba));
+    fn fill(&mut self, look: Look, rect: Rect, rgba: u32) {
+        self.push(Stroke::Fill(look, rect, rgba));
     }
-    fn layer(&mut self, at: Point, layer: &L) {
-        self.push(Stroke::Layer(at, layer.clone()));
+    fn layer(&mut self, look: Look, at: Point, layer: &L) {
+        self.push(Stroke::Layer(look, at, layer.clone()));
     }
 }
 
@@ -72,11 +72,15 @@ fn fresh<R, T: Typeset>(
     make: &impl Fn() -> T,
     scene: &Scene<R, T::Content>,
 ) -> Vec<Stroke<T::Layer>> {
-    let stroke = |item: &Item<T::Content>| match *item {
-        Item::Fill { rect, rgba } => Stroke::Fill(rect, rgba),
-        Item::Layer { at, content, .. } => Stroke::Layer(at, make().typeset(content)),
-    };
-    scene.items.iter().map(stroke).collect()
+    let mut strokes = Vec::new();
+    scene.each_drawn(Look::PLAIN, &mut |look, item| match *item {
+        Item::Fill { rect, rgba } => strokes.push(Stroke::Fill(look, rect, rgba)),
+        Item::Layer { at, content, .. } => {
+            strokes.push(Stroke::Layer(look, at, make().typeset(content)));
+        }
+        Item::Group(_) => {}
+    });
+    strokes
 }
 
 /// An incremental paint equals a fresh paint, and a layer depends only on its content's hash. A memo with `S` slots
@@ -109,7 +113,7 @@ pub fn painting_is_fresh<A, B, T, R, const N: usize, const S: usize, const P: us
             let ((), taken) = allocations(|| memo.frame(t, scene));
             assert_eq!(taken, 0, "frame {n} allocates");
         }
-        for item in &scene.items {
+        scene.each_drawn(Look::PLAIN, &mut |_, item| {
             if let Item::Layer { place, content, .. } = *item {
                 let shown = memo.shown(place).cloned();
                 assert!(
@@ -118,7 +122,7 @@ pub fn painting_is_fresh<A, B, T, R, const N: usize, const S: usize, const P: us
                 );
                 last[place.0] = shown;
             }
-        }
+        });
         typeset(&mut typesetter, pace(n));
     }
 

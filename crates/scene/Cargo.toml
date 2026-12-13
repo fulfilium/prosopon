@@ -9,6 +9,11 @@ publish = false
 
 [dependencies]
 clocked = { path = "../clocked" }
+serde.workspace = true
+ts-rs.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
 
 [lints]
 workspace = true
