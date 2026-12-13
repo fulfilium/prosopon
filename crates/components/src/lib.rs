@@ -14,6 +14,7 @@ pub mod label;
 pub mod laws;
 pub mod layers;
 pub mod settle;
+pub mod sheet;
 pub mod toggle;
 
 pub use button::{Availability, Button, Pressed};
@@ -28,4 +29,5 @@ pub use label::{Count, Label};
 pub use layers::{Focus, Key, Layer, LayerId, Layers, Opener, Told};
 pub use scene::Share;
 pub use settle::Settle;
+pub use sheet::{Grab, Seat, Sheet};
 pub use toggle::{Became, PlacedToggle, Press, Role, Switch, Toggle};

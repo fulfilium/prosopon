@@ -1,0 +1,277 @@
+use clocked::{Machine, Part, Readout, Reset, Tick};
+use scene::{Point, Rect, Scene, Share};
+use viewtree::Attr::{AriaModal, Class, Data, Role};
+use viewtree::node::{el, slot};
+use viewtree::{Node, Tag};
+
+use crate::component::Component;
+use crate::disclosure::{Disclosure, Fold, Header};
+use crate::gesture::{Events, Gesture};
+use crate::inset::Inset;
+use crate::layers::{Key, Opener};
+
+/// How long a sheet takes to go between shut and open, in ms, for the page's `Settle`.
+pub const OVER_MS: u32 = 280;
+
+/// The height of the grabber's strip at the top of the sheet, in points.
+const GRABBER: f32 = 44.0;
+
+/// How far down the sheet is pulled, as a share of its height, before letting go dismisses it.
+const DISMISS_AT: f32 = 0.4;
+
+/// The custom properties the sheet hands to the CSS (`painter.ts`): its share of openness and the keyboard's height.
+const SHOWN: viewtree::Attr = Data("prop-shown");
+const INSET: viewtree::Attr = Data("prop-inset");
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ev {
+    Flip,
+    /// Escape, a tap on the scrim, a tap on the grabber, or a pull past the threshold.
+    Dismiss,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Out {
+    Became(Fold),
+    /// Focus goes back to where the sheet was opened from, when it shuts.
+    Focus(Opener),
+}
+
+/// A disclosure that stands above the page, in a layer. The page keeps the `Fold` and the `Settle` of its share of
+/// openness, and lends both for a draw, with the keyboard's `Inset`.
+///
+/// It is drawn while its fold is open or `shown` is more than nothing, so a sheet that is closing stays until it has
+/// gone, and one that is opening is drawn before its motion starts. Its body is a disclosure's, so a sheet that is
+/// closing has none: it slides away with its header alone.
+///
+/// The motion starts only after the sheet's layer is shown: a first Typst compile holds the main thread for up to
+/// 0.6 s, and a motion that began at the flip would be over before the sheet was seen. The page therefore sets its
+/// `Settle` to [`Sheet::target`] over [`OVER_MS`] at the instant its layer is first drawn, not at the flip.
+#[derive(Debug, Clone)]
+pub struct Sheet {
+    disclosure: Disclosure,
+    fold: Fold,
+    shown: Share,
+    inset: Inset,
+    opener: Opener,
+}
+
+impl Sheet {
+    #[must_use]
+    pub fn new(
+        header: impl Into<Header>,
+        fold: Fold,
+        body_id: impl Into<String>,
+        shown: Share,
+        inset: Inset,
+        opener: Opener,
+    ) -> Self {
+        Self {
+            disclosure: Disclosure::new(header, fold, body_id),
+            fold,
+            shown,
+            inset,
+            opener,
+        }
+    }
+
+    /// The share a sheet's `Settle` goes to for `fold`.
+    #[must_use]
+    pub fn target(fold: Fold) -> Share {
+        match fold {
+            Fold::Shut => Share::EMPTY,
+            Fold::Open => Share::FULL,
+        }
+    }
+
+    #[must_use]
+    pub fn is_drawn(&self) -> bool {
+        self.fold == Fold::Open || self.shown != Share::EMPTY
+    }
+
+    /// The scrim over the page, the grabber, and the sheet, in that order, none of it when the sheet is not drawn. A
+    /// press on the header is `flip`, the caller's own message for it, and `body` fills the region of an open sheet.
+    #[must_use]
+    pub fn drawn<M: 'static>(
+        &self,
+        flip: M,
+        body: impl FnOnce() -> Vec<Node<M>>,
+    ) -> Option<Node<M>> {
+        self.is_drawn().then(|| {
+            let sheet = el(Tag::Div)
+                .set(Class, "sheet")
+                .set(Role, "dialog")
+                .set(AriaModal, "true")
+                .child(el(Tag::Div).set(Class, "grabber").node())
+                .child(self.disclosure.drawn("", flip, body))
+                .node();
+            el(Tag::Div)
+                .set(Class, "sheet-layer")
+                .set(SHOWN, format!("{:.3}", self.shown.get()))
+                .set(INSET, format!("{:.1}px", self.inset.get()))
+                .child(el(Tag::Div).set(Class, "scrim").node())
+                .child(sheet)
+                .node()
+        })
+    }
+
+    /// Where the sheet stands on a `screen`, for a sheet whose panel is `height` tall when open.
+    #[must_use]
+    pub fn panel(&self, screen: Rect, height: f32) -> Panel {
+        #[allow(clippy::cast_possible_truncation)]
+        let bottom = screen.y + screen.h - self.inset.get() as f32;
+        #[allow(clippy::cast_possible_truncation)]
+        let top = bottom - height * self.shown.get() as f32;
+        Panel {
+            height,
+            scrim: Rect {
+                h: (top - screen.y).max(0.0),
+                ..screen
+            },
+            grabber: Rect {
+                x: screen.x,
+                y: top,
+                w: screen.w,
+                h: GRABBER,
+            },
+        }
+    }
+
+    /// Adds the sheet's regions to `scene`: the scrim, then the grabber above it, each sending `Dismiss` for a tap. The
+    /// scrim is the screen above the sheet, so a tap on the sheet's own face dismisses nothing, and the targets the page
+    /// adds after these lie above both. Nothing is added when the sheet is not drawn.
+    pub fn claim<C>(&self, screen: Rect, height: f32, scene: &mut Scene<Ev, C>) {
+        if self.is_drawn() {
+            let panel = self.panel(screen, height);
+            scene.regions.push((panel.scrim, Ev::Dismiss));
+            scene.regions.push((panel.grabber, Ev::Dismiss));
+        }
+    }
+}
+
+/// Where a sheet's parts are on the screen for one draw.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Panel {
+    height: f32,
+    pub scrim: Rect,
+    pub grabber: Rect,
+}
+
+impl Component for Sheet {
+    type Lent<'a> = &'a Sheet;
+    type State = ();
+    type Ev = Ev;
+    type Out = Out;
+
+    fn step((): &mut (), lent: &Sheet, ev: Ev) -> Vec<Out> {
+        match (lent.fold, ev) {
+            (Fold::Shut, Ev::Flip) => vec![Out::Became(Fold::Open)],
+            (Fold::Shut, Ev::Dismiss) => vec![],
+            (Fold::Open, Ev::Flip | Ev::Dismiss) => {
+                vec![Out::Became(Fold::Shut), Out::Focus(lent.opener.clone())]
+            }
+        }
+    }
+
+    /// With no body: a page that has one draws with `drawn`. A sheet that is not drawn is an empty text.
+    fn view((): &(), lent: &Sheet) -> Node<Ev> {
+        slot(lent.drawn(Ev::Flip, Vec::new))
+    }
+}
+
+/// The pull on a sheet's grabber. A pull follows the finger down; it is never a stop part way, since letting go either
+/// dismisses the sheet or leaves it for the page's `Settle` to carry back open.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub enum Grab {
+    #[default]
+    Idle,
+    Pulled {
+        /// Points down from where the finger went down, never negative.
+        by: f32,
+    },
+}
+
+impl Grab {
+    /// The share of openness while pulled: the sheet as far down as the finger has taken it.
+    #[must_use]
+    pub fn shown(self, panel: &Panel) -> Option<Share> {
+        match self {
+            Grab::Idle => None,
+            Grab::Pulled { by } => Some(Share::clamped(f64::from(1.0 - by / panel.height))),
+        }
+    }
+}
+
+/// A drag that begins on the grabber is a pull; letting go past the threshold is `Dismiss`.
+impl Machine for Grab {
+    type Clock = Events;
+    type In<'t> = (&'t Panel, Gesture);
+    type Out = Option<Ev>;
+
+    fn step(&mut self, _: Tick<Events>, (panel, gesture): (&Panel, Gesture)) -> Option<Ev> {
+        match (*self, gesture) {
+            (Grab::Idle, Gesture::Drag { from, to }) if panel.grabber.holds(from) => {
+                *self = Grab::Pulled { by: down(from, to) };
+                None
+            }
+            (Grab::Pulled { .. }, Gesture::Drag { from, to }) => {
+                *self = Grab::Pulled { by: down(from, to) };
+                None
+            }
+            (Grab::Pulled { by }, Gesture::Release { .. }) => {
+                *self = Grab::Idle;
+                (by >= DISMISS_AT * panel.height).then_some(Ev::Dismiss)
+            }
+            (Grab::Idle, Gesture::Drag { .. } | Gesture::Press | Gesture::Release { .. })
+            | (Grab::Pulled { .. }, Gesture::Press) => None,
+        }
+    }
+}
+
+fn down(from: Point, to: Point) -> f32 {
+    (to.y - from.y).max(0.0)
+}
+
+impl Readout for Grab {
+    type Reading = Grab;
+    fn reading(&self) -> Grab {
+        *self
+    }
+}
+
+impl Reset for Grab {
+    fn reset(&mut self) {
+        *self = Grab::Idle;
+    }
+}
+
+/// A sheet's seat in `Layers`: Escape asks it to dismiss, and the other keys are its own and tell nothing.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Seat;
+
+impl Machine for Seat {
+    type Clock = Events;
+    type In<'t> = ((), Key);
+    type Out = Option<Ev>;
+
+    fn step(&mut self, _: Tick<Events>, ((), key): ((), Key)) -> Option<Ev> {
+        match key {
+            Key::Escape => Some(Ev::Dismiss),
+            Key::Tab | Key::ShiftTab => None,
+        }
+    }
+}
+
+impl Readout for Seat {
+    type Reading = ();
+    fn reading(&self) {}
+}
+
+impl Reset for Seat {
+    fn reset(&mut self) {}
+}
+
+impl Part for Seat {
+    type Lent<'t> = ();
+    type Ev = Key;
+}

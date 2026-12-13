@@ -1,6 +1,7 @@
 /* The look of the parts in `crates/components`: structure only, over custom properties. A page sets
    these on a root it owns: --tap, --line, --sheet, --rule, --primary, --on-primary, --tint, --ink-muted,
-   --r-pill, --s-3, --s-3h, --t-body, --t-small, --t-tiny, --f-sans. This file holds no colour. */
+   --r-pill, --s-3, --s-3h, --t-body, --t-small, --t-tiny, --f-sans, and for a sheet --scrim, --z-sheet, --s-4. This
+   file holds no colour of its own. */
 
 .tap {
   min-height: var(--tap);
@@ -277,4 +278,52 @@
   .fold .chevron {
     transition: none;
   }
+}
+
+/* A sheet (`Sheet`, `ActionSheet`): a scrim over the page and a panel that stands above the keyboard. The view hands
+   the CSS `--shown`, the share of openness the page's `Settle` gives, and `--inset`, the keyboard's height. The layer
+   is above the page's tab bar, and the panel is no taller than the room above the keyboard, so a body that grows
+   scrolls in the panel and its last button is never under the bar. */
+.sheet-layer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-sheet, 100);
+  pointer-events: none;
+}
+
+.sheet-layer .scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+  opacity: var(--shown, 0);
+  pointer-events: auto;
+}
+
+.sheet {
+  position: absolute;
+  inset-inline: 0;
+  bottom: var(--inset, 0px);
+  box-sizing: border-box;
+  max-height: calc(100% - var(--inset, 0px) - var(--s-4, 1.5rem));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--sheet);
+  transform: translateY(calc((1 - var(--shown, 0)) * 100%));
+  pointer-events: auto;
+}
+
+/* The grabber is a bar over a strip a thumb can take hold of. */
+.sheet .grabber {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 44px;
+}
+
+.sheet .grabber::before {
+  content: "";
+  width: 2.5rem;
+  height: 0.25rem;
+  border-radius: var(--r-pill);
+  background: var(--rule);
 }
