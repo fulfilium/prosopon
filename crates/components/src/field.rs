@@ -1,12 +1,12 @@
 use std::fmt;
-use std::num::NonZeroU8;
+use std::num::{NonZeroU8, NonZeroU16};
 
 use viewtree::Attr::{
-    self, AriaDescribedby, AriaInvalid, Class, EnterKeyHint, For, Id, Min, Placeholder, Rows, Type,
-    Value,
+    self, AriaDescribedby, AriaInvalid, Autocapitalize, Autocomplete, Autocorrect, Class,
+    EnterKeyHint, For, Id, Maxlength, Min, Placeholder, Rows, Spellcheck, Type, Value,
 };
 use viewtree::node::{el, text};
-use viewtree::{Node, Tag};
+use viewtree::{Key, Node, Tag};
 
 use crate::component::Component;
 use crate::label::Label;
@@ -53,15 +53,30 @@ impl fmt::Display for Date {
     }
 }
 
+/// How a keyboard capitalises words that it takes as typed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Case {
+    /// Left as typed, as a secret is.
+    AsTyped,
+    /// Capitals, as a code that is shown in capitals is.
+    Capitals,
+}
+
 /// What a field takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
-    /// One line of words.
-    Line,
+    /// One line of words, of at most `most` characters.
+    Line { most: Option<NonZeroU16> },
     /// Words over lines: one line high when empty, growing with its content to `most` lines and then scrolling.
     Lines { most: NonZeroU8 },
-    /// A line the keyboard offers to search with.
-    Search,
+    /// A line the keyboard offers to search with, of at most `most` characters.
+    Search { most: Option<NonZeroU16> },
+    /// A line of characters, such as a code or a secret, that the keyboard takes as they are typed: it does not
+    /// complete, correct or spell-check them, and capitalises them as `case` says. At most `most` characters.
+    Verbatim {
+        case: Case,
+        most: Option<NonZeroU16>,
+    },
     /// A day, picked in the browser's own date input, not before `min`.
     Day { min: Option<Date> },
 }
@@ -76,6 +91,43 @@ pub enum Said {
 /// The words as they stand in the field, after each change a person makes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Typed(pub String);
+
+/// What a person did in a field that the page hears. `Typed` comes from every kind. `Enter` and `Escape` come only from
+/// the one-line kinds (`Line`, `Search` and `Verbatim`): in `Lines` Enter starts a new line, and in `Day` both belong to the
+/// browser's date picker, so those two draw no key handler. A key held with Ctrl, Meta or Shift is not heard, and the
+/// browser keeps its own effect for it. A heard `Enter` or `Escape` has no effect of the browser's: a `Search` is not
+/// cleared by `Escape` unless the page clears it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Heard {
+    Typed(Typed),
+    Enter,
+    Escape,
+}
+
+impl Heard {
+    fn typed(words: String) -> Self {
+        Heard::Typed(Typed(words))
+    }
+
+    fn pressed(
+        Key {
+            name,
+            ctrl,
+            meta,
+            shift,
+            ..
+        }: Key,
+    ) -> Option<Self> {
+        if ctrl || meta || shift {
+            return None;
+        }
+        match name.as_str() {
+            "Enter" => Some(Heard::Enter),
+            "Escape" => Some(Heard::Escape),
+            _ => None,
+        }
+    }
+}
 
 /// Words, or a day, typed in a field. The page holds the text and what it says of it; the part holds nothing.
 /// `id` is the page's key for the field: the host's `Focus` names it, and the hint and the refusal take their ids
@@ -144,14 +196,14 @@ impl Field {
 impl Component for Field {
     type Lent<'a> = &'a Field;
     type State = ();
-    type Ev = Typed;
-    type Out = Typed;
+    type Ev = Heard;
+    type Out = Heard;
 
-    fn step((): &mut (), _: &Field, typed: Typed) -> Vec<Typed> {
-        vec![typed]
+    fn step((): &mut (), _: &Field, heard: Heard) -> Vec<Heard> {
+        vec![heard]
     }
 
-    fn view((): &(), lent: &Field) -> Node<Typed> {
+    fn view((): &(), lent: &Field) -> Node<Heard> {
         let described = [
             lent.hint.as_ref().map(|_| lent.hint_id()),
             matches!(lent.said, Said::Refused(_)).then(|| lent.said_id()),
@@ -161,7 +213,9 @@ impl Component for Field {
         .collect::<Vec<_>>();
         let tag = match lent.kind {
             Kind::Lines { .. } => Tag::Textarea,
-            Kind::Line | Kind::Search | Kind::Day { .. } => Tag::Input,
+            Kind::Line { .. } | Kind::Search { .. } | Kind::Verbatim { .. } | Kind::Day { .. } => {
+                Tag::Input
+            }
         };
         let typed = el(tag)
             .set(Id, lent.id.as_str())
@@ -177,10 +231,31 @@ impl Component for Field {
                 AriaDescribedby,
                 (!described.is_empty()).then(|| described.join(" ")),
             )
-            .input(Typed);
+            .input(Heard::typed);
         let typed = match lent.kind {
-            Kind::Line => typed.set(Type, "text"),
-            Kind::Search => typed.set(Type, "search").set(EnterKeyHint, "search"),
+            Kind::Line { most } => typed
+                .set(Type, "text")
+                .set(Maxlength, most.map(|most| most.to_string()))
+                .keydown(Heard::pressed),
+            Kind::Search { most } => typed
+                .set(Type, "search")
+                .set(Maxlength, most.map(|most| most.to_string()))
+                .set(EnterKeyHint, "search")
+                .keydown(Heard::pressed),
+            Kind::Verbatim { case, most } => typed
+                .set(Type, "text")
+                .set(Maxlength, most.map(|most| most.to_string()))
+                .set(Autocomplete, "off")
+                .set(Autocorrect, "off")
+                .set(Spellcheck, "false")
+                .set(
+                    Autocapitalize,
+                    match case {
+                        Case::AsTyped => "none",
+                        Case::Capitals => "characters",
+                    },
+                )
+                .keydown(Heard::pressed),
             Kind::Lines { most } => typed
                 .set(Rows, "1")
                 .set(Attr::Data("most"), most.to_string()),

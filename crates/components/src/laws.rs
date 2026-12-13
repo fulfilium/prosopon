@@ -6,7 +6,7 @@ use viewtree::{Attr, Node, Painter};
 use crate::choice::Choice;
 use crate::component::Component;
 use crate::disclosure::Fold;
-use crate::field::Said;
+use crate::field::{Case, Kind, Said};
 use crate::gesture::DRIVEN;
 
 fn elements<M>(node: &Node<M>, into: &mut Vec<ElementInfo>) {
@@ -214,10 +214,61 @@ fn collect<'a, M>(view: &'a Node<M>, into: &mut Vec<&'a Node<M>>, role: &str) {
     }
 }
 
+/// The attributes a control takes from its `Kind`: see `field_is_named_and_said`.
+fn keyboard_is_the_kinds(control: &ElementInfo, kind: Kind) {
+    let given = |a: Attr| {
+        control
+            .attrs
+            .iter()
+            .find(|(b, _)| *b == a)
+            .map(|(_, v)| v.as_str())
+    };
+    let keyboard = match kind {
+        Kind::Verbatim { case, .. } => [
+            Some("off"),
+            Some("off"),
+            Some("false"),
+            Some(match case {
+                Case::AsTyped => "none",
+                Case::Capitals => "characters",
+            }),
+        ],
+        Kind::Line { .. } | Kind::Lines { .. } | Kind::Search { .. } | Kind::Day { .. } => {
+            [None; 4]
+        }
+    };
+    for (attr, want) in [
+        Attr::Autocomplete,
+        Attr::Autocorrect,
+        Attr::Spellcheck,
+        Attr::Autocapitalize,
+    ]
+    .into_iter()
+    .zip(keyboard)
+    {
+        assert_eq!(
+            given(attr),
+            want,
+            "the control's {attr:?} is not the kind's"
+        );
+    }
+    let most = match kind {
+        Kind::Line { most } | Kind::Search { most } | Kind::Verbatim { most, .. } => most,
+        Kind::Lines { .. } | Kind::Day { .. } => None,
+    };
+    assert_eq!(
+        given(Attr::Maxlength).map(str::to_owned),
+        most.map(|most| most.to_string()),
+        "the control's maxlength is not the kind's"
+    );
+}
+
 /// The `Field` law: one label names the one control, which has words under it; a refusal is marked on the control,
 /// named by it, and drawn once, and a field that is not refused has no mark and no words of the kind. The control shows
-/// `prompt` as its placeholder, and no element shows a placeholder where there is no prompt.
-pub fn field_is_named_and_said<M>(view: &Node<M>, said: &Said, prompt: Option<&str>) {
+/// `prompt` as its placeholder, and no element shows a placeholder where there is no prompt. A `Verbatim` kind sets the
+/// four keyboard attributes its `case` says, and every other kind sets none of them. A one-line kind sets `maxlength` to its
+/// limit where it has one, and no other kind sets it.
+pub fn field_is_named_and_said<M>(view: &Node<M>, said: &Said, prompt: Option<&str>, kind: Kind) {
     let mut all = Vec::new();
     elements(view, &mut all);
     let labels: Vec<_> = all
@@ -249,6 +300,7 @@ pub fn field_is_named_and_said<M>(view: &Node<M>, said: &Said, prompt: Option<&s
         usize::from(prompt.is_some()),
         "a placeholder is drawn outside the control"
     );
+    keyboard_is_the_kinds(control, kind);
     let described: Vec<_> = control
         .described_by
         .iter()

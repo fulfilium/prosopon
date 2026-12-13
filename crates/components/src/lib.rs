@@ -25,7 +25,7 @@ pub use checkbox::{Checkbox, Tick};
 pub use choice::{Choice, Chosen, Out, Pick, PlacedChoice};
 pub use component::Component;
 pub use disclosure::{Disclosure, Fold, Header};
-pub use field::{Date, Field, Kind, Said, Typed};
+pub use field::{Case, Date, Field, Heard, Kind, Said, Typed};
 pub use folds::Folds;
 pub use gesture::{Gesture, PointerEvent, Recogniser};
 pub use inset::Inset;

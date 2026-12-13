@@ -8,13 +8,13 @@ use components::{
     Availability, Became, Button, Checkbox, Choice, Chosen, Component, Disclosure, Fold, Folds,
     Header, Out, PlacedChoice, PlacedToggle, Press, Pressed, Role, Switch, Tick, Toggle,
 };
-use components::{Date, Field, Kind, Said, Typed};
+use components::{Case, Date, Field, Heard, Kind, Said, Typed};
 use proptest::prelude::*;
 use std::collections::BTreeMap;
-use std::num::NonZeroU8;
+use std::num::{NonZeroU8, NonZeroU16};
 use viewtree::Attr::{AriaControls, AriaExpanded, AriaLabel, Class, Data, Type};
-use viewtree::Tag;
 use viewtree::node::{Never, el};
+use viewtree::{Key, Tag};
 
 fn words() -> impl Strategy<Value = Vec<String>> {
     proptest::collection::btree_set("[a-z]{1,6}", 1..6).prop_map(|s| s.into_iter().collect())
@@ -60,13 +60,22 @@ fn day() -> impl Strategy<Value = Date> {
     })
 }
 
+fn most() -> impl Strategy<Value = Option<NonZeroU16>> {
+    proptest::option::of((1u16..=400).prop_map(|n| NonZeroU16::new(n).expect("n is at least 1")))
+}
+
 fn kind() -> impl Strategy<Value = Kind> {
     prop_oneof![
-        Just(Kind::Line),
+        most().prop_map(|most| Kind::Line { most }),
         (1u8..=9).prop_map(|n| Kind::Lines {
             most: NonZeroU8::new(n).expect("n is at least 1")
         }),
-        Just(Kind::Search),
+        most().prop_map(|most| Kind::Search { most }),
+        (
+            prop_oneof![Just(Case::AsTyped), Just(Case::Capitals)],
+            most()
+        )
+            .prop_map(|(case, most)| Kind::Verbatim { case, most }),
         proptest::option::of(day()).prop_map(|min| Kind::Day { min }),
     ]
 }
@@ -138,8 +147,28 @@ proptest! {
         draw_is_idempotent::<Field>(&(), &field);
         let view = Field::view(&(), &field);
         thumb_size(&view);
-        field_is_named_and_said(&view, &said, prompt.as_deref());
-        prop_assert_eq!(events_are_taken::<Field>(&(), &field), vec![vec![Typed(String::new())]]);
+        field_is_named_and_said(&view, &said, prompt.as_deref(), kind);
+        prop_assert_eq!(events_are_taken::<Field>(&(), &field), vec![vec![Heard::Typed(Typed(String::new()))]]);
+        // Plain Enter and Escape are heard from a one-line kind and from no other; a key with a modifier, or any other
+        // key, is heard from none.
+        let one_line = matches!(
+            kind,
+            Kind::Line { .. } | Kind::Search { .. } | Kind::Verbatim { .. }
+        );
+        let heard = |name: &str, shift: bool| {
+            let key = Key { name: name.into(), ctrl: false, meta: false, shift, words: String::new() };
+            let print = key.print();
+            Field::view(&(), &field)
+                .answers(&print)
+                .into_iter()
+                .flat_map(|ev| Field::step(&mut (), &field, ev))
+                .filter(|h| *h != Heard::Typed(Typed(print.clone())))
+                .collect::<Vec<_>>()
+        };
+        prop_assert_eq!(heard("Enter", false), if one_line { vec![Heard::Enter] } else { vec![] });
+        prop_assert_eq!(heard("Escape", false), if one_line { vec![Heard::Escape] } else { vec![] });
+        prop_assert_eq!(heard("Enter", true), vec![]);
+        prop_assert_eq!(heard("a", false), vec![]);
     }
 
     /// A day is read once: what reads prints as it was written, and a day of the calendar always reads.

@@ -1,5 +1,6 @@
 # Changelog
 
+- `Field`'s answer is `Heard`: `Typed(Typed)`, and `Enter` or `Escape` from a one-line kind. `Kind::Line` and `Kind::Search` take a `most`, an optional limit in characters, and `Kind::Verbatim { case, most }` is a line that the keyboard takes as typed (`Case::AsTyped` or `Capitals`).
 - Add `Field::prompt`, words drawn inside the empty box as its `placeholder`; the label stays the field's name.
 - Add `Fold::of_open`, the fold for a saved open flag.
 - Add `Disclosure::with_button`, which puts attributes such as `data-key` on the header button; the button's own `class`, `type` and `aria-*` stay as the disclosure sets them.

@@ -19,10 +19,14 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   `Press`. `Fold` (`Shut`, `Open`) is the page's state and is a `clocked::Part`, so folds live in one `Keyed<FoldKey, Fold>`
   and `reconcile` drops the folds whose key went.
 - `Field` is words or a day typed in a control: a `Label` (required), a `Kind`, the text, an optional hint and a `Said`. `Kind` is
-  `Line`, `Lines { most }` (a textarea one line high that the host grows to `most` lines and then scrolls, showing its last
-  line), `Search`, or `Day { min }` (the browser's date input; a `Date` is read once from `YYYY-MM-DD`). A `Said::Refused(words)`
-  is drawn once, under the field, which is `aria-invalid` and `aria-describedby` it. Its answer is `Typed(text)`. The page's `id`
-  for it is also the `data-field` that `Focus` names.
+  `Line { most }`, `Lines { most }` (a textarea one line high that the host grows to `most` lines and then scrolls, showing its
+  last line), `Search { most }`, `Verbatim { case, most }` (a code or a secret: the keyboard does not complete, correct or
+  spell-check it, and `Case` says whether it is left `AsTyped` or set in `Capitals`), or `Day { min }` (the browser's date
+  input; a `Date` is read once from `YYYY-MM-DD`). The `most` of the three one-line kinds is an optional limit in characters
+  (`maxlength`); `Lines` and `Day` take none. A `Said::Refused(words)` is drawn once, under the field, which is `aria-invalid`
+  and `aria-describedby` it. Its answer is `Heard`: `Typed(text)` from every kind, and a plain `Enter` or `Escape` from the
+  one-line kinds, which the browser then does nothing with. A `Lines` field keeps Enter for a new line, and a `Day` field
+  leaves both keys to the date picker. The page's `id` for it is also the `data-field` that `Focus` names.
 - `Button` does one thing. It is `Ready`, `Pending` or `Unavailable(words)`; only a `Ready` one answers a `Press` with
   `Pressed`, and the other two say so to a screen reader (`aria-disabled`, and the words). Its press is not a click: the node
   is marked `data-gesture` (`gesture::DRIVEN`) and a `Recogniser` makes the `Press`.
