@@ -347,6 +347,8 @@
 
 .actions .action.destructive {
   color: var(--destructive);
+}
+
 /* Type words or a day (`Field`): the label, a hint, the control at the thumb's height, and a refusal under it. A field
    of lines is one line high until the host grows it (`grow.ts`), so its line height is a number the host can read.
    `--refused` is the page's colour for a refusal; where it sets none the border and the words keep their own. */
