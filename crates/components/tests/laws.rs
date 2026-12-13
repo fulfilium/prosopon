@@ -134,7 +134,7 @@ proptest! {
         draw_is_idempotent::<Field>(&(), &field);
         let view = Field::view(&(), &field);
         thumb_size(&view);
-        field_is_named_and_said(&view, &said);
+        field_is_named_and_said(&view, &said, None);
         prop_assert_eq!(events_are_taken::<Field>(&(), &field), vec![vec![Typed(String::new())]]);
     }
 

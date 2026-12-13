@@ -52,6 +52,7 @@ struct ElementInfo {
     controls: Option<String>,
     label: Option<String>,
     kind: Option<String>,
+    placeholder: Option<String>,
     attrs: Vec<(Attr, String)>,
     id: Option<String>,
     touch: Option<Touch>,
@@ -86,6 +87,7 @@ impl ElementInfo {
             controls: attr(Attr::AriaControls),
             label: attr(Attr::AriaLabel),
             kind: attr(Attr::Type),
+            placeholder: attr(Attr::Placeholder),
             attrs: e.attrs.clone(),
             id: attr(Attr::Id),
             touch,
@@ -213,8 +215,9 @@ fn collect<'a, M>(view: &'a Node<M>, into: &mut Vec<&'a Node<M>>, role: &str) {
 }
 
 /// The `Field` law: one label names the one control, which has words under it; a refusal is marked on the control,
-/// named by it, and drawn once, and a field that is not refused has no mark and no words of the kind.
-pub fn field_is_named_and_said<M>(view: &Node<M>, said: &Said) {
+/// named by it, and drawn once, and a field that is not refused has no mark and no words of the kind. The control shows
+/// `prompt` as its placeholder, and no element shows a placeholder where there is no prompt.
+pub fn field_is_named_and_said<M>(view: &Node<M>, said: &Said, prompt: Option<&str>) {
     let mut all = Vec::new();
     elements(view, &mut all);
     let labels: Vec<_> = all
@@ -236,6 +239,16 @@ pub fn field_is_named_and_said<M>(view: &Node<M>, said: &Said) {
     let [control] = controls.as_slice() else {
         panic!("{} elements have the id the label names", controls.len())
     };
+    assert_eq!(
+        control.placeholder.as_deref(),
+        prompt,
+        "the prompt is not the placeholder"
+    );
+    assert_eq!(
+        all.iter().filter(|e| e.placeholder.is_some()).count(),
+        usize::from(prompt.is_some()),
+        "a placeholder is drawn outside the control"
+    );
     let described: Vec<_> = control
         .described_by
         .iter()
