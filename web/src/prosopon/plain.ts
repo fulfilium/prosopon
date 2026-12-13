@@ -3,8 +3,7 @@
 // page shows and the answer it gives a path it serves nothing at.
 
 import type { Answer } from "../wire/generated/viewtree"
-import announce from "./announce"
-import type effects from "./effects"
+import effects from "./effects"
 import host from "./host"
 
 export namespace plain {
@@ -51,9 +50,7 @@ export namespace plain {
 
   // The handler of an effect the page has no use for: it tells the reader which one was asked.
   export const nowhere = <I extends host.Input, X extends { readonly box: () => Element }>(e: host.Effect, at: host.At<I, X>): void => {
-    const words = `This page has no ${e.type}.`
-    toast(words, undefined, at.root)
-    announce.shared().say(words, "Assertive")
+    effects.notice(toast, `This page has no ${e.type}.`, "Assertive", undefined, at.root)
   }
 }
 export default plain

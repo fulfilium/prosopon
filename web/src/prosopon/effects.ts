@@ -26,6 +26,12 @@ export namespace effects {
     readonly offered: number
   }
 
+  // A notice is drawn by `toast` and said to a screen reader.
+  export const notice = (toast: Ports["toast"], words: string, politeness: Politeness, action: Action | undefined, within: HTMLElement): void => {
+    toast(words, action, within)
+    announce.shared().say(words, politeness)
+  }
+
   const utf8 = new TextEncoder()
 
   // A value as the answer of an ask that was done.
@@ -42,11 +48,7 @@ export namespace effects {
   export const performs = <X extends { readonly box: () => Element }>(ports: Ports): Pick<host.Handlers<Answering, Common, X>, Performed> => {
     // Its regions are in the document before the first words are said.
     const speech = announce.shared()
-    // A notice is drawn and said.
-    const notice = (words: string, politeness: Politeness, action: Action | undefined, within: HTMLElement): void => {
-      ports.toast(words, action, within)
-      speech.say(words, politeness)
-    }
+    const say = (words: string, politeness: Politeness, action: Action | undefined, within: HTMLElement): void => notice(ports.toast, words, politeness, action, within)
     return {
       Get: (e, at) => void ports.read(e.path).then(answered(at, e.ask)),
       Post: (e, at) => void ports.post(e.path, e.body).then(answered(at, e.ask)),
@@ -64,15 +66,15 @@ export namespace effects {
       Scroll: (e, at) => (e.to.type === "Keep" ? undefined : scroll.move(at.around.box(), at.root, e.to)),
       Copy: (e, at) =>
         void navigator.clipboard.writeText(e.text).then(
-          () => notice("Copied", "Polite", undefined, at.root),
-          (x: unknown) => notice(x instanceof Error ? x.message : String(x), "Assertive", undefined, at.root),
+          () => say("Copied", "Polite", undefined, at.root),
+          (x: unknown) => say(x instanceof Error ? x.message : String(x), "Assertive", undefined, at.root),
         ),
-      Toast: (e, at) => notice(e.words, e.kind === "Error" ? "Assertive" : "Polite", undefined, at.root),
+      Toast: (e, at) => say(e.words, e.kind === "Error" ? "Assertive" : "Polite", undefined, at.root),
       Announce: e => speech.say(e.words, e.politeness),
       Offer: (e, at) => {
         at.lived("Offered")
         setTimeout(() => (at.unasked(e.ask), at.lived("Expired")), ports.offered)
-        return notice(e.words, "Polite", { label: e.label, onClick: () => answered(at, e.ask)(done(null)) }, at.root)
+        return say(e.words, "Polite", { label: e.label, onClick: () => answered(at, e.ask)(done(null)) }, at.root)
       },
       Mark: e => void requestAnimationFrame(() => (performance.clearMarks(e.name), performance.mark(e.name))),
     }

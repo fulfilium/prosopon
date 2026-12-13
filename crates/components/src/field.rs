@@ -18,24 +18,9 @@ pub struct Date {
     day: u8,
 }
 
-/// What `Date::parse` refuses: words that are not a day of the calendar written `YYYY-MM-DD`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct NotADay(pub String);
-
-impl fmt::Display for NotADay {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{:?} is not a day written YYYY-MM-DD", self.0)
-    }
-}
-
-impl std::error::Error for NotADay {}
-
 impl Date {
-    pub fn parse(words: &str) -> Result<Self, NotADay> {
-        Self::read(words).ok_or_else(|| NotADay(words.to_owned()))
-    }
-
-    fn read(words: &str) -> Option<Self> {
+    #[must_use]
+    pub fn parse(words: &str) -> Option<Self> {
         let number = |part: &str, width: usize| {
             (part.len() == width && part.bytes().all(|b| b.is_ascii_digit()))
                 .then(|| part.parse::<u16>().ok())

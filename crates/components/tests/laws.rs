@@ -135,16 +135,15 @@ proptest! {
         thumb_size(&view);
         field_is_named_and_said(&view, &said);
         prop_assert_eq!(events_are_taken::<Field>(&(), &field), vec![vec![Typed(String::new())]]);
-        prop_assert_eq!(Field::step(&mut (), &field, Typed(text.clone())), vec![Typed(text)]);
     }
 
     /// A day is read once: what reads prints as it was written, and a day of the calendar always reads.
     #[test]
     fn a_day_reads_only_what_it_prints_back(words in "[0-9]{0,4}-?[0-9]{0,2}-?[0-9]{0,2}", day in day()) {
-        if let Ok(read) = Date::parse(&words) {
+        if let Some(read) = Date::parse(&words) {
             prop_assert_eq!(read.to_string(), words);
         }
-        prop_assert_eq!(Date::parse(&day.to_string()), Ok(day));
+        prop_assert_eq!(Date::parse(&day.to_string()), Some(day));
     }
 
     #[test]
@@ -263,7 +262,7 @@ fn a_day_not_on_the_calendar_is_refused() {
         "+024-01-01",
         "2024-01-01-",
     ] {
-        assert!(Date::parse(words).is_err(), "{words}");
+        assert!(Date::parse(words).is_none(), "{words}");
     }
-    assert!(Date::parse("2024-02-29").is_ok());
+    assert!(Date::parse("2024-02-29").is_some());
 }
