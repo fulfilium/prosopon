@@ -50,7 +50,7 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
 - `laws` holds the checks every part must pass: the draw is idempotent, each handler's event is
   taken by `step`, and everything a tap lands on, a node a gesture drives included, carries the class `tap`.
 - `web/src/prosopon/components.css` gives `.tap` its thumb height, `.choice` its look, `.toggle` (and, as a switch, its track), `.checkbox`, `.button`, `.fold`, `.sheet` and `.actions` their looks,
-  over custom properties the page sets and with no colour of its own.
+  over custom properties the page sets and with no colour of its own (a sheet also takes `--scrim`, `--destructive`, `--z-sheet` and `--s-4`).
 - `components.ts`, written by `scripts/wire.sh`, holds the wire types of `Settle`, `Share`, `PointerEvent`, `Inset` and `Key`.
 - A view hands the CSS a number as `data-prop-x`, which the painter also sets as the custom property `--x`: a sheet's
   `--shown` and `--inset`.
