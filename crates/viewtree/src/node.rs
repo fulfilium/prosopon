@@ -190,6 +190,10 @@ pub enum Attr {
     Step,
     Id,
     AriaControls,
+    /// `true` on a field whose words the page refuses.
+    AriaInvalid,
+    /// The ids, space-separated, of what describes a field: its hint, and the refusal under it.
+    AriaDescribedby,
     Tabindex,
     /// Set as the property, so a box a person ticked is drawn as the view says.
     Checked,
@@ -241,6 +245,8 @@ impl Attr {
             Attr::Checked => "checked".to_owned(),
             Attr::Id => "id".to_owned(),
             Attr::AriaControls => "aria-controls".to_owned(),
+            Attr::AriaInvalid => "aria-invalid".to_owned(),
+            Attr::AriaDescribedby => "aria-describedby".to_owned(),
             Attr::Tabindex => "tabindex".to_owned(),
             Attr::For => "for".to_owned(),
             Attr::Required => "required".to_owned(),
