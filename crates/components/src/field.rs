@@ -1,0 +1,222 @@
+use std::fmt;
+use std::num::NonZeroU8;
+
+use viewtree::Attr::{
+    self, AriaDescribedby, AriaInvalid, Class, EnterKeyHint, For, Id, Min, Rows, Type, Value,
+};
+use viewtree::node::{el, text};
+use viewtree::{Node, Tag};
+
+use crate::component::Component;
+use crate::label::Label;
+
+/// A calendar day, read once from the `YYYY-MM-DD` that a date input uses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Date {
+    year: u16,
+    month: u8,
+    day: u8,
+}
+
+/// What `Date::parse` refuses: words that are not a day of the calendar written `YYYY-MM-DD`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotADay(pub String);
+
+impl fmt::Display for NotADay {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:?} is not a day written YYYY-MM-DD", self.0)
+    }
+}
+
+impl std::error::Error for NotADay {}
+
+impl Date {
+    pub fn parse(words: &str) -> Result<Self, NotADay> {
+        Self::read(words).ok_or_else(|| NotADay(words.to_owned()))
+    }
+
+    fn read(words: &str) -> Option<Self> {
+        let number = |part: &str, width: usize| {
+            (part.len() == width && part.bytes().all(|b| b.is_ascii_digit()))
+                .then(|| part.parse::<u16>().ok())
+                .flatten()
+        };
+        let mut parts = words.split('-');
+        let year = number(parts.next()?, 4)?;
+        let month = number(parts.next()?, 2)?;
+        let day = number(parts.next()?, 2)?;
+        let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+        let last = match month {
+            1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+            4 | 6 | 9 | 11 => 30,
+            2 if leap => 29,
+            2 => 28,
+            _ => return None,
+        };
+        (parts.next().is_none() && year > 0 && (1..=last).contains(&day)).then_some(Date {
+            year,
+            month: u8::try_from(month).ok()?,
+            day: u8::try_from(day).ok()?,
+        })
+    }
+}
+
+impl fmt::Display for Date {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:04}-{:02}-{:02}", self.year, self.month, self.day)
+    }
+}
+
+/// What a field takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// One line of words.
+    Line,
+    /// Words over lines: one line high when empty, growing with its content to `most` lines and then scrolling.
+    Lines { most: NonZeroU8 },
+    /// A line the keyboard offers to search with.
+    Search,
+    /// A day, picked in the browser's own date input, not before `min`.
+    Day { min: Option<Date> },
+}
+
+/// Whether the page refuses what the field holds, and says why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Said {
+    Quiet,
+    Refused(String),
+}
+
+/// The words as they stand in the field, after each change a person makes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Typed(pub String);
+
+/// Words, or a day, typed in a field. The page holds the text and what it says of it; the part holds nothing.
+/// `id` is the page's key for the field: the host's `Focus` names it, and the hint and the refusal take their ids
+/// from it.
+#[derive(Debug, Clone)]
+pub struct Field {
+    id: String,
+    label: Label,
+    kind: Kind,
+    text: String,
+    hint: Option<String>,
+    said: Said,
+}
+
+impl Field {
+    #[must_use]
+    pub fn new(
+        id: impl Into<String>,
+        label: impl Into<Label>,
+        kind: Kind,
+        text: impl Into<String>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            kind,
+            text: text.into(),
+            hint: None,
+            said: Said::Quiet,
+        }
+    }
+
+    /// Words under the label that say what the field takes.
+    #[must_use]
+    pub fn hint(mut self, hint: impl Into<String>) -> Self {
+        self.hint = Some(hint.into());
+        self
+    }
+
+    #[must_use]
+    pub fn said(mut self, said: Said) -> Self {
+        self.said = said;
+        self
+    }
+
+    fn hint_id(&self) -> String {
+        format!("{}-hint", self.id)
+    }
+
+    fn said_id(&self) -> String {
+        format!("{}-said", self.id)
+    }
+}
+
+impl Component for Field {
+    type Lent<'a> = &'a Field;
+    type State = ();
+    type Ev = Typed;
+    type Out = Typed;
+
+    fn step((): &mut (), _: &Field, typed: Typed) -> Vec<Typed> {
+        vec![typed]
+    }
+
+    fn view((): &(), lent: &Field) -> Node<Typed> {
+        let described = [
+            lent.hint.as_ref().map(|_| lent.hint_id()),
+            matches!(lent.said, Said::Refused(_)).then(|| lent.said_id()),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>();
+        let tag = match lent.kind {
+            Kind::Lines { .. } => Tag::Textarea,
+            Kind::Line | Kind::Search | Kind::Day { .. } => Tag::Input,
+        };
+        let typed = el(tag)
+            .set(Id, lent.id.as_str())
+            .set(Attr::Data("field"), lent.id.as_str())
+            .set(Class, "tap field-input")
+            .set(Value, lent.text.as_str())
+            .set(
+                AriaInvalid,
+                matches!(lent.said, Said::Refused(_)).then_some("true"),
+            )
+            .set(
+                AriaDescribedby,
+                (!described.is_empty()).then(|| described.join(" ")),
+            )
+            .input(Typed);
+        let typed = match lent.kind {
+            Kind::Line => typed.set(Type, "text"),
+            Kind::Search => typed.set(Type, "search").set(EnterKeyHint, "search"),
+            Kind::Lines { most } => typed
+                .set(Rows, "1")
+                .set(Attr::Data("most"), most.to_string()),
+            Kind::Day { min } => typed
+                .set(Type, "date")
+                .set(Min, min.map(|day| day.to_string())),
+        };
+        el(Tag::Div)
+            .set(Class, "field")
+            .child(
+                el(Tag::Label)
+                    .set(For, lent.id.as_str())
+                    .set(Class, "field-label")
+                    .child(lent.label.nodes())
+                    .node(),
+            )
+            .child(lent.hint.as_ref().map(|hint| {
+                el(Tag::P)
+                    .set(Id, lent.hint_id())
+                    .set(Class, "field-hint")
+                    .child(text(hint.as_str()))
+                    .node()
+            }))
+            .child(typed.node())
+            .child(match &lent.said {
+                Said::Quiet => None,
+                Said::Refused(words) => Some(
+                    el(Tag::P)
+                        .set(Id, lent.said_id())
+                        .set(Class, "field-said")
+                        .child(text(words.as_str()))
+                        .node(),
+                ),
+            })
+            .node()
+    }
+}

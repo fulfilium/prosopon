@@ -6,6 +6,7 @@ use viewtree::{Attr, Node, Painter};
 use crate::choice::Choice;
 use crate::component::Component;
 use crate::disclosure::Fold;
+use crate::field::Said;
 use crate::gesture::DRIVEN;
 
 fn elements<M>(node: &Node<M>, into: &mut Vec<ElementInfo>) {
@@ -21,6 +22,16 @@ fn elements<M>(node: &Node<M>, into: &mut Vec<ElementInfo>) {
     }
 }
 
+/// The words under a node, in order.
+fn words<M>(node: &Node<M>) -> String {
+    match node {
+        Node::Text((), words) => words.clone(),
+        Node::Element(e) => e.kids.nodes().map(words).collect(),
+        Node::Lazy(l) => words(&l.draw()),
+        Node::Foreign(..) | Node::Block(..) => String::new(),
+    }
+}
+
 /// What takes a touch on a node: the gesture that drives it, a handler of the view, or a link.
 #[derive(Debug)]
 enum Touch {
@@ -30,7 +41,12 @@ enum Touch {
 }
 
 struct ElementInfo {
+    tag: viewtree::Tag,
+    text: String,
     class: String,
+    named_by: Option<String>,
+    invalid: Option<String>,
+    described_by: Option<String>,
     selected: Option<String>,
     expanded: Option<String>,
     controls: Option<String>,
@@ -57,7 +73,12 @@ impl ElementInfo {
             None
         };
         Self {
+            tag: e.tag,
+            text: e.kids.nodes().map(words).collect(),
             class: attr(Attr::Class).unwrap_or_default(),
+            named_by: attr(Attr::For),
+            invalid: attr(Attr::AriaInvalid),
+            described_by: attr(Attr::AriaDescribedby),
             selected: attr(Attr::AriaSelected),
             expanded: attr(Attr::AriaExpanded),
             controls: attr(Attr::AriaControls),
@@ -147,4 +168,60 @@ pub fn expanded_is_the_fold<M>(view: &Node<M>, fold: Fold, name: Option<&str>) {
         "the body is drawn when open only"
     );
     assert_eq!(fold.flip().flip(), fold, "two flips are the identity");
+}
+
+/// The `Field` law: one label names the one control, which has words under it; a refusal is marked on the control,
+/// named by it, and drawn once, and a field that is not refused has no mark and no words of the kind.
+pub fn field_is_named_and_said<M>(view: &Node<M>, said: &Said) {
+    let mut all = Vec::new();
+    elements(view, &mut all);
+    let labels: Vec<_> = all
+        .iter()
+        .filter(|e| e.tag == viewtree::Tag::Label)
+        .collect();
+    let [label] = labels.as_slice() else {
+        panic!("the view has {} labels, not one", labels.len())
+    };
+    assert!(!label.text.is_empty(), "the label has no words");
+    let name = label
+        .named_by
+        .as_deref()
+        .expect("the label names a control");
+    let controls: Vec<_> = all
+        .iter()
+        .filter(|e| e.id.as_deref() == Some(name))
+        .collect();
+    let [control] = controls.as_slice() else {
+        panic!("{} elements have the id the label names", controls.len())
+    };
+    let described: Vec<_> = control
+        .described_by
+        .iter()
+        .flat_map(|ids| ids.split_whitespace())
+        .map(|id| all.iter().find(|e| e.id.as_deref() == Some(id)))
+        .collect();
+    assert!(
+        described.iter().all(Option::is_some),
+        "the control is described by an element that is not in the view"
+    );
+    match said {
+        Said::Quiet => assert_eq!(
+            control.invalid, None,
+            "a field that is not refused is marked"
+        ),
+        Said::Refused(refusal) => {
+            assert_eq!(control.invalid.as_deref(), Some("true"));
+            let named = described
+                .iter()
+                .flatten()
+                .filter(|e| e.text == *refusal)
+                .count();
+            assert_eq!(
+                named, 1,
+                "the refusal is named by the control {named} times"
+            );
+            let drawn = all.iter().filter(|e| e.text == *refusal).count();
+            assert_eq!(drawn, 1, "the refusal is drawn {drawn} times");
+        }
+    }
 }
