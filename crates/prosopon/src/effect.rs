@@ -6,6 +6,20 @@ use viewtree::asks::Handle;
 use crate::never::Never;
 use crate::slot::Slot;
 
+/// How soon a screen reader says words: when it has finished what it is saying, or now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+pub enum Politeness {
+    Polite,
+    Assertive,
+}
+
+/// What a toast tells. The host announces an `Error` assertively and any other kind politely.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+pub enum ToastKind {
+    Info,
+    Error,
+}
+
 /// What a page asks the host to do once. `A` names the asks, `P` is what a POST carries, and `X`
 /// holds the effects only one application's host performs (`Other`), so that the host's common
 /// verbs stay one vocabulary beside them.
@@ -62,6 +76,13 @@ pub enum Effect<A, P, X> {
     },
     Toast {
         words: String,
+        kind: ToastKind,
+    },
+    /// Say words to a screen reader, and show nothing. The same words twice in a row are said once, until the
+    /// reader acts again.
+    Announce {
+        words: String,
+        politeness: Politeness,
     },
     /// A toast with one button, whose press answers `ask` with `null`.
     Offer {
@@ -111,7 +132,8 @@ impl<A, P, X> Effect<A, P, X> {
             Effect::Leave { href } => Effect::Leave { href },
             Effect::Replace { href } => Effect::Replace { href },
             Effect::Back { fallback } => Effect::Back { fallback },
-            Effect::Toast { words } => Effect::Toast { words },
+            Effect::Toast { words, kind } => Effect::Toast { words, kind },
+            Effect::Announce { words, politeness } => Effect::Announce { words, politeness },
             Effect::Offer { words, label, ask } => Effect::Offer {
                 words,
                 label,

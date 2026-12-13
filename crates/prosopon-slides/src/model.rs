@@ -3,6 +3,7 @@ use crate::address::{Address, Located, Name, Number, Sharing};
 use crate::ask::Ask;
 use crate::deck::{Deck, Place};
 use crate::msg::Msg;
+use prosopon::ToastKind;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum View {
@@ -101,7 +102,10 @@ impl Model {
                 self.view = view;
                 Vec::new()
             }
-            Msg::Failed(words) => vec![Effect::Toast { words }],
+            Msg::Failed(words) => vec![Effect::Toast {
+                words,
+                kind: ToastKind::Error,
+            }],
             Msg::Opened(deck) => {
                 let place = deck.place(self.at.number());
                 self.at = At::Open { deck, place };
