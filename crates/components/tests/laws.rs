@@ -8,13 +8,13 @@ use components::{
     Availability, Became, Button, Checkbox, Choice, Chosen, Component, Disclosure, Fold, Folds,
     Header, Out, PlacedChoice, PlacedToggle, Press, Pressed, Role, Switch, Tick, Toggle,
 };
-use components::{Date, Field, Kind, Said, Typed};
+use components::{Date, Field, Heard, Kind, Said, Typed};
 use proptest::prelude::*;
 use std::collections::BTreeMap;
 use std::num::NonZeroU8;
 use viewtree::Attr::{AriaControls, AriaExpanded, AriaLabel, Class, Data, Type};
-use viewtree::Tag;
 use viewtree::node::{Never, el};
+use viewtree::{Key, Tag};
 
 fn words() -> impl Strategy<Value = Vec<String>> {
     proptest::collection::btree_set("[a-z]{1,6}", 1..6).prop_map(|s| s.into_iter().collect())
@@ -139,7 +139,24 @@ proptest! {
         let view = Field::view(&(), &field);
         thumb_size(&view);
         field_is_named_and_said(&view, &said, prompt.as_deref());
-        prop_assert_eq!(events_are_taken::<Field>(&(), &field), vec![vec![Typed(String::new())]]);
+        prop_assert_eq!(events_are_taken::<Field>(&(), &field), vec![vec![Heard::Typed(Typed(String::new()))]]);
+        // Plain Enter and Escape are heard from a one-line kind and from no other; a key with a modifier, or any other
+        // key, is heard from none.
+        let one_line = matches!(kind, Kind::Line | Kind::Search);
+        let heard = |name: &str, shift: bool| {
+            let key = Key { name: name.into(), ctrl: false, meta: false, shift, words: String::new() };
+            let print = key.print();
+            Field::view(&(), &field)
+                .answers(&print)
+                .into_iter()
+                .flat_map(|ev| Field::step(&mut (), &field, ev))
+                .filter(|h| *h != Heard::Typed(Typed(print.clone())))
+                .collect::<Vec<_>>()
+        };
+        prop_assert_eq!(heard("Enter", false), if one_line { vec![Heard::Enter] } else { vec![] });
+        prop_assert_eq!(heard("Escape", false), if one_line { vec![Heard::Escape] } else { vec![] });
+        prop_assert_eq!(heard("Enter", true), vec![]);
+        prop_assert_eq!(heard("a", false), vec![]);
     }
 
     /// A day is read once: what reads prints as it was written, and a day of the calendar always reads.
