@@ -29,12 +29,31 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
 - `Settle` moves a `Share` to a new one over a time, as a machine on the host's frame clock. Its reading `shown(at)`
   is a closed form of the instant and the last `set`, so a late or skipped frame draws the same picture; `moving()`
   says whether the host must keep asking for frames. A `Share` is a number in [0, 1], made once where a number enters.
+- `Layers` is one ordered stack of layers over a `Keyed<LayerId, M>`, which owns focus and keys. A layer is `Modal(opener)`
+  or `Floating`; floating layers are always above modal ones, and the head is the topmost modal layer. `Push(id, layer)`,
+  `Pop` (the head), `Remove(id)` and `Key(key)`, which goes to the head alone (below a modal head, a layer holds no focus
+  and hears no key). A modal layer that goes answers `Told::Focus(opener)`, so a push and its pop leave focus where it
+  was. `compose` draws the layers into one scene: a layer below the head claims no region, and a floating layer's regions
+  lie under the head's, so a toast covers none of its targets. `reset` empties the stack, leaving focus on the page.
+- `Sheet` is a `Disclosure` in a layer: it is lent its `Fold`, its share of openness (a `Settle`'s `shown`), the keyboard's
+  `Inset` and the opener, and draws a scrim, a grabber and the panel while the fold is open or the share is more than
+  nothing, so a closing sheet stays until it has gone. `claim` adds the scrim's region (a tap is `Dismiss`) and the
+  grabber's to the page's scene. `Grab` is the pull on the grabber: past `0.4` of the panel's height, letting go is
+  `Dismiss`; less, and the page's `Settle` carries the sheet back open. `Seat` is its place in `Layers`: Escape is
+  `Dismiss`. Its answers are `Became(Fold)`, and on shutting `Focus(opener)`. The page starts the sheet's `Settle`
+  (`Sheet::target`, over `OVER_MS`) when its layer is first shown, not at the flip.
+- `ActionSheet<T>` is a sheet over one to five `Action`s (a label, a `Tone` and the caller's value), a `menu` of
+  `menuitem`s. `Pick(index)` answers `Chose(value)` and shuts; `Dismiss` shuts.
+- `Inset` is the keyboard's height, never negative: the host reads it from `visualViewport` (`sources.inset`, and
+  `sources.viewport` to hear it move).
 - A `Label` is words, and perhaps a count a screen reader names.
 - `laws` holds the checks every part must pass: the draw is idempotent, each handler's event is
   taken by `step`, and everything a tap lands on, a node a gesture drives included, carries the class `tap`.
-- `web/src/prosopon/components.css` gives `.tap` its thumb height, `.choice` its look, `.toggle` (and, as a switch, its track), `.checkbox`, `.button` and `.fold` their looks,
+- `web/src/prosopon/components.css` gives `.tap` its thumb height, `.choice` its look, `.toggle` (and, as a switch, its track), `.checkbox`, `.button`, `.fold`, `.sheet` and `.actions` their looks,
   over custom properties the page sets and with no colour of its own.
-- `components.ts`, written by `scripts/wire.sh`, holds the wire types of `Settle`, `Share` and `PointerEvent`.
+- `components.ts`, written by `scripts/wire.sh`, holds the wire types of `Settle`, `Share`, `PointerEvent`, `Inset` and `Key`.
+- A view hands the CSS a number as `data-prop-x`, which the painter also sets as the custom property `--x`: a sheet's
+  `--shown` and `--inset`.
 
 ## Depends on
 

@@ -1,5 +1,10 @@
 # Changelog
 
+- Add `components::ActionSheet`, a `Sheet` over one to five `Action`s (a label, a `Tone` and the caller's value), with the roles `menu` and `menuitem`.
+- Add `components::Sheet`, a `Disclosure` in a layer that stands above the keyboard and is drawn while it shows, `Grab`, the pull on its grabber, and `Seat`, its place in `Layers`; and the `data-prop-x` attribute, which the painter also sets as the custom property `--x`.
+- Add `components::Inset` and the host's `sources.inset` and `sources.viewport`, read from `visualViewport`, and wire `Inset` and `Key` to the host.
+- Add `Affine`, `Frame`, `Look` and `Group` to the scene: a wrapper item that moves and fades a scene of its own, which `hit` goes through by the inverse image of the point. `Item` takes the message type, `Canvas` is told each draw's `Look`, `Scene::each_drawn` walks what is drawn, and `Share` (now also `Opacity`) moves from `components` to `scene`.
+- Add `components::Layers`, one ordered stack of modal and floating layers that owns focus and keys.
 - `Disclosure::drawn` takes a class for its wrapper, after `disclosure`.
 - Let a `Disclosure` take a `Header`: words, or drawn nodes with an accessible name.
 - Add `components::Folds`, the folds of a page keyed by the page's own keys: `of`, `set`, `replace`, `follow`, and `open_names` and `open_named` for a key that prints and parses.
