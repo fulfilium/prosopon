@@ -11,7 +11,7 @@ use components::{
 use components::{Case, Date, Field, Heard, Kind, Said, Typed};
 use proptest::prelude::*;
 use std::collections::BTreeMap;
-use std::num::NonZeroU8;
+use std::num::{NonZeroU8, NonZeroU16};
 use viewtree::Attr::{AriaControls, AriaExpanded, AriaLabel, Class, Data, Type};
 use viewtree::node::{Never, el};
 use viewtree::{Key, Tag};
@@ -60,15 +60,22 @@ fn day() -> impl Strategy<Value = Date> {
     })
 }
 
+fn most() -> impl Strategy<Value = Option<NonZeroU16>> {
+    proptest::option::of((1u16..=400).prop_map(|n| NonZeroU16::new(n).expect("n is at least 1")))
+}
+
 fn kind() -> impl Strategy<Value = Kind> {
     prop_oneof![
-        Just(Kind::Line),
+        most().prop_map(|most| Kind::Line { most }),
         (1u8..=9).prop_map(|n| Kind::Lines {
             most: NonZeroU8::new(n).expect("n is at least 1")
         }),
-        Just(Kind::Search),
-        prop_oneof![Just(Case::AsTyped), Just(Case::Capitals)]
-            .prop_map(|case| Kind::Verbatim { case }),
+        most().prop_map(|most| Kind::Search { most }),
+        (
+            prop_oneof![Just(Case::AsTyped), Just(Case::Capitals)],
+            most()
+        )
+            .prop_map(|(case, most)| Kind::Verbatim { case, most }),
         proptest::option::of(day()).prop_map(|min| Kind::Day { min }),
     ]
 }
@@ -144,7 +151,10 @@ proptest! {
         prop_assert_eq!(events_are_taken::<Field>(&(), &field), vec![vec![Heard::Typed(Typed(String::new()))]]);
         // Plain Enter and Escape are heard from a one-line kind and from no other; a key with a modifier, or any other
         // key, is heard from none.
-        let one_line = matches!(kind, Kind::Line | Kind::Search | Kind::Verbatim { .. });
+        let one_line = matches!(
+            kind,
+            Kind::Line { .. } | Kind::Search { .. } | Kind::Verbatim { .. }
+        );
         let heard = |name: &str, shift: bool| {
             let key = Key { name: name.into(), ctrl: false, meta: false, shift, words: String::new() };
             let print = key.print();

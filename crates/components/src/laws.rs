@@ -217,7 +217,8 @@ fn collect<'a, M>(view: &'a Node<M>, into: &mut Vec<&'a Node<M>>, role: &str) {
 /// The `Field` law: one label names the one control, which has words under it; a refusal is marked on the control,
 /// named by it, and drawn once, and a field that is not refused has no mark and no words of the kind. The control shows
 /// `prompt` as its placeholder, and no element shows a placeholder where there is no prompt. A `Verbatim` kind sets the
-/// four keyboard attributes its `case` says, and every other kind sets none of them.
+/// four keyboard attributes its `case` says, and every other kind sets none of them. A one-line kind sets `maxlength` to its
+/// limit where it has one, and no other kind sets it.
 pub fn field_is_named_and_said<M>(view: &Node<M>, said: &Said, prompt: Option<&str>, kind: Kind) {
     let mut all = Vec::new();
     elements(view, &mut all);
@@ -258,7 +259,7 @@ pub fn field_is_named_and_said<M>(view: &Node<M>, said: &Said, prompt: Option<&s
             .map(|(_, v)| v.as_str())
     };
     let keyboard = match kind {
-        Kind::Verbatim { case } => [
+        Kind::Verbatim { case, .. } => [
             Some("off"),
             Some("off"),
             Some("false"),
@@ -267,7 +268,9 @@ pub fn field_is_named_and_said<M>(view: &Node<M>, said: &Said, prompt: Option<&s
                 Case::Capitals => "characters",
             }),
         ],
-        Kind::Line | Kind::Lines { .. } | Kind::Search | Kind::Day { .. } => [None; 4],
+        Kind::Line { .. } | Kind::Lines { .. } | Kind::Search { .. } | Kind::Day { .. } => {
+            [None; 4]
+        }
     };
     for (attr, want) in [
         Attr::Autocomplete,
@@ -284,6 +287,15 @@ pub fn field_is_named_and_said<M>(view: &Node<M>, said: &Said, prompt: Option<&s
             "the control's {attr:?} is not the kind's"
         );
     }
+    let most = match kind {
+        Kind::Line { most } | Kind::Search { most } | Kind::Verbatim { most, .. } => most,
+        Kind::Lines { .. } | Kind::Day { .. } => None,
+    };
+    assert_eq!(
+        given(Attr::Maxlength).map(str::to_owned),
+        most.map(|most| most.to_string()),
+        "the control's maxlength is not the kind's"
+    );
     let described: Vec<_> = control
         .described_by
         .iter()

@@ -1,9 +1,9 @@
 use std::fmt;
-use std::num::NonZeroU8;
+use std::num::{NonZeroU8, NonZeroU16};
 
 use viewtree::Attr::{
     self, AriaDescribedby, AriaInvalid, Autocapitalize, Autocomplete, Autocorrect, Class,
-    EnterKeyHint, For, Id, Min, Placeholder, Rows, Spellcheck, Type, Value,
+    EnterKeyHint, For, Id, Maxlength, Min, Placeholder, Rows, Spellcheck, Type, Value,
 };
 use viewtree::node::{el, text};
 use viewtree::{Key, Node, Tag};
@@ -65,15 +65,18 @@ pub enum Case {
 /// What a field takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
-    /// One line of words.
-    Line,
+    /// One line of words, of at most `most` characters.
+    Line { most: Option<NonZeroU16> },
     /// Words over lines: one line high when empty, growing with its content to `most` lines and then scrolling.
     Lines { most: NonZeroU8 },
-    /// A line the keyboard offers to search with.
-    Search,
+    /// A line the keyboard offers to search with, of at most `most` characters.
+    Search { most: Option<NonZeroU16> },
     /// A line of characters, such as a code or a secret, that the keyboard takes as they are typed: it does not
-    /// complete, correct or spell-check them, and capitalises them as `case` says.
-    Verbatim { case: Case },
+    /// complete, correct or spell-check them, and capitalises them as `case` says. At most `most` characters.
+    Verbatim {
+        case: Case,
+        most: Option<NonZeroU16>,
+    },
     /// A day, picked in the browser's own date input, not before `min`.
     Day { min: Option<Date> },
 }
@@ -202,7 +205,9 @@ impl Component for Field {
         .collect::<Vec<_>>();
         let tag = match lent.kind {
             Kind::Lines { .. } => Tag::Textarea,
-            Kind::Line | Kind::Search | Kind::Verbatim { .. } | Kind::Day { .. } => Tag::Input,
+            Kind::Line { .. } | Kind::Search { .. } | Kind::Verbatim { .. } | Kind::Day { .. } => {
+                Tag::Input
+            }
         };
         let typed = el(tag)
             .set(Id, lent.id.as_str())
@@ -220,13 +225,18 @@ impl Component for Field {
             )
             .input(Heard::typed);
         let typed = match lent.kind {
-            Kind::Line => typed.set(Type, "text").keydown(Heard::pressed),
-            Kind::Search => typed
+            Kind::Line { most } => typed
+                .set(Type, "text")
+                .set(Maxlength, most.map(|most| most.to_string()))
+                .keydown(Heard::pressed),
+            Kind::Search { most } => typed
                 .set(Type, "search")
+                .set(Maxlength, most.map(|most| most.to_string()))
                 .set(EnterKeyHint, "search")
                 .keydown(Heard::pressed),
-            Kind::Verbatim { case } => typed
+            Kind::Verbatim { case, most } => typed
                 .set(Type, "text")
+                .set(Maxlength, most.map(|most| most.to_string()))
                 .set(Autocomplete, "off")
                 .set(Autocorrect, "off")
                 .set(Spellcheck, "false")
