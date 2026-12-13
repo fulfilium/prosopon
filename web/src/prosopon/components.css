@@ -327,3 +327,24 @@
   border-radius: var(--r-pill);
   background: var(--rule);
 }
+
+/* An action sheet's actions: a column of full-width buttons. */
+.actions {
+  display: flex;
+  flex-direction: column;
+}
+
+.actions .action {
+  width: 100%;
+  padding: 0 var(--s-3);
+  border: 0;
+  background: none;
+  color: var(--primary);
+  font: var(--t-body) / 1 var(--f-sans);
+  text-align: center;
+  cursor: pointer;
+}
+
+.actions .action.destructive {
+  color: var(--destructive, var(--primary));
+}

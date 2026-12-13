@@ -1,6 +1,7 @@
 //! Parts of a page that name no application. See the README.
 #![forbid(unsafe_code)]
 
+pub mod action_sheet;
 pub mod button;
 pub mod checkbox;
 pub mod choice;
@@ -17,6 +18,7 @@ pub mod settle;
 pub mod sheet;
 pub mod toggle;
 
+pub use action_sheet::{Action, ActionSheet, Actions, Tone};
 pub use button::{Availability, Button, Pressed};
 pub use checkbox::{Checkbox, Tick};
 pub use choice::{Choice, Chosen, Out, Pick, PlacedChoice};
