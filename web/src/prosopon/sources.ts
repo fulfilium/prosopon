@@ -42,6 +42,24 @@ export namespace sources {
     return () => removeEventListener("hashchange", moved)
   }
 
+  // How much of the layout viewport's foot the on-screen keyboard covers, in CSS pixels, as the visual viewport leaves it:
+  // what a page puts in its surroundings' input as the sheet's `Inset`. The page's edge sends it as it is; the program makes
+  // it once (`Inset`), so a viewport that is taller than the window counts as none.
+  export const inset = (): number => {
+    const v = window.visualViewport
+    return v === null ? 0 : window.innerHeight - v.height - v.offsetTop
+  }
+
+  // The visual viewport moved or changed size, as it does when the keyboard opens or the page is pinched: `moved` is called
+  // at each, and the returned function stops it. Like `hashchange`, a source of a page's surroundings.
+  export const viewport = (moved: () => void): (() => void) => {
+    const v = window.visualViewport
+    if (v === null) return () => {}
+    v.addEventListener("resize", moved)
+    v.addEventListener("scroll", moved)
+    return () => (v.removeEventListener("resize", moved), v.removeEventListener("scroll", moved))
+  }
+
   // The next frame is asked before this one is answered: the answer may end the source, which cancels the next.
   export const frames = (ask: Handle, send: Send): (() => void) => {
     let f = requestAnimationFrame(function tick() {
