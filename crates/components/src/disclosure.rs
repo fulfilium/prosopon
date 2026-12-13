@@ -1,5 +1,5 @@
 use clocked::{Machine, Part, Readout, Reset, Tick};
-use viewtree::Attr::{AriaControls, AriaExpanded, AriaLabel, Class, Id, Type};
+use viewtree::Attr::{self, AriaControls, AriaExpanded, AriaLabel, Class, Id, Type};
 use viewtree::node::{Never, el};
 use viewtree::{Node, Tag};
 
@@ -16,6 +16,12 @@ pub enum Fold {
 }
 
 impl Fold {
+    /// `Open` for a saved open flag, `Shut` for a saved shut one.
+    #[must_use]
+    pub fn of_open(open: bool) -> Self {
+        if open { Fold::Open } else { Fold::Shut }
+    }
+
     #[must_use]
     pub fn flip(self) -> Self {
         match self {
@@ -98,6 +104,7 @@ pub struct Disclosure {
     header: Header,
     fold: Fold,
     body_id: String,
+    button: Vec<(Attr, String)>,
 }
 
 impl Disclosure {
@@ -107,7 +114,16 @@ impl Disclosure {
             header: header.into(),
             fold,
             body_id: body_id.into(),
+            button: Vec::new(),
         }
+    }
+
+    /// Puts `attrs` on the header button, for a page that finds the button by `data-key` or `data-field`. The button's
+    /// own `class`, `type`, `aria-expanded`, `aria-controls` and `aria-label` stay as the disclosure sets them.
+    #[must_use]
+    pub fn with_button(mut self, attrs: impl IntoIterator<Item = (Attr, String)>) -> Self {
+        self.button = attrs.into_iter().collect();
+        self
     }
 
     /// The header, and when the fold is open the region holding `body`, which the caller's nodes fill and which is
@@ -130,7 +146,10 @@ impl Disclosure {
                     .collect(),
             ),
         };
-        let header = el(Tag::Button)
+        let header = self
+            .button
+            .iter()
+            .fold(el(Tag::Button), |button, (a, v)| button.set(*a, v.as_str()))
             .set(Class, "tap fold")
             .set(Type, "button")
             .set(AriaExpanded, self.fold.aria())

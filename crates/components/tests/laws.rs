@@ -10,8 +10,9 @@ use components::{
 };
 use components::{Date, Field, Kind, Said, Typed};
 use proptest::prelude::*;
+use std::collections::BTreeMap;
 use std::num::NonZeroU8;
-use viewtree::Attr::Class;
+use viewtree::Attr::{AriaControls, AriaExpanded, AriaLabel, Class, Data, Type};
 use viewtree::Tag;
 use viewtree::node::{Never, el};
 
@@ -209,18 +210,31 @@ proptest! {
     }
 
     #[test]
-    fn a_disclosure_obeys_the_laws(fold in fold(), drawn in any::<bool>()) {
+    fn a_disclosure_obeys_the_laws(fold in fold(), drawn in any::<bool>(), attributed in any::<bool>()) {
         let (header, name) = if drawn {
             let icon = el::<Never>(Tag::Span).set(Class, "icon").node();
             (Header::drawn("More", vec![icon]), Some("More"))
         } else {
             (Header::from("Details"), None)
         };
-        let d = Disclosure::new(header, fold, "details-body");
+        // The first two are the page's own; the rest try to take the button's.
+        let caller = [
+            (Data("key"), "row-3"),
+            (Data("field"), "head"),
+            (AriaExpanded, "maybe"),
+            (AriaControls, "elsewhere"),
+            (AriaLabel, "Other"),
+            (Type, "submit"),
+        ];
+        let mut d = Disclosure::new(header, fold, "details-body");
+        if attributed {
+            d = d.with_button(caller.iter().map(|&(a, v)| (a, v.to_owned())));
+        }
+        let kept: &[_] = if attributed { &caller[..2] } else { &[] };
         draw_is_idempotent::<Disclosure>(&(), &d);
         thumb_size(&Disclosure::view(&(), &d));
         prop_assert_eq!(events_are_taken::<Disclosure>(&(), &d), vec![vec![Press]]);
-        expanded_is_the_fold(&Disclosure::view(&(), &d), fold, name);
+        expanded_is_the_fold(&Disclosure::view(&(), &d), fold, name, kept);
     }
 
     #[test]
@@ -231,6 +245,11 @@ proptest! {
         let before = folds(&sets);
         let mut after = before.clone();
         after.follow(names.iter().copied());
+        // `set_ones` lists the model: each set key at its last fold, and only those `follow` kept.
+        let mut model: BTreeMap<u8, Fold> = sets.iter().copied().collect();
+        prop_assert_eq!(before.set_ones(), model.clone());
+        model.retain(|key, _| names.contains(key));
+        prop_assert_eq!(after.set_ones(), model);
         for key in 0u8..6 {
             prop_assert_eq!(is_set(&after, key), is_set(&before, key) && names.contains(&key));
             if is_set(&after, key) {

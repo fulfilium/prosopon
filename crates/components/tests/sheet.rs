@@ -99,7 +99,7 @@ proptest! {
         let sheet = sheet(fold, Share::clamped(0.5), inset);
         draw_is_idempotent::<Sheet>(&(), &sheet);
         thumb_size(&Sheet::view(&(), &sheet));
-        expanded_is_the_fold(&Sheet::view(&(), &sheet), fold, None);
+        expanded_is_the_fold(&Sheet::view(&(), &sheet), fold, None, &[]);
         let outs = events_are_taken::<Sheet>(&(), &sheet);
         // The header's press is its one handler.
         match fold {
@@ -178,7 +178,7 @@ proptest! {
         draw_is_idempotent::<ActionSheet<usize>>(&(), &sheet);
         let view = ActionSheet::view(&(), &sheet);
         thumb_size(&view);
-        expanded_is_the_fold(&view, fold, None);
+        expanded_is_the_fold(&view, fold, None, &[]);
         let shut = vec![action_sheet::Out::Became(Fold::Shut), action_sheet::Out::Focus(Opener::Page)];
         let outs = events_are_taken::<ActionSheet<usize>>(&(), &sheet);
         match fold {

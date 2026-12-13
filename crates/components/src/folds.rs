@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Display};
 use std::str::FromStr;
 
@@ -29,6 +29,12 @@ impl<K: Ord + Clone, const N: usize> Folds<K, N> {
     #[must_use]
     pub fn of(&self, key: &K, unset: Fold) -> Fold {
         self.keyed.reading().get(key).copied().unwrap_or(unset)
+    }
+
+    /// Every fold that was set, shut ones included, each as it stands.
+    #[must_use]
+    pub fn set_ones(&self) -> BTreeMap<K, Fold> {
+        self.keyed.reading()
     }
 
     /// Sets `key` to `want`. It holds the key first, and presses only when the fold is not already `want`, so a set
