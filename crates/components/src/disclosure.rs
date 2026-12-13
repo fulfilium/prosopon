@@ -16,6 +16,12 @@ pub enum Fold {
 }
 
 impl Fold {
+    /// `Open` for a saved open flag, `Shut` for a saved shut one.
+    #[must_use]
+    pub fn of_open(open: bool) -> Self {
+        if open { Fold::Open } else { Fold::Shut }
+    }
+
     #[must_use]
     pub fn flip(self) -> Self {
         match self {
