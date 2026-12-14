@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use prodrome::composed::Composed;
 use prodrome::event::{Hash, TodoEvent, TodoId};
 use prodrome::fold;
-use prodrome::fpl::{self, Env, Stores};
-use prodrome::groups::Plan;
+use prodrome::fpl::{self, Stores};
+use prodrome::groups::{Groups, Moves, Plan, Root};
 use prodrome::join;
 use prodrome::policy::Untrusted;
 use prodrome::reference::Todo;
@@ -273,8 +273,8 @@ fn groups(row: &Value) -> Vec<&str> {
 fn the_store_lists_what_the_library_keeps_and_says_what_it_leaves_out() {
     let (dir, host) = fixtures();
 
-    // The rooted store: each open todo with its price against the root, lowest first; the completed todo
-    // is not a row, and the todo in no group has the price 1 and comes last.
+    // The rooted store: each open todo with its price against the root, lowest first, then the groups, which have
+    // none; the completed todo is not a row, and the todo in no group has the price 1.
     let mut page = Browser::open(&format!("#/?http://{host}/rooted/"));
     let rows = page.settle(&loopback(host)).expect("a list");
     let mut listed = ids(&rows);
@@ -285,13 +285,18 @@ fn the_store_lists_what_the_library_keeps_and_says_what_it_leaves_out() {
             "build", "compile", "docs", "errands", "guide", "lint", "plan", "triage"
         ]
     );
-    let prices: Vec<f64> = rows
+    let with_price: Vec<(&str, f64)> = rows
         .iter()
-        .map(|r| r["price"].as_f64().expect("a price"))
+        .filter_map(|r| Some((r["id"].as_str()?, r["price"].as_f64()?)))
         .collect();
+    let prices: Vec<f64> = with_price.iter().map(|(_, price)| *price).collect();
     assert!(prices.is_sorted(), "{prices:?}");
     let row = |id: &str| rows.iter().find(|r| r["id"] == id).expect("a row");
-    assert_eq!(rows.last().map(|r| &r["id"]), Some(&json!("errands")));
+    // A group has no price, and its row follows the priced ones.
+    for group in ["plan", "build", "docs"] {
+        assert_eq!(row(group)["price"], Value::Null, "{group}");
+    }
+    assert_eq!(with_price.len(), rows.len() - 3);
     assert_eq!(row("errands")["price"], 1.0);
     assert_eq!(groups(row("errands")), Vec::<&str>::new());
     assert_eq!(groups(row("compile")), ["Build it"]);
@@ -415,12 +420,13 @@ fn library(store: &Path, id: &str) -> Library {
     let id = TodoId::new(id).expect("an id");
     let open: Vec<Entry<TodoEvent<Todo>>> =
         entries.iter().filter(|e| e.is_open()).cloned().collect();
-    let none = Env::new();
-    let env = open
-        .first()
-        .and_then(|e| set.member(&fold::prodrome_of(e.genesis.as_ref())))
-        .map_or(&none, |member| &member.env);
-    let plan = Plan::read(&open, env, fpl::instant_of(now)).expect("a plan");
+    let store = fold::prodrome_of(open.first().and_then(|e| e.genesis.as_ref()));
+    let now = fpl::instant_of(now);
+    let moves = Moves::of(&open);
+    let Root::One(root) = Groups::read(&open, now, &set).root(&store) else {
+        panic!("the store has one root")
+    };
+    let plan = Plan::read_with(&open, &(store.clone(), root), now, &moves, &set).expect("a plan");
     let created = |todo: &TodoId| {
         nodes
             .iter()
@@ -450,10 +456,10 @@ fn library(store: &Path, id: &str) -> Library {
         })
         .collect();
     Library {
-        price: plan.price(&id),
+        price: plan.price(&(store.clone(), id.clone())),
         groups: plan
-            .groups_of(&id)
-            .map(|group| created(group).expect("a group's text"))
+            .groups_of(&(store, id))
+            .map(|(_, group)| created(group).expect("a group's text"))
             .collect(),
         history,
     }
