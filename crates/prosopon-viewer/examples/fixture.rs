@@ -1,5 +1,6 @@
-//! Writes the fixture stores of the tests, `rooted/`, `unrooted/` and `tampered/`, into the directory named by the argument, so the
-//! browser scene serves the stores the Rust scene reads (`tests/support/fixture.rs`).
+//! Writes the fixture stores of the tests, `rooted/`, `unrooted/`, `tampered/`, `east/` and `west/`, into the directory named by the
+//! argument, so the browser scene serves the stores the Rust scene reads (`tests/support/fixture.rs`). `pair.json` holds the geneses
+//! of `east` and `west`, which a nonce makes new at each write and which the scene names an objective by.
 
 #[path = "../tests/support/fixture.rs"]
 mod fixture;
@@ -9,7 +10,15 @@ fn main() {
         eprintln!("usage: fixture <directory>");
         std::process::exit(64);
     };
-    if let Err(e) = fixture::write_all(std::path::Path::new(&dir)) {
+    let dir = std::path::Path::new(&dir);
+    let written = fixture::write_all(dir)
+        .map_err(|e| e.to_string())
+        .and_then(|pair| {
+            let geneses =
+                serde_json::json!({"east": pair.east.to_hex(), "west": pair.west.to_hex()});
+            std::fs::write(dir.join("pair.json"), geneses.to_string()).map_err(|e| e.to_string())
+        });
+    if let Err(e) = written {
         eprintln!("fixture: {e}");
         std::process::exit(1);
     }

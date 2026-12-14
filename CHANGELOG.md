@@ -1,5 +1,6 @@
 # Changelog
 
+- The viewer's address takes an objective, `&+<genesis>/<id>` after the stores: the list is one plan over every listed store, priced under that group, and a todo the objective does not reach reads the price 1. An objective whose store is not listed, or that is no group there, is a notice. Without one, each store is priced under its own root, as before. The Prodrome is pinned at 099331d2, whose `Plan::read_with` prices a set of stores; a group has no price, and an action's price follows from the effects that move situations.
 - `Field`'s answer is `Heard`: `Typed(Typed)`, and `Enter` or `Escape` from a one-line kind. `Kind::Line` and `Kind::Search` take a `most`, an optional limit in characters, and `Kind::Verbatim { case, most }` is a line that the keyboard takes as typed (`Case::AsTyped` or `Capitals`).
 - Add `Field::prompt`, words drawn inside the empty box as its `placeholder`; the label stays the field's name.
 - Add `Fold::of_open`, the fold for a saved open flag.

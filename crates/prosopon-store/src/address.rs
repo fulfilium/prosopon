@@ -1,6 +1,9 @@
-//! What the page shows, read once from the page's fragment: `#<route>[?<store>[&<store>...]]`, where the route
-//! is `/` for the list or `/todo/[<part>/]<id>` for a todo's page, and a store is `[label=]where[!genesis]`
-//! with `where` as `gh:owner/repo[@ref][/dir...]` or a base URL. A fragment that names no store, an empty one
+//! What the page shows, read once from the page's fragment: `#<route>[?<store>[&<store>...][&+<genesis>/<id>]]`,
+//! where the route is `/` for the list or `/todo/[<part>/]<id>` for a todo's page, and a store is
+//! `[label=]where[!genesis]` with `where` as `gh:owner/repo[@ref][/dir...]` or a base URL. The part that starts
+//! with `+` is the objective, the group the list is priced under: no store's text starts with `+` (a label is
+//! `a-z`, `0-9`, `_` and `-`, a place starts with `gh:` or `http`), so it cannot be read as a store, and a store
+//! may be labelled `objective`. A fragment that names no store, an empty one
 //! or `#/` or `#/todo/<id>` or any of these with a bare `?`, means the one store at the page's own base URL: the
 //! directory the page is served from, which the host gives with the fragment. A value of [`Address`] is one that can be
 //! fetched, a value of [`Stores`] is one to eight of them whose labels are told apart, and a value of
@@ -9,7 +12,8 @@
 //! Four laws hold, and `tests/address.rs` checks them:
 //!
 //! - what [`Address::read`] reads, [`Display`](fmt::Display) prints back to the same value, and so does
-//!   what [`Fragment::read`] reads, whether its route is the list or a todo and however many stores it names;
+//!   what [`Fragment::read`] reads, whether its route is the list or a todo, however many stores it names, and
+//!   whether it names an objective;
 //! - the URLs of a `gh:` address have the owner and repository the address names, whatever `.` and `..`
 //!   its text holds, because a `.` or `..` part of a ref or a directory is refused.
 
@@ -71,6 +75,8 @@ pub enum Refused {
     Reopen { shown: String, asked: String },
     #[error("{0:?} is not a todo's id (a-z, 0-9, _ and -)")]
     Todo(String),
+    #[error("{0:?} is not one objective: + and a genesis (64 lowercase hex), /, and a todo's id")]
+    Objective(String),
     #[error("{0:?} is not the label of a part of the list (a-z, 0-9, _ and -)")]
     Part(String),
 }
@@ -466,7 +472,12 @@ impl Stores {
     /// The text after the `?`: stores joined by `&`. Text that names none means the store at `site`, the
     /// page's base URL.
     pub fn read(site: &str, text: &str) -> Result<Self, Refused> {
-        let mut parts = text.split('&').filter(|part| !part.is_empty());
+        Stores::of(site, text.split('&'))
+    }
+
+    /// The stores that `parts` write, in order; no part that is not empty means the store at `site`.
+    fn of<'a>(site: &str, parts: impl IntoIterator<Item = &'a str>) -> Result<Self, Refused> {
+        let mut parts = parts.into_iter().filter(|part| !part.is_empty());
         let Some(first) = parts.next() else {
             return Ok(Stores {
                 first: Address::beside(site)?,
@@ -628,28 +639,97 @@ impl fmt::Display for Route {
     }
 }
 
-/// A page's fragment, `location.hash`: `#<route>[?<store>[&<store>...]]`.
+/// A todo of a store, as a link names it: the genesis of the store, and the todo's id.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Objective {
+    pub genesis: Hash,
+    pub id: TodoId,
+}
+
+impl Objective {
+    /// `<genesis>/<id>`, which follows the `+`.
+    fn read(text: &str) -> Result<Self, Refused> {
+        let refused = || Refused::Objective(format!("+{text}"));
+        let (genesis, id) = text.split_once('/').ok_or_else(refused)?;
+        Ok(Objective {
+            genesis: Hash::new(genesis.to_owned()).map_err(|_| refused())?,
+            id: TodoId::new(id).map_err(|_| refused())?,
+        })
+    }
+}
+
+/// What the list is priced under.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Pricing {
+    /// Each store's todos under that store's own root.
+    Own,
+    /// All the listed todos under one group of any store.
+    Under(Objective),
+}
+
+impl Pricing {
+    /// The parts of the link that start with `+`: none, or one.
+    fn read(parts: &[&str]) -> Result<Self, Refused> {
+        match parts {
+            [] => Ok(Pricing::Own),
+            [one] => Objective::read(&one[1..]).map(Pricing::Under),
+            several => Err(Refused::Objective(several.join("&"))),
+        }
+    }
+}
+
+/// What a link asks the page to read: the stores, and what prices their list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Scope {
+    pub stores: Stores,
+    pub pricing: Pricing,
+}
+
+/// A page's fragment, `location.hash`: `#<route>[?<store>[&<store>...][&+<genesis>/<id>]]`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fragment {
     pub route: Route,
-    pub stores: Stores,
+    pub scope: Scope,
 }
 
 impl Fragment {
     /// The fragment `hash` of a page served from the base URL `site`.
     pub fn read(site: &str, hash: &str) -> Result<Self, Refused> {
         let fragment = hash.strip_prefix('#').unwrap_or(hash);
-        let (route, stores) = fragment.split_once('?').unwrap_or((fragment, ""));
+        let (route, rest) = fragment.split_once('?').unwrap_or((fragment, ""));
+        let (objectives, stores): (Vec<&str>, Vec<&str>) =
+            rest.split('&').partition(|part| part.starts_with('+'));
         Ok(Fragment {
-            stores: Stores::read(site, stores)?,
+            scope: Scope {
+                stores: Stores::of(site, stores)?,
+                pricing: Pricing::read(&objectives)?,
+            },
             route: Route::read(route)?,
         })
     }
 }
 
+impl fmt::Display for Pricing {
+    /// The part that follows the stores, with its `&`: nothing for [`Pricing::Own`].
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Pricing::Own => Ok(()),
+            Pricing::Under(Objective { genesis, id }) => {
+                write!(f, "&+{}/{}", genesis.to_hex(), id.as_str())
+            }
+        }
+    }
+}
+
+impl fmt::Display for Scope {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}{}", self.stores, self.pricing)
+    }
+}
+
 impl fmt::Display for Fragment {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "#{}?{}", self.route, self.stores)
+        write!(f, "#{}?{}", self.route, self.scope)
     }
 }
 

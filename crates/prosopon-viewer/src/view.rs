@@ -4,7 +4,7 @@ use viewtree::{Attr, Node, view};
 
 use crate::model::{Load, Model};
 use crate::msg::Msg;
-use prosopon_store::address::{Fragment, Key, Route, Stores};
+use prosopon_store::address::{Fragment, Key, Route, Scope};
 use prosopon_store::list::{Listing, Order, Page, Standing, Wait};
 
 impl Model {
@@ -14,16 +14,12 @@ impl Model {
             Model::Refused(refused) => {
                 view! { Div "viewer" [para("refused", refused.to_string())] }
             }
-            Model::Open {
-                stores,
-                route,
-                load,
-            } => match (load, route) {
+            Model::Open { scope, route, load } => match (load, route) {
                 (Load::Failed(words), _) => {
                     view! { Div "viewer" [para("failed", words.as_str())] }
                 }
                 (Load::Typesetting(listing) | Load::Listed(listing), Route::Todo(key)) => {
-                    view! { Div "viewer" [notices(listing), todo(listing, stores, key)] }
+                    view! { Div "viewer" [notices(listing), todo(listing, scope, key)] }
                 }
                 (Load::Listed(listing), Route::List) => {
                     view! { Div "viewer" [notices(listing), list()] }
@@ -52,24 +48,24 @@ fn list() -> Node<Msg> {
 }
 
 /// A link to the store's list, the one place every page of a todo leads back to.
-fn to_list(stores: &Stores) -> Node<Msg> {
+fn to_list(scope: &Scope) -> Node<Msg> {
     let href = Fragment {
         route: Route::List,
-        stores: stores.clone(),
+        scope: scope.clone(),
     }
     .to_string();
     view! { A "to-list" {Attr::Href => href} ["The open todos"] }
 }
 
 /// The page of the todo `key`, or the words that the store holds none.
-fn todo(listing: &Listing, stores: &Stores, key: &Key) -> Node<Msg> {
+fn todo(listing: &Listing, scope: &Scope, key: &Key) -> Node<Msg> {
     match listing.page(key) {
         None => view! { Section "todo" [
-            to_list(stores),
+            to_list(scope),
             para("not-held", format!("The store holds no todo {}.", key.id.as_str())),
         ] },
         Some(page) => view! { Section "todo" [
-            to_list(stores),
+            to_list(scope),
             view! { H1 "text" [page.todo.text.as_str()] },
             para("price", price(page)),
             groups(page),

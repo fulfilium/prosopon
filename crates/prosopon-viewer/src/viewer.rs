@@ -38,7 +38,9 @@ impl Program for Viewer {
 fn heard(input: Input) -> Msg {
     match input {
         Input::Answered { ask, answer } => Msg::Answered(ask, answer),
-        Input::Context(Location { base, hash }) => Msg::Moved(Fragment::read(&base, &hash)),
+        Input::Context(Location { base, hash }) => {
+            Msg::Moved(Fragment::read(&base, &hash).map(Box::new))
+        }
         Input::Held { ask, .. }
         | Input::Heard { ask, .. }
         | Input::Opened { ask }

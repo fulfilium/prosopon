@@ -9,20 +9,20 @@ use std::collections::BTreeMap;
 
 use prodrome::composed::Composed;
 use prodrome::dag::{Excluded, Unread as Unparsed};
-use prodrome::event::{Hash, TodoEvent, TodoId};
+use prodrome::event::{Hash, TodoEvent};
 use prodrome::fold;
-use prodrome::fpl::{self, Env, Prodrome};
-use prodrome::groups::{Plan, Root};
+use prodrome::fpl::{self, FplError, Lack, Prodrome, Stores as Members};
+use prodrome::groups::{self, Groups, Located, Moves, Plan, Root};
 use prodrome::join::{self, Address, Grouped, Line, Placed};
 use prodrome::literal::Datetime;
 use prodrome::policy::Untrusted;
 use prodrome::reference::Todo;
-use prodrome::registers::{self, Genesis};
+use prodrome::registers;
 use prodrome::sides::Sided;
 use prodrome::view::{self, Entry};
 use prodrome_wasm_exports::{Replica, Sender};
 
-use crate::address::{Fragment, Key, Name, Part, Pin, Route, Stores};
+use crate::address::{Fragment, Key, Name, Part, Pin, Pricing, Route, Scope, Stores};
 use crate::list::{
     Event, Fetched, LeftOut, Listing, Missing, Named, Notice, Order, Outcome, Page, Row, Standing,
     Unpriced, Unread, Wait, Why,
@@ -153,16 +153,16 @@ fn part_labels(grouped: &Grouped<Composite>, labels: &[Name]) -> Vec<Part> {
 
 /// What each todo says, by its prodrome: the body of its content record where it has one, and the text of its
 /// `Created` otherwise.
-fn texts(
-    folded: &registers::Folded<TodoEvent<Todo>>,
-    now: Datetime,
-) -> BTreeMap<(Genesis, TodoId), String> {
+fn texts(folded: &registers::Folded<TodoEvent<Todo>>, now: Datetime) -> BTreeMap<Located, String> {
     let mut texts = BTreeMap::new();
     for (genesis, prodrome) in folded.prodromes() {
         for (todo, stamps) in prodrome {
             for stamp in stamps {
                 if let TodoEvent::Created(created) = &*stamp.event {
-                    texts.insert((*genesis, todo.clone()), created.text.clone());
+                    texts.insert(
+                        (fold::prodrome_of(genesis.as_ref()), todo.clone()),
+                        created.text.clone(),
+                    );
                 }
             }
         }
@@ -170,7 +170,7 @@ fn texts(
             let body: Vec<&str> = records.iter().map(|r| r.payload.body.as_str()).collect();
             let body = body.join(" | ");
             if !body.is_empty() {
-                texts.insert((*genesis, todo), body);
+                texts.insert((fold::prodrome_of(genesis.as_ref()), todo), body);
             }
         }
     }
@@ -195,7 +195,7 @@ struct Waits<'a> {
     /// The label of each part, where the list shows several; a todo is then named by its part and its id.
     shown: Option<&'a [Part]>,
     keys: &'a [Key],
-    stores: &'a Stores,
+    scope: &'a Scope,
 }
 
 impl Waits<'_> {
@@ -212,7 +212,7 @@ impl Waits<'_> {
             label: key.to_string(),
             href: Fragment {
                 route: Route::Todo(key.clone()),
-                stores: self.stores.clone(),
+                scope: self.scope.clone(),
             }
             .to_string(),
         }
@@ -249,52 +249,46 @@ fn qualifier(store: &str) -> String {
 /// What the library read of the stores together, with what the page needs to say of each row.
 struct Reading<'a> {
     folded: registers::Folded<TodoEvent<Todo>>,
-    texts: BTreeMap<(Genesis, TodoId), String>,
-    /// The plan of each listed prodrome, over its own open todos.
-    plans: BTreeMap<Prodrome, Plan>,
+    texts: BTreeMap<Located, String>,
+    plans: Plans,
     parts: &'a [Part],
     waits: Waits<'a>,
 }
 
 impl Reading<'_> {
-    fn plan_of(&self, entry: &Entry<TodoEvent<Todo>>) -> Option<&Plan> {
-        self.plans.get(&fold::prodrome_of(entry.genesis.as_ref()))
-    }
-
     fn price(&self, entry: &Entry<TodoEvent<Todo>>) -> Option<f64> {
-        self.plan_of(entry).and_then(|plan| plan.price(&entry.key))
+        self.plans
+            .of(entry)
+            .and_then(|plan| plan.price(&groups::located(entry)))
     }
 
-    fn said(&self, genesis: &Genesis, id: &TodoId) -> Named {
+    fn said(&self, at: &Located) -> Named {
         Named {
-            id: id.as_str().to_owned(),
-            text: self
-                .texts
-                .get(&(*genesis, id.clone()))
-                .cloned()
-                .unwrap_or_default(),
+            id: at.1.as_str().to_owned(),
+            text: self.texts.get(at).cloned().unwrap_or_default(),
         }
     }
 
     fn groups(&self, entry: &Entry<TodoEvent<Todo>>) -> Vec<Named> {
-        self.plan_of(entry)
+        self.plans
+            .of(entry)
             .into_iter()
-            .flat_map(|plan| plan.groups_of(&entry.key))
-            .map(|id| self.said(&entry.genesis, id))
+            .flat_map(|plan| plan.groups_of(&groups::located(entry)))
+            .map(|at| self.said(at))
             .collect()
     }
 
-    fn row(&self, line: &Line<TodoEvent<Todo>>, key: &Key, stores: &Stores) -> Row {
+    fn row(&self, line: &Line<TodoEvent<Todo>>, key: &Key, scope: &Scope) -> Row {
         let entry = &line.entry;
         Row {
-            todo: self.said(&entry.genesis, &entry.key),
+            todo: self.said(&groups::located(entry)),
             store: self.parts[line.part].to_string(),
             price: self.price(entry),
             groups: self.groups(entry),
             waits: self.waits.of(line),
             href: Fragment {
                 route: Route::Todo(key.clone()),
-                stores: stores.clone(),
+                scope: scope.clone(),
             }
             .to_string(),
         }
@@ -308,11 +302,11 @@ impl Reading<'_> {
             Standing::Closed
         };
         let order = self
-            .plan_of(entry)
-            .and_then(unpriced)
+            .plans
+            .unpriced(entry)
             .map_or(Order::Priced, Order::Unpriced);
         Page {
-            todo: self.said(&entry.genesis, &entry.key),
+            todo: self.said(&groups::located(entry)),
             part: self.parts[line.part].clone(),
             order,
             standing,
@@ -366,38 +360,135 @@ fn addresses(
     (addresses, at, notices)
 }
 
-/// The plan of each listed prodrome of `grouped`, and a notice for each that has no price.
+/// The plan of `open` under the objective `at`, a group of any store of `set`.
+fn plan_under(
+    open: &[Entry<TodoEvent<Todo>>],
+    at: &Located,
+    now: Datetime,
+    set: &Members,
+) -> Result<Plan, FplError> {
+    Plan::read_with(open, at, fpl::instant_of(now), &Moves::of(open), set)
+}
+
+/// The plan of one store under its own root: the plan under the one group that no group of the store names. A
+/// store with no one root has no objective, and its plan has no price.
+fn own_plan(
+    open: &[Entry<TodoEvent<Todo>>],
+    store: &Prodrome,
+    now: Datetime,
+    set: &Members,
+) -> Result<Plan, FplError> {
+    let instant = fpl::instant_of(now);
+    match Groups::read(open, instant, set).root(store) {
+        Root::One(root) => plan_under(open, &(store.clone(), root), now, set),
+        Root::Several(_) | Root::Missing => {
+            Plan::read_unpriced(open, instant, &Moves::of(open), set)
+        }
+    }
+}
+
+/// What prices the listed todos: a plan for each listed store, or one plan for all of them.
+enum Plans {
+    /// Each store's open todos under its own root.
+    Own(BTreeMap<Prodrome, Plan>),
+    /// Every listed open todo under one objective.
+    Under(Plan),
+}
+
+impl Plans {
+    fn of(&self, entry: &Entry<TodoEvent<Todo>>) -> Option<&Plan> {
+        match self {
+            Plans::Own(plans) => plans.get(&fold::prodrome_of(entry.genesis.as_ref())),
+            Plans::Under(plan) => Some(plan),
+        }
+    }
+
+    /// Why the entry's store gives no price: only a store read under its own root can lack its root.
+    fn unpriced(&self, entry: &Entry<TodoEvent<Todo>>) -> Option<Unpriced> {
+        match self {
+            Plans::Own(_) => self
+                .of(entry)
+                .and_then(|plan| unpriced(plan, &fold::prodrome_of(entry.genesis.as_ref()))),
+            Plans::Under(_) => None,
+        }
+    }
+}
+
+/// How a member that no listed store holds is named on the page: a store by the qualifier the reference wrote, and
+/// a todo by its genesis and key.
+fn lacking(lack: &Lack) -> String {
+    match lack {
+        Lack::Store { store, entity } => format!("{}/{entity}", qualifier(store)),
+        Lack::Entity(node) => match &node.prodrome {
+            Prodrome::Genesis(genesis) => format!("{}…/{}", crate::list::short(genesis), node.key),
+            Prodrome::Legacy => node.key.clone(),
+        },
+    }
+}
+
+/// The open todos of the lines whose part `keep` keeps.
+fn open_of(
+    listed: &join::Listed<TodoEvent<Todo>>,
+    keep: impl Fn(usize) -> bool,
+) -> Vec<Entry<TodoEvent<Todo>>> {
+    listed
+        .lines
+        .iter()
+        .filter(|line| keep(line.part) && line.entry.is_open())
+        .map(|line| line.entry.clone())
+        .collect()
+}
+
+/// The plans of what the list shows, and a notice for each store that has no price, or for the objective that no
+/// listed store holds as a group, and for each member of its tree that no listed store holds. Those read as the
+/// identity.
 fn plans(
     grouped: &Grouped<Composite>,
     listed: &join::Listed<TodoEvent<Todo>>,
     parts: &[Part],
     now: Datetime,
-) -> Result<(BTreeMap<Prodrome, Plan>, Vec<Notice>), Unread> {
-    let none = Env::new();
-    let mut plans = BTreeMap::new();
-    let mut notices = Vec::new();
-    for (index, part) in grouped.parts.iter().enumerate() {
-        if part.listing != join::Listing::Listed {
-            continue;
+    pricing: &Pricing,
+) -> Result<(Plans, Vec<Notice>), Unread> {
+    let library = |e: FplError| Unread::Library(e.to_string());
+    match pricing {
+        Pricing::Own => {
+            let mut plans = BTreeMap::new();
+            let mut notices = Vec::new();
+            for (index, part) in grouped.parts.iter().enumerate() {
+                if part.listing != join::Listing::Listed {
+                    continue;
+                }
+                let open = open_of(listed, |line| line == index);
+                let plan = own_plan(&open, &part.prodrome, now, &listed.set).map_err(library)?;
+                if let Some(why) = unpriced(&plan, &part.prodrome) {
+                    notices.push(Notice::Unpriced {
+                        part: parts[index].clone(),
+                        why,
+                    });
+                }
+                plans.insert(part.prodrome.clone(), plan);
+            }
+            Ok((Plans::Own(plans), notices))
         }
-        let open: Vec<Entry<TodoEvent<Todo>>> = listed
-            .lines
-            .iter()
-            .filter(|line| line.part == index && line.entry.is_open())
-            .map(|line| line.entry.clone())
-            .collect();
-        let env = listed.set.member(&part.prodrome).map_or(&none, |m| &m.env);
-        let plan =
-            Plan::read(&open, env, fpl::instant_of(now)).map_err(|e| Unread::Library(e.0))?;
-        if let Some(why) = unpriced(&plan) {
-            notices.push(Notice::Unpriced {
-                part: parts[index].clone(),
-                why,
-            });
+        Pricing::Under(objective) => {
+            let at = (Prodrome::Genesis(objective.genesis), objective.id.clone());
+            let plan =
+                plan_under(&open_of(listed, |_| true), &at, now, &listed.set).map_err(library)?;
+            let notices = if plan.group(&at).is_some() {
+                let labels: Vec<String> = plan.lacks(&at).iter().map(lacking).collect();
+                if labels.is_empty() {
+                    Vec::new()
+                } else {
+                    vec![Notice::Lacking { labels }]
+                }
+            } else {
+                vec![Notice::NoObjective {
+                    objective: objective.clone(),
+                }]
+            };
+            Ok((Plans::Under(plan), notices))
         }
-        plans.insert(part.prodrome.clone(), plan);
     }
-    Ok((plans, notices))
 }
 
 impl Listing {
@@ -405,9 +496,9 @@ impl Listing {
     /// object, is left out with everything that rests on it, as the library's `Replica` reads it. A store that
     /// could not be read, or whose genesis the link pins and it does not hold, is a notice, and the other
     /// stores are listed.
-    pub fn read(outcomes: &[&Outcome], stores: &Stores, now: Datetime) -> Result<Self, Unread> {
-        let labels = stores.labels();
-        let (addresses, at, mut notices) = addresses(outcomes, stores, &labels);
+    pub fn read(outcomes: &[&Outcome], scope: &Scope, now: Datetime) -> Result<Self, Unread> {
+        let labels = scope.stores.labels();
+        let (addresses, at, mut notices) = addresses(outcomes, &scope.stores, &labels);
         let grouped = join::group(addresses);
         for (place, index) in grouped.placed.iter().zip(&at) {
             if let Placed::Unpinned { wanted, held } = place {
@@ -444,7 +535,7 @@ impl Listing {
         let library = |e: &dyn std::fmt::Display| Unread::Library(e.to_string());
         let listed = join::list(&grouped, now, &Untrusted::none()).map_err(|e| library(&e))?;
         let (nodes, _) = Composite::sides(grouped.union.nodes().map_err(|e| library(&e))?);
-        let (plans, unpriced) = plans(&grouped, &listed, &parts, now)?;
+        let (plans, unpriced) = plans(&grouped, &listed, &parts, now, &scope.pricing)?;
         notices.extend(unpriced);
 
         let listed_parts = grouped
@@ -470,7 +561,7 @@ impl Listing {
             waits: Waits {
                 shown,
                 keys: &keys,
-                stores,
+                scope,
             },
         };
         let mut sorted: Vec<usize> = (0..listed.lines.len()).collect();
@@ -484,7 +575,7 @@ impl Listing {
         let rows = sorted
             .iter()
             .filter(|index| listed.lines[**index].entry.is_open())
-            .map(|index| reading.row(&listed.lines[*index], &keys[*index], stores))
+            .map(|index| reading.row(&listed.lines[*index], &keys[*index], scope))
             .collect();
         let pages = sorted
             .iter()
@@ -500,8 +591,8 @@ impl Listing {
 }
 
 /// Why `plan` gives no price, where it gives none.
-fn unpriced(plan: &Plan) -> Option<Unpriced> {
-    match plan.root() {
+fn unpriced(plan: &Plan, store: &Prodrome) -> Option<Unpriced> {
+    match plan.root(store) {
         Root::One(_) => None,
         Root::Missing => Some(Unpriced::NoRoot),
         Root::Several(roots) => Some(Unpriced::Several(
