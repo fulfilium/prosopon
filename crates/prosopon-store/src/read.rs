@@ -22,7 +22,7 @@ use prodrome::sides::Sided;
 use prodrome::view::{self, Entry};
 use prodrome_wasm_exports::{Replica, Sender};
 
-use crate::address::{Fragment, Key, Name, Part, Pin, Route, Stores};
+use crate::address::{Fragment, Key, Name, Part, Pin, Route, Scope, Stores};
 use crate::list::{
     Event, Fetched, LeftOut, Listing, Missing, Named, Notice, Order, Outcome, Page, Row, Standing,
     Unpriced, Unread, Wait, Why,
@@ -195,7 +195,7 @@ struct Waits<'a> {
     /// The label of each part, where the list shows several; a todo is then named by its part and its id.
     shown: Option<&'a [Part]>,
     keys: &'a [Key],
-    stores: &'a Stores,
+    scope: &'a Scope,
 }
 
 impl Waits<'_> {
@@ -212,7 +212,7 @@ impl Waits<'_> {
             label: key.to_string(),
             href: Fragment {
                 route: Route::Todo(key.clone()),
-                stores: self.stores.clone(),
+                scope: self.scope.clone(),
             }
             .to_string(),
         }
@@ -281,7 +281,7 @@ impl Reading<'_> {
             .collect()
     }
 
-    fn row(&self, line: &Line<TodoEvent<Todo>>, key: &Key, stores: &Stores) -> Row {
+    fn row(&self, line: &Line<TodoEvent<Todo>>, key: &Key, scope: &Scope) -> Row {
         let entry = &line.entry;
         Row {
             todo: self.said(&groups::located(entry)),
@@ -291,7 +291,7 @@ impl Reading<'_> {
             waits: self.waits.of(line),
             href: Fragment {
                 route: Route::Todo(key.clone()),
-                stores: stores.clone(),
+                scope: scope.clone(),
             }
             .to_string(),
         }
@@ -416,9 +416,9 @@ impl Listing {
     /// object, is left out with everything that rests on it, as the library's `Replica` reads it. A store that
     /// could not be read, or whose genesis the link pins and it does not hold, is a notice, and the other
     /// stores are listed.
-    pub fn read(outcomes: &[&Outcome], stores: &Stores, now: Datetime) -> Result<Self, Unread> {
-        let labels = stores.labels();
-        let (addresses, at, mut notices) = addresses(outcomes, stores, &labels);
+    pub fn read(outcomes: &[&Outcome], scope: &Scope, now: Datetime) -> Result<Self, Unread> {
+        let labels = scope.stores.labels();
+        let (addresses, at, mut notices) = addresses(outcomes, &scope.stores, &labels);
         let grouped = join::group(addresses);
         for (place, index) in grouped.placed.iter().zip(&at) {
             if let Placed::Unpinned { wanted, held } = place {
@@ -481,7 +481,7 @@ impl Listing {
             waits: Waits {
                 shown,
                 keys: &keys,
-                stores,
+                scope,
             },
         };
         let mut sorted: Vec<usize> = (0..listed.lines.len()).collect();
@@ -495,7 +495,7 @@ impl Listing {
         let rows = sorted
             .iter()
             .filter(|index| listed.lines[**index].entry.is_open())
-            .map(|index| reading.row(&listed.lines[*index], &keys[*index], stores))
+            .map(|index| reading.row(&listed.lines[*index], &keys[*index], scope))
             .collect();
         let pages = sorted
             .iter()

@@ -6,16 +6,16 @@
 //! 3. the address printed is the address fetched: for each `gh:` text that parses, `.` and `..` attacks
 //!    included, the URLs the page fetches lie under the owner and repository the text names, with no `.`,
 //!    `..` or empty part, which a browser would rewrite;
-//! 4. a fragment, whose route is the list or a todo and which names one store or several, prints then parses to
-//!    itself;
+//! 4. a fragment, whose route is the list or a todo, which names one store or several, and which names an objective
+//!    or none, prints then parses to itself;
 //! 5. a fragment that names no store means the one store at the page's base URL, and one that names stores
-//!    means those alone.
+//!    means those alone; a part that starts with `+` is the objective and no store.
 
 use prodrome::event::TodoId;
 use proptest::prelude::*;
 use prosopon_store::address::{
-    Address, Base, Fragment, Github, Key, Label, Name, Part, Pin, Ref, Refused, Rev, Route, Stores,
-    Whence,
+    Address, Base, Fragment, Github, Key, Label, Name, Objective, Part, Pin, Pricing, Ref, Refused,
+    Rev, Route, Scope, Stores, Whence,
 };
 
 /// The directory a page is served from.
@@ -109,6 +109,16 @@ fn route() -> impl Strategy<Value = Route> {
     ]
 }
 
+fn pricing() -> impl Strategy<Value = Pricing> {
+    prop_oneof![
+        Just(Pricing::Own),
+        ("[0-9a-f]{64}", "[a-z0-9_-]{1,40}").prop_map(|(genesis, id)| Pricing::Under(Objective {
+            genesis: prodrome::event::Hash::new(genesis).expect("a name"),
+            id: TodoId::new(id).expect("an id"),
+        })),
+    ]
+}
+
 /// One to eight stores, of which no two are named alike.
 fn stores() -> impl Strategy<Value = Stores> {
     prop::collection::vec(address(), 1..=8).prop_filter_map("labels told apart", |mut all| {
@@ -124,8 +134,8 @@ proptest! {
     }
 
     #[test]
-    fn a_fragment_prints_and_parses_to_itself(route in route(), stores in stores()) {
-        let fragment = Fragment { route, stores };
+    fn a_fragment_prints_and_parses_to_itself(route in route(), stores in stores(), pricing in pricing()) {
+        let fragment = Fragment { route, scope: Scope { stores, pricing } };
         prop_assert_eq!(Fragment::read(SITE, &fragment.to_string()), Ok(fragment));
     }
 
@@ -171,7 +181,9 @@ proptest! {
 
 #[test]
 fn a_fragment_that_names_no_store_means_the_store_at_the_pages_base() {
-    let of = |hash| Fragment::read(SITE, hash).map(|f| (f.route.to_string(), f.stores.to_string()));
+    let of = |hash| {
+        Fragment::read(SITE, hash).map(|f| (f.route.to_string(), f.scope.stores.to_string()))
+    };
     let at_base = |route: &str| Ok((route.to_owned(), SITE.to_owned()));
     for hash in ["", "#", "#/", "#/?", "#/?&"] {
         assert_eq!(of(hash), at_base("/"), "{hash:?}");
@@ -187,7 +199,7 @@ fn a_fragment_that_names_no_store_means_the_store_at_the_pages_base() {
     );
     // The base is read only where it is the store, so a page on a host the grammar refuses can still open a link.
     assert_eq!(
-        Fragment::read("file:///pages/", "#/?gh:a/b").map(|f| f.stores.to_string()),
+        Fragment::read("file:///pages/", "#/?gh:a/b").map(|f| f.scope.stores.to_string()),
         Ok(named.to_owned())
     );
     assert_eq!(Fragment::read("file:///pages/", "#/"), Err(Refused::Scheme));
@@ -246,4 +258,43 @@ fn a_fragment_names_a_route_and_its_stores() {
     );
     let nine = ["gh:a/b"; 9].join("&");
     assert_eq!(stores(&nine), Err(Refused::TooMany(9)));
+}
+
+#[test]
+fn an_objective_is_the_part_that_starts_with_a_plus_and_no_store() {
+    let plus = '+';
+    let genesis = "e".repeat(64);
+    let objective = Objective {
+        genesis: prodrome::event::Hash::new(genesis.clone()).expect("a name"),
+        id: TodoId::new("ship").expect("an id"),
+    };
+    let under = Pricing::Under(objective);
+    let read = |hash: &str| {
+        Fragment::read(SITE, hash).map(|f| (f.scope.stores.to_string(), f.scope.pricing))
+    };
+    // The objective may stand anywhere among the stores and leaves them as they are; a store may be labelled `objective`.
+    let at = |stores: &str| Ok((stores.to_owned(), under.clone()));
+    let part = format!("{plus}{genesis}/ship");
+    assert_eq!(
+        read(&format!("#/?gh:a/b&gh:c/d&{part}")),
+        at("gh:a/b&gh:c/d")
+    );
+    assert_eq!(read(&format!("#/?{part}&gh:a/b")), at("gh:a/b"));
+    assert_eq!(
+        read(&format!("#/?objective=gh:a/b&{part}")),
+        at("objective=gh:a/b")
+    );
+    // An objective alone leaves the store at the page's base.
+    assert_eq!(read(&format!("#/?{part}")), at(SITE));
+    assert_eq!(read("#/?gh:a/b"), Ok(("gh:a/b".to_owned(), Pricing::Own)));
+    // One objective, a genesis, a slash and a todo's id.
+    let one = |text: &str| Err(Refused::Objective(text.to_owned()));
+    assert_eq!(
+        read(&format!("#/?gh:a/b&{plus}{genesis}")),
+        one(&format!("{plus}{genesis}"))
+    );
+    assert_eq!(
+        read(&format!("#/?{part}&{part}")),
+        one(&format!("{part}&{part}"))
+    );
 }
