@@ -6,21 +6,22 @@
 mod support;
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use prodrome::composed::Composed;
 use prodrome::event::{Hash, TodoEvent, TodoId};
 use prodrome::fold;
-use prodrome::fpl::{self, Stores};
-use prodrome::groups::{Groups, Moves, Plan, Root};
+use prodrome::fpl::{self, Prodrome, Stores};
+use prodrome::groups::{self, Groups, Moves, Plan, Root};
 use prodrome::join;
 use prodrome::policy::Untrusted;
 use prodrome::reference::Todo;
 use prodrome::registers::Node;
 use prodrome::view::{self, Entry};
 use prodrome_wasm_exports::{Replica, Sender, SideReplica};
-use prosopon_store::address::{Fragment, Key, Route};
-use prosopon_store::list::{Object, Unpriced};
+use prosopon_store::address::{Fragment, Key, Objective, Route};
+use prosopon_store::list::{Notice, Object, Unpriced};
 use prosopon_viewer::Viewer;
 use serde_json::{Value, json};
 use support::fixture;
@@ -242,15 +243,21 @@ fn sorted(rows: &[Value]) -> Vec<&str> {
 }
 
 fn fixtures() -> (PathBuf, std::net::SocketAddr) {
+    let (dir, host, _) = fixtures_in();
+    (dir, host)
+}
+
+/// The fixtures, and the geneses of the two that refer to each other.
+fn fixtures_in() -> (PathBuf, std::net::SocketAddr, fixture::Pair) {
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .expect("a clock")
         .as_nanos();
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
         .join(format!("fixture-{}-{stamp}", std::process::id()));
-    fixture::write_all(&dir).expect("the fixture stores");
+    let pair = fixture::write_all(&dir).expect("the fixture stores");
     let at = serve(&dir);
-    (dir, at)
+    (dir, at, pair)
 }
 
 fn ids(rows: &[Value]) -> Vec<&str> {
@@ -393,10 +400,11 @@ struct Library {
     history: Vec<String>,
 }
 
-/// The objects of the store at `store`, as a host serves them.
-fn objects(store: &Path) -> String {
-    let objects: Vec<Object> = std::fs::read_dir(store.join("objects"))
-        .expect("the objects")
+/// The objects of the stores at `stores`, as the hosts serve them.
+fn objects(stores: &[&Path]) -> String {
+    let objects: Vec<Object> = stores
+        .iter()
+        .flat_map(|store| std::fs::read_dir(store.join("objects")).expect("the objects"))
         .map(|file| {
             let path = file.expect("a file").path();
             let name = path.file_stem().and_then(|n| n.to_str()).expect("a name");
@@ -408,7 +416,7 @@ fn objects(store: &Path) -> String {
 }
 
 fn library(store: &Path, id: &str) -> Library {
-    let sent = objects(store);
+    let sent = objects(&[store]);
     let replica = Replica::<Composed<Todo>>::composed(&sent, Sender::Stranger)
         .map(SideReplica::of)
         .expect("the store reads");
@@ -463,6 +471,86 @@ fn library(store: &Path, id: &str) -> Library {
             .collect(),
         history,
     }
+}
+
+/// The price `Plan::read_with` gives each open todo of the stores at `stores`, read together at `NOW` under the group
+/// `objective` of the store whose genesis is `genesis`.
+fn priced_under(stores: &[&Path], genesis: Hash, objective: &str) -> BTreeMap<String, Option<f64>> {
+    let replica = Replica::<Composed<Todo>>::composed(&objects(stores), Sender::Stranger)
+        .map(SideReplica::of)
+        .expect("the stores read");
+    let (_, (nodes, definitions)) = replica.read().expect("the stores hold a DAG");
+    let now = fpl::datetime_of(fpl::parse_iso(NOW).expect("an instant")).expect("a moment");
+    let view::Read { set, entries } =
+        view::read_with(nodes, definitions, now, &Untrusted::none(), &Stores::new())
+            .expect("a reading");
+    let open: Vec<Entry<TodoEvent<Todo>>> =
+        entries.iter().filter(|e| e.is_open()).cloned().collect();
+    let at = (
+        Prodrome::Genesis(genesis),
+        TodoId::new(objective).expect("an id"),
+    );
+    let plan =
+        Plan::read_with(&open, &at, fpl::instant_of(now), &Moves::of(&open), &set).expect("a plan");
+    open.iter()
+        .map(|e| (e.key.as_str().to_owned(), plan.price(&groups::located(e))))
+        .collect()
+}
+
+#[test]
+fn an_objective_prices_the_todos_of_every_listed_store_and_reads_the_others_as_outside_it() {
+    let (dir, host, pair) = fixtures_in();
+    let store = |name: &str| format!("http://{host}/{name}/");
+    let plus = '+';
+    let under = |genesis: &Hash, id: &str| format!("{plus}{}/{id}", genesis.to_hex());
+    let listed = |hash: &str| {
+        let mut page = Browser::open(hash);
+        let rows = page.settle(&loopback(host)).expect("a list");
+        (page, rows)
+    };
+    let price = |rows: &[Value], id: &str| {
+        rows.iter().find(|r| r["id"] == id).expect("a row")["price"].clone()
+    };
+
+    // Under `launch` of `east`, the rows of both stores read what `read_with` gives over the two stores.
+    let both = format!("#/?{}&{}", store("east"), store("west"));
+    let (page, rows) = listed(&format!("{both}&{}", under(&pair.east, "launch")));
+    let expected = priced_under(&[&dir.join("east"), &dir.join("west")], pair.east, "launch");
+    assert_eq!(ids(&rows).len(), expected.len());
+    for (id, want) in &expected {
+        // The order of the entries sums the means in another order, a rounding off.
+        match (price(&rows, id).as_f64(), want) {
+            (Some(got), Some(want)) => assert!((got - want).abs() < 1e-9, "{id}: {got} and {want}"),
+            (None, None) => {}
+            (got, want) => panic!("{id}: {got:?} and {want:?}"),
+        }
+    }
+    // `sort-mail` and `rest` raise situations that the objective does not reach, so they read the price 1.
+    assert_eq!(price(&rows, "sort-mail"), 1.0);
+    assert_eq!(price(&rows, "rest"), 1.0);
+    assert_eq!(page.words("notice"), Vec::<String>::new());
+
+    // `load-cargo`, of `west`, is another price under the root of its own store.
+    let (_, own) = listed(&both);
+    assert_ne!(price(&own, "load-cargo"), price(&rows, "load-cargo"));
+
+    // An objective of a store that the list does not hold is a notice, and the list still shows the store it holds,
+    // each action at 1: the absent store reads as the identity.
+    let (page, rows) = listed(&format!(
+        "#/?{}&{}",
+        store("east"),
+        under(&pair.west, "crew")
+    ));
+    assert_eq!(ids(&rows).len(), 5);
+    assert_eq!(price(&rows, "build-dock"), 1.0);
+    let objective = Objective {
+        genesis: pair.west,
+        id: TodoId::new("crew").expect("an id"),
+    };
+    assert_eq!(
+        page.words("notice"),
+        [Notice::NoObjective { objective }.said(false)]
+    );
 }
 
 #[test]
@@ -553,7 +641,7 @@ fn joined(names: &[&str]) -> Vec<Joined> {
         .iter()
         .map(|name| {
             let replica = Replica::<Composed<Todo>>::composed(
-                &objects(&library_stores().join(name)),
+                &objects(&[&library_stores().join(name)]),
                 Sender::Stranger,
             )
             .expect("the store reads");

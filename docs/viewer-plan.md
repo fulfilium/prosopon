@@ -38,11 +38,14 @@ which. The page checks nothing in TypeScript.
 
 **It shows first** the list of open todos, each with its price and the groups that name it:
 
-- The plan: `groups::Plan::read(entries, env, now)` (`reading/src/groups.rs`) over the entries of
-  the store's prodrome. `Plan::root()` says whether the store has one root group. `Plan::price(id)`
-  is the price of an open todo against the root, low meaning urgent. `Plan::shape(root)` is the
+- The plan: `groups::Plan::read_with(set, objective, now, moves, against)` (`reading/src/groups.rs`)
+  over the open entries of the listed stores. With no objective in the address, each store is read
+  alone under its own root: `Groups::root(store)` says whether the store has one root group, and
+  `Plan::read_with` is called with it. With an objective (`&+<genesis>/<id>`), all the listed stores
+  are one set and every todo is priced under that group. `Plan::price(at)`
+  is the price of an open action under the objective, low meaning urgent. `Plan::shape(root)` is the
   tree of groups, and the groups that name a todo are the `Shape::Group` nodes whose members
-  include it. A todo that no group names has the price 1.
+  include it. A todo that the objective does not reach has the price 1.
 - The order: `view::list_order_by` (`reading/src/view.rs`) with `Plan::price` as the number, so
   rows with a price come first in ascending price, ties by genesis and key, then rows with none.
 - The rows are the open entries of `view::entries` (or `join::list` once stage 4 has several

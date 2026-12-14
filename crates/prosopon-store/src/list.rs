@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use prodrome::event::Hash;
 use serde::Serialize;
 
-use crate::address::{Key, Name, Part};
+use crate::address::{Key, Name, Objective, Part};
 use crate::names::Cut;
 
 /// One object as the host fetched it: the name it was asked by and the print it answered.
@@ -124,8 +124,8 @@ impl Wait {
     }
 }
 
-/// An open todo: the price against its store's root, which a store with no one root does not give, the
-/// groups that name it, what it waits on, and the address of its page.
+/// An open todo: the price under the page's objective, or against its store's root where the page names none (a
+/// store with no one root does not give one), a group's none, the groups that name it, what it waits on, and the address of its page.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Row {
     #[serde(flatten)]
@@ -141,7 +141,7 @@ pub struct Row {
 /// Whether a todo is in the list.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Standing {
-    /// Open, with the price against its store's root where the store has one.
+    /// Open, with its price where the page's pricing gives one.
     Open(Option<f64>),
     /// Completed or cancelled: the list has no row for it, and it has no price.
     Closed,
@@ -235,6 +235,14 @@ pub enum Notice {
         store: Name,
         out: LeftOut,
     },
+    /// The objective is no group of the listed stores: its store is not listed, or holds no group of that id.
+    NoObjective {
+        objective: Objective,
+    },
+    /// Members of the objective's tree that no listed store holds, each named as the reference wrote it.
+    Lacking {
+        labels: Vec<String>,
+    },
 }
 
 impl Notice {
@@ -248,7 +256,9 @@ impl Notice {
             | Notice::Joined { .. }
             | Notice::Hidden { .. }
             | Notice::Unpriced { .. }
-            | Notice::Cut { .. } => "notice",
+            | Notice::Cut { .. }
+            | Notice::NoObjective { .. }
+            | Notice::Lacking { .. } => "notice",
         }
     }
 
@@ -291,6 +301,15 @@ impl Notice {
                 by(store.as_str())
             ),
             Notice::LeftOut { store, out } => format!("{}{}", by(store.as_str()), out.notice()),
+            Notice::NoObjective { objective } => format!(
+                "the objective {}/{} is no group of the stores in the list, so no todo is reached by it and each reads the price 1",
+                short(&objective.genesis),
+                objective.id.as_str()
+            ),
+            Notice::Lacking { labels } => format!(
+                "the objective names {}, which no store in the list holds; they read as no value",
+                labels.join(", ")
+            ),
         }
     }
 }

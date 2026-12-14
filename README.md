@@ -39,6 +39,8 @@ next slide, left or page up for the one before, `p` for the presenter's view, a 
 phone. The address (`#7`) holds the slide. The viewer takes a store's address in the page's: `#/?gh:owner/repo@ref/dir`, or
 `#/?https://host/path/` for a static host whose `objects/` and `index.json` lie under it, and lists the store's open todos.
 Several stores in one list are joined by `&`: `#/?gh:a/b&mine=https://host/path/`, each optionally labelled with `label=`.
+A part that starts with `+` is not a store but the objective, `+<genesis>/<id>`: a group of any listed store, under which every listed todo is priced, so
+`#/?a=gh:o/a&b=gh:o/b&+<genesis of a>/launch` prices the todos of `a` and of `b` as one plan. Without it each store is priced under its own root.
 An address that names no store (`#/`, `#/todo/<id>`, or none) lists the store beside the page: the one under the directory the page is served from.
 
 A phone can be the deck's remote. Start the deck on a private network address, `nix run .#prosopon-slides -- <host>:8788`,

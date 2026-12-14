@@ -3,21 +3,25 @@
  * store on the host that served the page (`#/?<base>/fixture/rooted/`), the page fetches the store's `index.json` and objects
  * from that host, and shows the list of open todos, typeset from the rows the program read: each todo's text, and the
  * groups that name it. A row links to its todo's page, which the page opens as the address moves. A link may name several
- * stores, whose open todos list together, each row saying its store and what it waits on.
+ * stores, whose open todos list together, each row saying its store and what it waits on, and may name an objective
+ * (`&+<genesis>/<id>`), under which every listed todo is priced.
  */
 
 import assert from "node:assert/strict";
 
-import { cpSync } from "node:fs";
+import { cpSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { fixtureStores } from "./fixture";
 import { serve, suite } from "./harness";
 
 const app = await suite("viewer", [1280, 720]);
+// The geneses of the two fixture stores that refer to each other, which the fixture writes with them.
+let pair: { east: string; west: string } | undefined;
 // The rooted fixture store is also the site's own: its `index.json` and `objects/` lie beside the page.
 const BASE = await serve("viewer", (site) => {
   fixtureStores(site);
+  pair = JSON.parse(readFileSync(join(site, "fixture", "pair.json"), "utf8"));
   cpSync(join(site, "fixture", "rooted"), site, { recursive: true });
 });
 
@@ -66,4 +70,24 @@ app.scene("several stores list together, each row says its store, and a wait acr
   for (const text of ["Ship the parser", "Write the guide to the parser", "alpha", "beta", "waits on alpha/a1"]) {
     assert.ok(words.includes(text), `the list shows ${text}`);
   }
+});
+
+app.scene("stores that refer to each other list together under an objective, and an objective that no listed store holds is a notice", async () => {
+  const stores = ["east", "west"].map((name) => `${BASE}fixture/${name}/`);
+  assert.ok(pair !== undefined, "the fixture wrote the geneses");
+  const tab = await app.tab();
+  await tab.navigate(`${BASE}#/?${stores.join("&")}&+${pair.east}/launch`);
+  await tab.waitFor(`document.querySelector(".list .typst-page") !== null`);
+  const words = await tab.evaluate<string>(`document.querySelector(".list").textContent`);
+  for (const text of ["Build the dock", "Load the cargo", "Sort the mail", "Rest the crew", "east", "west"]) {
+    assert.ok(words.includes(text), `the list shows ${text}`);
+  }
+  // The store of the objective is not listed: the page says so and lists the store it holds. A new objective is a page of its own.
+  const other = await app.tab();
+  await other.navigate(`${BASE}#/?${stores[0]}&+${pair.west}/crew`);
+  await other.waitFor(`document.querySelector(".notice") !== null`);
+  const notice = await other.evaluate<string>(`document.querySelector(".notice").textContent`);
+  assert.ok(notice.includes("is no group of the stores in the list"), "the page says that the objective is no group of the list");
+  await other.waitFor(`document.querySelector(".list .typst-page") !== null`);
+  assert.ok((await other.evaluate<string>(`document.querySelector(".list").textContent`)).includes("Build the dock"), "the store that is held is listed");
 });
