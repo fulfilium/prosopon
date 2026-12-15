@@ -30,8 +30,8 @@ impl Model {
                     notes(deck.notes(*place)),
                     para("count", format!("{} of {}", place.number().get(), deck.count())),
                     view! { Nav "bar" [
-                        button("back", "Back", Msg::Back, false),
-                        button("next", "Next", Msg::Next, false),
+                        button("back", "Back", Msg::Back),
+                        button("next", "Next", Msg::Next),
                     ] },
                 ] }
             }
@@ -45,9 +45,9 @@ impl Model {
                     notes(deck.notes(*place)),
                     view! { Section "upcoming" [view! { H2 ["Next"] }, upcoming] },
                     view! { Nav "bar" [
-                        button("back", "Back", Msg::Back, false),
+                        button("back", "Back", Msg::Back),
                         para("count", format!("{} of {}", place.number().get(), deck.count())),
-                        button("next", "Next", Msg::Next, false),
+                        button("next", "Next", Msg::Next),
                     ] },
                 ] }
             }

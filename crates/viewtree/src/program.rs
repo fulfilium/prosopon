@@ -120,7 +120,8 @@ impl<P: Program> Runtime<P> {
         }
     }
 
-    /// The view drawn from nothing, which a painted DOM must equal.
+    /// The view drawn from nothing, which a painted DOM must equal when no control is busy: the
+    /// busy mark belongs to the host, not to the view.
     #[must_use]
     pub fn fresh(&self) -> Vec<u8> {
         patch::encode(&Painter::start(P::view(&self.model)).1)
