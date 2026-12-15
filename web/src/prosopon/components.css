@@ -397,7 +397,7 @@ textarea.field-input {
 }
 
 /* A control whose press waits for its answer (the host sets `aria-busy`). It takes no press. A wait that
-   passes 300 ms dims it, covers its label and shows a spinner; an answer sooner removes the mark before any of
+   passes 300 ms dims it, hides its label and shows a spinner; an answer sooner removes the mark before any of
    that shows. The spinner is a ring of `currentColor` with a quarter masked away, so it holds no colour. */
 [aria-busy="true"] {
   position: relative;
@@ -406,13 +406,15 @@ textarea.field-input {
   animation: busy-dim 1ms linear 300ms forwards;
 }
 
-/* Covers the label with the control's own background. */
+/* The control and its label are hidden when the wait passes 300 ms; this draws its background again, and the ring
+   stands on it. */
 [aria-busy="true"]::before {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: inherit;
   background: inherit;
+  visibility: visible;
   opacity: 0;
   animation: busy-show 1ms linear 300ms forwards;
 }
@@ -428,6 +430,7 @@ textarea.field-input {
   border-radius: 50%;
   -webkit-mask: conic-gradient(transparent 0 25%, black 0);
   mask: conic-gradient(transparent 0 25%, black 0);
+  visibility: visible;
   opacity: 0;
   animation:
     busy-show 1ms linear 300ms forwards,
@@ -437,6 +440,7 @@ textarea.field-input {
 @keyframes busy-dim {
   to {
     opacity: 0.6;
+    visibility: hidden;
   }
 }
 
