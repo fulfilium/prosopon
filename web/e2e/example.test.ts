@@ -49,13 +49,18 @@ app.scene("the counter's button is busy from its press until its answer, and sho
   await app.page.waitFor(`document.querySelector(".typeset .block")?.textContent === "0 squared is 0"`);
   await app.page.screenshot(join(SHOTS, "busy-1-before.png"));
 
-  await app.page.click(".increment");
-  await app.page.waitFor(`${busy} === "true"`);
+  // The press and the freezing of the page's animations happen in one task, so the clock of the 300 ms delay stands at
+  // zero however long the browser takes to answer; the waiting picture moves that clock to 400 ms, past the delay.
+  await app.page.evaluate(`(() => {
+    document.querySelector(".increment").click();
+    document.getAnimations().forEach((a) => a.pause());
+  })()`);
+  assert.equal(await app.page.evaluate(busy), "true");
   assert.equal(await app.page.evaluate(spinner), "0", "no spinner yet");
   await app.page.screenshot(join(SHOTS, "busy-2-just-tapped.png"));
-  assert.equal(await app.page.evaluate(spinner), "0", "the picture was taken before the 300 ms passed");
 
-  await app.page.waitFor(`${spinner} === "1"`);
+  await app.page.evaluate(`document.getAnimations().forEach((a) => { a.currentTime = 400; })`);
+  assert.equal(await app.page.evaluate(spinner), "1", "the spinner shows once the delay has passed");
   await app.page.screenshot(join(SHOTS, "busy-3-waiting.png"));
 
   await app.page.waitFor(`${busy} === null`);
