@@ -16,7 +16,7 @@ against the new revision in the same pull request. I read the library at `6136d9
 ## 1. What it takes, and what it shows first
 
 **It takes** a store's address in the fragment of the page's address, in the grammar of section 1 of
-the library's design note: `gh:owner/repo[@ref][/dir]` or an https base URL, with an optional label
+the library's design note: `gh:owner/repo[@ref][/dir]` or an https base URL (plain http only on loopback, or at the origin the page itself came from over plain http), with an optional label
 and an optional pin of the genesis. The application parses the fragment once, into a type that
 holds only an address that can be fetched (the way `crates/prosopon-slides/src/address.rs` parses
 the deck's place), and keeps the old parser's four laws (print then parse is the identity, and a

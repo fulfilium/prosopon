@@ -9,13 +9,15 @@
 //! 4. a fragment, whose route is the list or a todo, which names one store or several, and which names an objective
 //!    or none, prints then parses to itself;
 //! 5. a fragment that names no store means the one store at the page's base URL, and one that names stores
-//!    means those alone; a part that starts with `+` is the objective and no store.
+//!    means those alone; a part that starts with `+` is the objective and no store;
+//! 6. a base URL is accepted iff it is https, or it is plain http and either on loopback or at the origin the page
+//!    was served from over plain http: a page served over https reads no plain http store off loopback.
 
 use prodrome::event::TodoId;
 use proptest::prelude::*;
 use prosopon_store::address::{
     Address, Base, Fragment, Github, Key, Label, Name, Objective, Part, Pin, Pricing, Ref, Refused,
-    Rev, Route, Scope, Stores, Whence,
+    Rev, Route, Scope, Served, Stores, Whence,
 };
 
 /// The directory a page is served from.
@@ -77,7 +79,7 @@ fn base_text() -> impl Strategy<Value = String> {
 
 fn base() -> impl Strategy<Value = Whence> {
     base_text().prop_filter_map("a base URL", |text| {
-        Base::read(&text).ok().map(Whence::Base)
+        Base::read(&text, &Served::of(SITE)).ok().map(Whence::Base)
     })
 }
 
@@ -130,7 +132,7 @@ fn stores() -> impl Strategy<Value = Stores> {
 proptest! {
     #[test]
     fn what_is_printed_parses_back_to_the_same_address(address in address()) {
-        prop_assert_eq!(Address::read(&address.to_string()), Ok(address));
+        prop_assert_eq!(Address::read(&address.to_string(), &Served::of(SITE)), Ok(address));
     }
 
     #[test]
@@ -141,8 +143,8 @@ proptest! {
 
     #[test]
     fn a_base_url_in_any_spelling_has_one_form(text in base_text()) {
-        if let Ok(read) = Address::read(&text) {
-            prop_assert_eq!(Address::read(&read.to_string()), Ok(read));
+        if let Ok(read) = Address::read(&text, &Served::of(SITE)) {
+            prop_assert_eq!(Address::read(&read.to_string(), &Served::of(SITE)), Ok(read));
         }
     }
 }
@@ -165,7 +167,7 @@ proptest! {
         let rev = rev.map_or_else(String::new, |parts| format!("@{}", parts.join("%2F")));
         let dir = dir.iter().map(|segment| format!("/{segment}")).collect::<Vec<_>>().concat();
         let text = format!("gh:owner/repo{rev}{dir}");
-        let parsed = Address::read(&text);
+        let parsed = Address::read(&text, &Served::of(SITE));
         if let Ok(address) = parsed {
             let name = prodrome::event::Hash::new("0".repeat(64)).expect("a name");
             for url in [address.index_url(), address.object_url(&name)] {
@@ -175,6 +177,74 @@ proptest! {
                 let (file, directories) = parts[2..].split_last().expect("a file");
                 prop_assert!(directories.iter().chain([file]).all(|part| !matches!(*part, "" | "." | "..")), "{url}");
             }
+        }
+    }
+}
+
+/// An origin written from its parts, so the law's answer is read from the parts and not from the parser.
+#[derive(Debug, Clone)]
+struct Where {
+    https: bool,
+    host: &'static str,
+    port: Option<u16>,
+}
+
+impl Where {
+    fn text(&self) -> String {
+        let scheme = if self.https { "https" } else { "http" };
+        let port = self
+            .port
+            .map_or_else(String::new, |port| format!(":{port}"));
+        format!("{scheme}://{}{port}/", self.host)
+    }
+
+    fn port(&self) -> u16 {
+        self.port.unwrap_or(if self.https { 443 } else { 80 })
+    }
+
+    fn loopback(&self) -> bool {
+        matches!(
+            self.host.to_ascii_lowercase().as_str(),
+            "localhost" | "127.0.0.1" | "[::1]"
+        )
+    }
+
+    fn same_origin(&self, other: &Where) -> bool {
+        self.https == other.https
+            && self.host.eq_ignore_ascii_case(other.host)
+            && self.port() == other.port()
+    }
+}
+
+fn origin() -> impl Strategy<Value = Where> {
+    (
+        any::<bool>(),
+        prop::sample::select(vec![
+            "stores.test",
+            "STORES.test",
+            "other.test",
+            "localhost",
+            "127.0.0.1",
+            "[::1]",
+            "192.0.2.7",
+        ]),
+        prop::sample::select(vec![None, Some(80), Some(443), Some(8080), Some(9)]),
+    )
+        .prop_map(|(https, host, port)| Where { https, host, port })
+}
+
+proptest! {
+    #[test]
+    fn plain_http_is_read_on_loopback_or_at_the_origin_the_page_came_from_over_http(
+        page in origin(),
+        store in origin(),
+    ) {
+        let served = Served::of(&page.text());
+        let read = Base::read(&store.text(), &served);
+        let allowed = store.https || store.loopback() || (!page.https && page.same_origin(&store));
+        prop_assert_eq!(read.is_ok(), allowed, "{} from {}", store.text(), page.text());
+        if !allowed {
+            prop_assert_eq!(read, Err(Refused::Scheme));
         }
     }
 }
@@ -203,6 +273,34 @@ fn a_fragment_that_names_no_store_means_the_store_at_the_pages_base() {
         Ok(named.to_owned())
     );
     assert_eq!(Fragment::read("file:///pages/", "#/"), Err(Refused::Scheme));
+    // A page served over plain http from a host off this machine opens the store beside it, and reads a plain http
+    // store of that origin, and no other host's; over https it reads neither.
+    let lan = "http://stores.test:8080/pages/";
+    let beside =
+        |site: &str, hash: &str| Fragment::read(site, hash).map(|f| f.scope.stores.to_string());
+    assert_eq!(beside(lan, "#/"), Ok(lan.to_owned()));
+    assert_eq!(
+        beside(lan, "#/?http://stores.test:8080/other/"),
+        Ok("http://stores.test:8080/other/".to_owned())
+    );
+    assert_eq!(
+        beside(lan, "#/?http://stores.test/other/"),
+        Err(Refused::Scheme)
+    );
+    assert_eq!(
+        beside(lan, "#/?http://other.test:8080/"),
+        Err(Refused::Scheme)
+    );
+    assert_eq!(
+        beside(lan, "#/?https://other.test/"),
+        Ok("https://other.test/".to_owned())
+    );
+    let secure = "https://stores.test:8080/pages/";
+    assert_eq!(beside(secure, "#/"), Ok(secure.to_owned()));
+    assert_eq!(
+        beside(secure, "#/?http://stores.test:8080/other/"),
+        Err(Refused::Scheme)
+    );
 }
 
 #[test]
