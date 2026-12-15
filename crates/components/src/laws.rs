@@ -101,6 +101,30 @@ where
         .collect()
 }
 
+/// Law 4: every press answers. Each handler of the view, pressed, makes the part tell its page something or changes
+/// what is drawn: see `viewtree::silent_presses_by`. Panics with each press that does not.
+pub fn presses_answer<'a, C: Component>(state: &C::State, lent: C::Lent<'a>)
+where
+    C::State: Clone,
+    C::Lent<'a>: Copy,
+{
+    let silent = viewtree::silent_presses_by(
+        "the part",
+        state,
+        |s| C::view(s, lent),
+        |s, ev| C::step(s, lent, ev),
+    );
+    assert!(
+        silent.is_empty(),
+        "{}",
+        silent
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+}
+
 /// Law 3: the thumb size. Every node a gesture drives, and everything else that takes a tap, a handler or a link,
 /// carries the `tap` class, whose one rule sets `min-height: var(--tap)`.
 pub fn thumb_size<M>(node: &Node<M>) {
