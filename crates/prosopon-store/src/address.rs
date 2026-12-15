@@ -9,20 +9,23 @@
 //! fetched, a value of [`Stores`] is one to eight of them whose labels are told apart, and a value of
 //! [`Fragment`] names a route and such stores, so nothing after the parse checks any of them again.
 //!
-//! Four laws hold, and `tests/address.rs` checks them:
+//! Five laws hold, and `tests/address.rs` checks them:
 //!
 //! - what [`Address::read`] reads, [`Display`](fmt::Display) prints back to the same value, and so does
 //!   what [`Fragment::read`] reads, whether its route is the list or a todo, however many stores it names, and
 //!   whether it names an objective;
 //! - the URLs of a `gh:` address have the owner and repository the address names, whatever `.` and `..`
-//!   its text holds, because a `.` or `..` part of a ref or a directory is refused.
+//!   its text holds, because a `.` or `..` part of a ref or a directory is refused;
+//! - a base URL is https, or it is plain http and either on this machine's loopback or on the origin the page
+//!   itself was served from over plain http ([`Served`]), and no other. A page served over https reads no plain
+//!   http store, and the origin that a page came from over http is one the page could already reach.
 
 use std::collections::BTreeSet;
 use std::fmt;
 
 use prodrome::event::{Hash, TodoId};
 use prosopon::component;
-use url::{Host, Url};
+use url::{Host, Origin, Url};
 
 /// The most text one store takes in the fragment, escapes included.
 const LONGEST_STORE: usize = 1024;
@@ -47,7 +50,9 @@ pub enum Refused {
     Label(String),
     #[error("the text after ! is a genesis: 64 lowercase hex")]
     Genesis,
-    #[error("a store is gh:owner/repository or a base URL that starts with https://")]
+    #[error(
+        "a store is gh:owner/repository or a base URL that starts with https:// (or http://, where allowed)"
+    )]
     Where,
     #[error("{0:?} is not a GitHub owner")]
     Owner(String),
@@ -63,7 +68,9 @@ pub enum Refused {
     Url(String),
     #[error("a base URL holds no query and no fragment")]
     Query,
-    #[error("a base URL is https (plain http only for this machine)")]
+    #[error(
+        "a base URL is https (plain http only on this machine, or on the host the page came from over http)"
+    )]
     Scheme,
     #[error("a base URL holds no user or password")]
     Credentials,
@@ -284,13 +291,36 @@ impl fmt::Display for Github {
     }
 }
 
-/// A store on a static host, under a URL that ends with `/`: https, or http on this machine, which no
-/// network carries.
+/// How the page itself was served, which fixes the plain http stores it may read besides those on this machine.
+/// A page that came over plain http from an origin may read a store at that origin: the page reaches no host
+/// by it that it had not reached already. A page served any other way, over https or from a file, reads no
+/// plain http store off this machine, so a page that came over https never falls back to http for its own host.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Served {
+    /// Over plain http, from this origin (scheme, host and port).
+    Http(Origin),
+    /// Any other way, or from a URL that does not parse.
+    Otherwise,
+}
+
+impl Served {
+    /// The way a page was served, from its base URL `site`, the directory it is served from.
+    #[must_use]
+    pub fn of(site: &str) -> Self {
+        match Url::parse(site) {
+            Ok(url) if url.scheme() == "http" => Served::Http(url.origin()),
+            _ => Served::Otherwise,
+        }
+    }
+}
+
+/// A store on a static host, under a URL that ends with `/`: https, or http where no network is between the page
+/// and the store: on this machine, or at the origin the page came from over http ([`Served`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Base(Url);
 
 impl Base {
-    pub fn read(text: &str) -> Result<Self, Refused> {
+    pub fn read(text: &str, served: &Served) -> Result<Self, Refused> {
         if text.contains(['?', '#']) {
             return Err(Refused::Query);
         }
@@ -301,7 +331,8 @@ impl Base {
             Some(Host::Ipv6(ip)) => ip.is_loopback(),
             None => false,
         };
-        if !(url.scheme() == "https" || url.scheme() == "http" && here) {
+        let page_origin = matches!(served, Served::Http(origin) if *origin == url.origin());
+        if !(url.scheme() == "https" || url.scheme() == "http" && (here || page_origin)) {
             return Err(Refused::Scheme);
         }
         if !url.username().is_empty() || url.password().is_some() {
@@ -391,16 +422,16 @@ pub struct Address {
 
 impl Address {
     /// The store the page is served beside: `site`, the page's base URL, with no label and no pin.
-    fn beside(site: &str) -> Result<Self, Refused> {
+    fn beside(site: &str, served: &Served) -> Result<Self, Refused> {
         Ok(Address {
             label: Label::Derived,
-            whence: Whence::Base(Base::read(site)?),
+            whence: Whence::Base(Base::read(site, served)?),
             pin: Pin::Any,
         })
     }
 
-    /// One store's text, as the fragment holds it after `?`.
-    pub fn read(text: &str) -> Result<Self, Refused> {
+    /// One store's text, as the fragment holds it after `?`, in a page served as `served`.
+    pub fn read(text: &str, served: &Served) -> Result<Self, Refused> {
         if text.len() > LONGEST_STORE {
             return Err(Refused::TooLong);
         }
@@ -418,7 +449,7 @@ impl Address {
         let whence = match rest.strip_prefix("gh:") {
             Some(github) => Whence::Github(Github::read(github)?),
             None if rest.starts_with("https:") || rest.starts_with("http:") => {
-                Whence::Base(Base::read(rest)?)
+                Whence::Base(Base::read(rest, served)?)
             }
             None => return Err(Refused::Where),
         };
@@ -472,20 +503,26 @@ impl Stores {
     /// The text after the `?`: stores joined by `&`. Text that names none means the store at `site`, the
     /// page's base URL.
     pub fn read(site: &str, text: &str) -> Result<Self, Refused> {
-        Stores::of(site, text.split('&'))
+        Stores::of(site, &Served::of(site), text.split('&'))
     }
 
     /// The stores that `parts` write, in order; no part that is not empty means the store at `site`.
-    fn of<'a>(site: &str, parts: impl IntoIterator<Item = &'a str>) -> Result<Self, Refused> {
+    fn of<'a>(
+        site: &str,
+        served: &Served,
+        parts: impl IntoIterator<Item = &'a str>,
+    ) -> Result<Self, Refused> {
         let mut parts = parts.into_iter().filter(|part| !part.is_empty());
         let Some(first) = parts.next() else {
             return Ok(Stores {
-                first: Address::beside(site)?,
+                first: Address::beside(site, served)?,
                 rest: Vec::new(),
             });
         };
-        let first = Address::read(first)?;
-        let rest = parts.map(Address::read).collect::<Result<_, _>>()?;
+        let first = Address::read(first, served)?;
+        let rest = parts
+            .map(|part| Address::read(part, served))
+            .collect::<Result<_, _>>()?;
         Stores::new(first, rest)
     }
 
@@ -701,7 +738,7 @@ impl Fragment {
             rest.split('&').partition(|part| part.starts_with('+'));
         Ok(Fragment {
             scope: Scope {
-                stores: Stores::of(site, stores)?,
+                stores: Stores::of(site, &Served::of(site), stores)?,
                 pricing: Pricing::read(&objectives)?,
             },
             route: Route::read(route)?,
