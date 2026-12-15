@@ -9,7 +9,7 @@ use crate::ask::Ask;
 use crate::msg::Msg;
 use crate::row::{Row, RowId, Said};
 
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Model {
     count: i64,
     rows: Vec<Row>,

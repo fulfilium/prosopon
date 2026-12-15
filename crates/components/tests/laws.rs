@@ -2,7 +2,7 @@
 
 use components::laws::{
     draw_is_idempotent, events_are_taken, expanded_is_the_fold, field_is_named_and_said,
-    required_is_lit_once, thumb_size,
+    presses_answer, required_is_lit_once, thumb_size,
 };
 use components::{
     Availability, Became, Button, Checkbox, Choice, Chosen, Component, Disclosure, Fold, Folds,
@@ -110,6 +110,7 @@ proptest! {
     fn a_choice_obeys_the_laws(words in words(), at in 0usize..8, required in any::<bool>()) {
         let (c, chosen) = choice(&words, at, required);
         draw_is_idempotent::<Choice<String>>(&(), &c);
+        presses_answer::<Choice<String>>(&(), &c);
         thumb_size(&Choice::view(&(), &c));
         let taken = events_are_taken::<Choice<String>>(&(), &c);
         // A handler for each option but the chosen one of a required choice, and each says what it chose.
@@ -145,6 +146,7 @@ proptest! {
             field = field.prompt(prompt.as_str());
         }
         draw_is_idempotent::<Field>(&(), &field);
+        presses_answer::<Field>(&(), &field);
         let view = Field::view(&(), &field);
         thumb_size(&view);
         field_is_named_and_said(&view, &said, prompt.as_deref(), kind);
@@ -184,6 +186,7 @@ proptest! {
     fn a_toggle_obeys_the_laws(role in role(), state in switch()) {
         let t = Toggle::new(role, "Waiting", state);
         draw_is_idempotent::<Toggle>(&(), &t);
+        presses_answer::<Toggle>(&(), &t);
         thumb_size(&Toggle::view(&(), &t));
         let taken = events_are_taken::<Toggle>(&(), &t);
         prop_assert_eq!(taken, vec![vec![Became(state.flip())]]);
@@ -206,6 +209,7 @@ proptest! {
     fn a_checkbox_obeys_the_laws(state in tick()) {
         let c = Checkbox::new("All", state);
         draw_is_idempotent::<Checkbox>(&(), &c);
+        presses_answer::<Checkbox>(&(), &c);
         thumb_size(&Checkbox::view(&(), &c));
         let taken = events_are_taken::<Checkbox>(&(), &c);
         prop_assert_eq!(taken, vec![vec![Became(state.pressed())]]);
@@ -265,6 +269,7 @@ proptest! {
         }
         let kept: &[_] = if attributed { &caller[..2] } else { &[] };
         draw_is_idempotent::<Disclosure>(&(), &d);
+        presses_answer::<Disclosure>(&(), &d);
         thumb_size(&Disclosure::view(&(), &d));
         prop_assert_eq!(events_are_taken::<Disclosure>(&(), &d), vec![vec![Press]]);
         expanded_is_the_fold(&Disclosure::view(&(), &d), fold, name, kept);

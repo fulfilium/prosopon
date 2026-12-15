@@ -19,6 +19,7 @@ pub mod node;
 pub mod paint;
 pub mod parts;
 pub mod patch;
+pub mod presses;
 pub mod program;
 #[cfg(feature = "host")]
 pub mod scroll;
@@ -38,6 +39,7 @@ pub use node::{Attr, Key, Kids, Listener, Node, On, Picked, Printed, Rows, Tag};
 pub use paint::{Painter, stays};
 pub use parts::View;
 pub use patch::Patch;
+pub use presses::{Silent, silent_presses, silent_presses_by};
 pub use program::{Frame, Program, Runtime, Stepped};
 #[cfg(feature = "host")]
 pub use scroll::Scroll;
