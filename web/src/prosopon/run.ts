@@ -14,7 +14,7 @@ export namespace run {
     readonly first: () => Uint8Array
     readonly input: (json: string) => Uint8Array | undefined
     readonly reply: (json: string, text: Uint8Array) => Uint8Array | undefined
-    readonly event: (id: number, on: number, words: string) => Uint8Array | undefined
+    readonly event: (id: number, on: number, words: string, at: number | undefined) => Uint8Array | undefined
     readonly effects: () => string
     readonly subs: () => string
     readonly asked: (handle: number) => string | undefined
@@ -79,7 +79,7 @@ export namespace run {
         return true
       })
     const send = inputs.send
-    const dom = painter.create(root, foreign, door, (id, on, words) => (announce.shared().reset(), step("event", () => page.event(id, on, words))), gone, refresh, layer)
+    const dom = painter.create(root, foreign, door, (id, on, words, at) => (announce.shared().reset(), step("event", () => page.event(id, on, words, at ?? undefined))), gone, refresh, layer)
     // A control pressed for an ask that is let go is no longer busy.
     const letGo = (ask: Handle): void => void inputs.turn(() => (live ? dom.apply(page.let_go(ask)) : undefined))
     const unwatched = grow.watch(root)

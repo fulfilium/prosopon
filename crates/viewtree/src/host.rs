@@ -90,15 +90,25 @@ impl<P: Hosted> Host<P> {
         Ok(self.settled(patches))
     }
 
-    /// `None` when no handler took it, so the painter leaves it to the browser.
-    pub fn event(&mut self, id: u32, on: u8, words: String) -> Option<Vec<u8>> {
-        let frame = self.runtime.event(id, On::of(on)?, words)?;
+    /// An event the handler of element `id` took. `at` is what the person touched, as the host
+    /// found it: the painted element that carries the intent, the one that holds the focus under
+    /// a key handler, the one that submitted a form; none when there is none. `None` when no
+    /// handler took it, so the painter leaves it to the browser; also when the control it
+    /// presses is busy.
+    pub fn event(&mut self, id: u32, on: u8, words: String, at: Option<u32>) -> Option<Vec<u8>> {
+        let on = On::of(on)?;
+        let pressed = pressed(on, id, at);
+        if pressed.is_some_and(|control| self.runtime.is_busy(control)) {
+            return None;
+        }
+        let frame = self.runtime.event(id, on, words)?;
         let (mut patches, asked) = self.took(frame);
         if !asked.is_empty()
-            && let Some(mark) = self.runtime.mark_busy(id)
+            && let Some(control) = pressed
+            && let Some(mark) = self.runtime.mark_busy(control)
         {
             patches.extend(patch::encode(&[mark]));
-            self.pressed.insert(id, asked);
+            self.pressed.insert(control, asked);
         }
         Some(patches)
     }
@@ -190,6 +200,19 @@ impl<P: Hosted> Host<P> {
     }
 }
 
+/// The control an event presses, the one that is busy until its asks are answered: a click, the
+/// element that took it; an intent, a key, a submit, the element the host found; never a field's
+/// own event, which a person goes on typing into. A key handler's own element is not the control
+/// pressed: it holds other controls.
+fn pressed(on: On, taken_by: u32, at: Option<u32>) -> Option<u32> {
+    match on {
+        On::Click => Some(taken_by),
+        On::Keydown => at.filter(|&control| control != taken_by),
+        On::Intent | On::Submit => at,
+        On::Input | On::Toggle | On::Files => None,
+    }
+}
+
 impl<P: Hosted + Application<Url: DeserializeOwned, Origin: DeserializeOwned>> Host<P> {
     /// The address moved, by any cause; a bad address steps nothing.
     pub fn changed(&mut self, url: &str) -> Result<Vec<u8>, String> {
@@ -232,7 +255,7 @@ macro_rules! export_application {
 }
 
 /// A wasm-bindgen class `$class` over the element `$program`: `new(flags)`, `first()` (the first
-/// paint), `input(json)`, `reply(json, text)`, `event(id, on, words)`, `fresh()`, `effects()`,
+/// paint), `input(json)`, `reply(json, text)`, `event(id, on, words, at)`, `fresh()`, `effects()`,
 /// `subs()`, `asked(handle)`, `let_go(handle)`, and the static `rehearsal()`. Needs `wasm-bindgen`.
 #[macro_export]
 macro_rules! export_element {
@@ -273,8 +296,14 @@ macro_rules! export_element {
                     .map_err(|e| wasm_bindgen::JsError::new(&e))
             }
 
-            pub fn event(&mut self, id: u32, on: u8, words: String) -> Option<Vec<u8>> {
-                self.host.event(id, on, words)
+            pub fn event(
+                &mut self,
+                id: u32,
+                on: u8,
+                words: String,
+                at: Option<u32>,
+            ) -> Option<Vec<u8>> {
+                self.host.event(id, on, words, at)
             }
 
             pub fn fresh(&self) -> Vec<u8> {

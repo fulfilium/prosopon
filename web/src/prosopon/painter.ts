@@ -26,7 +26,9 @@ export namespace painter {
     owns: () => false,
   }
   // Answers whether the view took it: an event no handler takes (a key left to the browser) keeps its own effect.
-  export type Report = (id: number, on: number, words: string) => boolean
+  // `at` is what the person touched, which the host marks busy while the press waits: the painted element that carries an
+  // intent, the one that holds the focus under a key handler, the one that submitted a form; none for the rest.
+  export type Report = (id: number, on: number, words: string, at: number | null) => boolean
   export type T = { readonly apply: (patches: Uint8Array) => void; readonly destroy: () => void }
 
   type Reader = { readonly bytes: Uint8Array; at: number }
@@ -265,15 +267,21 @@ export namespace painter {
               if (name === "intent") {
                 // A click inside on an element carrying an intent reports that intent's words, as written; the view parses them.
                 const at = ev.target instanceof Element ? ev.target.closest("[data-intent]") : null
-                if (at !== null && e.contains(at)) report(id, on, at.getAttribute("data-intent") ?? "")
+                if (at !== null && e.contains(at)) report(id, on, at.getAttribute("data-intent") ?? "", ids.get(at) ?? null)
                 return
               }
               if (name === "submit") ev.preventDefault()
               if (name === "change") {
-                if (e instanceof HTMLInputElement && e.type === "file") void files.read(e).then(words => void report(id, on, words))
+                if (e instanceof HTMLInputElement && e.type === "file") void files.read(e).then(words => void report(id, on, words, null))
                 return
               }
-              if (report(id, on, said(name, e, ev)) && name === "keydown") (ev.preventDefault(), ev.stopPropagation())
+              const touched =
+                name === "keydown" && document.activeElement !== null && e.contains(document.activeElement)
+                  ? document.activeElement
+                  : name === "submit" && ev instanceof SubmitEvent
+                    ? ev.submitter
+                    : null
+              if (report(id, on, said(name, e, ev), touched === null ? null : (ids.get(touched) ?? null)) && name === "keydown") (ev.preventDefault(), ev.stopPropagation())
             }
             heard.set(`${id}:${name}`, listener)
             e.addEventListener(name === "intent" ? "click" : name, listener)

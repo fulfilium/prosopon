@@ -1,11 +1,13 @@
 //! The law "a pressed control is busy until its asks are answered", over a program whose button
-//! `n` asks `n % 3` times when pressed, so some presses ask nothing, one ask or several, and a host
+//! `n` asks `n % 3` times when pressed, so some presses ask nothing, one ask or several, a list of
+//! two rows under one intent handler and one key handler, and a field whose typing asks, and a host
 //! kept as data that answers, or lets go, any ask in any order:
 //!
-//! 1. After a press, the pressed button carries `aria-busy` exactly while an ask its press made is
-//!    unanswered and not let go, and no other button does.
-//! 2. A busy button takes no press.
+//! 1. After a press, the pressed control carries `aria-busy` exactly while an ask its press made
+//!    is unanswered and not let go, and no other element does.
+//! 2. A busy control takes no press, and a press on any other control is taken.
 //! 3. A press that asks nothing never marks.
+//! 4. A field's typing, and a key with no row under the cursor, ask and mark nothing.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -18,6 +20,8 @@ use viewtree::host::{Host, Hosted};
 use viewtree::node::el;
 use viewtree::patch::{self, ROOT};
 use viewtree::{Attr, Handle, Kinded, Node, On, Program, Tag};
+
+const ROWS: [&str; 2] = ["a", "b"];
 
 const BUTTONS: u8 = 6;
 
@@ -41,6 +45,8 @@ struct Answer {
 #[derive(Clone)]
 enum Msg {
     Press(u8),
+    /// An intent, a key or a field's words, each of which asks once.
+    Ask,
     Got,
 }
 
@@ -61,6 +67,7 @@ impl Program for Asking {
     fn update(answered: &mut u32, msg: Msg) -> Vec<Wait> {
         match msg {
             Msg::Press(n) => (0..n % 3).map(|_| Wait(n)).collect(),
+            Msg::Ask => vec![Wait(BUTTONS)],
             Msg::Got => {
                 *answered += 1;
                 Vec::new()
@@ -76,7 +83,27 @@ impl Program for Asking {
                 .child(answered.to_string())
                 .node()
         });
-        buttons.fold(el(Tag::Div), viewtree::node::El::child).node()
+        let rows = ROWS.iter().fold(
+            el(Tag::Ul).intent(|_| Msg::Ask).keydown(|_| Some(Msg::Ask)),
+            |list, row| {
+                list.child(
+                    el(Tag::Li)
+                        .set(Attr::Data("intent"), *row)
+                        .set(Attr::Tabindex, "0")
+                        .node(),
+                )
+            },
+        );
+        buttons
+            .fold(el(Tag::Div), viewtree::node::El::child)
+            .child(rows.node())
+            .child(
+                el(Tag::Input)
+                    .set(Attr::Class, "field")
+                    .input(|_| Msg::Ask)
+                    .node(),
+            )
+            .node()
     }
 }
 
@@ -98,13 +125,36 @@ impl Hosted for Asking {
 #[derive(Debug, Clone)]
 enum Op {
     Press(u8),
+    /// A click inside a row, which the list's intent handler takes.
+    Tap(usize),
+    /// A key with the focus on a row, on the list itself, or nowhere under the list.
+    Key(Focus),
+    Type,
     Answer(usize),
     LetGo(usize),
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Focus {
+    Row(usize),
+    List,
+    Nowhere,
+}
+
+fn focus() -> impl Strategy<Value = Focus> {
+    prop_oneof![
+        (0..ROWS.len()).prop_map(Focus::Row),
+        Just(Focus::List),
+        Just(Focus::Nowhere),
+    ]
 }
 
 fn op() -> impl Strategy<Value = Op> {
     prop_oneof![
         (0..BUTTONS).prop_map(Op::Press),
+        (0..ROWS.len()).prop_map(Op::Tap),
+        focus().prop_map(Op::Key),
+        Just(Op::Type),
         any::<usize>().prop_map(Op::Answer),
         any::<usize>().prop_map(Op::LetGo),
     ]
@@ -113,34 +163,52 @@ fn op() -> impl Strategy<Value = Op> {
 struct Page {
     host: Host<Asking>,
     dom: Dom,
-    /// The painted node of each button.
+    /// The painted node of each button, of each row, of the list that holds the rows and of the field.
     buttons: BTreeMap<u8, u32>,
-    /// What each button's press asked and has not seen answered or let go.
-    waiting: BTreeMap<u8, BTreeSet<Handle>>,
+    rows: [u32; ROWS.len()],
+    list: u32,
+    field: u32,
+    /// What each pressed control's press asked and has not seen answered or let go.
+    waiting: BTreeMap<u32, BTreeSet<Handle>>,
     seen: Vec<Handle>,
 }
 
 impl Page {
     fn open() -> Self {
         let (host, first) = Host::<Asking>::start("null").expect("flags");
-        let mut page = Self {
+        let mut dom = Dom::default();
+        dom.apply(&patch::decode(&first).expect("patches read back"));
+        let mut all = Vec::new();
+        dom.ids(ROOT, &mut all);
+        let with = |name: &str, value: &str| {
+            all.iter()
+                .copied()
+                .find(|id| match &dom.nodes[id] {
+                    Shape::Element { attrs, .. } => attrs.get(name).is_some_and(|v| v == value),
+                    Shape::Text(_) | Shape::Foreign { .. } | Shape::Block { .. } => false,
+                })
+                .unwrap_or_else(|| panic!("a node with {name} {value}"))
+        };
+        let buttons = (0..BUTTONS)
+            .map(|n| (n, with("class", &format!("b{n}"))))
+            .collect();
+        let rows = ROWS.map(|row| with("data-intent", row));
+        let list = all
+            .iter()
+            .copied()
+            .find(|id| matches!(&dom.nodes[id], Shape::Element { tag: "ul", .. }))
+            .expect("the list");
+        let field = with("class", "field");
+        Self {
             host,
-            dom: Dom::default(),
-            buttons: BTreeMap::new(),
+            dom,
+            buttons,
+            rows,
+            list,
+            field,
             waiting: BTreeMap::new(),
             seen: Vec::new(),
-        };
-        page.paint(&first);
-        let mut all = Vec::new();
-        page.dom.ids(ROOT, &mut all);
-        for id in all {
-            if let Shape::Element { attrs, .. } = &page.dom.nodes[&id]
-                && let Some(n) = attrs.get("class").and_then(|c| c.strip_prefix('b'))
-            {
-                page.buttons.insert(n.parse().expect("a button number"), id);
-            }
         }
-        page
     }
 
     fn paint(&mut self, bytes: &[u8]) {
@@ -148,30 +216,50 @@ impl Page {
             .apply(&patch::decode(bytes).expect("patches read back"));
     }
 
-    fn busy(&self, n: u8) -> bool {
-        match &self.dom.nodes[&self.buttons[&n]] {
-            Shape::Element { attrs, .. } => attrs.get("aria-busy").is_some_and(|v| v == "true"),
-            Shape::Text(_) | Shape::Foreign { .. } | Shape::Block { .. } => false,
-        }
-    }
-
-    fn press(&mut self, n: u8) {
-        let pressed = self
-            .host
-            .event(self.buttons[&n], On::Click.code(), String::new());
-        if self.waiting.contains_key(&n) {
-            assert!(pressed.is_none(), "a busy button takes no press");
+    /// Sends an event to the handler of `handler`; `pressed` is the control the person pressed, if
+    /// the event presses one, and `at` is what the host reports it found.
+    fn fire(&mut self, handler: u32, on: On, words: &str, at: Option<u32>, pressed: Option<u32>) {
+        let taken = self.host.event(handler, on.code(), words.to_owned(), at);
+        if let Some(control) = pressed
+            && self.waiting.contains_key(&control)
+        {
+            assert!(taken.is_none(), "a busy control takes no press");
             return;
         }
-        let bytes = pressed.expect("a button that is not busy takes a press");
+        let bytes = taken.expect("a control that is not busy takes a press");
         self.paint(&bytes);
         let told: Vec<Vec<Told>> =
             serde_json::from_str(&self.host.effects().expect("effects print")).expect("an array");
         let asked: BTreeSet<Handle> = told.into_iter().flatten().map(|Told(h)| h).collect();
         self.seen.extend(&asked);
-        if !asked.is_empty() {
-            self.waiting.insert(n, asked);
+        if !asked.is_empty()
+            && let Some(control) = pressed
+        {
+            self.waiting.insert(control, asked);
         }
+    }
+
+    fn press(&mut self, n: u8) {
+        let button = self.buttons[&n];
+        self.fire(button, On::Click, "", None, Some(button));
+    }
+
+    fn tap(&mut self, row: usize) {
+        let row_id = self.rows[row];
+        self.fire(self.list, On::Intent, ROWS[row], Some(row_id), Some(row_id));
+    }
+
+    fn key(&mut self, focus: Focus) {
+        let (at, pressed) = match focus {
+            Focus::Row(row) => (Some(self.rows[row]), Some(self.rows[row])),
+            Focus::List => (Some(self.list), None),
+            Focus::Nowhere => (None, None),
+        };
+        self.fire(self.list, On::Keydown, "000a\0", at, pressed);
+    }
+
+    fn type_into_the_field(&mut self) {
+        self.fire(self.field, On::Input, "words", None, None);
     }
 
     fn pick(&self, at: usize) -> Option<Handle> {
@@ -206,13 +294,20 @@ impl Page {
     }
 
     fn marks_the_waiting(&self) {
-        for n in 0..BUTTONS {
-            assert_eq!(
-                self.busy(n),
-                self.waiting.contains_key(&n),
-                "button {n} is busy exactly while its asks wait"
-            );
-        }
+        let mut all = Vec::new();
+        self.dom.ids(ROOT, &mut all);
+        let busy: BTreeSet<u32> = all
+            .into_iter()
+            .filter(|id| match &self.dom.nodes[id] {
+                Shape::Element { attrs, .. } => attrs.get("aria-busy").is_some_and(|v| v == "true"),
+                Shape::Text(_) | Shape::Foreign { .. } | Shape::Block { .. } => false,
+            })
+            .collect();
+        assert_eq!(
+            busy,
+            self.waiting.keys().copied().collect(),
+            "exactly the pressed controls whose asks wait are busy"
+        );
     }
 }
 
@@ -225,6 +320,9 @@ proptest! {
         for op in &ops {
             match op {
                 Op::Press(n) => page.press(*n),
+                Op::Tap(row) => page.tap(*row),
+                Op::Key(focus) => page.key(*focus),
+                Op::Type => page.type_into_the_field(),
                 Op::Answer(at) => page.answer(*at),
                 Op::LetGo(at) => page.let_go(*at),
             }

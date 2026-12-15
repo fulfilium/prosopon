@@ -46,7 +46,7 @@ impl Browser {
     fn event(&mut self, id: u32, on: On, words: &str) -> Vec<Patch> {
         let bytes = self
             .host
-            .event(id, on.code(), words.to_owned())
+            .event(id, on.code(), words.to_owned(), None)
             .expect("a handler");
         self.paint(&bytes)
     }

@@ -17,8 +17,8 @@ pub struct Painter<M> {
     painted: Painted<M>,
     handlers: BTreeMap<u32, Vec<Listener<M>>>,
     lazies: BTreeMap<u32, u64>,
-    /// The elements drawn busy: a press waits for its answer. They take no press, and the mark is
-    /// outside the view, so a repaint neither draws nor removes it.
+    /// The elements drawn busy: a press waits for its answer. The mark is outside the view, so a
+    /// repaint neither draws nor removes it.
     busy: BTreeSet<u32>,
 }
 
@@ -46,12 +46,9 @@ impl<M: Clone> Painter<M> {
         out
     }
 
-    /// `None` when the element is gone, busy, does not listen for `on`, or its handler answers none.
+    /// `None` when the element is gone, does not listen for `on`, or its handler answers none.
     #[must_use]
     pub fn message(&self, id: u32, on: On, words: String) -> Option<M> {
-        if self.busy.contains(&id) {
-            return None;
-        }
         self.handlers
             .get(&id)?
             .iter()
@@ -59,9 +56,14 @@ impl<M: Clone> Painter<M> {
             .answer(words)
     }
 
-    /// Draws the element `id` busy, if it is still painted and listens; it then takes no press.
+    #[must_use]
+    pub fn is_busy(&self, id: u32) -> bool {
+        self.busy.contains(&id)
+    }
+
+    /// Draws the element `id` busy, if it is still painted.
     pub fn mark_busy(&mut self, id: u32) -> Option<Patch> {
-        (self.handlers.contains_key(&id) && self.busy.insert(id)).then(|| Patch::Set {
+        (is_element(&self.painted, id) && self.busy.insert(id)).then(|| Patch::Set {
             id,
             name: Attr::AriaBusy.name(),
             value: "true".to_owned(),
@@ -385,6 +387,13 @@ impl<M: Clone> Painter<M> {
 enum Matched<M> {
     Kept { at: usize, node: Painted<M> },
     New(Node<M>),
+}
+
+fn is_element<M>(node: &Painted<M>, id: u32) -> bool {
+    match node {
+        Node::Element(e) => e.id == id || e.kids.nodes().any(|kid| is_element(kid, id)),
+        Node::Text(..) | Node::Foreign(..) | Node::Block(..) | Node::Lazy(_) => false,
+    }
 }
 
 fn id_of<M>(n: &Painted<M>) -> u32 {

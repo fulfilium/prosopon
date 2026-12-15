@@ -127,8 +127,12 @@ impl<P: Program> Runtime<P> {
         patch::encode(&Painter::start(P::view(&self.model)).1)
     }
 
-    /// Draws the element `id` busy until [`Runtime::clear_busy`]; it takes no press meanwhile. `None`
-    /// when it is no longer drawn.
+    #[must_use]
+    pub fn is_busy(&self, id: u32) -> bool {
+        self.painter.is_busy(id)
+    }
+
+    /// Draws the element `id` busy until [`Runtime::clear_busy`]. `None` when it is no longer drawn.
     pub fn mark_busy(&mut self, id: u32) -> Option<Patch> {
         self.painter.mark_busy(id)
     }
