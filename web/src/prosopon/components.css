@@ -397,12 +397,24 @@ textarea.field-input {
 }
 
 /* A control whose press waits for its answer (the host sets `aria-busy`). It takes no press. A wait that
-   passes 300 ms dims it, hides its label and shows a spinner; an answer sooner removes the mark before either shows. */
+   passes 300 ms dims it, covers its label and shows a spinner; an answer sooner removes the mark before any of
+   that shows. The spinner is a ring of `currentColor` with a quarter masked away, so it holds no colour. */
 [aria-busy="true"] {
   position: relative;
   pointer-events: none;
   cursor: progress;
   animation: busy-dim 1ms linear 300ms forwards;
+}
+
+/* Covers the label with the control's own background. */
+[aria-busy="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: inherit;
+  opacity: 0;
+  animation: busy-show 1ms linear 300ms forwards;
 }
 
 [aria-busy="true"]::after {
@@ -412,20 +424,19 @@ textarea.field-input {
   margin: auto;
   width: 1em;
   height: 1em;
-  border: 2px solid currentColor;
-  border-right-color: transparent;
+  border: 2px solid;
   border-radius: 50%;
+  -webkit-mask: conic-gradient(transparent 0 25%, black 0);
+  mask: conic-gradient(transparent 0 25%, black 0);
   opacity: 0;
   animation:
     busy-show 1ms linear 300ms forwards,
     busy-spin 0.8s linear infinite;
 }
 
-/* The label's fill goes, the spinner's border (which is `currentColor`) stays. */
 @keyframes busy-dim {
   to {
     opacity: 0.6;
-    -webkit-text-fill-color: transparent;
   }
 }
 
