@@ -44,7 +44,16 @@ jobs:
       - name: Browser scenes over the served applications
         env:
           PROSOPON_CHROMIUM: chromium
+          # The pictures of the scenes, which the next step uploads whether the scenes pass or not.
+          PROSOPON_E2E_SHOTS: ${{ github.workspace }}/pictures
         run: scripts/web-test.sh web/e2e/example.test.ts web/e2e/slides.test.ts web/e2e/viewer.test.ts web/e2e/field.test.ts
+      - name: Upload the pictures of the browser scenes
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pictures
+          path: pictures
+          if-no-files-found: warn
       - name: The one command serves each page
         run: |
           port=8788
