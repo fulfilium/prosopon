@@ -4,11 +4,11 @@
 //! law runs the host's side by hand: the listing grows by one name at a time, and after each growth the new reading
 //! asks the host for the listing and that name alone, and ends holding what a reading from nothing holds.
 
-use prosopon_viewer::Effect;
-use prosopon_viewer::address::Stores;
-use prosopon_viewer::ask::Ask;
-use prosopon_viewer::fetch::Reading;
-use prosopon_viewer::list::Outcome;
+use prosopon_store::Effect;
+use prosopon_store::address::Stores;
+use prosopon_store::ask::Ask;
+use prosopon_store::fetch::Reading;
+use prosopon_store::list::Outcome;
 use viewtree::{Answer, Text};
 
 fn name(n: u8) -> String {
