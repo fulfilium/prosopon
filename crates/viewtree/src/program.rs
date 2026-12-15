@@ -120,10 +120,26 @@ impl<P: Program> Runtime<P> {
         }
     }
 
-    /// The view drawn from nothing, which a painted DOM must equal.
+    /// The view drawn from nothing, which a painted DOM must equal when no control is busy: the
+    /// busy mark belongs to the host, not to the view.
     #[must_use]
     pub fn fresh(&self) -> Vec<u8> {
         patch::encode(&Painter::start(P::view(&self.model)).1)
+    }
+
+    #[must_use]
+    pub fn is_busy(&self, id: u32) -> bool {
+        self.painter.is_busy(id)
+    }
+
+    /// Draws the element `id` busy until [`Runtime::clear_busy`]. `None` when it is no longer drawn.
+    pub fn mark_busy(&mut self, id: u32) -> Option<Patch> {
+        self.painter.mark_busy(id)
+    }
+
+    /// Draws the element `id` as the view says; `None` if it was not busy or is gone.
+    pub fn clear_busy(&mut self, id: u32) -> Option<Patch> {
+        self.painter.clear_busy(id)
     }
 
     /// `None` when no handler answers, so the painter leaves the event to the browser.

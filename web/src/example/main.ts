@@ -30,8 +30,16 @@ const typeset = (path: string): Answer => {
   return effects.done({ html: `${n} squared is ${n * n}` })
 }
 
+// How this page's port answers, which the browser scene reads to photograph a press that waits and one that is refused:
+// `?answer=slow` holds each answer for 3 s, `?answer=refused` refuses it, and any other page answers at once.
+const answering = new URLSearchParams(location.search).get("answer")
+const answer = (path: string): Promise<Answer> =>
+  answering === "refused"
+    ? Promise.resolve(plain.refused(path))
+    : new Promise<void>(resume => setTimeout(resume, answering === "slow" ? 3000 : 0)).then(() => typeset(path))
+
 const ports: effects.Ports = {
-  read: path => Promise.resolve(typeset(path)),
+  read: answer,
   post: path => Promise.resolve(plain.refused(path)),
   toast: plain.toast,
   offered: 5000,

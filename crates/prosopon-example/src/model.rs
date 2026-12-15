@@ -108,12 +108,12 @@ impl Model {
         view! { Div "example" [
             view! { Section "counter" [
                 para("count", format!("Count: {}", self.count)),
-                button("decrement", "-", Msg::Decrement, false),
-                button("increment", "+", Msg::Increment, false),
+                button("decrement", "-", Msg::Decrement),
+                button("increment", "+", Msg::Increment),
             ] },
             view! { Section "typeset" [block(Ask::key(self.count), self.count.to_string())] },
             view! { Section "rows" [
-                button("add", "Add a row", Msg::AddRow, false),
+                button("add", "Add a row", Msg::AddRow),
                 view! { Ul "rowlist" => rows },
             ] },
         ] }

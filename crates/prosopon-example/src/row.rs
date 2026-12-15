@@ -1,4 +1,3 @@
-use viewtree::kit::button;
 use viewtree::{Attr, Node, view};
 
 /// A row's name, given once when it is added and never reused, so a row keeps its place in the
@@ -38,8 +37,13 @@ impl Row {
                 Attr::Value => &self.words,
                 Attr::Data("field") => self.id.key(),
             } @input(Said::Typed) },
-            button("up", "Up", Said::Up, first),
-            button("down", "Down", Said::Down, last),
+            toward("up", "Up", Said::Up, first),
+            toward("down", "Down", Said::Down, last),
         ] }
     }
+}
+
+/// A button that moves the row, drawn disabled at the end it moves toward, where it would change nothing.
+fn toward(class: &str, label: &str, said: Said, at_end: bool) -> Node<Said> {
+    view! { Button {Attr::Type => "button", Attr::Class => class, Attr::Disabled => at_end} @click(said) [label] }
 }

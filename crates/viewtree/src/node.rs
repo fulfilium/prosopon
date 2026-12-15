@@ -203,6 +203,9 @@ pub enum Attr {
     Pattern,
     /// A control that is shown but does nothing now, which a screen reader says.
     AriaDisabled,
+    /// `true` on a control whose press is waiting for its answer. The host sets it, so a program
+    /// draws it only for a wait of its own.
+    AriaBusy,
     Data(&'static str),
 }
 
@@ -252,6 +255,7 @@ impl Attr {
             Attr::Required => "required".to_owned(),
             Attr::Pattern => "pattern".to_owned(),
             Attr::AriaDisabled => "aria-disabled".to_owned(),
+            Attr::AriaBusy => "aria-busy".to_owned(),
             Attr::Data(suffix) => format!("data-{suffix}"),
         }
     }

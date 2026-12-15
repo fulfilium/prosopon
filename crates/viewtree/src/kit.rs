@@ -48,8 +48,8 @@ pub fn para<M>(class: &str, words: impl Child<M>) -> Node<M> {
     view! { P {Attr::Class => class} [words] }
 }
 
-pub fn button<M>(class: &str, label: &str, m: M, busy: bool) -> Node<M> {
-    view! { Button {Attr::Type => "button", Attr::Class => class, Attr::Disabled => busy} @click(m) [label] }
+pub fn button<M>(class: &str, label: &str, m: M) -> Node<M> {
+    view! { Button {Attr::Type => "button", Attr::Class => class} @click(m) [label] }
 }
 
 pub fn disclosure<M>(class: &str, summary: impl Child<M>, body: impl Child<M>) -> Node<M> {

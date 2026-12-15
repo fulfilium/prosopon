@@ -5,10 +5,12 @@
 use prodrome_json::FromJson;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::application::{Application, Requested};
 use crate::asks::{Asks, Handle, Kinded};
 use crate::node::On;
+use crate::patch;
 use crate::program::{Frame, Program, Runtime};
 use crate::subpatch::SubPatch;
 
@@ -51,6 +53,9 @@ pub struct Host<P: Hosted> {
     asks: Asks<P::Slot>,
     effects: Vec<P::Told>,
     subs: Vec<SubPatch<Handle, P::Sub>>,
+    /// The element each press came from, drawn busy, and the asks of its effects that are not yet
+    /// answered. The element is drawn as the view says when its last ask is.
+    pressed: BTreeMap<u32, BTreeSet<Handle>>,
 }
 
 impl<P: Hosted> Host<P> {
@@ -62,8 +67,9 @@ impl<P: Hosted> Host<P> {
             asks: Asks::default(),
             effects: Vec::new(),
             subs: Vec::new(),
+            pressed: BTreeMap::new(),
         };
-        let patches = host.took(frame);
+        let (patches, _) = host.took(frame);
         Ok((host, patches))
     }
 
@@ -72,20 +78,39 @@ impl<P: Hosted> Host<P> {
     pub fn input(&mut self, input: &str) -> Result<Option<Vec<u8>>, String> {
         let input = prodrome_json::from_str(input).map_err(|e| format!("input: {e}"))?;
         let msg = P::input(input, |handle| self.asks.resolve(handle));
-        Ok(msg.map(|msg| self.sent(msg)))
+        let patches = msg.map(|msg| self.sent(msg));
+        Ok(self.settled(patches))
     }
 
     /// As [`Host::input`]; the reply's text is the program's to parse.
     pub fn reply(&mut self, reply: &str, text: Vec<u8>) -> Result<Option<Vec<u8>>, String> {
         let reply = prodrome_json::from_str(reply).map_err(|e| format!("reply: {e}"))?;
         let msg = P::reply(reply, text, |handle| self.asks.resolve(handle));
-        Ok(msg.map(|msg| self.sent(msg)))
+        let patches = msg.map(|msg| self.sent(msg));
+        Ok(self.settled(patches))
     }
 
-    /// `None` when no handler took it, so the painter leaves it to the browser.
-    pub fn event(&mut self, id: u32, on: u8, words: String) -> Option<Vec<u8>> {
-        let frame = self.runtime.event(id, On::of(on)?, words)?;
-        Some(self.took(frame))
+    /// An event the handler of element `id` took. `at` is what the person touched, as the host
+    /// found it: the painted element that carries the intent, the one that holds the focus under
+    /// a key handler, the one that submitted a form; none when there is none. `None` when no
+    /// handler took it, so the painter leaves it to the browser; also when the control it
+    /// presses is busy.
+    pub fn event(&mut self, id: u32, on: u8, words: String, at: Option<u32>) -> Option<Vec<u8>> {
+        let on = On::of(on)?;
+        let pressed = pressed(on, id, at);
+        if pressed.is_some_and(|control| self.runtime.is_busy(control)) {
+            return None;
+        }
+        let frame = self.runtime.event(id, on, words)?;
+        let (mut patches, asked) = self.took(frame);
+        if !asked.is_empty()
+            && let Some(control) = pressed
+            && let Some(mark) = self.runtime.mark_busy(control)
+        {
+            patches.extend(patch::encode(&[mark]));
+            self.pressed.insert(control, asked);
+        }
+        Some(patches)
     }
 
     #[must_use]
@@ -110,9 +135,11 @@ impl<P: Hosted> Host<P> {
         self.asks.kind(handle)
     }
 
-    /// The host will not answer the effect that carries `handle`.
-    pub fn let_go(&mut self, handle: Handle) {
+    /// The host will not answer the effect that carries `handle`. The patches that draw a control
+    /// whose last ask this was as the view says, empty if there are none.
+    pub fn let_go(&mut self, handle: Handle) -> Vec<u8> {
         self.asks.let_go(handle);
+        self.settled(None).unwrap_or_default()
     }
 
     /// How many handles stand for an ask now.
@@ -123,11 +150,35 @@ impl<P: Hosted> Host<P> {
 
     fn sent(&mut self, msg: P::Msg) -> Vec<u8> {
         let frame = self.runtime.send(msg);
-        self.took(frame)
+        self.took(frame).0
     }
 
-    /// The frame's listeners and effects as the host reads them, which names each ask by a handle.
-    fn took(&mut self, frame: Frame<P::Effect, P::Slot, P::Sub>) -> Vec<u8> {
+    /// `patches` of a step, if there was one, and the patches that draw as the view says each
+    /// pressed element whose asks are all answered or let go. `None` when neither is.
+    fn settled(&mut self, patches: Option<Vec<u8>>) -> Option<Vec<u8>> {
+        let asks = &self.asks;
+        let mut cleared = Vec::new();
+        self.pressed.retain(|&id, waiting| {
+            waiting.retain(|&handle| asks.holds(handle));
+            let done = waiting.is_empty();
+            if done {
+                cleared.extend(self.runtime.clear_busy(id));
+            }
+            !done
+        });
+        match (patches, cleared.is_empty()) {
+            (None, true) => None,
+            (patches, _) => {
+                let mut bytes = patches.unwrap_or_default();
+                bytes.extend(patch::encode(&cleared));
+                Some(bytes)
+            }
+        }
+    }
+
+    /// The frame's listeners and effects as the host reads them, which names each ask by a handle;
+    /// its patches, and the handles its effects asked.
+    fn took(&mut self, frame: Frame<P::Effect, P::Slot, P::Sub>) -> (Vec<u8>, BTreeSet<Handle>) {
         let asks = &mut self.asks;
         self.subs
             .extend(frame.subs.into_iter().filter_map(|patch| match patch {
@@ -137,13 +188,28 @@ impl<P: Hosted> Host<P> {
                 }),
                 SubPatch::Stop { slot } => asks.stop(&slot).map(|slot| SubPatch::Stop { slot }),
             }));
-        self.effects.extend(
-            frame
-                .effects
-                .into_iter()
-                .map(|effect| P::told(effect, |ask| asks.once(ask))),
-        );
-        frame.patches
+        let mut asked = BTreeSet::new();
+        self.effects.extend(frame.effects.into_iter().map(|effect| {
+            P::told(effect, |ask| {
+                let handle = asks.once(ask);
+                asked.insert(handle);
+                handle
+            })
+        }));
+        (frame.patches, asked)
+    }
+}
+
+/// The control an event presses, the one that is busy until its asks are answered: a click, the
+/// element that took it; an intent, a key, a submit, the element the host found; never a field's
+/// own event, which a person goes on typing into. A key handler's own element is not the control
+/// pressed: it holds other controls.
+fn pressed(on: On, taken_by: u32, at: Option<u32>) -> Option<u32> {
+    match on {
+        On::Click => Some(taken_by),
+        On::Keydown => at.filter(|&control| control != taken_by),
+        On::Intent | On::Submit => at,
+        On::Input | On::Toggle | On::Files => None,
     }
 }
 
@@ -189,7 +255,7 @@ macro_rules! export_application {
 }
 
 /// A wasm-bindgen class `$class` over the element `$program`: `new(flags)`, `first()` (the first
-/// paint), `input(json)`, `reply(json, text)`, `event(id, on, words)`, `fresh()`, `effects()`,
+/// paint), `input(json)`, `reply(json, text)`, `event(id, on, words, at)`, `fresh()`, `effects()`,
 /// `subs()`, `asked(handle)`, `let_go(handle)`, and the static `rehearsal()`. Needs `wasm-bindgen`.
 #[macro_export]
 macro_rules! export_element {
@@ -230,8 +296,14 @@ macro_rules! export_element {
                     .map_err(|e| wasm_bindgen::JsError::new(&e))
             }
 
-            pub fn event(&mut self, id: u32, on: u8, words: String) -> Option<Vec<u8>> {
-                self.host.event(id, on, words)
+            pub fn event(
+                &mut self,
+                id: u32,
+                on: u8,
+                words: String,
+                at: Option<u32>,
+            ) -> Option<Vec<u8>> {
+                self.host.event(id, on, words, at)
             }
 
             pub fn fresh(&self) -> Vec<u8> {
@@ -255,9 +327,10 @@ macro_rules! export_element {
                     .map(str::to_owned)
             }
 
-            /// The host will not answer the effect that carries `handle`.
-            pub fn let_go(&mut self, handle: u32) {
-                self.host.let_go($crate::asks::Handle(handle));
+            /// The host will not answer the effect that carries `handle`; the patches, if the
+            /// control it was pressed from is now drawn as the view says.
+            pub fn let_go(&mut self, handle: u32) -> Vec<u8> {
+                self.host.let_go($crate::asks::Handle(handle))
             }
 
             pub fn rehearsal() -> Option<String> {

@@ -11,10 +11,10 @@ export class ViewerPage implements run.Module {
   first(): Uint8Array
   input(json: string): Uint8Array | undefined
   reply(json: string, text: Uint8Array): Uint8Array | undefined
-  event(id: number, on: number, words: string): Uint8Array | undefined
+  event(id: number, on: number, words: string, at: number | undefined): Uint8Array | undefined
   effects(): string
   subs(): string
   asked(handle: number): string | undefined
-  let_go(handle: number): void
+  let_go(handle: number): Uint8Array
   free(): void
 }

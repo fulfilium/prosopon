@@ -12,7 +12,7 @@ import { launch } from "./cdp";
 
 export const PHONE: readonly [number, number] = [390, 844];
 
-const SHOTS = process.env["PROSOPON_E2E_SHOTS"] ?? join(tmpdir(), "prosopon-e2e-shots");
+export const SHOTS = process.env["PROSOPON_E2E_SHOTS"] ?? join(tmpdir(), "prosopon-e2e-shots");
 
 export interface Suite {
   readonly page: Page;
