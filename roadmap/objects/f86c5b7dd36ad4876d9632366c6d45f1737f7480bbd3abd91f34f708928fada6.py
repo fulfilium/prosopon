@@ -1,0 +1,1 @@
+Change(genesis='4124673e15233504743da34e9e998ff944c732eecacb8dbd8e528203b638a444', deps=(), event=Authored(todo='framework', at=datetime(2026, 12, 15, 23, 9, 59, 912511), actor='bmabsout', kind='todo', created=datetime(2026, 12, 15, 0, 0, 0), body='The framework', spec=None, rationale=(), category='', waiting_on='', detail='', source=None, subtodos=(), notes=(), note=''))
