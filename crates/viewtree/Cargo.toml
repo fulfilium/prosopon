@@ -40,6 +40,10 @@ path = "tests/asks.rs"
 required-features = ["host"]
 
 [[test]]
+name = "presses"
+path = "tests/presses.rs"
+
+[[test]]
 name = "subs"
 path = "tests/subs.rs"
 

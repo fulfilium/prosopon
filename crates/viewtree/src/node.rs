@@ -409,15 +409,68 @@ impl<M: Clone + 'static> Node<M> {
     /// events the view offers.
     #[must_use]
     pub fn answers(&self, words: &str) -> Vec<M> {
+        let mut all = Vec::new();
+        self.elements(&mut |_, e| {
+            all.extend(e.on.iter().filter_map(|l| l.answer(words.to_owned())));
+        });
+        all
+    }
+}
+
+/// One step down the tree: the tag of an element and its place among its parent's kids.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Step {
+    pub tag: Tag,
+    pub index: usize,
+}
+
+/// Where an element stands in a view: the steps from the root.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Place(pub Vec<Step>);
+
+impl std::fmt::Display for Place {
+    /// `div:0 > ul:2 > li:1 > button:0`
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        for (n, step) in self.0.iter().enumerate() {
+            if n > 0 {
+                f.write_str(" > ")?;
+            }
+            write!(f, "{}:{}", step.tag.name(), step.index)?;
+        }
+        Ok(())
+    }
+}
+
+impl<M> Node<M> {
+    /// Each element, parents before kids and kids in order, lazy parts drawn, with its place: the one walk of a
+    /// view that laws and tests share.
+    pub fn elements(&self, f: &mut dyn FnMut(&Place, &Element<M>)) {
+        self.walk(&mut Place::default(), 0, f);
+    }
+
+    fn walk(&self, at: &mut Place, index: usize, f: &mut dyn FnMut(&Place, &Element<M>)) {
         match self {
             Node::Element(e) => {
-                e.on.iter()
-                    .filter_map(|l| l.answer(words.to_owned()))
-                    .chain(e.kids.nodes().flat_map(|n| n.answers(words)))
-                    .collect()
+                at.0.push(Step { tag: e.tag, index });
+                f(at, e);
+                for (n, kid) in e.kids.nodes().enumerate() {
+                    kid.walk(at, n, f);
+                }
+                at.0.pop();
             }
-            Node::Lazy(l) => l.draw().answers(words),
-            Node::Text(..) | Node::Foreign(..) | Node::Block(..) => Vec::new(),
+            Node::Lazy(l) => l.draw().walk(at, index, f),
+            Node::Text(..) | Node::Foreign(..) | Node::Block(..) => {}
+        }
+    }
+
+    /// The words under the node, in order.
+    #[must_use]
+    pub fn words(&self) -> String {
+        match self {
+            Node::Text((), words) => words.clone(),
+            Node::Element(e) => e.kids.nodes().map(Node::words).collect(),
+            Node::Lazy(l) => l.draw().words(),
+            Node::Foreign(..) | Node::Block(..) => String::new(),
         }
     }
 }

@@ -10,26 +10,7 @@ use crate::field::{Case, Kind, Said};
 use crate::gesture::DRIVEN;
 
 fn elements<M>(node: &Node<M>, into: &mut Vec<ElementInfo>) {
-    match node {
-        Node::Element(e) => {
-            into.push(ElementInfo::of(e));
-            for kid in e.kids.nodes() {
-                elements(kid, into);
-            }
-        }
-        Node::Lazy(l) => elements(&l.draw(), into),
-        Node::Text(..) | Node::Foreign(..) | Node::Block(..) => {}
-    }
-}
-
-/// The words under a node, in order.
-fn words<M>(node: &Node<M>) -> String {
-    match node {
-        Node::Text((), words) => words.clone(),
-        Node::Element(e) => e.kids.nodes().map(words).collect(),
-        Node::Lazy(l) => words(&l.draw()),
-        Node::Foreign(..) | Node::Block(..) => String::new(),
-    }
+    node.elements(&mut |_, e| into.push(ElementInfo::of(e)));
 }
 
 /// What takes a touch on a node: the gesture that drives it, a handler of the view, or a link.
@@ -77,7 +58,7 @@ impl ElementInfo {
         };
         Self {
             tag: e.tag,
-            text: e.kids.nodes().map(words).collect(),
+            text: e.kids.nodes().map(Node::words).collect(),
             class: attr(Attr::Class).unwrap_or_default(),
             named_by: attr(Attr::For),
             invalid: attr(Attr::AriaInvalid),
