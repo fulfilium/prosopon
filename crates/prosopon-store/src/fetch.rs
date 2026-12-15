@@ -1,7 +1,7 @@
 //! How far each store of the link is read: its names asked, its objects fetched at most `bounds::AT_ONCE` at a
 //! time, and what came. A store is read on its own, so one that fails leaves the others to list.
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use prodrome::event::Hash;
 use prosopon::answered;
@@ -44,12 +44,24 @@ pub enum Progress {
 #[derive(Debug, Clone)]
 pub struct Reading {
     stores: Vec<(Address, Progress)>,
+    /// Objects held from an earlier reading, by name: an object is named by the hash of its print, so the one held is
+    /// the one that would be asked for, whichever store lists it.
+    kept: BTreeMap<String, Object>,
 }
 
 impl Reading {
     /// Every store's names are asked.
     #[must_use]
     pub fn begin(stores: &Stores) -> (Self, Vec<Effect>) {
+        Self::begin_with(stores, Vec::new())
+    }
+
+    /// Every store's names are asked, and an object the listing names that is in `kept` is not asked for again. A store
+    /// that changes adds objects and removes none, so a reading that restarts every so often fetches the new ones and
+    /// the listing alone. `kept` is not checked here: the library's reading hashes each object against its name, as it
+    /// does one that was just fetched, and leaves out one that does not match.
+    #[must_use]
+    pub fn begin_with(stores: &Stores, kept: Vec<Object>) -> (Self, Vec<Effect>) {
         let asked = stores
             .iter()
             .enumerate()
@@ -63,8 +75,28 @@ impl Reading {
                 .iter()
                 .map(|store| (store.clone(), Progress::Naming(Source::Index)))
                 .collect(),
+            kept: kept
+                .into_iter()
+                .map(|object| (object.hash.clone(), object))
+                .collect(),
         };
         (reading, asked)
+    }
+
+    /// The objects held so far, once a store is done: what `begin_with` takes to read again.
+    #[must_use]
+    pub fn held(&self) -> Vec<Object> {
+        self.stores
+            .iter()
+            .filter_map(|(_, progress)| match progress {
+                Progress::Done(Outcome::Fetched(fetched)) => Some(&fetched.held),
+                Progress::Naming(_)
+                | Progress::Fetching(_)
+                | Progress::Done(Outcome::Failed(_)) => None,
+            })
+            .flatten()
+            .cloned()
+            .collect()
     }
 
     /// The host's answer to `ask`, and what is asked next. An ask of this program names a store of the link by
@@ -73,7 +105,7 @@ impl Reading {
         match ask {
             Ask::Index(at) | Ask::Tree(at) | Ask::Object(at, _) => {
                 let (store, progress) = &mut self.stores[at];
-                progress.update(at, store, ask, answer)
+                progress.update(at, store, &self.kept, ask, answer)
             }
             Ask::Deadline => {
                 self.stores
@@ -99,7 +131,14 @@ impl Reading {
 }
 
 impl Progress {
-    fn update(&mut self, at: usize, store: &Address, ask: Ask, answer: Answer) -> Vec<Effect> {
+    fn update(
+        &mut self,
+        at: usize,
+        store: &Address,
+        kept: &BTreeMap<String, Object>,
+        ask: Ask,
+        answer: Answer,
+    ) -> Vec<Effect> {
         let (next, asked) = match (&mut *self, ask) {
             (Progress::Naming(Source::Index), Ask::Index(_)) => match (answer, &store.whence) {
                 // A host with no `index.json` may still be listed, if it is GitHub.
@@ -115,13 +154,13 @@ impl Progress {
                     "{base} has no index.json, and a plain host cannot list objects/: write one with `prodrome manifest`"
                 )),
                 (answer, _) => match answered::<Vec<String>>(answer).and_then(Names::of_index) {
-                    Ok(names) => Fetching::begin(at, store, names),
+                    Ok(names) => Fetching::begin(at, store, kept, names),
                     Err(words) => failed(format!("index.json: {words}")),
                 },
             },
             (Progress::Naming(Source::Tree(github)), Ask::Tree(_)) => {
                 match tree(answer).and_then(|listing| Names::of_tree(github, &listing)) {
-                    Ok(names) => Fetching::begin(at, store, names),
+                    Ok(names) => Fetching::begin(at, store, kept, names),
                     Err(words) => failed(words),
                 }
             }
@@ -164,15 +203,21 @@ fn failed(words: String) -> (Progress, Vec<Effect>) {
 }
 
 impl Fetching {
-    /// The store's names are here: the first objects are asked for.
-    fn begin(at: usize, store: &Address, names: Names) -> (Progress, Vec<Effect>) {
+    /// The store's names are here: the objects in `kept` are held, and the first of the others are asked for.
+    fn begin(
+        at: usize,
+        store: &Address,
+        kept: &BTreeMap<String, Object>,
+        names: Names,
+    ) -> (Progress, Vec<Effect>) {
+        let (held, queue): (Vec<Hash>, Vec<Hash>) = names
+            .hashes
+            .into_iter()
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .partition(|name| kept.contains_key(&name.to_hex()));
         let mut fetching = Fetching {
-            queue: names
-                .hashes
-                .into_iter()
-                .collect::<BTreeSet<_>>()
-                .into_iter()
-                .collect(),
+            queue: queue.into(),
             waiting: BTreeSet::new(),
             fetched: Fetched {
                 cut: names.cut,
@@ -181,6 +226,11 @@ impl Fetching {
             },
             bytes: 0,
         };
+        for name in held {
+            if let Some(object) = kept.get(&name.to_hex()) {
+                fetching.hold(object.clone());
+            }
+        }
         let asked = fetching.ask_more(at, store);
         if fetching.waiting.is_empty() {
             (Progress::Done(Outcome::Fetched(fetching.take())), asked)
@@ -198,18 +248,21 @@ impl Fetching {
     fn arrived(&mut self, name: Hash, answer: Answer) {
         self.waiting.remove(&name);
         match text(answer) {
-            Ok(text) => {
-                self.bytes += text.len();
-                self.fetched.held.push(Object::new(&name, text));
-                if self.bytes > bounds::STORE_BYTES {
-                    let words = format!(
-                        "the store holds more than {} bytes of objects, the page's bound",
-                        bounds::STORE_BYTES
-                    );
-                    self.leave_queue(&words);
-                }
-            }
+            Ok(text) => self.hold(Object::new(&name, text)),
             Err(words) => self.leave_out(vec![name], &words),
+        }
+    }
+
+    /// An object is held, and the objects not yet asked for are left out once the held ones pass the page's bound.
+    fn hold(&mut self, object: Object) {
+        self.bytes += object.text.len();
+        self.fetched.held.push(object);
+        if self.bytes > bounds::STORE_BYTES {
+            let words = format!(
+                "the store holds more than {} bytes of objects, the page's bound",
+                bounds::STORE_BYTES
+            );
+            self.leave_queue(&words);
         }
     }
 
