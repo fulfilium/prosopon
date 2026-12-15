@@ -25,6 +25,10 @@ wasm-bindgen = "=0.2.127"
 serde_json.workspace = true
 
 [[test]]
+name = "presses"
+path = "tests/presses.rs"
+
+[[test]]
 name = "scene"
 path = "tests/scene.rs"
 
