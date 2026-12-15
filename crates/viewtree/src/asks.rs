@@ -120,6 +120,12 @@ impl<K: PartialEq + Clone> Asks<K> {
         }
     }
 
+    /// Whether `handle` stands for an ask now.
+    #[must_use]
+    pub fn holds(&self, handle: Handle) -> bool {
+        self.position(handle).is_some()
+    }
+
     /// How many handles stand for an ask now.
     #[must_use]
     pub fn live(&self) -> usize {

@@ -126,6 +126,17 @@ impl<P: Program> Runtime<P> {
         patch::encode(&Painter::start(P::view(&self.model)).1)
     }
 
+    /// Draws the element `id` busy until [`Runtime::clear_busy`]; it takes no press meanwhile. `None`
+    /// when it is no longer drawn.
+    pub fn mark_busy(&mut self, id: u32) -> Option<Patch> {
+        self.painter.mark_busy(id)
+    }
+
+    /// Draws the element `id` as the view says; `None` if it was not busy or is gone.
+    pub fn clear_busy(&mut self, id: u32) -> Option<Patch> {
+        self.painter.clear_busy(id)
+    }
+
     /// `None` when no handler answers, so the painter leaves the event to the browser.
     pub fn event(&mut self, id: u32, on: On, words: String) -> Option<Sent<P>> {
         self.painter

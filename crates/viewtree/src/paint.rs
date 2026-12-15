@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::Hash;
 
-use crate::node::{Element, Kids, Lazy, Listener, Never, Node, On, Rows};
+use crate::node::{Attr, Element, Kids, Lazy, Listener, Never, Node, On, Rows};
 use crate::patch::{Patch, ROOT};
 
 type Painted<M> = Node<M, u32, Never>;
@@ -17,6 +17,9 @@ pub struct Painter<M> {
     painted: Painted<M>,
     handlers: BTreeMap<u32, Vec<Listener<M>>>,
     lazies: BTreeMap<u32, u64>,
+    /// The elements drawn busy: a press waits for its answer. They take no press, and the mark is
+    /// outside the view, so a repaint neither draws nor removes it.
+    busy: BTreeSet<u32>,
 }
 
 impl<M: Clone> Painter<M> {
@@ -28,6 +31,7 @@ impl<M: Clone> Painter<M> {
             painted: Node::Text(ROOT, String::new()),
             handlers: BTreeMap::new(),
             lazies: BTreeMap::new(),
+            busy: BTreeSet::new(),
         };
         painter.painted = painter.create(view, ROOT, None, &mut out);
         (painter, out)
@@ -42,14 +46,34 @@ impl<M: Clone> Painter<M> {
         out
     }
 
-    /// `None` when the element is gone, does not listen for `on`, or its handler answers none.
+    /// `None` when the element is gone, busy, does not listen for `on`, or its handler answers none.
     #[must_use]
     pub fn message(&self, id: u32, on: On, words: String) -> Option<M> {
+        if self.busy.contains(&id) {
+            return None;
+        }
         self.handlers
             .get(&id)?
             .iter()
             .find(|l| l.on() == on)?
             .answer(words)
+    }
+
+    /// Draws the element `id` busy, if it is still painted and listens; it then takes no press.
+    pub fn mark_busy(&mut self, id: u32) -> Option<Patch> {
+        (self.handlers.contains_key(&id) && self.busy.insert(id)).then(|| Patch::Set {
+            id,
+            name: Attr::AriaBusy.name(),
+            value: "true".to_owned(),
+        })
+    }
+
+    /// Draws the element `id` as the view says, if it was busy and is still painted.
+    pub fn clear_busy(&mut self, id: u32) -> Option<Patch> {
+        self.busy.remove(&id).then(|| Patch::Unset {
+            id,
+            name: Attr::AriaBusy.name(),
+        })
     }
 
     fn id(&mut self) -> u32 {
@@ -153,6 +177,7 @@ impl<M: Clone> Painter<M> {
         self.lazies.remove(&id_of(old));
         if let Node::Element(e) = old {
             self.handlers.remove(&e.id);
+            self.busy.remove(&e.id);
             e.kids.nodes().for_each(|x| self.forget(x));
         }
     }
