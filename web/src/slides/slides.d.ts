@@ -15,6 +15,6 @@ export class SlidesPage implements run.Module {
   effects(): string
   subs(): string
   asked(handle: number): string | undefined
-  let_go(handle: number): void
+  let_go(handle: number): Uint8Array
   free(): void
 }

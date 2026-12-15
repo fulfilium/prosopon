@@ -17,7 +17,9 @@ app.scene("the example counts, fills its block, and keeps each row's words when 
   await app.page.waitFor(`document.querySelector(".count")?.textContent === "Count: 0"`);
   await app.page.waitFor(`document.querySelector(".typeset .block")?.textContent === "0 squared is 0"`);
 
+  // A button is busy until its count is typeset, so the next press waits for that answer.
   await app.page.click(".increment");
+  await app.page.waitFor(`document.querySelector(".typeset .block")?.textContent === "1 squared is 1"`);
   await app.page.click(".increment");
   await app.page.waitFor(`document.querySelector(".count")?.textContent === "Count: 2"`);
   await app.page.waitFor(`document.querySelector(".typeset .block")?.textContent === "2 squared is 4"`);

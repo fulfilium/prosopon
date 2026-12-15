@@ -19,12 +19,13 @@ export namespace run {
     readonly subs: () => string
     readonly asked: (handle: number) => string | undefined
     // The host will not answer the effect that carries the handle.
-    readonly let_go: (handle: number) => void
+    readonly let_go: (handle: number) => Uint8Array
     readonly free: () => void
   }
-  export type Handler<I, E> = (effect: E, send: (input: I) => void) => void
+  /** `letGo` tells the page that the effect will not be answered, and paints what that changes. */
+  export type Handler<I, E> = (effect: E, send: (input: I) => void, letGo: (ask: Handle) => void) => void
   export type Patched<K, V> = SubPatch<K, V>
-  export type T<I> = { readonly send: (input: I) => void; readonly destroy: () => void }
+  export type T<I> = { readonly send: (input: I) => void; readonly letGo: (ask: Handle) => void; readonly destroy: () => void }
 
   // Serde prints the effects and `SubPatch` sums the handlers' types are generated from, so they need no decoder.
   const parse = <E>(json: string): readonly E[] => JSON.parse(json)
@@ -74,14 +75,16 @@ export namespace run {
         measure("page:subs", s0, { patches: patched.length })
         painted(input, patched)
         measure("painter:step", t0, { step: name, bytes: bytes.length, effects: effects.length, wasm })
-        for (const e of effects) handle(e, send)
+        for (const e of effects) handle(e, send, letGo)
         return true
       })
     const send = inputs.send
     const dom = painter.create(root, foreign, door, (id, on, words) => (announce.shared().reset(), step("event", () => page.event(id, on, words))), gone, refresh, layer)
+    // A control pressed for an ask that is let go is no longer busy.
+    const letGo = (ask: Handle): void => void inputs.turn(() => (live ? dom.apply(page.let_go(ask)) : undefined))
     const unwatched = grow.watch(root)
     step("first", () => page.first())
-    return { send, destroy: () => ((live = false), unwatched(), dom.destroy(), page.free()) }
+    return { send, letGo, destroy: () => ((live = false), unwatched(), dom.destroy(), page.free()) }
   }
 }
 export default run
