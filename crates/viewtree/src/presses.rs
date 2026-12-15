@@ -5,7 +5,7 @@
 //! `update` of a copy of the model returns an effect, or the painter, taken from the view of the model to the view of
 //! the copy, patches something other than a `tabindex` (focus moving is not a change a person reads). A handler that
 //! makes no message for any sample is not a press the kit can name, such as a key handler for a key it does not try, and
-//! is left alone.
+//! is left alone. A control drawn `disabled` or `aria-disabled` takes no press, so its handler is not one.
 
 use std::fmt;
 
@@ -73,7 +73,10 @@ pub fn silent_presses_by<S: Clone, M: Clone, T>(
     };
     let mut silent = Vec::new();
     view(state).elements(&mut |place, e| {
-        for listener in &e.on {
+        let inert = [Attr::Disabled, Attr::AriaDisabled]
+            .into_iter()
+            .any(|a| attr(e, a).is_some());
+        for listener in e.on.iter().filter(|_| !inert) {
             let msgs: Vec<M> = samples(listener.on(), e)
                 .into_iter()
                 .filter_map(|words| listener.answer(words))

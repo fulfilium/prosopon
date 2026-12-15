@@ -1,8 +1,8 @@
-//! The kit that states "every press answers", over a program with two buttons: one adds to the count, one does nothing.
+//! The kit that states "every press answers", over a program with two buttons: one adds to the count, one does nothing, and a third does nothing but is disabled, so no one can press it.
 //! The kit names the second, by its place and its label, and no other.
 
 use viewtree::node::{Place, Step, el, text};
-use viewtree::{Node, On, Program, Tag, silent_presses};
+use viewtree::{Attr, Node, On, Program, Tag, silent_presses};
 
 #[derive(Clone)]
 enum Msg {
@@ -37,6 +37,13 @@ impl Program for Counter {
             .child(text(model.to_string()))
             .child(el(Tag::Button).click(Msg::Add).child("Add").node())
             .child(el(Tag::Button).click(Msg::Nothing).child("Idle").node())
+            .child(
+                el(Tag::Button)
+                    .set(Attr::Disabled, true)
+                    .click(Msg::Nothing)
+                    .child("Off")
+                    .node(),
+            )
             .node()
     }
 }
