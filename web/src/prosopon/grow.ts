@@ -12,11 +12,16 @@ export namespace grow {
     const style = getComputedStyle(field)
     const frame = px(style.paddingTop) + px(style.paddingBottom) + px(style.borderTopWidth) + px(style.borderBottomWidth)
     const most = px(field.dataset["most"] ?? "1") * px(style.lineHeight) + frame
+    // Measuring needs `height: auto`, which shortens the page for that moment; a page scrolled to its foot would be clamped
+    // upward. The parent holds its own height until the new one is set.
+    const holder = field.parentElement
+    if (holder !== null) holder.style.minHeight = `${holder.offsetHeight}px`
     field.style.height = "auto"
     const content = field.scrollHeight + px(style.borderTopWidth) + px(style.borderBottomWidth)
     const clipped = content > most
     field.style.height = `${clipped ? most : content}px`
     field.style.overflowY = clipped ? "auto" : "hidden"
+    if (holder !== null) holder.style.minHeight = ""
     // A field being typed in keeps its caret in view by itself; one that was filled (a restored draft) shows its end.
     if (clipped && document.activeElement !== field) field.scrollTop = field.scrollHeight
   }

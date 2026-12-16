@@ -21,9 +21,10 @@ writeFileSync(
   `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="components.css">
-<style>:root { --tap: 44px; --line: #888; --sheet: #fff; --s-3: 12px; --t-body: 16px; --t-small: 13px; --f-sans: sans-serif; }</style>
+<style>html { overflow-anchor: none } :root { --tap: 44px; --line: #888; --sheet: #fff; --s-3: 12px; --t-body: 16px; --t-small: 13px; --f-sans: sans-serif; }</style>
 <div class="field"><label class="field-label" for="draft">Draft</label>
 <textarea id="draft" class="tap field-input" rows="1" data-most="6"></textarea></div>
+<div style="height: 1200px; overflow-anchor: none"></div>
 <script type="module">
   import grow from "./grow.js"
   grow.watch(document.body)
@@ -62,4 +63,13 @@ app.scene("a field that is typed in grows on each input", async () => {
   await app.page.waitFor(`typeof window.grow === "object"`);
   await app.page.evaluate(`(() => { const f = document.querySelector("#draft"); f.value = ${JSON.stringify(lines(4))}; f.dispatchEvent(new Event("input", { bubbles: true })); return true })()`);
   assert.equal((await app.page.evaluate<{ lines: number }>(measure)).lines, 4);
+});
+
+app.scene("fitting a field does not move a page scrolled to its foot", async () => {
+  await app.page.navigate(BASE);
+  await app.page.waitFor(`typeof window.grow === "object"`);
+  await app.page.evaluate(fill(lines(6)));
+  const scrolled = await app.page.evaluate<number>(`(() => { scrollTo(0, document.documentElement.scrollHeight); return scrollY })()`);
+  assert.ok(scrolled > 0, "the page scrolls");
+  assert.equal(await app.page.evaluate<number>(`(() => { window.grow.all(document); return scrollY })()`), scrolled, "a fit leaves the scroll where it was");
 });
