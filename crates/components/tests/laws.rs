@@ -23,7 +23,6 @@ fn words() -> impl Strategy<Value = Vec<String>> {
 fn availability() -> impl Strategy<Value = Availability> {
     prop_oneof![
         Just(Availability::Ready),
-        Just(Availability::Pending),
         "[a-z ]{1,12}".prop_map(Availability::Unavailable),
     ]
 }

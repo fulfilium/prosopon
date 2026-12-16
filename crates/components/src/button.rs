@@ -11,8 +11,6 @@ use crate::toggle::Press;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Availability {
     Ready,
-    /// Something this button started is not done.
-    Pending,
     /// It cannot be pressed, and why, in words a screen reader says.
     Unavailable(String),
 }
@@ -48,14 +46,13 @@ impl Component for Button {
     fn step((): &mut (), lent: &Button, Press: Press) -> Vec<Pressed> {
         match lent.availability {
             Availability::Ready => vec![Pressed],
-            Availability::Pending | Availability::Unavailable(_) => vec![],
+            Availability::Unavailable(_) => vec![],
         }
     }
 
     fn view((): &(), lent: &Button) -> Node<Press> {
         let (disabled, why) = match &lent.availability {
             Availability::Ready => (None, None),
-            Availability::Pending => (Some("true"), None),
             Availability::Unavailable(words) => (Some("true"), Some(words.as_str())),
         };
         let mut nodes = lent.label.nodes();

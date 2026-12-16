@@ -27,8 +27,9 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   and `aria-describedby` it. Its answer is `Heard`: `Typed(text)` from every kind, and a plain `Enter` or `Escape` from the
   one-line kinds, which the browser then does nothing with. A `Lines` field keeps Enter for a new line, and a `Day` field
   leaves both keys to the date picker. The page's `id` for it is also the `data-field` that `Focus` names.
-- `Button` does one thing. It is `Ready`, `Pending` or `Unavailable(words)`; only a `Ready` one answers a `Press` with
-  `Pressed`, and the other two say so to a screen reader (`aria-disabled`, and the words). Its press is not a click: the node
+- `Button` does one thing. It is `Ready` or `Unavailable(words)`; only a `Ready` one answers a `Press` with
+  `Pressed`, and an unavailable one says so to a screen reader (`aria-disabled`, and the words). A press that is on its way
+  is the host's `aria-busy`, not the button's. Its press is not a click: the node
   is marked `data-gesture` (`gesture::DRIVEN`) and a `Recogniser` makes the `Press`.
 - `gesture::Recogniser` is the one pointer machine, on the clock `Events`: the host's edge parses the browser into
   `PointerEvent` (down, move, up, cancel, scroll, key), and each event, with the scene lent for it, gives `Option<Gesture>`:
