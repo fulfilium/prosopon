@@ -29,7 +29,8 @@ export namespace painter {
   // `at` is what the person touched, which the host marks busy while the press waits: the painted element that carries an
   // intent, the one that holds the focus under a key handler, the one that submitted a form; none for the rest.
   export type Report = (id: number, on: number, words: string, at: number | null) => boolean
-  export type T = { readonly apply: (patches: Uint8Array) => void; readonly destroy: () => void }
+  // `id` is the id the program knows a painted node by; none for a node the host drew.
+  export type T = { readonly apply: (patches: Uint8Array) => void; readonly id: (n: Node) => number | undefined; readonly destroy: () => void }
 
   type Reader = { readonly bytes: Uint8Array; at: number }
 
@@ -315,7 +316,7 @@ export namespace painter {
       }
     }
 
-    return { apply, destroy: () => (foreigns.forEach((_, id) => gone(node(id))), held.forEach(e => e.remove()), root.replaceChildren()) }
+    return { apply, id: n => ids.get(n), destroy: () => (foreigns.forEach((_, id) => gone(node(id))), held.forEach(e => e.remove()), root.replaceChildren()) }
   }
 }
 export default painter

@@ -7,6 +7,7 @@ import grow from "./grow"
 import mailbox from "./mailbox"
 import painter from "./painter"
 import scroll from "./scroll"
+import still from "./still"
 import { measure } from "./measure"
 
 export namespace run {
@@ -14,6 +15,12 @@ export namespace run {
     readonly first: () => Uint8Array
     readonly input: (json: string) => Uint8Array | undefined
     readonly reply: (json: string, text: Uint8Array) => Uint8Array | undefined
+    // The painted elements in view, by id; the patches of a held reading that lets through.
+    readonly look: (ids: Uint32Array) => Uint8Array | undefined
+    // Takes the held reading, whatever it moves.
+    readonly show: () => Uint8Array | undefined
+    // How many rows the held reading would change; 0 when none is held.
+    readonly waiting: () => number
     readonly event: (id: number, on: number, words: string, at: number | undefined) => Uint8Array | undefined
     readonly effects: () => string
     readonly subs: () => string
@@ -25,7 +32,7 @@ export namespace run {
   /** `letGo` tells the page that the effect will not be answered, and paints what that changes. */
   export type Handler<I, E> = (effect: E, send: (input: I) => void, letGo: (ask: Handle) => void) => void
   export type Patched<K, V> = SubPatch<K, V>
-  export type T<I> = { readonly send: (input: I) => void; readonly letGo: (ask: Handle) => void; readonly destroy: () => void }
+  export type T<I> = { readonly send: (input: I) => void; readonly letGo: (ask: Handle) => void; readonly show: () => void; readonly destroy: () => void }
 
   // Serde prints the effects and `SubPatch` sums the handlers' types are generated from, so they need no decoder.
   const parse = <E>(json: string): readonly E[] => JSON.parse(json)
@@ -52,15 +59,20 @@ export namespace run {
     // Told after each step is painted and its listeners changed: the input it delivered (none for the first step or an
     // event), and the subscription patches it sent.
     painted: (input: I | null, patched: readonly Patched<K, V>[]) => void = () => {},
+    // Told after each step with how many rows the reading held back would change.
+    held: (rows: number) => void = () => {},
   ): T<I> => {
     let live = true
     const inputs = mailbox.of<I>(input => (live ? void step(named(page, input), () => deliver(page, input), input) : undefined))
-    const step = (name: string, patches: () => Uint8Array | undefined, input: I | null = null): boolean =>
+    // A step that `holds` the rows in view gives the first of them its place again after its patches.
+    const step = (name: string, patches: () => Uint8Array | undefined, input: I | null = null, holds = false): boolean =>
       inputs.turn(() => {
         if (!live) return false
         const t0 = performance.now()
+        const place = holds && drawn() ? still.seen(box(), root, dom.id) : []
         const bytes = patches()
         const wasm = performance.now() - t0
+        held(page.waiting())
         if (bytes === undefined) return false
         const effects = parse<E>(page.effects())
         const measured = drawn()
@@ -68,6 +80,7 @@ export namespace run {
         dom.apply(bytes)
         if (measured) (grow.all(root), scroll.settle(box()))
         if (kept !== null) scroll.keep(kept)
+        if (place.length > 0) still.keep(box(), place)
         // Its listeners change before any of its effects is performed, so an effect may name one the step starts.
         const s0 = performance.now()
         const patched = parse<Patched<K, V>>(page.subs())
@@ -76,15 +89,40 @@ export namespace run {
         painted(input, patched)
         measure("painter:step", t0, { step: name, bytes: bytes.length, effects: effects.length, wasm })
         for (const e of effects) handle(e, send, letGo)
+        looked()
         return true
       })
     const send = inputs.send
     const dom = painter.create(root, foreign, door, (id, on, words, at) => (announce.shared().reset(), step("event", () => page.event(id, on, words, at ?? undefined))), gone, refresh, layer)
     // A control pressed for an ask that is let go is no longer busy.
     const letGo = (ask: Handle): void => void inputs.turn(() => (live ? dom.apply(page.let_go(ask)) : undefined))
+    // What is in view is told to the page once a frame after it may have changed: a step, a scroll, a resize. Only a change
+    // is told, and what it lets through is painted like any step.
+    let told = ""
+    let due = false
+    const looked = (): void => {
+      if (due) return
+      due = true
+      requestAnimationFrame(() => {
+        due = false
+        if (!live || !drawn()) return
+        const ids = still.ids(still.seen(box(), root, dom.id), dom.id)
+        const key = ids.join()
+        if (key === told) return
+        told = key
+        step("look", () => page.look(ids))
+      })
+    }
+    const unheard = scroll.of(box()).hear(looked)
+    window.addEventListener("resize", looked)
     const unwatched = grow.watch(root)
     step("first", () => page.first())
-    return { send, letGo, destroy: () => ((live = false), unwatched(), dom.destroy(), page.free()) }
+    return {
+      send,
+      letGo,
+      show: () => void step("show", () => page.show(), null, true),
+      destroy: () => ((live = false), unheard(), window.removeEventListener("resize", looked), unwatched(), dom.destroy(), page.free()),
+    }
   }
 }
 export default run

@@ -67,6 +67,8 @@ export namespace host {
     readonly showed: (x: X) => void
     // Told after each step is painted, with the input it delivered and the subscription patches it sent.
     readonly painted: (input: I | null, patched: readonly SubPatch<K, V>[]) => void
+    // The standing line of a reading held back: how many rows it would change (0 takes the line away), and the way to show it.
+    readonly updates: (rows: number, show: () => void, within: HTMLElement) => void
   }
 
   export type Listening<X> = { readonly root: HTMLElement; readonly around: X; readonly drawn: () => boolean }
@@ -149,7 +151,7 @@ export namespace host {
     const t1 = performance.now()
     const program = spec.make(flags)
     const t2 = performance.now()
-    const running = run.start<I, E, K, V>(root, program, spec.parts.draw, spec.door, handle, listeners.apply, spec.keeps, spec.parts.gone, spec.box, spec.parts.refresh, spec.layer, drawn, spec.painted)
+    const running = run.start<I, E, K, V>(root, program, spec.parts.draw, spec.door, handle, listeners.apply, spec.keeps, spec.parts.gone, spec.box, spec.parts.refresh, spec.layer, drawn, spec.painted, rows => spec.updates(rows, () => running.show(), root))
     const t3 = performance.now()
     measure("page:draw", t0, { page: spec.page, read: "Program", flags: Math.round(t1 - t0), made: Math.round(t2 - t1), first: Math.round(t3 - t2) })
     // Each program hears a change of its surroundings in a task of its own, so the tiles a tab keeps never step together.
@@ -164,6 +166,8 @@ export namespace host {
         lived("Showed")
         spec.showed(spec.around)
         grow.all(root)
+        // A page opened again takes what it was told while it was away.
+        running.show()
         const due = [...waiting.values()]
         waiting.clear()
         due.forEach(([e, send]) => handle(e, send, running.letGo))
