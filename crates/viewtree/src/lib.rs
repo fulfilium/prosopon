@@ -23,6 +23,7 @@ pub mod presses;
 pub mod program;
 #[cfg(feature = "host")]
 pub mod scroll;
+pub mod still;
 pub mod subpatch;
 pub mod subs;
 #[cfg(feature = "host")]
@@ -43,6 +44,7 @@ pub use presses::{Silent, silent_presses, silent_presses_by};
 pub use program::{Frame, Program, Runtime, Stepped};
 #[cfg(feature = "host")]
 pub use scroll::Scroll;
+pub use still::{Path, Still, Window, still};
 pub use subpatch::SubPatch;
 pub use subs::Subs;
 #[cfg(feature = "host")]
