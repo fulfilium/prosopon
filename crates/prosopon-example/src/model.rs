@@ -20,7 +20,7 @@ pub struct Model {
 }
 
 /// How long the clock waits between two lines of the feed (ms).
-const TICK: u32 = 8000;
+const TICK: u32 = 2000;
 
 /// The lines the feed starts with: enough that a phone scrolls.
 const FIRST_LINES: u32 = 12;

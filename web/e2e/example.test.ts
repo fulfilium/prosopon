@@ -46,7 +46,8 @@ const busy = `document.querySelector(".increment")?.getAttribute("aria-busy")`;
 
 app.scene("the counter's button is busy from its press until its answer, and shows a spinner past 300 ms", async () => {
   await app.page.navigate(`${BASE}?answer=slow`);
-  await app.page.waitFor(`document.querySelector(".typeset .block")?.textContent === "0 squared is 0"`);
+  // The clock's tick comes first and waits behind "1 update", and the first answer behind it.
+  await app.page.waitFor(`document.querySelector(".standing") !== null`);
   await app.page.screenshot(join(SHOTS, "busy-1-before.png"));
 
   // The press and the freezing of the page's animations happen in one task, so the clock of the 300 ms delay stands at
@@ -65,6 +66,8 @@ app.scene("the counter's button is busy from its press until its answer, and sho
 
   await app.page.waitFor(`${busy} === null`);
   await app.page.waitFor(`document.querySelector(".typeset .block")?.textContent === "1 squared is 1"`);
+  // The answer to the person's own press took the waiting readings with it, in order, and the line went.
+  assert.equal(await app.page.evaluate(`document.querySelector(".standing")`), null);
   await app.page.screenshot(join(SHOTS, "busy-4-done.png"));
 });
 

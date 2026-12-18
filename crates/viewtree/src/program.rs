@@ -188,6 +188,13 @@ impl<P: Program<Model: Clone>> Runtime<P> {
         self.after(quiet::<P>())
     }
 
+    /// The answer to an effect of the person's own step: the person asked, so a move is expected.
+    /// The held readings go through first, in order, and the answer after them, as one frame.
+    pub fn answer(&mut self, msg: P::Msg) -> Sent<P> {
+        self.held.push(msg);
+        self.flush()
+    }
+
     /// A step of the person's own, never held; a held reading goes after it if the page still keeps
     /// the window.
     pub fn own(&mut self, msg: P::Msg) -> Sent<P> {

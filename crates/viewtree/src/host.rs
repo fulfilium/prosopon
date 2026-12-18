@@ -56,6 +56,9 @@ pub struct Host<P: Hosted> {
     /// The element each press came from, drawn busy, and the asks of its effects that are not yet
     /// answered. The element is drawn as the view says when its last ask is.
     pressed: BTreeMap<u32, BTreeSet<Handle>>,
+    /// The asks that effects of the person's own steps made and that are not yet answered: the
+    /// answer to one is the person's, not a reading.
+    theirs: BTreeSet<Handle>,
 }
 
 impl<P: Hosted> Host<P> {
@@ -68,6 +71,7 @@ impl<P: Hosted> Host<P> {
             effects: Vec::new(),
             subs: Vec::new(),
             pressed: BTreeMap::new(),
+            theirs: BTreeSet::new(),
         };
         let (patches, _) = host.took(frame);
         Ok((host, patches))
@@ -77,16 +81,24 @@ impl<P: Hosted> Host<P> {
     /// that is `None`, as an event no handler took.
     pub fn input(&mut self, input: &str) -> Result<Option<Vec<u8>>, String> {
         let input = prodrome_json::from_str(input).map_err(|e| format!("input: {e}"))?;
-        let msg = P::input(input, |handle| self.asks.resolve(handle));
-        let patches = msg.map(|msg| self.read(msg));
+        let mut theirs = false;
+        let msg = P::input(input, |handle| {
+            theirs |= self.theirs.remove(&handle);
+            self.asks.resolve(handle)
+        });
+        let patches = msg.map(|msg| self.heard(msg, theirs));
         Ok(self.settled(patches))
     }
 
     /// As [`Host::input`]; the reply's text is the program's to parse.
     pub fn reply(&mut self, reply: &str, text: Vec<u8>) -> Result<Option<Vec<u8>>, String> {
         let reply = prodrome_json::from_str(reply).map_err(|e| format!("reply: {e}"))?;
-        let msg = P::reply(reply, text, |handle| self.asks.resolve(handle));
-        let patches = msg.map(|msg| self.read(msg));
+        let mut theirs = false;
+        let msg = P::reply(reply, text, |handle| {
+            theirs |= self.theirs.remove(&handle);
+            self.asks.resolve(handle)
+        });
+        let patches = msg.map(|msg| self.heard(msg, theirs));
         Ok(self.settled(patches))
     }
 
@@ -124,6 +136,7 @@ impl<P: Hosted> Host<P> {
         }
         let frame = self.runtime.event(id, on, words)?;
         let (mut patches, asked) = self.took(frame);
+        self.theirs.extend(&asked);
         if !asked.is_empty()
             && let Some(control) = pressed
             && let Some(mark) = self.runtime.mark_busy(control)
@@ -160,6 +173,7 @@ impl<P: Hosted> Host<P> {
     /// whose last ask this was as the view says, empty if there are none.
     pub fn let_go(&mut self, handle: Handle) -> Vec<u8> {
         self.asks.let_go(handle);
+        self.theirs.remove(&handle);
         self.settled(None).unwrap_or_default()
     }
 
@@ -171,11 +185,19 @@ impl<P: Hosted> Host<P> {
 
     fn sent(&mut self, msg: P::Msg) -> Vec<u8> {
         let frame = self.runtime.own(msg);
-        self.took(frame).0
+        let (patches, asked) = self.took(frame);
+        self.theirs.extend(asked);
+        patches
     }
 
-    fn read(&mut self, msg: P::Msg) -> Vec<u8> {
-        let frame = self.runtime.reading(msg);
+    /// A message from outside: the answer to the person's own ask goes through at once with the
+    /// readings that wait; any other is a reading.
+    fn heard(&mut self, msg: P::Msg, theirs: bool) -> Vec<u8> {
+        let frame = if theirs {
+            self.runtime.answer(msg)
+        } else {
+            self.runtime.reading(msg)
+        };
         self.took(frame).0
     }
 
