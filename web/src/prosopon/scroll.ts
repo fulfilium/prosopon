@@ -53,6 +53,9 @@ export namespace scroll {
   const target = (box: Element): EventTarget => (page(box) ? window : box)
   const roomOf = (box: Element): HTMLElement | null => (page(box) ? document : box).querySelector<HTMLElement>("[data-room]")
   const top = (box: Element): number => (page(box) ? 0 : box.getBoundingClientRect().top)
+  // The part of the screen the box shows, in the viewport's points.
+  export const view = (box: Element): { readonly top: number; readonly bottom: number } =>
+    page(box) ? { top: 0, bottom: window.innerHeight } : box.getBoundingClientRect()
   const shownAt = (b: Element, n: Element): number => n.getBoundingClientRect().top - top(b)
   const offsetOf = (b: Element, n: Element): number => shownAt(b, n) + b.scrollTop
   const nodeOf = (root: Element, field: string): Element | null => root.querySelector(`[data-field="${CSS.escape(field)}"]`)

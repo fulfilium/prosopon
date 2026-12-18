@@ -49,6 +49,10 @@ name = "presses"
 path = "tests/presses.rs"
 
 [[test]]
+name = "still"
+path = "tests/still.rs"
+
+[[test]]
 name = "subs"
 path = "tests/subs.rs"
 

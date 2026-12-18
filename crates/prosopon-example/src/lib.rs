@@ -1,4 +1,4 @@
-//! A program written against the framework and nothing else: a counter, a list of rows with a
+//! A program written against the framework and nothing else: a counter, a feed a clock adds to, a list of rows with a
 //! field each, and the count typeset by the host. One model, one `update`, a `view` of the model,
 //! and every effect a value `update` returns.
 #![forbid(unsafe_code)]

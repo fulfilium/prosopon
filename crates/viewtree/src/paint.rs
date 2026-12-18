@@ -7,6 +7,7 @@ use std::hash::Hash;
 
 use crate::node::{Attr, Element, Kids, Lazy, Listener, Never, Node, On, Rows};
 use crate::patch::{Patch, ROOT};
+use crate::still::Window;
 
 type Painted<M> = Node<M, u32, Never>;
 
@@ -54,6 +55,14 @@ impl<M: Clone> Painter<M> {
             .iter()
             .find(|l| l.on() == on)?
             .answer(words)
+    }
+
+    /// The keyed rows among the elements `ids` name, as the browser reports what is in view, in document order.
+    #[must_use]
+    pub fn window(&self, ids: &[u32]) -> Window {
+        let mut out = Vec::new();
+        named(&self.painted, ids, &mut Vec::new(), &mut out);
+        Window(out)
     }
 
     #[must_use]
@@ -393,6 +402,25 @@ fn is_element<M>(node: &Painted<M>, id: u32) -> bool {
     match node {
         Node::Element(e) => e.id == id || e.kids.nodes().any(|kid| is_element(kid, id)),
         Node::Text(..) | Node::Foreign(..) | Node::Block(..) | Node::Lazy(_) => false,
+    }
+}
+
+fn named<M>(node: &Painted<M>, ids: &[u32], at: &mut Vec<String>, out: &mut Vec<Vec<String>>) {
+    let Node::Element(element) = node else {
+        return;
+    };
+    match &element.kids {
+        Kids::Plain(kids) => kids.iter().for_each(|kid| named(kid, ids, at, out)),
+        Kids::Keyed(rows) => {
+            for (key, kid) in &rows.0 {
+                at.push(key.clone());
+                if ids.contains(&id_of(kid)) {
+                    out.push(at.clone());
+                }
+                named(kid, ids, at, out);
+                at.pop();
+            }
+        }
     }
 }
 

@@ -1,0 +1,197 @@
+//! The four laws of the Still gate, over a keyed list whose readings are whole states or, once, a change (as an effect's
+//! answer is): the person's presses add
+//! one to a row, scrolling names the elements in view by their ids (any subset of the painted ids, so rows, texts and
+//! ids that are no row at all), and readings arrive in any order.
+
+use proptest::prelude::*;
+use viewtree::node::{el, text};
+use viewtree::{Node, Program, Runtime, Tag};
+
+#[derive(Clone, Debug)]
+enum Msg {
+    /// A source's value: the whole list.
+    Reading(Vec<(u8, u8)>),
+    /// An effect's answer: one more row, if its key is new.
+    Append(u8),
+    /// A press on a row.
+    Bump(u8),
+}
+
+struct List;
+
+impl Program for List {
+    type Model = Vec<(u8, u8)>;
+    type Msg = Msg;
+    type Effect = ();
+    type Flags = ();
+    type Slot = ();
+    type Sub = ();
+
+    fn init((): ()) -> (Self::Model, Vec<()>) {
+        (vec![(0, 0), (1, 0), (2, 0)], Vec::new())
+    }
+
+    fn update(model: &mut Self::Model, msg: Msg) -> Vec<()> {
+        match msg {
+            Msg::Reading(rows) => *model = rows,
+            Msg::Append(key) => {
+                if model.iter().all(|r| r.0 != key) {
+                    model.push((key, 0));
+                }
+            }
+            Msg::Bump(key) => model
+                .iter_mut()
+                .filter(|r| r.0 == key)
+                .for_each(|r| r.1 += 1),
+        }
+        Vec::new()
+    }
+
+    fn view(model: &Self::Model) -> Node<Msg> {
+        el(Tag::Div)
+            .child(text("above"))
+            .child(
+                el(Tag::Ul)
+                    .keyed(model.iter().map(|&(k, v)| {
+                        let row = el(Tag::Li).click(Msg::Bump(k)).child(text(v.to_string()));
+                        (format!("r{k}"), row.node())
+                    }))
+                    .node(),
+            )
+            .node()
+    }
+}
+
+type Rows = Vec<(u8, u8)>;
+
+fn rows() -> impl Strategy<Value = Rows> {
+    proptest::collection::vec((0u8..6, 0u8..3), 0..6).prop_map(|mut rows| {
+        let mut seen = std::collections::BTreeSet::new();
+        rows.retain(|r| seen.insert(r.0));
+        rows
+    })
+}
+
+#[derive(Debug, Clone)]
+enum Step {
+    Reading(Rows),
+    Bump(u8),
+    Look(u64),
+}
+
+fn steps() -> impl Strategy<Value = Vec<Step>> {
+    proptest::collection::vec(
+        prop_oneof![
+            rows().prop_map(Step::Reading),
+            (0u8..6).prop_map(Step::Bump),
+            any::<u64>().prop_map(Step::Look),
+        ],
+        0..12,
+    )
+}
+
+fn ids(mask: u64) -> Vec<u32> {
+    (1..=40).filter(|id| mask >> (id - 1) & 1 == 1).collect()
+}
+
+/// A runtime after `steps`, ending with the window named by `look`.
+fn after(steps: &[Step]) -> Runtime<List> {
+    let (mut rt, _) = Runtime::<List>::start(());
+    for step in steps {
+        match step {
+            Step::Reading(rows) => drop(rt.reading(Msg::Reading(rows.clone()))),
+            Step::Bump(key) => drop(rt.own(Msg::Bump(*key))),
+            Step::Look(mask) => drop(rt.look(&ids(*mask))),
+        }
+    }
+    rt
+}
+
+/// The rows from the first row in view to the last, as the list holds them.
+fn in_view(rt: &Runtime<List>, model: &Rows) -> Rows {
+    let keys: Vec<u8> = rt
+        .window()
+        .paths()
+        .iter()
+        .filter_map(|p| p[0].strip_prefix('r')?.parse().ok())
+        .collect();
+    let at = |k: Option<&u8>| k.and_then(|k| model.iter().position(|r| Some(&r.0) == Some(k)));
+    match (
+        at(keys.first()),
+        at(keys.iter().max_by_key(|k| at(Some(k)))),
+    ) {
+        (Some(from), Some(to)) if from <= to => model[from..=to].to_vec(),
+        _ => Vec::new(),
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(cases()))]
+
+    /// Law 1: a reading that waits patches nothing and changes nothing; one that is taken leaves the rows in view as
+    /// they were.
+    #[test]
+    fn a_reading_never_moves_the_window(before in steps(), reading in rows()) {
+        let mut rt = after(&before);
+        let (model, shown) = (rt.model().clone(), in_view(&rt, rt.model()));
+        let frame = rt.reading(Msg::Reading(reading));
+        if rt.waiting() > 0 {
+            prop_assert!(frame.patches.is_empty() && frame.effects.is_empty());
+            prop_assert_eq!(rt.model(), &model);
+        } else {
+            prop_assert_eq!(in_view(&rt, rt.model()), shown);
+        }
+    }
+
+    /// Law 2: the same reading twice patches nothing the second time.
+    #[test]
+    fn a_reading_taken_twice_patches_nothing_the_second_time(before in steps(), reading in rows()) {
+        let mut rt = after(&before);
+        drop(rt.reading(Msg::Reading(reading.clone())));
+        let again = rt.reading(Msg::Reading(reading));
+        prop_assert!(again.patches.is_empty() && again.effects.is_empty());
+    }
+
+    /// Law 3: after the person shows what waits, the model is every reading folded in the order they came, and nothing
+    /// waits.
+    #[test]
+    fn showing_catches_up(before in steps(), readings in proptest::collection::vec(
+        prop_oneof![rows().prop_map(Msg::Reading), (0u8..6).prop_map(Msg::Append)], 1..5)) {
+        let mut rt = after(&before);
+        drop(rt.apply());
+        let mut expected = rt.model().clone();
+        for reading in &readings {
+            List::update(&mut expected, reading.clone());
+        }
+        for reading in readings {
+            drop(rt.reading(reading));
+        }
+        drop(rt.apply());
+        prop_assert_eq!(rt.model(), &expected);
+        prop_assert_eq!(rt.waiting(), 0);
+    }
+
+    /// Law 4: for readings that are whole states, the queue folds to the newest one, so a second reading does what it
+    /// would have done alone.
+    #[test]
+    fn the_newest_whole_state_stands_for_the_queue(before in steps(), first in rows(), second in rows()) {
+        let mut both = after(&before);
+        let mut only = after(&before);
+        drop(both.reading(Msg::Reading(first)));
+        if both.waiting() == 0 {
+            return Ok(());
+        }
+        drop(both.reading(Msg::Reading(second.clone())));
+        drop(only.reading(Msg::Reading(second)));
+        prop_assert_eq!(both.model(), only.model());
+        prop_assert_eq!(both.waiting(), only.waiting());
+    }
+}
+
+/// 20,000 cases when `PROPTEST_CASES` says so, as the first run of a change does; else the default.
+fn cases() -> u32 {
+    std::env::var("PROPTEST_CASES")
+        .ok()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(256)
+}

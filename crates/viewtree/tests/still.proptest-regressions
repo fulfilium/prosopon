@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc fbed3b9d2628e607aa7c042a7f9e754d999390bfc8ff731d03cf72d1cd788c88 # shrinks to before = [Reading([]), Reading([(0, 2), (2, 2), (4, 0), (1, 0)]), Look(16369599938015037440)], reading = [(0, 2), (2, 0), (4, 0)]

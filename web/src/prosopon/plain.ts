@@ -3,13 +3,14 @@
 // page shows and the answer it gives a path it serves nothing at.
 
 import type { Answer } from "../wire/generated/viewtree"
+import announce from "./announce"
 import effects from "./effects"
 import host from "./host"
 
 export namespace plain {
   // What such an application still says: its program, its door, its handlers, and how it listens and reads its surroundings.
   // `parts` says how it draws each foreign part and what it stops when one goes; left out, the page has no foreign part.
-  export type Spec<I extends host.Input, E extends host.Effect, K, V, X> = Omit<host.Spec<I, E, K, V, X>, "parts" | "layer" | "keeps" | "standing" | "hid" | "showed" | "painted"> & {
+  export type Spec<I extends host.Input, E extends host.Effect, K, V, X> = Omit<host.Spec<I, E, K, V, X>, "parts" | "layer" | "keeps" | "standing" | "hid" | "showed" | "painted" | "updates"> & {
     readonly parts?: host.Spec<I, E, K, V, X>["parts"]
   }
 
@@ -26,9 +27,35 @@ export namespace plain {
         hid: () => {},
         showed: () => {},
         painted: () => {},
+        updates,
       },
       root,
     )
+
+  // The notice that stands while a reading waits is hidden while an act's own notice is up, and shown again after.
+  const settle = (within: HTMLElement): void => {
+    const line = within.querySelector<HTMLElement>(".toast.standing")
+    if (line !== null) line.hidden = within.querySelector(".toast:not(.standing)") !== null
+  }
+
+  // "N updates" with a button that shows them, for as long as rows wait; none when 0.
+  export const updates: host.Spec<host.Input, host.Effect, never, never, never>["updates"] = (rows, show, within) => {
+    const line = within.querySelector<HTMLElement>(".toast.standing")
+    if (rows === 0) return line?.remove()
+    const words = `${rows} ${rows === 1 ? "update" : "updates"}`
+    const text = line?.querySelector("span")
+    if (text) return void (text.textContent = words)
+    const fresh = document.createElement("div")
+    fresh.className = "toast standing"
+    fresh.append(Object.assign(document.createElement("span"), { textContent: words }))
+    const button = document.createElement("button")
+    button.textContent = "Show"
+    button.onclick = show
+    fresh.append(button)
+    within.append(fresh)
+    settle(within)
+    announce.shared().say(words, "Polite")
+  }
 
   // A notice in the page's root that goes after five seconds; `action` adds a button that does it and removes the notice.
   // It is not a live region: the host's `Toast` and `Offer` handlers say the words through theirs.
@@ -39,11 +66,12 @@ export namespace plain {
     if (action !== undefined) {
       const button = document.createElement("button")
       button.textContent = action.label
-      button.onclick = () => (action.onClick(), notice.remove())
+      button.onclick = () => (action.onClick(), notice.remove(), settle(within))
       notice.append(button)
     }
     within.append(notice)
-    setTimeout(() => notice.remove(), 5000)
+    settle(within)
+    setTimeout(() => (notice.remove(), settle(within)), 5000)
   }
 
   export const refused = (path: string): Answer => ({ type: "Refused", status: 404, words: `no such path: ${path}` })

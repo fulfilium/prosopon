@@ -4,6 +4,7 @@
 use crate::node::{Node, On};
 use crate::paint::Painter;
 use crate::patch::{self, Patch};
+use crate::still::{Still, Window, still};
 use crate::subpatch::SubPatch;
 use crate::subs::Subs;
 
@@ -52,6 +53,13 @@ pub struct Runtime<P: Program> {
     painter: Painter<P::Msg>,
     /// What the host listens to: the subscriptions of the model as of the last frame.
     active: Subs<P::Slot, P::Sub>,
+    /// The view the painter last drew, which a reading is held against.
+    shown: Node<P::Msg>,
+    /// The keyed rows in view, as the host last reported them.
+    window: Window,
+    /// The readings that wait, oldest first: an effect's answer is a change, not a whole state,
+    /// so none can be dropped or passed over.
+    held: Vec<P::Msg>,
 }
 
 type Sent<P> = Frame<<P as Program>::Effect, <P as Program>::Slot, <P as Program>::Sub>;
@@ -60,7 +68,8 @@ impl<P: Program> Runtime<P> {
     /// The first frame starts every source of the first model.
     pub fn start(flags: P::Flags) -> (Self, Sent<P>) {
         let (model, effects) = P::init(flags);
-        let (painter, patches) = Painter::start(P::view(&model));
+        let shown = P::view(&model);
+        let (painter, patches) = Painter::start(shown.clone());
         let next = P::subscriptions(&model);
         let subs = Subs::new().diff(&next);
         let frame = Frame {
@@ -73,6 +82,9 @@ impl<P: Program> Runtime<P> {
                 model,
                 painter,
                 active: next,
+                shown,
+                window: Window::default(),
+                held: Vec::new(),
             },
             frame,
         )
@@ -80,6 +92,11 @@ impl<P: Program> Runtime<P> {
 
     pub fn model(&self) -> &P::Model {
         &self.model
+    }
+
+    /// The keyed rows in view, as last reported.
+    pub fn window(&self) -> &Window {
+        &self.window
     }
 
     pub fn active(&self) -> &Subs<P::Slot, P::Sub> {
@@ -109,7 +126,8 @@ impl<P: Program> Runtime<P> {
 
     pub fn advance(&mut self, msg: P::Msg) -> Stepped<P> {
         let effects = P::update(&mut self.model, msg);
-        let patches = self.painter.paint(P::view(&self.model));
+        self.shown = P::view(&self.model);
+        let patches = self.painter.paint(self.shown.clone());
         let next = P::subscriptions(&self.model);
         let subs = self.active.diff(&next);
         self.active = next;
@@ -143,9 +161,96 @@ impl<P: Program> Runtime<P> {
     }
 
     /// `None` when no handler answers, so the painter leaves the event to the browser.
-    pub fn event(&mut self, id: u32, on: On, words: String) -> Option<Sent<P>> {
-        self.painter
-            .message(id, on, words)
-            .map(|msg| self.send(msg))
+    pub fn event(&mut self, id: u32, on: On, words: String) -> Option<(Sent<P>, Sent<P>)>
+    where
+        P::Model: Clone,
+    {
+        let msg = self.painter.message(id, on, words)?;
+        Some(self.own(msg))
+    }
+}
+
+/// A step with nothing to show.
+fn quiet<P: Program>() -> Sent<P> {
+    Frame {
+        patches: Vec::new(),
+        subs: Vec::new(),
+        effects: Vec::new(),
+    }
+}
+
+impl<P: Program<Model: Clone>> Runtime<P> {
+    /// A reading: a host message the person did not make. Readings go through in the order they
+    /// came: while any waits, a new one joins the end of the queue, and the queue goes through when
+    /// the model it would reach leaves the window as it was. Until then nothing is drawn or asked.
+    pub fn reading(&mut self, msg: P::Msg) -> Sent<P> {
+        self.held.push(msg);
+        self.after(quiet::<P>())
+    }
+
+    /// The answer to an effect of the person's own step: the person asked, so a move is expected.
+    /// The held readings go through first, in order, and the answer after them, as one frame.
+    pub fn answer(&mut self, msg: P::Msg) -> Sent<P> {
+        self.held.push(msg);
+        self.flush()
+    }
+
+    /// A step of the person's own, never held, and then the readings it lets through, if any, as a
+    /// frame of their own: what they ask is not what the person asked.
+    pub fn own(&mut self, msg: P::Msg) -> (Sent<P>, Sent<P>) {
+        let frame = self.send(msg);
+        (frame, self.after(quiet::<P>()))
+    }
+
+    /// The held readings, in order, taken whatever they move.
+    pub fn apply(&mut self) -> Sent<P> {
+        self.flush()
+    }
+
+    /// How many rows the held readings would change together; none when nothing waits.
+    #[must_use]
+    pub fn waiting(&self) -> u32 {
+        match self.gate() {
+            Still::Waiting { rows } => rows,
+            Still::Taken => 0,
+        }
+    }
+
+    /// The rows in view are those the painted elements `ids` name.
+    pub fn look(&mut self, ids: &[u32]) -> Sent<P> {
+        self.window = self.painter.window(ids);
+        self.after(quiet::<P>())
+    }
+
+    /// Whether the model reached by every held reading, in order, keeps the window.
+    fn gate(&self) -> Still {
+        let mut ahead = self.model.clone();
+        for msg in &self.held {
+            P::update(&mut ahead, msg.clone());
+        }
+        still(&self.shown, &P::view(&ahead), &self.window)
+    }
+
+    /// Sends every held reading, in order, as one frame.
+    fn flush(&mut self) -> Sent<P> {
+        let mut frame = quiet::<P>();
+        for msg in std::mem::take(&mut self.held) {
+            let more = self.send(msg);
+            frame.patches.extend(more.patches);
+            frame.subs.extend(more.subs);
+            frame.effects.extend(more.effects);
+        }
+        frame
+    }
+
+    /// `frame`, and the held readings' if what the person did or saw lets them through now.
+    fn after(&mut self, mut frame: Sent<P>) -> Sent<P> {
+        if self.gate() == Still::Taken {
+            let more = self.flush();
+            frame.patches.extend(more.patches);
+            frame.subs.extend(more.subs);
+            frame.effects.extend(more.effects);
+        }
+        frame
     }
 }

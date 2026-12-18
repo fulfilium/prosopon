@@ -14,7 +14,16 @@ pub struct Model {
     count: i64,
     rows: Vec<Row>,
     next: u32,
+    /// The lines of the feed, newest first as the clock brings them.
+    feed: Vec<u32>,
+    ticks: u32,
 }
+
+/// How long the clock waits between two lines of the feed (ms).
+const TICK: u32 = 2000;
+
+/// The lines the feed starts with: enough that a phone scrolls.
+const FIRST_LINES: u32 = 12;
 
 /// What the host answers an [`Ask::Typeset`] with.
 #[derive(Debug, FromJson)]
@@ -26,9 +35,13 @@ impl Model {
     /// The first count is typeset too.
     #[must_use]
     pub fn start() -> (Self, Vec<Effect>) {
-        let model = Self::default();
+        let model = Self {
+            feed: (0..FIRST_LINES).rev().collect(),
+            ticks: FIRST_LINES,
+            ..Self::default()
+        };
         let asked = model.typeset();
-        (model, vec![asked])
+        (model, vec![asked, tick()])
     }
 
     #[must_use]
@@ -59,7 +72,17 @@ impl Model {
                 Vec::new()
             }
             Msg::Answered(Ask::Typeset { count }, answer) => typeset(count, answer),
+            Msg::Answered(Ask::Tick, _) => self.ticked(),
         }
+    }
+
+    /// A reading of the clock: a new line, inside the first screen on every other tick and at the top of
+    /// the feed on the rest, and the clock asked again.
+    fn ticked(&mut self) -> Vec<Effect> {
+        let at = if self.ticks.is_multiple_of(2) { 2 } else { 0 };
+        self.feed.insert(at.min(self.feed.len()), self.ticks);
+        self.ticks += 1;
+        vec![tick()]
     }
 
     fn count_to(&mut self, count: i64) -> Vec<Effect> {
@@ -105,6 +128,12 @@ impl Model {
                     .map(move |said| Msg::Row(id, said)),
             )
         });
+        let feed = self.feed.iter().map(|n| {
+            (
+                format!("line-{n}"),
+                view! { Li "line" [format!("Line {n}")] },
+            )
+        });
         view! { Div "example" [
             view! { Section "counter" [
                 para("count", format!("Count: {}", self.count)),
@@ -112,11 +141,19 @@ impl Model {
                 button("increment", "+", Msg::Increment),
             ] },
             view! { Section "typeset" [block(Ask::key(self.count), self.count.to_string())] },
+            view! { Section "feed" [view! { Ul "lines" => feed }] },
             view! { Section "rows" [
                 button("add", "Add a row", Msg::AddRow),
                 view! { Ul "rowlist" => rows },
             ] },
         ] }
+    }
+}
+
+fn tick() -> Effect {
+    Effect::Timer {
+        ask: Ask::Tick,
+        after: TICK,
     }
 }
 

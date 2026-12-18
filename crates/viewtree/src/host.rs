@@ -16,7 +16,7 @@ use crate::subpatch::SubPatch;
 
 /// The host holds each ask a program wrote, by the program's own `Slot`, and the program gets back
 /// the ask a handle names. An ask is the program's: an effect's asks, a source's slot.
-pub trait Hosted: Program<Flags: FromJson, Slot: Kinded, Sub: Serialize> {
+pub trait Hosted: Program<Model: Clone, Flags: FromJson, Slot: Kinded, Sub: Serialize> {
     /// An effect as the host reads it, each ask as a handle.
     type Told: Serialize;
     /// `ask` gives each ask of the effect a handle, once.
@@ -56,6 +56,9 @@ pub struct Host<P: Hosted> {
     /// The element each press came from, drawn busy, and the asks of its effects that are not yet
     /// answered. The element is drawn as the view says when its last ask is.
     pressed: BTreeMap<u32, BTreeSet<Handle>>,
+    /// The asks that effects of the person's own steps made and that are not yet answered: the
+    /// answer to one is the person's, not a reading.
+    theirs: BTreeSet<Handle>,
 }
 
 impl<P: Hosted> Host<P> {
@@ -68,6 +71,7 @@ impl<P: Hosted> Host<P> {
             effects: Vec::new(),
             subs: Vec::new(),
             pressed: BTreeMap::new(),
+            theirs: BTreeSet::new(),
         };
         let (patches, _) = host.took(frame);
         Ok((host, patches))
@@ -77,17 +81,46 @@ impl<P: Hosted> Host<P> {
     /// that is `None`, as an event no handler took.
     pub fn input(&mut self, input: &str) -> Result<Option<Vec<u8>>, String> {
         let input = prodrome_json::from_str(input).map_err(|e| format!("input: {e}"))?;
-        let msg = P::input(input, |handle| self.asks.resolve(handle));
-        let patches = msg.map(|msg| self.sent(msg));
+        let mut theirs = false;
+        let msg = P::input(input, |handle| {
+            theirs |= self.theirs.remove(&handle);
+            self.asks.resolve(handle)
+        });
+        let patches = msg.map(|msg| self.heard(msg, theirs));
         Ok(self.settled(patches))
     }
 
     /// As [`Host::input`]; the reply's text is the program's to parse.
     pub fn reply(&mut self, reply: &str, text: Vec<u8>) -> Result<Option<Vec<u8>>, String> {
         let reply = prodrome_json::from_str(reply).map_err(|e| format!("reply: {e}"))?;
-        let msg = P::reply(reply, text, |handle| self.asks.resolve(handle));
-        let patches = msg.map(|msg| self.sent(msg));
+        let mut theirs = false;
+        let msg = P::reply(reply, text, |handle| {
+            theirs |= self.theirs.remove(&handle);
+            self.asks.resolve(handle)
+        });
+        let patches = msg.map(|msg| self.heard(msg, theirs));
         Ok(self.settled(patches))
+    }
+
+    /// The painted elements in view, which decide what a reading may move. The patches of a held
+    /// reading that this lets through.
+    pub fn look(&mut self, ids: &[u32]) -> Option<Vec<u8>> {
+        let frame = self.runtime.look(ids);
+        let patches = self.took(frame).0;
+        self.settled((!patches.is_empty()).then_some(patches))
+    }
+
+    /// Takes the held readings, in order, whatever they move. Nothing when none is held.
+    pub fn show(&mut self) -> Option<Vec<u8>> {
+        let frame = self.runtime.apply();
+        let patches = self.took(frame).0;
+        self.settled((!patches.is_empty()).then_some(patches))
+    }
+
+    /// How many rows the held readings would change together; none when nothing waits.
+    #[must_use]
+    pub fn waiting(&self) -> u32 {
+        self.runtime.waiting()
     }
 
     /// An event the handler of element `id` took. `at` is what the person touched, as the host
@@ -101,8 +134,10 @@ impl<P: Hosted> Host<P> {
         if pressed.is_some_and(|control| self.runtime.is_busy(control)) {
             return None;
         }
-        let frame = self.runtime.event(id, on, words)?;
+        let (frame, released) = self.runtime.event(id, on, words)?;
         let (mut patches, asked) = self.took(frame);
+        self.theirs.extend(&asked);
+        patches.extend(self.took(released).0);
         if !asked.is_empty()
             && let Some(control) = pressed
             && let Some(mark) = self.runtime.mark_busy(control)
@@ -139,6 +174,7 @@ impl<P: Hosted> Host<P> {
     /// whose last ask this was as the view says, empty if there are none.
     pub fn let_go(&mut self, handle: Handle) -> Vec<u8> {
         self.asks.let_go(handle);
+        self.theirs.remove(&handle);
         self.settled(None).unwrap_or_default()
     }
 
@@ -149,7 +185,21 @@ impl<P: Hosted> Host<P> {
     }
 
     fn sent(&mut self, msg: P::Msg) -> Vec<u8> {
-        let frame = self.runtime.send(msg);
+        let (frame, released) = self.runtime.own(msg);
+        let (mut patches, asked) = self.took(frame);
+        self.theirs.extend(asked);
+        patches.extend(self.took(released).0);
+        patches
+    }
+
+    /// A message from outside: the answer to the person's own ask goes through at once with the
+    /// readings that wait; any other is a reading.
+    fn heard(&mut self, msg: P::Msg, theirs: bool) -> Vec<u8> {
+        let frame = if theirs {
+            self.runtime.answer(msg)
+        } else {
+            self.runtime.reading(msg)
+        };
         self.took(frame).0
     }
 
@@ -255,7 +305,7 @@ macro_rules! export_application {
 }
 
 /// A wasm-bindgen class `$class` over the element `$program`: `new(flags)`, `first()` (the first
-/// paint), `input(json)`, `reply(json, text)`, `event(id, on, words, at)`, `fresh()`, `effects()`,
+/// paint), `input(json)`, `reply(json, text)`, `event(id, on, words, at)`, `look(ids)`, `show()`, `waiting()`, `fresh()`, `effects()`,
 /// `subs()`, `asked(handle)`, `let_go(handle)`, and the static `rehearsal()`. Needs `wasm-bindgen`.
 #[macro_export]
 macro_rules! export_element {
@@ -308,6 +358,21 @@ macro_rules! export_element {
 
             pub fn fresh(&self) -> Vec<u8> {
                 self.host.fresh()
+            }
+
+            /// The painted elements in view; the patches of the held readings this lets through.
+            pub fn look(&mut self, ids: &[u32]) -> Option<Vec<u8>> {
+                self.host.look(ids)
+            }
+
+            /// Takes the held readings, in order, whatever they move.
+            pub fn show(&mut self) -> Option<Vec<u8>> {
+                self.host.show()
+            }
+
+            /// How many rows the held readings would change together; 0 when none is held.
+            pub fn waiting(&self) -> u32 {
+                self.host.waiting()
             }
 
             pub fn effects(&mut self) -> Result<String, wasm_bindgen::JsError> {

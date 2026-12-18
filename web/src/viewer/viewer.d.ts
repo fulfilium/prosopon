@@ -11,6 +11,9 @@ export class ViewerPage implements run.Module {
   first(): Uint8Array
   input(json: string): Uint8Array | undefined
   reply(json: string, text: Uint8Array): Uint8Array | undefined
+  look(ids: Uint32Array): Uint8Array | undefined
+  show(): Uint8Array | undefined
+  waiting(): number
   event(id: number, on: number, words: string, at: number | undefined): Uint8Array | undefined
   effects(): string
   subs(): string
