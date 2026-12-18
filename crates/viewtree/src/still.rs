@@ -48,19 +48,18 @@ pub fn still<M: Clone>(shown: &Node<M>, newest: &Node<M>, window: &Window) -> St
     let differing = differing(&old, &new);
 
     let seen: Vec<&Path> = window.0.iter().filter(|p| old_paths.contains(p)).collect();
-    let kept = seen.iter().all(|p| !differing.contains(*p));
-    // The window's rows, and the rows between them, are the same rows in the same order.
-    let run = |paths: &[&Path]| -> Option<Vec<Path>> {
+    // A viewport shows every row from the first window row to the last, whichever of them the report names.
+    let run = |paths: &[&Path]| -> Vec<Path> {
         let at = |p: Option<&&Path>| p.and_then(|p| paths.iter().position(|q| q == p));
         match (at(seen.first()), at(seen.last())) {
             (Some(from), Some(to)) if from <= to => {
-                Some(paths[from..=to].iter().map(|p| (*p).clone()).collect())
+                paths[from..=to].iter().map(|p| (*p).clone()).collect()
             }
-            _ => None,
+            _ => Vec::new(),
         }
     };
-    let together = seen.is_empty() || run(&old_paths) == run(&new_paths);
-    if kept && together {
+    let shown_run = run(&old_paths);
+    if shown_run == run(&new_paths) && shown_run.iter().all(|p| !differing.contains(p)) {
         return Still::Taken;
     }
     let outermost = differing
