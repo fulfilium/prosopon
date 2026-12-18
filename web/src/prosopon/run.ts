@@ -1,6 +1,6 @@
 // A Rust program in the tab: its patches painted, each effect handed to the host, one input at a time.
 
-import type { Handle, SubPatch } from "../wire/generated/viewtree"
+import { EVENTS, type Handle, type SubPatch } from "../wire/generated/viewtree"
 import announce from "./announce"
 import deliver, { named } from "./deliver"
 import grow from "./grow"
@@ -93,20 +93,28 @@ export namespace run {
         return true
       })
     const send = inputs.send
-    const dom = painter.create(root, foreign, door, (id, on, words, at) => (announce.shared().reset(), step("event", () => page.event(id, on, words, at ?? undefined))), gone, refresh, layer)
+    const guarded = (on: number, at: number | null): boolean => {
+      const control = at === null || EVENTS[on] !== "intent" ? undefined : dom.node(at)
+      return drawn() && control instanceof Element && still.guarded(box(), control)
+    }
+    const dom = painter.create(root, foreign, door, (id, on, words, at) => guarded(on, at) || (announce.shared().reset(), step("event", () => page.event(id, on, words, at ?? undefined))), gone, refresh, layer)
     // A control pressed for an ask that is let go is no longer busy.
     const letGo = (ask: Handle): void => void inputs.turn(() => (live ? dom.apply(page.let_go(ask)) : undefined))
     // What is in view is told to the page once a frame after it may have changed: a step, a scroll, a resize. Only a change
     // is told, and what it lets through is painted like any step.
     let told = ""
     let due = false
+    let last: readonly still.Seen[] = []
     const looked = (): void => {
       if (due) return
       due = true
       requestAnimationFrame(() => {
         due = false
         if (!live || !drawn()) return
-        const ids = still.ids(still.seen(box(), root, dom.id), dom.id)
+        const shown = still.seen(box(), root, dom.id)
+        still.noted(box(), last, shown)
+        last = shown
+        const ids = still.ids(shown, dom.id)
         const key = ids.join()
         if (key === told) return
         told = key

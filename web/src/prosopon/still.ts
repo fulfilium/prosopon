@@ -4,7 +4,8 @@
 import scroll from "./scroll"
 
 export namespace still {
-  export type Seen = { readonly node: Element; readonly top: number }
+  // `offset` is where the element stands on the box's content, which only a patch moves; `top` is where it shows.
+  export type Seen = { readonly node: Element; readonly top: number; readonly offset: number }
 
   // Only an element the painter drew has an id; foreign parts and the host's own notices have none.
   export const seen = (box: Element, root: Element, idOf: (n: Node) => number | undefined): Seen[] => {
@@ -14,7 +15,7 @@ export namespace still {
       for (const node of parent.children) {
         const r = node.getBoundingClientRect()
         if (r.bottom <= view.top || r.top >= view.bottom || idOf(node) === undefined) continue
-        out.push({ node, top: r.top })
+        out.push({ node, top: r.top, offset: r.top + box.scrollTop })
         walk(node)
       }
     }
@@ -41,5 +42,24 @@ export namespace still {
     const by = first.node.getBoundingClientRect().top - first.top
     if (by !== 0) box.scrollTop += by
   }
+
+  // The first element in view that a patch moved on the content, and when: a press on a control at or below its top is
+  // dropped for MOVED ms. One register for each box, written by the frame that sees the move.
+  const MOVED = 500
+  type Moved = { readonly line: number; readonly at: number }
+  const moved = new WeakMap<Element, Moved>()
+
+  export const noted = (box: Element, before: readonly Seen[], now: readonly Seen[]): void => {
+    const was = new Map(before.map(s => [s.node, s.offset]))
+    const first = now.find(s => Math.abs((was.get(s.node) ?? s.offset) - s.offset) >= 1)
+    if (first !== undefined) moved.set(box, { line: first.top, at: performance.now() })
+  }
+
+  // A press never becomes a message when its control moved a moment ago; a key is never held back.
+  export const guarded = (box: Element, control: Element): boolean => {
+    const m = moved.get(box)
+    return m !== undefined && performance.now() - m.at < MOVED && control.getBoundingClientRect().top >= m.line
+  }
 }
 export default still
+
