@@ -98,14 +98,14 @@ impl<P: Hosted> Host<P> {
         self.settled((!patches.is_empty()).then_some(patches))
     }
 
-    /// Takes the held reading, whatever it moves. Nothing when none is held.
+    /// Takes the held readings, in order, whatever they move. Nothing when none is held.
     pub fn show(&mut self) -> Option<Vec<u8>> {
         let frame = self.runtime.apply();
         let patches = self.took(frame).0;
         self.settled((!patches.is_empty()).then_some(patches))
     }
 
-    /// How many rows the held reading would change; none when nothing waits.
+    /// How many rows the held readings would change together; none when nothing waits.
     #[must_use]
     pub fn waiting(&self) -> u32 {
         self.runtime.waiting()
@@ -336,17 +336,17 @@ macro_rules! export_element {
                 self.host.fresh()
             }
 
-            /// The painted elements in view; the patches of a held reading this lets through.
+            /// The painted elements in view; the patches of the held readings this lets through.
             pub fn look(&mut self, ids: &[u32]) -> Option<Vec<u8>> {
                 self.host.look(ids)
             }
 
-            /// Takes the held reading, whatever it moves.
+            /// Takes the held readings, in order, whatever they move.
             pub fn show(&mut self) -> Option<Vec<u8>> {
                 self.host.show()
             }
 
-            /// How many rows the held reading would change; 0 when none is held.
+            /// How many rows the held readings would change together; 0 when none is held.
             pub fn waiting(&self) -> u32 {
                 self.host.waiting()
             }

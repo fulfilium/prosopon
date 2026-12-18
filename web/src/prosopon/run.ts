@@ -15,9 +15,9 @@ export namespace run {
     readonly first: () => Uint8Array
     readonly input: (json: string) => Uint8Array | undefined
     readonly reply: (json: string, text: Uint8Array) => Uint8Array | undefined
-    // The painted elements in view, by id; the patches of a held reading that lets through.
+    // The painted elements in view, by id; the patches of the held readings that this lets through.
     readonly look: (ids: Uint32Array) => Uint8Array | undefined
-    // Takes the held reading, whatever it moves.
+    // Takes the held readings, in order, whatever they move.
     readonly show: () => Uint8Array | undefined
     // How many rows the held reading would change; 0 when none is held.
     readonly waiting: () => number

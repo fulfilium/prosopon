@@ -57,9 +57,9 @@ pub struct Runtime<P: Program> {
     shown: Node<P::Msg>,
     /// The keyed rows in view, as the host last reported them.
     window: Window,
-    /// The newest reading that would move the window: a reading is a whole state, so each one
-    /// that comes replaces the one before.
-    held: Option<P::Msg>,
+    /// The readings that wait, oldest first: an effect's answer is a change, not a whole state,
+    /// so none can be dropped or passed over.
+    held: Vec<P::Msg>,
 }
 
 type Sent<P> = Frame<<P as Program>::Effect, <P as Program>::Slot, <P as Program>::Sub>;
@@ -84,7 +84,7 @@ impl<P: Program> Runtime<P> {
                 active: next,
                 shown,
                 window: Window::default(),
-                held: None,
+                held: Vec::new(),
             },
             frame,
         )
@@ -180,19 +180,12 @@ fn quiet<P: Program>() -> Sent<P> {
 }
 
 impl<P: Program<Model: Clone>> Runtime<P> {
-    /// A reading: a host message the person did not make. It steps at once if the window would be
-    /// as it was, and otherwise waits as the one held reading, drawing and asking nothing.
+    /// A reading: a host message the person did not make. Readings go through in the order they
+    /// came: while any waits, a new one joins the end of the queue, and the queue goes through when
+    /// the model it would reach leaves the window as it was. Until then nothing is drawn or asked.
     pub fn reading(&mut self, msg: P::Msg) -> Sent<P> {
-        match self.gate(&msg) {
-            Still::Taken => {
-                self.held = None;
-                self.send(msg)
-            }
-            Still::Waiting { .. } => {
-                self.held = Some(msg);
-                quiet::<P>()
-            }
-        }
+        self.held.push(msg);
+        self.after(quiet::<P>())
     }
 
     /// A step of the person's own, never held; a held reading goes after it if the page still keeps
@@ -202,20 +195,17 @@ impl<P: Program<Model: Clone>> Runtime<P> {
         self.after(frame)
     }
 
-    /// The held reading, taken whatever it moves.
+    /// The held readings, in order, taken whatever they move.
     pub fn apply(&mut self) -> Sent<P> {
-        match self.held.take() {
-            Some(msg) => self.send(msg),
-            None => quiet::<P>(),
-        }
+        self.flush()
     }
 
-    /// How many rows the held reading would change; none when nothing waits.
+    /// How many rows the held readings would change together; none when nothing waits.
     #[must_use]
     pub fn waiting(&self) -> u32 {
-        match self.held.as_ref().map(|msg| self.gate(msg)) {
-            Some(Still::Waiting { rows }) => rows,
-            Some(Still::Taken) | None => 0,
+        match self.gate() {
+            Still::Waiting { rows } => rows,
+            Still::Taken => 0,
         }
     }
 
@@ -225,20 +215,31 @@ impl<P: Program<Model: Clone>> Runtime<P> {
         self.after(quiet::<P>())
     }
 
-    fn gate(&self, msg: &P::Msg) -> Still {
+    /// Whether the model reached by every held reading, in order, keeps the window.
+    fn gate(&self) -> Still {
         let mut ahead = self.model.clone();
-        P::update(&mut ahead, msg.clone());
+        for msg in &self.held {
+            P::update(&mut ahead, msg.clone());
+        }
         still(&self.shown, &P::view(&ahead), &self.window)
     }
 
-    /// `frame`, and the held reading's if what the person did or saw lets it through now.
-    fn after(&mut self, mut frame: Sent<P>) -> Sent<P> {
-        let open = self
-            .held
-            .as_ref()
-            .is_some_and(|msg| self.gate(msg) == Still::Taken);
-        if open && let Some(msg) = self.held.take() {
+    /// Sends every held reading, in order, as one frame.
+    fn flush(&mut self) -> Sent<P> {
+        let mut frame = quiet::<P>();
+        for msg in std::mem::take(&mut self.held) {
             let more = self.send(msg);
+            frame.patches.extend(more.patches);
+            frame.subs.extend(more.subs);
+            frame.effects.extend(more.effects);
+        }
+        frame
+    }
+
+    /// `frame`, and the held readings' if what the person did or saw lets them through now.
+    fn after(&mut self, mut frame: Sent<P>) -> Sent<P> {
+        if self.gate() == Still::Taken {
+            let more = self.flush();
             frame.patches.extend(more.patches);
             frame.subs.extend(more.subs);
             frame.effects.extend(more.effects);

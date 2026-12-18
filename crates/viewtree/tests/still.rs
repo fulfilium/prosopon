@@ -1,4 +1,5 @@
-//! The four laws of the Still gate, over a keyed list whose readings are whole states: the person's presses add
+//! The four laws of the Still gate, over a keyed list whose readings are whole states or, once, a change (as an effect's
+//! answer is): the person's presses add
 //! one to a row, scrolling names the elements in view by their ids (any subset of the painted ids, so rows, texts and
 //! ids that are no row at all), and readings arrive in any order.
 
@@ -6,10 +7,12 @@ use proptest::prelude::*;
 use viewtree::node::{el, text};
 use viewtree::{Node, Program, Runtime, Tag};
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 enum Msg {
     /// A source's value: the whole list.
     Reading(Vec<(u8, u8)>),
+    /// An effect's answer: one more row, if its key is new.
+    Append(u8),
     /// A press on a row.
     Bump(u8),
 }
@@ -31,6 +34,11 @@ impl Program for List {
     fn update(model: &mut Self::Model, msg: Msg) -> Vec<()> {
         match msg {
             Msg::Reading(rows) => *model = rows,
+            Msg::Append(key) => {
+                if model.iter().all(|r| r.0 != key) {
+                    model.push((key, 0));
+                }
+            }
             Msg::Bump(key) => model
                 .iter_mut()
                 .filter(|r| r.0 == key)
@@ -144,19 +152,29 @@ proptest! {
         prop_assert!(again.patches.is_empty() && again.effects.is_empty());
     }
 
-    /// Law 3: after the person shows what waits, the page is the newest reading and nothing waits.
+    /// Law 3: after the person shows what waits, the model is every reading folded in the order they came, and nothing
+    /// waits.
     #[test]
-    fn showing_catches_up(before in steps(), reading in rows()) {
+    fn showing_catches_up(before in steps(), readings in proptest::collection::vec(
+        prop_oneof![rows().prop_map(Msg::Reading), (0u8..6).prop_map(Msg::Append)], 1..5)) {
         let mut rt = after(&before);
-        drop(rt.reading(Msg::Reading(reading.clone())));
         drop(rt.apply());
-        prop_assert_eq!(rt.model(), &reading);
+        let mut expected = rt.model().clone();
+        for reading in &readings {
+            List::update(&mut expected, reading.clone());
+        }
+        for reading in readings {
+            drop(rt.reading(reading));
+        }
+        drop(rt.apply());
+        prop_assert_eq!(rt.model(), &expected);
         prop_assert_eq!(rt.waiting(), 0);
     }
 
-    /// Law 4: while one waits, the next replaces it.
+    /// Law 4: for readings that are whole states, the queue folds to the newest one, so a second reading does what it
+    /// would have done alone.
     #[test]
-    fn the_newest_reading_replaces_the_one_waiting(before in steps(), first in rows(), second in rows()) {
+    fn the_newest_whole_state_stands_for_the_queue(before in steps(), first in rows(), second in rows()) {
         let mut both = after(&before);
         let mut only = after(&before);
         drop(both.reading(Msg::Reading(first)));
