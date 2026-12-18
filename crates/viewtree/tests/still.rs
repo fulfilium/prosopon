@@ -5,6 +5,7 @@
 
 use proptest::prelude::*;
 use viewtree::node::{el, text};
+use viewtree::program::Hearing;
 use viewtree::{Node, Program, Runtime, Tag};
 
 #[derive(Clone, Debug)]
@@ -185,6 +186,21 @@ proptest! {
         drop(only.reading(Msg::Reading(second)));
         prop_assert_eq!(both.model(), only.model());
         prop_assert_eq!(both.waiting(), only.waiting());
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(cases()))]
+
+    /// Law 5: a source's first message is the page's load and is taken at once, whatever it moves, behind the readings that
+    /// wait: the model is those readings and then the load, in order, and nothing waits.
+    #[test]
+    fn a_sources_first_message_is_always_taken(before in steps(), waiting in rows(), load in rows()) {
+        let mut rt = after(&before);
+        drop(rt.reading(Msg::Reading(waiting)));
+        drop(rt.hear(Msg::Reading(load.clone()), Hearing::Load));
+        prop_assert_eq!(rt.model(), &load);
+        prop_assert_eq!(rt.waiting(), 0);
     }
 }
 

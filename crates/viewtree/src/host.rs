@@ -8,10 +8,10 @@ use serde::de::DeserializeOwned;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::application::{Application, Requested};
-use crate::asks::{Asks, Handle, Kinded};
+use crate::asks::{Arrival, Asks, Handle, Kinded};
 use crate::node::On;
 use crate::patch;
-use crate::program::{Frame, Program, Runtime};
+use crate::program::{Frame, Hearing, Program, Runtime};
 use crate::subpatch::SubPatch;
 
 /// The host holds each ask a program wrote, by the program's own `Slot`, and the program gets back
@@ -48,6 +48,22 @@ pub trait Hosted: Program<Model: Clone, Flags: FromJson, Slot: Kinded, Sub: Seri
     }
 }
 
+/// The handle a message came through, if it came through one, and how it is to be heard.
+struct Named {
+    handle: Option<Handle>,
+    hearing: Hearing,
+}
+
+impl Named {
+    /// A message that came through no handle is a reading.
+    const fn outside() -> Self {
+        Self {
+            handle: None,
+            hearing: Hearing::Reading,
+        }
+    }
+}
+
 pub struct Host<P: Hosted> {
     runtime: Runtime<P>,
     asks: Asks<P::Slot>,
@@ -81,24 +97,18 @@ impl<P: Hosted> Host<P> {
     /// that is `None`, as an event no handler took.
     pub fn input(&mut self, input: &str) -> Result<Option<Vec<u8>>, String> {
         let input = prodrome_json::from_str(input).map_err(|e| format!("input: {e}"))?;
-        let mut theirs = false;
-        let msg = P::input(input, |handle| {
-            theirs |= self.theirs.remove(&handle);
-            self.asks.resolve(handle)
-        });
-        let patches = msg.map(|msg| self.heard(msg, theirs));
+        let mut named = Named::outside();
+        let msg = P::input(input, |handle| self.name(handle, &mut named));
+        let patches = msg.map(|msg| self.heard(msg, named));
         Ok(self.settled(patches))
     }
 
     /// As [`Host::input`]; the reply's text is the program's to parse.
     pub fn reply(&mut self, reply: &str, text: Vec<u8>) -> Result<Option<Vec<u8>>, String> {
         let reply = prodrome_json::from_str(reply).map_err(|e| format!("reply: {e}"))?;
-        let mut theirs = false;
-        let msg = P::reply(reply, text, |handle| {
-            theirs |= self.theirs.remove(&handle);
-            self.asks.resolve(handle)
-        });
-        let patches = msg.map(|msg| self.heard(msg, theirs));
+        let mut named = Named::outside();
+        let msg = P::reply(reply, text, |handle| self.name(handle, &mut named));
+        let patches = msg.map(|msg| self.heard(msg, named));
         Ok(self.settled(patches))
     }
 
@@ -192,14 +202,28 @@ impl<P: Hosted> Host<P> {
         patches
     }
 
-    /// A message from outside: the answer to the person's own ask goes through at once with the
-    /// readings that wait; any other is a reading.
-    fn heard(&mut self, msg: P::Msg, theirs: bool) -> Vec<u8> {
-        let frame = if theirs {
-            self.runtime.answer(msg)
-        } else {
-            self.runtime.reading(msg)
+    /// The ask `handle` names, and how the message that comes through it is to be heard.
+    fn name(&mut self, handle: Handle, named: &mut Named) -> Option<P::Slot> {
+        let (slot, arrival) = self.asks.resolve(handle)?;
+        let hearing = match arrival {
+            Arrival::Once if self.theirs.remove(&handle) => Hearing::Asked,
+            Arrival::First => Hearing::Load,
+            Arrival::Once | Arrival::Later => Hearing::Reading,
         };
+        *named = Named {
+            handle: Some(handle),
+            hearing,
+        };
+        Some(slot)
+    }
+
+    /// A message from outside: the answer to the person's own ask and a source's first message
+    /// go through at once with the readings that wait; any other is a reading.
+    fn heard(&mut self, msg: P::Msg, named: Named) -> Vec<u8> {
+        if let Some(handle) = named.handle {
+            self.asks.took(handle);
+        }
+        let frame = self.runtime.hear(msg, named.hearing);
         self.took(frame).0
     }
 

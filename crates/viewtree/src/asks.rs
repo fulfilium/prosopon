@@ -34,8 +34,22 @@ macro_rules! kinded {
 enum Life {
     /// Answered once: its entry goes with the answer.
     Once,
-    /// A source's: its entry goes when the source stops, and each answer reaches the same ask.
-    Subscribed,
+    /// A source's that has delivered nothing the program took: its entry goes when the source
+    /// stops, and each answer reaches the same ask.
+    Silent,
+    /// A source's that has delivered.
+    Heard,
+}
+
+/// Which delivery through a handle this is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Arrival {
+    /// The answer to an ask answered once.
+    Once,
+    /// A source's first delivery that the program took: the page's load.
+    First,
+    /// Any later one.
+    Later,
 }
 
 #[derive(Debug)]
@@ -78,7 +92,7 @@ impl<K: PartialEq + Clone> Asks<K> {
     fn source(&self, ask: &K) -> Option<usize> {
         self.held
             .iter()
-            .position(|entry| entry.life == Life::Subscribed && entry.ask == *ask)
+            .position(|entry| entry.life != Life::Once && entry.ask == *ask)
     }
 
     /// A new handle for an ask that is answered once, even where an equal ask is held.
@@ -90,7 +104,7 @@ impl<K: PartialEq + Clone> Asks<K> {
     pub fn subscribe(&mut self, ask: K) -> Handle {
         match self.source(&ask) {
             Some(at) => self.held[at].handle,
-            None => self.fresh(ask, Life::Subscribed),
+            None => self.fresh(ask, Life::Silent),
         }
     }
 
@@ -100,13 +114,23 @@ impl<K: PartialEq + Clone> Asks<K> {
         Some(self.held.remove(at).handle)
     }
 
-    /// The ask `handle` stands for: an ask answered once is let go with it. None for a handle
-    /// that stands for nothing now.
-    pub fn resolve(&mut self, handle: Handle) -> Option<K> {
+    /// The ask `handle` stands for, and which delivery this is: an ask answered once is let go
+    /// with it. None for a handle that stands for nothing now.
+    pub fn resolve(&mut self, handle: Handle) -> Option<(K, Arrival)> {
         let at = self.position(handle)?;
-        match self.held[at].life {
-            Life::Once => Some(self.held.remove(at).ask),
-            Life::Subscribed => Some(self.held[at].ask.clone()),
+        Some(match self.held[at].life {
+            Life::Once => (self.held.remove(at).ask, Arrival::Once),
+            Life::Silent => (self.held[at].ask.clone(), Arrival::First),
+            Life::Heard => (self.held[at].ask.clone(), Arrival::Later),
+        })
+    }
+
+    /// The program took what a source delivered, so the next delivery is not the first.
+    pub fn took(&mut self, handle: Handle) {
+        if let Some(at) = self.position(handle)
+            && self.held[at].life == Life::Silent
+        {
+            self.held[at].life = Life::Heard;
         }
     }
 

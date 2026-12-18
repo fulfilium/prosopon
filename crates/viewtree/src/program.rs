@@ -62,6 +62,17 @@ pub struct Runtime<P: Program> {
     held: Vec<P::Msg>,
 }
 
+/// What the host knows of a message from outside before the runtime reads it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hearing {
+    /// Neither of the others: a reading.
+    Reading,
+    /// The answer to an ask the person's own step made.
+    Asked,
+    /// The first message of a source: the page's load.
+    Load,
+}
+
 type Sent<P> = Frame<<P as Program>::Effect, <P as Program>::Slot, <P as Program>::Sub>;
 
 impl<P: Program> Runtime<P> {
@@ -193,6 +204,15 @@ impl<P: Program<Model: Clone>> Runtime<P> {
     pub fn answer(&mut self, msg: P::Msg) -> Sent<P> {
         self.held.push(msg);
         self.flush()
+    }
+
+    /// A message from outside, as the host heard it: a reading, unless the person asked for it or it is a load,
+    /// and those go through at once, behind the readings that wait.
+    pub fn hear(&mut self, msg: P::Msg, hearing: Hearing) -> Sent<P> {
+        match hearing {
+            Hearing::Reading => self.reading(msg),
+            Hearing::Asked | Hearing::Load => self.answer(msg),
+        }
     }
 
     /// A step of the person's own, never held, and then the readings it lets through, if any, as a
