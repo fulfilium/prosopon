@@ -63,6 +63,7 @@ impl Program for Asking {
     type Flags = ();
     type Slot = Wait;
     type Sub = u8;
+    type Cause = std::convert::Infallible;
 
     fn init((): ()) -> (Self::Model, Vec<Effect>) {
         (Self::Model::new(), Vec::new())

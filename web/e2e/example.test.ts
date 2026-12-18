@@ -100,3 +100,25 @@ app.scene("a reading inside the window waits behind one update, and Show applies
   assert.deepEqual(await app.page.evaluate(tops), before, "the first row kept its top");
   await app.page.screenshot(join(SHOTS, "still-3-after.png"));
 });
+
+// The person's own answers apply at once: the box refuses the second task after a moment, and the refusal shows with no
+// "update" line, while the timer's reading that follows still waits behind one.
+const states = `[...document.querySelectorAll(".task .state")].map((n) => n.textContent)`;
+
+app.scene("a refused act shows at once, with no update line, while a timer reading still waits", async () => {
+  await app.page.navigate(BASE);
+  await app.page.waitFor(`${states}.length === 2`);
+  assert.deepEqual(await app.page.evaluate(states), ["Open", "Open"], "the first frame of the tasks applied at once");
+  await app.page.screenshot(join(SHOTS, "refused-1-before.png"));
+
+  await app.page.clickNode(`document.querySelectorAll(".task .press")[1]`);
+  await app.page.waitFor(`${states}[1] === "Sending…"`);
+  await app.page.screenshot(join(SHOTS, "refused-2-sending.png"));
+  await app.page.waitFor(`${states}[1] === "Refused: Needs a second person"`);
+  assert.equal(await app.page.evaluate(`document.querySelector(".standing")`), null, "the refusal came with no update line");
+  await app.page.screenshot(join(SHOTS, "refused-3-refused.png"));
+
+  await app.page.waitFor(`document.querySelector(".standing span")?.textContent === "1 update"`);
+  assert.deepEqual(await app.page.evaluate(states), ["Open", "Refused: Needs a second person"], "the refusal stays while the timer's reading waits");
+  await app.page.screenshot(join(SHOTS, "refused-4-timer-waits.png"));
+});

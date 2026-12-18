@@ -19,6 +19,7 @@ impl Program for Counter {
     type Flags = ();
     type Slot = ();
     type Sub = ();
+    type Cause = std::convert::Infallible;
 
     fn init((): ()) -> (u8, Vec<()>) {
         (0, Vec::new())

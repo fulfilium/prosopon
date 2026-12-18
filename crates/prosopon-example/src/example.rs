@@ -1,12 +1,13 @@
-use prosopon::{Never, Nothing, Reply};
+use prosopon::{Never, Nothing, Reply, UNREAD};
 use viewtree::host::Hosted;
-use viewtree::{Handle, Node, Program};
+use viewtree::{Handle, Node, Program, Subs};
 
 use crate::model::Model;
 use crate::msg::Msg;
-use crate::{Ask, Effect, Wire};
+use crate::task::ActId;
+use crate::{Act, Ask, Effect, Stream, Wire};
 
-type Input = prosopon::Input<Nothing, Never, Ask, Never>;
+type Input = prosopon::Input<Nothing, Never, Ask, Stream>;
 
 pub struct Example;
 
@@ -17,6 +18,7 @@ impl Program for Example {
     type Flags = Nothing;
     type Slot = crate::Slot;
     type Sub = prosopon::Sub<Never, Never>;
+    type Cause = ActId;
 
     fn init(Nothing {}: Nothing) -> (Model, Vec<Effect>) {
         Model::start()
@@ -26,25 +28,64 @@ impl Program for Example {
         model.update(msg)
     }
 
+    fn owes(effect: &Effect) -> Vec<ActId> {
+        if let Effect::Post {
+            ask: Ask::Act { act, .. },
+            ..
+        } = effect
+        {
+            vec![*act]
+        } else {
+            Vec::new()
+        }
+    }
+
+    fn settles(msg: &Msg) -> Vec<ActId> {
+        match msg {
+            Msg::Tasks(Ok(frame)) => frame.settles.clone(),
+            Msg::Tasks(Err(_))
+            | Msg::Increment
+            | Msg::Decrement
+            | Msg::AddRow
+            | Msg::Row(..)
+            | Msg::Take(_)
+            | Msg::Undo(_)
+            | Msg::Answered(..) => Vec::new(),
+        }
+    }
+
+    fn subscriptions(_: &Model) -> Subs<crate::Slot, Self::Sub> {
+        let (slot, sub) = prosopon::stream(Stream::Tasks, TASKS.to_owned());
+        Subs::new().with(slot, sub)
+    }
+
     fn view(model: &Model) -> Node<Msg> {
         model.view()
     }
 }
 
-/// An input says nothing to this program but an answer.
+/// Where the box streams the tasks from.
+const TASKS: &str = "/tasks/stream";
+
+/// An input says nothing to this program but an answer, and a frame of the tasks.
 fn heard(input: Input) -> Option<Msg> {
     match input {
         Input::Answered { ask, answer } => Some(Msg::Answered(ask, answer)),
-        Input::Context(Nothing {}) => None,
-        Input::Held { ask, .. }
-        | Input::Heard { ask, .. }
-        | Input::Opened { ask }
-        | Input::Lost { ask } => match ask {},
+        Input::Heard {
+            ask: Stream::Tasks,
+            frame,
+        } => Some(Msg::Tasks(
+            prodrome_json::from_slice(frame.as_bytes()).map_err(|e| format!("{UNREAD} ({e})")),
+        )),
+        Input::Context(Nothing {})
+        | Input::Opened { ask: Stream::Tasks }
+        | Input::Lost { ask: Stream::Tasks } => None,
+        Input::Held { ask, .. } => match ask {},
     }
 }
 
 impl Hosted for Example {
-    type Told = prosopon::Effect<Handle, Never, Never>;
+    type Told = prosopon::Effect<Handle, Act, Never>;
     fn told(effect: Effect, ask: impl FnMut(crate::Slot) -> Handle) -> Self::Told {
         prosopon::told(effect, ask)
     }

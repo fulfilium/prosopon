@@ -5,6 +5,7 @@
 
 use proptest::prelude::*;
 use viewtree::node::{el, text};
+use viewtree::program::{Hearing, Whose};
 use viewtree::{Node, Program, Runtime, Tag};
 
 #[derive(Clone, Debug)]
@@ -15,6 +16,10 @@ enum Msg {
     Append(u8),
     /// A press on a row.
     Bump(u8),
+    /// A press that asks the box something, which the box answers with `Settled` naming the same number.
+    Act(u8),
+    /// The box's answer to `Act(cause)`: a whole state.
+    Settled(Vec<(u8, u8)>, u8),
 }
 
 struct List;
@@ -22,18 +27,20 @@ struct List;
 impl Program for List {
     type Model = Vec<(u8, u8)>;
     type Msg = Msg;
-    type Effect = ();
+    type Effect = u8;
     type Flags = ();
     type Slot = ();
     type Sub = ();
+    type Cause = u8;
 
-    fn init((): ()) -> (Self::Model, Vec<()>) {
+    fn init((): ()) -> (Self::Model, Vec<u8>) {
         (vec![(0, 0), (1, 0), (2, 0)], Vec::new())
     }
 
-    fn update(model: &mut Self::Model, msg: Msg) -> Vec<()> {
+    fn update(model: &mut Self::Model, msg: Msg) -> Vec<u8> {
         match msg {
-            Msg::Reading(rows) => *model = rows,
+            Msg::Reading(rows) | Msg::Settled(rows, _) => *model = rows,
+            Msg::Act(cause) => return vec![cause],
             Msg::Append(key) => {
                 if model.iter().all(|r| r.0 != key) {
                     model.push((key, 0));
@@ -45,6 +52,17 @@ impl Program for List {
                 .for_each(|r| r.1 += 1),
         }
         Vec::new()
+    }
+
+    fn owes(effect: &u8) -> Vec<u8> {
+        vec![*effect]
+    }
+
+    fn settles(msg: &Msg) -> Vec<u8> {
+        match msg {
+            Msg::Settled(_, cause) => vec![*cause],
+            Msg::Reading(_) | Msg::Append(_) | Msg::Bump(_) | Msg::Act(_) => Vec::new(),
+        }
     }
 
     fn view(model: &Self::Model) -> Node<Msg> {
@@ -185,6 +203,61 @@ proptest! {
         drop(only.reading(Msg::Reading(second)));
         prop_assert_eq!(both.model(), only.model());
         prop_assert_eq!(both.waiting(), only.waiting());
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(cases()))]
+
+    /// Law 5: a source's first message is the page's load and is taken at once, whatever it moves, behind the readings that
+    /// wait: the model is those readings and then the load, in order, and nothing waits.
+    #[test]
+    fn a_sources_first_message_is_always_taken(before in steps(), waiting in rows(), load in rows()) {
+        let mut rt = after(&before);
+        drop(rt.reading(Msg::Reading(waiting)));
+        drop(rt.hear(Msg::Reading(load.clone()), Hearing::Load));
+        prop_assert_eq!(rt.model(), &load);
+        prop_assert_eq!(rt.waiting(), 0);
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(cases()))]
+
+    /// Law 6: what settles the cause of the person's own step is taken at once, whatever it moves, behind the readings
+    /// that wait, and it is the person's; its cause is then spent.
+    #[test]
+    fn what_settles_an_own_step_is_always_taken(
+        before in steps(), waiting in rows(), settled in rows(), cause in any::<u8>(),
+    ) {
+        let mut rt = after(&before);
+        drop(rt.own(Msg::Act(cause)));
+        drop(rt.reading(Msg::Reading(waiting)));
+        let (_, whose) = rt.hear(Msg::Settled(settled.clone(), cause), Hearing::Reading);
+        prop_assert_eq!(whose, Whose::Person);
+        prop_assert_eq!(rt.model(), &settled);
+        prop_assert_eq!(rt.waiting(), 0);
+        let (_, again) = rt.hear(Msg::Settled(settled, cause), Hearing::Reading);
+        prop_assert_eq!(again, Whose::Outside);
+    }
+
+    /// Law 7: a message that settles no cause the person's steps owe, and is no source's first, is a reading and
+    /// does what the same state does as one.
+    #[test]
+    fn a_message_that_settles_nothing_owed_is_a_reading(
+        before in steps(), settled in rows(), owed in any::<u8>(), other in any::<u8>(),
+    ) {
+        prop_assume!(owed != other);
+        let mut heard = after(&before);
+        let mut read = after(&before);
+        drop(heard.own(Msg::Act(owed)));
+        drop(read.own(Msg::Act(owed)));
+        let (frame, whose) = heard.hear(Msg::Settled(settled.clone(), other), Hearing::Reading);
+        let plain = read.reading(Msg::Reading(settled));
+        prop_assert_eq!(whose, Whose::Outside);
+        prop_assert_eq!(heard.model(), read.model());
+        prop_assert_eq!(heard.waiting(), read.waiting());
+        prop_assert_eq!(frame.patches, plain.patches);
     }
 }
 

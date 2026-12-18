@@ -17,6 +17,7 @@ crate-type = ["cdylib", "rlib"]
 viewtree = { path = "../viewtree", features = ["host"] }
 prosopon = { path = "../prosopon" }
 prodrome_json.workspace = true
+serde.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "=0.2.127"

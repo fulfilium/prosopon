@@ -29,6 +29,7 @@ impl Program for Listening {
     type Flags = Listeners;
     type Slot = u8;
     type Sub = u8;
+    type Cause = std::convert::Infallible;
 
     fn init(flags: Listeners) -> (Listeners, Vec<()>) {
         (flags, Vec::new())

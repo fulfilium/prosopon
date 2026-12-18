@@ -11,13 +11,15 @@ import painter from "../prosopon/painter"
 import plain from "../prosopon/plain"
 import awaited from "../prosopon/awaited"
 import { VERDICTS } from "../wire/generated/prosopon"
-import type { Effect, Input } from "../wire/generated/prosopon"
+import type { Effect, Input, Sub } from "../wire/generated/prosopon"
 import type { Answer, Handle } from "../wire/generated/viewtree"
+import office from "./office"
 import init, { ExamplePage } from "./example.js"
 
 // The program's context holds nothing (`prosopon::Nothing`); `object` stands for it, as the generated `Nothing` admits no `type` tag.
 type In = Input<object, Handle, Handle, Handle>
 type Out = Effect<Handle, never>
+type Source = Sub<never, never>
 type Around = { readonly box: () => Element }
 
 const TYPESET = /^\/typeset\/(-?\d+)$/
@@ -40,7 +42,7 @@ const answer = (path: string): Promise<Answer> =>
 
 const ports: effects.Ports = {
   read: answer,
-  post: path => Promise.resolve(plain.refused(path)),
+  post: (path, body) => Promise.resolve(office.post(path, body) ? effects.done({}) : plain.refused(path)),
   toast: plain.toast,
   offered: 5000,
 }
@@ -57,6 +59,12 @@ const door: painter.Door = {
 }
 
 // This page holds no question to ask again, no address and no tile, so an effect that names one is told to the reader.
+// The tasks stream is the page's own box; it is opened, then told its frames (`box.ts`).
+const listening = (ask: Handle, send: (input: In) => void): (() => void) => {
+  send({ type: "Opened", ask })
+  return office.watch(frame => send({ type: "Heard", ask, frame }))
+}
+
 const nowhere = plain.nowhere<In, Around>
 
 const handlers: host.Handlers<In, Out, Around> = {
@@ -76,7 +84,7 @@ const root = document.getElementById("root")
 if (root === null) throw new Error("the page has no #root")
 const box = (): Element => document.scrollingElement ?? document.documentElement
 
-plain.mount<In, Out, Handle, never, Around>(
+plain.mount<In, Out, Handle, Source, Around>(
   {
     page: "example",
     flags: () => "{}",
@@ -86,7 +94,7 @@ plain.mount<In, Out, Handle, never, Around>(
     around: { box },
     verdicts: VERDICTS,
     handlers,
-    listen: () => () => {},
+    listen: (slot, source, send) => (source.type === "Stream" ? listening(slot, send) : () => {}),
     surroundings: { input: () => ({ type: "Context" }), hear: [] },
   },
   root,
