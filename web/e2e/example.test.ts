@@ -75,3 +75,25 @@ app.scene("a refused answer clears the mark and the program says why", async () 
   await app.page.waitFor(`${busy} === null`);
   await app.page.screenshot(join(SHOTS, "busy-5-refused.png"));
 });
+
+// A reading inside the window waits: nothing on the page moves until the person asks for it.
+const tops = `[...document.querySelectorAll(".line")].slice(0, 2).map((n) => n.getBoundingClientRect().top)`;
+const lines = `document.querySelectorAll(".line").length`;
+
+app.scene("a reading inside the window waits behind one update, and Show applies it with the first row where it was", async () => {
+  await app.page.navigate(BASE);
+  await app.page.waitFor(`${lines} === 12`);
+  const before = await app.page.evaluate(tops);
+  await app.page.screenshot(join(SHOTS, "still-1-before.png"));
+
+  await app.page.waitFor(`document.querySelector(".standing span")?.textContent === "1 update"`);
+  assert.equal(await app.page.evaluate(lines), 12, "the reading has not reached the page");
+  assert.deepEqual(await app.page.evaluate(tops), before, "nothing moved");
+  await app.page.screenshot(join(SHOTS, "still-2-waiting.png"));
+
+  await app.page.click(".standing button");
+  await app.page.waitFor(`${lines} === 13`);
+  assert.equal(await app.page.evaluate(`document.querySelector(".standing")`), null, "the line goes with the reading");
+  assert.deepEqual(await app.page.evaluate(tops), before, "the first row kept its top");
+  await app.page.screenshot(join(SHOTS, "still-3-after.png"));
+});
