@@ -59,6 +59,7 @@ impl Program for Asking {
     type Flags = ();
     type Slot = Wait;
     type Sub = u8;
+    type Cause = std::convert::Infallible;
 
     fn init((): ()) -> (u32, Vec<Wait>) {
         (0, Vec::new())

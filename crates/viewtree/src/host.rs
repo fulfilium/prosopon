@@ -11,7 +11,7 @@ use crate::application::{Application, Requested};
 use crate::asks::{Arrival, Asks, Handle, Kinded};
 use crate::node::On;
 use crate::patch;
-use crate::program::{Frame, Hearing, Program, Runtime};
+use crate::program::{Frame, Hearing, Program, Runtime, Whose};
 use crate::subpatch::SubPatch;
 
 /// The host holds each ask a program wrote, by the program's own `Slot`, and the program gets back
@@ -99,7 +99,7 @@ impl<P: Hosted> Host<P> {
         let input = prodrome_json::from_str(input).map_err(|e| format!("input: {e}"))?;
         let mut named = Named::outside();
         let msg = P::input(input, |handle| self.name(handle, &mut named));
-        let patches = msg.map(|msg| self.heard(msg, named));
+        let patches = msg.map(|msg| self.heard(msg, &named));
         Ok(self.settled(patches))
     }
 
@@ -108,7 +108,7 @@ impl<P: Hosted> Host<P> {
         let reply = prodrome_json::from_str(reply).map_err(|e| format!("reply: {e}"))?;
         let mut named = Named::outside();
         let msg = P::reply(reply, text, |handle| self.name(handle, &mut named));
-        let patches = msg.map(|msg| self.heard(msg, named));
+        let patches = msg.map(|msg| self.heard(msg, &named));
         Ok(self.settled(patches))
     }
 
@@ -217,14 +217,19 @@ impl<P: Hosted> Host<P> {
         Some(slot)
     }
 
-    /// A message from outside: the answer to the person's own ask and a source's first message
-    /// go through at once with the readings that wait; any other is a reading.
-    fn heard(&mut self, msg: P::Msg, named: Named) -> Vec<u8> {
+    /// A message from outside: the answer to the person's own ask, a source's first message and
+    /// what settles a cause of the person's step go through at once with the readings that wait;
+    /// any other is a reading. The asks a settling message makes are the person's too.
+    fn heard(&mut self, msg: P::Msg, named: &Named) -> Vec<u8> {
         if let Some(handle) = named.handle {
             self.asks.took(handle);
         }
-        let frame = self.runtime.hear(msg, named.hearing);
-        self.took(frame).0
+        let (frame, whose) = self.runtime.hear(msg, named.hearing);
+        let (patches, asked) = self.took(frame);
+        if whose == Whose::Person {
+            self.theirs.extend(asked);
+        }
+        patches
     }
 
     /// `patches` of a step, if there was one, and the patches that draw as the view says each

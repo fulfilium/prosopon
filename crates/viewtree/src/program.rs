@@ -1,6 +1,8 @@
 //! A program (one model, one pure `update`, a view of the model, the sources it listens to) and the
 //! runtime that steps it.
 
+use std::collections::BTreeSet;
+
 use crate::node::{Node, On};
 use crate::paint::Painter;
 use crate::patch::{self, Patch};
@@ -18,11 +20,25 @@ pub trait Program {
     /// A listener, as data: equal sources are one listener. It holds no counter or clock, which
     /// would make every step a new source.
     type Sub: Clone + PartialEq;
+    /// What ties an act of the person's to what comes back from it: a value the program makes (a
+    /// request number), carried by the effect and named again by the reading that settles it. A
+    /// program whose acts are answered by their own asks and nothing else says `Infallible`.
+    type Cause: Ord + Clone;
 
     fn init(flags: Self::Flags) -> (Self::Model, Vec<Self::Effect>);
     /// `&mut` is a pure step here: nothing else holds the model.
     fn update(model: &mut Self::Model, msg: Self::Msg) -> Vec<Self::Effect>;
     fn view(model: &Self::Model) -> Node<Self::Msg>;
+    /// The causes the world owes back for `effect`: the host will bring a reading that settles each.
+    /// Read only for the effects of the person's own steps and of the readings that settle one.
+    fn owes(_effect: &Self::Effect) -> Vec<Self::Cause> {
+        Vec::new()
+    }
+    /// The causes `msg` settles, whether it took, refused or undid them: the program writes it down,
+    /// the runtime never guesses it from what changed.
+    fn settles(_msg: &Self::Msg) -> Vec<Self::Cause> {
+        Vec::new()
+    }
     /// What the program listens to when the model is `model`; a program that listens to nothing
     /// leaves this as it is.
     fn subscriptions(_model: &Self::Model) -> Subs<Self::Slot, Self::Sub> {
@@ -60,6 +76,8 @@ pub struct Runtime<P: Program> {
     /// The readings that wait, oldest first: an effect's answer is a change, not a whole state,
     /// so none can be dropped or passed over.
     held: Vec<P::Msg>,
+    /// The causes of the person's own steps that nothing has settled yet.
+    owed: BTreeSet<P::Cause>,
 }
 
 /// What the host knows of a message from outside before the runtime reads it.
@@ -71,6 +89,15 @@ pub enum Hearing {
     Asked,
     /// The first message of a source: the page's load.
     Load,
+}
+
+/// Whose the frame of a message from outside is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Whose {
+    /// The message settled a cause of the person's step, so the asks of the frame are the person's too.
+    Person,
+    /// Not the person's: a reading, an answer, or a load.
+    Outside,
 }
 
 type Sent<P> = Frame<<P as Program>::Effect, <P as Program>::Slot, <P as Program>::Sub>;
@@ -96,6 +123,7 @@ impl<P: Program> Runtime<P> {
                 shown,
                 window: Window::default(),
                 held: Vec::new(),
+                owed: BTreeSet::new(),
             },
             frame,
         )
@@ -206,19 +234,41 @@ impl<P: Program<Model: Clone>> Runtime<P> {
         self.flush()
     }
 
-    /// A message from outside, as the host heard it: a reading, unless the person asked for it or it is a load,
-    /// and those go through at once, behind the readings that wait.
-    pub fn hear(&mut self, msg: P::Msg, hearing: Hearing) -> Sent<P> {
-        match hearing {
-            Hearing::Reading => self.reading(msg),
-            Hearing::Asked | Hearing::Load => self.answer(msg),
+    /// A message from outside, as the host heard it: a reading, unless the person asked for it, it
+    /// is a load, or it settles a cause of the person's own step, and those go through at once,
+    /// behind the readings that wait. A cause is settled once: its second message is a reading.
+    pub fn hear(&mut self, msg: P::Msg, hearing: Hearing) -> (Sent<P>, Whose) {
+        let settled = P::settles(&msg)
+            .iter()
+            .filter(|cause| self.owed.remove(cause))
+            .count();
+        let whose = if settled == 0 {
+            Whose::Outside
+        } else {
+            Whose::Person
+        };
+        let frame = match (hearing, whose) {
+            (Hearing::Reading, Whose::Outside) => self.reading(msg),
+            (Hearing::Asked | Hearing::Load, _) | (Hearing::Reading, Whose::Person) => {
+                self.answer(msg)
+            }
+        };
+        if whose == Whose::Person {
+            self.owe(&frame);
         }
+        (frame, whose)
+    }
+
+    /// What the effects of a frame of the person's make the world owe.
+    fn owe(&mut self, frame: &Sent<P>) {
+        self.owed.extend(frame.effects.iter().flat_map(P::owes));
     }
 
     /// A step of the person's own, never held, and then the readings it lets through, if any, as a
     /// frame of their own: what they ask is not what the person asked.
     pub fn own(&mut self, msg: P::Msg) -> (Sent<P>, Sent<P>) {
         let frame = self.send(msg);
+        self.owe(&frame);
         (frame, self.after(quiet::<P>()))
     }
 

@@ -17,6 +17,7 @@ impl Program for Example {
     type Flags = Nothing;
     type Slot = crate::Slot;
     type Sub = prosopon::Sub<Never, Never>;
+    type Cause = std::convert::Infallible;
 
     fn init(Nothing {}: Nothing) -> (Model, Vec<Effect>) {
         Model::start()
