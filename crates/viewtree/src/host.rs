@@ -134,9 +134,10 @@ impl<P: Hosted> Host<P> {
         if pressed.is_some_and(|control| self.runtime.is_busy(control)) {
             return None;
         }
-        let frame = self.runtime.event(id, on, words)?;
+        let (frame, released) = self.runtime.event(id, on, words)?;
         let (mut patches, asked) = self.took(frame);
         self.theirs.extend(&asked);
+        patches.extend(self.took(released).0);
         if !asked.is_empty()
             && let Some(control) = pressed
             && let Some(mark) = self.runtime.mark_busy(control)
@@ -184,9 +185,10 @@ impl<P: Hosted> Host<P> {
     }
 
     fn sent(&mut self, msg: P::Msg) -> Vec<u8> {
-        let frame = self.runtime.own(msg);
-        let (patches, asked) = self.took(frame);
+        let (frame, released) = self.runtime.own(msg);
+        let (mut patches, asked) = self.took(frame);
         self.theirs.extend(asked);
+        patches.extend(self.took(released).0);
         patches
     }
 

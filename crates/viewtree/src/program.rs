@@ -161,7 +161,7 @@ impl<P: Program> Runtime<P> {
     }
 
     /// `None` when no handler answers, so the painter leaves the event to the browser.
-    pub fn event(&mut self, id: u32, on: On, words: String) -> Option<Sent<P>>
+    pub fn event(&mut self, id: u32, on: On, words: String) -> Option<(Sent<P>, Sent<P>)>
     where
         P::Model: Clone,
     {
@@ -195,11 +195,11 @@ impl<P: Program<Model: Clone>> Runtime<P> {
         self.flush()
     }
 
-    /// A step of the person's own, never held; a held reading goes after it if the page still keeps
-    /// the window.
-    pub fn own(&mut self, msg: P::Msg) -> Sent<P> {
+    /// A step of the person's own, never held, and then the readings it lets through, if any, as a
+    /// frame of their own: what they ask is not what the person asked.
+    pub fn own(&mut self, msg: P::Msg) -> (Sent<P>, Sent<P>) {
         let frame = self.send(msg);
-        self.after(frame)
+        (frame, self.after(quiet::<P>()))
     }
 
     /// The held readings, in order, taken whatever they move.
