@@ -3027,6 +3027,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "prosopon-source"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "sourcefield",
+ "viewtree",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "prosopon-store"
 version = "0.0.0"
 dependencies = [
