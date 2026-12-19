@@ -176,7 +176,10 @@ impl SourceField {
             }
             Heard::Offered { source, offer } if same(&source) => {
                 self.offer = match offer {
-                    Some(offer) if !offer.items.is_empty() => Offering::Open { offer, chosen: 0 },
+                    Some(mut offer) if !offer.items.is_empty() => {
+                        offer.items.truncate(MENU);
+                        Offering::Open { offer, chosen: 0 }
+                    }
                     Some(_) | None => Offering::Closed,
                 };
                 out.drawn = true;
@@ -327,7 +330,6 @@ impl Stepper for SourceField {
                     items: offer
                         .items
                         .iter()
-                        .take(MENU)
                         .map(|i| MenuItem {
                             label: i.label.clone(),
                             detail: i.detail.clone(),

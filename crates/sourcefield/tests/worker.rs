@@ -1,6 +1,6 @@
 //! The host boundary: the words the real typesetter says are the words the machine reads.
 
-use sourcefield::{Answer, Ask, Effect, Event, Key, Preview, SourceField};
+use sourcefield::{Answer, Effect, Event, Preview, SourceField};
 use typeset::{Library, Typesetter};
 use viewtree::machine::Stepper;
 
@@ -94,7 +94,7 @@ fn completions_and_hovers_read() {
             hover,
         },
     });
-    assert!(step.reading.is_some());
+    assert!(!step.reading.expect("drawn").hover.is_empty());
 }
 
 #[test]
@@ -110,11 +110,4 @@ fn an_unknown_shape_is_a_refused_text() {
     });
     let problems = step.reading.expect("drawn").problems;
     assert!(problems[0].contains("unexpected shape"), "{problems:?}");
-    let _ = (
-        Ask::Hover {
-            source: String::new(),
-            cursor: 0,
-        },
-        Key::Escape,
-    );
 }

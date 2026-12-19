@@ -98,7 +98,7 @@ proptest! {
             let step = if field_is_compiling(&step.effects) { field.step(compiled(&text, None)) } else { step };
             prop_assert_eq!(field.shown(), Some("<p>ok</p>"));
             prop_assert!(!previews(&step.effects));
-            if let Some(reading) = field.reading_if_failed() { prop_assert_eq!(reading, Preview::Stale); }
+            prop_assert_eq!(field.reading().preview, Preview::Stale);
         }
     }
 
@@ -112,7 +112,7 @@ proptest! {
             field.step(input(text));
             let step = field.step(Event::Framed);
             prop_assert!(!field_is_compiling(&step.effects));
-            if *text != last { last = text.clone(); }
+            last.clone_from(text);
         }
         let step = field.step(compiled("first", Some("<p/>")));
         let asks = asked(&step.effects);
@@ -144,15 +144,6 @@ fn field_is_compiling(effects: &[Effect]) -> bool {
     asked(effects)
         .iter()
         .any(|a| matches!(a, Ask::Compile { .. }))
-}
-
-trait Failed {
-    fn reading_if_failed(&self) -> Option<Preview>;
-}
-impl Failed for SourceField {
-    fn reading_if_failed(&self) -> Option<Preview> {
-        Some(self.reading().preview)
-    }
 }
 
 #[test]
