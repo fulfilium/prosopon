@@ -24,6 +24,8 @@ pub struct SourceField {
     shown: Option<String>,
     offer: Offering,
     hover: String,
+    /// Where the caret was when the hover was last asked, so the answer can name the word under it.
+    hovered_at: u32,
     frame: Frame,
     worker: Worker,
 }
@@ -120,7 +122,8 @@ impl SourceField {
         self.await_frame(out);
     }
 
-    fn describe(&self, caret: u32, out: &mut Out) {
+    fn describe(&mut self, caret: u32, out: &mut Out) {
+        self.hovered_at = caret;
         out.ask(Ask::Hover {
             source: self.source.clone(),
             cursor: caret,
@@ -185,7 +188,7 @@ impl SourceField {
                 out.drawn = true;
             }
             Heard::Hovered { source, text } if same(&source) => {
-                self.hover = text;
+                self.hover = self.named(text);
                 out.drawn = true;
             }
             Heard::Offered { .. } | Heard::Hovered { .. } => {}
@@ -196,6 +199,31 @@ impl SourceField {
     fn before(&self, caret: u32) -> String {
         let units: Vec<u16> = self.source.encode_utf16().take(caret as usize).collect();
         String::from_utf16_lossy(&units)
+    }
+
+    /// What the typesetter said about the caret, led by the word the caret was on: `total: 7`.
+    fn named(&self, said: String) -> String {
+        if said.is_empty() {
+            return said;
+        }
+        let units: Vec<u16> = self.source.encode_utf16().collect();
+        let at = (self.hovered_at as usize).min(units.len());
+        let word = |u: &u16| {
+            char::from_u32(u32::from(*u))
+                .is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '-')
+        };
+        let start = units[..at]
+            .iter()
+            .rposition(|u| !word(u))
+            .map_or(0, |i| i + 1);
+        let end = units[at..]
+            .iter()
+            .position(|u| !word(u))
+            .map_or(units.len(), |i| at + i);
+        match String::from_utf16_lossy(&units[start..end]).as_str() {
+            "" => said,
+            name => format!("{name}: {said}"),
+        }
     }
 
     fn typed(&mut self, source: String) -> bool {

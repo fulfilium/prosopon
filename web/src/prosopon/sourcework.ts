@@ -103,7 +103,7 @@ export namespace sourcework {
         pending.set(id, { ask, resolve })
         started().postMessage({ id, ask } satisfies Request)
         if (ask.type === "Compile")
-          setTimeout(() => (pending.has(id) && ready ? stop(`the typesetter took longer than ${LIMIT_MS} ms`) : undefined), LIMIT_MS)
+          setTimeout(() => (pending.has(id) && ready ? stop("This text took too long to set, so the last page is kept.") : undefined), LIMIT_MS)
       })
   }
 }

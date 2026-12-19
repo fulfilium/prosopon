@@ -58,7 +58,8 @@ export namespace sourcefield {
     editor.append(shade, text)
     const entry = el("div", "sourcefield-entry")
     entry.append(editor, menu)
-    root.replaceChildren(entry, hover, problems, dropped, page)
+    // The notes go under the preview: their height changes as the person types, and nothing they read sits below them.
+    root.replaceChildren(entry, page, hover, problems, dropped)
     root.classList.add("sourcefield")
 
     let live = true
