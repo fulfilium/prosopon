@@ -11,6 +11,7 @@ A page framework: a page is a model, a pure `update` and a `view`; a small host 
 - `crates/prosopon-store`: a Prodrome store read in a page: the address that names stores, the fetches of their objects and the
   open todos the library reads from them. It has no page and no module of its own, so an application that lists or prices a
   store takes it and not the viewer
+- `crates/sourcefield`, `crates/prosopon-source`, `web/src/source`: a field of Typst source with highlighting, completions, hover text and a preview of the last page that compiled; the machine is `sourcefield`, the page is the demo
 - `crates/prosopon-viewer`, `web/src/viewer`, `web/viewer/list.typ`: the open todos of one or several stores in the order of
   their price under their groups, read from the address's stores with the Prodrome library and typeset from the rows ([plan](docs/viewer-plan.md))
 - `crates/clocked`, `crates/scene`: machines on clocks, and what a frame draws ([docs/design-machines.md](docs/design-machines.md))
@@ -31,6 +32,7 @@ same counts, the delay from a press to its sound and the allocations inside the 
 nix run .#prosopon-example
 nix run .#prosopon-slides
 nix run .#prosopon-viewer
+nix run .#prosopon-source
 ```
 
 Each builds the application and serves it on http://127.0.0.1:8788/ (an argument names another port, or a `host:port` to listen on another address; it never listens on every interface unless you say so). The slides open

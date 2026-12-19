@@ -1,0 +1,25 @@
+[package]
+name = "prosopon-source"
+description = "The Typst source field alone on a page: the machine of `sourcefield` as a browser module"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "prosopon_source"
+path = "src/lib.rs"
+# The browser's module (`web/run.sh source`).
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+sourcefield = { path = "../sourcefield" }
+viewtree = { path = "../viewtree", features = ["host"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.127"
+serde_json.workspace = true
+
+[lints]
+workspace = true

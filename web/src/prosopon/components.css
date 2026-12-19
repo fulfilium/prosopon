@@ -461,3 +461,134 @@ textarea.field-input {
     animation: busy-show 1ms linear 300ms forwards;
   }
 }
+
+/* A field of Typst source (`web/src/prosopon/sourcefield.ts`): the textarea sits over its own shaded copy, so both must set
+   the same font, padding and wrapping; the textarea's text is clear and its caret shows. The colours are the page's
+   (`--paper`, `--tag-key`, `--tag-str`, `--tag-comment`, `--tag-num`, `--tag-func`, `--problem`); an unset one leaves the text's own. */
+.sourcefield-editor {
+  position: relative;
+  border: 2px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--sheet);
+}
+
+.sourcefield-shade,
+.sourcefield-text {
+  box-sizing: border-box;
+  margin: 0;
+  padding: var(--s-3);
+  border: 0;
+  font: 400 var(--t-small) / 1.5 ui-monospace, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+}
+
+.sourcefield-shade {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.sourcefield-text {
+  position: relative;
+  display: block;
+  width: 100%;
+  resize: none;
+  background: none;
+  -webkit-text-fill-color: transparent;
+  caret-color: currentcolor;
+  outline: none;
+}
+
+.sourcefield-editor:focus-within {
+  border-color: var(--primary);
+}
+
+.sourcefield-shade [data-tag="typ-key"] { color: var(--tag-key); font-weight: 600; }
+.sourcefield-shade [data-tag="typ-str"] { color: var(--tag-str); }
+.sourcefield-shade [data-tag="typ-comment"] { color: var(--tag-comment); font-style: italic; }
+.sourcefield-shade [data-tag="typ-num"] { color: var(--tag-num); }
+.sourcefield-shade [data-tag="typ-func"] { color: var(--tag-func); }
+
+.sourcefield-shade .sourcefield-marked {
+  text-decoration: underline wavy var(--problem);
+}
+
+.sourcefield-entry {
+  position: relative;
+}
+
+/* The menu is laid over what is under the field, so opening or shutting it moves nothing. */
+.sourcefield-menu {
+  position: absolute;
+  inset: 100% 0 auto;
+  z-index: var(--z-sheet, 100);
+  margin: 0.25rem 0 0;
+  padding: 0;
+  max-height: 40vh;
+  overflow-y: auto;
+  list-style: none;
+  border: 2px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--sheet);
+}
+
+.sourcefield-item {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-height: var(--tap);
+  align-items: center;
+  padding: 0 var(--s-3);
+  font: 400 var(--t-small) / 1.2 ui-monospace, monospace;
+}
+
+.sourcefield-item[aria-selected="true"] {
+  background: var(--tint);
+  color: var(--primary);
+}
+
+.sourcefield-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-muted);
+}
+
+.sourcefield-hover,
+.sourcefield-problems,
+.sourcefield-dropped {
+  margin: 0.5rem 0;
+  font: 400 var(--t-small) / 1.4 var(--f-sans);
+}
+
+.sourcefield-problems,
+.sourcefield-dropped {
+  padding-left: 1.25rem;
+}
+
+.sourcefield-problems { color: var(--problem); }
+.sourcefield-dropped { color: var(--ink-muted); }
+
+/* The last page that compiled. While the text does not compile it stays, dimmed, so the page the reader had is still there. */
+.sourcefield-preview {
+  margin-top: 0.5rem;
+  border: 2px solid var(--line);
+  border-radius: 0.5rem;
+  overflow: hidden;
+}
+
+.sourcefield-preview[data-preview="Stale"] {
+  opacity: 0.55;
+}
+
+.sourcefield-page {
+  display: block;
+  width: 100%;
+  height: 16rem;
+  border: 0;
+  background: var(--paper);
+}
