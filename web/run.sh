@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # A Prosopon application in a browser, with no deployment behind it: no server, no model. It builds the application's
 # program (`crates/prosopon-<app>`) to wasm, bundles its page (`web/src/<app>/main.ts`, which reaches the framework in
-# `web/src/prosopon/` alone) and serves both on this machine's loopback. `<app>` is `example`, `slides` or `viewer`.
+# `web/src/prosopon/` alone) and serves both on this machine's loopback. `<app>` is `example`, `slides`, `viewer` or `source`.
 #
 #   web/run.sh <app> [<port>]      build into a new directory and serve it (default port 8788)
 #   web/run.sh <app> build <dir>   build into <dir> and stop (what `nix build .#prosopon-<app>` runs)
@@ -10,7 +10,7 @@
 # result. This script needs `esbuild` and `node` on PATH (`nix develop`) and nix for its inputs, unless the caller
 # passes them:
 #   $PROSOPON_WASM     the program's module: `web/<app>.js` and `web/<app>_bg.wasm` (`.#prosopon-<app>-wasm`)
-#   $PROSOPON_TS       the framework's generated types: `viewtree.ts` and `prosopon.ts` (`scripts/wire.sh <dir>`)
+#   $PROSOPON_TS       the framework's generated types: `viewtree.ts`, `prosopon.ts`, `components.ts` and `sourcefield.ts` (`scripts/wire.sh <dir>`)
 #   $PROSOPON_ASSETS   what else the page serves, copied as it is (`.#prosopon-<app>-assets`: the typesetter of the deck and the list)
 # Every file of `web/<app>/` (its HTML, and any file the page reads) is served beside them.
 set -euo pipefail
@@ -43,9 +43,13 @@ build() {
   scratch="$(mktemp -d "${TMPDIR:-/tmp}/prosopon-$app-src.XXXXXX")"
   mkdir -p "$scratch/web/src/wire/generated" "$out"
   cp -r "web/src/$app" web/src/prosopon "$scratch/web/src/"
-  cp "$PROSOPON_TS/viewtree.ts" "$PROSOPON_TS/prosopon.ts" "$scratch/web/src/wire/generated/"
+  cp "$PROSOPON_TS"/*.ts "$scratch/web/src/wire/generated/"
   echo "==> esbuild web/src/$app/main.ts -> $out/main.js"
   esbuild "$scratch/web/src/$app/main.ts" --bundle --minify --format=esm --target=es2022 "--external:./$app.js" --outfile="$out/main.js"
+  # A page that has a worker (`web/src/<app>/worker.ts`) has it bundled beside the page, as `worker.js`.
+  if [[ -f "web/src/$app/worker.ts" ]]; then
+    esbuild "$scratch/web/src/$app/worker.ts" --bundle --minify --format=esm --target=es2022 --outfile="$out/worker.js"
+  fi
   cp "$PROSOPON_WASM/web/$app.js" "$PROSOPON_WASM/web/${app}_bg.wasm" "web/$app/"* web/serve.mjs "$out/"
   cp web/src/prosopon/components.css "$out/"
   cp -r "$PROSOPON_ASSETS/." "$out/"
