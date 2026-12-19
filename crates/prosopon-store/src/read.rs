@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 
 use prodrome::composed::Composed;
-use prodrome::dag::{Excluded, Unread as Unparsed};
+use prodrome::dag::{Absent, Excluded, Unread as Unparsed};
 use prodrome::event::{Hash, TodoEvent};
 use prodrome::fold;
 use prodrome::fpl::{self, FplError, Lack, Prodrome, Stores as Members};
@@ -72,10 +72,13 @@ fn left_out(excluded: &[Excluded], missing: &[Missing]) -> Vec<LeftOut> {
     let mut all: BTreeMap<Hash, LeftOut> = excluded
         .iter()
         .map(|out| {
-            let why = out
-                .why
-                .as_ref()
-                .map_or(Why::Unlisted, |why| Why::Unread(unread(&out.name, why)));
+            let why = match &out.why {
+                Absent::NotHeld => Why::Unlisted,
+                Absent::Unread(why) => Why::Unread(unread(&out.name, why)),
+                Absent::Refused(words) => {
+                    Why::Unread(format!("was refused by the remote: {words}"))
+                }
+            };
             let resting = out.resting.len();
             let name = out.name;
             (name, LeftOut { name, why, resting })
