@@ -56,7 +56,9 @@ export namespace sourcefield {
     const page = el("div", "sourcefield-preview")
     const editor = el("div", "sourcefield-editor")
     editor.append(shade, text)
-    root.replaceChildren(editor, menu, hover, problems, dropped, page)
+    const entry = el("div", "sourcefield-entry")
+    entry.append(editor, menu)
+    root.replaceChildren(entry, hover, problems, dropped, page)
     root.classList.add("sourcefield")
 
     let live = true

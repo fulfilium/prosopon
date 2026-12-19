@@ -516,7 +516,15 @@ textarea.field-input {
   text-decoration: underline wavy var(--problem);
 }
 
+.sourcefield-entry {
+  position: relative;
+}
+
+/* The menu is laid over what is under the field, so opening or shutting it moves nothing. */
 .sourcefield-menu {
+  position: absolute;
+  inset: 100% 0 auto;
+  z-index: var(--z-sheet, 100);
   margin: 0.25rem 0 0;
   padding: 0;
   max-height: 40vh;
