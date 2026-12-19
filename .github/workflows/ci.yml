@@ -57,7 +57,8 @@ jobs:
       - name: The one command serves each page
         run: |
           port=8788
-          for app in example slides viewer; do
+          for app in example slides viewer source; do
+            nix build ".#prosopon-$app"
             nix run ".#prosopon-$app" -- "$port" > "serve-$app.log" &
             server=$!
             for _ in $(seq 60); do
