@@ -3665,6 +3665,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "sourcefield"
+version = "0.0.0"
+dependencies = [
+ "proptest",
+ "serde",
+ "serde_json",
+ "ts-rs",
+ "typeset",
+ "viewtree",
+]
+
+[[package]]
 name = "spin"
 version = "0.9.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"

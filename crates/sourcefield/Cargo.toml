@@ -1,0 +1,39 @@
+[package]
+name = "sourcefield"
+description = "The machine of a field of Typst source: what the textarea and the typesetter's worker say in, what to draw and ask out"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "sourcefield"
+path = "src/lib.rs"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+ts-rs.workspace = true
+viewtree = { path = "../viewtree", features = ["host"] }
+
+[dev-dependencies]
+proptest.workspace = true
+# Only the worker's side of the boundary: its words are what the machine reads (`tests/worker.rs`). The machine itself does
+# not link the typesetter, which a main-thread module could not afford.
+typeset = { path = "../typeset", features = ["html", "ide"] }
+
+[[test]]
+name = "contract"
+path = "tests/contract.rs"
+
+[[test]]
+name = "laws"
+path = "tests/laws.rs"
+
+[[test]]
+name = "worker"
+path = "tests/worker.rs"
+
+[lints]
+workspace = true
