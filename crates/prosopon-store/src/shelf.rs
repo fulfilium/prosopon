@@ -214,14 +214,12 @@ impl Shelf {
             .iter()
             .zip(0..)
             .filter(|(_, n)| !covered.includes.contains(&Turn(*n)))
-            .map(|((hash, own), n)| {
-                let gap = if covered.ends.contains(&Turn(n)) {
-                    Gap::Refused {
-                        words: Hash::new(hash.as_str())
-                            .ok()
-                            .and_then(|name| refused.get(&name).cloned())
-                            .unwrap_or_default(),
-                    }
+            .map(|((hash, own), _)| {
+                let words = Hash::new(hash.as_str())
+                    .ok()
+                    .and_then(|name| refused.get(&name).cloned());
+                let gap = if let Some(words) = words {
+                    Gap::Refused { words }
                 } else {
                     match self.reach {
                         Reach::Online => Gap::Going,

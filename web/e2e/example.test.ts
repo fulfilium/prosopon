@@ -103,10 +103,11 @@ app.scene("a reading inside the window waits behind one update, and Show applies
 
 // The tasks are the store's, and the person's own acts apply at once: a tap shows its standing the moment it is made, with
 // no "sending" word and no change in the row's height. The pictures below are the states of one row's write: before, just
-// tapped, still not taken past ten seconds, kept on the device, refused by the store, done, and undone.
+// tapped, going, still not taken past ten seconds, kept on the device, refused by the store, done, and undone.
 const states = `[...document.querySelectorAll(".task .state")].map((n) => n.textContent)`;
 const presses = `[...document.querySelectorAll(".task .press")].map((n) => n.textContent)`;
 const heights = `[...document.querySelectorAll(".task")].map((n) => n.getBoundingClientRect().height)`;
+const pressBusy = `document.querySelectorAll(".task .press")[0].getAttribute("aria-busy")`;
 const task = (n: number): string => `document.querySelectorAll(".task")[${n}]`;
 
 app.scene("a tapped task shows its new standing at once, and undoing it opens it again", async () => {
@@ -156,6 +157,12 @@ app.scene("a write the store has not taken in ten seconds says it is still tryin
   await app.page.clickNode(`document.querySelectorAll(".task .press")[0]`);
   await app.page.waitFor(`${states}[0] === "Done"`);
   assert.equal(await app.page.evaluate(`document.querySelector(".pinned")?.textContent ?? ""`), "", "a write that goes is silent");
+  // About two seconds in, the store still holding its answer: the row is quiet, and the press keeps its word and its taps.
+  await new Promise(resume => setTimeout(resume, 2000));
+  assert.equal(await app.page.evaluate(`${states}[0]`), "Done", "the row is quiet while the write goes");
+  assert.equal(await app.page.evaluate(`document.querySelectorAll(".task .press")[0].textContent`), "Undo", "the press keeps its label");
+  assert.equal(await app.page.evaluate(pressBusy), null, "the press is not busy while the write goes");
+  await app.page.screenshot(join(SHOTS, "tasks-2b-going.png"));
   // The page's clock is a reading like any other, and it asks for its next second only when a second is heard. A second
   // that would change a row in view waits behind the line that offers it, so the clock moves one second for each press of
   // Show. The person lets each in until the row says so.
@@ -166,6 +173,8 @@ app.scene("a write the store has not taken in ten seconds says it is still tryin
   }
   await app.page.waitFor(`${states}[0] === "Not saved yet. Still trying."`);
   assert.deepEqual(await app.page.evaluate(heights), before, "the words fit the row");
+  assert.equal(await app.page.evaluate(`document.querySelectorAll(".task .press")[0].textContent`), "Undo", "the press keeps its label beside the words");
+  assert.equal(await app.page.evaluate(pressBusy), null, "the press is not busy while the write is still trying");
   await app.page.screenshot(join(SHOTS, "tasks-3-still-trying.png"));
 });
 

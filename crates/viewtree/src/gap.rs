@@ -54,7 +54,7 @@ impl<'a> Mark<'a> {
         }
     }
 
-    /// The row's class: `base`, and `refused` when the row is struck through.
+    /// The row's class: `base`, and `refused` when the store refused the write.
     #[must_use]
     pub fn row_class(&self, base: &str) -> String {
         match self {

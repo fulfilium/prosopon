@@ -104,8 +104,7 @@ impl Model {
         }
     }
 
-    /// The objects the store has not taken, sent, so that a write goes as soon as it is made and again each tick
-    /// until the store has it.
+    /// The objects the store has not taken, sent, on each tick until the store has them.
     fn sends(&self, effects: &mut Vec<Effect>) {
         match self.0.outbox() {
             Ok(objects) if objects.is_empty() => {}
@@ -143,8 +142,9 @@ impl Model {
                     Some(Standing::Open | Standing::Disputed) => Event::Take { id },
                     None => return effects,
                 };
+                // The write goes on the next tick, not with this press: a post made in answer to a press makes the
+                // host draw the pressed control busy, and a write has no mark but its gap.
                 self.run(&Page::tasks(event), &mut effects);
-                self.sends(&mut effects);
             }
             Msg::Store(Ok(frame)) => self.heard(frame, &mut effects),
             Msg::Store(Err(words)) => effects.push(toast(words)),
