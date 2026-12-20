@@ -125,7 +125,11 @@ impl<R: Recorded> Shelf<R> {
         Ok(shelf)
     }
 
-    fn replica(held: &BTreeMap<String, Object>) -> Result<Replica<R::Kind>, String> {
+    /// The replica of `held`, read as a stranger's objects.
+    ///
+    /// # Errors
+    /// The objects have no honest reading.
+    pub fn replica(held: &BTreeMap<String, Object>) -> Result<Replica<R::Kind>, String> {
         let objects: Vec<&Object> = held.values().collect();
         Replica::at(
             R::vocabulary()?,

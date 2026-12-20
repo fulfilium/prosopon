@@ -1,9 +1,13 @@
 //! The example's store of record, kept in the browser page: no server runs behind it. It holds two tasks, takes the
-//! objects a page sends and answers with everything it holds. It refuses every write about the second task in its
+//! objects a page sends and answers with everything it holds. It refuses every lifecycle write about the second task in its
 //! words, which is how the page shows a refusal.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 
+use prodrome::event::{Hash, TodoEvent};
+use prodrome::schema::both::Both;
+use prodrome::schema::side::Side;
+use prosopon_store::covers::refusals;
 use prosopon_store::shelf::{Object, Shelf, Stored, genesis};
 use serde::Deserialize;
 use viewtree::page::Replica as _;
@@ -13,7 +17,7 @@ use crate::tasks::{Event, Tasks};
 /// When the seed tasks were written, in ms since 1970: the first moment of 2026 in UTC.
 const SEEDED: u64 = 1_767_225_600_000;
 
-/// The task the office refuses every write about.
+/// The task the office refuses every lifecycle write about.
 pub const CLOSED: &str = "sign-off";
 
 /// What the office says when it refuses.
@@ -25,64 +29,10 @@ pub struct Sent {
     pub objects: Vec<Object>,
 }
 
-/// The words the office refuses a write in: every write about `closed`, whatever it says, unless it only creates
-/// the task.
-#[must_use]
-pub fn refuses_closed(closed: &str, words: &str, object: &Object) -> Option<String> {
-    (object.text.contains(closed) && !object.text.contains("Created")).then(|| words.to_owned())
-}
-
-/// A store of record takes `sent` into `held`. A write that `refuses` is held refused, in the words it gives. A write
-/// over a refused write is not taken at all, and is not refused by name either: the store says nothing of it, so
-/// the page must read it as refused from the write it rests on.
-pub fn take(
-    held: &mut BTreeMap<String, Object>,
-    sent: Vec<Object>,
-    refuses: &dyn Fn(&Object) -> Option<String>,
-) {
-    let mut fresh = Vec::new();
-    for object in sent {
-        if !held.contains_key(&object.hash) {
-            fresh.push(object.hash.clone());
-            let words = refuses(&object);
-            held.insert(
-                object.hash.clone(),
-                Object {
-                    refused: words,
-                    ..object
-                },
-            );
-        }
-    }
-    // Drop what was just taken and rests on a refused write, until none is left. Objects of one send come in no
-    // order, so a grandchild can be seen before its parent is known to rest on a refusal.
-    loop {
-        let barred: Vec<String> = held
-            .values()
-            .filter(|o| o.refused.is_some())
-            .map(|o| o.hash.clone())
-            .collect();
-        let over: Vec<String> = fresh
-            .iter()
-            .filter(|h| {
-                held.get(*h).is_some_and(|o| {
-                    o.refused.is_none() && barred.iter().any(|r| o.text.contains(r.as_str()))
-                })
-            })
-            .cloned()
-            .collect();
-        if over.is_empty() {
-            break;
-        }
-        for hash in over {
-            held.remove(&hash);
-        }
-    }
-}
-
 /// The store of record: every object it was sent, and the words of each it refused.
 pub struct Office {
     objects: BTreeMap<String, Object>,
+    heads: Vec<String>,
 }
 
 impl Office {
@@ -114,17 +64,58 @@ impl Office {
             .collect::<Result<Vec<_>, _>>()?;
         let mut office = Self {
             objects: BTreeMap::from([(first.hash.clone(), first)]),
+            heads: Vec::new(),
         };
-        office.receive(written);
+        office.receive(written)?;
         Ok(office)
     }
 
-    /// Takes the objects a page sent. A write about the closed task is refused, whatever it says, unless it only
-    /// creates the task.
-    pub fn receive(&mut self, sent: Vec<Object>) {
-        take(&mut self.objects, sent, &|o| {
-            refuses_closed(CLOSED, WORDS, o)
-        });
+    /// Takes the objects a page sent. A lifecycle write about the closed task is held refused, in the office's words.
+    /// A write over a refused write is held as it came: the page reads it as refused from the write it rests on.
+    ///
+    /// # Errors
+    ///
+    /// The objects held and sent have no honest reading.
+    pub fn receive(&mut self, sent: Vec<Object>) -> Result<(), String> {
+        let mut all = self.objects.clone();
+        let mut fresh = BTreeSet::new();
+        for object in sent {
+            if let Entry::Vacant(room) = all.entry(object.hash.clone()) {
+                fresh.insert(object.hash.clone());
+                room.insert(Object {
+                    refused: None,
+                    ..object
+                });
+            }
+        }
+        let closed: BTreeSet<Hash> = Shelf::<Tasks>::replica(&all)?
+            .read()?
+            .nodes
+            .iter()
+            .filter(|node| {
+                matches!(
+                    node.event().map(Both::side),
+                    Some(Side::Left(TodoEvent::Completed(l) | TodoEvent::Reopened(l)))
+                        if l.todo.to_string() == CLOSED
+                )
+            })
+            .map(|node| *node.name())
+            .collect();
+        for hash in &fresh {
+            if Hash::new(hash.as_str()).is_ok_and(|name| closed.contains(&name))
+                && let Some(object) = all.get_mut(hash)
+            {
+                object.refused = Some(WORDS.to_owned());
+            }
+        }
+        let refused = refusals(&Shelf::<Tasks>::replica(&all)?)?;
+        self.heads = all
+            .keys()
+            .filter(|hash| Hash::new(hash.as_str()).is_ok_and(|name| !refused.contains_key(&name)))
+            .cloned()
+            .collect();
+        self.objects = all;
+        Ok(())
     }
 
     /// Everything the office holds, and the heads of what it took.
@@ -132,12 +123,7 @@ impl Office {
     pub fn frame(&self) -> Stored {
         Stored {
             objects: self.objects.values().cloned().collect(),
-            heads: self
-                .objects
-                .values()
-                .filter(|o| o.refused.is_none())
-                .map(|o| o.hash.clone())
-                .collect(),
+            heads: self.heads.clone(),
         }
     }
 
@@ -148,7 +134,7 @@ impl Office {
     /// The body is not a send.
     pub fn send(&mut self, body: &str) -> Result<String, String> {
         let Sent { objects } = serde_json::from_str(body).map_err(|e| e.to_string())?;
-        self.receive(objects);
+        self.receive(objects)?;
         self.frame_json()
     }
 
