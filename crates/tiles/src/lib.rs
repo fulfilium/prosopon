@@ -117,6 +117,16 @@ impl<P: Page> Tiles<P> {
             .map(Leaf::page)
     }
 
+    /// The leaf a host's key names (`Id::key`); `None` where no leaf of these tiles has it.
+    #[must_use]
+    pub fn by_key(&self, key: u64) -> Option<Id> {
+        self.root
+            .parts()
+            .flat_map(|p| p.tree.leaves())
+            .map(Leaf::id)
+            .find(|id| id.key() == key)
+    }
+
     /// The same tiles, each node's children given the shares `f` answers for the node, where it
     /// answers one share for each child; nothing but shares changes.
     #[must_use]

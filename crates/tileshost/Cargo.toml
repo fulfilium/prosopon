@@ -1,0 +1,32 @@
+[package]
+name = "tileshost"
+description = "What a browser host draws of `tiles`: the drawing, the shares a person set, and its TypeScript contract"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "tileshost"
+path = "src/lib.rs"
+
+[dependencies]
+serde.workspace = true
+tiles = { path = "../tiles" }
+ts-rs.workspace = true
+viewtree = { path = "../viewtree", features = ["host"] }
+
+[dev-dependencies]
+proptest.workspace = true
+
+[[test]]
+name = "contract"
+path = "tests/contract.rs"
+
+[[test]]
+name = "laws"
+path = "tests/laws.rs"
+
+[lints]
+workspace = true

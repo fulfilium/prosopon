@@ -3890,6 +3890,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "tileshost"
+version = "0.0.0"
+dependencies = [
+ "proptest",
+ "serde",
+ "tiles",
+ "ts-rs",
+ "viewtree",
+]
+
+[[package]]
 name = "time"
 version = "0.3.55"
 source = "registry+https://github.com/rust-lang/crates.io-index"
