@@ -12,6 +12,7 @@ A page framework: a page is a model, a pure `update` and a `view`; a small host 
   open todos the library reads from them. It has no page and no module of its own, so an application that lists or prices a
   store takes it and not the viewer
 - `crates/sourcefield`, `crates/prosopon-source`, `web/src/source`: a field of Typst source with highlighting, completions, hover text and a preview of the last page that compiled; the machine is `sourcefield`, the page is the demo
+- `crates/tileshost`, `crates/prosopon-tiles`, `web/src/prosopon/tiles.ts`, `web/src/tiles`: the browser host of `tiles` (what the page draws for an arrangement, and the DOM that equals it), and a notes reader that uses it
 - `crates/prosopon-viewer`, `web/src/viewer`, `web/viewer/list.typ`: the open todos of one or several stores in the order of
   their price under their groups, read from the address's stores with the Prodrome library and typeset from the rows ([plan](docs/viewer-plan.md))
 - `crates/clocked`, `crates/scene`: machines on clocks, and what a frame draws ([docs/design-machines.md](docs/design-machines.md))

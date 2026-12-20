@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="components.css">
+<title>Prosopon tiles</title>
+<style>
+  :root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif; }
+  :root {
+    --paper: #fff; --tap: 44px; --rule: #c4c8cf; --line: #8a8f98; --sheet: Canvas; --tint: #e3ecff; --primary: #1f4fd8;
+    --ink-muted: #5d636d; --s-1: 4px; --s-1h: 6px; --s-3: 12px; --s-6: 48px; --t-small: 14px; --f-sans: system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --paper: #15171a; --rule: #3a3f47; --line: #5d636d; --tint: #22304f; --primary: #8fb0ff; --ink-muted: #a0a6b0; }
+  }
+  body { margin: 0; background: var(--paper); }
+  .page { padding: var(--s-3); }
+  .page h1 { margin: 0 0 var(--s-3); font-size: 1.25rem; }
+  .page a, .page button { min-height: var(--tap); }
+  .page ul { list-style: none; margin: 0; padding: 0; }
+  .page li a { display: flex; align-items: center; }
+  .crumbs { display: flex; gap: var(--s-3); align-items: center; padding: 0 var(--s-3); }
+  .crumbs a { display: inline-flex; align-items: center; min-height: var(--tap); }
+  .page textarea { width: 100%; box-sizing: border-box; min-height: 6rem; font: inherit; }
+</style>
+</head>
+<body>
+<div id="view"></div>
+<div id="layers"></div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>

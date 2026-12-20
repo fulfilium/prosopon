@@ -592,3 +592,129 @@ textarea.field-input {
   border: 0;
   background: var(--paper);
 }
+
+/* --- tiles ------------------------------------------------------------------
+   The host (`web/src/prosopon/tiles.ts`) places each tile, crumb row and divider by its rectangle. A tile is a
+   query container: a page asks its tile's width, never the window's. One tile alone flows and the document
+   scrolls; tiles drawn together stand in what the window's chrome leaves of it, each scrolling itself. It reads
+   --rule, --primary, --tap, --s-1 and --s-6 from the page, besides the properties above. */
+
+.tile {
+  container: tile / inline-size;
+  /* Room for a focus ring against the scroller, the same alone as beside another, so the text stays still. */
+  padding: 0 var(--s-1h, 4px);
+}
+
+body:has(#view.tiled) {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
+.tiled {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  /* Its children are all placed, so without a width its auto margins would shrink it to nothing in the column. */
+  width: 100%;
+}
+
+.tiled > .tile,
+.tiled > .tilelines > * {
+  position: absolute;
+  box-sizing: border-box;
+}
+
+.tiled > .tile {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* With no crumb row and no divider, the layer holds no box at all. */
+.tilelines:empty {
+  display: none;
+}
+
+.tiled > .tilelines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.tiled > .tilelines > * {
+  pointer-events: auto;
+}
+
+/* A divider is a hairline down the middle of the gap, which is where a mouse takes it. A finger takes its handle, a
+   tap target at its middle; the drag is the divider's own, never the page's scroll. */
+.tileline {
+  touch-action: none;
+  user-select: none;
+  cursor: col-resize;
+}
+
+/* A divider with one stop has nowhere to go: a hairline, no handle. */
+.tileline[data-fixed][data-axis] {
+  cursor: default;
+}
+
+.tileline[data-fixed]::after {
+  content: none;
+}
+
+.tileline[data-axis="Down"] {
+  cursor: row-resize;
+}
+
+/* The rule between the tiles, and the handle on it: a pill a finger or a pointer takes. */
+.tileline::before {
+  content: "";
+  position: absolute;
+  background-color: var(--rule);
+}
+
+.tileline[data-axis="Across"]::before {
+  inset: 0;
+  margin: 0 auto;
+  width: 1px;
+}
+
+.tileline[data-axis="Down"]::before {
+  inset: 0;
+  margin: auto 0;
+  height: 1px;
+}
+
+.tileline::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--s-1);
+  height: var(--s-6);
+  transform: translate(-50%, -50%);
+  background-color: var(--rule);
+}
+
+.tileline[data-axis="Down"]::after {
+  width: var(--s-6);
+  height: var(--s-1);
+}
+
+.tileline:hover::after,
+.tileline.dragged::after,
+.tileline:focus-visible::after {
+  background-color: var(--primary);
+}
+
+.crumbs {
+  display: flex;
+  align-items: center;
+}
+
+/* The crumb of the page on screen is the one place the row does not lead to. */
+.crumbs [aria-current] {
+  text-decoration: none;
+  color: inherit;
+  font-weight: 600;
+}

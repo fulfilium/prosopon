@@ -1,0 +1,334 @@
+//! The drawing a host makes the page equal: [`draw`] arranges the tiles for a room and says, in
+//! pixels at the 16px root, where each tile, crumb row and divider stands.
+
+use serde::Serialize;
+use tiles::{Act, Arranged, At, Axis, Measures, Pin, Px, Rect, Tiles, Viewport};
+use ts_rs::TS;
+
+use crate::Dressed;
+use crate::shares::Shares;
+use crate::told::told;
+
+/// What the host draws, every rectangle in the room's frame: the box the tiles stand in, under
+/// the window's chrome and its bar. `L` is what the application adds to each leaf.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct Drawing<L> {
+    pub scroll: Scroller,
+    pub tiles: Vec<Drawn<L>>,
+    /// Every other leaf, in the tree's order. A host keeps a page it runs while its leaf is here.
+    pub behind: Vec<Undrawn<L>>,
+    /// How many of them a host keeps running at most.
+    #[ts(type = "number")]
+    pub keep: usize,
+    pub rows: Vec<Crumbs<L>>,
+    pub dividers: Vec<Line>,
+    pub pinned: Pinned<L>,
+}
+
+/// A drawn tile; `key` names its element and its program across drawings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct Drawn<L> {
+    #[ts(type = "number")]
+    pub key: u64,
+    pub leaf: L,
+    pub rect: Area,
+    /// Where the page stands in `rect`: all of it, or a paged leaf's centred page.
+    pub fill: Area,
+    pub opens: Opens,
+}
+
+/// A leaf the tree holds that is not drawn.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct Undrawn<L> {
+    #[ts(type = "number")]
+    pub key: u64,
+    pub leaf: L,
+}
+
+/// Whether a page this tile opens is drawn beside it or over it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+pub enum Opens {
+    Beside,
+    Over,
+}
+
+/// A rectangle in pixels at the 16px root, from the room's top left corner.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+pub struct Area {
+    pub x: u32,
+    pub y: u32,
+    pub w: u32,
+    pub h: u32,
+}
+
+/// One tile alone scrolls the document; tiles drawn together each scroll themselves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+pub enum Scroller {
+    Document,
+    Tiles,
+}
+
+/// A node's crumb row, named by each child's index from the root down.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct Crumbs<L> {
+    #[ts(type = "number[]")]
+    pub node: Vec<usize>,
+    pub rect: Area,
+    /// Every child of the row's node, in its order.
+    pub crumbs: Vec<Crumb<L>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct Crumb<L> {
+    pub leaf: L,
+    /// The address of the tree focused on the crumb's leaf.
+    pub to: String,
+    pub at: Stands,
+}
+
+/// Where a crumb's child stands against the drawn ones; `Back` is the last before them where
+/// Back lands on its page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+pub enum Stands {
+    Before,
+    Back,
+    Drawn,
+    After,
+}
+
+/// A divider between two drawn children of the node at `node`, named by the tiles either side.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct Line {
+    #[ts(type = "number[]")]
+    pub node: Vec<usize>,
+    #[ts(type = "number")]
+    pub before: u64,
+    #[ts(type = "number")]
+    pub after: u64,
+    pub rect: Area,
+    pub axis: Along,
+    /// Where it may stand, in order along its axis; `now` indexes the one it stands at.
+    pub stops: Vec<Notch>,
+    #[ts(type = "number")]
+    pub now: usize,
+    pub told: String,
+}
+
+/// A place a divider snaps to, and the weights either side of it there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+pub struct Notch {
+    pub at: u32,
+    pub shares: [u32; 2],
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+pub enum Along {
+    Across,
+    Down,
+}
+
+/// Where the focused workspace's pinned leaf stands.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(tag = "type")]
+pub enum Pinned<L> {
+    /// Drawn in the tile `key`; `without` is the address of the tree without it, the focus where
+    /// it stood or on the page before it, and, where it stands alone in its workspace, the page it
+    /// is about (else the workspace's home), which `under` names.
+    Drawn {
+        #[ts(type = "number")]
+        key: u64,
+        leaf: L,
+        without: String,
+        under: L,
+    },
+    /// Behind the drawn tiles; `to` is the address of the tree focused on it.
+    Behind {
+        to: String,
+    },
+    None,
+}
+
+/// What the application says of this drawing beside its tiles.
+pub struct Way<'a, P> {
+    pub measures: Measures,
+    /// A tree's print, as the application writes it; the host's `Act::Release` first gives the
+    /// address.
+    pub print: &'a dyn Fn(&Tiles<P>) -> String,
+    /// The focused page of the history's entry before the reader's, where it has one.
+    pub behind: Option<&'a P>,
+    /// Pages the application keeps running beside the policy's most.
+    pub kept: usize,
+}
+
+/// A drawing, and the root's crumb row, which the application draws as its bar.
+pub struct Painted<P: Dressed> {
+    pub drawing: Drawing<P::Leaf>,
+    pub root: Option<tiles::Row<P>>,
+}
+
+/// `tiles` as the room draws them. The bar's band stands above the room, and the arrangement is
+/// given the room and that band; its rectangles are cut back into the room's frame.
+#[must_use]
+pub fn draw<P: Dressed>(
+    tiles: &Tiles<P>,
+    shares: &Shares<P::Kind>,
+    room: Viewport,
+    way: &Way<'_, P>,
+) -> Painted<P> {
+    let m = &way.measures;
+    let shown = shares.shown(tiles);
+    let Arranged {
+        tiles: placed,
+        dividers,
+        rows,
+    } = tiles::arrange(
+        &shown,
+        Viewport {
+            w: room.w,
+            h: room.h + m.row,
+        },
+        m,
+    );
+    let area = |r: Rect| Area {
+        x: r.x.0,
+        y: (r.y - m.row).0,
+        w: r.w.0,
+        h: r.h.0,
+    };
+    let address = |t: &Tiles<P>| (way.print)(&tiles::act(t.clone(), Act::Release));
+    let focused_on = |id| address(&tiles::act(tiles.clone(), Act::Focus(id)));
+    let drawn: Vec<tiles::Id> = placed.iter().map(|t| t.id).collect();
+    let (bar, others): (Vec<_>, Vec<_>) = rows.into_iter().partition(|r| r.node.is_empty());
+    let drawing = Drawing {
+        scroll: if placed.len() == 1 {
+            Scroller::Document
+        } else {
+            Scroller::Tiles
+        },
+        behind: shown
+            .root()
+            .parts()
+            .flat_map(|p| p.tree.leaves())
+            .filter(|l| !drawn.contains(&l.id()))
+            .map(|l| Undrawn {
+                key: l.id().key(),
+                leaf: l.page().leaf(),
+            })
+            .collect(),
+        keep: way.kept + usize::from(shown.policy().most().get()),
+        pinned: pinned(tiles, &drawn, way, &address),
+        tiles: placed
+            .into_iter()
+            .map(|t| Drawn {
+                key: t.id.key(),
+                leaf: t.page.leaf(),
+                rect: area(t.rect),
+                fill: area(t.fill),
+                opens: match t.opens {
+                    tiles::Opens::Beside => Opens::Beside,
+                    tiles::Opens::Over => Opens::Over,
+                },
+            })
+            .collect(),
+        rows: others
+            .into_iter()
+            .map(|r| {
+                let all: Vec<&tiles::Crumb<P>> = r.shown.iter().chain(&r.more).collect();
+                let last = all.iter().rposition(|c| c.at == At::Before);
+                Crumbs {
+                    rect: area(r.rect),
+                    crumbs: all
+                        .iter()
+                        .enumerate()
+                        .map(|(i, c)| {
+                            let back = Some(i) == last && way.behind.is_none_or(|b| *b == c.page);
+                            Crumb {
+                                leaf: c.page.leaf(),
+                                to: focused_on(c.to),
+                                at: match (c.at, back) {
+                                    (At::Before, true) => Stands::Back,
+                                    (At::Before, false) => Stands::Before,
+                                    (At::Drawn, _) => Stands::Drawn,
+                                    (At::After, _) => Stands::After,
+                                },
+                            }
+                        })
+                        .collect(),
+                    node: r.node,
+                }
+            })
+            .collect(),
+        dividers: dividers
+            .into_iter()
+            .map(|d| line(d, m.row, &area))
+            .collect(),
+    };
+    Painted {
+        drawing,
+        root: bar.into_iter().next(),
+    }
+}
+
+/// Where the focused workspace's pinned leaf stands in a drawing of the `drawn` leaves.
+fn pinned<P: Dressed>(
+    tiles: &Tiles<P>,
+    drawn: &[tiles::Id],
+    way: &Way<'_, P>,
+    address: &dyn Fn(&Tiles<P>) -> String,
+) -> Pinned<P::Leaf> {
+    let leaves = tiles.root().focus.tree.leaves();
+    let Some(pin) = leaves.last().filter(|l| l.page().pin() == Pin::Pinned) else {
+        return Pinned::None;
+    };
+    let focused = tiles.focused().id() == pin.id();
+    let drawn_ = |without: String, under: &P| Pinned::Drawn {
+        key: pin.id().key(),
+        leaf: pin.page().leaf(),
+        without,
+        under: under.leaf(),
+    };
+    match (drawn.contains(&pin.id()), focused, leaves.len()) {
+        (true, true, 1) => {
+            let under = pin.page().subject().unwrap_or_else(|| tiles.workspace());
+            drawn_(under.href(), &under)
+        }
+        (true, true, _) => {
+            let closed = tiles::act(tiles.clone(), Act::Close);
+            drawn_((way.print)(&closed), closed.focused().page())
+        }
+        (true, false, _) => drawn_(address(tiles), tiles.focused().page()),
+        (false, _, _) => Pinned::Behind {
+            to: (way.print)(&tiles::act(tiles.clone(), Act::Focus(pin.id()))),
+        },
+    }
+}
+
+/// A divider as the host draws it, its stops in the room's frame: one across stands in the room's
+/// frame already, and one down is a crumb row's height lower.
+fn line(d: tiles::Divider, row: Px, area: &dyn Fn(Rect) -> Area) -> Line {
+    let row = match d.axis {
+        Axis::Across => Px(0),
+        Axis::Down => row,
+    };
+    let weights = |shares: [tiles::Share; 2]| shares.map(|s| u32::from(s.weight()));
+    Line {
+        told: told(d.axis, d.stops.get(d.now).map(|s| weights(s.shares))),
+        before: d.before.key(),
+        after: d.after.key(),
+        rect: area(d.rect),
+        axis: match d.axis {
+            Axis::Across => Along::Across,
+            Axis::Down => Along::Down,
+        },
+        now: d.now,
+        stops: d
+            .stops
+            .into_iter()
+            .map(|s| Notch {
+                at: (s.at - row).0,
+                shares: weights(s.shares),
+            })
+            .collect(),
+        node: d.node,
+    }
+}
