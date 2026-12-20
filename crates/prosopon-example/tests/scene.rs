@@ -2,7 +2,8 @@
 //! node id, an answer by handle. The one law that costs to get wrong is the keyed list's: a
 //! reorder moves the rows' nodes and makes none, so each row keeps its field and its words.
 
-use prosopon_example::Example;
+use prosopon_example::ExampleProgram;
+use prosopon_example::office::Office;
 use serde_json::{Value, json};
 use viewtree::On;
 use viewtree::dom::{Dom, Shape};
@@ -10,13 +11,15 @@ use viewtree::host::Host;
 use viewtree::patch::{self, Patch, ROOT};
 
 struct Browser {
-    host: Host<Example>,
+    host: Host<ExampleProgram>,
     dom: Dom,
 }
 
 impl Browser {
     fn open() -> Self {
-        let (host, first) = Host::<Example>::start("{}").expect("flags");
+        let objects = Office::open().expect("a store").frame().objects;
+        let flags = json!({"actor": "ada", "epoch": 1_800_000_000_000_u64, "objects": objects});
+        let (host, first) = Host::<ExampleProgram>::start(&flags.to_string()).expect("flags");
         let mut browser = Self {
             host,
             dom: Dom::default(),
@@ -150,4 +153,43 @@ fn a_counter_a_typeset_block_and_rows_that_keep_their_fields() {
         nodes
     );
     assert!(page.is_a_fresh_draw());
+}
+
+/// A refusal reaches the row in the store's words and stays there: the press never waits on the office, the
+/// second press is the one the office refuses, and the row names the words and offers another try.
+#[test]
+fn a_refused_task_shows_the_office_words_and_offers_another_try() {
+    let mut office = Office::open().expect("a store");
+    let mut page = Browser::open();
+    let texts = |page: &Browser| -> Vec<String> {
+        let mut all = Vec::new();
+        page.dom.ids(ROOT, &mut all);
+        all.into_iter()
+            .filter_map(|id| match &page.dom.nodes[&id] {
+                Shape::Text(t) => Some(t.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+    page.click("press", 1);
+    let subs: Vec<Value> =
+        serde_json::from_str(&page.host.subs().expect("subs")).expect("a JSON array");
+    let store = &subs[0]["slot"];
+    let sent = json!({"objects": subs[0]["source"]["objects"]}).to_string();
+    let answer = office.send(&sent).expect("the office answers");
+    let reply = json!({"type": "Stored", "ask": store}).to_string();
+    let bytes = page
+        .host
+        .reply(&reply, answer.into_bytes())
+        .expect("reads")
+        .expect("heard");
+    page.paint(&bytes);
+    assert!(
+        texts(&page)
+            .iter()
+            .any(|t| t == prosopon_example::office::WORDS),
+        "the office's words are on the row: {:?}",
+        texts(&page)
+    );
+    assert!(texts(&page).iter().any(|t| t == "Try again"));
 }

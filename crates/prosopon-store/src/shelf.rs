@@ -49,7 +49,7 @@ pub struct Object {
 }
 
 /// What the store of record sends: objects, and the heads its history now reaches.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, FromJson)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson)]
 pub struct Stored {
     pub objects: Vec<Object>,
     pub heads: Vec<String>,

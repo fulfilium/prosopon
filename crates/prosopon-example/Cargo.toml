@@ -16,14 +16,15 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 viewtree = { path = "../viewtree", features = ["host"] }
 prosopon = { path = "../prosopon" }
+prosopon-store = { path = "../prosopon-store" }
+prodrome = { workspace = true, features = ["reference"] }
+prodrome_wasm_exports.workspace = true
 prodrome_json.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "=0.2.127"
-
-[dev-dependencies]
-serde_json.workspace = true
 
 [[test]]
 name = "presses"

@@ -6,6 +6,12 @@ use viewtree::{Attr, Node, view};
 pub struct RowId(pub(crate) u32);
 
 impl RowId {
+    /// The name of the row added after `rows` others. Rows are never removed, so no two share one.
+    #[must_use]
+    pub fn after(rows: usize) -> Self {
+        Self(u32::try_from(rows).unwrap_or(u32::MAX))
+    }
+
     #[must_use]
     pub fn key(self) -> String {
         format!("row-{}", self.0)
