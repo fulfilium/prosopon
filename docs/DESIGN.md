@@ -45,6 +45,19 @@ supplies.
   the one script that builds and serves any of them by name. `web/src/prosopon/plain.ts` fills what a
   page that is always on screen would otherwise repeat.
 
+## The page stays still, and whose reading it is
+
+A reading that would move the window waits behind "N updates" (`still` in `viewtree`), unless it
+answers the person. The runtime numbers each of the person's own steps as a `Turn`. A step that
+writes tells the host the object it wrote (`Host::wrote`), and the turn is pending until the host
+hears a reading that ends it. A reading says the state it was read at (the `at` of `Input::Held` and `Input::Heard`),
+and the host, not the program, works out which pending turns that state includes and ends:
+by default from the objects `at` lists, or, for a host that keeps a Prodrome replica, by
+`prosopon_store::covers` installed with `Host::cover_with`. A program has no `covered` to write. A reading that includes a pending turn, or answers an ask the person's frame
+made, is the person's and applies at once. Any other reading, including another device's fold
+that lacks the person's write, is held when it would move the window. A program has no cause code
+to write. The laws are in `docs/cause-derived.md`.
+
 ## Dependencies point one way
 
 ```

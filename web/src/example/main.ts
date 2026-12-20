@@ -42,7 +42,12 @@ const answer = (path: string): Promise<Answer> =>
 
 const ports: effects.Ports = {
   read: answer,
-  post: (path, body) => Promise.resolve(office.post(path, body) ? effects.done({}) : plain.refused(path)),
+  post: (path, _, wrote) => {
+    const object = office.post(path)
+    if (object === null) return Promise.resolve(plain.refused(path))
+    wrote(object)
+    return Promise.resolve(effects.done({}))
+  },
   toast: plain.toast,
   offered: 5000,
 }
@@ -62,7 +67,7 @@ const door: painter.Door = {
 // The tasks stream is the page's own box; it is opened, then told its frames (`box.ts`).
 const listening = (ask: Handle, send: (input: In) => void): (() => void) => {
   send({ type: "Opened", ask })
-  return office.watch(frame => send({ type: "Heard", ask, frame }))
+  return office.watch((frame, at) => send({ type: "Heard", ask, frame, at }))
 }
 
 const nowhere = plain.nowhere<In, Around>

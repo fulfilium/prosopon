@@ -4,9 +4,10 @@
 //! ids that are no row at all), and readings arrive in any order.
 
 use proptest::prelude::*;
+use std::collections::BTreeSet;
 use viewtree::node::{el, text};
 use viewtree::program::{Hearing, Whose};
-use viewtree::{Node, Program, Runtime, Tag};
+use viewtree::{Covered, Node, Program, Runtime, Tag, Turn};
 
 #[derive(Clone, Debug)]
 enum Msg {
@@ -16,10 +17,10 @@ enum Msg {
     Append(u8),
     /// A press on a row.
     Bump(u8),
-    /// A press that asks the box something, which the box answers with `Settled` naming the same number.
+    /// A press that asks the box something.
     Act(u8),
-    /// The box's answer to `Act(cause)`: a whole state.
-    Settled(Vec<(u8, u8)>, u8),
+    /// A whole state the box folded for some device; the program cannot tell whose.
+    Fold(Vec<(u8, u8)>),
 }
 
 struct List;
@@ -31,7 +32,6 @@ impl Program for List {
     type Flags = ();
     type Slot = ();
     type Sub = ();
-    type Cause = u8;
 
     fn init((): ()) -> (Self::Model, Vec<u8>) {
         (vec![(0, 0), (1, 0), (2, 0)], Vec::new())
@@ -39,7 +39,7 @@ impl Program for List {
 
     fn update(model: &mut Self::Model, msg: Msg) -> Vec<u8> {
         match msg {
-            Msg::Reading(rows) | Msg::Settled(rows, _) => *model = rows,
+            Msg::Reading(rows) | Msg::Fold(rows) => *model = rows,
             Msg::Act(cause) => return vec![cause],
             Msg::Append(key) => {
                 if model.iter().all(|r| r.0 != key) {
@@ -52,17 +52,6 @@ impl Program for List {
                 .for_each(|r| r.1 += 1),
         }
         Vec::new()
-    }
-
-    fn owes(effect: &u8) -> Vec<u8> {
-        vec![*effect]
-    }
-
-    fn settles(msg: &Msg) -> Vec<u8> {
-        match msg {
-            Msg::Settled(_, cause) => vec![*cause],
-            Msg::Reading(_) | Msg::Append(_) | Msg::Bump(_) | Msg::Act(_) => Vec::new(),
-        }
     }
 
     fn view(model: &Self::Model) -> Node<Msg> {
@@ -215,49 +204,109 @@ proptest! {
     fn a_sources_first_message_is_always_taken(before in steps(), waiting in rows(), load in rows()) {
         let mut rt = after(&before);
         drop(rt.reading(Msg::Reading(waiting)));
-        drop(rt.hear(Msg::Reading(load.clone()), Hearing::Load));
+        drop(rt.hear(Msg::Reading(load.clone()), Hearing::Load, &Covered::default()));
         prop_assert_eq!(rt.model(), &load);
         prop_assert_eq!(rt.waiting(), 0);
     }
 }
 
+/// The turn of an own step that wrote, as the host reports it: pending until a message ends it.
+fn wrote(rt: &mut Runtime<List>, msg: Msg) -> Turn {
+    let (turn, ..) = rt.own(msg);
+    rt.pend(turn);
+    turn
+}
+
+fn turns(of: &[Turn], mask: u8) -> BTreeSet<Turn> {
+    of.iter()
+        .enumerate()
+        .filter(|(i, _)| mask >> i & 1 == 1)
+        .map(|(_, t)| *t)
+        .collect()
+}
+
+#[derive(Debug, Clone)]
+struct Heard {
+    rows: Rows,
+    includes: u8,
+    ends: u8,
+}
+
+fn heard() -> impl Strategy<Value = Vec<Heard>> {
+    proptest::collection::vec(
+        (rows(), 0u8..8, 0u8..8).prop_map(|(rows, includes, ends)| Heard {
+            rows,
+            includes,
+            // A message ends only what it includes.
+            ends: ends & includes,
+        }),
+        0..6,
+    )
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(cases()))]
 
-    /// Law 6: what settles the cause of the person's own step is taken at once, whatever it moves, behind the readings
-    /// that wait, and it is the person's; its cause is then spent.
+    /// Law 1 of the plan: a reading is the person's only if it includes a pending turn of theirs; and law 4: a turn
+    /// leaves `pending` exactly when a heard message's `ends` names it.
     #[test]
-    fn what_settles_an_own_step_is_always_taken(
-        before in steps(), waiting in rows(), settled in rows(), cause in any::<u8>(),
+    fn a_reading_is_theirs_only_if_it_includes_their_turn_and_a_turn_ends_when_named(
+        before in steps(), messages in heard(),
     ) {
         let mut rt = after(&before);
-        drop(rt.own(Msg::Act(cause)));
-        drop(rt.reading(Msg::Reading(waiting)));
-        let (_, whose) = rt.hear(Msg::Settled(settled.clone(), cause), Hearing::Reading);
-        prop_assert_eq!(whose, Whose::Person);
-        prop_assert_eq!(rt.model(), &settled);
-        prop_assert_eq!(rt.waiting(), 0);
-        let (_, again) = rt.hear(Msg::Settled(settled, cause), Hearing::Reading);
-        prop_assert_eq!(again, Whose::Outside);
+        let own: Vec<Turn> = (0..3).map(|k| wrote(&mut rt, Msg::Bump(k))).collect();
+        let mut pending: BTreeSet<Turn> = own.iter().copied().collect();
+        for m in messages {
+            let covered = Covered { includes: turns(&own, m.includes), ends: turns(&own, m.ends) };
+            let (_, whose) = rt.hear(Msg::Fold(m.rows), Hearing::Reading, &covered);
+            let included = !covered.includes.is_disjoint(&pending);
+            prop_assert_eq!(whose == Whose::Person, included);
+            pending.retain(|t| !covered.ends.contains(t));
+            prop_assert_eq!(rt.pending(), &pending);
+        }
     }
 
-    /// Law 7: a message that settles no cause the person's steps owe, and is no source's first, is a reading and
-    /// does what the same state does as one.
+    /// Law 2 of the plan: the first reading that includes the person's write goes through in its frame, past the
+    /// readings that waited; nothing is held after it.
     #[test]
-    fn a_message_that_settles_nothing_owed_is_a_reading(
-        before in steps(), settled in rows(), owed in any::<u8>(), other in any::<u8>(),
+    fn the_reading_that_includes_their_write_is_not_held(
+        before in steps(), waiting in rows(), landed in rows(), key in 0u8..6,
     ) {
-        prop_assume!(owed != other);
-        let mut heard = after(&before);
-        let mut read = after(&before);
-        drop(heard.own(Msg::Act(owed)));
-        drop(read.own(Msg::Act(owed)));
-        let (frame, whose) = heard.hear(Msg::Settled(settled.clone(), other), Hearing::Reading);
-        let plain = read.reading(Msg::Reading(settled));
+        let mut rt = after(&before);
+        let turn = wrote(&mut rt, Msg::Bump(key));
+        drop(rt.reading(Msg::Reading(waiting)));
+        let covered = Covered { includes: BTreeSet::from([turn]), ends: BTreeSet::from([turn]) };
+        let (_, whose) = rt.hear(Msg::Fold(landed.clone()), Hearing::Reading, &covered);
+        prop_assert_eq!(whose, Whose::Person);
+        prop_assert_eq!(rt.model(), &landed);
+        prop_assert_eq!(rt.waiting(), 0);
+    }
+
+    /// Law 3 of the plan: a fold that includes only another device's write is not the answer to this device's step,
+    /// and its turn stays pending; the join that includes both is the answer, and `ends` ends the turn.
+    #[test]
+    fn another_devices_fold_is_not_the_answer(before in steps(), theirs in rows(), joined in rows()) {
+        let mut rt = after(&before);
+        let turn = wrote(&mut rt, Msg::Act(7));
+        let (_, whose) = rt.hear(Msg::Fold(theirs), Hearing::Reading, &Covered::default());
         prop_assert_eq!(whose, Whose::Outside);
-        prop_assert_eq!(heard.model(), read.model());
-        prop_assert_eq!(heard.waiting(), read.waiting());
-        prop_assert_eq!(frame.patches, plain.patches);
+        prop_assert_eq!(rt.pending(), &BTreeSet::from([turn]));
+        let covered = Covered { includes: BTreeSet::from([turn]), ends: BTreeSet::from([turn]) };
+        let (_, whose) = rt.hear(Msg::Fold(joined), Hearing::Reading, &covered);
+        prop_assert_eq!(whose, Whose::Person);
+        prop_assert!(rt.pending().is_empty());
+    }
+
+    /// Law 6 of the plan: a reading that is what the person's press already did to the page is taken, with nothing
+    /// to say that it is theirs.
+    #[test]
+    fn an_optimistic_reading_is_taken(before in steps(), key in 0u8..6) {
+        let mut rt = after(&before);
+        drop(rt.own(Msg::Bump(key)));
+        let model = rt.model().clone();
+        let frame = rt.reading(Msg::Reading(model));
+        prop_assert!(frame.patches.is_empty());
+        prop_assert_eq!(rt.waiting(), 0);
     }
 }
 

@@ -19,7 +19,7 @@ use viewtree::dom::{Dom, Shape};
 use viewtree::host::{Host, Hosted};
 use viewtree::node::el;
 use viewtree::patch::{self, ROOT};
-use viewtree::{Attr, Handle, Kinded, Node, On, Program, Tag};
+use viewtree::{At, Attr, Frontier, Handle, Kinded, Node, On, Program, Tag};
 
 const ROWS: [&str; 2] = ["a", "b"];
 
@@ -59,7 +59,6 @@ impl Program for Asking {
     type Flags = ();
     type Slot = Wait;
     type Sub = u8;
-    type Cause = std::convert::Infallible;
 
     fn init((): ()) -> (u32, Vec<Wait>) {
         (0, Vec::new())
@@ -329,5 +328,12 @@ proptest! {
             }
             page.marks_the_waiting();
         }
+    }
+}
+
+/// Nothing here says what state it was read at.
+impl Frontier for Answer {
+    fn at(&self) -> Option<&At> {
+        None
     }
 }

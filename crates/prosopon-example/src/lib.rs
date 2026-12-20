@@ -18,17 +18,15 @@ pub use example::Example;
 pub use model::Model;
 pub use msg::Msg;
 pub use row::{Row, RowId};
-pub use task::{ActId, Task, TaskId};
+pub use task::{Task, TaskId};
 
-/// What `update` asks the host to do: the framework's effects, with the number of an act as the POST body and none of
+/// What `update` asks the host to do: the framework's effects, with an empty POST body and none of
 /// this program's own.
 pub type Effect = prosopon::Effect<Ask, Act, Never>;
 
-/// The body of a request for an act: its number, which the box sends back with how the act ended.
+/// The body of a request for an act: the box needs nothing but the path.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
-pub struct Act {
-    pub act: ActId,
-}
+pub struct Act {}
 
 /// The name of each source and ask of this program: it holds no reading, and listens to the tasks stream.
 pub type Slot = prosopon::Slot<Never, Ask, Stream>;
