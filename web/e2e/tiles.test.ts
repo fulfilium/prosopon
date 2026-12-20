@@ -1,0 +1,78 @@
+/**
+ * The tiles host (`web/src/prosopon/tiles.ts`) in its own example (`web/run.sh tiles`), in a browser: the three laws of
+ * the host, and the person's acts on the tiles it draws.
+ *
+ * Built by `web/run.sh`, so it needs what that script needs: `$PROSOPON_WASM`, `$PROSOPON_TS` and `$PROSOPON_ASSETS`, or nix.
+ */
+
+import assert from "node:assert/strict";
+import { serve, suite } from "./harness";
+
+const WIDE: readonly [number, number] = [1280, 800];
+const app = await suite("tiles", WIDE);
+const BASE = await serve("tiles");
+
+const open = async (address: string): Promise<void> => {
+  await app.page.navigate(`${BASE}#${encodeURIComponent(address)}`);
+  await app.page.waitFor(`document.querySelector(".tile .page") !== null`);
+};
+const tiles = `document.querySelectorAll("#view > .tile")`;
+const width = (n: number): Promise<number> => app.page.evaluate<number>(`${tiles}[${n}].getBoundingClientRect().width`);
+
+app.scene("a tile whose place the tree did not move is the same element and is not written to", async () => {
+  await open("/note/1");
+  // The list is told apart from what is drawn after it, and every style written under the view is counted per element.
+  await app.page.evaluate(`(() => {
+    const list = ${tiles}[0];
+    window.__list = list;
+    window.__writes = [];
+    new MutationObserver((rs) => rs.forEach((r) => window.__writes.push(r.target === list ? "list" : "other")))
+      .observe(document.getElementById("view"), { attributes: true, attributeFilter: ["style"], subtree: true });
+    return true;
+  })()`);
+  // Another note opened from the note beside the list: a tree of the same two tiles, the second now another page.
+  await app.page.evaluate(`history.pushState(null, "", "#" + encodeURIComponent("/note/2")); dispatchEvent(new PopStateEvent("popstate")); true`);
+  await app.page.waitFor(`[...document.querySelectorAll("h1")].some((h) => h.textContent === "Ada's second note")`);
+  assert.equal(await app.page.evaluate(`${tiles}[0] === window.__list`), true, "the list's element is the one drawn before");
+  assert.deepEqual(await app.page.evaluate(`window.__writes.filter((w) => w === "list")`), [], "no style of the list tile was written");
+});
+
+app.scene("a page hidden keeps what was typed in it, and has it again when it is drawn again", async () => {
+  await open("/note/1");
+  await app.page.type("textarea", "Ada was here");
+  await app.page.viewport(390, 844);
+  await app.page.waitFor(`document.querySelector("#view").dataset.running === "2" && ${tiles}.length === 1`);
+  // At phone width the focused page stands alone; the list goes behind it and the note is kept running beside it.
+  await app.page.click(`.crumbs a:first-child`);
+  await app.page.waitFor(`[...document.querySelectorAll("h1")].some((h) => h.textContent === "Notes")`);
+  assert.equal(await app.page.evaluate<number>(`document.querySelectorAll("textarea").length`), 0, "the hidden note is out of the document");
+  assert.equal(await app.page.evaluate<string>(`document.getElementById("view").dataset.running`), "2", "and still running");
+  await app.page.click(`.crumbs a:nth-child(2)`);
+  await app.page.waitFor(`document.querySelector("textarea") !== null`);
+  assert.equal(await app.page.evaluate<string>(`document.querySelector("textarea").value`), "Ada was here");
+  await app.page.viewport(...WIDE);
+});
+
+app.scene("a divider is dragged to the stop nearest the pointer, and stepped by its keys", async () => {
+  await open("/note/2");
+  const start = await width(0);
+  const box = await app.page.evaluate<[number, number]>(`(() => { const r = document.querySelector(".tileline").getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] })()`);
+  await app.page.drag([[box[0], box[1]], [box[0] + 150, box[1]], [box[0] + 300, box[1]]], "Mouse");
+  await app.page.waitFor(`document.querySelector(".tileline").getAttribute("aria-valuenow") !== null`);
+  const dragged = await width(0);
+  assert.ok(dragged > start, `the list grew from ${start} to ${dragged}`);
+  await app.page.evaluate(`document.querySelector(".tileline").focus(); true`);
+  await app.page.press("Home");
+  await app.page.waitFor(`document.querySelector(".tileline").getAttribute("aria-valuenow") === "0"`);
+  assert.ok((await width(0)) < dragged, "Home takes the divider to its first stop");
+});
+
+app.scene("the pinned page is docked beside the tiles and let go by its close button", async () => {
+  await open("/");
+  await app.page.click(`a[href="/outline"]`);
+  await app.page.waitFor(`[...document.querySelectorAll("h1")].some((h) => h.textContent === "Outline")`);
+  assert.equal(await app.page.evaluate<number>(`${tiles}.length`), 2);
+  await app.page.click("button");
+  await app.page.waitFor(`${tiles}.length === 1`);
+  assert.equal(await app.page.evaluate<string>(`decodeURIComponent(location.hash.slice(1))`), "/");
+});

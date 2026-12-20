@@ -662,13 +662,27 @@ body:has(#view.tiled) {
   content: none;
 }
 
-.tileline[data-axis="Across"] {
-  background: linear-gradient(var(--rule), var(--rule)) center / 1px 100% no-repeat;
-}
-
 .tileline[data-axis="Down"] {
   cursor: row-resize;
-  background: linear-gradient(var(--rule), var(--rule)) center / 100% 1px no-repeat;
+}
+
+/* The rule between the tiles, and the handle on it: a pill a finger or a pointer takes. */
+.tileline::before {
+  content: "";
+  position: absolute;
+  background-color: var(--rule);
+}
+
+.tileline[data-axis="Across"]::before {
+  inset: 0;
+  margin: 0 auto;
+  width: 1px;
+}
+
+.tileline[data-axis="Down"]::before {
+  inset: 0;
+  margin: auto 0;
+  height: 1px;
 }
 
 .tileline::after {
@@ -676,20 +690,21 @@ body:has(#view.tiled) {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: var(--tap);
-  height: var(--tap);
+  width: var(--s-1);
+  height: var(--s-6);
   transform: translate(-50%, -50%);
-  background: linear-gradient(var(--rule), var(--rule)) center / var(--s-1) var(--s-6) no-repeat;
+  background-color: var(--rule);
 }
 
 .tileline[data-axis="Down"]::after {
-  background-size: var(--s-6) var(--s-1);
+  width: var(--s-6);
+  height: var(--s-1);
 }
 
 .tileline:hover::after,
 .tileline.dragged::after,
 .tileline:focus-visible::after {
-  background-image: linear-gradient(var(--primary), var(--primary));
+  background-color: var(--primary);
 }
 
 .crumbs {
