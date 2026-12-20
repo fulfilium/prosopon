@@ -5,6 +5,14 @@ import type run from "../prosopon/run"
 
 export default function init(input: { readonly module_or_path: URL | string }): Promise<unknown>
 
+/** The store of record, kept in the page: a send's objects in, the frame it holds out. */
+export class ExampleOffice {
+  constructor()
+  frame(): string
+  send(body: string): string
+  free(): void
+}
+
 /** The program, as the host's `run.Module` reads it. */
 export class ExamplePage implements run.Module {
   constructor(flags: string)
