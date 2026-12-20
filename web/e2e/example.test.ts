@@ -155,7 +155,12 @@ app.scene("a write the store has not taken in ten seconds says it is still tryin
   await app.page.clickNode(`document.querySelectorAll(".task .press")[0]`);
   await app.page.waitFor(`${states}[0] === "Done"`);
   assert.equal(await app.page.evaluate(`document.querySelector(".pinned")?.textContent ?? ""`), "", "a write that goes is silent");
-  await app.page.waitFor(`${states}[0] === "Not saved yet. Still trying."`, { timeout: 30000 });
+  // The page's clock is a reading like any other, so a clock reading that would change a row in view waits behind the
+  // line that offers it. Past ten seconds the person lets it in, and the row says so.
+  const started = await app.page.evaluate<number>(`Date.now()`);
+  await app.page.waitFor(`Date.now() - ${started} > 11000`, { timeout: 30000 });
+  if ((await app.page.evaluate(`document.querySelector(".standing button")`)) !== null) await app.page.click(".standing button");
+  await app.page.waitFor(`${states}[0] === "Not saved yet. Still trying."`);
   assert.deepEqual(await app.page.evaluate(heights), before, "the words fit the row");
   await app.page.screenshot(join(SHOTS, "tasks-3-still-trying.png"));
 });
