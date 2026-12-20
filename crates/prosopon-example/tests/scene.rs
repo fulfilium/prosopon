@@ -174,8 +174,10 @@ fn a_refused_task_shows_the_office_words_and_offers_another_try() {
     page.click("press", 1);
     let subs: Vec<Value> =
         serde_json::from_str(&page.host.subs().expect("subs")).expect("a JSON array");
-    let store = &subs[0]["slot"];
-    let sent = json!({"objects": subs[0]["source"]["objects"]}).to_string();
+    // The page read the store when it opened, so its send is the last start.
+    let posted = subs.last().expect("the send");
+    let store = &posted["slot"];
+    let sent = json!({"objects": posted["source"]["objects"]}).to_string();
     let answer = office.send(&sent).expect("the office answers");
     let reply = json!({"type": "Stored", "ask": store}).to_string();
     let bytes = page
