@@ -142,9 +142,14 @@ impl Model {
                     Some(Standing::Open | Standing::Disputed) => Event::Take { id },
                     None => return effects,
                 };
-                // The write goes on the next tick, not with this press: a post made in answer to a press makes the
-                // host draw the pressed control busy, and a write has no mark but its gap.
                 self.run(&Page::tasks(event), &mut effects);
+                // The write goes when this timer is answered, not with the press: a post made in answer to a press
+                // makes the host draw the pressed control busy, and a write has no mark but its gap. A timer's answer
+                // is the person's own and is heard at once, so the write waits on nothing, not even the clock.
+                effects.push(Effect::Timer {
+                    ask: Ask::Flush,
+                    after: 0,
+                });
             }
             Msg::Store(Ok(frame)) => self.heard(frame, &mut effects),
             Msg::Store(Err(words)) => effects.push(toast(words)),
@@ -171,6 +176,7 @@ impl Model {
             }
             Msg::Answered(Ask::Typeset { count }, answer) => effects.extend(typeset(count, answer)),
             Msg::Answered(Ask::Tick, _) => self.ticked(&mut effects),
+            Msg::Answered(Ask::Flush, _) => self.sends(&mut effects),
         }
         effects
     }
@@ -190,8 +196,7 @@ impl Model {
     }
 
     /// A reading of the clock: a new line, inside the first screen on every other tick and at the top of
-    /// the feed on the rest, the page's time a second on, the clock asked again, and the store given what it
-    /// has not taken.
+    /// the feed on the rest, the page's time a second on, the clock asked again.
     fn ticked(&mut self, effects: &mut Vec<Effect>) {
         let ticks = self.0.known.ticks.value;
         let mut feed = self.0.known.feed.value.clone();
@@ -199,7 +204,6 @@ impl Model {
         feed.insert(at.min(feed.len()), ticks);
         self.run(&Page::feed(feed).then(Page::ticks(ticks + 1)), effects);
         effects.push(tick());
-        self.sends(effects);
     }
 
     fn count_to(&mut self, count: i64, effects: &mut Vec<Effect>) {

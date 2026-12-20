@@ -288,6 +288,11 @@ impl World {
             Op::Press(d, id) => {
                 let effects = self.devices[*d].model.update(Msg::Press(id.clone()));
                 self.devices[*d].learn(&effects);
+                // The write goes when the press's own timer is answered.
+                let effects = self.devices[*d]
+                    .model
+                    .update(Msg::Answered(Ask::Flush, no_answer()));
+                self.devices[*d].learn(&effects);
                 // A write that repeats a refused one, word for word, is that same object and is not sent again,
                 // so what the person wrote is read from the page, in the one step that writes.
                 let device = &mut self.devices[*d];
@@ -316,9 +321,16 @@ impl World {
                 self.devices[*d].learn(&effects);
             }
             Op::Tick(d) => {
-                let effects = self.devices[*d]
+                let mut effects = self.devices[*d]
                     .model
                     .update(Msg::Answered(Ask::Tick, no_answer()));
+                // The turn the store is given what it has not taken: what a press's timer or the store coming
+                // back would do.
+                effects.extend(
+                    self.devices[*d]
+                        .model
+                        .update(Msg::Answered(Ask::Flush, no_answer())),
+                );
                 let sent = self.devices[*d].learn(&effects);
                 if self.devices[*d].reach == Reach::Online && !sent.is_empty() {
                     self.record.receive(sent);

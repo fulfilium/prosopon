@@ -7,9 +7,11 @@ pub enum Ask {
     Tick,
     /// The store's answer to the objects sent it: what it holds now, or why no answer came.
     Send,
+    /// A press's own timer, due at once: the write it made goes to the store when this is answered, not from the press.
+    Flush,
 }
 
-viewtree::kinded!(Ask: Typeset, Tick, Send);
+viewtree::kinded!(Ask: Typeset, Tick, Send, Flush);
 
 /// A stream this program listens to.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
