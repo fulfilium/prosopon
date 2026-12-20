@@ -19,7 +19,7 @@ impl Program for Example {
     type Sub = prosopon::Sub<Never, Never>;
 
     fn init(Nothing {}: Nothing) -> (Model, Vec<Effect>) {
-        Model::start()
+        Model::start(PERSON, wall_clock())
     }
 
     fn update(model: &mut Model, msg: Msg) -> Vec<Effect> {
@@ -34,6 +34,31 @@ impl Program for Example {
     fn view(model: &Model) -> Node<Msg> {
         model.view()
     }
+}
+
+/// Whose tasks these are.
+const PERSON: &str = "ada";
+
+/// The wall clock now, in ms since 1970.
+#[cfg(target_arch = "wasm32")]
+fn wall_clock() -> u64 {
+    #[wasm_bindgen::prelude::wasm_bindgen]
+    extern "C" {
+        #[wasm_bindgen::prelude::wasm_bindgen(js_namespace = Date, js_name = now)]
+        fn now() -> f64;
+    }
+    // The browser's clock is a whole number of ms, far from either end of f64's range.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let ms = now() as u64;
+    ms
+}
+
+/// The wall clock now, in ms since 1970.
+#[cfg(not(target_arch = "wasm32"))]
+fn wall_clock() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(0))
 }
 
 /// Where the box streams the store from.

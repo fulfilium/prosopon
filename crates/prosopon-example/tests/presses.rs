@@ -4,7 +4,7 @@ use prosopon_example::{Example, Model, Msg};
 use viewtree::silent_presses;
 
 fn with_rows(rows: usize) -> Model {
-    let (mut model, _) = Model::start();
+    let (mut model, _) = Model::start("ada", 1_767_225_600_000);
     for _ in 0..rows {
         model.update(Msg::AddRow);
     }

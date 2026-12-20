@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use proptest::prelude::*;
 use prosopon_example::model::{PageCount, PageFeed, PageNext, PageTicks};
+use prosopon_example::office::take;
 use prosopon_example::{Ask, Effect, Frame, Model, Msg, Reach, Sent};
 use prosopon_store::shelf::{Object, Shelf, genesis};
 use prosopon_store::tasks::{Event, Standing, Task, Tasks};
@@ -17,6 +18,9 @@ use viewtree::gap::{OFFLINE, STILL_TRYING, STILL_TRYING_AFTER, TRY_AGAIN};
 use viewtree::patch::ROOT;
 use viewtree::state::{Field, Gap, ObjectKey, Part, Update, Writers};
 use viewtree::{Answer, Attr, Painter, Still, still};
+
+/// The wall clock when the page opens, in ms since 1970: the first moment of 2026 in UTC.
+const EPOCH: u64 = 1_767_225_600_000;
 
 const IDS: [&str; 3] = ["k0", "k1", "k2"];
 /// The store of record refuses every write about this task. No hash, title or other id contains its letters.
@@ -145,7 +149,7 @@ impl Record {
     /// A store that holds a genesis and a task of each id, written by a device that is then forgotten.
     fn seeded() -> Self {
         let first = genesis("example").expect("a genesis");
-        let mut seed = Shelf::empty();
+        let mut seed = Shelf::empty("ada", EPOCH);
         seed.join(vec![first.clone()], vec![first.hash.clone()])
             .expect("the genesis is read");
         for id in IDS {
@@ -166,13 +170,12 @@ impl Record {
     }
 
     fn receive(&mut self, sent: Vec<Object>) {
-        for object in sent {
-            let refused = (object.text.contains(BANNED) && !object.text.contains("Created"))
-                .then(|| WORDS.to_owned());
-            self.objects
-                .entry(object.hash.clone())
-                .or_insert(Object { refused, ..object });
-        }
+        // The store refuses only the taking of the banned task, so that putting it back is a write over a refused write
+        // that its own words would not refuse.
+        let refuses = |o: &Object| {
+            (o.text.contains(BANNED) && o.text.contains("Completed")).then(|| WORDS.to_owned())
+        };
+        take(&mut self.objects, sent, &refuses);
     }
 
     fn frame(&self) -> Frame {
@@ -201,7 +204,7 @@ struct Device {
 impl Device {
     fn new(record: &Record) -> Self {
         let mut device = Self {
-            model: Model::start().0,
+            model: Model::start("ada", EPOCH).0,
             reach: Reach::Online,
             own: BTreeSet::new(),
             refusals: BTreeMap::new(),
@@ -335,12 +338,29 @@ impl World {
 
 proptest! {
     /// G: a device's gap is its own writes the store has not taken, each with the store's words, or going,
-    /// or kept here, and a part of the view has no gap.
+    /// or kept here, and a part of the view has no gap. A write over a write the store refused is refused in that
+    /// write's words, and is never left going: the case is the one script `stuck`, run first when it is set.
     #[test]
-    fn g_the_gap_is_the_own_writes_the_store_has_not_taken(ops in proptest::collection::vec(op(), 0..24)) {
+    fn g_the_gap_is_the_own_writes_the_store_has_not_taken(
+        stuck in any::<bool>(), ops in proptest::collection::vec(op(), 0..24)
+    ) {
         let mut world = World::new();
+        let ops: Vec<Op> = if stuck {
+            // Offline, a write the store will refuse and then a write over it; online, both are sent.
+            [Op::Reach(0, false), Op::Press(0, BANNED.to_owned()), Op::Press(0, BANNED.to_owned()),
+             Op::Reach(0, true), Op::Tick(0)]
+                .into_iter().chain(ops).collect()
+        } else {
+            ops
+        };
         for step in &ops {
             world.step(step);
+            if stuck && matches!(step, Op::Tick(0)) && world.devices[0].own.len() == 2 {
+                let settled: Vec<&Gap> = world.devices[0].model.known().tasks.gap.values()
+                    .map(|u| &u.gap).collect();
+                let refused = Gap::Refused { words: WORDS.to_owned() };
+                prop_assert_eq!(settled, vec![&refused; 2]);
+            }
             for device in &world.devices {
                 let known = device.model.known();
                 prop_assert!(known.count.gap.is_empty() && known.rows.gap.is_empty()
@@ -356,11 +376,18 @@ proptest! {
                     match (refused, taken, there) {
                         (Some(words), _, Some(u)) => prop_assert_eq!(&u.gap, &Gap::Refused { words: words.clone() }),
                         (Some(_), _, None) => prop_assert!(false, "a refusal heard has no entry"),
-                        (None, true, there) => prop_assert!(there.is_none(), "a taken write is no key"),
-                        (None, false, Some(u)) => prop_assert_eq!(
-                            &u.gap,
-                            &match device.reach { Reach::Online => Gap::Going, Reach::Offline => Gap::KeptHere }
-                        ),
+                        (None, true, there) => {
+                            // Taken, but a write over a refused write is refused all the same, in its words.
+                            let over = matches!(there.map(|u| &u.gap), Some(Gap::Refused { words }) if device.refusals.values().any(|w| w == words));
+                            prop_assert!(there.is_none() || over, "a taken write is no key");
+                        }
+                        (None, false, Some(u)) => {
+                            let waiting = match device.reach { Reach::Online => Gap::Going, Reach::Offline => Gap::KeptHere };
+                            // A write the store has not answered is waiting, unless it rests on a write the device
+                            // has heard refused: then it is refused already, in that write's words.
+                            let over = matches!(&u.gap, Gap::Refused { words } if device.refusals.values().any(|w| w == words));
+                            prop_assert!(u.gap == waiting || over, "{:?}", u.gap);
+                        }
                         (None, false, None) => prop_assert!(false, "a write not taken has no entry"),
                     }
                 }
@@ -422,7 +449,7 @@ proptest! {
         }
         let frame = world.record.frame();
         let hear = |objects: Vec<Object>| {
-            let mut model = Model::start().0;
+            let mut model = Model::start("ada", EPOCH).0;
             let mut seen = Vec::new();
             for object in objects {
                 model.update(Msg::Store(Ok(Frame { objects: vec![object], heads: Vec::new() })));
@@ -479,7 +506,7 @@ proptest! {
             (world.devices[0].model.view(), painter.window(&rows[from..=to]))
         };
         // Another device adds a task and the store has it.
-        let mut adder = Shelf::empty();
+        let mut adder = Shelf::empty("ada", EPOCH);
         adder.join(world.record.frame().objects, world.record.frame().heads).expect("the record is read");
         adder.write(&Event::Add { id: new.to_owned(), title: "Sweep".to_owned() }, 0).expect("a task is written");
         world.record.receive(adder.outbox().expect("an outbox"));

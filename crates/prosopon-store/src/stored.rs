@@ -10,15 +10,6 @@ pub struct Stored<S: Parts<Shared = Tasks>> {
     shelf: Shelf,
 }
 
-impl<S: Parts<Shared = Tasks>> Default for Stored<S> {
-    fn default() -> Self {
-        Self {
-            known: Known::<S>::default(),
-            shelf: Shelf::empty(),
-        }
-    }
-}
-
 impl<S: Parts<Shared = Tasks>> Clone for Stored<S> {
     fn clone(&self) -> Self {
         Self {
@@ -29,6 +20,15 @@ impl<S: Parts<Shared = Tasks>> Clone for Stored<S> {
 }
 
 impl<S: Parts<Shared = Tasks>> Stored<S> {
+    /// A state whose shared writes are `actor`'s, on a page whose clock read zero at `epoch` ms since 1970.
+    #[must_use]
+    pub fn on(actor: &str, epoch: u64) -> Self {
+        Self {
+            known: Known::<S>::default(),
+            shelf: Shelf::empty(actor, epoch),
+        }
+    }
+
     /// The person's act, at `now` ms on the page's clock: the shared part's events are written to the shelf and
     /// every other part's are applied to the state.
     ///

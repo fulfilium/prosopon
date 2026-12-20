@@ -7,7 +7,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use chrono::{DateTime, Datelike as _, Timelike as _};
 use prodrome::composed;
+use prodrome::event::Hash;
 use prodrome::event::{
     Envelope, canonical, canonical_envelope, mk_completed, mk_created, mk_reopened, seal_hash,
 };
@@ -24,7 +26,7 @@ use serde_json::{Value, json};
 use viewtree::state::{Gap, KnownPart, ObjectKey, Unsettled};
 use viewtree::{At, Turn};
 
-use crate::covers::covers;
+use crate::covers::{covers, refusals};
 use crate::tasks::{self, Event, Kind, Tasks};
 
 /// One object of the store as it travels: its name, its print, and, once the store of record has refused it,
@@ -44,9 +46,6 @@ pub enum Reach {
     Offline,
 }
 
-/// The actor of this device's writes.
-const ACTOR: &str = "ada";
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Own {
     row: String,
@@ -56,6 +55,10 @@ struct Own {
 /// The replica is read from the objects held whenever it is needed, so a shelf is a plain value that clones.
 #[derive(Clone)]
 pub struct Shelf {
+    /// Whose writes these are.
+    actor: String,
+    /// The wall clock, in ms since 1970, when the page's clock read zero.
+    epoch: u64,
     held: BTreeMap<String, Object>,
     own: BTreeMap<String, Own>,
     /// The heads the store of record has said its history reaches.
@@ -88,28 +91,32 @@ fn replica_of(held: &BTreeMap<String, Object>) -> Result<Replica<Kind>, String> 
     Replica::<Kind>::composed(&json!(objects).to_string(), Sender::Stranger)
 }
 
-/// An instant for a write at `ms` on the page's clock. It is stamped data, and orders nothing.
+/// The instant `ms` after 1970. It is stamped data, and orders nothing.
 fn instant(ms: u64) -> Result<Datetime, String> {
-    let day = ms % 86_400_000;
-    let (secs, millis) = (day / 1000, day % 1000);
-    let at = |n: u64| u32::try_from(n).map_err(|e| e.to_string());
+    let ms = i64::try_from(ms).map_err(|e| e.to_string())?;
+    let when = DateTime::from_timestamp_millis(ms)
+        .ok_or("the clock is past the calendar")?
+        .naive_utc();
     Datetime::new(
-        2026,
-        1,
-        1,
-        at(secs / 3600)?,
-        at(secs / 60 % 60)?,
-        at(secs % 60)?,
-        u32::try_from(millis * 1000).map_err(|e| e.to_string())?,
+        when.year(),
+        when.month(),
+        when.day(),
+        when.hour(),
+        when.minute(),
+        when.second(),
+        when.nanosecond() / 1_000,
     )
     .map_err(|e| e.to_string())
 }
 
 impl Shelf {
-    /// A shelf that holds nothing and reaches the store.
+    /// A shelf that holds nothing and reaches the store. Its writes are `actor`'s, and the page's clock read zero
+    /// at `epoch` ms since 1970.
     #[must_use]
-    pub fn empty() -> Self {
+    pub fn empty(actor: &str, epoch: u64) -> Self {
         Self {
+            actor: actor.to_owned(),
+            epoch,
             held: BTreeMap::new(),
             own: BTreeMap::new(),
             frontier: BTreeSet::new(),
@@ -155,11 +162,12 @@ impl Shelf {
             .map(|o| o.at)
             .max()
             .map_or(now, |last| now.max(last + 1));
-        let at = instant(now)?;
+        let at = instant(self.epoch.saturating_add(now))?;
+        let actor = self.actor.as_str();
         let made = match event {
-            Event::Add { id, title } => mk_created::<Todo>(id, at, ACTOR, title, ""),
-            Event::Take { id } => mk_completed::<Todo>(id, at, ACTOR, ""),
-            Event::Undo { id } => mk_reopened::<Todo>(id, at, ACTOR, ""),
+            Event::Add { id, title } => mk_created::<Todo>(id, at, actor, title, ""),
+            Event::Take { id } => mk_completed::<Todo>(id, at, actor, ""),
+            Event::Undo { id } => mk_reopened::<Todo>(id, at, actor, ""),
         }
         .map_err(|e| e.to_string())?;
         let print = canonical(&Both::<_, prodrome::definitions::Definitions>::of(
@@ -201,6 +209,7 @@ impl Shelf {
             .collect();
         let replica = replica_of(&self.held)?;
         let covered = covers(&replica, Some(&at), &pending)?;
+        let refused = refusals(&replica)?;
         let gap = writes
             .iter()
             .zip(0..)
@@ -208,7 +217,10 @@ impl Shelf {
             .map(|((hash, own), n)| {
                 let gap = if covered.ends.contains(&Turn(n)) {
                     Gap::Refused {
-                        words: self.held[*hash].refused.clone().unwrap_or_default(),
+                        words: Hash::new(hash.as_str())
+                            .ok()
+                            .and_then(|name| refused.get(&name).cloned())
+                            .unwrap_or_default(),
                     }
                 } else {
                     match self.reach {

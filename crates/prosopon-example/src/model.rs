@@ -63,10 +63,11 @@ fn toast(words: String) -> Effect {
 }
 
 impl Model {
-    /// The first count is typeset too.
+    /// The first count is typeset too. The person's writes are `actor`'s, and the page's clock reads zero at `epoch`
+    /// ms since 1970.
     #[must_use]
-    pub fn start() -> (Self, Vec<Effect>) {
-        let mut model = Self(Stored::default());
+    pub fn start(actor: &str, epoch: u64) -> (Self, Vec<Effect>) {
+        let mut model = Self(Stored::on(actor, epoch));
         model.run(
             &Page::feed((0..FIRST_LINES).rev().collect()).then(Page::ticks(FIRST_LINES)),
             &mut Vec::new(),

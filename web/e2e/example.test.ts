@@ -144,7 +144,8 @@ app.scene("a write the store refuses strikes its row, shows the store's words, a
   assert.equal(await app.page.evaluate(`${states}[1]`), "Needs a second person", "the store's own words");
   assert.deepEqual(await app.page.evaluate(presses), ["Done", "Try again"]);
   assert.deepEqual(await app.page.evaluate(heights), before, "the refusal fits the row");
-  assert.equal(await app.page.evaluate(`getComputedStyle(${task(1)}.querySelector(".title")).textDecorationLine`), "line-through", "the title is struck");
+  assert.equal(await app.page.evaluate(`getComputedStyle(${task(1)}.querySelector(".title")).textDecorationLine`), "none", "the title is not struck: a strike reads as done");
+  assert.equal(await app.page.evaluate(`getComputedStyle(${task(1)}.querySelector(".state")).color`), "rgb(179, 38, 30)", "the words are in the error colour");
   await app.page.screenshot(join(SHOTS, "tasks-5-refused.png"));
 });
 
