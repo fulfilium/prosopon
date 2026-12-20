@@ -90,6 +90,7 @@ fn expand(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
     let mut markers = Vec::new();
     let mut places = Vec::new();
     let mut shared = Vec::new();
+    let mut sharing = Vec::new();
     for f in &fields.named {
         let name = f.ident.clone().expect("named");
         let at = place(&f.attrs, &name)?;
@@ -100,7 +101,16 @@ fn expand(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
             Where::Device => quote!(#v::Place::Device),
             Where::Shared(s) => quote!(#v::Place::Shared(#s)),
         });
-        if matches!(at, Where::Shared(_)) {
+        let is_shared = matches!(at, Where::Shared(_));
+        sharing.push(if is_shared {
+            quote!(Some(e))
+        } else {
+            quote!({
+                let _ = e;
+                None
+            })
+        });
+        if is_shared {
             shared.push((name.clone(), f.ty.clone()));
         }
         names.push(name);
@@ -135,6 +145,9 @@ fn expand(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
             }
             fn shared(known: &mut #known) -> &mut #v::KnownPart<#shared_ty> {
                 &mut known.#shared_name
+            }
+            fn shared_event(event: &#event) -> Option<&<#shared_ty as #v::Part>::Event> {
+                match event { #(#event::#variants(e) => #sharing,)* }
             }
         }
 

@@ -64,18 +64,20 @@ pub struct ObjectKey(pub String);
 /// A write that has settled has no entry, and no case here.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Gap {
-    /// Sent, and the store is reachable; `since` is when it was written, in milliseconds.
-    Going { since: u64 },
+    /// Sent, and the store is reachable.
+    Going,
     /// Kept on this device, and the store is not reachable.
     KeptHere,
     /// The store refused it, in these words.
     Refused { words: String },
 }
 
-/// One of the person's own writes the store of record has not taken, and the row it is about.
+/// One of the person's own writes the store of record has not taken: the row it is about, when it was written (in
+/// milliseconds on the page's clock), and where it stands.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unsettled<K> {
     pub row: K,
+    pub at: u64,
     pub gap: Gap,
 }
 
@@ -87,19 +89,14 @@ pub struct KnownPart<P: Part> {
 }
 
 impl<P: Part> KnownPart<P> {
-    /// What a row shows of its writes that have not settled: a refusal over a write kept here, and that over one
-    /// on its way.
+    /// What a row shows of its writes that have not settled: where the latest of them stands, so a refused write
+    /// that the person has tried again no longer speaks.
     #[must_use]
-    pub fn gap_of(&self, row: &P::Key) -> Option<&Gap> {
+    pub fn gap_of(&self, row: &P::Key) -> Option<&Unsettled<P::Key>> {
         self.gap
             .values()
             .filter(|u| &u.row == row)
-            .map(|u| &u.gap)
-            .max_by_key(|gap| match gap {
-                Gap::Going { .. } => 0,
-                Gap::KeptHere => 1,
-                Gap::Refused { .. } => 2,
-            })
+            .max_by_key(|u| u.at)
     }
 
     /// Whether any write is kept on this device for want of the store.
@@ -129,6 +126,8 @@ pub trait Parts: Sized {
     fn place(event: &Self::Event) -> Place;
     fn apply(known: &mut Self::Known, event: &Self::Event);
     fn shared(known: &mut Self::Known) -> &mut KnownPart<Self::Shared>;
+    /// The event, when it is the shared part's.
+    fn shared_event(event: &Self::Event) -> Option<&<Self::Shared as Part>::Event>;
 }
 
 pub type Known<S> = <S as Parts>::Known;
