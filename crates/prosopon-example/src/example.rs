@@ -4,7 +4,6 @@ use viewtree::{Handle, Node, Program, Subs};
 
 use crate::model::Model;
 use crate::msg::Msg;
-use crate::task::ActId;
 use crate::{Act, Ask, Effect, Stream, Wire};
 
 type Input = prosopon::Input<Nothing, Never, Ask, Stream>;
@@ -18,7 +17,6 @@ impl Program for Example {
     type Flags = Nothing;
     type Slot = crate::Slot;
     type Sub = prosopon::Sub<Never, Never>;
-    type Cause = ActId;
 
     fn init(Nothing {}: Nothing) -> (Model, Vec<Effect>) {
         Model::start()
@@ -26,32 +24,6 @@ impl Program for Example {
 
     fn update(model: &mut Model, msg: Msg) -> Vec<Effect> {
         model.update(msg)
-    }
-
-    fn owes(effect: &Effect) -> Vec<ActId> {
-        if let Effect::Post {
-            ask: Ask::Act { act, .. },
-            ..
-        } = effect
-        {
-            vec![*act]
-        } else {
-            Vec::new()
-        }
-    }
-
-    fn settles(msg: &Msg) -> Vec<ActId> {
-        match msg {
-            Msg::Tasks(Ok(frame)) => frame.settles.clone(),
-            Msg::Tasks(Err(_))
-            | Msg::Increment
-            | Msg::Decrement
-            | Msg::AddRow
-            | Msg::Row(..)
-            | Msg::Take(_)
-            | Msg::Undo(_)
-            | Msg::Answered(..) => Vec::new(),
-        }
     }
 
     fn subscriptions(_: &Model) -> Subs<crate::Slot, Self::Sub> {
@@ -74,6 +46,7 @@ fn heard(input: Input) -> Option<Msg> {
         Input::Heard {
             ask: Stream::Tasks,
             frame,
+            ..
         } => Some(Msg::Tasks(
             prodrome_json::from_slice(frame.as_bytes()).map_err(|e| format!("{UNREAD} ({e})")),
         )),

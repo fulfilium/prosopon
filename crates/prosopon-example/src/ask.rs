@@ -1,4 +1,4 @@
-use crate::task::{ActId, TaskId};
+use crate::task::TaskId;
 
 /// A question this program asks the host and takes the answer of later.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -9,7 +9,7 @@ pub enum Ask {
     Tick,
     /// The box's word on the request of the person's act `act` on `task`: taken in, or refused outright. How the act
     /// ends comes on the tasks stream.
-    Act { act: ActId, task: TaskId },
+    Act { task: TaskId },
 }
 
 viewtree::kinded!(Ask: Typeset, Tick, Act);

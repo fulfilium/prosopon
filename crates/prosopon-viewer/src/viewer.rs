@@ -20,7 +20,6 @@ impl Program for Viewer {
     type Flags = Opening;
     type Slot = Slot;
     type Sub = prosopon::Sub<Never, Never>;
-    type Cause = std::convert::Infallible;
 
     fn init(opening: Opening) -> (Model, Vec<Effect>) {
         Model::start(&opening)

@@ -197,14 +197,15 @@ object has not yet reached the frontier's chain is "not included". There is no n
   given to every frame `own` produces, with its effects. `Hearing::Reading` and `Hearing::Asked`
   gain the set of pending turns the message includes and the set it ends. The runtime holds
   `pending: BTreeSet<Turn>` in place of `owed: BTreeSet<Cause>`.
-- **Prosopon `prosopon`** gains a field on `Input::Held`, beside `behind`: `at: Option<At>`,
-  where `At` is the frontier (`read`) and the box's waiting set. The host fills `includes` and
+- **Prosopon `viewtree`** also holds `At`, the frontier (`read`), the box's waiting set and the
+  objects it refused, and `Frontier`, which an input implements to say its `At`. **`prosopon`**'s
+  `Input::Held` and `Input::Heard` carry `at: Option<At>`. The host fills `includes` and
   `ends` from it before it calls `hear`. A reading with `at: None` includes nothing, which is the
   safe side.
 - **Prosopon `prosopon-store`** gains the one general function, written once over a Prodrome
   replica:
   `covers(replica, at, pending: &BTreeMap<Turn, Object>) -> (includes, ends)`. The application's
-  core calls it where it delivers readings. No page calls it.
+  core installs it with `Host::cover_with`. No page calls it.
 - **The application** passes the turn through its Post path, so each sealed act records its
   turn. It fills `read` in prices, waits and proposals, and deletes its lists.
 
@@ -236,6 +237,19 @@ correct frontiers.
 6. **Optimistic pages pass unmarked.** For a test page whose update satisfies the homomorphism,
    a reading that includes the person's write and nothing else is taken with `Taken`, whatever
    `includes` says. This shows (b) and (c) agree where both apply.
+
+### Inclusion is monotone, and a turn always ends
+
+A state that includes the person's write keeps including it in every later state, because a fold
+only adds. So while a turn is pending, another device's fold that includes the person's write
+passes as the person's. It is the person's: that state does include their write. A reading that
+arrives before the host has said what the turn wrote is heard as outside, and the next fold passes,
+since it includes the write too.
+
+A turn always ends, by one of three things: the box refuses the write (the object is held as
+refused), the write lands in a state the host reads and nothing it waits on is open, or the round
+is closed. No timeout ends a turn. `prosopon-store/tests/covers.rs` checks the first two over two
+real replicas.
 
 ## One held state in place of `held` and `ahead`
 

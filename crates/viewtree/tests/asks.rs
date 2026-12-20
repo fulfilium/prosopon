@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use viewtree::host::{Host, Hosted};
 use viewtree::node::text;
-use viewtree::{Handle, Kinded, Node, Program, Subs};
+use viewtree::{At, Frontier, Handle, Kinded, Node, Program, Subs};
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct Wait(u8);
@@ -63,7 +63,6 @@ impl Program for Asking {
     type Flags = ();
     type Slot = Wait;
     type Sub = u8;
-    type Cause = std::convert::Infallible;
 
     fn init((): ()) -> (Self::Model, Vec<Effect>) {
         (Self::Model::new(), Vec::new())
@@ -294,5 +293,12 @@ proptest! {
     #[test]
     fn a_handle_reaches_the_ask_the_program_wrote(ops in proptest::collection::vec(op(), 0..60)) {
         run(&ops);
+    }
+}
+
+/// Nothing here says what state it was read at.
+impl Frontier for Wired {
+    fn at(&self) -> Option<&At> {
+        None
     }
 }

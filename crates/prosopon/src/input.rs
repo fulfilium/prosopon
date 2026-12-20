@@ -1,4 +1,4 @@
-use prodrome_json::{At, Claimed, FromJson, FromMembers, Obj, Refused, View};
+use prodrome_json::{At as Place, Claimed, FromJson, FromMembers, Obj, Refused, View};
 use ts_rs::TS;
 use viewtree::asks::Handle;
 use viewtree::kit::Reading;
@@ -8,6 +8,7 @@ use viewtree::{Answer, Beside, Text};
 use crate::behind::Behind;
 use crate::never::Never;
 use crate::slot::Slot;
+use viewtree::{At, Frontier};
 
 /// What the host tells a page: its context `C`, a held reading, an answer, or a stream's frame.
 #[derive(Debug, Clone, TS)]
@@ -18,6 +19,8 @@ pub enum Input<C, H, A, S = Never, B = Text> {
         ask: H,
         reading: Reading<Answer<B>>,
         behind: Option<Behind>,
+        /// The state the reading was read at; none means it includes nothing of the person's.
+        at: Option<At>,
     },
     Answered {
         ask: A,
@@ -26,6 +29,8 @@ pub enum Input<C, H, A, S = Never, B = Text> {
     Heard {
         ask: S,
         frame: String,
+        /// The state the frame was served at; none means it includes nothing of the person's.
+        at: Option<At>,
     },
     Opened {
         ask: S,
@@ -39,7 +44,7 @@ pub enum Input<C, H, A, S = Never, B = Text> {
 impl<C: FromMembers, H: FromJson, A: FromJson, S: FromJson, B: FromJson> FromJson
     for Input<C, H, A, S, B>
 {
-    fn read(at: At<'_>) -> Result<Self, Refused> {
+    fn read(at: Place<'_>) -> Result<Self, Refused> {
         let (object, tag) = tagged(at)?;
         match tag {
             "Context" => {
@@ -47,11 +52,13 @@ impl<C: FromMembers, H: FromJson, A: FromJson, S: FromJson, B: FromJson> FromJso
                 C::read_in(object, View::Whole(claimed)).map(Input::Context)
             }
             "Held" => {
-                let [ask, reading, behind] = members(object, &["ask", "reading", "behind"])?;
+                let [ask, reading, behind, at] =
+                    members(object, &["ask", "reading", "behind", "at"])?;
                 Ok(Input::Held {
                     ask: object.get(ask, "ask")?,
                     reading: object.get(reading, "reading")?,
                     behind: object.get(behind, "behind")?,
+                    at: object.get(at, "at")?,
                 })
             }
             "Answered" => {
@@ -62,10 +69,11 @@ impl<C: FromMembers, H: FromJson, A: FromJson, S: FromJson, B: FromJson> FromJso
                 })
             }
             "Heard" => {
-                let [ask, frame] = members(object, &["ask", "frame"])?;
+                let [ask, frame, at] = members(object, &["ask", "frame", "at"])?;
                 Ok(Input::Heard {
                     ask: object.get(ask, "ask")?,
                     frame: object.get(frame, "frame")?,
+                    at: object.get(at, "at")?,
                 })
             }
             "Opened" => {
@@ -102,10 +110,12 @@ impl<C, B> Input<C, Handle, Handle, Handle, B> {
                 ask: handle,
                 reading,
                 behind,
+                at,
             } => Input::Held {
                 ask: ask(handle)?.held()?,
                 reading,
                 behind,
+                at,
             },
             Input::Answered {
                 ask: handle,
@@ -114,9 +124,14 @@ impl<C, B> Input<C, Handle, Handle, Handle, B> {
                 ask: ask(handle)?.asked()?,
                 answer,
             },
-            Input::Heard { ask: handle, frame } => Input::Heard {
+            Input::Heard {
+                ask: handle,
+                frame,
+                at,
+            } => Input::Heard {
                 ask: ask(handle)?.streamed()?,
                 frame,
+                at,
             },
             Input::Opened { ask: handle } => Input::Opened {
                 ask: ask(handle)?.streamed()?,
@@ -144,18 +159,32 @@ impl<C, H, A, S> Input<C, H, A, S, Beside> {
                 ask,
                 reading,
                 behind,
+                at,
             } => Input::Held {
                 ask,
                 reading: reading.map(refused),
                 behind,
+                at,
             },
             Input::Answered { ask, answer } => Input::Answered {
                 ask,
                 answer: refused(answer),
             },
-            Input::Heard { ask, frame } => Input::Heard { ask, frame },
+            Input::Heard { ask, frame, at } => Input::Heard { ask, frame, at },
             Input::Opened { ask } => Input::Opened { ask },
             Input::Lost { ask } => Input::Lost { ask },
+        }
+    }
+}
+
+impl<C, H, A, S, B> Frontier for Input<C, H, A, S, B> {
+    fn at(&self) -> Option<&At> {
+        match self {
+            Input::Held { at, .. } | Input::Heard { at, .. } => at.as_ref(),
+            Input::Context(_)
+            | Input::Answered { .. }
+            | Input::Opened { .. }
+            | Input::Lost { .. } => None,
         }
     }
 }

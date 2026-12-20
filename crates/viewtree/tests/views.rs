@@ -17,7 +17,6 @@ impl Program for Counter {
     type Flags = ();
     type Slot = ();
     type Sub = ();
-    type Cause = ();
 
     fn init((): ()) -> (u32, Vec<()>) {
         (0, Vec::new())
