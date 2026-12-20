@@ -20,25 +20,11 @@ pub trait Program {
     /// A listener, as data: equal sources are one listener. It holds no counter or clock, which
     /// would make every step a new source.
     type Sub: Clone + PartialEq;
-    /// What ties an act of the person's to what comes back from it: a value the program makes (a
-    /// request number), carried by the effect and named again by the reading that settles it. A
-    /// program whose acts are answered by their own asks and nothing else says `Infallible`.
-    type Cause: Ord + Clone;
 
     fn init(flags: Self::Flags) -> (Self::Model, Vec<Self::Effect>);
     /// `&mut` is a pure step here: nothing else holds the model.
     fn update(model: &mut Self::Model, msg: Self::Msg) -> Vec<Self::Effect>;
     fn view(model: &Self::Model) -> Node<Self::Msg>;
-    /// The causes the world owes back for `effect`: the host will bring a reading that settles each.
-    /// Read only for the effects of the person's own steps and of the readings that settle one.
-    fn owes(_effect: &Self::Effect) -> Vec<Self::Cause> {
-        Vec::new()
-    }
-    /// The causes `msg` settles, whether it took, refused or undid them: the program writes it down,
-    /// the runtime never guesses it from what changed.
-    fn settles(_msg: &Self::Msg) -> Vec<Self::Cause> {
-        Vec::new()
-    }
     /// What the program listens to when the model is `model`; a program that listens to nothing
     /// leaves this as it is.
     fn subscriptions(_model: &Self::Model) -> Subs<Self::Slot, Self::Sub> {
@@ -85,8 +71,29 @@ pub struct Runtime<P: Program> {
     held: Vec<P::Msg>,
     /// What the held readings do to the window, as of the last step; `Taken` while none is held.
     gate: Still,
-    /// The causes of the person's own steps that nothing has settled yet.
-    owed: BTreeSet<P::Cause>,
+    /// The person's own steps whose write the box has not yet had its last word on.
+    pending: BTreeSet<Turn>,
+    /// The number the next own step takes.
+    turns: u32,
+}
+
+/// One of the person's own steps, numbered in the order they are made. The effects of the step carry its number to
+/// the host, and the box's writes for it are named by it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg_attr(
+    feature = "host",
+    derive(serde::Serialize, prodrome_json::FromJson, ts_rs::TS)
+)]
+pub struct Turn(pub u32);
+
+/// What the state a message was read at holds of the person's pending turns, as the host found out from the
+/// store. A host that cannot tell says nothing, which is the safe side: the message is then a reading.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Covered {
+    /// The turns whose write the state includes. A message whose state includes one is the person's.
+    pub includes: BTreeSet<Turn>,
+    /// The turns whose write the box has had its last word on in that state, which are no longer pending.
+    pub ends: BTreeSet<Turn>,
 }
 
 /// What the host knows of a message from outside before the runtime reads it.
@@ -103,8 +110,8 @@ pub enum Hearing {
 /// Whose the frame of a message from outside is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Whose {
-    /// The answer to an ask of the person's step, or a message that settled a cause of it: the asks of the frame are
-    /// the person's too.
+    /// The answer to an ask of the person's step, or a message read at a state that includes a pending turn: the asks
+    /// of the frame are the person's too.
     Person,
     /// Not the person's: a reading, an answer, or a load.
     Outside,
@@ -134,7 +141,8 @@ impl<P: Program> Runtime<P> {
                 window: Window::default(),
                 held: Vec::new(),
                 gate: Still::Taken,
-                owed: BTreeSet::new(),
+                pending: BTreeSet::new(),
+                turns: 0,
             },
             frame,
         )
@@ -217,7 +225,7 @@ impl<P: Program> Runtime<P> {
     }
 
     /// `None` when no handler answers, so the painter leaves the event to the browser.
-    pub fn event(&mut self, id: u32, on: On, words: String) -> Option<(Sent<P>, Sent<P>)>
+    pub fn event(&mut self, id: u32, on: On, words: String) -> Option<(Turn, Sent<P>, Sent<P>)>
     where
         P::Model: Clone,
     {
@@ -251,41 +259,45 @@ impl<P: Program<Model: Clone>> Runtime<P> {
         self.flush()
     }
 
-    /// A message from outside, as the host heard it: a reading, unless the person asked for it, it
-    /// is a load, or it settles a cause of the person's own step, and those go through at once,
-    /// behind the readings that wait. A cause is settled once: its second message is a reading.
-    pub fn hear(&mut self, msg: P::Msg, hearing: Hearing) -> (Sent<P>, Whose) {
-        let settled = P::settles(&msg)
-            .iter()
-            .filter(|cause| self.owed.remove(cause))
-            .count();
-        let whose = match (hearing, settled) {
-            (Hearing::Asked, _) | (_, 1..) => Whose::Person,
-            (Hearing::Reading | Hearing::Load, 0) => Whose::Outside,
+    /// A message from outside, as the host heard it: a reading, unless the person asked for it, it is a load, or the
+    /// state it was read at includes a pending turn of the person's. Those go through at once, behind the readings
+    /// that wait. `covered` also ends the turns the box has had its last word on.
+    pub fn hear(&mut self, msg: P::Msg, hearing: Hearing, covered: &Covered) -> (Sent<P>, Whose) {
+        let whose = match hearing {
+            Hearing::Asked => Whose::Person,
+            Hearing::Reading | Hearing::Load if covered.includes.is_disjoint(&self.pending) => {
+                Whose::Outside
+            }
+            Hearing::Reading | Hearing::Load => Whose::Person,
         };
+        self.pending.retain(|turn| !covered.ends.contains(turn));
         let frame = match (hearing, whose) {
             (Hearing::Reading, Whose::Outside) => self.reading(msg),
             (Hearing::Asked | Hearing::Load, _) | (Hearing::Reading, Whose::Person) => {
                 self.answer(msg)
             }
         };
-        if whose == Whose::Person {
-            self.owe(&frame);
-        }
         (frame, whose)
     }
 
-    /// What the effects of a frame of the person's make the world owe.
-    fn owe(&mut self, frame: &Sent<P>) {
-        self.owed.extend(frame.effects.iter().flat_map(P::owes));
+    /// The turn `turn` has a write pending in the box. The host says so when the write is made.
+    pub fn pend(&mut self, turn: Turn) {
+        self.pending.insert(turn);
+    }
+
+    /// The turns the box has not yet had its last word on.
+    #[must_use]
+    pub const fn pending(&self) -> &BTreeSet<Turn> {
+        &self.pending
     }
 
     /// A step of the person's own, never held, and then the readings it lets through, if any, as a
     /// frame of their own: what they ask is not what the person asked.
-    pub fn own(&mut self, msg: P::Msg) -> (Sent<P>, Sent<P>) {
+    pub fn own(&mut self, msg: P::Msg) -> (Turn, Sent<P>, Sent<P>) {
+        let turn = Turn(self.turns);
+        self.turns += 1;
         let frame = self.send(msg);
-        self.owe(&frame);
-        (frame, self.after(quiet::<P>()))
+        (turn, frame, self.after(quiet::<P>()))
     }
 
     /// The held readings, in order, taken whatever they move.

@@ -21,7 +21,6 @@ impl Program for Slides {
     type Flags = Address;
     type Slot = Slot;
     type Sub = prosopon::Sub<Never, Key>;
-    type Cause = std::convert::Infallible;
 
     fn init(address: Address) -> (Model, Vec<Effect>) {
         Model::start(&address)

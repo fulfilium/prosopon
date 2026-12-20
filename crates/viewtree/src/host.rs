@@ -11,7 +11,7 @@ use crate::application::{Application, Requested};
 use crate::asks::{Arrival, Asks, Handle, Kinded};
 use crate::node::On;
 use crate::patch;
-use crate::program::{Frame, Hearing, Program, Runtime, Whose};
+use crate::program::{Covered, Frame, Hearing, Program, Runtime, Turn, Whose};
 use crate::subpatch::SubPatch;
 
 /// The host holds each ask a program wrote, by the program's own `Slot`, and the program gets back
@@ -38,6 +38,13 @@ pub trait Hosted: Program<Model: Clone, Flags: FromJson, Slot: Kinded, Sub: Seri
         text: Vec<u8>,
         ask: impl FnOnce(Handle) -> Option<Self::Slot>,
     ) -> Option<Self::Msg>;
+
+    /// What the state `msg` was read at holds of the person's pending turns, when the message says so itself. A
+    /// program whose messages carry no state says nothing, which is the safe side: the message is a reading.
+    #[must_use]
+    fn covered(_msg: &Self::Msg, _pending: &BTreeMap<Turn, &str>) -> Covered {
+        Covered::default()
+    }
 
     /// `{"flags": …, "inputs": […]}` that a worker hands the page's class on the same module
     /// (`web/src/pages/rehearse.ts`), so the code a page's first readings run, its class's
@@ -68,6 +75,10 @@ pub struct Host<P: Hosted> {
     runtime: Runtime<P>,
     asks: Asks<P::Slot>,
     effects: Vec<P::Told>,
+    /// The turn of the person's last own step, until the page has read it.
+    turned: Option<Turn>,
+    /// What the box was told for each pending turn: the name of the object it wrote.
+    wrote: BTreeMap<Turn, String>,
     subs: Vec<SubPatch<Handle, P::Sub>>,
     /// The element each press came from, drawn busy, and the asks of its effects that are not yet
     /// answered. The element is drawn as the view says when its last ask is.
@@ -85,6 +96,8 @@ impl<P: Hosted> Host<P> {
             runtime,
             asks: Asks::default(),
             effects: Vec::new(),
+            turned: None,
+            wrote: BTreeMap::new(),
             subs: Vec::new(),
             pressed: BTreeMap::new(),
             theirs: BTreeSet::new(),
@@ -96,11 +109,46 @@ impl<P: Hosted> Host<P> {
     /// A bad input steps nothing, and neither does one that names an ask this host holds no more:
     /// that is `None`, as an event no handler took.
     pub fn input(&mut self, input: &str) -> Result<Option<Vec<u8>>, String> {
+        self.input_with(input, |msg, pending| P::covered(msg, pending))
+    }
+
+    /// As [`Host::input`], with `covers` to tell what the state the message was read at holds of the pending turns,
+    /// given each pending turn's object: the store it was read from knows, the host does not.
+    pub fn input_with(
+        &mut self,
+        input: &str,
+        covers: impl FnOnce(&P::Msg, &BTreeMap<Turn, &str>) -> Covered,
+    ) -> Result<Option<Vec<u8>>, String> {
         let input = prodrome_json::from_str(input).map_err(|e| format!("input: {e}"))?;
         let mut named = Named::outside();
         let msg = P::input(input, |handle| self.name(handle, &mut named));
-        let patches = msg.map(|msg| self.heard(msg, &named));
+        let patches = msg.map(|msg| {
+            let covered = covers(&msg, &self.pending());
+            self.heard(msg, &named, &covered)
+        });
         Ok(self.settled(patches))
+    }
+
+    /// The person's turns whose write is not yet ended, with the object each wrote.
+    #[must_use]
+    pub fn pending(&self) -> BTreeMap<Turn, &str> {
+        self.wrote
+            .iter()
+            .filter(|(turn, _)| self.runtime.pending().contains(turn))
+            .map(|(turn, object)| (*turn, object.as_str()))
+            .collect()
+    }
+
+    /// The turn of the person's last own step, once: the page reads it after the step to tell the box which turn an
+    /// effect belongs to, and reports back with [`Host::wrote`] what the box wrote for it.
+    pub fn turn(&mut self) -> Option<Turn> {
+        self.turned.take()
+    }
+
+    /// The host wrote `object` for `turn` in the box: the turn is pending until a state ends it.
+    pub fn wrote(&mut self, turn: Turn, object: String) {
+        self.wrote.insert(turn, object);
+        self.runtime.pend(turn);
     }
 
     /// As [`Host::input`]; the reply's text is the program's to parse.
@@ -108,7 +156,10 @@ impl<P: Hosted> Host<P> {
         let reply = prodrome_json::from_str(reply).map_err(|e| format!("reply: {e}"))?;
         let mut named = Named::outside();
         let msg = P::reply(reply, text, |handle| self.name(handle, &mut named));
-        let patches = msg.map(|msg| self.heard(msg, &named));
+        let patches = msg.map(|msg| {
+            let covered = P::covered(&msg, &self.pending());
+            self.heard(msg, &named, &covered)
+        });
         Ok(self.settled(patches))
     }
 
@@ -144,7 +195,8 @@ impl<P: Hosted> Host<P> {
         if pressed.is_some_and(|control| self.runtime.is_busy(control)) {
             return None;
         }
-        let (frame, released) = self.runtime.event(id, on, words)?;
+        let (turn, frame, released) = self.runtime.event(id, on, words)?;
+        self.turned = Some(turn);
         let (mut patches, asked) = self.took(frame);
         self.theirs.extend(&asked);
         patches.extend(self.took(released).0);
@@ -195,7 +247,8 @@ impl<P: Hosted> Host<P> {
     }
 
     fn sent(&mut self, msg: P::Msg) -> Vec<u8> {
-        let (frame, released) = self.runtime.own(msg);
+        let (turn, frame, released) = self.runtime.own(msg);
+        self.turned = Some(turn);
         let (mut patches, asked) = self.took(frame);
         self.theirs.extend(asked);
         patches.extend(self.took(released).0);
@@ -218,13 +271,15 @@ impl<P: Hosted> Host<P> {
     }
 
     /// A message from outside: the answer to the person's own ask, a source's first message and
-    /// what settles a cause of the person's step go through at once with the readings that wait;
-    /// any other is a reading. The asks a settling message makes are the person's too.
-    fn heard(&mut self, msg: P::Msg, named: &Named) -> Vec<u8> {
+    /// what was read at a state that includes a pending turn go through at once with the readings that wait;
+    /// any other is a reading. The asks a message of the person's makes are the person's too.
+    fn heard(&mut self, msg: P::Msg, named: &Named, covered: &Covered) -> Vec<u8> {
         if let Some(handle) = named.handle {
             self.asks.took(handle);
         }
-        let (frame, whose) = self.runtime.hear(msg, named.hearing);
+        let (frame, whose) = self.runtime.hear(msg, named.hearing, covered);
+        self.wrote
+            .retain(|turn, _| self.runtime.pending().contains(turn));
         let (patches, asked) = self.took(frame);
         if whose == Whose::Person {
             self.theirs.extend(asked);
@@ -257,7 +312,10 @@ impl<P: Hosted> Host<P> {
 
     /// The frame's listeners and effects as the host reads them, which names each ask by a handle;
     /// its patches, and the handles its effects asked.
-    fn took(&mut self, frame: Frame<P::Effect, P::Slot, P::Sub>) -> (Vec<u8>, BTreeSet<Handle>) {
+    fn took(
+        &mut self,
+        frame: Frame<P::Effect, P::Slot, P::Sub>,
+    ) -> (Vec<u8>, BTreeSet<Handle>) {
         let asks = &mut self.asks;
         self.subs
             .extend(frame.subs.into_iter().filter_map(|patch| match patch {
@@ -425,6 +483,15 @@ macro_rules! export_element {
             /// control it was pressed from is now drawn as the view says.
             pub fn let_go(&mut self, handle: u32) -> Vec<u8> {
                 self.host.let_go($crate::asks::Handle(handle))
+            }
+
+            /// The turn of the person's last own step, once.
+            pub fn turn(&mut self) -> Option<u32> {
+                self.host.turn().map(|turn| turn.0)
+            }
+
+            pub fn wrote(&mut self, turn: u32, object: String) {
+                self.host.wrote($crate::Turn(turn), object);
             }
 
             pub fn rehearsal() -> Option<String> {
