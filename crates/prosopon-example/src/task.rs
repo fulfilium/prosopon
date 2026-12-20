@@ -1,110 +1,45 @@
 use prodrome_json::FromJson;
+use prosopon_store::shelf::Object;
+use prosopon_store::tasks::{Standing, Task};
 use serde::Serialize;
-use viewtree::kit::{button, para};
+use viewtree::gap::Mark;
 use viewtree::{Node, view};
 
 use crate::msg::Msg;
 
-/// A task's name, given by the box and never reused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, FromJson, Serialize)]
-pub struct TaskId(pub u32);
-
-/// What the person asks of a task.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Step {
-    Take,
-    Undo,
-}
-
-impl Step {
-    #[must_use]
-    pub const fn path(self) -> &'static str {
-        match self {
-            Step::Take => "take",
-            Step::Undo => "undo",
-        }
-    }
-}
-
-/// Where the box keeps a task, as it says so.
-#[derive(Debug, Clone, PartialEq, Eq, FromJson)]
-#[serde(tag = "state", rename_all = "lowercase")]
-pub enum Standing {
-    Open,
-    Done,
-    /// The box would not do it, in its words.
-    Refused {
-        words: String,
-    },
-}
-
-/// What this page shows of a task.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum State {
-    /// The person asked and the box has not said.
-    Sending(Step),
-    Settled(Standing),
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Task {
-    pub id: TaskId,
-    pub title: String,
-    pub state: State,
-}
-
-/// A task as the box sends it.
-#[derive(Debug, Clone, FromJson)]
-pub struct Told {
-    pub id: TaskId,
-    pub title: String,
-    #[serde(flatten)]
-    pub standing: Standing,
-}
-
-impl From<Told> for Task {
-    fn from(
-        Told {
-            id,
-            title,
-            standing,
-        }: Told,
-    ) -> Self {
-        Task {
-            id,
-            title,
-            state: State::Settled(standing),
-        }
-    }
-}
-
-/// What the box sends down the tasks stream: every task as it now stands. The state it was served at comes beside it,
-/// as the input's `at`.
+/// What the store sends down its stream, and answers a send with: the objects it holds and the heads its history
+/// reaches.
 #[derive(Debug, Clone, FromJson)]
 pub struct Frame {
-    pub tasks: Vec<Told>,
+    pub objects: Vec<Object>,
+    pub heads: Vec<String>,
 }
 
-impl Task {
-    #[must_use]
-    pub fn view(&self) -> Node<Msg> {
-        let id = self.id;
-        let (state, press) = match &self.state {
-            State::Sending(_) => ("Sending…".to_owned(), None),
-            State::Settled(Standing::Open) => ("Open".to_owned(), Some(("Done", Msg::Take(id)))),
-            State::Settled(Standing::Done) => ("Done".to_owned(), Some(("Undo", Msg::Undo(id)))),
-            State::Settled(Standing::Refused { words }) => (
-                format!("Refused: {words}"),
-                Some(("Try again", Msg::Take(id))),
-            ),
-        };
-        let press = press.map(|(label, msg)| ("press".to_owned(), button("press", label, msg)));
-        let parts = [
-            ("title".to_owned(), para("title", self.title.as_str())),
-            ("state".to_owned(), para("state", state)),
-        ]
-        .into_iter()
-        .chain(press);
-        view! { Li "task" => parts }
-    }
+/// The body of a send: the objects the store has not taken.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Sent {
+    pub objects: Vec<Object>,
+}
+
+/// A task row: its title, its standing (or the mark's words in its place), and its press.
+#[must_use]
+pub fn view(id: &str, task: &Task, mark: Mark<'_>) -> Node<Msg> {
+    let (plain, press) = match task.standing {
+        Standing::Open => ("Open", "Done"),
+        Standing::Done => ("Done", "Undo"),
+        Standing::Disputed => ("Done on one device, open on another", "Done"),
+    };
+    let parts = [
+        (
+            "title".to_owned(),
+            viewtree::kit::para("title", task.title.as_str()),
+        ),
+        ("state".to_owned(), mark.secondary("state", plain)),
+        (
+            "press".to_owned(),
+            mark.press("press", press, Msg::Press(id.to_owned())),
+        ),
+    ];
+    let class = mark.row_class("task");
+    view! { Li {viewtree::Attr::Class => class} => parts }
 }

@@ -82,10 +82,34 @@ pub struct Unsettled<K> {
 }
 
 /// What a page reads of a part: its value, and the gap of each of the person's own writes to it.
-#[derive(Debug, Clone, PartialEq)]
 pub struct KnownPart<P: Part> {
     pub value: P::Value,
     pub gap: BTreeMap<ObjectKey, Unsettled<P::Key>>,
+}
+
+// By hand: a derive would ask the marker type `P` itself to be `Clone`, `Debug` and `PartialEq`.
+impl<P: Part> Clone for KnownPart<P> {
+    fn clone(&self) -> Self {
+        Self {
+            value: self.value.clone(),
+            gap: self.gap.clone(),
+        }
+    }
+}
+
+impl<P: Part> Debug for KnownPart<P> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("KnownPart")
+            .field("value", &self.value)
+            .field("gap", &self.gap)
+            .finish()
+    }
+}
+
+impl<P: Part> PartialEq for KnownPart<P> {
+    fn eq(&self, other: &Self) -> bool {
+        self.value == other.value && self.gap == other.gap
+    }
 }
 
 impl<P: Part> KnownPart<P> {

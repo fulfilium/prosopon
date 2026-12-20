@@ -31,14 +31,15 @@ impl<'a> Mark<'a> {
     #[must_use]
     pub fn of<K>(gap: Option<&'a Unsettled<K>>, now: u64) -> Self {
         match gap {
-            None => Mark::Quiet,
+            // Kept on this device speaks once, in the page's line, and not on the row.
+            None
+            | Some(Unsettled {
+                gap: Gap::KeptHere, ..
+            }) => Mark::Quiet,
             Some(Unsettled {
                 gap: Gap::Refused { words },
                 ..
             }) => Mark::Refused { words },
-            Some(Unsettled {
-                gap: Gap::KeptHere, ..
-            }) => Mark::Quiet,
             Some(Unsettled {
                 gap: Gap::Going,
                 at,

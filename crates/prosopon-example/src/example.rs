@@ -4,7 +4,7 @@ use viewtree::{Handle, Node, Program, Subs};
 
 use crate::model::Model;
 use crate::msg::Msg;
-use crate::{Act, Ask, Effect, Stream, Wire};
+use crate::{Ask, Effect, Reach, Sent, Stream, Wire};
 
 type Input = prosopon::Input<Nothing, Never, Ask, Stream>;
 
@@ -27,7 +27,7 @@ impl Program for Example {
     }
 
     fn subscriptions(_: &Model) -> Subs<crate::Slot, Self::Sub> {
-        let (slot, sub) = prosopon::stream(Stream::Tasks, TASKS.to_owned());
+        let (slot, sub) = prosopon::stream(Stream::Store, STORE.to_owned());
         Subs::new().with(slot, sub)
     }
 
@@ -36,29 +36,29 @@ impl Program for Example {
     }
 }
 
-/// Where the box streams the tasks from.
-const TASKS: &str = "/tasks/stream";
+/// Where the box streams the store from.
+const STORE: &str = "/store/stream";
 
-/// An input says nothing to this program but an answer, and a frame of the tasks.
+/// An input says nothing to this program but an answer, a frame of the store, and whether the stream is open.
 fn heard(input: Input) -> Option<Msg> {
     match input {
         Input::Answered { ask, answer } => Some(Msg::Answered(ask, answer)),
         Input::Heard {
-            ask: Stream::Tasks,
+            ask: Stream::Store,
             frame,
             ..
-        } => Some(Msg::Tasks(
+        } => Some(Msg::Store(
             prodrome_json::from_slice(frame.as_bytes()).map_err(|e| format!("{UNREAD} ({e})")),
         )),
-        Input::Context(Nothing {})
-        | Input::Opened { ask: Stream::Tasks }
-        | Input::Lost { ask: Stream::Tasks } => None,
+        Input::Opened { ask: Stream::Store } => Some(Msg::Reach(Reach::Online)),
+        Input::Lost { ask: Stream::Store } => Some(Msg::Reach(Reach::Offline)),
+        Input::Context(Nothing {}) => None,
         Input::Held { ask, .. } => match ask {},
     }
 }
 
 impl Hosted for Example {
-    type Told = prosopon::Effect<Handle, Act, Never>;
+    type Told = prosopon::Effect<Handle, Sent, Never>;
     fn told(effect: Effect, ask: impl FnMut(crate::Slot) -> Handle) -> Self::Told {
         prosopon::told(effect, ask)
     }

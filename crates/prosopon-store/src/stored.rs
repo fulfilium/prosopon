@@ -19,6 +19,15 @@ impl<S: Parts<Shared = Tasks>> Default for Stored<S> {
     }
 }
 
+impl<S: Parts<Shared = Tasks>> Clone for Stored<S> {
+    fn clone(&self) -> Self {
+        Self {
+            known: self.known.clone(),
+            shelf: self.shelf.clone(),
+        }
+    }
+}
+
 impl<S: Parts<Shared = Tasks>> Stored<S> {
     /// The person's act, at `now` ms on the page's clock: the shared part's events are written to the shelf and
     /// every other part's are applied to the state.

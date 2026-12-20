@@ -1,5 +1,5 @@
 //! A program written against the framework and nothing else: a counter, a feed a clock adds to, a list of rows with a
-//! field each, and the count typeset by the host. One model, one `update`, a `view` of the model,
+//! field each, the count typeset by the host, and the tasks of a shared store. One model, one `update`, a `view` of the model,
 //! and every effect a value `update` returns.
 #![forbid(unsafe_code)]
 
@@ -17,18 +17,15 @@ pub use ask::{Ask, Stream};
 pub use example::Example;
 pub use model::Model;
 pub use msg::Msg;
+pub use prosopon_store::shelf::Reach;
 pub use row::{Row, RowId};
-pub use task::{Task, TaskId};
+pub use task::{Frame, Sent};
 
-/// What `update` asks the host to do: the framework's effects, with an empty POST body and none of
-/// this program's own.
-pub type Effect = prosopon::Effect<Ask, Act, Never>;
+/// What `update` asks the host to do: the framework's effects, with the objects the store has not taken as the body
+/// of the one POST and none of this program's own.
+pub type Effect = prosopon::Effect<Ask, Sent, Never>;
 
-/// The body of a request for an act: the box needs nothing but the path.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
-pub struct Act {}
-
-/// The name of each source and ask of this program: it holds no reading, and listens to the tasks stream.
+/// The name of each source and ask of this program: it holds no reading, and listens to the store's stream.
 pub type Slot = prosopon::Slot<Never, Ask, Stream>;
 
 /// What the host tells this program, as it prints it: each ask a handle, and an answer's body beside it.

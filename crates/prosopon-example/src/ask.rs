@@ -1,27 +1,24 @@
-use crate::task::TaskId;
-
 /// A question this program asks the host and takes the answer of later.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
     /// The Typst the host holds for the count `count`, as HTML.
     Typeset { count: i64 },
-    /// The clock: a reading of the feed, a new line, every [`TICK`] ms.
+    /// The clock: a new line of the feed, and a second more on the page's own time, every [`crate::model::TICK`] ms.
     Tick,
-    /// The box's word on the request of the person's act `act` on `task`: taken in, or refused outright. How the act
-    /// ends comes on the tasks stream.
-    Act { task: TaskId },
+    /// The store's answer to the objects sent it: what it holds now, or why no answer came.
+    Send,
 }
 
-viewtree::kinded!(Ask: Typeset, Tick, Act);
+viewtree::kinded!(Ask: Typeset, Tick, Send);
 
 /// A stream this program listens to.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Stream {
-    /// The tasks: the whole list as it opens, and again whenever the box moves one.
-    Tasks,
+    /// The store of tasks: what it holds as the stream opens, and again whenever it takes or refuses an object.
+    Store,
 }
 
-viewtree::kinded!(Stream: Tasks);
+viewtree::kinded!(Stream: Store);
 
 impl Ask {
     /// The block this ask fills. The key names the count, so an answer that comes late fills

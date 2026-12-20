@@ -16,6 +16,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 viewtree = { path = "../viewtree", features = ["host"] }
 prosopon = { path = "../prosopon" }
+prosopon-store = { path = "../prosopon-store" }
 prodrome_json.workspace = true
 serde.workspace = true
 

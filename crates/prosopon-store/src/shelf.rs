@@ -53,9 +53,10 @@ struct Own {
     at: u64,
 }
 
+/// The replica is read from the objects held whenever it is needed, so a shelf is a plain value that clones.
+#[derive(Clone)]
 pub struct Shelf {
     held: BTreeMap<String, Object>,
-    replica: Replica<Kind>,
     own: BTreeMap<String, Own>,
     /// The heads the store of record has said its history reaches.
     frontier: BTreeSet<String>,
@@ -106,16 +107,10 @@ fn instant(ms: u64) -> Result<Datetime, String> {
 
 impl Shelf {
     /// A shelf that holds nothing and reaches the store.
-    ///
-    /// # Panics
-    ///
-    /// Never: no objects have a reading.
     #[must_use]
     pub fn empty() -> Self {
-        let held = BTreeMap::new();
         Self {
-            replica: replica_of(&held).expect("a replica of nothing"),
-            held,
+            held: BTreeMap::new(),
             own: BTreeMap::new(),
             frontier: BTreeSet::new(),
             reach: Reach::Online,
@@ -140,7 +135,7 @@ impl Shelf {
             });
             there.refused = there.refused.take().or(object.refused);
         }
-        self.replica = replica_of(&held)?;
+        replica_of(&held)?;
         self.held = held;
         self.frontier.extend(heads);
         Ok(())
@@ -162,7 +157,8 @@ impl Shelf {
         let print = canonical(&Both::<_, prodrome::definitions::Definitions>::of(
             Side::Left(made),
         ));
-        let answer: Value = serde_json::from_str(&append(&mut self.replica, &print, None)?)
+        let mut replica = replica_of(&self.held)?;
+        let answer: Value = serde_json::from_str(&append(&mut replica, &print, None)?)
             .map_err(|e| e.to_string())?;
         let hash = answer["hash"].as_str().ok_or("no name")?.to_owned();
         for object in answer["objects"].as_array().into_iter().flatten() {
@@ -195,7 +191,8 @@ impl Shelf {
             .zip(0..)
             .map(|((hash, _), n)| (Turn(n), hash.as_str()))
             .collect();
-        let covered = covers(&self.replica, Some(&at), &pending)?;
+        let replica = replica_of(&self.held)?;
+        let covered = covers(&replica, Some(&at), &pending)?;
         let gap = writes
             .iter()
             .zip(0..)
@@ -222,7 +219,7 @@ impl Shelf {
             })
             .collect();
         Ok(KnownPart {
-            value: tasks::read(&self.replica)?,
+            value: tasks::read(&replica)?,
             gap,
         })
     }
