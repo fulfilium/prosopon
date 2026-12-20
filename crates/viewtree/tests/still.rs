@@ -20,6 +20,8 @@ enum Msg {
     Act(u8),
     /// The box's answer to `Act(cause)`: a whole state.
     Settled(Vec<(u8, u8)>, u8),
+    /// A whole state the box folded for some device; the program cannot tell whose.
+    Fold(Vec<(u8, u8)>),
 }
 
 struct List;
@@ -39,7 +41,7 @@ impl Program for List {
 
     fn update(model: &mut Self::Model, msg: Msg) -> Vec<u8> {
         match msg {
-            Msg::Reading(rows) | Msg::Settled(rows, _) => *model = rows,
+            Msg::Reading(rows) | Msg::Settled(rows, _) | Msg::Fold(rows) => *model = rows,
             Msg::Act(cause) => return vec![cause],
             Msg::Append(key) => {
                 if model.iter().all(|r| r.0 != key) {
@@ -61,6 +63,8 @@ impl Program for List {
     fn settles(msg: &Msg) -> Vec<u8> {
         match msg {
             Msg::Settled(_, cause) => vec![*cause],
+            // What an application wrote by hand: any fold lands the act.
+            Msg::Fold(_) => vec![ACT],
             Msg::Reading(_) | Msg::Append(_) | Msg::Bump(_) | Msg::Act(_) => Vec::new(),
         }
     }
@@ -79,6 +83,9 @@ impl Program for List {
             .node()
     }
 }
+
+/// The act the person makes in the laws of the answer to an act.
+const ACT: u8 = 7;
 
 type Rows = Vec<(u8, u8)>;
 
@@ -258,6 +265,32 @@ proptest! {
         prop_assert_eq!(heard.model(), read.model());
         prop_assert_eq!(heard.waiting(), read.waiting());
         prop_assert_eq!(frame.patches, plain.patches);
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(cases()))]
+
+    /// Law 3 of the plan: a fold that holds only another device's write is not the answer to this device's act, and
+    /// its asks are not the person's.
+    #[test]
+    fn another_devices_fold_is_not_the_answer(before in steps(), theirs in rows()) {
+        let mut rt = after(&before);
+        drop(rt.own(Msg::Act(ACT)));
+        let (_, whose) = rt.hear(Msg::Fold(theirs), Hearing::Reading);
+        prop_assert_eq!(whose, Whose::Outside);
+    }
+
+    /// Law 6 of the plan: a reading that is what the person's press already did to the page is taken, with nothing
+    /// to say that it is theirs.
+    #[test]
+    fn an_optimistic_reading_is_taken(before in steps(), key in 0u8..6) {
+        let mut rt = after(&before);
+        drop(rt.own(Msg::Bump(key)));
+        let model = rt.model().clone();
+        let frame = rt.reading(Msg::Reading(model));
+        prop_assert!(frame.patches.is_empty());
+        prop_assert_eq!(rt.waiting(), 0);
     }
 }
 
