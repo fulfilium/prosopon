@@ -16,6 +16,14 @@
   .toast { position: fixed; bottom: 1rem; left: 1rem; padding: 0.5rem 1rem; background: CanvasText; color: Canvas; }
   .toast.standing { display: flex; gap: 1rem; align-items: center; }
   .toast[hidden] { display: none; }
+  .task { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "title press" "state press"; column-gap: 0.5rem; align-items: center; min-height: 3.2rem; border-bottom: 1px solid color-mix(in srgb, CanvasText 25%, transparent); padding-block: 0.25rem; }
+  .task .title { grid-area: title; margin: 0; }
+  .task .state { grid-area: state; margin: 0; min-width: 0; font-size: 0.85rem; opacity: 0.75; }
+  .task .press { grid-area: press; }
+  .task.refused .title { text-decoration: line-through; }
+  .clipped { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pinned { position: fixed; inset: auto 0 0 0; }
+  .pinned > * { margin: 0; padding: 0.5rem 1rem; background: CanvasText; color: Canvas; font-size: 0.85rem; }
 </style>
 </head>
 <body>

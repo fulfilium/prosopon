@@ -33,7 +33,8 @@ const typeset = (path: string): Answer => {
 }
 
 // How this page's port answers, which the browser scene reads to photograph a press that waits and one that is refused:
-// `?answer=slow` holds each answer for 3 s, `?answer=refused` refuses it, and any other page answers at once.
+// `?answer=slow` holds each answer for 3 s, `?answer=refused` refuses it, and any other page answers at once. A send to the
+// store has two more: `stuck` and `offline`.
 const answering = new URLSearchParams(location.search).get("answer")
 const answer = (path: string): Promise<Answer> =>
   answering === "refused"
@@ -42,11 +43,12 @@ const answer = (path: string): Promise<Answer> =>
 
 const ports: effects.Ports = {
   read: answer,
-  post: (path, _, wrote) => {
-    const object = office.post(path)
-    if (object === null) return Promise.resolve(plain.refused(path))
-    wrote(object)
-    return Promise.resolve(effects.done({}))
+  post: (path, body) => {
+    if (path !== "/store/send") return Promise.resolve(plain.refused(path))
+    // `?answer=stuck` never answers a send, and `?answer=offline` answers that the store cannot be reached.
+    if (answering === "stuck") return new Promise<Answer>(() => {})
+    if (answering === "offline") return Promise.resolve({ type: "Refused", status: 0, words: "no connection" })
+    return office.send(body).then(frame => effects.done(JSON.parse(frame)))
   },
   toast: plain.toast,
   offered: 5000,

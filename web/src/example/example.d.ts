@@ -23,3 +23,11 @@ export class ExamplePage implements run.Module {
   let_go(handle: number): Uint8Array
   free(): void
 }
+
+/** The example's store of record: the objects of its tasks, and what it says to a send. */
+export class ExampleOffice {
+  constructor()
+  frame(): string
+  send(body: string): string
+  free(): void
+}

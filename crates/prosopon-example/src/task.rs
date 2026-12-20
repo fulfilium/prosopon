@@ -1,7 +1,7 @@
 use prodrome_json::FromJson;
 use prosopon_store::shelf::Object;
 use prosopon_store::tasks::{Standing, Task};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use viewtree::gap::Mark;
 use viewtree::{Node, view};
 
@@ -9,14 +9,14 @@ use crate::msg::Msg;
 
 /// What the store sends down its stream, and answers a send with: the objects it holds and the heads its history
 /// reaches.
-#[derive(Debug, Clone, FromJson)]
+#[derive(Debug, Clone, FromJson, Serialize)]
 pub struct Frame {
     pub objects: Vec<Object>,
     pub heads: Vec<String>,
 }
 
 /// The body of a send: the objects the store has not taken.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Sent {
     pub objects: Vec<Object>,
 }

@@ -7,6 +7,7 @@ pub mod ask;
 pub mod example;
 pub mod model;
 pub mod msg;
+pub mod office;
 pub mod row;
 pub mod task;
 
