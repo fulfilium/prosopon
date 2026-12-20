@@ -6,9 +6,11 @@
 //!    `Refused` with the store's words when it refused it, else `Going` while the store is reachable and
 //!    `KeptHere` while it is not. A view part has no gap.
 //!
-//! Beside them, the runtime's `Store` source is what it sends: the writes neither taken nor refused, oldest first,
-//! while the store is reachable, and a wait for the network while it is not. A tick or a view part's event never
-//! moves it.
+//! Beside them, the runtime's `Store` source is what it sends: the writes neither taken nor refused, oldest first
+//! (none is a read), while the store is reachable, and a wait for the network while it is not. A tick or a view
+//! part's event never moves it.
+//!
+//! R. With nothing to send, the store's answer of what another replica wrote is in what the page reads.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -57,6 +59,8 @@ const NO: &str = "No such row.";
 struct Answer {
     taken: Vec<ObjectKey>,
     refused: Vec<(ObjectKey, String)>,
+    /// The rows other replicas marked, which the store holds.
+    others: BTreeSet<u8>,
 }
 
 /// The person's writes, in the order sealed, and the store's last word on each.
@@ -65,6 +69,7 @@ struct Held {
     own: Vec<(ObjectKey, u8, u64)>,
     taken: BTreeSet<ObjectKey>,
     refused: BTreeMap<ObjectKey, String>,
+    heard: BTreeSet<u8>,
 }
 
 impl Replica for Held {
@@ -85,6 +90,7 @@ impl Replica for Held {
                 .iter()
                 .filter(|(key, ..)| !self.refused.contains_key(key))
                 .map(|(_, row, _)| *row)
+                .chain(self.heard.iter().copied())
                 .collect(),
             own: self
                 .own
@@ -107,6 +113,7 @@ impl Replica for Held {
     fn join(&mut self, answer: Answer) -> Result<(), String> {
         self.taken.extend(answer.taken);
         self.refused.extend(answer.refused);
+        self.heard.extend(answer.others);
         Ok(())
     }
 }
@@ -121,6 +128,7 @@ fn store(objects: &[(ObjectKey, u8)]) -> Answer {
             .into_iter()
             .map(|(key, _)| (key.clone(), NO.to_owned()))
             .collect(),
+        others: BTreeSet::new(),
     }
 }
 
@@ -216,22 +224,22 @@ impl Account {
             .collect()
     }
 
-    fn syncing(&self) -> Option<Syncing<(ObjectKey, u8)>> {
+    fn syncing(&self) -> Syncing<(ObjectKey, u8)> {
         let mut open: Vec<_> = self
             .writes
             .iter()
             .filter(|(key, ..)| !self.fate.contains_key(key))
             .collect();
         open.sort_by_key(|(_, _, at)| *at);
-        match (open.is_empty(), self.online) {
-            (true, _) => None,
-            (false, true) => Some(Syncing::Send {
+        if self.online {
+            Syncing::Send {
                 objects: open
                     .into_iter()
                     .map(|(k, row, _)| (k.clone(), *row))
                     .collect(),
-            }),
-            (false, false) => Some(Syncing::Wait),
+            }
+        } else {
+            Syncing::Wait
         }
     }
 }
@@ -318,7 +326,7 @@ proptest! {
             prop_assert!(after.now.gap.is_empty() && after.draft.gap.is_empty());
 
             // The source.
-            prop_assert_eq!(syncing(&runtime), account.syncing());
+            prop_assert_eq!(syncing(&runtime), Some(account.syncing()));
             if matches!(step, Step::Act(Act::Tick(_) | Act::Type(_))) {
                 let moved = frame.subs.iter().any(|p| {
                     matches!(p, SubPatch::Start { slot: Slot::Store, .. } | SubPatch::Stop { slot: Slot::Store })
@@ -326,5 +334,29 @@ proptest! {
                 prop_assert!(!moved);
             }
         }
+    }
+}
+
+proptest! {
+    /// R: a second replica writes, the page has nothing to send, and after the runtime's read its `Known` holds the
+    /// second replica's write beside the page's own.
+    #[test]
+    fn law_r(own in prop::collection::btree_set(0u8..8, 0..4), theirs in prop::collection::btree_set(0u8..8, 1..4)) {
+        let mut other = Held::default();
+        for row in &theirs {
+            other.seal(row, 0).unwrap();
+        }
+        let (mut runtime, _) = Running::start(());
+        for row in &own {
+            runtime.send(Msg::Act(Act::Mark(*row)));
+        }
+        let Some(Syncing::Send { objects }) = syncing(&runtime) else { panic!("the store is reachable") };
+        let mut answer = store(&objects);
+        prop_assert!(answer.refused.is_empty());
+        runtime.send(Msg::Store(Heard::Took(answer.clone())));
+        prop_assert_eq!(syncing(&runtime), Some(Syncing::Send { objects: Vec::new() }));
+        answer.others = other.read().unwrap().value;
+        runtime.send(Msg::Store(Heard::Took(answer)));
+        prop_assert_eq!(known(&runtime).marks.value, &own | &theirs);
     }
 }

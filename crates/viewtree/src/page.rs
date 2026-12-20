@@ -3,9 +3,11 @@
 //! The runtime owns the replica of the page's shared part. An event of a view or device part is applied to what
 //! the page reads at once; an event of the shared part is sealed into the replica, and what the page reads of that
 //! part is the replica's reading, with a [`Gap`] for each of the person's own writes the store has not taken. The
-//! runtime sends those writes as one of its own sources, `Store`, beside the page's: the source is the writes not
-//! yet taken, so a write starts it, the store's answer or a change of reach starts it again, and nothing else does.
-//! A source is no press's effect, so sending never draws a control busy.
+//! runtime keeps that part equal to the store of record as one of its own sources, `Store`, beside the page's: the
+//! source is the writes not yet taken, sent to a store that answers with what it holds, and it holds no writes when
+//! the page has none to send. A write starts it, the store's answer or a change of reach starts it again, and nothing
+//! else does; a host that serves it asks again after a pause, so a write another device made is heard. A source is no
+//! press's effect, so sending never draws a control busy.
 //!
 //! A page's effects are its own type, and nothing the page is given holds a write it could send: the replica is
 //! moved into the runtime by [`Page::init`], [`Page::act`] sees only what the page reads, and a host that holds the
@@ -96,7 +98,9 @@ pub enum Reach {
     Offline,
 }
 
-/// The runtime's source: the writes to send, or, while the store is out of reach, a wait for the network.
+/// The runtime's source: the writes to send, each answered with what the store holds, or, while the store is out of
+/// reach, a wait for the network. With no writes to send, `Send` is a read of the store of record. A host serves it
+/// again after a pause, so that what other devices write is heard.
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "host", derive(serde::Serialize, ts_rs::TS))]
 #[cfg_attr(feature = "host", serde(tag = "type"))]
@@ -323,15 +327,13 @@ impl<G: Page> Program for Paged<G> {
         let page = page
             .iter()
             .map(|(slot, sub)| (Slot::Page(slot.clone()), Sub::Page(sub.clone())));
-        let store = match (running.outbox.is_empty(), running.reach) {
-            (true, _) => None,
-            (false, Reach::Online) => Some(Syncing::Send {
+        let store = match running.reach {
+            Reach::Online => Syncing::Send {
                 objects: running.outbox.clone(),
-            }),
-            (false, Reach::Offline) => Some(Syncing::Wait),
+            },
+            Reach::Offline => Syncing::Wait,
         };
-        page.chain(store.map(|s| (Slot::Store, Sub::Store(s))))
-            .collect()
+        page.chain([(Slot::Store, Sub::Store(store))]).collect()
     }
 }
 

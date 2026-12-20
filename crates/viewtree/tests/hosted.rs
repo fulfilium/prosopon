@@ -177,7 +177,11 @@ fn the_store_is_one_source_a_write_starts_and_an_answer_or_the_reach_moves() {
     let (mut host, first) = Host::<Paged<Sheet>>::start("null").expect("flags");
     let mut dom = Dom::default();
     dom.apply(&patch::decode(&first).expect("patches read back"));
-    assert_eq!(subs(&mut host), json!([]), "nothing to send, no source");
+    assert_eq!(
+        subs(&mut host)[0]["source"],
+        json!({"type": "Send", "objects": []}),
+        "nothing to send is a read"
+    );
     let mut all = Vec::new();
     dom.ids(ROOT, &mut all);
     let button = all
@@ -231,11 +235,9 @@ fn the_store_is_one_source_a_write_starts_and_an_answer_or_the_reach_moves() {
     let stored = json!({"type": "Stored", "ask": store}).to_string();
     let answer = json!({"taken": ["m0"]}).to_string().into_bytes();
     assert!(host.reply(&stored, answer).expect("reads").is_some());
-    assert_eq!(subs(&mut host), json!([{"type": "Stop", "slot": store}]));
-
-    let stale = json!({"type": "Online", "ask": store}).to_string();
-    assert!(
-        host.input(&stale).expect("reads").is_none(),
-        "a stopped source steps nothing"
+    assert_eq!(
+        subs(&mut host)[0]["source"],
+        json!({"type": "Send", "objects": []}),
+        "what is taken, the source reads again"
     );
 }
