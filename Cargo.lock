@@ -3040,7 +3040,9 @@ dependencies = [
 name = "prosopon-store"
 version = "0.0.0"
 dependencies = [
+ "chrono",
  "prodrome-core",
+ "prodrome-json",
  "prodrome-wasm-exports",
  "proptest",
  "prosopon",
