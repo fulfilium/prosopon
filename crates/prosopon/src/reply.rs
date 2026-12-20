@@ -73,6 +73,7 @@ impl<H, A> Reply<H, A> {
                 ask,
                 reading: Reading::Val { v: answer },
                 behind,
+                at: None,
             },
             Reply::Answered { ask } => Input::Answered { ask, answer },
         }

@@ -1,10 +1,11 @@
-use prodrome_json::{At, Claimed, FromJson, FromMembers, Obj, Refused, View};
+use prodrome_json::{At as Place, Claimed, FromJson, FromMembers, Obj, Refused, View};
 use ts_rs::TS;
 use viewtree::asks::Handle;
 use viewtree::kit::Reading;
 use viewtree::wire::{members, tagged};
 use viewtree::{Answer, Beside, Text};
 
+use crate::at::At;
 use crate::behind::Behind;
 use crate::never::Never;
 use crate::slot::Slot;
@@ -18,6 +19,8 @@ pub enum Input<C, H, A, S = Never, B = Text> {
         ask: H,
         reading: Reading<Answer<B>>,
         behind: Option<Behind>,
+        /// The state the reading was read at; none means it includes nothing of the person's.
+        at: Option<At>,
     },
     Answered {
         ask: A,
@@ -39,7 +42,7 @@ pub enum Input<C, H, A, S = Never, B = Text> {
 impl<C: FromMembers, H: FromJson, A: FromJson, S: FromJson, B: FromJson> FromJson
     for Input<C, H, A, S, B>
 {
-    fn read(at: At<'_>) -> Result<Self, Refused> {
+    fn read(at: Place<'_>) -> Result<Self, Refused> {
         let (object, tag) = tagged(at)?;
         match tag {
             "Context" => {
@@ -47,11 +50,13 @@ impl<C: FromMembers, H: FromJson, A: FromJson, S: FromJson, B: FromJson> FromJso
                 C::read_in(object, View::Whole(claimed)).map(Input::Context)
             }
             "Held" => {
-                let [ask, reading, behind] = members(object, &["ask", "reading", "behind"])?;
+                let [ask, reading, behind, at] =
+                    members(object, &["ask", "reading", "behind", "at"])?;
                 Ok(Input::Held {
                     ask: object.get(ask, "ask")?,
                     reading: object.get(reading, "reading")?,
                     behind: object.get(behind, "behind")?,
+                    at: object.get(at, "at")?,
                 })
             }
             "Answered" => {
@@ -102,10 +107,12 @@ impl<C, B> Input<C, Handle, Handle, Handle, B> {
                 ask: handle,
                 reading,
                 behind,
+                at,
             } => Input::Held {
                 ask: ask(handle)?.held()?,
                 reading,
                 behind,
+                at,
             },
             Input::Answered {
                 ask: handle,
@@ -144,10 +151,12 @@ impl<C, H, A, S> Input<C, H, A, S, Beside> {
                 ask,
                 reading,
                 behind,
+                at,
             } => Input::Held {
                 ask,
                 reading: reading.map(refused),
                 behind,
+                at,
             },
             Input::Answered { ask, answer } => Input::Answered {
                 ask,
