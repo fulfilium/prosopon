@@ -92,7 +92,9 @@ fn expand(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
     let mut shared = Vec::new();
     let mut sharing = Vec::new();
     for f in &fields.named {
-        let name = f.ident.clone().expect("named");
+        let name = f.ident.clone().ok_or_else(|| {
+            syn::Error::new(syn::spanned::Spanned::span(f), "a part is a named field")
+        })?;
         let at = place(&f.attrs, &name)?;
         let variant = Ident::new(&camel(&name.to_string()), name.span());
         markers.push(Ident::new(&format!("{state}{variant}"), name.span()));
