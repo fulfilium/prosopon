@@ -332,3 +332,155 @@ impl<G: Page> Program for Paged<G> {
             .collect()
     }
 }
+
+#[cfg(feature = "host")]
+pub use hosted::{HostedPage, Input, Reply};
+
+/// A page a host drives over JSON. The store's source talks in three inputs of its own, named by the handle of the
+/// `Store` slot: `{"type": "Stored", "ask"}` with the store's answer as its text, `{"type": "Unreached", "ask"}`, and
+/// `{"type": "Online", "ask"}`. A page's own inputs must not use those three names.
+#[cfg(feature = "host")]
+mod hosted {
+    use prodrome_json::{At as Json, FromJson, Refused};
+    use serde::Serialize;
+
+    use super::{Heard, Msg, Page, Paged, Replica, Slot};
+    use crate::host::Hosted;
+    use crate::{At, Frontier, Handle, Kinded};
+
+    pub trait HostedPage:
+        Page<
+            Flags: FromJson,
+            Slot: Kinded,
+            Sub: Serialize,
+            Replica: Replica<Object: Serialize, Answer: FromJson>,
+        >
+    {
+        type Told: Serialize;
+        fn told(effect: Self::Effect, ask: impl FnMut(Self::Slot) -> Handle) -> Self::Told;
+        type Input: FromJson + Frontier;
+        fn input(
+            input: Self::Input,
+            ask: impl FnOnce(Handle) -> Option<Self::Slot>,
+        ) -> Option<Self::Act>;
+        type Reply: FromJson;
+        fn reply(
+            reply: Self::Reply,
+            text: Vec<u8>,
+            ask: impl FnOnce(Handle) -> Option<Self::Slot>,
+        ) -> Option<Self::Act>;
+    }
+
+    impl<S: Kinded> Kinded for Slot<S> {
+        fn kind(&self) -> &'static str {
+            match self {
+                Self::Page(slot) => slot.kind(),
+                Self::Store => "Store",
+            }
+        }
+    }
+
+    #[derive(FromJson)]
+    #[serde(tag = "type")]
+    enum Said {
+        Unreached { ask: Handle },
+        Online { ask: Handle },
+    }
+
+    #[derive(FromJson)]
+    #[serde(tag = "type")]
+    enum Stored {
+        Stored { ask: Handle },
+    }
+
+    /// An input of the store's source, or of the page's.
+    pub enum Input<I> {
+        Unreached(Handle),
+        Online(Handle),
+        Page(I),
+    }
+
+    /// The store's answer, or a reply of the page's.
+    pub enum Reply<R> {
+        Store(Handle),
+        Page(R),
+    }
+
+    impl<I: FromJson> FromJson for Input<I> {
+        fn read(at: Json<'_>) -> Result<Self, Refused> {
+            at.read::<Said>()
+                .map(|said| match said {
+                    Said::Unreached { ask } => Self::Unreached(ask),
+                    Said::Online { ask } => Self::Online(ask),
+                })
+                .or_else(|_| at.read().map(Self::Page))
+        }
+    }
+
+    impl<R: FromJson> FromJson for Reply<R> {
+        fn read(at: Json<'_>) -> Result<Self, Refused> {
+            at.read::<Stored>()
+                .map(|Stored::Stored { ask }| Self::Store(ask))
+                .or_else(|_| at.read().map(Self::Page))
+        }
+    }
+
+    impl<I: Frontier> Frontier for Input<I> {
+        fn at(&self) -> Option<&At> {
+            match self {
+                Self::Unreached(_) | Self::Online(_) => None,
+                Self::Page(input) => input.at(),
+            }
+        }
+    }
+
+    /// The page's own ask a handle names; none for the store's.
+    fn page<S>(slot: Option<Slot<S>>) -> Option<S> {
+        match slot {
+            Some(Slot::Page(slot)) => Some(slot),
+            Some(Slot::Store) | None => None,
+        }
+    }
+
+    impl<G: HostedPage> Hosted for Paged<G> {
+        type Told = G::Told;
+        fn told(effect: G::Effect, mut ask: impl FnMut(Slot<G::Slot>) -> Handle) -> G::Told {
+            G::told(effect, |slot| ask(Slot::Page(slot)))
+        }
+
+        type Input = Input<G::Input>;
+        fn input(
+            input: Self::Input,
+            ask: impl FnOnce(Handle) -> Option<Slot<G::Slot>>,
+        ) -> Option<Msg<G>> {
+            let (handle, heard) = match input {
+                Input::Unreached(handle) => (handle, Heard::Unreached),
+                Input::Online(handle) => (handle, Heard::Online),
+                Input::Page(input) => {
+                    return G::input(input, |handle| page(ask(handle))).map(Msg::Act);
+                }
+            };
+            matches!(ask(handle), Some(Slot::Store)).then_some(Msg::Store(heard))
+        }
+
+        type Reply = Reply<G::Reply>;
+        fn reply(
+            reply: Self::Reply,
+            text: Vec<u8>,
+            ask: impl FnOnce(Handle) -> Option<Slot<G::Slot>>,
+        ) -> Option<Msg<G>> {
+            match reply {
+                // An answer that does not read steps nothing: the writes stay going until a write or the reach moves.
+                Reply::Store(handle) => match ask(handle) {
+                    Some(Slot::Store) => prodrome_json::from_slice(&text)
+                        .ok()
+                        .map(|answer| Msg::Store(Heard::Took(answer))),
+                    Some(Slot::Page(_)) | None => None,
+                },
+                Reply::Page(reply) => {
+                    G::reply(reply, text, |handle| page(ask(handle))).map(Msg::Act)
+                }
+            }
+        }
+    }
+}
