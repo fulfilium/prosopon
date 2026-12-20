@@ -19,6 +19,7 @@ pub mod kit;
 #[cfg(feature = "host")]
 pub mod machine;
 pub mod node;
+pub mod page;
 pub mod paint;
 pub mod parts;
 pub mod patch;
