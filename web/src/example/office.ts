@@ -1,7 +1,9 @@
 // The example's box, kept in the page: no server runs behind it. It holds two tasks and tells the page about them as a
 // stream does, one whole frame at a time. A person's act is answered at once ("taken"); the verdict follows later, as a
-// frame whose `ends` names the object the box sealed for the act, as a real box's would. The box takes every act on the first task and refuses
+// frame served at a state that holds the object the box sealed for the act, as a real box's would say. The box takes every act on the first task and refuses
 // every one on the second, which is how the page shows a refusal that applies the moment it is heard.
+
+import type { At } from "../wire/generated/viewtree"
 
 type Standing = { readonly state: "open" } | { readonly state: "done" } | { readonly state: "refused"; readonly words: string }
 type Task = { readonly id: number; readonly title: string } & Standing
@@ -15,17 +17,20 @@ export namespace office {
     { id: 1, title: "Send the report to Ada", state: "open" },
     { id: 2, title: "Close Ada's account", state: "open" },
   ]
-  const listeners = new Set<(frame: string) => void>()
+  const listeners = new Set<(frame: string, at: At) => void>()
+  // The objects the box has written so far: every state it serves holds them.
+  const landed: string[] = []
+  const state = (): At => ({ read: { tasks: [...landed] }, waiting: [], refused: [] })
 
-  const tell = (ends: readonly string[]): void => {
-    const frame = JSON.stringify({ ends, tasks })
-    listeners.forEach(send => send(frame))
+  const tell = (): void => {
+    const frame = JSON.stringify({ tasks })
+    listeners.forEach(send => send(frame, state()))
   }
 
   // The stream: its first frame is the whole list, sent when the page opens it.
-  export const watch = (send: (frame: string) => void): (() => void) => {
+  export const watch = (send: (frame: string, at: At) => void): (() => void) => {
     listeners.add(send)
-    send(JSON.stringify({ ends: [], tasks }))
+    send(JSON.stringify({ tasks }), state())
     return () => void listeners.delete(send)
   }
 
@@ -45,7 +50,8 @@ export namespace office {
     setTimeout(() => {
       const at = tasks.findIndex(t => t.id === id)
       if (at >= 0) tasks[at] = { id, title: (tasks[at]?.title ?? ""), ...verdict(id, step) }
-      tell([object])
+      landed.push(object)
+      tell()
     }, VERDICT_MS)
     return object
   }
