@@ -237,6 +237,19 @@ correct frontiers.
    a reading that includes the person's write and nothing else is taken with `Taken`, whatever
    `includes` says. This shows (b) and (c) agree where both apply.
 
+### Inclusion is monotone, and a turn always ends
+
+A state that includes the person's write keeps including it in every later state, because a fold
+only adds. So while a turn is pending, another device's fold that includes the person's write
+passes as the person's. It is the person's: that state does include their write. A reading that
+arrives before the host has said what the turn wrote is heard as outside, and the next fold passes,
+since it includes the write too.
+
+A turn always ends, by one of three things: the box refuses the write (the object is held as
+refused), the write lands in a state the host reads and nothing it waits on is open, or the round
+is closed. No timeout ends a turn. `prosopon-store/tests/covers.rs` checks the first two over two
+real replicas.
+
 ## One held state in place of `held` and `ahead`
 
 Today `held: Vec<P::Msg>` grows by one per reading. `ahead()` clones the model and replays every
