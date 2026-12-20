@@ -103,7 +103,8 @@ pub enum Hearing {
 /// Whose the frame of a message from outside is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Whose {
-    /// The message settled a cause of the person's step, so the asks of the frame are the person's too.
+    /// The answer to an ask of the person's step, or a message that settled a cause of it: the asks of the frame are
+    /// the person's too.
     Person,
     /// Not the person's: a reading, an answer, or a load.
     Outside,
@@ -258,10 +259,9 @@ impl<P: Program<Model: Clone>> Runtime<P> {
             .iter()
             .filter(|cause| self.owed.remove(cause))
             .count();
-        let whose = if settled == 0 {
-            Whose::Outside
-        } else {
-            Whose::Person
+        let whose = match (hearing, settled) {
+            (Hearing::Asked, _) | (_, 1..) => Whose::Person,
+            (Hearing::Reading | Hearing::Load, 0) => Whose::Outside,
         };
         let frame = match (hearing, whose) {
             (Hearing::Reading, Whose::Outside) => self.reading(msg),

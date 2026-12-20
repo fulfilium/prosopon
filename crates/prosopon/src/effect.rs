@@ -27,7 +27,9 @@ pub enum ToastKind {
 #[serde(tag = "type")]
 #[ts(concrete(P = Never))]
 pub enum Effect<A, P, X> {
+    /// Ask the box the same question again; the answer comes through `ask`.
     Again {
+        ask: A,
         path: String,
     },
     /// HTML the box rendered, kept under its block's key.
@@ -116,7 +118,7 @@ impl<A, P, X> Effect<A, P, X> {
         X: Asks<A, B>,
     {
         match self {
-            Effect::Again { path } => Effect::Again { path },
+            Effect::Again { ask, path } => Effect::Again { ask: f(ask), path },
             Effect::Rendered { pairs } => Effect::Rendered { pairs },
             Effect::Get { ask, path } => Effect::Get { ask: f(ask), path },
             Effect::Post { ask, path, body } => Effect::Post {
