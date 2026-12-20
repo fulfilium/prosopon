@@ -64,6 +64,13 @@ pub struct Stepped<P: Program> {
     pub effects: Vec<P::Effect>,
 }
 
+/// What the held readings reach together.
+struct Ahead<P: Program> {
+    model: P::Model,
+    view: Node<P::Msg>,
+    effects: Vec<P::Effect>,
+}
+
 pub struct Runtime<P: Program> {
     model: P::Model,
     painter: Painter<P::Msg>,
@@ -168,7 +175,13 @@ impl<P: Program> Runtime<P> {
 
     pub fn advance(&mut self, msg: P::Msg) -> Stepped<P> {
         let effects = P::update(&mut self.model, msg);
-        self.shown = P::view(&self.model);
+        let view = P::view(&self.model);
+        self.draw(view, effects)
+    }
+
+    /// Draws `view`, the view of the model as it now stands.
+    fn draw(&mut self, view: Node<P::Msg>, effects: Vec<P::Effect>) -> Stepped<P> {
+        self.shown = view;
         let patches = self.painter.paint(self.shown.clone());
         let next = P::subscriptions(&self.model);
         let subs = self.active.diff(&next);
@@ -295,37 +308,59 @@ impl<P: Program<Model: Clone>> Runtime<P> {
         self.after(quiet::<P>())
     }
 
-    /// Whether the model reached by every held reading, in order, keeps the window. Nothing held
-    /// reaches no other model, so no view is built.
-    fn gate(&self) -> Still {
+    /// Where every held reading, in order, would take the program: the model, its one view, and
+    /// the effects the readings ask. `None` when nothing is held, which reaches no other model.
+    fn ahead(&self) -> Option<Ahead<P>> {
         if self.held.is_empty() {
-            return Still::Taken;
+            return None;
         }
-        let mut ahead = self.model.clone();
-        for msg in &self.held {
-            P::update(&mut ahead, msg.clone());
+        let mut model = self.model.clone();
+        let effects = self
+            .held
+            .iter()
+            .flat_map(|msg| P::update(&mut model, msg.clone()))
+            .collect();
+        let view = P::view(&model);
+        Some(Ahead {
+            model,
+            view,
+            effects,
+        })
+    }
+
+    /// Goes to `ahead` as one frame: the held readings are through.
+    fn take(&mut self, ahead: Ahead<P>) -> Sent<P> {
+        self.held.clear();
+        self.model = ahead.model;
+        let Stepped {
+            patches,
+            subs,
+            effects,
+        } = self.draw(ahead.view, ahead.effects);
+        Frame {
+            patches: patch::encode(&patches),
+            subs,
+            effects,
         }
-        still(&self.shown, &P::view(&ahead), &self.window)
     }
 
     /// Sends every held reading, in order, as one frame.
     fn flush(&mut self) -> Sent<P> {
         self.gate = Still::Taken;
-        let mut frame = quiet::<P>();
-        for msg in std::mem::take(&mut self.held) {
-            let more = self.send(msg);
-            frame.patches.extend(more.patches);
-            frame.subs.extend(more.subs);
-            frame.effects.extend(more.effects);
-        }
-        frame
+        self.ahead()
+            .map_or_else(quiet::<P>, |ahead| self.take(ahead))
     }
 
-    /// `frame`, and the held readings' if what the person did or saw lets them through now.
+    /// `frame`, and the held readings' if what the person did or saw lets them through now: the
+    /// view they reach keeps the window as it was.
     fn after(&mut self, mut frame: Sent<P>) -> Sent<P> {
-        self.gate = self.gate();
+        let Some(ahead) = self.ahead() else {
+            self.gate = Still::Taken;
+            return frame;
+        };
+        self.gate = still(&self.shown, &ahead.view, &self.window);
         if self.gate == Still::Taken {
-            let more = self.flush();
+            let more = self.take(ahead);
             frame.patches.extend(more.patches);
             frame.subs.extend(more.subs);
             frame.effects.extend(more.effects);
