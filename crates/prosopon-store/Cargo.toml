@@ -13,6 +13,7 @@ prosopon = { path = "../prosopon" }
 # The reference payload is the record shape the library's vectors and its viewer read.
 prodrome = { workspace = true, features = ["reference"] }
 prodrome_wasm_exports.workspace = true
+prodrome_json.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror = "2"

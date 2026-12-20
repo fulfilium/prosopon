@@ -11,6 +11,8 @@ pub mod fetch;
 pub mod list;
 pub mod names;
 mod read;
+pub mod shelf;
+pub mod tasks;
 
 use prosopon::Never;
 
