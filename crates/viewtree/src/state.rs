@@ -164,8 +164,26 @@ pub trait Field<S: Parts> {
 }
 
 /// The events a person's act makes, in order.
-#[derive(Debug, Clone, PartialEq)]
 pub struct Update<S: Parts>(pub Vec<S::Event>);
+
+// By hand, as for `KnownPart`: the struct of parts itself is never a value.
+impl<S: Parts> Clone for Update<S> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+
+impl<S: Parts> Debug for Update<S> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("Update").field(&self.0).finish()
+    }
+}
+
+impl<S: Parts> PartialEq for Update<S> {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+}
 
 impl<S: Parts> Default for Update<S> {
     fn default() -> Self {
