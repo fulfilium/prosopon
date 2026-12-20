@@ -3007,6 +3007,7 @@ name = "prosopon-example"
 version = "0.0.0"
 dependencies = [
  "prodrome-json",
+ "proptest",
  "prosopon",
  "prosopon-store",
  "serde",

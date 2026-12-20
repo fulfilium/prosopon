@@ -24,6 +24,7 @@ serde.workspace = true
 wasm-bindgen = "=0.2.127"
 
 [dev-dependencies]
+proptest.workspace = true
 serde_json.workspace = true
 
 [[test]]
@@ -33,6 +34,10 @@ path = "tests/presses.rs"
 [[test]]
 name = "scene"
 path = "tests/scene.rs"
+
+[[test]]
+name = "laws"
+path = "tests/laws.rs"
 
 [lints]
 workspace = true
