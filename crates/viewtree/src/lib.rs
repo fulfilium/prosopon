@@ -11,6 +11,7 @@ pub mod at;
 #[cfg(feature = "host")]
 pub mod contract;
 pub mod dom;
+pub mod gap;
 #[cfg(feature = "host")]
 #[cfg(feature = "host")]
 pub mod host;
