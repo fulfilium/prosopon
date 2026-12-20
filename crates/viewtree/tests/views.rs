@@ -1,4 +1,4 @@
-//! A step builds one view, the one it draws, and the Still gate builds another only for a reading that waits to be gated.
+//! A step builds one view, the one it draws; a reading builds one too, whether the Still gate takes it or holds it.
 
 use std::cell::Cell;
 use viewtree::node::{el, text};
@@ -55,6 +55,17 @@ fn a_step_with_nothing_held_builds_only_the_view_it_draws() {
             assert_eq!(rt.waiting(), 0);
             rt.look(&[]);
             assert_eq!(rt.waiting(), 0);
+        }
+    });
+    assert_eq!(views, 5);
+}
+
+#[test]
+fn a_reading_the_gate_takes_builds_one_view() {
+    let (mut rt, _) = Runtime::<Counter>::start(());
+    let views = built(|| {
+        for n in 1..=5 {
+            rt.reading(n);
         }
     });
     assert_eq!(views, 5);
