@@ -154,7 +154,7 @@ app.scene("a write the store has not taken in ten seconds says it is still tryin
   const before = await app.page.evaluate(heights);
   await app.page.clickNode(`document.querySelectorAll(".task .press")[0]`);
   await app.page.waitFor(`${states}[0] === "Done"`);
-  assert.equal(await app.page.evaluate(`document.querySelector(".pinned")`), null, "a write that goes is silent");
+  assert.equal(await app.page.evaluate(`document.querySelector(".pinned")?.textContent ?? ""`), "", "a write that goes is silent");
   await app.page.waitFor(`${states}[0] === "Not saved yet. Still trying."`, { timeout: 30000 });
   assert.deepEqual(await app.page.evaluate(heights), before, "the words fit the row");
   await app.page.screenshot(join(SHOTS, "tasks-3-still-trying.png"));

@@ -10,7 +10,7 @@ use prosopon_store::tasks::Event;
 use crate::task::{Frame, Sent};
 
 /// The task the office refuses every write about.
-pub const CLOSED: &str = "account";
+pub const CLOSED: &str = "sign-off";
 
 /// What the office says when it refuses.
 pub const WORDS: &str = "Needs a second person";
