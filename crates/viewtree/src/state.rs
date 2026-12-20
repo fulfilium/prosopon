@@ -35,8 +35,11 @@ pub enum Writers {
 pub trait Part {
     type Value: Clone + Default + PartialEq + Debug;
     type Event: Clone + PartialEq + Debug;
+    /// What an event is about: the row it changes, which a gap is drawn on.
+    type Key: Clone + Ord + Debug;
     const WRITERS: Writers;
     fn apply(value: &mut Self::Value, event: &Self::Event);
+    fn key(event: &Self::Event) -> Self::Key;
 }
 
 /// A part that holds what it was last set to.
@@ -45,10 +48,12 @@ pub struct Set<T>(PhantomData<fn() -> T>);
 impl<T: Clone + Default + PartialEq + Debug> Part for Set<T> {
     type Value = T;
     type Event = T;
+    type Key = ();
     const WRITERS: Writers = Writers::One;
     fn apply(value: &mut T, event: &T) {
         value.clone_from(event);
     }
+    fn key(_: &T) {}
 }
 
 /// The name of one of the person's own writes: the store's name for the object.
@@ -67,11 +72,41 @@ pub enum Gap {
     Refused { words: String },
 }
 
+/// One of the person's own writes the store of record has not taken, and the row it is about.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unsettled<K> {
+    pub row: K,
+    pub gap: Gap,
+}
+
 /// What a page reads of a part: its value, and the gap of each of the person's own writes to it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct KnownPart<P: Part> {
     pub value: P::Value,
-    pub gap: BTreeMap<ObjectKey, Gap>,
+    pub gap: BTreeMap<ObjectKey, Unsettled<P::Key>>,
+}
+
+impl<P: Part> KnownPart<P> {
+    /// What a row shows of its writes that have not settled: a refusal over a write kept here, and that over one
+    /// on its way.
+    #[must_use]
+    pub fn gap_of(&self, row: &P::Key) -> Option<&Gap> {
+        self.gap
+            .values()
+            .filter(|u| &u.row == row)
+            .map(|u| &u.gap)
+            .max_by_key(|gap| match gap {
+                Gap::Going { .. } => 0,
+                Gap::KeptHere => 1,
+                Gap::Refused { .. } => 2,
+            })
+    }
+
+    /// Whether any write is kept on this device for want of the store.
+    #[must_use]
+    pub fn kept_here(&self) -> bool {
+        self.gap.values().any(|u| u.gap == Gap::KeptHere)
+    }
 }
 
 impl<P: Part> Default for KnownPart<P> {
