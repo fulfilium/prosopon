@@ -253,9 +253,11 @@ impl<G: Page> Running<G> {
             }
             Msg::Store(heard) => {
                 self.reach = match heard {
-                    // The store answered; an answer the replica cannot take leaves the writes going.
+                    // The store answered. An answer the replica cannot take is read as no answer, so the source waits and
+                    // sends again.
                     Heard::Took(answer) => match self.replica.join(answer) {
-                        Ok(()) | Err(_) => Reach::Online,
+                        Ok(()) => Reach::Online,
+                        Err(_) => Reach::Offline,
                     },
                     Heard::Online => Reach::Online,
                     Heard::Unreached => Reach::Offline,
@@ -470,11 +472,11 @@ mod hosted {
             ask: impl FnOnce(Handle) -> Option<Slot<G::Slot>>,
         ) -> Option<Msg<G>> {
             match reply {
-                // An answer that does not read steps nothing: the writes stay going until a write or the reach moves.
+                // An answer that does not read is no answer: the store was not reached, and the source waits to send again.
                 Reply::Store(handle) => match ask(handle) {
-                    Some(Slot::Store) => prodrome_json::from_slice(&text)
-                        .ok()
-                        .map(|answer| Msg::Store(Heard::Took(answer))),
+                    Some(Slot::Store) => Some(Msg::Store(
+                        prodrome_json::from_slice(&text).map_or(Heard::Unreached, Heard::Took),
+                    )),
                     Some(Slot::Page(_)) | None => None,
                 },
                 Reply::Page(reply) => {

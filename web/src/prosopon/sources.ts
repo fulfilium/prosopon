@@ -84,12 +84,22 @@ export namespace sources {
   export type Stored = { readonly type: "Stored"; readonly ask: Handle; readonly body: Uint8Array } | { readonly type: "Unreached" | "Online"; readonly ask: Handle }
 
   // The store's source: a `Send` posts its objects to `path` once and tells the answer, or that none came; a `Wait` tells
-  // when the browser is online again. A send that is stopped before its answer tells nothing.
+  // once, when the browser is online again or `retry` ms have passed, whichever comes first. A send that is stopped
+  // before its answer tells nothing.
+  const retry = 5000
   export const store = <O>(path: string, syncing: Syncing<O>, ask: Handle, send: (input: Stored) => void): (() => void) => {
     if (syncing.type === "Wait") {
-      const online = (): void => send({ type: "Online", ask })
+      const stop = (): void => {
+        removeEventListener("online", online)
+        clearTimeout(timer)
+      }
+      const online = (): void => {
+        stop()
+        send({ type: "Online", ask })
+      }
       addEventListener("online", online)
-      return () => removeEventListener("online", online)
+      const timer = setTimeout(online, retry)
+      return stop
     }
     const stop = new AbortController()
     fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ objects: syncing.objects }), signal: stop.signal })
