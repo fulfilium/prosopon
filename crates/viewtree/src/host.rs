@@ -312,10 +312,7 @@ impl<P: Hosted> Host<P> {
 
     /// The frame's listeners and effects as the host reads them, which names each ask by a handle;
     /// its patches, and the handles its effects asked.
-    fn took(
-        &mut self,
-        frame: Frame<P::Effect, P::Slot, P::Sub>,
-    ) -> (Vec<u8>, BTreeSet<Handle>) {
+    fn took(&mut self, frame: Frame<P::Effect, P::Slot, P::Sub>) -> (Vec<u8>, BTreeSet<Handle>) {
         let asks = &mut self.asks;
         self.subs
             .extend(frame.subs.into_iter().filter_map(|patch| match patch {

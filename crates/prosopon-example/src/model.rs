@@ -9,7 +9,7 @@ use crate::Effect;
 use crate::ask::Ask;
 use crate::msg::Msg;
 use crate::row::{Row, RowId, Said};
-use crate::task::{ActId, Standing, State, Step, Task, TaskId};
+use crate::task::{Standing, State, Step, Task, TaskId};
 
 #[derive(Debug, Clone, Default)]
 pub struct Model {
@@ -19,10 +19,8 @@ pub struct Model {
     /// The lines of the feed, newest first as the clock brings them.
     feed: Vec<u32>,
     ticks: u32,
-    /// The person's tasks as the box last said, with the acts the person has asked since.
+    /// The person's tasks as the box last said.
     tasks: Vec<Task>,
-    /// The number the next act of the person's gets.
-    acts: u32,
 }
 
 /// How long the clock waits between two lines of the feed (ms).
@@ -113,13 +111,11 @@ impl Model {
                 return Vec::new();
             }
         }
-        let act = ActId(self.acts);
-        self.acts += 1;
         task.state = State::Sending(step);
         vec![Effect::Post {
-            ask: Ask::Act { act, task: id },
+            ask: Ask::Act { task: id },
             path: format!("/tasks/{}/{}", id.0, step.path()),
-            body: Act { act },
+            body: Act {},
         }]
     }
 

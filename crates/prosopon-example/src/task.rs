@@ -9,12 +9,6 @@ use crate::msg::Msg;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, FromJson, Serialize)]
 pub struct TaskId(pub u32);
 
-/// One of the person's acts on a task, numbered once when the person makes it. The number goes to the box in the
-/// request and comes back in the frame that says how the act ended, which is how the runtime knows that frame is
-/// the person's own.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, FromJson, Serialize)]
-pub struct ActId(pub u32);
-
 /// What the person asks of a task.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
@@ -84,11 +78,12 @@ impl From<Told> for Task {
     }
 }
 
-/// What the box sends down the tasks stream: every task as it now stands, and the acts of the person's it ends
+/// What the box sends down the tasks stream: every task as it now stands, and the objects it sealed for the person's
+/// acts, which this state holds
 /// (none for the list the stream opens with).
 #[derive(Debug, Clone, FromJson)]
 pub struct Frame {
-    pub settles: Vec<ActId>,
+    pub ends: Vec<String>,
     pub tasks: Vec<Told>,
 }
 

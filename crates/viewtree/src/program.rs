@@ -264,11 +264,10 @@ impl<P: Program<Model: Clone>> Runtime<P> {
     /// that wait. `covered` also ends the turns the box has had its last word on.
     pub fn hear(&mut self, msg: P::Msg, hearing: Hearing, covered: &Covered) -> (Sent<P>, Whose) {
         let whose = match hearing {
-            Hearing::Asked => Whose::Person,
             Hearing::Reading | Hearing::Load if covered.includes.is_disjoint(&self.pending) => {
                 Whose::Outside
             }
-            Hearing::Reading | Hearing::Load => Whose::Person,
+            Hearing::Asked | Hearing::Reading | Hearing::Load => Whose::Person,
         };
         self.pending.retain(|turn| !covered.ends.contains(turn));
         let frame = match (hearing, whose) {

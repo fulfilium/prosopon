@@ -42,7 +42,12 @@ const answer = (path: string): Promise<Answer> =>
 
 const ports: effects.Ports = {
   read: answer,
-  post: (path, body) => Promise.resolve(office.post(path, body) ? effects.done({}) : plain.refused(path)),
+  post: (path, _, wrote) => {
+    const object = office.post(path)
+    if (object === null) return Promise.resolve(plain.refused(path))
+    wrote(object)
+    return Promise.resolve(effects.done({}))
+  },
   toast: plain.toast,
   offered: 5000,
 }

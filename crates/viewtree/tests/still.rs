@@ -4,8 +4,8 @@
 //! ids that are no row at all), and readings arrive in any order.
 
 use proptest::prelude::*;
-use viewtree::node::{el, text};
 use std::collections::BTreeSet;
+use viewtree::node::{el, text};
 use viewtree::program::{Hearing, Whose};
 use viewtree::{Covered, Node, Program, Runtime, Tag, Turn};
 
