@@ -1,0 +1,25 @@
+[package]
+name = "prosopon-tiles"
+description = "A notes reader in tiles: the pages of `tiles/examples/notes.rs` drawn by the browser host of `web/src/prosopon/tiles.ts`"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "prosopon_tiles"
+path = "src/lib.rs"
+# The browser's module (`web/run.sh tiles`).
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+tiles = { path = "../tiles" }
+tileshost = { path = "../tileshost" }
+serde_json.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.127"
+
+[lints]
+workspace = true

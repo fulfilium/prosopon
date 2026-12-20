@@ -3056,6 +3056,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "prosopon-tiles"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "tiles",
+ "tileshost",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "prosopon-viewer"
 version = "0.0.0"
 dependencies = [
@@ -3891,6 +3901,17 @@ dependencies = [
  "serde",
  "serde_json",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "tileshost"
+version = "0.0.0"
+dependencies = [
+ "proptest",
+ "serde",
+ "tiles",
+ "ts-rs",
+ "viewtree",
 ]
 
 [[package]]
