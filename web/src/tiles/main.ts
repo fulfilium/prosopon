@@ -85,7 +85,11 @@ host = tiles.install<string, tiles.Machine<string>>(view, layers, {
   kept: running_kept,
   load: (leaf, mount) => page(leaf, mount.place),
   crumbs: row =>
-    row.crumbs.map(c => link(fragment(c.to), titled(c.leaf))),
+    row.crumbs.map(c => {
+      const a = link(fragment(c.to), titled(c.leaf))
+      if (c.at === "Drawn") a.setAttribute("aria-current", "page")
+      return a
+    }),
   links: (on, open) =>
     on.addEventListener("click", e => {
       const a = e.target instanceof Element ? e.target.closest("a[href]") : null
