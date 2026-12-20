@@ -1,0 +1,211 @@
+//! A page's state as a product of parts, each with a place, and an update as the events that change it.
+//!
+//! A [`Part`] is a value and the events that change it. A page's state is a struct with one field per part
+//! (`#[derive(Parts)]`), and an [`Update`] is the ordered events a person's act makes, so `then` is
+//! concatenation and the empty update is the identity. What is read of a shared part carries a [`Gap`] for each of
+//! the person's own writes the store of record has not yet taken.
+
+use std::collections::BTreeMap;
+use std::fmt::Debug;
+use std::marker::PhantomData;
+
+/// Where a part lives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    /// Lost when the page closes.
+    View,
+    /// Kept on this device, and read by no other.
+    Device,
+    /// Written to the store of that name, and read by whoever reads it.
+    Shared(&'static str),
+}
+
+/// What two writers of a part at once do to it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Writers {
+    /// One writer, so the part is never shared.
+    One,
+    /// Any two events give the same value in either order.
+    Commute,
+    /// Concurrent events are both kept, and a reading says so (the store's own register).
+    MultiValue,
+}
+
+/// A value and the events that change it.
+pub trait Part {
+    type Value: Clone + Default + PartialEq + Debug;
+    type Event: Clone + PartialEq + Debug;
+    /// What an event is about: the row it changes, which a gap is drawn on.
+    type Key: Clone + Ord + Debug;
+    const WRITERS: Writers;
+    fn apply(value: &mut Self::Value, event: &Self::Event);
+    fn key(event: &Self::Event) -> Self::Key;
+}
+
+/// A part that holds what it was last set to.
+pub struct Set<T>(PhantomData<fn() -> T>);
+
+impl<T: Clone + Default + PartialEq + Debug> Part for Set<T> {
+    type Value = T;
+    type Event = T;
+    type Key = ();
+    const WRITERS: Writers = Writers::One;
+    fn apply(value: &mut T, event: &T) {
+        value.clone_from(event);
+    }
+    fn key(_: &T) {}
+}
+
+/// The name of one of the person's own writes: the store's name for the object.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct ObjectKey(pub String);
+
+/// Where one of the person's own writes stands, while the store of record's last word does not include it.
+/// A write that has settled has no entry, and no case here.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Gap {
+    /// Sent, and the store is reachable.
+    Going,
+    /// Kept on this device, and the store is not reachable.
+    KeptHere,
+    /// The store refused it, in these words.
+    Refused { words: String },
+}
+
+/// One of the person's own writes the store of record has not taken: the row it is about, when it was written (in
+/// milliseconds on the page's clock), and where it stands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unsettled<K> {
+    pub row: K,
+    pub at: u64,
+    pub gap: Gap,
+}
+
+/// What a page reads of a part: its value, and the gap of each of the person's own writes to it.
+pub struct KnownPart<P: Part> {
+    pub value: P::Value,
+    pub gap: BTreeMap<ObjectKey, Unsettled<P::Key>>,
+}
+
+// By hand: a derive would ask the marker type `P` itself to be `Clone`, `Debug` and `PartialEq`.
+impl<P: Part> Clone for KnownPart<P> {
+    fn clone(&self) -> Self {
+        Self {
+            value: self.value.clone(),
+            gap: self.gap.clone(),
+        }
+    }
+}
+
+impl<P: Part> Debug for KnownPart<P> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("KnownPart")
+            .field("value", &self.value)
+            .field("gap", &self.gap)
+            .finish()
+    }
+}
+
+impl<P: Part> PartialEq for KnownPart<P> {
+    fn eq(&self, other: &Self) -> bool {
+        self.value == other.value && self.gap == other.gap
+    }
+}
+
+impl<P: Part> KnownPart<P> {
+    /// What a row shows of its writes that have not settled: where the latest of them stands, so a refused write
+    /// that the person has tried again no longer speaks.
+    #[must_use]
+    pub fn gap_of(&self, row: &P::Key) -> Option<&Unsettled<P::Key>> {
+        self.gap
+            .values()
+            .filter(|u| &u.row == row)
+            .max_by_key(|u| u.at)
+    }
+
+    /// Whether any write is kept on this device for want of the store.
+    #[must_use]
+    pub fn kept_here(&self) -> bool {
+        self.gap.values().any(|u| u.gap == Gap::KeptHere)
+    }
+}
+
+impl<P: Part> Default for KnownPart<P> {
+    fn default() -> Self {
+        Self {
+            value: P::Value::default(),
+            gap: BTreeMap::new(),
+        }
+    }
+}
+
+/// A struct with one field per part, which `#[derive(Parts)]` writes.
+pub trait Parts: Sized {
+    /// The same fields, each as what the page reads of its part.
+    type Known: Clone + Default + Debug + PartialEq;
+    /// One event of one field.
+    type Event: Clone + Debug + PartialEq;
+    /// The one shared part.
+    type Shared: Part;
+    fn place(event: &Self::Event) -> Place;
+    fn apply(known: &mut Self::Known, event: &Self::Event);
+    fn shared(known: &mut Self::Known) -> &mut KnownPart<Self::Shared>;
+    /// The event, when it is the shared part's.
+    fn shared_event(event: &Self::Event) -> Option<&<Self::Shared as Part>::Event>;
+}
+
+pub type Known<S> = <S as Parts>::Known;
+
+/// A field of a struct of parts: where its events go in the state's, and where its reading is.
+pub trait Field<S: Parts> {
+    type P: Part;
+    fn get(known: &S::Known) -> &KnownPart<Self::P>;
+    fn put(event: <Self::P as Part>::Event) -> S::Event;
+}
+
+/// The events a person's act makes, in order.
+pub struct Update<S: Parts>(pub Vec<S::Event>);
+
+// By hand, as for `KnownPart`: the struct of parts itself is never a value.
+impl<S: Parts> Clone for Update<S> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+
+impl<S: Parts> Debug for Update<S> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("Update").field(&self.0).finish()
+    }
+}
+
+impl<S: Parts> PartialEq for Update<S> {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+}
+
+impl<S: Parts> Default for Update<S> {
+    fn default() -> Self {
+        Self(Vec::new())
+    }
+}
+
+impl<S: Parts> Update<S> {
+    #[must_use]
+    pub fn none() -> Self {
+        Self::default()
+    }
+
+    #[must_use]
+    pub fn then(mut self, next: Update<S>) -> Self {
+        self.0.extend(next.0);
+        self
+    }
+
+    /// The events of one field's part, as the state's.
+    #[must_use]
+    pub fn over<F: Field<S>>(events: impl IntoIterator<Item = <F::P as Part>::Event>) -> Self {
+        Self(events.into_iter().map(F::put).collect())
+    }
+}
