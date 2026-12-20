@@ -4,15 +4,14 @@
 use std::collections::BTreeSet;
 
 use prodrome::composed::{self, Composed};
-use prodrome::event::{Envelope, TodoEvent, canonical, canonical_envelope, mk_created, seal_hash};
-use prodrome::genesis::mk_genesis;
+use prodrome::event::{TodoEvent, canonical, mk_created};
 use prodrome::literal::Datetime;
 use prodrome::reference::Todo;
 use prodrome::schema::Schema;
 use prodrome::schema::both::Both;
 use prodrome::schema::side::Side;
 use prodrome_wasm_exports::Replica;
-use prosopon_store::shelf::{Object, Recorded, Shelf, Stored};
+use prosopon_store::shelf::{Object, Recorded, Shelf, Stored, genesis};
 use viewtree::page::Replica as _;
 use viewtree::state::{ObjectKey, Part, Writers};
 
@@ -58,17 +57,6 @@ impl Recorded for Titles {
     }
 }
 
-fn genesis() -> Object {
-    let genesis: Envelope<Kind> = Envelope::Genesis(
-        mk_genesis("example.test", &"0".repeat(32)).expect("a genesis with a plain name prints"),
-    );
-    Object {
-        hash: seal_hash(&genesis).to_hex(),
-        text: canonical_envelope(&genesis),
-        refused: None,
-    }
-}
-
 fn keys(shelf: &Shelf<Titles>) -> Vec<ObjectKey> {
     let mut own: Vec<(u64, ObjectKey)> = shelf
         .read()
@@ -83,8 +71,12 @@ fn keys(shelf: &Shelf<Titles>) -> Vec<ObjectKey> {
 
 #[test]
 fn writes_settle_under_the_heads_and_refused_writes_leave_the_value() {
-    let mut shelf: Shelf<Titles> =
-        Shelf::new("ada", 0, vec![genesis()]).expect("the genesis reads");
+    let mut shelf: Shelf<Titles> = Shelf::new(
+        "ada",
+        0,
+        vec![genesis::<Titles>("example.test").expect("a genesis with a plain name prints")],
+    )
+    .expect("the genesis reads");
     shelf.seal(&"milk".to_owned(), 5).expect("a write seals");
     let first = keys(&shelf)[0].clone();
     let read = shelf.read().expect("the shelf reads");

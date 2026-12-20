@@ -7,7 +7,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::DateTime;
-use prodrome::event::Hash;
+use prodrome::event::{Envelope, Hash, canonical_envelope, seal_hash};
+use prodrome::genesis::mk_genesis;
 use prodrome::literal::Datetime;
 use prodrome::schema::Schema;
 use prodrome::store::Sender;
@@ -48,7 +49,7 @@ pub struct Object {
 }
 
 /// What the store of record sends: objects, and the heads its history now reaches.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, FromJson)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson)]
 pub struct Stored {
     pub objects: Vec<Object>,
     pub heads: Vec<String>,
@@ -75,6 +76,20 @@ impl<R: Recorded> Clone for Shelf<R> {
             frontier: self.frontier.clone(),
         }
     }
+}
+
+/// The first object of the store named `store`, in `R`'s schema: every history of the part is written over it.
+///
+/// # Errors
+/// The name has no honest genesis.
+pub fn genesis<R: Recorded>(store: &str) -> Result<Object, String> {
+    let genesis: Envelope<R::Kind> =
+        Envelope::Genesis(mk_genesis(store, &"0".repeat(32)).map_err(|e| e.to_string())?);
+    Ok(Object {
+        hash: seal_hash(&genesis).to_hex(),
+        text: canonical_envelope(&genesis),
+        refused: None,
+    })
 }
 
 /// The instant `ms` after 1970. It is stamped data, and orders nothing.
@@ -110,7 +125,11 @@ impl<R: Recorded> Shelf<R> {
         Ok(shelf)
     }
 
-    fn replica(held: &BTreeMap<String, Object>) -> Result<Replica<R::Kind>, String> {
+    /// The replica of `held`, read as a stranger's objects.
+    ///
+    /// # Errors
+    /// The objects have no honest reading.
+    pub fn replica(held: &BTreeMap<String, Object>) -> Result<Replica<R::Kind>, String> {
         let objects: Vec<&Object> = held.values().collect();
         Replica::at(
             R::vocabulary()?,

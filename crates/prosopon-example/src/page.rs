@@ -1,0 +1,270 @@
+use prodrome_json::FromJson;
+use prosopon::{Never, Nothing, Reply, ToastKind, answered};
+use prosopon_store::shelf::{Object, Shelf};
+use viewtree::gap::{Mark, offline_line};
+use viewtree::kit::{button, para};
+use viewtree::node::block;
+use viewtree::page::{HostedPage, Page};
+use viewtree::state::{Known, Set, Update};
+use viewtree::{Answer, Handle, Node, Parts, Text, view};
+
+use crate::row::{Row, RowId, Said};
+use crate::tasks::Tasks;
+use crate::{Ask, Effect, Slot, Wire};
+
+/// How long the clock waits between two lines of the feed (ms).
+pub const TICK: u32 = 2000;
+
+/// The lines the feed starts with: enough that a phone scrolls.
+const FIRST_LINES: u32 = 12;
+
+/// What the page is made of, and where each part lives: the tasks are shared through the store, the rest is only
+/// what this page shows.
+#[derive(Parts)]
+#[expect(
+    dead_code,
+    reason = "a struct of parts names them; it is never a value"
+)]
+pub struct State {
+    #[place(shared = "tasks")]
+    tasks: Tasks,
+    #[place(view)]
+    count: Set<i64>,
+    #[place(view)]
+    rows: Set<Vec<Row>>,
+    /// The readings of the clock the page has heard.
+    #[place(view)]
+    ticks: Set<u32>,
+}
+
+/// What the person and the world do.
+#[derive(Debug, Clone)]
+pub enum Act {
+    Increment,
+    Decrement,
+    AddRow,
+    Row(RowId, Said),
+    /// The person asks that a task be done.
+    Take(String),
+    /// The person asks that a done task be open again.
+    Undo(String),
+    /// The host's answer to an [`Ask`].
+    Answered(Ask, Answer<Text>),
+}
+
+#[derive(Debug, FromJson)]
+struct Seed {
+    /// Whose writes these are.
+    actor: String,
+    /// The wall clock, in ms since 1970, when the page's clock read zero.
+    epoch: u64,
+    /// What the store holds as the page opens.
+    objects: Vec<Object>,
+}
+
+/// How the host opens the page: the replica of the tasks, read from what the store held.
+#[derive(FromJson)]
+#[serde(try_from = "Seed")]
+pub struct Flags(Shelf<Tasks>);
+
+impl TryFrom<Seed> for Flags {
+    type Error = String;
+    fn try_from(
+        Seed {
+            actor,
+            epoch,
+            objects,
+        }: Seed,
+    ) -> Result<Self, String> {
+        Shelf::new(&actor, epoch, objects).map(Self)
+    }
+}
+
+/// What the host answers an [`Ask::Typeset`] with.
+#[derive(Debug, FromJson)]
+struct Typeset {
+    html: String,
+}
+
+pub struct Example;
+
+impl Page for Example {
+    type State = State;
+    type Act = Act;
+    type Effect = Effect;
+    type Flags = Flags;
+    type Replica = Shelf<Tasks>;
+    type Slot = Slot;
+    type Sub = prosopon::Sub<Never, Never>;
+
+    fn init(Flags(tasks): Flags) -> (Shelf<Tasks>, Vec<Effect>) {
+        (tasks, vec![typeset(0), tick()])
+    }
+
+    fn act(known: &Known<State>, act: Act) -> (Update<State>, Vec<Effect>) {
+        match act {
+            Act::Increment => counted(known.count.value.saturating_add(1)),
+            Act::Decrement => counted(known.count.value.saturating_sub(1)),
+            Act::AddRow => {
+                let id = RowId::after(known.rows.value.len());
+                let mut rows = known.rows.value.clone();
+                rows.push(Row {
+                    id,
+                    words: String::new(),
+                });
+                (State::rows(rows), vec![Effect::Focus { field: id.key() }])
+            }
+            Act::Row(id, said) => (
+                State::rows(said_by(known.rows.value.clone(), id, said)),
+                vec![],
+            ),
+            Act::Take(id) => (State::tasks(crate::tasks::Event::Take { id }), vec![]),
+            Act::Undo(id) => (State::tasks(crate::tasks::Event::Undo { id }), vec![]),
+            Act::Answered(Ask::Typeset { count }, answer) => {
+                (Update::none(), typeset_answered(count, answer))
+            }
+            Act::Answered(Ask::Tick, _) => (
+                State::ticks(known.ticks.value.saturating_add(1)),
+                vec![tick()],
+            ),
+        }
+    }
+
+    fn now(known: &Known<State>) -> u64 {
+        u64::from(known.ticks.value) * u64::from(TICK)
+    }
+
+    fn view(known: &Known<State>) -> Node<Act> {
+        let now = Self::now(known);
+        let last = known.rows.value.len().saturating_sub(1);
+        let rows = known.rows.value.iter().enumerate().map(|(i, row)| {
+            let id = row.id;
+            (
+                id.key(),
+                row.view(i == 0, i == last)
+                    .map(move |said| Act::Row(id, said)),
+            )
+        });
+        let tasks = known.tasks.value.iter().map(|(id, task)| {
+            (
+                format!("task-{id}"),
+                task.view(id, Mark::of(known.tasks.gap_of(id), now)),
+            )
+        });
+        let feed = feed(known.ticks.value).into_iter().map(|n| {
+            (
+                format!("line-{n}"),
+                view! { Li "line" [format!("Line {n}")] },
+            )
+        });
+        view! { Div "example" [
+            view! { Section "counter" [
+                para("count", format!("Count: {}", known.count.value)),
+                button("decrement", "-", Act::Decrement),
+                button("increment", "+", Act::Increment),
+            ] },
+            view! { Section "typeset" [block(Ask::key(known.count.value), known.count.value.to_string())] },
+            view! { Section "tasks" [view! { Ul "tasklist" => tasks }, offline_line(&known.tasks)] },
+            view! { Section "feed" [view! { Ul "lines" => feed }] },
+            view! { Section "rows" [
+                button("add", "Add a row", Act::AddRow),
+                view! { Ul "rowlist" => rows },
+            ] },
+        ] }
+    }
+}
+
+/// The lines of the feed, newest first, after the clock has been heard `ticks` times: a new line comes inside the
+/// first screen on every other reading and at the top of the feed on the rest.
+fn feed(ticks: u32) -> Vec<u32> {
+    let mut lines: Vec<u32> = (0..FIRST_LINES).rev().collect();
+    for n in FIRST_LINES..FIRST_LINES + ticks {
+        let at = if n.is_multiple_of(2) { 2 } else { 0 };
+        lines.insert(at.min(lines.len()), n);
+    }
+    lines
+}
+
+fn counted(count: i64) -> (Update<State>, Vec<Effect>) {
+    (State::count(count), vec![typeset(count)])
+}
+
+/// A row that is gone, or already at the end it is moved toward, changes nothing.
+fn said_by(mut rows: Vec<Row>, id: RowId, said: Said) -> Vec<Row> {
+    let Some(at) = rows.iter().position(|r| r.id == id) else {
+        return rows;
+    };
+    match said {
+        Said::Typed(words) => rows[at].words = words,
+        Said::Up => {
+            if let Some(above) = at.checked_sub(1) {
+                rows.swap(above, at);
+            }
+        }
+        Said::Down => {
+            if at + 1 < rows.len() {
+                rows.swap(at, at + 1);
+            }
+        }
+    }
+    rows
+}
+
+fn tick() -> Effect {
+    Effect::Timer {
+        ask: Ask::Tick,
+        after: TICK,
+    }
+}
+
+fn typeset(count: i64) -> Effect {
+    Effect::Get {
+        ask: Ask::Typeset { count },
+        path: format!("/typeset/{count}"),
+    }
+}
+
+fn typeset_answered(count: i64, answer: Answer<Text>) -> Vec<Effect> {
+    match answered::<Typeset>(answer) {
+        Ok(Typeset { html }) => vec![Effect::Rendered {
+            pairs: vec![(Ask::key(count), html)],
+        }],
+        Err(words) => vec![Effect::Toast {
+            words,
+            kind: ToastKind::Error,
+        }],
+    }
+}
+
+/// An input says nothing to this page but an answer.
+fn heard(input: prosopon::Input<Nothing, Never, Ask, Never>) -> Option<Act> {
+    match input {
+        prosopon::Input::Answered { ask, answer } => Some(Act::Answered(ask, answer)),
+        prosopon::Input::Context(Nothing {}) => None,
+        prosopon::Input::Held { ask: never, .. }
+        | prosopon::Input::Heard { ask: never, .. }
+        | prosopon::Input::Opened { ask: never }
+        | prosopon::Input::Lost { ask: never } => match never {},
+    }
+}
+
+impl HostedPage for Example {
+    type Told = prosopon::Effect<Handle, Never, Never>;
+    fn told(effect: Effect, ask: impl FnMut(Slot) -> Handle) -> Self::Told {
+        prosopon::told(effect, ask)
+    }
+
+    type Input = Wire;
+    fn input(input: Wire, ask: impl FnOnce(Handle) -> Option<Slot>) -> Option<Act> {
+        input.resolve(ask).and_then(|i| heard(i.bare()))
+    }
+
+    type Reply = Reply<Handle, Handle>;
+    fn reply(
+        reply: Self::Reply,
+        text: Vec<u8>,
+        ask: impl FnOnce(Handle) -> Option<Slot>,
+    ) -> Option<Act> {
+        reply.resolve(ask).and_then(|r| heard(r.with(text)))
+    }
+}

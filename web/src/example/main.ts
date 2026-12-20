@@ -11,15 +11,16 @@ import painter from "../prosopon/painter"
 import plain from "../prosopon/plain"
 import awaited from "../prosopon/awaited"
 import { VERDICTS } from "../wire/generated/prosopon"
-import type { Effect, Input, Sub } from "../wire/generated/prosopon"
+import type { Effect, Input } from "../wire/generated/prosopon"
 import type { Answer, Handle } from "../wire/generated/viewtree"
-import office from "./office"
-import init, { ExamplePage } from "./example.js"
+import sources from "../prosopon/sources"
+import type { Syncing } from "../wire/generated/viewtree"
+import init, { ExampleOffice, ExamplePage } from "./example.js"
 
 // The program's context holds nothing (`prosopon::Nothing`); `object` stands for it, as the generated `Nothing` admits no `type` tag.
-type In = Input<object, Handle, Handle, Handle>
+type In = Input<object, Handle, Handle, Handle> | sources.Stored
 type Out = Effect<Handle, never>
-type Source = Sub<never, never>
+type Source = Syncing<string>
 type Around = { readonly box: () => Element }
 
 const TYPESET = /^\/typeset\/(-?\d+)$/
@@ -33,7 +34,7 @@ const typeset = (path: string): Answer => {
 }
 
 // How this page's port answers, which the browser scene reads to photograph a press that waits and one that is refused:
-// `?answer=slow` holds each answer for 3 s, `?answer=refused` refuses it, and any other page answers at once.
+// `?answer=slow` holds each answer of the typeset block for 3 s, `?answer=refused` refuses it, and any other page answers at once.
 const answering = new URLSearchParams(location.search).get("answer")
 const answer = (path: string): Promise<Answer> =>
   answering === "refused"
@@ -42,12 +43,8 @@ const answer = (path: string): Promise<Answer> =>
 
 const ports: effects.Ports = {
   read: answer,
-  post: (path, _, wrote) => {
-    const object = office.post(path)
-    if (object === null) return Promise.resolve(plain.refused(path))
-    wrote(object)
-    return Promise.resolve(effects.done({}))
-  },
+  // The page asks no write of the host: the runtime sends the tasks itself.
+  post: path => Promise.resolve(plain.refused(path)),
   toast: plain.toast,
   offered: 5000,
 }
@@ -64,12 +61,6 @@ const door: painter.Door = {
 }
 
 // This page holds no question to ask again, no address and no tile, so an effect that names one is told to the reader.
-// The tasks stream is the page's own box; it is opened, then told its frames (`box.ts`).
-const listening = (ask: Handle, send: (input: In) => void): (() => void) => {
-  send({ type: "Opened", ask })
-  return office.watch((frame, at) => send({ type: "Heard", ask, frame, at }))
-}
-
 const nowhere = plain.nowhere<In, Around>
 
 const handlers: host.Handlers<In, Out, Around> = {
@@ -85,6 +76,18 @@ const handlers: host.Handlers<In, Out, Around> = {
 
 await init({ module_or_path: new URL("./example_bg.wasm", import.meta.url) })
 
+// The store of record is the wasm's own `ExampleOffice`, served at `OFFICE` as a server would be. `?answer=stuck` is an
+// office that never answers, and `?answer=offline` one that cannot be reached, which the scenes photograph.
+const OFFICE = "/office"
+const office = new ExampleOffice()
+const reach = globalThis.fetch.bind(globalThis)
+globalThis.fetch = (input, init) => {
+  if (input !== OFFICE) return reach(input, init)
+  if (answering === "offline") return Promise.reject(new TypeError("offline"))
+  if (answering === "stuck") return new Promise<Response>((_, fail) => init?.signal?.addEventListener("abort", () => fail(new DOMException("aborted", "AbortError"))))
+  return Promise.resolve(new Response(office.send(String(init?.body))))
+}
+
 const root = document.getElementById("root")
 if (root === null) throw new Error("the page has no #root")
 const box = (): Element => document.scrollingElement ?? document.documentElement
@@ -92,14 +95,14 @@ const box = (): Element => document.scrollingElement ?? document.documentElement
 plain.mount<In, Out, Handle, Source, Around>(
   {
     page: "example",
-    flags: () => "{}",
+    flags: () => JSON.stringify({ actor: "ada", epoch: Date.now(), objects: JSON.parse(office.frame()).objects }),
     make: flags => new ExamplePage(flags),
     door,
     box,
     around: { box },
     verdicts: VERDICTS,
     handlers,
-    listen: (slot, source, send) => (source.type === "Stream" ? listening(slot, send) : () => {}),
+    listen: (slot, source, send) => sources.store(OFFICE, source, slot, send),
     surroundings: { input: () => ({ type: "Context" }), hear: [] },
   },
   root,

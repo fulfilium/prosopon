@@ -101,24 +101,89 @@ app.scene("a reading inside the window waits behind one update, and Show applies
   await app.page.screenshot(join(SHOTS, "still-3-after.png"));
 });
 
-// The person's own answers apply at once: the box refuses the second task after a moment, and the refusal shows with no
-// "update" line, while the timer's reading that follows still waits behind one.
+// A press on a task takes at once and never waits on the network: the store's source sends the write, and the row speaks
+// only for a refusal, for a write kept on the device, and for one that is still trying after ten seconds.
 const states = `[...document.querySelectorAll(".task .state")].map((n) => n.textContent)`;
+const presses = `[...document.querySelectorAll(".task .press")].map((n) => n.textContent)`;
+const heights = `[...document.querySelectorAll(".task")].map((n) => n.getBoundingClientRect().height)`;
+const pressBusy = `document.querySelectorAll(".task .press")[0].getAttribute("aria-busy")`;
+const task = (n: number): string => `document.querySelectorAll(".task")[${n}]`;
 
-app.scene("a refused act shows at once, with no update line, while a timer reading still waits", async () => {
+app.scene("a tapped task shows its new standing at once, and undoing it opens it again", async () => {
   await app.page.navigate(BASE);
   await app.page.waitFor(`${states}.length === 2`);
-  assert.deepEqual(await app.page.evaluate(states), ["Open", "Open"], "the first frame of the tasks applied at once");
-  await app.page.screenshot(join(SHOTS, "refused-1-before.png"));
+  assert.deepEqual(await app.page.evaluate(states), ["Open", "Open"], "the tasks of the store");
+  assert.deepEqual(await app.page.evaluate(presses), ["Done", "Done"]);
+  const before = await app.page.evaluate(heights);
+  await app.page.screenshot(join(SHOTS, "tasks-1-before.png"));
+
+  await app.page.clickNode(`document.querySelectorAll(".task .press")[0]`);
+  await app.page.waitFor(`${states}[0] === "Done"`);
+  assert.deepEqual(await app.page.evaluate(presses), ["Undo", "Done"], "the press turned over at once");
+  assert.deepEqual(await app.page.evaluate(heights), before, "no row changed its height");
+  await app.page.screenshot(join(SHOTS, "tasks-2-just-tapped.png"));
+
+  // The store takes it a moment later, and the row says nothing more.
+  await new Promise((resume) => setTimeout(resume, 800));
+  assert.deepEqual(await app.page.evaluate(states), ["Done", "Open"], "the store's word left the row as it was");
+  await app.page.screenshot(join(SHOTS, "tasks-6-done.png"));
+
+  await app.page.clickNode(`document.querySelectorAll(".task .press")[0]`);
+  await app.page.waitFor(`${states}[0] === "Open"`);
+  assert.deepEqual(await app.page.evaluate(heights), before, "no row changed its height");
+  await app.page.screenshot(join(SHOTS, "tasks-7-undone.png"));
+});
+
+app.scene("a write the store refuses strikes its row, shows the store's words, and offers Try again", async () => {
+  await app.page.navigate(BASE);
+  await app.page.waitFor(`${states}.length === 2`);
+  const before = await app.page.evaluate(heights);
 
   await app.page.clickNode(`document.querySelectorAll(".task .press")[1]`);
-  await app.page.waitFor(`${states}[1] === "Sending…"`);
-  await app.page.screenshot(join(SHOTS, "refused-2-sending.png"));
-  await app.page.waitFor(`${states}[1] === "Refused: Needs a second person"`);
-  assert.equal(await app.page.evaluate(`document.querySelector(".standing")`), null, "the refusal came with no update line");
-  await app.page.screenshot(join(SHOTS, "refused-3-refused.png"));
+  await app.page.waitFor(`${task(1)}.classList.contains("refused")`);
+  assert.equal(await app.page.evaluate(`${states}[1]`), "Needs a second person", "the store's own words");
+  assert.deepEqual(await app.page.evaluate(presses), ["Done", "Try again"]);
+  assert.deepEqual(await app.page.evaluate(heights), before, "the refusal fits the row");
+  assert.equal(await app.page.evaluate(`getComputedStyle(${task(1)}.querySelector(".title")).textDecorationLine`), "none", "the title is not struck: a strike reads as done");
+  assert.equal(await app.page.evaluate(`getComputedStyle(${task(1)}.querySelector(".state")).color`), "rgb(179, 38, 30)", "the words are in the error colour");
+  await app.page.screenshot(join(SHOTS, "tasks-5-refused.png"));
+});
 
-  await app.page.waitFor(`document.querySelector(".standing span")?.textContent === "1 update"`);
-  assert.deepEqual(await app.page.evaluate(states), ["Open", "Refused: Needs a second person"], "the refusal stays while the timer's reading waits");
-  await app.page.screenshot(join(SHOTS, "refused-4-timer-waits.png"));
+app.scene("a write the store has not taken in ten seconds says it is still trying, inside the row", async () => {
+  await app.page.navigate(`${BASE}?answer=stuck`);
+  await app.page.waitFor(`${states}.length === 2`);
+  const before = await app.page.evaluate(heights);
+  await app.page.clickNode(`document.querySelectorAll(".task .press")[0]`);
+  await app.page.waitFor(`${states}[0] === "Done"`);
+  assert.equal(await app.page.evaluate(`document.querySelector(".pinned")?.textContent ?? ""`), "", "a write that goes is silent");
+  // About two seconds in, the store still holding its answer: the row is quiet, and the press keeps its word and its taps.
+  await new Promise(resume => setTimeout(resume, 2000));
+  assert.equal(await app.page.evaluate(`${states}[0]`), "Done", "the row is quiet while the write goes");
+  assert.equal(await app.page.evaluate(`document.querySelectorAll(".task .press")[0].textContent`), "Undo", "the press keeps its label");
+  assert.equal(await app.page.evaluate(pressBusy), null, "the press is not busy while the write goes");
+  await app.page.screenshot(join(SHOTS, "tasks-2b-going.png"));
+  // The page's clock is a reading like any other, and it asks for its next second only when a second is heard. A second
+  // that would change a row in view waits behind the line that offers it, so the clock moves one second for each press of
+  // Show. The person lets each in until the row says so.
+  const said = `${states}[0] === "Not saved yet. Still trying."`;
+  for (let at = Date.now(); Date.now() - at < 60000 && (await app.page.evaluate(said)) !== true; ) {
+    if ((await app.page.evaluate(`document.querySelector(".standing button") !== null`)) === true) await app.page.click(".standing button");
+    await new Promise(resume => setTimeout(resume, 250));
+  }
+  await app.page.waitFor(`${states}[0] === "Not saved yet. Still trying."`);
+  assert.deepEqual(await app.page.evaluate(heights), before, "the words fit the row");
+  assert.equal(await app.page.evaluate(`document.querySelectorAll(".task .press")[0].textContent`), "Undo", "the press keeps its label beside the words");
+  assert.equal(await app.page.evaluate(pressBusy), null, "the press is not busy while the write is still trying");
+  await app.page.screenshot(join(SHOTS, "tasks-3-still-trying.png"));
+});
+
+app.scene("a write kept on the device for want of the connection is one line for the page", async () => {
+  await app.page.navigate(`${BASE}?answer=offline`);
+  await app.page.waitFor(`${states}.length === 2`);
+  const before = await app.page.evaluate(heights);
+  await app.page.clickNode(`document.querySelectorAll(".task .press")[0]`);
+  await app.page.waitFor(`${states}[0] === "Done"`);
+  await app.page.waitFor(`document.querySelector(".pinned")?.textContent?.startsWith("Offline.") === true`);
+  assert.deepEqual(await app.page.evaluate(heights), before, "no row changed its height");
+  await app.page.screenshot(join(SHOTS, "tasks-4-kept-here.png"));
 });
