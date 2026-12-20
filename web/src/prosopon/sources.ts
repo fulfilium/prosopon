@@ -83,10 +83,13 @@ export namespace sources {
   // store not answering, and the network coming back.
   export type Stored = { readonly type: "Stored"; readonly ask: Handle; readonly body: Uint8Array } | { readonly type: "Unreached" | "Online"; readonly ask: Handle }
 
-  // The store's source: a `Send` posts its objects to `path` once and tells the answer, or that none came; a `Wait` tells
-  // once, when the browser is online again or `retry` ms have passed, whichever comes first. A send that is stopped
-  // before its answer tells nothing.
-  const retry = 5000
+  // The store's source: a `Send` posts its objects to `path` and tells the answer, which holds everything the store of
+  // record holds, or that none came; with no objects it is a read. The store's source is a conversation, so the post is
+  // made again `again` ms after each answer: that is how the page hears what another device wrote. A timer is the plainest
+  // way to hear, since the store offers no long poll, and the page that sends nothing pays one small read in that time.
+  // A `Wait` tells once, when the browser is online again or `again` ms have passed, whichever comes first. A source that
+  // is stopped before its answer tells nothing.
+  const again = 5000
   export const store = <O>(path: string, syncing: Syncing<O>, ask: Handle, send: (input: Stored) => void): (() => void) => {
     if (syncing.type === "Wait") {
       const stop = (): void => {
@@ -98,14 +101,22 @@ export namespace sources {
         send({ type: "Online", ask })
       }
       addEventListener("online", online)
-      const timer = setTimeout(online, retry)
+      const timer = setTimeout(online, again)
       return stop
     }
     const stop = new AbortController()
-    fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ objects: syncing.objects }), signal: stop.signal })
-      .then(async response => (response.ok ? send({ type: "Stored", ask, body: new Uint8Array(await response.arrayBuffer()) }) : send({ type: "Unreached", ask })))
-      .catch(() => stop.signal.aborted || send({ type: "Unreached", ask }))
-    return () => stop.abort()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const post = (): void => {
+      fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ objects: syncing.objects }), signal: stop.signal })
+        .then(async response => {
+          if (!response.ok) return send({ type: "Unreached", ask })
+          send({ type: "Stored", ask, body: new Uint8Array(await response.arrayBuffer()) })
+          timer = setTimeout(post, again)
+        })
+        .catch(() => stop.signal.aborted || send({ type: "Unreached", ask }))
+    }
+    post()
+    return () => (stop.abort(), clearTimeout(timer))
   }
 }
 export default sources
