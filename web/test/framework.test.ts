@@ -15,7 +15,7 @@ const SRC = "web/src";
 // What a framework file may reach, by path from web/src.
 const FRAMEWORK = [/^prosopon\//, /^wire\/generated\/(viewtree|prosopon|components|sourcefield|tileshost)\.ts$/];
 
-const APPS = ["example", "slides", "viewer", "source"];
+const APPS = ["example", "slides", "viewer", "source", "tiles"];
 
 // What a file of an application's page may reach besides: its own wasm module.
 const allowed = (app: string): RegExp[] => [...FRAMEWORK, new RegExp(`^${app}/${app}\\.js$`)];
