@@ -11,13 +11,15 @@ export type Page = {
   readonly asked: (handle: number) => string | undefined
 }
 
-// The inputs that carry an answer: a held question's reading and a one-time question's answer.
+// The inputs that carry an answer: a held question's reading, a one-time question's answer and the store's answer to a page
+// runtime's send.
 type Carrying = {
   readonly type: string
   readonly ask?: Handle
   readonly behind?: unknown
   readonly reading?: Reading<Answer>
   readonly answer?: Answer
+  readonly body?: Uint8Array
 }
 
 // An input as a measure names it: its case, and the handle and name of the ask it answers where it answers one. The
@@ -30,5 +32,7 @@ export const deliver = (page: Page, input: Carrying): Uint8Array | undefined =>
     ? page.reply(JSON.stringify({ type: "Held", ask: input.ask, behind: input.behind }), input.reading.v.body)
     : input.type === "Answered" && input.answer?.type === "Done"
       ? page.reply(JSON.stringify({ type: "Answered", ask: input.ask }), input.answer.body)
-      : page.input(JSON.stringify(input))
+      : input.type === "Stored" && input.body !== undefined
+        ? page.reply(JSON.stringify({ type: "Stored", ask: input.ask }), input.body)
+        : page.input(JSON.stringify(input))
 export default deliver

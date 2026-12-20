@@ -17,6 +17,7 @@ host = ["dep:prodrome_json", "dep:serde", "dep:serde_json", "dep:ts-rs"]
 
 [dependencies]
 clocked = { path = "../clocked" }
+viewtree-derive = { path = "../viewtree-derive" }
 prodrome_json = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
@@ -43,6 +44,15 @@ required-features = ["host"]
 name = "busy"
 path = "tests/busy.rs"
 required-features = ["host"]
+
+[[test]]
+name = "hosted"
+path = "tests/hosted.rs"
+required-features = ["host"]
+
+[[test]]
+name = "page"
+path = "tests/page.rs"
 
 [[test]]
 name = "presses"

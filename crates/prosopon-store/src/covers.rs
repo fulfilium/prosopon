@@ -10,9 +10,29 @@ use prodrome::schema::Schema;
 use prodrome_wasm_exports::Replica;
 use viewtree::{At, Covered, Turn};
 
+/// Every object the replica holds that is refused, with the words of the refusal: the objects the store of
+/// record refused, and every object that rests on one of them. A write over a refused write can never land, so it
+/// is refused in the words of the write it rests on.
+///
+/// # Errors
+///
+/// The replica's objects have no honest reading.
+pub fn refusals<E: Schema>(replica: &Replica<E>) -> Result<BTreeMap<Hash, String>, String> {
+    let mut words = BTreeMap::new();
+    for out in replica.read()?.excluded {
+        if let Absent::Refused(said) = &out.why {
+            for name in out.resting.iter().chain([&out.name]) {
+                words.entry(*name).or_insert_with(|| said.clone());
+            }
+        }
+    }
+    Ok(words)
+}
+
 /// The pending turns whose write is in the history of the state `at` names, and, of those, the turns whose
-/// object `at` no longer lists as waiting at the box: the write has landed. A turn whose object the replica
-/// holds refused ends too, in every state, because a refused write is in no history.
+/// object `at` no longer lists as waiting at the box: the write has landed. A turn whose object is refused ends
+/// too, in every state, because a refused write is in no history: a write the store refused, or one over such a
+/// write (see [`refusals`]).
 ///
 /// A reading with no `at` includes nothing, so it is never taken for the person's. A turn's object that is not a
 /// name, or that the replica does not hold, is not in any history.
@@ -40,12 +60,7 @@ pub fn covers<E: Schema>(
         .iter()
         .filter_map(|name| Hash::new(name.as_str()).ok())
         .collect();
-    let refused: BTreeSet<&Hash> = read
-        .excluded
-        .iter()
-        .filter(|out| matches!(out.why, Absent::Refused(_)))
-        .map(|out| &out.name)
-        .collect();
+    let refused = refusals(replica)?;
     let objects: BTreeMap<Turn, Hash> = pending
         .iter()
         .filter_map(|(turn, object)| Some((*turn, Hash::new(*object).ok()?)))
@@ -59,7 +74,8 @@ pub fn covers<E: Schema>(
         ends: objects
             .iter()
             .filter(|(turn, object)| {
-                (includes.contains(turn) || refused.contains(object)) && !waiting.contains(object)
+                (includes.contains(turn) || refused.contains_key(object))
+                    && !waiting.contains(object)
             })
             .map(|(turn, _)| *turn)
             .collect(),

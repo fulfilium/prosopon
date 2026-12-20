@@ -1,11 +1,14 @@
 //! The types a host and a program exchange, as TypeScript: what `web/src/host` and the painter
 //! read, generated from the Rust and written by `tests/contract.rs`.
 
-use crate::{Answer, At, Handle, Owing, Scroll, SubPatch, Text, Verdict, Verdicts, kit::Reading};
+use crate::{
+    Answer, At, Handle, Owing, Scroll, SubPatch, Text, Verdict, Verdicts, kit::Reading,
+    page::Syncing,
+};
 use ts_rs::TS;
 
 /// Each declaration, which names no type but those that follow it or its own parameters.
-fn declared() -> [String; 10] {
+fn declared() -> [String; 11] {
     [
         At::decl(),
         Handle::decl(),
@@ -17,6 +20,7 @@ fn declared() -> [String; 10] {
         Text::decl(),
         Answer::<Text>::decl(),
         Scroll::decl(),
+        Syncing::<String>::decl(),
     ]
 }
 

@@ -3040,7 +3040,9 @@ dependencies = [
 name = "prosopon-store"
 version = "0.0.0"
 dependencies = [
+ "chrono",
  "prodrome-core",
+ "prodrome-json",
  "prodrome-wasm-exports",
  "proptest",
  "prosopon",
@@ -4741,6 +4743,16 @@ dependencies = [
  "serde",
  "serde_json",
  "ts-rs",
+ "viewtree-derive",
+]
+
+[[package]]
+name = "viewtree-derive"
+version = "0.0.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]

@@ -2,7 +2,7 @@
 // application turns each other source into its listener itself, since those name its readings and its locals.
 
 import type { Input } from "../wire/generated/prosopon"
-import type { Handle } from "../wire/generated/viewtree"
+import type { Handle, Syncing } from "../wire/generated/viewtree"
 import effects from "./effects"
 import stream from "./stream"
 
@@ -77,6 +77,35 @@ export namespace sources {
       send({ type: "Answered", ask, answer: effects.done(null) })
     })
     return () => cancelAnimationFrame(f)
+  }
+
+  // What the store's source of a page runtime (`viewtree::page`) says: the store's answer, with its text beside it, the
+  // store not answering, and the network coming back.
+  export type Stored = { readonly type: "Stored"; readonly ask: Handle; readonly body: Uint8Array } | { readonly type: "Unreached" | "Online"; readonly ask: Handle }
+
+  // The store's source: a `Send` posts its objects to `path` once and tells the answer, or that none came; a `Wait` tells
+  // once, when the browser is online again or `retry` ms have passed, whichever comes first. A send that is stopped
+  // before its answer tells nothing.
+  const retry = 5000
+  export const store = <O>(path: string, syncing: Syncing<O>, ask: Handle, send: (input: Stored) => void): (() => void) => {
+    if (syncing.type === "Wait") {
+      const stop = (): void => {
+        removeEventListener("online", online)
+        clearTimeout(timer)
+      }
+      const online = (): void => {
+        stop()
+        send({ type: "Online", ask })
+      }
+      addEventListener("online", online)
+      const timer = setTimeout(online, retry)
+      return stop
+    }
+    const stop = new AbortController()
+    fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ objects: syncing.objects }), signal: stop.signal })
+      .then(async response => (response.ok ? send({ type: "Stored", ask, body: new Uint8Array(await response.arrayBuffer()) }) : send({ type: "Unreached", ask })))
+      .catch(() => stop.signal.aborted || send({ type: "Unreached", ask }))
+    return () => stop.abort()
   }
 }
 export default sources
