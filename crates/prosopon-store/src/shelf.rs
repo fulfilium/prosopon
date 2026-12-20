@@ -147,6 +147,14 @@ impl Shelf {
     ///
     /// The event has no honest print, or the store would refuse it on its face: a task that is not there.
     pub fn write(&mut self, event: &Event, now: u64) -> Result<(), String> {
+        // The store names an event by what it says, so two taps that say the same thing in the same instant would
+        // be one event. Each write is stamped a millisecond after the person's last, at the least.
+        let now = self
+            .own
+            .values()
+            .map(|o| o.at)
+            .max()
+            .map_or(now, |last| now.max(last + 1));
         let at = instant(now)?;
         let made = match event {
             Event::Add { id, title } => mk_created::<Todo>(id, at, ACTOR, title, ""),
