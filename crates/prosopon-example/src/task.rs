@@ -78,12 +78,10 @@ impl From<Told> for Task {
     }
 }
 
-/// What the box sends down the tasks stream: every task as it now stands, and the objects it sealed for the person's
-/// acts, which this state holds
-/// (none for the list the stream opens with).
+/// What the box sends down the tasks stream: every task as it now stands. The state it was served at comes beside it,
+/// as the input's `at`.
 #[derive(Debug, Clone, FromJson)]
 pub struct Frame {
-    pub ends: Vec<String>,
     pub tasks: Vec<Told>,
 }
 

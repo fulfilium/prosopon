@@ -5,14 +5,13 @@ use ts_rs::TS;
 use viewtree::Text;
 use viewtree::contract::{declares_in, module};
 
-use crate::{At, Behind, Effect, Input, Never, Nothing, Politeness, Reply, Sub, ToastKind};
+use crate::{Behind, Effect, Input, Never, Nothing, Politeness, Reply, Sub, ToastKind};
 
 /// Each declaration, which names no type but those that follow it, its own parameters and the
 /// view tree's.
-fn declared() -> [String; 10] {
+fn declared() -> [String; 9] {
     [
         Never::decl(),
-        At::decl(),
         Behind::decl(),
         Nothing::decl(),
         Reply::<String, String>::decl(),
@@ -28,7 +27,7 @@ fn declared() -> [String; 10] {
 #[must_use]
 pub fn typescript() -> String {
     let mut out = module(
-        "// GENERATED FROM crates/prosopon BY `cargo test -p prosopon --test contract`. DO NOT EDIT.\nimport type { Answer, Reading, Scroll, Verdicts } from \"./viewtree\"\n",
+        "// GENERATED FROM crates/prosopon BY `cargo test -p prosopon --test contract`. DO NOT EDIT.\nimport type { Answer, At, Reading, Scroll, Verdicts } from \"./viewtree\"\n",
         declared(),
     );
     out.push_str(&crate::verdict::typescript());

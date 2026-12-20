@@ -1,7 +1,6 @@
 use prosopon::{Never, Nothing, Reply, UNREAD};
-use std::collections::BTreeMap;
 use viewtree::host::Hosted;
-use viewtree::{Covered, Handle, Node, Program, Subs, Turn};
+use viewtree::{Handle, Node, Program, Subs};
 
 use crate::model::Model;
 use crate::msg::Msg;
@@ -47,6 +46,7 @@ fn heard(input: Input) -> Option<Msg> {
         Input::Heard {
             ask: Stream::Tasks,
             frame,
+            ..
         } => Some(Msg::Tasks(
             prodrome_json::from_slice(frame.as_bytes()).map_err(|e| format!("{UNREAD} ({e})")),
         )),
@@ -61,32 +61,6 @@ impl Hosted for Example {
     type Told = prosopon::Effect<Handle, Act, Never>;
     fn told(effect: Effect, ask: impl FnMut(crate::Slot) -> Handle) -> Self::Told {
         prosopon::told(effect, ask)
-    }
-
-    /// A frame of the tasks holds the writes of the objects it names, which the box sealed for the person's acts, and
-    /// ends them: the stream serves one state, so what it holds now it holds for good.
-    fn covered(msg: &Msg, pending: &BTreeMap<Turn, &str>) -> Covered {
-        match msg {
-            Msg::Tasks(Ok(frame)) => {
-                let held: std::collections::BTreeSet<Turn> = pending
-                    .iter()
-                    .filter(|(_, object)| frame.ends.iter().any(|end| end == *object))
-                    .map(|(turn, _)| *turn)
-                    .collect();
-                Covered {
-                    includes: held.clone(),
-                    ends: held,
-                }
-            }
-            Msg::Tasks(Err(_))
-            | Msg::Increment
-            | Msg::Decrement
-            | Msg::AddRow
-            | Msg::Row(..)
-            | Msg::Take(_)
-            | Msg::Undo(_)
-            | Msg::Answered(..) => Covered::default(),
-        }
     }
 
     type Input = Wire;

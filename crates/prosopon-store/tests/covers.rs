@@ -14,9 +14,9 @@ use prodrome::schema::side::Side;
 use prodrome::store::{MemoryStore, Replica as _, Sender};
 use prodrome_wasm_exports::{Replica, append};
 use proptest::prelude::*;
-use prosopon::At;
 use prosopon_store::covers::covers;
 use serde_json::{Value, json};
+use viewtree::At;
 use viewtree::Turn;
 
 type Kind = Composed<Todo>;
@@ -67,6 +67,7 @@ fn state(heads: &[String], waiting: &[String]) -> At {
     At {
         read: BTreeMap::from([("todos".to_owned(), heads.to_vec())]),
         waiting: waiting.to_vec(),
+        refused: Vec::new(),
     }
 }
 

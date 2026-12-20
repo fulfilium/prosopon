@@ -293,10 +293,16 @@ impl<P: Program<Model: Clone>> Runtime<P> {
     /// A step of the person's own, never held, and then the readings it lets through, if any, as a
     /// frame of their own: what they ask is not what the person asked.
     pub fn own(&mut self, msg: P::Msg) -> (Turn, Sent<P>, Sent<P>) {
-        let turn = Turn(self.turns);
-        self.turns += 1;
+        let turn = self.turn();
         let frame = self.send(msg);
         (turn, frame, self.after(quiet::<P>()))
+    }
+
+    /// The next number of the person's steps.
+    pub const fn turn(&mut self) -> Turn {
+        let turn = Turn(self.turns);
+        self.turns += 1;
+        turn
     }
 
     /// The held readings, in order, taken whatever they move.

@@ -19,7 +19,7 @@ use viewtree::dom::{Dom, Shape};
 use viewtree::host::{Host, Hosted};
 use viewtree::node::el;
 use viewtree::patch::{self, ROOT};
-use viewtree::{Attr, Handle, Kinded, Node, On, Program, Tag};
+use viewtree::{At, Attr, Frontier, Handle, Kinded, Node, On, Program, Tag};
 
 const ROWS: [&str; 2] = ["a", "b"];
 
@@ -328,5 +328,12 @@ proptest! {
             }
             page.marks_the_waiting();
         }
+    }
+}
+
+/// Nothing here says what state it was read at.
+impl Frontier for Answer {
+    fn at(&self) -> Option<&At> {
+        None
     }
 }

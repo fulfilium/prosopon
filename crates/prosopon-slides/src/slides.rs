@@ -53,10 +53,12 @@ fn heard(input: Input) -> Option<Msg> {
         Input::Heard {
             ask: Hearing::Pressing(shown),
             frame,
+            ..
         } => Key::read(&frame).map(|key| key.means(shown)),
         Input::Heard {
             ask: Hearing::Place,
             frame,
+            ..
         } => Some(
             match prodrome_json::from_slice::<Number>(frame.as_bytes()) {
                 Ok(number) => Msg::Stored(number),

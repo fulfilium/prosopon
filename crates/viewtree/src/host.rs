@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::application::{Application, Requested};
 use crate::asks::{Arrival, Asks, Handle, Kinded};
+use crate::at::{At, Frontier};
 use crate::node::On;
 use crate::patch;
 use crate::program::{Covered, Frame, Hearing, Program, Runtime, Turn, Whose};
@@ -23,7 +24,7 @@ pub trait Hosted: Program<Model: Clone, Flags: FromJson, Slot: Kinded, Sub: Seri
     fn told(effect: Self::Effect, ask: impl FnMut(Self::Slot) -> Handle) -> Self::Told;
 
     /// An input as the host prints it, each ask as a handle.
-    type Input: FromJson;
+    type Input: FromJson + Frontier;
     /// `ask` gives the ask its handle names, and none for a handle that names no ask of this case;
     /// the input then steps nothing.
     fn input(
@@ -38,13 +39,6 @@ pub trait Hosted: Program<Model: Clone, Flags: FromJson, Slot: Kinded, Sub: Seri
         text: Vec<u8>,
         ask: impl FnOnce(Handle) -> Option<Self::Slot>,
     ) -> Option<Self::Msg>;
-
-    /// What the state `msg` was read at holds of the person's pending turns, when the message says so itself. A
-    /// program whose messages carry no state says nothing, which is the safe side: the message is a reading.
-    #[must_use]
-    fn covered(_msg: &Self::Msg, _pending: &BTreeMap<Turn, &str>) -> Covered {
-        Covered::default()
-    }
 
     /// `{"flags": …, "inputs": […]}` that a worker hands the page's class on the same module
     /// (`web/src/pages/rehearse.ts`), so the code a page's first readings run, its class's
@@ -71,7 +65,13 @@ impl Named {
     }
 }
 
+/// How the host tells what the state a message was read at holds of the pending turns, given each turn's object.
+pub type Cover = Box<dyn Fn(&At, &BTreeMap<Turn, &str>) -> Covered>;
+
 pub struct Host<P: Hosted> {
+    /// Reads the state a message names. By default the state is the objects it lists; a host that keeps a replica of
+    /// the box installs one that follows its history.
+    cover: Cover,
     runtime: Runtime<P>,
     asks: Asks<P::Slot>,
     effects: Vec<P::Told>,
@@ -93,6 +93,7 @@ impl<P: Hosted> Host<P> {
         let flags = prodrome_json::from_str(flags).map_err(|e| format!("flags: {e}"))?;
         let (runtime, frame) = Runtime::start(flags);
         let mut host = Self {
+            cover: Box::new(At::named),
             runtime,
             asks: Asks::default(),
             effects: Vec::new(),
@@ -108,25 +109,23 @@ impl<P: Hosted> Host<P> {
 
     /// A bad input steps nothing, and neither does one that names an ask this host holds no more:
     /// that is `None`, as an event no handler took.
+    /// What the state the input names holds of the person's pending turns is the host's to tell, from the state
+    /// alone: the program never sees it.
     pub fn input(&mut self, input: &str) -> Result<Option<Vec<u8>>, String> {
-        self.input_with(input, |msg, pending| P::covered(msg, pending))
-    }
-
-    /// As [`Host::input`], with `covers` to tell what the state the message was read at holds of the pending turns,
-    /// given each pending turn's object: the store it was read from knows, the host does not.
-    pub fn input_with(
-        &mut self,
-        input: &str,
-        covers: impl FnOnce(&P::Msg, &BTreeMap<Turn, &str>) -> Covered,
-    ) -> Result<Option<Vec<u8>>, String> {
-        let input = prodrome_json::from_str(input).map_err(|e| format!("input: {e}"))?;
+        let input: P::Input = prodrome_json::from_str(input).map_err(|e| format!("input: {e}"))?;
+        let covered = input
+            .at()
+            .map_or_else(Covered::default, |at| (self.cover)(at, &self.pending()));
         let mut named = Named::outside();
         let msg = P::input(input, |handle| self.name(handle, &mut named));
-        let patches = msg.map(|msg| {
-            let covered = covers(&msg, &self.pending());
-            self.heard(msg, &named, &covered)
-        });
+        let patches = msg.map(|msg| self.heard(msg, &named, &covered));
         Ok(self.settled(patches))
+    }
+
+    /// Reads states by `cover` from now on: a host that keeps a replica of the box tells what a state holds by the
+    /// history it keeps.
+    pub fn cover_with(&mut self, cover: Cover) {
+        self.cover = cover;
     }
 
     /// The person's turns whose write is not yet ended, with the object each wrote.
@@ -156,10 +155,7 @@ impl<P: Hosted> Host<P> {
         let reply = prodrome_json::from_str(reply).map_err(|e| format!("reply: {e}"))?;
         let mut named = Named::outside();
         let msg = P::reply(reply, text, |handle| self.name(handle, &mut named));
-        let patches = msg.map(|msg| {
-            let covered = P::covered(&msg, &self.pending());
-            self.heard(msg, &named, &covered)
-        });
+        let patches = msg.map(|msg| self.heard(msg, &named, &Covered::default()));
         Ok(self.settled(patches))
     }
 
@@ -280,9 +276,14 @@ impl<P: Hosted> Host<P> {
         let (frame, whose) = self.runtime.hear(msg, named.hearing, covered);
         self.wrote
             .retain(|turn, _| self.runtime.pending().contains(turn));
+        let written = self.effects.len();
         let (patches, asked) = self.took(frame);
         if whose == Whose::Person {
             self.theirs.extend(asked);
+            // What the person's reading asks of the box is theirs, so a write it makes is a turn like any other.
+            if self.effects.len() > written {
+                self.turned = Some(self.runtime.turn());
+            }
         }
         patches
     }

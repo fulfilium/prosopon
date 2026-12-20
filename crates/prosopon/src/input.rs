@@ -5,10 +5,10 @@ use viewtree::kit::Reading;
 use viewtree::wire::{members, tagged};
 use viewtree::{Answer, Beside, Text};
 
-use crate::at::At;
 use crate::behind::Behind;
 use crate::never::Never;
 use crate::slot::Slot;
+use viewtree::{At, Frontier};
 
 /// What the host tells a page: its context `C`, a held reading, an answer, or a stream's frame.
 #[derive(Debug, Clone, TS)]
@@ -29,6 +29,8 @@ pub enum Input<C, H, A, S = Never, B = Text> {
     Heard {
         ask: S,
         frame: String,
+        /// The state the frame was served at; none means it includes nothing of the person's.
+        at: Option<At>,
     },
     Opened {
         ask: S,
@@ -67,10 +69,11 @@ impl<C: FromMembers, H: FromJson, A: FromJson, S: FromJson, B: FromJson> FromJso
                 })
             }
             "Heard" => {
-                let [ask, frame] = members(object, &["ask", "frame"])?;
+                let [ask, frame, at] = members(object, &["ask", "frame", "at"])?;
                 Ok(Input::Heard {
                     ask: object.get(ask, "ask")?,
                     frame: object.get(frame, "frame")?,
+                    at: object.get(at, "at")?,
                 })
             }
             "Opened" => {
@@ -121,9 +124,14 @@ impl<C, B> Input<C, Handle, Handle, Handle, B> {
                 ask: ask(handle)?.asked()?,
                 answer,
             },
-            Input::Heard { ask: handle, frame } => Input::Heard {
+            Input::Heard {
+                ask: handle,
+                frame,
+                at,
+            } => Input::Heard {
                 ask: ask(handle)?.streamed()?,
                 frame,
+                at,
             },
             Input::Opened { ask: handle } => Input::Opened {
                 ask: ask(handle)?.streamed()?,
@@ -162,9 +170,21 @@ impl<C, H, A, S> Input<C, H, A, S, Beside> {
                 ask,
                 answer: refused(answer),
             },
-            Input::Heard { ask, frame } => Input::Heard { ask, frame },
+            Input::Heard { ask, frame, at } => Input::Heard { ask, frame, at },
             Input::Opened { ask } => Input::Opened { ask },
             Input::Lost { ask } => Input::Lost { ask },
+        }
+    }
+}
+
+impl<C, H, A, S, B> Frontier for Input<C, H, A, S, B> {
+    fn at(&self) -> Option<&At> {
+        match self {
+            Input::Held { at, .. } | Input::Heard { at, .. } => at.as_ref(),
+            Input::Context(_)
+            | Input::Answered { .. }
+            | Input::Opened { .. }
+            | Input::Lost { .. } => None,
         }
     }
 }
