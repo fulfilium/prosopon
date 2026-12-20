@@ -1,5 +1,5 @@
 // The framework's files name nothing of the application: `prosopon/` imports only itself and the framework's generated
-// contract (`wire/generated/viewtree.ts`, `prosopon.ts`, `components.ts`, `sourcefield.ts`). A second application then takes the directory by moving it,
+// contract (`wire/generated/viewtree.ts`, `prosopon.ts`, `components.ts`, `sourcefield.ts`, `tileshost.ts`). A second application then takes the directory by moving it,
 // and the moved files compile unchanged. Each application's page (`example/`, `slides/`, `viewer/`) is held to the same rule, with
 // its own wasm module (`<app>.js`, copied beside the bundle) as the one file besides.
 
@@ -13,7 +13,7 @@ import { dirname, join } from "node:path";
 const SRC = "web/src";
 
 // What a framework file may reach, by path from web/src.
-const FRAMEWORK = [/^prosopon\//, /^wire\/generated\/(viewtree|prosopon|components|sourcefield)\.ts$/];
+const FRAMEWORK = [/^prosopon\//, /^wire\/generated\/(viewtree|prosopon|components|sourcefield|tileshost)\.ts$/];
 
 const APPS = ["example", "slides", "viewer", "source"];
 

@@ -10,7 +10,7 @@
 # result. This script needs `esbuild` and `node` on PATH (`nix develop`) and nix for its inputs, unless the caller
 # passes them:
 #   $PROSOPON_WASM     the program's module: `web/<app>.js` and `web/<app>_bg.wasm` (`.#prosopon-<app>-wasm`)
-#   $PROSOPON_TS       the framework's generated types: `viewtree.ts`, `prosopon.ts`, `components.ts` and `sourcefield.ts` (`scripts/wire.sh <dir>`)
+#   $PROSOPON_TS       the framework's generated types: `viewtree.ts`, `prosopon.ts`, `components.ts`, `sourcefield.ts` and `tileshost.ts` (`scripts/wire.sh <dir>`)
 #   $PROSOPON_ASSETS   what else the page serves, copied as it is (`.#prosopon-<app>-assets`: the typesetter of the deck and the list)
 # Every file of `web/<app>/` (its HTML, and any file the page reads) is served beside them.
 set -euo pipefail
