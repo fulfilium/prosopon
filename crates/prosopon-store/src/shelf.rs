@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{DateTime, Datelike as _, Timelike as _};
+use chrono::DateTime;
 use prodrome::event::Hash;
 use prodrome::literal::Datetime;
 use prodrome::schema::Schema;
@@ -83,16 +83,7 @@ fn instant(ms: u64) -> Result<Datetime, String> {
     let when = DateTime::from_timestamp_millis(ms)
         .ok_or("the clock is past the calendar")?
         .naive_utc();
-    Datetime::new(
-        when.year(),
-        when.month(),
-        when.day(),
-        when.hour(),
-        when.minute(),
-        when.second(),
-        when.nanosecond() / 1_000,
-    )
-    .map_err(|e| e.to_string())
+    prodrome::fpl::datetime_of(when).map_err(|e| e.to_string())
 }
 
 impl<R: Recorded> Shelf<R> {
