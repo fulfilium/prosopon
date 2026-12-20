@@ -25,10 +25,12 @@ It breaks in three places, and they are why the verdict is "partly":
    who can read the part and whose signature it carries. So placement is a declaration made once,
    at the part's first event, with consequences for meaning (identity, audience, attestation). It
    is not a knob the runtime may turn for speed.
-2. **Some facts are not joins.** Refusal, "nothing waiting", end of turn, deletion and a send to
-   the world are not monotone. Each needs either a decision recorded by one privileged replica (the
-   store of record) or a threshold (a frontier). No placement removes them. They become *events
-   that replica writes*, after which everything downstream is monotone again.
+2. **Some facts are not joins.** Five: refusal, "nothing waiting", end of turn, redaction and a
+   send to the world. (Deletion by tombstone is monotone and is not among them. Redaction, erasing
+   an event others already hold, is.) Each needs the store of record: a decision it records, or a
+   threshold (a frontier) it writes. No placement removes them. Four become *events that replica
+   writes*, after which everything downstream is monotone again. Redaction becomes a migration to a
+   successor store.
 3. **Position is not monotone.** A view can be monotone in content and still move rows on the
    screen. The Still gate exists for position, not for knowledge, and stays.
 
@@ -221,9 +223,10 @@ Which present views are monotone in knowledge:
 | Fact | Why it is not a join | What makes it monotone again |
 |---|---|---|
 | **refused** | the event is in the set; the replica does not believe it | the store of record writes a decision event; the replica's readings leave out the refused object and everything resting on it (Prodrome law 201). The refusal is then a monotone fact *about* the object, and kept per replica. |
-| **deleted** | removal from a growing set | a tombstone event; the view filters by it. A true erasure (redaction) is not a join at all; see trust below. |
+| **redacted** | erasing an event other replicas already hold removes it from a growing set. (Deletion by tombstone is not in this table: the tombstone is an event, and filtering by it is monotone.) | nothing within the store: the store of record compacts into a successor store, a migration (see trust below) |
 | **nothing waiting** | the absence of a thing, true at one frontier and false at a larger one | a threshold: "at frontier `f`, the store of record lists none of my objects as waiting". It is stable only because the store of record writes it at `f`. |
 | **end of turn** | the same absence, for one object | cause-derived's `ends`: the box's last word on the object is under the frontier. |
+| **a send to the world** | performing is not idempotent, and the world joins with nothing | the store of record writes its decision to perform under its lock, before performing (answer 3) |
 | **pending, held, refused** | facts *as known here* | they are not part of the state at all. They are the **gap** between this replica's set and the store of record's frontier, as this replica knows it. |
 
 That last row is the important one. "Pending", "held" and "refused" are not values of the page's
@@ -390,17 +393,29 @@ knowledge of the store of record's frontier, plus the replica's refused set and 
 outcome. Pages see it only as part of the state as known here:
 
 ```rust
-struct Known<P: Part> {
-    value: P::Value,               // read of own ∪ base: already holds my taps
-    gap: Gap,                      // per object of mine not yet settled
+struct KnownPart<P: Part> {
+    value: P::Value,                    // read of own ∪ base: already holds my taps
+    gap: BTreeMap<ObjectKey, Gap>,      // my unsettled objects; absent means settled or not mine
 }
-enum Gap { Going, KeptHere, Refused { words: String } }   // per object; absent once settled
+enum Gap {
+    Going { since: Instant },           // not under the frontier; the store of record is reachable
+    KeptHere,                           // not under the frontier; it is out of reach
+    Refused { words: String },          // the store of record refused it, in these words
+}
 ```
 
-`Gap` is a reading, not a state anyone writes, and it has three kinds. `Going` is `own \ ↓frontier`
-while the store of record is reachable. `KeptHere` is the same set while it is not. `Refused`
-carries the store of record's words. The framework draws them; a page reads them only if it wants
-to place them somewhere other than the default (below).
+`Gap` is a reading, not a state anyone writes, and it has three kinds and no settled case: a settled
+object is simply not a key of the map. Another device's object is never a key either. `since` is
+when this replica sealed the object, a local reading used only by the drawing's bound (below). A
+local part has no objects, so its `gap` is always empty.
+
+**`Known` of a product.** `Known<S>` for a page's state is `<S as Parts>::Known`, a struct that
+`#[derive(Parts)]` generates with the same field names, each field a `KnownPart` of that part. So
+`s.draft.value` is the device register's value (its `gap` empty) and `s.tasks.gap` is the shared
+part's map. A single part is a product of one, so `Known<P> = KnownPart<P>` for it.
+
+The framework draws the gap; a page reads it only if it wants to place it somewhere other than the
+default (below).
 
 **(d) Is the Prodrome L1's implementation and Prosopon L0's, with one seam?** Yes. The Prodrome
 implements events, identity, order, signing, merge, the overlay, the refused set and the store of
@@ -450,11 +465,32 @@ There is no `Effect` for a write, and no unsent, hold, again, owes, settles, pen
 handling in the page. `Update<State>` is a composed value of the update monoid, built from lens
 setters (`set`, `over`) and part writes; `then` is the monoid's operation.
 
-The gap is drawn by the framework around the keyed row whose key the part maps from the object:
-`Going` as "on its way", `KeptHere` as "kept on this device", `Refused` with its words and a way to
-try again. The Still gate already works over keyed rows, so the key is there. Where a write has no
-row (a settings toggle), the part names the key of the row that shows it. That is one line per part,
-not per act. If even that is too much for some page, `view` reads `s.tasks.gap` directly, and the
+The gap is drawn by the framework, at the keyed row whose key the part maps from the object. The
+rule is the owner's: the tap takes at once, and only a refusal or a loss speaks.
+
+- **`Going`: nothing is drawn.** The row in place is the answer. If an object stays `Going` past a
+  bound, 10 seconds from `since`, while the store of record is reachable, it has become a loss and
+  speaks like one: its row says "Not saved yet. Still trying." The bound is far above an ordinary
+  round trip, so a working connection never shows it.
+- **`KeptHere`: one line for the page, not one per row.** While any part's `gap` has a `KeptHere`
+  key, the page shows one line: "Offline. Your changes are kept on this device and go when the
+  connection is back." The cause is one (the connection), so it is said once. It must be said at
+  all because it is a loss the person must act on knowingly: others cannot see these changes yet,
+  and the device must not be wiped. When nothing is kept, nothing is shown, even offline.
+- **`Refused`: per row**, with the store of record's words and a "Try again" press.
+
+A mark that comes and goes must not move its row or the rows below it. The drawing never adds a
+line. A row's mark is drawn inside the row's existing height: the words take the place of the row's
+secondary text, clipped to one line, with the full words in the row's announced label, and "Try
+again" takes the place of the row's own press, at its size. (The example's task rows already draw a
+refusal this way: the state line and the press change, the row's height does not.) The page's one
+line is an overlay pinned to the viewport's bottom edge, outside the flow of rows, so it moves no
+row. So no mark changes `π_w(view)` positions, and the Still gate is unaffected by marks coming and
+going.
+
+The Still gate already works over keyed rows, so the key is there. Where a write has no row (a
+settings toggle), the part names the key of the row that shows it. That is one line per part, not
+per act. If even that is too much for some page, `view` reads `s.tasks.gap` directly, and the
 experiment counts how often that happens.
 
 **What `Program` becomes.** Today it has seven associated types: `Model`, `Msg`, `Effect`, `Flags`,
@@ -491,10 +527,13 @@ world effects returned beside the update. `owes`, `settles` and `subscriptions` 
   view is below the final one.
 - **S (stillness).** `still` returns `Taken` iff the window's projection is unchanged, and a remote
   join that only adds rows outside the window is taken.
-- **G (the gap).** An own object is `Going` or `KeptHere` exactly while it is not under the
-  store of record's frontier, `Refused` exactly when the store of record wrote a refusal naming it,
-  and absent otherwise. Another device's object never appears in this replica's gap
-  (cause-derived's law 3).
+- **G (the gap).** For each part's `gap: BTreeMap<ObjectKey, Gap>`: its keys are a subset of this
+  replica's own objects, so another device's object is never a key (cause-derived's law 3). A key
+  maps to `Refused { words }` exactly when the store of record wrote a refusal naming it, with those
+  words. Otherwise it maps to `Going` or `KeptHere` exactly while it is not under the store of
+  record's frontier: `Going` while the store of record is reachable, `KeptHere` while it is not. An
+  own object that is under the frontier and not refused is not a key. For a local part the map is
+  empty.
 
 ## What the person sees, on the experiment page
 
@@ -504,20 +543,27 @@ line per state:
 - **Before**: the list, and an empty line to type into.
 - **Just tapped, within 100 ms**: the new row is in the list, in place, with the line cleared. It is
   drawn from the local replica, which already holds it.
-- **On its way**: the row shows "on its way" beside it, quietly, until the store of record's
-  frontier includes it.
-- **Kept on the device, the box out of reach**: the row shows "kept on this device; it goes when
-  the connection is back". Closing and reopening the page shows the same row and words.
-- **Refused**: the row stays, struck through, with the store of record's exact words, for example
-  "Refused: a task with this name is already in the list", and a "Try again" press.
-- **Done**: the mark goes; the row is an ordinary row.
-- **Undone**: the row leaves the list (a tombstone event); while that is on its way, it shows
-  "removing" in place of "on its way".
+- **On its way**: nothing more. The row in place is the answer. Only if it is still unsettled 10
+  seconds after the tap, with the box reachable, does its row say "Not saved yet. Still trying.",
+  inside the row's height.
+- **Kept on the device, the box out of reach**: the rows look ordinary. One line for the page,
+  pinned to the bottom edge over the content: "Offline. Your changes are kept on this device and go
+  when the connection is back." It is one line because the cause is one. It is shown because the
+  person may otherwise close the page or switch devices believing others can see the change.
+  Closing and reopening the page shows the same rows and the same line.
+- **Refused**: the row stays, struck through, with the store of record's exact words in place of
+  its secondary text, for example "Refused: a task with this name is already in the list", and a
+  "Try again" press in place of its own press. The row's height does not change.
+- **Done**: nothing changes on screen, because nothing was drawn.
+- **Undone**: the row leaves the list (a tombstone event) at once. Nothing is drawn while the
+  tombstone is unsettled.
 
 ### The two simplicities
 
-- **Behaviour**: every page shows the same seven states in the same words, because one piece draws
-  them. Today each page words them its own way.
+- **Behaviour**: a page speaks only on a refusal or a loss: a refusal per row, offline once per
+  page, and an unsettled write only past 10 seconds. It says them in the same words on every page,
+  because one piece draws them, and it never moves a row to say them. Today each page words them its
+  own way, and some draw a sending state on every tap.
 - **Code**: the page has no state for any of them. The example loses `State::Sending`, the act
   counter, `acted`, `owes`, `settles` and `Frame.settles`.
 
@@ -527,7 +573,7 @@ line per state:
 |---|---|---|---|---|---|
 | `Part` with `Event` and `apply` | a schema (shared) or a register (local) | Prodrome schemas; `memo::Tree` | C, M | a local part's update is any `End(P)`, so there is nothing to check; a shared part's is tested by C | the page's own `Msg` cases for readings and answers |
 | `Place` (three kinds) | where a part lives, chosen once | Prodrome store genesis; the overlay | none of its own; consequences under L1 | a part's place is in its declaration and nowhere else | `Slot`, `Sub` |
-| `Known<P>` and `Gap` (three kinds) | the state as known here, and the difference to the store of record | `covers` (cause-derived); the Prodrome's refused set; the replica's sync outcome | G | computed by one function in `prosopon-store` | `Cause`, `owes`, `settles`, `Turn`, every page's sending and refused states |
+| `Known<S>`, `KnownPart<P>` and `Gap` (three kinds, keyed by object) | the state as known here, and the difference to the store of record | `covers` (cause-derived); the Prodrome's refused set; the replica's sync outcome | G | computed by one function in `prosopon-store` | `Cause`, `owes`, `settles`, `Turn`, every page's sending and refused states |
 | `Update<State>` | a value of the update monoid | lenses are new to Prosopon; the monoid is `End(State)` | L, M | built only from lens setters and part writes | `Vec<Effect>` for writes |
 | `#[derive(Parts)]` | the product and its lenses | nothing in Prosopon; proc macros already used for `FromJson` | L | lenses are generated, so the laws hold for every field | hand-written getters and setters |
 
@@ -587,7 +633,7 @@ gap (a state the person must see that `Gap` cannot say).
 | 1. `Part`, `Place`, `Update` in `viewtree` | three types and the lens lifting | high | laws L and M over random states |
 | 2. `#[derive(Parts)]` | one proc macro generating lenses | high | law L for every generated lens; a compile test for a struct of four parts |
 | 3. Write side and `Known` in `prosopon-store` | write to an overlay; read `own ∪ base`; compute `Gap` | medium-high (rests on the overlay's flush reporting reachability, and on the refusal naming the object) | laws H and G over two in-memory replicas |
-| 4. The gap drawing | one piece over keyed rows | medium (a write with no row of its own needs a named key) | stillness S unchanged; a test page with a write that has no row |
+| 4. The gap drawing | one piece over keyed rows: nothing for `Going` under 10 seconds, one page line for `KeptHere`, words and "Try again" per row for `Refused` | medium (a write with no row of its own needs a named key) | S holds with marks coming and going: for every gap map, the keyed rows' positions in the window equal those with an empty map; a `Going` object under the bound draws exactly the view with no gap; a test page with a write that has no row |
 | 5. The example as a `Page` | rewrite tasks; delete `Sending`, `acted`, `owes`, `settles`, the act counter | high once rows 1 to 4 land | law O over all arrival orders of a small set; about 70 example lines gone |
 | 6. One application page | adding a todo as a `Page`, pinned by revision | medium (the page's fold and prices readings must become parts; prices are (ii) in answer 3) | the application's own tests for that page, and law H against its store |
 | 7. The report | count lines and gap reads | high | the numbers, posted on the experiment |
@@ -615,9 +661,9 @@ and they delete real code.
 "Kept local versus shared is only a choice of where a part lives" is right for the meaning and
 wrong for everything else a place decides: identity (a part cannot move), audience (who holds it)
 and attestation (whose signature it carries). A place is chosen once, per part, at its first event,
-and moving it is a migration. And four facts are never joins: refusal, nothing waiting, end of
-turn, and a send to the world. Each becomes an event the store of record writes, after which
-everything is monotone again. Position on the screen is never monotone, and the Still gate stays
+and moving it is a migration. And five facts are never joins: refusal, nothing waiting, end of
+turn, redaction and a send to the world. Four become events the store of record writes, after which
+everything is monotone again; redaction becomes a migration to a successor store. Position on the screen is never monotone, and the Still gate stays
 for it.
 
 The smallest experiment: the example's task list, then adding a todo in the application, as
