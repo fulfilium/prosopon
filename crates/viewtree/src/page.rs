@@ -393,6 +393,32 @@ mod hosted {
         }
     }
 
+    impl<I> Input<I> {
+        /// What the store's source heard and the handle of its slot, or the page's own input.
+        pub(crate) fn heard<X>(self) -> Result<(Handle, Heard<X>), I> {
+            match self {
+                Self::Unreached(handle) => Ok((handle, Heard::Unreached)),
+                Self::Online(handle) => Ok((handle, Heard::Online)),
+                Self::Page(input) => Err(input),
+            }
+        }
+    }
+
+    impl<R> Reply<R> {
+        /// The handle of the store's slot, which its answer came through, or the page's own reply.
+        pub(crate) fn stored(self) -> Result<Handle, R> {
+            match self {
+                Self::Store(handle) => Ok(handle),
+                Self::Page(reply) => Err(reply),
+            }
+        }
+    }
+
+    /// Whether the slot is the store's.
+    pub(crate) fn is_store<A>(slot: Option<Slot<A>>) -> bool {
+        matches!(slot, Some(Slot::Store))
+    }
+
     /// The page's own ask a handle names; none for the store's.
     fn page<A>(slot: Option<Slot<A>>) -> Option<A> {
         match slot {
@@ -412,14 +438,10 @@ mod hosted {
             input: Self::Input,
             ask: impl FnOnce(Handle) -> Option<Slot<Ask<G>>>,
         ) -> Option<Msg<G>> {
-            let (handle, heard) = match input {
-                Input::Unreached(handle) => (handle, Heard::Unreached),
-                Input::Online(handle) => (handle, Heard::Online),
-                Input::Page(input) => {
-                    return G::input(input, |handle| page(ask(handle))).map(Msg::Act);
-                }
-            };
-            matches!(ask(handle), Some(Slot::Store)).then_some(Msg::Store(heard))
+            match input.heard() {
+                Ok((handle, heard)) => is_store(ask(handle)).then_some(Msg::Store(heard)),
+                Err(input) => G::input(input, |handle| page(ask(handle))).map(Msg::Act),
+            }
         }
 
         type Reply = Reply<G::Reply>;
@@ -428,17 +450,14 @@ mod hosted {
             text: Vec<u8>,
             ask: impl FnOnce(Handle) -> Option<Slot<Ask<G>>>,
         ) -> Option<Msg<G>> {
-            match reply {
+            match reply.stored() {
                 // An answer that does not read is no answer: the store was not reached, and the source waits to send again.
-                Reply::Store(handle) => match ask(handle) {
-                    Some(Slot::Store) => Some(Msg::Store(
+                Ok(handle) => is_store(ask(handle)).then(|| {
+                    Msg::Store(
                         prodrome_json::from_slice(&text).map_or(Heard::Unreached, Heard::Took),
-                    )),
-                    Some(Slot::Asked(_)) | None => None,
-                },
-                Reply::Page(reply) => {
-                    G::reply(reply, text, |handle| page(ask(handle))).map(Msg::Act)
-                }
+                    )
+                }),
+                Err(reply) => G::reply(reply, text, |handle| page(ask(handle))).map(Msg::Act),
             }
         }
     }
