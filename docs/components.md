@@ -1,6 +1,6 @@
 # Components: one kind of thing, a few lawful structures, and plain functions on top
 
-Status: plan, no code. Written against Prosopon `master` at #68 (`7e193f5`). It designs the
+Status: plan, no code. Written against Prosopon `master` at #71 (`8583dec`). It designs the
 library `crates/components` as a whole, not one component. The code in it is illustrative and is
 not compiled.
 
@@ -409,7 +409,8 @@ pub fn about() -> Page {
 }
 ```
 
-With its question types, it is about 50 lines.
+Its gate is in §13: about 106 lines of shape fall to 20 or fewer, with its 45 lines of content
+unchanged.
 
 *The inside expression it stands for:*
 
@@ -542,8 +543,8 @@ itself.
   about 60 to 130 lines a page.
 
 So the first thing to remove is the frame, not any one piece. The page expression of §6 (no
-wrapper, no forwarding arm, no flag, no list handling) removes it. Stages 1, 4 and 5 (§11) land `over`, the
-pile and `shell::page` before any new piece.
+wrapper, no forwarding arm, no flag, no list handling) removes it. After `reads` (stage 0), stages
+1, 4 and 5 (§11) land `over`, the pile and `shell::page` before any new piece.
 
 **Pieces, in order of the files that need them.** The commonest call is the shortest. Each is a
 surface function defined on a structure of §3.
@@ -648,9 +649,16 @@ the gallery's picture gate run over its pages.
 
 ## 11. Stages after this paper
 
-Each stage is one pull request of about 100 steps. Each deletes, in the same pull request, the
-parts of §8 that it replaces, and moves every use. What removes the per-page frame comes first
-(§9). Stages in the same wave need nothing from each other and can run at the same time.
+Each stage is one pull request of about 100 steps. **Build stage 0 first**: it is all the About
+test of §13 needs. Each stage deletes, in the same pull request, the parts of §8 that it replaces,
+and moves every use. After stage 0, what removes the per-page frame comes first (§9).
+Stages in the same wave need nothing from each other and can run at the same time.
+
+**Stage 0: build first.**
+
+0. **`reads` and the `Page` split (§13).** Adds `read`, `map`, `zip` and `reads::page`, and moves
+   the store and `now` out of `Parts` and `Page` into `Shared` and `Writes`. Deletes nothing
+   from §8. Needs nothing. It ends with the About win gate measured.
 
 **Wave 1: needs nothing new.**
 
@@ -670,9 +678,9 @@ parts of §8 that it replaces, and moves every use. What removes the per-page fr
 4. **The layout monoid and the pile.** Adds the named layouts with `empty` as unit, and
    `lists::list` and `lists::grouped` with their three cases, and their laws. Deletes the example's
    index-keyed rows in `page.rs`. Needs 1.
-5. **The frame: `shell::page` and the reads.** Adds `read`, `map`, `zip` and `read_after` on
-   `kit::Reading`, `shell::page`, and the blanket `Page`. Deletes the hand-written `Page` items in
-   the example and its `offline_line`, which the root draws. Needs 1. Runs beside 4.
+5. **The frame: `shell::page`.** Adds `read_after`, `shell::page`, and the blanket `Page` for a
+   page with writes. Deletes the hand-written `Page` items in
+   the example and its `offline_line`, which the root draws. Needs 0 and 1. Runs beside 4.
 6. **The gallery.** Adds `catalogue()` in each module, the gallery crate and page, and the picture
    gate at 390 × 844 and 1280 × 800. Deletes nothing. Needs 2 and 3. Runs beside 4 and 5.
 
@@ -720,7 +728,66 @@ brief, not a course for a learner:
 
 A generality that makes one of these calls longer is rejected. A structure that makes a wrong call
 fail to compile is kept, even when its signature is generic. A page reads as its content: the About
-page of §6 is about 50 lines in place of about 150, and its body is its words and its readings.
+page's shape is 20 lines or fewer in place of about 106 (§13), and its body is its words and its
+readings.
+
+## 13. What the first page needs: `reads`
+
+The first user of the page runtime is an About page: two server readings, no writes. This section
+designs only what that page needs, and nothing is built ahead of it. The command store of #69 is
+being reverted, so nothing here uses `History` or `Commands`.
+
+```rust
+pub fn read<Q: Question>(q: Q) -> Read<Q::Answer>;        // one question
+impl<T> Read<T> {
+    pub fn map<U>(self, f: fn(T) -> U) -> Read<U>;
+    pub fn zip<U>(self, other: Read<U>) -> Read<(T, U)>;
+}
+pub fn page<T, A>(reads: Read<T>, view: fn(&T) -> Node<A>) -> impl Page; // reads::page
+```
+
+The expression gives the set of questions the page asks: `questions(read(q)) = {q}`, and `map` and
+`zip` keep or join the sets. So the runtime subscribes to that set, asks again after a refusal or
+a lost connection, and knows when every answer has come. The page writes none of this. The view
+gets `&T`, never a standing: the library draws loading, behind, refused and "Try again" around it
+(§1), and the page cannot name them.
+
+**A finding about `Page`.** Today `Page` forces a store on a page with no writes, in three places.
+`Parts` has `type Store: Store`, with `Replica`, `shared_event`, `store` and `store_mut`.
+`Page::init` returns the replica. And `Page::now`, which only says when a write is sealed. So the
+About page must name a store whose `seal` never runs, and write a clock it never uses. The change:
+
+- `Parts` keeps `Known`, `Event`, `place`, `apply` and `read`. The store and its four items move to
+  `Shared: Parts`, which the derive writes only when a field is `#[place(shared)]`.
+- `Page` keeps `State`, `Act`, `Effect`, `Flags`, `act` and `view`. `init` returns its first acts
+  and effects. The replica and `now` move to `Writes: Page`, implemented only by a page with
+  writes.
+- `reads::page` implements `Page` with no store at all. Its runtime holds the newest answer to each
+  question, as `Computes::Server { newest }` does today.
+
+**The win gate,** for a later session to measure on the application's About page:
+
+- The shape lines fall from about 106 to 20 or fewer, with the 45 lines of content unchanged.
+- `Hold`, `Ask`, `Model`, `Msg`, the per-reading arms of `Held::of`, the retry list and
+  `subscriptions` are gone from the page.
+- The page's pictures are equal, at 390 × 844 and 1280 × 800, in every standing.
+
+These figures were relayed from the application, which this paper does not read.
+
+**The five questions.**
+
+1. **Meaning.** `Read<T>` is a set of questions with `Answers → Standing<T>`. The page is
+   `view ∘ value`, a pure function of its readings (the (d) part).
+2. **Already there.** `kit::Reading::{map, both}`; `Computes::Server { reading, newest }`;
+   `Syncing::Send { readings }` and `Heard`; `Program::subscriptions`.
+3. **Laws.** The applicative laws. `questions` maps `map` to the same set and `zip` to the union.
+   Asking an answered question again changes nothing. A page whose answers do not change does not
+   redraw.
+4. **By construction.** The view sees `&T`, so it cannot draw a loading state or a retry of its
+   own. There is no store type, so no write can be written. The questions are known before any
+   answer comes, because there is no bind. The dependent question is the named `read_after` (§3.3).
+5. **What goes.** In the page: `Hold`, `Ask`, `Model`, `Msg`, the arms, the retry list and
+   `subscriptions`. In `viewtree`: the store and `now` that a page with no writes is made to name.
 
 ## The five questions, for the whole
 
@@ -753,8 +820,8 @@ page of §6 is about 50 lines in place of about 150, and its body is its words a
   place in the store's words. Every destructive act asks the same way, and every reading page waits
   and retries the same way. On its way is never shown.
 - **Code gets simpler.** One kind of thing instead of three, and leaves are functions. No page
-  writes a wrapper, a forwarding arm, an act arm for a stateful piece, or a `Mark`. A reading page
-  is about 50 lines instead of about 150.
+  writes a wrapper, a forwarding arm, an act arm for a stateful piece, or a `Mark`. A reading page's
+  shape is 20 lines or fewer instead of about 106.
 - **The cost.** Library authors write the diagnostics and their `trybuild` cases, give every
   surface item a law and a worked call, and keep the surface part of `CATALOGUE.md` within a
   third of the agent's budget. The test of §10 shows whether that cost buys
