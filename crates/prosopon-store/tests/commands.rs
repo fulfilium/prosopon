@@ -10,7 +10,7 @@ use prosopon_store::shelf::{Object, Shelf, Stored, Value, Valued};
 use serde::Serialize;
 use viewtree::laws::lens;
 use viewtree::replica::{Computes, Stands, Store as _, Writes};
-use viewtree::state::{Part, Writers};
+use viewtree::state::{ObjectKey, Part, Writers};
 
 /// A row to mark.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -116,9 +116,10 @@ proptest! {
             .read(&shelf, &Writes::of(&shelf).expect("the shelf reads"))
             .expect("the shelf reads");
         let own = shelf.own().expect("own");
-        for (i, write) in own.iter().enumerate() {
-            let was_sent = i < sent.len();
-            let refused = was_sent && rows[i] >= REFUSED_FROM;
+        let sent_keys: Vec<ObjectKey> = sent.iter().map(|object| ObjectKey(object.hash.clone())).collect();
+        for write in &own {
+            let was_sent = sent_keys.contains(&write.key);
+            let refused = was_sent && write.event.0 >= REFUSED_FROM;
             let settled = was_sent && !refused;
             prop_assert_eq!(read.own.contains_key(&write.key), !settled, "settled exactly when named");
             prop_assert_eq!(
@@ -130,8 +131,9 @@ proptest! {
                 &if refused { Stands::Refused { words: NO.to_owned() } } else { Stands::Held },
             );
         }
-        let standing = rows.iter().enumerate()
-            .filter(|(i, row)| *i >= sent.len() || **row < REFUSED_FROM)
+        let standing = own
+            .iter()
+            .filter(|write| !sent_keys.contains(&write.key) || write.event.0 < REFUSED_FROM)
             .count() as u64;
         prop_assert_eq!(read.value, standing, "the tally is the same at any cut of the door's history");
 

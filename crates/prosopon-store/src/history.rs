@@ -34,8 +34,8 @@ pub trait History {
     /// A write as the page makes it.
     type Event: Clone + PartialEq + Debug;
 
-    /// `event`, written by `actor` at `ms` after 1970. Two writes by one actor at different instants have different
-    /// keys.
+    /// `event`, written by `actor` at `ms` after 1970. Two different writes have different keys: the same actor,
+    /// instant and event keep one key when resent, and any difference in the three gives another.
     ///
     /// # Errors
     /// The event has no honest write over `held`.
@@ -180,9 +180,13 @@ impl<C: Clone + PartialEq + Debug + Serialize> History for Commands<C> {
         ms: u64,
         actor: &str,
     ) -> Result<Sealed, String> {
+        let text = serde_json::to_string(command).map_err(|e| e.to_string())?;
+        // The name is the hash of actor, instant and printed command, so two shelves of one actor that seal
+        // different commands in one millisecond never share a name, and a resend keeps its own.
+        let name = serde_json::to_vec(&json!([actor, ms, text])).map_err(|e| e.to_string())?;
         let object = Object {
-            hash: format!("{actor}@{ms}"),
-            text: serde_json::to_string(command).map_err(|e| e.to_string())?,
+            hash: Hash::of_bytes(&name).to_hex(),
+            text,
             refused: None,
         };
         Ok(Sealed {
