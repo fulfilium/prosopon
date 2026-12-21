@@ -14,7 +14,7 @@ fn entry(piece: &str, state: &str, drawn: Node<()>) -> Node<()> {
     el(Tag::Section)
         .set(Attr::Class, "entry")
         .child(el(Tag::H2).child(text(format!("{piece}: {state}"))).node())
-        .child(drawn)
+        .child(el(Tag::Div).set(Attr::Class, "frame").child(drawn).node())
         .node()
 }
 

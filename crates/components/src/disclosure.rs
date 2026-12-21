@@ -185,7 +185,11 @@ impl Disclosure {
 pub fn catalogue() -> Vec<Catalogued> {
     let words = |fold, id| Disclosure::new("Details", fold, id);
     let body = || vec![crate::label("Three items, none late.")];
-    let drawn = Disclosure::new(Header::drawn("More", Vec::new()), Fold::Shut, "more-body");
+    let drawn = Disclosure::new(
+        Header::drawn("More", vec![crate::label("More about Ada")]),
+        Fold::Shut,
+        "more-body",
+    );
     crate::catalogue::states(
         "disclosure",
         [
