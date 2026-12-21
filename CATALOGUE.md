@@ -221,6 +221,15 @@ Parts of a page that name no application: pick one of a few, and switch one thin
 - fn Layers::parts(&self) -> BTreeMap<LayerId, M::Reading> // What each layer's part reads
 - fn Layers::compose<'a, N2: Copy + 'a, C: Clone + 'a>(&self, into: &mut Scene<N2, C>, scene_of: impl Fn(LayerId) -> Option<&'a Scene<N2, C>>) // The scene of the layers drawn together, in `into`: items from the bottom layer…
 
+### components::motion
+- enum Kind { Movement, Dwell } // What a duration is for, which decides what reduced motion does to it
+- struct Token { pub name: &'static str, pub ms: u32, pub kind: Kind } // One duration and the custom property that carries it to the page
+- const fn Token::reduced_ms(&self) -> u32 // What the duration is under reduced motion, in ms
+- const QUICK_MS: u32 // How long a press, a fold and a switch take to turn, in ms
+- const SHEET_MS: u32 // How long a sheet takes to go between shut and open, in ms, for the page's…
+- const TOAST_MS: u32 // How long a toast stays, in ms
+- const ALL: [Token; 3] // Every duration the page reads, in the order `tokens.css` lists them
+
 ### components::settle
 - enum Settle { Resting { share: Share }, Moving { from: Share, to: Share, since: u64, over: NonZeroU32 } } // A share that moves to a new one over a time, as a machine on the display's clock
 - fn Settle::resting(share: Share) -> Settle
@@ -232,7 +241,6 @@ Parts of a page that name no application: pick one of a few, and switch one thin
 - enum Question { Shown { at: u64 } }
 
 ### components::sheet
-- const OVER_MS: u32 // How long a sheet takes to go between shut and open, in ms, for the page's…
 - enum Ev { Flip, Dismiss }
 - enum Out { Became(Fold), Focus(Opener) }
 - struct Sheet { .. } // A disclosure that stands above the page, in a layer
@@ -412,6 +420,17 @@ A Prodrome store read in a page: its address, the fetches of its objects, and th
 - fn Reading::answered(&mut self, ask: Ask, answer: Answer) -> Vec<Effect> // The host's answer to `ask`, and what is asked next
 - fn Reading::outcomes(&self) -> Option<Vec<&Outcome>> // What each store gave, once every store is done
 
+### prosopon_store::history
+- struct Sealed { pub key: String, pub objects: Vec<Object> } // What an own write sealed: its name, and the objects it added to what was held
+- trait History // How a set of objects, named by hash, is a history
+- type History::Event: Clone + PartialEq + Debug // A write as the page makes it
+- fn History::seal(held: &BTreeMap<String, Object>, event: &Self::Event, ms: u64, actor: &str) -> Result<Sealed, String> // `event`, written by `actor` at `ms` after 1970
+- fn History::admits(held: &BTreeMap<String, Object>) -> Result<(), String> // # Errors
+- fn History::refused(held: &BTreeMap<String, Object>) -> Result<BTreeMap<String, String>, String> // The name of each object that the store of record refused, or that rests on one…
+- fn History::tips(held: &BTreeMap<String, Object>) -> Result<BTreeSet<String>, String> // The names that no held object rests on and that the store has not refused
+- fn History::reaches(held: &BTreeMap<String, Object>, heads: &BTreeSet<String>) -> Result<BTreeSet<String>, String> // The heads, and everything they rest on
+- struct Commands<C>(..) // The page's own commands as the shelf's events: an object is a command printed…
+
 ### prosopon_store::list
 - struct Object { pub hash: String, pub text: String } // One object as the host fetched it: the name it was asked by and the print it…
 - fn Object::new(name: &Hash, text: String) -> Self
@@ -458,7 +477,7 @@ A Prodrome store read in a page: its address, the fetches of its objects, and th
 - struct Stored { pub objects: Vec<Object>, pub heads: Vec<String>, pub values: BTreeMap<String, Valued> } // What the store of record sends: objects, the heads its history now reaches, and…
 - struct Valued { pub heads: Vec<String>, pub value: Value } // A value the server computed, and the heads of the store it computed it at
 - struct Value(pub serde_json::Value) // A JSON value, read whole: which part's value it is, only the part that asked…
-- struct Shelf<R: Recorded> { .. } // The replica is rebuilt from the objects held whenever it is read, so a shelf is…
+- struct Shelf<H: History> { .. } // The objects are read again whenever the shelf is read, so a shelf is a plain…
 - fn Shelf::new(actor: &str, epoch: u64, objects: Vec<Object>) -> Result<Self, String> // A shelf that holds `objects`, such as the store's genesis
 - fn Shelf::replica(held: &BTreeMap<String, Object>) -> Result<Replica<R::Kind>, String> // The replica of `held`, read as a stranger's objects
 - fn genesis<R: Recorded>(store: &str) -> Result<Object, String> // The first object of the store named `store`, in `R`'s schema: every history of…
