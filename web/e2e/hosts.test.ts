@@ -55,6 +55,8 @@ phone.scene("the page does not move under the finger: a press at the place a row
   await phone.page.navigate(BASE);
   await phone.page.click('li:nth-child(1) [data-intent="remove"]');
   await phone.page.waitFor(`${rows} === 2`);
+  await phone.page.waitFor(`!document.querySelector(".toast").hidden && document.querySelector(".toastact") !== null`);
+  await shot("toast-undo");
   await phone.page.click('li:nth-child(1) [data-intent="remove"]');
   assert.equal(await phone.page.evaluate(rows), 2, "the second aim at the old place removed nothing");
   await shot("stayed");

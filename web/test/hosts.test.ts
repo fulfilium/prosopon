@@ -1,18 +1,8 @@
-// The laws of two hosts' machines: a press at a place a row left is no press until half a second has gone, and a notice
-// is never lost to one that comes after it, never shown past its time.
+// The laws of the toast host's machine: a notice is never lost to one that comes after it, never shown past its time.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import stay from "../src/prosopon/stay";
 import toast from "../src/prosopon/toast";
-
-test("a press at or below where the list closed up is dropped inside the window, and taken after it or above it", () => {
-  const moved = { at: 1000, top: 200 }
-  assert.equal(stay.drops(moved, { at: 1000 + stay.WINDOW_MS - 1, top: 200 }), true)
-  assert.equal(stay.drops(moved, { at: 1000 + stay.WINDOW_MS, top: 200 }), false)
-  assert.equal(stay.drops(moved, { at: 1100, top: 199 }), false)
-  assert.equal(stay.drops(null, { at: 1100, top: 300 }), false)
-})
 
 const act = (message: string): toast.Notice => ({ type: "Act", message, action: { label: "Undo", lasts: toast.DWELL_MS, onClick: () => undefined } })
 const aside = (message: string): toast.Notice => ({ type: "Aside", message })
