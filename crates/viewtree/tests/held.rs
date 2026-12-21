@@ -10,7 +10,7 @@ use viewtree::{Node, Program, Runtime, Source, Tag};
 enum Msg {
     /// The whole state of source `0`, or of the context.
     Reading(Option<u8>, u8),
-    /// A stream's frame: one more on the count, and an effect.
+    /// A stream's frame: one more on the count, and an effect that carries the first slot's state.
     Frame,
     /// A handler that adds to what its source said before, where it should replace: it breaks the
     /// requirement on `holds`, and the law catches it.
@@ -54,7 +54,7 @@ impl Program for Toy {
             Msg::Tally => model.tally += 1,
             Msg::Frame => {
                 model.frames += 1;
-                return vec![model.frames];
+                return vec![model.frames + u32::from(model.slots[0])];
             }
         }
         Vec::new()

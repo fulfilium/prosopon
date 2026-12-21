@@ -28,7 +28,8 @@ pub trait Program {
     /// The source `msg` is a whole reading of, if it is one: `update` then replaces what that source
     /// said before, so a reading that waits is replaced by a newer one of its source. Any other
     /// message is a change, which `update` steps and no later message stands for; every held change
-    /// goes through, in order. A program whose sources all say changes leaves this as it is.
+    /// goes through, in order. A reading's `update` replaces its source's state and reads no other
+    /// source's state, and a change is a barrier: a reading it came after is not replaced. A program whose sources all say changes leaves this as it is.
     fn holds(_msg: &Self::Msg) -> Option<Source<Self::Slot>> {
         None
     }
@@ -91,7 +92,14 @@ impl<P: Program> Held<P> {
         self.next += 1;
         match P::holds(&msg) {
             Some(source) => {
-                self.readings.insert(source, (at, msg));
+                // A change that came after the waiting reading stepped against it, so it keeps its
+                // place among the changes; only a reading with no change since is replaced.
+                if let Some(old) = self.readings.insert(source, (at, msg))
+                    && self.changes.last().is_some_and(|(last, _)| *last > old.0)
+                {
+                    self.changes.push(old);
+                    self.changes.sort_by_key(|(at, _)| *at);
+                }
             }
             None => self.changes.push((at, msg)),
         }
