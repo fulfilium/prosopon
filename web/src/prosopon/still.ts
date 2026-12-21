@@ -2,6 +2,7 @@
 // outermost first in document order, and a way to give one of them back its place after patches.
 
 import scroll from "./scroll"
+import stay from "./stay"
 
 export namespace still {
   // `offset` is where the element stands on the box's content, which only a patch moves; `top` is where it shows.
@@ -44,21 +45,18 @@ export namespace still {
   }
 
   // The first element in view that a patch moved on the content, and when: a press on a control at or below its top is
-  // dropped for MOVED ms. One register for each box, written by the frame that sees the move.
-  const MOVED = 500
-  type Moved = { readonly line: number; readonly at: number }
-  const moved = new WeakMap<Element, Moved>()
+  // dropped for `stay.WINDOW_MS`. One register for each box, written by the frame that sees the move.
+  const moved = new WeakMap<Element, stay.Moved>()
 
   export const noted = (box: Element, before: readonly Seen[], now: readonly Seen[]): void => {
     const was = new Map(before.map(s => [s.node, s.offset]))
     const first = now.find(s => Math.abs((was.get(s.node) ?? s.offset) - s.offset) >= 1)
-    if (first !== undefined) moved.set(box, { line: first.top, at: performance.now() })
+    if (first !== undefined) moved.set(box, { top: first.top, at: performance.now() })
   }
 
   // A press never becomes a message when its control moved a moment ago; a key is never held back.
   export const guarded = (box: Element, control: Element): boolean => {
-    const m = moved.get(box)
-    return m !== undefined && performance.now() - m.at < MOVED && control.getBoundingClientRect().top >= m.line
+    return stay.drops(moved.get(box) ?? null, { at: performance.now(), top: control.getBoundingClientRect().top })
   }
 }
 export default still
