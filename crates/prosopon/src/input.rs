@@ -3,7 +3,7 @@ use ts_rs::TS;
 use viewtree::asks::Handle;
 use viewtree::kit::Reading;
 use viewtree::wire::{members, tagged};
-use viewtree::{Answer, Beside, Text};
+use viewtree::{Answer, Beside, Source, Text};
 
 use crate::behind::Behind;
 use crate::never::Never;
@@ -93,6 +93,21 @@ impl<C: FromMembers, H: FromJson, A: FromJson, S: FromJson, B: FromJson> FromJso
                 other,
                 &["Context", "Held", "Answered", "Heard", "Opened", "Lost"],
             )),
+        }
+    }
+}
+
+impl<C, H: Clone, A, S, B> Input<C, H, A, S, B> {
+    /// The source this input is a whole reading of: the context, or a held ask. The other inputs
+    /// are changes, which a page's [`Program::holds`](viewtree::Program::holds) leaves as none.
+    pub fn reading_of(&self) -> Option<Source<Slot<H, A, S>>> {
+        match self {
+            Input::Context(_) => Some(Source::Context),
+            Input::Held { ask, .. } => Some(Source::Slot(Slot::Held(ask.clone()))),
+            Input::Answered { .. }
+            | Input::Heard { .. }
+            | Input::Opened { .. }
+            | Input::Lost { .. } => None,
         }
     }
 }
