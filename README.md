@@ -2,6 +2,8 @@
 
 A page framework. A program is a model, a pure `update` and a `view`; a small host paints the view and runs the effects the program asks for. Written in Rust, painted by a small TypeScript host. Design: [docs/DESIGN.md](docs/DESIGN.md); state that lives over time, clocks and the scene: [docs/design-machines.md](docs/design-machines.md).
 
+Every public item of the library crates, one line each, is in [CATALOGUE.md](CATALOGUE.md). It is generated: `cargo run -p catalogue` writes it, and CI fails when it is out of date.
+
 ## A program
 
 A program implements `viewtree::Program`. Its associated types are:
@@ -77,7 +79,8 @@ impl Program for Counter {
   a Typst document
 - `crates/prosopon-store`: a Prodrome store read in a page: the address that names stores, the fetches of their objects and the
   open todos the library reads from them. It has no page and no module of its own, so an application that lists or prices a
-  store takes it and not the viewer
+  store takes it and not the viewer. Its `Shelf` is the page's `Store`, over a `History`: events printed in a Prodrome schema
+  that the tab folds (`Recorded`), or the page's own commands that the server performs or refuses (`Commands`)
 - `crates/sourcefield`, `crates/prosopon-source`, `web/src/source`: a field of Typst source with highlighting, completions, hover text and a preview of the last page that compiled; the machine is `sourcefield`, the page is the demo
 - `crates/tileshost`, `crates/prosopon-tiles`, `web/src/prosopon/tiles.ts`, `web/src/tiles`: the browser host of `tiles` (what the page draws for an arrangement, and the DOM that equals it), and a notes reader that uses it
 - `crates/prosopon-viewer`, `web/src/viewer`, `web/viewer/list.typ`: the open todos of one or several stores in the order of

@@ -82,6 +82,19 @@
           installPhaseCommand = "";
         });
 
+        # `CATALOGUE.md` is written from the workspace's source by `cargo run -p catalogue`. This check writes it again and fails
+        # when the checked-in file differs, naming the command that brings it up to date.
+        catalogue = craneLib.mkCargoDerivation (commonOf (lib.fileset.toSource {
+          root = ./.;
+          fileset = lib.fileset.unions [ ./Cargo.toml ./Cargo.lock ./crates ./scripts/wire.sh ./CATALOGUE.md ];
+        }) // {
+          pname = "catalogue";
+          cargoArtifacts = null;
+          buildPhaseCargoCommand = "cargo run --offline --frozen --release -p catalogue -- --check";
+          doInstallCargoArtifacts = false;
+          installPhaseCommand = "touch $out";
+        });
+
         # The fonts of the deck and the list: DejaVu, with its hinting dropped, which Typst never runs, and its glyphs cut to the
         # scripts the pages' text is in (Latin, Greek and Cyrillic, punctuation, arrows, mathematical and other symbols).
         # A face the page does not name is served and never fetched.
@@ -201,6 +214,8 @@
         # What an application outside this repository builds itself with, for its program and its page (`wasmOf` and
         # `outsidePageOf` above): `inputs.prosopon.lib.${system}.wasmOf` and `.pageOf`.
         lib = { inherit wasmOf; pageOf = outsidePageOf; };
+
+        checks = { inherit catalogue; };
 
         packages = { inherit prosopon-ts flooper; typeset-wasm = typesetWasm; typeset-full-wasm = typesetFullWasm; default = pageOf "example"; }
           // lib.genAttrs (map (n: "prosopon-${n}") names) (n: pageOf (lib.removePrefix "prosopon-" n))

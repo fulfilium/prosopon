@@ -8,6 +8,7 @@ pub mod ask;
 pub mod bounds;
 pub mod covers;
 pub mod fetch;
+pub mod history;
 pub mod list;
 pub mod names;
 mod read;
