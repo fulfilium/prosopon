@@ -1,6 +1,9 @@
 //! The laws every part obeys, as checks a part's standing test runs over its own views.
 
+use std::fmt::Debug;
+use viewtree::gap::Row;
 use viewtree::node::Element;
+use viewtree::optic::{Optic, Prism, Put, Then, over};
 use viewtree::{Attr, Node, Painter};
 
 use crate::disclosure::Fold;
@@ -297,4 +300,147 @@ pub fn field_is_named_and_said<M>(view: &Node<M>, said: &Said, prompt: Option<&s
             assert_eq!(drawn, 1, "the refusal is drawn {drawn} times");
         }
     }
+}
+
+/// Optic law: every key an optic names has a focus, and no key is named twice.
+pub fn keys_have_foci<A, O: Optic<A>>(optic: &O, a: &A) {
+    let keys = optic.keys(a);
+    assert!(keys.iter().all(|k| optic.at(a, k).is_some()));
+    let mut once = keys.clone();
+    once.sort();
+    once.dedup();
+    assert_eq!(once.len(), keys.len(), "a key is named twice: {keys:?}");
+}
+
+/// Put-get: what is written at a key is what is read there.
+pub fn put_get<A, O>(optic: &O, mut a: A, key: &O::Key, focus: &O::Focus)
+where
+    O: Put<A>,
+    O::Focus: Clone + PartialEq + Debug,
+{
+    if let Some(at) = optic.at_mut(&mut a, key) {
+        *at = focus.clone();
+        assert_eq!(optic.at(&a, key), Some(focus));
+    }
+}
+
+/// Get-put: writing back what is read changes nothing.
+pub fn get_put<A, O>(optic: &O, mut a: A, key: &O::Key)
+where
+    A: Clone + PartialEq + Debug,
+    O: Put<A>,
+    O::Focus: Clone,
+{
+    let before = a.clone();
+    if let Some(focus) = optic.at(&a, key).cloned() {
+        *optic.at_mut(&mut a, key).expect("the key has a focus") = focus;
+    }
+    assert_eq!(a, before);
+}
+
+/// Put-put: the second write is the only one that shows.
+pub fn put_put<A, O>(optic: &O, a: &A, key: &O::Key, first: O::Focus, second: O::Focus)
+where
+    A: Clone + PartialEq + Debug,
+    O: Put<A>,
+    O::Focus: Clone,
+{
+    let (mut twice, mut once) = (a.clone(), a.clone());
+    if let Some(at) = optic.at_mut(&mut twice, key) {
+        *at = first;
+        *optic.at_mut(&mut twice, key).expect("the key has a focus") = second.clone();
+        *optic.at_mut(&mut once, key).expect("the key has a focus") = second;
+        assert_eq!(twice, once);
+    }
+}
+
+/// A write at one key leaves every other key's focus as it was.
+pub fn put_leaves_other_keys<A, O>(optic: &O, mut a: A, key: &O::Key, focus: &O::Focus)
+where
+    O: Put<A>,
+    O::Focus: Clone + PartialEq + Debug,
+{
+    let others: Vec<_> = optic
+        .keys(&a)
+        .into_iter()
+        .filter(|k| k != key)
+        .map(|k| (optic.at(&a, &k).cloned(), k))
+        .collect();
+    if let Some(at) = optic.at_mut(&mut a, key) {
+        *at = focus.clone();
+    }
+    for (was, k) in others {
+        assert_eq!(optic.at(&a, &k).cloned(), was, "key {k:?} changed");
+    }
+}
+
+/// Prism law: what is built from a focus has that focus.
+pub fn preview_of_review<A, P: Prism<A>>(prism: &P, focus: &P::Focus)
+where
+    P::Focus: Clone + PartialEq + Debug,
+{
+    assert_eq!(prism.at(&prism.review(focus.clone()), &()), Some(focus));
+}
+
+/// Prism law: a whole that has a focus is what is built from it.
+pub fn review_of_preview<A, P: Prism<A>>(prism: &P, a: &A)
+where
+    A: PartialEq + Debug,
+    P::Focus: Clone,
+{
+    if let Some(focus) = prism.at(a, &()) {
+        assert_eq!(&prism.review(focus.clone()), a);
+    }
+}
+
+/// The stillness and gap law of `over` for one key: after `scramble` writes anything about the other keys, the
+/// row of `key` is the same node under the same name and the same mark, so its draw patches nothing.
+pub fn over_is_still<A, O, C>(
+    optic: &O,
+    a: &A,
+    key: &O::Key,
+    now: u64,
+    part: impl for<'a> Fn(&'a O::Key, &'a O::Focus) -> Row<'a, C> + Copy,
+    scramble: impl Fn(&mut A, &O::Key),
+) where
+    A: Clone,
+    O: Optic<A>,
+    O::Key: 'static,
+    C: Debug + 'static,
+{
+    let name = |k: &O::Key| format!("{k:?}");
+    let row = |a: &A| {
+        over(optic, a, now, part, name, |_, c| c)
+            .into_iter()
+            .find(|(n, _)| *n == name(key))
+            .map(|(n, node)| (n, format!("{node:?}")))
+    };
+    let mut scrambled = a.clone();
+    scramble(&mut scrambled, key);
+    assert_eq!(row(a), row(&scrambled));
+    assert_eq!(optic.mark(a, key, now), optic.mark(&scrambled, key, now));
+}
+
+/// Composition: the foci of `Then(outer, inner)` are the foci of `inner` in each focus of `outer`, and the mark of
+/// a key is the inner optic's mark of the outer focus, so a part sees its own field's writes and no other's.
+pub fn then_is_nested<A, O, P>(outer: &O, inner: &P, a: &A, now: u64)
+where
+    O: Optic<A> + Clone,
+    P: Optic<O::Focus> + Clone,
+    P::Focus: PartialEq + Debug,
+{
+    let both = Then(outer.clone(), inner.clone());
+    let mut nested = Vec::new();
+    for o in outer.keys(a) {
+        let focus = outer.at(a, &o).expect("a named key has a focus");
+        for i in inner.keys(focus) {
+            assert_eq!(both.at(a, &(o.clone(), i.clone())), inner.at(focus, &i));
+            assert_eq!(
+                both.mark(a, &(o.clone(), i.clone()), now),
+                inner.mark(focus, &i, now)
+            );
+            nested.push((o.clone(), i));
+        }
+    }
+    assert_eq!(both.keys(a), nested);
 }

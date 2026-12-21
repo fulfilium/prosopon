@@ -20,6 +20,7 @@ pub mod laws;
 #[cfg(feature = "host")]
 pub mod machine;
 pub mod node;
+pub mod optic;
 pub mod page;
 pub mod paint;
 pub mod parts;

@@ -1,0 +1,187 @@
+//! One family of ways into a part of a larger value, and `over`, the one operation that draws a part through any of
+//! them.
+//!
+//! A lens has one key, a prism has none or one, and a traversal has one per entry, so all three are an [`Optic`]:
+//! the keys where a focus stands, the focus at a key, and what the person's own writes say of that key. A
+//! [`Field`](crate::state::Field) is the lens ([`Via`]), [`Each`] is the traversal of a keyed part, and [`Then`]
+//! composes any two. The mark of a key is read here and nowhere else, so the leaf a part draws never sees a gap.
+
+use std::collections::BTreeMap;
+use std::fmt::Debug;
+use std::marker::PhantomData;
+
+use crate::gap::{Mark, Row};
+use crate::node::Node;
+use crate::state::{Field, KnownPart, Part, Parts};
+
+/// Where in an `A` there are foci, and what is known of each.
+pub trait Optic<A> {
+    /// Names a place: `()` for one that is the only one, the entry's key for a keyed collection.
+    type Key: Clone + Ord + Debug;
+    type Focus: 'static;
+    /// The places that have a focus, in order.
+    fn keys(&self, a: &A) -> Vec<Self::Key>;
+    fn at<'a>(&self, a: &'a A, key: &Self::Key) -> Option<&'a Self::Focus>;
+    /// What the latest unsettled write of the person's own at `key` says. Nothing, unless the focus is a reading.
+    fn mark<'a>(&self, _a: &'a A, _key: &Self::Key, _now: u64) -> Mark<'a> {
+        Mark::Quiet
+    }
+}
+
+/// An optic whose foci can be written in place.
+pub trait Put<A>: Optic<A> {
+    fn at_mut<'a>(&self, a: &'a mut A, key: &Self::Key) -> Option<&'a mut Self::Focus>;
+}
+
+/// An optic with at most one focus, which a focus can build the whole from.
+pub trait Prism<A>: Optic<A, Key = ()> {
+    fn review(&self, focus: Self::Focus) -> A;
+}
+
+/// A field of a struct of parts, as an optic of the struct's reading: one key, and the part's reading as the focus.
+pub struct Via<S, F>(PhantomData<fn() -> (S, F)>);
+
+impl<S, F> Clone for Via<S, F> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<S, F> Copy for Via<S, F> {}
+
+impl<S, F> Via<S, F> {
+    #[must_use]
+    pub const fn new() -> Self {
+        Self(PhantomData)
+    }
+}
+
+impl<S, F> Default for Via<S, F> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<S: Parts, F: Field<S>> Optic<S::Known> for Via<S, F>
+where
+    F::P: 'static,
+{
+    type Key = ();
+    type Focus = KnownPart<F::P>;
+    fn keys(&self, _: &S::Known) -> Vec<()> {
+        vec![()]
+    }
+    fn at<'a>(&self, a: &'a S::Known, (): &()) -> Option<&'a KnownPart<F::P>> {
+        Some(F::get(a))
+    }
+}
+
+/// The entries of a keyed part's value, one focus each, with the mark of the part's own writes about that key.
+pub struct Each<P>(PhantomData<fn() -> P>);
+
+impl<P> Clone for Each<P> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<P> Copy for Each<P> {}
+
+impl<P> Each<P> {
+    #[must_use]
+    pub const fn new() -> Self {
+        Self(PhantomData)
+    }
+}
+
+impl<P> Default for Each<P> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<P, V> Optic<KnownPart<P>> for Each<P>
+where
+    P: Part<Value = BTreeMap<<P as Part>::Key, V>> + 'static,
+    V: 'static,
+{
+    type Key = P::Key;
+    type Focus = V;
+    fn keys(&self, a: &KnownPart<P>) -> Vec<P::Key> {
+        a.value.keys().cloned().collect()
+    }
+    fn at<'a>(&self, a: &'a KnownPart<P>, key: &P::Key) -> Option<&'a V> {
+        a.value.get(key)
+    }
+    fn mark<'a>(&self, a: &'a KnownPart<P>, key: &P::Key, now: u64) -> Mark<'a> {
+        Mark::of(a.gap_of(key), now)
+    }
+}
+
+/// `O`, then `P` inside each of its foci. A key is the two keys, and the mark is the inner one's: a part sees its own
+/// field's writes and no other's.
+#[derive(Clone, Copy)]
+pub struct Then<O, P>(pub O, pub P);
+
+impl<A, O: Optic<A>, P: Optic<O::Focus>> Optic<A> for Then<O, P> {
+    type Key = (O::Key, P::Key);
+    type Focus = P::Focus;
+    fn keys(&self, a: &A) -> Vec<Self::Key> {
+        self.0
+            .keys(a)
+            .into_iter()
+            .flat_map(|outer| {
+                let inner = self
+                    .0
+                    .at(a, &outer)
+                    .map(|f| self.1.keys(f))
+                    .unwrap_or_default();
+                inner.into_iter().map(move |i| (outer.clone(), i))
+            })
+            .collect()
+    }
+    fn at<'a>(&self, a: &'a A, (outer, inner): &Self::Key) -> Option<&'a P::Focus> {
+        self.1.at(self.0.at(a, outer)?, inner)
+    }
+    fn mark<'a>(&self, a: &'a A, (outer, inner): &Self::Key, now: u64) -> Mark<'a> {
+        self.0
+            .at(a, outer)
+            .map_or(Mark::Quiet, |f| self.1.mark(f, inner, now))
+    }
+}
+
+impl<A, O: Put<A>, P: Put<O::Focus>> Put<A> for Then<O, P> {
+    fn at_mut<'a>(&self, a: &'a mut A, (outer, inner): &Self::Key) -> Option<&'a mut P::Focus> {
+        self.1.at_mut(self.0.at_mut(a, outer)?, inner)
+    }
+}
+
+/// Draws `part` at every key of `optic` in `a`, each under its own mark, named by `name`, its acts lifted by `lift`.
+/// The drawing of a key does not depend on any other key's focus or mark, and a key keeps its name, so a keyed list of
+/// these rows stays still when other keys come and go.
+pub fn over<A, O, C, M>(
+    optic: &O,
+    a: &A,
+    now: u64,
+    part: impl for<'a> Fn(&'a O::Key, &'a O::Focus) -> Row<'a, C>,
+    name: impl Fn(&O::Key) -> String,
+    lift: impl Fn(&O::Key, C) -> M + Clone + 'static,
+) -> Vec<(String, Node<M>)>
+where
+    O: Optic<A>,
+    O::Key: 'static,
+    C: 'static,
+    M: 'static,
+{
+    optic
+        .keys(a)
+        .into_iter()
+        .filter_map(|key| {
+            let focus = optic.at(a, &key)?;
+            let row = part(&key, focus).draw(optic.mark(a, &key, now));
+            let name = name(&key);
+            let lift = lift.clone();
+            Some((name, row.map(move |c| lift(&key, c))))
+        })
+        .collect()
+}

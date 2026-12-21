@@ -662,7 +662,7 @@ Stages in the same wave need nothing from each other and can run at the same tim
 
 **Wave 1: needs nothing new.**
 
-1. **Optics and `over`.** Adds the prism and the traversal beside `Field` in `viewtree`, `over`,
+1. **Optics and `over` (done).** Adds the prism and the traversal beside `Field` in `viewtree`, `over`,
    their laws in `laws.rs`, and the composition theorem. Deletes
    `gap::Mark::{row_class, secondary, press}`, because drawing moves into the traversal and
    `over`. Needs nothing.
