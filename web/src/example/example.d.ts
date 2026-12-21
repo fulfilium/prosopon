@@ -10,6 +10,7 @@ export class ExampleOffice {
   constructor()
   frame(): string
   send(body: string): string
+  get(path: string): string
   free(): void
 }
 

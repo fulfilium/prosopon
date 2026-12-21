@@ -2,7 +2,7 @@
 // application turns each other source into its listener itself, since those name its readings and its locals.
 
 import type { Input } from "../wire/generated/prosopon"
-import type { Handle, Syncing } from "../wire/generated/viewtree"
+import type { Fetching, Handle, Syncing } from "../wire/generated/viewtree"
 import effects from "./effects"
 import stream from "./stream"
 
@@ -79,20 +79,17 @@ export namespace sources {
     return () => cancelAnimationFrame(f)
   }
 
-  // What the store's source of a page runtime (`viewtree::page`) says: the store's answer, with its text beside it, the
-  // store not answering, and the network coming back.
+  // What the source of a page runtime (`viewtree::page`, `viewtree::reads`) says: an answer, with its text beside it, the
+  // server not answering, and the network coming back.
   export type Stored = { readonly type: "Stored"; readonly ask: Handle; readonly body: Uint8Array } | { readonly type: "Unreached" | "Online"; readonly ask: Handle }
 
-  // The store's source: a `Send` posts its objects and the readings it asks for to `path` and tells the answer, which
-  // holds everything the store of record holds and the values of those readings, or that none came; with no objects it
-  // is a read. The store's source is a conversation, so the post is
-  // made again `again` ms after each answer: that is how the page hears what another device wrote. A timer is the plainest
-  // way to hear, since the store offers no long poll, and the page that sends nothing pays one small read in that time.
-  // A `Wait` tells once, when the browser is online again or `again` ms have passed, whichever comes first. A source that
-  // is stopped before its answer tells nothing.
+  // A conversation with a server: `request` is made, its answer told, and made again `again` ms after each answer, which is
+  // how the page hears what another device wrote. A timer is the plainest way to hear, since the server offers no long
+  // poll, and the page that sends nothing pays one small read in that time. A `Wait` tells once, when the browser is
+  // online again or `again` ms have passed, whichever comes first. A source that is stopped before its answer tells nothing.
   const again = 5000
-  export const store = <O>(path: string, syncing: Syncing<O>, ask: Handle, send: (input: Stored) => void): (() => void) => {
-    if (syncing.type === "Wait") {
+  const converse = (request: ((signal: AbortSignal) => Promise<Response>) | null, ask: Handle, send: (input: Stored) => void): (() => void) => {
+    if (request === null) {
       const stop = (): void => {
         removeEventListener("online", online)
         clearTimeout(timer)
@@ -107,17 +104,32 @@ export namespace sources {
     }
     const stop = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
-    const post = (): void => {
-      fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ objects: syncing.objects, readings: syncing.readings }), signal: stop.signal })
+    const once = (): void => {
+      request(stop.signal)
         .then(async response => {
           if (!response.ok) return send({ type: "Unreached", ask })
           send({ type: "Stored", ask, body: new Uint8Array(await response.arrayBuffer()) })
-          timer = setTimeout(post, again)
+          timer = setTimeout(once, again)
         })
         .catch(() => stop.signal.aborted || send({ type: "Unreached", ask }))
     }
-    post()
+    once()
     return () => (stop.abort(), clearTimeout(timer))
   }
+
+  // The store's source: a `Send` posts its objects and the readings it asks for to `path`; the answer holds everything the
+  // store of record holds and the values of those readings. With no objects it is a read.
+  export const store = <O>(path: string, syncing: Syncing<O>, ask: Handle, send: (input: Stored) => void): (() => void) =>
+    converse(
+      syncing.type === "Wait"
+        ? null
+        : signal => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ objects: syncing.objects, readings: syncing.readings }), signal }),
+      ask,
+      send,
+    )
+
+  // The source of a page of reads: a `Get` fetches its path, which the host serves as any web host serves a path.
+  export const fetching = (syncing: Fetching, ask: Handle, send: (input: Stored) => void): (() => void) =>
+    converse(syncing.type === "Wait" ? null : signal => fetch(syncing.path, { signal }), ask, send)
 }
 export default sources

@@ -1,6 +1,6 @@
 //! The example's store of record, kept in the browser page: no server runs behind it. It holds two tasks, takes the
 //! objects a page sends and answers with everything it holds, and with the count of tasks added when the page asks
-//! for the reading `added`. It refuses every lifecycle write about the second task in its
+//! for the reading `added`, and answers a GET of the paths `ADDED_AT` and `HELD_AT` with a count. It refuses every lifecycle write about the second task in its
 //! words, which is how the page shows a refusal.
 
 use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
@@ -32,11 +32,14 @@ pub struct Sent {
     pub readings: Vec<String>,
 }
 
-/// The count of tasks added, which the office computes.
+/// The reading of the count of tasks added, which a page that writes asks for by name.
 pub const ADDED: &str = "added";
 
-/// The count of objects the office holds, which it computes.
-pub const HELD: &str = "held";
+/// Where the office answers the count of tasks added, for a page that only reads.
+pub const ADDED_AT: &str = "/office/added";
+
+/// Where the office answers the count of objects it holds, for a page that only reads.
+pub const HELD_AT: &str = "/office/held";
 
 /// The store of record: every object it was sent, and the words of each it refused.
 pub struct Office {
@@ -133,27 +136,38 @@ impl Office {
     /// What the office holds has no honest reading.
     pub fn frame(&self, readings: &[String]) -> Result<Stored, String> {
         let mut values = BTreeMap::new();
-        let mut answer = |name: &str, count: u64| {
-            if readings.iter().any(|reading| reading == name) {
-                values.insert(
-                    name.to_owned(),
-                    Valued {
-                        heads: self.heads.clone(),
-                        value: Value(count.into()),
-                    },
-                );
-            }
-        };
-        answer(
-            ADDED,
-            Added::read(&Shelf::<Tasks>::replica(&self.objects)?)?,
-        );
-        answer(HELD, self.objects.len() as u64);
+        if readings.iter().any(|reading| reading == ADDED) {
+            values.insert(
+                ADDED.to_owned(),
+                Valued {
+                    heads: self.heads.clone(),
+                    value: Value(self.added()?.into()),
+                },
+            );
+        }
         Ok(Stored {
             objects: self.objects.values().cloned().collect(),
             heads: self.heads.clone(),
             values,
         })
+    }
+
+    fn added(&self) -> Result<u64, String> {
+        Added::read(&Shelf::<Tasks>::replica(&self.objects)?)
+    }
+
+    /// The JSON body of the answer at `path`: a count.
+    ///
+    /// # Errors
+    ///
+    /// The path is not one the office answers, or what the office holds has no honest reading.
+    pub fn get(&self, path: &str) -> Result<String, String> {
+        let count = match path {
+            ADDED_AT => self.added()?,
+            HELD_AT => self.objects.len() as u64,
+            other => return Err(format!("no answer at {other}")),
+        };
+        Ok(count.to_string())
     }
 
     /// Takes the body of a page's send and answers with the frame, both as the page's JSON.
@@ -198,6 +212,11 @@ mod browser {
         /// What the office holds, as the frame, with no reading.
         pub fn frame(&self) -> Result<String, JsError> {
             self.0.frame_json(&[]).map_err(|e| JsError::new(&e))
+        }
+
+        /// The answer at a path, as the page's JSON.
+        pub fn get(&self, path: &str) -> Result<String, JsError> {
+            self.0.get(path).map_err(|e| JsError::new(&e))
         }
 
         /// Takes a page's send and answers with the frame.
