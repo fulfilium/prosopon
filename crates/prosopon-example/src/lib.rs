@@ -20,7 +20,7 @@ use viewtree::{Beside, Handle};
 
 pub use ask::Ask;
 pub use page::{Act, Example, Flags};
-pub use row::{Row, RowId};
+pub use row::{Row, RowId, Rows};
 
 /// What the page asks of the host: the framework's effects, with no body to post and none of its own.
 pub type Effect = prosopon::Effect<Ask, Never, Never>;
