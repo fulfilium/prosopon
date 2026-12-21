@@ -283,6 +283,17 @@ deletes and keeps:
   accumulates across readings of one source would see only the latest. The Prosopon PR states the
   requirement on `Input::Held` and adds a test program that would catch an accumulating handler.
 
+**What the application's pages show (checked against every `Input::Held` and `Input::Heard`
+handler).** Every `Input::Held` handler replaces its source's slot, or diffs the new reading against
+the one before it, which the later reading alone still answers. The sentence "a held reading is a
+whole state of one source" fails for a different case: a stream. The host holds every message that
+comes through a handle after the first, and a stream's later frames come through its handle. The
+conversation page's `Input::Heard` handler steps a `Landing` machine once per frame: `Frame::Delta`
+appends its text to the tail, `Frame::Working` counts, and `Frame::Turn` asks for a `Sync`. A frame
+is a change, not a state, so keeping only the latest frame of the stream would drop deltas and
+`Sync` effects. The slot of a stream is therefore not a source in the sense above, and the map
+cannot hold its frames. The fallback below applies to it.
+
 If the requirement proves false for some page, the fallback keeps `Vec` and the cached `ahead`,
 which is #53 as it is. The pending-turn work does not depend on this change. It is staged last for
 that reason.
@@ -304,6 +315,7 @@ that reason.
    `ends`, filled by the example host from turn to `ActId`.
 7. Delete `Program::Cause`, `owes`, `settles` and `owed`. Laws 1 to 4 now pass.
 8. Held as one state (the section above), with its test program. This is last and separable.
+   Blocked: see the note on streams in that section; it needs a decision on streamed frames.
 9. Update DESIGN.md's paragraph on the gate.
 
 ### Application PR (about 100 steps), taking the new pin
