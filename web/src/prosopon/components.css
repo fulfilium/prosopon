@@ -744,7 +744,7 @@ body:has(#view.tiled) {
   display: flex;
   align-items: center;
   gap: var(--s-3);
-  padding: var(--s-3);
+  padding: var(--s-3) 0;
 }
 
 .shell .title {

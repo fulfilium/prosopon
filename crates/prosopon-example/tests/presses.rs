@@ -3,6 +3,7 @@
 
 use prosopon_example::office::{ADDED, Office};
 use prosopon_example::{Act, ExampleProgram};
+use viewtree::gap::OFFLINE;
 use viewtree::page::{Heard, Msg};
 use viewtree::state::Gap;
 use viewtree::{Program, silent_presses};
@@ -63,4 +64,8 @@ fn a_task_added_out_of_reach_counts_at_once_and_is_kept_here() {
     assert_eq!(after.at, before.at, "no answer came");
     let gaps: Vec<&Gap> = after.gap.values().map(|unsettled| &unsettled.gap).collect();
     assert_eq!(gaps, [&Gap::KeptHere]);
+    assert!(
+        ExampleProgram::view(&model).words().contains(OFFLINE),
+        "the root says so once"
+    );
 }
