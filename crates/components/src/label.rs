@@ -54,7 +54,7 @@ pub fn label<A>(words: impl Into<Label>) -> Node<A> {
 
 /// The label in each of its states.
 #[must_use]
-pub fn catalogue() -> Vec<Catalogued> {
+pub(crate) fn catalogue() -> Vec<Catalogued> {
     crate::catalogue::states(
         "label",
         [

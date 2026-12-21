@@ -182,7 +182,7 @@ impl Disclosure {
 
 /// The disclosure shut and open, with words and with a drawn header.
 #[must_use]
-pub fn catalogue() -> Vec<Catalogued> {
+pub(crate) fn catalogue() -> Vec<Catalogued> {
     let words = |fold, id| Disclosure::new("Details", fold, id);
     let body = || vec![crate::label("Three items, none late.")];
     let drawn = Disclosure::new(

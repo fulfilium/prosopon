@@ -24,7 +24,7 @@ pub fn button_unavailable<A: Clone + 'static>(
 
 /// The button in each of its states.
 #[must_use]
-pub fn catalogue() -> Vec<Catalogued> {
+pub(crate) fn catalogue() -> Vec<Catalogued> {
     crate::catalogue::states(
         "button",
         [

@@ -58,7 +58,7 @@ pub fn checkbox<A: Clone + 'static>(label: impl Into<Label>, state: Tick, act: A
 
 /// The checkbox in each of its states.
 #[must_use]
-pub fn catalogue() -> Vec<Catalogued> {
+pub(crate) fn catalogue() -> Vec<Catalogued> {
     crate::catalogue::states(
         "checkbox",
         [

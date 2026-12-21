@@ -63,7 +63,7 @@ pub fn choice<T: PartialEq, A: Clone + 'static>(
 
 /// The choice, required and optional, with a value chosen and with none, and as links.
 #[must_use]
-pub fn catalogue() -> Vec<Catalogued> {
+pub(crate) fn catalogue() -> Vec<Catalogued> {
     let options = || {
         ["Day", "Week", "Month"]
             .into_iter()

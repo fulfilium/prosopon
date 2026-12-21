@@ -68,7 +68,7 @@ pub fn toggle<A: Clone + 'static>(
 
 /// The toggle in each role and each state.
 #[must_use]
-pub fn catalogue() -> Vec<Catalogued> {
+pub(crate) fn catalogue() -> Vec<Catalogued> {
     let go = || Go::Act(());
     crate::catalogue::states(
         "toggle",
