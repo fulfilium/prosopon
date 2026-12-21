@@ -5,20 +5,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use proptest::prelude::*;
 use serde_json::{Value, json};
-use viewtree::reads::{Newest, Question, Read, read};
+use viewtree::reads::{Newest, Read, read};
 
-macro_rules! question {
-    ($name:ident, $text:literal) => {
-        struct $name;
-        impl Question for $name {
-            const NAME: &'static str = $text;
-            type Answer = u32;
-        }
-    };
-}
-question!(A, "a");
-question!(B, "b");
-question!(C, "c");
+viewtree::question!(A, "a", u32);
+viewtree::question!(B, "b", u32);
+viewtree::question!(C, "c", u32);
 
 /// An answer that is missing, one that reads, or one that does not.
 fn answer() -> impl Strategy<Value = Option<Value>> {

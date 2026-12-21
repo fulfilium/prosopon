@@ -13,8 +13,8 @@ export class ExampleOffice {
   free(): void
 }
 
-/** The program, as the host's `run.Module` reads it. */
-export class ExamplePage implements run.Module {
+/** A program, as the host's `run.Module` reads it. */
+declare class Program implements run.Module {
   constructor(flags: string)
   first(): Uint8Array
   input(json: string): Uint8Array | undefined
@@ -31,3 +31,9 @@ export class ExamplePage implements run.Module {
   let_go(handle: number): Uint8Array
   free(): void
 }
+
+/** The example page, which writes tasks to the office. */
+export class ExamplePage extends Program {}
+
+/** The About page, which only reads what the office answers. */
+export class AboutPage extends Program {}

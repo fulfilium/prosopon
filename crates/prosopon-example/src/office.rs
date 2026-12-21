@@ -32,8 +32,11 @@ pub struct Sent {
     pub readings: Vec<String>,
 }
 
-/// The one reading the office computes.
+/// The count of tasks added, which the office computes.
 pub const ADDED: &str = "added";
+
+/// The count of objects the office holds, which it computes.
+pub const HELD: &str = "held";
 
 /// The store of record: every object it was sent, and the words of each it refused.
 pub struct Office {
@@ -130,16 +133,22 @@ impl Office {
     /// What the office holds has no honest reading.
     pub fn frame(&self, readings: &[String]) -> Result<Stored, String> {
         let mut values = BTreeMap::new();
-        if readings.iter().any(|reading| reading == ADDED) {
-            let count = Added::read(&Shelf::<Tasks>::replica(&self.objects)?)?;
-            values.insert(
-                ADDED.to_owned(),
-                Valued {
-                    heads: self.heads.clone(),
-                    value: Value(count.into()),
-                },
-            );
-        }
+        let mut answer = |name: &str, count: u64| {
+            if readings.iter().any(|reading| reading == name) {
+                values.insert(
+                    name.to_owned(),
+                    Valued {
+                        heads: self.heads.clone(),
+                        value: Value(count.into()),
+                    },
+                );
+            }
+        };
+        answer(
+            ADDED,
+            Added::read(&Shelf::<Tasks>::replica(&self.objects)?)?,
+        );
+        answer(HELD, self.objects.len() as u64);
         Ok(Stored {
             objects: self.objects.values().cloned().collect(),
             heads: self.heads.clone(),

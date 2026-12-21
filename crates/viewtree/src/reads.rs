@@ -42,6 +42,18 @@ pub trait Question: 'static {
     type Answer: DeserializeOwned + Clone + 'static;
 }
 
+/// A question as a type: `question!(Added, "added", u64)`.
+#[macro_export]
+macro_rules! question {
+    ($name:ident, $text:expr, $answer:ty) => {
+        struct $name;
+        impl $crate::reads::Question for $name {
+            const NAME: &'static str = $text;
+            type Answer = $answer;
+        }
+    };
+}
+
 /// What a person sees while an answer is missing and the server was not reached.
 pub const NO_ANSWER: &str = "The answer did not come. Check the connection and try again.";
 
