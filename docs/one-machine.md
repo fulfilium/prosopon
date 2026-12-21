@@ -670,3 +670,280 @@ The smallest experiment: the example's task list, then adding a todo in the appl
 `Page`s over `Known` with laws L, M, C, H, O, S and G. If it wins, it deletes `Effect::Post` for
 writes, `Slot`, `Sub`, every page's sending, unsent and refused states, and the six helpers that
 read the gap today.
+
+## Page state by kind, and values read at heads
+
+For the main session to read before any more runtime code.
+
+This section counts, from code, what each page of the application holds. It then states one meaning
+that covers values the tab computes and values the server computes. It names one type for both, and
+one law. It ends with the smallest experiment that would decide it.
+
+### The count
+
+The count is of the application at commit `f0ed5a1`, every page in `app/pages/src`. A page here is a file
+with `impl Program`, plus the four views that `app/pages/src/reading.rs` runs (`briefing.rs`,
+`briefings.rs`, `calendar.rs`, `thread.rs`). Each piece of a page's state is one of four kinds:
+
+- **(a) view-local.** It lives in this view and dies with it: an open sheet, a filter, a press, a
+  scroll anchor, the address the page was opened at.
+- **(b) device.** It lives on this device and outlives the view: the clock, a draft, a scroll
+  register, an inset, the device's own list of asks.
+- **(c) a store the tab replicates.** The tab holds the store's objects and folds them itself: the
+  fold of a chain, the unsent writes, a conversation's rounds.
+- **(d) a reading the server computes.** The tab holds only an answer the server sent: a page
+  payload read through `hold(...)`, a price, a drawing of a card, a waiting list, a briefing.
+
+The method is mechanical, and a script in the session's scratch space ran it. It drops test
+modules, blank lines and comments. It gives each field of each page's `Model` one kind, and each
+`Local` source one kind (`app/pages/src/runtime.rs`). A line counts toward a kind when it names a
+field or a source of that kind. A line that names two kinds counts toward both. A line that names
+none is drawing or plumbing and counts toward none. A line counts as hand-made (d) machinery when it
+names `hold(`, `Sub::Hold`, `Held`, `Input::Held`, `Input::Answered`, `Again`, `again(`, a reread or
+`Retry`, `Reading::Loading`, `Reading::Error`, `Reading::Val`, `loading()`, `behind` or `Behind`, or
+`.heard(`. Every machinery line also counts as (d).
+
+| page | code lines | (a) view | (b) device | (c) replica | (d) server | (d) machinery |
+|---|---:|---:|---:|---:|---:|---:|
+| `about.rs` | 154 | 0 | 4 | 0 | 27 | 25 |
+| `conversation.rs` | 2020 | 167 | 37 | 22 | 115 | 84 |
+| `conversations.rs` | 144 | 14 | 12 | 13 | 5 | 5 |
+| `desk.rs` | 718 | 70 | 0 | 0 | 2 | 2 |
+| `inbox.rs` | 580 | 15 | 19 | 0 | 35 | 5 |
+| `mail.rs` | 426 | 23 | 5 | 0 | 66 | 43 |
+| `memory.rs` | 378 | 0 | 10 | 0 | 37 | 34 |
+| `message.rs` | 344 | 19 | 5 | 1 | 37 | 32 |
+| `needsyou.rs` | 169 | 18 | 0 | 0 | 11 | 4 |
+| `secretary.rs` | 1027 | 106 | 24 | 29 | 34 | 29 |
+| `settings.rs` | 1107 | 31 | 21 | 0 | 78 | 43 |
+| `sheet.rs` | 233 | 5 | 7 | 2 | 8 | 8 |
+| `todo.rs` | 1932 | 117 | 32 | 40 | 85 | 68 |
+| `todos.rs` | 2321 | 201 | 31 | 51 | 59 | 35 |
+| `typstlist.rs` | 354 | 21 | 8 | 20 | 8 | 8 |
+| `route.rs` | 444 | 0 | 0 | 0 | 0 | 0 |
+| `unknown.rs` | 61 | 0 | 0 | 0 | 2 | 2 |
+| `reading.rs` | 216 | 0 | 0 | 0 | 31 | 31 |
+| `briefing.rs`, `briefings.rs`, `calendar.rs`, `thread.rs` | 383 | 0 | 0 | 0 | 0 | 0 |
+| **all** | **13011** | **807** | **215** | **178** | **640** | **458** |
+
+The four views hold no state of their own. Each draws one (d) value that `reading.rs` holds and
+hands them, so their lines name no field. Their whole state is (d).
+
+The support files hold more (d) machinery: `waiting.rs` 25 lines, `card.rs` 5, `held.rs` 3 (the
+`again` of `Prices`, which re-asks a price over a (c) fold), `named.rs` 2 and `runtime.rs` 1. With
+them the hand-made (d) machinery is **494 lines**. By token, over the pages and those support
+files (a line can fall in two groups):
+
+| machinery | lines |
+|---|---:|
+| loading pairs: `Reading::Loading`, `Reading::Error`, `Reading::Val`, `loading()` | 182 |
+| `Held`, `Slot::Held`, `Input::Held` | 151 |
+| rereads and `Retry` | 70 |
+| `Behind` and `behind` | 36 |
+| `Again` and `again(` | 31 |
+| `Input::Answered` and `.heard(` | 30 |
+| `hold(` and `Sub::Hold` | 18 |
+
+The prosopon crate the application pins holds the other half of the hand-made form:
+`crates/prosopon/src/behind.rs` (12 lines), `crates/prosopon/src/held.rs` (32 lines), the `hold` and
+`watch` arms of `slot.rs` and `sub.rs`, `Input::Held`, `Input::Answered` and `Effect::Again`.
+
+**Is (d) the larger share?** Of the state that leaves the view, yes. (b), (c) and (d) together name
+1033 lines, and (d) names 640 of them, which is 62%. (d) names 3.6 times as many lines as (c).
+View-local state (a) is the largest kind overall, at 807 lines. Most (d) lines are machinery, not
+use of the value: 458 of the 640, which is 72%. The (c) pages carry their own hand-made gap work
+too (`Taps`, `Owed`, `Unsents`), which #59 to #61 already replace. Nothing yet replaces the 494
+lines of (d) machinery.
+
+### What a value the server computes means
+
+A neutral example: a list of notes in a store, and a counter beside it. The tab replicates the
+notes. The server computes the counter: how many notes every list the person shares holds, across
+stores the tab does not hold.
+
+**The meaning.** A (d) value is `f(S at H)`. `S` is the union of the stores `f` reads. `H` is a set
+of heads, one per store, and it names everything at or below those heads. `f` is a pure function.
+So an answer is a pair: the heads `H` and the value `f(S at H)`. An answer without its heads has no
+meaning a page can trust, because the page cannot tell what it already includes.
+
+**The order.** Two answers to the same reading are ordered by their heads. One answer is newer than
+another when its heads descend from the other's heads. The tab keeps the newest answer it heard. An
+answer that arrives late, with older heads, changes nothing. Two answers with heads neither of
+which descends from the other are both stale; the tab asks again at the join of their heads. So
+answers arriving in any order end at the same value, which is law O for (d).
+
+**Settled.** A person's own write `w` is settled exactly when the store of record's frontier
+descends from `w`. The tab learns that frontier from two places: the store's answer to a sync, and
+the heads of every answer to a reading. Both raise the same frontier, so there is one per store.
+A (d) answer whose heads descend from `w` therefore settles `w`, because the server computed it
+from a store that held `w`.
+
+**The tap shows at once.** The part's lens `apply(event, value)` is the same as for (c). The tab
+shows `apply` of each own write the answer's heads do not cover, over the answer's value. When the
+counter's answer predates the person's new note, the tab shows the count plus one. The law is the
+one law H already states: `apply(e, f(S)) = f(S with e)`. A reading whose `f` has no such `apply` (a
+total over inputs the tab cannot hold) declares `apply` as the identity. Its tap then shows nothing
+until an answer covers it, and the gap draws `Going` meanwhile. No second law is needed.
+
+**Behind, again and loading are readings, not state.** The answer is behind when the frontier the
+tab knows descends strictly from the answer's heads. The tab asks again exactly while the answer is
+behind. The reading is loading exactly while no answer has come. Each of `Behind`, `Again` and the
+loading pair in the application is a hand-made copy of one of these three facts.
+
+**(c) is the special case where the tab computes `f`.** For a (c) part the tab holds the stores and
+`f` is the part's own fold, `read`. So the tab computes the answer itself, at its own heads. Its own
+heads descend from every own write, so `apply` has nothing left to add. The store of record's
+frontier still decides settled, exactly as for (d). (c) and (d) differ only in who computes `f`
+and so at which heads the value stands.
+
+### One `Known<P>`, one gap law
+
+The type `KnownPart<P>` of #59 grows one field, the heads its value stands at:
+
+```rust
+pub struct KnownPart<P: Part> {
+    /// The value at `at`, with `apply` of each own write `at` does not cover.
+    pub value: P::Value,
+    /// The heads the value was computed at; `None` while no answer has come.
+    pub at: Option<Heads>,
+    /// The person's own writes the store of record's frontier does not cover, or that it refused.
+    pub gap: BTreeMap<ObjectKey, Unsettled<P::Key>>,
+}
+```
+
+`Heads` is `At.read` of `crates/viewtree/src/at.rs` as it is: a map from store name to head
+hashes. Nothing new names it.
+
+Law G stays word for word, for both kinds. Its frontier is the store of record's frontier as the
+tab knows it, raised by sync answers and by the heads of reading answers. Three readings follow from
+`at` and that frontier, and no page stores them: loading is `at == None`, behind is "the frontier
+strictly descends from `at`", and settled is "not a key of `gap`". For a (c) part, `at` is the
+tab's own heads and is never behind. For a view or device part, `at` is `None`, `gap` is empty and
+the value is the register's.
+
+### What `Replica` becomes: who computes `f`
+
+`Replica` today assumes a local store: `read` folds what the tab holds. It becomes the answer to one
+question per shared part: who computes `f`.
+
+- **The tab.** `Shelf` of `crates/prosopon-store/src/shelf.rs`, as it is. `read` folds the objects
+  at the tab's heads.
+- **The server.** A replica that holds the newest answer `(H, value)` and the person's own writes.
+  `read` is that answer with `apply` of the writes `H` does not cover. `join` keeps the answer with
+  the newer heads.
+
+There is no second transport. The one `Store` source of #59 and #61 already sends the writes and
+reads what the store holds after each answer. The send gains the names of the readings the page
+shows. The answer gains, for each, the heads and the value. `Syncing::Send { objects }` becomes
+`Syncing::Send { objects, readings }`. `Stored { objects, heads }` gains `values`. A part's `Place`
+does not change: the notes and the counter are both `Shared("notes")`. Who computes `f` is a choice
+of the replica, made once in `Page::init`, and the page's `act` and `view` cannot tell which it is.
+
+**Where the heads-keyed answer lives.** In the Prodrome, beside sync, and it is neutral. The
+Prodrome keeps a table of named pure functions over stores, and the application registers its own.
+An answer is keyed by the function's name, its arguments and `H`. A pure function at fixed heads
+never changes, so the key is a content key and the answer may be kept forever: the cache Answer 3
+already names for a price. The Prodrome knows no application's meaning, only names, heads and
+values. The page runtime knows no function, only that a part's replica is the server's.
+
+### What of #59, #60 and #61 stays, and what goes
+
+**Stays as it is.** `Part`, `Place`, `Writers`, `Gap`, `Unsettled`, `Parts` and its derive, `Known`
+and `Update` from `crates/viewtree/src/state.rs` (#59). The runtime's split of events: a view or
+device event applied at once, a shared event sealed into the replica (#59). The one `Store` source,
+`Syncing`, `Heard` and `Reach`, and the rule that a write, an answer or a change of reach starts it
+(#59). The fence that keeps every write out of the page's reach, with its `compile_fail` test (#59).
+The tasks example on `Shelf` (#60), which is already the case where the tab computes `f`. The read
+of the store of record when the page has nothing to send, and the restart rule (#61). The gap
+drawing of `crates/viewtree/src/gap.rs`, whose `STILL_TRYING_AFTER` now also covers a reading with
+no answer.
+
+**Changes.** `KnownPart` gains `at`. `Reading<P>` of `crates/viewtree/src/page.rs` gains `at` and
+loses `settled`, because settled follows from the frontier. `Replica::read` returns the value at
+its heads, for either answer to "who computes `f`". `Syncing::Send` gains `readings`, and the
+store's answer gains `values`.
+
+**Goes from the runtime.** `Page`'s `type Replica`, `type Slot`, `type Sub` and `subscriptions`
+(next part).
+
+**Goes from the application: the deletion target.** The hand-made form of (d) is everything the
+count names as machinery: 458 lines in the page files and 36 in `waiting.rs`, `card.rs`,
+`held.rs`, `named.rs` and `runtime.rs`, so 494 lines in all. By token: 182 lines of loading
+pairs, 151 of `Held`, 70 of rereads, 36 of `Behind`, 31 of `Again`, 30 of `Input::Answered` and
+`.heard(`, and 18 of `hold(`. In the prosopon crate the application pins, `behind.rs` (12 lines),
+`held.rs` (32 lines), the `hold` and `watch` arms of `slot.rs` and `sub.rs`, `Input::Held`,
+`Input::Answered` and `Effect::Again` go with them.
+
+### How many associated types
+
+Answer 6 and "The ideal page" promised four. `Page` today has seven: `State`, `Act`, `Effect`,
+`Flags`, `Replica`, `Slot` and `Sub`. The number is four, and the page owns all four: `State`,
+`Act`, `Effect` and `Flags`.
+
+- **`Replica` belongs to the runtime.** It follows from the state: one replica per shared part of
+  `State`. `#[derive(Parts)]` names the type, as it already names `Known`. `Page::init` still
+  chooses, per shared part, whether the tab or the server computes `f`, and returns that value
+  without naming its type.
+- **`Slot` and `Sub` belong to the runtime.** It already owns `Slot::Store`, `Sub::Store` and
+  `Msg::Store`. Every page source the count found is a store read, a server reading or a device
+  register: (b), (c) or (d), and so a part. The remaining world listeners (keys, the clock, the
+  address) are device parts the host writes, as `Page::now` already reads the clock.
+
+The choice has one risk. If a world listener turns out not to be a device part, `Slot` and `Sub`
+come back as one optional pair, and the count is six. The experiment below does not touch that
+risk; the stage-3 migration of `todos.rs`, which listens to keys, would.
+
+### The five questions, for the whole
+
+1. **Meaning.** Every shared part's value is `f(S at H)`. The tab shows it with the person's own
+   uncovered writes applied, and a gap for each own write the store of record's frontier does not
+   cover. (c) and (d) differ only in who computes `f`.
+2. **Already there.** Heads are `At.read`. The covering test is `covers` and `Shelf`'s heads. The
+   lens is `Part::apply`. The gap is `Gap` and law G. The transport is the `Store` source. The
+   cache with a content key is Answer 3's. The drawing of a slow answer is `gap.rs`. The new part
+   is one field, `at`, and one replica kind.
+3. **Law.** Law G, unchanged, over both kinds, with one frontier per store raised by both kinds of
+   answer. Law O for (d): answers in any order end at the answer with the newest heads. Law H for
+   (d): `apply` of an own write over an answer that does not cover it equals the answer that does,
+   or `apply` is the identity. Each is a property test over random answers and arrival orders.
+4. **By construction.** A page cannot store loading, behind or settled, because each follows from
+   `at` and the frontier. A page cannot ask again, because only the runtime's source asks. A page
+   cannot tell who computes `f`, because `act` and `view` see only `Known`. An answer cannot lack
+   its heads, because its only constructor takes them.
+5. **What goes.** The 494 lines of hand-made (d) machinery in the application, the old prosopon
+   crate's `Held`, `Behind`, `hold`, `watch` and `Again`, and three of `Page`'s seven associated
+   types.
+
+### The smallest experiment that decides it
+
+**The page.** `app/pages/src/memory.rs`. Its whole shared state is two (d) readings the server
+computes, one of them a list. It has one tap that removes an item from the list. It has 378
+code lines, of which 37 name (d) and 34 are machinery. It does not listen to keys or the clock, so
+it tests the new part and nothing else.
+
+**First, in this repository.** The tasks example gains the counter: a (d) reading the example's
+server computes from the tasks store, with `apply` that adds one for each added task. Property
+tests for laws G, O and H over (d) run in `crates/viewtree`. A test in `crates/prosopon-example`
+drives a tap while the server is out of reach and checks that the count shows at once and the gap
+shows `KeptHere`.
+
+**Then the page.** `memory.rs` declares its list as a shared part whose replica is the server's.
+The tap writes an event through the part, and its `apply` removes the item. The page reads `Known`
+and nothing else.
+
+**What it would delete.** The 34 machinery lines of `memory.rs`: its two `Held` fields, its `hold`
+subscriptions, its `Again`, its rereads and its loading pairs. Its `asks` field and the watch of the
+device asks store go too, because the tap becomes a write to the part.
+
+**What counts as a loss.** Any one of these:
+
+- `memory.rs` ends with more code lines than it has today.
+- A tap shows later than it does today, or a removed item comes back before an answer covers its
+  removal.
+- The page stores any of loading, behind or settled by hand.
+- The runtime needs a second transport or a source per page.
+- The tab sends more requests to the server per minute, at rest, than today's `hold` and `Again`.
+- A law G, O or H property test fails for a (d) part.
+
+If none of these happens, the same change runs on `about.rs`, `message.rs` and `mail.rs`, whose
+shared state is (d) and nothing else. Each deletes the machinery the count names for it.
