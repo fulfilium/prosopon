@@ -331,7 +331,7 @@ fn macro_kind(attrs: &[Attribute]) -> Option<String> {
 const ENUM_WIDTH: usize = 160;
 
 /// The longest a doc line gets, in characters.
-const DOC_WIDTH: usize = 80;
+const DOC_WIDTH: usize = 76;
 
 /// The doc line up to its first full stop, and no more than `DOC_WIDTH` characters, cut at a word.
 fn first_sentence(line: &str) -> String {

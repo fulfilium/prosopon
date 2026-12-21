@@ -1,3 +1,4 @@
+use crate::catalogue::Catalogued;
 use viewtree::Attr::AriaDisabled;
 use viewtree::{Node, view};
 
@@ -19,4 +20,20 @@ pub fn button_unavailable<A: Clone + 'static>(
     let mut kids = label.into().nodes();
     kids.push(view! { Span "why" [why.into()] });
     Go::tap(None, "tap button", kids, |e, _| e.set(AriaDisabled, "true"))
+}
+
+/// The button in each of its states.
+#[must_use]
+pub(crate) fn catalogue() -> Vec<Catalogued> {
+    crate::catalogue::states(
+        "button",
+        [
+            ("available", button("Save", Go::Act(()))),
+            ("link", button("Open the list", Go::Link("#/list".into()))),
+            (
+                "unavailable",
+                button_unavailable("Send", "Write a message first"),
+            ),
+        ],
+    )
 }
