@@ -107,42 +107,20 @@ Parts of a page that name no application: pick one of a few, and switch one thin
 - struct TooMany(pub usize) // More actions than a sheet offers, and how many were given
 - struct Actions<T> { .. } // One to five actions: the first is held apart so that none is not a value
 - fn Actions::new(first: Action<T>, rest: Vec<Action<T>>) -> Result<Self, TooMany>
-- enum Ev { Pick(usize), Dismiss }
-- enum Out<T> { Chose(T), Became(Fold), Focus(Opener) }
-- struct ActionSheet<T> { .. } // A sheet over a menu of one to five actions
-- fn ActionSheet::new(sheet: Sheet, actions: Actions<T>) -> Self
-- fn ActionSheet::sheet(&self) -> &Sheet // The sheet, for the page's regions and its motion
+- fn action_sheet<T, A: Clone + 'static>(sheet: &Sheet, actions: &Actions<T>, pick: impl Fn(&T) -> A, dismiss: A) -> Node<A> // A sheet over a menu of one to five actions
 
 ### components::button
-- enum Availability { Ready, Unavailable(String) } // Whether a press does anything now
-- struct Pressed // What a press decides: that the page should do what the button is for
-- struct Button { .. } // Do one thing
-- fn Button::new(label: impl Into<Label>, availability: Availability) -> Self
+- fn button<A: Clone + 'static>(label: impl Into<Label>, go: Go<A>) -> Node<A> // Do one thing: a press sends the act, or goes to the link
+- fn button_unavailable<A: Clone + 'static>(label: impl Into<Label>, why: impl Into<String>) -> Node<A> // A button that cannot be pressed, and says why in words a screen reader reads
 
 ### components::checkbox
 - enum Tick { Off, On, Mixed } // What a checkbox shows
 - fn Tick::pressed(self) -> Switch // What a press makes it: a mixed box is first made whole
-- struct Checkbox { .. } // Tick one thing on or off, as a button with the role of a checkbox
-- fn Checkbox::new(label: impl Into<Label>, state: Tick) -> Self
+- fn checkbox<A: Clone + 'static>(label: impl Into<Label>, state: Tick, act: A) -> Node<A> // Tick one thing on or off, as a button with the role of a checkbox
 
 ### components::choice
 - enum Chosen<T> { Required(T), Optional(Option<T>) } // What is chosen
-- struct Pick<T>(pub T)
-- enum Out<T> { Chose(T), Cleared }
-- struct Choice<T> { .. } // Pick one of a few, each option a button
-- fn Choice::new(said: impl Into<String>, chosen: Chosen<T>, options: impl IntoIterator<Item = (T, Label)>) -> Self
-- struct PlacedChoice<T> { .. } // Pick one of a few, each option a place in the address: a link someone can send…
-- fn PlacedChoice::new(said: impl Into<String>, chosen: Chosen<T>, options: impl IntoIterator<Item = (T, Label, String)>) -> Self
-- fn PlacedChoice::view<M>(&self) -> Node<M>
-
-### components::component
-- trait Component // A part of a page
-- type Component::Lent<'a>
-- type Component::State
-- type Component::Ev: Clone
-- type Component::Out // What the part tells its page: a decision, never an effect
-- fn Component::step(state: &mut Self::State, lent: Self::Lent<'_>, ev: Self::Ev) -> Vec<Self::Out>
-- fn Component::view(state: &Self::State, lent: Self::Lent<'_>) -> Node<Self::Ev>
+- fn choice<T: PartialEq, A: Clone + 'static>(said: &str, chosen: &Chosen<T>, options: impl IntoIterator<Item = (T, Label)>, go: impl Fn(&T) -> Go<A>) -> Node<A> // Pick one of a few, each option a button, or a link when `go` gives one
 
 ### components::disclosure
 - enum Fold { Shut, Open } // Whether a fold shows its body
@@ -150,6 +128,7 @@ Parts of a page that name no application: pick one of a few, and switch one thin
 - fn Fold::flip(self) -> Self
 - enum Header { Words(Label), Drawn { name: String, nodes: Vec<Node<Never>> } } // What a disclosure's header shows
 - fn Header::drawn(name: impl Into<String>, nodes: Vec<Node<Never>>) -> Self
+- struct Press // A press on a disclosure's header
 - struct Disclosure { .. } // A header that opens and shuts a body
 - fn Disclosure::new(header: impl Into<Header>, fold: Fold, body_id: impl Into<String>) -> Self
 - fn Disclosure::with_button(mut self, attrs: impl IntoIterator<Item = (Attr, String)>) -> Self // Puts `attrs` on the header button, for a page that finds the button by…
@@ -163,11 +142,12 @@ Parts of a page that name no application: pick one of a few, and switch one thin
 - enum Said { Quiet, Refused(String) } // Whether the page refuses what the field holds, and says why
 - struct Typed(pub String) // The words as they stand in the field, after each change a person makes
 - enum Heard { Typed(Typed), Enter, Escape } // What a person did in a field that the page hears
-- struct Field { .. } // Words, or a day, typed in a field
+- struct Field { .. } // What a field draws: words, or a day, typed in it
 - fn Field::new(id: impl Into<String>, label: impl Into<Label>, kind: Kind, text: impl Into<String>) -> Self
 - fn Field::hint(mut self, hint: impl Into<String>) -> Self // Words under the label that say what the field takes
 - fn Field::prompt(mut self, prompt: impl Into<String>) -> Self // Words drawn inside the box while it is empty, for a compact box with no room…
 - fn Field::said(mut self, said: Said) -> Self
+- fn field<A: 'static>(lent: &Field, act: impl Fn(Heard) -> A + 'static) -> Node<A> // A field, with the act the page makes of each thing heard in it
 
 ### components::folds
 - struct Folds<K, const N: usize> { .. } // The folds of one page: a `Fold` for each key the page has set, up to `N` keys
@@ -193,6 +173,9 @@ Parts of a page that name no application: pick one of a few, and switch one thin
 - struct Recogniser<N, C> { .. } // The machine
 - fn Recogniser::target(&self, scene: &Scene<N, C>) -> Option<N> // The node the pointer went down on, while it is down
 
+### components::go
+- enum Go<A> { Act(A), Link(String) } // What a tap does: tell the page something, or go to a place in the address
+
 ### components::inset
 - struct Inset(..) // How much of the page's foot the on-screen keyboard covers, in points: never…
 - const Inset::NONE: Inset
@@ -203,6 +186,7 @@ Parts of a page that name no application: pick one of a few, and switch one thin
 - struct Label { .. } // What an option says: words, and perhaps a count that a screen reader names in…
 - fn Label::counted(words: impl Into<String>, count: Count) -> Self
 - struct Count { pub shown: String, pub said: String }
+- fn label<A>(words: impl Into<Label>) -> Node<A> // Words that name something and take no touch
 
 ### components::layers
 - struct LayerId(pub &'static str) // What a layer is known by
@@ -240,6 +224,7 @@ Parts of a page that name no application: pick one of a few, and switch one thin
 - fn Sheet::motion(fold: Fold, at: u64) -> settle::Event // What a sheet's `Settle` is told, at `at`, to go to `fold`'s share over…
 - fn Sheet::is_drawn(&self) -> bool
 - fn Sheet::drawn<M: 'static>(&self, flip: M, body: impl FnOnce() -> Vec<Node<M>>) -> Option<Node<M>> // The scrim over the page, the grabber, and the sheet, in that order, none of it…
+- fn Sheet::step(&self, ev: Ev) -> Vec<Out> // What the page is told of an `ev`: it shuts an open sheet and sends focus back…
 - fn Sheet::panel(&self, screen: Rect, height: f32) -> Panel // Where the sheet stands on a `screen`, for a sheet whose panel is `height` tall…
 - fn Sheet::claim<C>(&self, screen: Rect, height: f32, scene: &mut Scene<Ev, C>) // Adds the sheet's regions to `scene`: the scrim, then the grabber above it, each…
 - struct Panel { pub scrim: Rect, pub grabber: Rect, .. } // Where a sheet's parts are on the screen for one draw
@@ -259,14 +244,8 @@ Parts of a page that name no application: pick one of a few, and switch one thin
 ### components::toggle
 - enum Switch { Off, On }
 - fn Switch::flip(self) -> Self
-- enum Role { Pressed, Switch } // What the page says a `Toggle` is to a screen reader: a button that is held…
-- struct Press
-- struct Became(pub Switch) // What a press decides: the state the page should take
-- struct Toggle { .. } // Switch one thing on or off, as a button
-- fn Toggle::new(role: Role, label: impl Into<Label>, state: Switch) -> Self
-- struct PlacedToggle { .. } // Switch one thing on or off, as a place in the address: the link goes to the…
-- fn PlacedToggle::new(role: Role, label: impl Into<Label>, state: Switch, to: impl Into<String>) -> Self
-- fn PlacedToggle::view<M>(&self) -> Node<M>
+- enum Role { Pressed, Switch } // What the page says a toggle is to a screen reader: a button that is held down…
+- fn toggle<A: Clone + 'static>(role: Role, label: impl Into<Label>, state: Switch, go: Go<A>) -> Node<A> // Switch one thing on or off
 
 ## prosopon
 
@@ -412,6 +391,17 @@ A Prodrome store read in a page: its address, the fetches of its objects, and th
 - fn Reading::answered(&mut self, ask: Ask, answer: Answer) -> Vec<Effect> // The host's answer to `ask`, and what is asked next
 - fn Reading::outcomes(&self) -> Option<Vec<&Outcome>> // What each store gave, once every store is done
 
+### prosopon_store::history
+- struct Sealed { pub key: String, pub objects: Vec<Object> } // What an own write sealed: its name, and the objects it added to what was held
+- trait History // How a set of objects, named by hash, is a history
+- type History::Event: Clone + PartialEq + Debug // A write as the page makes it
+- fn History::seal(held: &BTreeMap<String, Object>, event: &Self::Event, ms: u64, actor: &str) -> Result<Sealed, String> // `event`, written by `actor` at `ms` after 1970
+- fn History::admits(held: &BTreeMap<String, Object>) -> Result<(), String> // # Errors
+- fn History::refused(held: &BTreeMap<String, Object>) -> Result<BTreeMap<String, String>, String> // The name of each object that the store of record refused, or that rests on one…
+- fn History::tips(held: &BTreeMap<String, Object>) -> Result<BTreeSet<String>, String> // The names that no held object rests on and that the store has not refused
+- fn History::reaches(held: &BTreeMap<String, Object>, heads: &BTreeSet<String>) -> Result<BTreeSet<String>, String> // The heads, and everything they rest on
+- struct Commands<C>(..) // The page's own commands as the shelf's events: an object is a command printed…
+
 ### prosopon_store::list
 - struct Object { pub hash: String, pub text: String } // One object as the host fetched it: the name it was asked by and the print it…
 - fn Object::new(name: &Hash, text: String) -> Self
@@ -458,7 +448,7 @@ A Prodrome store read in a page: its address, the fetches of its objects, and th
 - struct Stored { pub objects: Vec<Object>, pub heads: Vec<String>, pub values: BTreeMap<String, Valued> } // What the store of record sends: objects, the heads its history now reaches, and…
 - struct Valued { pub heads: Vec<String>, pub value: Value } // A value the server computed, and the heads of the store it computed it at
 - struct Value(pub serde_json::Value) // A JSON value, read whole: which part's value it is, only the part that asked…
-- struct Shelf<R: Recorded> { .. } // The replica is rebuilt from the objects held whenever it is read, so a shelf is…
+- struct Shelf<H: History> { .. } // The objects are read again whenever the shelf is read, so a shelf is a plain…
 - fn Shelf::new(actor: &str, epoch: u64, objects: Vec<Object>) -> Result<Self, String> // A shelf that holds `objects`, such as the store's genesis
 - fn Shelf::replica(held: &BTreeMap<String, Object>) -> Result<Replica<R::Kind>, String> // The replica of `held`, read as a stranger's objects
 - fn genesis<R: Recorded>(store: &str) -> Result<Object, String> // The first object of the store named `store`, in `R`'s schema: every history of…
@@ -809,9 +799,6 @@ A page's view as data, the keyed diff that paints it, and the patches a painter 
 - fn Reading::map<U>(self, f: impl FnOnce(T) -> U) -> Reading<U>
 - fn Reading::both<'a, U>(&'a self, other: &'a Reading<U>) -> Reading<(&'a T, &'a U)> // An error wins over loading; the first's error wins over the second's
 - fn Reading::settled(&self) -> Reading<()> // What a page waits for and never shows
-- fn para<M>(class: &str, words: impl Child<M>) -> Node<M>
-- fn button<M>(class: &str, label: &str, m: M) -> Node<M>
-- fn disclosure<M>(class: &str, summary: impl Child<M>, body: impl Child<M>) -> Node<M>
 
 ### viewtree::machine
 - trait Machine: Default + Serialize + Sized // A state stepped by the host's events, which the host may also question
