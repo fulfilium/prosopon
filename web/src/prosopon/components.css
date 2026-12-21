@@ -738,3 +738,16 @@ body:has(#view.tiled) {
   color: var(--on-offline);
   font-size: 0.85rem;
 }
+
+/* The frame of a page (`shell::page`): the way back and the title in a row above the body. */
+.shell > .masthead {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-3);
+}
+
+.shell .title {
+  margin: 0;
+  font: 700 var(--t-title, var(--t-body)) / 1.2 var(--f-sans);
+}
