@@ -63,6 +63,59 @@ pub trait Writes: Page<State: Shared> {
     fn now(known: &Known<Self::State>) -> u64;
 }
 
+/// What an act changes, and the effects it asks.
+pub type Step<S, E> = (Update<S>, Vec<E>);
+
+/// A page with writes, as one value: the five things a page says, and nothing else. A type that gives one through
+/// [`Expresses`] is a [`Page`] and [`Writes`], and writes neither by hand.
+pub struct Writing<S: Shared, A, E: Asking, F> {
+    pub init: fn(F) -> (Vec<A>, Vec<E>),
+    pub act: fn(&Known<S>, A) -> Step<S, E>,
+    pub view: fn(&Known<S>) -> Node<A>,
+    pub replica: fn(&F) -> S::Replica,
+    /// The instant on the page's clock, as the page last heard it, which a write is sealed at.
+    pub now: fn(&Known<S>) -> u64,
+}
+
+/// A page with writes, said once: its types, and the [`Writing`] that has its parts.
+pub trait Expresses: 'static {
+    type State: Shared;
+    type Act: Clone + 'static;
+    type Effect: Asking;
+    type Flags;
+
+    fn page() -> Writing<Self::State, Self::Act, Self::Effect, Self::Flags>;
+}
+
+impl<G: Expresses> Page for G {
+    type State = G::State;
+    type Act = G::Act;
+    type Effect = G::Effect;
+    type Flags = G::Flags;
+
+    fn init(flags: G::Flags) -> (Vec<G::Act>, Vec<G::Effect>) {
+        (G::page().init)(flags)
+    }
+
+    fn act(known: &Known<G::State>, act: G::Act) -> (Update<G::State>, Vec<G::Effect>) {
+        (G::page().act)(known, act)
+    }
+
+    fn view(known: &Known<G::State>) -> Node<G::Act> {
+        (G::page().view)(known)
+    }
+}
+
+impl<G: Expresses> Writes for G {
+    fn replica(flags: &G::Flags) -> <G::State as Shared>::Replica {
+        (G::page().replica)(flags)
+    }
+
+    fn now(known: &Known<G::State>) -> u64 {
+        (G::page().now)(known)
+    }
+}
+
 /// Effects that ask the world, each ask named by an `Ask` the answer comes back under.
 pub trait Asking {
     type Ask: Ord + Clone;

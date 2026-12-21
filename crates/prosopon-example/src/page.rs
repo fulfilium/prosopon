@@ -4,7 +4,7 @@ use prosopon_store::shelf::{Object, Shelf};
 use viewtree::kit::{button, para};
 use viewtree::node::block;
 use viewtree::optic::{Each, Then, Via, over};
-use viewtree::page::{HostedPage, Page, Writes};
+use viewtree::page::{Expresses, HostedPage, Writing};
 use viewtree::replica::Computes;
 use viewtree::state::{Known, KnownPart, Set, Update};
 use viewtree::{Answer, Handle, Node, Parts, Text, view};
@@ -95,112 +95,120 @@ struct Typeset {
 
 pub struct Example;
 
-impl Writes for Example {
-    /// The tab folds the tasks; the server counts the tasks added.
-    fn replica(Flags(store): &Flags) -> StateReplica {
-        StateReplica {
-            store: store.clone(),
-            tasks: Computes::tab(),
-            added: Computes::server("added"),
-        }
-    }
-
-    fn now(known: &Known<State>) -> u64 {
-        u64::from(known.ticks.value) * u64::from(TICK)
-    }
-}
-
-impl Page for Example {
+impl Expresses for Example {
     type State = State;
     type Act = Act;
     type Effect = Effect;
     type Flags = Flags;
 
-    fn init(_: Flags) -> (Vec<Act>, Vec<Effect>) {
-        (Vec::new(), vec![typeset(0), tick()])
-    }
-
-    fn act(known: &Known<State>, act: Act) -> (Update<State>, Vec<Effect>) {
-        match act {
-            Act::Increment => counted(known.count.value.saturating_add(1)),
-            Act::Decrement => counted(known.count.value.saturating_sub(1)),
-            Act::AddRow => {
-                let id = RowId::after(known.rows.value.len());
-                let mut rows = known.rows.value.clone();
-                rows.push(Row {
-                    id,
-                    words: String::new(),
-                });
-                (State::rows(rows), vec![Effect::Focus { field: id.key() }])
-            }
-            Act::Row(id, said) => (
-                State::rows(said_by(known.rows.value.clone(), id, said)),
-                vec![],
-            ),
-            Act::Take(id) => (State::tasks(Event::Take { id }), vec![]),
-            Act::Undo(id) => (State::tasks(Event::Undo { id }), vec![]),
-            Act::AddTask => {
-                let n = known.tasks.value.len() + 1;
-                let add = Event::Add {
-                    id: format!("added-{n}"),
-                    title: format!("Task {n}"),
-                };
-                (State::tasks(add), vec![])
-            }
-            Act::Answered(Ask::Typeset { count }, answer) => {
-                (Update::none(), typeset_answered(count, answer))
-            }
-            Act::Answered(Ask::Tick, _) => (
-                State::ticks(known.ticks.value.saturating_add(1)),
-                vec![tick()],
-            ),
+    fn page() -> Writing<State, Act, Effect, Flags> {
+        Writing {
+            init,
+            act,
+            view,
+            replica,
+            now,
         }
     }
+}
 
-    fn view(known: &Known<State>) -> Node<Act> {
-        let now = <Self as Writes>::now(known);
-        let last = known.rows.value.len().saturating_sub(1);
-        let rows = known.rows.value.iter().enumerate().map(|(i, row)| {
-            let id = row.id;
-            (
-                id.key(),
-                row.view(i == 0, i == last)
-                    .map(move |said| Act::Row(id, said)),
-            )
-        });
-        let tasks = over(
-            &Then(Via::<State, StateTasks>::new(), Each::<Tasks>::new()),
-            known,
-            now,
-            |((), id), task| task.row(id),
-            |((), id)| format!("task-{id}"),
-            |_, act| act,
-        );
-        let feed = feed(known.ticks.value).into_iter().map(|n| {
-            (
-                format!("line-{n}"),
-                view! { Li "line" [format!("Line {n}")] },
-            )
-        });
-        view! { Div "example" [
-            view! { Section "counter" [
-                para("count", format!("Count: {}", known.count.value)),
-                button("decrement", "-", Act::Decrement),
-                button("increment", "+", Act::Increment),
-            ] },
-            view! { Section "typeset" [block(Ask::key(known.count.value), known.count.value.to_string())] },
-            view! { Section "tasks" [
-                para("added", added(&known.added)),
-                button("addtask", "Add a task", Act::AddTask),
-                view! { Ul "tasklist" => tasks },
-            ] },
-            view! { Section "feed" [view! { Ul "lines" => feed }] },
-            view! { Section "rows" [
-                button("add", "Add a row", Act::AddRow),
-                view! { Ul "rowlist" => rows },
-            ] },
-        ] }
+/// The tab folds the tasks; the server counts the tasks added.
+fn replica(Flags(store): &Flags) -> StateReplica {
+    StateReplica {
+        store: store.clone(),
+        tasks: Computes::tab(),
+        added: Computes::server("added"),
     }
+}
+
+fn now(known: &Known<State>) -> u64 {
+    u64::from(known.ticks.value) * u64::from(TICK)
+}
+
+fn init(_: Flags) -> (Vec<Act>, Vec<Effect>) {
+    (Vec::new(), vec![typeset(0), tick()])
+}
+
+fn act(known: &Known<State>, act: Act) -> (Update<State>, Vec<Effect>) {
+    match act {
+        Act::Increment => counted(known.count.value.saturating_add(1)),
+        Act::Decrement => counted(known.count.value.saturating_sub(1)),
+        Act::AddRow => {
+            let id = RowId::after(known.rows.value.len());
+            let mut rows = known.rows.value.clone();
+            rows.push(Row {
+                id,
+                words: String::new(),
+            });
+            (State::rows(rows), vec![Effect::Focus { field: id.key() }])
+        }
+        Act::Row(id, said) => (
+            State::rows(said_by(known.rows.value.clone(), id, said)),
+            vec![],
+        ),
+        Act::Take(id) => (State::tasks(Event::Take { id }), vec![]),
+        Act::Undo(id) => (State::tasks(Event::Undo { id }), vec![]),
+        Act::AddTask => {
+            let n = known.tasks.value.len() + 1;
+            let add = Event::Add {
+                id: format!("added-{n}"),
+                title: format!("Task {n}"),
+            };
+            (State::tasks(add), vec![])
+        }
+        Act::Answered(Ask::Typeset { count }, answer) => {
+            (Update::none(), typeset_answered(count, answer))
+        }
+        Act::Answered(Ask::Tick, _) => (
+            State::ticks(known.ticks.value.saturating_add(1)),
+            vec![tick()],
+        ),
+    }
+}
+
+fn view(known: &Known<State>) -> Node<Act> {
+    let now = now(known);
+    let last = known.rows.value.len().saturating_sub(1);
+    let rows = known.rows.value.iter().enumerate().map(|(i, row)| {
+        let id = row.id;
+        (
+            id.key(),
+            row.view(i == 0, i == last)
+                .map(move |said| Act::Row(id, said)),
+        )
+    });
+    let tasks = over(
+        &Then(Via::<State, StateTasks>::new(), Each::<Tasks>::new()),
+        known,
+        now,
+        |((), id), task| task.row(id),
+        |((), id)| format!("task-{id}"),
+        |_, act| act,
+    );
+    let feed = feed(known.ticks.value).into_iter().map(|n| {
+        (
+            format!("line-{n}"),
+            view! { Li "line" [format!("Line {n}")] },
+        )
+    });
+    view! { Div "example" [
+        view! { Section "counter" [
+            para("count", format!("Count: {}", known.count.value)),
+            button("decrement", "-", Act::Decrement),
+            button("increment", "+", Act::Increment),
+        ] },
+        view! { Section "typeset" [block(Ask::key(known.count.value), known.count.value.to_string())] },
+        view! { Section "tasks" [
+            para("added", added(&known.added)),
+            button("addtask", "Add a task", Act::AddTask),
+            view! { Ul "tasklist" => tasks },
+        ] },
+        view! { Section "feed" [view! { Ul "lines" => feed }] },
+        view! { Section "rows" [
+            button("add", "Add a row", Act::AddRow),
+            view! { Ul "rowlist" => rows },
+        ] },
+    ] }
 }
 
 /// The lines of the feed, newest first, after the clock has been heard `ticks` times: a new line comes inside the
