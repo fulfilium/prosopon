@@ -166,6 +166,17 @@ impl<T: 'static> Read<T> {
         }
     }
 
+    /// The same questions, answered at once: the view is handed the standing of the answer, loading and refused included.
+    /// It waits for nothing, so a page that wants to draw its own loading asks with this, and `zip` stays strict.
+    #[must_use]
+    pub fn reading(self) -> Read<Reading<T>> {
+        let stand = self.stand;
+        Read {
+            asks: self.asks,
+            stand: Rc::new(move |newest| Reading::Val { v: stand(newest) }),
+        }
+    }
+
     /// Both reads' questions; the answer is both answers once both have come.
     #[must_use]
     pub fn zip<U: Clone + 'static>(self, other: Read<U>) -> Read<(T, U)>

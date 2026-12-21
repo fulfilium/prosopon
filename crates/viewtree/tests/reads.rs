@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 
 use proptest::prelude::*;
+use viewtree::kit::Reading;
 use viewtree::reads::{Newest, Question, Read, read};
 
 /// A question with a path, the answer a number.
@@ -125,6 +126,40 @@ proptest! {
         let zipped = read(&at(0)).zip(read(&at(1))).stand(&n);
         let (a, b) = (read(&at(0)).stand(&n), read(&at(1)).stand(&n));
         prop_assert_eq!(zipped, a.both(&b).map(|(a, b)| (*a, *b)));
+    }
+
+    #[test]
+    fn reading_hands_over_what_stands(n in newest(), q in path()) {
+        prop_assert_eq!(
+            read(&q).reading().stand(&n),
+            Reading::Val { v: read(&q).stand(&n) }
+        );
+    }
+
+    #[test]
+    fn reading_asks_the_same_questions(r in reads()) {
+        prop_assert_eq!(asks(&r.0.clone().reading()), asks(&r.0));
+    }
+
+    #[test]
+    fn reading_is_not_loading_once_answered_or_refused(
+        bodies in proptest::collection::vec(body(), PATHS.len()),
+        lost in any::<bool>(),
+        q in 0..PATHS.len(),
+    ) {
+        let mut n = Newest::default();
+        for (path, body) in PATHS.iter().zip(&bodies) {
+            if let Some(body) = body {
+                n.hear((*path).to_owned(), body.clone());
+            }
+        }
+        if lost {
+            n.lose();
+        }
+        let Reading::Val { v: own } = read(&at(q)).reading().stand(&n) else {
+            return Err(TestCaseError::fail("a reading waits for nothing"));
+        };
+        prop_assert!((bodies[q].is_none() && !lost) == (own == Reading::Loading));
     }
 }
 
