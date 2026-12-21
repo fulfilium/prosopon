@@ -1,3 +1,4 @@
+use viewtree::kit::para;
 use viewtree::node::block;
 use viewtree::{Attr, Node, view};
 
@@ -11,11 +12,11 @@ impl Model {
     pub fn view(&self) -> Node<Msg> {
         match self {
             Model::Refused(refused) => {
-                view! { Div "viewer" [view! { P "refused" [refused.to_string()] }] }
+                view! { Div "viewer" [para("refused", refused.to_string())] }
             }
             Model::Open { scope, route, load } => match (load, route) {
                 (Load::Failed(words), _) => {
-                    view! { Div "viewer" [view! { P "failed" [words.as_str()] }] }
+                    view! { Div "viewer" [para("failed", words.as_str())] }
                 }
                 (Load::Typesetting(listing) | Load::Listed(listing), Route::Todo(key)) => {
                     view! { Div "viewer" [notices(listing), todo(listing, scope, key)] }
@@ -24,7 +25,7 @@ impl Model {
                     view! { Div "viewer" [notices(listing), list()] }
                 }
                 (Load::Reading { .. } | Load::Typesetting(_), _) => {
-                    view! { Div "viewer" [view! { P "reading" ["Reading the store"] }] }
+                    view! { Div "viewer" [para("reading", "Reading the store")] }
                 }
             },
         }
@@ -37,7 +38,7 @@ fn notices(listing: &Listing) -> Vec<Node<Msg>> {
     listing
         .notices
         .iter()
-        .map(|notice| view! { P {Attr::Class => notice.class()} [notice.said(listing.several())] })
+        .map(|notice| para(notice.class(), notice.said(listing.several())))
         .collect()
 }
 
@@ -61,12 +62,12 @@ fn todo(listing: &Listing, scope: &Scope, key: &Key) -> Node<Msg> {
     match listing.page(key) {
         None => view! { Section "todo" [
             to_list(scope),
-            view! { P "not-held" [format!("The store holds no todo {}.", key.id.as_str())] },
+            para("not-held", format!("The store holds no todo {}.", key.id.as_str())),
         ] },
         Some(page) => view! { Section "todo" [
             to_list(scope),
             view! { H1 "text" [page.todo.text.as_str()] },
-            view! { P "price" [price(page)] },
+            para("price", price(page)),
             groups(page),
             view! { Div "waits" [wait_list("Waits on", &page.waits)] },
             view! { Div "waited-by" [wait_list("Waited on by", &page.waited_by)] },
@@ -95,9 +96,9 @@ fn groups(page: &Page) -> Node<Msg> {
         .map(|group| view! { Li "group" [group.text.as_str()] })
         .collect();
     if named.is_empty() {
-        view! { P "groups" ["In no group"] }
+        para("groups", "In no group")
     } else {
-        view! { Div "groups" [view! { P "heading" ["In the groups"] }, view! { Ul [named] }] }
+        view! { Div "groups" [para("heading", "In the groups"), view! { Ul [named] }] }
     }
 }
 
@@ -109,7 +110,7 @@ fn history(page: &Page) -> Node<Msg> {
             view! { Li "event" [format!("{} {} by {}", event.at, event.kind, event.actor)] }
         })
         .collect();
-    view! { Div "history" [view! { P "heading" ["History"] }, view! { Ol [events] }] }
+    view! { Div "history" [para("heading", "History"), view! { Ol [events] }] }
 }
 
 /// The todos a todo waits on, or that wait on it, each linked where the list holds it, and nothing where there are none.
@@ -126,6 +127,6 @@ fn wait_list(heading: &str, waits: &[Wait]) -> Vec<Node<Msg>> {
     if items.is_empty() {
         Vec::new()
     } else {
-        vec![view! { P "heading" [heading] }, view! { Ul [items] }]
+        vec![para("heading", heading), view! { Ul [items] }]
     }
 }

@@ -20,7 +20,7 @@ impl Task {
         let parts = [
             (
                 "title".to_owned(),
-                view! { P "title" [self.title.as_str()] },
+                viewtree::kit::para("title", self.title.as_str()),
             ),
             ("state".to_owned(), mark.secondary("state", plain)),
             ("press".to_owned(), mark.press("press", label, act)),

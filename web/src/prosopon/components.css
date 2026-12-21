@@ -58,13 +58,19 @@
   font-weight: 600;
 }
 
+.label .count {
+  margin-inline-start: 0.4em;
+  font-size: var(--t-tiny);
+  opacity: 0.75;
+}
+
 .choice .count {
   font-size: var(--t-tiny);
   font-variant-numeric: tabular-nums;
   opacity: 0.75;
 }
 
-/* Switch one thing on or off (`Toggle`, `PlacedToggle`) as a held-down button: outlined, and a check when on. */
+/* Switch one thing on or off (`toggle`) as a held-down button: outlined, and a check when on. */
 .toggle {
   flex: none;
   display: inline-flex;

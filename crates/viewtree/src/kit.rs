@@ -1,5 +1,8 @@
 //! Parts every page draws the same way, as functions of their values.
 
+use crate::node::{Child, Node};
+use crate::{Attr, view};
+
 /// Printed the same way as the web's `lo`, so a host hands one over as it holds it.
 #[cfg(feature = "host")]
 #[derive(Debug, Clone, PartialEq, ts_rs::TS)]
@@ -39,4 +42,16 @@ impl<T> Reading<T> {
             Reading::Error { .. } | Reading::Val { .. } => Reading::Val { v: () },
         }
     }
+}
+
+pub fn para<M>(class: &str, words: impl Child<M>) -> Node<M> {
+    view! { P {Attr::Class => class} [words] }
+}
+
+pub fn button<M>(class: &str, label: &str, m: M) -> Node<M> {
+    view! { Button {Attr::Type => "button", Attr::Class => class} @click(m) [label] }
+}
+
+pub fn disclosure<M>(class: &str, summary: impl Child<M>, body: impl Child<M>) -> Node<M> {
+    view! { Details {Attr::Class => class} [view! { Summary [summary] }, body] }
 }
