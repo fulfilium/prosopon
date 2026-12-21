@@ -83,8 +83,9 @@ export namespace sources {
   // store not answering, and the network coming back.
   export type Stored = { readonly type: "Stored"; readonly ask: Handle; readonly body: Uint8Array } | { readonly type: "Unreached" | "Online"; readonly ask: Handle }
 
-  // The store's source: a `Send` posts its objects to `path` and tells the answer, which holds everything the store of
-  // record holds, or that none came; with no objects it is a read. The store's source is a conversation, so the post is
+  // The store's source: a `Send` posts its objects and the readings it asks for to `path` and tells the answer, which
+  // holds everything the store of record holds and the values of those readings, or that none came; with no objects it
+  // is a read. The store's source is a conversation, so the post is
   // made again `again` ms after each answer: that is how the page hears what another device wrote. A timer is the plainest
   // way to hear, since the store offers no long poll, and the page that sends nothing pays one small read in that time.
   // A `Wait` tells once, when the browser is online again or `again` ms have passed, whichever comes first. A source that
@@ -107,7 +108,7 @@ export namespace sources {
     const stop = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
     const post = (): void => {
-      fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ objects: syncing.objects }), signal: stop.signal })
+      fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ objects: syncing.objects, readings: syncing.readings }), signal: stop.signal })
         .then(async response => {
           if (!response.ok) return send({ type: "Unreached", ask })
           send({ type: "Stored", ask, body: new Uint8Array(await response.arrayBuffer()) })

@@ -1,72 +1,38 @@
 //! A page whose act returns an [`Update`], and the runtime that runs it as a [`Program`].
 //!
-//! The runtime owns the replica of the page's shared part. An event of a view or device part is applied to what
-//! the page reads at once; an event of the shared part is sealed into the replica, and what the page reads of that
-//! part is the replica's reading, with a [`Gap`] for each of the person's own writes the store has not taken. The
-//! runtime keeps that part equal to the store of record as one of its own sources, `Store`, beside the page's: the
-//! source is the writes not yet taken, sent to a store that answers with what it holds, and it holds no writes when
-//! the page has none to send. A write starts it, the store's answer or a change of reach starts it again, and nothing
-//! else does; a host that serves it asks again after a pause, so a write another device made is heard. A source is no
-//! press's effect, so sending never draws a control busy.
+//! The runtime owns the replica of the page's shared parts: the store they are written to, and who computes each.
+//! An event of a view or device part is applied to what the page reads at once; an event of a shared part is sealed
+//! into the store, and what the page reads of each shared part is its reading, with a [`Gap`](crate::state::Gap) for
+//! each of the person's own writes the store of record has not taken. The runtime keeps the store equal to the store
+//! of record as one source of its own, `Store`: the source is the writes not yet taken and the readings the server is
+//! asked for, sent to a store that answers with what it holds and a value for each reading, and it holds no writes
+//! when the page has none to send. A write starts it, the store's answer or a change of reach starts it again, and
+//! nothing else does; a host that serves it asks again after a pause, so a write another device made is heard. A
+//! source is no press's effect, so sending never draws a control busy.
 //!
 //! A page's effects are its own type, and nothing the page is given holds a write it could send: the replica is
 //! moved into the runtime by [`Page::init`], [`Page::act`] sees only what the page reads, and a host that holds the
 //! runtime cannot reach the replica either.
 //!
 //! ```compile_fail,E0616
-//! use viewtree::page::{Model, Page, Replica};
-//! use viewtree::state::ObjectKey;
+//! use viewtree::page::{Model, Page};
+//! use viewtree::replica::Store;
+//! use viewtree::state::{ObjectKey, Parts};
 //!
-//! // A host, or a page, that tried to post a write itself would need the replica's object for it.
-//! fn post<G: Page>(model: &Model<G>, key: &ObjectKey) -> <G::Replica as Replica>::Object {
-//!     model.0.replica.object(key).unwrap()
+//! // A host, or a page, that tried to post a write itself would need the store's object for it.
+//! fn post<G: Page>(model: &Model<G>, key: &ObjectKey) -> <<G::State as Parts>::Store as Store>::Object {
+//!     G::State::store(&model.0.replica).object(key).unwrap()
 //! }
 //! ```
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::convert::Infallible;
 use std::marker::PhantomData;
 
 use crate::node::{Node, Tag, el, text};
 use crate::program::Program;
-use crate::state::{Gap, Known, KnownPart, ObjectKey, Part, Parts, Unsettled, Update};
+use crate::replica::{Reach, Store, Writes};
+use crate::state::{Known, Parts, Update};
 use crate::subs::Subs;
-
-/// What a replica reads of its part: the value with the person's own writes in it, and where each of those writes
-/// stands against the store of record's last word.
-pub struct Reading<P: Part> {
-    pub value: P::Value,
-    /// The person's own writes: the row each is about, and when it was sealed on the page's clock.
-    pub own: BTreeMap<ObjectKey, (P::Key, u64)>,
-    /// The own writes under the store's frontier.
-    pub settled: BTreeSet<ObjectKey>,
-    /// The writes the store refused, or that rest on one it refused, in its words.
-    pub refused: BTreeMap<ObjectKey, String>,
-}
-
-/// What a device holds of a shared part: the store's objects and the person's own writes over them.
-pub trait Replica: Clone {
-    type Part: Part;
-    /// A write as the store takes it.
-    type Object: Clone + PartialEq;
-    /// What the store sends back.
-    type Answer: Clone;
-    /// Writes `event` over everything held, at `at` ms on the page's clock.
-    ///
-    /// # Errors
-    /// The event has no write the store could take.
-    fn seal(&mut self, event: &<Self::Part as Part>::Event, at: u64) -> Result<(), String>;
-    /// # Errors
-    /// What is held has no honest reading.
-    fn read(&self) -> Result<Reading<Self::Part>, String>;
-    /// # Errors
-    /// No write of that name is held.
-    fn object(&self, key: &ObjectKey) -> Result<Self::Object, String>;
-    /// Takes in what the store sent.
-    ///
-    /// # Errors
-    /// The answer is not one this replica can take; it keeps what it held.
-    fn join(&mut self, answer: Self::Answer) -> Result<(), String>;
-}
 
 /// A page: what it reads, what the person and the world do, and the world effects it asks.
 pub trait Page: 'static {
@@ -74,38 +40,37 @@ pub trait Page: 'static {
     /// The person's acts and the world's.
     type Act: Clone + 'static;
     /// What the page asks of the world. A write is not one: the runtime sends writes.
-    type Effect;
+    type Effect: Asking;
     type Flags;
-    type Replica: Replica<Part = <Self::State as Parts>::Shared>;
-    /// The page's own listeners to the world, such as a clock.
-    type Slot: Ord + Clone;
-    type Sub: Clone + PartialEq;
 
-    fn init(flags: Self::Flags) -> (Self::Replica, Vec<Self::Effect>);
+    /// The replica: the store, and for each shared part whether the tab or the server computes it.
+    fn init(flags: Self::Flags) -> (<Self::State as Parts>::Replica, Vec<Self::Effect>);
     fn act(known: &Known<Self::State>, act: Self::Act) -> (Update<Self::State>, Vec<Self::Effect>);
     fn view(known: &Known<Self::State>) -> Node<Self::Act>;
     /// The instant on the page's clock, as the page last heard it, which a write is sealed at.
     fn now(known: &Known<Self::State>) -> u64;
-    fn subscriptions(_known: &Known<Self::State>) -> Subs<Self::Slot, Self::Sub> {
-        Subs::new()
-    }
 }
 
-/// Whether the store of record answered the last send.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Reach {
-    Online,
-    Offline,
+/// Effects that ask the world, each ask named by an `Ask` the answer comes back under.
+pub trait Asking {
+    type Ask: Ord + Clone;
 }
 
-/// The runtime's source: the writes to send, each answered with what the store holds, or, while the store is out of
-/// reach, a wait for the network. With no writes to send, `Send` is a read of the store of record. A host serves it
-/// again after a pause, so that what other devices write is heard.
+impl Asking for () {
+    type Ask = Infallible;
+}
+
+/// The runtime's source: the writes to send and the readings to ask for, each answered with what the store holds,
+/// or, while the store is out of reach, a wait for the network. With no writes to send, `Send` is a read of the store
+/// of record. A host serves it again after a pause, so that what other devices write is heard.
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "host", derive(serde::Serialize, ts_rs::TS))]
 #[cfg_attr(feature = "host", serde(tag = "type"))]
 pub enum Syncing<O> {
-    Send { objects: Vec<O> },
+    Send {
+        objects: Vec<O>,
+        readings: Vec<String>,
+    },
     Wait,
 }
 
@@ -120,23 +85,19 @@ pub enum Heard<A> {
     Online,
 }
 
+/// A source the runtime listens to: the answer to one of the page's asks, or the store.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Slot<S> {
-    Page(S),
+pub enum Slot<A> {
+    Asked(A),
     Store,
 }
 
-#[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "host", derive(serde::Serialize))]
-#[cfg_attr(feature = "host", serde(untagged))]
-pub enum Sub<S, O> {
-    Page(S),
-    Store(Syncing<O>),
-}
+type Of<G> = <<G as Page>::State as Parts>::Store;
+type Ask<G> = <<G as Page>::Effect as Asking>::Ask;
 
 pub enum Msg<G: Page> {
     Act(G::Act),
-    Store(Heard<<G::Replica as Replica>::Answer>),
+    Store(Heard<<Of<G> as Store>::Answer>),
 }
 
 // By hand: a derive would ask `G` itself to be `Clone`.
@@ -149,14 +110,12 @@ impl<G: Page> Clone for Msg<G> {
     }
 }
 
-type Object<G> = <<G as Page>::Replica as Replica>::Object;
-
 pub struct Running<G: Page> {
     known: Known<G::State>,
-    replica: G::Replica,
+    replica: <G::State as Parts>::Replica,
     reach: Reach,
-    /// The own writes neither settled nor refused, oldest first: the replica's, kept with the reading it gives.
-    outbox: Vec<Object<G>>,
+    /// What the source sends, kept with the reading it was made with.
+    syncing: Syncing<<Of<G> as Store>::Object>,
 }
 
 impl<G: Page> Clone for Running<G> {
@@ -165,7 +124,7 @@ impl<G: Page> Clone for Running<G> {
             known: self.known.clone(),
             replica: self.replica.clone(),
             reach: self.reach,
-            outbox: self.outbox.clone(),
+            syncing: self.syncing.clone(),
         }
     }
 }
@@ -206,38 +165,17 @@ impl<G: Page> Model<G> {
 }
 
 impl<G: Page> Running<G> {
-    /// Reads the shared part again from the replica: its value, the gap of each own write that has not settled,
-    /// and the writes to send.
+    /// Reads the shared parts again from the replica, and what to send.
     fn refresh(&mut self) -> Result<(), String> {
-        let Reading {
-            value,
-            own,
-            settled,
-            refused,
-        } = self.replica.read()?;
-        let open = own.into_iter().filter(|(key, _)| !settled.contains(key));
-        let gap: BTreeMap<_, _> = open
-            .map(|(key, (row, at))| {
-                let gap = match (refused.get(&key), self.reach) {
-                    (Some(words), _) => Gap::Refused {
-                        words: words.clone(),
-                    },
-                    (None, Reach::Online) => Gap::Going,
-                    (None, Reach::Offline) => Gap::KeptHere,
-                };
-                (key, Unsettled { row, at, gap })
-            })
-            .collect();
-        let mut going: Vec<_> = gap
-            .iter()
-            .filter(|(_, u)| !matches!(u.gap, Gap::Refused { .. }))
-            .collect();
-        going.sort_by_key(|(_, u)| u.at);
-        self.outbox = going
-            .into_iter()
-            .map(|(key, _)| self.replica.object(key))
-            .collect::<Result<_, _>>()?;
-        *<G::State as Parts>::shared(&mut self.known) = KnownPart { value, gap };
+        <G::State as Parts>::read(&self.replica, &mut self.known, self.reach)?;
+        let store = <G::State as Parts>::store(&self.replica);
+        self.syncing = match self.reach {
+            Reach::Online => Syncing::Send {
+                objects: Writes::of(store)?.outbox(store)?,
+                readings: <G::State as Parts>::readings(&self.replica)?,
+            },
+            Reach::Offline => Syncing::Wait,
+        };
         Ok(())
     }
 
@@ -248,7 +186,9 @@ impl<G: Page> Running<G> {
                 let at = G::now(&self.known);
                 for event in &events {
                     match <G::State as Parts>::shared_event(event) {
-                        Some(write) => self.replica.seal(write, at)?,
+                        Some(write) => {
+                            <G::State as Parts>::store_mut(&mut self.replica).seal(write, at)?;
+                        }
                         None => <G::State as Parts>::apply(&mut self.known, event),
                     }
                 }
@@ -258,11 +198,17 @@ impl<G: Page> Running<G> {
             Msg::Store(heard) => {
                 self.reach = match heard {
                     // The store answered. An answer the replica cannot take is read as no answer, so the source waits and
-                    // sends again.
-                    Heard::Took(answer) => match self.replica.join(answer) {
-                        Ok(()) => Reach::Online,
-                        Err(_) => Reach::Offline,
-                    },
+                    // sends again, and the replica keeps what it held.
+                    Heard::Took(answer) => {
+                        let mut replica = self.replica.clone();
+                        match <G::State as Parts>::join(&mut replica, &answer) {
+                            Ok(()) => {
+                                self.replica = replica;
+                                Reach::Online
+                            }
+                            Err(_) => Reach::Offline,
+                        }
+                    }
                     Heard::Online => Reach::Online,
                     Heard::Unreached => Reach::Offline,
                 };
@@ -281,8 +227,8 @@ impl<G: Page> Program for Paged<G> {
     type Msg = Msg<G>;
     type Effect = G::Effect;
     type Flags = G::Flags;
-    type Slot = Slot<G::Slot>;
-    type Sub = Sub<G::Sub, Object<G>>;
+    type Slot = Slot<Ask<G>>;
+    type Sub = Syncing<<Of<G> as Store>::Object>;
 
     fn init(flags: G::Flags) -> (Model<G>, Vec<G::Effect>) {
         let (replica, effects) = G::init(flags);
@@ -290,7 +236,7 @@ impl<G: Page> Program for Paged<G> {
             known: Default::default(),
             replica,
             reach: Reach::Online,
-            outbox: Vec::new(),
+            syncing: Syncing::Wait,
         };
         let life = match running.refresh() {
             Ok(()) => Life::Running(running),
@@ -320,20 +266,12 @@ impl<G: Page> Program for Paged<G> {
     }
 
     fn subscriptions(model: &Model<G>) -> Subs<Self::Slot, Self::Sub> {
-        let Life::Running(running) = &model.0 else {
-            return Subs::new();
-        };
-        let page = G::subscriptions(&running.known);
-        let page = page
-            .iter()
-            .map(|(slot, sub)| (Slot::Page(slot.clone()), Sub::Page(sub.clone())));
-        let store = match running.reach {
-            Reach::Online => Syncing::Send {
-                objects: running.outbox.clone(),
-            },
-            Reach::Offline => Syncing::Wait,
-        };
-        page.chain([(Slot::Store, Sub::Store(store))]).collect()
+        match &model.0 {
+            Life::Running(running) => [(Slot::Store, running.syncing.clone())]
+                .into_iter()
+                .collect(),
+            Life::Broke { .. } => Subs::new(),
+        }
     }
 }
 
@@ -348,37 +286,38 @@ mod hosted {
     use prodrome_json::{At as Json, FromJson, Refused};
     use serde::Serialize;
 
-    use super::{Heard, Msg, Page, Paged, Replica, Slot};
+    use super::{Ask, Asking, Heard, Msg, Page, Paged, Slot};
     use crate::host::Hosted;
+    use crate::replica::Store;
+    use crate::state::Parts;
     use crate::{At, Frontier, Handle, Kinded};
 
     pub trait HostedPage:
         Page<
             Flags: FromJson,
-            Slot: Kinded,
-            Sub: Serialize,
-            Replica: Replica<Object: Serialize, Answer: FromJson>,
+            Effect: Asking<Ask: Kinded>,
+            State: Parts<Store: Store<Object: Serialize, Answer: FromJson>>,
         >
     {
         type Told: Serialize;
-        fn told(effect: Self::Effect, ask: impl FnMut(Self::Slot) -> Handle) -> Self::Told;
+        fn told(effect: Self::Effect, ask: impl FnMut(Ask<Self>) -> Handle) -> Self::Told;
         type Input: FromJson + Frontier;
         fn input(
             input: Self::Input,
-            ask: impl FnOnce(Handle) -> Option<Self::Slot>,
+            ask: impl FnOnce(Handle) -> Option<Ask<Self>>,
         ) -> Option<Self::Act>;
         type Reply: FromJson;
         fn reply(
             reply: Self::Reply,
             text: Vec<u8>,
-            ask: impl FnOnce(Handle) -> Option<Self::Slot>,
+            ask: impl FnOnce(Handle) -> Option<Ask<Self>>,
         ) -> Option<Self::Act>;
     }
 
     impl<S: Kinded> Kinded for Slot<S> {
         fn kind(&self) -> &'static str {
             match self {
-                Self::Page(slot) => slot.kind(),
+                Self::Asked(ask) => ask.kind(),
                 Self::Store => "Store",
             }
         }
@@ -439,23 +378,23 @@ mod hosted {
     }
 
     /// The page's own ask a handle names; none for the store's.
-    fn page<S>(slot: Option<Slot<S>>) -> Option<S> {
+    fn page<A>(slot: Option<Slot<A>>) -> Option<A> {
         match slot {
-            Some(Slot::Page(slot)) => Some(slot),
+            Some(Slot::Asked(ask)) => Some(ask),
             Some(Slot::Store) | None => None,
         }
     }
 
     impl<G: HostedPage> Hosted for Paged<G> {
         type Told = G::Told;
-        fn told(effect: G::Effect, mut ask: impl FnMut(Slot<G::Slot>) -> Handle) -> G::Told {
-            G::told(effect, |slot| ask(Slot::Page(slot)))
+        fn told(effect: G::Effect, mut ask: impl FnMut(Slot<Ask<G>>) -> Handle) -> G::Told {
+            G::told(effect, |asked| ask(Slot::Asked(asked)))
         }
 
         type Input = Input<G::Input>;
         fn input(
             input: Self::Input,
-            ask: impl FnOnce(Handle) -> Option<Slot<G::Slot>>,
+            ask: impl FnOnce(Handle) -> Option<Slot<Ask<G>>>,
         ) -> Option<Msg<G>> {
             let (handle, heard) = match input {
                 Input::Unreached(handle) => (handle, Heard::Unreached),
@@ -471,7 +410,7 @@ mod hosted {
         fn reply(
             reply: Self::Reply,
             text: Vec<u8>,
-            ask: impl FnOnce(Handle) -> Option<Slot<G::Slot>>,
+            ask: impl FnOnce(Handle) -> Option<Slot<Ask<G>>>,
         ) -> Option<Msg<G>> {
             match reply {
                 // An answer that does not read is no answer: the store was not reached, and the source waits to send again.
@@ -479,7 +418,7 @@ mod hosted {
                     Some(Slot::Store) => Some(Msg::Store(
                         prodrome_json::from_slice(&text).map_or(Heard::Unreached, Heard::Took),
                     )),
-                    Some(Slot::Page(_)) | None => None,
+                    Some(Slot::Asked(_)) | None => None,
                 },
                 Reply::Page(reply) => {
                     G::reply(reply, text, |handle| page(ask(handle))).map(Msg::Act)

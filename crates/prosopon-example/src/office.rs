@@ -10,7 +10,7 @@ use prodrome::schema::side::Side;
 use prosopon_store::covers::refusals;
 use prosopon_store::shelf::{Object, Shelf, Stored, genesis};
 use serde::Deserialize;
-use viewtree::page::Replica as _;
+use viewtree::replica::Store as _;
 
 use crate::tasks::{Event, Tasks};
 
@@ -23,7 +23,7 @@ pub const CLOSED: &str = "sign-off";
 /// What the office says when it refuses.
 pub const WORDS: &str = "Needs a second person";
 
-/// What a page sends the office.
+/// What a page sends the office: its writes. The office computes no reading.
 #[derive(Debug, Deserialize)]
 pub struct Sent {
     pub objects: Vec<Object>,
@@ -57,10 +57,9 @@ impl Office {
             )?;
         }
         let written = seed
-            .read()?
-            .own
-            .keys()
-            .map(|key| seed.object(key))
+            .own()?
+            .iter()
+            .map(|own| seed.object(&own.key))
             .collect::<Result<Vec<_>, _>>()?;
         let mut office = Self {
             objects: BTreeMap::from([(first.hash.clone(), first)]),
@@ -124,6 +123,7 @@ impl Office {
         Stored {
             objects: self.objects.values().cloned().collect(),
             heads: self.heads.clone(),
+            values: BTreeMap::new(),
         }
     }
 

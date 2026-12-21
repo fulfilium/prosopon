@@ -5,12 +5,13 @@ use viewtree::gap::{Mark, offline_line};
 use viewtree::kit::{button, para};
 use viewtree::node::block;
 use viewtree::page::{HostedPage, Page};
+use viewtree::replica::Computes;
 use viewtree::state::{Known, Set, Update};
 use viewtree::{Answer, Handle, Node, Parts, Text, view};
 
 use crate::row::{Row, RowId, Said};
-use crate::tasks::Tasks;
-use crate::{Ask, Effect, Slot, Wire};
+use crate::tasks::{Event, Tasks};
+use crate::{Ask, Effect, Wire};
 
 /// How long the clock waits between two lines of the feed (ms).
 pub const TICK: u32 = 2000;
@@ -21,6 +22,7 @@ const FIRST_LINES: u32 = 12;
 /// What the page is made of, and where each part lives: the tasks are shared through the store, the rest is only
 /// what this page shows.
 #[derive(Parts)]
+#[store(Shelf<Tasks>)]
 #[expect(
     dead_code,
     reason = "a struct of parts names them; it is never a value"
@@ -93,12 +95,14 @@ impl Page for Example {
     type Act = Act;
     type Effect = Effect;
     type Flags = Flags;
-    type Replica = Shelf<Tasks>;
-    type Slot = Slot;
-    type Sub = prosopon::Sub<Never, Never>;
 
-    fn init(Flags(tasks): Flags) -> (Shelf<Tasks>, Vec<Effect>) {
-        (tasks, vec![typeset(0), tick()])
+    /// The tab folds the tasks.
+    fn init(Flags(store): Flags) -> (StateReplica, Vec<Effect>) {
+        let replica = StateReplica {
+            store,
+            tasks: Computes::tab(),
+        };
+        (replica, vec![typeset(0), tick()])
     }
 
     fn act(known: &Known<State>, act: Act) -> (Update<State>, Vec<Effect>) {
@@ -118,8 +122,8 @@ impl Page for Example {
                 State::rows(said_by(known.rows.value.clone(), id, said)),
                 vec![],
             ),
-            Act::Take(id) => (State::tasks(crate::tasks::Event::Take { id }), vec![]),
-            Act::Undo(id) => (State::tasks(crate::tasks::Event::Undo { id }), vec![]),
+            Act::Take(id) => (State::tasks(Event::Take { id }), vec![]),
+            Act::Undo(id) => (State::tasks(Event::Undo { id }), vec![]),
             Act::Answered(Ask::Typeset { count }, answer) => {
                 (Update::none(), typeset_answered(count, answer))
             }
@@ -250,21 +254,25 @@ fn heard(input: prosopon::Input<Nothing, Never, Ask, Never>) -> Option<Act> {
 
 impl HostedPage for Example {
     type Told = prosopon::Effect<Handle, Never, Never>;
-    fn told(effect: Effect, ask: impl FnMut(Slot) -> Handle) -> Self::Told {
-        prosopon::told(effect, ask)
+    fn told(effect: Effect, ask: impl FnMut(Ask) -> Handle) -> Self::Told {
+        effect.map(ask)
     }
 
     type Input = Wire;
-    fn input(input: Wire, ask: impl FnOnce(Handle) -> Option<Slot>) -> Option<Act> {
-        input.resolve(ask).and_then(|i| heard(i.bare()))
+    fn input(input: Wire, ask: impl FnOnce(Handle) -> Option<Ask>) -> Option<Act> {
+        input
+            .resolve(|h| ask(h).map(prosopon::Slot::<Never, Ask, Never>::Asked))
+            .and_then(|i| heard(i.bare()))
     }
 
     type Reply = Reply<Handle, Handle>;
     fn reply(
         reply: Self::Reply,
         text: Vec<u8>,
-        ask: impl FnOnce(Handle) -> Option<Slot>,
+        ask: impl FnOnce(Handle) -> Option<Ask>,
     ) -> Option<Act> {
-        reply.resolve(ask).and_then(|r| heard(r.with(text)))
+        reply
+            .resolve(|h| ask(h).map(prosopon::Slot::<Never, Ask, Never>::Asked))
+            .and_then(|r| heard(r.with(text)))
     }
 }

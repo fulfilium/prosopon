@@ -1,38 +1,30 @@
 //! The page runtime behind a host, over JSON: the boundary a web page drives.
 //!
 //! 1. A press that writes a shared part starts the store's source with the write to send, and marks nothing busy.
-//! 2. The store's answer, as a reply on the source's handle, takes the write and stops the source.
+//! 2. The store's answer, as a reply on the source's handle, takes the write and the tally, and the source then neither
+//!    sends nor asks.
 //! 3. An unreached store turns the send into a wait for the network, and the network's return sends again.
 //! 4. A store input that names a handle the host does not hold steps nothing.
 
-use std::collections::BTreeSet;
+mod toy;
+
+use std::convert::Infallible;
 
 use prodrome_json::FromJson;
 use serde_json::{Value, json};
 use viewtree::dom::{Dom, Shape};
 use viewtree::host::Host;
 use viewtree::node::el;
-use viewtree::page::{HostedPage, Page, Paged, Reading, Replica};
+use viewtree::page::{HostedPage, Page, Paged};
 use viewtree::patch::{self, ROOT};
-use viewtree::state::{Known, ObjectKey, Part, Update, Writers};
-use viewtree::{At, Attr, Frontier, Handle, Kinded, Node, On, Parts, Tag};
+use viewtree::replica::Computes;
+use viewtree::state::{Known, Update};
+use viewtree::{At, Attr, Frontier, Handle, Node, On, Parts, Tag};
 
-struct Marks;
-
-impl Part for Marks {
-    type Value = BTreeSet<String>;
-    type Event = String;
-    type Key = String;
-    const WRITERS: Writers = Writers::Commute;
-    fn apply(value: &mut BTreeSet<String>, word: &String) {
-        value.insert(word.clone());
-    }
-    fn key(word: &String) -> String {
-        word.clone()
-    }
-}
+use toy::{Held, Marks, TALLY, Tally};
 
 #[derive(Parts)]
+#[store(Held)]
 #[expect(
     dead_code,
     reason = "a struct of parts names them; it is never a value"
@@ -40,60 +32,8 @@ impl Part for Marks {
 struct Sheet {
     #[place(shared = "test")]
     marks: Marks,
-}
-
-/// The store took these writes.
-#[derive(Debug, Clone, FromJson)]
-struct Took {
-    taken: Vec<String>,
-}
-
-#[derive(Debug, Clone, Default)]
-struct Kept {
-    own: Vec<String>,
-    taken: BTreeSet<ObjectKey>,
-}
-
-impl Replica for Kept {
-    type Part = Marks;
-    type Object = String;
-    type Answer = Took;
-
-    fn seal(&mut self, word: &String, _: u64) -> Result<(), String> {
-        self.own.push(word.clone());
-        Ok(())
-    }
-
-    fn read(&self) -> Result<Reading<Marks>, String> {
-        Ok(Reading {
-            value: self.own.iter().cloned().collect(),
-            own: self
-                .own
-                .iter()
-                .map(|word| (ObjectKey(word.clone()), (word.clone(), 0)))
-                .collect(),
-            settled: self.taken.clone(),
-            refused: std::collections::BTreeMap::new(),
-        })
-    }
-
-    fn object(&self, key: &ObjectKey) -> Result<String, String> {
-        Ok(key.0.clone())
-    }
-
-    fn join(&mut self, answer: Took) -> Result<(), String> {
-        self.taken.extend(answer.taken.into_iter().map(ObjectKey));
-        Ok(())
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-enum Unasked {}
-
-impl Kinded for Unasked {
-    fn kind(&self) -> &'static str {
-        match *self {}
-    }
+    #[place(shared = "test")]
+    tally: Tally,
 }
 
 /// The page's own input, which it never gets.
@@ -111,33 +51,28 @@ impl Frontier for Ping {
 
 impl Page for Sheet {
     type State = Sheet;
-    type Act = String;
+    type Act = u8;
     type Effect = ();
     type Flags = ();
-    type Replica = Kept;
-    type Slot = Unasked;
-    type Sub = ();
 
-    fn init((): ()) -> (Kept, Vec<()>) {
-        (Kept::default(), Vec::new())
+    fn init((): ()) -> (SheetReplica, Vec<()>) {
+        let replica = SheetReplica {
+            store: Held::default(),
+            marks: Computes::tab(),
+            tally: Computes::server(TALLY),
+        };
+        (replica, Vec::new())
     }
 
-    fn act(_: &Known<Sheet>, word: String) -> (Update<Sheet>, Vec<()>) {
-        (Sheet::marks(word), Vec::new())
+    fn act(_: &Known<Sheet>, row: u8) -> (Update<Sheet>, Vec<()>) {
+        (Sheet::marks(row), Vec::new())
     }
 
-    fn view(known: &Known<Sheet>) -> Node<String> {
-        let marks = known
-            .marks
-            .value
-            .iter()
-            .cloned()
-            .collect::<Vec<_>>()
-            .join(",");
+    fn view(known: &Known<Sheet>) -> Node<u8> {
         el(Tag::Button)
             .set(Attr::Class, "mark")
-            .click(format!("m{}", known.marks.value.len()))
-            .child(marks)
+            .click(7)
+            .child(format!("{:?} {}", known.marks.value, known.tally.value))
             .node()
     }
 
@@ -148,13 +83,13 @@ impl Page for Sheet {
 
 impl HostedPage for Sheet {
     type Told = ();
-    fn told((): (), _: impl FnMut(Unasked) -> Handle) {}
+    fn told((): (), _: impl FnMut(Infallible) -> Handle) {}
     type Input = Ping;
-    fn input(_: Ping, _: impl FnOnce(Handle) -> Option<Unasked>) -> Option<String> {
+    fn input(_: Ping, _: impl FnOnce(Handle) -> Option<Infallible>) -> Option<u8> {
         None
     }
     type Reply = Ping;
-    fn reply(_: Ping, _: Vec<u8>, _: impl FnOnce(Handle) -> Option<Unasked>) -> Option<String> {
+    fn reply(_: Ping, _: Vec<u8>, _: impl FnOnce(Handle) -> Option<Infallible>) -> Option<u8> {
         None
     }
 }
@@ -179,8 +114,8 @@ fn the_store_is_one_source_a_write_starts_and_an_answer_or_the_reach_moves() {
     dom.apply(&patch::decode(&first).expect("patches read back"));
     assert_eq!(
         subs(&mut host)[0]["source"],
-        json!({"type": "Send", "objects": []}),
-        "nothing to send is a read"
+        json!({"type": "Send", "objects": [], "readings": ["tally"]}),
+        "nothing to send is a read, and the tally is asked for"
     );
     let mut all = Vec::new();
     dom.ids(ROOT, &mut all);
@@ -197,7 +132,7 @@ fn the_store_is_one_source_a_write_starts_and_an_answer_or_the_reach_moves() {
     let started = subs(&mut host);
     assert_eq!(
         started[0]["source"],
-        json!({"type": "Send", "objects": ["m0"]})
+        json!({"type": "Send", "objects": [{"key": "w0000", "row": 7}], "readings": ["tally"]})
     );
     let store = started[0]["slot"].clone();
     assert_eq!(
@@ -213,7 +148,7 @@ fn the_store_is_one_source_a_write_starts_and_an_answer_or_the_reach_moves() {
     let resent = subs(&mut host);
     assert_eq!(
         resent[0]["source"],
-        json!({"type": "Send", "objects": ["m0"]})
+        json!({"type": "Send", "objects": [{"key": "w0000", "row": 7}], "readings": ["tally"]})
     );
     let store = resent[0]["slot"].clone();
 
@@ -233,11 +168,17 @@ fn the_store_is_one_source_a_write_starts_and_an_answer_or_the_reach_moves() {
     let store = subs(&mut host)[0]["slot"].clone();
 
     let stored = json!({"type": "Stored", "ask": store}).to_string();
-    let answer = json!({"taken": ["m0"]}).to_string().into_bytes();
+    let answer = json!({
+        "log": [{"key": "w0000", "row": 7}],
+        "refused": {},
+        "values": {"tally": {"heads": ["w0000"], "value": 1}}
+    })
+    .to_string()
+    .into_bytes();
     assert!(host.reply(&stored, answer).expect("reads").is_some());
     assert_eq!(
         subs(&mut host)[0]["source"],
-        json!({"type": "Send", "objects": []}),
-        "what is taken, the source reads again"
+        json!({"type": "Send", "objects": [], "readings": []}),
+        "what is taken and answered, the source neither sends nor asks"
     );
 }

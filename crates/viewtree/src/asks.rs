@@ -171,3 +171,10 @@ impl<K: Kinded> Asks<K> {
             .map(|entry| entry.ask.kind())
     }
 }
+
+/// No ask: a program that asks nothing of the world.
+impl Kinded for std::convert::Infallible {
+    fn kind(&self) -> &'static str {
+        match *self {}
+    }
+}
