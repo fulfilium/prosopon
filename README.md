@@ -1,11 +1,78 @@
 # Prosopon
 
-A page framework: a page is a model, a pure `update` and a `view`; a small host paints the view and runs the effects the page asks for. Written in Rust, painted by a small TypeScript host. Design: [docs/DESIGN.md](docs/DESIGN.md); state that lives over time, clocks and the scene: [docs/design-machines.md](docs/design-machines.md).
+A page framework. A program is a model, a pure `update` and a `view`; a small host paints the view and runs the effects the program asks for. Written in Rust, painted by a small TypeScript host. Design: [docs/DESIGN.md](docs/DESIGN.md); state that lives over time, clocks and the scene: [docs/design-machines.md](docs/design-machines.md).
+
+## A program
+
+A program implements `viewtree::Program`. Its associated types are:
+
+- `Model`: the state.
+- `Msg`: what happens (`Clone`). A button in the view carries the `Msg` it sends.
+- `Effect`: what the program asks of the host, as data.
+- `Flags`: what the host gives `init` when it starts the program.
+- `Slot`: the name of a source the program listens to (`Ord + Clone`).
+- `Sub`: a listener, as data (`Clone + PartialEq`). Equal listeners are one listener.
+
+Its functions are:
+
+- `init(flags) -> (Model, Vec<Effect>)`
+- `update(&mut Model, Msg) -> Vec<Effect>`: the one place the model changes.
+- `view(&Model) -> Node<Msg>`: a function of the model alone.
+- `subscriptions(&Model) -> Subs<Slot, Sub>`: what the program listens to. It listens to nothing unless you write it.
+
+A program has no cause, and no `owes` or `settles`. The runtime works out which readings answer the person from the state each reading was read at, and a reading that would move the rows in view waits behind "N updates" ([docs/cause-derived.md](docs/cause-derived.md)).
+
+A counter:
+
+```rust
+use viewtree::node::{el, text};
+use viewtree::{Node, Program, Tag};
+
+#[derive(Clone)]
+enum Msg {
+    Add,
+}
+
+struct Counter;
+
+impl Program for Counter {
+    type Model = u8;
+    type Msg = Msg;
+    type Effect = ();
+    type Flags = ();
+    type Slot = ();
+    type Sub = ();
+
+    fn init((): ()) -> (u8, Vec<()>) {
+        (0, Vec::new())
+    }
+
+    fn update(model: &mut u8, msg: Msg) -> Vec<()> {
+        match msg {
+            Msg::Add => *model += 1,
+        }
+        Vec::new()
+    }
+
+    fn view(model: &u8) -> Node<Msg> {
+        el(Tag::Div)
+            .child(text(model.to_string()))
+            .child(el(Tag::Button).click(Msg::Add).child("Add").node())
+            .node()
+    }
+}
+```
+
+`viewtree::Runtime<P>` steps a program. `prosopon-slides` and `prosopon-viewer` are programs of this kind.
+
+`viewtree::page::Page` (with `Replica`) is a second way to write a program, kept in `prosopon-example` and the tiles pages. It is an experiment, not the way to write a page: [docs/one-machine.md](docs/one-machine.md).
+
+## Crates
 
 - `crates/viewtree`: the view tree, the keyed diff, the patch format and the runtime
 - `crates/tiles`: a tree of pages arranged for a viewport
 - `crates/prosopon`: the effects a page asks of its host and the inputs the host answers with
-- `crates/prosopon-example`, `web/src/example`: a counter, a keyed list and a block
+- `crates/prosopon-example`, `web/src/example`: a counter, a feed a clock adds to, a keyed list and a block, and tasks kept in a store
 - `crates/prosopon-slides`, `web/src/slides`, `web/slides/deck.typ`: a slide deck you present from, each slide a page of
   a Typst document
 - `crates/prosopon-store`: a Prodrome store read in a page: the address that names stores, the fetches of their objects and the
@@ -18,7 +85,7 @@ A page framework: a page is a model, a pure `update` and a `view`; a small host 
 - `crates/clocked`, `crates/scene`: machines on clocks, and what a frame draws ([docs/design-machines.md](docs/design-machines.md))
 - `crates/clocked-derive`: `#[derive(Part, Views)]`, a struct of parts as one part routed by field, an enum of parts as their sum
 - `crates/components`: parts of a page that name no application: a choice of a few, a toggle or switch, a checkbox, and a share that settles
-- `crates/flooper`: an audio looper for Linux on those two, with a window and a sound card and no browser
+- `crates/flooper`: an audio looper for Linux on `clocked` and `scene`, with a window and a sound card and no browser
 - `web/src/prosopon`: the painter, the host, and `typeset.ts`, which compiles a Typst document in the page
 
 ## Run an application

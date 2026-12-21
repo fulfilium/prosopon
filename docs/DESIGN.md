@@ -20,7 +20,7 @@ supplies.
 - **`prosopon`**: the vocabulary between a page and its host: `Effect`, `Input`, `Reply`, `Sub`
   and `Slot`, each generic over what an application adds (its context, its own effects, the
   readings and keys its host keeps), and the pure parts of reading an answer.
-- **`prosopon-example`**: a counter, a keyed list with a field per row, and a Typst block.
+- **`prosopon-example`**: a counter, a feed a clock adds to, a keyed list with a field per row, a Typst block, and tasks kept in a store.
   It depends on `viewtree`, `prosopon` and the Prodrome's JSON crate alone. Its scene test
   drives it through the JSON host and checks that a reorder makes and removes no node and each
   row keeps its field and words.
