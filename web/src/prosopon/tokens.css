@@ -1,0 +1,66 @@
+/* The look of the components as custom properties, each with a default (docs/components.md §5). A page links this
+   file before `components.css` and changes a token by setting it on :root after. `components.css` holds no
+   colour, no duration and no size of its own: it reads these. */
+
+:root {
+  /* colour */
+  --ink: #1b1d21;
+  --ink-muted: #5d636d;
+  --surface: #fff;
+  --rule: #8a8f98;
+  --primary: #1f4fd8;
+  --on-primary: #fff;
+  --tint: #e3ecff;
+  --destructive: #b3261e;
+  --scrim: rgb(0 0 0 / 40%);
+
+  /* space */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 24px;
+  --s-5: 32px;
+  --s-6: 48px;
+  --tap: 44px;
+  --line: 1.4; /* the height of a line of running text, as a multiple of its size */
+
+  /* type */
+  --f-sans: system-ui, sans-serif;
+  --t-body: 16px;
+  --t-small: 14px;
+  --t-tiny: 12px;
+
+  /* shape, layer */
+  --r-pill: 999px;
+  --r-card: 8px;
+  --z-sheet: 100;
+  --z-toast: 110;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #e8eaed;
+    --ink-muted: #a0a6b0;
+    --surface: #15171a;
+    --rule: #5d636d;
+    --primary: #8fb0ff;
+    --on-primary: #101820;
+    --tint: #22304f;
+    --destructive: #ff8a80;
+  }
+}
+
+/* BEGIN motion: written by `cargo test -p components --test contract` from `components::motion`; do not edit. */
+:root {
+  --m-quick: 120ms;
+  --m-sheet: 280ms;
+  --m-toast: 5000ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --m-quick: 0ms;
+    --m-sheet: 0ms;
+  }
+}
+/* END motion */
