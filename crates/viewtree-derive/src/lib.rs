@@ -11,9 +11,11 @@
 //! ```
 //!
 //! writes `StateKnown` (each field as `KnownPart<_>`), `StateEvent` (one variant per field, holding that part's
-//! event), `StateReplica` (the store, and for each shared field who computes it), a marker `StateTasks` for each
-//! field (a `Field`), a function `State::tasks(event) -> Update<State>` for each field, and `Parts for State`. At
-//! least one field is shared, every shared field names the one store, and a part that has one writer cannot be shared.
+//! event), a marker `StateTasks` for each field (a `Field`), a function `State::tasks(event) -> Update<State>` for
+//! each field, and `Parts for State`. When some field is shared it also writes `StateReplica` (the store, and for
+//! each shared field who computes it) and `Shared for State`; every shared field names the one store, `#[store(..)]`
+//! is asked for then and only then, and a part that has one writer cannot be shared. A struct with no shared field
+//! names no store.
 
 use proc_macro::TokenStream;
 use proc_macro2::{Ident, Span};
@@ -63,19 +65,21 @@ fn place(attrs: &[syn::Attribute], field: &Ident) -> syn::Result<Where> {
     found.ok_or_else(|| syn::Error::new(field.span(), "empty #[place]"))
 }
 
-/// The store the struct's `#[store(..)]` names.
-fn store(input: &DeriveInput) -> syn::Result<syn::Type> {
-    input
-        .attrs
-        .iter()
-        .find(|a| a.path().is_ident("store"))
-        .ok_or_else(|| {
-            syn::Error::new(
-                input.ident.span(),
-                "Parts needs #[store(..)] naming the shared parts' store",
-            )
-        })?
-        .parse_args()
+/// The store the struct's `#[store(..)]` names, which a struct with a shared part must name and no other may.
+fn store(input: &DeriveInput, shared: bool) -> syn::Result<Option<syn::Type>> {
+    let attr = input.attrs.iter().find(|a| a.path().is_ident("store"));
+    match (attr, shared) {
+        (Some(attr), true) => attr.parse_args().map(Some),
+        (None, false) => Ok(None),
+        (None, true) => Err(syn::Error::new(
+            input.ident.span(),
+            "Parts needs #[store(..)] naming the shared parts' store",
+        )),
+        (Some(attr), false) => Err(syn::Error::new_spanned(
+            attr,
+            "no part is shared, so there is no store to name",
+        )),
+    }
 }
 
 #[proc_macro_derive(Parts, attributes(place, store))]
@@ -101,7 +105,6 @@ fn expand(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
     let known = Ident::new(&format!("{state}Known"), Span::call_site());
     let event = Ident::new(&format!("{state}Event"), Span::call_site());
     let replica = Ident::new(&format!("{state}Replica"), Span::call_site());
-    let store_ty = store(input)?;
     let v = quote!(::viewtree::state);
 
     let Gathered {
@@ -113,10 +116,21 @@ fn expand(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
         sharing,
         shared,
     } = gather(state, fields, &v)?;
-    let shared_names: Vec<_> = shared.iter().map(|(n, _)| n).collect();
-    let shared_tys: Vec<_> = shared.iter().map(|(_, t)| t).collect();
-    let one_writer = shared_tys.iter().map(|ty| quote_spanned_assert(ty, &v));
-    let r = quote!(::viewtree::replica);
+    let sharing_impl = match store(input, !shared.is_empty())? {
+        Some(store_ty) => shared_impl(&Sharing {
+            state,
+            vis,
+            known: &known,
+            event: &event,
+            replica: &replica,
+            store: &store_ty,
+            shared: &shared,
+            variants: &variants,
+            sharers: &sharing,
+            v: &v,
+        }),
+        None => quote!(),
+    };
 
     Ok(quote! {
         #[derive(Debug, Clone, Default, PartialEq)]
@@ -125,20 +139,9 @@ fn expand(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
         #[derive(Debug, Clone, PartialEq)]
         #vis enum #event { #(#variants(<#tys as #v::Part>::Event),)* }
 
-        /// The store the shared parts are written to, and who computes each.
-        #[derive(Clone)]
-        #vis struct #replica {
-            pub store: #store_ty,
-            #(pub #shared_names: #r::Computes<#store_ty, #shared_tys>,)*
-        }
-
-        #(#one_writer)*
-
         impl #v::Parts for #state {
             type Known = #known;
             type Event = #event;
-            type Store = #store_ty;
-            type Replica = #replica;
             fn place(event: &#event) -> #v::Place {
                 match event { #(#event::#variants(_) => #places,)* }
             }
@@ -147,33 +150,9 @@ fn expand(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
                     #(#event::#variants(e) => <#tys as #v::Part>::apply(&mut known.#names.value, e),)*
                 }
             }
-            fn shared_event(event: &#event) -> Option<&<#store_ty as #r::Store>::Event> {
-                match event { #(#event::#variants(e) => #sharing,)* }
-            }
-            fn store(replica: &#replica) -> &#store_ty {
-                &replica.store
-            }
-            fn store_mut(replica: &mut #replica) -> &mut #store_ty {
-                &mut replica.store
-            }
-            fn read(replica: &#replica, known: &mut #known, reach: #r::Reach) -> Result<(), String> {
-                let writes = #r::Writes::of(&replica.store)?;
-                #(known.#shared_names = replica.#shared_names.read(&replica.store, &writes)?.known(reach);)*
-                Ok(())
-            }
-            fn join(replica: &mut #replica, answer: &<#store_ty as #r::Store>::Answer) -> Result<(), String> {
-                #r::Store::join(&mut replica.store, answer)?;
-                #(replica.#shared_names.heard(&replica.store, answer)?;)*
-                Ok(())
-            }
-            fn readings(replica: &#replica) -> Result<Vec<String>, String> {
-                Ok([#(replica.#shared_names.asks(&replica.store)?,)*]
-                    .into_iter()
-                    .flatten()
-                    .map(str::to_owned)
-                    .collect())
-            }
         }
+
+        #sharing_impl
 
         #(
             #vis struct #markers;
@@ -247,10 +226,9 @@ fn gather(
         tys.push(f.ty.clone());
         variants.push(variant);
     }
-    let Some((_, _, first)) = shared.first() else {
-        return Err(syn::Error::new(state.span(), "at least one part is shared"));
-    };
-    if let Some((_, _, other)) = shared.iter().find(|(_, _, s)| s.value() != first.value()) {
+    if let Some((_, _, first)) = shared.first()
+        && let Some((_, _, other)) = shared.iter().find(|(_, _, s)| s.value() != first.value())
+    {
         return Err(syn::Error::new(
             other.span(),
             "every shared part names the one store",
@@ -275,5 +253,80 @@ fn quote_spanned_assert(ty: &syn::Type, v: &proc_macro2::TokenStream) -> proc_ma
             !matches!(<#ty as #v::Part>::WRITERS, #v::Writers::One),
             "a shared part has more than one writer"
         );
+    }
+}
+
+/// What the `Shared` impl of a struct with a shared part is written from.
+struct Sharing<'a> {
+    state: &'a Ident,
+    vis: &'a syn::Visibility,
+    known: &'a Ident,
+    event: &'a Ident,
+    replica: &'a Ident,
+    store: &'a syn::Type,
+    shared: &'a [(Ident, syn::Type)],
+    variants: &'a [Ident],
+    sharers: &'a [proc_macro2::TokenStream],
+    v: &'a proc_macro2::TokenStream,
+}
+
+/// `StateReplica` and `Shared for State`: written only when a part is shared.
+fn shared_impl(of: &Sharing) -> proc_macro2::TokenStream {
+    let Sharing {
+        state,
+        vis,
+        known,
+        event,
+        replica,
+        store: store_ty,
+        shared,
+        variants,
+        sharers,
+        v,
+    } = of;
+    let shared_names: Vec<_> = shared.iter().map(|(n, _)| n).collect();
+    let shared_tys: Vec<_> = shared.iter().map(|(_, t)| t).collect();
+    let one_writer = shared_tys.iter().map(|ty| quote_spanned_assert(ty, v));
+    let r = quote!(::viewtree::replica);
+    quote! {
+        /// The store the shared parts are written to, and who computes each.
+        #[derive(Clone)]
+        #vis struct #replica {
+            pub store: #store_ty,
+            #(pub #shared_names: #r::Computes<#store_ty, #shared_tys>,)*
+        }
+
+        #(#one_writer)*
+
+        impl #v::Shared for #state {
+            type Store = #store_ty;
+            type Replica = #replica;
+            fn shared_event(event: &#event) -> Option<&<#store_ty as #r::Store>::Event> {
+                match event { #(#event::#variants(e) => #sharers,)* }
+            }
+            fn store(replica: &#replica) -> &#store_ty {
+                &replica.store
+            }
+            fn store_mut(replica: &mut #replica) -> &mut #store_ty {
+                &mut replica.store
+            }
+            fn read(replica: &#replica, known: &mut #known, reach: #r::Reach) -> Result<(), String> {
+                let writes = #r::Writes::of(&replica.store)?;
+                #(known.#shared_names = replica.#shared_names.read(&replica.store, &writes)?.known(reach);)*
+                Ok(())
+            }
+            fn join(replica: &mut #replica, answer: &<#store_ty as #r::Store>::Answer) -> Result<(), String> {
+                #r::Store::join(&mut replica.store, answer)?;
+                #(replica.#shared_names.heard(&replica.store, answer)?;)*
+                Ok(())
+            }
+            fn readings(replica: &#replica) -> Result<Vec<String>, String> {
+                Ok([#(replica.#shared_names.asks(&replica.store)?,)*]
+                    .into_iter()
+                    .flatten()
+                    .map(str::to_owned)
+                    .collect())
+            }
+        }
     }
 }

@@ -4,7 +4,7 @@ use prosopon_store::shelf::{Object, Shelf};
 use viewtree::gap::{Mark, offline_line};
 use viewtree::kit::{button, para};
 use viewtree::node::block;
-use viewtree::page::{HostedPage, Page};
+use viewtree::page::{HostedPage, Page, Writes};
 use viewtree::replica::Computes;
 use viewtree::state::{Known, KnownPart, Set, Update};
 use viewtree::{Answer, Handle, Node, Parts, Text, view};
@@ -95,20 +95,29 @@ struct Typeset {
 
 pub struct Example;
 
+impl Writes for Example {
+    /// The tab folds the tasks; the server counts the tasks added.
+    fn replica(Flags(store): &Flags) -> StateReplica {
+        StateReplica {
+            store: store.clone(),
+            tasks: Computes::tab(),
+            added: Computes::server("added"),
+        }
+    }
+
+    fn now(known: &Known<State>) -> u64 {
+        u64::from(known.ticks.value) * u64::from(TICK)
+    }
+}
+
 impl Page for Example {
     type State = State;
     type Act = Act;
     type Effect = Effect;
     type Flags = Flags;
 
-    /// The tab folds the tasks; the server counts the tasks added.
-    fn init(Flags(store): Flags) -> (StateReplica, Vec<Effect>) {
-        let replica = StateReplica {
-            store,
-            tasks: Computes::tab(),
-            added: Computes::server("added"),
-        };
-        (replica, vec![typeset(0), tick()])
+    fn init(_: Flags) -> (Vec<Act>, Vec<Effect>) {
+        (Vec::new(), vec![typeset(0), tick()])
     }
 
     fn act(known: &Known<State>, act: Act) -> (Update<State>, Vec<Effect>) {
@@ -148,12 +157,8 @@ impl Page for Example {
         }
     }
 
-    fn now(known: &Known<State>) -> u64 {
-        u64::from(known.ticks.value) * u64::from(TICK)
-    }
-
     fn view(known: &Known<State>) -> Node<Act> {
-        let now = Self::now(known);
+        let now = <Self as Writes>::now(known);
         let last = known.rows.value.len().saturating_sub(1);
         let rows = known.rows.value.iter().enumerate().map(|(i, row)| {
             let id = row.id;

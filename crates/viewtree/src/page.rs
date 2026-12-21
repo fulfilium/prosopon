@@ -1,5 +1,9 @@
 //! A page whose act returns an [`Update`], and the runtime that runs it as a [`Program`].
 //!
+//! A [`Page`] names no store and no clock: what it reads, what the person and the world do, and the effects it asks.
+//! A page that writes also implements [`Writes`], which holds the replica and the clock a write is sealed at, and
+//! only a page that writes is run here as [`Paged`].
+//!
 //! The runtime owns the replica of the page's shared parts: the store they are written to, and who computes each.
 //! An event of a view or device part is applied to what the page reads at once; an event of a shared part is sealed
 //! into the store, and what the page reads of each shared part is its reading, with a [`Gap`](crate::state::Gap) for
@@ -11,16 +15,16 @@
 //! source is no press's effect, so sending never draws a control busy.
 //!
 //! A page's effects are its own type, and nothing the page is given holds a write it could send: the replica is
-//! moved into the runtime by [`Page::init`], [`Page::act`] sees only what the page reads, and a host that holds the
+//! moved into the runtime by [`Writes::replica`], [`Page::act`] sees only what the page reads, and a host that holds the
 //! runtime cannot reach the replica either.
 //!
 //! ```compile_fail,E0616
-//! use viewtree::page::{Model, Page};
+//! use viewtree::page::{Model, Writes};
 //! use viewtree::replica::Store;
-//! use viewtree::state::{ObjectKey, Parts};
+//! use viewtree::state::{ObjectKey, Shared};
 //!
 //! // A host, or a page, that tried to post a write itself would need the store's object for it.
-//! fn post<G: Page>(model: &Model<G>, key: &ObjectKey) -> <<G::State as Parts>::Store as Store>::Object {
+//! fn post<G: Writes>(model: &Model<G>, key: &ObjectKey) -> <<G::State as Shared>::Store as Store>::Object {
 //!     G::State::store(&model.0.replica).object(key).unwrap()
 //! }
 //! ```
@@ -30,8 +34,8 @@ use std::marker::PhantomData;
 
 use crate::node::{Node, Tag, el, text};
 use crate::program::Program;
-use crate::replica::{Reach, Store, Writes};
-use crate::state::{Known, Parts, Update};
+use crate::replica::{self, Reach, Store};
+use crate::state::{Known, Parts, Shared, Update};
 use crate::subs::Subs;
 
 /// A page: what it reads, what the person and the world do, and the world effects it asks.
@@ -43,10 +47,16 @@ pub trait Page: 'static {
     type Effect: Asking;
     type Flags;
 
-    /// The replica: the store, and for each shared part whether the tab or the server computes it.
-    fn init(flags: Self::Flags) -> (<Self::State as Parts>::Replica, Vec<Self::Effect>);
+    /// The acts the page starts with, and the effects it asks first.
+    fn init(flags: Self::Flags) -> (Vec<Self::Act>, Vec<Self::Effect>);
     fn act(known: &Known<Self::State>, act: Self::Act) -> (Update<Self::State>, Vec<Self::Effect>);
     fn view(known: &Known<Self::State>) -> Node<Self::Act>;
+}
+
+/// A page that writes: its shared parts have a store, and a write is sealed at an instant.
+pub trait Writes: Page<State: Shared> {
+    /// The replica: the store, and for each shared part whether the tab or the server computes it.
+    fn replica(flags: &Self::Flags) -> <Self::State as Shared>::Replica;
     /// The instant on the page's clock, as the page last heard it, which a write is sealed at.
     fn now(known: &Known<Self::State>) -> u64;
 }
@@ -92,16 +102,16 @@ pub enum Slot<A> {
     Store,
 }
 
-type Of<G> = <<G as Page>::State as Parts>::Store;
+type Of<G> = <<G as Page>::State as Shared>::Store;
 type Ask<G> = <<G as Page>::Effect as Asking>::Ask;
 
-pub enum Msg<G: Page> {
+pub enum Msg<G: Writes> {
     Act(G::Act),
     Store(Heard<<Of<G> as Store>::Answer>),
 }
 
 // By hand: a derive would ask `G` itself to be `Clone`.
-impl<G: Page> Clone for Msg<G> {
+impl<G: Writes> Clone for Msg<G> {
     fn clone(&self) -> Self {
         match self {
             Self::Act(act) => Self::Act(act.clone()),
@@ -110,15 +120,15 @@ impl<G: Page> Clone for Msg<G> {
     }
 }
 
-pub struct Running<G: Page> {
+pub struct Running<G: Writes> {
     known: Known<G::State>,
-    replica: <G::State as Parts>::Replica,
+    replica: <G::State as Shared>::Replica,
     reach: Reach,
     /// What the source sends, kept with the reading it was made with.
     syncing: Syncing<<Of<G> as Store>::Object>,
 }
 
-impl<G: Page> Clone for Running<G> {
+impl<G: Writes> Clone for Running<G> {
     fn clone(&self) -> Self {
         Self {
             known: self.known.clone(),
@@ -129,7 +139,7 @@ impl<G: Page> Clone for Running<G> {
     }
 }
 
-enum Life<G: Page> {
+enum Life<G: Writes> {
     Running(Running<G>),
     /// The replica failed; nothing more is read or sent.
     Broke {
@@ -138,9 +148,9 @@ enum Life<G: Page> {
 }
 
 /// The runtime's model of a page. Its replica is its own.
-pub struct Model<G: Page>(Life<G>);
+pub struct Model<G: Writes>(Life<G>);
 
-impl<G: Page> Clone for Model<G> {
+impl<G: Writes> Clone for Model<G> {
     fn clone(&self) -> Self {
         Self(match &self.0 {
             Life::Running(running) => Life::Running(running.clone()),
@@ -151,7 +161,7 @@ impl<G: Page> Clone for Model<G> {
     }
 }
 
-impl<G: Page> Model<G> {
+impl<G: Writes> Model<G> {
     /// What the page reads; `Err` with the replica's words once it has failed.
     ///
     /// # Errors
@@ -164,15 +174,15 @@ impl<G: Page> Model<G> {
     }
 }
 
-impl<G: Page> Running<G> {
+impl<G: Writes> Running<G> {
     /// Reads the shared parts again from the replica, and what to send.
     fn refresh(&mut self) -> Result<(), String> {
-        <G::State as Parts>::read(&self.replica, &mut self.known, self.reach)?;
-        let store = <G::State as Parts>::store(&self.replica);
+        <G::State as Shared>::read(&self.replica, &mut self.known, self.reach)?;
+        let store = <G::State as Shared>::store(&self.replica);
         self.syncing = match self.reach {
             Reach::Online => Syncing::Send {
-                objects: Writes::of(store)?.outbox(store)?,
-                readings: <G::State as Parts>::readings(&self.replica)?,
+                objects: replica::Writes::of(store)?.outbox(store)?,
+                readings: <G::State as Shared>::readings(&self.replica)?,
             },
             Reach::Offline => Syncing::Wait,
         };
@@ -185,9 +195,9 @@ impl<G: Page> Running<G> {
                 let (Update(events), effects) = G::act(&self.known, act);
                 let at = G::now(&self.known);
                 for event in &events {
-                    match <G::State as Parts>::shared_event(event) {
+                    match <G::State as Shared>::shared_event(event) {
                         Some(write) => {
-                            <G::State as Parts>::store_mut(&mut self.replica).seal(write, at)?;
+                            <G::State as Shared>::store_mut(&mut self.replica).seal(write, at)?;
                         }
                         None => <G::State as Parts>::apply(&mut self.known, event),
                     }
@@ -201,7 +211,7 @@ impl<G: Page> Running<G> {
                     // sends again, and the replica keeps what it held.
                     Heard::Took(answer) => {
                         let mut replica = self.replica.clone();
-                        match <G::State as Parts>::join(&mut replica, &answer) {
+                        match <G::State as Shared>::join(&mut replica, &answer) {
                             Ok(()) => {
                                 self.replica = replica;
                                 Reach::Online
@@ -222,7 +232,7 @@ impl<G: Page> Running<G> {
 /// The program a [`Page`] runs as.
 pub struct Paged<G>(PhantomData<G>);
 
-impl<G: Page> Program for Paged<G> {
+impl<G: Writes> Program for Paged<G> {
     type Model = Model<G>;
     type Msg = Msg<G>;
     type Effect = G::Effect;
@@ -231,14 +241,20 @@ impl<G: Page> Program for Paged<G> {
     type Sub = Syncing<<Of<G> as Store>::Object>;
 
     fn init(flags: G::Flags) -> (Model<G>, Vec<G::Effect>) {
-        let (replica, effects) = G::init(flags);
         let mut running = Running {
             known: Default::default(),
-            replica,
+            replica: G::replica(&flags),
             reach: Reach::Online,
             syncing: Syncing::Wait,
         };
-        let life = match running.refresh() {
+        let (acts, mut effects) = G::init(flags);
+        let started = running.refresh().and_then(|()| {
+            acts.into_iter().try_for_each(|act| {
+                effects.extend(running.update(Msg::Act(act))?);
+                Ok(())
+            })
+        });
+        let life = match started {
             Ok(()) => Life::Running(running),
             Err(words) => Life::Broke { words },
         };
@@ -286,17 +302,17 @@ mod hosted {
     use prodrome_json::{At as Json, FromJson, Refused};
     use serde::Serialize;
 
-    use super::{Ask, Asking, Heard, Msg, Page, Paged, Slot};
+    use super::{Ask, Asking, Heard, Msg, Paged, Slot, Writes};
     use crate::host::Hosted;
     use crate::replica::Store;
-    use crate::state::Parts;
+    use crate::state::Shared;
     use crate::{At, Frontier, Handle, Kinded};
 
     pub trait HostedPage:
-        Page<
+        Writes<
             Flags: FromJson,
             Effect: Asking<Ask: Kinded>,
-            State: Parts<Store: Store<Object: Serialize, Answer: FromJson>>,
+            State: Shared<Store: Store<Object: Serialize, Answer: FromJson>>,
         >
     {
         type Told: Serialize;
