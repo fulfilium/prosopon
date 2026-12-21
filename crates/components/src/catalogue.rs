@@ -3,7 +3,9 @@
 
 use viewtree::Node;
 
-use crate::{action_sheet, button, checkbox, choice, disclosure, field, label, layout, toggle};
+use crate::{
+    action_sheet, button, checkbox, choice, disclosure, field, label, layout, lists, toggle,
+};
 
 /// One piece in one state. The nodes answer nothing: the gallery draws states and takes no part in them.
 pub struct Catalogued {
@@ -29,6 +31,7 @@ pub fn all() -> Vec<Catalogued> {
     [
         label::catalogue(),
         layout::catalogue(),
+        lists::catalogue(),
         button::catalogue(),
         toggle::catalogue(),
         checkbox::catalogue(),

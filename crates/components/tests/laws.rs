@@ -2,8 +2,9 @@
 
 use components::laws::{
     draw_is_idempotent, expanded_is_the_fold, field_is_named_and_said, layout_associates,
-    layout_unit, required_is_lit_once, thumb_size,
+    layout_unit, pile_says_why, required_is_lit_once, row_keeps_its_shape, thumb_size,
 };
+use components::{Answered, list};
 use components::{Case, Date, Field, Heard, Kind, Layout, Said, Typed};
 use components::{
     Chosen, Disclosure, Fold, Folds, Go, Header, Press, Role, Switch, Tick, button,
@@ -13,7 +14,9 @@ use proptest::prelude::*;
 use std::collections::BTreeMap;
 use std::num::{NonZeroU8, NonZeroU16};
 use viewtree::Attr::{AriaControls, AriaExpanded, AriaLabel, Class, Data, Type};
+use viewtree::gap::Row;
 use viewtree::node::{Never, el};
+use viewtree::optic::All;
 use viewtree::{Key, Node, Tag};
 
 fn words() -> impl Strategy<Value = Vec<String>> {
@@ -315,5 +318,38 @@ proptest! {
     #[test]
     fn layout_joins_associate(a in run("a"), b in run("b"), c in run("c")) {
         layout_associates(&a, &b, &c);
+    }
+}
+
+proptest! {
+    /// Law 5: a pile that waits or is empty is one status region with words; a pile with rows has none.
+    #[test]
+    fn a_pile_without_rows_says_why(empty in "[A-Za-z]{1,12}", items in proptest::collection::btree_map(0u8..9, "[a-z]{1,6}", 1..5)) {
+        let draw = |answered, items: &BTreeMap<u8, String>| {
+            list(
+                &All::<BTreeMap<u8, String>>::new(),
+                items,
+                answered,
+                0,
+                "things",
+                &empty,
+                |_, name, _| label(name.as_str()),
+                |k| format!("thing-{k}"),
+                |_, m: ()| m,
+            )
+        };
+        let none = BTreeMap::new();
+        pile_says_why(&draw(Answered::Waiting, &items), &draw(Answered::In, &none), &draw(Answered::In, &items));
+    }
+
+    /// Law 6: a row is the same elements under the same keys quiet, still trying and refused.
+    #[test]
+    fn a_row_keeps_its_shape_under_every_mark(
+        title in "[a-z]{0,8}", state in "[a-z]{0,8}", press in "[a-z]{1,8}", refused in "[a-z]{0,20}",
+    ) {
+        row_keeps_its_shape(
+            |mark| Row { class: "r", title: &title, state: &state, press: (&press, ()) }.draw(mark),
+            &refused,
+        );
     }
 }

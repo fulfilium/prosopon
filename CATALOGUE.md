@@ -222,6 +222,14 @@ Parts of a page that name no application: pick one of a few, and switch one thin
 - fn stack<M>(key: impl Into<String>, parts: impl IntoIterator<Item = Layout<M>>) -> Layout<M> // `parts`, one over another in the same place
 - fn tiles<M>(key: impl Into<String>, parts: impl IntoIterator<Item = Layout<M>>) -> Layout<M> // `parts`, as a grid of cells
 
+### components::lists
+- enum Answered { Waiting, In } // Whether the answer the rows come from has come
+- fn Answered::of<P: Part>(part: &KnownPart<P>, computed: Computed) -> Self // A part the store computes has no answer until it has heads
+- enum Computed { ByStore, Here } // Where a part's value comes from
+- enum Pile<R> { Loading, Empty, Rows(R) } // What a list has to show: nothing yet, nothing at all, or…
+- fn list<A, O, C, M>(optic: &O, a: &A, answered: Answered, now: u64, class: &'static str, empty: &str, part: impl for<'a> Fn(&'a O::Key, &'a O::Focus, Mark<'a>) -> Node<C>, name: impl Fn(&O::Key) -> String, lift: impl Fn(&O::Key, C) -> M + Clone + 'static) -> Node<M> // The foci of `optic` in `a`, one row each, as a list of…
+- fn grouped<K, T, G, M>(items: &BTreeMap<K, T>, answered: Answered, empty: &str, group_of: impl Fn(&K, &T) -> G, heading: impl Fn(&G) -> String, row: impl Fn(&K, &T) -> Node<M>) -> Node<M> // Rows in groups: `items` are split by `group_of` into one…
+
 ### components::motion
 - enum Kind { Movement, Dwell } // What a duration is for, which decides what reduced motion…
 - struct Token { pub name: &'static str, pub ms: u32, pub kind: Kind } // One duration and the custom property that carries it to the…
@@ -873,6 +881,7 @@ A page's view as data, the keyed diff that paints it, and the patches a painter 
 - fn Kids::map<N, J, K>(self, f: impl FnMut(Node<M, I, L>) -> Node<N, J, K>) -> Kids<N, J, K> // Each node mapped, every row keeping its key
 - fn Kids::nodes(&self) -> impl Iterator<Item = &Node<M, I, L>> // Every node, in order
 - struct Rows<N>(..) // A keyed list's rows, each key once ([`Rows::new`] keeps the…
+- fn Rows::keys(&self) -> impl Iterator<Item = &str> // The keys, in the rows' order
 - fn Rows::new(rows: impl IntoIterator<Item = (String, N)>) -> Self
 - fn Rows::map<O>(self, mut f: impl FnMut(N) -> O) -> Rows<O>
 - enum Node<M, I = (), L = Lazy<M>> { Text(I, String), Element(Box<Element<M, I, L>>), Foreign(I, Foreign), Block(I, Block), Lazy(L) }
@@ -919,8 +928,15 @@ A page's view as data, the keyed diff that paints it, and the patches a painter 
 - const fn Via::new() -> Self
 - struct Each<P>(..) // The entries of a keyed part's value, one focus each, with…
 - const fn Each::new() -> Self
+- trait Entries // A value made of entries, each found by a key, in the…
+- type Entries::Key: Clone + Ord + Debug
+- type Entries::Item: 'static
+- fn Entries::keys(&self) -> Vec<Self::Key>
+- fn Entries::get(&self, key: &Self::Key) -> Option<&Self::Item>
+- struct All<E>(..) // The entries of a plain value, as foci with no writes of…
+- const fn All::new() -> Self
 - struct Then<O, P>(pub O, pub P) // `O`, then `P` inside each of its foci
-- fn over<A, O, C, M>(optic: &O, a: &A, now: u64, part: impl for<'a> Fn(&'a O::Key, &'a O::Focus) -> Row<'a, C>, name: impl Fn(&O::Key) -> String, lift: impl Fn(&O::Key, C) -> M + Clone + 'static) -> Vec<(String, Node<M>)> // Draws `part` at every key of `optic` in `a`, each under its…
+- fn over<A, O, C, M>(optic: &O, a: &A, now: u64, part: impl for<'a> Fn(&'a O::Key, &'a O::Focus, Mark<'a>) -> Node<C>, name: impl Fn(&O::Key) -> String, lift: impl Fn(&O::Key, C) -> M + Clone + 'static) -> Vec<(String, Node<M>)> // Draws `part` at every key of `optic` in `a`, each under its…
 
 ### viewtree::page
 - trait Page: 'static // A page: what it reads, what the person and the world do…

@@ -138,6 +138,42 @@ where
     }
 }
 
+/// The entries of a plain value, as foci with no writes of their own to mark. It lets a value held inside another
+/// focus, such as a map of maps, be walked by [`Then`] like any other.
+pub struct All<E>(PhantomData<fn() -> E>);
+
+impl<E> Clone for All<E> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<E> Copy for All<E> {}
+
+impl<E> All<E> {
+    #[must_use]
+    pub const fn new() -> Self {
+        Self(PhantomData)
+    }
+}
+
+impl<E> Default for All<E> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<E: Entries> Optic<E> for All<E> {
+    type Key = E::Key;
+    type Focus = E::Item;
+    fn keys(&self, a: &E) -> Vec<E::Key> {
+        a.keys()
+    }
+    fn at<'a>(&self, a: &'a E, key: &E::Key) -> Option<&'a E::Item> {
+        a.get(key)
+    }
+}
+
 /// `O`, then `P` inside each of its foci. A key is the two keys, and the mark is the inner one's: a part sees its own
 /// field's writes and no other's.
 #[derive(Clone, Copy)]

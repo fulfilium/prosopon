@@ -791,6 +791,11 @@ impl<M, I, L> Kids<M, I, L> {
 pub struct Rows<N>(pub(crate) Vec<(String, N)>);
 
 impl<N> Rows<N> {
+    /// The keys, in the rows' order.
+    pub fn keys(&self) -> impl Iterator<Item = &str> {
+        self.0.iter().map(|(k, _)| k.as_str())
+    }
+
     pub fn new(rows: impl IntoIterator<Item = (String, N)>) -> Self {
         let mut seen = BTreeSet::new();
         Rows(
