@@ -6,7 +6,6 @@
 //! last child in the flow, held to the bottom of the viewport, so the page has room under its last row as tall as
 //! the line and the line covers nothing once the page is scrolled to its end.
 
-use crate::kit::para;
 use crate::node::Node;
 use crate::state::{Gap, KnownPart, Part, Unsettled};
 use crate::{Attr, view};
@@ -69,8 +68,8 @@ impl<'a> Mark<'a> {
     #[must_use]
     pub fn secondary<M>(&self, class: &str, plain: &str) -> Node<M> {
         match self {
-            Mark::Quiet => para(class, plain),
-            Mark::StillTrying => para(class, STILL_TRYING),
+            Mark::Quiet => view! { P {Attr::Class => class} [plain] },
+            Mark::StillTrying => view! { P {Attr::Class => class} [STILL_TRYING] },
             Mark::Refused { words } => {
                 view! { P {Attr::Class => format!("{class} clipped"), Attr::AriaLabel => *words} [*words] }
             }
@@ -80,10 +79,11 @@ impl<'a> Mark<'a> {
     /// The row's press: `label` unless the store refused the last write, when it tries again by the same message.
     #[must_use]
     pub fn press<M>(&self, class: &str, label: &str, m: M) -> Node<M> {
-        match self {
-            Mark::Quiet | Mark::StillTrying => crate::kit::button(class, label, m),
-            Mark::Refused { .. } => crate::kit::button(class, TRY_AGAIN, m),
-        }
+        let label = match self {
+            Mark::Quiet | Mark::StillTrying => label,
+            Mark::Refused { .. } => TRY_AGAIN,
+        };
+        view! { Button {Attr::Type => "button", Attr::Class => class} @click(m) [label] }
     }
 }
 
@@ -93,6 +93,6 @@ impl<'a> Mark<'a> {
 pub fn offline_line<M, P: Part>(part: &KnownPart<P>) -> Node<M> {
     let line = part
         .kept_here()
-        .then(|| ("offline".to_owned(), para("offline", OFFLINE)));
+        .then(|| ("offline".to_owned(), view! { P "offline" [OFFLINE] }));
     view! { Div "pinned" => line }
 }

@@ -35,7 +35,7 @@ impl Program for Counter {
     type Sub = Never;
     fn init((): ()) -> (u32, Vec<Never>) { (0, Vec::new()) }
     fn update(n: &mut u32, Msg::Up: Msg) -> Vec<Never> { *n += 1; Vec::new() }
-    fn view(n: &u32) -> Node<Msg> { kit::button("up", &n.to_string(), Msg::Up, false) }
+    fn view(n: &u32) -> Node<Msg> { view! { Button {Attr::Type => "button"} @click(Msg::Up) [n.to_string()] } }
 }
 ```
 

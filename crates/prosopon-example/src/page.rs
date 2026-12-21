@@ -2,12 +2,11 @@ use prodrome_json::FromJson;
 use prosopon::{Never, Nothing, Reply, ToastKind, answered};
 use prosopon_store::shelf::{Object, Shelf};
 use viewtree::gap::{Mark, offline_line};
-use viewtree::kit::{button, para};
 use viewtree::node::block;
 use viewtree::page::{HostedPage, Page};
 use viewtree::replica::Computes;
 use viewtree::state::{Known, KnownPart, Set, Update};
-use viewtree::{Answer, Handle, Node, Parts, Text, view};
+use viewtree::{Answer, Attr, Handle, Node, Parts, Text, view};
 
 use crate::added::Added;
 use crate::row::{Row, RowId, Said};
@@ -177,13 +176,13 @@ impl Page for Example {
         });
         view! { Div "example" [
             view! { Section "counter" [
-                para("count", format!("Count: {}", known.count.value)),
+                view! { P "count" [format!("Count: {}", known.count.value)] },
                 button("decrement", "-", Act::Decrement),
                 button("increment", "+", Act::Increment),
             ] },
             view! { Section "typeset" [block(Ask::key(known.count.value), known.count.value.to_string())] },
             view! { Section "tasks" [
-                para("added", added(&known.added)),
+                view! { P "added" [added(&known.added)] },
                 button("addtask", "Add a task", Act::AddTask),
                 view! { Ul "tasklist" => tasks },
             ] },
@@ -302,4 +301,9 @@ impl HostedPage for Example {
             .resolve(|h| ask(h).map(prosopon::Slot::<Never, Ask, Never>::Asked))
             .and_then(|r| heard(r.with(text)))
     }
+}
+
+/// A button the stylesheet and the tests find by its class.
+fn button(class: &str, label: &str, act: Act) -> Node<Act> {
+    view! { Button {Attr::Type => "button", Attr::Class => class} @click(act) [label] }
 }

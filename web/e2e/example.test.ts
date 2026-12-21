@@ -34,7 +34,7 @@ app.scene("the example counts, fills its block, and keeps each row's words when 
   await app.page.type(`[data-field="row-1"]`, "second words");
   assert.deepEqual(await app.page.evaluate(fields), [["row-0", "first words"], ["row-1", "second words"]]);
 
-  await app.page.clickNode(`document.querySelectorAll(".row .down")[0]`);
+  await app.page.clickNode(`document.querySelectorAll(".row button")[1]`);
   await app.page.waitFor(`document.querySelector("[data-field]")?.dataset.field === "row-1"`);
   assert.deepEqual(await app.page.evaluate(fields), [["row-1", "second words"], ["row-0", "first words"]], "each row kept its words and moved with its field");
 });

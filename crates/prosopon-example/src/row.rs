@@ -1,3 +1,4 @@
+use components::{Go, button, button_unavailable};
 use viewtree::{Attr, Node, view};
 
 /// A row's name, given once when it is added and never reused, so a row keeps its place in the
@@ -43,13 +44,8 @@ impl Row {
                 Attr::Value => &self.words,
                 Attr::Data("field") => self.id.key(),
             } @input(Said::Typed) },
-            toward("up", "Up", Said::Up, first),
-            toward("down", "Down", Said::Down, last),
+            if first { button_unavailable("Up", "Already at the top") } else { button("Up", Go::Act(Said::Up)) },
+            if last { button_unavailable("Down", "Already at the bottom") } else { button("Down", Go::Act(Said::Down)) },
         ] }
     }
-}
-
-/// A button that moves the row, drawn disabled at the end it moves toward, where it would change nothing.
-fn toward(class: &str, label: &str, said: Said, at_end: bool) -> Node<Said> {
-    view! { Button {Attr::Type => "button", Attr::Class => class, Attr::Disabled => at_end} @click(said) [label] }
 }

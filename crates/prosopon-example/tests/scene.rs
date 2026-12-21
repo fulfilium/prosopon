@@ -142,7 +142,7 @@ fn a_counter_a_typeset_block_and_rows_that_keep_their_fields() {
     );
 
     // A reorder moves nodes: none is made or removed, and each field keeps its words.
-    let patches = page.click("down", 0);
+    let patches = page.click("tap button", 1);
     assert!(patches.iter().any(|p| matches!(p, Patch::Move { .. })));
     assert!(patches.iter().all(|p| !matches!(
         p,
