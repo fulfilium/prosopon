@@ -1,0 +1,115 @@
+// The browser's edge of a stack of layers (`components::stack::Stack`). A layer declares itself in the document with
+// `data-layer` (its name) and `data-opener` (the `data-field` that had the focus before it, none for the page), as
+// `Sheet::drawn` does. The stack orders the layers, and this file does the two things it tells: Escape and a tap on the
+// scrim ask the head to shut itself, and a layer that has gone gives its focus back. Tab stays inside the head.
+
+import type { Opener, StackEvent, StackReading, StackTold } from "../wire/generated/components"
+import focus from "./focus"
+
+export namespace layers {
+  // The stack the application's wasm exports through `export_stepper!`, whose layer names are its own.
+  export type Stack = { step(event: string): string; reading(): string }
+
+  export type Spec = {
+    // Whether something on the page takes this Escape itself, as a menu of completions does to close.
+    readonly claims: (event: KeyboardEvent) => boolean
+  }
+
+  const named = (layer: string): HTMLElement | null => document.querySelector<HTMLElement>(`[data-layer="${CSS.escape(layer)}"]`)
+
+  // The control that shuts a layer: the one that names it in `data-dismisses`, else the header button of its disclosure,
+  // which is open while the layer is.
+  const shut = (layer: string, root: HTMLElement): void =>
+    (document.querySelector<HTMLElement>(`[data-dismisses="${CSS.escape(layer)}"]`) ?? root.querySelector<HTMLElement>('button[aria-expanded="true"]'))?.click()
+
+  const opening = (root: HTMLElement): Opener => {
+    const name = root.dataset.opener
+    return name === undefined ? { type: "Page" } : { type: "Field", name }
+  }
+
+  // Focus is stranded when it fell to the body or sits in what no longer shows, as the layer that went had it. A page
+  // that took it in the same step, as one does for the key a palette row hands it, keeps it.
+  const stranded = (): boolean => {
+    const at = document.activeElement
+    return at === null || at === document.body || (at instanceof HTMLElement && !at.checkVisibility())
+  }
+
+  const refocus = (opener: Opener): void => {
+    if (opener.type === "Field" && stranded()) document.querySelector<HTMLElement>(`[data-field="${CSS.escape(opener.name)}"]`)?.focus()
+  }
+
+  // Tab goes to the head alone: it stays inside the head's own controls.
+  const trap = (event: KeyboardEvent, root: HTMLElement): void => {
+    const list = focus.focusables(root)
+    const first = list[0]
+    const last = list[list.length - 1]
+    if (first === undefined || last === undefined) return void event.preventDefault()
+    const active = document.activeElement
+    const inside = active instanceof Node && root.contains(active)
+    if (event.shiftKey && (!inside || active === first)) {
+      event.preventDefault()
+      last.focus()
+    } else if (!event.shiftKey && (!inside || active === last)) {
+      event.preventDefault()
+      first.focus()
+    }
+  }
+
+  export const install = (stack: Stack, spec: Spec): void => {
+    const step = (event: StackEvent<string>): void => {
+      const told: StackTold<string> = JSON.parse(stack.step(JSON.stringify(event)))
+      if (told.type === "Dismiss") {
+        const root = named(told.layer)
+        if (root !== null) shut(told.layer, root)
+      } else if (told.type === "Focus") refocus(told.opener)
+    }
+    const order = (): readonly string[] => {
+      const reading: StackReading<string> = JSON.parse(stack.reading())
+      return reading.layers
+    }
+    const up = new Set<string>()
+    // What the document shows is the truth, so a layer drawn again, or restored with its page, is the same layer.
+    const look = (): void => {
+      const present = new Map<string, HTMLElement>()
+      for (const root of document.querySelectorAll<HTMLElement>("[data-layer]")) if (root.dataset.layer !== undefined) present.set(root.dataset.layer, root)
+      for (const [layer, root] of present) {
+        if (up.has(layer)) continue
+        up.add(layer)
+        step({ type: "Opened", layer, opener: opening(root) })
+        // The head takes the focus; a layer that put it in a field of its own already has it.
+        if (!root.contains(document.activeElement)) focus.focusables(root)[0]?.focus()
+      }
+      for (const layer of [...up]) {
+        if (present.has(layer)) continue
+        up.delete(layer)
+        step({ type: "Closed", layer })
+      }
+    }
+    new MutationObserver(look).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-layer"] })
+    look()
+    document.addEventListener(
+      "keydown",
+      event => {
+        if (event.isComposing || order().length === 0) return
+        if (event.key === "Escape" && !spec.claims(event)) {
+          event.preventDefault()
+          event.stopImmediatePropagation()
+          step({ type: "Key", key: "Escape" })
+        } else if (event.key === "Tab") {
+          const head = order()[0]
+          const root = head === undefined ? null : named(head)
+          if (root !== null) trap(event, root)
+        }
+      },
+      true,
+    )
+    document.addEventListener(
+      "click",
+      event => {
+        if (event.target instanceof Element && event.target.closest(".sheet-layer > .scrim") !== null) step({ type: "Scrim" })
+      },
+      true,
+    )
+  }
+}
+export default layers
