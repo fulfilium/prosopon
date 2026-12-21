@@ -36,7 +36,7 @@ still cannot stand alone.
 With (a) and (c), `Program::Cause`, `owes`, `settles` and the runtime's `owed` go away. So do the
 application's `Due`, `Owed`, `held::settles`, `fold_settles`, `refusal_owed`,
 `waiting::stages_in_cards` as a cause source, and every page's `owes` and `settles` impls. The
-Still gate stays as it is: `still()` and one held queue, which becomes one held state.
+Still gate stays as it is: `still()` and one held queue, which becomes two held parts.
 
 ## Meaning (what a page is)
 
@@ -251,41 +251,54 @@ refused), the write lands in a state the host reads and nothing it waits on is o
 is closed. No timeout ends a turn. `prosopon-store/tests/covers.rs` checks the first two over two
 real replicas.
 
-## One held state in place of `held` and `ahead`
+## Two held parts in place of `held`
 
-Today `held: Vec<P::Msg>` grows by one per reading. `ahead()` clones the model and replays every
-held message to build one view. #52 skips this while nothing is held. #53 builds one view per
-reading and keeps the gate's view as the one drawn.
+Today `held: Vec<P::Msg>` grows by one per message that waits, and `ahead()` clones the model and
+replays every one of them to build one view. #52 skips this while nothing is held. #53 builds one
+view per reading and keeps the gate's view as the one drawn.
 
-A held reading is a whole state of one source at a frontier. Two readings of one source are
-ordered by their frontiers, since the box serves a source monotonically, and the later one
-subsumes the earlier. So the held readings form a join, the product over sources of "the latest
-reading", and they can be kept as one state:
+The queue holds two different things, and one `Vec` confuses them. A reading is a whole state of
+one source, so a later reading replaces an earlier one of the same source. A stream's frame or an
+effect's answer is a change, so its order matters and none may be dropped. Held state is therefore
+two parts:
 
 ```
-held: BTreeMap<Source, P::Msg>     // the latest reading per source; a later frontier replaces
-ahead: Option<Ahead<P>>            // shown with `held` applied, kept up to date as readings arrive
+readings: BTreeMap<Source, Msg>    // the newest reading per source
+changes:  Vec<Msg>                 // every change, in order
 ```
 
-`Source` is the slot the host already resolves for each handle (`asks.resolve`). What this
-deletes and keeps:
+`Source` is a closed sum: `Context`, which no handle names, or `Slot(P::Slot)`, the slot the host
+already resolves per handle. A program says which of its messages is a reading of which source with
+`Program::holds`; the default says none, so a program that does not say keeps every message as a
+change, as today. `Input::reading_of` says it for the standard inputs: `Context` and `Held` are
+readings, the others are changes. Each message takes a number when it arrives, and release puts the
+two parts back in that order. A change is a barrier: a reading replaces the waiting reading of its
+source only if no change came after that reading; otherwise the older one keeps its place among the
+changes, so the change steps against the state it would have seen.
 
-- **Deletes** the unbounded `Vec` and the replay of every held message on every arrival. A new
-  reading applies once to the kept `ahead`. Replay from `shown` is needed only after an own step,
-  because the person acts on what they see and not on what is held. It runs over at most one
-  message per source.
-- **Subsumes #52.** "No view while nothing is held" is `ahead == None` by type, not a branch.
-- **Keeps #53's point** as the invariant: there is one view per reading, and the gate's view is the
-  one drawn when it is taken.
-- **Requires**: a page's update of a held reading replaces its source's slot. That is true of every
-  `Input::Held` handler in #475 except the mail `Hold::Asks` handler, which also issues `Again`.
-  Its effect is collected with `ahead` as today, so it is not lost. A page whose handler
-  accumulates across readings of one source would see only the latest. The Prosopon PR states the
-  requirement on `Input::Held` and adds a test program that would catch an accumulating handler.
+What this does:
 
-If the requirement proves false for some page, the fallback keeps `Vec` and the cached `ahead`,
-which is #53 as it is. The pending-turn work does not depend on this change. It is staged last for
-that reason.
+- **Bounds** the held state by the number of sources plus the changes, not by the number of
+  readings. A newer reading replaces the older one at once.
+- **Keeps `ahead()` as a plain computation**, over the held parts, and does not cache it. It is
+  recomputed when a message arrives from the model last drawn, now over one reading per source, so a
+  kept copy would only add a state to keep equal to it. #52 stays: nothing held is `None`.
+- **Counts held states per source**, which the map gives and the `Vec` did not.
+- **Requires**: a reading's update replaces its source's state and reads no other source's
+  state. Readings of different sources may change order among themselves. The law in
+  `tests/held.rs` states it: releasing what waits takes the model where hearing every message in
+  order would. A handler that adds to what its source said before breaks it, and a test program
+  shows the law catching one.
+
+**What the application's pages show** (every `Input::Held` and `Input::Heard` handler): each
+`Input::Held` handler replaces its source's slot, or diffs the new reading against the one before
+it. The `Hold::Asks` handler (`Asks::hear`) diffs, and its own doc says a reading that skipped the
+waiting state still says it, so a person loses nothing when an asking appears and vanishes between
+two held readings: there is nothing left to answer. Streams are the case that is not a state: the
+conversation page's `Input::Heard` handler steps a `Landing` machine per frame. Its frames stay in
+the change list, so none is dropped.
+
+The pending-turn work does not depend on this change. It is staged last for that reason.
 
 ## Stages
 
@@ -303,7 +316,7 @@ that reason.
    its `owes` and `settles`. The acts the example's `Frame.settles` names become that frame's
    `ends`, filled by the example host from turn to `ActId`.
 7. Delete `Program::Cause`, `owes`, `settles` and `owed`. Laws 1 to 4 now pass.
-8. Held as one state (the section above), with its test program. This is last and separable.
+8. Held as two parts (the section above), with its test program. This is last and separable.
 9. Update DESIGN.md's paragraph on the gate.
 
 ### Application PR (about 100 steps), taking the new pin
