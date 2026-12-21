@@ -20,7 +20,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::marker::PhantomData;
 use std::rc::Rc;
 
-use serde::de::DeserializeOwned;
+use prodrome_json::FromJson;
 
 use crate::gap::TRY_AGAIN;
 use crate::host::Hosted;
@@ -34,7 +34,7 @@ use crate::subs::Subs;
 
 /// A question the server answers: the path the host fetches, and the type of the answer.
 pub trait Question {
-    type Answer: DeserializeOwned + Clone + 'static;
+    type Answer: FromJson + Clone + 'static;
     /// The path the host fetches for the answer.
     fn path(&self) -> String;
 }
@@ -89,9 +89,9 @@ impl Newest {
         self.reach = Reach::Online;
     }
 
-    fn standing<A: DeserializeOwned>(&self, path: &str) -> Reading<A> {
+    fn standing<A: FromJson>(&self, path: &str) -> Reading<A> {
         match (self.bodies.get(path), self.reach) {
-            (Some(body), _) => serde_json::from_slice(body).map_or_else(
+            (Some(body), _) => prodrome_json::from_slice(body).map_or_else(
                 |_| Reading::Error {
                     e: NO_ANSWER.to_owned(),
                 },

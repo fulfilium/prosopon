@@ -994,7 +994,7 @@ A page's view as data, the keyed diff that paints it, and the patches a painter 
 
 ### viewtree::reads
 - trait Question // A question the server answers: the path the host fetches, and the type of the…
-- type Question::Answer: DeserializeOwned + Clone + 'static
+- type Question::Answer: FromJson + Clone + 'static
 - fn Question::path(&self) -> String // The path the host fetches for the answer
 - const NO_ANSWER: &str // What a person sees while an answer is missing and the server was not reached
 - struct Newest { .. } // The body of the newest answer to each path, as the server last said it, and…
