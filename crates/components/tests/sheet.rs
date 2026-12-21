@@ -1,18 +1,19 @@
 //! A sheet's laws: presence, what a tap on the scrim does, the pull on the grabber, and one Escape.
 
 use clocked::Runner;
-use components::action_sheet::{self, Action, ActionSheet, Actions, MOST, Tone, TooMany};
+use components::action_sheet::{Action, Actions, MOST, Tone, TooMany, action_sheet};
 use components::gesture::{Events, Gesture, Velocity};
 use components::laws::{
-    draw_is_idempotent, events_are_taken, expanded_is_the_fold, menu_holds_its_items, thumb_size,
+    draw_is_idempotent, expanded_is_the_fold, menu_holds_its_items, thumb_size,
 };
 use components::layers::{Event, Layer, LayerId, Layers, Opener, Told};
 use components::sheet::{Ev, Grab, Out, Seat};
-use components::{Component, Fold, Inset, Key, Share, Sheet};
+use components::{Fold, Inset, Key, Share, Sheet};
 use proptest::prelude::*;
 use scene::{Point, Rect, Scene};
 use viewtree::Attr::Data;
 use viewtree::Node;
+use viewtree::node::slot;
 
 fn fold() -> impl Strategy<Value = Fold> {
     prop_oneof![Just(Fold::Shut), Just(Fold::Open)]
@@ -100,17 +101,20 @@ proptest! {
     fn a_sheet_obeys_the_laws(fold in fold(), inset in 0u8..250) {
         // A shut sheet is drawn while it is closing.
         let sheet = sheet(fold, Share::clamped(0.5), inset);
-        draw_is_idempotent::<Sheet>(&(), &sheet);
-        thumb_size(&Sheet::view(&(), &sheet));
-        expanded_is_the_fold(&Sheet::view(&(), &sheet), fold, None, &[]);
-        let outs = events_are_taken::<Sheet>(&(), &sheet);
+        let view = || slot(sheet.drawn(Ev::Flip, Vec::new));
+        draw_is_idempotent(view);
+        thumb_size(&view());
+        expanded_is_the_fold(&view(), fold, None, &[]);
         // The header's press is its one handler.
+        let flips = view().answers("");
+        prop_assert_eq!(&flips, &vec![Ev::Flip]);
+        let outs = sheet.step(flips[0]);
         match fold {
             Fold::Open => prop_assert_eq!(
                 outs,
-                vec![vec![Out::Became(Fold::Shut), Out::Focus(Opener::Field("name".into()))]]
+                vec![Out::Became(Fold::Shut), Out::Focus(Opener::Field("name".into()))]
             ),
-            Fold::Shut => prop_assert_eq!(outs, vec![vec![Out::Became(Fold::Open)]]),
+            Fold::Shut => prop_assert_eq!(outs, vec![Out::Became(Fold::Open)]),
         }
     }
 
@@ -134,7 +138,7 @@ proptest! {
         prop_assert_eq!(told, Told::Layer(head, Some(Ev::Dismiss)));
         // The page takes the head's own answer: its sheet shuts, and the layer goes.
         let open = Sheet::new(LayerId("t"), "t", Fold::Open, "t", Share::FULL, Inset::NONE, Opener::Field(head.0.into()));
-        let outs = Sheet::step(&mut (), &open, Ev::Dismiss);
+        let outs = open.step(Ev::Dismiss);
         prop_assert_eq!(&outs[0], &Out::Became(Fold::Shut));
         let told = step(&mut layers, Event::Remove(head));
         prop_assert_eq!(told, Told::Focus(Opener::Field(head.0.into())));
@@ -160,8 +164,8 @@ fn actions(n: usize) -> Actions<usize> {
     Actions::new(make(0), (1..n).map(make).collect()).expect("one to five")
 }
 
-fn action_sheet(fold: Fold, n: usize) -> ActionSheet<usize> {
-    let sheet = Sheet::new(
+fn sheet_of(fold: Fold) -> Sheet {
+    Sheet::new(
         LayerId("note"),
         "Note",
         fold,
@@ -169,33 +173,35 @@ fn action_sheet(fold: Fold, n: usize) -> ActionSheet<usize> {
         Share::clamped(0.5),
         Inset::NONE,
         Opener::Page,
-    );
-    ActionSheet::new(sheet, actions(n))
+    )
+}
+
+/// What the page says for a press on an action sheet: a pick of an action's value, or the sheet's own shutting.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Said {
+    Pick(usize),
+    Shut,
 }
 
 proptest! {
-    /// The kit's laws over an action sheet of one to five actions, whose menu holds each as a menu item; a pick answers the
-    /// action's own value and shuts the sheet, and the header and a dismissal only shut it.
+    /// The kit's laws over an action sheet of one to five actions, whose menu holds each as a menu item; the header is the
+    /// first handler and each action's follows in order, sending its own value.
     #[test]
     fn an_action_sheet_obeys_the_laws(n in 1usize..=MOST, fold in fold()) {
-        let sheet = action_sheet(fold, n);
-        draw_is_idempotent::<ActionSheet<usize>>(&(), &sheet);
-        let view = ActionSheet::view(&(), &sheet);
-        thumb_size(&view);
-        expanded_is_the_fold(&view, fold, None, &[]);
-        let shut = vec![action_sheet::Out::Became(Fold::Shut), action_sheet::Out::Focus(Opener::Page)];
-        let outs = events_are_taken::<ActionSheet<usize>>(&(), &sheet);
+        let (sheet, actions) = (sheet_of(fold), actions(n));
+        let view = || action_sheet(&sheet, &actions, |i| Said::Pick(*i), Said::Shut);
+        draw_is_idempotent(view);
+        thumb_size(&view());
+        expanded_is_the_fold(&view(), fold, None, &[]);
+        let said = view().answers("");
         match fold {
             Fold::Open => {
-                menu_holds_its_items(&view, n);
-                let picks: Vec<Vec<_>> = (0..n)
-                    .map(|i| std::iter::once(action_sheet::Out::Chose(i)).chain(shut.clone()).collect())
-                    .collect();
-                // The header's press is the first handler, then each action's, in order.
-                prop_assert_eq!(&outs[0], &shut);
-                prop_assert_eq!(&outs[1..], &picks[..]);
+                menu_holds_its_items(&view(), n);
+                let picks: Vec<Said> = (0..n).map(Said::Pick).collect();
+                prop_assert_eq!(said[0].clone(), Said::Shut);
+                prop_assert_eq!(&said[1..], &picks[..]);
             }
-            Fold::Shut => prop_assert!(outs.iter().all(Vec::is_empty)),
+            Fold::Shut => prop_assert_eq!(said, vec![Said::Shut]),
         }
     }
 }

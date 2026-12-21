@@ -1,10 +1,9 @@
 use clocked::{Machine, Part, Readout, Reset, Tick};
 use scene::{Point, Rect, Scene, Share};
 use viewtree::Attr::{AriaModal, Class, Data, Role};
-use viewtree::node::{el, slot};
+use viewtree::node::el;
 use viewtree::{Node, Tag};
 
-use crate::component::Component;
 use crate::disclosure::{Disclosure, Fold, Header};
 use crate::gesture::{Events, Gesture};
 use crate::inset::Inset;
@@ -131,6 +130,19 @@ impl Sheet {
         })
     }
 
+    /// What the page is told of an `ev`: it shuts an open sheet and sends focus back to its opener, and has nothing to
+    /// say of a shut one.
+    #[must_use]
+    pub fn step(&self, ev: Ev) -> Vec<Out> {
+        match (self.fold, ev) {
+            (Fold::Shut, Ev::Flip) => vec![Out::Became(Fold::Open)],
+            (Fold::Shut, Ev::Dismiss) => vec![],
+            (Fold::Open, Ev::Flip | Ev::Dismiss) => {
+                vec![Out::Became(Fold::Shut), Out::Focus(self.opener.clone())]
+            }
+        }
+    }
+
     /// Where the sheet stands on a `screen`, for a sheet whose panel is `height` tall when open.
     #[must_use]
     pub fn panel(&self, screen: Rect, height: f32) -> Panel {
@@ -171,28 +183,6 @@ pub struct Panel {
     height: f32,
     pub scrim: Rect,
     pub grabber: Rect,
-}
-
-impl Component for Sheet {
-    type Lent<'a> = &'a Sheet;
-    type State = ();
-    type Ev = Ev;
-    type Out = Out;
-
-    fn step((): &mut (), lent: &Sheet, ev: Ev) -> Vec<Out> {
-        match (lent.fold, ev) {
-            (Fold::Shut, Ev::Flip) => vec![Out::Became(Fold::Open)],
-            (Fold::Shut, Ev::Dismiss) => vec![],
-            (Fold::Open, Ev::Flip | Ev::Dismiss) => {
-                vec![Out::Became(Fold::Shut), Out::Focus(lent.opener.clone())]
-            }
-        }
-    }
-
-    /// With no body: a page that has one draws with `drawn`. A sheet that is not drawn is an empty text.
-    fn view((): &(), lent: &Sheet) -> Node<Ev> {
-        slot(lent.drawn(Ev::Flip, Vec::new))
-    }
 }
 
 /// The pull on a sheet's grabber. A pull follows the finger down; it is never a stop part way, since letting go either

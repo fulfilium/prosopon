@@ -22,7 +22,7 @@ use std::convert::Infallible;
 use proptest::prelude::*;
 use viewtree::laws::lens;
 use viewtree::node::text;
-use viewtree::page::{Heard, Msg, Page, Paged, Slot, Syncing};
+use viewtree::page::{Heard, Msg, Page, Paged, Slot, Syncing, Writes};
 use viewtree::replica::{Computes, Store as _};
 use viewtree::state::{Gap, Known, ObjectKey, Set, Unsettled, Update};
 use viewtree::{Node, Parts, Runtime, SubPatch};
@@ -59,13 +59,8 @@ impl Page for Board {
     type Effect = ();
     type Flags = ();
 
-    fn init((): ()) -> (BoardReplica, Vec<()>) {
-        let replica = BoardReplica {
-            store: Held::default(),
-            marks: Computes::tab(),
-            tally: Computes::server(TALLY),
-        };
-        (replica, Vec::new())
+    fn init((): ()) -> (Vec<Act>, Vec<()>) {
+        (Vec::new(), Vec::new())
     }
 
     fn act(_: &Known<Board>, act: Act) -> (Update<Board>, Vec<()>) {
@@ -79,6 +74,16 @@ impl Page for Board {
 
     fn view(known: &Known<Board>) -> Node<Act> {
         text(format!("{:?} {}", known.marks.value, known.tally.value))
+    }
+}
+
+impl Writes for Board {
+    fn replica((): &()) -> BoardReplica {
+        BoardReplica {
+            store: Held::default(),
+            marks: Computes::tab(),
+            tally: Computes::server(TALLY),
+        }
     }
 
     fn now(known: &Known<Board>) -> u64 {

@@ -148,19 +148,24 @@ impl<P: Part> Default for KnownPart<P> {
     }
 }
 
-/// A struct with one field per part, which `#[derive(Parts)]` writes.
+/// A struct with one field per part, which `#[derive(Parts)]` writes. A struct none of whose parts is shared names no
+/// store; [`Shared`] is what the derive adds when one is.
 pub trait Parts: Sized {
     /// The same fields, each as what the page reads of its part.
     type Known: Clone + Default + Debug + PartialEq;
     /// One event of one field.
     type Event: Clone + Debug + PartialEq;
+    fn place(event: &Self::Event) -> Place;
+    /// Applies the event of a view or device part.
+    fn apply(known: &mut Self::Known, event: &Self::Event);
+}
+
+/// A struct of parts some of which are shared: the store they are written to, and who computes each.
+pub trait Shared: Parts {
     /// The store the shared parts are written to.
     type Store: Store;
     /// The store, and who computes each shared part.
     type Replica: Clone;
-    fn place(event: &Self::Event) -> Place;
-    /// Applies the event of a view or device part.
-    fn apply(known: &mut Self::Known, event: &Self::Event);
     /// The event, when it is a shared part's: a write to the store.
     fn shared_event(event: &Self::Event) -> Option<&<Self::Store as Store>::Event>;
     fn store(replica: &Self::Replica) -> &Self::Store;

@@ -26,6 +26,8 @@ pub mod parts;
 pub mod patch;
 pub mod presses;
 pub mod program;
+#[cfg(feature = "host")]
+pub mod reads;
 pub mod replica;
 #[cfg(feature = "host")]
 pub mod scroll;

@@ -5,15 +5,18 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
 
 ## Use
 
-- `Component` is the shape of every part: `view` of a state and a lent reading, `step` of one event
-  into what the part tells its page (`Out`), never an effect.
-- `Choice<T>` picks one of a few options, each a button. `Chosen::Required` always has its value
-  among the options, and a pick of it emits nothing; `Chosen::Optional` may hold none, and a pick of
-  the chosen one clears it. `PlacedChoice<T>` is the same with each option a link that keeps its address.
-- `Toggle` switches one thing on or off. Its `Role` is `Pressed` (a button held down, `aria-pressed`) or `Switch`
-  (`role="switch"`, `aria-checked`). `PlacedToggle` is the link form.
-- `Checkbox` is a toggle whose reading, `Tick`, has a third value, `Mixed`, which only a page sets. Its answer is
-  `Became(Switch)`, so it cannot say `Mixed`; a press on `Mixed` gives `On`.
+- The stateless parts are plain functions from the caller's data to a `Node<A>`, where `A` is the caller's own message.
+  A tap sends the act the caller gave, or, where a part takes a `Go<A>`, follows the link it gave (`Go::Act(a)` or
+  `Go::Link(address)`). The caller's state is the only state.
+- `label(words)` is a label's words. `button(label, go)` does one thing; `button_unavailable(label, why)` has no handler and
+  says why to a screen reader (`aria-disabled`, and the words). A press that is on its way is the host's `aria-busy`.
+- `choice(said, &chosen, options, go)` picks one of a few options; `go` gives each option's act or link. `Chosen::Required`
+  always has its value among the options, and its lit option takes no touch when it is an act; `Chosen::Optional` may hold none,
+  and the lit one sends whatever `go` gives it, which the caller makes the act that clears.
+- `toggle(role, label, state, go)` switches one thing on or off. Its `Role` is `Pressed` (a button held down,
+  `aria-pressed`) or `Switch` (`role="switch"`, `aria-checked`).
+- `checkbox(label, tick, act)` is a toggle whose reading, `Tick`, has a third value, `Mixed`, which only a page sets.
+  `Tick::pressed` is what a press makes of it: it cannot make `Mixed`, and a press on `Mixed` gives `On`.
 - `Disclosure` is a header that opens and shuts a body: a button with `aria-expanded` and `aria-controls`, a chevron,
   and, only while open, a region the caller fills (`drawn(flip, body)`; the part does not own the body). Its answer is
   `Press`. `Fold` (`Shut`, `Open`) is the page's state and is a `clocked::Part`, so folds live in one `Keyed<FoldKey, Fold>`
@@ -27,10 +30,7 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   and `aria-describedby` it. Its answer is `Heard`: `Typed(text)` from every kind, and a plain `Enter` or `Escape` from the
   one-line kinds, which the browser then does nothing with. A `Lines` field keeps Enter for a new line, and a `Day` field
   leaves both keys to the date picker. The page's `id` for it is also the `data-field` that `Focus` names.
-- `Button` does one thing. It is `Ready` or `Unavailable(words)`; only a `Ready` one answers a `Press` with
-  `Pressed`, and an unavailable one says so to a screen reader (`aria-disabled`, and the words). A press that is on its way
-  is the host's `aria-busy`, not the button's. Its press is not a click: the node
-  is marked `data-gesture` (`gesture::DRIVEN`) and a `Recogniser` makes the `Press`.
+- `field(&field, act)` draws a `Field` and turns each `Heard` into the caller's message with `act`.
 - `gesture::Recogniser` is the one pointer machine, on the clock `Events`: the host's edge parses the browser into
   `PointerEvent` (down, move, up, cancel, scroll, key), and each event, with the scene lent for it, gives `Option<Gesture>`:
   `Press`, `Drag { from, to }` or `Release { velocity }`. A press is a down and an up on the node `Scene::hit` finds at the
@@ -52,13 +52,13 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   `Dismiss`; less, and the page's `Settle` carries the sheet back open. `Seat` is its place in `Layers`: Escape is
   `Dismiss`. Its answers are `Became(Fold)`, and on shutting `Focus(opener)`. The page starts the sheet's `Settle`
   with `Sheet::motion` when its layer is first shown (`sources.painted`), not at the flip.
-- `ActionSheet<T>` is a sheet over one to five `Action`s (a label, a `Tone` and the caller's value), a `menu` of
-  `menuitem`s. `Pick(index)` answers `Chose(value)` and shuts; `Dismiss` shuts.
+- `action_sheet(&sheet, &actions, pick, dismiss)` is a sheet over one to five `Action`s (a label, a `Tone` and the caller's
+  value), a `menu` of `menuitem`s. A press on an action sends `pick(value)`; the header sends `dismiss`. The page shuts the
+  sheet with `Sheet::step`.
 - `Inset` is the keyboard's height, never negative: the host reads it from `visualViewport` (`sources.inset`, and
   `sources.viewport` to hear it move).
 - A `Label` is words, and perhaps a count a screen reader names.
-- `laws` holds the checks every part must pass: the draw is idempotent, each handler's event is
-  taken by `step`, and everything a tap lands on, a node a gesture drives included, carries the class `tap`; a field has one label that names its
+- `laws` holds the checks every part must pass: the draw is idempotent, and everything a tap lands on, a node a gesture drives included, carries the class `tap`; a field has one label that names its
   one control, and a refusal is marked on the control, named by it and drawn once.
 - `web/src/prosopon/tokens.css` is the look as custom properties, each with a default (colour, space, type, shape, layer, motion). Its motion block is written from
   `components::motion` by `tests/contract.rs`, which fails when the file is stale. A page links it first and overrides a token on `:root`.

@@ -14,6 +14,7 @@ path = "src/lib.rs"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+components = { path = "../components" }
 viewtree = { path = "../viewtree", features = ["host"] }
 prosopon = { path = "../prosopon" }
 prosopon-store = { path = "../prosopon-store" }

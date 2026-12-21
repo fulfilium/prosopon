@@ -7,7 +7,7 @@
   min-height: var(--tap);
 }
 
-/* Pick one of a few (`Choice`, `PlacedChoice`): one look wherever it stands. The lit option is filled.
+/* Pick one of a few (`choice`): one look wherever it stands. The lit option is filled.
    A row too long for its line scrolls inside its border. */
 .choice {
   display: flex;
@@ -58,13 +58,19 @@
   font-weight: 600;
 }
 
+.label .count {
+  margin-inline-start: 0.4em;
+  font-size: var(--t-tiny);
+  opacity: 0.75;
+}
+
 .choice .count {
   font-size: var(--t-tiny);
   font-variant-numeric: tabular-nums;
   opacity: 0.75;
 }
 
-/* Switch one thing on or off (`Toggle`, `PlacedToggle`) as a held-down button: outlined, and a check when on. */
+/* Switch one thing on or off (`toggle`) as a held-down button: outlined, and a check when on. */
 .toggle {
   flex: none;
   display: inline-flex;

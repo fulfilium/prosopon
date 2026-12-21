@@ -34,7 +34,7 @@ app.scene("the example counts, fills its block, and keeps each row's words when 
   await app.page.type(`[data-field="row-1"]`, "second words");
   assert.deepEqual(await app.page.evaluate(fields), [["row-0", "first words"], ["row-1", "second words"]]);
 
-  await app.page.clickNode(`document.querySelectorAll(".row .down")[0]`);
+  await app.page.clickNode(`document.querySelectorAll(".row button")[1]`);
   await app.page.waitFor(`document.querySelector("[data-field]")?.dataset.field === "row-1"`);
   assert.deepEqual(await app.page.evaluate(fields), [["row-1", "second words"], ["row-0", "first words"]], "each row kept its words and moved with its field");
 });
@@ -224,4 +224,46 @@ app.scene("a task added while the server is out of reach counts at once and is k
     "at the page's end the offline line is under the last row and covers nothing",
   );
   await app.page.screenshot(join(SHOTS, "added-3b-kept-here-end.png"));
+});
+
+// The About page only reads: two answers of the office, and no store of its own. Its three standings are photographed at
+// phone width and at a desktop's.
+const ABOUT = `${BASE}?page=about`;
+const aboutWords = `[...document.querySelectorAll(".about p")].map((n) => n.textContent)`;
+const WIDE: readonly [number, number] = [1280, 800];
+
+app.scene("the About page shows both answers once both have come", async () => {
+  await app.page.navigate(ABOUT);
+  await app.page.waitFor(`document.querySelector(".added") !== null`);
+  assert.deepEqual(await app.page.evaluate(aboutWords), [
+    "About this office",
+    "2 tasks were ever added.",
+    "The office holds 3 things in all.",
+  ]);
+  await app.page.screenshot(join(SHOTS, "about-1-shown.png"));
+  await app.page.viewport(...WIDE);
+  await app.page.screenshot(join(SHOTS, "about-1-shown-wide.png"));
+  await app.page.viewport(...PHONE);
+});
+
+app.scene("the About page says Loading while the office has not answered", async () => {
+  await app.page.navigate(`${ABOUT}&answer=stuck`);
+  await app.page.waitFor(`document.querySelector(".loading")?.textContent === "Loading…"`);
+  await new Promise((resume) => setTimeout(resume, 500));
+  assert.equal(await app.page.evaluate(`document.querySelector(".about")`), null, "nothing of the page is drawn from half its answers");
+  await app.page.screenshot(join(SHOTS, "about-2-loading.png"));
+  await app.page.viewport(...WIDE);
+  await app.page.screenshot(join(SHOTS, "about-2-loading-wide.png"));
+  await app.page.viewport(...PHONE);
+});
+
+app.scene("the About page says why it is refused, and Try again asks again", async () => {
+  await app.page.navigate(`${ABOUT}&answer=offline`);
+  await app.page.waitFor(`document.querySelector(".refused") !== null`);
+  await app.page.screenshot(join(SHOTS, "about-3-refused.png"));
+  await app.page.viewport(...WIDE);
+  await app.page.screenshot(join(SHOTS, "about-3-refused-wide.png"));
+  await app.page.viewport(...PHONE);
+  await app.page.click(".again");
+  await app.page.waitFor(`document.querySelector(".refused") !== null`);
 });

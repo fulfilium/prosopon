@@ -15,7 +15,7 @@ import type { Effect, Input } from "../wire/generated/prosopon"
 import type { Answer, Handle } from "../wire/generated/viewtree"
 import sources from "../prosopon/sources"
 import type { Syncing } from "../wire/generated/viewtree"
-import init, { ExampleOffice, ExamplePage } from "./example.js"
+import init, { AboutPage, ExampleOffice, ExamplePage } from "./example.js"
 
 // The program's context holds nothing (`prosopon::Nothing`); `object` stands for it, as the generated `Nothing` admits no `type` tag.
 type In = Input<object, Handle, Handle, Handle> | sources.Stored
@@ -91,15 +91,18 @@ globalThis.fetch = (input, init) => {
   return Promise.resolve(new Response(office.send(String(init?.body))))
 }
 
+// `?page=about` is the About page, which only reads what the office answers and takes no flags.
+const about = new URLSearchParams(location.search).get("page") === "about"
+
 const root = document.getElementById("root")
 if (root === null) throw new Error("the page has no #root")
 const box = (): Element => document.scrollingElement ?? document.documentElement
 
 plain.mount<In, Out, Handle, Source, Around>(
   {
-    page: "example",
-    flags: () => JSON.stringify({ actor: "ada", epoch: Date.now(), objects: JSON.parse(office.frame()).objects }),
-    make: flags => new ExamplePage(flags),
+    page: about ? "about" : "example",
+    flags: () => (about ? "null" : JSON.stringify({ actor: "ada", epoch: Date.now(), objects: JSON.parse(office.frame()).objects })),
+    make: flags => (about ? new AboutPage(flags) : new ExamplePage(flags)),
     door,
     box,
     around: { box },

@@ -4,6 +4,7 @@
 //! owns the tasks' replica and sends their writes.
 #![forbid(unsafe_code)]
 
+pub mod about;
 pub mod added;
 pub mod ask;
 pub mod office;
@@ -14,6 +15,7 @@ pub mod tasks;
 
 use prosopon::{Never, Nothing};
 use viewtree::page::Paged;
+use viewtree::reads::Reads;
 use viewtree::{Beside, Handle};
 
 pub use ask::Ask;
@@ -29,5 +31,10 @@ pub type Wire = prosopon::Input<Nothing, Handle, Handle, Handle, Beside>;
 /// The page under its runtime, as the host drives it.
 pub type ExampleProgram = Paged<Example>;
 
+/// The About page under its runtime.
+pub type AboutProgram = Reads<about::About>;
+
 #[cfg(target_arch = "wasm32")]
 viewtree::export_element!(ExamplePage = ExampleProgram);
+#[cfg(target_arch = "wasm32")]
+viewtree::export_element!(AboutPage = AboutProgram);
