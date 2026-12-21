@@ -7,7 +7,7 @@
   min-height: var(--tap);
 }
 
-/* Pick one of a few (`Choice`, `PlacedChoice`): one look wherever it stands. The lit option is filled.
+/* Pick one of a few (`choice`): one look wherever it stands. The lit option is filled.
    A row too long for its line scrolls inside its border. */
 .choice {
   display: flex;
