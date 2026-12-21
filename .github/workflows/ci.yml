@@ -48,7 +48,7 @@ jobs:
           PROSOPON_CHROMIUM: chromium
           # The pictures of the scenes, which the next step uploads whether the scenes pass or not.
           PROSOPON_E2E_SHOTS: ${{ github.workspace }}/pictures
-        run: scripts/web-test.sh web/e2e/example.test.ts web/e2e/slides.test.ts web/e2e/viewer.test.ts web/e2e/field.test.ts web/e2e/hosts.test.ts
+        run: scripts/web-test.sh web/e2e/example.test.ts web/e2e/slides.test.ts web/e2e/viewer.test.ts web/e2e/field.test.ts web/e2e/hosts.test.ts web/e2e/gallery.test.ts
       - name: Upload the pictures of the browser scenes
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -59,7 +59,7 @@ jobs:
       - name: The one command serves each page
         run: |
           port=8788
-          for app in example slides viewer source hosts; do
+          for app in example slides viewer source hosts gallery; do
             nix build ".#prosopon-$app"
             nix run ".#prosopon-$app" -- "$port" > "serve-$app.log" &
             server=$!

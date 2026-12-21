@@ -1,3 +1,4 @@
+use crate::catalogue::Catalogued;
 use viewtree::Attr::{Class, Role, Type};
 use viewtree::node::{el, slot};
 use viewtree::{Node, Tag};
@@ -98,4 +99,30 @@ pub fn action_sheet<T, A: Clone + 'static>(
                 .node(),
         ]
     }))
+}
+
+/// The sheet of actions, open: shut, it draws nothing.
+#[must_use]
+pub(crate) fn catalogue() -> Vec<Catalogued> {
+    let sheet = Sheet::new(
+        crate::layers::LayerId("actions"),
+        "Ada's list",
+        crate::disclosure::Fold::Open,
+        "actions-body",
+        scene::Share::FULL,
+        crate::inset::Inset::NONE,
+        crate::layers::Opener::Page,
+    );
+    let actions = Actions::new(
+        Action::new("Rename", Tone::Plain, ()),
+        vec![Action::new("Delete", Tone::Destructive, ())],
+    )
+    .expect("two actions are within the most a sheet offers");
+    crate::catalogue::states(
+        "action_sheet",
+        [(
+            "open, plain and destructive",
+            action_sheet(&sheet, &actions, |()| (), ()),
+        )],
+    )
 }

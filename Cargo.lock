@@ -3039,6 +3039,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "prosopon-gallery"
+version = "0.0.0"
+dependencies = [
+ "components",
+ "viewtree",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "prosopon-hosts"
 version = "0.0.0"
 dependencies = [

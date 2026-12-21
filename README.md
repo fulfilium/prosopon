@@ -88,6 +88,7 @@ impl Program for Counter {
 - `crates/clocked-derive`: `#[derive(Part, Views)]`, a struct of parts as one part routed by field, an enum of parts as their sum
 - `crates/components`: parts of a page that name no application: a choice of a few, a toggle or switch, a checkbox, a share that settles, and `components::stack`, a stack of named layers the page drives
 - `crates/flooper`: an audio looper for Linux on `clocked` and `scene`, with a window and a sound card and no browser
+- `crates/prosopon-gallery`, `web/src/gallery`: every piece of `components` in every state on one page
 - `crates/prosopon-hosts`, `web/src/hosts`: the page of the browser hosts: a sheet, a layer with Back, a settled mark, a toast with Undo, and the stay law
 - `web/src/prosopon`: the painter, the host, `typeset.ts`, which compiles a Typst document in the page, and the hosts `layers.ts`, `settled.ts`, `stay.ts`, `toast.ts` and `focus.ts`
 
@@ -105,6 +106,7 @@ nix run .#prosopon-slides
 nix run .#prosopon-viewer
 nix run .#prosopon-source
 nix run .#prosopon-hosts
+nix run .#prosopon-gallery
 ```
 
 Each builds the application and serves it on http://127.0.0.1:8788/ (an argument names another port, or a `host:port` to listen on another address; it never listens on every interface unless you say so). The slides open

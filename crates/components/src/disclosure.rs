@@ -1,3 +1,4 @@
+use crate::catalogue::Catalogued;
 use clocked::{Machine, Part, Readout, Reset, Tick};
 use viewtree::Attr::{self, AriaControls, AriaExpanded, AriaLabel, Class, Id, Type};
 use viewtree::node::{Never, el};
@@ -177,4 +178,24 @@ impl Disclosure {
             .child(region)
             .node()
     }
+}
+
+/// The disclosure shut and open, with words and with a drawn header.
+#[must_use]
+pub(crate) fn catalogue() -> Vec<Catalogued> {
+    let words = |fold, id| Disclosure::new("Details", fold, id);
+    let body = || vec![crate::label("Three items, none late.")];
+    let drawn = Disclosure::new(
+        Header::drawn("More", vec![crate::label("More about Ada")]),
+        Fold::Shut,
+        "more-body",
+    );
+    crate::catalogue::states(
+        "disclosure",
+        [
+            ("shut", words(Fold::Shut, "shut-body").drawn("", (), body)),
+            ("open", words(Fold::Open, "open-body").drawn("", (), body)),
+            ("drawn header", drawn.drawn("", (), body)),
+        ],
+    )
 }

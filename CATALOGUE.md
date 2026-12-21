@@ -113,6 +113,10 @@ Parts of a page that name no application: pick one of a few, and switch one thin
 - fn button<A: Clone + 'static>(label: impl Into<Label>, go: Go<A>) -> Node<A> // Do one thing: a press sends the act, or goes to the link
 - fn button_unavailable<A: Clone + 'static>(label: impl Into<Label>, why: impl Into<String>) -> Node<A> // A button that cannot be pressed, and says why in words a screen reader…
 
+### components::catalogue
+- struct Catalogued { pub piece: &'static str, pub state: &'static str, pub node: Node<()> } // One piece in one state
+- fn all() -> Vec<Catalogued> // The catalogue of every module that provides a piece
+
 ### components::checkbox
 - enum Tick { Off, On, Mixed } // What a checkbox shows
 - fn Tick::pressed(self) -> Switch // What a press makes it: a mixed box is first made whole
