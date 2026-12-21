@@ -754,3 +754,94 @@ View-local state (a) is the largest kind overall, at 807 lines. Most (d) lines a
 use of the value: 458 of the 640, which is 72%. The (c) pages carry their own hand-made gap work
 too (`Taps`, `Owed`, `Unsents`), which #59 to #61 already replace. Nothing yet replaces the 494
 lines of (d) machinery.
+
+### What a value the server computes means
+
+A neutral example: a list of notes in a store, and a counter beside it. The tab replicates the
+notes. The server computes the counter: how many notes every list the person shares holds, across
+stores the tab does not hold.
+
+**The meaning.** A (d) value is `f(S at H)`. `S` is the union of the stores `f` reads. `H` is a set
+of heads, one per store, and it names everything at or below those heads. `f` is a pure function.
+So an answer is a pair: the heads `H` and the value `f(S at H)`. An answer without its heads has no
+meaning a page can trust, because the page cannot tell what it already includes.
+
+**The order.** Two answers to the same reading are ordered by their heads. One answer is newer than
+another when its heads descend from the other's heads. The tab keeps the newest answer it heard. An
+answer that arrives late, with older heads, changes nothing. Two answers with heads neither of
+which descends from the other are both stale; the tab asks again at the join of their heads. So
+answers arriving in any order end at the same value, which is law O for (d).
+
+**Settled.** A person's own write `w` is settled exactly when the store of record's frontier
+descends from `w`. The tab learns that frontier from two places: the store's answer to a sync, and
+the heads of every answer to a reading. Both raise the same frontier, so there is one per store.
+A (d) answer whose heads descend from `w` therefore settles `w`, because the server computed it
+from a store that held `w`.
+
+**The tap shows at once.** The part's lens `apply(event, value)` is the same as for (c). The tab
+shows `apply` of each own write the answer's heads do not cover, over the answer's value. When the
+counter's answer predates the person's new note, the tab shows the count plus one. The law is the
+one law H already states: `apply(e, f(S)) = f(S with e)`. A reading whose `f` has no such `apply` (a
+total over inputs the tab cannot hold) declares `apply` as the identity. Its tap then shows nothing
+until an answer covers it, and the gap draws `Going` meanwhile. No second law is needed.
+
+**Behind, again and loading are readings, not state.** The answer is behind when the frontier the
+tab knows descends strictly from the answer's heads. The tab asks again exactly while the answer is
+behind. The reading is loading exactly while no answer has come. Each of `Behind`, `Again` and the
+loading pair in the application is a hand-made copy of one of these three facts.
+
+**(c) is the special case where the tab computes `f`.** For a (c) part the tab holds the stores and
+`f` is the part's own fold, `read`. So the tab computes the answer itself, at its own heads. Its own
+heads descend from every own write, so `apply` has nothing left to add. The store of record's
+frontier still decides settled, exactly as for (d). (c) and (d) differ only in who computes `f`
+and so at which heads the value stands.
+
+### One `Known<P>`, one gap law
+
+The type `KnownPart<P>` of #59 grows one field, the heads its value stands at:
+
+```rust
+pub struct KnownPart<P: Part> {
+    /// The value at `at`, with `apply` of each own write `at` does not cover.
+    pub value: P::Value,
+    /// The heads the value was computed at; `None` while no answer has come.
+    pub at: Option<Heads>,
+    /// The person's own writes the store of record's frontier does not cover, or that it refused.
+    pub gap: BTreeMap<ObjectKey, Unsettled<P::Key>>,
+}
+```
+
+`Heads` is `At.read` of `crates/viewtree/src/at.rs` as it is: a map from store name to head
+hashes. Nothing new names it.
+
+Law G stays word for word, for both kinds. Its frontier is the store of record's frontier as the
+tab knows it, raised by sync answers and by the heads of reading answers. Three readings follow from
+`at` and that frontier, and no page stores them: loading is `at == None`, behind is "the frontier
+strictly descends from `at`", and settled is "not a key of `gap`". For a (c) part, `at` is the
+tab's own heads and is never behind. For a view or device part, `at` is `None`, `gap` is empty and
+the value is the register's.
+
+### What `Replica` becomes: who computes `f`
+
+`Replica` today assumes a local store: `read` folds what the tab holds. It becomes the answer to one
+question per shared part: who computes `f`.
+
+- **The tab.** `Shelf` of `crates/prosopon-store/src/shelf.rs`, as it is. `read` folds the objects
+  at the tab's heads.
+- **The server.** A replica that holds the newest answer `(H, value)` and the person's own writes.
+  `read` is that answer with `apply` of the writes `H` does not cover. `join` keeps the answer with
+  the newer heads.
+
+There is no second transport. The one `Store` source of #59 and #61 already sends the writes and
+reads what the store holds after each answer. The send gains the names of the readings the page
+shows. The answer gains, for each, the heads and the value. `Syncing::Send { objects }` becomes
+`Syncing::Send { objects, readings }`. `Stored { objects, heads }` gains `values`. A part's `Place`
+does not change: the notes and the counter are both `Shared("notes")`. Who computes `f` is a choice
+of the replica, made once in `Page::init`, and the page's `act` and `view` cannot tell which it is.
+
+**Where the heads-keyed answer lives.** In the Prodrome, beside sync, and it is neutral. The
+Prodrome keeps a table of named pure functions over stores, and the application registers its own.
+An answer is keyed by the function's name, its arguments and `H`. A pure function at fixed heads
+never changes, so the key is a content key and the answer may be kept forever: the cache Answer 3
+already names for a price. The Prodrome knows no application's meaning, only names, heads and
+values. The page runtime knows no function, only that a part's replica is the server's.
