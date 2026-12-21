@@ -1,29 +1,25 @@
-//! A Prodrome store as a page's tab holds it: every object the device holds, which of them the person wrote, and the
-//! heads the store of record has said its history reaches.
+//! A store as a page's tab holds it: every object the device holds, which of them the person wrote, and the heads the
+//! store of record has said its history reaches. What the objects are is the shelf's [`History`]: events printed in a
+//! Prodrome schema ([`Recorded`]), or the page's own commands ([`Commands`](crate::history::Commands)).
 //!
 //! Two shelves that have heard the same objects and the same heads hold the same, in any order of arrival: both are
 //! unions. A write is held at once, and it is settled once it is under the heads.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::DateTime;
-use prodrome::event::{Envelope, Hash, canonical_envelope, seal_hash};
+use prodrome::event::{Envelope, canonical_envelope, seal_hash};
 use prodrome::genesis::mk_genesis;
 use prodrome::literal::Datetime;
-use prodrome::registers::Node;
 use prodrome::schema::Schema;
-use prodrome::store::Sender;
 use prodrome_json::FromJson;
 use prodrome_json::{At as Json, Refused};
-use prodrome_wasm_exports::{Replica, append};
+use prodrome_wasm_exports::Replica;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 use viewtree::replica::{Answered, Answers, Folds, Own, Stands, Store};
 use viewtree::state::{ObjectKey, Part};
-use viewtree::{At, Turn};
 
-use crate::covers::{covers, refusals};
+use crate::history::{self, History};
 
 /// A shared part whose events are written in a Prodrome schema.
 pub trait Recorded: Part {
@@ -113,18 +109,18 @@ impl FromJson for Value {
     }
 }
 
-/// The replica is rebuilt from the objects held whenever it is read, so a shelf is a plain value that clones.
-pub struct Shelf<R: Recorded> {
+/// The objects are read again whenever the shelf is read, so a shelf is a plain value that clones.
+pub struct Shelf<H: History> {
     /// Whose writes these are.
     actor: String,
     /// The wall clock, in ms since 1970, when the page's clock read zero.
     epoch: u64,
     held: BTreeMap<String, Object>,
-    own: BTreeMap<String, (R::Event, u64)>,
+    own: BTreeMap<String, (H::Event, u64)>,
     frontier: BTreeSet<String>,
 }
 
-impl<R: Recorded> Clone for Shelf<R> {
+impl<H: History> Clone for Shelf<H> {
     fn clone(&self) -> Self {
         Self {
             actor: self.actor.clone(),
@@ -150,16 +146,7 @@ pub fn genesis<R: Recorded>(store: &str) -> Result<Object, String> {
     })
 }
 
-/// The instant `ms` after 1970. It is stamped data, and orders nothing.
-fn instant(ms: u64) -> Result<Datetime, String> {
-    let ms = i64::try_from(ms).map_err(|e| e.to_string())?;
-    let when = DateTime::from_timestamp_millis(ms)
-        .ok_or("the clock is past the calendar")?
-        .naive_utc();
-    prodrome::fpl::datetime_of(when).map_err(|e| e.to_string())
-}
-
-impl<R: Recorded> Shelf<R> {
+impl<H: History> Shelf<H> {
     /// A shelf that holds `objects`, such as the store's genesis. Its writes are `actor`'s, and the page's clock
     /// read zero at `epoch` ms since 1970.
     ///
@@ -183,35 +170,29 @@ impl<R: Recorded> Shelf<R> {
         )?;
         Ok(shelf)
     }
+}
 
+impl<R: Recorded> Shelf<R> {
     /// The replica of `held`, read as a stranger's objects.
     ///
     /// # Errors
     /// The objects have no honest reading.
     pub fn replica(held: &BTreeMap<String, Object>) -> Result<Replica<R::Kind>, String> {
-        let objects: Vec<&Object> = held.values().collect();
-        Replica::at(
-            R::vocabulary()?,
-            &json!(objects).to_string(),
-            Sender::Stranger,
-        )
+        history::replica::<R>(held)
     }
 }
 
-/// The names of `heads` that are hashes, which are all the shelf ever writes.
-fn hashes(heads: &BTreeMap<String, Vec<String>>) -> impl Iterator<Item = Hash> + '_ {
-    heads
-        .values()
-        .flatten()
-        .filter_map(|head| Hash::new(head.as_str()).ok())
+/// The names in `heads`, all stores together.
+fn names(heads: &BTreeMap<String, Vec<String>>) -> BTreeSet<String> {
+    heads.values().flatten().cloned().collect()
 }
 
-impl<R: Recorded> Store for Shelf<R> {
-    type Event = R::Event;
+impl<H: History> Store for Shelf<H> {
+    type Event = H::Event;
     type Object = Object;
     type Answer = Stored;
 
-    fn seal(&mut self, event: &R::Event, at: u64) -> Result<(), String> {
+    fn seal(&mut self, event: &H::Event, at: u64) -> Result<(), String> {
         // The store names an event by what it says, so two taps that say the same thing in the same instant would
         // be one event. Each write is stamped a millisecond after the person's last, at the least.
         let at = self
@@ -220,18 +201,17 @@ impl<R: Recorded> Store for Shelf<R> {
             .map(|(_, at)| *at)
             .max()
             .map_or(at, |last| at.max(last + 1));
-        let print = R::print(event, instant(self.epoch.saturating_add(at))?, &self.actor)?;
-        let mut replica = Self::replica(&self.held)?;
-        let answer: serde_json::Value = serde_json::from_str(&append(&mut replica, &print, None)?)
-            .map_err(|e| e.to_string())?;
-        let hash = answer["hash"].as_str().ok_or("the store named no object")?;
-        for object in answer["objects"].as_array().into_iter().flatten() {
-            let object: Object =
-                serde_json::from_value(object.clone()).map_err(|e| e.to_string())?;
+        let sealed = H::seal(
+            &self.held,
+            event,
+            self.epoch.saturating_add(at),
+            &self.actor,
+        )?;
+        for object in sealed.objects {
             self.held.insert(object.hash.clone(), object);
         }
         self.own
-            .entry(hash.to_owned())
+            .entry(sealed.key)
             .or_insert_with(|| (event.clone(), at));
         Ok(())
     }
@@ -252,7 +232,7 @@ impl<R: Recorded> Store for Shelf<R> {
             });
             there.refused = there.refused.take().or_else(|| object.refused.clone());
         }
-        Self::replica(&held)?.read()?;
+        H::admits(&held)?;
         self.held = held;
         self.frontier.extend(answer.heads.iter().cloned());
         for valued in answer.values.values() {
@@ -261,8 +241,8 @@ impl<R: Recorded> Store for Shelf<R> {
         Ok(())
     }
 
-    fn own(&self) -> Result<Vec<Own<R::Event>>, String> {
-        let refused = refusals(&Self::replica(&self.held)?)?;
+    fn own(&self) -> Result<Vec<Own<H::Event>>, String> {
+        let refused = H::refused(&self.held)?;
         Ok(self
             .own
             .iter()
@@ -270,10 +250,7 @@ impl<R: Recorded> Store for Shelf<R> {
                 key: ObjectKey(name.clone()),
                 at: *at,
                 event: event.clone(),
-                stands: match Hash::new(name.as_str())
-                    .ok()
-                    .and_then(|hash| refused.get(&hash))
-                {
+                stands: match refused.get(name) {
                     Some(words) => Stands::Refused {
                         words: words.clone(),
                     },
@@ -284,17 +261,10 @@ impl<R: Recorded> Store for Shelf<R> {
     }
 
     fn heads(&self) -> Result<BTreeMap<String, Vec<String>>, String> {
-        let replica = Self::replica(&self.held)?;
-        let read = replica.read()?;
-        let rested: BTreeSet<&Hash> = read.nodes.iter().flat_map(Node::parents).collect();
-        let tips = read
-            .nodes
-            .iter()
-            .map(Node::name)
-            .filter(|name| !rested.contains(name))
-            .map(|name| name.to_hex())
-            .collect();
-        Ok(BTreeMap::from([("store".to_owned(), tips)]))
+        Ok(BTreeMap::from([(
+            "store".to_owned(),
+            H::tips(&self.held)?.into_iter().collect(),
+        )]))
     }
 
     fn frontier(&self) -> BTreeMap<String, Vec<String>> {
@@ -302,20 +272,12 @@ impl<R: Recorded> Store for Shelf<R> {
     }
 
     fn under(&self, heads: &BTreeMap<String, Vec<String>>) -> Result<BTreeSet<ObjectKey>, String> {
-        let replica = Self::replica(&self.held)?;
-        let at = At {
-            read: heads.clone(),
-            waiting: Vec::new(),
-            refused: Vec::new(),
-        };
-        let names: BTreeMap<Turn, &str> = (0..)
-            .map(Turn)
-            .zip(self.own.keys().map(String::as_str))
-            .collect();
-        Ok(covers(&replica, Some(&at), &names)?
-            .includes
-            .iter()
-            .filter_map(|turn| Some(ObjectKey((*names.get(turn)?).to_owned())))
+        let reached = H::reaches(&self.held, &names(heads))?;
+        Ok(self
+            .own
+            .keys()
+            .filter(|name| reached.contains(*name))
+            .map(|name| ObjectKey(name.clone()))
             .collect())
     }
 
@@ -324,9 +286,8 @@ impl<R: Recorded> Store for Shelf<R> {
         new: &BTreeMap<String, Vec<String>>,
         old: &BTreeMap<String, Vec<String>>,
     ) -> Result<bool, String> {
-        let replica = Self::replica(&self.held)?;
-        let seen = replica.read()?.dag.closure(hashes(new));
-        Ok(hashes(old).all(|head| seen.contains(&head)))
+        let seen = H::reaches(&self.held, &names(new))?;
+        Ok(H::reaches(&self.held, &names(old))?.is_subset(&seen))
     }
 }
 
@@ -336,7 +297,7 @@ impl<R: Recorded, P: Folded<R>> Folds<P> for Shelf<R> {
     }
 }
 
-impl<R: Recorded, P: Part<Event = R::Event, Value: DeserializeOwned>> Answers<P> for Shelf<R> {
+impl<H: History, P: Part<Event = H::Event, Value: DeserializeOwned>> Answers<P> for Shelf<H> {
     fn answered(answer: &Stored, reading: &str) -> Result<Option<Answered<P::Value>>, String> {
         answer
             .values
