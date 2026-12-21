@@ -50,3 +50,24 @@ pub fn label<A>(words: impl Into<Label>) -> Node<A> {
         .child(words.into().nodes())
         .node()
 }
+
+/// The label in each of its states.
+#[must_use]
+pub fn catalogue() -> Vec<crate::catalogue::Catalogued> {
+    crate::catalogue::states(
+        "label",
+        [
+            ("words", label("Ada's kitchen")),
+            (
+                "counted",
+                label(Label::counted(
+                    "Unread",
+                    Count {
+                        shown: "3".into(),
+                        said: "3 unread".into(),
+                    },
+                )),
+            ),
+        ],
+    )
+}

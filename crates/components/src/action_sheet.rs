@@ -99,3 +99,29 @@ pub fn action_sheet<T, A: Clone + 'static>(
         ]
     }))
 }
+
+/// The sheet of actions, open: shut, it draws nothing.
+#[must_use]
+pub fn catalogue() -> Vec<crate::catalogue::Catalogued> {
+    let sheet = Sheet::new(
+        crate::layers::LayerId("actions"),
+        "Ada's list",
+        crate::disclosure::Fold::Open,
+        "actions-body",
+        scene::Share::FULL,
+        crate::inset::Inset::NONE,
+        crate::layers::Opener::Page,
+    );
+    let actions = Actions::new(
+        Action::new("Rename", Tone::Plain, ()),
+        vec![Action::new("Delete", Tone::Destructive, ())],
+    )
+    .expect("two actions are within the most a sheet offers");
+    crate::catalogue::states(
+        "action_sheet",
+        [(
+            "open, plain and destructive",
+            action_sheet(&sheet, &actions, |()| (), ()),
+        )],
+    )
+}

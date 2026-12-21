@@ -20,3 +20,19 @@ pub fn button_unavailable<A: Clone + 'static>(
     kids.push(view! { Span "why" [why.into()] });
     Go::tap(None, "tap button", kids, |e, _| e.set(AriaDisabled, "true"))
 }
+
+/// The button in each of its states.
+#[must_use]
+pub fn catalogue() -> Vec<crate::catalogue::Catalogued> {
+    crate::catalogue::states(
+        "button",
+        [
+            ("available", button("Save", Go::Act(()))),
+            ("link", button("Open the list", Go::Link("#/list".into()))),
+            (
+                "unavailable",
+                button_unavailable("Send", "Write a message first"),
+            ),
+        ],
+    )
+}

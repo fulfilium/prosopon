@@ -23,6 +23,10 @@ proptest.workspace = true
 serde_json.workspace = true
 
 [[test]]
+name = "catalogue"
+path = "tests/catalogue.rs"
+
+[[test]]
 name = "contract"
 path = "tests/contract.rs"
 

@@ -59,3 +59,36 @@ pub fn choice<T: PartialEq, A: Clone + 'static>(
     let role = if links { "group" } else { "listbox" };
     view! { Div "choice" {Role => role, AriaLabel => said} [options] }
 }
+
+/// The choice, required and optional, with a value chosen and with none, and as links.
+#[must_use]
+pub fn catalogue() -> Vec<crate::catalogue::Catalogued> {
+    let options = || {
+        ["Day", "Week", "Month"]
+            .into_iter()
+            .map(|words| (words, Label::from(words)))
+    };
+    let act = |_: &&str| Go::Act(());
+    let link = |words: &&str| Go::Link(format!("#/{words}"));
+    crate::catalogue::states(
+        "choice",
+        [
+            (
+                "required",
+                choice("Range", &Chosen::Required("Week"), options(), act),
+            ),
+            (
+                "optional, one chosen",
+                choice("Range", &Chosen::Optional(Some("Week")), options(), act),
+            ),
+            (
+                "optional, none chosen",
+                choice("Range", &Chosen::Optional(None), options(), act),
+            ),
+            (
+                "links",
+                choice("Range", &Chosen::Required("Week"), options(), link),
+            ),
+        ],
+    )
+}

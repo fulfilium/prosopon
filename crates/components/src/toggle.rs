@@ -64,3 +64,30 @@ pub fn toggle<A: Clone + 'static>(
         role.mark(e, state, matches!(go, Some(Go::Link(_))))
     })
 }
+
+/// The toggle in each role and each state.
+#[must_use]
+pub fn catalogue() -> Vec<crate::catalogue::Catalogued> {
+    let go = || Go::Act(());
+    crate::catalogue::states(
+        "toggle",
+        [
+            (
+                "pressed, off",
+                toggle(Role::Pressed, "Mute", Switch::Off, go()),
+            ),
+            (
+                "pressed, on",
+                toggle(Role::Pressed, "Mute", Switch::On, go()),
+            ),
+            (
+                "switch, off",
+                toggle(Role::Switch, "Wi-Fi", Switch::Off, go()),
+            ),
+            (
+                "switch, on",
+                toggle(Role::Switch, "Wi-Fi", Switch::On, go()),
+            ),
+        ],
+    )
+}

@@ -3,6 +3,7 @@
 
 pub mod action_sheet;
 pub mod button;
+pub mod catalogue;
 pub mod checkbox;
 pub mod choice;
 pub mod contract;
@@ -23,6 +24,7 @@ pub mod toggle;
 
 pub use action_sheet::{Action, Actions, Tone, action_sheet};
 pub use button::{button, button_unavailable};
+pub use catalogue::Catalogued;
 pub use checkbox::{Tick, checkbox};
 pub use choice::{Chosen, choice};
 pub use disclosure::{Disclosure, Fold, Header, Press};

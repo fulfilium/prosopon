@@ -284,3 +284,68 @@ pub fn field<A: 'static>(lent: &Field, act: impl Fn(Heard) -> A + 'static) -> No
         .node()
         .map(act)
 }
+
+/// The field of each kind, quiet and refused, with its hint and its prompt.
+#[must_use]
+pub fn catalogue() -> Vec<crate::catalogue::Catalogued> {
+    let line = || Kind::Line { most: None };
+    let typed = |field: Field| crate::field(&field, |_| ());
+    let day = Date::parse("2026-03-01").expect("the first of March is a day");
+    crate::catalogue::states(
+        "field",
+        [
+            ("line", typed(Field::new("name", "Name", line(), "Ada"))),
+            (
+                "line, empty with a prompt",
+                typed(Field::new("title", "Title", line(), "").prompt("Call it something")),
+            ),
+            (
+                "line, with a hint",
+                typed(Field::new("nick", "Nickname", line(), "").hint("What friends call you")),
+            ),
+            (
+                "line, refused",
+                typed(
+                    Field::new("mail", "Address", line(), "ada@example.test")
+                        .said(Said::Refused("That address is taken".into())),
+                ),
+            ),
+            (
+                "lines",
+                typed(Field::new(
+                    "note",
+                    "Note",
+                    Kind::Lines {
+                        most: std::num::NonZeroU8::MIN.saturating_add(3),
+                    },
+                    "First line",
+                )),
+            ),
+            (
+                "search",
+                typed(Field::new("find", "Find", Kind::Search { most: None }, "")),
+            ),
+            (
+                "verbatim, capitals",
+                typed(Field::new(
+                    "code",
+                    "Code",
+                    Kind::Verbatim {
+                        case: Case::Capitals,
+                        most: None,
+                    },
+                    "AB12",
+                )),
+            ),
+            (
+                "day",
+                typed(Field::new(
+                    "due",
+                    "Due",
+                    Kind::Day { min: Some(day) },
+                    "2026-03-05",
+                )),
+            ),
+        ],
+    )
+}
