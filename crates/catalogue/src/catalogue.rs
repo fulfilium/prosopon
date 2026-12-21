@@ -1,0 +1,581 @@
+//! The text of `CATALOGUE.md`: for each listed crate, the public items under the module a user names them by.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fmt::Write as _;
+use std::path::Path;
+
+use syn::{
+    Attribute, Expr, Field, FieldMutability, Fields, ImplItem, Item, ItemFn, ItemTrait, TraitItem,
+    TraitItemConst, TraitItemFn, Type, Visibility, parse_quote,
+};
+
+use crate::tree::{Binding, Target, Tree, attrs, derive_name, item_name};
+
+/// The file goes into a prompt, so it stays under this many bytes.
+const LIMIT: usize = 100_000;
+
+/// The crates an application builds on. The derive crates are read only for what `viewtree` and `clocked` re-export.
+const LISTED: &[&str] = &[
+    "clocked",
+    "components",
+    "prosopon",
+    "prosopon-store",
+    "scene",
+    "sourcefield",
+    "tiles",
+    "tileshost",
+    "typeset",
+    "viewtree",
+];
+const SUPPORT: &[&str] = &["clocked-derive", "viewtree-derive"];
+
+struct Line {
+    signature: String,
+    doc: Option<String>,
+}
+
+/// A crate and a module path inside it (empty for the root), in the order the file lists them.
+type Place = (usize, String);
+
+struct Book<'a> {
+    tree: &'a Tree,
+    /// A type's inherent impls, as the module and index of each `impl` item.
+    impls: HashMap<(usize, usize), Vec<(usize, usize)>>,
+    emitted: HashSet<(usize, usize)>,
+    sections: BTreeMap<Place, Vec<Line>>,
+}
+
+pub fn render(root: &Path) -> Result<String, String> {
+    let tree = Tree::load(root, LISTED, SUPPORT)?;
+    let mut book = Book {
+        impls: inherent_impls(&tree)?,
+        tree: &tree,
+        emitted: HashSet::new(),
+        sections: BTreeMap::new(),
+    };
+    for (krate, c) in tree.crates.iter().enumerate().filter(|(_, c)| c.listed) {
+        book.walk(c.root, krate, &mut Vec::new())?;
+    }
+    let text = book.text();
+    if text.len() > LIMIT {
+        return Err(format!(
+            "CATALOGUE.md would be {} bytes and the limit is {LIMIT}: it goes into a prompt. Leave out more items or shorten more lines in crates/catalogue.",
+            text.len()
+        ));
+    }
+    eprintln!("CATALOGUE.md: {} bytes", text.len());
+    for (krate, c) in tree.crates.iter().enumerate().filter(|(_, c)| c.listed) {
+        let n: usize = book
+            .sections
+            .iter()
+            .filter(|((k, _), _)| *k == krate)
+            .map(|(_, lines)| lines.len())
+            .sum();
+        eprintln!("  {}: {n} items", c.name);
+    }
+    Ok(text)
+}
+
+impl Book<'_> {
+    fn walk(&mut self, m: usize, krate: usize, path: &mut Vec<String>) -> Result<(), String> {
+        let tree = self.tree;
+        let here = || (krate, path.join("::"));
+        for (i, item) in tree.mods[m].items.iter().enumerate() {
+            if is_public(item) {
+                let at = here();
+                self.emit(m, i, at)?;
+            } else if is_macro_export(item) {
+                self.emit(m, i, (krate, String::new()))?;
+            }
+        }
+        for u in tree.mods[m].uses.iter().filter(|u| u.public) {
+            for target in tree.resolve(m, &u.path)? {
+                match (&u.binding, target) {
+                    (_, Target::Foreign) | (Binding::Glob, Target::Item(..)) => {}
+                    (Binding::Name(name), Target::Item(tm, ti)) => {
+                        if self.reexport_adds(tm, ti) {
+                            let renamed =
+                                item_name(&tree.mods[tm].items[ti]).is_some_and(|n| n != *name);
+                            if renamed {
+                                return Err(format!(
+                                    "`{}` is re-exported under another name; catalogue does not write those",
+                                    u.path.join("::")
+                                ));
+                            }
+                            let at = here();
+                            self.emit(tm, ti, at)?;
+                        }
+                    }
+                    (Binding::Name(_), Target::Module(inner)) => {
+                        if !tree.nameable(inner) {
+                            return Err(format!(
+                                "`{}` re-exports a module nobody can name otherwise",
+                                u.path.join("::")
+                            ));
+                        }
+                    }
+                    (Binding::Glob, Target::Module(inner)) => {
+                        for i in 0..tree.mods[inner].items.len() {
+                            if is_public(&tree.mods[inner].items[i]) && self.reexport_adds(inner, i)
+                            {
+                                let at = here();
+                                self.emit(inner, i, at)?;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for &kid in &tree.mods[m].kids {
+            if tree.mods[kid].public {
+                path.push(tree.mods[kid].name.clone());
+                self.walk(kid, krate, path)?;
+                path.pop();
+            }
+        }
+        Ok(())
+    }
+
+    /// A `pub use` writes an item the catalogue would not otherwise reach: one defined where a user cannot name it.
+    fn reexport_adds(&self, m: usize, i: usize) -> bool {
+        let item = &self.tree.mods[m].items[i];
+        (!self.tree.nameable(m) || !is_public(item)) && !self.emitted.contains(&(m, i))
+    }
+
+    fn emit(&mut self, m: usize, i: usize, at: Place) -> Result<(), String> {
+        if self.emitted.insert((m, i)) {
+            let lines = self.lines(m, i)?;
+            self.sections.entry(at).or_default().extend(lines);
+        }
+        Ok(())
+    }
+
+    fn lines(&self, m: usize, i: usize) -> Result<Vec<Line>, String> {
+        let item = &self.tree.mods[m].items[i];
+        let mut lines = Vec::new();
+        let doc = doc(attrs(item));
+        match item {
+            Item::Fn(f) => {
+                let signature = match macro_kind(&f.attrs) {
+                    Some(kind) => kind,
+                    None => shorten(&fn_text(f)),
+                };
+                lines.push(Line { signature, doc });
+            }
+            Item::Struct(s) => {
+                let mut s = s.clone();
+                s.attrs.clear();
+                s.vis = Visibility::Inherited;
+                elide_private(&mut s.fields);
+                lines.push(Line {
+                    signature: shorten(&print(Item::Struct(s))),
+                    doc,
+                });
+            }
+            Item::Enum(e) => lines.push(Line {
+                signature: enum_signature(e),
+                doc,
+            }),
+            Item::Trait(t) => lines.extend(trait_lines(t, doc)),
+            Item::Type(t) => {
+                let mut t = t.clone();
+                t.attrs.clear();
+                t.vis = Visibility::Inherited;
+                lines.push(Line {
+                    signature: shorten(&print(Item::Type(t))),
+                    doc,
+                });
+            }
+            Item::Const(c) => {
+                let mut c = c.clone();
+                c.attrs.clear();
+                c.vis = Visibility::Inherited;
+                c.expr = Box::new(parse_quote!(_));
+                lines.push(Line {
+                    signature: without_value(&print(Item::Const(c))),
+                    doc,
+                });
+            }
+            Item::Static(s) => {
+                let mut s = s.clone();
+                s.attrs.clear();
+                s.vis = Visibility::Inherited;
+                s.expr = Box::new(parse_quote!(_));
+                lines.push(Line {
+                    signature: without_value(&print(Item::Static(s))),
+                    doc,
+                });
+            }
+            Item::Macro(_) => {
+                let name = item_name(item).ok_or("a macro without a name")?;
+                lines.push(Line {
+                    signature: format!("macro {name}!"),
+                    doc,
+                });
+            }
+            other => {
+                return Err(format!(
+                    "catalogue does not write this kind of item: {}",
+                    print(other.clone())
+                ));
+            }
+        }
+        if matches!(item, Item::Struct(_) | Item::Enum(_)) {
+            let owner = item_name(item).ok_or("a type without a name")?;
+            for &(im, ii) in self.impls.get(&(m, i)).into_iter().flatten() {
+                let Item::Impl(imp) = &self.tree.mods[im].items[ii] else {
+                    continue;
+                };
+                for member in &imp.items {
+                    if let Some((member, doc)) = public_member(member) {
+                        lines.push(Line {
+                            signature: shorten(&member_text(&owner, member)),
+                            doc,
+                        });
+                    }
+                }
+            }
+        }
+        Ok(lines)
+    }
+
+    fn text(&self) -> String {
+        let mut out = String::from(
+            "# Catalogue\n\n\
+             The public items of this library, one line each: the signature, then the first line of its doc. A method or an\n\
+             associated item is written `fn Type::name`. Bounds are shortened, private fields are `..`.\n\
+             Generated by `cargo run -p catalogue`; do not edit.\n",
+        );
+        let mut last = None;
+        for ((krate, path), lines) in &self.sections {
+            let c = &self.tree.crates[*krate];
+            if last != Some(*krate) {
+                let _ = write!(out, "\n## {}\n\n{}\n", c.name, c.description);
+                last = Some(*krate);
+            }
+            if path.is_empty() {
+                out.push('\n');
+            } else {
+                let _ = write!(out, "\n### {}::{path}\n", c.name.replace('-', "_"));
+            }
+            for line in lines {
+                out.push_str("- ");
+                out.push_str(&line.signature);
+                if let Some(doc) = &line.doc {
+                    out.push_str(" // ");
+                    out.push_str(doc);
+                }
+                out.push('\n');
+            }
+        }
+        out
+    }
+}
+
+/// Where an item is: its module, then its place in the module.
+type At = (usize, usize);
+
+fn inherent_impls(tree: &Tree) -> Result<HashMap<At, Vec<At>>, String> {
+    let mut found: HashMap<At, Vec<At>> = HashMap::new();
+    for (m, module) in tree.mods.iter().enumerate() {
+        for (i, item) in module.items.iter().enumerate() {
+            let Item::Impl(imp) = item else { continue };
+            let (None, Type::Path(p)) = (&imp.trait_, &*imp.self_ty) else {
+                continue;
+            };
+            let path: Vec<String> = p
+                .path
+                .segments
+                .iter()
+                .map(|s| s.ident.to_string())
+                .collect();
+            for target in tree.resolve(m, &path)? {
+                if let Target::Item(tm, ti) = target {
+                    found.entry((tm, ti)).or_default().push((m, i));
+                }
+            }
+        }
+    }
+    Ok(found)
+}
+
+fn is_public(item: &Item) -> bool {
+    let vis = match item {
+        Item::Fn(i) => &i.vis,
+        Item::Struct(i) => &i.vis,
+        Item::Enum(i) => &i.vis,
+        Item::Union(i) => &i.vis,
+        Item::Trait(i) => &i.vis,
+        Item::TraitAlias(i) => &i.vis,
+        Item::Type(i) => &i.vis,
+        Item::Const(i) => &i.vis,
+        Item::Static(i) => &i.vis,
+        _ => return false,
+    };
+    matches!(vis, Visibility::Public(_))
+}
+
+fn is_macro_export(item: &Item) -> bool {
+    matches!(item, Item::Macro(m) if m.ident.is_some() && m.attrs.iter().any(|a| a.path().is_ident("macro_export")))
+}
+
+/// How a procedural macro is written: a derive as `#[derive(Name)]`, the others by their kind.
+fn macro_kind(attrs: &[Attribute]) -> Option<String> {
+    if let Some(name) = derive_name(attrs) {
+        return Some(format!("#[derive({name})]"));
+    }
+    None
+}
+
+/// The longest an enum is written with its variants' fields.
+const ENUM_WIDTH: usize = 160;
+
+/// The longest a doc line gets, in characters.
+const DOC_WIDTH: usize = 80;
+
+/// The doc line up to its first full stop, and no more than `DOC_WIDTH` characters, cut at a word.
+fn first_sentence(line: &str) -> String {
+    let sentence = line
+        .split_once(". ")
+        .map_or(line, |(head, _)| head)
+        .trim_end_matches('.');
+    if sentence.chars().count() <= DOC_WIDTH {
+        return sentence.to_string();
+    }
+    let cut: String = sentence.chars().take(DOC_WIDTH).collect();
+    let words = cut.rsplit_once(' ').map_or(cut.as_str(), |(head, _)| head);
+    format!("{}…", words.trim_end_matches([',', ';', ':']))
+}
+
+/// The first line of the item's doc.
+/// An enum on one line; when that is too long, with the variant names alone, the payloads being in the source.
+fn enum_signature(e: &syn::ItemEnum) -> String {
+    let mut e = e.clone();
+    e.attrs.clear();
+    e.vis = Visibility::Inherited;
+    for v in &mut e.variants {
+        v.attrs.clear();
+        v.fields.iter_mut().for_each(|f| f.attrs.clear());
+    }
+    let full = shorten(&print(Item::Enum(e.clone())));
+    if full.len() <= ENUM_WIDTH {
+        return full;
+    }
+    e.variants.iter_mut().for_each(|v| v.fields = Fields::Unit);
+    shorten(&print(Item::Enum(e)))
+}
+
+/// A trait's own line, then a line for each member that has no body to write.
+fn trait_lines(t: &syn::ItemTrait, doc: Option<String>) -> Vec<Line> {
+    let owner = t.ident.to_string();
+    let mut head = t.clone();
+    head.attrs.clear();
+    head.vis = Visibility::Inherited;
+    head.items.clear();
+    let mut lines = vec![Line {
+        signature: shorten(&print(Item::Trait(head))),
+        doc,
+    }];
+    for member in &t.items {
+        if let Some(member) = bodiless(member) {
+            let doc = doc_of_member(&member, &t.items);
+            lines.push(Line {
+                signature: shorten(&member_text(&owner, member)),
+                doc,
+            });
+        }
+    }
+    lines
+}
+
+/// A `const` or `static` as its signature, without the value, which the printer was given as `_`.
+fn without_value(text: &str) -> String {
+    text.trim_end_matches(" = _;").to_string()
+}
+
+fn doc(attrs: &[Attribute]) -> Option<String> {
+    attrs.iter().find_map(|a| match &a.meta {
+        syn::Meta::NameValue(nv) if nv.path.is_ident("doc") => match &nv.value {
+            Expr::Lit(syn::ExprLit {
+                lit: syn::Lit::Str(s),
+                ..
+            }) => {
+                let line = s.value().trim().to_string();
+                (!line.is_empty()).then(|| first_sentence(&line))
+            }
+            _ => None,
+        },
+        _ => None,
+    })
+}
+
+fn fn_text(f: &syn::ItemFn) -> String {
+    let bare = ItemFn {
+        attrs: Vec::new(),
+        vis: Visibility::Inherited,
+        sig: f.sig.clone(),
+        block: Box::new(parse_quote!({})),
+    };
+    print(Item::Fn(bare)).trim_end_matches(" {}").to_string()
+}
+
+/// A member of a trait with its attributes and its default removed, as what the caller sees of it.
+fn bodiless(member: &TraitItem) -> Option<TraitItem> {
+    match member {
+        TraitItem::Fn(f) => Some(TraitItem::Fn(TraitItemFn {
+            attrs: Vec::new(),
+            default: None,
+            semi_token: Some(syn::token::Semi::default()),
+            ..f.clone()
+        })),
+        TraitItem::Const(c) => Some(TraitItem::Const(TraitItemConst {
+            attrs: Vec::new(),
+            default: None,
+            ..c.clone()
+        })),
+        TraitItem::Type(t) => Some(TraitItem::Type(syn::TraitItemType {
+            attrs: Vec::new(),
+            default: None,
+            ..t.clone()
+        })),
+        _ => None,
+    }
+}
+
+fn doc_of_member(member: &TraitItem, all: &[TraitItem]) -> Option<String> {
+    let name = member_ident(member)?;
+    all.iter()
+        .find(|m| member_ident(m).as_deref() == Some(name.as_str()))
+        .and_then(|m| match m {
+            TraitItem::Fn(f) => doc(&f.attrs),
+            TraitItem::Const(c) => doc(&c.attrs),
+            TraitItem::Type(t) => doc(&t.attrs),
+            _ => None,
+        })
+}
+
+fn member_ident(member: &TraitItem) -> Option<String> {
+    match member {
+        TraitItem::Fn(f) => Some(f.sig.ident.to_string()),
+        TraitItem::Const(c) => Some(c.ident.to_string()),
+        TraitItem::Type(t) => Some(t.ident.to_string()),
+        _ => None,
+    }
+}
+
+/// A `pub` method or constant of an inherent impl, as a trait member, with its doc.
+fn public_member(member: &ImplItem) -> Option<(TraitItem, Option<String>)> {
+    match member {
+        ImplItem::Fn(f) if matches!(f.vis, Visibility::Public(_)) => Some((
+            TraitItem::Fn(TraitItemFn {
+                attrs: Vec::new(),
+                sig: f.sig.clone(),
+                default: None,
+                semi_token: Some(syn::token::Semi::default()),
+            }),
+            doc(&f.attrs),
+        )),
+        ImplItem::Const(c) if matches!(c.vis, Visibility::Public(_)) => Some((
+            TraitItem::Const(TraitItemConst {
+                attrs: Vec::new(),
+                const_token: c.const_token,
+                ident: c.ident.clone(),
+                generics: c.generics.clone(),
+                colon_token: c.colon_token,
+                ty: c.ty.clone(),
+                default: None,
+                semi_token: c.semi_token,
+            }),
+            doc(&c.attrs),
+        )),
+        _ => None,
+    }
+}
+
+/// `fn Owner::name(..)`: a member printed alone in a trait, with the owner put before its name.
+fn member_text(owner: &str, member: TraitItem) -> String {
+    let (keyword, name) = match &member {
+        TraitItem::Fn(f) => ("fn", f.sig.ident.to_string()),
+        TraitItem::Const(c) => ("const", c.ident.to_string()),
+        TraitItem::Type(t) => ("type", t.ident.to_string()),
+        _ => return String::new(),
+    };
+    let mut wrapper: ItemTrait = parse_quote!(
+        trait T {}
+    );
+    wrapper.items.push(member);
+    let text = print(Item::Trait(wrapper));
+    let inner = text
+        .trim_start_matches("trait T { ")
+        .trim_end_matches(" }")
+        .trim_end_matches(';')
+        .to_string();
+    inner.replacen(
+        &format!("{keyword} {name}"),
+        &format!("{keyword} {owner}::{name}"),
+        1,
+    )
+}
+
+/// Keeps the `pub` fields, and writes `..` for the others.
+fn elide_private(fields: &mut Fields) {
+    let marker = |named: bool| Field {
+        attrs: Vec::new(),
+        vis: Visibility::Inherited,
+        mutability: FieldMutability::None,
+        ident: named.then(|| parse_quote!(__)),
+        colon_token: named.then(Default::default),
+        ty: parse_quote!(__elided),
+    };
+    let (named, list) = match fields {
+        Fields::Named(f) => (true, &mut f.named),
+        Fields::Unnamed(f) => (false, &mut f.unnamed),
+        Fields::Unit => return,
+    };
+    let before = list.len();
+    let kept: Vec<Field> = list
+        .iter()
+        .filter(|f| matches!(f.vis, Visibility::Public(_)))
+        .cloned()
+        .map(|mut f| {
+            f.attrs.clear();
+            f
+        })
+        .collect();
+    let elided = kept.len() < before;
+    list.clear();
+    list.extend(kept);
+    if elided {
+        list.push(marker(named));
+    }
+}
+
+fn print(item: Item) -> String {
+    let file = syn::File {
+        shebang: None,
+        attrs: Vec::new(),
+        items: vec![item],
+    };
+    one_line(&prettyplease::unparse(&file))
+        .replace("__: __elided", "..")
+        .replace("__elided", "..")
+}
+
+/// The printer breaks long items over lines; the catalogue wants one.
+fn one_line(text: &str) -> String {
+    text.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .replace("( ", "(")
+        .replace(" )", ")")
+        .replace(", )", ")")
+        .replace(", }", " }")
+        .replace(", >", ">")
+}
+
+/// Shortens a line: a signature's `where` clause is for the compiler; the reader has the bounds at the item.
+fn shorten(text: &str) -> String {
+    let head = text.trim_end_matches(';').trim_end_matches(" {}");
+    let head = head.split_once(" where ").map_or(head, |(head, _)| head);
+    head.replace(",)", ")")
+}
