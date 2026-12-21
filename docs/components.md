@@ -701,7 +701,8 @@ Stages in the same wave need nothing from each other and can run at the same tim
 9. **The test of §10**, run with what stages 1 to 8 have. The session draws marked placeholders
    ("missing: chip row"). The output is the measures and the ordered list of missing pieces,
    checked against §9. Needs 8.
-10. **One library or piece per stage, most repeated first** (§9). Each comes with its catalogue
+10. **The authoring axis (§14)**, only after the About gate of stage 0 is met. Needs 0.
+11. **One library or piece per stage, most repeated first** (§9). Each comes with its catalogue
     entry, laws and pictures, and replaces every hand-drawn instance in the example and the recipe
     box. Its deletions come with it: `row` takes `Task::view` and its `Mark` calls; `shell::sheet`
     and the folds take `Sheet::drawn`, `Disclosure`'s body, one layer stack and `Fold::of_open`.
@@ -788,6 +789,51 @@ These figures were relayed from the application, which this paper does not read.
    answer comes, because there is no bind. The dependent question is the named `read_after` (§3.3).
 5. **What goes.** In the page: `Hold`, `Ask`, `Model`, `Msg`, the arms, the retry list and
    `subscriptions`. In `viewtree`: the store and `now` that a page with no writes is made to name.
+
+## 14. The authoring axis: who authors a write
+
+A page's own write is authored in one of two ways:
+
+- **(a) in the machine.** The tab calls `seal`, as the example does (`office.rs`, `Page::now`).
+- **(b) by the host's door.** The page's write goes out as an effect, and the door signs it. The
+  store learns the write's name from the door's answer. It holds the write as the person's own from
+  the tap, and counts it as settled when a reading's heads descend from it.
+
+There is one `Store`, with the author as a parameter chosen once when the page starts, as
+`Computes` is for who computes `f`:
+
+```rust
+pub enum Authors<S: Store> {
+    Tab  { seal: fn(&mut S, &S::Event, u64) -> Result<(), String> },
+    Door { ask: fn(&S::Event) -> DoorAsk, named: fn(&S::Answer) -> Option<ObjectKey> },
+}
+```
+
+Under `Door`, an own write is held under the tap's key until the door names it, then under its
+name. It is on its way until a reading's heads descend from that name, and refused when the door
+refuses. Its gap is the same three cases either way (§1). A page with no writes, §13, has no
+author.
+
+The reason is practical. In a real application, writes are signed at the host's replica door. A
+store that is always the author needed a second author or a second carrier each time it was tried.
+A page with writes uses this axis only after the About test of §13 wins.
+
+**The five questions.**
+
+1. **Meaning.** An own write is its event, its name once known, and its standing. It is settled
+   when some reading's heads descend from its name. The author decides who gives the name: the tab
+   at `seal`, or the door in its answer.
+2. **Already there.** `Store::{seal, own, frontier}`, `Stands::Held`, `Computes` as the pattern,
+   `Asking` for the door's ask, and `Gap`.
+3. **Laws.** Given the same events and door answers, `Tab` and `Door` give the same `Known` once
+   every name is known. A write is the person's own from the tap under both, with no flicker.
+   Settled is monotone. A write the door never names stays on its way, then kept here, and is
+   never dropped.
+4. **By construction.** The page does not know its author: `act` returns the same `Update` either
+   way. The runtime makes the door's ask, so the page's `Effect` still holds no write. A name comes
+   only from the door's answer, so the tab cannot make one up.
+5. **What goes.** In applications, the second author or carrier. Nothing in this repository, and
+   nothing is built until the About test wins.
 
 ## The five questions, for the whole
 
