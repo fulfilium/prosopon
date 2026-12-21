@@ -166,10 +166,10 @@ struct Ui {
 struct Shelf {
     #[part(lent = |k: &Known<State>| FieldLent::line("Add a book", &k.draft.value))]
     add: Field,
-    #[part(lent = |k: &Known<State>| ListLent {
-        loading: k.books.at.is_none(),
-        empty: "No books yet. Add one above.",
-        rows: k.books.value.keys(),
+    #[part(lent = |k: &Known<State>| match (k.books.at, k.books.value.is_empty()) {
+        (None, _) => ListLent::Loading,                     // the store has not answered
+        (Some(_), true) => ListLent::Empty("No books yet. Add one above."),
+        (Some(_), false) => ListLent::Rows(k.books.value.keys()),
     })]
     rows: List<BookId, ActionRow>,           // Keyed, lent per key below
 }
@@ -203,9 +203,9 @@ fn view(k: &Known<State>) -> Node<Act> {
 }
 ```
 
-The page holds no "sending", no "refused", no loading flag and no class: loading is
-`at.is_none()`, a row's standing is its `Mark`, the empty words are the list's lent, and the look
-is the tokens'. The long match on `outs` is the cost of the product's nested sums; the derive's
+The page holds no "sending", no "refused", no loading flag and no class: a list is lent one of
+three cases, `Loading`, `Empty(words)` or `Rows(keys)`, so it cannot be loading and empty at once;
+a row's standing is its `Mark`; and the look is the tokens'. The long match on `outs` is the cost of the product's nested sums; the derive's
 shapes (`UiField::Card(..)`) keep it flat enough, and the reuse application (section 7) counts it.
 
 ## 3. What makes a component reusable
