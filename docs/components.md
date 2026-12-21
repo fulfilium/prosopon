@@ -26,7 +26,8 @@ own rule for what gets in (§2):
 - **Surface**, for page authors: plain functions (§4) and small libraries of them (§6).
 
 The look moves to tokens. A gallery draws, tests and pictures every piece in every state from one
-list (§5).
+list. The agent's brief is the repository's one generated catalogue, `CATALOGUE.md` (#71),
+extended for the surface (§5).
 
 The paper is read through three lenses: the denotational designer (what it means), the algebraist
 (which structure, the weakest that works, and its laws), and the Elm designer (the commonest thing
@@ -344,22 +345,30 @@ pub fn catalogue() -> Vec<Catalogued>;
   390 × 844 and 1280 × 800, with the pictures checked in under `web/e2e/gallery/`. A missing state
   is missing from all three.
 
-- **The catalogue file: the interface to the agent.** One generated file, `docs/catalogue.md`,
-  goes whole into every page brief. It is not offered as a tool, because an offered outline goes
-  unread.
-  - *Generator.* `cargo run -p components --bin catalogue` writes it from the same sources: each
-    public surface function and inside operation, with its signature from rustdoc JSON, the first
-    line of its doc comment, its law (the one-line doc of its test in `laws.rs`) and its worked use
-    (a doc example that compiles as a doctest). The two pages of §6, surface and inside, are
-    included from `crates/components/examples/`, which compile.
-  - *Contents, per entry:* the name, the type, one line of meaning, one line of law, the wrong
-    page it refuses (from §3.6), and one worked call. Then the two worked pages, and the ordered
-    list of §12.
-  - *Size.* About 60 entries at about 120 tokens each, plus about 2,000 tokens for the two pages:
-    about 9,000 tokens, well under the 25,000-token budget, leaving room for the page's spec and
-    its own code. A contract test fails when it passes 12,000 tokens (counted as bytes ÷ 4), so it
-    stays a third of the budget.
-  - *Freshness.* CI regenerates it and fails on a diff, as `contract.rs` does for the wire types.
+- **The catalogue file: the interface to the agent.** It is `CATALOGUE.md` at the root, written
+  by the generator of #71, `crates/catalogue` (`syn` and `prettyplease`, stable Rust,
+  deterministic). CI already fails when it is stale. There is one catalogue, not a second one for
+  agents. It goes whole into every page brief and is not offered as a tool, because an offered
+  outline goes unread.
+  - *What #71 gives.* Every public item of the listed crates, one signature line and the first
+    sentence of its doc, under the module a user names it by.
+  - *What the extension adds, for the surface.* Each entry of `components` gains three lines: its
+    law (the one-line doc of its test in `laws.rs`), the wrong page it refuses (§3.6, the doc
+    line of its `trybuild` case) and a worked call (its first doctest). After the crates come the
+    two worked pages of §6, surface and inside, included from `crates/components/examples/`,
+    which compile, and the ordered list of §12.
+  - *The extension in #71's types.* `Line { signature, doc }` gains `law`, `refuses` and
+    `example`, each an `Option<String>`. The reader of `laws.rs` and `tests/ui/` keys them by
+    item name; it reads the `laws` module, which #71 leaves out of the list, without listing it.
+    `Book::text` adds the examples and the order after the crates. A surface item without a law
+    or a worked call is an error, as #71 makes any case it does not understand an error.
+  - *Size.* #71's one check stays the cap: under `LIMIT` (100,000 bytes, about 25,000 tokens)
+    where the text is built. The extension adds about 60 entries × 3 lines and the two pages,
+    about 30,000 bytes. The `components` part, with its extensions and the pages, has a second
+    check in the same place: under 48,000 bytes (12,000 tokens). Today's file is 96,700 bytes, so
+    the stage that lands the extension (§11) must also show the file under `LIMIT`. The room
+    comes from the deletions of §8, which come first. #71 chose `syn` over rustdoc JSON because
+    rustdoc JSON needs nightly and an unstable format, so the extension uses `syn` too.
 
 - **The test of reuse is a new application** (§10).
 
@@ -492,8 +501,8 @@ In `crates/components`:
   or a link.
 - `Sheet::drawn` beside `Sheet::view`, and `Disclosure`'s `Vec<Node<Never>>` body. Each becomes a
   structure taking `Node<A>`.
-- `Stack` with `stack::Named` and `LayerId`, or `Layers`, whichever stage 1 shows has fewer uses.
-  The one kept holds parts, and `layers.ts` drives it.
+- `Stack` with `stack::Named` and `LayerId`, or `Layers`, whichever has fewer uses when its stage
+  comes. The one kept holds parts, and `layers.ts` drives it.
 - `Fold::of_open(bool)`. The stored flag migrates to `Fold`.
 - `sheet::OVER_MS`, which moves to `components::motion`.
 
@@ -515,8 +524,8 @@ In the example (`crates/prosopon-example`):
 In applications, after the pin moves: every `lift`, per-page `Msg` wrapper, forwarding arm and
 "which is open" flag, and any trait whose methods describe a page shape.
 
-Each deletion lands in the stage that adds its replacement, with every use moved in the same pull
-request.
+Each deletion lands in the stage that adds its replacement (§11), with every use moved in the
+same pull request.
 
 ## 9. The next components, most used first
 
@@ -533,8 +542,8 @@ itself.
   about 60 to 130 lines a page.
 
 So the first thing to remove is the frame, not any one piece. The page expression of §6 (no
-wrapper, no forwarding arm, no flag, no list handling) removes it. Stage 1 lands `over`, the pile
-and `shell::page` before any new leaf.
+wrapper, no forwarding arm, no flag, no list handling) removes it. Stages 1, 4 and 5 (§11) land `over`, the
+pile and `shell::page` before any new piece.
 
 **Pieces, in order of the files that need them.** The commonest call is the shortest. Each is a
 surface function defined on a structure of §3.
@@ -589,7 +598,7 @@ library's shape.
 
 **What the fresh session gets.** A new Sonnet session, with no history and no other file, gets:
 
-- `docs/catalogue.md` (§5), whole, in the brief;
+- `CATALOGUE.md` (§5), whole, with its surface extension, in the brief;
 - a one-paragraph spec of the application or page;
 - a checkout where it may add only an application crate and its `web/src/<name>` entry.
 
@@ -639,28 +648,62 @@ the gallery's picture gate run over its pages.
 
 ## 11. Stages after this paper
 
-Each stage is one pull request of about 100 steps.
+Each stage is one pull request of about 100 steps. Each deletes, in the same pull request, the
+parts of §8 that it replaces, and moves every use. What removes the per-page frame comes first
+(§9). Stages in the same wave need nothing from each other and can run at the same time.
 
-1. **The structures, the frame, the surface leaves and the gallery.**
-   - In `viewtree`: `over`, with the prism and the traversal beside `Field`, and the layout monoid,
-     with the laws and the theorem. These remove the per-page frame that §9 measures first.
-   - The pile and `shell::page`, the first two composed pieces by files.
-   - The seven stateless components become functions.
-   - `catalogue()`, the `tokens.css` defaults, `components::motion`, the gallery and the picture
-     gate.
-   - The diagnostics of §3.6 with their `trybuild` cases, and the catalogue generator.
-   - The example moves in the same pull request.
-2. **The test of §10**, run with what stage 1 has. The session draws marked placeholders
+**Wave 1: needs nothing new.**
+
+1. **Optics and `over`.** Adds the prism and the traversal beside `Field` in `viewtree`, `over`,
+   their laws in `laws.rs`, and the composition theorem. Deletes
+   `gap::Mark::{row_class, secondary, press}`, because drawing moves into the traversal and
+   `over`. Needs nothing.
+2. **The seven stateless components as functions.** Adds `label`, `button`, `toggle`,
+   `checkbox`, `choice`, `field` and `action_sheet`, with an option carrying an act or a link.
+   Deletes `component.rs` and its `new`, `Ev` and `Out`, `PlacedChoice` and `PlacedToggle`,
+   `kit::{para, button, disclosure}`, and the example's hand-drawn `toward` button. Needs nothing.
+3. **Token defaults and motion.** Adds the defaults in `tokens.css`, `components::motion`, and the
+   contract test that writes the durations. Deletes `sheet::OVER_MS`. Needs nothing.
+
+**Wave 2.**
+
+4. **The layout monoid and the pile.** Adds the named layouts with `empty` as unit, and
+   `lists::list` and `lists::grouped` with their three cases, and their laws. Deletes the example's
+   index-keyed rows in `page.rs`. Needs 1.
+5. **The frame: `shell::page` and the reads.** Adds `read`, `map`, `zip` and `read_after` on
+   `kit::Reading`, `shell::page`, and the blanket `Page`. Deletes the hand-written `Page` items in
+   the example and its `offline_line`, which the root draws. Needs 1. Runs beside 4.
+6. **The gallery.** Adds `catalogue()` in each module, the gallery crate and page, and the picture
+   gate at 390 × 844 and 1280 × 800. Deletes nothing. Needs 2 and 3. Runs beside 4 and 5.
+
+**Wave 3.**
+
+7. **The diagnostics.** Adds `#[diagnostic::on_unimplemented]` on each structure's bounds and one
+   `trybuild` case per wrong page of §3.6. Deletes nothing. Needs 1, 4 and 5.
+
+**Wave 4.**
+
+8. **The catalogue extension and the worked pages.** Adds the law, refused-page and worked-call
+   lines to #71's generator (§5), a doctest on every surface item, and the two pages of §6 as
+   compiled files in `crates/components/examples/`. Deletes nothing. Needs #71 merged, and 6 and
+   7. It shows `CATALOGUE.md` under its cap.
+
+**Then.**
+
+9. **The test of §10**, run with what stages 1 to 8 have. The session draws marked placeholders
    ("missing: chip row"). The output is the measures and the ordered list of missing pieces,
-   checked against §9.
-3. **One library or piece per stage, most repeated first** (§9). Each comes with its catalogue,
-   laws and pictures. Every hand-drawn instance in the example and the recipe box is replaced in the
-   same pull request.
+   checked against §9. Needs 8.
+10. **One library or piece per stage, most repeated first** (§9). Each comes with its catalogue
+    entry, laws and pictures, and replaces every hand-drawn instance in the example and the recipe
+    box. Its deletions come with it: `row` takes `Task::view` and its `Mark` calls; `shell::sheet`
+    and the folds take `Sheet::drawn`, `Disclosure`'s body, one layer stack and `Fold::of_open`.
+    Each needs 8. Pieces that share no module can run at the same time.
 
 ## 12. The order of the catalogue, and what a page reads as
 
-The catalogue lists the surface in the order a page is written. That order is for the reader of a
-page and the agent's brief, not a course for a learner:
+`CATALOGUE.md` lists items by crate and module, as #71 sorts them. The extension ends it with the
+surface in the order a page is written. That order is for the reader of a page and the agent's
+brief, not a course for a learner:
 
 1. **data**: the `#[derive(Parts)]` state, each field placed `view`, `device` or `shared`, and a
    sum wherever a state could otherwise be impossible;
@@ -690,15 +733,15 @@ page of §6 is about 50 lines in place of about 150, and its body is its words a
 2. **Already there.** The lens (`Field<S>`, `Update::over`), pieces of the traversal (`Keyed`,
    `Kids::Keyed`, `gap_of`), the applicative (`kit::Reading::{map, both}`), the layers monoid
    (`Layers`/`Stack`) and map (`Node::map`). Missing: the prism, the traversal as one piece,
-   `over`, the named layouts, the diagnostics, `catalogue()` and its file, the token defaults, and
-   the libraries (each clears three uses, §9).
+   `over`, the named layouts, the diagnostics, `catalogue()`, the surface extension of #71's
+   `CATALOGUE.md`, the token defaults, and the libraries (each clears three uses, §9).
 3. **Laws.** The instance laws of each structure in `laws.rs`; the composition theorem (G, C, H
    and stillness hold for a composition when they hold for its parts); laws 1 to 6 per piece over
    `catalogue()`.
 4. **By construction.** Each structure's wrong page fails to compile, with an error that names the
    fix (§3.6). A leaf never sees a gap, and a piece takes no class. A state missing from the
-   catalogue is missing everywhere. The agent's brief is a generated file that cannot drift from
-   the code (§5).
+   catalogue is missing everywhere. The agent's brief is #71's generated file, extended with
+   laws, refused pages and worked calls, and CI keeps it from drifting from the code (§5).
 5. **What goes.** Everything listed in §8: the `Component` trait and seven needless machines, the
    placed twins, the leaf-shaped `Sheet` and `Disclosure`, one layer stack, `Fold::of_open`, the
    class-taking helpers, hand-written `Page` items, and in pages every `lift`, wrapper, forwarding
@@ -712,6 +755,7 @@ page of §6 is about 50 lines in place of about 150, and its body is its words a
 - **Code gets simpler.** One kind of thing instead of three, and leaves are functions. No page
   writes a wrapper, a forwarding arm, an act arm for a stateful piece, or a `Mark`. A reading page
   is about 50 lines instead of about 150.
-- **The cost.** Library authors write the diagnostics and their `trybuild` cases, and keep the
-  catalogue within a third of the agent's budget. The test of §10 shows whether that cost buys
+- **The cost.** Library authors write the diagnostics and their `trybuild` cases, give every
+  surface item a law and a worked call, and keep the surface part of `CATALOGUE.md` within a
+  third of the agent's budget. The test of §10 shows whether that cost buys
   reuse.
