@@ -2,6 +2,8 @@
 
 A page framework. A program is a model, a pure `update` and a `view`; a small host paints the view and runs the effects the program asks for. Written in Rust, painted by a small TypeScript host. Design: [docs/DESIGN.md](docs/DESIGN.md); state that lives over time, clocks and the scene: [docs/design-machines.md](docs/design-machines.md).
 
+Every public item of the library crates, one line each, is in [CATALOGUE.md](CATALOGUE.md). It is generated: `cargo run -p catalogue` writes it, and CI fails when it is out of date.
+
 ## A program
 
 A program implements `viewtree::Program`. Its associated types are:
