@@ -697,7 +697,7 @@ A page's view as data, the keyed diff that paints it, and the patches a painter 
 - macro export_machine! // A wasm-bindgen class `$class` over a [`Machine`]: `new()`…
 - macro export_stepper! // A wasm-bindgen class `$class` over a [`Stepper`]: `new()`, `reading()`…
 - macro view! // An element as data, expanding to `el` and `El`'s methods only:
-- macro question! // A question as a type: `question!(Added, "added", u64)`
+- macro question! // A question as a type: `question!(Added, "/added", u64)`
 
 ### viewtree::answer
 - struct Text(..) // The JSON text of an answer's body, in UTF-8, parsed once by the program…
@@ -1010,27 +1010,36 @@ A page's view as data, the keyed diff that paints it, and the patches a painter 
 - enum Whose { Person, Outside } // Whose the frame of a message from outside is
 
 ### viewtree::reads
-- trait Question: 'static // A question the server answers, by its name, with the type of the answer
-- const Question::NAME: &'static str
-- type Question::Answer: DeserializeOwned + Clone + 'static
+- trait Question // A question the server answers: the path the host fetches, and the type…
+- type Question::Answer: FromJson + Clone + 'static
+- fn Question::path(&self) -> String // The path the host fetches for the answer
 - const NO_ANSWER: &str // What a person sees while an answer is missing and the server was not…
-- struct Newest { .. } // The newest answer to each question, as the server last said it, and…
-- fn Newest::hear(&mut self, values: BTreeMap<String, Value>) // The server answered: each answer replaces the one before it, and the…
+- struct Newest { .. } // The body of the newest answer to each path, as the server last said it…
+- fn Newest::hear(&mut self, path: String, body: Vec<u8>) // The server answered `path`: the body replaces the one before it, and…
 - fn Newest::lose(&mut self) // The server was not reached
 - fn Newest::retry(&mut self) // The network is back, or the person asked again
 - struct Read<T> { .. } // What to ask and how to stand its answers as a `T`
-- const fn Read::questions(&self) -> &BTreeSet<&'static str> // The questions the read asks
+- const fn Read::questions(&self) -> &BTreeSet<String> // The questions the read asks
 - fn Read::stand(&self, newest: &Newest) -> Reading<T> // How the newest answers stand as a `T`
 - fn Read::map<U: 'static>(self, f: fn(T) -> U) -> Read<U> // The same questions, the answer changed
+- fn Read::reading(self) -> Read<Reading<T>> // The same questions, answered at once: the view is handed the standing…
 - fn Read::zip<U: Clone + 'static>(self, other: Read<U>) -> Read<(T, U)> // Both reads' questions; the answer is both answers once both have come
-- fn read<Q: Question>(_: Q) -> Read<Q::Answer> // The read of one question
+- fn read<Q: Question>(question: &Q) -> Read<Q::Answer> // The read of one question
 - struct Page<T> { pub reads: Read<T>, pub view: fn(&T) -> Node<Never> } // A page that reads: the answer, and how it is drawn
 - const fn page<T>(reads: Read<T>, view: fn(&T) -> Node<Never>) -> Page<T> // A page of what the server answers
 - trait Defines: 'static // An app's page of reads, as a type the runtime can name
 - type Defines::T: Clone + 'static
 - fn Defines::page() -> Page<Self::T>
-- struct Reads<D>(..) // The runtime of a page of reads
-- enum Msg { Heard(Heard<BTreeMap<String, Value>>), Again }
+- enum Standing<B> { Shown(B), Behind(B), Loading, Refused { words: String } } // How a page stands, with `B` what it shows
+- fn Standing::map<C>(self, f: impl FnOnce(B) -> C) -> Standing<C> // The same standing, `f` applied to what is shown
+- struct Again // The press that asks again
+- trait Frame: 'static // How an application draws any page's standing in its chrome
+- fn Frame::draw(standing: Standing<Node<Never>>) -> Node<Again>
+- struct Plain // The library's frame
+- struct Reads<D, F = Plain>(..) // The runtime of a page of reads
+- enum Fetching { Get { path: String }, Wait } // The source of a page of reads: a GET of one path, or a wait for the…
+- enum Slot { Path(String), Network } // The name of a source: one for each path asked, and one for the wait
+- enum Msg { Heard(Heard<(String, Vec<u8>)>), Again }
 
 ### viewtree::replica
 - enum Reach { Online, Offline } // Whether the store of record answered the last send
