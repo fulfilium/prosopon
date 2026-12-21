@@ -46,5 +46,9 @@ path = "tests/settle.rs"
 name = "sheet"
 path = "tests/sheet.rs"
 
+[[test]]
+name = "stack"
+path = "tests/stack.rs"
+
 [lints]
 workspace = true

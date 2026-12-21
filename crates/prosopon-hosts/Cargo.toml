@@ -1,0 +1,27 @@
+[package]
+name = "prosopon-hosts"
+description = "The browser hosts of layers, settled marks, focus, stay and toast on a page of their own"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "prosopon_hosts"
+path = "src/lib.rs"
+# The browser's module (`web/run.sh hosts`).
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+components = { path = "../components" }
+serde.workspace = true
+ts-rs.workspace = true
+viewtree = { path = "../viewtree", features = ["host"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.127"
+serde_json.workspace = true
+
+[lints]
+workspace = true

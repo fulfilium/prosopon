@@ -6,6 +6,7 @@ import type { Answer } from "../wire/generated/viewtree"
 import announce from "./announce"
 import effects from "./effects"
 import host from "./host"
+import toasts from "./toast"
 
 export namespace plain {
   // What such an application still says: its program, its door, its handlers, and how it listens and reads its surroundings.
@@ -35,7 +36,7 @@ export namespace plain {
   // The notice that stands while a reading waits is hidden while an act's own notice is up, and shown again after.
   const settle = (within: HTMLElement): void => {
     const line = within.querySelector<HTMLElement>(".toast.standing")
-    if (line !== null) line.hidden = within.querySelector(".toast:not(.standing)") !== null
+    if (line !== null) line.hidden = within.querySelector(".toast:not(.standing):not([hidden])") !== null
   }
 
   // "N updates" with a button that shows them, for as long as rows wait; none when 0.
@@ -57,22 +58,21 @@ export namespace plain {
     announce.shared().say(words, "Polite")
   }
 
-  // A notice in the page's root that goes after five seconds; `action` adds a button that does it and removes the notice.
-  // It is not a live region: the host's `Toast` and `Offer` handlers say the words through theirs.
-  export const toast: effects.Ports["toast"] = (words, action, within) => {
-    const notice = document.createElement("div")
-    notice.className = "toast"
-    notice.append(words)
-    if (action !== undefined) {
-      const button = document.createElement("button")
-      button.textContent = action.label
-      button.onclick = () => (action.onClick(), notice.remove(), settle(within))
-      notice.append(button)
-    }
-    within.append(notice)
-    settle(within)
-    setTimeout(() => (notice.remove(), settle(within)), 5000)
+  // One notice at a time in the page's root, which goes after `toasts.DWELL_MS`; `action` adds a button that does it and
+  // removes the notice. It is not a live region: the host's `Toast` and `Offer` handlers say the words through theirs.
+  const notices = new WeakMap<HTMLElement, toasts.Host>()
+  const noticesIn = (within: HTMLElement): toasts.Host => {
+    const held = notices.get(within)
+    if (held !== undefined) return held
+    const box = Object.assign(document.createElement("div"), { className: "toast", hidden: true })
+    within.append(box)
+    const made = toasts.host({ box: () => box, now: () => performance.now(), anchor: () => {}, changed: () => settle(within) })
+    notices.set(within, made)
+    return made
   }
+
+  export const toast: effects.Ports["toast"] = (words, action, within) =>
+    noticesIn(within).act(words, action && { ...action, lasts: toasts.DWELL_MS })
 
   export const refused = (path: string): Answer => ({ type: "Refused", status: 404, words: `no such path: ${path}` })
 

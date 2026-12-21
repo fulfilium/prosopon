@@ -3,12 +3,10 @@ use viewtree::node::{el, slot};
 use viewtree::{Node, Tag};
 
 use crate::component::Component;
-use crate::disclosure::{Fold, Header};
-use crate::inset::Inset;
+use crate::disclosure::Fold;
 use crate::label::Label;
 use crate::layers::Opener;
 use crate::sheet::{self, Sheet};
-use scene::Share;
 
 /// How an action looks and sounds: a destructive one is named so by its class, for the page's colour to answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -110,19 +108,8 @@ pub struct ActionSheet<T> {
 
 impl<T> ActionSheet<T> {
     #[must_use]
-    pub fn new(
-        header: impl Into<Header>,
-        fold: Fold,
-        body_id: impl Into<String>,
-        shown: Share,
-        inset: Inset,
-        opener: Opener,
-        actions: Actions<T>,
-    ) -> Self {
-        Self {
-            sheet: Sheet::new(header, fold, body_id, shown, inset, opener),
-            actions,
-        }
+    pub fn new(sheet: Sheet, actions: Actions<T>) -> Self {
+        Self { sheet, actions }
     }
 
     /// The sheet, for the page's regions and its motion.

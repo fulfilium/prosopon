@@ -17,6 +17,7 @@ pub mod laws;
 pub mod layers;
 pub mod settle;
 pub mod sheet;
+pub mod stack;
 pub mod toggle;
 
 pub use action_sheet::{Action, ActionSheet, Actions, Tone};

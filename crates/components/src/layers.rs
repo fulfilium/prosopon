@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use clocked::{Full, Keyed, Machine, Part, Readout, Reset, Tick};
 use scene::Scene;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 /// What a layer is known by. An application names its layers once, as constants.
@@ -13,7 +13,8 @@ pub struct LayerId(pub &'static str);
 
 /// Where focus was before a layer opened, and goes back to when it goes: the page itself, or the field marked
 /// `data-field` with this name (`Effect::Focus`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "type", content = "name")]
 pub enum Opener {
     Page,
     Field(String),

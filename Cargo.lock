@@ -3020,6 +3020,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "prosopon-hosts"
+version = "0.0.0"
+dependencies = [
+ "components",
+ "serde",
+ "serde_json",
+ "ts-rs",
+ "viewtree",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "prosopon-slides"
 version = "0.0.0"
 dependencies = [
