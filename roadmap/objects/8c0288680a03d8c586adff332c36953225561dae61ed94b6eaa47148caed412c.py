@@ -1,0 +1,1 @@
+Change(genesis='4124673e15233504743da34e9e998ff944c732eecacb8dbd8e528203b638a444', deps=('4d8c437fcdaf399ca935294118479f42d18e10d782f8ac9f6a52c5fe45c8773d',), event=SpecRevised(todo='commandstore', at=datetime(2026, 12, 21, 14, 58, 46, 740979), actor='assistant', spec=Flat(value=0.35), note=''))

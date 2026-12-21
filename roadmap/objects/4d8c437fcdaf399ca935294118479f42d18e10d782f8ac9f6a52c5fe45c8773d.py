@@ -1,0 +1,1 @@
+Change(genesis='4124673e15233504743da34e9e998ff944c732eecacb8dbd8e528203b638a444', deps=(), event=Created(todo='commandstore', at=datetime(2026, 12, 21, 14, 58, 46, 740979), actor='assistant', text='A page whose own writes are commands that a gate performs or refuses uses Page with a library store', note=''))
