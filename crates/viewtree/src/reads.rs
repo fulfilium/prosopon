@@ -7,9 +7,12 @@
 //! same set, and of `zip` the union. A question carries its place, so the host serves each one as a GET of its path.
 //!
 //! [`page`] pairs a read with a view of the answer, `fn(&T) -> Node`. The view is given the answer and never a
-//! standing, so a page cannot forget the loading or the refused case: the library draws "Loading…" until every
-//! answer has come and, when the server was not reached and an answer is still missing, the words and a "Try again"
-//! press. An answer already held stays shown through a lost connection.
+//! standing, so a page cannot forget the loading or the refused case. The application gives one [`Frame`] to the
+//! runtime, once: it draws a page's [`Standing`], the page's own view inside it when there is an answer, in the
+//! application's chrome. [`Plain`] is the frame the library draws when none is given: "Loading…" until every answer
+//! has come and, when the server was not reached and an answer is still missing, the words and a "Try again" press.
+//! An answer already held stays shown through a lost connection, as [`Standing::Behind`]. A page that wants the
+//! standing in its own view reads it with [`Read::reading`].
 //!
 //! The runtime holds the body of the newest answer to each path, as `Computes::Server { newest }` does for a page
 //! that writes, and listens to each path as a [`Fetching::Get`]. Offline, it waits for the network; "Try again", and
@@ -82,6 +85,12 @@ impl Newest {
     /// The server was not reached. The answers held are kept.
     pub fn lose(&mut self) {
         self.reach = Reach::Offline;
+    }
+
+    /// Whether the server was reached at the last answer.
+    #[must_use]
+    pub const fn reach(&self) -> Reach {
+        self.reach
     }
 
     /// The network is back, or the person asked again.
@@ -193,8 +202,59 @@ pub trait Defines: 'static {
     fn page() -> Page<Self::T>;
 }
 
+/// How a page stands, with `B` what it shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Standing<B> {
+    /// Every answer is held and the server was reached at the last one.
+    Shown(B),
+    /// Every answer is held, and the server was not reached since.
+    Behind(B),
+    /// An answer has not come.
+    Loading,
+    /// An answer will not come, or does not read, in these words.
+    Refused { words: String },
+}
+
+impl<B> Standing<B> {
+    /// The same standing with `f` made of what is shown.
+    pub fn map<C>(self, f: impl FnOnce(B) -> C) -> Standing<C> {
+        match self {
+            Self::Shown(b) => Standing::Shown(f(b)),
+            Self::Behind(b) => Standing::Behind(f(b)),
+            Self::Loading => Standing::Loading,
+            Self::Refused { words } => Standing::Refused { words },
+        }
+    }
+}
+
+/// The press that asks again, which a frame puts where the person can reach it when a page is refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Again;
+
+/// How an application draws the standing of any page of reads, inside its own chrome. It is given to [`Reads`] once, so
+/// a page does not name it.
+pub trait Frame: 'static {
+    fn draw(standing: Standing<Node<Never>>) -> Node<Again>;
+}
+
+/// The library's frame: what a page shows, "Loading…", or the words with a "Try again" press.
+pub struct Plain;
+
+impl Frame for Plain {
+    fn draw(standing: Standing<Node<Never>>) -> Node<Again> {
+        match standing {
+            Standing::Shown(body) | Standing::Behind(body) => body.map(|never| match never {}),
+            Standing::Loading => para("loading", "Loading…"),
+            Standing::Refused { words } => el(Tag::Div)
+                .child(para("refused", words))
+                .child(button("again", TRY_AGAIN, Again))
+                .node(),
+        }
+    }
+}
+
 /// The runtime of a page of reads.
-pub struct Reads<D>(PhantomData<D>);
+pub struct Reads<D, F = Plain>(PhantomData<(D, F)>);
 
 /// The source of a page of reads: a GET of one path, or a wait for the network.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, ts_rs::TS)]
@@ -220,7 +280,7 @@ pub enum Msg {
     Again,
 }
 
-impl<D: Defines> Program for Reads<D> {
+impl<D: Defines, F: Frame> Program for Reads<D, F> {
     type Model = Newest;
     type Msg = Msg;
     type Effect = Never;
@@ -243,14 +303,15 @@ impl<D: Defines> Program for Reads<D> {
 
     fn view(newest: &Newest) -> Node<Msg> {
         let Page { reads, view } = D::page();
-        match reads.stand(newest) {
-            Reading::Loading => para("loading", "Loading…"),
-            Reading::Error { e } => el(Tag::Div)
-                .child(para("refused", e))
-                .child(button("again", TRY_AGAIN, Msg::Again))
-                .node(),
-            Reading::Val { v } => view(&v).map(|never| match never {}),
-        }
+        let standing = match reads.stand(newest) {
+            Reading::Loading => Standing::Loading,
+            Reading::Error { e } => Standing::Refused { words: e },
+            Reading::Val { v } => match newest.reach() {
+                Reach::Online => Standing::Shown(view(&v)),
+                Reach::Offline => Standing::Behind(view(&v)),
+            },
+        };
+        F::draw(standing).map(|Again| Msg::Again)
     }
 
     fn subscriptions(newest: &Newest) -> Subs<Slot, Fetching> {
@@ -271,7 +332,7 @@ impl<D: Defines> Program for Reads<D> {
     }
 }
 
-impl<D: Defines> Hosted for Reads<D> {
+impl<D: Defines, F: Frame> Hosted for Reads<D, F> {
     type Told = Never;
     fn told(effect: Never, _: impl FnMut(Slot) -> crate::Handle) -> Never {
         effect

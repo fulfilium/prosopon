@@ -1000,6 +1000,7 @@ A page's view as data, the keyed diff that paints it, and the patches a painter 
 - struct Newest { .. } // The body of the newest answer to each path, as the server last said it, and…
 - fn Newest::hear(&mut self, path: String, body: Vec<u8>) // The server answered `path`: the body replaces the one before it, and the server…
 - fn Newest::lose(&mut self) // The server was not reached
+- const fn Newest::reach(&self) -> Reach // Whether the server was reached at the last answer
 - fn Newest::retry(&mut self) // The network is back, or the person asked again
 - struct Read<T> { .. } // What to ask and how to stand its answers as a `T`
 - const fn Read::questions(&self) -> &BTreeSet<String> // The questions the read asks
@@ -1012,7 +1013,13 @@ A page's view as data, the keyed diff that paints it, and the patches a painter 
 - trait Defines: 'static // An app's page of reads, as a type the runtime can name
 - type Defines::T: Clone + 'static
 - fn Defines::page() -> Page<Self::T>
-- struct Reads<D>(..) // The runtime of a page of reads
+- enum Standing<B> { Shown(B), Behind(B), Loading, Refused { words: String } } // How a page stands, with `B` what it shows
+- fn Standing::map<C>(self, f: impl FnOnce(B) -> C) -> Standing<C> // The same standing with `f` made of what is shown
+- struct Again // The press that asks again, which a frame puts where the person can reach it…
+- trait Frame: 'static // How an application draws the standing of any page of reads, inside its own…
+- fn Frame::draw(standing: Standing<Node<Never>>) -> Node<Again>
+- struct Plain // The library's frame: what a page shows, "Loading…", or the words with a "Try…
+- struct Reads<D, F = Plain>(..) // The runtime of a page of reads
 - enum Fetching { Get { path: String }, Wait } // The source of a page of reads: a GET of one path, or a wait for the network
 - enum Slot { Path(String), Network } // The name of a source: one for each path asked, and one for the wait while the…
 - enum Msg { Heard(Heard<(String, Vec<u8>)>), Again }
