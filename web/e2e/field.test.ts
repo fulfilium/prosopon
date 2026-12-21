@@ -14,14 +14,16 @@ const app = await suite("field", PHONE);
 
 const site = mkdtempSync(join(tmpdir(), "prosopon-field-"));
 copyFileSync("web/serve.mjs", join(site, "serve.mjs"));
+copyFileSync("web/src/prosopon/tokens.css", join(site, "tokens.css"));
 copyFileSync("web/src/prosopon/components.css", join(site, "components.css"));
 execFileSync("esbuild", ["web/src/prosopon/grow.ts", "--bundle", "--format=esm", "--target=es2022", `--outfile=${join(site, "grow.js")}`], { encoding: "utf8" });
 writeFileSync(
   join(site, "index.html"),
   `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="components.css">
-<style>html { overflow-anchor: none } :root { --tap: 44px; --line: #888; --sheet: #fff; --s-3: 12px; --t-body: 16px; --t-small: 13px; --f-sans: sans-serif; }</style>
+<style>html { overflow-anchor: none }</style>
 <div class="field"><label class="field-label" for="draft">Draft</label>
 <textarea id="draft" class="tap field-input" rows="1" data-most="6"></textarea></div>
 <div style="height: 1200px; overflow-anchor: none"></div>

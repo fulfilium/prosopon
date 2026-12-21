@@ -1,7 +1,7 @@
-/* The look of the parts in `crates/components`: structure only, over custom properties. A page sets
-   these on a root it owns: --tap, --line, --sheet, --rule, --primary, --on-primary, --tint, --ink-muted,
-   --r-pill, --s-3, --s-3h, --t-body, --t-small, --t-tiny, --f-sans, and for a sheet --scrim, --destructive, --z-sheet, --s-4. This
-   file holds no colour of its own. */
+/* The look of the parts in `crates/components`: structure only, over the custom properties of `tokens.css`, which a page
+   links first and may override on :root. This file holds no colour, no duration and no size that a token names. The
+   pieces of a page that no token names (`--paper`, `--problem`, `--offline`, `--on-offline`, `--tag-*`, `--inset`,
+   `--shown`) are the page's own. */
 
 .tap {
   min-height: var(--tap);
@@ -15,9 +15,9 @@
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-pill);
-  background: var(--sheet);
+  background: var(--surface);
 }
 
 .choice::-webkit-scrollbar {
@@ -70,8 +70,8 @@
   display: inline-flex;
   align-items: center;
   gap: 0.35em; /* em: beside a glyph */
-  padding: 0 var(--s-3h);
-  border: 2px solid var(--line);
+  padding: 0 var(--s-3);
+  border: 2px solid var(--rule);
   border-radius: var(--r-pill);
   background: none;
   color: var(--primary);
@@ -99,8 +99,7 @@
 
 /* The same parts with `Role::Switch`: the label, then a track (`::after`) with a thumb (`::before`) over it. The
    thumb sits at the track's right edge and is shifted left by a transform when off; `aria-checked` changes the
-   transform, and the thumb slides between the two places over `--motion-press`. The fallback in `var()` applies
-   where the application sets no token, and reduced motion removes the slide. */
+   transform, and the thumb slides between the two places over `--m-quick`, which is 0 under reduced motion. */
 .toggle[role="switch"] {
   position: relative;
   gap: 0.75em; /* em: beside a track */
@@ -115,7 +114,7 @@
   width: 2.5em;
   height: 1.5em;
   border-radius: var(--r-pill);
-  background-color: var(--line);
+  background-color: var(--rule);
 }
 
 .toggle[role="switch"]::before {
@@ -126,10 +125,10 @@
   width: 1.1em;
   height: 1.1em;
   border-radius: var(--r-pill);
-  background-color: var(--sheet);
+  background-color: var(--surface);
   z-index: 1;
   transform: translateX(-1em); /* 2.5em track - 2 * 0.2em inset - 1.1em thumb */
-  transition: transform var(--motion-press, 150ms);
+  transition: transform var(--m-quick);
 }
 
 .toggle[role="switch"][aria-checked="true"]::after {
@@ -171,9 +170,9 @@
   justify-content: center;
   width: 1.4em;
   height: 1.4em;
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: 0.3em;
-  background: var(--sheet);
+  background: var(--surface);
   color: var(--on-primary);
   font-size: 0.9em;
   font-weight: 700;
@@ -208,7 +207,7 @@
   align-items: center;
   justify-content: center;
   gap: 0.35em; /* em: beside a glyph */
-  padding: 0 var(--s-3h);
+  padding: 0 var(--s-3);
   border: 2px solid var(--primary);
   border-radius: var(--r-pill);
   background: var(--primary);
@@ -236,8 +235,7 @@
 }
 
 /* Open and shut a body (`Disclosure`): a full-width header with a chevron at its end. `aria-expanded` turns the
-   chevron a quarter turn over `--motion-fold`; the fallback in `var()` applies where the application sets no token,
-   and reduced motion removes the turn. */
+   chevron a quarter turn over `--m-quick`, which is 0 under reduced motion. */
 .fold {
   display: flex;
   align-items: center;
@@ -261,7 +259,7 @@
   border-right: 2px solid currentcolor;
   border-bottom: 2px solid currentcolor;
   transform: rotate(-45deg); /* points right when shut */
-  transition: transform var(--motion-fold, 150ms);
+  transition: transform var(--m-quick);
 }
 
 .fold[aria-expanded="true"] .chevron {
@@ -287,7 +285,7 @@
 .sheet-layer {
   position: fixed;
   inset: 0;
-  z-index: var(--z-sheet, 100);
+  z-index: var(--z-sheet);
   pointer-events: none;
 }
 
@@ -304,10 +302,10 @@
   inset-inline: 0;
   bottom: var(--inset, 0px);
   box-sizing: border-box;
-  max-height: calc(100% - var(--inset, 0px) - var(--s-4, 1.5rem));
+  max-height: calc(100% - var(--inset, 0px) - var(--s-4));
   overflow-y: auto;
   overscroll-behavior: contain;
-  background: var(--sheet);
+  background: var(--surface);
   transform: translateY(calc((1 - var(--shown, 0)) * 100%));
   pointer-events: auto;
 }
@@ -317,7 +315,7 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  height: 44px;
+  height: var(--tap);
 }
 
 .sheet .grabber::before {
@@ -351,11 +349,11 @@
 
 /* Type words or a day (`Field`): the label, a hint, the control at the thumb's height, and a refusal under it. A field
    of lines is one line high until the host grows it (`grow.ts`), so its line height is a number the host can read.
-   `--refused` is the page's colour for a refusal; where it sets none the border and the words keep their own. */
+   A refusal is drawn in `--destructive`. */
 .field {
   display: flex;
   flex-direction: column;
-  gap: var(--s-1, 0.25rem);
+  gap: var(--s-1);
   min-width: 0;
 }
 
@@ -372,10 +370,10 @@
 .field-input {
   box-sizing: border-box;
   width: 100%;
-  padding: var(--s-2, 0.5rem) var(--s-3);
-  border: 2px solid var(--line);
-  border-radius: var(--r-field, 0.5rem);
-  background: var(--sheet);
+  padding: var(--s-2) var(--s-3);
+  border: 2px solid var(--rule);
+  border-radius: var(--r-card);
+  background: var(--surface);
   color: inherit;
   font: 400 var(--t-body) / 1.4 var(--f-sans);
 }
@@ -387,13 +385,13 @@ textarea.field-input {
 }
 
 .field-input[aria-invalid="true"] {
-  border-color: var(--refused);
+  border-color: var(--destructive);
 }
 
 .field-said {
   margin: 0;
   font: 400 var(--t-small) / 1.3 var(--f-sans);
-  color: var(--refused);
+  color: var(--destructive);
 }
 
 /* A control whose press waits for its answer (the host sets `aria-busy`). It takes no press. A wait that
@@ -467,9 +465,9 @@ textarea.field-input {
    (`--paper`, `--tag-key`, `--tag-str`, `--tag-comment`, `--tag-num`, `--tag-func`, `--problem`); an unset one leaves the text's own. */
 .sourcefield-editor {
   position: relative;
-  border: 2px solid var(--line);
-  border-radius: 0.5rem;
-  background: var(--sheet);
+  border: 2px solid var(--rule);
+  border-radius: var(--r-card);
+  background: var(--surface);
 }
 
 .sourcefield-shade,
@@ -524,15 +522,15 @@ textarea.field-input {
 .sourcefield-menu {
   position: absolute;
   inset: 100% 0 auto;
-  z-index: var(--z-sheet, 100);
+  z-index: var(--z-sheet);
   margin: 0.25rem 0 0;
   padding: 0;
   max-height: 40vh;
   overflow-y: auto;
   list-style: none;
-  border: 2px solid var(--line);
-  border-radius: 0.5rem;
-  background: var(--sheet);
+  border: 2px solid var(--rule);
+  border-radius: var(--r-card);
+  background: var(--surface);
 }
 
 .sourcefield-item {
@@ -576,8 +574,8 @@ textarea.field-input {
 /* The last page that compiled. While the text does not compile it stays, dimmed, so the page the reader had is still there. */
 .sourcefield-preview {
   margin-top: 0.5rem;
-  border: 2px solid var(--line);
-  border-radius: 0.5rem;
+  border: 2px solid var(--rule);
+  border-radius: var(--r-card);
   overflow: hidden;
 }
 
@@ -602,7 +600,7 @@ textarea.field-input {
 .tile {
   container: tile / inline-size;
   /* Room for a focus ring against the scroller, the same alone as beside another, so the text stays still. */
-  padding: 0 var(--s-1h, 4px);
+  padding: 0 var(--s-1);
 }
 
 body:has(#view.tiled) {

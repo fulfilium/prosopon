@@ -195,6 +195,7 @@
               find . -type f ! -name '*.ts' -exec cp --parents --no-preserve=mode -t "$out" {} +
               cp ${wasm}/web/${module}.js ${wasm}/web/${module}_bg.wasm "$out/"
               cp ${./web/src/prosopon/components.css} "$out/components.css"
+              cp ${./web/src/prosopon/tokens.css} "$out/tokens.css"
               cp ${./web/serve.mjs} "$out/serve.mjs"
               cp -r --no-preserve=mode ${assets}/. "$out/"
               runHook postBuild

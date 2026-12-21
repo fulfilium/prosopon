@@ -1,4 +1,4 @@
-// The host of `components::Settle`: a mark on screen whose share changes settles to the new one over `--motion-settle`,
+// The host of `components::Settle`: a mark on screen whose share changes settles to the new one over `--m-sheet`,
 // asking a frame only while it moves. A mark drawn for the first time rests.
 
 import type { Settle, SettleEvent, SettleQuestion } from "../wire/generated/components"
@@ -22,7 +22,7 @@ export namespace settled {
 
   // The token is a time in the stylesheet, `0s` with reduced motion.
   const over = (): number => {
-    const t = getComputedStyle(document.documentElement).getPropertyValue("--motion-settle").trim()
+    const t = getComputedStyle(document.documentElement).getPropertyValue("--m-sheet").trim()
     return t.endsWith("ms") ? parseFloat(t) : parseFloat(t) * 1000
   }
 
