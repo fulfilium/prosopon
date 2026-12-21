@@ -6,9 +6,10 @@ use viewtree::kit::{button, para};
 use viewtree::node::block;
 use viewtree::page::{HostedPage, Page};
 use viewtree::replica::Computes;
-use viewtree::state::{Known, Set, Update};
+use viewtree::state::{Known, KnownPart, Set, Update};
 use viewtree::{Answer, Handle, Node, Parts, Text, view};
 
+use crate::added::Added;
 use crate::row::{Row, RowId, Said};
 use crate::tasks::{Event, Tasks};
 use crate::{Ask, Effect, Wire};
@@ -19,8 +20,8 @@ pub const TICK: u32 = 2000;
 /// The lines the feed starts with: enough that a phone scrolls.
 const FIRST_LINES: u32 = 12;
 
-/// What the page is made of, and where each part lives: the tasks are shared through the store, the rest is only
-/// what this page shows.
+/// What the page is made of, and where each part lives: the tasks and the count of tasks added are shared through
+/// the store, the rest is only what this page shows.
 #[derive(Parts)]
 #[store(Shelf<Tasks>)]
 #[expect(
@@ -30,6 +31,8 @@ const FIRST_LINES: u32 = 12;
 pub struct State {
     #[place(shared = "tasks")]
     tasks: Tasks,
+    #[place(shared = "tasks")]
+    added: Added,
     #[place(view)]
     count: Set<i64>,
     #[place(view)]
@@ -50,6 +53,8 @@ pub enum Act {
     Take(String),
     /// The person asks that a done task be open again.
     Undo(String),
+    /// The person adds a task.
+    AddTask,
     /// The host's answer to an [`Ask`].
     Answered(Ask, Answer<Text>),
 }
@@ -96,11 +101,12 @@ impl Page for Example {
     type Effect = Effect;
     type Flags = Flags;
 
-    /// The tab folds the tasks.
+    /// The tab folds the tasks; the server counts the tasks added.
     fn init(Flags(store): Flags) -> (StateReplica, Vec<Effect>) {
         let replica = StateReplica {
             store,
             tasks: Computes::tab(),
+            added: Computes::server("added"),
         };
         (replica, vec![typeset(0), tick()])
     }
@@ -124,6 +130,14 @@ impl Page for Example {
             ),
             Act::Take(id) => (State::tasks(Event::Take { id }), vec![]),
             Act::Undo(id) => (State::tasks(Event::Undo { id }), vec![]),
+            Act::AddTask => {
+                let n = known.tasks.value.len() + 1;
+                let add = Event::Add {
+                    id: format!("added-{n}"),
+                    title: format!("Task {n}"),
+                };
+                (State::tasks(add), vec![])
+            }
             Act::Answered(Ask::Typeset { count }, answer) => {
                 (Update::none(), typeset_answered(count, answer))
             }
@@ -168,7 +182,12 @@ impl Page for Example {
                 button("increment", "+", Act::Increment),
             ] },
             view! { Section "typeset" [block(Ask::key(known.count.value), known.count.value.to_string())] },
-            view! { Section "tasks" [view! { Ul "tasklist" => tasks }, offline_line(&known.tasks)] },
+            view! { Section "tasks" [
+                para("added", added(&known.added)),
+                button("addtask", "Add a task", Act::AddTask),
+                view! { Ul "tasklist" => tasks },
+                offline_line(&known.tasks),
+            ] },
             view! { Section "feed" [view! { Ul "lines" => feed }] },
             view! { Section "rows" [
                 button("add", "Add a row", Act::AddRow),
@@ -187,6 +206,14 @@ fn feed(ticks: u32) -> Vec<u32> {
         lines.insert(at.min(lines.len()), n);
     }
     lines
+}
+
+/// The count of tasks added, or an ellipsis while no answer has come.
+fn added(part: &KnownPart<Added>) -> String {
+    match part.at {
+        Some(_) => format!("Tasks added: {}", part.value),
+        None => "Tasks added: …".to_owned(),
+    }
 }
 
 fn counted(count: i64) -> (Update<State>, Vec<Effect>) {

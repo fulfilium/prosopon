@@ -1,5 +1,6 @@
 //! The example's store of record, kept in the browser page: no server runs behind it. It holds two tasks, takes the
-//! objects a page sends and answers with everything it holds. It refuses every lifecycle write about the second task in its
+//! objects a page sends and answers with everything it holds, and with the count of tasks added when the page asks
+//! for the reading `added`. It refuses every lifecycle write about the second task in its
 //! words, which is how the page shows a refusal.
 
 use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
@@ -8,10 +9,11 @@ use prodrome::event::{Hash, TodoEvent};
 use prodrome::schema::both::Both;
 use prodrome::schema::side::Side;
 use prosopon_store::covers::refusals;
-use prosopon_store::shelf::{Object, Shelf, Stored, genesis};
+use prosopon_store::shelf::{Object, Shelf, Stored, Value, Valued, genesis};
 use serde::Deserialize;
 use viewtree::replica::Store as _;
 
+use crate::added;
 use crate::tasks::{Event, Tasks};
 
 /// When the seed tasks were written, in ms since 1970: the first moment of 2026 in UTC.
@@ -23,11 +25,15 @@ pub const CLOSED: &str = "sign-off";
 /// What the office says when it refuses.
 pub const WORDS: &str = "Needs a second person";
 
-/// What a page sends the office: its writes. The office computes no reading.
+/// What a page sends the office: its writes, and the readings it asks for.
 #[derive(Debug, Deserialize)]
 pub struct Sent {
     pub objects: Vec<Object>,
+    pub readings: Vec<String>,
 }
+
+/// The one reading the office computes.
+pub const ADDED: &str = "added";
 
 /// The store of record: every object it was sent, and the words of each it refused.
 pub struct Office {
@@ -117,14 +123,28 @@ impl Office {
         Ok(())
     }
 
-    /// Everything the office holds, and the heads of what it took.
-    #[must_use]
-    pub fn frame(&self) -> Stored {
-        Stored {
+    /// Everything the office holds, the heads of what it took, and the value of each reading asked for that it
+    /// computes, at those heads.
+    ///
+    /// # Errors
+    /// What the office holds has no honest reading.
+    pub fn frame(&self, readings: &[String]) -> Result<Stored, String> {
+        let mut values = BTreeMap::new();
+        if readings.iter().any(|reading| reading == ADDED) {
+            let count = added::count(&Shelf::<Tasks>::replica(&self.objects)?)?;
+            values.insert(
+                ADDED.to_owned(),
+                Valued {
+                    heads: self.heads.clone(),
+                    value: Value(count.into()),
+                },
+            );
+        }
+        Ok(Stored {
             objects: self.objects.values().cloned().collect(),
             heads: self.heads.clone(),
-            values: BTreeMap::new(),
-        }
+            values,
+        })
     }
 
     /// Takes the body of a page's send and answers with the frame, both as the page's JSON.
@@ -133,18 +153,18 @@ impl Office {
     ///
     /// The body is not a send.
     pub fn send(&mut self, body: &str) -> Result<String, String> {
-        let Sent { objects } = serde_json::from_str(body).map_err(|e| e.to_string())?;
+        let Sent { objects, readings } = serde_json::from_str(body).map_err(|e| e.to_string())?;
         self.receive(objects)?;
-        self.frame_json()
+        self.frame_json(&readings)
     }
 
-    /// The frame as the page reads it.
+    /// The frame as the page reads it, with the readings asked for.
     ///
     /// # Errors
     ///
     /// The frame has no print.
-    pub fn frame_json(&self) -> Result<String, String> {
-        serde_json::to_string(&self.frame()).map_err(|e| e.to_string())
+    pub fn frame_json(&self, readings: &[String]) -> Result<String, String> {
+        serde_json::to_string(&self.frame(readings)?).map_err(|e| e.to_string())
     }
 }
 
@@ -166,9 +186,9 @@ mod browser {
                 .map_err(|e| JsError::new(&e))
         }
 
-        /// What the office holds, as the frame.
+        /// What the office holds, as the frame, with no reading.
         pub fn frame(&self) -> Result<String, JsError> {
-            self.0.frame_json().map_err(|e| JsError::new(&e))
+            self.0.frame_json(&[]).map_err(|e| JsError::new(&e))
         }
 
         /// Takes a page's send and answers with the frame.

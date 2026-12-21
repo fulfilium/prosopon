@@ -187,3 +187,32 @@ app.scene("a write kept on the device for want of the connection is one line for
   assert.deepEqual(await app.page.evaluate(heights), before, "no row changed its height");
   await app.page.screenshot(join(SHOTS, "tasks-4-kept-here.png"));
 });
+
+// The count of tasks added is the server's: the page shows its newest answer, plus one for each of the person's own adds
+// it does not cover yet, so a tap counts at once, and a tap with the server out of reach counts and is kept here.
+const added = `document.querySelector(".added")?.textContent`;
+
+app.scene("a task added counts at once, and the server's next answer agrees", async () => {
+  await app.page.navigate(BASE);
+  await app.page.waitFor(`${added} === "Tasks added: 2"`);
+  await app.page.screenshot(join(SHOTS, "added-1-before.png"));
+
+  await app.page.click(".addtask");
+  assert.equal(await app.page.evaluate(added), "Tasks added: 3", "the tap counts in the same frame");
+  assert.equal(await app.page.evaluate(`${states}.length`), 3, "the new task is a row at once");
+  await app.page.screenshot(join(SHOTS, "added-2-just-tapped.png"));
+
+  await new Promise((resume) => setTimeout(resume, 800));
+  assert.equal(await app.page.evaluate(added), "Tasks added: 3", "the server's answer covers the add and agrees");
+  await app.page.screenshot(join(SHOTS, "added-4-done.png"));
+});
+
+app.scene("a task added while the server is out of reach counts at once and is kept here", async () => {
+  await app.page.navigate(`${BASE}?answer=drops`);
+  await app.page.waitFor(`${added} === "Tasks added: 2"`);
+  await app.page.click(".addtask");
+  assert.equal(await app.page.evaluate(added), "Tasks added: 3", "the tap counts in the same frame");
+  await app.page.waitFor(`document.querySelector(".pinned")?.textContent?.startsWith("Offline.") === true`);
+  assert.equal(await app.page.evaluate(added), "Tasks added: 3", "the count keeps the add while it is kept here");
+  await app.page.screenshot(join(SHOTS, "added-3-kept-here.png"));
+});

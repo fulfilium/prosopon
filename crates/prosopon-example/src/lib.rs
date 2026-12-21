@@ -4,6 +4,7 @@
 //! owns the tasks' replica and sends their writes.
 #![forbid(unsafe_code)]
 
+pub mod added;
 pub mod ask;
 pub mod office;
 pub mod page;

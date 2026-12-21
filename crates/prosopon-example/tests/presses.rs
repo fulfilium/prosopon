@@ -1,12 +1,18 @@
-//! Every press of the example answers, in a page with no rows, one row and several.
+//! Every press of the example answers, in a page with no rows, one row and several. A task added while the office is
+//! out of reach counts at once, and its gap says it is kept here.
 
-use prosopon_example::office::Office;
+use prosopon_example::office::{ADDED, Office};
 use prosopon_example::{Act, ExampleProgram};
-use viewtree::page::Msg;
+use viewtree::page::{Heard, Msg};
+use viewtree::state::Gap;
 use viewtree::{Program, silent_presses};
 
 fn opened() -> <ExampleProgram as Program>::Model {
-    let objects = Office::open().expect("a store").frame().objects;
+    let objects = Office::open()
+        .expect("a store")
+        .frame(&[])
+        .expect("a frame")
+        .objects;
     let flags =
         serde_json::json!({"actor": "ada", "epoch": 1_800_000_000_000_u64, "objects": objects});
     ExampleProgram::init(prodrome_json::from_str(&flags.to_string()).expect("flags")).0
@@ -36,4 +42,25 @@ fn every_press_answers() {
             .collect::<Vec<_>>()
             .join("\n")
     );
+}
+
+#[test]
+fn a_task_added_out_of_reach_counts_at_once_and_is_kept_here() {
+    let mut model = opened();
+    let answer = Office::open()
+        .expect("a store")
+        .frame(&[ADDED.to_owned()])
+        .expect("a frame");
+    ExampleProgram::update(&mut model, Msg::Store(Heard::Took(answer)));
+    ExampleProgram::update(&mut model, Msg::Store(Heard::Unreached));
+    let before = model.known().expect("running").added.clone();
+    assert_eq!(before.value, 2, "the office counts its two tasks");
+    assert!(before.gap.is_empty());
+
+    ExampleProgram::update(&mut model, Msg::Act(Act::AddTask));
+    let after = &model.known().expect("running").added;
+    assert_eq!(after.value, 3);
+    assert_eq!(after.at, before.at, "no answer came");
+    let gaps: Vec<&Gap> = after.gap.values().map(|unsettled| &unsettled.gap).collect();
+    assert_eq!(gaps, [&Gap::KeptHere]);
 }
