@@ -689,6 +689,7 @@ A page's view as data, the keyed diff that paints it, and the patches a painter 
 - macro export_machine! // A wasm-bindgen class `$class` over a [`Machine`]: `new()`, `step(event)`, which…
 - macro export_stepper! // A wasm-bindgen class `$class` over a [`Stepper`]: `new()`, `reading()` and…
 - macro view! // An element as data, expanding to `el` and `El`'s methods only:
+- macro question! // A question as a type: `question!(Added, "added", u64)`
 
 ### viewtree::answer
 - struct Text(..) // The JSON text of an answer's body, in UTF-8, parsed once by the program that…
@@ -885,21 +886,23 @@ A page's view as data, the keyed diff that paints it, and the patches a painter 
 - type Page::Act: Clone + 'static // The person's acts and the world's
 - type Page::Effect: Asking // What the page asks of the world
 - type Page::Flags
-- fn Page::init(flags: Self::Flags) -> (<Self::State as Parts>::Replica, Vec<Self::Effect>) // The replica: the store, and for each shared part whether the tab or the server…
+- fn Page::init(flags: Self::Flags) -> (Vec<Self::Act>, Vec<Self::Effect>) // The acts the page starts with, and the effects it asks first
 - fn Page::act(known: &Known<Self::State>, act: Self::Act) -> (Update<Self::State>, Vec<Self::Effect>)
 - fn Page::view(known: &Known<Self::State>) -> Node<Self::Act>
-- fn Page::now(known: &Known<Self::State>) -> u64 // The instant on the page's clock, as the page last heard it, which a write is…
+- trait Writes: Page<State: Shared> // A page that writes: its shared parts have a store, and a write is sealed at an…
+- fn Writes::replica(flags: &Self::Flags) -> <Self::State as Shared>::Replica // The replica: the store, and for each shared part whether the tab or the server…
+- fn Writes::now(known: &Known<Self::State>) -> u64 // The instant on the page's clock, as the page last heard it, which a write is…
 - trait Asking // Effects that ask the world, each ask named by an `Ask` the answer comes back…
 - type Asking::Ask: Ord + Clone
 - enum Syncing<O> { Send { objects: Vec<O>, readings: Vec<String> }, Wait } // The runtime's source: the writes to send and the readings to ask for, each…
 - enum Heard<A> { Took(A), Unreached, Online } // What the store's source says
 - enum Slot<A> { Asked(A), Store } // A source the runtime listens to: the answer to one of the page's asks, or the…
-- enum Msg<G: Page> { Act(G::Act), Store(Heard<<Of<G> as Store>::Answer>) }
-- struct Running<G: Page> { .. }
-- struct Model<G: Page>(..) // The runtime's model of a page
+- enum Msg<G: Writes> { Act(G::Act), Store(Heard<<Of<G> as Store>::Answer>) }
+- struct Running<G: Writes> { .. }
+- struct Model<G: Writes>(..) // The runtime's model of a page
 - fn Model::known(&self) -> Result<&Known<G::State>, &str> // What the page reads; `Err` with the replica's words once it has failed
 - struct Paged<G>(..) // The program a [`Page`] runs as
-- trait HostedPage: Page< Flags: FromJson, Effect: Asking<Ask: Kinded>, State: Parts<Store: Store<Object: Serialize, Answer: FromJson>>>
+- trait HostedPage: Writes< Flags: FromJson, Effect: Asking<Ask: Kinded>, State: Shared<Store: Store<Object: Serialize, Answer: FromJson>>>
 - type HostedPage::Told: Serialize
 - fn HostedPage::told(effect: Self::Effect, ask: impl FnMut(Ask<Self>) -> Handle) -> Self::Told
 - type HostedPage::Input: FromJson + Frontier
@@ -981,6 +984,29 @@ A page's view as data, the keyed diff that paints it, and the patches a painter 
 - enum Hearing { Reading, Asked, Load } // What the host knows of a message from outside before the runtime reads it
 - enum Whose { Person, Outside } // Whose the frame of a message from outside is
 
+### viewtree::reads
+- trait Question: 'static // A question the server answers, by its name, with the type of the answer
+- const Question::NAME: &'static str
+- type Question::Answer: DeserializeOwned + Clone + 'static
+- const NO_ANSWER: &str // What a person sees while an answer is missing and the server was not reached
+- struct Newest { .. } // The newest answer to each question, as the server last said it, and whether it…
+- fn Newest::hear(&mut self, values: BTreeMap<String, Value>) // The server answered: each answer replaces the one before it, and the server is…
+- fn Newest::lose(&mut self) // The server was not reached
+- fn Newest::retry(&mut self) // The network is back, or the person asked again
+- struct Read<T> { .. } // What to ask and how to stand its answers as a `T`
+- const fn Read::questions(&self) -> &BTreeSet<&'static str> // The questions the read asks
+- fn Read::stand(&self, newest: &Newest) -> Reading<T> // How the newest answers stand as a `T`
+- fn Read::map<U: 'static>(self, f: fn(T) -> U) -> Read<U> // The same questions, the answer changed
+- fn Read::zip<U: Clone + 'static>(self, other: Read<U>) -> Read<(T, U)> // Both reads' questions; the answer is both answers once both have come
+- fn read<Q: Question>(_: Q) -> Read<Q::Answer> // The read of one question
+- struct Page<T> { pub reads: Read<T>, pub view: fn(&T) -> Node<Never> } // A page that reads: the answer, and how it is drawn
+- const fn page<T>(reads: Read<T>, view: fn(&T) -> Node<Never>) -> Page<T> // A page of what the server answers
+- trait Defines: 'static // An app's page of reads, as a type the runtime can name
+- type Defines::T: Clone + 'static
+- fn Defines::page() -> Page<Self::T>
+- struct Reads<D>(..) // The runtime of a page of reads
+- enum Msg { Heard(Heard<BTreeMap<String, Value>>), Again }
+
 ### viewtree::replica
 - enum Reach { Online, Offline } // Whether the store of record answered the last send
 - trait Store: Clone // The store's objects as the tab holds them, the person's own writes among them…
@@ -1040,16 +1066,17 @@ A page's view as data, the keyed diff that paints it, and the patches a painter 
 - trait Parts: Sized // A struct with one field per part, which `#[derive(Parts)]` writes
 - type Parts::Known: Clone + Default + Debug + PartialEq // The same fields, each as what the page reads of its part
 - type Parts::Event: Clone + Debug + PartialEq // One event of one field
-- type Parts::Store: Store // The store the shared parts are written to
-- type Parts::Replica: Clone // The store, and who computes each shared part
 - fn Parts::place(event: &Self::Event) -> Place
 - fn Parts::apply(known: &mut Self::Known, event: &Self::Event) // Applies the event of a view or device part
-- fn Parts::shared_event(event: &Self::Event) -> Option<&<Self::Store as Store>::Event> // The event, when it is a shared part's: a write to the store
-- fn Parts::store(replica: &Self::Replica) -> &Self::Store
-- fn Parts::store_mut(replica: &mut Self::Replica) -> &mut Self::Store
-- fn Parts::read(replica: &Self::Replica, known: &mut Self::Known, reach: Reach) -> Result<(), String> // Reads every shared part again from the replica
-- fn Parts::join(replica: &mut Self::Replica, answer: &<Self::Store as Store>::Answer) -> Result<(), String> // Takes in what the store sent: into the store, then into each part the server…
-- fn Parts::readings(replica: &Self::Replica) -> Result<Vec<String>, String> // The readings to ask the server for
+- trait Shared: Parts // A struct of parts some of which are shared: the store they are written to, and…
+- type Shared::Store: Store // The store the shared parts are written to
+- type Shared::Replica: Clone // The store, and who computes each shared part
+- fn Shared::shared_event(event: &Self::Event) -> Option<&<Self::Store as Store>::Event> // The event, when it is a shared part's: a write to the store
+- fn Shared::store(replica: &Self::Replica) -> &Self::Store
+- fn Shared::store_mut(replica: &mut Self::Replica) -> &mut Self::Store
+- fn Shared::read(replica: &Self::Replica, known: &mut Self::Known, reach: Reach) -> Result<(), String> // Reads every shared part again from the replica
+- fn Shared::join(replica: &mut Self::Replica, answer: &<Self::Store as Store>::Answer) -> Result<(), String> // Takes in what the store sent: into the store, then into each part the server…
+- fn Shared::readings(replica: &Self::Replica) -> Result<Vec<String>, String> // The readings to ask the server for
 - type Known<S> = <S as Parts>::Known
 - trait Field<S: Parts> // A field of a struct of parts: where its events go in the state's, and where its…
 - type Field::P: Part

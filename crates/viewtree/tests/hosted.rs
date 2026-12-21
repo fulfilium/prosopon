@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use viewtree::dom::{Dom, Shape};
 use viewtree::host::Host;
 use viewtree::node::el;
-use viewtree::page::{HostedPage, Page, Paged};
+use viewtree::page::{HostedPage, Page, Paged, Writes};
 use viewtree::patch::{self, ROOT};
 use viewtree::replica::Computes;
 use viewtree::state::{Known, Update};
@@ -55,13 +55,8 @@ impl Page for Sheet {
     type Effect = ();
     type Flags = ();
 
-    fn init((): ()) -> (SheetReplica, Vec<()>) {
-        let replica = SheetReplica {
-            store: Held::default(),
-            marks: Computes::tab(),
-            tally: Computes::server(TALLY),
-        };
-        (replica, Vec::new())
+    fn init((): ()) -> (Vec<u8>, Vec<()>) {
+        (Vec::new(), Vec::new())
     }
 
     fn act(_: &Known<Sheet>, row: u8) -> (Update<Sheet>, Vec<()>) {
@@ -74,6 +69,16 @@ impl Page for Sheet {
             .click(7)
             .child(format!("{:?} {}", known.marks.value, known.tally.value))
             .node()
+    }
+}
+
+impl Writes for Sheet {
+    fn replica((): &()) -> SheetReplica {
+        SheetReplica {
+            store: Held::default(),
+            marks: Computes::tab(),
+            tally: Computes::server(TALLY),
+        }
     }
 
     fn now(_: &Known<Sheet>) -> u64 {

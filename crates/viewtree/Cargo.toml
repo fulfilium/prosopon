@@ -68,3 +68,8 @@ path = "tests/subs.rs"
 
 [lints]
 workspace = true
+
+[[test]]
+name = "reads"
+path = "tests/reads.rs"
+required-features = ["host"]

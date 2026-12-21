@@ -67,7 +67,7 @@ impl Program for Counter {
 
 `viewtree::Runtime<P>` steps a program. `prosopon-slides` and `prosopon-viewer` are programs of this kind.
 
-`viewtree::page::Page` (with `Replica`) is a second way to write a program, kept in `prosopon-example` and the tiles pages. It is an experiment, not the way to write a page: [docs/one-machine.md](docs/one-machine.md).
+`viewtree::page::Page` (with `Writes` for pages that write) is a second way to write a program, kept in `prosopon-example` and the tiles pages. It is an experiment, not the way to write a page: [docs/one-machine.md](docs/one-machine.md).
 
 ## Crates
 

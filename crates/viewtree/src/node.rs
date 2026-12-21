@@ -663,8 +663,33 @@ impl<M> std::fmt::Debug for Lazy<M> {
 }
 
 /// The painter keeps each lazy part as it drew it, so a painted tree holds none.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg_attr(feature = "host", derive(serde::Serialize))]
 pub enum Never {}
+
+/// No input makes a `Never`, so a program whose acts and effects are `Never` refuses any a host sends.
+#[cfg(feature = "host")]
+impl prodrome_json::FromJson for Never {
+    fn read(_: prodrome_json::At<'_>) -> Result<Self, prodrome_json::Refused> {
+        Err(prodrome_json::Refused::message(
+            &"this program takes no input of its own" as &dyn std::fmt::Display,
+        ))
+    }
+}
+
+#[cfg(feature = "host")]
+impl crate::Frontier for Never {
+    fn at(&self) -> Option<&crate::At> {
+        match *self {}
+    }
+}
+
+#[cfg(feature = "host")]
+impl crate::Kinded for Never {
+    fn kind(&self) -> &'static str {
+        match *self {}
+    }
+}
 
 /// `draw` is a plain `fn`, so it reads nothing but `a`, and the hash of the two names the part.
 pub fn lazy<M: 'static, A: Hash + 'static>(draw: fn(&A) -> Node<M>, a: A) -> Node<M> {
