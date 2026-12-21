@@ -15,6 +15,7 @@ pub mod inset;
 pub mod label;
 pub mod laws;
 pub mod layers;
+pub mod motion;
 pub mod settle;
 pub mod sheet;
 pub mod stack;

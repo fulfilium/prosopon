@@ -60,8 +60,10 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
 - A `Label` is words, and perhaps a count a screen reader names.
 - `laws` holds the checks every part must pass: the draw is idempotent, and everything a tap lands on, a node a gesture drives included, carries the class `tap`; a field has one label that names its
   one control, and a refusal is marked on the control, named by it and drawn once.
+- `web/src/prosopon/tokens.css` is the look as custom properties, each with a default (colour, space, type, shape, layer, motion). Its motion block is written from
+  `components::motion` by `tests/contract.rs`, which fails when the file is stale. A page links it first and overrides a token on `:root`.
 - `web/src/prosopon/components.css` gives `.tap` its thumb height, `.choice` its look, `.toggle` (and, as a switch, its track), `.checkbox`, `.button`, `.fold`, `.field`, `.sheet` and `.actions` their looks,
-  over custom properties the page sets and with no colour of its own (a sheet also takes `--scrim`, `--destructive`, `--z-sheet` and `--s-4`).
+  over the tokens, with no colour, duration or size of its own that a token names.
 - `components.ts`, written by `scripts/wire.sh`, holds the wire types of `Settle`, `Share`, `PointerEvent`, `Inset` and `Key`.
 - A view hands the CSS a number as `data-prop-x`, which the painter also sets as the custom property `--x`: a sheet's
   `--shown` and `--inset`.

@@ -51,7 +51,7 @@ build() {
     esbuild "$scratch/web/src/$app/worker.ts" --bundle --minify --format=esm --target=es2022 --outfile="$out/worker.js"
   fi
   cp "$PROSOPON_WASM/web/$app.js" "$PROSOPON_WASM/web/${app}_bg.wasm" "web/$app/"* web/serve.mjs "$out/"
-  cp web/src/prosopon/components.css "$out/"
+  cp web/src/prosopon/tokens.css web/src/prosopon/components.css "$out/"
   cp -r "$PROSOPON_ASSETS/." "$out/"
   chmod -R u+w "$out"
 }

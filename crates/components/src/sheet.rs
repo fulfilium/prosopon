@@ -8,10 +8,8 @@ use crate::disclosure::{Disclosure, Fold, Header};
 use crate::gesture::{Events, Gesture};
 use crate::inset::Inset;
 use crate::layers::{Key, LayerId, Opener};
+use crate::motion;
 use crate::settle;
-
-/// How long a sheet takes to go between shut and open, in ms, for the page's `Settle`.
-pub const OVER_MS: u32 = 280;
 
 /// The height of the grabber's strip at the top of the sheet, in points.
 const GRABBER: f32 = 44.0;
@@ -83,7 +81,7 @@ impl Sheet {
         }
     }
 
-    /// What a sheet's `Settle` is told, at `at`, to go to `fold`'s share over [`OVER_MS`].
+    /// What a sheet's `Settle` is told, at `at`, to go to `fold`'s share over [`motion::SHEET_MS`].
     #[must_use]
     pub fn motion(fold: Fold, at: u64) -> settle::Event {
         settle::Event::Set {
@@ -92,7 +90,7 @@ impl Sheet {
                 Fold::Open => Share::FULL,
             },
             at,
-            over: OVER_MS,
+            over: motion::SHEET_MS,
         }
     }
 

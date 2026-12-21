@@ -3,17 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="components.css">
 <title>Prosopon source field</title>
 <style>
   :root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif; }
   :root {
-    --paper: #fff; --tap: 44px; --line: #8a8f98; --sheet: Canvas; --tint: #e3ecff; --primary: #1f4fd8; --ink-muted: #5d636d;
-    --s-3: 12px; --t-small: 14px; --f-sans: system-ui, sans-serif; --problem: #b3261e;
+    --paper: #fff; --problem: #b3261e;
     --tag-key: #7a2fb5; --tag-str: #1a7a3a; --tag-comment: #6b7280; --tag-num: #b25a00; --tag-func: #0b6a8f;
   }
   @media (prefers-color-scheme: dark) {
-    :root { --line: #5d636d; --tint: #22304f; --primary: #8fb0ff; --ink-muted: #a0a6b0; --problem: #ff8a80;
+    :root { --problem: #ff8a80;
       --tag-key: #d2a8ff; --tag-str: #7ee787; --tag-comment: #8b949e; --tag-num: #ffa657; --tag-func: #79c0ff; }
   }
   body { margin: 0 auto; max-width: 40rem; padding: 1rem; }
