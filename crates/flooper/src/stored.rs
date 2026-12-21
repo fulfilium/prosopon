@@ -113,7 +113,7 @@ impl Body for Numbered {
         (constructor, leading.into_iter().chain(own).collect())
     }
 
-    fn parse(fields: &Fields<'_>) -> Result<Stored, ProdromeError> {
+    fn parse(fields: &mut Fields) -> Result<Stored, ProdromeError> {
         let decision = match fields.name() {
             "Record" => Decision::Press(Press::Record),
             "Stop" => Decision::Press(Press::Stop),

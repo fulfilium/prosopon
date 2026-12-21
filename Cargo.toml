@@ -10,10 +10,10 @@ license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
 # By revision, never by branch: the Prodrome's own commit, so a build reads the same spec every time.
-prodrome_json = { package = "prodrome-json", git = "https://github.com/fulfilium/prodrome", rev = "95a15254577fe2b26de8c9429e413d0a90c4ed5e" }
+prodrome_json = { package = "prodrome-json", git = "https://github.com/fulfilium/prodrome", rev = "abdcc9f98c660bc06d62c6f7a1b938f9e187b51b" }
 # The library's reading of a store, and the exports that check a set of objects against their names.
-prodrome = { package = "prodrome-core", git = "https://github.com/fulfilium/prodrome", rev = "95a15254577fe2b26de8c9429e413d0a90c4ed5e", default-features = false }
-prodrome_wasm_exports = { package = "prodrome-wasm-exports", git = "https://github.com/fulfilium/prodrome", rev = "95a15254577fe2b26de8c9429e413d0a90c4ed5e" }
+prodrome = { package = "prodrome-core", git = "https://github.com/fulfilium/prodrome", rev = "abdcc9f98c660bc06d62c6f7a1b938f9e187b51b", default-features = false }
+prodrome_wasm_exports = { package = "prodrome-wasm-exports", git = "https://github.com/fulfilium/prodrome", rev = "abdcc9f98c660bc06d62c6f7a1b938f9e187b51b" }
 proptest = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
