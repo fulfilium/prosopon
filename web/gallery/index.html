@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="components.css">
+<title>Prosopon gallery</title>
+<style>
+  :root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif; }
+  body { margin: 0 auto; max-width: 40rem; padding: 1rem; }
+  .entry { margin-block: 1rem; border-top: 1px solid var(--rule); }
+  .entry h2 { font-size: 0.85rem; font-weight: 600; margin: 0.5rem 0; }
+  /* A fixed layer is placed inside its entry, so an open sheet does not cover the page. */
+  .entry:has(.sheet-layer) { position: relative; height: 24rem; transform: translateZ(0); overflow: hidden; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
