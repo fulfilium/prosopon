@@ -17,24 +17,20 @@
 //! [`Hosted`] one, for an app to export.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt::Display;
 use std::marker::PhantomData;
 use std::rc::Rc;
 
-use prodrome_json::{At as Json, FromJson, Refused};
-use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use crate::gap::TRY_AGAIN;
 use crate::host::Hosted;
 use crate::kit::{Reading, button, para};
-use crate::node::{Node, Tag, el};
+use crate::node::{Never, Node, Tag, el};
 use crate::page::{Heard, Input, Reply, Slot, Syncing, is_store};
 use crate::program::Program;
 use crate::replica::Reach;
 use crate::subs::Subs;
-use crate::{At, Frontier, Kinded};
 
 /// A question the server answers, by its name, with the type of the answer.
 pub trait Question: 'static {
@@ -92,10 +88,12 @@ impl Newest {
 
     fn standing<Q: Question>(&self) -> Reading<Q::Answer> {
         match (self.values.get(Q::NAME), self.reach) {
-            (Some(value), _) => match serde_json::from_value(value.clone()) {
-                Ok(v) => Reading::Val { v },
-                Err(e) => Reading::Error { e: e.to_string() },
-            },
+            (Some(value), _) => serde_json::from_value(value.clone()).map_or_else(
+                |_| Reading::Error {
+                    e: NO_ANSWER.to_owned(),
+                },
+                |v| Reading::Val { v },
+            ),
             (None, Reach::Online) => Reading::Loading,
             (None, Reach::Offline) => Reading::Error {
                 e: NO_ANSWER.to_owned(),
@@ -176,12 +174,12 @@ impl<T: 'static> Read<T> {
 /// A page that reads: the answer, and how it is drawn.
 pub struct Page<T> {
     pub reads: Read<T>,
-    pub view: fn(&T) -> Node<Void>,
+    pub view: fn(&T) -> Node<Never>,
 }
 
 /// A page of what the server answers.
 #[must_use]
-pub const fn page<T>(reads: Read<T>, view: fn(&T) -> Node<Void>) -> Page<T> {
+pub const fn page<T>(reads: Read<T>, view: fn(&T) -> Node<Never>) -> Page<T> {
     Page { reads, view }
 }
 
@@ -189,30 +187,6 @@ pub const fn page<T>(reads: Read<T>, view: fn(&T) -> Node<Void>) -> Page<T> {
 pub trait Defines: 'static {
     type T: Clone + 'static;
     fn page() -> Page<Self::T>;
-}
-
-/// An act a page of reads cannot make: the page has nothing to press but "Try again", which is the library's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
-pub enum Void {}
-
-impl FromJson for Void {
-    fn read(_: Json<'_>) -> Result<Self, Refused> {
-        Err(Refused::message(
-            &"a page of reads takes no input of its own" as &dyn Display,
-        ))
-    }
-}
-
-impl Frontier for Void {
-    fn at(&self) -> Option<&At> {
-        match *self {}
-    }
-}
-
-impl Kinded for Void {
-    fn kind(&self) -> &'static str {
-        match *self {}
-    }
 }
 
 /// The runtime of a page of reads.
@@ -227,16 +201,16 @@ pub enum Msg {
 impl<D: Defines> Program for Reads<D> {
     type Model = Newest;
     type Msg = Msg;
-    type Effect = Void;
+    type Effect = Never;
     type Flags = ();
-    type Slot = Slot<Void>;
-    type Sub = Syncing<Void>;
+    type Slot = Slot<Never>;
+    type Sub = Syncing<Never>;
 
-    fn init((): ()) -> (Newest, Vec<Void>) {
+    fn init((): ()) -> (Newest, Vec<Never>) {
         (Newest::default(), Vec::new())
     }
 
-    fn update(newest: &mut Newest, msg: Msg) -> Vec<Void> {
+    fn update(newest: &mut Newest, msg: Msg) -> Vec<Never> {
         match msg {
             Msg::Heard(Heard::Took(values)) => newest.hear(values),
             Msg::Heard(Heard::Unreached) => newest.lose(),
@@ -257,7 +231,7 @@ impl<D: Defines> Program for Reads<D> {
         }
     }
 
-    fn subscriptions(newest: &Newest) -> Subs<Slot<Void>, Syncing<Void>> {
+    fn subscriptions(newest: &Newest) -> Subs<Slot<Never>, Syncing<Never>> {
         let sub = match newest.reach {
             Reach::Online => Syncing::Send {
                 objects: Vec::new(),
@@ -287,15 +261,15 @@ struct Valued {
 }
 
 impl<D: Defines> Hosted for Reads<D> {
-    type Told = Void;
-    fn told(effect: Void, _: impl FnMut(Slot<Void>) -> crate::Handle) -> Void {
+    type Told = Never;
+    fn told(effect: Never, _: impl FnMut(Slot<Never>) -> crate::Handle) -> Never {
         effect
     }
 
-    type Input = Input<Void>;
+    type Input = Input<Never>;
     fn input(
-        input: Input<Void>,
-        ask: impl FnOnce(crate::Handle) -> Option<Slot<Void>>,
+        input: Input<Never>,
+        ask: impl FnOnce(crate::Handle) -> Option<Slot<Never>>,
     ) -> Option<Msg> {
         match input.heard() {
             Ok((handle, heard)) => is_store(ask(handle).as_ref()).then_some(Msg::Heard(heard)),
@@ -303,11 +277,11 @@ impl<D: Defines> Hosted for Reads<D> {
         }
     }
 
-    type Reply = Reply<Void>;
+    type Reply = Reply<Never>;
     fn reply(
-        reply: Reply<Void>,
+        reply: Reply<Never>,
         text: Vec<u8>,
-        ask: impl FnOnce(crate::Handle) -> Option<Slot<Void>>,
+        ask: impl FnOnce(crate::Handle) -> Option<Slot<Never>>,
     ) -> Option<Msg> {
         match reply.stored() {
             // An answer that does not read is no answer: the server was not reached.
