@@ -32,11 +32,13 @@
 use std::convert::Infallible;
 use std::marker::PhantomData;
 
+use crate::gap::kept_line;
 use crate::node::{Node, Tag, el, text};
 use crate::program::Program;
 use crate::replica::{self, Reach, Store};
 use crate::state::{Known, Parts, Shared, Update};
 use crate::subs::Subs;
+use crate::view;
 
 /// A page: what it reads, what the person and the world do, and the world effects it asks.
 pub trait Page: 'static {
@@ -276,7 +278,10 @@ impl<G: Writes> Program for Paged<G> {
 
     fn view(model: &Model<G>) -> Node<Msg<G>> {
         match &model.0 {
-            Life::Running(running) => G::view(&running.known).map(Msg::Act),
+            Life::Running(running) => view! { Div "root" [
+                G::view(&running.known).map(Msg::Act),
+                kept_line(<G::State as Shared>::kept_here(&running.known)),
+            ] },
             Life::Broke { words } => el(Tag::P).child(text(words.clone())).node(),
         }
     }

@@ -1,7 +1,6 @@
 use prodrome_json::FromJson;
 use prosopon::{Never, Nothing, Reply, ToastKind, answered};
 use prosopon_store::shelf::{Object, Shelf};
-use viewtree::gap::offline_line;
 use viewtree::kit::{button, para};
 use viewtree::node::block;
 use viewtree::optic::{Each, Then, Via, over};
@@ -200,7 +199,6 @@ impl Page for Example {
                 button("add", "Add a row", Act::AddRow),
                 view! { Ul "rowlist" => rows },
             ] },
-            offline_line(&known.tasks),
         ] }
     }
 }

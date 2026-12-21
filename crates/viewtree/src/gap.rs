@@ -2,13 +2,13 @@
 //!
 //! A tap takes at once, so a row says nothing while its write is on its way. Only a write that has gone on past
 //! ten seconds, or that the store refused, speaks, and it speaks inside the row's own height. A write kept on this
-//! device for want of the connection is one line for the page, and never a mark on a row. The line is the page's
-//! last child in the flow, held to the bottom of the viewport, so the page has room under its last row as tall as
+//! device for want of the connection is one line for the page, and never a mark on a row. The runtime draws it: it is
+//! the root's last child in the flow, held to the bottom of the viewport, so the page has room under its last row as tall as
 //! the line and the line covers nothing once the page is scrolled to its end.
 
 use crate::kit::{button, para};
 use crate::node::Node;
-use crate::state::{Gap, KnownPart, Part, Unsettled};
+use crate::state::{Gap, Unsettled};
 use crate::{Attr, view};
 
 /// How long a write may be on its way before its row says so (ms).
@@ -99,12 +99,9 @@ impl<M> Row<'_, M> {
     }
 }
 
-/// The page's one line for writes kept on this device, or nothing at all. The page draws it as its last child, and
-/// `components.css` holds it to the viewport's bottom inside the flow.
-#[must_use]
-pub fn offline_line<M, P: Part>(part: &KnownPart<P>) -> Node<M> {
-    let line = part
-        .kept_here()
-        .then(|| ("offline".to_owned(), para("offline", OFFLINE)));
+/// The one line for writes kept on this device, or nothing at all. The runtime draws it as the last child of the
+/// root, and `components.css` holds it to the viewport's bottom inside the flow.
+pub(crate) fn kept_line<M>(kept_here: bool) -> Node<M> {
+    let line = kept_here.then(|| ("offline".to_owned(), para("offline", OFFLINE)));
     view! { Div "pinned" => line }
 }

@@ -327,6 +327,9 @@ fn shared_impl(of: &Sharing) -> proc_macro2::TokenStream {
                     .map(str::to_owned)
                     .collect())
             }
+            fn kept_here(known: &#known) -> bool {
+                false #(|| known.#shared_names.kept_here())*
+            }
         }
     }
 }
