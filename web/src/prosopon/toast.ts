@@ -1,9 +1,9 @@
+import tokens from "./tokens"
+
 // One line over the foot of where the person is: the answer to their act (a refusal in the server's words, an Undo for as
 // long as the action lasts), or an aside about what moved without them. It is fixed, so it moves no content.
 
 export namespace toast {
-  export const DWELL_MS = 6000
-
   export type Action = {
     readonly label: string
     readonly onClick: () => void
@@ -28,31 +28,32 @@ export namespace toast {
 
   export const HIDDEN: T = { type: "Hidden" }
 
-  const dwell = (n: Notice): number => (n.type === "Act" && n.action !== undefined ? n.action.lasts : DWELL_MS)
-  const shownFor = (n: Notice, at: number): T => ({ type: "Shown", notice: n, until: at + dwell(n) })
+  // A notice with a button lasts as long as the button; any other lasts `dwell` (`--m-toast`).
+  const lasts = (n: Notice, dwell: number): number => (n.type === "Act" && n.action !== undefined ? n.action.lasts : dwell)
+  const shownFor = (n: Notice, at: number, dwell: number): T => ({ type: "Shown", notice: n, until: at + lasts(n, dwell) })
 
-  const ended = (t: T, at: number): T => {
+  const ended = (t: T, at: number, dwell: number): T => {
     switch (t.type) {
       case "Hidden":
       case "Shown":
         return HIDDEN
       case "Holding":
-        return shownFor({ type: "Aside", message: t.aside }, at)
+        return shownFor({ type: "Aside", message: t.aside }, at, dwell)
     }
   }
 
-  export const step = (t: T, e: Event): T => {
-    if (e.type === "Ended") return ended(t, e.at)
-    const now = t.type !== "Hidden" && e.at >= t.until ? ended(t, t.until) : t
+  export const step = (t: T, e: Event, dwell: number): T => {
+    if (e.type === "Ended") return ended(t, e.at, dwell)
+    const now = t.type !== "Hidden" && e.at >= t.until ? ended(t, t.until, dwell) : t
     const n = e.notice
     switch (now.type) {
       case "Hidden":
-        return shownFor(n, e.at)
+        return shownFor(n, e.at, dwell)
       case "Shown":
         if (n.type === "Aside" && now.notice.type === "Act") return { type: "Holding", notice: now.notice, until: now.until, aside: n.message }
-        return shownFor(n, e.at)
+        return shownFor(n, e.at, dwell)
       case "Holding":
-        return n.type === "Aside" ? { ...now, aside: n.message } : { type: "Holding", notice: n, until: e.at + dwell(n), aside: now.aside }
+        return n.type === "Aside" ? { ...now, aside: n.message } : { type: "Holding", notice: n, until: e.at + lasts(n, dwell), aside: now.aside }
     }
   }
 
@@ -98,7 +99,7 @@ export namespace toast {
     // Redrawn only when the notice changes, so a button stays the one the person sees.
     const settle = (e: Event): void => {
       const was = shown(state)
-      state = step(state, e)
+      state = step(state, e, tokens.ms("--m-toast"))
       const now = shown(state)
       const box = spec.box()
       if (now !== was && now !== null && state.type !== "Hidden") (spec.anchor(box, now), box.replaceChildren(...drawn(now, state.until)))

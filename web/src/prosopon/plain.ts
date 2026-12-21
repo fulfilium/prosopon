@@ -7,6 +7,7 @@ import announce from "./announce"
 import effects from "./effects"
 import host from "./host"
 import toasts from "./toast"
+import tokens from "./tokens"
 
 export namespace plain {
   // What such an application still says: its program, its door, its handlers, and how it listens and reads its surroundings.
@@ -58,7 +59,7 @@ export namespace plain {
     announce.shared().say(words, "Polite")
   }
 
-  // One notice at a time in the page's root, which goes after `toasts.DWELL_MS`; `action` adds a button that does it and
+  // One notice at a time in the page's root, which goes after `--m-toast`; `action` adds a button that does it and
   // removes the notice. It is not a live region: the host's `Toast` and `Offer` handlers say the words through theirs.
   const notices = new WeakMap<HTMLElement, toasts.Host>()
   const noticesIn = (within: HTMLElement): toasts.Host => {
@@ -72,7 +73,7 @@ export namespace plain {
   }
 
   export const toast: effects.Ports["toast"] = (words, action, within) =>
-    noticesIn(within).act(words, action && { ...action, lasts: toasts.DWELL_MS })
+    noticesIn(within).act(words, action && { ...action, lasts: tokens.ms("--m-toast") })
 
   export const refused = (path: string): Answer => ({ type: "Refused", status: 404, words: `no such path: ${path}` })
 

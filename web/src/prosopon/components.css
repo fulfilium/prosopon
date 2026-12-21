@@ -375,7 +375,7 @@
   border-radius: var(--r-card);
   background: var(--surface);
   color: inherit;
-  font: 400 var(--t-body) / 1.4 var(--f-sans);
+  font: 400 var(--t-body) / var(--line) var(--f-sans);
 }
 
 textarea.field-input {
