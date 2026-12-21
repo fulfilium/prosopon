@@ -291,7 +291,9 @@ embedding fail to compile.
 | `Stack` | the layer order, kept by the browser | the same monoid | a stack of names; the page draws each name by hand: **wrong kind**, and a second `Layers` |
 
 So seven components carry a state and an event type they do not need, two structures are written
-as leaves, and there are two layer stacks.
+as leaves, and there are two layer stacks. The measure agrees: every component an application uses
+has `State = ()`. Only the sheet's drag and motion and a gesture's press in flight hold state the
+application does not care about. Every other piece can be a plain function from data to nodes.
 
 ### The stated cost, per case
 
@@ -381,10 +383,11 @@ of the structure it is defined on.
 
 ### The About page, twice
 
-A page that shows two server readings, the store's status and today's count, and has no acts. In
-an application today this shape takes about 150 lines: a hold sum, an ask sum, a model, a message
-type, an update with an arm per reading, and the view. That application also has a `trait View`
-with 9 methods and 3 consts for this shape, which this page does not use.
+A page that shows two server readings, the store's status and today's count, and has no acts. The
+measure finds this reads-only shape in 4 files. In the measured application it takes about 150
+lines: a hold sum, an ask sum, a model, a message type, an update with an arm per reading, and the
+view. Two thirds of that page's code is shape, not content. The application also has a
+`trait View` with 9 methods and 3 consts for this shape, which this page does not use.
 
 *The surface a page author writes*, with only read and view:
 
@@ -408,7 +411,10 @@ over(State::answers, pile(                       // a prism: loading | refused |
 )) ++ layers::empty()
 ```
 
-### A list with acts, twice
+### A keyed list with row acts, twice
+
+The commonest composed shape the measure found, in 7 files. Each row has a press that changes it in
+place and a remove that can be undone.
 
 *Surface:*
 
@@ -416,19 +422,21 @@ over(State::answers, pile(                       // a prism: loading | refused |
 #[derive(Parts)] #[store(Shelf<Books>)]
 struct State { #[place(shared = "books")] books: Books, #[place(device)] draft: Set<String> }
 
-enum Act { Draft(String), Add, Flip(BookId) }
+enum Act { Draft(String), Add, Flip(BookId), Remove(BookId) }
 
 fn books() -> Page {
     shell::page("Reading", Back::None, column([
         forms::line("Add a book", |k| &k.draft.value, Act::Draft, Act::Add),
         lists::list(|k| &k.books, "No books yet. Add one above.", |book, id| {
             row(&book.title, book.standing.words(), press(book.standing.press(), Act::Flip(id)))
+                .remove(Act::Remove(id))
         }),
     ]))
     .acting(|k, act| match act {
         Act::Draft(t) => State::draft(t),
         Act::Add => State::books.write(Event::Add(k.draft.value.clone())).then(State::draft(String::new())),
         Act::Flip(id) => State::books.write(Event::Flip(id)),
+        Act::Remove(id) => shell::undoable(State::books.write(Event::Remove(id))),
     })
 }
 ```
@@ -440,10 +448,11 @@ layout::column([
     over(State::draft, field_part(Line, "Add a book")),
     over(State::books.pile(),                          // prism: loading | empty | rows
          over(State::books.each(), row_part)),         // traversal by BookId: still, one mark each
-]) ++ layers::empty()
+]) ++ layers::undo()            // layers monoid: "Removed. Undo" for 5 s, kept in shell::page's view field
 ```
 
-The page holds no wrapper sum, no forwarding arm, no `Mark`, no loading flag and no class.
+The page holds no wrapper sum, no forwarding arm, no `Mark`, no loading flag, no "which is open"
+flag and no class. Everything left is content: the state, the acts, the words and the row.
 
 ## 7. Laws
 
@@ -509,9 +518,69 @@ In applications, after the pin moves: every `lift`, per-page `Msg` wrapper, forw
 Each deletion lands in the stage that adds its replacement, with every use moved in the same pull
 request.
 
-## 9. The next components, most repeated first
+## 9. The next components, most used first
 
-Filled from the measurement.
+These come from the step-1 measure of the first application (21 December 2026). This session reaches
+only this repository, so the figures are the ones the reviewer relayed, not read from the report
+itself.
+
+**What the measure says about composition.**
+
+- 828 of 4,822 lines of drawing code build a part by hand. The measure's handmade score is 0.83.
+- Composition is 0.23 of page code: scaffold, `Msg` forwarding, "which is open" flags, list
+  handling, layout and imports.
+- On small pages composition is the larger cost, 0.66 to 0.82 of the page. It is a fixed frame of
+  about 60 to 130 lines a page.
+
+So the first thing to remove is the frame, not any one piece. The page expression of §6 (no
+wrapper, no forwarding arm, no flag, no list handling) removes it. Stage 1 lands `over`, the pile
+and `shell::page` before any new leaf.
+
+**Pieces, in order of the files that need them.** The commonest call is the shortest. Each is a
+surface function defined on a structure of §3.
+
+| # | Piece (files; lines drawn by hand) | Surface call | Defined on | Today |
+|---|---|---|---|---|
+| 1 | legend or meta line (19; 70) | `meta([words, ..])` | a row layout of small words | none |
+| 2 | list or pile with groups (14; 110) | `lists::list(items, empty, row)`; `lists::grouped(items, group_of, row)` | a traversal under the pile's prism; groups are a traversal of traversals | none |
+| 3 | refused, waiting and empty marks (14; 54) | none on a row: the traversal and `over` draw them; alone: `notice(words, retry)` | the gap lifted through `Known` (§3.4); the pile's cases | `Mark`, by hand |
+| 4 | page frame (13) | `shell::page(title, back, body)` | the layout monoid | none |
+| 5 | button with busy state, tone and children (13; 58) | `button(words, act)`; `button(words, act).tone(Tone::Destructive)`; `button_with(nodes, act)` | a leaf; busy is the press's gap, drawn by `over`, never an argument | `Button`, no busy, tone or children |
+| 6 | list row (12; 133) | `row(title, secondary, press)`; `row_with(lead, title, secondary, trail)` for slots | a leaf, made a part by the traversal | `task.rs`, by hand |
+| 7 | section heading with a count (12; 88) | `section(words, count, body)` | layout; the heading level is the nesting depth, so it is never passed and never wrong | none |
+| 8 | reference link (12; 57) | `link(words, Route::Book(id))` | a route prism's `review`, so a link cannot name a route that does not parse | none |
+| 9 | card (9; 66) | `card(title, body)` | layout | none |
+| 10 | chip row, many lit (8) | `chips(options, &lit, act)` | a leaf over a set | none |
+
+**Needs the components cannot meet now**, and where each lands:
+
+- busy state, tone and children on a button: row 5;
+- a prompt on a choice: `choice` takes `Option<Chosen>`, and `None` shows the prompt;
+- a number field: a `Number` case of the field's `Kind`;
+- a heading level: row 7, from depth;
+- a row with slots: row 6;
+- a list with groups: row 2;
+- wait, refused and empty marks: row 3;
+- an inline confirm, because `ActionSheet` is modal: `confirm_inline(words, act)`, held as a prism's
+  case in the row's own state (a `view` field), not a layer;
+- a fold over sibling children: `disclosure(State::x, header, body: Node<A>)` (§4), and `folds`
+  as its keyed traversal;
+- a menu with search: `menu(State::menu, items)`, a layer whose query is a `view` field and whose
+  items are filtered by a function of it.
+
+**Shapes in three or more places**, and the library each admits (§6):
+
+| Shape | Places | Library |
+|---|---|---|
+| keyed list with row acts | 7 files | `lists` (§6, shown twice) |
+| form with fields, submit, refusal and cancel | 5 files, 9 forms | `forms` |
+| confirm or undo around an act | 4 | `shell::confirm`, `shell::undoable` |
+| reads only, of N readings | 4 | `reads` (§6, shown twice) |
+| conversation | 3 | `conversation(items, row, composer)`, defined as `column([lists::list(..), forms::line(..)])` with the newest row kept in view |
+| master and detail | 3 pairs | `routes`: a choice of the list page and the detail page, joined by `link` |
+
+So every library of §6 clears the rule of three. `conversation` is admitted as one surface function
+defined on two of them, not as a new structure.
 
 ## 10. The test: a fresh agent builds with the catalogue alone
 
@@ -572,9 +641,10 @@ the gallery's picture gate run over its pages.
 
 Each stage is one pull request of about 100 steps.
 
-1. **The structures, the surface leaves and the gallery.**
+1. **The structures, the frame, the surface leaves and the gallery.**
    - In `viewtree`: `over`, with the prism and the traversal beside `Field`, and the layout monoid,
-     with the laws and the theorem.
+     with the laws and the theorem. These remove the per-page frame that §9 measures first.
+   - The pile and `shell::page`, the first two composed pieces by files.
    - The seven stateless components become functions.
    - `catalogue()`, the `tokens.css` defaults, `components::motion`, the gallery and the picture
      gate.
@@ -600,13 +670,10 @@ page and the agent's brief, not a course for a learner:
 5. **libraries**: `lists`, `forms`, `shell`, `routes`;
 6. **inside**: `over` with a lens, prism or traversal, the monoids, and the laws.
 
-**The common call is the shortest**, measured in tokens of the call, for the ten most-used pieces:
-
-| Piece | Call |
-|---|---|
-| label; button; unavailable button; toggle | `label(words)`; `button(words, act)`; `button_unavailable(words, why)`; `toggle(words, on, act)` |
-| choice of a few; field; row | `choice(options, chosen, act)`; `field(kind, label, text, act)`; `row(title, secondary, press)` |
-| list; reading page; sheet | `lists::list(items, empty, row)`; `reads::page(read(q), body)`; `shell::sheet(State::sheet, body)` |
+**The common call is the shortest.** The ten most-used pieces, in the measured order of §9: `meta`,
+`lists::list`, the marks (no call at all), `shell::page`, `button`, `row`, `section`, `link`,
+`card` and `chips`. Each has at most three arguments, and the variants (`.tone`, `row_with`,
+`lists::grouped`) are longer only for the rarer case.
 
 A generality that makes one of these calls longer is rejected. A structure that makes a wrong call
 fail to compile is kept, even when its signature is generic. A page reads as its content: the About
@@ -624,7 +691,7 @@ page of §6 is about 50 lines in place of about 150, and its body is its words a
    `Kids::Keyed`, `gap_of`), the applicative (`kit::Reading::{map, both}`), the layers monoid
    (`Layers`/`Stack`) and map (`Node::map`). Missing: the prism, the traversal as one piece,
    `over`, the named layouts, the diagnostics, `catalogue()` and its file, the token defaults, and
-   the libraries (pending counts).
+   the libraries (each clears three uses, §9).
 3. **Laws.** The instance laws of each structure in `laws.rs`; the composition theorem (G, C, H
    and stillness hold for a composition when they hold for its parts); laws 1 to 6 per piece over
    `catalogue()`.
