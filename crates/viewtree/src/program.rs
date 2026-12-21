@@ -1,7 +1,7 @@
 //! A program (one model, one pure `update`, a view of the model, the sources it listens to) and the
 //! runtime that steps it.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::node::{Node, On};
 use crate::paint::Painter;
@@ -25,6 +25,13 @@ pub trait Program {
     /// `&mut` is a pure step here: nothing else holds the model.
     fn update(model: &mut Self::Model, msg: Self::Msg) -> Vec<Self::Effect>;
     fn view(model: &Self::Model) -> Node<Self::Msg>;
+    /// The source `msg` is a whole reading of, if it is one: `update` then replaces what that source
+    /// said before, so a reading that waits is replaced by a newer one of its source. Any other
+    /// message is a change, which `update` steps and no later message stands for; every held change
+    /// goes through, in order. A program whose sources all say changes leaves this as it is.
+    fn holds(_msg: &Self::Msg) -> Option<Source<Self::Slot>> {
+        None
+    }
     /// What the program listens to when the model is `model`; a program that listens to nothing
     /// leaves this as it is.
     fn subscriptions(_model: &Self::Model) -> Subs<Self::Slot, Self::Sub> {
@@ -50,6 +57,60 @@ pub struct Stepped<P: Program> {
     pub effects: Vec<P::Effect>,
 }
 
+/// A source of readings: one of the program's slots, or the context the host tells it, which no
+/// handle names.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Source<S> {
+    Context,
+    Slot(S),
+}
+
+/// What waits for the model to take it: the newest reading of each source, and every change.
+struct Held<P: Program> {
+    /// The number the next message takes, which puts the two parts back in the order they came.
+    next: u64,
+    readings: BTreeMap<Source<P::Slot>, (u64, P::Msg)>,
+    changes: Vec<(u64, P::Msg)>,
+}
+
+impl<P: Program> Held<P> {
+    const fn new() -> Self {
+        Self {
+            next: 0,
+            readings: BTreeMap::new(),
+            changes: Vec::new(),
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.readings.is_empty() && self.changes.is_empty()
+    }
+
+    fn push(&mut self, msg: P::Msg) {
+        let at = self.next;
+        self.next += 1;
+        match P::holds(&msg) {
+            Some(source) => {
+                self.readings.insert(source, (at, msg));
+            }
+            None => self.changes.push((at, msg)),
+        }
+    }
+
+    /// The held messages in the order they came, a replaced reading gone.
+    fn in_order(&self) -> Vec<&P::Msg> {
+        let mut all: Vec<&(u64, P::Msg)> =
+            self.readings.values().chain(self.changes.iter()).collect();
+        all.sort_by_key(|(at, _)| *at);
+        all.into_iter().map(|(_, msg)| msg).collect()
+    }
+
+    fn clear(&mut self) {
+        self.readings.clear();
+        self.changes.clear();
+    }
+}
+
 /// What the held readings reach together.
 struct Ahead<P: Program> {
     model: P::Model,
@@ -66,9 +127,9 @@ pub struct Runtime<P: Program> {
     shown: Node<P::Msg>,
     /// The keyed rows in view, as the host last reported them.
     window: Window,
-    /// The readings that wait, oldest first: an effect's answer is a change, not a whole state,
-    /// so none can be dropped or passed over.
-    held: Vec<P::Msg>,
+    /// What waits: a reading is a whole state of its source, so the newest of each source stands for
+    /// the rest; an effect's answer or a stream's frame is a change, so none is dropped or passed over.
+    held: Held<P>,
     /// What the held readings do to the window, as of the last step; `Taken` while none is held.
     gate: Still,
     /// The person's own steps whose write the box has not yet had its last word on.
@@ -139,7 +200,7 @@ impl<P: Program> Runtime<P> {
                 active: next,
                 shown,
                 window: Window::default(),
-                held: Vec::new(),
+                held: Held::new(),
                 gate: Still::Taken,
                 pending: BTreeSet::new(),
                 turns: 0,
@@ -244,9 +305,9 @@ fn quiet<P: Program>() -> Sent<P> {
 }
 
 impl<P: Program<Model: Clone>> Runtime<P> {
-    /// A reading: a host message the person did not make. Readings go through in the order they
-    /// came: while any waits, a new one joins the end of the queue, and the queue goes through when
-    /// the model it would reach leaves the window as it was. Until then nothing is drawn or asked.
+    /// A reading: a host message the person did not make. What waits goes through in the order it
+    /// came, a reading replaced by a newer one of its source, when the model it would reach leaves
+    /// the window as it was. Until then nothing is drawn or asked.
     pub fn reading(&mut self, msg: P::Msg) -> Sent<P> {
         self.held.push(msg);
         self.after(quiet::<P>())
@@ -334,7 +395,8 @@ impl<P: Program<Model: Clone>> Runtime<P> {
         let mut model = self.model.clone();
         let effects = self
             .held
-            .iter()
+            .in_order()
+            .into_iter()
             .flat_map(|msg| P::update(&mut model, msg.clone()))
             .collect();
         let view = P::view(&model);

@@ -50,7 +50,7 @@ pub use paint::{Painter, stays};
 pub use parts::View;
 pub use patch::Patch;
 pub use presses::{Silent, silent_presses, silent_presses_by};
-pub use program::{Covered, Frame, Hearing, Program, Runtime, Stepped, Turn, Whose};
+pub use program::{Covered, Frame, Hearing, Program, Runtime, Source, Stepped, Turn, Whose};
 #[cfg(feature = "host")]
 pub use scroll::Scroll;
 pub use still::{Path, Still, Window, still};
