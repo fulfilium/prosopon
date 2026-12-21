@@ -173,7 +173,7 @@ impl Page for Example {
             &Then(Via::<State, StateTasks>::new(), Each::<Tasks>::new()),
             known,
             now,
-            |((), id), task| task.row(id),
+            |((), id), task, mark| task.row(id).draw(mark),
             |((), id)| format!("task-{id}"),
             |_, act| act,
         );

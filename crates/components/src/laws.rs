@@ -411,10 +411,17 @@ pub fn over_is_still<A, O, C>(
 {
     let name = |k: &O::Key| format!("{k:?}");
     let row = |a: &A| {
-        over(optic, a, now, part, name, |_, c| c)
-            .into_iter()
-            .find(|(n, _)| *n == name(key))
-            .map(|(n, node)| (n, format!("{node:?}")))
+        over(
+            optic,
+            a,
+            now,
+            |k, f, mark| part(k, f).draw(mark),
+            name,
+            |_, c| c,
+        )
+        .into_iter()
+        .find(|(n, _)| *n == name(key))
+        .map(|(n, node)| (n, format!("{node:?}")))
     };
     let mut scrambled = a.clone();
     scramble(&mut scrambled, key);
