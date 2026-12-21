@@ -272,7 +272,9 @@ already resolves per handle. A program says which of its messages is a reading o
 `Program::holds`; the default says none, so a program that does not say keeps every message as a
 change, as today. `Input::reading_of` says it for the standard inputs: `Context` and `Held` are
 readings, the others are changes. Each message takes a number when it arrives, and release puts the
-two parts back in that order.
+two parts back in that order. A change is a barrier: a reading replaces the waiting reading of its
+source only if no change came after that reading; otherwise the older one keeps its place among the
+changes, so the change steps against the state it would have seen.
 
 What this does:
 
@@ -282,7 +284,8 @@ What this does:
   recomputed when a message arrives from the model last drawn, now over one reading per source, so a
   kept copy would only add a state to keep equal to it. #52 stays: nothing held is `None`.
 - **Counts held states per source**, which the map gives and the `Vec` did not.
-- **Requires**: a page's update of a held reading replaces its source's slot. The law in
+- **Requires**: a reading's update replaces its source's state and reads no other source's
+  state. Readings of different sources may change order among themselves. The law in
   `tests/held.rs` states it: releasing what waits takes the model where hearing every message in
   order would. A handler that adds to what its source said before breaks it, and a test program
   shows the law catching one.
