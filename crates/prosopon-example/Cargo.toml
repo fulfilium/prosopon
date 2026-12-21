@@ -23,12 +23,19 @@ prodrome_json.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
+[dev-dependencies]
+proptest.workspace = true
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "=0.2.127"
 
 [[test]]
 name = "presses"
 path = "tests/presses.rs"
+
+[[test]]
+name = "lens"
+path = "tests/lens.rs"
 
 [[test]]
 name = "scene"

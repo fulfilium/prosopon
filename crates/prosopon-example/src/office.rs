@@ -9,11 +9,11 @@ use prodrome::event::{Hash, TodoEvent};
 use prodrome::schema::both::Both;
 use prodrome::schema::side::Side;
 use prosopon_store::covers::refusals;
-use prosopon_store::shelf::{Object, Shelf, Stored, Value, Valued, genesis};
+use prosopon_store::shelf::{Folded as _, Object, Shelf, Stored, Value, Valued, genesis};
 use serde::Deserialize;
 use viewtree::replica::Store as _;
 
-use crate::added;
+use crate::added::Added;
 use crate::tasks::{Event, Tasks};
 
 /// When the seed tasks were written, in ms since 1970: the first moment of 2026 in UTC.
@@ -131,7 +131,7 @@ impl Office {
     pub fn frame(&self, readings: &[String]) -> Result<Stored, String> {
         let mut values = BTreeMap::new();
         if readings.iter().any(|reading| reading == ADDED) {
-            let count = added::count(&Shelf::<Tasks>::replica(&self.objects)?)?;
+            let count = Added::read(&Shelf::<Tasks>::replica(&self.objects)?)?;
             values.insert(
                 ADDED.to_owned(),
                 Valued {

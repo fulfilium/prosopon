@@ -7,8 +7,8 @@
 //!    chain the store sends, and the heads of a value it computed. A view part has no gap.
 //! O. A part the server computes ends at the newest answer, whatever order the answers arrive in.
 //! H. What the page reads right after an act is the act's events applied to what it read before, for a part of
-//!    either kind. For the tally this is `apply(e, f(S)) = f(S with e)`: once the store takes the writes, its answer
-//!    is what the page already read.
+//!    either kind. For the tally, `viewtree::laws::lens` checks `apply(e, f(S)) = f(S with e)`: once the store takes
+//!    the writes, its answer is what the page already read.
 //!
 //! Beside them, the runtime's `Store` source is what it sends while the store is reachable: the writes neither taken
 //! nor refused, oldest first, and the tally while no answer has come or the frontier is newer than the answer kept.
@@ -20,9 +20,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::convert::Infallible;
 
 use proptest::prelude::*;
+use viewtree::laws::lens;
 use viewtree::node::text;
 use viewtree::page::{Heard, Msg, Page, Paged, Slot, Syncing};
-use viewtree::replica::Computes;
+use viewtree::replica::{Computes, Store as _};
 use viewtree::state::{Gap, Known, ObjectKey, Set, Unsettled, Update};
 use viewtree::{Node, Parts, Runtime, SubPatch};
 
@@ -358,12 +359,14 @@ proptest! {
         prop_assert_eq!(tally.at, Some(heads(newest.heads)));
     }
 
-    /// H for the server's part: the tally the page reads over its own marks is the tally the store of record answers
-    /// once it has taken them.
+    /// H for the tally, by `lens`: the store holds a chain from others, the person's own marks, and the store's
+    /// answer to some of them, refusals among them.
     #[test]
-    fn law_h_for_the_server(
+    fn law_h_for_the_tally(
         theirs in prop::collection::vec(0u8..8, 0..4),
-        own in prop::collection::vec(0u8..8, 1..4),
+        own in prop::collection::vec(any::<u8>(), 0..4),
+        taken in 0usize..4,
+        mark in any::<u8>(),
     ) {
         let mut record = Record::default();
         let entries: Vec<Entry> = theirs
@@ -372,22 +375,19 @@ proptest! {
             .map(|(i, row)| Entry { key: format!("o{i:04}"), row: *row })
             .collect();
         record.take(&entries);
-        let (mut runtime, _) = Running::start(());
-        runtime.send(Msg::Store(Heard::Took(record.answer(&[TALLY.to_owned()]))));
-        for row in &own {
-            runtime.send(Msg::Act(Act::Mark(*row)));
+        let mut held = Held::default();
+        for (at, row) in own.iter().enumerate() {
+            held.seal(row, at as u64).expect("a toy write seals");
         }
-        let read = known(&runtime).tally;
-        let Some(Syncing::Send { objects, readings }) = syncing(&runtime) else { panic!("the store is reachable") };
-        prop_assert!(readings.is_empty(), "an answer is kept and the frontier is not past it");
-        record.take(&objects);
-        runtime.send(Msg::Store(Heard::Took(record.answer(&readings))));
-        let Some(Syncing::Send { readings, .. }) = syncing(&runtime) else { panic!("the store is reachable") };
-        record.take(&[]);
-        runtime.send(Msg::Store(Heard::Took(record.answer(&readings))));
-        let answered = known(&runtime).tally;
-        prop_assert_eq!(answered.value, read.value);
-        prop_assert_ne!(answered.at, read.at);
-        prop_assert!(answered.gap.is_empty());
+        let sent: Vec<Entry> = held
+            .own()
+            .expect("own writes")
+            .iter()
+            .take(taken)
+            .map(|own| held.object(&own.key).expect("held"))
+            .collect();
+        record.take(&sent);
+        held.join(&record.answer(&[])).expect("a toy answer joins");
+        prop_assert_eq!(lens::<_, Tally>(&held, toy::tally, &mark), Ok(()));
     }
 }

@@ -16,6 +16,7 @@ pub mod gap;
 #[cfg(feature = "host")]
 pub mod host;
 pub mod kit;
+pub mod laws;
 #[cfg(feature = "host")]
 pub mod machine;
 pub mod node;

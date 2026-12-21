@@ -196,6 +196,12 @@ impl Answers<Tally> for Held {
     }
 }
 
+/// The tally's `f` over what the tab holds: one for each write held that the store has not refused. It is the store
+/// of record's tally when the tab holds its whole chain.
+pub fn tally(held: &Held) -> Result<u64, String> {
+    Ok(keys(&held.heads()?).len() as u64)
+}
+
 /// The store of record: one chain of the writes it took, and the words of each it refused. It refuses a mark on a
 /// row at or past [`REFUSED_FROM`].
 #[derive(Debug, Clone, Default)]

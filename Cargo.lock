@@ -3009,6 +3009,7 @@ dependencies = [
  "prodrome-core",
  "prodrome-json",
  "prodrome-wasm-exports",
+ "proptest",
  "prosopon",
  "prosopon-store",
  "serde",

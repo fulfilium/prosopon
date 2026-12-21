@@ -1,0 +1,54 @@
+//! Law H for the count of tasks added, by `viewtree::laws::lens`: over any office log of tasks, some of its writes
+//! refused, one own add counts one.
+
+use proptest::prelude::*;
+use prosopon_example::added::Added;
+use prosopon_example::office::{CLOSED, Office};
+use prosopon_example::tasks::{Event, Tasks};
+use prosopon_store::shelf::Shelf;
+use viewtree::laws::lens;
+use viewtree::replica::{Folds, Store as _};
+
+/// When the page's clock read zero, in ms since 1970: the first moment of 2027 in UTC.
+const EPOCH: u64 = 1_798_761_600_000;
+
+/// A write about one of four tasks: the office's two, of which it refuses every lifecycle write about `CLOSED`, and
+/// two others.
+fn event() -> impl Strategy<Value = Event> {
+    let id = prop::sample::select(vec!["report", CLOSED, "one", "two"]).prop_map(str::to_owned);
+    prop_oneof![
+        id.clone().prop_map(|id| Event::Add {
+            title: format!("Task {id}"),
+            id
+        }),
+        id.clone().prop_map(|id| Event::Take { id }),
+        id.prop_map(|id| Event::Undo { id }),
+    ]
+}
+
+proptest! {
+    #[test]
+    fn law_h_for_added(log in prop::collection::vec(event(), 0..6), id in "[a-z]{1,4}") {
+        let mut office = Office::open().expect("an office");
+        let mut other = Shelf::<Tasks>::new("bea", EPOCH, office.frame(&[]).expect("a frame").objects)
+            .expect("a shelf");
+        for (at, event) in log.iter().enumerate() {
+            other.seal(event, at as u64).expect("a write seals");
+        }
+        let written = other
+            .own()
+            .expect("own writes")
+            .iter()
+            .map(|own| other.object(&own.key))
+            .collect::<Result<Vec<_>, _>>()
+            .expect("objects");
+        office.receive(written).expect("the office takes them");
+        let page = Shelf::<Tasks>::new("ada", EPOCH, office.frame(&[]).expect("a frame").objects)
+            .expect("a shelf");
+        let add = Event::Add { title: format!("Task {id}"), id };
+        prop_assert_eq!(
+            lens::<_, Added>(&page, <Shelf<Tasks> as Folds<Added>>::fold, &add),
+            Ok(())
+        );
+    }
+}
