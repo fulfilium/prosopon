@@ -1,0 +1,1 @@
+Change(genesis='4124673e15233504743da34e9e998ff944c732eecacb8dbd8e528203b638a444', deps=('99865c2fb2c2f6f55d10bd4fdadbbc93156fdbe8afadd4addc8d31ba7d0c69b2',), event=SpecRevised(todo='abouttest', at=datetime(2026, 12, 21, 17, 11, 48, 563961), actor='bmabsout', spec=Offset(delta=0.5, term=Flat(value=0.0)), note='moves +handmade'))
