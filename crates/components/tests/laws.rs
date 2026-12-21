@@ -1,10 +1,10 @@
 //! The laws of `components::laws`, run over the seven functions and the disclosure.
 
 use components::laws::{
-    draw_is_idempotent, expanded_is_the_fold, field_is_named_and_said, required_is_lit_once,
-    thumb_size,
+    draw_is_idempotent, expanded_is_the_fold, field_is_named_and_said, layout_associates,
+    layout_unit, required_is_lit_once, thumb_size,
 };
-use components::{Case, Date, Field, Heard, Kind, Said, Typed};
+use components::{Case, Date, Field, Heard, Kind, Layout, Said, Typed};
 use components::{
     Chosen, Disclosure, Fold, Folds, Go, Header, Press, Role, Switch, Tick, button,
     button_unavailable, checkbox, choice, label, toggle,
@@ -293,4 +293,27 @@ fn a_day_not_on_the_calendar_is_refused() {
         assert!(Date::parse(words).is_none(), "{words}");
     }
     assert!(Date::parse("2024-02-29").is_some());
+}
+
+/// A run of labels under keys of its own, so runs made with different `side`s share no key.
+fn run(side: &'static str) -> impl Strategy<Value = Layout<()>> {
+    proptest::collection::vec("[a-z]{1,6}", 0..5).prop_map(move |words| {
+        words
+            .iter()
+            .enumerate()
+            .map(|(i, w)| Layout::one(format!("{side}{i}"), label(w.as_str())))
+            .collect()
+    })
+}
+
+proptest! {
+    #[test]
+    fn layout_has_a_unit(a in run("a")) {
+        layout_unit(&a);
+    }
+
+    #[test]
+    fn layout_joins_associate(a in run("a"), b in run("b"), c in run("c")) {
+        layout_associates(&a, &b, &c);
+    }
 }

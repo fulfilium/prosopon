@@ -738,3 +738,31 @@ body:has(#view.tiled) {
   color: var(--on-offline);
   font-size: 0.85rem;
 }
+
+/* The named layouts of `components::layout`: how the views of one run sit inside the view that holds them. */
+.layout-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.layout-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.layout-stack {
+  display: grid;
+}
+
+.layout-stack > * {
+  grid-area: 1 / 1;
+}
+
+.layout-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8em, 1fr));
+  gap: var(--s-3);
+}

@@ -9,6 +9,7 @@ use viewtree::{Attr, Node, Painter};
 use crate::disclosure::Fold;
 use crate::field::{Case, Kind, Said};
 use crate::gesture::DRIVEN;
+use crate::layout::Layout;
 
 fn elements<M>(node: &Node<M>, into: &mut Vec<ElementInfo>) {
     node.elements(&mut |_, e| into.push(ElementInfo::of(e)));
@@ -443,4 +444,25 @@ where
         }
     }
     assert_eq!(both.keys(a), nested);
+}
+
+fn drawn<M: Debug>(layout: Layout<M>) -> Vec<(String, String)> {
+    layout
+        .into_parts()
+        .into_iter()
+        .map(|(key, node)| (key, format!("{node:?}")))
+        .collect()
+}
+
+/// Unit: `empty` before or after a run leaves it as it was, the same views under the same keys in the same order.
+pub fn layout_unit<M: Clone + Debug>(a: &Layout<M>) {
+    assert_eq!(drawn(Layout::empty().then(a.clone())), drawn(a.clone()));
+    assert_eq!(drawn(a.clone().then(Layout::empty())), drawn(a.clone()));
+}
+
+/// Associativity: three runs joined give the same views however the joins are bracketed.
+pub fn layout_associates<M: Clone + Debug>(a: &Layout<M>, b: &Layout<M>, c: &Layout<M>) {
+    let left = a.clone().then(b.clone()).then(c.clone());
+    let right = a.clone().then(b.clone().then(c.clone()));
+    assert_eq!(drawn(left), drawn(right));
 }
