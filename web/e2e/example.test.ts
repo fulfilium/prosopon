@@ -215,4 +215,13 @@ app.scene("a task added while the server is out of reach counts at once and is k
   await app.page.waitFor(`document.querySelector(".pinned")?.textContent?.startsWith("Offline.") === true`);
   assert.equal(await app.page.evaluate(added), "Tasks added: 3", "the count keeps the add while it is kept here");
   await app.page.screenshot(join(SHOTS, "added-3-kept-here.png"));
+  await app.page.evaluate(`window.scrollTo(0, document.documentElement.scrollHeight)`);
+  assert.equal(
+    await app.page.evaluate(
+      `document.querySelector(".add").getBoundingClientRect().bottom <= document.querySelector(".pinned").getBoundingClientRect().top`,
+    ),
+    true,
+    "at the page's end the offline line is under the last row and covers nothing",
+  );
+  await app.page.screenshot(join(SHOTS, "added-3b-kept-here-end.png"));
 });

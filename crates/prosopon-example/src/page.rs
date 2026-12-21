@@ -186,13 +186,13 @@ impl Page for Example {
                 para("added", added(&known.added)),
                 button("addtask", "Add a task", Act::AddTask),
                 view! { Ul "tasklist" => tasks },
-                offline_line(&known.tasks),
             ] },
             view! { Section "feed" [view! { Ul "lines" => feed }] },
             view! { Section "rows" [
                 button("add", "Add a row", Act::AddRow),
                 view! { Ul "rowlist" => rows },
             ] },
+            offline_line(&known.tasks),
         ] }
     }
 }

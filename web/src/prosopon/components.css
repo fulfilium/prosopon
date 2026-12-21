@@ -718,3 +718,19 @@ body:has(#view.tiled) {
   color: inherit;
   font-weight: 600;
 }
+
+/* The page's one line for writes kept on this device (`gap::offline_line`), the page's last child. It stays in the
+   flow, so the page ends with room as tall as the line, and it sticks to the viewport's bottom while the page scrolls
+   above it. */
+.pinned {
+  position: sticky;
+  bottom: 0;
+}
+
+.pinned > * {
+  margin: 0;
+  padding: 0.5rem 1rem;
+  background: CanvasText;
+  color: Canvas;
+  font-size: 0.85rem;
+}
