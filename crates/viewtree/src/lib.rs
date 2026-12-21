@@ -16,6 +16,7 @@ pub mod gap;
 #[cfg(feature = "host")]
 pub mod host;
 pub mod kit;
+pub mod laws;
 #[cfg(feature = "host")]
 pub mod machine;
 pub mod node;
@@ -25,6 +26,7 @@ pub mod parts;
 pub mod patch;
 pub mod presses;
 pub mod program;
+pub mod replica;
 #[cfg(feature = "host")]
 pub mod scroll;
 pub mod state;

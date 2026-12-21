@@ -77,13 +77,16 @@ const handlers: host.Handlers<In, Out, Around> = {
 await init({ module_or_path: new URL("./example_bg.wasm", import.meta.url) })
 
 // The store of record is the wasm's own `ExampleOffice`, served at `OFFICE` as a server would be. `?answer=stuck` is an
-// office that never answers, and `?answer=offline` one that cannot be reached, which the scenes photograph.
+// office that never answers, `?answer=offline` one that cannot be reached, and `?answer=drops` one that answers once and
+// then cannot be reached, which the scenes photograph.
 const OFFICE = "/office"
 const office = new ExampleOffice()
 const reach = globalThis.fetch.bind(globalThis)
+let answered = false
 globalThis.fetch = (input, init) => {
   if (input !== OFFICE) return reach(input, init)
-  if (answering === "offline") return Promise.reject(new TypeError("offline"))
+  if (answering === "offline" || (answering === "drops" && answered)) return Promise.reject(new TypeError("offline"))
+  answered = true
   if (answering === "stuck") return new Promise<Response>((_, fail) => init?.signal?.addEventListener("abort", () => fail(new DOMException("aborted", "AbortError"))))
   return Promise.resolve(new Response(office.send(String(init?.body))))
 }

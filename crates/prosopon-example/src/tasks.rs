@@ -14,10 +14,11 @@ use prodrome::schema::Schema;
 use prodrome::schema::both::Both;
 use prodrome::schema::side::Side;
 use prodrome_wasm_exports::Replica;
-use prosopon_store::shelf::Recorded;
+use prosopon_store::shelf::{Folded, Recorded};
 use viewtree::state::{Part, Writers};
 
-type Kind = Composed<Todo>;
+/// The schema the tasks are written in.
+pub type Kind = Composed<Todo>;
 
 /// Where a task stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -94,7 +95,9 @@ impl Recorded for Tasks {
             &Both::<_, prodrome::definitions::Definitions>::of(Side::Left(made)),
         ))
     }
+}
 
+impl Folded<Tasks> for Tasks {
     /// A task's title is its creation, and it stands by the latest lifecycle events: those no other lifecycle
     /// event of the task has in its past.
     fn read(replica: &Replica<Kind>) -> Result<BTreeMap<String, Task>, String> {

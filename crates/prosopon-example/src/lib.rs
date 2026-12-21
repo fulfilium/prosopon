@@ -4,6 +4,7 @@
 //! owns the tasks' replica and sends their writes.
 #![forbid(unsafe_code)]
 
+pub mod added;
 pub mod ask;
 pub mod office;
 pub mod page;
@@ -21,9 +22,6 @@ pub use row::{Row, RowId};
 
 /// What the page asks of the host: the framework's effects, with no body to post and none of its own.
 pub type Effect = prosopon::Effect<Ask, Never, Never>;
-
-/// The name of each ask of this program: it holds no reading and listens to nothing of its own.
-pub type Slot = prosopon::Slot<Never, Ask, Never>;
 
 /// What the host tells this program, as it prints it: each ask a handle, and an answer's body beside it.
 pub type Wire = prosopon::Input<Nothing, Handle, Handle, Handle, Beside>;

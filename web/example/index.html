@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="components.css">
 <title>Prosopon example</title>
 <style>
-  :root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif; }
+  :root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif; --offline: CanvasText; --on-offline: Canvas; }
   body { margin: 0 auto; max-width: 32rem; padding: 1rem; }
   section { margin-block: 1.5rem; }
   .row { display: flex; gap: 0.5rem; margin-block: 0.5rem; }
@@ -22,8 +22,6 @@
   .task .press { grid-area: press; }
   .task.refused .state { color: #b3261e; opacity: 1; }
   .clipped { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .pinned { position: fixed; inset: auto 0 0 0; }
-  .pinned > * { margin: 0; padding: 0.5rem 1rem; background: CanvasText; color: Canvas; font-size: 0.85rem; }
 </style>
 </head>
 <body>

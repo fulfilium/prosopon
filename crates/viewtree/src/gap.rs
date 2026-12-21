@@ -2,8 +2,9 @@
 //!
 //! A tap takes at once, so a row says nothing while its write is on its way. Only a write that has gone on past
 //! ten seconds, or that the store refused, speaks, and it speaks inside the row's own height. A write kept on this
-//! device for want of the connection is one line for the page, pinned to the bottom of the viewport outside the
-//! flow of the rows, and never a mark on a row.
+//! device for want of the connection is one line for the page, and never a mark on a row. The line is the page's
+//! last child in the flow, held to the bottom of the viewport, so the page has room under its last row as tall as
+//! the line and the line covers nothing once the page is scrolled to its end.
 
 use crate::kit::para;
 use crate::node::Node;
@@ -86,7 +87,8 @@ impl<'a> Mark<'a> {
     }
 }
 
-/// The page's one line for writes kept on this device, drawn pinned to the viewport's bottom, or nothing at all.
+/// The page's one line for writes kept on this device, or nothing at all. The page draws it as its last child, and
+/// `components.css` holds it to the viewport's bottom inside the flow.
 #[must_use]
 pub fn offline_line<M, P: Part>(part: &KnownPart<P>) -> Node<M> {
     let line = part

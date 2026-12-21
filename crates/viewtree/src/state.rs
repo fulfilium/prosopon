@@ -3,11 +3,13 @@
 //! A [`Part`] is a value and the events that change it. A page's state is a struct with one field per part
 //! (`#[derive(Parts)]`), and an [`Update`] is the ordered events a person's act makes, so `then` is
 //! concatenation and the empty update is the identity. What is read of a shared part carries a [`Gap`] for each of
-//! the person's own writes the store of record has not yet taken.
+//! the person's own writes the store of record has not yet taken, and the heads its value stands at.
 
 use std::collections::BTreeMap;
 use std::fmt::Debug;
 use std::marker::PhantomData;
+
+use crate::replica::{Reach, Store};
 
 /// Where a part lives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,9 +83,13 @@ pub struct Unsettled<K> {
     pub gap: Gap,
 }
 
-/// What a page reads of a part: its value, and the gap of each of the person's own writes to it.
+/// What a page reads of a part. Loading is `at == None`, and settled is "not a key of `gap`": no page stores either.
 pub struct KnownPart<P: Part> {
+    /// The value at `at`, with `apply` of each own write `at` does not cover.
     pub value: P::Value,
+    /// The heads the value was computed at; `None` while no answer has come, and for a view or device part.
+    pub at: Option<BTreeMap<String, Vec<String>>>,
+    /// The person's own writes the store of record's frontier does not cover, or that it refused.
     pub gap: BTreeMap<ObjectKey, Unsettled<P::Key>>,
 }
 
@@ -92,6 +98,7 @@ impl<P: Part> Clone for KnownPart<P> {
     fn clone(&self) -> Self {
         Self {
             value: self.value.clone(),
+            at: self.at.clone(),
             gap: self.gap.clone(),
         }
     }
@@ -101,6 +108,7 @@ impl<P: Part> Debug for KnownPart<P> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("KnownPart")
             .field("value", &self.value)
+            .field("at", &self.at)
             .field("gap", &self.gap)
             .finish()
     }
@@ -108,7 +116,7 @@ impl<P: Part> Debug for KnownPart<P> {
 
 impl<P: Part> PartialEq for KnownPart<P> {
     fn eq(&self, other: &Self) -> bool {
-        self.value == other.value && self.gap == other.gap
+        self.value == other.value && self.at == other.at && self.gap == other.gap
     }
 }
 
@@ -134,6 +142,7 @@ impl<P: Part> Default for KnownPart<P> {
     fn default() -> Self {
         Self {
             value: P::Value::default(),
+            at: None,
             gap: BTreeMap::new(),
         }
     }
@@ -145,13 +154,35 @@ pub trait Parts: Sized {
     type Known: Clone + Default + Debug + PartialEq;
     /// One event of one field.
     type Event: Clone + Debug + PartialEq;
-    /// The one shared part.
-    type Shared: Part;
+    /// The store the shared parts are written to.
+    type Store: Store;
+    /// The store, and who computes each shared part.
+    type Replica: Clone;
     fn place(event: &Self::Event) -> Place;
+    /// Applies the event of a view or device part.
     fn apply(known: &mut Self::Known, event: &Self::Event);
-    fn shared(known: &mut Self::Known) -> &mut KnownPart<Self::Shared>;
-    /// The event, when it is the shared part's.
-    fn shared_event(event: &Self::Event) -> Option<&<Self::Shared as Part>::Event>;
+    /// The event, when it is a shared part's: a write to the store.
+    fn shared_event(event: &Self::Event) -> Option<&<Self::Store as Store>::Event>;
+    fn store(replica: &Self::Replica) -> &Self::Store;
+    fn store_mut(replica: &mut Self::Replica) -> &mut Self::Store;
+    /// Reads every shared part again from the replica.
+    ///
+    /// # Errors
+    /// What the store holds has no honest reading.
+    fn read(replica: &Self::Replica, known: &mut Self::Known, reach: Reach) -> Result<(), String>;
+    /// Takes in what the store sent: into the store, then into each part the server computes.
+    ///
+    /// # Errors
+    /// The answer is not one the replica can take; it may have taken part of it.
+    fn join(
+        replica: &mut Self::Replica,
+        answer: &<Self::Store as Store>::Answer,
+    ) -> Result<(), String>;
+    /// The readings to ask the server for.
+    ///
+    /// # Errors
+    /// What the store holds has no honest reading.
+    fn readings(replica: &Self::Replica) -> Result<Vec<String>, String>;
 }
 
 pub type Known<S> = <S as Parts>::Known;

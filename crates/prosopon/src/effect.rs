@@ -155,3 +155,7 @@ pub fn told<H, A, S, P, X: Asks<A, Handle>>(
 ) -> Effect<Handle, P, X::Mapped> {
     effect.map(|a| ask(Slot::Asked(a)))
 }
+
+impl<A: Ord + Clone, P, X> viewtree::page::Asking for Effect<A, P, X> {
+    type Ask = A;
+}

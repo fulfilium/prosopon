@@ -17,7 +17,11 @@ struct Browser {
 
 impl Browser {
     fn open() -> Self {
-        let objects = Office::open().expect("a store").frame().objects;
+        let objects = Office::open()
+            .expect("a store")
+            .frame(&[])
+            .expect("a frame")
+            .objects;
         let flags = json!({"actor": "ada", "epoch": 1_800_000_000_000_u64, "objects": objects});
         let (host, first) = Host::<ExampleProgram>::start(&flags.to_string()).expect("flags");
         let mut browser = Self {
@@ -177,7 +181,7 @@ fn a_refused_task_shows_the_office_words_and_offers_another_try() {
     // The page read the store when it opened, so its send is the last start.
     let posted = subs.last().expect("the send");
     let store = &posted["slot"];
-    let sent = json!({"objects": posted["source"]["objects"]}).to_string();
+    let sent = posted["source"].to_string();
     let answer = office.send(&sent).expect("the office answers");
     let reply = json!({"type": "Stored", "ask": store}).to_string();
     let bytes = page
