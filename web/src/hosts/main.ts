@@ -6,6 +6,7 @@ import layers from "../prosopon/layers"
 import settled from "../prosopon/settled"
 import stay from "../prosopon/stay"
 import toast from "../prosopon/toast"
+import tokens from "../prosopon/tokens"
 import init, { Settling, Stacking } from "./hosts.js"
 
 await init({ module_or_path: new URL("./hosts_bg.wasm", import.meta.url) })
@@ -81,14 +82,14 @@ list.addEventListener("click", event => {
   if (control.dataset["intent"] === "toggle") {
     const was = row.share
     setShare(row, was === 1 ? 0 : 1)
-    notices.act(was === 1 ? `Reopened “${row.title}”` : `Finished “${row.title}”`, { label: "Undo", lasts: toast.DWELL_MS, onClick: () => setShare(row, was) })
+    notices.act(was === 1 ? `Reopened “${row.title}”` : `Finished “${row.title}”`, { label: "Undo", lasts: tokens.ms("--m-toast"), onClick: () => setShare(row, was) })
   } else {
     const at = rows.indexOf(row)
     rows.splice(at, 1)
     draw()
     notices.act(`Removed “${row.title}”`, {
       label: "Undo",
-      lasts: toast.DWELL_MS,
+      lasts: tokens.ms("--m-toast"),
       onClick: () => (rows.splice(at, 0, row), draw()),
     })
   }

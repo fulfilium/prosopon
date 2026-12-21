@@ -3,17 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="components.css">
 <title>Prosopon hosts</title>
 <style>
   :root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif; }
   :root {
-    --paper: #fff; --tap: 44px; --line: #8a8f98; --sheet: Canvas; --rule: #c4c8cf; --tint: #e3ecff; --primary: #1f4fd8; --on-primary: #fff;
-    --ink-muted: #5d636d; --scrim: rgb(0 0 0 / 40%); --z-sheet: 100; --s-3: 12px; --s-4: 24px; --r-pill: 999px;
-    --t-small: 14px; --f-sans: system-ui, sans-serif; --motion-settle: 240ms;
+    --paper: #fff;
   }
-  @media (prefers-color-scheme: dark) { :root { --line: #5d636d; --rule: #3d424a; --tint: #22304f; --primary: #8fb0ff; --on-primary: #101820; --ink-muted: #a0a6b0; } }
-  @media (prefers-reduced-motion: reduce) { :root { --motion-settle: 0s; } }
   body { margin: 0 auto; max-width: 40rem; padding: 1rem; }
   h1 { font-size: 1.25rem; margin: 0 0 0.75rem; }
   button, input { font: inherit; min-height: var(--tap); padding: 0 0.75rem; box-sizing: border-box; }
@@ -29,7 +26,7 @@
   .rows .act { min-width: 5.5rem; }
   .sheet { max-width: 40rem; margin-inline: auto; }
   .detail button { margin-bottom: 0.75rem; }
-  .detail { position: fixed; inset: 0; z-index: 50; background: var(--sheet); padding: 1rem; overflow-y: auto; }
+  .detail { position: fixed; inset: 0; z-index: 50; background: var(--surface); padding: 1rem; overflow-y: auto; }
   .sheet-body { padding: 0 1rem 1rem; display: flex; flex-direction: column; gap: 0.5rem; }
 </style>
 </head>
