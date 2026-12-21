@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="components.css">
+<title>Prosopon hosts</title>
+<style>
+  :root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif; }
+  :root {
+    --paper: #fff; --tap: 44px; --line: #8a8f98; --sheet: Canvas; --rule: #c4c8cf; --tint: #e3ecff; --primary: #1f4fd8; --on-primary: #fff;
+    --ink-muted: #5d636d; --scrim: rgb(0 0 0 / 40%); --z-sheet: 100; --s-3: 12px; --s-4: 24px; --r-pill: 999px;
+    --t-small: 14px; --f-sans: system-ui, sans-serif; --motion-settle: 240ms;
+  }
+  @media (prefers-color-scheme: dark) { :root { --line: #5d636d; --rule: #3d424a; --tint: #22304f; --primary: #8fb0ff; --on-primary: #101820; --ink-muted: #a0a6b0; } }
+  @media (prefers-reduced-motion: reduce) { :root { --motion-settle: 0s; } }
+  body { margin: 0 auto; max-width: 40rem; padding: 1rem; }
+  h1 { font-size: 1.25rem; margin: 0 0 0.75rem; }
+  button, input { font: inherit; min-height: var(--tap); padding: 0 0.75rem; box-sizing: border-box; }
+  .bar { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
+  .bar input { flex: 1 1 10rem; }
+  .rows { list-style: none; margin: 0; padding: 0; }
+  .rows li { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 0.5rem; border-bottom: 1px solid var(--rule); min-height: 3.5rem; }
+  .rows .title { margin: 0; }
+  .mark { width: 1.5rem; height: 1.5rem; border-radius: 50%; border: 2px solid var(--primary); background: conic-gradient(var(--primary) calc(var(--share, 0) * 360deg), transparent 0); }
+  .toast { position: fixed; bottom: 1rem; left: 1rem; right: 1rem; display: flex; gap: 1rem; align-items: center; justify-content: space-between; padding: 0.5rem 1rem; background: CanvasText; color: Canvas; border-radius: 8px; z-index: 200; }
+  .toast[hidden] { display: none; }
+  .toastact { color: inherit; background: none; border: 1px solid currentColor; border-radius: 6px; }
+  .rows .act { min-width: 5.5rem; }
+  .sheet { max-width: 40rem; margin-inline: auto; }
+  .detail button { margin-bottom: 0.75rem; }
+  .detail { position: fixed; inset: 0; z-index: 50; background: var(--sheet); padding: 1rem; overflow-y: auto; }
+  .sheet-body { padding: 0 1rem 1rem; display: flex; flex-direction: column; gap: 0.5rem; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div id="layers"></div>
+<div class="toast" hidden></div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
