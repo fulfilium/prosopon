@@ -1,449 +1,650 @@
-# Components: what one is, how they compose, what makes one reusable
+# Components: one kind of thing, a few lawful structures, and plain functions on top
 
-Status: plan, no code. Written against Prosopon `master` at #68 (`7e193f5`). It is the design of
-the library `crates/components` as a whole, not of one component. Code in it is illustrative and
+Status: plan, no code. Written against Prosopon `master` at #68 (`7e193f5`). It designs the
+library `crates/components` as a whole, not one component. The code in it is illustrative and is
 not compiled.
 
-The question it answers: the one application built on Prosopon still draws most of its interface by
-hand (cards, rows with actions, lists, chips, notices, confirms, empty and loading states, menus),
-although `crates/components` exists. Why, and what the library must be so that a second
-application is built from it and draws nothing by hand.
+**The question.** Applications built on Prosopon still draw most of their interface by hand: cards,
+rows with actions, lists, chips, notices, confirms, empty and loading states, menus. They do so
+although `crates/components` exists. This paper asks why, and what the library must be so that a
+second application is built from it and draws nothing by hand.
 
-The short answer. Today there are three shapes of "a part": `components::Component` (a static
-`step` and `view` over a state and a lent reading), `clocked::Part` with `viewtree::View` (a
-machine with a view, composed by `#[derive(Part, Views)]`), and `viewtree::state::Part` (a value
-of the page's state and its events). Beside them, `viewtree::kit` and `viewtree::gap::Mark` draw
-nodes from classes the caller chooses. An application that wants a row with an action finds no
-row, four ways to make one, and writes it by hand. This paper keeps one shape, a machine with a
-view, composed by the derive and held in the page through the lens/part form of
-`docs/one-machine.md`; it moves the look to tokens; and it makes a catalogue, the gallery, that
-draws, tests and pictures every component in every state from one list.
+**The short answer.** Today a page author meets several things of different shapes:
 
-## 1. What a component is
+- three notions of "a part": `components::Component`, `clocked::Part` with `viewtree::View`, and
+  `viewtree::state::Part`;
+- a page trait with seven items;
+- helpers that take a class (`viewtree::kit` and `gap::Mark`'s drawing methods).
 
-### Meaning
+So a page that only shows two server readings still declares a model, a message type, an update
+and a sum per question. A row with an action can be made four ways, so it is written by hand.
 
-A component `C` is a Mealy machine with a view, over a reading it is lent:
+This paper keeps one kind of thing, a part (§1). It builds the library in two layers, each with its
+own rule for what gets in (§2):
+
+- **Inside**, for library authors: a few lawful structures, generic and composed by optics (§3).
+- **Surface**, for page authors: plain functions (§4) and small libraries of them (§6).
+
+The look moves to tokens. A gallery draws, tests and pictures every piece in every state from one
+list (§5).
+
+The paper is read through three lenses: the denotational designer (what it means), the algebraist
+(which structure, the weakest that works, and its laws), and the Elm designer (the commonest thing
+is the least code, state only where forced, impossible states unwritable).
+
+**Who writes the pages: agents.** The page authors are agents, and a person reviews each page. So
+a steeper first read, optic words and generic signatures are not costs here. No structure is
+weakened to look simpler to a person. Two things replace "easy to learn":
+
+- **Agent use, measured** (§10). Agents add code rather than reuse a local library, and they skip
+  an outline that is only offered. So the library is judged by what a fresh agent session builds
+  with it, not by what it is assumed to do.
+- **A page reads as its content.** The reviewer reads the page and the laws, so a page is short
+  and declarative, and each structure has one stated meaning and one law.
+
+## 1. The one kind: a part
+
+A part over a state `S` is a pair of functions over what the page knows of `S`:
 
 ```
-σ : C                      its own state (often nothing: ())
-λ : Lent                   what it reads of its owner, for one step or one draw
-E : Ev                     what the person does to it
-O : Out                    what it tells its owner: a decision, never an effect
+Known S      each field's value, where it is settled to, and its gap
+Act          what the person and the world do
 
-step : σ × λ × E → σ × [O]
-view : σ × λ → Node E
-reading : σ → Reading      what an owner or a test may read of σ
-reset : σ                  the state it starts in
+act  : Known S × Act → Update S      Update S: the monoid of events on S (none, then)
+view : Known S → Node Act
 ```
 
-`view` is a function: the same `(σ, λ)` draws the same nodes, and draws them again with no patch.
-Every handler in `view` makes an `E`, and `step` takes every `E`. That is the whole denotation.
-The rest of this section is what each part of it carries.
+This is `viewtree::page::Page` without its runner items: `init`, `Flags` and `Effect` belong to the
+root that runs a part, and `now` is a reading of `Known`. A page is a part at the root. A row, a
+sheet and a whole route table are parts too. There is no second kind, so no question of "how a
+component and a page fit together" arises.
 
-**Its states, decided once.** A component that writes something the person cares about (a row's
-action, a toggle that is saved, a sheet that adds) does not decide per page what each standing of
-that write looks like. Its `λ` holds the standing as `viewtree::gap::Mark`, which is read from
-`Known` (`Mark::of(known.part.gap_of(row), now)`); it never holds a flag of its own for any of
-them. The table of what the person sees is the library's, the same for every component:
+Three facts from `docs/one-machine.md` carry through:
 
-| State | What the person sees at phone width (390 pt) | Shown or hidden |
+- `view` is a function: the same `Known` draws the same nodes.
+- An `Update` is the only way a part changes state. A part cannot reach the replica.
+- **Where a value lives is a property of the state, decided by the optic.** View (gone on close),
+  device, or shared through the store is the field's `#[place(..)]`. A sheet's open-or-closed is
+  placed `view`, a draft `device`, a book `shared`. The same part serves all three.
+
+### Its states, decided once
+
+A part that writes something the person cares about does not decide, page by page, what each
+standing of that write looks like. Its standing is the gap of its field in `Known` (`gap_of`, read
+as a `gap::Mark`). The structure that embeds the part draws it (§3.4), so no leaf and no page
+handles it. At phone width (390 pt) the person sees:
+
+| State | What the person sees | Shown or hidden |
 |---|---|---|
 | before | the row, its title, its secondary line, its one press | shown |
-| just tapped (under 100 ms) | the row in its new standing: "Done" in place of "Open", the press now "Undo" | shown, and it is the same picture as done |
-| on its way | nothing; the row in place is the answer | hidden for 10 s; then the secondary line says "Not saved yet. Still trying." in its own height |
-| kept here | nothing on the row; one line pinned to the bottom of the viewport for the page: "Offline. Your changes are kept on this device and go when the connection is back." | hidden on the row; one line per page |
-| refused | the store's words in place of the secondary line, clipped to one line, whole in the row's label; the press says "Try again" at its own size | shown |
+| just tapped (under 100 ms) | the row in its new standing ("Done" for "Open"); the press reads "Undo" | shown, the same picture as done |
+| on its way | nothing new; the row in place is the answer | hidden for 10 s, then the secondary line reads "Not saved yet. Still trying." in its own height |
+| kept here | nothing on the row; one line pinned to the foot of the page: "Offline. Your changes are kept on this device and go when the connection is back." | hidden on the row, one line per page |
+| refused | the store's words in place of the secondary line, clipped to one line and whole in the row's label; the press reads "Try again" at its own size | shown |
 | done | the same as just tapped | shown |
-| undone | an act that removes something (a row leaves its list) is followed by a toast at the bottom, "Removed. Undo", for 5 s; an act that changes a standing in place has its own press as its undo | shown only where the act removes |
+| undone | an act that removes a row is followed by a toast at the foot, "Removed. Undo", for 5 s; a change in place has its own press as its undo | shown only where the act removes |
 
-So the person sees two things for nearly every act: the tap took, and, rarely, a refusal or a loss
-in words. On its way and done are one picture. A mark never adds a line: the words take the place of
-the secondary text and the press keeps its size, so no row moves and the Still gate is untouched.
-This table is what `gap.rs` and `one-machine.md` already decide for the example's task rows; here
-it becomes the only way a component can draw a standing, because the drawing of each `Mark` lives
-in the components that take one, and no caller passes a class or words for it.
+So for nearly every act the person sees one thing: the tap took. Only a refusal or a loss speaks. A
+mark never adds a line, so no row moves and the Still gate holds.
 
-**Motion on the frame clock.** A component that moves (a sheet opening, a share settling) keeps
-its motion as a `Settle` in its `σ` or its owner's: a closed form of the instant and the last
-`set`, stepped by the display clock (`docs/design-machines.md` §5). A late frame or none leaves the
-same picture. Durations are tokens (section 3), never numbers in a component; with reduced motion
-the host sets every duration to 0, which `Settle::set` already reads as rest.
+**Motion** runs on the frame clock. A part that moves keeps a `Settle`, a closed form of the instant
+and the last `set` (`design-machines.md` §5), so a late frame or none leaves the same picture.
+Durations are tokens. Under reduced motion they are 0, which `Settle::set` already reads as rest.
 
-**Its laws.** Section 4.
+## 2. Inside and surface: the admission rule
 
-### What of today's `Component` already is this, and what changes
+| | Inside (library authors) | Surface (page authors) |
+|---|---|---|
+| what | a few lawful structures: an optic family, monoids, an applicative | plain functions with concrete argument types |
+| generic in | the caller's state and acts | as little as the call allows; an optic accessor where state is embedded |
+| admitted on | its laws, with no count of uses | frequency: the same shape in three or more places (§9) |
+| judged by | what wrong page it makes fail to compile | the shortest call for the common case, and agent use (§10) |
 
-`components::Component` is exactly the pair `(step, view)` above, written as two static functions
-over `(State, Lent)`. Its laws (idempotent draw, events closed, thumb size, every press answers) are
-the right ones. What it lacks is composition: nothing builds a product or a sum of `Component`s,
-so a page that holds two of them routes their events by hand. `clocked::Part` with
-`viewtree::View` is the same pair with `σ` as `self`, and it composes: `#[derive(Part, Views)]`
-writes the product (events routed by field, each field lent its own part of the store) and the sum,
-and `clocked::Keyed` is the keyed list. Its own documentation already writes a component this way
-(`group: Choice<GroupId>` lent a `ChoiceLent`).
+**The rule.** Each layer must earn its place through the other:
 
-So the change is a rename of the form, not of the idea:
+- A surface function must be *defined as an expression of the inside*. Then it has a meaning, and
+  it inherits the inside's laws.
+- An inside structure must make at least one common surface call shorter, or delete hand-made code.
+- Anything that passes neither test is not added.
 
-- `Component` goes. Every component implements `clocked::Part` (with `Clock = gesture::Events`)
-  and `viewtree::View`. A component that holds nothing, as most do today ("the page holds the
-  state; the part holds nothing"), is a zero-sized type whose `Lent` carries what the page holds.
-  `Button`, `Choice`, `Toggle`, `Checkbox`, `Field`, `Label` and `Sheet` move this way; `Fold`,
-  `Grab`, `Seat` and `Layers` already are this.
-- The props that today are built into the component value (`Button::new(label, availability)`)
-  become its `Lent`, so a component's type names no data and the same component is lent new data
-  each draw.
-- `laws.rs` takes `P: Part + View` in place of `C: Component`. The checks are unchanged.
+**Why both layers.** Helpers extracted from three call sites drift into near-duplicates with
+flags. A lawful structure (a monoid, an applicative, an optic) is found, not extracted. There are
+few of them, they are the same in every library, and they compose with no glue.
 
-## 2. How components compose
+Plain functions keep the common call shortest and make a page read as its content. The weakest
+structure that does the job is preferred, because the weaker it is, the more the library knows
+without running anything (§6).
 
-### One form
+**Constraint by construction beats convention.** A type that admits only right pages guides an
+agent better than a rule in a brief. Where a structure and a convention would both do, the paper
+takes the structure that makes the wrong page fail to compile, and names that page (§3.6).
 
-A component is a `Part` with a `View`. A page is a product of parts. There is no second mechanism:
+**Reuse by parametricity.** An inside function generic in the caller's `S` and `A` cannot look at
+them. So "names no application type" is a fact the compiler checks, not a review rule. The laws of
+an operation also give the laws of every composition (§3.5).
 
-- **A product** (a card that holds a header, a field and a list) is a struct with
-  `#[derive(Part, Views)]`. Each field is lent its part of the owner's reading through a getter,
-  the `get` of a lens. Its events are the sum of the fields' events, its outputs the sum of their
-  outputs. `views(&self, lent)` returns the record of the fields' views, each already mapped into
-  the owner's events, for the owner to place.
-- **A sum** (a page region that is a loading state, an empty state or a list) is an enum of parts
-  with the same derive. Which variant it is in is the owner's choice, by a new value.
-- **A keyed list** (a list holds cards, a card holds rows) is `clocked::Keyed<K, C, S, N>`, lent per
-  key by `fn(&S, &K) -> Option<C::Lent>`. A key that has gone answers `Gone` and steps nothing.
-- **A slot** (a card's body, a sheet's body) is a type parameter: `Card<B: Part + View>`. The card
-  lays out `B`'s view; it never takes a `Vec<Node>` from the caller, so every handler inside it is
-  still one of the tree's own events. Inert content (a typeset title, an icon) is
-  `Node<Never>`, as `disclosure::Header::Drawn` already takes, so it can hold no handler.
+## 3. Inside: the structures
 
-**Where `σ` lives.** The page's state is `#[derive(Parts)]`, and the tree of components is one
-field of it, placed in the view: `#[place(view)] ui: Set<Ui>`. Its lens is the field: `get` is
-`known.ui.value`, `put` is `State::ui(σ')`. The page's act for a component event steps a copy:
+### 3.1 One optic family
 
-```
-act(k, Ui(e)) = let (σ', outs) = step(k.ui.value, lent(k), e)
-                in  State::ui(σ') · fold(outs)
-```
+Embedding goes through one family of optics:
 
-`step` here is the tree's, which the derive routes to the one leaf the event names. So the page's
-act is one composed update, and a component's own state is a view part like any other: lost when
-the page closes, never sealed, never sent. Nothing in the runtime changes. The one new function is
-in `viewtree::state`, beside `Update::over`:
+- **lens**: a product's field;
+- **prism**: a sum's case;
+- **traversal**: a keyed collection.
+
+They compose with each other by plain composition: a lens then a prism is an affine optic, and a
+traversal then a lens is a traversal. One function embeds a part through any of them:
 
 ```rust
-impl<S: Parts> Update<S> {
-    /// Steps the component tree in field `F` by `ev`, lent `lent`; the update sets its new state.
-    fn step<F, C>(known: &S::Known, lent: C::Lent<'_>, ev: C::Ev) -> (Self, Vec<C::Out>)
-    where F: Field<S, P = Set<C>>, C: Part + Clone + Default + PartialEq + Debug;
-}
+fn over<O: Optic<T, S>>(optic: O, part: Part<S, A>) -> Part<T, O::Acts<A>>;
+// view: draw the part at each focus O finds in Known T, acts tagged by O (a key for a traversal)
+// act:  route an act back through O, run the part's act on that focus, lift its Update by O
 ```
 
-It ticks the event clock as `Folds` does today.
+| Optic | Operation it gives | Already in `viewtree` | Missing |
+|---|---|---|---|
+| lens | **focus**: a part used inside a larger state | `Field<S>` (`get` gives the `KnownPart`, `put`), `Update::over`, one per field from the `Parts` derive | the act injection beside it, as part of `over` |
+| prism | **choice**: one of several parts is present | the sum arm of `#[derive(Part)]` (machines only) | a prism on page state: `preview` (the case, if present) and `review` (build that case) |
+| traversal | **each**: one part per keyed item | `clocked::Keyed`, `Kids::Keyed`, `gap_of(key)` | a traversal joining the three, keyed so rows are still |
 
-### One small page, written this way
+**Focus** replaces, in an application:
 
-A reading list: books shared through a store, a field to add one, each row with a press that marks
-it read. Nothing here is drawn by hand.
+- the `lift` it writes per child;
+- the per-page `Msg` wrapper enum;
+- every forwarding arm, `Child(m) => child::update(m).map(Child)`.
+
+**Choice** holds a sum in a field (`enum Open { Shut, Adding(Draft) }`), never a flag beside an
+option. It covers a sheet, a tab, an empty state and a disclosure. **A route is a choice over
+pages.** The URL parses into the route sum once, at the edge (`Application::url_changed`).
+
+**Each** replaces the hand-made `rows.iter().enumerate().map(..)` with an index for its key. An
+index moves when a row above it goes, and a key does not.
+
+The Elm-style `Config { to_msg, get, set }` record is an optic written out by hand. So a caller
+passes the optic, and the `Parts` derive gives each field a one-word accessor (`State::sheet`). A
+page author writes a name, not a lens.
+
+### 3.2 Two monoids: layout and layers
+
+- **Product and layout.** Two parts side by side have the product state (the `Parts` derive), the
+  sum of acts, and a layout of the views. Layout is a monoid on views: `column`, `row`, `stack` and
+  `tiles`, with `empty` as the unit, spaced by tokens. So empty and nesting need no cases. Missing:
+  the named layouts.
+- **Layers.** A sheet, an action sheet, a confirm and a toast sit over the page. `layers` is a
+  monoid: `[]` is the unit, and `a ++ b` puts `b` over `a`. Escape and the scrim close the top
+  layer, and focus returns to its opener (`layers::Opener`). Each layer's open-or-closed is a
+  prism's case in the state, so the stack is a reading of the state. Today there are two
+  (`components::Layers` and `components::Stack`); one goes (§8).
+- **Identity and map**: `id` draws and takes nothing, and `map` renames acts. `Node::map` and
+  `Update::none` already are these.
+
+### 3.3 One applicative: readings
+
+`kit::Reading<T>` (`Loading | Error | Val`) already has `map` and `both`, a pairwise zip. That is
+an applicative with no name. It stays applicative, not monadic. Then the set of questions a page
+asks is known from the expression alone, so subscriptions, retry, loading and "behind" are derived,
+not written.
+
+A question that depends on an answer is a separate, named and rarer operation,
+`read_after(r, |a| question)`. A page that uses it says so, and the library knows it waits twice.
+
+### 3.4 `Known` lifts, and the structure draws the gap
+
+Each optic carries `Known` along:
+
+- a lens narrows it to the field;
+- a prism gives the present case's;
+- a traversal indexes it by key.
+
+So the structure that embeds a part is the one place that reads that part's gap. The traversal draws
+each row's mark, `over` a lens draws a field's mark, and the root draws the one pinned "kept here"
+line. A leaf takes plain data and never sees a `Gap`.
+
+### 3.5 Laws, and the theorem that makes composition safe
+
+All instance laws live as property tests in one place, `crates/components/src/laws.rs`, which
+already holds the start (§7).
+
+| Structure | Laws |
+|---|---|
+| lens | put-get, get-put, put-put (law L of `one-machine.md`) |
+| prism | `preview(review a) = Some a`; if `preview s = Some a` then `review a = s` |
+| traversal | identity and composition; reordering other keys leaves a row's nodes and element identity unchanged (stillness) |
+| `over` | view and act commute with the optic: `view(over o p) = map o ∘ view p ∘ focus o`, and the same for `act` through `Update::over` |
+| layout, layers | associative, with unit `empty` / `[]`, the same nodes in the same order |
+| reading | functor and applicative laws: `zip` is associative up to reassociation, `read(())` is its unit |
+| choice | exactly one case is drawn for every state |
+| `Known` lift | the gap a part sees through any optic is its own field's, and no other |
+
+**The composition theorem.** Suppose the gap laws (G), the cause laws (C, H) and stillness hold for
+parts `p` and `q`. Then they hold for `over o p`, `p × q`, `layers(l, p)` and `zip`. The proof:
+
+- each structure's `act` is `Update::over` of its parts' acts, and `over` is a monoid
+  homomorphism (law M);
+- disjoint fields commute (law C);
+- each lift of `Known` is a projection.
+
+The test is a property over random trees of structures, of depth up to 4, with the gallery's parts
+as leaves. A page built only from these over tested parts needs no gap, cause or stillness test of
+its own.
+
+### 3.6 The wrong page each structure refuses, and the error that says why
+
+| Structure | The wrong page that does not compile | Where a failed bound names the missing piece |
+|---|---|---|
+| parametric part (`Part<S, A>` with no app type) | a library piece that matches on an application's act or reads its state | the piece's own signature |
+| lens, through `over` | a part that writes a field it was not given, or writes the replica (`page.rs`'s `compile_fail` test) | `#[diagnostic::on_unimplemented]` on `Optic`: "`State` has no field accessor `sheet`; add `#[place(view)] sheet: Fold` to the `#[derive(Parts)]` struct" |
+| prism (choice) | an open flag beside an option, a route drawn without parsing, or two layers open at once | on `Prism`: "`Open` is not a sum with case `Adding`; hold the open-or-closed state as an enum case" |
+| traversal (each) | a list keyed by index, or a row read without its key | on `Keyed`: "`Book` rows need a key; implement `Part::key` or pass `\|b\| b.id`" |
+| reading applicative | a reading page that asks a question its expression does not show; a dependent question without `read_after` | a narrower bound: `read` takes `Q: Question`, and the error names the `Question` impl to add |
+| layout and layers monoids | a page that places a layer inside its body, or a sheet with no layer under it | `shell::sheet` returns `Layer<A>`, which only `layers` accepts: "a `Layer` goes in `layers(..)`, not in a `column`" |
+| forms: a product with `validate` | a submit that fires on an invalid draft | `submit` takes `Valid`, which only `validate` makes |
+
+Each diagnostic text is part of the piece and is tested: a `trybuild` case per row compiles the
+wrong page and checks that the error names the missing piece. The test of §10 counts compile
+round-trips, so an error that does not lead an agent to the fix shows up as a number.
+
+## 4. Surface: a leaf is a function unless it must hold state
+
+Most leaves hold no state of their own. Each is a plain function from data to nodes, and the
+caller's state is the only state:
 
 ```rust
-#[derive(Parts)]
-#[store(Shelf<Books>)]
-struct State {
-    #[place(shared = "books")] books: Books,
-    #[place(device)]           draft: Set<String>,
-    #[place(view)]             ui: Set<Ui>,
-}
-
-/// The page's components: a card whose body is an add field above a list of rows.
-#[derive(Part, Views, Clone, Default, PartialEq, Debug)]
-#[part(clock = Events, lent = Known<State>)]
-struct Ui {
-    #[part(lent = |k: &Known<State>| CardLent { title: "Reading", body: k })]
-    card: Card<Shelf>,
-}
-
-#[derive(Part, Views, Clone, Default, PartialEq, Debug)]
-#[part(clock = Events, lent = Known<State>)]
-struct Shelf {
-    #[part(lent = |k: &Known<State>| FieldLent::line("Add a book", &k.draft.value))]
-    add: Field,
-    #[part(lent = |k: &Known<State>| match (k.books.at, k.books.value.is_empty()) {
-        (None, _) => ListLent::Loading,                     // the store has not answered
-        (Some(_), true) => ListLent::Empty("No books yet. Add one above."),
-        (Some(_), false) => ListLent::Rows(k.books.value.keys()),
-    })]
-    rows: List<BookId, ActionRow>,           // Keyed, lent per key below
-}
-
-fn row_lent<'k>(k: &'k Known<State>, id: &BookId) -> Option<RowLent<'k>> {
-    let book = k.books.value.get(id)?;
-    Some(RowLent {
-        title: &book.title,
-        secondary: book.standing.words(),    // "Unread" or "Read"
-        press: book.standing.press(),        // "Read" or "Undo"
-        mark: Mark::of(k.books.gap_of(id), now(k)),
-    })
-}
-
-enum Act { Ui(UiEv) }
-
-fn act(k: &Known<State>, Act::Ui(ev): Act) -> (Update<State>, Vec<Effect>) {
-    let (set, outs) = Update::step::<State::ui, Ui>(k, k, ev);
-    let writes = outs.into_iter().map(|out| match out {
-        UiOut::Card(CardOut::Body(ShelfOut::Add(field::Out::Typed(t)))) => State::draft(t),
-        UiOut::Card(CardOut::Body(ShelfOut::Add(field::Out::Enter))) =>
-            State::books.write(Event::Add(k.draft.value.clone())).then(State::draft(String::new())),
-        UiOut::Card(CardOut::Body(ShelfOut::Rows((id, row::Out::Pressed)))) =>
-            State::books.write(Event::Flip(id)),
-    });
-    (writes.fold(set, Update::then), vec![])
-}
-
-fn view(k: &Known<State>) -> Node<Act> {
-    k.ui.value.view(k).map(Act::Ui)          // the card, its field, its rows, each row's mark
-}
+label(words) -> Node<A>
+button("Add", Act::Add) -> Node<A>
+button_unavailable("Add", "Name the book first") -> Node<A>       // says why, no handler
+toggle("Read", book.read, Act::Flip(id)) -> Node<A>
+choice(&COURSES, chosen, Act::Course) -> Node<A>
+field(Line, "Title", &draft.title, Act::Title) -> Node<A>
+row(&book.title, book.standing.words(), press("Read", Act::Flip(id))) -> Node<A>
 ```
 
-The page holds no "sending", no "refused", no loading flag and no class: a list is lent one of
-three cases, `Loading`, `Empty(words)` or `Rows(keys)`, so it cannot be loading and empty at once;
-a row's standing is its `Mark`; and the look is the tokens'. The long match on `outs` is the cost of the product's nested sums; the derive's
-shapes (`UiField::Card(..)`) keep it flat enough, and the reuse application (section 7) counts it.
+Each is defined inside as a node with tokens and no state: the identity structure over a leaf. So
+it passes the admission rule as the shortest call for the commonest piece.
 
-## 3. What makes a component reusable
+**A piece holds state only when the application does not care about it**: open or closed, focus, a
+press in flight, motion. The caller still owns it, in a field placed `view`. The page passes that
+field's one-word accessor, and the library embeds through it with `over`:
 
-A component is reusable by an application that is not the first one when that application can use
-it without reading its source, without naming anything of the first application, and without
-choosing how it looks piece by piece. Four rules, each checkable.
+```rust
+shell::sheet(State::sheet, body)        // the sheet's open-or-closed and motion live in State::sheet
+```
 
-**No application type in any signature.** A component is generic in what it is about (`K` for a
-key, `T` for a choice's value) and names no store, page, route or row type of an application. The
-`Lent` is the component's own struct of borrows (`RowLent<'k>`), which the application fills from
-its own state in the getter. This holds today for every module of `crates/components`, and the
-crate's dependencies (`clocked`, `scene`, `viewtree`, `serde`, `ts-rs`) prove it: it cannot name an
-application crate, because it depends on none.
+The page writes no act arm, no `Config` and no `lift`. An optic accessor at the surface is not
+avoided: the derive names it, so it costs one word, and it is the thing that makes a wrong
+embedding fail to compile.
 
-**Tokens for look, not classes chosen by the caller.** The caller chooses what a component says and
-what it is for (`Tone::Destructive` for an action that deletes), never a class. Today
-`viewtree::kit::{para, button, disclosure}` and `Mark::{row_class, secondary, press}` take a class
-from the caller, and the example's `row.rs` writes `Attr::Class` itself; that is how one page's
-look leaks into the next. The look is one set of custom properties with a default for each, in one
-file, `web/src/prosopon/tokens.css`, read by `components.css`:
+### Sorting today's components
+
+| Item | Holds state the app does not care about? | Kind it should be | Kind it is today |
+|---|---|---|---|
+| `Label`, `Button`, `Checkbox`, `Field` | no | function | `Component` with `State = ()`: **Mealy for nothing** |
+| `Toggle` + `PlacedToggle`, `Choice` + `PlacedChoice` | no | one function each; the target is an act or a link | four `Component`s: **Mealy for nothing** |
+| `ActionSheet` | none beyond its sheet | function giving a sheet's body | `Component`: Mealy for nothing |
+| `Inset`, `Share` | no | values | values |
+| `Settle`, `Grab`, `Seat` | yes: motion, a press in flight, a key | stateful leaves, embedded by `over` | machines: right |
+| `Fold`, `Folds` | yes: open or closed | a prism's case, keyed for `Folds` | a `clocked::Part`: close |
+| `Disclosure` | its `Fold` | structure: `disclosure(State::x, header, body: Node<A>)` | a leaf taking `Vec<Node<Never>>`: **wrong kind** |
+| `Sheet` | fold and motion | structure: a layer over a body | a leaf whose `view` has no body, plus `drawn(flip, body)`: **wrong kind** |
+| `Layers` | the layer order | the layers monoid | a structure over parts: right |
+| `Stack` | the layer order, kept by the browser | the same monoid | a stack of names; the page draws each name by hand: **wrong kind**, and a second `Layers` |
+
+So seven components carry a state and an event type they do not need, two structures are written
+as leaves, and there are two layer stacks.
+
+### The stated cost, per case
+
+The authors are agents, so the cost counted is compile round-trips and send-backs, not a first
+read. Each case's cost is held down by the diagnostic of §3.6.
+
+| Case | Surface | Cost |
+|---|---|---|
+| stateless leaf | a function of data and an act | none |
+| stateful leaf (sheet, disclosure) | one field placed `view`, and its accessor passed | one field in `State`; a missing field is named by the `Optic` diagnostic |
+| a list with marks | `lists::list` | a missing key is named by the `Keyed` diagnostic |
+| a reading page | `reads::page` | a dependent question needs `read_after`, written out |
+| a new structure | not on the surface | library authors write the diagnostics and their `trybuild` cases |
+
+## 5. What makes a piece reusable
+
+- **No application type in any signature.** This is checked by parametricity (§2). The crate's
+  dependencies (`clocked`, `scene`, `viewtree`, `serde`, `ts-rs`) name no application crate.
+- **Tokens for the look, not classes chosen by the caller.** The caller says what a piece says and
+  what it is for (`Tone::Destructive`), never a class. Today `kit::{para, button, disclosure}` and
+  `Mark::{row_class, secondary, press}` take a class, which leaks one page's look into the next.
+  The look is one set of custom properties, each with a default, in `web/src/prosopon/tokens.css`,
+  read by `components.css`:
 
 | Kind | Tokens |
 |---|---|
 | colour | `--ink`, `--ink-muted`, `--surface`, `--rule`, `--primary`, `--on-primary`, `--tint`, `--destructive`, `--scrim` |
-| space | `--s-1` to `--s-6`, `--tap` (44 px, the thumb), `--line` |
+| space | `--s-1` to `--s-6`, `--tap` (44 px), `--line` |
 | type | `--f-sans`, `--t-body`, `--t-small`, `--t-tiny` |
-| shape | `--r-pill`, `--r-card` |
+| shape, layer | `--r-pill`, `--r-card`, `--z-sheet`, `--z-toast` |
 | motion | `--m-quick` (120 ms), `--m-sheet` (280 ms), `--m-toast` (5 s) |
-| layer | `--z-sheet`, `--z-toast` |
 
-`components.css` already reads these names, but has no defaults, so each application today must set
-all of them before anything draws right. With defaults, a new application draws correctly with no
-stylesheet of its own, and a theme is a block that sets some of these values on `:root`. The motion
-durations are Rust constants in one module, `components::motion` (`sheet::OVER_MS` moves there),
-and `tokens.css`'s motion block is written from them by the contract test, as `contract.rs` already
-writes the wire types, so Rust and CSS cannot disagree.
+  `components.css` reads these names today but has no defaults, so each application must set all
+  of them before anything draws right. With defaults, a new application draws correctly with no
+  stylesheet of its own. Durations are Rust constants in `components::motion`, and the contract
+  test writes them into `tokens.css`, as `contract.rs` writes the wire types.
 
-**A catalogue: the README and a gallery.** The README lists each component in one line: what it is
-for, in the person's words. The gallery is a page in this repository (`crates/prosopon-gallery`,
-`web/src/gallery`) that draws every component in every state of its table, one under another,
-each with its name and state as a heading. Every component provides that list once, as data:
+- **A catalogue: the README and a gallery.** The README gives each piece one line in the person's
+  words. The gallery (`crates/prosopon-gallery`, `web/src/gallery`) draws every piece in every
+  state, each headed by its name and state. Each module provides that list once, as a value:
 
 ```rust
-/// The states a component is drawn and tested in: a name, its own state, and what it is lent.
-pub trait Catalogued: Part + View {
-    type Props;                                         // owns what `Lent` borrows
-    fn states() -> Vec<(&'static str, Self, Self::Props)>;
-    fn lend(props: &Self::Props) -> Self::Lent<'_>;
+pub struct Catalogued { pub piece: &'static str, pub state: &'static str, pub node: Node<Heard> }
+pub fn catalogue() -> Vec<Catalogued>;
+```
+
+  The gallery draws the list, the laws run over it, and the picture gate screenshots it at
+  390 × 844 and 1280 × 800, with the pictures checked in under `web/e2e/gallery/`. A missing state
+  is missing from all three.
+
+- **The catalogue file: the interface to the agent.** One generated file, `docs/catalogue.md`,
+  goes whole into every page brief. It is not offered as a tool, because an offered outline goes
+  unread.
+  - *Generator.* `cargo run -p components --bin catalogue` writes it from the same sources: each
+    public surface function and inside operation, with its signature from rustdoc JSON, the first
+    line of its doc comment, its law (the one-line doc of its test in `laws.rs`) and its worked use
+    (a doc example that compiles as a doctest). The two pages of §6, surface and inside, are
+    included from `crates/components/examples/`, which compile.
+  - *Contents, per entry:* the name, the type, one line of meaning, one line of law, the wrong
+    page it refuses (from §3.6), and one worked call. Then the two worked pages, and the ordered
+    list of §12.
+  - *Size.* About 60 entries at about 120 tokens each, plus about 2,000 tokens for the two pages:
+    about 9,000 tokens, well under the 25,000-token budget, leaving room for the page's spec and
+    its own code. A contract test fails when it passes 12,000 tokens (counted as bytes ÷ 4), so it
+    stays a third of the budget.
+  - *Freshness.* CI regenerates it and fails on a diff, as `contract.rs` does for the wire types.
+
+- **The test of reuse is a new application** (§10).
+
+## 6. Surface libraries, each on one structure
+
+Above the structures sit small libraries, each a handful of functions that take the varying part
+and return a part. A page is then an expression, not an impl with seven items. They use functions
+and values, not traits with hooks. One trait stays, `Page`, because the host names one type at the
+boundary (`export_page!`). It gets one blanket impl from a page expression.
+
+A library is admitted when the measure shows its shape three or more times (§9). Its laws are those
+of the structure it is defined on.
+
+| Library | Defined on | What the structure lets it derive |
+|---|---|---|
+| `reads`: `read(q)`, `.map`, `.zip`, `page(readings, body)` | the reading applicative | the set of questions from the expression, so asking, subscribing, loading, "behind", refused and "Try again" are drawn the same on every reading page, with no hold or ask sum |
+| `lists`: `list(items, empty, row)` | a traversal under a prism (the pile: loading, empty, rows) | still rows by key, one mark per row, one empty and one loading state, with no index and no flag |
+| `forms`: `form(fields, validate, submit)` | a product of lenses, with `validate: fn(&Draft) -> Result<Valid, Words>` | the refusal under the field it names; submit unavailable with the words while `validate` refuses; one submit; cancel keeps the draft on the device |
+| `shell`: `page(masthead, back, body)`, `sheet`, `confirm`, `undoable` | the layout and layers monoids, prisms for open-or-closed | one frame per page; one layer on top; Escape, scrim and focus return; the undo toast for acts that remove |
+| `routes`: `routes(parse, table)` with `product(chrome, routes)` | a prism per route | exactly one page drawn, and every URL either parses or reaches the not-found page |
+
+### The About page, twice
+
+A page that shows two server readings, the store's status and today's count, and has no acts. In
+an application today this shape takes about 150 lines: a hold sum, an ask sum, a model, a message
+type, an update with an arm per reading, and the view. That application also has a `trait View`
+with 9 methods and 3 consts for this shape, which this page does not use.
+
+*The surface a page author writes*, with only read and view:
+
+```rust
+pub fn about() -> Page {
+    reads::page(read(Status).zip(read(TodayCount)), |(status, count)| column([
+        label(&status.words),
+        label(&format!("{count} today")),
+    ]))
 }
 ```
 
-The same list feeds three things, so none can fall behind another: the gallery draws it, the laws
-of section 4 run over it, and the picture gate screenshots it. A state missing from `states()` is
-missing from all three, which a reviewer sees as a missing heading in the gallery.
+With its question types, it is about 50 lines.
 
-**The pictures checked in the gate.** The e2e harness opens the gallery at 390 × 844 (a phone) and
-at 1280 × 800, and takes one picture per `(component, state)` at device scale 1. The pictures are
-checked in under `web/e2e/gallery/`, and the gate fails when a drawn picture differs from its file
-by more than a small share of its pixels. A change that alters a component's look updates its
-pictures in the same pull request, so the diff shows the look change beside the code.
+*The inside expression it stands for:*
 
-**The test of reuse is a new application.** No rule above proves reuse. Building a second
-application from the catalogue alone does: section 7.
+```rust
+over(State::answers, pile(                       // a prism: loading | refused | value
+    zip(ask(Status), ask(TodayCount)),           // the applicative: both questions known up front
+    |(s, c)| layout::column([label(&s.words), label(&format!("{c} today"))]),
+)) ++ layers::empty()
+```
 
-## 4. Laws
+### A list with acts, twice
 
-### What every component must have a property test for
+*Surface:*
 
-Each runs over every state in `Catalogued::states()`, and over random states and events where the
-component's types allow (proptest, as `tests/laws.rs` does today).
+```rust
+#[derive(Parts)] #[store(Shelf<Books>)]
+struct State { #[place(shared = "books")] books: Books, #[place(device)] draft: Set<String> }
 
-1. **Idempotent draw.** A second view of one `(σ, λ)` paints no patch (`draw_is_idempotent`).
-2. **Events closed.** Every handler in the view yields an event `step` takes (`events_are_taken`).
-3. **Thumb size.** Every node that takes a touch carries `tap`, whose rule is `min-height: var(--tap)`
-   (`thumb_size`).
-4. **Every press answers.** Each press either tells the owner something or changes what is drawn
-   (`presses_answer`).
-5. **A mark does not move.** For a component lent a `Mark`, its view under each of `Quiet`,
-   `StillTrying` and `Refused` has the same elements in the same order with the same keys; only text,
-   the label and the `refused` class differ. This is the Still gate's premise, stated per component
-   instead of hoped for per page. New.
-6. **The role's law.** Each component that takes a role keeps its role's law: `required_is_lit_once`
-   for a choice, `expanded_is_the_fold` for a disclosure, `menu_holds_its_items` for an action sheet,
-   `field_is_named_and_said` for a field. New components add theirs (a list's empty and loading
-   states are each one `status` region with words; a confirm names its destructive action in its
-   own button).
-7. **Reset is the start.** `reset` gives the state `Default` gives, and stepping from it draws the
-   gallery's first state. New, one line per component.
+enum Act { Draft(String), Add, Flip(BookId) }
 
-### What follows by construction from the Part form
+fn books() -> Page {
+    shell::page("Reading", Back::None, column([
+        forms::line("Add a book", |k| &k.draft.value, Act::Draft, Act::Add),
+        lists::list(|k| &k.books, "No books yet. Add one above.", |book, id| {
+            row(&book.title, book.standing.words(), press(book.standing.press(), Act::Flip(id)))
+        }),
+    ]))
+    .acting(|k, act| match act {
+        Act::Draft(t) => State::draft(t),
+        Act::Add => State::books.write(Event::Add(k.draft.value.clone())).then(State::draft(String::new())),
+        Act::Flip(id) => State::books.write(Event::Flip(id)),
+    })
+}
+```
 
-- **Routing.** An event for one field of a product steps that field alone, and a sum steps only the
-  variant it is in. The derive writes this; `clocked-derive`'s own tests prove it once for all
-  components.
-- **Laws 1 to 4 of a product.** A product's view is the record of its fields' views, each mapped by
-  one injective variant, so a product whose fields pass laws 1 to 4 passes them. A page built from
-  components needs no law test of its own for these.
-- **The lens laws for the component state.** `ui` is a `Set` field: put-get, get-put and put-put
-  hold for `Set` once, in `viewtree` (law L of `one-machine.md`).
-- **No write from a component.** A component's `Out` is a decision; only the page's act turns it
-  into an `Update`. A component cannot reach the replica, which `page.rs` already makes
-  unwritable (its `compile_fail` test), so law G and law H hold for any page of components.
-- **No standing of its own.** A component lent a `Mark` has no field in which to keep "sending" or
-  "refused", so it cannot disagree with `Known`.
+*Inside:*
 
-## 5. What goes
+```rust
+layout::column([
+    over(State::draft, field_part(Line, "Add a book")),
+    over(State::books.pile(),                          // prism: loading | empty | rows
+         over(State::books.each(), row_part)),         // traversal by BookId: still, one mark each
+]) ++ layers::empty()
+```
+
+The page holds no wrapper sum, no forwarding arm, no `Mark`, no loading flag and no class.
+
+## 7. Laws
+
+**Every piece has a property test for each of these**, over every entry of its `catalogue()` and
+over random data where its types allow:
+
+1. **Idempotent draw.** A second draw paints no patch (`draw_is_idempotent`).
+2. **Events closed.** Every handler yields an act the caller takes (`events_are_taken`).
+3. **Thumb size.** Every node that takes a touch carries `tap` (`thumb_size`).
+4. **Every press answers** (`presses_answer`).
+5. **The role's law.** `required_is_lit_once`, `expanded_is_the_fold`, `menu_holds_its_items` and
+   `field_is_named_and_said` stay. A new piece adds its own: a pile's loading and empty states are
+   each one `status` region with words, and a confirm names its destructive act on its button.
+6. **A mark does not move.** For the structures that draw a gap, a row has the same elements in the
+   same order with the same keys under `Quiet`, `StillTrying` and `Refused`. This is new.
+
+**Every structure has its instance laws tested** in `laws.rs`, with the theorem of §3.5.
+
+**What follows by construction:**
+
+- A page of structures over tested parts satisfies G, C, H and stillness, by the theorem.
+- Laws 1 to 4 hold for a composition when they hold for its parts, because a view is a layout of
+  views, each mapped by one injective act map.
+- A leaf cannot get a standing wrong, because it never sees a gap.
+- A part writes only through the root. `page.rs` already makes the replica unwritable (its
+  `compile_fail` test).
+- Two layers cannot both claim to be open, because open-or-closed is a prism's case.
+
+## 8. What goes
 
 In `crates/components`:
 
-- `component.rs`, the trait `Component`: every implementor moves to `Part + View` (section 1).
-- `Button::new`, `Choice::new`, `Toggle::new`, `Checkbox::new`, `Field::new`, `Sheet::new`: the
-  props they build become each component's `Lent` struct, filled by the owner's getter.
-- `PlacedChoice` and `PlacedToggle`: each is its event twin with a link in place of a handler. They
-  become one `Choice` and one `Toggle` whose options carry a `Target`: an event, or a place in the
-  address (`Href`). One component, one law, one set of gallery pictures for each.
-- `Sheet::drawn(flip, body)` beside `Component::view` (which draws a sheet with no body): one view,
-  with the body as a slot `Sheet<B>`.
-- `sheet::OVER_MS`: moves to `components::motion`.
-- `layers::LayerId(&'static str)` beside `stack::Named`: two ways to name a layer. The layers are
-  keyed by the application's `Named` type, and `LayerId` goes.
-- `Fold::of_open(bool)`: a conversion from a saved flag. The stored flag migrates to `Fold` with the
-  restore shelf, and the function goes.
+- `component.rs`, the trait `Component`. `Label`, `Button`, `Toggle`, `Checkbox`, `Choice`,
+  `Field` and `ActionSheet` become functions, and their `new` constructors, `Ev` and `Out` types
+  go.
+- `PlacedChoice` and `PlacedToggle`. Each merges into the same function, whose options carry an act
+  or a link.
+- `Sheet::drawn` beside `Sheet::view`, and `Disclosure`'s `Vec<Node<Never>>` body. Each becomes a
+  structure taking `Node<A>`.
+- `Stack` with `stack::Named` and `LayerId`, or `Layers`, whichever stage 1 shows has fewer uses.
+  The one kept holds parts, and `layers.ts` drives it.
+- `Fold::of_open(bool)`. The stored flag migrates to `Fold`.
+- `sheet::OVER_MS`, which moves to `components::motion`.
 
 In `crates/viewtree`:
 
-- `kit::para`, `kit::button`, `kit::disclosure`: a class from the caller, and `kit::disclosure`
-  duplicates `components::Disclosure`. They become `Label`, `Button` and `Disclosure`.
-  (`kit::Reading` stays: it is a reading, not a drawing.)
-- `gap::Mark::{row_class, secondary, press}`: the drawing of a mark moves into the components lent
-  one (`ActionRow` first). `Mark::of` stays, as the one reading.
+- `kit::{para, button, disclosure}`, which take a class.
+- `gap::Mark::{row_class, secondary, press}`. Drawing moves into the traversal and `over`, and
+  `Mark::of` stays.
+- `Page`'s seven hand-written items in each page. `kit::Reading` stays, as the core of `reads`.
 
 In the example (`crates/prosopon-example`):
 
-- `row.rs` `toward`: a hand-drawn button with `Attr::Disabled`, no `tap`, no gesture. It becomes
-  `Button` with `Availability::Unavailable("Already at the top")`, which says why.
-- `task.rs` `Task::view`: a hand-built row with a mark. It becomes `ActionRow`.
-- `page.rs` `view`: `para` and `button` from the kit, and `Section`s with classes. They become
-  `Label`, `Button` and `Card`; `offline_line` becomes the `Notice` component in its pinned place.
+- The index-keyed rows in `page.rs`, which become `lists::list`.
+- `row.rs`'s hand-drawn `toward` button, which becomes `button_unavailable("Up", "Already at the
+  top")`.
+- `Task::view` and its `Mark` calls, which become `row`.
+- `offline_line` in `view`, which the root draws.
+
+In applications, after the pin moves: every `lift`, per-page `Msg` wrapper, forwarding arm and
+"which is open" flag, and any trait whose methods describe a page shape.
 
 Each deletion lands in the stage that adds its replacement, with every use moved in the same pull
 request.
 
-## 6. The next components, most repeated first
+## 9. The next components, most repeated first
 
 Filled from the measurement.
 
-## 7. The reuse test, as a plan
+## 10. The test: a fresh agent builds with the catalogue alone
+
+The reuse test is run by an agent, because agents write the pages. It is the feedback loop for the
+library's shape.
+
+**What the fresh session gets.** A new Sonnet session, with no history and no other file, gets:
+
+- `docs/catalogue.md` (§5), whole, in the brief;
+- a one-paragraph spec of the application or page;
+- a checkout where it may add only an application crate and its `web/src/<name>` entry.
+
+**The runs.**
+
+1. *The second application*, the recipe box below.
+2. *One real page of ours*, rebuilt from its spec: the About page, then a list page.
+
+**What is measured, per run:**
+
+| Measure | Target | Read from |
+|---|---|---|
+| parts drawn by hand that the catalogue has | 0 | `el(..)`, a class, a `Msg` wrapper or a forwarding arm in the session's code |
+| lines that are not content | the About page under 15, a list page under 25 | lines other than words, readings, acts and state fields |
+| compile round-trips | reported; a fall over runs is the aim | `cargo check` runs in the transcript |
+| send-backs | reported | reviewer returns before the page is accepted |
+
+**What a result does.** A catalogue piece the agent did not use, or used wrongly, is either
+redesigned or described better in its catalogue entry. The run is repeated in the pull request that
+changes it. A round-trip whose error did not name the fix gets a diagnostic (§3.6).
 
 **The application.** A recipe box: `crates/prosopon-recipes` and `web/src/recipes`, beside the
-tasks example. Recipes shared through a Prodrome store, so every standing of section 1 is reachable,
-and ordinary enough that nobody needs this project's vocabulary to use it. It is built only from
-components. Every part it must draw by hand is a missing component, and is listed in its README as
-such until a stage adds it. The application's own Rust holds `State`, `Act`, the lent getters and
-the fold of outputs, and no `view!`, no `el(..)`, no `Attr::Class`.
+tasks example. Its recipes are shared through a Prodrome store, so every standing of §1 is
+reachable, and it is ordinary. Every part the session must draw by hand is a missing piece, listed
+in its README until a stage adds it.
 
-**Its pages, at phone width.**
+**Its pages, at phone width** (this paragraph is the session's spec):
 
-1. *Recipes.* A search field at the top. Below it, a row of tag chips (Breakfast, Dinner, Quick),
-   any number lit. Below them, the recipes as cards, each with its title, its time and its tags. A
-   loading state while the store has not answered; "No recipes yet" with an Add press when there are
-   none; "Nothing matches Quick and Breakfast" with a Clear press when the filter hides all. A
-   floating Add press at the bottom right.
-2. *Recipe.* The title, a menu press ("…", named "More") that opens an action sheet: Edit, Share,
-   Delete (destructive). Ingredients as a checklist the cook ticks while cooking (kept on the device,
-   not shared). Steps as numbered rows. Delete asks once in a confirm ("Delete this recipe? It goes
-   for everyone who shares the box.") and then leaves at once with "Removed. Undo" for 5 s.
-3. *Add or edit,* in a sheet: a title field, a time field, a choice of course, tag chips, and the
-   ingredients as rows, each with a field and a remove press, and an Add ingredient press below
-   them. Save is unavailable, with words, until there is a title.
+1. *Recipes.* A search field, tag chips (Breakfast, Dinner, Quick) with any number lit, and the
+   recipes as cards with title, time and tags. The pile shows loading; "No recipes yet" with an
+   Add press; or "Nothing matches Quick and Breakfast" with a Clear press. A floating Add press.
+2. *Recipe.* The title, and "More" opening an action sheet: Edit, Share, Delete (destructive). The
+   ingredients as a checklist kept on the device, and the steps as numbered rows. Delete asks once
+   ("Delete this recipe? It goes for everyone who shares the box."), then leaves with "Removed.
+   Undo" for 5 s.
+3. *Add or edit,* in a sheet. Title and time fields, a choice of course, tag chips, and ingredient
+   rows each with a remove press, and "Add ingredient". Save is unavailable, with words, until
+   there is a title.
 
-**The parts it needs.**
+**What exists today for it:** `Field`, `Choice`, `Button` and `ActionSheet` as pieces; `Sheet` of
+the wrong kind; `Checkbox` but no checklist row. There is nothing yet for the chip row, card,
+numbered row, floating press, pile, marked row (`task.rs` draws one by hand), form, confirm, undo
+toast, or route table and chrome.
 
-| Part | Pages | Component today |
-|---|---|---|
-| search field | Recipes | `Field` (`Kind::Search`) |
-| chip row, many lit | Recipes, Add | none (a `Choice` is one of a few) |
-| card with a title and a body slot | Recipes | none |
-| list with loading and empty states | Recipes, Recipe | none |
-| row with a press and a mark | Recipe, Add | none (`task.rs` by hand) |
-| checklist row | Recipe | `Checkbox` inside a row: none as a row |
-| numbered row | Recipe | none |
-| menu press and its sheet | Recipe | `ActionSheet` |
-| confirm | Recipe | none |
-| toast with Undo | Recipe | the host's toast; no component |
-| floating press | Recipes | none |
-| sheet with a body | Add | `Sheet`, slot to come |
-| field (line, number) | Add | `Field` |
-| choice of a few | Add | `Choice` |
-| button that says why it is unavailable | Add | `Button` |
-| notice pinned to the bottom | every page | `offline_line`, to become `Notice` |
+**A pass:** the targets above, and nothing clipped, overlapping or under 44 px at phone width in
+the gallery's picture gate run over its pages.
 
-**What counts as a pass.** The application has no `view!` and no class in its own code; its pages
-draw at phone width with nothing clipped, overlapping or under 44 px to tap; and its line count is
-the state, the acts and the getters, which the stage reports beside the example's.
+## 11. Stages after this paper
 
-## 8. Stages after this paper
+Each stage is one pull request of about 100 steps.
 
-Each is one pull request of about 100 steps.
-
-1. **The form and the gallery.** `Component` goes, and the existing components move to
-   `Part + View` with `Lent` structs; `Catalogued`, `Update::step`, `tokens.css` with defaults and
-   `components::motion`; the gallery page; laws 1 to 7 over `Catalogued::states()`; the picture
-   gate at phone and wide width. The placed twins merge. The example moves to the new form in the
+1. **The structures, the surface leaves and the gallery.**
+   - In `viewtree`: `over`, with the prism and the traversal beside `Field`, and the layout monoid,
+     with the laws and the theorem.
+   - The seven stateless components become functions.
+   - `catalogue()`, the `tokens.css` defaults, `components::motion`, the gallery and the picture
+     gate.
+   - The diagnostics of §3.6 with their `trybuild` cases, and the catalogue generator.
+   - The example moves in the same pull request.
+2. **The test of §10**, run with what stage 1 has. The session draws marked placeholders
+   ("missing: chip row"). The output is the measures and the ordered list of missing pieces,
+   checked against §9.
+3. **One library or piece per stage, most repeated first** (§9). Each comes with its catalogue,
+   laws and pictures. Every hand-drawn instance in the example and the recipe box is replaced in the
    same pull request.
-2. **The reuse application.** The recipe box, built from what stage 1 has. Each part it cannot build
-   is drawn in a marked placeholder ("missing: chip row") rather than by hand, and listed. This
-   stage's output is the ordered list of missing components, checked against section 6.
-3. **One component per stage, most repeated first** (section 6): the component, its `states()`, its
-   laws, its gallery pictures, and every hand-drawn instance in the example and the recipe box
-   replaced in the same pull request, the placeholder deleted. The application that measured its
-   hand-built parts takes the new pin in its own pull request, with every use moved.
 
-## The five questions, for the library
+## 12. The order of the catalogue, and what a page reads as
 
-1. **Meaning.** A component is a Mealy machine with a view over a lent reading:
-   `step : σ × λ × E → σ × [O]`, `view : σ × λ → Node E`. A page is the root of a product of them,
-   whose state is one view part of the page's state.
-2. **Already there.** The form is `clocked::Part` with `viewtree::View`; the product, the sum and
-   the routing are `#[derive(Part, Views)]`; the keyed list is `clocked::Keyed`; the lens is a
-   `Set` field of `#[derive(Parts)]`; the standings are `Known`, `Gap` and `Mark`; motion is
-   `Settle`; the laws are `laws.rs`. New: `Catalogued` (one list for gallery, laws and pictures),
-   `Update::step` (one function), `tokens.css` defaults and `components::motion`.
-3. **Law.** Laws 1 to 7, over `Catalogued::states()`; of them, laws 1 to 4 hold for any product by
-   construction, so pages need none. Law 5 (a mark does not move) makes the Still gate hold for any
-   page of components.
-4. **By construction.** A component cannot keep a standing of its own (it is lent a `Mark`),
-   cannot write (its `Out` is a decision), cannot take a class (it has no parameter for one), and
-   cannot have a state that is not drawn and tested (one list feeds both).
-5. **What goes.** `Component`, the six `new` constructors, `PlacedChoice`, `PlacedToggle`,
-   `Sheet::drawn`, `LayerId`, `Fold::of_open`, `kit::{para, button, disclosure}`, `Mark`'s three
-   drawing methods, and the example's hand-drawn rows and buttons (section 5).
+The catalogue lists the surface in the order a page is written. That order is for the reader of a
+page and the agent's brief, not a course for a learner:
+
+1. **data**: the `#[derive(Parts)]` state, each field placed `view`, `device` or `shared`, and a
+   sum wherever a state could otherwise be impossible;
+2. **reads**: `read`, `map`, `zip`, `read_after`;
+3. **view**: leaves and layouts;
+4. **acts**: an `Act` sum and `acting`, giving an `Update`;
+5. **libraries**: `lists`, `forms`, `shell`, `routes`;
+6. **inside**: `over` with a lens, prism or traversal, the monoids, and the laws.
+
+**The common call is the shortest**, measured in tokens of the call, for the ten most-used pieces:
+
+| Piece | Call |
+|---|---|
+| label; button; unavailable button; toggle | `label(words)`; `button(words, act)`; `button_unavailable(words, why)`; `toggle(words, on, act)` |
+| choice of a few; field; row | `choice(options, chosen, act)`; `field(kind, label, text, act)`; `row(title, secondary, press)` |
+| list; reading page; sheet | `lists::list(items, empty, row)`; `reads::page(read(q), body)`; `shell::sheet(State::sheet, body)` |
+
+A generality that makes one of these calls longer is rejected. A structure that makes a wrong call
+fail to compile is kept, even when its signature is generic. A page reads as its content: the About
+page of §6 is about 50 lines in place of about 150, and its body is its words and its readings.
+
+## The five questions, for the whole
+
+1. **Meaning.**
+   - A part is `act : Known S × Act → Update S` with `view : Known S → Node Act`.
+   - Inside are an optic family (lens, prism, traversal) embedding parts by `over`, two monoids
+     (layout, layers) and an applicative (readings).
+   - On the surface, a leaf is a function of data, and a library is functions defined on one
+     structure.
+2. **Already there.** The lens (`Field<S>`, `Update::over`), pieces of the traversal (`Keyed`,
+   `Kids::Keyed`, `gap_of`), the applicative (`kit::Reading::{map, both}`), the layers monoid
+   (`Layers`/`Stack`) and map (`Node::map`). Missing: the prism, the traversal as one piece,
+   `over`, the named layouts, the diagnostics, `catalogue()` and its file, the token defaults, and
+   the libraries (pending counts).
+3. **Laws.** The instance laws of each structure in `laws.rs`; the composition theorem (G, C, H
+   and stillness hold for a composition when they hold for its parts); laws 1 to 6 per piece over
+   `catalogue()`.
+4. **By construction.** Each structure's wrong page fails to compile, with an error that names the
+   fix (§3.6). A leaf never sees a gap, and a piece takes no class. A state missing from the
+   catalogue is missing everywhere. The agent's brief is a generated file that cannot drift from
+   the code (§5).
+5. **What goes.** Everything listed in §8: the `Component` trait and seven needless machines, the
+   placed twins, the leaf-shaped `Sheet` and `Disclosure`, one layer stack, `Fold::of_open`, the
+   class-taking helpers, hand-written `Page` items, and in pages every `lift`, wrapper, forwarding
+   arm and "which is open" flag.
 
 ### Two simplicities
 
-For the person: fewer things to notice. Every list says loading and empty the same way, every row
-shows a refusal in the same place in the same words, every destructive act asks the same way, and
-on its way is never shown. For the code: one form of part in place of three, no class parameters,
-and one list per component in place of a gallery, a test and a picture set kept apart. The cost in
-code is the nested `Out` sums a page folds; stage 2 measures it, and if it is worse than the
-hand-written views it replaces, the derive gains a flattening of outputs before stage 3 goes on.
+- **Behaviour gets simpler.** Every list loads and empties the same way. Every refusal sits in one
+  place in the store's words. Every destructive act asks the same way, and every reading page waits
+  and retries the same way. On its way is never shown.
+- **Code gets simpler.** One kind of thing instead of three, and leaves are functions. No page
+  writes a wrapper, a forwarding arm, an act arm for a stateful piece, or a `Mark`. A reading page
+  is about 50 lines instead of about 150.
+- **The cost.** Library authors write the diagnostics and their `trybuild` cases, and keep the
+  catalogue within a third of the agent's budget. The test of §10 shows whether that cost buys
+  reuse.
