@@ -17,7 +17,7 @@
         # The workspace, and nothing of the page's TypeScript.
         rustSrc = lib.fileset.toSource {
           root = ./.;
-          fileset = lib.fileset.unions [ ./Cargo.toml ./Cargo.lock ./crates ./scripts/wire.sh ];
+          fileset = lib.fileset.unions [ ./Cargo.toml ./Cargo.lock ./crates ./scripts/wire.sh ./web/src/prosopon/tokens.css ];
         };
         commonOf = src: {
           pname = "prosopon";
