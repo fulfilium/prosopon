@@ -1,8 +1,8 @@
-use viewtree::Attr::{self, AriaChecked, AriaPressed, Class, Href, Type};
-use viewtree::node::{El, el};
-use viewtree::{Node, Tag};
+use viewtree::Attr::{self, AriaChecked, AriaPressed};
+use viewtree::Node;
+use viewtree::node::El;
 
-use crate::component::Component;
+use crate::go::Go;
 use crate::label::Label;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,7 +34,7 @@ impl Switch {
     }
 }
 
-/// What the page says a `Toggle` is to a screen reader: a button that is held down, or a switch.
+/// What the page says a toggle is to a screen reader: a button that is held down, or a switch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
     Pressed,
@@ -42,92 +42,25 @@ pub enum Role {
 }
 
 impl Role {
-    fn mark<M>(self, e: El<M>, state: Switch) -> El<M> {
+    fn mark<M>(self, e: El<M>, state: Switch, link: bool) -> El<M> {
         match self {
+            Role::Pressed if link => e.set(Attr::Role, "button").set(AriaPressed, state.aria()),
             Role::Pressed => e.set(AriaPressed, state.aria()),
             Role::Switch => e.set(Attr::Role, "switch").set(AriaChecked, state.aria()),
         }
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Press;
-
-/// What a press decides: the state the page should take.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Became(pub Switch);
-
-/// Switch one thing on or off, as a button. The page holds the state; the part holds nothing.
-#[derive(Debug, Clone)]
-pub struct Toggle {
+/// Switch one thing on or off. The page holds `state`, and `go` is what a press does: an act that sends the other
+/// state, or a link to it.
+#[must_use]
+pub fn toggle<A: Clone + 'static>(
     role: Role,
-    label: Label,
+    label: impl Into<Label>,
     state: Switch,
-}
-
-impl Toggle {
-    #[must_use]
-    pub fn new(role: Role, label: impl Into<Label>, state: Switch) -> Self {
-        Self {
-            role,
-            label: label.into(),
-            state,
-        }
-    }
-}
-
-impl Component for Toggle {
-    type Lent<'a> = &'a Toggle;
-    type State = ();
-    type Ev = Press;
-    type Out = Became;
-
-    fn step((): &mut (), lent: &Toggle, Press: Press) -> Vec<Became> {
-        vec![Became(lent.state.flip())]
-    }
-
-    fn view((): &(), lent: &Toggle) -> Node<Press> {
-        let button = el(Tag::Button).set(Class, "tap toggle").set(Type, "button");
-        lent.role
-            .mark(button, lent.state)
-            .click(Press)
-            .child(lent.label.nodes())
-            .node()
-    }
-}
-
-/// Switch one thing on or off, as a place in the address: the link goes to the other state.
-#[derive(Debug, Clone)]
-pub struct PlacedToggle {
-    role: Role,
-    label: Label,
-    state: Switch,
-    to: String,
-}
-
-impl PlacedToggle {
-    #[must_use]
-    pub fn new(role: Role, label: impl Into<Label>, state: Switch, to: impl Into<String>) -> Self {
-        Self {
-            role,
-            label: label.into(),
-            state,
-            to: to.into(),
-        }
-    }
-
-    #[must_use]
-    pub fn view<M>(&self) -> Node<M> {
-        let link = el(Tag::A)
-            .set(Class, "tap toggle")
-            .set(Href, self.to.as_str());
-        let link = match self.role {
-            Role::Pressed => link.set(Attr::Role, "button"),
-            Role::Switch => link,
-        };
-        self.role
-            .mark(link, self.state)
-            .child(self.label.nodes())
-            .node()
-    }
+    go: Go<A>,
+) -> Node<A> {
+    Go::tap(Some(go), "tap toggle", label.into().nodes(), |e, go| {
+        role.mark(e, state, matches!(go, Some(Go::Link(_))))
+    })
 }

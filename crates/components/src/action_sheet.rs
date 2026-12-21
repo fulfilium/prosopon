@@ -2,11 +2,8 @@ use viewtree::Attr::{Class, Role, Type};
 use viewtree::node::{el, slot};
 use viewtree::{Node, Tag};
 
-use crate::component::Component;
-use crate::disclosure::Fold;
 use crate::label::Label;
-use crate::layers::Opener;
-use crate::sheet::{self, Sheet};
+use crate::sheet::Sheet;
 
 /// How an action looks and sounds: a destructive one is named so by its class, for the page's colour to answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,105 +66,36 @@ impl<T> Actions<T> {
     fn all(&self) -> impl Iterator<Item = &Action<T>> {
         std::iter::once(&self.first).chain(&self.rest)
     }
-
-    fn get(&self, index: usize) -> Option<&Action<T>> {
-        self.all().nth(index)
-    }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Ev {
-    /// The `index`th action, counted from the first.
-    Pick(usize),
-    Dismiss,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Out<T> {
-    Chose(T),
-    Became(Fold),
-    Focus(Opener),
-}
-
-impl<T> From<sheet::Out> for Out<T> {
-    fn from(out: sheet::Out) -> Self {
-        match out {
-            sheet::Out::Became(fold) => Out::Became(fold),
-            sheet::Out::Focus(opener) => Out::Focus(opener),
-        }
-    }
-}
-
-/// A sheet over a menu of one to five actions. Choosing one tells the page which, and shuts the sheet; a dismissal shuts
-/// it and tells nothing of the actions.
-#[derive(Debug, Clone)]
-pub struct ActionSheet<T> {
-    sheet: Sheet,
-    actions: Actions<T>,
-}
-
-impl<T> ActionSheet<T> {
-    #[must_use]
-    pub fn new(sheet: Sheet, actions: Actions<T>) -> Self {
-        Self { sheet, actions }
-    }
-
-    /// The sheet, for the page's regions and its motion.
-    #[must_use]
-    pub fn sheet(&self) -> &Sheet {
-        &self.sheet
-    }
-}
-
-impl<T: Clone + 'static> Component for ActionSheet<T> {
-    type Lent<'a> = &'a ActionSheet<T>;
-    type State = ();
-    type Ev = Ev;
-    type Out = Out<T>;
-
-    fn step((): &mut (), lent: &ActionSheet<T>, ev: Ev) -> Vec<Out<T>> {
-        let shut: Vec<Out<T>> = Sheet::step(&mut (), &lent.sheet, sheet::Ev::Dismiss)
-            .into_iter()
-            .map(Out::from)
+/// A sheet over a menu of one to five actions. A press on an action sends `pick` of its value, and a dismissal or a
+/// press on the header sends `dismiss`; the page shuts the sheet with `Sheet::step`.
+#[must_use]
+pub fn action_sheet<T, A: Clone + 'static>(
+    sheet: &Sheet,
+    actions: &Actions<T>,
+    pick: impl Fn(&T) -> A,
+    dismiss: A,
+) -> Node<A> {
+    slot(sheet.drawn(dismiss, || {
+        let items: Vec<Node<A>> = actions
+            .all()
+            .map(|action| {
+                el(Tag::Button)
+                    .set(Class, action.tone.class())
+                    .set(Type, "button")
+                    .set(Role, "menuitem")
+                    .click(pick(&action.value))
+                    .child(action.label.nodes())
+                    .node()
+            })
             .collect();
-        match ev {
-            Ev::Dismiss => shut,
-            // A sheet that is already shut has nothing to shut and chooses nothing.
-            Ev::Pick(index) => lent
-                .actions
-                .get(index)
-                .filter(|_| !shut.is_empty())
-                .map_or_else(Vec::new, |action| {
-                    std::iter::once(Out::Chose(action.value.clone()))
-                        .chain(shut)
-                        .collect()
-                }),
-        }
-    }
-
-    fn view((): &(), lent: &ActionSheet<T>) -> Node<Ev> {
-        slot(lent.sheet.drawn(Ev::Dismiss, || {
-            let items: Vec<Node<Ev>> = lent
-                .actions
-                .all()
-                .enumerate()
-                .map(|(index, action)| {
-                    el(Tag::Button)
-                        .set(Class, action.tone.class())
-                        .set(Type, "button")
-                        .set(Role, "menuitem")
-                        .click(Ev::Pick(index))
-                        .child(action.label.nodes())
-                        .node()
-                })
-                .collect();
-            vec![
-                el(Tag::Div)
-                    .set(Class, "actions")
-                    .set(Role, "menu")
-                    .child(items)
-                    .node(),
-            ]
-        }))
-    }
+        vec![
+            el(Tag::Div)
+                .set(Class, "actions")
+                .set(Role, "menu")
+                .child(items)
+                .node(),
+        ]
+    }))
 }

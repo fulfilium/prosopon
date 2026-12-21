@@ -1,68 +1,22 @@
-use viewtree::Attr::{AriaDisabled, Class, Type};
-use viewtree::node::el;
-use viewtree::{Node, Tag, view};
+use viewtree::Attr::AriaDisabled;
+use viewtree::{Node, view};
 
-use crate::component::Component;
-use crate::gesture::DRIVEN;
+use crate::go::Go;
 use crate::label::Label;
-use crate::toggle::Press;
 
-/// Whether a press does anything now.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Availability {
-    Ready,
-    /// It cannot be pressed, and why, in words a screen reader says.
-    Unavailable(String),
+/// Do one thing: a press sends the act, or goes to the link.
+#[must_use]
+pub fn button<A: Clone + 'static>(label: impl Into<Label>, go: Go<A>) -> Node<A> {
+    Go::tap(Some(go), "tap button", label.into().nodes(), |e, _| e)
 }
 
-/// What a press decides: that the page should do what the button is for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Pressed;
-
-/// Do one thing. The press comes from the gesture (`gesture::Recogniser`) that drives the node, not from a click, so a
-/// scroll that starts on it or a finger that leaves it presses nothing.
-#[derive(Debug, Clone)]
-pub struct Button {
-    label: Label,
-    availability: Availability,
-}
-
-impl Button {
-    #[must_use]
-    pub fn new(label: impl Into<Label>, availability: Availability) -> Self {
-        Self {
-            label: label.into(),
-            availability,
-        }
-    }
-}
-
-impl Component for Button {
-    type Lent<'a> = &'a Button;
-    type State = ();
-    type Ev = Press;
-    type Out = Pressed;
-
-    fn step((): &mut (), lent: &Button, Press: Press) -> Vec<Pressed> {
-        match lent.availability {
-            Availability::Ready => vec![Pressed],
-            Availability::Unavailable(_) => vec![],
-        }
-    }
-
-    fn view((): &(), lent: &Button) -> Node<Press> {
-        let (disabled, why) = match &lent.availability {
-            Availability::Ready => (None, None),
-            Availability::Unavailable(words) => (Some("true"), Some(words.as_str())),
-        };
-        let mut nodes = lent.label.nodes();
-        nodes.extend(why.map(|words| view! { Span "why" [words] }));
-        el(Tag::Button)
-            .set(Class, "tap button")
-            .set(Type, "button")
-            .set(DRIVEN, true)
-            .set(AriaDisabled, disabled)
-            .child(nodes)
-            .node()
-    }
+/// A button that cannot be pressed, and says why in words a screen reader reads. It has no handler.
+#[must_use]
+pub fn button_unavailable<A: Clone + 'static>(
+    label: impl Into<Label>,
+    why: impl Into<String>,
+) -> Node<A> {
+    let mut kids = label.into().nodes();
+    kids.push(view! { Span "why" [why.into()] });
+    Go::tap(None, "tap button", kids, |e, _| e.set(AriaDisabled, "true"))
 }

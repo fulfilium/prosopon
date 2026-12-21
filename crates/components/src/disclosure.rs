@@ -3,10 +3,8 @@ use viewtree::Attr::{self, AriaControls, AriaExpanded, AriaLabel, Class, Id, Typ
 use viewtree::node::{Never, el};
 use viewtree::{Node, Tag};
 
-use crate::component::Component;
 use crate::gesture::Events;
 use crate::label::Label;
-use crate::toggle::Press;
 
 /// Whether a fold shows its body.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,6 +95,10 @@ impl<L: Into<Label>> From<L> for Header {
     }
 }
 
+/// A press on a disclosure's header.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Press;
+
 /// A header that opens and shuts a body. The page holds the `Fold` and flips it on a `Press`; the part holds nothing.
 /// `body_id` is the id of the region that holds the body, which the header names in `aria-controls`.
 #[derive(Debug, Clone)]
@@ -174,21 +176,5 @@ impl Disclosure {
             .child(header)
             .child(region)
             .node()
-    }
-}
-
-impl Component for Disclosure {
-    type Lent<'a> = &'a Disclosure;
-    type State = ();
-    type Ev = Press;
-    type Out = Press;
-
-    fn step((): &mut (), _: &Disclosure, Press: Press) -> Vec<Press> {
-        vec![Press]
-    }
-
-    /// With no body: a page that has one draws with `drawn`.
-    fn view((): &(), lent: &Disclosure) -> Node<Press> {
-        lent.drawn("", Press, Vec::new)
     }
 }

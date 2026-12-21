@@ -3,8 +3,6 @@
 use viewtree::node::Element;
 use viewtree::{Attr, Node, Painter};
 
-use crate::choice::Choice;
-use crate::component::Component;
 use crate::disclosure::Fold;
 use crate::field::{Case, Kind, Said};
 use crate::gesture::DRIVEN;
@@ -76,53 +74,11 @@ impl ElementInfo {
     }
 }
 
-/// Law 1: the draw is idempotent. A second view of one `(State, Lent)` diffs to no patch.
-pub fn draw_is_idempotent<'a, C: Component>(state: &C::State, lent: C::Lent<'a>)
-where
-    C::Lent<'a>: Copy,
-{
-    let (mut painter, _) = Painter::start(C::view(state, lent));
-    let again = painter.paint(C::view(state, lent));
+/// Law 1: the draw is idempotent. A second view of the same data diffs to no patch.
+pub fn draw_is_idempotent<M: Clone + 'static>(view: impl Fn() -> Node<M>) {
+    let (mut painter, _) = Painter::start(view());
+    let again = painter.paint(view());
     assert!(again.is_empty(), "a second view painted {again:?}");
-}
-
-/// Law 2: the events are closed. Each handler of the view yields an event that `step` takes,
-/// and the answers are returned, one list for each handler, for the part's own assertions.
-pub fn events_are_taken<'a, C: Component>(state: &C::State, lent: C::Lent<'a>) -> Vec<Vec<C::Out>>
-where
-    C::State: Clone,
-    C::Ev: 'static,
-    C::Lent<'a>: Copy,
-{
-    C::view(state, lent)
-        .answers("")
-        .into_iter()
-        .map(|ev| C::step(&mut state.clone(), lent, ev))
-        .collect()
-}
-
-/// Law 4: every press answers. Each handler of the view, pressed, makes the part tell its page something or changes
-/// what is drawn: see `viewtree::silent_presses_by`. Panics with each press that does not.
-pub fn presses_answer<'a, C: Component>(state: &C::State, lent: C::Lent<'a>)
-where
-    C::State: Clone,
-    C::Lent<'a>: Copy,
-{
-    let silent = viewtree::silent_presses_by(
-        "the part",
-        state,
-        |s| C::view(s, lent),
-        |s, ev| C::step(s, lent, ev),
-    );
-    assert!(
-        silent.is_empty(),
-        "{}",
-        silent
-            .iter()
-            .map(ToString::to_string)
-            .collect::<Vec<_>>()
-            .join("\n")
-    );
 }
 
 /// Law 3: the thumb size. Every node a gesture drives, and everything else that takes a tap, a handler or a link,
@@ -139,21 +95,26 @@ pub fn thumb_size<M>(node: &Node<M>) {
     }
 }
 
-/// The `Required` law: when the chosen value is among the options, exactly one option is lit, and a
-/// pick of it emits nothing.
-pub fn required_is_lit_once<T: Clone + PartialEq>(choice: &Choice<T>, chosen: &T) {
-    let view = Choice::view(&(), choice);
+/// The `Required` law: when the chosen value is among the options, exactly one option is lit, and the lit one has no
+/// handler, since a pick of it changes nothing.
+pub fn required_is_lit_once<M>(view: &Node<M>, options: usize) {
     let mut all = Vec::new();
-    elements(&view, &mut all);
-    let lit = all
+    elements(view, &mut all);
+    let lit: Vec<_> = all
         .iter()
         .filter(|e| e.selected.as_deref() == Some("true"))
-        .count();
-    assert_eq!(lit, 1, "{lit} options are lit");
-    assert!(
-        Choice::step(&mut (), choice, crate::choice::Pick(chosen.clone())).is_empty(),
-        "a pick of the chosen emitted something"
+        .collect();
+    assert_eq!(lit.len(), 1, "{} options are lit", lit.len());
+    assert_eq!(
+        lit[0].touch.as_ref().map(|_| ()),
+        None,
+        "the chosen option takes a touch"
     );
+    let handled = all
+        .iter()
+        .filter(|e| e.selected.is_some() && e.touch.is_some())
+        .count();
+    assert_eq!(handled, options - 1, "{handled} options take a touch");
 }
 
 /// The `Fold` law: `aria-expanded` of the header is the fold, the region the header controls is in the view exactly

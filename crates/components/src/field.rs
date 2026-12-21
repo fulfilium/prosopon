@@ -8,7 +8,6 @@ use viewtree::Attr::{
 use viewtree::node::{el, text};
 use viewtree::{Key, Node, Tag};
 
-use crate::component::Component;
 use crate::label::Label;
 
 /// A calendar day, read once from the `YYYY-MM-DD` that a date input uses.
@@ -129,7 +128,7 @@ impl Heard {
     }
 }
 
-/// Words, or a day, typed in a field. The page holds the text and what it says of it; the part holds nothing.
+/// What a field draws: words, or a day, typed in it. The page holds the text and what it says of it.
 /// `id` is the page's key for the field: the host's `Focus` names it, and the hint and the refusal take their ids
 /// from it.
 #[derive(Debug, Clone)]
@@ -193,103 +192,95 @@ impl Field {
     }
 }
 
-impl Component for Field {
-    type Lent<'a> = &'a Field;
-    type State = ();
-    type Ev = Heard;
-    type Out = Heard;
-
-    fn step((): &mut (), _: &Field, heard: Heard) -> Vec<Heard> {
-        vec![heard]
-    }
-
-    fn view((): &(), lent: &Field) -> Node<Heard> {
-        let described = [
-            lent.hint.as_ref().map(|_| lent.hint_id()),
-            matches!(lent.said, Said::Refused(_)).then(|| lent.said_id()),
-        ]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>();
-        let tag = match lent.kind {
-            Kind::Lines { .. } => Tag::Textarea,
-            Kind::Line { .. } | Kind::Search { .. } | Kind::Verbatim { .. } | Kind::Day { .. } => {
-                Tag::Input
-            }
-        };
-        let typed = el(tag)
-            .set(Id, lent.id.as_str())
-            .set(Attr::Data("field"), lent.id.as_str())
-            .set(Class, "tap field-input")
-            .set(Value, lent.text.as_str())
-            .set(Placeholder, lent.prompt.as_deref())
+/// A field, with the act the page makes of each thing heard in it.
+#[must_use]
+pub fn field<A: 'static>(lent: &Field, act: impl Fn(Heard) -> A + 'static) -> Node<A> {
+    let described = [
+        lent.hint.as_ref().map(|_| lent.hint_id()),
+        matches!(lent.said, Said::Refused(_)).then(|| lent.said_id()),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>();
+    let tag = match lent.kind {
+        Kind::Lines { .. } => Tag::Textarea,
+        Kind::Line { .. } | Kind::Search { .. } | Kind::Verbatim { .. } | Kind::Day { .. } => {
+            Tag::Input
+        }
+    };
+    let typed = el(tag)
+        .set(Id, lent.id.as_str())
+        .set(Attr::Data("field"), lent.id.as_str())
+        .set(Class, "tap field-input")
+        .set(Value, lent.text.as_str())
+        .set(Placeholder, lent.prompt.as_deref())
+        .set(
+            AriaInvalid,
+            matches!(lent.said, Said::Refused(_)).then_some("true"),
+        )
+        .set(
+            AriaDescribedby,
+            (!described.is_empty()).then(|| described.join(" ")),
+        )
+        .input(Heard::typed);
+    let typed = match lent.kind {
+        Kind::Line { most } => typed
+            .set(Type, "text")
+            .set(Maxlength, most.map(|most| most.to_string()))
+            .keydown(Heard::pressed),
+        Kind::Search { most } => typed
+            .set(Type, "search")
+            .set(Maxlength, most.map(|most| most.to_string()))
+            .set(EnterKeyHint, "search")
+            .keydown(Heard::pressed),
+        Kind::Verbatim { case, most } => typed
+            .set(Type, "text")
+            .set(Maxlength, most.map(|most| most.to_string()))
+            .set(Autocomplete, "off")
+            .set(Autocorrect, "off")
+            .set(Spellcheck, "false")
             .set(
-                AriaInvalid,
-                matches!(lent.said, Said::Refused(_)).then_some("true"),
+                Autocapitalize,
+                match case {
+                    Case::AsTyped => "none",
+                    Case::Capitals => "characters",
+                },
             )
-            .set(
-                AriaDescribedby,
-                (!described.is_empty()).then(|| described.join(" ")),
-            )
-            .input(Heard::typed);
-        let typed = match lent.kind {
-            Kind::Line { most } => typed
-                .set(Type, "text")
-                .set(Maxlength, most.map(|most| most.to_string()))
-                .keydown(Heard::pressed),
-            Kind::Search { most } => typed
-                .set(Type, "search")
-                .set(Maxlength, most.map(|most| most.to_string()))
-                .set(EnterKeyHint, "search")
-                .keydown(Heard::pressed),
-            Kind::Verbatim { case, most } => typed
-                .set(Type, "text")
-                .set(Maxlength, most.map(|most| most.to_string()))
-                .set(Autocomplete, "off")
-                .set(Autocorrect, "off")
-                .set(Spellcheck, "false")
-                .set(
-                    Autocapitalize,
-                    match case {
-                        Case::AsTyped => "none",
-                        Case::Capitals => "characters",
-                    },
-                )
-                .keydown(Heard::pressed),
-            Kind::Lines { most } => typed
-                .set(Rows, "1")
-                .set(Attr::Data("most"), most.to_string()),
-            Kind::Day { min } => typed
-                .set(Type, "date")
-                .set(Min, min.map(|day| day.to_string())),
-        };
-        el(Tag::Div)
-            .set(Class, "field")
-            .child(
-                el(Tag::Label)
-                    .set(For, lent.id.as_str())
-                    .set(Class, "field-label")
-                    .child(lent.label.nodes())
-                    .node(),
-            )
-            .child(lent.hint.as_ref().map(|hint| {
+            .keydown(Heard::pressed),
+        Kind::Lines { most } => typed
+            .set(Rows, "1")
+            .set(Attr::Data("most"), most.to_string()),
+        Kind::Day { min } => typed
+            .set(Type, "date")
+            .set(Min, min.map(|day| day.to_string())),
+    };
+    el(Tag::Div)
+        .set(Class, "field")
+        .child(
+            el(Tag::Label)
+                .set(For, lent.id.as_str())
+                .set(Class, "field-label")
+                .child(lent.label.nodes())
+                .node(),
+        )
+        .child(lent.hint.as_ref().map(|hint| {
+            el(Tag::P)
+                .set(Id, lent.hint_id())
+                .set(Class, "field-hint")
+                .child(text(hint.as_str()))
+                .node()
+        }))
+        .child(typed.node())
+        .child(match &lent.said {
+            Said::Quiet => None,
+            Said::Refused(words) => Some(
                 el(Tag::P)
-                    .set(Id, lent.hint_id())
-                    .set(Class, "field-hint")
-                    .child(text(hint.as_str()))
-                    .node()
-            }))
-            .child(typed.node())
-            .child(match &lent.said {
-                Said::Quiet => None,
-                Said::Refused(words) => Some(
-                    el(Tag::P)
-                        .set(Id, lent.said_id())
-                        .set(Class, "field-said")
-                        .child(text(words.as_str()))
-                        .node(),
-                ),
-            })
-            .node()
-    }
+                    .set(Id, lent.said_id())
+                    .set(Class, "field-said")
+                    .child(text(words.as_str()))
+                    .node(),
+            ),
+        })
+        .node()
+        .map(act)
 }
