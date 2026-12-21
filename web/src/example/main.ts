@@ -14,13 +14,13 @@ import { VERDICTS } from "../wire/generated/prosopon"
 import type { Effect, Input } from "../wire/generated/prosopon"
 import type { Answer, Handle } from "../wire/generated/viewtree"
 import sources from "../prosopon/sources"
-import type { Syncing } from "../wire/generated/viewtree"
+import type { Fetching, Syncing } from "../wire/generated/viewtree"
 import init, { AboutPage, ExampleOffice, ExamplePage } from "./example.js"
 
 // The program's context holds nothing (`prosopon::Nothing`); `object` stands for it, as the generated `Nothing` admits no `type` tag.
 type In = Input<object, Handle, Handle, Handle> | sources.Stored
 type Out = Effect<Handle, never>
-type Source = Syncing<string>
+type Source = Syncing<string> | Fetching
 type Around = { readonly box: () => Element }
 
 const TYPESET = /^\/typeset\/(-?\d+)$/
@@ -84,11 +84,11 @@ const office = new ExampleOffice()
 const reach = globalThis.fetch.bind(globalThis)
 let answered = false
 globalThis.fetch = (input, init) => {
-  if (input !== OFFICE) return reach(input, init)
+  if (typeof input !== "string" || (input !== OFFICE && !input.startsWith(`${OFFICE}/`))) return reach(input, init)
   if (answering === "offline" || (answering === "drops" && answered)) return Promise.reject(new TypeError("offline"))
   answered = true
   if (answering === "stuck") return new Promise<Response>((_, fail) => init?.signal?.addEventListener("abort", () => fail(new DOMException("aborted", "AbortError"))))
-  return Promise.resolve(new Response(office.send(String(init?.body))))
+  return Promise.resolve(new Response(input === OFFICE ? office.send(String(init?.body)) : office.get(input)))
 }
 
 // `?page=about` is the About page, which only reads what the office answers and takes no flags.
@@ -108,7 +108,7 @@ plain.mount<In, Out, Handle, Source, Around>(
     around: { box },
     verdicts: VERDICTS,
     handlers,
-    listen: (slot, source, send) => sources.store(OFFICE, source, slot, send),
+    listen: (slot, source, send) => (source.type === "Get" ? sources.fetching(source, slot, send) : sources.store(OFFICE, source, slot, send)),
     surroundings: { input: () => ({ type: "Context" }), hear: [] },
   },
   root,

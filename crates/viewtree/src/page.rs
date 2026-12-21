@@ -292,8 +292,6 @@ impl<G: Writes> Program for Paged<G> {
 }
 
 #[cfg(feature = "host")]
-pub(crate) use hosted::is_store;
-#[cfg(feature = "host")]
 pub use hosted::{HostedPage, Input, Reply};
 
 /// A page a host drives over JSON. The store's source talks in three inputs of its own, named by the handle of the
