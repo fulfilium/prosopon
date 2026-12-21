@@ -666,10 +666,11 @@ Stages in the same wave need nothing from each other and can run at the same tim
    their laws in `laws.rs`, and the composition theorem. Deletes
    `gap::Mark::{row_class, secondary, press}`, because drawing moves into the traversal and
    `over`. Needs nothing.
-2. **The seven stateless components as functions.** Adds `label`, `button`, `toggle`,
+2. **The seven stateless components as functions (done).** Adds `label`, `button`, `toggle`,
    `checkbox`, `choice`, `field` and `action_sheet`, with an option carrying an act or a link.
    Deletes `component.rs` and its `new`, `Ev` and `Out`, `PlacedChoice` and `PlacedToggle`,
-   `kit::{para, button, disclosure}`, and the example's hand-drawn `toward` button. Needs nothing.
+   and the example's hand-drawn `toward` button. `kit::{para, button, disclosure}` stay until a
+   stage moves every application caller. Needs nothing.
 3. **Token defaults and motion.** Adds the defaults in `tokens.css`, `components::motion`, and the
    contract test that writes the durations. Deletes `sheet::OVER_MS`. Needs nothing.
 

@@ -1,5 +1,6 @@
-use viewtree::Attr::AriaLabel;
-use viewtree::{Node, view};
+use viewtree::Attr::{AriaLabel, Class};
+use viewtree::node::el;
+use viewtree::{Node, Tag, view};
 
 /// What an option says: words, and perhaps a count that a screen reader names in words.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,4 +40,13 @@ impl<S: Into<String>> From<S> for Label {
             count: None,
         }
     }
+}
+
+/// Words that name something and take no touch.
+#[must_use]
+pub fn label<A>(words: impl Into<Label>) -> Node<A> {
+    el(Tag::Span)
+        .set(Class, "label")
+        .child(words.into().nodes())
+        .node()
 }

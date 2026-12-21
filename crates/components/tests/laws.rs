@@ -1,30 +1,23 @@
-//! The laws of `components::laws`, run over `Choice`, `Toggle`, `Button` and the placed forms.
+//! The laws of `components::laws`, run over the seven functions and the disclosure.
 
 use components::laws::{
-    draw_is_idempotent, events_are_taken, expanded_is_the_fold, field_is_named_and_said,
-    presses_answer, required_is_lit_once, thumb_size,
-};
-use components::{
-    Availability, Became, Button, Checkbox, Choice, Chosen, Component, Disclosure, Fold, Folds,
-    Header, Out, PlacedChoice, PlacedToggle, Press, Pressed, Role, Switch, Tick, Toggle,
+    draw_is_idempotent, expanded_is_the_fold, field_is_named_and_said, required_is_lit_once,
+    thumb_size,
 };
 use components::{Case, Date, Field, Heard, Kind, Said, Typed};
+use components::{
+    Chosen, Disclosure, Fold, Folds, Go, Header, Press, Role, Switch, Tick, button,
+    button_unavailable, checkbox, choice, label, toggle,
+};
 use proptest::prelude::*;
 use std::collections::BTreeMap;
 use std::num::{NonZeroU8, NonZeroU16};
 use viewtree::Attr::{AriaControls, AriaExpanded, AriaLabel, Class, Data, Type};
 use viewtree::node::{Never, el};
-use viewtree::{Key, Tag};
+use viewtree::{Key, Node, Tag};
 
 fn words() -> impl Strategy<Value = Vec<String>> {
     proptest::collection::btree_set("[a-z]{1,6}", 1..6).prop_map(|s| s.into_iter().collect())
-}
-
-fn availability() -> impl Strategy<Value = Availability> {
-    prop_oneof![
-        Just(Availability::Ready),
-        "[a-z ]{1,12}".prop_map(Availability::Unavailable),
-    ]
 }
 
 fn switch() -> impl Strategy<Value = Switch> {
@@ -91,8 +84,9 @@ fn role() -> impl Strategy<Value = Role> {
     prop_oneof![Just(Role::Pressed), Just(Role::Switch)]
 }
 
-/// A choice over `words`, and which of them is chosen: none, when it is optional and `at` is past the end.
-fn choice(words: &[String], at: usize, required: bool) -> (Choice<String>, Option<String>) {
+/// A choice over `words` whose options send their own word, and which of them is chosen: none, when it is optional and
+/// `at` is past the end.
+fn choice_of(words: &[String], at: usize, required: bool) -> (Node<String>, Option<String>) {
     let chosen = words
         .get(at % (words.len() + usize::from(!required)))
         .cloned();
@@ -101,32 +95,41 @@ fn choice(words: &[String], at: usize, required: bool) -> (Choice<String>, Optio
         (c, _) => Chosen::Optional(c.clone()),
     };
     let options = words.iter().map(|w| (w.clone(), w.as_str().into()));
-    (Choice::new("which", state, options), chosen)
+    (
+        choice("which", &state, options, |w| Go::Act(w.clone())),
+        chosen,
+    )
 }
 
 proptest! {
     #[test]
     fn a_choice_obeys_the_laws(words in words(), at in 0usize..8, required in any::<bool>()) {
-        let (c, chosen) = choice(&words, at, required);
-        draw_is_idempotent::<Choice<String>>(&(), &c);
-        presses_answer::<Choice<String>>(&(), &c);
-        thumb_size(&Choice::view(&(), &c));
-        let taken = events_are_taken::<Choice<String>>(&(), &c);
-        // A handler for each option but the chosen one of a required choice, and each says what it chose.
+        let (view, chosen) = choice_of(&words, at, required);
+        draw_is_idempotent(|| choice_of(&words, at, required).0);
+        thumb_size(&view);
+        // A handler for each option but the chosen one of a required choice, and each sends its own word.
         let handlers = words.len() - usize::from(required);
-        prop_assert_eq!(taken.len(), handlers);
-        for outs in &taken {
-            prop_assert_eq!(outs.len(), 1);
-        }
+        let acts = view.answers("");
+        prop_assert_eq!(acts.len(), handlers);
+        prop_assert!(acts.iter().all(|w| words.contains(w)));
         if required {
-            required_is_lit_once(&c, chosen.as_ref().expect("a required choice has a value"));
+            required_is_lit_once(&view, words.len());
+            prop_assert!(!acts.contains(chosen.as_ref().expect("a required choice has a value")));
         } else if let Some(ch) = chosen {
-            // Picking the lit one of an optional choice clears it.
-            prop_assert_eq!(
-                Choice::step(&mut (), &c, components::Pick(ch)),
-                vec![Out::Cleared]
-            );
+            // The lit one of an optional choice still has its handler: the page's act for it clears.
+            prop_assert!(acts.contains(&ch));
         }
+    }
+
+    /// Links are drawn as links, and take the thumb size.
+    #[test]
+    fn a_choice_of_places_takes_the_thumb_size(words in words(), at in 0usize..6, state in switch(), role in role()) {
+        let chosen = Chosen::Required(words[at % words.len()].clone());
+        let options = words.iter().map(|w| (w.clone(), w.as_str().into()));
+        let view = choice::<_, ()>("which", &chosen, options, |w| Go::Link(format!("#/{w}")));
+        thumb_size(&view);
+        thumb_size(&toggle::<()>(role, "Waiting", state, Go::Link("#/elsewhere".into())));
+        prop_assert!(view.answers("").is_empty());
     }
 
     #[test]
@@ -144,12 +147,11 @@ proptest! {
         if let Some(prompt) = &prompt {
             field = field.prompt(prompt.as_str());
         }
-        draw_is_idempotent::<Field>(&(), &field);
-        presses_answer::<Field>(&(), &field);
-        let view = Field::view(&(), &field);
+        draw_is_idempotent(|| components::field(&field, |h| h));
+        let view = components::field(&field, |h| h);
         thumb_size(&view);
         field_is_named_and_said(&view, &said, prompt.as_deref(), kind);
-        prop_assert_eq!(events_are_taken::<Field>(&(), &field), vec![vec![Heard::Typed(Typed(String::new()))]]);
+        prop_assert_eq!(view.answers(""), vec![Heard::Typed(Typed(String::new()))]);
         // Plain Enter and Escape are heard from a one-line kind and from no other; a key with a modifier, or any other
         // key, is heard from none.
         let one_line = matches!(
@@ -159,10 +161,8 @@ proptest! {
         let heard = |name: &str, shift: bool| {
             let key = Key { name: name.into(), ctrl: false, meta: false, shift, words: String::new() };
             let print = key.print();
-            Field::view(&(), &field)
-                .answers(&print)
+            view.answers(&print)
                 .into_iter()
-                .flat_map(|ev| Field::step(&mut (), &field, ev))
                 .filter(|h| *h != Heard::Typed(Typed(print.clone())))
                 .collect::<Vec<_>>()
         };
@@ -183,66 +183,38 @@ proptest! {
 
     #[test]
     fn a_toggle_obeys_the_laws(role in role(), state in switch()) {
-        let t = Toggle::new(role, "Waiting", state);
-        draw_is_idempotent::<Toggle>(&(), &t);
-        presses_answer::<Toggle>(&(), &t);
-        thumb_size(&Toggle::view(&(), &t));
-        let taken = events_are_taken::<Toggle>(&(), &t);
-        prop_assert_eq!(taken, vec![vec![Became(state.flip())]]);
-        prop_assert_eq!(Toggle::step(&mut (), &t, Press), vec![Became(state.flip())]);
-    }
-
-    /// Two presses of a toggle, the page taking each answer, are the identity.
-    #[test]
-    fn two_presses_are_the_identity(role in role(), state in switch()) {
-        let press = |s| {
-            let Became(next) = Toggle::step(&mut (), &Toggle::new(role, "Waiting", s), Press)
-                .pop()
-                .expect("a press answers");
-            next
-        };
-        prop_assert_eq!(press(press(state)), state);
+        let view = || toggle(role, "Waiting", state, Go::Act(state.flip()));
+        draw_is_idempotent(view);
+        thumb_size(&view());
+        prop_assert_eq!(view().answers(""), vec![state.flip()]);
     }
 
     #[test]
     fn a_checkbox_obeys_the_laws(state in tick()) {
-        let c = Checkbox::new("All", state);
-        draw_is_idempotent::<Checkbox>(&(), &c);
-        presses_answer::<Checkbox>(&(), &c);
-        thumb_size(&Checkbox::view(&(), &c));
-        let taken = events_are_taken::<Checkbox>(&(), &c);
-        prop_assert_eq!(taken, vec![vec![Became(state.pressed())]]);
+        let view = || checkbox("All", state, state.pressed());
+        draw_is_idempotent(view);
+        thumb_size(&view());
+        prop_assert_eq!(view().answers(""), vec![state.pressed()]);
     }
 
     /// A press on a mixed box gives On, and on a whole one is the toggle's: two presses are the identity.
     #[test]
     fn a_checkbox_press_makes_mixed_whole_and_otherwise_flips(state in switch()) {
-        let press = |t| Checkbox::step(&mut (), &Checkbox::new("All", t), Press);
-        prop_assert_eq!(press(Tick::Mixed), vec![Became(Switch::On)]);
-        let Became(once) = press(state.into())[0];
-        let Became(twice) = press(once.into())[0];
-        prop_assert_eq!(twice, state);
+        prop_assert_eq!(Tick::Mixed.pressed(), Switch::On);
+        prop_assert_eq!(Tick::from(Tick::from(state).pressed()).pressed(), state);
     }
 
+    /// An available button has its one handler; an unavailable one has none and says why.
     #[test]
-    fn a_button_obeys_the_laws(availability in availability()) {
-        let ready = availability == Availability::Ready;
-        let b = Button::new("Save", availability);
-        draw_is_idempotent::<Button>(&(), &b);
-        thumb_size(&Button::view(&(), &b));
-        // The press comes from the gesture, so the view holds no handler.
-        prop_assert!(events_are_taken::<Button>(&(), &b).is_empty());
-        let out = Button::step(&mut (), &b, Press);
-        prop_assert_eq!(out, if ready { vec![Pressed] } else { vec![] });
-    }
-
-    #[test]
-    fn the_placed_forms_take_the_thumb_size(words in words(), at in 0usize..6, state in switch(), role in role()) {
-        let chosen = Chosen::Required(words[at % words.len()].clone());
-        let options = words.iter().map(|w| (w.clone(), w.as_str().into(), format!("#/{w}")));
-        let choice = PlacedChoice::new("which", chosen, options);
-        thumb_size(&choice.view::<()>());
-        thumb_size(&PlacedToggle::new(role, "Waiting", state, "#/elsewhere").view::<()>());
+    fn a_button_obeys_the_laws(why in proptest::option::of("[a-z ]{1,12}")) {
+        let view = || match &why {
+            None => button("Save", Go::Act(())),
+            Some(why) => button_unavailable("Save", why.as_str()),
+        };
+        draw_is_idempotent(view);
+        thumb_size(&view());
+        prop_assert_eq!(view().answers("").len(), usize::from(why.is_none()));
+        prop_assert_eq!(label::<()>("Save").words(), "Save");
     }
 
     #[test]
@@ -267,11 +239,11 @@ proptest! {
             d = d.with_button(caller.iter().map(|&(a, v)| (a, v.to_owned())));
         }
         let kept: &[_] = if attributed { &caller[..2] } else { &[] };
-        draw_is_idempotent::<Disclosure>(&(), &d);
-        presses_answer::<Disclosure>(&(), &d);
-        thumb_size(&Disclosure::view(&(), &d));
-        prop_assert_eq!(events_are_taken::<Disclosure>(&(), &d), vec![vec![Press]]);
-        expanded_is_the_fold(&Disclosure::view(&(), &d), fold, name, kept);
+        let view = || d.drawn("", Press, Vec::new);
+        draw_is_idempotent(view);
+        thumb_size(&view());
+        prop_assert_eq!(view().answers(""), vec![Press]);
+        expanded_is_the_fold(&view(), fold, name, kept);
     }
 
     #[test]
