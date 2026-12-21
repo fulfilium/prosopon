@@ -8,7 +8,7 @@ use crate::component::Component;
 use crate::disclosure::{Disclosure, Fold, Header};
 use crate::gesture::{Events, Gesture};
 use crate::inset::Inset;
-use crate::layers::{Key, Opener};
+use crate::layers::{Key, LayerId, Opener};
 use crate::settle;
 
 /// How long a sheet takes to go between shut and open, in ms, for the page's `Settle`.
@@ -23,6 +23,11 @@ const DISMISS_AT: f32 = 0.4;
 /// The custom properties the sheet hands to the CSS (`painter.ts`): its share of openness and the keyboard's height.
 const SHOWN: viewtree::Attr = Data("prop-shown");
 const INSET: viewtree::Attr = Data("prop-inset");
+
+/// What the browser's layer host reads (`web/src/prosopon/layers.ts`): the layer's name, and the `data-field` that had
+/// focus before it opened, left off when that was the page.
+const LAYER: viewtree::Attr = Data("layer");
+const OPENER: viewtree::Attr = Data("opener");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ev {
@@ -50,6 +55,7 @@ pub enum Out {
 /// `Settle` to [`Sheet::motion`] at the instant its layer is first drawn (`sources.painted` tells it), not at the flip.
 #[derive(Debug, Clone)]
 pub struct Sheet {
+    layer: LayerId,
     disclosure: Disclosure,
     fold: Fold,
     shown: Share,
@@ -60,6 +66,7 @@ pub struct Sheet {
 impl Sheet {
     #[must_use]
     pub fn new(
+        layer: LayerId,
         header: impl Into<Header>,
         fold: Fold,
         body_id: impl Into<String>,
@@ -68,6 +75,7 @@ impl Sheet {
         opener: Opener,
     ) -> Self {
         Self {
+            layer,
             disclosure: Disclosure::new(header, fold, body_id),
             fold,
             shown,
@@ -110,13 +118,18 @@ impl Sheet {
                 .child(el(Tag::Div).set(Class, "grabber").node())
                 .child(self.disclosure.drawn("", flip, body))
                 .node();
-            el(Tag::Div)
+            let layer = el(Tag::Div)
                 .set(Class, "sheet-layer")
+                .set(LAYER, self.layer.0)
                 .set(SHOWN, format!("{:.3}", self.shown.get()))
                 .set(INSET, format!("{:.1}px", self.inset.get()))
                 .child(el(Tag::Div).set(Class, "scrim").node())
-                .child(sheet)
-                .node()
+                .child(sheet);
+            match &self.opener {
+                Opener::Page => layer,
+                Opener::Field(name) => layer.set(OPENER, name.as_str()),
+            }
+            .node()
         })
     }
 

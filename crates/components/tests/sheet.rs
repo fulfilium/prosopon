@@ -11,6 +11,8 @@ use components::sheet::{Ev, Grab, Out, Seat};
 use components::{Component, Fold, Inset, Key, Share, Sheet};
 use proptest::prelude::*;
 use scene::{Point, Rect, Scene};
+use viewtree::Attr::Data;
+use viewtree::Node;
 
 fn fold() -> impl Strategy<Value = Fold> {
     prop_oneof![Just(Fold::Shut), Just(Fold::Open)]
@@ -26,6 +28,7 @@ fn share() -> impl Strategy<Value = Share> {
 
 fn sheet(fold: Fold, shown: Share, inset: u8) -> Sheet {
     Sheet::new(
+        LayerId("rename"),
         "Rename",
         fold,
         "rename-body",
@@ -130,7 +133,7 @@ proptest! {
         let told = step(&mut layers, Event::Key(Key::Escape));
         prop_assert_eq!(told, Told::Layer(head, Some(Ev::Dismiss)));
         // The page takes the head's own answer: its sheet shuts, and the layer goes.
-        let open = Sheet::new("t", Fold::Open, "t", Share::FULL, Inset::NONE, Opener::Field(head.0.into()));
+        let open = Sheet::new(LayerId("t"), "t", Fold::Open, "t", Share::FULL, Inset::NONE, Opener::Field(head.0.into()));
         let outs = Sheet::step(&mut (), &open, Ev::Dismiss);
         prop_assert_eq!(&outs[0], &Out::Became(Fold::Shut));
         let told = step(&mut layers, Event::Remove(head));
@@ -158,15 +161,16 @@ fn actions(n: usize) -> Actions<usize> {
 }
 
 fn action_sheet(fold: Fold, n: usize) -> ActionSheet<usize> {
-    ActionSheet::new(
+    let sheet = Sheet::new(
+        LayerId("note"),
         "Note",
         fold,
         "note-actions",
         Share::clamped(0.5),
         Inset::NONE,
         Opener::Page,
-        actions(n),
-    )
+    );
+    ActionSheet::new(sheet, actions(n))
 }
 
 proptest! {
@@ -202,5 +206,35 @@ fn six_actions_are_too_many() {
     assert_eq!(
         Actions::new(make(0), (1..6).map(make).collect()).err(),
         Some(TooMany(6))
+    );
+}
+
+/// What the browser's layer host reads off a drawn sheet: its name, and the field that had focus before it opened.
+#[test]
+fn a_drawn_sheet_declares_its_layer_and_opener() {
+    let attr = |opener: Opener, a| {
+        let sheet = Sheet::new(
+            LayerId("rename"),
+            "Rename",
+            Fold::Open,
+            "rename-body",
+            Share::FULL,
+            Inset::NONE,
+            opener,
+        );
+        match sheet.drawn((), Vec::new).expect("an open sheet is drawn") {
+            Node::Element(e) => e
+                .attrs
+                .iter()
+                .find(|(k, _)| *k == a)
+                .map(|(_, v)| v.clone()),
+            other => panic!("the sheet's layer is an element, not {other:?}"),
+        }
+    };
+    assert_eq!(attr(Opener::Page, Data("layer")).as_deref(), Some("rename"));
+    assert_eq!(attr(Opener::Page, Data("opener")), None);
+    assert_eq!(
+        attr(Opener::Field("name".into()), Data("opener")).as_deref(),
+        Some("name")
     );
 }
