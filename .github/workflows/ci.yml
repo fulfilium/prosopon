@@ -35,6 +35,8 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Rust tests
         run: cargo test --workspace
+      - name: Flake checks (CATALOGUE.md is current)
+        run: nix flake check
       - name: TypeScript types
         run: |
           scripts/wire.sh
