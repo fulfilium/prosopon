@@ -292,6 +292,8 @@ impl<G: Writes> Program for Paged<G> {
 }
 
 #[cfg(feature = "host")]
+pub(crate) use hosted::is_store;
+#[cfg(feature = "host")]
 pub use hosted::{HostedPage, Input, Reply};
 
 /// A page a host drives over JSON. The store's source talks in three inputs of its own, named by the handle of the
@@ -415,7 +417,7 @@ mod hosted {
     }
 
     /// Whether the slot is the store's.
-    pub(crate) fn is_store<A>(slot: Option<Slot<A>>) -> bool {
+    pub(crate) const fn is_store<A>(slot: Option<&Slot<A>>) -> bool {
         matches!(slot, Some(Slot::Store))
     }
 
@@ -439,7 +441,7 @@ mod hosted {
             ask: impl FnOnce(Handle) -> Option<Slot<Ask<G>>>,
         ) -> Option<Msg<G>> {
             match input.heard() {
-                Ok((handle, heard)) => is_store(ask(handle)).then_some(Msg::Store(heard)),
+                Ok((handle, heard)) => is_store(ask(handle).as_ref()).then_some(Msg::Store(heard)),
                 Err(input) => G::input(input, |handle| page(ask(handle))).map(Msg::Act),
             }
         }
@@ -452,7 +454,7 @@ mod hosted {
         ) -> Option<Msg<G>> {
             match reply.stored() {
                 // An answer that does not read is no answer: the store was not reached, and the source waits to send again.
-                Ok(handle) => is_store(ask(handle)).then(|| {
+                Ok(handle) => is_store(ask(handle).as_ref()).then(|| {
                     Msg::Store(
                         prodrome_json::from_slice(&text).map_or(Heard::Unreached, Heard::Took),
                     )
