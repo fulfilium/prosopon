@@ -748,9 +748,8 @@ A page's view as data, the keyed diff that paints it, and the patches a painter 
 - const TRY_AGAIN: &str // What a refused row's press says in place of its own
 - enum Mark<'a> { Quiet, StillTrying, Refused { words: &'a str } } // What a row says of its latest write
 - fn Mark::of<K>(gap: Option<&'a Unsettled<K>>, now: u64) -> Self // The mark of a row whose latest unsettled write is `gap`, at `now` on the page's…
-- fn Mark::row_class(&self, base: &str) -> String // The row's class: `base`, and `refused` when the store refused the write
-- fn Mark::secondary<M>(&self, class: &str, plain: &str) -> Node<M> // The row's secondary line: `plain` unless the mark speaks in its place
-- fn Mark::press<M>(&self, class: &str, label: &str, m: M) -> Node<M> // The row's press: `label` unless the store refused the last write, when it tries…
+- struct Row<'a, M> { pub class: &'a str, pub title: &'a str, pub state: &'a str, pub press: (&'a str, M) } // A row as its part says it, with no gap in sight: a title, where the row stands…
+- fn Row::draw(self, mark: Mark<'_>) -> Node<M> // The row under `mark`: its own words while quiet, "still trying" in the…
 - fn offline_line<M, P: Part>(part: &KnownPart<P>) -> Node<M> // The page's one line for writes kept on this device, or nothing at all
 
 ### viewtree::host
@@ -879,6 +878,24 @@ A page's view as data, the keyed diff that paints it, and the patches a painter 
 - fn AttrValue::text(self) -> Option<String>
 - trait Child<M>
 - fn Child::add_to(self, to: &mut Vec<Node<M>>)
+
+### viewtree::optic
+- trait Optic<A> // Where in an `A` there are foci, and what is known of each
+- type Optic::Key: Clone + Ord + Debug // Names a place: `()` for one that is the only one, the entry's key for a keyed…
+- type Optic::Focus: 'static
+- fn Optic::keys(&self, a: &A) -> Vec<Self::Key> // The places that have a focus, in order
+- fn Optic::at<'a>(&self, a: &'a A, key: &Self::Key) -> Option<&'a Self::Focus>
+- fn Optic::mark<'a>(&self, _a: &'a A, _key: &Self::Key, _now: u64) -> Mark<'a> // What the latest unsettled write of the person's own at `key` says
+- trait Put<A>: Optic<A> // An optic whose foci can be written in place
+- fn Put::at_mut<'a>(&self, a: &'a mut A, key: &Self::Key) -> Option<&'a mut Self::Focus>
+- trait Prism<A>: Optic<A, Key = ()> // An optic with at most one focus, which a focus can build the whole from
+- fn Prism::review(&self, focus: Self::Focus) -> A
+- struct Via<S, F>(..) // A field of a struct of parts, as an optic of the struct's reading: one key, and…
+- const fn Via::new() -> Self
+- struct Each<P>(..) // The entries of a keyed part's value, one focus each, with the mark of the…
+- const fn Each::new() -> Self
+- struct Then<O, P>(pub O, pub P) // `O`, then `P` inside each of its foci
+- fn over<A, O, C, M>(optic: &O, a: &A, now: u64, part: impl for<'a> Fn(&'a O::Key, &'a O::Focus) -> Row<'a, C>, name: impl Fn(&O::Key) -> String, lift: impl Fn(&O::Key, C) -> M + Clone + 'static) -> Vec<(String, Node<M>)> // Draws `part` at every key of `optic` in `a`, each under its own mark, named by…
 
 ### viewtree::page
 - trait Page: 'static // A page: what it reads, what the person and the world do, and the world effects…

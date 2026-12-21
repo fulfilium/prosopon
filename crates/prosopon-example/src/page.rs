@@ -1,9 +1,10 @@
 use prodrome_json::FromJson;
 use prosopon::{Never, Nothing, Reply, ToastKind, answered};
 use prosopon_store::shelf::{Object, Shelf};
-use viewtree::gap::{Mark, offline_line};
+use viewtree::gap::offline_line;
 use viewtree::kit::{button, para};
 use viewtree::node::block;
+use viewtree::optic::{Each, Then, Via, over};
 use viewtree::page::{HostedPage, Page, Writes};
 use viewtree::replica::Computes;
 use viewtree::state::{Known, KnownPart, Set, Update};
@@ -168,12 +169,14 @@ impl Page for Example {
                     .map(move |said| Act::Row(id, said)),
             )
         });
-        let tasks = known.tasks.value.iter().map(|(id, task)| {
-            (
-                format!("task-{id}"),
-                task.view(id, Mark::of(known.tasks.gap_of(id), now)),
-            )
-        });
+        let tasks = over(
+            &Then(Via::<State, StateTasks>::new(), Each::<Tasks>::new()),
+            known,
+            now,
+            |((), id), task| task.row(id),
+            |((), id)| format!("task-{id}"),
+            |_, act| act,
+        );
         let feed = feed(known.ticks.value).into_iter().map(|n| {
             (
                 format!("line-{n}"),
