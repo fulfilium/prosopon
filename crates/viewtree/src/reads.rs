@@ -87,9 +87,7 @@ impl Newest {
         self.reach = Reach::Offline;
     }
 
-    /// Whether the server was reached at the last answer.
-    #[must_use]
-    pub const fn reach(&self) -> Reach {
+    const fn reach(&self) -> Reach {
         self.reach
     }
 
@@ -227,7 +225,7 @@ pub enum Standing<B> {
 }
 
 impl<B> Standing<B> {
-    /// The same standing with `f` made of what is shown.
+    /// The same standing, `f` applied to what is shown.
     pub fn map<C>(self, f: impl FnOnce(B) -> C) -> Standing<C> {
         match self {
             Self::Shown(b) => Standing::Shown(f(b)),
@@ -238,17 +236,16 @@ impl<B> Standing<B> {
     }
 }
 
-/// The press that asks again, which a frame puts where the person can reach it when a page is refused.
+/// The press that asks again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Again;
 
-/// How an application draws the standing of any page of reads, inside its own chrome. It is given to [`Reads`] once, so
-/// a page does not name it.
+/// How an application draws any page's standing in its chrome. Given to [`Reads`] once.
 pub trait Frame: 'static {
     fn draw(standing: Standing<Node<Never>>) -> Node<Again>;
 }
 
-/// The library's frame: what a page shows, "Loading…", or the words with a "Try again" press.
+/// The library's frame.
 pub struct Plain;
 
 impl Frame for Plain {
@@ -275,7 +272,7 @@ pub enum Fetching {
     Wait,
 }
 
-/// The name of a source: one for each path asked, and one for the wait while the server is out of reach.
+/// The name of a source: one for each path asked, and one for the wait.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Slot {
     Path(String),
