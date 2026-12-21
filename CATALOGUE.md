@@ -108,19 +108,27 @@ Parts of a page that name no application: pick one of a few, and switch one thin
 - struct Actions<T> { .. } // One to five actions: the first is held apart so that none is not a value
 - fn Actions::new(first: Action<T>, rest: Vec<Action<T>>) -> Result<Self, TooMany>
 - fn action_sheet<T, A: Clone + 'static>(sheet: &Sheet, actions: &Actions<T>, pick: impl Fn(&T) -> A, dismiss: A) -> Node<A> // A sheet over a menu of one to five actions
+- fn catalogue() -> Vec<Catalogued> // The sheet of actions, open: shut, it draws nothing
 
 ### components::button
 - fn button<A: Clone + 'static>(label: impl Into<Label>, go: Go<A>) -> Node<A> // Do one thing: a press sends the act, or goes to the link
 - fn button_unavailable<A: Clone + 'static>(label: impl Into<Label>, why: impl Into<String>) -> Node<A> // A button that cannot be pressed, and says why in words a screen reader reads
+- fn catalogue() -> Vec<Catalogued> // The button in each of its states
+
+### components::catalogue
+- struct Catalogued { pub piece: &'static str, pub state: &'static str, pub node: Node<()> } // One piece in one state
+- fn all() -> Vec<Catalogued> // The catalogue of every module that provides a piece
 
 ### components::checkbox
 - enum Tick { Off, On, Mixed } // What a checkbox shows
 - fn Tick::pressed(self) -> Switch // What a press makes it: a mixed box is first made whole
 - fn checkbox<A: Clone + 'static>(label: impl Into<Label>, state: Tick, act: A) -> Node<A> // Tick one thing on or off, as a button with the role of a checkbox
+- fn catalogue() -> Vec<Catalogued> // The checkbox in each of its states
 
 ### components::choice
 - enum Chosen<T> { Required(T), Optional(Option<T>) } // What is chosen
 - fn choice<T: PartialEq, A: Clone + 'static>(said: &str, chosen: &Chosen<T>, options: impl IntoIterator<Item = (T, Label)>, go: impl Fn(&T) -> Go<A>) -> Node<A> // Pick one of a few, each option a button, or a link when `go` gives one
+- fn catalogue() -> Vec<Catalogued> // The choice, required and optional, with a value chosen and with none, and as…
 
 ### components::disclosure
 - enum Fold { Shut, Open } // Whether a fold shows its body
@@ -133,6 +141,7 @@ Parts of a page that name no application: pick one of a few, and switch one thin
 - fn Disclosure::new(header: impl Into<Header>, fold: Fold, body_id: impl Into<String>) -> Self
 - fn Disclosure::with_button(mut self, attrs: impl IntoIterator<Item = (Attr, String)>) -> Self // Puts `attrs` on the header button, for a page that finds the button by…
 - fn Disclosure::drawn<M: 'static>(&self, class: &str, flip: M, body: impl FnOnce() -> Vec<Node<M>>) -> Node<M> // The header, and when the fold is open the region holding `body`, which the…
+- fn catalogue() -> Vec<Catalogued> // The disclosure shut and open, with words and with a drawn header
 
 ### components::field
 - struct Date { .. } // A calendar day, read once from the `YYYY-MM-DD` that a date input uses
@@ -148,6 +157,7 @@ Parts of a page that name no application: pick one of a few, and switch one thin
 - fn Field::prompt(mut self, prompt: impl Into<String>) -> Self // Words drawn inside the box while it is empty, for a compact box with no room…
 - fn Field::said(mut self, said: Said) -> Self
 - fn field<A: 'static>(lent: &Field, act: impl Fn(Heard) -> A + 'static) -> Node<A> // A field, with the act the page makes of each thing heard in it
+- fn catalogue() -> Vec<Catalogued> // The field of each kind, quiet and refused, with its hint and its prompt
 
 ### components::folds
 - struct Folds<K, const N: usize> { .. } // The folds of one page: a `Fold` for each key the page has set, up to `N` keys
@@ -187,6 +197,7 @@ Parts of a page that name no application: pick one of a few, and switch one thin
 - fn Label::counted(words: impl Into<String>, count: Count) -> Self
 - struct Count { pub shown: String, pub said: String }
 - fn label<A>(words: impl Into<Label>) -> Node<A> // Words that name something and take no touch
+- fn catalogue() -> Vec<Catalogued> // The label in each of its states
 
 ### components::layers
 - struct LayerId(pub &'static str) // What a layer is known by
@@ -254,6 +265,7 @@ Parts of a page that name no application: pick one of a few, and switch one thin
 - fn Switch::flip(self) -> Self
 - enum Role { Pressed, Switch } // What the page says a toggle is to a screen reader: a button that is held down…
 - fn toggle<A: Clone + 'static>(role: Role, label: impl Into<Label>, state: Switch, go: Go<A>) -> Node<A> // Switch one thing on or off
+- fn catalogue() -> Vec<Catalogued> // The toggle in each role and each state
 
 ## prosopon
 

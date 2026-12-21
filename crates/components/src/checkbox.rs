@@ -1,3 +1,4 @@
+use crate::catalogue::Catalogued;
 use viewtree::Attr::{AriaChecked, Class, Role, Type};
 use viewtree::node::el;
 use viewtree::{Node, Tag};
@@ -57,7 +58,7 @@ pub fn checkbox<A: Clone + 'static>(label: impl Into<Label>, state: Tick, act: A
 
 /// The checkbox in each of its states.
 #[must_use]
-pub fn catalogue() -> Vec<crate::catalogue::Catalogued> {
+pub fn catalogue() -> Vec<Catalogued> {
     crate::catalogue::states(
         "checkbox",
         [

@@ -1,3 +1,4 @@
+use crate::catalogue::Catalogued;
 use viewtree::Attr::{Class, Role, Type};
 use viewtree::node::{el, slot};
 use viewtree::{Node, Tag};
@@ -102,7 +103,7 @@ pub fn action_sheet<T, A: Clone + 'static>(
 
 /// The sheet of actions, open: shut, it draws nothing.
 #[must_use]
-pub fn catalogue() -> Vec<crate::catalogue::Catalogued> {
+pub fn catalogue() -> Vec<Catalogued> {
     let sheet = Sheet::new(
         crate::layers::LayerId("actions"),
         "Ada's list",

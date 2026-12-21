@@ -1,3 +1,4 @@
+use crate::catalogue::Catalogued;
 use viewtree::Attr::{self, AriaChecked, AriaPressed};
 use viewtree::Node;
 use viewtree::node::El;
@@ -67,7 +68,7 @@ pub fn toggle<A: Clone + 'static>(
 
 /// The toggle in each role and each state.
 #[must_use]
-pub fn catalogue() -> Vec<crate::catalogue::Catalogued> {
+pub fn catalogue() -> Vec<Catalogued> {
     let go = || Go::Act(());
     crate::catalogue::states(
         "toggle",

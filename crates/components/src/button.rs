@@ -1,3 +1,4 @@
+use crate::catalogue::Catalogued;
 use viewtree::Attr::AriaDisabled;
 use viewtree::{Node, view};
 
@@ -23,7 +24,7 @@ pub fn button_unavailable<A: Clone + 'static>(
 
 /// The button in each of its states.
 #[must_use]
-pub fn catalogue() -> Vec<crate::catalogue::Catalogued> {
+pub fn catalogue() -> Vec<Catalogued> {
     crate::catalogue::states(
         "button",
         [

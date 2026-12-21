@@ -1,3 +1,4 @@
+use crate::catalogue::Catalogued;
 use std::fmt;
 use std::num::{NonZeroU8, NonZeroU16};
 
@@ -287,7 +288,7 @@ pub fn field<A: 'static>(lent: &Field, act: impl Fn(Heard) -> A + 'static) -> No
 
 /// The field of each kind, quiet and refused, with its hint and its prompt.
 #[must_use]
-pub fn catalogue() -> Vec<crate::catalogue::Catalogued> {
+pub fn catalogue() -> Vec<Catalogued> {
     let line = || Kind::Line { most: None };
     let typed = |field: Field| crate::field(&field, |_| ());
     let day = Date::parse("2026-03-01").expect("the first of March is a day");

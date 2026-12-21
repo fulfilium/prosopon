@@ -1,3 +1,4 @@
+use crate::catalogue::Catalogued;
 use viewtree::Attr::{AriaLabel, Class};
 use viewtree::node::el;
 use viewtree::{Node, Tag, view};
@@ -53,7 +54,7 @@ pub fn label<A>(words: impl Into<Label>) -> Node<A> {
 
 /// The label in each of its states.
 #[must_use]
-pub fn catalogue() -> Vec<crate::catalogue::Catalogued> {
+pub fn catalogue() -> Vec<Catalogued> {
     crate::catalogue::states(
         "label",
         [
