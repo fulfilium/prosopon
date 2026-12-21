@@ -670,3 +670,87 @@ The smallest experiment: the example's task list, then adding a todo in the appl
 `Page`s over `Known` with laws L, M, C, H, O, S and G. If it wins, it deletes `Effect::Post` for
 writes, `Slot`, `Sub`, every page's sending, unsent and refused states, and the six helpers that
 read the gap today.
+
+## Page state by kind, and values read at heads
+
+For the main session to read before any more runtime code.
+
+This section counts, from code, what each page of the application holds. It then states one meaning
+that covers values the tab computes and values the server computes. It names one type for both, and
+one law. It ends with the smallest experiment that would decide it.
+
+### The count
+
+The count is of the application at commit `f0ed5a1`, every page in `app/pages/src`. A page here is a file
+with `impl Program`, plus the four views that `app/pages/src/reading.rs` runs (`briefing.rs`,
+`briefings.rs`, `calendar.rs`, `thread.rs`). Each piece of a page's state is one of four kinds:
+
+- **(a) view-local.** It lives in this view and dies with it: an open sheet, a filter, a press, a
+  scroll anchor, the address the page was opened at.
+- **(b) device.** It lives on this device and outlives the view: the clock, a draft, a scroll
+  register, an inset, the device's own list of asks.
+- **(c) a store the tab replicates.** The tab holds the store's objects and folds them itself: the
+  fold of a chain, the unsent writes, a conversation's rounds.
+- **(d) a reading the server computes.** The tab holds only an answer the server sent: a page
+  payload read through `hold(...)`, a price, a drawing of a card, a waiting list, a briefing.
+
+The method is mechanical, and a script in the session's scratch space ran it. It drops test
+modules, blank lines and comments. It gives each field of each page's `Model` one kind, and each
+`Local` source one kind (`app/pages/src/runtime.rs`). A line counts toward a kind when it names a
+field or a source of that kind. A line that names two kinds counts toward both. A line that names
+none is drawing or plumbing and counts toward none. A line counts as hand-made (d) machinery when it
+names `hold(`, `Sub::Hold`, `Held`, `Input::Held`, `Input::Answered`, `Again`, `again(`, a reread or
+`Retry`, `Reading::Loading`, `Reading::Error`, `Reading::Val`, `loading()`, `behind` or `Behind`, or
+`.heard(`. Every machinery line also counts as (d).
+
+| page | code lines | (a) view | (b) device | (c) replica | (d) server | (d) machinery |
+|---|---:|---:|---:|---:|---:|---:|
+| `about.rs` | 154 | 0 | 4 | 0 | 27 | 25 |
+| `conversation.rs` | 2020 | 167 | 37 | 22 | 115 | 84 |
+| `conversations.rs` | 144 | 14 | 12 | 13 | 5 | 5 |
+| `desk.rs` | 718 | 70 | 0 | 0 | 2 | 2 |
+| `inbox.rs` | 580 | 15 | 19 | 0 | 35 | 5 |
+| `mail.rs` | 426 | 23 | 5 | 0 | 66 | 43 |
+| `memory.rs` | 378 | 0 | 10 | 0 | 37 | 34 |
+| `message.rs` | 344 | 19 | 5 | 1 | 37 | 32 |
+| `needsyou.rs` | 169 | 18 | 0 | 0 | 11 | 4 |
+| `secretary.rs` | 1027 | 106 | 24 | 29 | 34 | 29 |
+| `settings.rs` | 1107 | 31 | 21 | 0 | 78 | 43 |
+| `sheet.rs` | 233 | 5 | 7 | 2 | 8 | 8 |
+| `todo.rs` | 1932 | 117 | 32 | 40 | 85 | 68 |
+| `todos.rs` | 2321 | 201 | 31 | 51 | 59 | 35 |
+| `typstlist.rs` | 354 | 21 | 8 | 20 | 8 | 8 |
+| `route.rs` | 444 | 0 | 0 | 0 | 0 | 0 |
+| `unknown.rs` | 61 | 0 | 0 | 0 | 2 | 2 |
+| `reading.rs` | 216 | 0 | 0 | 0 | 31 | 31 |
+| `briefing.rs`, `briefings.rs`, `calendar.rs`, `thread.rs` | 383 | 0 | 0 | 0 | 0 | 0 |
+| **all** | **13011** | **807** | **215** | **178** | **640** | **458** |
+
+The four views hold no state of their own. Each draws one (d) value that `reading.rs` holds and
+hands them, so their lines name no field. Their whole state is (d).
+
+The support files hold more (d) machinery: `waiting.rs` 25 lines, `card.rs` 5, `held.rs` 3 (the
+`again` of `Prices`, which re-asks a price over a (c) fold), `named.rs` 2 and `runtime.rs` 1. With
+them the hand-made (d) machinery is **494 lines**. By token, over the pages and those support
+files (a line can fall in two groups):
+
+| machinery | lines |
+|---|---:|
+| loading pairs: `Reading::Loading`, `Reading::Error`, `Reading::Val`, `loading()` | 182 |
+| `Held`, `Slot::Held`, `Input::Held` | 151 |
+| rereads and `Retry` | 70 |
+| `Behind` and `behind` | 36 |
+| `Again` and `again(` | 31 |
+| `Input::Answered` and `.heard(` | 30 |
+| `hold(` and `Sub::Hold` | 18 |
+
+The prosopon crate the application pins holds the other half of the hand-made form:
+`crates/prosopon/src/behind.rs` (12 lines), `crates/prosopon/src/held.rs` (32 lines), the `hold` and
+`watch` arms of `slot.rs` and `sub.rs`, `Input::Held`, `Input::Answered` and `Effect::Again`.
+
+**Is (d) the larger share?** Of the state that leaves the view, yes. (b), (c) and (d) together name
+1033 lines, and (d) names 640 of them, which is 62%. (d) names 3.6 times as many lines as (c).
+View-local state (a) is the largest kind overall, at 807 lines. Most (d) lines are machinery, not
+use of the value: 458 of the 640, which is 72%. The (c) pages carry their own hand-made gap work
+too (`Taps`, `Owed`, `Unsents`), which #59 to #61 already replace. Nothing yet replaces the 494
+lines of (d) machinery.
