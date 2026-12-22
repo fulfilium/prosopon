@@ -15,10 +15,8 @@
         craneLib = crane.mkLib pkgs;
 
         # The workspace, and nothing of the page's TypeScript.
-        rustSrc = lib.fileset.toSource {
-          root = ./.;
-          fileset = lib.fileset.unions [ ./Cargo.toml ./Cargo.lock ./crates ./scripts/wire.sh ./web/src/prosopon/tokens.css ];
-        };
+        rustFiles = lib.fileset.unions [ ./Cargo.toml ./Cargo.lock ./crates ./scripts/wire.sh ./web/src/prosopon/tokens.css ];
+        rustSrc = lib.fileset.toSource { root = ./.; fileset = rustFiles; };
         commonOf = src: {
           pname = "prosopon";
           version = "0";
@@ -86,6 +84,8 @@
         # when a rule of the generator is broken.
         catalogue = craneLib.mkCargoDerivation (common // {
           pname = "catalogue";
+          # The catalogue also prints the recipe box's script and its module's types.
+          src = lib.fileset.toSource { root = ./.; fileset = lib.fileset.union rustFiles ./web/src/recipes; };
           cargoArtifacts = null;
           buildPhaseCargoCommand = "cargo run --offline --frozen --release -p catalogue > $out";
           doInstallCargoArtifacts = false;
