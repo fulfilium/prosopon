@@ -169,9 +169,10 @@ page author writes a name, not a lens.
 ### 3.2 Two monoids: layout and layers
 
 - **Product and layout.** Two parts side by side have the product state (the `Parts` derive), the
-  sum of acts, and a layout of the views. Layout is a monoid on views: `column`, `row`, `stack` and
-  `tiles`, with `empty` as the unit, spaced by tokens. So empty and nesting need no cases. Missing:
-  the named layouts.
+  sum of acts, and a layout of the views. A run of keyed views is a monoid (`Layout`, with `empty`
+  as the unit, and an absent view as nothing). `column`, `row`, `stack` and `tiles` each take a run
+  and give one view, spaced by tokens. So empty, absent and nesting need no cases. Missing: the
+  named layouts.
 - **Layers.** A sheet, an action sheet, a confirm and a toast sit over the page. `layers` is a
   monoid: `[]` is the unit, and `a ++ b` puts `b` over `a`. Escape and the scrim close the top
   layer, and focus returns to its opener (`layers::Opener`). Each layer's open-or-closed is a

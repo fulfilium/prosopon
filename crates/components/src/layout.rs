@@ -1,42 +1,19 @@
-//! How views sit beside one another: one monoid, and the four named layouts as values of it.
+//! How views sit beside one another: runs of keyed views, and the four named layouts that each hold a run.
 //!
-//! A [`Layout`] is a run of keyed views. [`Layout::empty`] is the run with no view, [`Layout::then`] puts one run
-//! after another, and the two keep the order and the keys of what they join, so `empty` changes nothing and a
-//! chain of `then` reads the same however it is bracketed. [`column`], [`row`], [`stack`] and [`tiles`] each take a
-//! run and give a run of one view that holds it, so a layout inside a layout is the same type again.
+//! A key says which view this is among its siblings, so it is given where a view joins a run: a pair `(key, view)`,
+//! an array or an iterator of pairs, or a [`Layout`] where some part may be absent. [`column`], [`row`], [`stack`]
+//! and [`tiles`] each take a run and give the one view that holds it, which needs a key only when it joins a run of
+//! its own. [`Layout`] is a monoid: [`Layout::empty`] is the run with no view, [`Layout::then`] puts one run after
+//! another and keeps the order and the keys of both, and a part that comes or goes renames no other.
 
-use viewtree::{Node, view};
+use viewtree::{Attr, Node, view};
 
 use crate::catalogue::Catalogued;
 use crate::label::label;
 
-/// The runs of keyed views a part draws, in the order they sit. Each key is given once in a run.
+/// A run of keyed views, in the order they sit. Each key is given once in a run.
 #[derive(Debug, Clone)]
 pub struct Layout<M>(Vec<(String, Node<M>)>);
-
-/// How the views of a layout sit inside the one that holds them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Flow {
-    /// One under another.
-    Column,
-    /// One beside another, onto the next line when the line is full.
-    Row,
-    /// One over another, in the same place.
-    Stack,
-    /// A grid of cells as many to a line as the width allows.
-    Tiles,
-}
-
-impl Flow {
-    const fn class(self) -> &'static str {
-        match self {
-            Self::Column => "layout-column",
-            Self::Row => "layout-row",
-            Self::Stack => "layout-stack",
-            Self::Tiles => "layout-tiles",
-        }
-    }
-}
 
 impl<M> Layout<M> {
     /// The run with no view: the unit of [`Layout::then`].
@@ -45,10 +22,11 @@ impl<M> Layout<M> {
         Self(Vec::new())
     }
 
-    /// The run of this one view, under `key`.
+    /// This run, then `view` under `key`; an absent view adds nothing.
     #[must_use]
-    pub fn one(key: impl Into<String>, view: Node<M>) -> Self {
-        Self(vec![(key.into(), view)])
+    pub fn with(mut self, key: impl Into<String>, view: impl Into<Option<Node<M>>>) -> Self {
+        self.0.extend(view.into().map(|view| (key.into(), view)));
+        self
     }
 
     /// This run, then `next`.
@@ -56,21 +34,6 @@ impl<M> Layout<M> {
     pub fn then(mut self, next: Self) -> Self {
         self.0.extend(next.0);
         self
-    }
-
-    /// This run as one view of `flow`, under `key`.
-    #[must_use]
-    pub fn within(self, flow: Flow, key: impl Into<String>) -> Self {
-        Self::one(
-            key,
-            view! { Div {viewtree::Attr::Class => flow.class()} => self.0 },
-        )
-    }
-
-    /// The views and their keys, in order.
-    #[must_use]
-    pub fn into_parts(self) -> Vec<(String, Node<M>)> {
-        self.0
     }
 }
 
@@ -80,95 +43,93 @@ impl<M> Default for Layout<M> {
     }
 }
 
-impl<M> FromIterator<Self> for Layout<M> {
-    fn from_iter<I: IntoIterator<Item = Self>>(runs: I) -> Self {
-        runs.into_iter().fold(Self::empty(), Self::then)
+impl<M> IntoIterator for Layout<M> {
+    type Item = (String, Node<M>);
+    type IntoIter = std::vec::IntoIter<Self::Item>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.into_iter()
     }
+}
+
+/// The one view of `class` that holds the run.
+fn holding<K: Into<String>, M>(
+    class: &'static str,
+    parts: impl IntoIterator<Item = (K, Node<M>)>,
+) -> Node<M> {
+    let parts = parts.into_iter().map(|(key, view)| (key.into(), view));
+    view! { Div {Attr::Class => class} => parts }
 }
 
 /// `parts`, one under another.
 ///
 /// ```
-/// use components::{Layout, label, column};
-/// let names = column("names", [Layout::<()>::one("ada", label("Ada")), Layout::one("grace", label("Grace"))]);
+/// use components::{Layout, column, label};
+/// let names = column([("ada", label::<()>("Ada")), ("grace", label("Grace"))]);
+/// let maybe = column(Layout::<()>::empty().with("ada", label("Ada")).with("grace", None));
 /// ```
 #[must_use]
-pub fn column<M>(key: impl Into<String>, parts: impl IntoIterator<Item = Layout<M>>) -> Layout<M> {
-    parts
-        .into_iter()
-        .collect::<Layout<M>>()
-        .within(Flow::Column, key)
+pub fn column<K: Into<String>, M>(parts: impl IntoIterator<Item = (K, Node<M>)>) -> Node<M> {
+    holding("layout-column", parts)
 }
 
 /// `parts`, one beside another.
 ///
 /// ```
-/// use components::{Layout, label, row};
-/// let names = row("names", [Layout::<()>::one("ada", label("Ada")), Layout::one("grace", label("Grace"))]);
+/// use components::{label, row};
+/// let names = row([("ada", label::<()>("Ada")), ("grace", label("Grace"))]);
 /// ```
 #[must_use]
-pub fn row<M>(key: impl Into<String>, parts: impl IntoIterator<Item = Layout<M>>) -> Layout<M> {
-    parts
-        .into_iter()
-        .collect::<Layout<M>>()
-        .within(Flow::Row, key)
+pub fn row<K: Into<String>, M>(parts: impl IntoIterator<Item = (K, Node<M>)>) -> Node<M> {
+    holding("layout-row", parts)
 }
 
 /// `parts`, one over another in the same place.
 ///
 /// ```
-/// use components::{Layout, label, stack};
-/// let names = stack("names", [Layout::<()>::one("ada", label("Ada")), Layout::one("grace", label("Grace"))]);
+/// use components::{label, stack};
+/// let names = stack([("ada", label::<()>("Ada")), ("grace", label("Grace"))]);
 /// ```
 #[must_use]
-pub fn stack<M>(key: impl Into<String>, parts: impl IntoIterator<Item = Layout<M>>) -> Layout<M> {
-    parts
-        .into_iter()
-        .collect::<Layout<M>>()
-        .within(Flow::Stack, key)
+pub fn stack<K: Into<String>, M>(parts: impl IntoIterator<Item = (K, Node<M>)>) -> Node<M> {
+    holding("layout-stack", parts)
 }
 
 /// `parts`, as a grid of cells.
 ///
 /// ```
-/// use components::{Layout, label, tiles};
-/// let names = tiles("names", [Layout::<()>::one("ada", label("Ada")), Layout::one("grace", label("Grace"))]);
+/// use components::{label, tiles};
+/// let names = tiles([("ada", label::<()>("Ada")), ("grace", label("Grace"))]);
 /// ```
 #[must_use]
-pub fn tiles<M>(key: impl Into<String>, parts: impl IntoIterator<Item = Layout<M>>) -> Layout<M> {
-    parts
-        .into_iter()
-        .collect::<Layout<M>>()
-        .within(Flow::Tiles, key)
+pub fn tiles<K: Into<String>, M>(parts: impl IntoIterator<Item = (K, Node<M>)>) -> Node<M> {
+    holding("layout-tiles", parts)
 }
 
-fn names() -> Vec<Layout<()>> {
-    ["Ada", "Grace", "Edsger"]
-        .into_iter()
-        .map(|name| Layout::one(name, label(name)))
-        .collect()
+fn names() -> [(&'static str, Node<()>); 3] {
+    ["Ada", "Grace", "Edsger"].map(|name| (name, label(name)))
 }
 
 /// A box with a count pinned to its corner: the second part sits over the first.
-fn badged() -> Vec<Layout<()>> {
-    vec![
-        Layout::one("box", view! { Div "stack-box" [label("Inbox")] }),
-        Layout::one("badge", view! { P "stack-badge" ["3"] }),
+fn badged() -> [(&'static str, Node<()>); 2] {
+    [
+        ("box", view! { Div "stack-box" [label("Inbox")] }),
+        ("badge", view! { P "stack-badge" ["3"] }),
     ]
 }
 
 /// Each named layout over the same three labels, and the empty one.
 #[must_use]
 pub(crate) fn catalogue() -> Vec<Catalogued> {
-    let drawn = |layout: Layout<()>| view! { Div "frame" => layout.into_parts() };
+    let framed = |layout| view! { Div "frame" [layout] };
     crate::catalogue::states(
         "layout",
         [
-            ("column", drawn(column("names", names()))),
-            ("row", drawn(row("names", names()))),
-            ("stack", drawn(stack("inbox", badged()))),
-            ("tiles", drawn(tiles("names", names()))),
-            ("empty", drawn(column("names", Vec::new()))),
+            ("column", framed(column(names()))),
+            ("row", framed(row(names()))),
+            ("stack", framed(stack(badged()))),
+            ("tiles", framed(tiles(names()))),
+            ("empty", framed(column(Layout::empty()))),
         ],
     )
 }

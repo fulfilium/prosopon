@@ -38,7 +38,7 @@ pub use go::Go;
 pub use inset::Inset;
 pub use label::{Count, Label, label};
 pub use layers::{Focus, Key, Layer, LayerId, Layers, Opener, Told};
-pub use layout::{Flow, Layout, column, row, stack, tiles};
+pub use layout::{Layout, column, row, stack, tiles};
 pub use lists::{Answered, Pile, grouped, list};
 pub use scene::Share;
 pub use settle::Settle;

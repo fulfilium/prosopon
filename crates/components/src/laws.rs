@@ -469,7 +469,6 @@ where
 
 fn drawn<M: Debug>(layout: Layout<M>) -> Vec<(String, String)> {
     layout
-        .into_parts()
         .into_iter()
         .map(|(key, node)| (key, format!("{node:?}")))
         .collect()
@@ -494,6 +493,26 @@ pub fn layout_associates<M: Clone + Debug>(a: &Layout<M>, b: &Layout<M>, c: &Lay
     let left = a.clone().then(b.clone()).then(c.clone());
     let right = a.clone().then(b.clone().then(c.clone()));
     assert_eq!(drawn(left), drawn(right));
+}
+
+/// An absent view is the unit too: a run with one part absent is the run without that part, so a part that
+/// comes or goes renames no other.
+#[doc(alias = "column")]
+#[doc(alias = "row")]
+#[doc(alias = "stack")]
+#[doc(alias = "tiles")]
+pub fn layout_absent_is_nothing<M: Clone + Debug>(parts: &[(String, Node<M>)], absent: usize) {
+    let run = |parts: &[(String, Node<M>)], absent| {
+        let parts = parts.iter().enumerate();
+        parts.fold(Layout::empty(), |run, (i, (key, view))| {
+            run.with(key.clone(), (i != absent).then(|| view.clone()))
+        })
+    };
+    let mut others = drawn(run(parts, parts.len()));
+    if absent < others.len() {
+        others.remove(absent);
+    }
+    assert_eq!(drawn(run(parts, absent)), others);
 }
 
 /// Law 5 of a pile: waiting or empty it is one `status` region with words, and with rows it has none.

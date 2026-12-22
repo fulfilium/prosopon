@@ -1,8 +1,9 @@
 //! The laws of `components::laws`, run over the seven functions and the disclosure.
 
 use components::laws::{
-    draw_is_idempotent, expanded_is_the_fold, field_is_named_and_said, layout_associates,
-    layout_unit, pile_says_why, required_is_lit_once, row_keeps_its_shape, thumb_size,
+    draw_is_idempotent, expanded_is_the_fold, field_is_named_and_said, layout_absent_is_nothing,
+    layout_associates, layout_unit, pile_says_why, required_is_lit_once, row_keeps_its_shape,
+    thumb_size,
 };
 use components::{Answered, list};
 use components::{Case, Date, Field, Heard, Kind, Layout, Said, Typed};
@@ -304,8 +305,9 @@ fn run(side: &'static str) -> impl Strategy<Value = Layout<()>> {
         words
             .iter()
             .enumerate()
-            .map(|(i, w)| Layout::one(format!("{side}{i}"), label(w.as_str())))
-            .collect()
+            .fold(Layout::empty(), |run, (i, w)| {
+                run.with(format!("{side}{i}"), label(w.as_str()))
+            })
     })
 }
 
@@ -318,6 +320,11 @@ proptest! {
     #[test]
     fn layout_joins_associate(a in run("a"), b in run("b"), c in run("c")) {
         layout_associates(&a, &b, &c);
+    }
+
+    #[test]
+    fn a_part_that_comes_or_goes_renames_no_other(a in run("a"), absent in 0usize..6) {
+        layout_absent_is_nothing(&a.into_iter().collect::<Vec<_>>(), absent);
     }
 }
 
