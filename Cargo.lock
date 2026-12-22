@@ -3068,6 +3068,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "prosopon-recipes"
+version = "0.0.0"
+dependencies = [
+ "components",
+ "prodrome-core",
+ "prodrome-wasm-exports",
+ "prosopon",
+ "prosopon-store",
+ "serde",
+ "serde_json",
+ "viewtree",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "prosopon-slides"
 version = "0.0.0"
 dependencies = [
