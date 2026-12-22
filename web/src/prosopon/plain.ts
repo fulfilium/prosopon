@@ -1,30 +1,70 @@
-// Mounting a page that is always on screen and owns no layer, which is every field of `host.Spec` an application like that
-// would write the same way. It draws no foreign part unless the application gives `parts`. It also holds the notice such a
-// page shows and the answer it gives a path it serves nothing at.
+// Mounting a page that is always on screen and owns no layer, and whose effects are the framework's own: the page says
+// what is its own and `mount` gives the rest. It also holds the notice such a page shows, the answer it gives a path it
+// serves nothing at, and a store of record the page keeps itself. A page with effects of its own takes `host.mount`.
 
-import type { Answer } from "../wire/generated/viewtree"
+import { VERDICTS } from "../wire/generated/prosopon"
+import type { Effect, Input } from "../wire/generated/prosopon"
+import type { Answer, Handle } from "../wire/generated/viewtree"
 import announce from "./announce"
 import effects from "./effects"
 import floor from "./floor"
 import host from "./host"
+import painter from "./painter"
 import toasts from "./toast"
 import tokens from "./tokens"
 
 export namespace plain {
-  // What such an application still says: its program, its door, its handlers, and how it listens and reads its surroundings.
-  // `parts` says how it draws each foreign part and what it stops when one goes; left out, the page has no foreign part.
-  export type Spec<I extends host.Input, E extends host.Effect, K, V, X> = Omit<host.Spec<I, E, K, V, X>, "parts" | "layer" | "keeps" | "standing" | "hid" | "showed" | "painted" | "updates"> & {
-    readonly parts?: host.Spec<I, E, K, V, X>["parts"]
+  // The scroll box, which is all such a page gives each handler.
+  export type Around = { readonly box: () => Element }
+  type Out = Effect<Handle, never>
+  // What the program hears: the host's own inputs with its context `C`, and the inputs `S` of its own sources.
+  type In<C, S> = Input<C, Handle, Handle, Handle> | S
+  type Full<I extends host.Input, V> = host.Spec<I, Out, Handle, V, Around>
+
+  // `flags` is what `make` reads, `null` when left out; `listen` hears the program's sources, which a page without any
+  // leaves out; `surroundings` tells it where it is. `ports` and `handlers` replace the defaults one by one: a path read
+  // or posted is refused, a notice is `toast`, and an effect the page has no use for is told to the reader. `door` draws
+  // blocks, and left out a block is its words. Such a page has no foreign part.
+  export type Spec<I extends host.Input, V> = {
+    readonly page: string
+    readonly make: Full<I, V>["make"]
+    readonly flags?: Full<I, V>["flags"]
+    readonly listen?: Full<I, V>["listen"]
+    readonly surroundings?: Full<I, V>["surroundings"]
+    readonly ports?: Partial<effects.Ports>
+    readonly handlers?: Partial<Full<I, V>["handlers"]>
+    readonly door?: painter.Door
   }
 
-  const noParts: host.Spec<host.Input, host.Effect, never, never, never>["parts"] = { draw: () => document.createTextNode(""), gone: () => {}, refresh: () => false }
+  const noParts: Full<host.Input, never>["parts"] = { draw: () => document.createTextNode(""), gone: () => {}, refresh: () => false }
 
-  export const mount = <I extends host.Input, E extends host.Effect, K, V, X>(spec: Spec<I, E, K, V, X>, root: HTMLElement): host.Mounted => {
+  // Draws the program in the page's `#root`.
+  export const mount = <S extends host.Input = never, V = never, C = never>(spec: Spec<In<C, S>, V>): host.Mounted => {
+    const root = document.getElementById("root")
+    if (root === null) throw new Error("the page has no #root")
+    const box = (): Element => document.scrollingElement ?? document.documentElement
+    const ports: effects.Ports = {
+      read: path => Promise.resolve(refused(path)),
+      post: path => Promise.resolve(refused(path)),
+      toast,
+      offered: 5000,
+      ...spec.ports,
+    }
+    const unused = nowhere<In<C, S>, Around>
     floor.watch()
-    return host.mount<I, E, K, V, X>(
+    return host.mount<In<C, S>, Out, Handle, V, Around>(
       {
-        ...spec,
-        parts: spec.parts ?? noParts,
+        page: spec.page,
+        make: spec.make,
+        flags: spec.flags ?? (() => "null"),
+        listen: spec.listen ?? (() => () => {}),
+        ...(spec.surroundings === undefined ? {} : { surroundings: spec.surroundings }),
+        door: spec.door ?? painter.PLAIN,
+        parts: noParts,
+        box,
+        around: { box },
+        verdicts: VERDICTS,
+        handlers: { ...effects.performs<Around>(ports), Rendered: unused, Again: unused, Go: unused, Leave: unused, Replace: unused, Back: unused, Release: unused, ...spec.handlers },
         layer: null,
         keeps: () => false,
         standing: { shown: () => "Drawn", hear: () => () => {} },
@@ -37,6 +77,14 @@ export namespace plain {
     )
   }
 
+  // A store of record the page keeps itself: a `fetch` of `path` is answered by `answer` from the body it posts, and one
+  // that `answer` rejects is a store that cannot be reached.
+  export const serve = (path: string, answer: (body: string) => string | Promise<string>): void => {
+    const reach = globalThis.fetch.bind(globalThis)
+    globalThis.fetch = (input, init) =>
+      input === path ? Promise.resolve(String(init?.body)).then(answer).then(text => new Response(text)) : reach(input, init)
+  }
+
   // The notice that stands while a reading waits is hidden while an act's own notice is up, and shown again after.
   const settle = (within: HTMLElement): void => {
     const line = within.querySelector<HTMLElement>(".toast.standing")
@@ -44,7 +92,7 @@ export namespace plain {
   }
 
   // "N updates" with a button that shows them, for as long as rows wait; none when 0.
-  export const updates: host.Spec<host.Input, host.Effect, never, never, never>["updates"] = (rows, show, within) => {
+  const updates: host.Spec<host.Input, host.Effect, never, never, never>["updates"] = (rows, show, within) => {
     const line = within.querySelector<HTMLElement>(".toast.standing")
     if (rows === 0) return line?.remove()
     const words = `${rows} ${rows === 1 ? "update" : "updates"}`
@@ -81,7 +129,7 @@ export namespace plain {
   export const refused = (path: string): Answer => ({ type: "Refused", status: 404, words: `no such path: ${path}` })
 
   // The handler of an effect the page has no use for: it tells the reader which one was asked.
-  export const nowhere = <I extends host.Input, X extends { readonly box: () => Element }>(e: host.Effect, at: host.At<I, X>): void => {
+  const nowhere = <I extends host.Input, X extends { readonly box: () => Element }>(e: host.Effect, at: host.At<I, X>): void => {
     effects.notice(toast, `This page has no ${e.type}.`, "Assertive", undefined, at.root)
   }
 }

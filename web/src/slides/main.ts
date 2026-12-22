@@ -6,22 +6,17 @@
 // (`serve.mjs`): the program writes it with a POST and hears it as a stream, which `sources.open` keeps open. It reaches
 // the framework alone (`test/framework.test.ts`).
 
-import host from "../prosopon/host"
-import effects from "../prosopon/effects"
 import plain from "../prosopon/plain"
 import sources from "../prosopon/sources"
 import typeset from "../prosopon/typeset"
-import { VERDICTS } from "../wire/generated/prosopon"
-import type { Effect, Input, Sub } from "../wire/generated/prosopon"
+import type { Input, Sub } from "../wire/generated/prosopon"
 import type { Answer, Handle } from "../wire/generated/viewtree"
 import init, { SlidesPage } from "./slides.js"
 
 // What the host tells the program of the address, and the keys it names (as `KeyboardEvent.key` spells them).
 type Context = { readonly hash: string; readonly search: string }
 type In = Input<Context, Handle, Handle, Handle>
-type Out = Effect<Handle, never>
 type Source = Sub<never, string>
-type Around = { readonly box: () => Element }
 
 // The typesetter and the fonts the deck names, which the build puts in `typst/` beside the page.
 const here = (path: string): URL => new URL(path, import.meta.url)
@@ -43,30 +38,6 @@ const write = (path: string, body: unknown): Promise<Answer> =>
     (e: unknown): Answer => ({ type: "Refused", status: UNREACHED, words: e instanceof Error ? e.message : String(e) }),
   )
 
-const ports: effects.Ports = {
-  read: path => {
-    const label = PAGES.exec(path)?.[1]
-    return label === undefined ? Promise.resolve(plain.refused(path)) : deck.read(label)
-  },
-  post: write,
-  toast: plain.toast,
-  offered: 5000,
-}
-
-// The deck has no rendered HTML, and no tile, register or second page, so an effect that names one is told to the reader.
-const nowhere = plain.nowhere<In, Around>
-
-const handlers: host.Handlers<In, Out, Around> = {
-  ...effects.performs<Around>(ports),
-  Replace: e => history.replaceState(null, "", e.href),
-  Rendered: nowhere,
-  Again: nowhere,
-  Go: nowhere,
-  Leave: nowhere,
-  Back: nowhere,
-  Release: nowhere,
-}
-
 // The deck listens to keys, and to the stream of its place.
 const listen = (slot: Handle, source: Source, send: (input: In) => void): (() => void) =>
   source.type === "Keys" ? sources.keys(source.keys, slot, send)
@@ -75,22 +46,19 @@ const listen = (slot: Handle, source: Source, send: (input: In) => void): (() =>
 
 await init({ module_or_path: new URL("./slides_bg.wasm", import.meta.url) })
 
-const root = document.getElementById("root")
-if (root === null) throw new Error("the page has no #root")
-const box = (): Element => document.scrollingElement ?? document.documentElement
-
-plain.mount<In, Out, Handle, Source, Around>(
-  {
-    page: "slides",
-    flags: () => JSON.stringify({ hash: location.hash, search: location.search }),
-    make: flags => new SlidesPage(flags),
-    door: deck.door,
-    box,
-    around: { box },
-    verdicts: VERDICTS,
-    handlers,
-    listen,
-    surroundings: { input: () => ({ type: "Context", hash: location.hash, search: location.search }), hear: [sources.hashchange] },
+plain.mount<never, Source, Context>({
+  page: "slides",
+  flags: () => JSON.stringify({ hash: location.hash, search: location.search }),
+  make: flags => new SlidesPage(flags),
+  door: deck.door,
+  ports: {
+    read: path => {
+      const label = PAGES.exec(path)?.[1]
+      return label === undefined ? Promise.resolve(plain.refused(path)) : deck.read(label)
+    },
+    post: write,
   },
-  root,
-)
+  handlers: { Replace: e => history.replaceState(null, "", e.href) },
+  listen,
+  surroundings: { input: () => ({ type: "Context", hash: location.hash, search: location.search }), hear: [sources.hashchange] },
+})

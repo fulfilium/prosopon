@@ -5,21 +5,14 @@
 // A todo's page is nodes of the program's own view; the program hears the address move as its context.
 // It reaches the framework alone (`test/framework.test.ts`).
 
-import host from "../prosopon/host"
-import effects from "../prosopon/effects"
 import plain from "../prosopon/plain"
 import sources from "../prosopon/sources"
 import typeset from "../prosopon/typeset"
-import { VERDICTS } from "../wire/generated/prosopon"
-import type { Effect, Input } from "../wire/generated/prosopon"
-import type { Answer, Handle } from "../wire/generated/viewtree"
+import type { Answer } from "../wire/generated/viewtree"
 import init, { ViewerPage } from "./viewer.js"
 
 // The program's context is the page's fragment, which it reads again each time the address moves.
 type Context = { readonly base: string; readonly hash: string }
-type In = Input<Context, Handle, Handle, Handle>
-type Out = Effect<Handle, never>
-type Around = { readonly box: () => Element }
 
 // The typesetter and the fonts the list names, which the build puts in `typst/` beside the page.
 const here = (path: string): URL => new URL(path, import.meta.url)
@@ -61,33 +54,7 @@ const stored = (url: string): Promise<Answer> =>
     (e: unknown): Answer => ({ type: "Refused", status: NO_ANSWER, words: `${url}: ${e instanceof Error ? e.message : String(e)}` }),
   )
 
-const ports: effects.Ports = {
-  read: stored,
-  // `/typeset/list`, with the rows.
-  post: (path, rows) => (path === "/typeset/list" ? list.read("rows", rows) : Promise.resolve(plain.refused(path))),
-  toast: plain.toast,
-  offered: 5000,
-}
-
-// The viewer has no rendered HTML, address, tile or second page, so an effect that names one is told to the reader.
-const nowhere = plain.nowhere<In, Around>
-
-const handlers: host.Handlers<In, Out, Around> = {
-  ...effects.performs<Around>(ports),
-  Rendered: nowhere,
-  Again: nowhere,
-  Go: nowhere,
-  Leave: nowhere,
-  Replace: nowhere,
-  Back: nowhere,
-  Release: nowhere,
-}
-
 await init({ module_or_path: new URL("./viewer_bg.wasm", import.meta.url) })
-
-const root = document.getElementById("root")
-if (root === null) throw new Error("the page has no #root")
-const box = (): Element => document.scrollingElement ?? document.documentElement
 
 // The directory the page is served from, with no query and no fragment: the store a fragment that names none means.
 const base = (): string => new URL(".", location.href).href
@@ -95,18 +62,15 @@ const base = (): string => new URL(".", location.href).href
 // The library has no clock: the page says what instant to read at, as an ISO instant with no zone, which reads as UTC.
 const now = (): string => new Date().toISOString().slice(0, 19)
 
-plain.mount<In, Out, Handle, never, Around>(
-  {
-    page: "viewer",
-    flags: () => JSON.stringify({ base: base(), hash: location.hash, now: now() }),
-    make: flags => new ViewerPage(flags),
-    door: list.door,
-    box,
-    around: { box },
-    verdicts: VERDICTS,
-    handlers,
-    listen: () => () => {},
-    surroundings: { input: () => ({ type: "Context", base: base(), hash: location.hash }), hear: [sources.hashchange] },
+plain.mount<never, never, Context>({
+  page: "viewer",
+  flags: () => JSON.stringify({ base: base(), hash: location.hash, now: now() }),
+  make: flags => new ViewerPage(flags),
+  door: list.door,
+  ports: {
+    read: stored,
+    // `/typeset/list`, with the rows.
+    post: (path, rows) => (path === "/typeset/list" ? list.read("rows", rows) : Promise.resolve(plain.refused(path))),
   },
-  root,
-)
+  surroundings: { input: () => ({ type: "Context", base: base(), hash: location.hash }), hear: [sources.hashchange] },
+})
