@@ -28,12 +28,12 @@ const PAGES: [&str; 2] = [
 /// The order a page is written in, for the reader of a page and for a brief.
 const ORDER: &str = "\n## The order of a page\n\n\
     1. data: a `#[derive(Parts)]` state, each field placed `view`, `device` or `shared`\n\
-    2. reads: `read`, `zip`, `page`, with `question!` naming each question\n\
+    2. reads: `read`, `zip`, `page`, with `question!` naming each question (`map` and `read_after` come with later stages)\n\
     3. view: leaves and layouts (`label`, `button`, `field`, `checkbox`, `row`, `column`) in `page as frame`\n\
     4. acts: an `Act` sum, answered by `Page::act` with an `Update`\n\
-    5. libraries: `list` and `grouped` for rows\n\
+    5. libraries: `list` and `grouped` for rows (`forms`, `shell` and `routes` come with later stages)\n\
     6. inside: `over`, the optics and the laws\n\n\
-    The common call is the shortest: `button`, `row`, `list` and `page` take at most three arguments each.\n";
+    `button`, `button_unavailable`, `row` and `page` take three arguments or fewer; `list` takes nine.\n";
 
 fn worked_pages(root: &Path) -> Result<String, String> {
     let mut out =

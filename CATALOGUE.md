@@ -1095,7 +1095,8 @@ fn main() {
 use std::collections::BTreeMap;
 
 use components::{
-    Answered, Back, Go, Heard, Kind, Tick, button, checkbox, field, list, page as frame,
+    Answered, Back, Go, Heard, Kind, Tick, button, button_unavailable, checkbox, field, list,
+    page as frame,
 };
 use components::{Field, Typed};
 use viewtree::optic::All;
@@ -1145,6 +1146,7 @@ impl Page for Todo {
         let update = match act {
             Act::Heard(Heard::Typed(Typed(words))) => Todo::draft(words),
             Act::Heard(_) => Update::none(),
+            Act::Add if known.draft.value.is_empty() => Update::none(),
             Act::Add => {
                 let id = items
                     .keys()
@@ -1158,7 +1160,7 @@ impl Page for Todo {
                         done: false,
                     },
                 );
-                Todo::items(next)
+                Todo::items(next).then(Todo::draft(String::new()))
             }
             Act::Flip(id) => {
                 let mut next = items.clone();
@@ -1192,9 +1194,14 @@ impl Page for Todo {
             |id| format!("item-{id}"),
             |id, ()| Act::Flip(*id),
         );
+        let add = if known.draft.value.is_empty() {
+            button_unavailable("Add", "Write something first")
+        } else {
+            button("Add", Go::Act(Act::Add))
+        };
         let body = view! { Div "todo" [
             field(&draft, Act::Heard),
-            button("Add", Go::Act(Act::Add)),
+            add,
             rows,
         ] };
         frame("To do", Back::Nowhere, body)
@@ -1210,10 +1217,10 @@ fn main() {
 ## The order of a page
 
 1. data: a `#[derive(Parts)]` state, each field placed `view`, `device` or `shared`
-2. reads: `read`, `zip`, `page`, with `question!` naming each question
+2. reads: `read`, `zip`, `page`, with `question!` naming each question (`map` and `read_after` come with later stages)
 3. view: leaves and layouts (`label`, `button`, `field`, `checkbox`, `row`, `column`) in `page as frame`
 4. acts: an `Act` sum, answered by `Page::act` with an `Update`
-5. libraries: `list` and `grouped` for rows
+5. libraries: `list` and `grouped` for rows (`forms`, `shell` and `routes` come with later stages)
 6. inside: `over`, the optics and the laws
 
-The common call is the shortest: `button`, `row`, `list` and `page` take at most three arguments each.
+`button`, `button_unavailable`, `row` and `page` take three arguments or fewer; `list` takes nine.

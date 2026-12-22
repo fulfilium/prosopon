@@ -108,8 +108,7 @@ pub fn thumb_size<M>(node: &Node<M>) {
 
 /// The `Required` law: with the chosen value among the options, exactly one is lit, and it has no handler.
 ///
-/// The `Required` law: when the chosen value is among the options, exactly one option is lit, and the lit one has no
-/// handler, since a pick of it changes nothing.
+/// A pick of the lit option changes nothing, so it has no handler.
 #[doc(alias = "choice")]
 pub fn required_is_lit_once<M>(view: &Node<M>, options: usize) {
     let mut all = Vec::new();
@@ -133,8 +132,7 @@ pub fn required_is_lit_once<M>(view: &Node<M>, options: usize) {
 
 /// The `Fold` law: `aria-expanded` is the fold, the region is in the view only when open, two flips undo.
 ///
-/// The `Fold` law: `aria-expanded` of the header is the fold, the region the header controls is in the view exactly
-/// when the fold is open, and two flips are the identity. The header's `aria-label` is `name`: the name of a drawn
+/// The header's `aria-label` is `name`: the name of a drawn
 /// header, and none for words, which name themselves. The header is a `button`, and holds each of `kept`, the caller's
 /// attributes that the disclosure does not set itself.
 #[doc(alias = "Disclosure")]
@@ -249,8 +247,7 @@ fn keyboard_is_the_kinds(control: &ElementInfo, kind: Kind) {
 
 /// The `Field` law: one label names the one control; a refusal is marked on it, named by it, drawn once.
 ///
-/// The `Field` law: one label names the one control, which has words under it; a refusal is marked on the control,
-/// named by it, and drawn once, and a field that is not refused has no mark and no words of the kind. The control shows
+/// A field that is not refused has no mark and no words of the kind. The control shows
 /// `prompt` as its placeholder, and no element shows a placeholder where there is no prompt. A `Verbatim` kind sets the
 /// four keyboard attributes its `case` says, and every other kind sets none of them. A one-line kind sets `maxlength` to its
 /// limit where it has one, and no other kind sets it.
@@ -500,9 +497,6 @@ pub fn layout_associates<M: Clone + Debug>(a: &Layout<M>, b: &Layout<M>, c: &Lay
 }
 
 /// Law 5 of a pile: waiting or empty it is one `status` region with words, and with rows it has none.
-///
-/// Law 5 of a pile: while it waits and when it is answered with nothing, it is one `status` region that has words,
-/// and with rows it has none.
 #[doc(alias = "list")]
 #[doc(alias = "grouped")]
 pub fn pile_says_why<M>(loading: &Node<M>, empty: &Node<M>, rows: &Node<M>) {
@@ -542,8 +536,7 @@ fn skeleton<M>(node: &Node<M>) -> Vec<(viewtree::Tag, Vec<String>)> {
 
 /// Law 6 of a list's row: under any mark it has the same elements, order and keys; only words change.
 ///
-/// Law 6 of a list's row: under any mark it has the same elements in the same order under the same keys, so a
-/// write that is slow or refused changes words and never moves a row's parts.
+/// So a write that is slow or refused changes words and never moves a row's parts.
 #[doc(alias = "list")]
 #[doc(alias = "grouped")]
 pub fn row_keeps_its_shape<M>(row: impl Fn(Mark<'_>) -> Node<M>, words: &str) {

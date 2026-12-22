@@ -734,13 +734,8 @@ Stages in the same wave need nothing from each other and can run at the same tim
 surface in the order a page is written. That order is for the reader of a page and the agent's
 brief, not a course for a learner:
 
-1. **data**: the `#[derive(Parts)]` state, each field placed `view`, `device` or `shared`, and a
-   sum wherever a state could otherwise be impossible;
-2. **reads**: `read`, `map`, `zip`, `read_after`;
-3. **view**: leaves and layouts;
-4. **acts**: an `Act` sum and `acting`, giving an `Update`;
-5. **libraries**: `lists`, `forms`, `shell`, `routes`;
-6. **inside**: `over` with a lens, prism or traversal, the monoids, and the laws.
+The order is six steps: data, reads, view, acts, libraries and inside. It lives in `ORDER` in
+`crates/catalogue/src/catalogue.rs`, which names only what master holds, and this paper keeps no copy of it.
 
 **The common call is the shortest.** The ten most-used pieces, in the measured order of §9: `meta`,
 `lists::list`, the marks (no call at all), `shell::page`, `button`, `row`, `section`, `link`,
