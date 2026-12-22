@@ -1,5 +1,6 @@
 //! The text of `CATALOGUE.md`: for each listed crate, the public items under the module a user names them by.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::path::Path;
@@ -9,6 +10,7 @@ use syn::{
     TraitItemConst, TraitItemFn, Type, Visibility, parse_quote,
 };
 
+use crate::evidence::{Evidence, SURFACE_CRATE, example, is_surface};
 use crate::tree::{Binding, Target, Tree, attrs, derive_name, item_name};
 
 /// The file goes into a prompt, so it stays under this many bytes.
@@ -50,6 +52,24 @@ const HOST_SIDE: &[&str] = &[
 struct Line {
     signature: String,
     doc: Option<String>,
+    /// What the item's test in `components::laws` states.
+    law: Option<String>,
+    /// What the page that its diagnostic refuses does wrong.
+    refuses: Option<String>,
+    /// Its first doctest, on one line.
+    example: Option<String>,
+}
+
+impl Line {
+    fn new(signature: String, doc: Option<String>) -> Self {
+        Self {
+            signature,
+            doc,
+            law: None,
+            refuses: None,
+            example: None,
+        }
+    }
 }
 
 /// A crate and a module path inside it (empty for the root), in the order the file lists them.
@@ -61,6 +81,7 @@ struct Book<'a> {
     impls: HashMap<(usize, usize), Vec<(usize, usize)>>,
     emitted: HashSet<(usize, usize)>,
     sections: BTreeMap<Place, Vec<Line>>,
+    evidence: RefCell<Evidence>,
 }
 
 pub fn render(root: &Path) -> Result<String, String> {
@@ -70,10 +91,12 @@ pub fn render(root: &Path) -> Result<String, String> {
         tree: &tree,
         emitted: HashSet::new(),
         sections: BTreeMap::new(),
+        evidence: RefCell::new(Evidence::load(root, &tree)?),
     };
     for (krate, c) in tree.crates.iter().enumerate().filter(|(_, c)| c.listed) {
         book.walk(c.root, krate, &mut Vec::new())?;
     }
+    book.evidence.borrow().finish()?;
     let text = book.text();
     if text.len() > LIMIT {
         return Err(format!(
@@ -181,58 +204,40 @@ impl Book<'_> {
                     Some(kind) => kind,
                     None => shorten(&fn_text(f)),
                 };
-                lines.push(Line { signature, doc });
+                lines.push(Line::new(signature, doc));
             }
             Item::Struct(s) => {
                 let mut s = s.clone();
                 s.attrs.clear();
                 s.vis = Visibility::Inherited;
                 elide_private(&mut s.fields);
-                lines.push(Line {
-                    signature: shorten(&print(Item::Struct(s))),
-                    doc,
-                });
+                lines.push(Line::new(shorten(&print(Item::Struct(s))), doc));
             }
-            Item::Enum(e) => lines.push(Line {
-                signature: enum_signature(e),
-                doc,
-            }),
+            Item::Enum(e) => lines.push(Line::new(enum_signature(e), doc)),
             Item::Trait(t) => lines.extend(trait_lines(t, doc)),
             Item::Type(t) => {
                 let mut t = t.clone();
                 t.attrs.clear();
                 t.vis = Visibility::Inherited;
-                lines.push(Line {
-                    signature: shorten(&print(Item::Type(t))),
-                    doc,
-                });
+                lines.push(Line::new(shorten(&print(Item::Type(t))), doc));
             }
             Item::Const(c) => {
                 let mut c = c.clone();
                 c.attrs.clear();
                 c.vis = Visibility::Inherited;
                 c.expr = Box::new(parse_quote!(_));
-                lines.push(Line {
-                    signature: without_value(&print(Item::Const(c))),
-                    doc,
-                });
+                lines.push(Line::new(without_value(&print(Item::Const(c))), doc));
             }
             Item::Static(s) => {
                 let mut s = s.clone();
                 s.attrs.clear();
                 s.vis = Visibility::Inherited;
                 s.expr = Box::new(parse_quote!(_));
-                lines.push(Line {
-                    signature: without_value(&print(Item::Static(s))),
-                    doc,
-                });
+                lines.push(Line::new(without_value(&print(Item::Static(s))), doc));
             }
             Item::Macro(_) => {
                 let name = item_name(item).ok_or("a macro without a name")?;
-                lines.push(Line {
-                    signature: format!("macro {name}!"),
-                    doc,
-                });
+                lines.push(Line::new(format!("macro {name}!"), doc));
             }
             other => {
                 return Err(format!(
@@ -249,15 +254,44 @@ impl Book<'_> {
                 };
                 for member in &imp.items {
                     if let Some((member, doc)) = public_member(member) {
-                        lines.push(Line {
-                            signature: shorten(&member_text(&owner, member)),
-                            doc,
-                        });
+                        lines.push(Line::new(shorten(&member_text(&owner, member)), doc));
                     }
                 }
             }
         }
+        self.add_evidence(m, item, &mut lines)?;
         Ok(lines)
+    }
+
+    /// The law, the refusal and the worked call of an item go on its own line, the first.
+    fn add_evidence(&self, m: usize, item: &Item, lines: &mut [Line]) -> Result<(), String> {
+        let name = item_name(item);
+        let mut evidence = self.evidence.borrow_mut();
+        let Some(head) = lines.first_mut() else {
+            return Ok(());
+        };
+        let ours = self.tree.crates[self.tree.mods[m].krate].name == SURFACE_CRATE;
+        head.law = name
+            .as_deref()
+            .filter(|_| ours)
+            .and_then(|n| evidence.law(n));
+        head.example = example(item);
+        if let Item::Trait(t) = item {
+            head.refuses = evidence.refuses(&t.attrs)?;
+        }
+        let surface = ours && matches!(item, Item::Fn(f) if is_surface(f));
+        if surface {
+            let name = name.unwrap_or_default();
+            if head.law.is_none() {
+                return Err(format!(
+                    "`{name}` has no law: name it with `#[doc(alias = \"{name}\")]` on the test of its law in `components::laws`"
+                ));
+            }
+            if head.example.is_none() {
+                return Err(format!("`{name}` has no worked call: give it a doctest"));
+            }
+        }
+        Ok(())
     }
 
     fn text(&self) -> String {
@@ -287,6 +321,15 @@ impl Book<'_> {
                     out.push_str(doc);
                 }
                 out.push('\n');
+                for (what, text) in [
+                    ("law", &line.law),
+                    ("refuses", &line.refuses),
+                    ("example", &line.example),
+                ] {
+                    if let Some(text) = text {
+                        let _ = writeln!(out, "  - {what}: {text}");
+                    }
+                }
             }
         }
         out
@@ -355,15 +398,15 @@ const ENUM_WIDTH: usize = 160;
 const DOC_WIDTH: usize = 60;
 
 /// The doc line up to its first full stop, and no more than `DOC_WIDTH` characters, cut at a word.
-fn first_sentence(line: &str) -> String {
+pub fn first_sentence(line: &str, width: usize) -> String {
     let sentence = line
         .split_once(". ")
         .map_or(line, |(head, _)| head)
         .trim_end_matches('.');
-    if sentence.chars().count() <= DOC_WIDTH {
+    if sentence.chars().count() <= width {
         return sentence.to_string();
     }
-    let cut: String = sentence.chars().take(DOC_WIDTH).collect();
+    let cut: String = sentence.chars().take(width).collect();
     let words = cut.rsplit_once(' ').map_or(cut.as_str(), |(head, _)| head);
     format!("{}…", words.trim_end_matches([',', ';', ':']))
 }
@@ -393,17 +436,11 @@ fn trait_lines(t: &syn::ItemTrait, doc: Option<String>) -> Vec<Line> {
     head.attrs.clear();
     head.vis = Visibility::Inherited;
     head.items.clear();
-    let mut lines = vec![Line {
-        signature: shorten(&print(Item::Trait(head))),
-        doc,
-    }];
+    let mut lines = vec![Line::new(shorten(&print(Item::Trait(head))), doc)];
     for member in &t.items {
         if let Some(member) = bodiless(member) {
             let doc = doc_of_member(&member, &t.items);
-            lines.push(Line {
-                signature: shorten(&member_text(&owner, member)),
-                doc,
-            });
+            lines.push(Line::new(shorten(&member_text(&owner, member)), doc));
         }
     }
     lines
@@ -422,7 +459,7 @@ fn doc(attrs: &[Attribute]) -> Option<String> {
                 ..
             }) => {
                 let line = s.value().trim().to_string();
-                (!line.is_empty()).then(|| first_sentence(&line))
+                (!line.is_empty()).then(|| first_sentence(&line, DOC_WIDTH))
             }
             _ => None,
         },

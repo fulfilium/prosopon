@@ -108,10 +108,16 @@ Parts of a page that name no application: pick one of a few, and switch one thin
 - struct Actions<T> { .. } // One to five actions: the first is held apart so that none…
 - fn Actions::new(first: Action<T>, rest: Vec<Action<T>>) -> Result<Self, TooMany>
 - fn action_sheet<T, A: Clone + 'static>(sheet: &Sheet, actions: &Actions<T>, pick: impl Fn(&T) -> A, dismiss: A) -> Node<A> // A sheet over a menu of one to five actions
+  - law: The `menu` law: the view holds one `menu`, and it holds each of its `items` as a `menuitem`, none of them outside it
+  - example: use components::{Action, Actions, Fold, Inset, LayerId, Opener, Sheet, Share, Tone, action_sheet}; let sheet = Sheet::new(LayerId("actions"), "Ada's list", Fold::Open, "actions-body", Share::FULL, Inset::NONE, Opener::Page); let actions = Actions::new( Action::new("Rename", Tone::Plain, "rename"), vec![Action::new("Delete", Tone::Destructive, "delete")], ) .unwrap(); let menu = action_sheet(&sheet, &actions, |act| *act, "dismiss");
 
 ### components::button
 - fn button<A: Clone + 'static>(label: impl Into<Label>, go: Go<A>) -> Node<A> // Do one thing: a press sends the act, or goes to the link
+  - law: Law 3: every node that takes a tap, a handler or a link carries the `tap` class, which sets `min-height: var(--tap)`
+  - example: use components::{Go, button}; let save = button("Save", Go::Act("save")); let help = button("Help", Go::<&str>::Link("#/help".into()));
 - fn button_unavailable<A: Clone + 'static>(label: impl Into<Label>, why: impl Into<String>) -> Node<A> // A button that cannot be pressed, and says why in words a…
+  - law: Law 3: every node that takes a tap, a handler or a link carries the `tap` class, which sets `min-height: var(--tap)`
+  - example: use components::button_unavailable; let send = button_unavailable::<&str>("Send", "Write a message first");
 
 ### components::catalogue
 - struct Catalogued { pub piece: &'static str, pub state: &'static str, pub node: Node<()> } // One piece in one state
@@ -121,10 +127,14 @@ Parts of a page that name no application: pick one of a few, and switch one thin
 - enum Tick { Off, On, Mixed } // What a checkbox shows
 - fn Tick::pressed(self) -> Switch // What a press makes it: a mixed box is first made whole
 - fn checkbox<A: Clone + 'static>(label: impl Into<Label>, state: Tick, act: A) -> Node<A> // Tick one thing on or off, as a button with the role of a…
+  - law: Law 3: every node that takes a tap, a handler or a link carries the `tap` class, which sets `min-height: var(--tap)`
+  - example: use components::{Tick, checkbox}; let done = checkbox("Done", Tick::On, "untick");
 
 ### components::choice
 - enum Chosen<T> { Required(T), Optional(Option<T>) } // What is chosen
 - fn choice<T: PartialEq, A: Clone + 'static>(said: &str, chosen: &Chosen<T>, options: impl IntoIterator<Item = (T, Label)>, go: impl Fn(&T) -> Go<A>) -> Node<A> // Pick one of a few, each option a button, or a link when…
+  - law: The `Required` law: with the chosen value among the options, exactly one is lit, and it has no handler
+  - example: use components::{Chosen, Go, choice}; let size = choice( "Size", &Chosen::Required("m"), [("s", "Small".into()), ("m", "Medium".into())], |size| Go::Act(*size), );
 
 ### components::disclosure
 - enum Fold { Shut, Open } // Whether a fold shows its body
@@ -134,6 +144,7 @@ Parts of a page that name no application: pick one of a few, and switch one thin
 - fn Header::drawn(name: impl Into<String>, nodes: Vec<Node<Never>>) -> Self
 - struct Press // A press on a disclosure's header
 - struct Disclosure { .. } // A header that opens and shuts a body
+  - law: The `Fold` law: `aria-expanded` is the fold, the region is in the view only when open, two flips undo
 - fn Disclosure::new(header: impl Into<Header>, fold: Fold, body_id: impl Into<String>) -> Self
 - fn Disclosure::with_button(mut self, attrs: impl IntoIterator<Item = (Attr, String)>) -> Self // Puts `attrs` on the header button, for a page that finds…
 - fn Disclosure::drawn<M: 'static>(&self, class: &str, flip: M, body: impl FnOnce() -> Vec<Node<M>>) -> Node<M> // The header, and when the fold is open the region holding…
@@ -152,6 +163,8 @@ Parts of a page that name no application: pick one of a few, and switch one thin
 - fn Field::prompt(mut self, prompt: impl Into<String>) -> Self // Words drawn inside the box while it is empty, for a compact…
 - fn Field::said(mut self, said: Said) -> Self
 - fn field<A: 'static>(lent: &Field, act: impl Fn(Heard) -> A + 'static) -> Node<A> // A field, with the act the page makes of each thing heard in…
+  - law: The `Field` law: one label names the one control; a refusal is marked on it, named by it, drawn once
+  - example: use components::{Field, Heard, Kind, field}; let name = Field::new("name", "Name", Kind::Line { most: None }, "Ada").hint("As on the door"); let view = field(&name, |heard: Heard| heard);
 
 ### components::folds
 - struct Folds<K, const N: usize> { .. } // The folds of one page: a `Fold` for each key the page has…
@@ -191,6 +204,8 @@ Parts of a page that name no application: pick one of a few, and switch one thin
 - fn Label::counted(words: impl Into<String>, count: Count) -> Self
 - struct Count { pub shown: String, pub said: String }
 - fn label<A>(words: impl Into<Label>) -> Node<A> // Words that name something and take no touch
+  - law: Law 1: a second view of the same data diffs to no patch
+  - example: use components::label; let words = label::<()>("Two cups of flour");
 
 ### components::layers
 - struct LayerId(pub &'static str) // What a layer is known by
@@ -218,16 +233,28 @@ Parts of a page that name no application: pick one of a few, and switch one thin
 - fn Layout::into_parts(self) -> Vec<(String, Node<M>)> // The views and their keys, in order
 - enum Flow { Column, Row, Stack, Tiles } // How the views of a layout sit inside the one that holds them
 - fn column<M>(key: impl Into<String>, parts: impl IntoIterator<Item = Layout<M>>) -> Layout<M> // `parts`, one under another
+  - law: Unit: `empty` before or after a run leaves it as it was, the same views under the same keys in the same order; Associativity: three runs joined give the same views however the joins are bracketed
+  - example: use components::{Layout, label, column}; let names = column("names", [Layout::<()>::one("ada", label("Ada")), Layout::one("grace", label("Grace"))]);
 - fn row<M>(key: impl Into<String>, parts: impl IntoIterator<Item = Layout<M>>) -> Layout<M> // `parts`, one beside another
+  - law: Unit: `empty` before or after a run leaves it as it was, the same views under the same keys in the same order; Associativity: three runs joined give the same views however the joins are bracketed
+  - example: use components::{Layout, label, row}; let names = row("names", [Layout::<()>::one("ada", label("Ada")), Layout::one("grace", label("Grace"))]);
 - fn stack<M>(key: impl Into<String>, parts: impl IntoIterator<Item = Layout<M>>) -> Layout<M> // `parts`, one over another in the same place
+  - law: Unit: `empty` before or after a run leaves it as it was, the same views under the same keys in the same order; Associativity: three runs joined give the same views however the joins are bracketed
+  - example: use components::{Layout, label, stack}; let names = stack("names", [Layout::<()>::one("ada", label("Ada")), Layout::one("grace", label("Grace"))]);
 - fn tiles<M>(key: impl Into<String>, parts: impl IntoIterator<Item = Layout<M>>) -> Layout<M> // `parts`, as a grid of cells
+  - law: Unit: `empty` before or after a run leaves it as it was, the same views under the same keys in the same order; Associativity: three runs joined give the same views however the joins are bracketed
+  - example: use components::{Layout, label, tiles}; let names = tiles("names", [Layout::<()>::one("ada", label("Ada")), Layout::one("grace", label("Grace"))]);
 
 ### components::lists
 - enum Answered { Waiting, In } // Whether the answer the rows come from has come
 - fn Answered::of<P: Part>(part: &KnownPart<P>) -> Self // A part the store computes has no answer until it has heads
 - enum Pile<R> { Loading, Empty, Rows(R) } // What a list has to show: nothing yet, nothing at all, or…
 - fn list<A, O, C, M>(optic: &O, a: &A, answered: Answered, now: u64, class: &'static str, empty: &str, part: impl for<'a> Fn(&'a O::Key, &'a O::Focus, Mark<'a>) -> Node<C>, name: impl Fn(&O::Key) -> String, lift: impl Fn(&O::Key, C) -> M + Clone + 'static) -> Node<M> // The foci of `optic` in `a`, one row each, as a list of…
+  - law: Law 5 of a pile: waiting or empty it is one `status` region with words, and with rows it has none; Law 6 of a list's row: under any mark it has the same elements, order and keys; only words change
+  - example: use components::{Answered, label, list}; use std::collections::BTreeMap; use viewtree::optic::All; let people = BTreeMap::from([(1, "Ada"), (2, "Grace")]); let rows = list( &All::<BTreeMap<u8, &str>>::new(), &people, Answered::In, 0, "people", "No people yet.", |_, name, _| label(*name), |key| format!("person-{key}"), |_, act: ()| act, );
 - fn grouped<A, O, G, C, M>(optic: &O, a: &A, answered: Answered, now: u64, empty: &str, group_of: impl Fn(&O::Key, &O::Focus) -> G, heading: impl Fn(&G) -> String, part: impl for<'a> Fn(&'a O::Key, &'a O::Focus, Mark<'a>) -> Node<C>, name: impl Fn(&O::Key) -> String, lift: impl Fn(&O::Key, C) -> M + Clone + 'static) -> Node<M> // Rows in groups: the foci of `optic` in `a` are split by…
+  - law: Law 5 of a pile: waiting or empty it is one `status` region with words, and with rows it has none; Law 6 of a list's row: under any mark it has the same elements, order and keys; only words change
+  - example: use components::{Answered, grouped, label}; use std::collections::BTreeMap; use viewtree::optic::All; let people = BTreeMap::from([(1, ("Ada", "Analysts")), (2, ("Grace", "Compilers"))]); let rows = grouped( &All::<BTreeMap<u8, (&str, &str)>>::new(), &people, Answered::In, 0, "No people yet.", |_, (_, group)| *group, |group| group.to_string(), |_, (name, _), _| label(*name), |key| format!("person-{key}"), |_, act: ()| act, );
 
 ### components::motion
 - enum Kind { Movement, Dwell } // What a duration is for, which decides what reduced motion…
@@ -267,6 +294,8 @@ Parts of a page that name no application: pick one of a few, and switch one thin
 ### components::shell
 - enum Back<A> { Nowhere, To(Label, Go<A>) } // Where the way back from a page leads, if anywhere
 - fn page<A: Clone + 'static>(title: impl Into<String>, back: Back<A>, body: Node<A>) -> Node<A> // The frame of a page: the way back (when there is one), the…
+  - law: Law 1: a second view of the same data diffs to no patch
+  - example: use components::{Back, label, page}; let home = page("Ada's kitchen", Back::<()>::Nowhere, label("Two cups of flour"));
 
 ### components::stack
 - trait Named: Copy + Serialize + DeserializeOwned + 'static // The layers an application has, each by a name the browser…
@@ -282,6 +311,8 @@ Parts of a page that name no application: pick one of a few, and switch one thin
 - fn Switch::flip(self) -> Self
 - enum Role { Pressed, Switch } // What the page says a toggle is to a screen reader: a button…
 - fn toggle<A: Clone + 'static>(role: Role, label: impl Into<Label>, state: Switch, go: Go<A>) -> Node<A> // Switch one thing on or off
+  - law: Law 3: every node that takes a tap, a handler or a link carries the `tap` class, which sets `min-height: var(--tap)`
+  - example: use components::{Go, Role, Switch, toggle}; let wifi = toggle(Role::Switch, "Wifi", Switch::On, Go::Act("wifi off"));
 
 ## prosopon
 
@@ -821,6 +852,7 @@ A page's view as data, the keyed diff that paints it, and the patches a painter 
 
 ### viewtree::optic
 - trait Optic<A> // Where in an `A` there are foci, and what is known of each
+  - refuses: A page draws a part of its state through `over`, and passes the part's own type where the way into it goes
 - type Optic::Key: Clone + Ord + Debug // Names a place: `()` for one that is the only one, the…
 - type Optic::Focus: 'static
 - fn Optic::keys(&self, a: &A) -> Vec<Self::Key> // The places that have a focus, in order
@@ -829,12 +861,14 @@ A page's view as data, the keyed diff that paints it, and the patches a painter 
 - trait Put<A>: Optic<A> // An optic whose foci can be written in place
 - fn Put::at_mut<'a>(&self, a: &'a mut A, key: &Self::Key) -> Option<&'a mut Self::Focus>
 - trait Prism<A>: Optic<A, Key = ()> // An optic with at most one focus, which a focus can build…
+  - refuses: A page holds a sheet's open-or-closed state as a way into the state that cannot build the state back from a focus
 - fn Prism::review(&self, focus: Self::Focus) -> A
 - struct Via<S, F>(..) // A field of a struct of parts, as an optic of the struct's…
 - const fn Via::new() -> Self
 - struct Each<P>(..) // The entries of a keyed part's value, one focus each, with…
 - const fn Each::new() -> Self
 - trait Entries // A value made of entries, each found by a key, in the…
+  - refuses: A page draws the rows of a list that is a sequence with no key, so a row can only be found by where it stands
 - type Entries::Key: Clone + Ord + Debug
 - type Entries::Item: 'static
 - fn Entries::keys(&self) -> Vec<Self::Key>
@@ -890,6 +924,7 @@ A page's view as data, the keyed diff that paints it, and the patches a painter 
 
 ### viewtree::reads
 - trait Question // A question the server answers: the path the host fetches…
+  - refuses: A page reads the path where a question goes
 - type Question::Answer: FromJson + Clone + 'static
 - fn Question::path(&self) -> String // The path the host fetches for the answer
 - const NO_ANSWER: &str // What a person sees while an answer is missing and the…

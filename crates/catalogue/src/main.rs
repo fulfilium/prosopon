@@ -3,6 +3,7 @@
 //! `catalogue` writes the file; `catalogue --check` fails when the checked-in file differs from what the sources give.
 
 mod catalogue;
+mod evidence;
 mod tree;
 
 use std::path::{Path, PathBuf};
