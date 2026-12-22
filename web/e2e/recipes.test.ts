@@ -96,6 +96,14 @@ phone.scene("deleted, undone, and the box emptied", async () => {
   }
   await says("No recipes yet");
   await shot("list-empty");
+  // The notice leaves by itself, and the open sheet under it must not move.
+  await tap("Add");
+  await says("Add ingredient");
+  await still();
+  const at = `[...document.querySelectorAll(".sheet button")].find((b) => b.textContent === "Add ingredient").getBoundingClientRect().top`;
+  const top = await page.evaluate(at);
+  await page.waitFor(`document.querySelector(".toast").hidden`);
+  assert.equal(await page.evaluate(at), top, "a notice that leaves moves the sheet");
 });
 
 phone.scene("added: unavailable without a title, then with a time that is no number", async () => {
