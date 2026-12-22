@@ -723,7 +723,7 @@ body:has(#view.tiled) {
   font-weight: 600;
 }
 
-/* The page's one line for writes kept on this device (`gap::offline_line`), the page's last child. It stays in the
+/* The one line for writes kept on this device, the root's last child, drawn by the runtime. It stays in the
    flow, so the page ends with room as tall as the line, and it sticks to the viewport's bottom while the page scrolls
    above it. The page sets its colours: `--offline` under the words and `--on-offline` for them. */
 .pinned {
@@ -737,4 +737,17 @@ body:has(#view.tiled) {
   background: var(--offline);
   color: var(--on-offline);
   font-size: 0.85rem;
+}
+
+/* The frame of a page (`shell::page`): the way back and the title in a row above the body. */
+.shell > .masthead {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-3) 0;
+}
+
+.shell .title {
+  margin: 0;
+  font: 700 var(--t-body) / 1.2 var(--f-sans);
 }

@@ -5,6 +5,8 @@
 //! is [`Reading::map`] and `zip` is [`Reading::both`], where an error beats loading and the first error wins.
 //! The questions a read asks are a set of paths: [`Read::questions`] of `read(q)` is `{path of q}`, of `map` the
 //! same set, and of `zip` the union. A question carries its place, so the host serves each one as a GET of its path.
+//! The set follows from the expression, with one named exception: [`read_after`] asks a question that depends on an
+//! answer, so its set holds the dependent path only once the first answer has come, and the page waits twice.
 //!
 //! [`page`] pairs a read with a view of the answer, `fn(&T) -> Node`. The view is given the answer and never a
 //! standing, so a page cannot forget the loading or the refused case. The application gives one [`Frame`] to the
@@ -115,9 +117,12 @@ impl Newest {
 /// How the newest answers stand as a `T`.
 type Stand<T> = Rc<dyn Fn(&Newest) -> Reading<T>>;
 
+/// The paths to ask, given the newest answers.
+type Asks = Rc<dyn Fn(&Newest) -> BTreeSet<String>>;
+
 /// What to ask and how to stand its answers as a `T`.
 pub struct Read<T> {
-    asks: BTreeSet<String>,
+    asks: Asks,
     stand: Stand<T>,
 }
 
@@ -125,7 +130,7 @@ pub struct Read<T> {
 impl<T> Clone for Read<T> {
     fn clone(&self) -> Self {
         Self {
-            asks: self.asks.clone(),
+            asks: Rc::clone(&self.asks),
             stand: Rc::clone(&self.stand),
         }
     }
@@ -136,16 +141,47 @@ impl<T> Clone for Read<T> {
 pub fn read<Q: Question>(question: &Q) -> Read<Q::Answer> {
     let path = question.path();
     Read {
-        asks: BTreeSet::from([path.clone()]),
+        asks: Rc::new({
+            let path = path.clone();
+            move |_| BTreeSet::from([path.clone()])
+        }),
         stand: Rc::new(move |newest| newest.standing(&path)),
     }
 }
 
+/// The read of a question that depends on an answer: `first` is asked, and once it has a value `a`, so is `ask(&a)`.
+/// The answer is the dependent one; `zip` a clone of `first` to keep both. While `first` is loading or refused the
+/// dependent question is not asked and the read stands as `first` does.
+#[must_use]
+pub fn read_after<T: 'static, Q: Question + 'static>(
+    first: Read<T>,
+    ask: fn(&T) -> Q,
+) -> Read<Q::Answer> {
+    let (asks, stand) = (first.asks, first.stand);
+    Read {
+        asks: Rc::new({
+            let stand = Rc::clone(&stand);
+            move |newest| {
+                let mut paths = asks(newest);
+                if let Reading::Val { v } = stand(newest) {
+                    paths.insert(ask(&v).path());
+                }
+                paths
+            }
+        }),
+        stand: Rc::new(move |newest| match stand(newest) {
+            Reading::Val { v } => newest.standing(&ask(&v).path()),
+            Reading::Loading => Reading::Loading,
+            Reading::Error { e } => Reading::Error { e },
+        }),
+    }
+}
+
 impl<T: 'static> Read<T> {
-    /// The questions the read asks.
+    /// The questions the read asks, given the newest answers.
     #[must_use]
-    pub const fn questions(&self) -> &BTreeSet<String> {
-        &self.asks
+    pub fn questions(&self, newest: &Newest) -> BTreeSet<String> {
+        (self.asks)(newest)
     }
 
     /// How the newest answers stand as a `T`.
@@ -183,7 +219,10 @@ impl<T: 'static> Read<T> {
     {
         let (a, b) = (self.stand, other.stand);
         Read {
-            asks: self.asks.union(&other.asks).cloned().collect(),
+            asks: {
+                let (a, b) = (self.asks, other.asks);
+                Rc::new(move |newest| a(newest).union(&b(newest)).cloned().collect())
+            },
             stand: Rc::new(move |newest| {
                 a(newest)
                     .both(&b(newest))
@@ -326,7 +365,7 @@ impl<D: Defines, F: Frame> Program for Reads<D, F> {
         match newest.reach {
             Reach::Online => D::page()
                 .reads
-                .questions()
+                .questions(newest)
                 .iter()
                 .map(|path| {
                     (

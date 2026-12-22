@@ -19,6 +19,7 @@ pub mod layers;
 pub mod motion;
 pub mod settle;
 pub mod sheet;
+pub mod shell;
 pub mod stack;
 pub mod toggle;
 
@@ -38,4 +39,5 @@ pub use layers::{Focus, Key, Layer, LayerId, Layers, Opener, Told};
 pub use scene::Share;
 pub use settle::Settle;
 pub use sheet::{Grab, Seat, Sheet};
+pub use shell::{Back, page};
 pub use toggle::{Role, Switch, toggle};
