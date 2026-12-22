@@ -4,8 +4,13 @@
 use std::collections::BTreeSet;
 
 use proptest::prelude::*;
-use viewtree::kit::Reading;
-use viewtree::reads::{Newest, Question, Read, read, read_after};
+use viewtree::Program;
+use viewtree::kit::{Reading, para};
+use viewtree::node::{Node, Tag, el};
+use viewtree::reads::{
+    Body, Defines, Frame, Head, Msg, Newest, Page, Question, Read, Reads, Standing, head, page,
+    read, read_after,
+};
 
 /// A question with a path, the answer a number.
 #[derive(Debug, Clone)]
@@ -37,6 +42,15 @@ fn body() -> impl Strategy<Value = Option<Vec<u8>>> {
     ]
 }
 
+/// An answer heard at the epoch, which the reads of a value do not look at.
+fn answer(path: &str, body: Vec<u8>) -> Body {
+    Body {
+        path: path.to_owned(),
+        body,
+        at: 0,
+    }
+}
+
 fn newest() -> impl Strategy<Value = Newest> {
     (
         proptest::collection::vec(body(), PATHS.len()),
@@ -46,7 +60,7 @@ fn newest() -> impl Strategy<Value = Newest> {
             let mut newest = Newest::default();
             for (path, body) in PATHS.iter().zip(bodies) {
                 if let Some(body) = body {
-                    newest.hear((*path).to_owned(), body);
+                    newest.hear(answer(path, body));
                 }
             }
             if lost {
@@ -152,7 +166,7 @@ proptest! {
         let mut n = Newest::default();
         for (path, body) in PATHS.iter().zip(&bodies) {
             if let Some(body) = body {
-                n.hear((*path).to_owned(), body.clone());
+                n.hear(answer(path, body.clone()));
             }
         }
         if lost {
@@ -214,13 +228,13 @@ proptest! {
 #[test]
 fn read_after_asks_the_dependent_question_once_the_first_is_answered() {
     let mut n = Newest::default();
-    n.hear("/a".to_owned(), b"7".to_vec());
+    n.hear(answer("/a", b"7".to_vec()));
     assert_eq!(
         after().questions(&n),
         BTreeSet::from(["/a".to_owned(), "/under/7".to_owned()])
     );
     assert_eq!(after().stand(&n), Reading::Loading);
-    n.hear("/under/7".to_owned(), b"70".to_vec());
+    n.hear(answer("/under/7", b"70".to_vec()));
     assert_eq!(after().stand(&n), Reading::Val { v: 70 });
 }
 
@@ -241,6 +255,81 @@ proptest! {
             Reading::Val { .. } => {}
             Reading::Loading => prop_assert_eq!(after().stand(&n), Reading::Loading),
             Reading::Error { e } => prop_assert_eq!(after().stand(&n), Reading::Error { e }),
+        }
+    }
+}
+
+/// A page of two reads with a head, drawn by a frame that says how the page stands.
+struct Titled;
+
+impl Defines for Titled {
+    type T = (u32, u32);
+    fn page() -> Page<(u32, u32)> {
+        page(head("Ada's office"), read(&at(0)).zip(read(&at(1))), |_| {
+            para("shown", "the body")
+        })
+    }
+}
+
+struct Says;
+
+impl Frame for Says {
+    fn draw(
+        head: Head<viewtree::reads::Again>,
+        standing: Standing<Node<viewtree::reads::Again>>,
+    ) -> Node<viewtree::reads::Again> {
+        let label = match standing {
+            Standing::Shown(_) => "[shown]",
+            Standing::Behind { .. } => "[behind]",
+            Standing::Loading => "[loading]",
+            Standing::Refused { .. } => "[refused]",
+        };
+        el(Tag::Div)
+            .child(para("title", head.title))
+            .child(para("standing", label))
+            .node()
+    }
+}
+
+/// What the page is told, in any order.
+fn msg() -> impl Strategy<Value = Msg> {
+    prop_oneof![
+        (0..PATHS.len(), body()).prop_map(|(i, body)| Msg::Took(answer(
+            PATHS[i],
+            body.unwrap_or_else(|| b"1".to_vec())
+        ))),
+        (0..PATHS.len()).prop_map(|i| Msg::Refused {
+            path: PATHS[i].to_owned(),
+            words: "no".to_owned()
+        }),
+        Just(Msg::Unreached),
+        Just(Msg::Online),
+        Just(Msg::Again),
+    ]
+}
+
+proptest! {
+    /// The library's frame draws the head in every standing: whatever the page has been told, in whatever order.
+    #[test]
+    fn the_head_is_drawn_in_every_standing(told in proptest::collection::vec(msg(), 0..12)) {
+        let mut newest = Newest::default();
+        for msg in told {
+            <Reads<Titled> as Program>::update(&mut newest, msg);
+            let words = <Reads<Titled> as Program>::view(&newest).words();
+            prop_assert!(words.contains("Ada's office"), "{words}");
+        }
+    }
+
+    /// A page is behind only after an answer was heard: before the first there is nothing to be behind.
+    #[test]
+    fn behind_is_never_shown_before_a_first_answer(told in proptest::collection::vec(msg(), 0..12)) {
+        let mut newest = Newest::default();
+        let mut heard = false;
+        for msg in told {
+            heard |= matches!(msg, Msg::Took(_));
+            <Reads<Titled, Says> as Program>::update(&mut newest, msg);
+            let words = <Reads<Titled, Says> as Program>::view(&newest).words();
+            prop_assert!(heard || !words.contains("[behind]"), "{words}");
         }
     }
 }

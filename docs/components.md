@@ -407,7 +407,7 @@ view. Two thirds of that page's code is shape, not content. The application also
 
 ```rust
 pub fn about() -> Page {
-    reads::page(read(Status).zip(read(TodayCount)), |(status, count)| column([
+    reads::page(head("About"), read(Status).zip(read(TodayCount)), |(status, count)| column([
         label(&status.words),
         label(&format!("{count} today")),
     ]))
@@ -754,7 +754,8 @@ impl<T> Read<T> {
     pub fn zip<U>(self, other: Read<U>) -> Read<(T, U)>;   // strict: waits for both
     pub fn reading(self) -> Read<Reading<T>>;              // waits for nothing; the view gets the standing
 }
-pub fn page<T, A>(reads: Read<T>, view: fn(&T) -> Node<A>) -> impl Page; // reads::page
+pub fn head(title: impl Into<String>) -> Head<Never>;     // a title, and `.text(node)` for what else it says
+pub fn page<T>(head: Head<Never>, reads: Read<T>, view: fn(&T) -> Node<Never>) -> Page<T>; // reads::page
 ```
 
 The expression gives the set of questions the page asks: `questions(read(q)) = {path of q}`, and
@@ -763,11 +764,23 @@ host fetches, so the runtime listens to one `Fetching::Get { path }` for each pa
 a `Fetching::Wait` when the server is out of reach; a web host serves every path in one general
 way. The answer's body decodes with `prodrome_json::FromJson`. The runtime asks again after a
 refusal or a lost connection, and knows when every answer has come. The page writes none of this.
-The view gets `&T`, never a standing. The application gives one `Frame` to the runtime, once
-(`Reads<D, F = Plain>`): `Frame::draw` takes a page's `Standing` (`Shown`, `Behind`, `Loading`,
-`Refused { words }`) and draws it inside the application's chrome, with the `Again` press as the
-retry. `Plain` is the library's own drawing (§1). A page cannot name the frame. A page that wants
-to draw its own loading asks with `reading()`, which hands it the `Reading` of its answer.
+The view gets `&T`, never a standing. The part of a page that reads no answer is its `Head`, given
+once next to the reads: a title and any text. The application gives one `Frame` to the runtime, once
+(`Reads<D, F = Plain>`): `Frame::draw` takes the page's `Head` and its `Standing` (`Shown`,
+`Behind { body, since }`, `Loading`, `Refused { words }`) and draws both inside the application's
+chrome, with the `Again` press as the retry. Every frame is handed the head in every standing. A frame may ignore it,
+so a law checks that the library's frame draws it; a frame that wants the title in the shell's bar
+(`components::shell::page`) draws it there. `since` is when the source heard the newest of the answers the page holds, in
+milliseconds since the epoch: the source stamps each answer when it arrives, because the runtime is
+pure and has no clock, and the same instant is what `Behind` in the store pages already carries.
+`Behind` is shown only when an answer was heard; offline before a first answer stands as `Refused`.
+A server's refusal arrives as its own heard case, `Refused { words }`, and stands as
+`Standing::Refused` in the server's words; a body that does not decode stands as `Refused` in the
+decoder's words. A refusal replaces what was held for its path and the source asks again on the
+press. The web source reads a status of 500 or more as `Unreached` (the server may come back), and
+any other refusal as the server's words. `Plain` is the library's own drawing (§1). A page cannot
+name the frame. A page that wants to draw its own loading asks with `reading()`, which hands it the
+`Reading` of its answer. A host mounts a program of reads with no `surroundings`.
 
 **A finding about `Page`.** Today `Page` forces a store on a page with no writes, in three places.
 `Parts` has `type Store: Store`, with `Replica`, `shared_event`, `store` and `store_mut`.
@@ -801,14 +814,18 @@ These figures were relayed from the application, which this paper does not read.
 3. **Laws.** The applicative laws. `questions` maps `map` to the same set and `zip` to the union.
    `reading` asks the same questions and never shows loading for its own question once it has an
    answer or a refusal. Asking an answered question again changes nothing. A page whose answers do
-   not change does not redraw.
+   not change does not redraw. The head is drawn in every standing. `Behind` is never shown before a
+   first answer. Both are property tests in `crates/viewtree/tests/reads.rs`.
 4. **By construction.** The view sees `&T`, so it cannot draw a loading state or a retry of its
-   own. There is no store type, so no write can be written. The questions are known before any
+   own. Every frame is handed the head with every standing, and the law checks the library's frame draws it. The
+   standing is a sum, and `Behind` holds the instant it needs, so it cannot be built without one. There is no store type, so no write can be written. The questions are known before any
    answer comes, because there is no bind. The dependent question is the named `read_after` (§3.3).
 5. **What goes.** In the page: `Hold`, `Ask`, `Model`, `Msg`, the arms, the retry list and
    `subscriptions`. In `viewtree`: the store and `now` that a page with no writes is made to name.
    In an application that hosts such pages: the per-page table of paths, its own question trait,
    the bridge that turns a reading's name into a request, and a second decoder beside `FromJson`.
+   After the head, `since` and refusal words: a page-name special case in the host's frame, a fake
+   `Online` input that stood for a refusal, and the words of a refusal encoded as a bad body.
 
 ## 14. The authoring axis: who authors a write
 

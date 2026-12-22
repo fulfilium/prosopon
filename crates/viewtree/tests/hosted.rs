@@ -157,7 +157,7 @@ fn the_store_is_one_source_a_write_starts_and_an_answer_or_the_reach_moves() {
     );
     let store = resent[0]["slot"].clone();
 
-    let garbled = json!({"type": "Stored", "ask": store}).to_string();
+    let garbled = json!({"type": "Stored", "ask": store, "at": 0}).to_string();
     assert!(
         host.reply(&garbled, b"not json".to_vec())
             .expect("reads")
@@ -172,7 +172,7 @@ fn the_store_is_one_source_a_write_starts_and_an_answer_or_the_reach_moves() {
     assert!(host.input(&online).expect("reads").is_some());
     let store = subs(&mut host)[0]["slot"].clone();
 
-    let stored = json!({"type": "Stored", "ask": store}).to_string();
+    let stored = json!({"type": "Stored", "ask": store, "at": 0}).to_string();
     let answer = json!({
         "log": [{"key": "w0000", "row": 7}],
         "refused": {},
