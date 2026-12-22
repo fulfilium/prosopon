@@ -16,12 +16,51 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  check:
+  # Each part needs nothing from another. The steps are written once; what differs is the data.
+  part:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        # Every step runs in the flake's dev shell, which carries the pinned toolchain and the browser.
-        shell: nix develop --command bash -euo pipefail {0}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: clippy
+            run: |
+              cargo fmt --check
+              cargo clippy --workspace --all-targets -- -D warnings
+          - name: rust tests
+            run: cargo test --workspace
+          # The flake's checks (CATALOGUE.md is current), and the TypeScript over the types the pages are built with.
+          - name: flake checks and typescript
+            run: |
+              nix flake check
+              types="$(nix build .#prosopon-ts --no-link --print-out-paths)"
+              mkdir -p web/src/wire/generated
+              cp --no-preserve=mode "$types"/*.ts web/src/wire/generated/
+              tsc -p web
+              scripts/web-test.sh web/test/framework.test.ts web/test/pointer.test.ts web/test/announce.test.ts web/test/hosts.test.ts
+          - name: scenes of example
+            run: scripts/web-test.sh web/e2e/example.test.ts
+          - name: scenes of slides
+            run: scripts/web-test.sh web/e2e/slides.test.ts
+          - name: scenes of viewer
+            run: scripts/web-test.sh web/e2e/viewer.test.ts
+          - name: scenes of field, hosts and gallery
+            run: scripts/web-test.sh web/e2e/field.test.ts web/e2e/hosts.test.ts web/e2e/gallery.test.ts
+          # No scene opens the source field's page, so it is built, served by its one command and fetched here.
+          - name: source is served
+            run: |
+              nix build .#prosopon-source
+              nix run .#prosopon-source -- 8788 > serve.log &
+              server=$!
+              for _ in $(seq 60); do
+                curl --silent --fail "http://127.0.0.1:8788/" --output index.html && break
+                sleep 2
+              done
+              grep --quiet '<script' index.html
+              curl --silent --fail "http://127.0.0.1:8788/main.js" --output /dev/null
+              curl --silent --fail "http://127.0.0.1:8788/source_bg.wasm" --output /dev/null
+              kill "$server"
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
       - uses: cachix/install-nix-action@2126ae7fc54c9df00dd18f7f18754393182c73cd # v31.9.1
@@ -29,47 +68,31 @@ jobs:
           # The shell runs under `nix develop`, which this step has to be able to start first.
           extra_nix_config: |
             accept-flake-config = true
-      - name: Format
-        run: cargo fmt --check
-      - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
-      - name: Rust tests
-        run: cargo test --workspace
-      - name: Flake checks (CATALOGUE.md is current)
-        run: nix flake check
-      - name: TypeScript types
-        run: |
-          scripts/wire.sh
-          tsc -p web
-      - name: TypeScript unit test
-        run: scripts/web-test.sh web/test/framework.test.ts web/test/pointer.test.ts web/test/announce.test.ts web/test/hosts.test.ts
-      - name: Browser scenes over the served applications
+      - name: ${{ matrix.name }}
+        # In the flake's dev shell, which carries the pinned toolchain and the browser.
+        shell: nix develop --command bash -euo pipefail {0}
         env:
           PROSOPON_CHROMIUM: chromium
           # The pictures of the scenes, which the next step uploads whether the scenes pass or not.
           PROSOPON_E2E_SHOTS: ${{ github.workspace }}/pictures
-        run: scripts/web-test.sh web/e2e/example.test.ts web/e2e/slides.test.ts web/e2e/viewer.test.ts web/e2e/field.test.ts web/e2e/hosts.test.ts web/e2e/gallery.test.ts
+        run: ${{ matrix.run }}
       - name: Upload the pictures of the browser scenes
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: pictures
+          name: pictures of ${{ matrix.name }}
           path: pictures
-          if-no-files-found: warn
-      - name: The one command serves each page
+          if-no-files-found: ignore
+
+  # The merge gate reads this name.
+  check:
+    needs: part
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every part passed
+        env:
+          PARTS: ${{ needs.part.result }}
         run: |
-          port=8788
-          for app in example slides viewer source hosts gallery; do
-            nix build ".#prosopon-$app"
-            nix run ".#prosopon-$app" -- "$port" > "serve-$app.log" &
-            server=$!
-            for _ in $(seq 60); do
-              curl --silent --fail "http://127.0.0.1:$port/" --output index.html && break
-              sleep 2
-            done
-            grep --quiet '<script' index.html
-            curl --silent --fail "http://127.0.0.1:$port/main.js" --output /dev/null
-            curl --silent --fail "http://127.0.0.1:$port/${app}_bg.wasm" --output /dev/null
-            kill "$server"
-            port=$((port + 1))
-          done
+          echo "parts: $PARTS"
+          [[ "$PARTS" == success ]]
