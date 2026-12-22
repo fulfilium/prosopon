@@ -54,7 +54,9 @@ hears a reading that ends it. A reading says the state it was read at (the `at` 
 and the host, not the program, works out which pending turns that state includes and ends:
 by default from the objects `at` lists, or, for a host that keeps a Prodrome replica, by
 `prosopon_store::covers` installed with `Host::cover_with`. A program has no `covered` to write. A reading that includes a pending turn, or answers an ask the person's frame
-made, is the person's and applies at once. Any other reading, including another device's fold
+made, is the person's and applies at once. A page that seals its own writes (`page::Paged`) needs no host for this: its
+model knows which of them the store has not answered (`Program::unanswered`), and a message that answers one, taken or
+refused, is the person's. Any other reading, including another device's fold
 that lacks the person's write, is held when it would move the window. A program has no cause code
 to write. The laws are in `docs/cause-derived.md`.
 

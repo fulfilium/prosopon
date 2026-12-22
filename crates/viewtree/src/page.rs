@@ -34,6 +34,7 @@
 //! }
 //! ```
 
+use std::collections::BTreeSet;
 use std::convert::Infallible;
 use std::marker::PhantomData;
 
@@ -215,6 +216,8 @@ pub struct Running<G: Writes> {
     known: Known<G::State>,
     replica: <G::State as Shared>::Replica,
     reach: Reach,
+    /// The person's writes the store has neither taken nor refused.
+    unanswered: BTreeSet<ObjectKey>,
     /// What the source sends, kept with the reading it was made with.
     syncing: Syncing<<Of<G> as Store>::Object>,
     /// What the person can undo; `None` once it no longer stands.
@@ -227,6 +230,7 @@ impl<G: Writes> Clone for Running<G> {
             known: self.known.clone(),
             replica: self.replica.clone(),
             reach: self.reach,
+            unanswered: self.unanswered.clone(),
             syncing: self.syncing.clone(),
             offered: self.offered.clone(),
         }
@@ -277,6 +281,7 @@ impl<G: Writes> Running<G> {
         self.offered = self.offered.take().filter(|offered| {
             writes.stand(&offered.keys, |write| offered.undoable.touched_by(write))
         });
+        self.unanswered = writes.unanswered().cloned().collect();
         self.syncing = match self.reach {
             Reach::Online => Syncing::Send {
                 objects: writes.outbox(store)?,
@@ -366,6 +371,7 @@ impl<G: Writes> Program for Paged<G> {
             known: Default::default(),
             replica: G::replica(&flags),
             reach: Reach::Online,
+            unanswered: BTreeSet::new(),
             syncing: Syncing::Wait,
             offered: None,
         };
@@ -403,6 +409,13 @@ impl<G: Writes> Program for Paged<G> {
                 kept_line(<G::State as Shared>::kept_here(&running.known)),
             ] },
             Life::Broke { words } => el(Tag::P).child(text(words.clone())).node(),
+        }
+    }
+
+    fn unanswered(model: &Model<G>) -> BTreeSet<ObjectKey> {
+        match &model.0 {
+            Life::Running(running) => running.unanswered.clone(),
+            Life::Broke { .. } => BTreeSet::new(),
         }
     }
 

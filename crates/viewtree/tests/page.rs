@@ -22,12 +22,12 @@ use std::convert::Infallible;
 use proptest::prelude::*;
 use viewtree::gap::OFFLINE;
 use viewtree::laws::lens;
-use viewtree::node::text;
+use viewtree::node::{el, text};
 use viewtree::page::{Heard, Msg, Page, Paged, Slot, Source, Syncing, Undo, Writes};
-use viewtree::program::Program;
+use viewtree::program::{Covered, Hearing, Program, Whose};
 use viewtree::replica::{Computes, Store as _};
 use viewtree::state::{Gap, Known, ObjectKey, Set, Unsettled, Update};
-use viewtree::{Node, Parts, Runtime, SubPatch};
+use viewtree::{Node, Parts, Runtime, SubPatch, Tag};
 
 use toy::{Answer, Entry, Held, LOG, Marks, REFUSED_FROM, Record, TALLY, Tally, Valued};
 
@@ -81,7 +81,8 @@ impl Page for Board {
     }
 
     fn view(known: &Known<Board>) -> Node<Act> {
-        text(format!("{:?} {}", known.marks.value, known.tally.value))
+        let row = text(format!("{:?} {}", known.marks.value, known.tally.value));
+        el(Tag::Ul).keyed([("board".to_owned(), row)]).node()
     }
 }
 
@@ -523,4 +524,36 @@ fn the_root_draws_the_offline_line_while_a_write_is_kept_here() {
         !drawn(&runtime).contains(OFFLINE),
         "back online: going, no line"
     );
+}
+
+/// Another device's write that would change a row in view waits. The store's answer to the person's own write, taken or
+/// refused, does not, and takes what waited with it.
+#[test]
+fn an_answer_to_the_persons_write_does_not_wait() {
+    let theirs = Entry {
+        key: "x0000".to_owned(),
+        row: 3,
+    };
+    for own in [1, REFUSED_FROM] {
+        let (mut runtime, _) = Running::start(());
+        runtime.look(&(1..=40).collect::<Vec<u32>>());
+        runtime.send(Msg::Act(Act::Mark(own)));
+        let Some(Syncing::Send { objects, .. }) = syncing(&runtime) else {
+            panic!("the write is on its way");
+        };
+        let mut record = Record::default();
+        for (sent, heard) in [
+            (vec![theirs.clone()], (Whose::Outside, 1)),
+            (objects, (Whose::Person, 0)),
+        ] {
+            record.take(&sent);
+            let answer = Msg::Store(Heard::Took(record.answer(&[])));
+            let (_, whose) = runtime.hear(answer, Hearing::Reading, &Covered::default());
+            assert_eq!((whose, runtime.waiting()), heard, "a mark on row {own}");
+        }
+        assert!(
+            known(&runtime).marks.value.contains(&3),
+            "what waited went too"
+        );
+    }
 }
