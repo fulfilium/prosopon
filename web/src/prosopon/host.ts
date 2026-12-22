@@ -34,8 +34,6 @@ export namespace host {
     readonly answered: () => void
     // A timer that is cleared when the page is let go.
     readonly later: (after: number, f: () => void) => void
-    // The box wrote `object` for the person's step that made the effect; nothing for an effect of any other step.
-    readonly wrote: (object: string) => void
   }
 
   // One handler for each effect the program names; a program with an effect no handler takes does not type check.
@@ -101,7 +99,7 @@ export namespace host {
     const listening: Listening<X> = { root, around: spec.around, drawn }
     const listeners = subscribed.of<K, V, I>((slot, source, send) => spec.listen(slot, source, send, listening), life)
     // What waits for the page to be drawn, the last of each kind.
-    const waiting = new Map<string, [E, (i: I) => void, (object: string) => void]>()
+    const waiting = new Map<string, [E, (i: I) => void]>()
     // Gone only after `Left`, which `destroy` steps once the program has started.
     const lived = (e: drain.Event): void => {
       life = drain.step(life, e)
@@ -115,14 +113,14 @@ export namespace host {
     }
     // An effect that is not performed is not answered, so its ask is let go; a page that is gone holds none.
     const unasked = (e: E, letGo: (ask: Handle) => void): void => (life.type === "Gone" || e.ask === undefined ? undefined : letGo(e.ask))
-    const handle: run.Handler<I, E> = (e, send, letGo, wrote) => {
+    const handle: run.Handler<I, E> = (e, send, letGo) => {
       const verdict = drain.verdict(spec.verdicts, life, e.type)
       if (verdict === "Drops") return unasked(e, letGo)
       if (verdict === "Waits") {
         const superseded = waiting.get(e.type)
         if (superseded !== undefined) unasked(superseded[0], letGo)
         waiting.delete(e.type)
-        return void waiting.set(e.type, [e, send, wrote])
+        return void waiting.set(e.type, [e, send])
       }
       const write = drain.writes(spec.verdicts, e.type)
       if (write) lived("Wrote")
@@ -136,7 +134,6 @@ export namespace host {
           const t = setTimeout(() => (timers.delete(t), f()), after)
           timers.add(t)
         },
-        wrote,
       }
       perform(e.type, e, at)
     }
@@ -169,7 +166,7 @@ export namespace host {
         running.show()
         const due = [...waiting.values()]
         waiting.clear()
-        due.forEach(([e, send, wrote]) => handle(e, send, running.letGo, wrote))
+        due.forEach(([e, send]) => handle(e, send, running.letGo))
       }
     }
     const unplaced = heard(told, f => spec.standing.hear(() => (shown(), f())))

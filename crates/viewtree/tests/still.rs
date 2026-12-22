@@ -7,7 +7,8 @@ use proptest::prelude::*;
 use std::collections::BTreeSet;
 use viewtree::node::{el, text};
 use viewtree::program::{Hearing, Whose};
-use viewtree::{Covered, Node, Program, Runtime, Tag, Turn};
+use viewtree::state::ObjectKey;
+use viewtree::{Covered, Node, Program, Runtime, Tag};
 
 #[derive(Clone, Debug)]
 enum Msg {
@@ -210,19 +211,24 @@ proptest! {
     }
 }
 
-/// The turn of an own step that wrote, as the host reports it: pending until a message ends it.
-fn wrote(rt: &mut Runtime<List>, msg: Msg) -> Turn {
-    let (turn, ..) = rt.own(msg);
-    rt.pend(turn);
-    turn
+/// An own step whose write is named `name`: pending until a message ends it.
+fn wrote(rt: &mut Runtime<List>, msg: Msg, name: &str) -> ObjectKey {
+    let name = ObjectKey(name.to_owned());
+    drop(rt.own(msg));
+    drop(rt.pend(name.clone(), []));
+    name
 }
 
-fn turns(of: &[Turn], mask: u8) -> BTreeSet<Turn> {
+fn named(of: &[ObjectKey], mask: u8) -> BTreeSet<ObjectKey> {
     of.iter()
         .enumerate()
         .filter(|(i, _)| mask >> i & 1 == 1)
-        .map(|(_, t)| *t)
+        .map(|(_, name)| name.clone())
         .collect()
+}
+
+fn pending(rt: &Runtime<List>) -> BTreeSet<ObjectKey> {
+    rt.pending().cloned().collect()
 }
 
 #[derive(Debug, Clone)]
@@ -247,22 +253,24 @@ fn heard() -> impl Strategy<Value = Vec<Heard>> {
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(cases()))]
 
-    /// Law 1 of the plan: a reading is the person's only if it includes a pending turn of theirs; and law 4: a turn
+    /// Law 1 of the plan: a reading is the person's only if it includes a pending write of theirs; and law 4: a write
     /// leaves `pending` exactly when a heard message's `ends` names it.
     #[test]
-    fn a_reading_is_theirs_only_if_it_includes_their_turn_and_a_turn_ends_when_named(
+    fn a_reading_is_theirs_only_if_it_includes_their_write_and_a_write_ends_when_named(
         before in steps(), messages in heard(),
     ) {
         let mut rt = after(&before);
-        let own: Vec<Turn> = (0..3).map(|k| wrote(&mut rt, Msg::Bump(k))).collect();
-        let mut pending: BTreeSet<Turn> = own.iter().copied().collect();
+        let own: Vec<ObjectKey> = (0..3)
+            .map(|k| wrote(&mut rt, Msg::Bump(k), &format!("w{k}")))
+            .collect();
+        let mut left: BTreeSet<ObjectKey> = own.iter().cloned().collect();
         for m in messages {
-            let covered = Covered { includes: turns(&own, m.includes), ends: turns(&own, m.ends) };
+            let covered = Covered { includes: named(&own, m.includes), ends: named(&own, m.ends) };
             let (_, whose) = rt.hear(Msg::Fold(m.rows), Hearing::Reading, &covered);
-            let included = !covered.includes.is_disjoint(&pending);
+            let included = !covered.includes.is_disjoint(&left);
             prop_assert_eq!(whose == Whose::Person, included);
-            pending.retain(|t| !covered.ends.contains(t));
-            prop_assert_eq!(rt.pending(), &pending);
+            left.retain(|name| !covered.ends.contains(name));
+            prop_assert_eq!(pending(&rt), left.clone());
         }
     }
 
@@ -273,9 +281,9 @@ proptest! {
         before in steps(), waiting in rows(), landed in rows(), key in 0u8..6,
     ) {
         let mut rt = after(&before);
-        let turn = wrote(&mut rt, Msg::Bump(key));
+        let name = wrote(&mut rt, Msg::Bump(key), "w");
         drop(rt.reading(Msg::Reading(waiting)));
-        let covered = Covered { includes: BTreeSet::from([turn]), ends: BTreeSet::from([turn]) };
+        let covered = Covered { includes: BTreeSet::from([name.clone()]), ends: BTreeSet::from([name.clone()]) };
         let (_, whose) = rt.hear(Msg::Fold(landed.clone()), Hearing::Reading, &covered);
         prop_assert_eq!(whose, Whose::Person);
         prop_assert_eq!(rt.model(), &landed);
@@ -283,18 +291,18 @@ proptest! {
     }
 
     /// Law 3 of the plan: a fold that includes only another device's write is not the answer to this device's step,
-    /// and its turn stays pending; the join that includes both is the answer, and `ends` ends the turn.
+    /// and the write stays pending; the join that includes both is the answer, and `ends` ends it.
     #[test]
     fn another_devices_fold_is_not_the_answer(before in steps(), theirs in rows(), joined in rows()) {
         let mut rt = after(&before);
-        let turn = wrote(&mut rt, Msg::Act(7));
+        let name = wrote(&mut rt, Msg::Act(7), "w");
         let (_, whose) = rt.hear(Msg::Fold(theirs), Hearing::Reading, &Covered::default());
         prop_assert_eq!(whose, Whose::Outside);
-        prop_assert_eq!(rt.pending(), &BTreeSet::from([turn]));
-        let covered = Covered { includes: BTreeSet::from([turn]), ends: BTreeSet::from([turn]) };
+        prop_assert_eq!(pending(&rt), BTreeSet::from([name.clone()]));
+        let covered = Covered { includes: BTreeSet::from([name.clone()]), ends: BTreeSet::from([name.clone()]) };
         let (_, whose) = rt.hear(Msg::Fold(joined), Hearing::Reading, &covered);
         prop_assert_eq!(whose, Whose::Person);
-        prop_assert!(rt.pending().is_empty());
+        prop_assert!(pending(&rt).is_empty());
     }
 
     /// Law 6 of the plan: a reading that is what the person's press already did to the page is taken, with nothing

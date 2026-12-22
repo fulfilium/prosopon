@@ -20,8 +20,8 @@ export namespace effects {
   // What the application gives the handlers: the box it asks, and the notices it draws.
   export type Ports = {
     readonly read: (path: string) => Promise<Answer>
-    // `wrote` names the object the box wrote for the person's step, so the page can tell which state holds it.
-    readonly post: (path: string, body: unknown, wrote: (object: string) => void) => Promise<Answer>
+    // What the box wrote for it is named with `writes.wrote`, so every page can tell which state holds it.
+    readonly post: (path: string, body: unknown) => Promise<Answer>
     // Gives the function that withdraws the notice.
     readonly toast: (words: string, action: Action | undefined, within: HTMLElement) => () => void
   }
@@ -51,7 +51,7 @@ export namespace effects {
     const say = (words: string, politeness: Politeness, within: HTMLElement): void => void notice(ports.toast, words, politeness, undefined, within)
     return {
       Get: (e, at) => void ports.read(e.path).then(answered(at, e.ask)),
-      Post: (e, at) => void ports.post(e.path, e.body, at.wrote).then(answered(at, e.ask)),
+      Post: (e, at) => void ports.post(e.path, e.body).then(answered(at, e.ask)),
       Timer: (e, at) => at.later(e.after, () => answered(at, e.ask)(done(Date.now()))),
       Focus: (e, at) => {
         const target = at.field(e.field)

@@ -14,8 +14,7 @@ export declare class Program implements run.Module {
   waiting(): number
   event(id: number, on: number, words: string, at: number | undefined): Uint8Array | undefined
   effects(): string
-  turn(): number | undefined
-  wrote(turn: number, object: string): void
+  wrote(object: string): Uint8Array | undefined
   subs(): string
   asked(handle: number): string | undefined
   let_go(handle: number): Uint8Array

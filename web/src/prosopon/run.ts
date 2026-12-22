@@ -8,6 +8,7 @@ import mailbox from "./mailbox"
 import painter from "./painter"
 import scroll from "./scroll"
 import still from "./still"
+import writes from "./writes"
 import { measure } from "./measure"
 
 export namespace run {
@@ -23,10 +24,9 @@ export namespace run {
     readonly waiting: () => number
     readonly event: (id: number, on: number, words: string, at: number | undefined) => Uint8Array | undefined
     readonly effects: () => string
-    // The turn of the person's own step just taken, once; none for any other step.
-    readonly turn: () => number | undefined
-    // The box wrote `object` for the turn: the turn is pending until a state it holds ends it.
-    readonly wrote: (turn: number, object: string) => void
+    // The person wrote `object`, on this page or another: it is pending until a state that holds it is heard. What waited
+    // comes through when a state already heard holds it.
+    readonly wrote: (object: string) => Uint8Array | undefined
     readonly subs: () => string
     readonly asked: (handle: number) => string | undefined
     // The host will not answer the effect that carries the handle.
@@ -34,7 +34,7 @@ export namespace run {
     readonly free: () => void
   }
   /** `letGo` tells the page that the effect will not be answered, and paints what that changes. */
-  export type Handler<I, E> = (effect: E, send: (input: I) => void, letGo: (ask: Handle) => void, wrote: (object: string) => void) => void
+  export type Handler<I, E> = (effect: E, send: (input: I) => void, letGo: (ask: Handle) => void) => void
   export type Patched<K, V> = SubPatch<K, V>
   export type T<I> = { readonly send: (input: I) => void; readonly letGo: (ask: Handle) => void; readonly show: () => void; readonly destroy: () => void }
 
@@ -92,9 +92,7 @@ export namespace run {
         measure("page:subs", s0, { patches: patched.length })
         painted(input, patched)
         measure("painter:step", t0, { step: name, bytes: bytes.length, effects: effects.length, wasm })
-        const turn = page.turn()
-        const wrote = (object: string): void => (live && turn !== undefined ? page.wrote(turn, object) : undefined)
-        for (const e of effects) handle(e, send, letGo, wrote)
+        for (const e of effects) handle(e, send, letGo)
         looked()
         return true
       })
@@ -131,11 +129,12 @@ export namespace run {
     window.addEventListener("resize", looked)
     const unwatched = grow.watch(root)
     step("first", () => page.first())
+    const unwritten = writes.hear(object => void step("wrote", () => page.wrote(object)))
     return {
       send,
       letGo,
       show: () => void step("show", () => page.show(), null, true),
-      destroy: () => ((live = false), unheard(), window.removeEventListener("resize", looked), unwatched(), dom.destroy(), page.free()),
+      destroy: () => ((live = false), unwritten(), unheard(), window.removeEventListener("resize", looked), unwatched(), dom.destroy(), page.free()),
     }
   }
 }

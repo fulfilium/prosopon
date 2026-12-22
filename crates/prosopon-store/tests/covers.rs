@@ -2,7 +2,7 @@
 //! person's answer, and the state that merges both is. A turn ends when the box no longer waits on it, or
 //! refused it, and never otherwise.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome::composed::{self, Composed};
 use prodrome::event::{Envelope, canonical, canonical_envelope, mk_created, seal_hash};
@@ -17,7 +17,7 @@ use proptest::prelude::*;
 use prosopon_store::covers::covers;
 use serde_json::{Value, json};
 use viewtree::At;
-use viewtree::Turn;
+use viewtree::state::ObjectKey;
 
 type Kind = Composed<Todo>;
 
@@ -80,11 +80,7 @@ proptest! {
         let (theirs_sent, theirs_names) = writes("q", theirs);
         let both: Vec<Value> = genesis().into_iter().chain(mine_sent).chain(theirs_sent).collect();
         let merged = replica(&both);
-        let pending: BTreeMap<Turn, &str> = mine_names
-            .iter()
-            .enumerate()
-            .map(|(n, name)| (Turn(u32::try_from(n).expect("a few")), name.as_str()))
-            .collect();
+        let pending: BTreeSet<ObjectKey> = mine_names.iter().cloned().map(ObjectKey).collect();
 
         let theirs_only = state(&theirs_names, &[]);
         let alone = covers(&merged, Some(&theirs_only), &pending).expect("reads");
@@ -95,12 +91,12 @@ proptest! {
         prop_assert_eq!(all.includes.len(), usize::from(mine));
         prop_assert_eq!(&all.ends, &all.includes);
 
-        let last = Turn(u32::from(mine) - 1);
+        let last = ObjectKey(mine_names[mine_names.len() - 1].clone());
         let open = covers(&merged, Some(&state(&heads, &mine_names[mine_names.len() - 1..])), &pending).expect("reads");
         prop_assert!(open.includes.contains(&last) && !open.ends.contains(&last));
         prop_assert_eq!(open.ends.len(), usize::from(mine) - 1);
 
-        // A write the box refused is in no state, and its turn has ended all the same.
+        // A write the box refused is in no state, and it has ended all the same.
         let refused_name = &mine_names[mine_names.len() - 1];
         let marked: Vec<Value> = both
             .iter()
@@ -113,7 +109,7 @@ proptest! {
             })
             .collect();
         let refusal = covers(&replica(&marked), Some(&state(&theirs_names, &[])), &pending).expect("reads");
-        prop_assert_eq!(refusal.ends, [last].into());
+        prop_assert_eq!(refusal.ends, BTreeSet::from([last.clone()]));
         prop_assert!(refusal.includes.is_empty());
 
         let nothing = covers(&merged, None, &pending).expect("reads");
