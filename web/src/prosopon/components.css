@@ -264,7 +264,8 @@
   cursor: pointer;
 }
 
-.fold .chevron {
+.fold .chevron,
+.item:has(> .item-open)::before {
   flex: none;
   box-sizing: border-box;
   width: 0.6em;
@@ -883,6 +884,21 @@ body:has(.sheet-layer) .pinned > * {
   background: var(--surface);
   color: var(--ink);
   overflow-wrap: anywhere;
+}
+
+/* The chevron that says a tap on the card goes somewhere: a shut fold's, at the card's end. */
+.item:has(> .item-open) {
+  padding-right: calc(var(--s-3) + 1.25em); /* em: room for the glyph */
+}
+
+.item:has(> .item-open)::before {
+  content: "";
+  position: absolute;
+  /* Level with the press on a tall card, and in the middle of a low one. */
+  top: calc(min(50%, var(--s-2) + var(--tap) / 2) - 0.3em);
+  right: calc(var(--s-3) + 0.2em);
+  color: var(--ink-muted);
+  pointer-events: none;
 }
 
 .item-title {
