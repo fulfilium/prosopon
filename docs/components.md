@@ -232,18 +232,23 @@ its own.
 
 ### 3.6 The wrong page each structure refuses, and the error that says why
 
-| Structure | The wrong page that does not compile | Where a failed bound names the missing piece |
-|---|---|---|
-| parametric part (`Part<S, A>` with no app type) | a library piece that matches on an application's act or reads its state | the piece's own signature |
-| lens, through `over` | a part that writes a field it was not given, or writes the replica (`page.rs`'s `compile_fail` test) | `#[diagnostic::on_unimplemented]` on `Optic`: "`State` has no field accessor `sheet`; add `#[place(view)] sheet: Fold` to the `#[derive(Parts)]` struct" |
-| prism (choice) | an open flag beside an option, a route drawn without parsing, or two layers open at once | on `Prism`: "`Open` is not a sum with case `Adding`; hold the open-or-closed state as an enum case" |
-| traversal (each) | a list keyed by index, or a row read without its key | on `Keyed`: "`Book` rows need a key; implement `Part::key` or pass `\|b\| b.id`" |
-| reading applicative | a reading page that asks a question its expression does not show; a dependent question without `read_after` | a narrower bound: `read` takes `Q: Question`, and the error names the `Question` impl to add |
-| layout and layers monoids | a page that places a layer inside its body, or a sheet with no layer under it | `shell::sheet` returns `Layer<A>`, which only `layers` accepts: "a `Layer` goes in `layers(..)`, not in a `column`" |
-| forms: a product with `validate` | a submit that fires on an invalid draft | `submit` takes `Valid`, which only `validate` makes |
+| Structure | The wrong page that does not compile | Where a failed bound names the missing piece | Status |
+|---|---|---|---|
+| parametric part (`Part<S, A>` with no app type) | a library piece that matches on an application's act or reads its state | the piece's own signature (the compiler says "expected type parameter `A`") | the type alone; no attribute |
+| lens, through `over` | the part's value passed where the way into it goes | `#[diagnostic::on_unimplemented]` on `Optic`: "`Sheet` is not an optic" and the fix, `Via::<State, StateSheet>::new()` | built, case `optic.rs` |
+| prism (choice) | an open flag beside an option, a route drawn without parsing | on `Prism`: "`Adding` is not a prism"; hold the open-or-closed state as an enum case and implement `Prism` for it | built, case `prism.rs` |
+| traversal (each) | a list keyed by index | on `Entries`: "`Vec<Book>` has no key for its entries"; hold the rows in a `BTreeMap` or implement `Entries` with the row's id | built, case `keyed.rs` |
+| reading applicative | a reading page that asks a question its expression does not show | on `Question`: "`&str` is not a `Question`", and `question!` as the fix | built, case `question.rs` |
+| reading applicative | a dependent question without `read_after` | a `Reading<T>` is not a `T`; the signature of `read_after` | the type alone; no attribute |
+| layout and layers monoids | a page that places a layer inside its body, or a sheet with no layer under it | `shell::sheet` returns `Layer<A>`, which only `layers` accepts: "a `Layer` goes in `layers(..)`, not in a `column`" | moves to stage 11 (the stage that adds `Layer<A>`) |
+| forms: a product with `validate` | a submit that fires on an invalid draft | `submit` takes `Valid`, which only `validate` makes | moves to stage 11 (the stage that adds `validate` and `submit`) |
 
-Each diagnostic text is part of the piece and is tested: a `trybuild` case per row compiles the
-wrong page and checks that the error names the missing piece. The test of §10 counts compile
+The replica is private to `Page`, and writing it does not compile (E0616, the `compile_fail`
+doctest in `page.rs`). That is the type alone and a different fact from the lens row, so the
+doctest stays.
+
+Each diagnostic text is part of the piece and is tested: a `trybuild` case per row that has an
+attribute compiles the wrong page and checks that the error names the missing piece. The test of §10 counts compile
 round-trips, so an error that does not lead an agent to the fix shows up as a number.
 
 ## 4. Surface: a leaf is a function unless it must hold state
@@ -687,8 +692,9 @@ Stages in the same wave need nothing from each other and can run at the same tim
 
 **Wave 3.**
 
-7. **The diagnostics.** Adds `#[diagnostic::on_unimplemented]` on each structure's bounds and one
-   `trybuild` case per wrong page of §3.6. Deletes nothing. Needs 1, 4 and 5.
+7. **The diagnostics (done).** Adds `#[diagnostic::on_unimplemented]` on each structure's bounds and one
+   `trybuild` case per wrong page of §3.6. Deletes nothing. Needs 1, 4 and 5. The rows whose structure is not yet there (`Layer<A>` with
+   `layers`, and `validate` with `submit`) get their diagnostic and case in stage 11's pieces.
 
 **Wave 4.**
 
@@ -707,6 +713,8 @@ Stages in the same wave need nothing from each other and can run at the same tim
     entry, laws and pictures, and replaces every hand-drawn instance in the example and the recipe
     box. Its deletions come with it: `row` takes `Task::view` and its `Mark` calls; `shell::sheet`
     and the folds take `Sheet::drawn`, `Disclosure`'s body, one layer stack and `Fold::of_open`.
+    A piece that adds `Layer<A>`, or a `submit` that takes `Valid`, also adds that row's
+    `#[diagnostic::on_unimplemented]` and its `trybuild` case (§3.6).
     Each needs 8. Pieces that share no module can run at the same time.
 
 ## 12. The order of the catalogue, and what a page reads as
