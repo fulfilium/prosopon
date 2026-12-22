@@ -86,12 +86,6 @@ pub enum Effect<A, P, X> {
         words: String,
         politeness: Politeness,
     },
-    /// A toast with one button, whose press answers `ask` with `null`.
-    Offer {
-        words: String,
-        label: String,
-        ask: A,
-    },
     /// A performance mark, after the layout of this step's patches.
     Mark {
         name: String,
@@ -136,11 +130,6 @@ impl<A, P, X> Effect<A, P, X> {
             Effect::Back { fallback } => Effect::Back { fallback },
             Effect::Toast { words, kind } => Effect::Toast { words, kind },
             Effect::Announce { words, politeness } => Effect::Announce { words, politeness },
-            Effect::Offer { words, label, ask } => Effect::Offer {
-                words,
-                label,
-                ask: f(ask),
-            },
             Effect::Mark { name } => Effect::Mark { name },
             Effect::Release => Effect::Release,
             Effect::Other(own) => Effect::Other(own.map(&mut f)),
