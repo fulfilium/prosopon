@@ -267,6 +267,6 @@ app.scene("the About page says why it is refused, and Try again asks again", asy
   await app.page.viewport(...WIDE);
   await app.page.screenshot(join(SHOTS, "about-3-refused-wide.png"));
   await app.page.viewport(...PHONE);
-  await app.page.click(".again");
+  await app.page.click(".refused button");
   await app.page.waitFor(`document.querySelector(".refused") !== null`);
 });
