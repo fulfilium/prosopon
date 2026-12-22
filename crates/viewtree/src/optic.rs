@@ -114,6 +114,11 @@ impl<P> Default for Each<P> {
 
 /// A value made of entries, each found by a key, in the value's own order. A map's order is its keys' order; a
 /// sequence the person reorders lists its entries in the order they stand in.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` has no key for its entries",
+    label = "`Each` draws a row by its key, and an index moves when a row above it goes",
+    note = "hold the rows in a `BTreeMap<Id, Row>`, or implement `Entries` with the row's own id as `Key`"
+)]
 pub trait Entries {
     type Key: Clone + Ord + Debug;
     type Item: 'static;
