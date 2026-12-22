@@ -270,3 +270,26 @@ app.scene("the About page says why it is refused, and Try again asks again", asy
   await app.page.click(".refused button");
   await app.page.waitFor(`document.querySelector(".refused") !== null`);
 });
+
+app.scene("the About page keeps its head and says since when it is behind, once the office stops answering", async () => {
+  await app.page.navigate(`${ABOUT}&answer=gone`);
+  await app.page.waitFor(`document.querySelector(".behind") !== null`, { timeout: 15000 });
+  assert.equal(await app.page.evaluate(aboutTitle), "About this office", "the head is drawn when behind");
+  assert.match(String(await app.page.evaluate(`document.querySelector(".since")?.textContent`)), /what it said at \d\d:\d\d UTC/);
+  assert.notEqual(await app.page.evaluate(`document.querySelector(".behind .about")`), null, "the held answers stay shown");
+  await app.page.screenshot(join(SHOTS, "about-4-behind.png"));
+  await app.page.viewport(...WIDE);
+  await app.page.screenshot(join(SHOTS, "about-4-behind-wide.png"));
+  await app.page.viewport(...PHONE);
+});
+
+app.scene("the About page says in the server's own words that it said no", async () => {
+  await app.page.navigate(`${ABOUT}&answer=closed`);
+  await app.page.waitFor(`document.querySelector(".refused .words") !== null`);
+  assert.equal(await app.page.evaluate(aboutTitle), "About this office", "the head is drawn when the server said no");
+  assert.equal(await app.page.evaluate(`document.querySelector(".refused .words")?.textContent`), "The office is closed to readers today.");
+  await app.page.screenshot(join(SHOTS, "about-5-said-no.png"));
+  await app.page.viewport(...WIDE);
+  await app.page.screenshot(join(SHOTS, "about-5-said-no-wide.png"));
+  await app.page.viewport(...PHONE);
+});
