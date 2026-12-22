@@ -5,6 +5,7 @@
 import type { Answer } from "../wire/generated/viewtree"
 import announce from "./announce"
 import effects from "./effects"
+import floor from "./floor"
 import host from "./host"
 import toasts from "./toast"
 import tokens from "./tokens"
@@ -18,8 +19,9 @@ export namespace plain {
 
   const noParts: host.Spec<host.Input, host.Effect, never, never, never>["parts"] = { draw: () => document.createTextNode(""), gone: () => {}, refresh: () => false }
 
-  export const mount = <I extends host.Input, E extends host.Effect, K, V, X>(spec: Spec<I, E, K, V, X>, root: HTMLElement): host.Mounted =>
-    host.mount<I, E, K, V, X>(
+  export const mount = <I extends host.Input, E extends host.Effect, K, V, X>(spec: Spec<I, E, K, V, X>, root: HTMLElement): host.Mounted => {
+    floor.watch()
+    return host.mount<I, E, K, V, X>(
       {
         ...spec,
         parts: spec.parts ?? noParts,
@@ -33,6 +35,7 @@ export namespace plain {
       },
       root,
     )
+  }
 
   // The notice that stands while a reading waits is hidden while an act's own notice is up, and shown again after.
   const settle = (within: HTMLElement): void => {

@@ -1,4 +1,4 @@
-use viewtree::Attr::{self, AriaLabel, Class};
+use viewtree::Attr;
 use viewtree::gap::{Mark, STILL_TRYING, TRY_AGAIN};
 use viewtree::kit::{button, para};
 use viewtree::node::{el, text};
@@ -51,19 +51,15 @@ impl<A: Clone + 'static> Item<A> {
     }
 
     /// The item under `mark`: its own words while quiet, "still trying" in the facts' place when a write has gone on
-    /// past ten seconds, and the store's words (clipped to one line, whole in the label) when it refused, with the
-    /// press trying again by the same act.
+    /// past ten seconds, and the store's whole words, wrapping, when it refused, with the press trying again by the
+    /// same act.
     #[must_use]
     pub fn draw(self, mark: Mark<'_>) -> Node<A> {
         let facts = |words: &str| para("item-facts", words);
         let (class, facts, again) = match mark {
             Mark::Quiet => ("item", facts(&self.facts), None),
             Mark::StillTrying => ("item", facts(STILL_TRYING), None),
-            Mark::Refused { words } => (
-                "item refused",
-                view! { P {Class => "item-facts clipped", AriaLabel => words} [words] },
-                Some(TRY_AGAIN),
-            ),
+            Mark::Refused { words } => ("item refused", facts(words), Some(TRY_AGAIN)),
         };
         let title = match self.opens {
             None => para("item-title", self.title.as_str()),

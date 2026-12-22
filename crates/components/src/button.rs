@@ -17,7 +17,7 @@ pub fn button<A: Clone + 'static>(label: impl Into<Label>, go: Go<A>) -> Node<A>
     Go::tap(Some(go), "tap button", label.into().nodes(), |e, _| e)
 }
 
-/// A button that cannot be pressed, and says why in words a screen reader reads. It has no handler.
+/// A button that cannot be pressed, and says why in words under its label. It has no handler.
 ///
 /// ```
 /// use components::button_unavailable;

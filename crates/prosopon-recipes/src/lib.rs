@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use components::{
     Action, Actions, Answered, Back, Body, Chosen, Empty, Field, Fold, Go, Heard, Inset, Kind,
-    LayerId, Layout, Opener, Said, Share, Sheet, Tick, Tone, Typed, action_sheet, button,
+    LayerId, Layout, Opener, Share, Sheet, Tick, Tone, Typed, action_sheet, button,
     button_unavailable, checkbox, chips, choice, column, field, item, label, list, numbered, page,
     row,
 };
@@ -25,7 +25,7 @@ use viewtree::state::{Known, Set, Shared, Update};
 use viewtree::{Node, Parts, view};
 
 use crate::book::{Book, Change, Entry};
-use crate::recipe::{Course, Draft, Line, Named, Recipe, Tag, Unfit};
+use crate::recipe::{Course, Draft, Line, Named, Recipe, Tag};
 
 /// What lies over an open recipe.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -288,15 +288,6 @@ fn form(heading: &str, draft: &Draft, shut: Screen) -> Option<Node<Act>> {
         Kind::Line { most: None },
         draft.time.as_str(),
     );
-    let unfit = draft.recipe().err();
-    let title = match unfit {
-        Some(why @ Unfit::Untitled) => title.hint(why.words()),
-        Some(Unfit::Time) | None => title,
-    };
-    let time = match unfit {
-        Some(why @ Unfit::Time) => time.said(Said::Refused(why.words().into())),
-        Some(Unfit::Untitled) | None => time,
-    };
     let courses = choice(
         "Course",
         &Chosen::Required(draft.course),
@@ -340,7 +331,7 @@ fn form(heading: &str, draft: &Draft, shut: Screen) -> Option<Node<Act>> {
         .collect();
     let mut longer = draft.clone();
     longer.another_row();
-    let save = match unfit {
+    let save = match draft.recipe().err() {
         None => button("Save", Go::Act(Act::Save)),
         Some(why) => button_unavailable("Save", why.words()),
     };

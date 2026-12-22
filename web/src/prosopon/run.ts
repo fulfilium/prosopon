@@ -131,15 +131,11 @@ export namespace run {
     window.addEventListener("resize", looked)
     const unwatched = grow.watch(root)
     step("first", () => page.first())
-    // The height of the line for writes kept on this device, as `--kept`: what else sticks to the foot stands above it.
-    const kept = new ResizeObserver(([line]) => root.style.setProperty("--kept", `${line?.borderBoxSize[0]?.blockSize ?? 0}px`))
-    const line = root.querySelector(".pinned")
-    if (line !== null) kept.observe(line)
     return {
       send,
       letGo,
       show: () => void step("show", () => page.show(), null, true),
-      destroy: () => ((live = false), unheard(), window.removeEventListener("resize", looked), unwatched(), kept.disconnect(), dom.destroy(), page.free()),
+      destroy: () => ((live = false), unheard(), window.removeEventListener("resize", looked), unwatched(), dom.destroy(), page.free()),
     }
   }
 }

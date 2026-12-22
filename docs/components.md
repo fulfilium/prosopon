@@ -81,12 +81,14 @@ handles it. At phone width (390 pt) the person sees:
 | just tapped (under 100 ms) | the row in its new standing ("Done" for "Open"); the press reads "Undo" | shown, the same picture as done |
 | on its way | nothing new; the row in place is the answer | hidden for 10 s, then the secondary line reads "Not saved yet. Still trying." in its own height |
 | kept here | nothing on the row; one line pinned to the foot of the page: "Offline. Your changes are kept on this device and go when the connection is back." | hidden on the row, one line per page |
-| refused | the store's words in place of the secondary line, clipped to one line and whole in the row's label; the press reads "Try again" at its own size | shown |
+| refused | the store's words in place of the secondary line, whole, wrapping if long, so the row grows downward and its title and press stay; the press reads "Try again" at its own size | shown |
 | done | the same as just tapped | shown |
 | undone | an act that removes a row is followed by a toast at the foot, "Removed. Undo", for 5 s; a change in place has its own press as its undo | shown only where the act removes |
 
-So for nearly every act the person sees one thing: the tap took. Only a refusal or a loss speaks. A
-mark never adds a line, so no row moves and the Still gate holds.
+So for nearly every act the person sees one thing: the tap took. Only a refusal or a loss speaks.
+"Still trying" comes unasked and stays on its one line, so no row moves under a person who is
+reading. A refusal answers the person's own write and is read whole, so it may push the rows
+under it down.
 
 **Motion** runs on the frame clock. A part that moves keeps a `Settle`, a closed form of the instant
 and the last `set` (`design-machines.md` §5), so a late frame or none leaves the same picture.
@@ -761,7 +763,10 @@ Stages in the same wave need nothing from each other and can run at the same tim
     Done so far: the chip row (§9 row 10), with the two layout steps that run 1 asked for,
     the store of record that a page hosts, the page's main act, numbered rows and an empty list's
     press. The recipe box says only "No recipes yet" when it is empty, with no press of its own,
-    because the main act "Add" is on the same screen (§10 asks for an Add press there).
+    because the main act "Add" is on the same screen (§10 asks for an Add press there). Also done: the
+    looks that the recipe box showed to be wrong at phone width: the toast, what a sheet covers, its
+    sides and its title, a lit chip's width, a refused item's words, the mark of an item that opens, an
+    unavailable button's reason, and a field in a row.
 
 ## 12. The order of the catalogue, and what a page reads as
 
