@@ -109,7 +109,8 @@ plain.mount<In, Out, Handle, Source, Around>(
     verdicts: VERDICTS,
     handlers,
     listen: (slot, source, send) => (source.type === "Get" ? sources.fetching(source, slot, send) : sources.store(OFFICE, source, slot, send)),
-    surroundings: { input: () => ({ type: "Context" }), hear: [] },
+    // The About page is a page of reads: it asks nothing of its surroundings, so it is told none.
+    ...(about ? {} : { surroundings: { input: () => ({ type: "Context" as const }), hear: [] } }),
   },
   root,
 )

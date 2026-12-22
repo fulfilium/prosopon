@@ -1,5 +1,5 @@
 // The gallery's page: the component library's catalogue (`crates/prosopon-gallery`) drawn on one page. The program takes
-// no input and asks nothing of its host, so the page has no ports, no handlers and no surroundings to tell it.
+// no input and asks nothing of its host, so the page has no ports, no handlers and no surroundings.
 
 import plain from "../prosopon/plain"
 import { VERDICTS } from "../wire/generated/prosopon"
@@ -22,7 +22,6 @@ plain.mount<never, never, never, never, { readonly box: () => Element }>(
     verdicts: VERDICTS,
     handlers: {},
     listen: (slot): never => slot,
-    surroundings: { input: (): never => { throw new Error("the gallery's surroundings are never told") }, hear: [] },
   },
   root,
 )
