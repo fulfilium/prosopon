@@ -2,7 +2,7 @@
 
 A page framework. A program is a model, a pure `update` and a `view`; a small host paints the view and runs the effects the program asks for. Written in Rust, painted by a small TypeScript host. Design: [docs/DESIGN.md](docs/DESIGN.md); state that lives over time, clocks and the scene: [docs/design-machines.md](docs/design-machines.md).
 
-Every public item of the library crates, one line each, is in the catalogue. It is computed from the sources: `cargo run -p catalogue` prints it and `nix build .#catalogue` gives it as a file. CI fails when the sources break a rule of the generator.
+Every public item of the library crates is in the catalogue: one line each for the crates a page is written with, by name for the others. It is computed from the sources: `cargo run -p catalogue` prints it, `cargo run -p catalogue -- <crate>` prints one crate whole, and `nix build .#catalogue` gives it as a file. CI fails when the sources break a rule of the generator.
 
 ## A program
 
