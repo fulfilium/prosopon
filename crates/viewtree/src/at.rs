@@ -42,7 +42,24 @@ impl At {
     }
 }
 
-/// An input that may say the state its reading was read at.
+/// What a message says about the state it was read at.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum ReadAt {
+    /// The source has read nothing yet, so the message is no reading: the source has not loaded.
+    Unread,
+    /// The message does not say.
+    #[default]
+    Unsaid,
+    State(At),
+}
+
+impl From<Option<At>> for ReadAt {
+    fn from(at: Option<At>) -> Self {
+        at.map_or(Self::Unsaid, Self::State)
+    }
+}
+
+/// An input or a reply that says what it was read at.
 pub trait Frontier {
-    fn at(&self) -> Option<&At>;
+    fn at(&self) -> ReadAt;
 }

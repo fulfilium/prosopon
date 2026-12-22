@@ -3,7 +3,7 @@ use ts_rs::TS;
 use viewtree::asks::Handle;
 use viewtree::kit::Reading;
 use viewtree::wire::{members, tagged};
-use viewtree::{Answer, At, Frontier, Text};
+use viewtree::{Answer, At, Frontier, ReadAt, Text};
 
 use crate::behind::Behind;
 use crate::input::Input;
@@ -91,10 +91,10 @@ impl<H, A> Reply<H, A> {
 }
 
 impl<H, A> Frontier for Reply<H, A> {
-    fn at(&self) -> Option<&At> {
+    fn at(&self) -> ReadAt {
         match self {
-            Reply::Held { at, .. } => at.as_ref(),
-            Reply::Answered { .. } => None,
+            Reply::Held { at, .. } => at.clone().into(),
+            Reply::Answered { .. } => ReadAt::Unsaid,
         }
     }
 }

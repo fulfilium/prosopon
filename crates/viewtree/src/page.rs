@@ -454,7 +454,7 @@ mod hosted {
     use crate::host::Hosted;
     use crate::replica::Store;
     use crate::state::Shared;
-    use crate::{At, Frontier, Handle, Kinded};
+    use crate::{Frontier, Handle, Kinded, ReadAt};
 
     pub trait HostedPage:
         Writes<
@@ -531,9 +531,9 @@ mod hosted {
     }
 
     impl<I: Frontier> Frontier for Pressed<I> {
-        fn at(&self) -> Option<&At> {
+        fn at(&self) -> ReadAt {
             match self {
-                Self::Undo(_) => None,
+                Self::Undo(_) => ReadAt::Unsaid,
                 Self::Page(input) => input.at(),
             }
         }
@@ -566,18 +566,18 @@ mod hosted {
     }
 
     impl<I: Frontier> Frontier for Input<I> {
-        fn at(&self) -> Option<&At> {
+        fn at(&self) -> ReadAt {
             match self {
-                Self::Unreached(_) | Self::Refused(..) | Self::Online(_) => None,
+                Self::Unreached(_) | Self::Refused(..) | Self::Online(_) => ReadAt::Unsaid,
                 Self::Page(input) => input.at(),
             }
         }
     }
 
     impl<R: Frontier> Frontier for Reply<R> {
-        fn at(&self) -> Option<&At> {
+        fn at(&self) -> ReadAt {
             match self {
-                Self::Store(..) => None,
+                Self::Store(..) => ReadAt::Unsaid,
                 Self::Page(reply) => reply.at(),
             }
         }

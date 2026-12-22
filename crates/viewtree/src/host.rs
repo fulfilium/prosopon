@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::application::{Application, Requested};
 use crate::asks::{Arrival, Asks, Handle, Kinded};
-use crate::at::{At, Frontier};
+use crate::at::{At, Frontier, ReadAt};
 use crate::node::On;
 use crate::patch;
 use crate::program::{Covered, Frame, Hearing, Program, Runtime, Turn, Whose};
@@ -113,17 +113,11 @@ impl<P: Hosted> Host<P> {
     /// alone: the program never sees it.
     pub fn input(&mut self, input: &str) -> Result<Option<Vec<u8>>, String> {
         let input: P::Input = prodrome_json::from_str(input).map_err(|e| format!("input: {e}"))?;
-        let covered = self.covered(&input);
+        let read = input.at();
         let mut named = Named::outside();
         let msg = P::input(input, |handle| self.name(handle, &mut named));
-        let patches = msg.map(|msg| self.heard(msg, &named, &covered));
+        let patches = msg.map(|msg| self.heard(msg, &named, read));
         Ok(self.settled(patches))
-    }
-
-    /// What the state `read` was read at holds of the person's pending turns.
-    fn covered(&self, read: &impl Frontier) -> Covered {
-        read.at()
-            .map_or_else(Covered::default, |at| (self.cover)(at, &self.pending()))
     }
 
     /// Reads states by `cover` from now on: a host that keeps a replica of the box tells what a state holds by the
@@ -158,10 +152,10 @@ impl<P: Hosted> Host<P> {
     pub fn reply(&mut self, reply: &str, text: Vec<u8>) -> Result<Option<Vec<u8>>, String> {
         let reply: P::Reply =
             prodrome_json::from_str(reply).map_err(|e| format!("reply: {e}"))?;
-        let covered = self.covered(&reply);
+        let read = reply.at();
         let mut named = Named::outside();
         let msg = P::reply(reply, text, |handle| self.name(handle, &mut named));
-        let patches = msg.map(|msg| self.heard(msg, &named, &covered));
+        let patches = msg.map(|msg| self.heard(msg, &named, read));
         Ok(self.settled(patches))
     }
 
@@ -275,11 +269,18 @@ impl<P: Hosted> Host<P> {
     /// A message from outside: the answer to the person's own ask, a source's first message and
     /// what was read at a state that includes a pending turn go through at once with the readings that wait;
     /// any other is a reading. The asks a message of the person's makes are the person's too.
-    fn heard(&mut self, msg: P::Msg, named: &Named, covered: &Covered) -> Vec<u8> {
-        if let Some(handle) = named.handle {
+    fn heard(&mut self, msg: P::Msg, named: &Named, read: ReadAt) -> Vec<u8> {
+        // A source that has read nothing has not loaded, so its next message is still its first.
+        if let Some(handle) = named.handle
+            && read != ReadAt::Unread
+        {
             self.asks.took(handle);
         }
-        let (frame, whose) = self.runtime.hear(msg, named.hearing, covered);
+        let covered = match read {
+            ReadAt::State(at) => (self.cover)(&at, &self.pending()),
+            ReadAt::Unread | ReadAt::Unsaid => Covered::default(),
+        };
+        let (frame, whose) = self.runtime.hear(msg, named.hearing, &covered);
         self.wrote
             .retain(|turn, _| self.runtime.pending().contains(turn));
         let written = self.effects.len();

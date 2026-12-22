@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use viewtree::host::{Host, Hosted};
 use viewtree::node::text;
-use viewtree::{At, Frontier, Handle, Kinded, Node, Program, Subs};
+use viewtree::{Frontier, Handle, Kinded, Node, Program, ReadAt, Subs};
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct Wait(u8);
@@ -298,7 +298,7 @@ proptest! {
 
 /// Nothing here says what state it was read at.
 impl Frontier for Wired {
-    fn at(&self) -> Option<&At> {
-        None
+    fn at(&self) -> ReadAt {
+        ReadAt::Unsaid
     }
 }
