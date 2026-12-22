@@ -477,13 +477,13 @@ rule is the owner's: the tap takes at once, and only a refusal or a loss speaks.
   connection is back." The cause is one (the connection), so it is said once. It must be said at
   all because it is a loss the person must act on knowingly: others cannot see these changes yet,
   and the device must not be wiped. When nothing is kept, nothing is shown, even offline.
-- **`Refused`: per row**, with the store of record's words and a "Try again" press.
+- **`Refused`: per row**, with the store of record's words. The row's press keeps its label and sends the same act.
 
 A mark that comes and goes must not move its row or the rows below it. The drawing never adds a
 line. A row's mark is drawn inside the row's existing height: the words take the place of the row's
-secondary text, clipped to one line, with the full words in the row's announced label, and "Try
-again" takes the place of the row's own press, at its size. (The example's task rows already draw a
-refusal this way: the state line and the press change, the row's height does not.) The page's one
+secondary text, clipped to one line, with the full words in the row's announced label. The row's own
+press stays as it is. (The example's task rows already draw a refusal this way: the state line
+changes, the row's height does not.) The page's one
 line is an overlay pinned to the viewport's bottom edge, outside the flow of rows, so it moves no
 row. So no mark changes `π_w(view)` positions, and the Still gate is unaffected by marks coming and
 going.
@@ -552,8 +552,8 @@ line per state:
   person may otherwise close the page or switch devices believing others can see the change.
   Closing and reopening the page shows the same rows and the same line.
 - **Refused**: the row stays, struck through, with the store of record's exact words in place of
-  its secondary text, for example "Refused: a task with this name is already in the list", and a
-  "Try again" press in place of its own press. The row's height does not change.
+  its secondary text, for example "Refused: a task with this name is already in the list", and its
+  own press beside them. The row's height does not change.
 - **Done**: nothing changes on screen, because nothing was drawn.
 - **Undone**: the row leaves the list (a tombstone event) at once. Nothing is drawn while the
   tombstone is unsettled.
@@ -633,7 +633,7 @@ gap (a state the person must see that `Gap` cannot say).
 | 1. `Part`, `Place`, `Update` in `viewtree` | three types and the lens lifting | high | laws L and M over random states |
 | 2. `#[derive(Parts)]` | one proc macro generating lenses | high | law L for every generated lens; a compile test for a struct of four parts |
 | 3. Write side and `Known` in `prosopon-store` | write to an overlay; read `own ∪ base`; compute `Gap` | medium-high (rests on the overlay's flush reporting reachability, and on the refusal naming the object) | laws H and G over two in-memory replicas |
-| 4. The gap drawing | one piece over keyed rows: nothing for `Going` under 10 seconds, one page line for `KeptHere`, words and "Try again" per row for `Refused` | medium (a write with no row of its own needs a named key) | S holds with marks coming and going: for every gap map, the keyed rows' positions in the window equal those with an empty map; a `Going` object under the bound draws exactly the view with no gap; a test page with a write that has no row |
+| 4. The gap drawing | one piece over keyed rows: nothing for `Going` under 10 seconds, one page line for `KeptHere`, words per row for `Refused` | medium (a write with no row of its own needs a named key) | S holds with marks coming and going: for every gap map, the keyed rows' positions in the window equal those with an empty map; a `Going` object under the bound draws exactly the view with no gap; a test page with a write that has no row |
 | 5. The example as a `Page` | rewrite tasks; delete `Sending`, `acted`, `owes`, `settles`, the act counter | high once rows 1 to 4 land | law O over all arrival orders of a small set; about 70 example lines gone |
 | 6. One application page | adding a todo as a `Page`, pinned by revision | medium (the page's fold and prices readings must become parts; prices are (ii) in answer 3) | the application's own tests for that page, and law H against its store |
 | 7. The report | count lines and gap reads | high | the numbers, posted on the experiment |

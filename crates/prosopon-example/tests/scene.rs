@@ -157,9 +157,9 @@ fn a_counter_a_typeset_block_and_rows_that_keep_their_fields() {
 }
 
 /// A refusal reaches the row in the store's words and stays there: the press never waits on the office, the
-/// second press is the one the office refuses, and the row names the words and offers another try.
+/// second press is the one the office refuses, and the row names the words and keeps its press.
 #[test]
-fn a_refused_task_shows_the_office_words_and_offers_another_try() {
+fn a_refused_task_shows_the_office_words_and_keeps_its_press() {
     let mut office = office::open().expect("a store");
     let mut page = Browser::open();
     let texts = |page: &Browser| -> Vec<String> {
@@ -194,5 +194,5 @@ fn a_refused_task_shows_the_office_words_and_offers_another_try() {
         "the office's words are on the row: {:?}",
         texts(&page)
     );
-    assert!(texts(&page).iter().any(|t| t == "Try again"));
+    assert_eq!(texts(&page).iter().filter(|t| *t == "Done").count(), 2);
 }

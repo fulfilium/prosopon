@@ -1,5 +1,5 @@
 use viewtree::Attr;
-use viewtree::gap::{Mark, STILL_TRYING, TRY_AGAIN};
+use viewtree::gap::{Mark, STILL_TRYING};
 use viewtree::kit::{button, para};
 use viewtree::node::{el, text};
 use viewtree::{Node, Tag, view};
@@ -51,15 +51,15 @@ impl<A: Clone + 'static> Item<A> {
     }
 
     /// The item under `mark`: its own words while quiet, "still trying" in the facts' place when a write has gone on
-    /// past ten seconds, and the store's whole words, wrapping, when it refused, with the press trying again by the
-    /// same act.
+    /// past ten seconds, and the store's whole words, wrapping, when it refused. The press keeps its label and its act
+    /// in every mark.
     #[must_use]
     pub fn draw(self, mark: Mark<'_>) -> Node<A> {
         let facts = |words: &str| para("item-facts", words);
-        let (class, facts, again) = match mark {
-            Mark::Quiet => ("item", facts(&self.facts), None),
-            Mark::StillTrying => ("item", facts(STILL_TRYING), None),
-            Mark::Refused { words } => ("item refused", facts(words), Some(TRY_AGAIN)),
+        let (class, facts) = match mark {
+            Mark::Quiet => ("item", facts(&self.facts)),
+            Mark::StillTrying => ("item", facts(STILL_TRYING)),
+            Mark::Refused { words } => ("item refused", facts(words)),
         };
         let title = match self.opens {
             None => para("item-title", self.title.as_str()),
@@ -71,7 +71,6 @@ impl<A: Clone + 'static> Item<A> {
             ),
         };
         let press = self.press.map(|(label, act)| {
-            let label = again.map_or(label, str::to_owned);
             (
                 "press".to_owned(),
                 button("item-press tap", label.as_str(), act),

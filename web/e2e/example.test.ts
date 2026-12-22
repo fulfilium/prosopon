@@ -135,7 +135,7 @@ app.scene("a tapped task shows its new standing at once, and undoing it opens it
   await app.page.screenshot(join(SHOTS, "tasks-7-undone.png"));
 });
 
-app.scene("a write the store refuses strikes its row, shows the store's words, and offers Try again", async () => {
+app.scene("a write the store refuses strikes its row, shows the store's words, and keeps its press's label", async () => {
   await app.page.navigate(BASE);
   await app.page.waitFor(`${states}.length === 2`);
   const before = await app.page.evaluate(heights);
@@ -143,7 +143,7 @@ app.scene("a write the store refuses strikes its row, shows the store's words, a
   await app.page.clickNode(`document.querySelectorAll(".item-press")[1]`);
   await app.page.waitFor(`${task(1)}.classList.contains("refused")`);
   assert.equal(await app.page.evaluate(`${states}[1]`), "Needs a second person", "the store's own words");
-  assert.deepEqual(await app.page.evaluate(presses), ["Done", "Try again"]);
+  assert.deepEqual(await app.page.evaluate(presses), ["Done", "Done"]);
   assert.deepEqual(await app.page.evaluate(heights), before, "the refusal fits the row");
   assert.equal(await app.page.evaluate(`getComputedStyle(${task(1)}.querySelector(".item-title")).textDecorationLine`), "none", "the title is not struck: a strike reads as done");
   assert.equal(await app.page.evaluate(`getComputedStyle(${task(1)}.querySelector(".item-facts")).color`), "rgb(179, 38, 30)", "the words are in the error colour");

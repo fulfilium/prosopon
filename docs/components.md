@@ -81,7 +81,7 @@ handles it. At phone width (390 pt) the person sees:
 | just tapped (under 100 ms) | the row in its new standing ("Done" for "Open"); the press reads "Undo" | shown, the same picture as done |
 | on its way | nothing new; the row in place is the answer | hidden for 10 s, then the secondary line reads "Not saved yet. Still trying." in its own height |
 | kept here | nothing on the row; one line pinned to the foot of the page: "Offline. Your changes are kept on this device and go when the connection is back." | hidden on the row, one line per page |
-| refused | the store's words in place of the secondary line, whole, wrapping if long, so the row grows downward and its title and press stay; the press reads "Try again" at its own size | shown |
+| refused | the store's words in place of the secondary line, whole, wrapping if long, so the row grows downward and its title and press stay; the press keeps its label and sends the same act | shown |
 | done | the same as just tapped | shown |
 | undone | an act that removes a row is followed by a toast at the foot, "Removed. Undo", for 5 s; a change in place has its own press as its undo | shown only where the act removes |
 
