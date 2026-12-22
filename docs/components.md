@@ -359,13 +359,19 @@ pub fn catalogue() -> Vec<Catalogued>;
   checked in, so none can be stale, and CI fails when the sources break one of the generator's
   rules. There is one catalogue, not a second one for agents. It goes whole into every page brief
   and is not offered as a tool, because an offered outline goes unread.
-  - *What #71 gives.* Every public item of the listed crates, one signature line and the first
-    sentence of its doc, under the module a user names it by.
+  - *What #71 gives.* Every public item of the listed crates under the module a user names it by.
+  - *What is printed whole.* A page is written with `components`, `viewtree`, `prosopon` and
+    `prosopon-store`: each item of these has its signature line and the first sentence of its doc,
+    and each enum its variants' fields. The other listed crates are machines of their own, which a
+    page reads about when it uses one: the catalogue prints their items by name, one line a module,
+    and `cargo run -p catalogue -- <crate>` prints any listed crate whole. Which crate prints how
+    is one column of the list in `crates/catalogue/src/catalogue.rs`.
   - *What the extension adds, for the surface.* Each entry of `components` gains three lines: its
     law (the one-line doc of its test in `laws.rs`), the wrong page it refuses (§3.6, the doc
     line of its `trybuild` case) and a worked call (its first doctest). After the crates come the
-    two worked pages of §6, surface and inside, included from `crates/components/examples/`,
-    which compile, and the ordered list of §12.
+    worked pages, included from `crates/components/examples/`, which compile (the two of §6 and
+    a list with a part shared through a store); then the recipe box's manifest, `main.ts` and
+    module types, which is what an application needs to mount a page; then the ordered list of §12.
   - *The extension in #71's types.* `Line { signature, doc }` gains `law`, `refuses` and
     `example`, each an `Option<String>`. The reader of `laws.rs` and `tests/ui/` keys them by
     item name; it reads the `laws` module, which #71 leaves out of the list, without listing it.
@@ -433,7 +439,9 @@ over(State::answers, pile(                       // a prism: loading | refused |
 ### What is compiled now
 
 The two pages are compiled files in `crates/components/examples/` (`about.rs`, `keyed_list.rs`), and
-the catalogue ends with them. They use master's names, which differ from the sketches here:
+the catalogue prints them with a third, `shared_list.rs`: a store's schema, a part placed `shared`, a
+write from an act, a refusal on its row and a store of record the page holds. They use master's
+names, which differ from the sketches here:
 
 - the back of a page is `Back::Nowhere`, not `Back::None`;
 - the About page is `page(head("About this office"), read(&A).zip(read(&B)), |&(a, b)| ..)` with `question!`
@@ -746,6 +754,8 @@ Stages in the same wave need nothing from each other and can run at the same tim
    lines to #71's generator (§5), a doctest on every surface item, and the two pages of §6 as
    compiled files in `crates/components/examples/`. Deletes nothing. Needs #71 merged, and 6 and
    7. It shows the catalogue under its cap.
+   After run 1 the catalogue also prints what that run read elsewhere (§5): how a schema is
+   declared, how a page is mounted and the fields of every enum's variants.
 
 **Then.**
 
@@ -774,8 +784,9 @@ The catalogue lists items by crate and module, as #71 sorts them. The extension 
 surface in the order a page is written. That order is for the reader of a page and the agent's
 brief, not a course for a learner:
 
-The order is six steps: data, reads, view, acts, libraries and inside. It lives in `ORDER` in
-`crates/catalogue/src/catalogue.rs`, which names only what master holds, and this paper keeps no copy of it.
+The order is six steps: data, reads, view, acts, libraries and inside. After them it says where
+an application's files go. It lives in `ORDER` in `crates/catalogue/src/catalogue.rs`, which names
+only what master holds, and this paper keeps no copy of it.
 
 **The common call is the shortest.** The most-used pieces, in the measured order of §9:
 `meta`, `lists::list`, the marks (no call at all), `shell::page`, `button`, `item` (the row and

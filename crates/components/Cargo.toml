@@ -19,9 +19,19 @@ ts-rs.workspace = true
 viewtree = { path = "../viewtree", features = ["host"] }
 
 [dev-dependencies]
-proptest.workspace = true
+prodrome = { workspace = true }
+prodrome_wasm_exports = { workspace = true }
+prosopon = { path = "../prosopon" }
+prosopon-store = { path = "../prosopon-store" }
 serde_json.workspace = true
+
+# The tests' tools do not build for the browser, and the examples do.
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+proptest.workspace = true
 trybuild = "1"
+
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen = "=0.2.127"
 
 [[test]]
 name = "catalogue"

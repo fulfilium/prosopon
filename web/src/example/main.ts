@@ -5,23 +5,16 @@
 // with the count and its square as plain words in the answer's `html` field, which holds no markup, and the door places
 // them as text. An application that typesets answers there with the compiler's HTML.
 
-import host from "../prosopon/host"
 import effects from "../prosopon/effects"
 import painter from "../prosopon/painter"
 import plain from "../prosopon/plain"
 import awaited from "../prosopon/awaited"
-import { VERDICTS } from "../wire/generated/prosopon"
-import type { Effect, Input } from "../wire/generated/prosopon"
-import type { Answer, Handle } from "../wire/generated/viewtree"
+import type { Answer } from "../wire/generated/viewtree"
 import sources from "../prosopon/sources"
 import type { Fetching, Syncing } from "../wire/generated/viewtree"
 import init, { AboutPage, ExampleOffice, ExamplePage } from "./example.js"
 
-// The program's context holds nothing (`prosopon::Nothing`); `object` stands for it, as the generated `Nothing` admits no `type` tag.
-type In = Input<object, Handle, Handle, Handle> | sources.Stored
-type Out = Effect<Handle, never>
 type Source = Syncing<string> | Fetching
-type Around = { readonly box: () => Element }
 
 const TYPESET = /^\/typeset\/(-?\d+)$/
 
@@ -41,14 +34,6 @@ const answer = (path: string): Promise<Answer> =>
     ? Promise.resolve(plain.refused(path))
     : new Promise<void>(resume => setTimeout(resume, answering === "slow" ? 3000 : 0)).then(() => typeset(path))
 
-const ports: effects.Ports = {
-  read: answer,
-  // The page asks no write of the host: the runtime sends the tasks itself.
-  post: path => Promise.resolve(plain.refused(path)),
-  toast: plain.toast,
-  offered: 5000,
-}
-
 const blocks = awaited.kept()
 
 // A block shows its words as text, never as markup.
@@ -58,20 +43,6 @@ const door: painter.Door = {
   plain: words,
   held: key => blocks.held(key).then(content => (content === null ? null : fallback => words(content === "" ? fallback : content))),
   owns: () => false,
-}
-
-// This page holds no question to ask again, no address and no tile, so an effect that names one is told to the reader.
-const nowhere = plain.nowhere<In, Around>
-
-const handlers: host.Handlers<In, Out, Around> = {
-  ...effects.performs<Around>(ports),
-  Rendered: e => blocks.join(e.pairs),
-  Again: nowhere,
-  Go: nowhere,
-  Leave: nowhere,
-  Replace: nowhere,
-  Back: nowhere,
-  Release: nowhere,
 }
 
 await init({ module_or_path: new URL("./example_bg.wasm", import.meta.url) })
@@ -104,23 +75,13 @@ globalThis.fetch = (input, init) => {
 // `?page=about` is the About page, which only reads what the office answers. Its chrome is told the person's time zone.
 const about = new URLSearchParams(location.search).get("page") === "about"
 
-const root = document.getElementById("root")
-if (root === null) throw new Error("the page has no #root")
-const box = (): Element => document.scrollingElement ?? document.documentElement
-
-plain.mount<In, Out, Handle, Source, Around>(
-  {
-    page: about ? "about" : "example",
-    flags: () => (about ? JSON.stringify(-new Date().getTimezoneOffset()) : JSON.stringify({ actor: "ada", epoch: Date.now(), objects: JSON.parse(office.frame()).objects })),
-    make: flags => (about ? new AboutPage(flags) : new ExamplePage(flags)),
-    door,
-    box,
-    around: { box },
-    verdicts: VERDICTS,
-    handlers,
-    listen: (slot, source, send) => (source.type === "Get" ? sources.fetching(source, slot, send) : sources.store(OFFICE, source, slot, send)),
-    // The About page is a page of reads: it asks nothing of its surroundings, so it is told none.
-    ...(about ? {} : { surroundings: { input: () => ({ type: "Context" as const }), hear: [] } }),
-  },
-  root,
-)
+plain.mount<sources.Stored, Source>({
+  page: about ? "about" : "example",
+  flags: () => (about ? JSON.stringify(-new Date().getTimezoneOffset()) : JSON.stringify({ actor: "ada", epoch: Date.now(), objects: JSON.parse(office.frame()).objects })),
+  make: flags => (about ? new AboutPage(flags) : new ExamplePage(flags)),
+  door,
+  // The page asks no write of the host: the runtime sends the tasks itself.
+  ports: { read: answer },
+  handlers: { Rendered: e => blocks.join(e.pairs) },
+  listen: (slot, source, send) => (source.type === "Get" ? sources.fetching(source, slot, send) : sources.store(OFFICE, source, slot, send)),
+})

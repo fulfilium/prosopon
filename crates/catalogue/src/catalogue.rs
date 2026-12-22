@@ -19,12 +19,16 @@ const LIMIT: usize = 100_000;
 /// What the components section, the worked pages and the order of a page may take together.
 const COMPONENTS_LIMIT: usize = 48_000;
 
-/// The pages that the catalogue shows in full, as compiled files of the surface crate.
-const PAGES: [&str; 2] = [
+/// The files that the catalogue shows in full: pages that the surface crate compiles, then an application's manifest,
+/// the script that mounts it and the declaration of its module, which `tsc` compiles.
+const PAGES: [&str; 6] = [
     "crates/components/examples/about.rs",
     "crates/components/examples/keyed_list.rs",
+    "crates/components/examples/shared_list.rs",
+    "crates/prosopon-recipes/Cargo.toml",
+    "web/src/recipes/main.ts",
+    "web/src/recipes/recipes.d.ts",
 ];
-
 /// The order a page is written in, for the reader of a page and for a brief.
 const ORDER: &str = "\n## The order of a page\n\n\
     1. data: a `#[derive(Parts)]` state, each field placed `view`, `device` or `shared`\n\
@@ -33,31 +37,54 @@ const ORDER: &str = "\n## The order of a page\n\n\
     4. acts: an `Act` sum, answered by `Page::act` with an `Update`\n\
     5. libraries: `lists` (`list`, `grouped`) and `shell`\n\
     6. inside: `over`, the optics and the laws\n\n\
-    `button`, `button_unavailable`, `row` and `page` take three arguments or fewer; `list` takes nine.\n";
+    `button`, `button_unavailable`, `row` and `page` take three arguments or fewer; `list` takes nine.\n\n\
+    An application `<app>` is the crate `crates/prosopon-<app>` (`cdylib` and `rlib`, a member of the workspace),\n\
+    which exports the page with `viewtree::export_element!` and a demo's `Office`; `web/src/<app>/main.ts`, with `<app>.d.ts` for that module;\n\
+    and `web/<app>/index.html`, which links `tokens.css` and `components.css` and loads `./main.js` over\n\
+    `<div id=\"root\">`. Add the name to `names` and `assets` in `flake.nix`. `web/run.sh <app>` builds and serves it.\n";
 
 fn worked_pages(root: &Path) -> Result<String, String> {
-    let mut out =
-        String::from("\n## Worked pages\n\nCompiled files of `crates/components/examples`.\n");
+    let mut out = String::from(
+        "\n## Worked pages\n\nCompiled files: pages of `crates/components/examples`, then an application's manifest, the script that mounts it and its module's types.\n",
+    );
     for path in PAGES {
         let text = std::fs::read_to_string(root.join(path)).map_err(|e| format!("{path}: {e}"))?;
-        let _ = write!(out, "\n### {path}\n\n```rust\n{}```\n", text.trim_start());
+        let language = match Path::new(path).extension().and_then(|e| e.to_str()) {
+            Some("ts") => "ts",
+            Some("toml") => "toml",
+            _ => "rust",
+        };
+        let _ = write!(
+            out,
+            "\n### {path}\n\n```{language}\n{}```\n",
+            text.trim_start()
+        );
     }
     out.push_str(ORDER);
     Ok(out)
 }
 
+/// How the whole catalogue prints a crate.
+#[derive(Clone, Copy)]
+enum Print {
+    /// Every item with its signature: a page is written with these crates.
+    Whole,
+    /// The names alone: a machine of its own, which a page reads about when it uses it.
+    Names,
+}
+
 /// The crates an application builds on. The derive crates are read only for what `viewtree` and `clocked` re-export.
-const LISTED: &[&str] = &[
-    "clocked",
-    "components",
-    "prosopon",
-    "prosopon-store",
-    "scene",
-    "sourcefield",
-    "tiles",
-    "tileshost",
-    "typeset",
-    "viewtree",
+const LISTED: &[(&str, Print)] = &[
+    ("clocked", Print::Names),
+    ("components", Print::Whole),
+    ("prosopon", Print::Whole),
+    ("prosopon-store", Print::Whole),
+    ("scene", Print::Names),
+    ("sourcefield", Print::Names),
+    ("tiles", Print::Names),
+    ("tileshost", Print::Names),
+    ("typeset", Print::Names),
+    ("viewtree", Print::Whole),
 ];
 const SUPPORT: &[&str] = &["clocked-derive", "viewtree-derive"];
 
@@ -80,6 +107,8 @@ const HOST_SIDE: &[&str] = &[
 ];
 
 struct Line {
+    /// The item's name, on the line of the item itself and not of its members.
+    name: Option<String>,
     signature: String,
     doc: Option<String>,
     /// What the item's test in `components::laws` states.
@@ -93,6 +122,7 @@ struct Line {
 impl Line {
     fn new(signature: String, doc: Option<String>) -> Self {
         Self {
+            name: None,
             signature,
             doc,
             law: None,
@@ -114,8 +144,16 @@ struct Book<'a> {
     evidence: RefCell<Evidence>,
 }
 
-pub fn render(root: &Path) -> Result<String, String> {
-    let tree = Tree::load(root, LISTED, SUPPORT)?;
+/// The whole catalogue, or one listed crate with every signature when `only` names it. The limits are the whole one's.
+pub fn render(root: &Path, only: Option<&str>) -> Result<String, String> {
+    let listed: Vec<&str> = LISTED.iter().map(|(name, _)| *name).collect();
+    if let Some(name) = only.filter(|n| !listed.contains(n)) {
+        return Err(format!(
+            "`{name}` is not a crate of the catalogue; those are {}",
+            listed.join(", ")
+        ));
+    }
+    let tree = Tree::load(root, &listed, SUPPORT)?;
     let mut book = Book {
         impls: inherent_impls(&tree)?,
         tree: &tree,
@@ -127,6 +165,9 @@ pub fn render(root: &Path) -> Result<String, String> {
         book.walk(c.root, krate, &mut Vec::new())?;
     }
     book.evidence.borrow().finish()?;
+    if let Some(name) = only {
+        return Ok(book.one(name));
+    }
     let (text, components) = book.text(&worked_pages(root)?);
     if components > COMPONENTS_LIMIT {
         return Err(format!(
@@ -294,6 +335,9 @@ impl Book<'_> {
                 }
             }
         }
+        if let Some(head) = lines.first_mut() {
+            head.name = item_name(item);
+        }
         self.add_evidence(m, item, &mut lines)?;
         Ok(lines)
     }
@@ -335,46 +379,84 @@ impl Book<'_> {
             "# Catalogue\n\n\
              The public items of this library, one line each: the signature, then the first line of its doc. A method or an\n\
              associated item is written `fn Type::name`. Bounds are shortened, private fields are `..`.\n\
+             A crate that a page is not written with is listed by the names of its items: `cargo run -p catalogue -- <crate>`\n\
+             prints any crate with its signatures.\n\
              Generated by `cargo run -p catalogue`; do not edit.\n",
         );
-        let mut last = None;
         let mut components = pages.len();
-        for ((krate, path), lines) in &self.sections {
-            let c = &self.tree.crates[*krate];
+        for (krate, (name, print)) in LISTED.iter().enumerate() {
             let before = out.len();
-            if last != Some(*krate) {
-                let _ = write!(out, "\n## {}\n\n{}\n", c.name, c.description);
-                last = Some(*krate);
-            }
-            if path.is_empty() {
-                out.push('\n');
-            } else {
-                let _ = write!(out, "\n### {}::{path}\n", c.name.replace('-', "_"));
-            }
-            for line in lines {
-                out.push_str("- ");
-                out.push_str(&line.signature);
-                if let Some(doc) = &line.doc {
-                    out.push_str(" // ");
-                    out.push_str(doc);
-                }
-                out.push('\n');
-                for (what, text) in [
-                    ("law", &line.law),
-                    ("refuses", &line.refuses),
-                    ("example", &line.example),
-                ] {
-                    if let Some(text) = text {
-                        let _ = writeln!(out, "  - {what}: {text}");
-                    }
-                }
-            }
-            if c.name == SURFACE_CRATE {
+            self.section(&mut out, krate, *print);
+            if *name == SURFACE_CRATE {
                 components += out.len() - before;
             }
         }
         out.push_str(pages);
         (out, components)
+    }
+
+    fn one(&self, name: &str) -> String {
+        let mut out = String::new();
+        for (krate, _) in LISTED.iter().enumerate().filter(|(_, (n, _))| *n == name) {
+            self.section(&mut out, krate, Print::Whole);
+        }
+        out
+    }
+
+    /// A crate's heading and its modules. `Tree::load` numbers the listed crates in the order of `LISTED`.
+    fn section(&self, out: &mut String, krate: usize, print: Print) {
+        let c = &self.tree.crates[krate];
+        let _ = write!(out, "\n## {}\n\n{}\n", c.name, c.description);
+        let modules = self
+            .sections
+            .range((krate, String::new())..(krate + 1, String::new()));
+        for ((_, path), lines) in modules {
+            let module = if path.is_empty() {
+                c.name.replace('-', "_")
+            } else {
+                format!("{}::{path}", c.name.replace('-', "_"))
+            };
+            match print {
+                Print::Names => {
+                    let mut names: Vec<&str> =
+                        lines.iter().filter_map(|l| l.name.as_deref()).collect();
+                    let mut seen = HashSet::new();
+                    names.retain(|n| seen.insert(*n));
+                    let _ = writeln!(out, "- {module}: {}", names.join(", "));
+                }
+                Print::Whole => {
+                    if path.is_empty() {
+                        out.push('\n');
+                    } else {
+                        let _ = writeln!(out, "\n### {module}");
+                    }
+                    for line in lines {
+                        line.write(out);
+                    }
+                }
+            }
+        }
+    }
+}
+
+impl Line {
+    fn write(&self, out: &mut String) {
+        out.push_str("- ");
+        out.push_str(&self.signature);
+        if let Some(doc) = &self.doc {
+            out.push_str(" // ");
+            out.push_str(doc);
+        }
+        out.push('\n');
+        for (what, text) in [
+            ("law", &self.law),
+            ("refuses", &self.refuses),
+            ("example", &self.example),
+        ] {
+            if let Some(text) = text {
+                let _ = writeln!(out, "  - {what}: {text}");
+            }
+        }
     }
 }
 
@@ -433,9 +515,6 @@ fn macro_kind(attrs: &[Attribute]) -> Option<String> {
     None
 }
 
-/// The longest an enum is written with its variants' fields.
-const ENUM_WIDTH: usize = 160;
-
 /// The longest a doc line gets, in characters.
 const DOC_WIDTH: usize = 60;
 
@@ -453,8 +532,7 @@ pub fn first_sentence(line: &str, width: usize) -> String {
     format!("{}…", words.trim_end_matches([',', ';', ':']))
 }
 
-/// The first line of the item's doc.
-/// An enum on one line; when that is too long, with the variant names alone, the payloads being in the source.
+/// An enum on one line, with its variants' fields: a page constructs and matches them.
 fn enum_signature(e: &syn::ItemEnum) -> String {
     let mut e = e.clone();
     e.attrs.clear();
@@ -463,11 +541,6 @@ fn enum_signature(e: &syn::ItemEnum) -> String {
         v.attrs.clear();
         v.fields.iter_mut().for_each(|f| f.attrs.clear());
     }
-    let full = shorten(&print(Item::Enum(e.clone())));
-    if full.len() <= ENUM_WIDTH {
-        return full;
-    }
-    e.variants.iter_mut().for_each(|v| v.fields = Fields::Unit);
     shorten(&print(Item::Enum(e)))
 }
 
