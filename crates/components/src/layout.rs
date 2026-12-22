@@ -129,6 +129,14 @@ fn names() -> Vec<Layout<()>> {
         .collect()
 }
 
+/// A box with a count pinned to its corner: the second part sits over the first.
+fn badged() -> Vec<Layout<()>> {
+    vec![
+        Layout::one("box", view! { Div "stack-box" [label("Inbox")] }),
+        Layout::one("badge", view! { P "stack-badge" ["3"] }),
+    ]
+}
+
 /// Each named layout over the same three labels, and the empty one.
 #[must_use]
 pub(crate) fn catalogue() -> Vec<Catalogued> {
@@ -138,7 +146,7 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
         [
             ("column", drawn(column("names", names()))),
             ("row", drawn(row("names", names()))),
-            ("stack", drawn(stack("names", names()))),
+            ("stack", drawn(stack("inbox", badged()))),
             ("tiles", drawn(tiles("names", names()))),
             ("empty", drawn(column("names", Vec::new()))),
         ],
