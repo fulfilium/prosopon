@@ -723,6 +723,45 @@ body:has(#view.tiled) {
   font-weight: 600;
 }
 
+/* A notice (`toast.ts`, and `plain.ts`'s standing "N updates"): one bar over the foot of the page, its words and at most
+   one press. It is fixed, so it moves nothing. Its colours are the text's and the surface's, changed over. */
+.toast {
+  position: fixed;
+  inset-inline: var(--s-3);
+  bottom: calc(var(--s-3) + env(safe-area-inset-bottom));
+  z-index: var(--z-toast);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  box-sizing: border-box;
+  max-width: 40rem;
+  min-height: var(--tap);
+  margin: 0 auto;
+  padding: 0 var(--s-2) 0 var(--s-4);
+  border-radius: var(--r-card);
+  background: var(--ink);
+  color: var(--surface);
+  font: 400 var(--t-body) / 1.3 var(--f-sans);
+}
+
+.toast[hidden] {
+  display: none;
+}
+
+.toast button {
+  flex: none;
+  min-height: var(--tap);
+  min-width: var(--tap);
+  padding: 0 var(--s-3);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 600 var(--t-body) / 1 var(--f-sans);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 /* The one line for writes kept on this device, the root's last child, drawn by the runtime. It stays in the
    flow, so the page ends with room as tall as the line, and it sticks to the viewport's bottom while the page scrolls
    above it. The page sets its colours: `--offline` under the words and `--on-offline` for them. */
