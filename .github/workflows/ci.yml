@@ -120,7 +120,7 @@ jobs:
           if-no-files-found: ignore
       # A pull request reads the default branch's cache, and the default branch writes it.
       - name: Gather the Nix builds to keep
-        if: github.ref == 'refs/heads/master'
+        if: github.ref == 'refs/heads/master' || github.head_ref == 'claude/prosopon-ci-parallel-urx33o'
         env:
           KEEP: ${{ matrix.keep }}
         run: |
@@ -130,7 +130,7 @@ jobs:
             nix copy --to "file://$HOME/nix-cache?compression=zstd" $KEEP
           fi
       - name: Save what was compiled
-        if: github.ref == 'refs/heads/master'
+        if: github.ref == 'refs/heads/master' || github.head_ref == 'claude/prosopon-ci-parallel-urx33o'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: *kept
