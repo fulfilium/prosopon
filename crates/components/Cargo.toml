@@ -21,6 +21,7 @@ viewtree = { path = "../viewtree", features = ["host"] }
 [dev-dependencies]
 proptest.workspace = true
 serde_json.workspace = true
+trybuild = "1"
 
 [[test]]
 name = "catalogue"
@@ -29,6 +30,10 @@ path = "tests/catalogue.rs"
 [[test]]
 name = "contract"
 path = "tests/contract.rs"
+
+[[test]]
+name = "diagnostics"
+path = "tests/diagnostics.rs"
 
 [[test]]
 name = "gesture"

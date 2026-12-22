@@ -15,6 +15,12 @@ use crate::node::Node;
 use crate::state::{Field, KnownPart, Part, Parts};
 
 /// Where in an `A` there are foci, and what is known of each.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not an optic",
+    label = "`over` and `list` take the way into a part, not the part's value",
+    note = "a field of the page's state is `Via::<State, StateField>::new()`: the `Parts` derive names the marker after the struct and the field",
+    note = "a keyed part's entries are `Each::<Part>::new()`, a sum's case is a type that implements `Prism`, and `Then(outer, inner)` joins two"
+)]
 pub trait Optic<A> {
     /// Names a place: `()` for one that is the only one, the entry's key for a keyed collection.
     type Key: Clone + Ord + Debug;
