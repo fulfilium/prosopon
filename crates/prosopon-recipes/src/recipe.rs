@@ -65,7 +65,7 @@ impl Line {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Literal)]
 pub struct Recipe {
     pub title: Line,
-    #[literal(with = crate::book::minutes)]
+    #[literal(with = prosopon_store::records::not_zero)]
     pub minutes: Option<NonZeroU32>,
     pub course: Course,
     pub tags: BTreeSet<Tag>,
