@@ -777,6 +777,9 @@ Stages in the same wave need nothing from each other and can run at the same tim
     looks that the recipe box showed to be wrong at phone width: the toast, what a sheet covers, its
     sides and its title, a lit chip's width, a refused item's words, the mark of an item that opens, an
     unavailable button's reason, and a field in a row.
+    Also done, from run 2's list: the room at a page's end under a notice, a refused row that keeps
+    its press's label, the search field's clear cross, the gap around a list, and the catalogue's
+    misread lines.
 
 ## 12. The order of the catalogue, and what a page reads as
 
