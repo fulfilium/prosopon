@@ -10,9 +10,9 @@ mod seeds;
 use std::collections::{BTreeMap, BTreeSet};
 
 use components::{
-    Action, Actions, Answered, Back, Chosen, Field, Fold, Go, Heard, Inset, Kind, LayerId, Layout,
-    Opener, Said, Share, Sheet, Tick, Tone, Typed, action_sheet, button, button_unavailable,
-    checkbox, chips, choice, column, field, item, label, list, page, row,
+    Action, Actions, Answered, Back, Body, Chosen, Field, Fold, Go, Heard, Inset, Kind, LayerId,
+    Layout, Opener, Said, Share, Sheet, Tick, Tone, Typed, action_sheet, button,
+    button_unavailable, checkbox, chips, choice, column, field, item, label, list, page, row,
 };
 use prosopon::reply::Reply;
 use prosopon_store::shelf::{Object, Shelf};
@@ -243,10 +243,9 @@ fn shelf(known: &Known<Recipes>) -> Node<Act> {
         .with("search", field(&searching, Act::Search))
         .with("tags", tag_chips(lit, Act::Light))
         .with("cards", cards)
-        .with("clear", press)
-        .with("missing-floating-button", label("missing: floating button"))
-        .with("add", button("Add", add));
-    page("Recipes", Back::Nowhere, column(body))
+        .with("clear", press);
+    let body = Body::Acting(column(body), "Add".into(), add);
+    page("Recipes", Back::Nowhere, body)
 }
 
 fn tag_chips<A: Clone + 'static>(lit: &BTreeSet<Tag>, press: impl Fn(Tag) -> A) -> Node<A> {

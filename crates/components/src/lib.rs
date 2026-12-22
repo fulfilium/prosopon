@@ -45,5 +45,5 @@ pub use lists::{Answered, Pile, grouped, list};
 pub use scene::Share;
 pub use settle::Settle;
 pub use sheet::{Grab, Seat, Sheet};
-pub use shell::{Back, page};
+pub use shell::{Back, Body, page};
 pub use toggle::{Role, Switch, toggle};
