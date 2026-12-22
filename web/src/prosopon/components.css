@@ -847,27 +847,26 @@ body:has(#view.tiled) {
   cursor: pointer;
 }
 
-/* The one line for writes kept on this device, the root's last child, drawn by the runtime. It stays in the
-   flow, so the page ends with room as tall as the line, and it sticks to the viewport's bottom while the page scrolls
-   above it; under an open sheet it is fixed there, because the sheet stands on it. Above it is the room the notices
-   take (`--room`, `floor.ts`), so the last row scrolls clear of them; a tiled page does not scroll. The page may set its colours,
-   `--offline` under the words and `--on-offline` for them; unset, they are a notice's. */
+/* The one line for writes kept on this device, the root's last child, drawn by the runtime. It stands at the
+   viewport's foot, out of the flow, so nothing moves it. `.pinned` holds the page's end in one room for all that
+   stands at the foot, the line and the notices above it (`--room`, `floor.ts`), so the last row scrolls clear of
+   them. A tiled page does not scroll, and each tile scrolls itself: there the line stays in its tile's flow, stuck to
+   the tile's bottom, except under an open sheet, which stands on it. The page may set its colours, `--offline` under
+   the words and `--on-offline` for them; unset, they are a notice's. */
 :where(:root) {
   --offline: var(--ink);
   --on-offline: var(--surface);
 }
 
 .pinned {
-  position: sticky;
-  bottom: 0;
   margin-top: calc(var(--s-3) + var(--room, 0px));
 }
 
-body:has(#view.tiled) .pinned {
-  margin-top: var(--s-3);
-}
-
 .pinned > * {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: var(--z-toast);
   margin: 0;
   padding: 0.5rem 1rem;
   background: var(--offline);
@@ -875,11 +874,14 @@ body:has(#view.tiled) .pinned {
   font-size: 0.85rem;
 }
 
-body:has(.sheet-layer) .pinned > * {
-  position: fixed;
-  inset-inline: 0;
+body:has(#view.tiled) .pinned {
+  position: sticky;
   bottom: 0;
-  z-index: var(--z-toast);
+  margin-top: var(--s-3);
+}
+
+body:has(#view.tiled):not(:has(.sheet-layer)) .pinned > * {
+  position: static;
 }
 
 /* The named layouts of `components::layout`: how the views of one run sit inside the view that holds them. */

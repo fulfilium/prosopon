@@ -3,8 +3,9 @@
 // the height of the line for writes kept on this device, which a toast stands on. It is measured, because the words of a
 // notice wrap as the screen and the text size have it.
 //
-// `--room` is the height of the notices above the line: the page ends in that much room, so its last row scrolls clear of
-// them. A room a notice leaves behind goes only as it leaves the view (`scroll.kept`), so nothing the person reads moves.
+// `--room` is the same height as `--floor` without the sheet's rule: the page ends in that much room, so its last row
+// scrolls clear of the line and the notices, which all stand fixed over the foot. The room is after the last row, and it
+// shrinks only as far as the page can without scrolling back (`scroll.kept`), so a notice moves nothing the person reads.
 //
 // While a sheet is open `--floor` rises and never falls: a new notice must not cover the sheet's last button, and a
 // notice that leaves must not move a button under a tap. It is read afresh when the sheet closes.
@@ -36,11 +37,11 @@ export namespace floor {
       // The line first: a toast stands on it, so its place is read once the line's height is set.
       const pinned = Math.max(0, ...boxes(LINE).map(box => box.height))
       root.style.setProperty("--pinned", `${pinned}px`)
-      // The line counts by its height, not its place: on a short page it sits in the flow, above the foot.
+      // The line counts by its height, not its place: on a tiled page it sits in its tile's flow.
       const now = Math.max(pinned, ...boxes(TOAST).map(box => root.clientHeight - box.top))
       floor = document.querySelector(SHEET) === null ? now : Math.max(floor, now)
       root.style.setProperty("--floor", `${floor}px`)
-      wanted = now - pinned
+      wanted = now
       fit()
     }
     new MutationObserver(publish).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "data-layer"] })

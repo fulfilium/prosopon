@@ -219,7 +219,7 @@ app.scene("a task added while the server is out of reach counts at once and is k
   await app.page.evaluate(`window.scrollTo(0, document.documentElement.scrollHeight)`);
   assert.equal(
     await app.page.evaluate(
-      `document.querySelector(".add").getBoundingClientRect().bottom <= document.querySelector(".pinned").getBoundingClientRect().top`,
+      `document.querySelector(".add").getBoundingClientRect().bottom <= document.querySelector(".pinned > *").getBoundingClientRect().top`,
     ),
     true,
     "at the page's end the offline line is under the last row and covers nothing",
