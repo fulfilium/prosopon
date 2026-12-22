@@ -19,7 +19,6 @@ The page shows `missing: …` where the first two belong.
 
 ## What the library did at phone width
 
-- A sheet's body has no padding at its sides, so fields and buttons touch its edges.
 - Controls touch one another unless the application gathers them with `column` or `row`.
 - `button_unavailable` gives its reason to a screen reader only, so the form also says it under the field.
 - The title of a sheet and of an action sheet looks like a fold, with a chevron.

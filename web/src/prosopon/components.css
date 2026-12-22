@@ -333,6 +333,11 @@
   background: var(--rule);
 }
 
+/* The body keeps clear of the sheet's sides and of the screen's foot. */
+.sheet > .disclosure > .fold-body {
+  padding: 0 var(--s-3) max(var(--s-3), env(safe-area-inset-bottom));
+}
+
 /* An action sheet's actions: a column of full-width buttons. */
 .actions {
   display: flex;
