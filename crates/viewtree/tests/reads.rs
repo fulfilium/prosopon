@@ -8,8 +8,8 @@ use viewtree::Program;
 use viewtree::kit::{Reading, para};
 use viewtree::node::{Node, Tag, el};
 use viewtree::reads::{
-    Body, Defines, Frame, Head, Msg, Newest, Page, Question, Read, Reads, Standing, head, page,
-    read, read_after,
+    Body, Defines, Fetching, Frame, Head, Msg, Newest, Page, Question, Read, Reads, Standing, head,
+    page, read, read_after,
 };
 
 /// A question with a path, the answer a number.
@@ -308,7 +308,67 @@ fn msg() -> impl Strategy<Value = Msg> {
     ]
 }
 
+/// The paths the page is listening to.
+fn asked(newest: &Newest) -> BTreeSet<String> {
+    <Reads<Titled> as Program>::subscriptions(newest)
+        .iter()
+        .filter_map(|(_, source)| match source {
+            Fetching::Get { path } => Some(path.clone()),
+            Fetching::Wait => None,
+        })
+        .collect()
+}
+
+fn told_to(msgs: Vec<Msg>) -> Newest {
+    let mut newest = Newest::default();
+    for msg in msgs {
+        <Reads<Titled> as Program>::update(&mut newest, msg);
+    }
+    newest
+}
+
 proptest! {
+    /// A refusal of one path changes neither how another path's answer stands nor whether it is asked. A path is refused
+    /// only while it is asked, for the host drops what a source it no longer listens to says.
+    #[test]
+    fn a_refusal_touches_only_its_path(
+        told in proptest::collection::vec(msg(), 0..12),
+        which in any::<proptest::sample::Index>(),
+    ) {
+        let mut newest = told_to(told);
+        let listening: Vec<String> = asked(&newest).into_iter().collect();
+        if listening.is_empty() {
+            return Ok(());
+        }
+        let refused = which.get(&listening);
+        let others = |newest: &Newest| {
+            Titled::page()
+                .reads
+                .questions(newest)
+                .iter()
+                .filter(|path| *path != refused)
+                .map(|path| {
+                    let stands = read(&At(path.clone())).stand(newest);
+                    (path.clone(), stands, asked(newest).contains(path))
+                })
+                .collect::<Vec<_>>()
+        };
+        let before = others(&newest);
+        <Reads<Titled> as Program>::update(&mut newest, Msg::Refused {
+            path: refused.clone(),
+            words: "no".to_owned(),
+        });
+        prop_assert_eq!(others(&newest), before);
+    }
+
+    /// The press asks every question, whatever the page had been told.
+    #[test]
+    fn again_leaves_every_question_asked(told in proptest::collection::vec(msg(), 0..12)) {
+        let mut newest = told_to(told);
+        <Reads<Titled> as Program>::update(&mut newest, Msg::Again);
+        prop_assert_eq!(asked(&newest), Titled::page().reads.questions(&newest));
+    }
+
     /// The library's frame draws the head in every standing: whatever the page has been told, in whatever order.
     #[test]
     fn the_head_is_drawn_in_every_standing(told in proptest::collection::vec(msg(), 0..12)) {

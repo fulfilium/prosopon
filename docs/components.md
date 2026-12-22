@@ -803,7 +803,7 @@ The expression gives the set of questions the page asks: `questions(read(q)) = {
 host fetches, so the runtime listens to one `Fetching::Get { path }` for each path in that set and
 a `Fetching::Wait` when the server is out of reach; a web host serves every path in one general
 way. The answer's body decodes with `prodrome_json::FromJson`. The runtime asks again after a
-refusal or a lost connection, and knows when every answer has come. The page writes none of this.
+lost connection and on the press, and knows when every answer has come. The page writes none of this.
 The view gets `&T`, never a standing. The part of a page that reads no answer is its `Head`, given
 once next to the reads: a title and any text. The application gives one `Frame` to the runtime, once
 (`Reads<D, F = Plain>`): `Frame::draw` takes the page's `Head` and its `Standing` (`Shown`,
@@ -816,8 +816,12 @@ pure and has no clock, and the same instant is what `Behind` in the store pages 
 `Behind` is shown only when an answer was heard; offline before a first answer stands as `Refused`.
 A server's refusal arrives as its own heard case, `Refused { words }`, and stands as
 `Standing::Refused` in the server's words; a body that does not decode stands as `Refused` in the
-decoder's words. A refusal replaces what was held for its path and the source asks again on the
-press. The web source reads a status of 500 or more as `Unreached` (the server may come back), and
+decoder's words. A refusal is an answer: the server was reached, the refusal replaces what was
+held for its path, and every other question stays asked and shown. The sources are a function of
+what is held and whether the server was reached: online, one `Get` for each question that is not
+refused. No timer asks a refused question again; `Again`, and `Online` after a loss, forget the
+refusals, and a reload starts with none. A page with one refused question among answered ones has
+no press for it, because the frame is told only how the whole page stands. The web source reads a status of 500 or more as `Unreached` (the server may come back), and
 any other refusal as the server's words. `Plain` is the library's own drawing (§1). A page cannot
 name the frame. A page that wants to draw its own loading asks with `reading()`, which hands it the
 `Reading` of its answer. A host mounts a program of reads with no `surroundings`.
@@ -853,7 +857,8 @@ These figures were relayed from the application, which this paper does not read.
    `Syncing::Send { readings }` stays for a page with writes, which asks its readings by name.
 3. **Laws.** The applicative laws. `questions` maps `map` to the same set and `zip` to the union.
    `reading` asks the same questions and never shows loading for its own question once it has an
-   answer or a refusal. Asking an answered question again changes nothing. A page whose answers do
+   answer or a refusal. A refusal of one path changes neither how another path's answer stands nor
+   whether it is asked, and `Again` leaves every question asked. Asking an answered question again changes nothing. A page whose answers do
    not change does not redraw. The head is drawn in every standing. `Behind` is never shown before a
    first answer. Both are property tests in `crates/viewtree/tests/reads.rs`.
 4. **By construction.** The view sees `&T`, so it cannot draw a loading state or a retry of its
