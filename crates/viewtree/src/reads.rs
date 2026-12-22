@@ -8,13 +8,16 @@
 //! The set follows from the expression, with one named exception: [`read_after`] asks a question that depends on an
 //! answer, so its set holds the dependent path only once the first answer has come, and the page waits twice.
 //!
-//! [`page`] pairs a read with a view of the answer, `fn(&T) -> Node`. The view is given the answer and never a
-//! standing, so a page cannot forget the loading or the refused case. The application gives one [`Frame`] to the
-//! runtime, once: it draws a page's [`Standing`], the page's own view inside it when there is an answer, in the
-//! application's chrome. [`Plain`] is the frame the library draws when none is given: "Loading…" until every answer
-//! has come and, when the server was not reached and an answer is still missing, the words and a "Try again" press.
-//! An answer already held stays shown through a lost connection, as [`Standing::Behind`]. A page that wants the
-//! standing in its own view reads it with [`Read::reading`].
+//! [`page`] pairs a [`Head`], a read, and a view of the answer, `fn(&T) -> Node`. The head is what the page says
+//! whatever the answers. The view is given the answer and never a standing, so a page cannot forget the loading or
+//! the refused case. The application gives one [`Frame`] to the runtime, once: it draws the head, in every standing,
+//! and the page's [`Standing`], the page's own view inside it when there is an answer, in the application's chrome.
+//! [`Plain`] is the frame the library draws when none is given: "Loading…" until every answer has come and, when the
+//! server was not reached and an answer is still missing, the words and a "Try again" press. An answer already held
+//! stays shown through a lost connection, as [`Standing::Behind`], which says since when: the instant the source
+//! stamped on the newest answer held. A server that refuses a question is a [`Standing::Refused`] in its own words,
+//! as is a body that does not decode, in the decoder's. A page that wants the standing in its own view reads it with
+//! [`Read::reading`].
 //!
 //! The runtime holds the body of the newest answer to each path, as `Computes::Server { newest }` does for a page
 //! that writes, and listens to each path as a [`Fetching::Get`]. Offline, it waits for the network; "Try again", and
@@ -66,17 +69,32 @@ macro_rules! question {
 /// What a person sees while an answer is missing and the server was not reached.
 pub const NO_ANSWER: &str = "The answer did not come. Check the connection and try again.";
 
-/// The body of the newest answer to each path, as the server last said it, and whether it was reached.
+/// An answer to a path: its body, and the instant the source heard it, in milliseconds since the epoch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Body {
+    pub path: String,
+    pub body: Vec<u8>,
+    pub at: i64,
+}
+
+/// What the server last said to a path: a body, and when it was heard, or that it will not answer, in its words.
+#[derive(Debug, Clone, PartialEq)]
+enum Held {
+    Body { body: Vec<u8>, at: i64 },
+    Refused { words: String },
+}
+
+/// The newest answer to each path, as the server last said it, and whether it was reached.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Newest {
-    bodies: BTreeMap<String, Vec<u8>>,
+    held: BTreeMap<String, Held>,
     reach: Reach,
 }
 
 impl Default for Newest {
     fn default() -> Self {
         Self {
-            bodies: BTreeMap::new(),
+            held: BTreeMap::new(),
             reach: Reach::Online,
         }
     }
@@ -84,9 +102,27 @@ impl Default for Newest {
 
 impl Newest {
     /// The server answered `path`: the body replaces the one before it, and the server is reached.
-    pub fn hear(&mut self, path: String, body: Vec<u8>) {
-        self.bodies.insert(path, body);
+    pub fn hear(&mut self, Body { path, body, at }: Body) {
+        self.held.insert(path, Held::Body { body, at });
         self.reach = Reach::Online;
+    }
+
+    /// The server answered `path` that it will not, in these words. They stand in place of what it said before, and the
+    /// source waits to ask again.
+    pub fn refuse(&mut self, path: String, words: String) {
+        self.held.insert(path, Held::Refused { words });
+        self.reach = Reach::Offline;
+    }
+
+    /// When the newest of the answers held to `paths` was heard; none while none of them has come.
+    fn latest(&self, paths: &BTreeSet<String>) -> Option<i64> {
+        paths
+            .iter()
+            .filter_map(|path| match self.held.get(path) {
+                Some(Held::Body { at, .. }) => Some(*at),
+                Some(Held::Refused { .. }) | None => None,
+            })
+            .max()
     }
 
     /// The server was not reached. The answers held are kept.
@@ -104,13 +140,14 @@ impl Newest {
     }
 
     fn standing<A: FromJson>(&self, path: &str) -> Reading<A> {
-        match (self.bodies.get(path), self.reach) {
-            (Some(body), _) => prodrome_json::from_slice(body).map_or_else(
-                |_| Reading::Error {
-                    e: NO_ANSWER.to_owned(),
+        match (self.held.get(path), self.reach) {
+            (Some(Held::Body { body, .. }), _) => prodrome_json::from_slice(body).map_or_else(
+                |refused| Reading::Error {
+                    e: refused.to_string(),
                 },
                 |v| Reading::Val { v },
             ),
+            (Some(Held::Refused { words }), _) => Reading::Error { e: words.clone() },
             (None, Reach::Online) => Reading::Loading,
             (None, Reach::Offline) => Reading::Error {
                 e: NO_ANSWER.to_owned(),
@@ -237,16 +274,42 @@ impl<T: 'static> Read<T> {
     }
 }
 
-/// A page that reads: the answer, and how it is drawn.
+/// The part of a page that reads no answer: its title and the text that is fixed. It is given once, next to the reads,
+/// and the frame draws it in every standing, so a page that is loading or refused still says which page it is.
+pub struct Head<M> {
+    pub title: String,
+    pub text: Vec<Node<M>>,
+}
+
+/// A head of a title alone.
+#[must_use]
+pub fn head(title: impl Into<String>) -> Head<Never> {
+    Head {
+        title: title.into(),
+        text: Vec::new(),
+    }
+}
+
+impl<M> Head<M> {
+    /// The same head, with `text` after what it held.
+    #[must_use]
+    pub fn text(mut self, text: Node<M>) -> Self {
+        self.text.push(text);
+        self
+    }
+}
+
+/// A page that reads: what it says whatever the answers, the answers, and how they are drawn.
 pub struct Page<T> {
+    pub head: Head<Never>,
     pub reads: Read<T>,
     pub view: fn(&T) -> Node<Never>,
 }
 
 /// A page of what the server answers.
 #[must_use]
-pub const fn page<T>(reads: Read<T>, view: fn(&T) -> Node<Never>) -> Page<T> {
-    Page { reads, view }
+pub const fn page<T>(head: Head<Never>, reads: Read<T>, view: fn(&T) -> Node<Never>) -> Page<T> {
+    Page { head, reads, view }
 }
 
 /// An app's page of reads, as a type the runtime can name.
@@ -260,8 +323,8 @@ pub trait Defines: 'static {
 pub enum Standing<B> {
     /// Every answer is held and the server was reached at the last one.
     Shown(B),
-    /// Every answer is held, and the server was not reached since.
-    Behind(B),
+    /// Every answer is held, and the server was not reached since `since`, when the newest of them was heard.
+    Behind { body: B, since: i64 },
     /// An answer has not come.
     Loading,
     /// An answer will not come, or does not read, in these words.
@@ -273,7 +336,10 @@ impl<B> Standing<B> {
     pub fn map<C>(self, f: impl FnOnce(B) -> C) -> Standing<C> {
         match self {
             Self::Shown(b) => Standing::Shown(f(b)),
-            Self::Behind(b) => Standing::Behind(f(b)),
+            Self::Behind { body, since } => Standing::Behind {
+                body: f(body),
+                since,
+            },
             Self::Loading => Standing::Loading,
             Self::Refused { words } => Standing::Refused { words },
         }
@@ -286,23 +352,34 @@ pub struct Again;
 
 /// How an application draws any page's standing in its chrome. Given to [`Reads`] once.
 pub trait Frame: 'static {
-    fn draw(standing: Standing<Node<Never>>) -> Node<Again>;
+    /// The head is the page's own and is drawn in every standing; the standing holds the page's view or its words.
+    fn draw(head: Head<Again>, standing: Standing<Node<Again>>) -> Node<Again>;
 }
 
 /// The library's frame.
 pub struct Plain;
 
 impl Frame for Plain {
-    fn draw(standing: Standing<Node<Never>>) -> Node<Again> {
-        match standing {
-            Standing::Shown(body) | Standing::Behind(body) => body.map(|never| match never {}),
+    fn draw(head: Head<Again>, standing: Standing<Node<Again>>) -> Node<Again> {
+        let under = match standing {
+            Standing::Shown(body) | Standing::Behind { body, .. } => body,
             Standing::Loading => para("loading", "Loading…"),
             Standing::Refused { words } => el(Tag::Div)
                 .child(para("refused", words))
                 .child(button("again", TRY_AGAIN, Again))
                 .node(),
-        }
+        };
+        el(Tag::Div)
+            .child(para("title", head.title))
+            .child(head.text)
+            .child(under)
+            .node()
     }
+}
+
+/// A node that sends nothing, as one that can send the press.
+fn quiet(node: Node<Never>) -> Node<Again> {
+    node.map(|never| match never {})
 }
 
 /// The runtime of a page of reads.
@@ -325,10 +402,17 @@ pub enum Slot {
 
 kinded!(Slot: Path, Network);
 
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub enum Msg {
-    /// A path was answered with a body, or the server was not reached, or the network is back.
-    Heard(Heard<(String, Vec<u8>)>),
+    /// A path was answered with a body.
+    Took(Body),
+    /// A path was answered that the server will not, in these words.
+    Refused { path: String, words: String },
+    /// The server was not reached.
+    Unreached,
+    /// The network is back.
+    Online,
+    /// The person asked again.
     Again,
 }
 
@@ -346,24 +430,38 @@ impl<D: Defines, F: Frame> Program for Reads<D, F> {
 
     fn update(newest: &mut Newest, msg: Msg) -> Vec<Never> {
         match msg {
-            Msg::Heard(Heard::Took((path, body))) => newest.hear(path, body),
-            Msg::Heard(Heard::Unreached) => newest.lose(),
-            Msg::Heard(Heard::Online) | Msg::Again => newest.retry(),
+            Msg::Took(answer) => newest.hear(answer),
+            Msg::Refused { path, words } => newest.refuse(path, words),
+            Msg::Unreached => newest.lose(),
+            Msg::Online | Msg::Again => newest.retry(),
         }
         Vec::new()
     }
 
     fn view(newest: &Newest) -> Node<Msg> {
-        let Page { reads, view } = D::page();
+        let Page { head, reads, view } = D::page();
         let standing = match reads.stand(newest) {
             Reading::Loading => Standing::Loading,
             Reading::Error { e } => Standing::Refused { words: e },
             Reading::Val { v } => match newest.reach() {
                 Reach::Online => Standing::Shown(view(&v)),
-                Reach::Offline => Standing::Behind(view(&v)),
+                // Behind is a page that was shown: with no answer ever heard there is nothing to be behind.
+                Reach::Offline => match newest.latest(&reads.questions(newest)) {
+                    Some(since) => Standing::Behind {
+                        body: view(&v),
+                        since,
+                    },
+                    None => Standing::Refused {
+                        words: NO_ANSWER.to_owned(),
+                    },
+                },
             },
         };
-        F::draw(standing).map(|Again| Msg::Again)
+        let head = Head {
+            title: head.title,
+            text: head.text.into_iter().map(quiet).collect(),
+        };
+        F::draw(head, standing.map(quiet)).map(|Again| Msg::Again)
     }
 
     fn subscriptions(newest: &Newest) -> Subs<Slot, Fetching> {
@@ -392,8 +490,14 @@ impl<D: Defines, F: Frame> Hosted for Reads<D, F> {
 
     type Input = Input<Never>;
     fn input(input: Input<Never>, ask: impl FnOnce(crate::Handle) -> Option<Slot>) -> Option<Msg> {
-        match input.heard() {
-            Ok((handle, heard)) => ask(handle).map(|_| Msg::Heard(heard)),
+        match input.heard::<Never>() {
+            Ok((handle, heard)) => ask(handle).and_then(|slot| match (heard, slot) {
+                (Heard::Refused(words), Slot::Path(path)) => Some(Msg::Refused { path, words }),
+                (Heard::Unreached, _) => Some(Msg::Unreached),
+                (Heard::Online, _) => Some(Msg::Online),
+                (Heard::Refused(_), Slot::Network) => None,
+                (Heard::Took(never), _) => match never {},
+            }),
             Err(never) => match never {},
         }
     }
@@ -405,8 +509,12 @@ impl<D: Defines, F: Frame> Hosted for Reads<D, F> {
         ask: impl FnOnce(crate::Handle) -> Option<Slot>,
     ) -> Option<Msg> {
         match reply.stored() {
-            Ok(handle) => ask(handle).and_then(|slot| match slot {
-                Slot::Path(path) => Some(Msg::Heard(Heard::Took((path, text)))),
+            Ok((handle, at)) => ask(handle).and_then(|slot| match slot {
+                Slot::Path(path) => Some(Msg::Took(Body {
+                    path,
+                    body: text,
+                    at,
+                })),
                 Slot::Network => None,
             }),
             Err(never) => match never {},

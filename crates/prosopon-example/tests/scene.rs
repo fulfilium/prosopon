@@ -180,7 +180,7 @@ fn a_refused_task_shows_the_office_words_and_offers_another_try() {
     let store = &posted["slot"];
     let sent = posted["source"].to_string();
     let answer = office.send(&sent).expect("the office answers");
-    let reply = json!({"type": "Stored", "ask": store}).to_string();
+    let reply = json!({"type": "Stored", "ask": store, "at": 0}).to_string();
     let bytes = page
         .host
         .reply(&reply, answer.into_bytes())
