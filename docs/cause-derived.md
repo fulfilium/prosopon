@@ -1,8 +1,9 @@
 # Readings that answer the person's act, known by construction
 
-Status: plan, no code. The plan covers one Prosopon PR and then one application PR that takes
-its pin. It was written against Prosopon `master` at #53 and the application's #475 at
-`e7f93365`.
+Status: the Prosopon part is built. The plan covers one Prosopon PR and then one application PR that
+takes its pin. It was written against Prosopon `master` at #53 and the application's #475 at
+`e7f93365`. The stages at the end are kept as they were planned. What they call a turn was later
+dropped: a write is named by the object it seals, and nothing numbers the person's steps.
 
 ## The question
 
@@ -24,10 +25,10 @@ general pieces do it:
 - (a) **the asks of an answer are the person's**: an answer to one of the person's asks is the
   person's, and the asks its frame makes are the person's too, transitively. `Again` counts as such
   an ask.
-- (c) **a turn and a frontier**: the runtime numbers each step of the person's (`Turn`). A write
-  that step makes is known by the object it seals. A reading carries the frontier of the store
-  state it was read at. A reading is the person's when its state includes a write of a pending
-  turn. A turn stops pending when the state includes the box's last word on its write.
+- (c) **a write and a frontier**: a write of the person's is known by the object it seals, and is
+  pending on every page the tab shows, whichever of them made it. A reading carries the frontier of
+  the store state it was read at. A reading is the person's when its state includes a pending
+  write. A write stops pending when the state includes the box's last word on it.
 
 (b), the optimistic page, is not needed for correctness. It stays a choice a page may make. The
 algebra section shows why an optimistic page then passes the gate without any of this, and why it
@@ -99,7 +100,7 @@ It fails in exactly the places where the box adds something the tab could not dr
 - a **return**: a todo comes back open because a lifecycle or revise moved it;
 - the **answer** to a question.
 
-In each of these places the reading moves the window, and only a turn can say it is the person's.
+In each of these places the reading moves the window, and only a pending write can say it is the person's.
 Also, (b) cannot tell two devices apart. Another device's fold that happens to leave the window
 alone is taken too. That is harmless to see, but by the law below it is not the person's. So (b)
 is a property a page may have, which makes its own readings cheap. (c) is what makes "the
@@ -107,25 +108,25 @@ person's" a fact.
 
 ## Every hand-written `owes` in #475, and what covers it
 
-The key is (a) for the asks of an answer, (b) for an optimistic page, and (c) for the turn and
+The key is (a) for the asks of an answer, (b) for an optimistic page, and (c) for the write and
 frontier. "End" means the box has read the write and is not waiting on it.
 
 | Page | Act (effect) | Cause it owes today | Settled today by | Covered by | Why |
 |---|---|---|---|---|---|
 | todo, todos (`runtime::owes`) | any `AppEffect::Act` | `Landing` | any fold (`fold_settles`, unconditionally) | (c) | The box's fold carries `read`, the heads of every chain it read. The act's object is under those heads. Another device's fold does not include it, which fixes the bug. |
-| todo, todos | any `AppEffect::Act` | `Refusal` | `Unsents.refused` non-empty (`refusal_owed`) | (c) | A refusal record names the refused object, so it names the turn. Today any refusal, even of another act, settles it. |
+| todo, todos | any `AppEffect::Act` | `Refusal` | `Unsents.refused` non-empty (`refusal_owed`) | (c) | A refusal record names the refused object, so it names the write. Today any refusal, even of another act, settles it. |
 | todo, todos | any `AppEffect::Act` | `Priced` | a `Prices` reading | (c), after the wire change | Prices are computed at the fold's heads. `PricesPayload` gains `read` (see the frontier section). |
 | todo, todos | `Act::Lifecycle`, `Act::Revise` | `Return(todo)` | a fold with that todo `Open` | (c) | The return is in the box's fold that includes the write. Including the write is enough. No per-todo key is needed. |
 | todos | `Core{ask: Ask::Reading{at}}` | `Read(at)` | the `Ask::Reading` answer | (a) | It is the answer to an ask made by the frame of a person's reading. |
 | todos | `Ask::Tree{n}` | `Drawn(n)` | the `Ask::Tree` answer | (a) | The same, one step further: the reading answer's frame asks for the tree. |
 | todos | `Act::Add` (its `ask: Ask::Added`) | `Added` | the `Ask::Added` answer | (a) | It is the answer to the person's own Post. |
 | secretary | any `AppEffect::Act` | `Landing`, `Refusal` | a `Hold::Stream` reading; `Refusal` if `stream.refused` non-empty | (c) | Same as the todo rows. The stream reading carries the lines store's heads. |
-| secretary | `Core::Line` (a question) | `Answer` | a stream with nothing waiting and an answered last round | (c), with the end | The turn stays pending until the end: the box has read the line and does not list it as waiting. That is the same "nothing waiting" test, keyed by the line's object instead of "the last round". |
+| secretary | `Core::Line` (a question) | `Answer` | a stream with nothing waiting and an answered last round | (c), with the end | The write stays pending until the end: the box has read the line and does not list it as waiting. That is the same "nothing waiting" test, keyed by the line's object instead of "the last round". |
 | mail | `CancelWatch` | `Read("watches")` | a `Hold::Watches` reading, or a `Done`/`Found` ask standing | (c), then (a) | The `Hold::Asks` reading that includes the cancel is the person's by (c). Its frame issues `Effect::Again{Watches}` (mail.rs ~389), whose reading is then the person's by (a). |
 | mail | any act on an ask | `Landing`, `Refusal` | ask standings `Waiting`, `Done`, `Found`, `Declined`, `Conflict` | (c) | The standings live in the asks store. The reading carries its heads. A refusal or conflict names the object. |
 | inbox | `Undoable` (`LetGo`) | `Undo` | `Answered LetGo` | (a) | It is the answer to the person's own ask. |
 | inbox | any owing act | `Standing` | a `Card(_)` reading | (c) | The card is read from the store and carries its heads. |
-| inbox | any owing act | `Verdict`, `Posting`, `Taken`, `Refusal`, `Landing` | `Rows(Cards)` via `waiting::stages_in_cards` | (c) | Each of these is a stage of the same write in the box's lines. Including the write makes the reading the person's. The end (not waiting) closes the turn. The page no longer maps stages to causes. |
+| inbox | any owing act | `Verdict`, `Posting`, `Taken`, `Refusal`, `Landing` | `Rows(Cards)` via `waiting::stages_in_cards` | (c) | Each of these is a stage of the same write in the box's lines. Including the write makes the reading the person's. The end (not waiting) ends the write. The page no longer maps stages to causes. |
 | inbox | any owing act | `Waits` | `Rows(Waiting)` | (c), after the wire change | `WaitingPayload` gains `read`. |
 | inbox | any owing act | `Proposed` | `Rows(Proposals)` | (c), after the wire change | The proposals reading (`DrawnPayload`) gains `read`. |
 | settings | `Post`, `Core`, `NewKey`, `Act`, `Put`, `Endorse` | `Overview`, `Device`, `Rows`, `Card`, `Answer` | any `Held` of those, and any `Answered` | (a) for `Answer`, `Overview`, `Device`; (c) for `Rows`, `Card` | The answer is the person's by (a). Its frame issues `again()` (settings.rs ~561) for the overview, which is then theirs by (a). `Rows` and `Card` are store readings, as in the inbox. |
@@ -188,49 +189,46 @@ frontier, and they do not need one.
 
 The inclusion test is cheap too. The tab seals the person's write, so it knows the write's object
 name when the step is taken. Whether a frontier includes that object is an ancestry test in the
-replica the tab already holds (Prodrome stores are event DAGs with heads). A pending turn whose
+replica the tab already holds (Prodrome stores are event DAGs with heads). A pending write whose
 object has not yet reached the frontier's chain is "not included". There is no network round trip.
 
 ## Where the pieces live
 
-- **Prosopon `viewtree`** gains `Turn`, a step number from one counter per runtime. It is
-  given to every frame `own` produces, with its effects. `Hearing::Reading` and `Hearing::Asked`
-  gain the set of pending turns the message includes and the set it ends. The runtime holds
-  `pending: BTreeSet<Turn>` in place of `owed: BTreeSet<Cause>`.
+- **Prosopon `viewtree`**: `Hearing::Reading` and `Hearing::Asked` carry `Covered`, the sets of
+  pending writes the message includes and ends, each an `ObjectKey`. The runtime keeps the writes
+  it was told of, at most 64, which is what `writes.ts` keeps, and for each the sources that have
+  ended it.
 - **Prosopon `viewtree`** also holds `At`, the frontier (`read`), the box's waiting set and the
-  objects it refused, and `Frontier`, which an input implements to say its `At`. **`prosopon`**'s
-  `Input::Held` and `Input::Heard` carry `at: Option<At>`. The host fills `includes` and
-  `ends` from it before it calls `hear`. A reading with `at: None` includes nothing, which is the
-  safe side.
+  objects it refused, and `Frontier`, which an input implements to answer a `ReadAt`: `Unread` (the
+  source has read nothing yet), `Unsaid` or `State`. **`prosopon`**'s `Input::Held`,
+  `Input::Heard` and `Reply::Held` carry `at: Option<At>`. The host fills `includes` and `ends`
+  from it before it calls `hear`. A reading with no state includes nothing, which is the safe side.
+  A state that refuses a pending write is the person's like one that includes it, and each source
+  ends a write for itself.
 - **Prosopon `prosopon-store`** gains the one general function, written once over a Prodrome
-  replica:
-  `covers(replica, at, pending: &BTreeMap<Turn, Object>) -> (includes, ends)`. The application's
-  core installs it with `Host::cover_with`. No page calls it.
-- **The application** passes the turn through its Post path, so each sealed act records its
-  turn. It fills `read` in prices, waits and proposals, and deletes its lists.
+  replica: `covers`, from an `At` and the pending writes to the two sets. The application's core
+  installs it with `Host::cover_with`. No page calls it.
+- **The application** names each object it seals with `writes.wrote`
+  (`web/src/prosopon/writes.ts`), which tells every open page. It fills `read` in prices, waits and
+  proposals, and deletes its lists.
 
 `Program` loses `Cause`, `owes` and `settles`. Nothing replaces them on `Program`.
 
-## Laws, as property tests to write later
+## Laws, as property tests
 
 Each law is stated over the runtime alone, with a test program. The application only has to give
 correct frontiers.
 
-1. **Not theirs unless it includes theirs.** For any sequence of own steps and readings, a
-   reading whose `includes` is disjoint from `pending` is heard as `Whose::Outside`. If it moves
-   the window, it is held. Generator: random steps, readings with random frontiers. Property:
-   `whose == Person => includes ∩ pending ≠ ∅ || hearing is Asked of a handle in theirs`.
-2. **A page with no `owes` code cannot hold the person's answer.** Write the test program with no
-   cause code at all (there is none to write). For any own step that seals a write, the first
-   reading whose frontier includes that write, or the answer to an ask the step's frame made,
-   goes through in the same frame (`held` unchanged). Property: after `hear`, no held message
-   includes a pending turn.
-3. **Two devices' folds are told apart.** Two replicas, A and B, each make a step. Deliver to A a
-   fold whose frontier includes only B's write. Property: A hears it as `Outside` and A's turn is
-   still pending. Then deliver the join of both frontiers. Property: A hears it as `Person` and A's
-   turn ends exactly when `ends` says it does.
-4. **An end ends.** A turn leaves `pending` exactly when a heard message's `ends` names it, and
-   never otherwise. So no turn is still pending once a message naming it in `ends` was heard.
+1. **Theirs exactly if it speaks of their write.** For any writes and readings, in any order of
+   arrival, a reading is the person's when its state includes or refuses a write pending for its
+   source, or it answers an ask in `theirs`, and not otherwise.
+2. **A page with no cause code cannot hold the person's answer.** The first reading whose state
+   includes the write, or the answer to an ask the step's frame made, goes through in the same
+   frame.
+3. **A name and a reading of it commute.** Hearing the reading and then the write's name gives the
+   same view as the name and then the reading.
+4. **An end ends, for one source.** A write stops pending for a source exactly when a message of
+   that source names it in `ends`.
 5. **`still` is identity through the window.** For any shown and newest views and window,
    `still` returns `Taken` iff the projections are equal under `drawn_alike`. This tests the
    existing function against its specification, so the plan does not change it.
@@ -238,17 +236,16 @@ correct frontiers.
    a reading that includes the person's write and nothing else is taken with `Taken`, whatever
    `includes` says. This shows (b) and (c) agree where both apply.
 
-### Inclusion is monotone, and a turn always ends
+### Inclusion is monotone, and a write always ends
 
 A state that includes the person's write keeps including it in every later state, because a fold
-only adds. So while a turn is pending, another device's fold that includes the person's write
-passes as the person's. It is the person's: that state does include their write. A reading that
-arrives before the host has said what the turn wrote is heard as outside, and the next fold passes,
-since it includes the write too.
+only adds. So while a write is pending, another device's fold that includes it passes as the
+person's. It is the person's: that state does include their write. A reading that arrives before
+the write is named waits, and the name lets it in.
 
-A turn always ends, by one of three things: the box refuses the write (the object is held as
-refused), the write lands in a state the host reads and nothing it waits on is open, or the round
-is closed. No timeout ends a turn. `prosopon-store/tests/covers.rs` checks the first two over two
+A write ends for a source by one of three things: the box refuses it (the object is held as
+refused), it lands in a state the host reads and nothing it waits on is open, or the round is
+closed. No timeout ends a write. `prosopon-store/tests/covers.rs` checks the first two over two
 real replicas.
 
 ## Two held parts in place of `held`
