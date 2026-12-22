@@ -1,0 +1,24 @@
+error[E0277]: `&str` is not a `Question`
+ --> tests/diagnostics/question.rs:5:18
+  |
+5 |     let _ = read(&"/added");
+  |             ---- ^^^^^^^^^ `read` and `read_after` ask a question, so the page's questions show in its expression
+  |             |
+  |             required by a bound introduced by this call
+  |
+  = help: the trait `Question` is not implemented for `&str`
+  = note: declare one with `question!(Name, "/path", Answer)`, or implement `Question` with its `Answer` and `path`
+note: required by a bound in `viewtree::reads::read`
+ --> $WORKSPACE/crates/viewtree/src/reads.rs
+  |
+  | pub fn read<Q: Question>(question: &Q) -> Read<Q::Answer> {
+  |                ^^^^^^^^ required by this bound in `read`
+
+error[E0277]: `&str` is not a `Question`
+ --> tests/diagnostics/question.rs:5:13
+  |
+5 |     let _ = read(&"/added");
+  |             ^^^^^^^^^^^^^^^ `read` and `read_after` ask a question, so the page's questions show in its expression
+  |
+  = help: the trait `Question` is not implemented for `&str`
+  = note: declare one with `question!(Name, "/path", Answer)`, or implement `Question` with its `Answer` and `path`

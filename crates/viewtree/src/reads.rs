@@ -38,6 +38,11 @@ use crate::replica::Reach;
 use crate::subs::Subs;
 
 /// A question the server answers: the path the host fetches, and the type of the answer.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not a `Question`",
+    label = "`read` and `read_after` ask a question, so the page's questions show in its expression",
+    note = "declare one with `question!(Name, \"/path\", Answer)`, or implement `Question` with its `Answer` and `path`"
+)]
 pub trait Question {
     type Answer: FromJson + Clone + 'static;
     /// The path the host fetches for the answer.
