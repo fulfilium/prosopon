@@ -29,11 +29,11 @@ pub trait Store: Clone {
     type Object: Clone + PartialEq;
     /// What the store sends back.
     type Answer: Clone;
-    /// Writes `event` over everything held, at `at` ms on the page's clock.
+    /// Writes `event` over everything held, at `at` ms on the page's clock, and names the write.
     ///
     /// # Errors
     /// The event has no write the store could take.
-    fn seal(&mut self, event: &Self::Event, at: u64) -> Result<(), String>;
+    fn seal(&mut self, event: &Self::Event, at: u64) -> Result<ObjectKey, String>;
     /// # Errors
     /// No write of that name is held.
     fn object(&self, key: &ObjectKey) -> Result<Self::Object, String>;
