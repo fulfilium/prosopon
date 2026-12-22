@@ -1,8 +1,9 @@
 //! The laws of `components::laws`, run over the seven functions and the disclosure.
 
 use components::laws::{
-    draw_is_idempotent, expanded_is_the_fold, field_is_named_and_said, layout_associates,
-    layout_unit, pile_says_why, required_is_lit_once, row_keeps_its_shape, thumb_size,
+    draw_is_idempotent, expanded_is_the_fold, field_is_named_and_said,
+    item_keeps_its_title_and_taps, layout_associates, layout_unit, pile_says_why,
+    required_is_lit_once, row_keeps_its_shape, thumb_size,
 };
 use components::{Answered, list};
 use components::{Case, Date, Field, Heard, Kind, Layout, Said, Typed};
@@ -340,6 +341,17 @@ proptest! {
         };
         let none = BTreeMap::new();
         pile_says_why(&draw(Answered::Waiting, &items), &draw(Answered::In, &none), &draw(Answered::In, &items));
+    }
+
+    /// Law 6: an item keeps its elements, keys, title and taps quiet, still trying and refused.
+    #[test]
+    fn an_item_keeps_its_title_and_taps_under_every_mark(
+        title in "[a-z]{0,8}", state in "[a-z]{0,8}", press in "[a-z]{1,8}", refused in "[a-z]{0,20}",
+    ) {
+        item_keeps_its_title_and_taps(
+            |mark| components::item(&title, &state).opens(components::Go::Act("open")).press(&press, "press").draw(mark),
+            &refused,
+        );
     }
 
     /// Law 6: a row is the same elements under the same keys quiet, still trying and refused.

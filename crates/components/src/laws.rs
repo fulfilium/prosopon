@@ -544,3 +544,42 @@ pub fn row_keeps_its_shape<M>(row: impl Fn(Mark<'_>) -> Node<M>, words: &str) {
     assert_eq!(quiet, skeleton(&row(Mark::StillTrying)));
     assert_eq!(quiet, skeleton(&row(Mark::Refused { words })));
 }
+
+/// Law 6 of a list's item: a mark changes only words. The elements, their keys, the title, the listeners and the links
+/// are the same under every mark, so a write that is slow or refused never moves a part or changes what a tap does.
+#[doc(alias = "item")]
+pub fn item_keeps_its_title_and_taps<M: std::fmt::Debug>(
+    item: impl Fn(Mark<'_>) -> Node<M>,
+    words: &str,
+) {
+    let quiet = kept(&item(Mark::Quiet));
+    assert_eq!(quiet, kept(&item(Mark::StillTrying)));
+    assert_eq!(quiet, kept(&item(Mark::Refused { words })));
+}
+
+/// What [`item_keeps_its_title_and_taps`] holds still.
+#[derive(Debug, PartialEq)]
+struct Kept {
+    skeleton: Vec<(viewtree::Tag, Vec<String>)>,
+    title: Option<String>,
+    taps: Vec<String>,
+}
+
+fn kept<M: std::fmt::Debug>(node: &Node<M>) -> Kept {
+    let mut title = None;
+    let mut taps = Vec::new();
+    node.elements(&mut |_, e| {
+        let class = e.attrs.iter().find(|(a, _)| *a == viewtree::Attr::Class);
+        if class.is_some_and(|(_, c)| c.starts_with("item-title")) {
+            title = Some(format!("{e:?}"));
+        }
+        let href = e.attrs.iter().filter(|(a, _)| *a == viewtree::Attr::Href);
+        taps.extend(href.map(|(_, to)| to.clone()));
+        taps.extend(e.on.iter().map(|on| format!("{on:?}")));
+    });
+    Kept {
+        skeleton: skeleton(node),
+        title,
+        taps,
+    }
+}

@@ -778,6 +778,120 @@ body:has(#view.tiled) {
   gap: var(--s-3);
 }
 
+/* One item of a list (`item`): a card of a title, its facts and at most one press. An item that opens draws its title as
+   the button or link, whose `::after` covers the card, so the whole card is the one target; the press stands above it. */
+.item {
+  box-sizing: border-box;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "title press" "facts press";
+  align-content: center;
+  align-items: center;
+  column-gap: var(--s-3);
+  min-height: var(--tap);
+  margin: var(--s-2) 0;
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.item-title {
+  grid-area: title;
+  margin: 0;
+  font: 600 var(--t-body) / 1.3 var(--f-sans);
+}
+
+/* The card is the target, so the title's own box keeps the height of its words. */
+.item-title.item-open {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.item-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+/* `inherit` reaches the card's corners through the button. */
+.item-open {
+  border-radius: inherit;
+}
+
+.item:has(> .item-open:active) {
+  background: var(--tint);
+}
+
+.item-open:focus-visible {
+  outline: none;
+}
+
+.item-open:focus-visible::after {
+  outline: 2px solid var(--primary);
+  outline-offset: -3px;
+}
+
+.item-facts {
+  grid-area: facts;
+  margin: 0;
+  min-width: 0;
+  font: 400 var(--t-small) / 1.3 var(--f-sans);
+  color: var(--ink-muted);
+}
+
+.item-facts:empty {
+  display: none;
+}
+
+.item:has(> .item-facts:empty) > .item-title {
+  grid-row: 1 / 3;
+}
+
+.item-facts.clipped {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item.refused {
+  border-color: var(--destructive);
+}
+
+.item.refused .item-facts {
+  color: var(--destructive);
+}
+
+.item-press {
+  grid-area: press;
+  position: relative;
+  padding: 0 var(--s-3);
+  border: 2px solid var(--rule);
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--primary);
+  font: 600 var(--t-small) / 1 var(--f-sans);
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.item-press:active {
+  background: var(--tint);
+}
+
 /* Every list of `components::lists`: each row a block of its own, without the browser's list marks. */
 .pile {
   padding: 0;
