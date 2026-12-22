@@ -3,7 +3,7 @@
 use components::laws::{
     draw_is_idempotent, expanded_is_the_fold, field_is_named_and_said,
     item_keeps_its_title_and_taps, layout_associates, layout_unit, pile_says_why,
-    required_is_lit_once, row_keeps_its_shape, thumb_size,
+    required_is_lit_once, thumb_size,
 };
 use components::{Answered, list};
 use components::{Case, Date, Field, Heard, Kind, Layout, Said, Typed};
@@ -15,7 +15,6 @@ use proptest::prelude::*;
 use std::collections::BTreeMap;
 use std::num::{NonZeroU8, NonZeroU16};
 use viewtree::Attr::{AriaControls, AriaExpanded, AriaLabel, Class, Data, Type};
-use viewtree::gap::Row;
 use viewtree::node::{Never, el};
 use viewtree::optic::All;
 use viewtree::{Key, Node, Tag};
@@ -350,17 +349,6 @@ proptest! {
     ) {
         item_keeps_its_title_and_taps(
             |mark| components::item(&title, &state).opens(components::Go::Act("open")).press(&press, "press").draw(mark),
-            &refused,
-        );
-    }
-
-    /// Law 6: a row is the same elements under the same keys quiet, still trying and refused.
-    #[test]
-    fn a_row_keeps_its_shape_under_every_mark(
-        title in "[a-z]{0,8}", state in "[a-z]{0,8}", press in "[a-z]{1,8}", refused in "[a-z]{0,20}",
-    ) {
-        row_keeps_its_shape(
-            |mark| Row { class: "r", title: &title, state: &state, press: (&press, ()) }.draw(mark),
             &refused,
         );
     }

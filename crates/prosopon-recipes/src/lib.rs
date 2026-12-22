@@ -12,12 +12,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use components::{
     Action, Actions, Answered, Back, Chosen, Field, Fold, Go, Heard, Inset, Kind, LayerId, Layout,
     Opener, Role, Said, Share, Sheet, Switch, Tick, Tone, Typed, action_sheet, button,
-    button_unavailable, checkbox, choice, column, field, label, list, page, row, toggle,
+    button_unavailable, checkbox, choice, column, field, item, label, list, page, row, toggle,
 };
 use prosopon::reply::Reply;
 use prosopon_store::shelf::{Object, Shelf};
 use viewtree::Handle;
-use viewtree::gap::Row;
 use viewtree::optic::All;
 use viewtree::page::{HostedPage, Page, Writes};
 use viewtree::replica::Computes;
@@ -261,14 +260,9 @@ fn shelf(known: &Known<Recipes>) -> Node<Act> {
         "recipes",
         &empty,
         |_, recipe, mark| {
-            let summary = recipe.summary();
-            let row = Row {
-                class: "recipe",
-                title: recipe.title.words(),
-                state: &summary,
-                press: ("Open", ()),
-            };
-            row.draw(mark)
+            item(recipe.title.words(), recipe.summary())
+                .opens(Go::Act(()))
+                .draw(mark)
         },
         |id| format!("recipe-{id}"),
         |id, ()| Act::Show(Screen::Recipe(id.clone(), Over::Nothing)),
@@ -286,8 +280,7 @@ fn shelf(known: &Known<Recipes>) -> Node<Act> {
     let body = view! { Div "" [ under("box", [
         Some(field(&searching, Act::Search)),
         chips(lit, Act::Light),
-        Some(label("missing: card")),
-        Some(cards),
+                Some(cards),
         press,
         Some(label("missing: floating button")),
         Some(button("Add", Go::Act(Act::Show(Screen::Adding(Draft::blank()))))),

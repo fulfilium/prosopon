@@ -28,7 +28,7 @@ const open = async (query = ""): Promise<void> => {
   await says("Pear porridge");
 };
 const openPorridge = async (): Promise<void> => {
-  await page.clickNode(`document.querySelectorAll(".press")[1]`);
+  await page.clickNode(`document.querySelectorAll(".item-open")[1]`);
   await says("80 g oats");
 };
 const remove = async (): Promise<void> => {
@@ -84,7 +84,7 @@ phone.scene("deleted, undone, and the box emptied", async () => {
   await says("Pear porridge");
   await shot("undone");
   for (let left = 3; left > 0; left -= 1) {
-    await page.clickNode(`document.querySelector(".press")`);
+    await page.clickNode(`document.querySelector(".item-open")`);
     await says("missing: numbered rows");
     await remove();
   }
@@ -116,7 +116,7 @@ phone.scene("added with the box out of reach, then edited", async () => {
   await page.waitFor(`document.querySelector(".sheet-layer") === null`);
   await says("Ada's flatbread");
   await shot("added-offline");
-  await page.clickNode(`[...document.querySelectorAll(".press")].find((b) => b.parentElement.innerText.includes("flatbread"))`);
+  await page.clickNode(`[...document.querySelectorAll(".item-open")].find((b) => b.textContent.includes("flatbread"))`);
   await says("200 g flour");
   await tap("More");
   await still();
