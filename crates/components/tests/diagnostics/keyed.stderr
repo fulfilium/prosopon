@@ -1,0 +1,24 @@
+error[E0277]: `Vec<Book>` has no key for its entries
+  --> tests/diagnostics/keyed.rs:29:9
+   |
+28 |     let _ = over(
+   |             ---- required by a bound introduced by this call
+29 |         &Each::<Books>::new(),
+   |         ^^^^^^^^^^^^^^^^^^^^^ `Each` draws a row by its key, and an index moves when a row above it goes
+   |
+   = help: the trait `Entries` is not implemented for `Vec<Book>`
+   = note: hold the rows in a `BTreeMap<Id, Row>`, or implement `Entries` with the row's own id as `Key`
+help: the trait `Entries` is implemented for `BTreeMap<K, V>`
+  --> $WORKSPACE/crates/viewtree/src/optic.rs
+   |
+   | impl<K: Clone + Ord + Debug, V: 'static> Entries for BTreeMap<K, V> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: required for `Each<Books>` to implement `Optic<KnownPart<Books>>`
+note: required by a bound in `over`
+  --> $WORKSPACE/crates/viewtree/src/optic.rs
+   |
+   | pub fn over<A, O, C, M>(
+   |        ---- required by a bound in this function
+...
+   |     O: Optic<A>,
+   |        ^^^^^^^^ required by this bound in `over`

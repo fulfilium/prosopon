@@ -15,6 +15,12 @@ use crate::node::Node;
 use crate::state::{Field, KnownPart, Part, Parts};
 
 /// Where in an `A` there are foci, and what is known of each.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not an optic",
+    label = "`over` and `list` take the way into a part, not the part's value",
+    note = "a field of the page's state is `Via::<State, StateField>::new()`: the `Parts` derive names the marker after the struct and the field",
+    note = "a keyed part's entries are `Each::<Part>::new()`, a sum's case is a type that implements `Prism`, and `Then(outer, inner)` joins two"
+)]
 pub trait Optic<A> {
     /// Names a place: `()` for one that is the only one, the entry's key for a keyed collection.
     type Key: Clone + Ord + Debug;
@@ -34,6 +40,12 @@ pub trait Put<A>: Optic<A> {
 }
 
 /// An optic with at most one focus, which a focus can build the whole from.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not a prism",
+    label = "a choice needs a way into one case of a sum that can also build the sum from that case",
+    note = "hold the open-or-closed state as an enum case (`enum Open {{ Shut, Adding(Draft) }}`), not a flag beside an option",
+    note = "implement `Optic<Open, Key = ()>` for the case, and `Prism<Open>` with `review` building `Open::Adding(draft)`"
+)]
 pub trait Prism<A>: Optic<A, Key = ()> {
     fn review(&self, focus: Self::Focus) -> A;
 }
@@ -102,6 +114,11 @@ impl<P> Default for Each<P> {
 
 /// A value made of entries, each found by a key, in the value's own order. A map's order is its keys' order; a
 /// sequence the person reorders lists its entries in the order they stand in.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` has no key for its entries",
+    label = "`Each` draws a row by its key, and an index moves when a row above it goes",
+    note = "hold the rows in a `BTreeMap<Id, Row>`, or implement `Entries` with the row's own id as `Key`"
+)]
 pub trait Entries {
     type Key: Clone + Ord + Debug;
     type Item: 'static;
