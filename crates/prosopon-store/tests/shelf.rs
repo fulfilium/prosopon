@@ -1,4 +1,4 @@
-//! A shelf over the reference todo schema: a write is read at once, settles once it is under the store's heads, and
+//! A shelf and an office over the reference todo schema: a write is read at once, settles once it is under the store's heads, and
 //! leaves the value once the store refuses it. A value the store of record computed reads at the heads it names, with
 //! the person's writes those heads do not cover applied over it.
 
@@ -12,8 +12,11 @@ use prodrome::schema::Schema;
 use prodrome::schema::both::Both;
 use prodrome::schema::side::Side;
 use prodrome_wasm_exports::Replica;
+use proptest::collection::vec;
+use proptest::prelude::*;
+use prosopon_store::office::Office;
 use prosopon_store::shelf::{Folded, Object, Recorded, Shelf, Stored, Value, Valued, genesis};
-use viewtree::replica::{Computes, Reading, Store as _, Writes};
+use viewtree::replica::{Computes, Reading, Stands, Store as _, Writes};
 use viewtree::state::{ObjectKey, Part, Writers};
 
 type Kind = Composed<Todo>;
@@ -189,4 +192,67 @@ fn a_value_the_store_computed_reads_at_its_heads_with_the_writes_it_does_not_cov
         [&own[1]],
         "the heads raise the frontier"
     );
+}
+
+/// A write the office under test refuses, and one it takes.
+fn no_bread(event: &Kind) -> Option<String> {
+    match Both::side(event) {
+        Side::Left(TodoEvent::Created(made)) if made.text == "bread" => {
+            Some("No bread.".to_owned())
+        }
+        _ => None,
+    }
+}
+
+fn office() -> Office<Titles> {
+    Office::<Titles>::open("example.test", "ada", 0, ["milk".to_owned()])
+        .expect("the first write prints")
+        .judging(no_bread)
+        .reading::<Titles>("titles")
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(24))]
+
+    /// Two offices that took the same objects in a different order and in different batches answer the same, and no
+    /// refused write is under the heads either answers.
+    #[test]
+    fn an_office_answers_by_what_it_took_and_not_how(
+        (written, shuffled) in vec(prop_oneof!["bread", "eggs", "tea"], 1..6)
+            .prop_flat_map(|titles| {
+                let order: Vec<usize> = (0..=titles.len()).collect();
+                (Just(titles), Just(order).prop_shuffle())
+            }),
+        batch in 1..4usize,
+    ) {
+        let mut tab: Shelf<Titles> =
+            Shelf::new("bea", 0, office().frame(&[]).expect("frames").objects).expect("reads");
+        for title in &written {
+            tab.seal(title, 1).expect("seals");
+        }
+        let mut sent: Vec<Object> = keys(&tab)
+            .iter()
+            .map(|key| tab.object(key).expect("held"))
+            .collect();
+        sent.push(genesis::<Titles>("example.test").expect("prints"));
+        let asked = ["titles".to_owned()];
+
+        let mut at_once = office();
+        at_once.receive(sent.clone()).expect("takes");
+        let mut in_batches = office();
+        let order: Vec<Object> = shuffled.iter().map(|&i| sent[i].clone()).collect();
+        for part in order.chunks(batch) {
+            in_batches.receive(part.to_vec()).expect("takes");
+        }
+
+        let answer = at_once.frame(&asked).expect("frames");
+        prop_assert_eq!(&in_batches.frame(&asked).expect("frames"), &answer);
+        let mut judged = tab.clone();
+        judged.join(&answer).expect("joins");
+        let covered = judged.under(&judged.frontier()).expect("reads");
+        for own in judged.own().expect("reads") {
+            let refused = matches!(own.stands, Stands::Refused { .. });
+            prop_assert_eq!(covered.contains(&own.key), !refused);
+        }
+    }
 }
