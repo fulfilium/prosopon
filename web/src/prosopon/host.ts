@@ -10,10 +10,11 @@ import soon from "./soon"
 import { measure } from "./measure"
 import drain from "./drain"
 import subscribed from "./subscribed"
+import type { Carrying } from "./deliver"
 
 export namespace host {
   export type Effect = { readonly type: string; readonly ask?: Handle }
-  export type Input = { readonly type: string; readonly ask?: Handle }
+  export type Input = Carrying
 
   export type Shown = "Drawn" | "Hidden"
   // Where a page stands, which its application says: whether it is drawn, and when that may have moved.

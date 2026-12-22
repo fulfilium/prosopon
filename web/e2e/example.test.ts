@@ -5,6 +5,7 @@
  */
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PHONE, SHOTS, serve, suite } from "./harness";
 
@@ -275,7 +276,7 @@ app.scene("the About page keeps its head and says since when it is behind, once 
   await app.page.navigate(`${ABOUT}&answer=gone`);
   await app.page.waitFor(`document.querySelector(".behind") !== null`, { timeout: 15000 });
   assert.equal(await app.page.evaluate(aboutTitle), "About this office", "the head is drawn when behind");
-  assert.match(String(await app.page.evaluate(`document.querySelector(".since")?.textContent`)), /what it said at \d\d:\d\d UTC/);
+  assert.match(String(await app.page.evaluate(`document.querySelector(".since")?.textContent`)), /what it said at \d\d:\d\d\./);
   assert.notEqual(await app.page.evaluate(`document.querySelector(".behind .about")`), null, "the held answers stay shown");
   await app.page.screenshot(join(SHOTS, "about-4-behind.png"));
   await app.page.viewport(...WIDE);
@@ -291,5 +292,24 @@ app.scene("the About page says in the server's own words that it said no", async
   await app.page.screenshot(join(SHOTS, "about-5-said-no.png"));
   await app.page.viewport(...WIDE);
   await app.page.screenshot(join(SHOTS, "about-5-said-no-wide.png"));
+  await app.page.viewport(...PHONE);
+});
+
+app.scene("the About page shows the other answer beside a refused one, and stays so", async () => {
+  await app.page.navigate(`${ABOUT}&answer=held-closed`);
+  await app.page.waitFor(`document.querySelector(".about")?.textContent.includes("closed to readers")`);
+  assert.deepEqual(await app.page.evaluate(aboutWords), [
+    "About this office",
+    "2 tasks were ever added.",
+    "The count of things held is closed to readers today.",
+  ]);
+  const picture = join(SHOTS, "about-6-one-refused.png");
+  await app.page.screenshot(picture);
+  await new Promise((resume) => setTimeout(resume, 6000));
+  const later = join(SHOTS, "about-6-one-refused-later.png");
+  await app.page.screenshot(later);
+  assert.deepEqual(readFileSync(later), readFileSync(picture), "the page is the same picture 6 s later");
+  await app.page.viewport(...WIDE);
+  await app.page.screenshot(join(SHOTS, "about-6-one-refused-wide.png"));
   await app.page.viewport(...PHONE);
 });

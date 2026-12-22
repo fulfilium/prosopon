@@ -2,7 +2,7 @@
 
 import { EVENTS, type Handle, type SubPatch } from "../wire/generated/viewtree"
 import announce from "./announce"
-import deliver, { named } from "./deliver"
+import deliver, { named, type Carrying } from "./deliver"
 import grow from "./grow"
 import mailbox from "./mailbox"
 import painter from "./painter"
@@ -46,7 +46,7 @@ export namespace run {
   // A step with an effect that `keeps` holds the box `box` finds (a page's own once drawn) at its distance from the end
   // across its patches, before any of its effects is handled (a `Focus` of the same step moves the box after); only such
   // a step reads layout before its patches, so the others' patches are laid out by the frame.
-  export const start = <I extends { readonly type: string; readonly ask?: Handle }, E, K, V>(
+  export const start = <I extends Carrying, E, K, V>(
     root: HTMLElement,
     page: Module,
     foreign: painter.Foreign,
