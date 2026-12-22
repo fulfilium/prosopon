@@ -59,22 +59,31 @@ export async function suite(prefix: string, size: readonly [number, number] = PH
  * built outside this repository is served by the same harness as the ones in it.
  */
 export async function serveSite(site: string): Promise<string> {
-  const server = spawn("node", [join(site, "serve.mjs"), site, "0"], { stdio: ["ignore", "pipe", "pipe"] });
+  return served("node", [join(site, "serve.mjs"), site, "0"]);
+}
+
+/** Runs a command that serves until killed, and answers the address it prints as its one line. */
+async function served(command: string, args: readonly string[]): Promise<string> {
+  const server = spawn(command, args, { stdio: ["ignore", "pipe", "inherit"] });
   after(() => void server.kill());
-  // The server prints its address as its one line.
   return new Promise<string>((found, lost) => {
     server.on("error", lost);
+    server.on("exit", (code) => lost(new Error(`${command} ${args.join(" ")} ended (${code}) before it served`)));
     server.stdout?.on("data", (line) => found(line.toString().trim()));
   });
 }
 
 /**
- * Builds the application `app` (`web/run.sh`) and serves it (`serveSite`). `prepare` adds what the scene reads from the
- * same host to the built directory before it is served.
+ * Serves the application `app` as it is shipped, `nix build .#prosopon-<app>`, which leaves out any file git does not
+ * track. With nothing to add, the flake's own app serves it. `prepare` adds what the scene reads from the same host, to a
+ * copy of the built page, because the store is read-only.
  */
-export async function serve(app: string, prepare: (site: string) => void = () => {}): Promise<string> {
+export async function serve(app: string, prepare?: (site: string) => void): Promise<string> {
+  const flake = `.#prosopon-${app}`;
+  if (prepare === undefined) return served("nix", ["run", flake, "--", "0"]);
+  const built = execFileSync("nix", ["build", flake, "--no-link", "--print-out-paths"], { encoding: "utf8" }).trim();
   const site = mkdtempSync(join(tmpdir(), `prosopon-${app}-`));
-  execFileSync("web/run.sh", [app, "build", site], { encoding: "utf8" });
+  execFileSync("cp", ["-r", "--no-preserve=mode", `${built}/.`, site], { encoding: "utf8" });
   prepare(site);
   return serveSite(site);
 }
