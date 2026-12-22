@@ -20,5 +20,4 @@ The page shows `missing: …` where the first two belong.
 ## What the library did at phone width
 
 - Controls touch one another unless the application gathers them with `column` or `row`.
-- `button_unavailable` gives its reason to a screen reader only, so the form also says it under the field.
 - `row` does not align a labelled field with the foot of a button beside it.
