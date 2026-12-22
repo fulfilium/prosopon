@@ -129,10 +129,10 @@ impl<P: Hosted> Host<P> {
     pub fn wrote(&mut self, object: String) -> Option<Vec<u8>> {
         let name = ObjectKey(object);
         let one = BTreeSet::from([name.clone()]);
-        let read: Vec<Covered> = self
+        let read: Vec<_> = self
             .last
-            .values()
-            .map(|at| (self.cover)(at, &one))
+            .iter()
+            .map(|(source, at)| (source.clone(), (self.cover)(at, &one)))
             .collect();
         let (frame, whose) = self.runtime.pend(name, read);
         let patches = self.took(frame, whose).0;

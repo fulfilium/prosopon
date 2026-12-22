@@ -148,26 +148,28 @@ pub struct Runtime<P: Program> {
     /// What the held readings do to the window, as of the last step; `Taken` while none is held.
     gate: Still,
     /// The person's writes the tab has named, oldest first, at most [`KEPT`].
-    writes: VecDeque<Write>,
+    writes: VecDeque<Write<P::Slot>>,
 }
 
 /// How many writes a page keeps: as many as the tab keeps the names of (`web/src/prosopon/writes.ts`).
 const KEPT: usize = 64;
 
 /// A write of the person's, as a page knows it.
-struct Write {
+struct Write<S> {
     name: ObjectKey,
-    /// Whether a state the page heard holds the box's last word on it.
-    ended: bool,
+    /// The sources that heard the box's last word on it. Each ends it for itself, since one can answer it before
+    /// another does.
+    ended: BTreeSet<Option<Source<S>>>,
 }
 
 /// What the state a message was read at holds of the person's writes, as the host found out from the
 /// store. A host that cannot tell says nothing, which is the safe side: the message is then a reading.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Covered {
-    /// The writes the state includes. A message whose state includes a pending one is the person's.
+    /// The writes the state includes.
     pub includes: BTreeSet<ObjectKey>,
-    /// The writes the box has had its last word on in that state, which are no longer pending.
+    /// The writes the box has had its last word on in that state, which are no longer pending for the message's
+    /// source. A message whose state includes or ends a pending write is the person's: a refused write is in no state.
     pub ends: BTreeSet<ObjectKey>,
 }
 
@@ -185,8 +187,8 @@ pub enum Hearing {
 /// Whose the frame of a message from outside is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Whose {
-    /// The answer to an ask of the person's step or to a write of theirs, or a message read at a state that includes a
-    /// pending write: the asks of the frame are the person's too.
+    /// The answer to an ask of the person's step or to a write of theirs, or a message read at a state that includes or
+    /// ends a pending write: the asks of the frame are the person's too.
     Person,
     /// Not the person's: a reading, an answer, or a load.
     Outside,
@@ -347,20 +349,21 @@ impl<P: Program<Model: Clone>> Runtime<P> {
     }
 
     /// A message from outside, as the host heard it: a reading, unless the person asked for it, it is a load, the
-    /// state it was read at includes a pending write of the person's, or it answers a write the model sealed. Those go
-    /// through at once, behind the readings that wait. `covered` also ends the writes the box has had its last word on.
+    /// state it was read at includes or ends a write of the person's pending for its source, or it answers a write the
+    /// model sealed. Those go through at once, behind the readings that wait.
     pub fn hear(&mut self, msg: P::Msg, hearing: Hearing, covered: &Covered) -> (Sent<P>, Whose) {
+        let source = P::holds(&msg);
+        let speaks = self
+            .pending(source.as_ref())
+            .any(|name| covered.includes.contains(name) || covered.ends.contains(name));
         let whose = match hearing {
-            Hearing::Reading | Hearing::Load
-                if !self.pending().any(|name| covered.includes.contains(name))
-                    && !self.answers(&msg) =>
-            {
-                Whose::Outside
-            }
+            Hearing::Reading | Hearing::Load if !speaks && !self.answers(&msg) => Whose::Outside,
             Hearing::Asked | Hearing::Reading | Hearing::Load => Whose::Person,
         };
         for write in &mut self.writes {
-            write.ended |= covered.ends.contains(&write.name);
+            if covered.ends.contains(&write.name) {
+                write.ended.insert(source.clone());
+            }
         }
         let frame = match (hearing, whose) {
             (Hearing::Reading, Whose::Outside) => self.reading(msg),
@@ -371,26 +374,32 @@ impl<P: Program<Model: Clone>> Runtime<P> {
         (frame, whose)
     }
 
-    /// The person wrote `name`, on this page or another, and `read` is what the last states the page heard hold of
-    /// it: the write is pending until a state ends it. A state already heard that includes it is the person's, so
-    /// what waits goes through.
+    /// The person wrote `name`, on this page or another, and `read` is what the last state heard from each source
+    /// holds of it: the write is pending for a source until a state of that source ends it. A state already heard that
+    /// includes or ends it is the person's, so what waits goes through.
     pub fn pend(
         &mut self,
         name: ObjectKey,
-        read: impl IntoIterator<Item = Covered>,
+        read: impl IntoIterator<Item = (Option<Source<P::Slot>>, Covered)>,
     ) -> (Sent<P>, Whose) {
         let known = self.writes.iter().position(|write| write.name == name);
         if let Some(write) = known.and_then(|at| self.writes.remove(at)) {
             self.writes.push_back(write);
             return (quiet::<P>(), Whose::Outside);
         }
-        let mut write = Write { name, ended: false };
+        let mut write = Write {
+            name,
+            ended: BTreeSet::new(),
+        };
         let mut whose = Whose::Outside;
-        for covered in read {
-            if covered.includes.contains(&write.name) {
+        for (source, covered) in read {
+            let ends = covered.ends.contains(&write.name);
+            if ends || covered.includes.contains(&write.name) {
                 whose = Whose::Person;
             }
-            write.ended |= covered.ends.contains(&write.name);
+            if ends {
+                write.ended.insert(source);
+            }
         }
         self.writes.push_back(write);
         if self.writes.len() > KEPT {
@@ -409,11 +418,12 @@ impl<P: Program<Model: Clone>> Runtime<P> {
         self.writes.iter().map(|write| write.name.clone()).collect()
     }
 
-    /// The writes the box has not yet had its last word on.
-    pub fn pending(&self) -> impl Iterator<Item = &ObjectKey> {
+    /// The writes `source` has not yet heard the box's last word on.
+    pub fn pending(&self, source: Option<&Source<P::Slot>>) -> impl Iterator<Item = &ObjectKey> {
+        let source = source.cloned();
         self.writes
             .iter()
-            .filter(|write| !write.ended)
+            .filter(move |write| !write.ended.contains(&source))
             .map(|write| &write.name)
     }
 
