@@ -7,15 +7,6 @@ with its ingredients as a checklist kept on the device, and a form in a sheet. I
 `web/run.sh recipes` builds and serves it. The page keeps the store of record itself, so two tabs do not share the box
 and a reload starts it again.
 
-## Missing pieces
-
-The page shows `missing: …` where the first two belong.
-
-- Floating button: a press that stays at the foot of the screen while the list scrolls.
-- Numbered rows: steps in order, each with its number.
-- An empty list's press: `list` takes words for an empty list and no act, so "Clear" is a button under it and
-  "No recipes yet" relies on the "Add" button below.
-
 ## What the library did at phone width
 
 - A toast is unstyled text at the foot of the page, and its "Undo" is about 21 px high.

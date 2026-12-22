@@ -914,3 +914,46 @@ body:has(#view.tiled) {
   margin: 0;
   font: 700 var(--t-body) / 1.2 var(--f-sans);
 }
+
+/* A page's main act (`shell::Body::Acting`): at the end of the viewport's foot while the body scrolls above it, and
+   above the line for kept writes, whose height the host gives as `--kept`. It stays in the flow, so the last row
+   scrolls clear of it. It has no layer of its own, so a sheet covers it. */
+.shell-act {
+  position: sticky;
+  bottom: var(--kept, 0px);
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--s-3) 0;
+  pointer-events: none; /* beside the button, a tap reaches the row under the strip */
+}
+
+.shell-act > * {
+  pointer-events: auto;
+  box-shadow: 0 0 0 var(--s-1) var(--surface);
+}
+
+/* A control that takes the focus scrolls clear of the act. */
+.shell:has(> .shell-act) :is(a, button, input, textarea) {
+  scroll-margin-bottom: calc(var(--tap) + var(--s-5) + var(--kept, 0px));
+}
+
+/* Steps in order (`layout::numbered`): a column that keeps the browser's numbers, which hang beside each part. */
+.layout-numbered {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  margin: 0;
+  padding-inline-start: var(--s-5);
+}
+
+/* A list with no rows (`lists::Empty`): the words, and under them the act that mends it. */
+.pile-without {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-3);
+}
+
+.pile-without > * {
+  margin: 0;
+}

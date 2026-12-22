@@ -73,6 +73,21 @@ pub fn column<K: Into<String>, M>(parts: impl IntoIterator<Item = (K, Node<M>)>)
     holding("layout-column", parts)
 }
 
+/// Steps in order: `column` as an ordered list, so each part has its number.
+///
+/// ```
+/// use components::{label, numbered};
+/// let steps = numbered::<_, ()>([("boil", label("Boil the water")), ("salt", label("Salt it"))]);
+/// ```
+#[must_use]
+pub fn numbered<K: Into<String>, M>(parts: impl IntoIterator<Item = (K, Node<M>)>) -> Node<M> {
+    let items: Vec<_> = parts
+        .into_iter()
+        .map(|(key, part)| (key.into(), view! { Li "" [part] }))
+        .collect();
+    view! { Ol {Attr::Class => "layout-numbered"} => items }
+}
+
 /// `parts`, one beside another.
 ///
 /// ```
@@ -118,7 +133,18 @@ fn badged() -> [(&'static str, Node<()>); 2] {
     ]
 }
 
-/// Each named layout over the same three labels, and the empty one.
+/// The first `n` steps of a method, the second of them long enough to wrap.
+fn steps(n: usize) -> impl Iterator<Item = (String, Node<()>)> {
+    (1..=n).map(|n| {
+        let words = match n {
+            2 => "Simmer the oats in the milk with the salt, stirring often, until it is thick.",
+            _ => "Slice the pear.",
+        };
+        (n.to_string(), label(words))
+    })
+}
+
+/// Each named layout over the same three labels, numbered steps, and the empty one.
 #[must_use]
 pub(crate) fn catalogue() -> Vec<Catalogued> {
     let framed = |layout| view! { Div "frame" [layout] };
@@ -129,6 +155,9 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
             ("row", framed(row(names()))),
             ("stack", framed(stack(badged()))),
             ("tiles", framed(tiles(names()))),
+            ("numbered: one step", framed(numbered(steps(1)))),
+            ("numbered: three, one long", framed(numbered(steps(3)))),
+            ("numbered: twelve", framed(numbered(steps(12)))),
             ("empty", framed(column(Layout::empty()))),
         ],
     )
