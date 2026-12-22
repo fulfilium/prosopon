@@ -1,8 +1,8 @@
 # prosopon-recipes
 
-A box of recipes that the people who share it keep together: a list with a search field and tag chips, a recipe with
-its ingredients as a checklist kept on the device, and a form in a sheet. It was written from `CATALOGUE.md` alone, to
-find what the catalogue and the components lack.
+A box of recipes that the people who share it keep together: a list with a search field and tag chips, a recipe
+with its ingredients as a checklist kept on the device, and a form in a sheet. It was written from the catalogue
+(`cargo run -p catalogue` prints it) alone, to find what the catalogue and the components lack.
 
 `web/run.sh recipes` builds and serves it. The page keeps the store of record itself, so two tabs do not share the box
 and a reload starts it again.
@@ -15,7 +15,6 @@ The page shows `missing: …` where the first two belong.
 - Numbered rows: steps in order, each with its number.
 - An empty list's press: `list` takes words for an empty list and no act, so "Clear" is a button under it and
   "No recipes yet" relies on the "Add" button below.
-- A store of record a page hosts: `src/office.rs` and the `fetch` override in `web/src/recipes/main.ts` are by hand.
 
 ## What the library did at phone width
 

@@ -488,19 +488,19 @@ viewtree::export_element!(RecipesPage = viewtree::page::Paged<Recipes>);
 /// The store of record, which the page's script answers the tab with.
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
-pub struct RecipesOffice(office::Office);
+pub struct RecipesOffice(prosopon_store::office::Office<book::Book>);
 
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
 impl RecipesOffice {
     #[wasm_bindgen(constructor)]
     pub fn open() -> Result<RecipesOffice, String> {
-        office::Office::open().map(RecipesOffice)
+        office::open().map(RecipesOffice)
     }
 
     /// The flags of the tab named `actor`, as JSON.
     pub fn flags(&self, actor: &str, epoch: u32) -> Result<String, String> {
-        self.0.flags(actor, u64::from(epoch))
+        office::flags(&self.0, actor, u64::from(epoch))
     }
 
     pub fn send(&mut self, body: &str) -> Result<String, String> {

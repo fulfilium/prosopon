@@ -3,7 +3,7 @@
 //! reorder moves the rows' nodes and makes none, so each row keeps its field and its words.
 
 use prosopon_example::ExampleProgram;
-use prosopon_example::office::Office;
+use prosopon_example::office;
 use serde_json::{Value, json};
 use viewtree::On;
 use viewtree::dom::{Dom, Shape};
@@ -17,7 +17,7 @@ struct Browser {
 
 impl Browser {
     fn open() -> Self {
-        let objects = Office::open()
+        let objects = office::open()
             .expect("a store")
             .frame(&[])
             .expect("a frame")
@@ -160,7 +160,7 @@ fn a_counter_a_typeset_block_and_rows_that_keep_their_fields() {
 /// second press is the one the office refuses, and the row names the words and offers another try.
 #[test]
 fn a_refused_task_shows_the_office_words_and_offers_another_try() {
-    let mut office = Office::open().expect("a store");
+    let mut office = office::open().expect("a store");
     let mut page = Browser::open();
     let texts = |page: &Browser| -> Vec<String> {
         let mut all = Vec::new();
