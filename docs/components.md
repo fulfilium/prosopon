@@ -820,7 +820,10 @@ Stages in the same wave need nothing from each other and can run at the same tim
     unavailable button's reason, and a field in a row. Also done: an undo that belongs to its write
     (`viewtree::state::Update::undoable`). The page gives each write its inverse and the words that announce
     it. The runtime shows the notice, takes it away when the store refuses the write, and writes the
-    inverse on a press. It took `Effect::Offer`, and the recipe box's undo act and `reply`.
+    inverse on a press. It took `Effect::Offer`, and the recipe box's undo act and `reply`. Also done: the shared
+    part that keeps records by name (§10 run 2, item 4). An application declares the record and its
+    fields, and `prosopon_store::records::Records` gives the stored events, the part, its fold and the
+    inverse of a write. It took the recipe box's schema body, `Part`, `Recorded` and `Folded`.
     Also done, from run 2's list: the room at a page's end under a notice, a refused row that keeps
     its press's label, the search field's clear cross, the gap around a list, and the catalogue's
     misread lines.

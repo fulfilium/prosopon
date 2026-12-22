@@ -36,7 +36,9 @@ supplies.
   It depends on the same three crates as the example.
 - **`prosopon-store`**: a Prodrome store read in a page, with no page of its own: the address that names the stores
   (`address`), the fetches of their objects with their bounds (`fetch`, `bounds`, `names`), and the rows of the open
-  todos and the page of each todo that the library reads from what was fetched (`list`, `Listing::read`). It depends on
+  todos and the page of each todo that the library reads from what was fetched (`list`, `Listing::read`). For a page
+  that writes, it has the tab's half and the store of record's half (`shelf`, `office`), and the shared part that keeps
+  records by name (`records`). It depends on
   `viewtree`, `prosopon` and the Prodrome's crates.
 - **`prosopon-viewer`**: a store's open todos in the order of their price under its groups. The
   address names the store, the host fetches its objects (`Get`), the program reads them with
