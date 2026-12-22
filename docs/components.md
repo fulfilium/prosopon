@@ -426,6 +426,17 @@ over(State::answers, pile(                       // a prism: loading | refused |
 )) ++ layers::empty()
 ```
 
+### What is compiled now
+
+The two pages are compiled files in `crates/components/examples/` (`about.rs`, `keyed_list.rs`), and
+`CATALOGUE.md` ends with them. They use master's names, which differ from the sketches here:
+
+- the back of a page is `Back::Nowhere`, not `Back::None`;
+- the About page is `page(read(&A).zip(read(&B)), |&(a, b)| ..)` with `question!` naming each question,
+  and its closure is a `fn` that returns `Node<Never>`;
+- the keyed list has add and flip only. `forms::line`, `.remove`, `.acting` and `shell::undoable` come
+  with their pieces in stage 11, and the remove act with them.
+
 ### A keyed list with row acts, twice
 
 The commonest composed shape the measure found, in 7 files. Each row has a press that changes it in
@@ -698,7 +709,7 @@ Stages in the same wave need nothing from each other and can run at the same tim
 
 **Wave 4.**
 
-8. **The catalogue extension and the worked pages.** Adds the law, refused-page and worked-call
+8. **The catalogue extension and the worked pages (done).** Adds the law, refused-page and worked-call
    lines to #71's generator (§5), a doctest on every surface item, and the two pages of §6 as
    compiled files in `crates/components/examples/`. Deletes nothing. Needs #71 merged, and 6 and
    7. It shows `CATALOGUE.md` under its cap.
