@@ -11,8 +11,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use components::{
     Action, Actions, Answered, Back, Chosen, Field, Fold, Go, Heard, Inset, Kind, LayerId, Layout,
-    Opener, Role, Said, Share, Sheet, Switch, Tick, Tone, Typed, action_sheet, button,
-    button_unavailable, checkbox, choice, column, field, item, label, list, page, row, toggle,
+    Opener, Said, Share, Sheet, Tick, Tone, Typed, action_sheet, button, button_unavailable,
+    checkbox, chips, choice, column, field, item, label, list, page, row,
 };
 use prosopon::reply::Reply;
 use prosopon_store::shelf::{Object, Shelf};
@@ -113,11 +113,7 @@ impl Page for Recipes {
             Act::Began(prefix) => Recipes::names(Names { prefix, made: 0 }),
             Act::Search(Heard::Typed(Typed(words))) => Recipes::search(words),
             Act::Search(Heard::Enter | Heard::Escape) => Update::none(),
-            Act::Light(tag) => {
-                let mut lit = known.lit.value.clone();
-                flip(&mut lit, tag);
-                Recipes::lit(lit)
-            }
+            Act::Light(tag) => Recipes::lit(&known.lit.value ^ &BTreeSet::from([tag])),
             Act::Clear => Recipes::search(String::new()).then(Recipes::lit(BTreeSet::new())),
             Act::Show(screen) => Recipes::screen(screen),
             Act::Write(draft) => Recipes::screen(match screen {
@@ -174,7 +170,8 @@ impl Page for Recipes {
             }),
             Act::Tick(ingredient) => open.map_or_else(Update::none, |(id, _)| {
                 let mut ticked = known.ticked.value.clone();
-                flip(ticked.entry(id.clone()).or_default(), ingredient);
+                let of = ticked.entry(id.clone()).or_default();
+                *of = &*of ^ &BTreeSet::from([ingredient]);
                 Recipes::ticked(ticked)
             }),
         };
@@ -193,42 +190,6 @@ impl Page for Recipes {
             },
         }
     }
-}
-
-/// Takes `one` out of the set, or puts it in.
-fn flip<T: Ord>(set: &mut BTreeSet<T>, one: T) {
-    if !set.remove(&one) {
-        set.insert(one);
-    }
-}
-
-/// The one view a layout has been gathered into.
-fn laid<M>(layout: Layout<M>) -> Option<Node<M>> {
-    layout.into_parts().pop().map(|(_, view)| view)
-}
-
-fn each<M>(views: impl IntoIterator<Item = Node<M>>) -> impl Iterator<Item = Layout<M>> {
-    views
-        .into_iter()
-        .enumerate()
-        .map(|(n, view)| Layout::one(n.to_string(), view))
-}
-
-/// The views there are, one under another.
-fn under<M>(key: &str, views: impl IntoIterator<Item = Option<Node<M>>>) -> Option<Node<M>> {
-    laid(column(key, each(views.into_iter().flatten())))
-}
-
-fn chips<A: Clone + 'static>(lit: &BTreeSet<Tag>, flip: impl Fn(Tag) -> A) -> Option<Node<A>> {
-    let chip = |&tag: &Tag| {
-        let state = if lit.contains(&tag) {
-            Switch::On
-        } else {
-            Switch::Off
-        };
-        toggle(Role::Pressed, tag.word(), state, Go::Act(flip(tag)))
-    };
-    laid(row("tags", each(Tag::ALL.iter().map(chip))))
 }
 
 fn shelf(known: &Known<Recipes>) -> Node<Act> {
@@ -277,15 +238,20 @@ fn shelf(known: &Known<Recipes>) -> Node<Act> {
         Kind::Search { most: None },
         search.as_str(),
     );
-    let body = view! { Div "" [ under("box", [
-        Some(field(&searching, Act::Search)),
-        chips(lit, Act::Light),
-                Some(cards),
-        press,
-        Some(label("missing: floating button")),
-        Some(button("Add", Go::Act(Act::Show(Screen::Adding(Draft::blank()))))),
-    ]), ] };
-    page("Recipes", Back::Nowhere, body)
+    let add = Go::Act(Act::Show(Screen::Adding(Draft::blank())));
+    let body = Layout::empty()
+        .with("search", field(&searching, Act::Search))
+        .with("tags", tag_chips(lit, Act::Light))
+        .with("cards", cards)
+        .with("clear", press)
+        .with("missing-floating-button", label("missing: floating button"))
+        .with("add", button("Add", add));
+    page("Recipes", Back::Nowhere, column(body))
+}
+
+fn tag_chips<A: Clone + 'static>(lit: &BTreeSet<Tag>, press: impl Fn(Tag) -> A) -> Node<A> {
+    let options = Tag::ALL.iter().map(|&tag| (tag, tag.word().into()));
+    chips("Tags", lit, options, |&tag| Go::Act(press(tag)))
 }
 
 fn sheet(open: &str, over: &'static str) -> Sheet {
@@ -348,15 +314,16 @@ fn form(heading: &str, draft: &Draft, shut: Screen) -> Option<Node<Act>> {
             }))
         },
     );
-    let tags = chips(&draft.tags, |tag| {
-        let mut next = draft.clone();
-        flip(&mut next.tags, tag);
-        Act::Write(next)
+    let tags = tag_chips(&draft.tags, |tag| {
+        Act::Write(Draft {
+            tags: &draft.tags ^ &BTreeSet::from([tag]),
+            ..draft.clone()
+        })
     });
-    let rows: Vec<Node<Act>> = draft
+    let rows: Vec<(String, Node<Act>)> = draft
         .ingredients
         .iter()
-        .filter_map(|(&n, words)| {
+        .map(|(&n, words)| {
             let id = format!("ingredient-{n}");
             let line = Field::new(id, "Ingredient", Kind::Line { most: None }, words.as_str());
             let typed = draft.clone();
@@ -371,7 +338,8 @@ fn form(heading: &str, draft: &Draft, shut: Screen) -> Option<Node<Act>> {
                 Heard::Enter | Heard::Escape => Act::Write(typed.clone()),
             });
             let remove = button("Remove", Go::Act(Act::Write(without)));
-            laid(row("ingredient", each([typing, remove])))
+            let line = row([("words", typing), ("remove", remove)]);
+            (n.to_string(), line)
         })
         .collect();
     let mut longer = draft.clone();
@@ -381,20 +349,22 @@ fn form(heading: &str, draft: &Draft, shut: Screen) -> Option<Node<Act>> {
         Some(why) => button_unavailable("Save", why.words()),
     };
     sheet(heading, "form").drawn(Act::Show(shut), || {
-        let parts = [
-            field(&title, write(|draft, words| draft.title = words)),
-            field(&time, write(|draft, words| draft.time = words)),
-            courses,
-        ];
-        let rest = [
-            tags,
-            laid(column("ingredients", each(rows))),
-            Some(button("Add ingredient", Go::Act(Act::Write(longer)))),
-            Some(save),
-        ];
-        under("form", parts.into_iter().map(Some).chain(rest))
-            .into_iter()
-            .collect()
+        let add = button("Add ingredient", Go::Act(Act::Write(longer)));
+        vec![column([
+            (
+                "title",
+                field(&title, write(|draft, words| draft.title = words)),
+            ),
+            (
+                "time",
+                field(&time, write(|draft, words| draft.time = words)),
+            ),
+            ("course", courses),
+            ("tags", tags),
+            ("ingredients", column(rows)),
+            ("longer", add),
+            ("save", save),
+        ])]
     })
 }
 
@@ -408,21 +378,18 @@ enum More {
 fn one(known: &Known<Recipes>, id: &str, recipe: &Recipe, over: &Over) -> Node<Act> {
     let show = |over| Screen::Recipe(id.to_owned(), over);
     let ticked = known.ticked.value.get(id);
-    let ingredients: Vec<Node<Act>> = recipe
-        .ingredients
-        .iter()
-        .map(|line| {
-            let words = line.words().to_owned();
-            let done = ticked.is_some_and(|of| of.contains(&words));
-            let tick = if done { Tick::On } else { Tick::Off };
-            checkbox(words.as_str(), tick, Act::Tick(words.clone()))
-        })
-        .collect();
-    let steps: Vec<Node<Act>> = recipe
+    let ingredients = recipe.ingredients.iter().enumerate().map(|(n, line)| {
+        let words = line.words().to_owned();
+        let done = ticked.is_some_and(|of| of.contains(&words));
+        let tick = if done { Tick::On } else { Tick::Off };
+        let tick = checkbox(words.as_str(), tick, Act::Tick(words.clone()));
+        (n.to_string(), tick)
+    });
+    let steps = recipe
         .steps
         .iter()
-        .map(|step| label(step.words()))
-        .collect();
+        .enumerate()
+        .map(|(n, step)| (n.to_string(), label(step.words())));
     let lying = match over {
         Over::Nothing => None,
         Over::Menu => {
@@ -459,13 +426,14 @@ fn one(known: &Known<Recipes>, id: &str, recipe: &Recipe, over: &Over) -> Node<A
         Over::Editing(draft) => form("Edit the recipe", draft, show(Over::Nothing)),
     };
     let summary = recipe.summary();
-    let body = view! { Div "" [ under("recipe", [
-        Some(label(summary.as_str())),
-        Some(button("More", Go::Act(Act::Show(show(Over::Menu))))),
-        laid(column("ingredients", each(ingredients))),
-        Some(label("missing: numbered rows")),
-        laid(column("steps", each(steps))),
-    ]), lying, ] };
+    let read = column([
+        ("summary", label(summary.as_str())),
+        ("more", button("More", Go::Act(Act::Show(show(Over::Menu))))),
+        ("ingredients", column(ingredients)),
+        ("missing-rows", label("missing: numbered rows")),
+        ("steps", column(steps)),
+    ]);
+    let body = view! { Div "" [ read, lying, ] };
     page(
         recipe.title.words(),
         Back::To("Recipes".into(), Go::Act(Act::Show(Screen::Box))),
