@@ -91,10 +91,16 @@ impl Page for Shop {
                 })
                 .then(Shop::draft(String::new()))
             }
-            Act::Remove(name) => Shop::items(Change {
-                id: name,
-                entry: Entry::Remove,
-            }),
+            // The removal beside the put that takes it back, which `undoable` offers on its notice.
+            Act::Remove(name) => {
+                let words = format!("Got {name}.");
+                let removal = Change {
+                    id: name,
+                    entry: Entry::Remove,
+                };
+                let removed = Records::with_inverse(&known.items.value, removal);
+                Update::undoable::<ShopItems>(words, removed)
+            }
         };
         (update, Vec::new())
     }
