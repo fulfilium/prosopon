@@ -3,6 +3,7 @@
  * width, and the list at a desk's. The pictures are checked in under `web/e2e/recipes/`.
  */
 
+import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { PHONE, serve, suite } from "./harness";
@@ -27,6 +28,8 @@ const open = async (query = ""): Promise<void> => {
   await page.navigate(`${BASE}${query}`);
   await says("Pear porridge");
 };
+const width = (text: string): Promise<number> =>
+  page.evaluate(`[...document.querySelectorAll("button")].find((b) => b.textContent === ${JSON.stringify(text)}).getBoundingClientRect().width`);
 const openPorridge = async (): Promise<void> => {
   await page.clickNode(`document.querySelectorAll(".item-open")[1]`);
   await says("80 g oats");
@@ -47,7 +50,10 @@ phone.scene("the list, searched, and narrowed to nothing", async () => {
   await page.viewport(1280, 800);
   await shot("list-desk");
   await page.viewport(PHONE[0], PHONE[1]);
+  const unlit = await width("Breakfast");
   await tap("Breakfast");
+  await page.waitFor(`document.querySelector("[aria-pressed=true]") !== null`);
+  assert.equal(await width("Breakfast"), unlit, "a lit chip moves the chips after it");
   await tap("Dinner");
   await says("Nothing matches Breakfast and Dinner");
   await shot("list-nothing-matches");
@@ -90,6 +96,14 @@ phone.scene("deleted, undone, and the box emptied", async () => {
   }
   await says("No recipes yet");
   await shot("list-empty");
+  // The notice leaves by itself, and the open sheet under it must not move.
+  await tap("Add");
+  await says("Add ingredient");
+  await still();
+  const at = `[...document.querySelectorAll(".sheet button")].find((b) => b.textContent === "Add ingredient").getBoundingClientRect().top`;
+  const top = await page.evaluate(at);
+  await page.waitFor(`document.querySelector(".toast").hidden`);
+  assert.equal(await page.evaluate(at), top, "a notice that leaves moves the sheet");
 });
 
 phone.scene("added: unavailable without a title, then with a time that is no number", async () => {

@@ -1,7 +1,7 @@
 //! The one drawing of a gap, over keyed rows.
 //!
 //! A tap takes at once, so a row says nothing while its write is on its way. Only a write that has gone on past
-//! ten seconds, or that the store refused, speaks, and it speaks inside the row's own height. A write kept on this
+//! ten seconds, or that the store refused, speaks, and it speaks where the row's facts are. A write kept on this
 //! device for want of the connection is one line for the page, and never a mark on a row. The runtime draws it: it is
 //! the root's last child in the flow, held to the bottom of the viewport, so the page has room under its last row as tall as
 //! the line and the line covers nothing once the page is scrolled to its end.

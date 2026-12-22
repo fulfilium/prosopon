@@ -87,14 +87,21 @@
   cursor: pointer;
 }
 
+/* The check stands in room that an unlit button keeps too, so lighting one moves neither it nor what comes after. */
+.toggle[aria-pressed] {
+  position: relative;
+  padding-inline: 1.5em; /* em: room for the glyph */
+}
+
 .toggle[aria-pressed="true"] {
   border-color: var(--primary);
   background: var(--tint);
-  font-weight: 600;
 }
 
 .toggle[aria-pressed="true"]::before {
   content: "\2713";
+  position: absolute;
+  left: 0.35em; /* em: within the room */
 }
 
 .toggle .count {
@@ -205,8 +212,8 @@
 }
 
 /* Do one thing (`Button`): filled. A gesture drives it, so the browser leaves it its pan and zoom, and its own click and
-   long-press menu do nothing. One that is waiting or cannot be pressed is dimmed, and says why in `.why`, which only a
-   screen reader reads. */
+   long-press menu do nothing. One that is waiting or cannot be pressed is pale, and says why in `.why`, on a line of
+   its own under the label. */
 .button {
   flex: none;
   display: inline-flex;
@@ -227,17 +234,22 @@
 }
 
 .button[aria-disabled="true"] {
-  opacity: 0.5;
+  border-color: var(--tint);
+  background: var(--tint);
+  color: var(--ink-muted);
   cursor: default;
 }
 
+.button:has(> .why) {
+  flex-wrap: wrap;
+  row-gap: var(--s-1);
+  padding-block: var(--s-2);
+}
+
 .button .why {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+  flex-basis: 100%;
+  font: 400 var(--t-small) / 1.3 var(--f-sans);
+  white-space: normal;
 }
 
 /* Open and shut a body (`Disclosure`): a full-width header with a chevron at its end. `aria-expanded` turns the
@@ -257,7 +269,8 @@
   cursor: pointer;
 }
 
-.fold .chevron {
+.fold .chevron,
+.item:has(> .item-open)::before {
   flex: none;
   box-sizing: border-box;
   width: 0.6em;
@@ -286,8 +299,9 @@
 
 /* A sheet (`Sheet`, `ActionSheet`): a scrim over the page and a panel that stands above the keyboard. The view hands
    the CSS `--shown`, the share of openness the page's `Settle` gives, and `--inset`, the keyboard's height. The layer
-   is above the page's tab bar, and the panel is no taller than the room above the keyboard, so a body that grows
-   scrolls in the panel and its last button is never under the bar. */
+   is above the page's tab bar. The panel stands on whichever reaches higher, the keyboard or the notices at the foot
+   (`--floor`, `floor.ts`), so neither covers its last button, and it is no taller than the room above that: a body that
+   grows scrolls in the panel. */
 .sheet-layer {
   position: fixed;
   inset: 0;
@@ -306,9 +320,9 @@
 .sheet {
   position: absolute;
   inset-inline: 0;
-  bottom: var(--inset, 0px);
+  bottom: max(var(--inset, 0px), var(--floor, 0px));
   box-sizing: border-box;
-  max-height: calc(100% - var(--inset, 0px) - var(--s-4));
+  max-height: calc(100% - max(var(--inset, 0px), var(--floor, 0px)) - var(--s-4));
   overflow-y: auto;
   overscroll-behavior: contain;
   background: var(--surface);
@@ -330,6 +344,31 @@
   height: 0.25rem;
   border-radius: var(--r-pill);
   background: var(--rule);
+}
+
+/* A sheet's header is its title, and the cross at its end says that the press on it closes the sheet. */
+.sheet > .disclosure > .fold {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.sheet > .disclosure > .fold .chevron {
+  width: auto;
+  height: auto;
+  border: 0;
+  transform: none;
+  color: var(--ink-muted);
+  font-size: 1.75em; /* em: a glyph beside the title */
+  font-weight: 400;
+}
+
+.sheet > .disclosure > .fold .chevron::after {
+  content: "\00d7" / "";
+}
+
+/* The body keeps clear of the sheet's sides and of the screen's foot. */
+.sheet > .disclosure > .fold-body {
+  padding: 0 var(--s-3) max(var(--s-3), env(safe-area-inset-bottom));
 }
 
 /* An action sheet's actions: a column of full-width buttons. */
@@ -723,12 +762,58 @@ body:has(#view.tiled) {
   font-weight: 600;
 }
 
+/* A notice (`toast.ts`, and `plain.ts`'s standing "N updates"): one bar over the foot of the page, its words and at most
+   one press. It is fixed, so it moves nothing. Its colours are the text's and the surface's, changed over. */
+.toast {
+  position: fixed;
+  inset-inline: var(--s-3);
+  bottom: calc(var(--pinned, 0px) + var(--s-4) + env(safe-area-inset-bottom));
+  z-index: var(--z-toast);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  box-sizing: border-box;
+  max-width: 40rem;
+  min-height: var(--tap);
+  margin: 0 auto;
+  padding: 0 var(--s-2) 0 var(--s-4);
+  border-radius: var(--r-card);
+  background: var(--ink);
+  color: var(--surface);
+  font: 400 var(--t-body) / 1.3 var(--f-sans);
+}
+
+.toast[hidden] {
+  display: none;
+}
+
+.toast button {
+  flex: none;
+  min-height: var(--tap);
+  min-width: var(--tap);
+  padding: 0 var(--s-3);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 600 var(--t-body) / 1 var(--f-sans);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 /* The one line for writes kept on this device, the root's last child, drawn by the runtime. It stays in the
    flow, so the page ends with room as tall as the line, and it sticks to the viewport's bottom while the page scrolls
-   above it. The page sets its colours: `--offline` under the words and `--on-offline` for them. */
+   above it; under an open sheet it is fixed there, because the sheet stands on it. The page may set its colours,
+   `--offline` under the words and `--on-offline` for them; unset, they are a notice's. */
+:where(:root) {
+  --offline: var(--ink);
+  --on-offline: var(--surface);
+}
+
 .pinned {
   position: sticky;
   bottom: 0;
+  margin-top: var(--s-3);
 }
 
 .pinned > * {
@@ -737,6 +822,13 @@ body:has(#view.tiled) {
   background: var(--offline);
   color: var(--on-offline);
   font-size: 0.85rem;
+}
+
+body:has(.sheet-layer) .pinned > * {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: var(--z-toast);
 }
 
 /* The named layouts of `components::layout`: how the views of one run sit inside the view that holds them. */
@@ -751,6 +843,16 @@ body:has(#view.tiled) {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s-3);
+}
+
+/* A field in a row takes the room that is left, and what stands beside it is level with its foot, where its control
+   is, not with the middle of label and control. */
+.layout-row:has(> .field) {
+  align-items: flex-end;
+}
+
+.layout-row > .field {
+  flex: 1 1 10rem;
 }
 
 .layout-stack {
@@ -797,6 +899,21 @@ body:has(#view.tiled) {
   background: var(--surface);
   color: var(--ink);
   overflow-wrap: anywhere;
+}
+
+/* The chevron that says a tap on the card goes somewhere: a shut fold's, at the card's end. */
+.item:has(> .item-open) {
+  padding-right: calc(var(--s-3) + 1.25em); /* em: room for the glyph */
+}
+
+.item:has(> .item-open)::before {
+  content: "";
+  position: absolute;
+  /* Level with the press on a tall card, and in the middle of a low one. */
+  top: calc(min(50%, var(--s-2) + var(--tap) / 2) - 0.3em);
+  right: calc(var(--s-3) + 0.2em);
+  color: var(--ink-muted);
+  pointer-events: none;
 }
 
 .item-title {
@@ -860,12 +977,6 @@ body:has(#view.tiled) {
   grid-row: 1 / 3;
 }
 
-.item-facts.clipped {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .item.refused {
   border-color: var(--destructive);
 }
@@ -876,6 +987,7 @@ body:has(#view.tiled) {
 
 .item-press {
   grid-area: press;
+  align-self: start; /* so that the press stays under the thumb when a refusal wraps */
   position: relative;
   padding: 0 var(--s-3);
   border: 2px solid var(--rule);
@@ -916,11 +1028,11 @@ body:has(#view.tiled) {
 }
 
 /* A page's main act (`shell::Body::Acting`): at the end of the viewport's foot while the body scrolls above it, and
-   above the line for kept writes, whose height the host gives as `--kept`. It stays in the flow, so the last row
-   scrolls clear of it. It has no layer of its own, so a sheet covers it. */
+   above the notices (`--floor`, `floor.ts`), so none covers it. It stays in the flow, so the last row scrolls clear
+   of it. It has no layer of its own, so a sheet covers it. */
 .shell-act {
   position: sticky;
-  bottom: var(--kept, 0px);
+  bottom: var(--floor, 0px);
   display: flex;
   justify-content: flex-end;
   padding: var(--s-3) 0;
@@ -934,7 +1046,7 @@ body:has(#view.tiled) {
 
 /* A control that takes the focus scrolls clear of the act. */
 .shell:has(> .shell-act) :is(a, button, input, textarea) {
-  scroll-margin-bottom: calc(var(--tap) + var(--s-5) + var(--kept, 0px));
+  scroll-margin-bottom: calc(var(--tap) + var(--s-5) + var(--floor, 0px));
 }
 
 /* Steps in order (`layout::numbered`): a column that keeps the browser's numbers, which hang beside each part. */
