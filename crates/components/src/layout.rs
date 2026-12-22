@@ -87,6 +87,11 @@ impl<M> FromIterator<Self> for Layout<M> {
 }
 
 /// `parts`, one under another.
+///
+/// ```
+/// use components::{Layout, label, column};
+/// let names = column("names", [Layout::<()>::one("ada", label("Ada")), Layout::one("grace", label("Grace"))]);
+/// ```
 #[must_use]
 pub fn column<M>(key: impl Into<String>, parts: impl IntoIterator<Item = Layout<M>>) -> Layout<M> {
     parts
@@ -96,6 +101,11 @@ pub fn column<M>(key: impl Into<String>, parts: impl IntoIterator<Item = Layout<
 }
 
 /// `parts`, one beside another.
+///
+/// ```
+/// use components::{Layout, label, row};
+/// let names = row("names", [Layout::<()>::one("ada", label("Ada")), Layout::one("grace", label("Grace"))]);
+/// ```
 #[must_use]
 pub fn row<M>(key: impl Into<String>, parts: impl IntoIterator<Item = Layout<M>>) -> Layout<M> {
     parts
@@ -105,6 +115,11 @@ pub fn row<M>(key: impl Into<String>, parts: impl IntoIterator<Item = Layout<M>>
 }
 
 /// `parts`, one over another in the same place.
+///
+/// ```
+/// use components::{Layout, label, stack};
+/// let names = stack("names", [Layout::<()>::one("ada", label("Ada")), Layout::one("grace", label("Grace"))]);
+/// ```
 #[must_use]
 pub fn stack<M>(key: impl Into<String>, parts: impl IntoIterator<Item = Layout<M>>) -> Layout<M> {
     parts
@@ -114,6 +129,11 @@ pub fn stack<M>(key: impl Into<String>, parts: impl IntoIterator<Item = Layout<M
 }
 
 /// `parts`, as a grid of cells.
+///
+/// ```
+/// use components::{Layout, label, tiles};
+/// let names = tiles("names", [Layout::<()>::one("ada", label("Ada")), Layout::one("grace", label("Grace"))]);
+/// ```
 #[must_use]
 pub fn tiles<M>(key: impl Into<String>, parts: impl IntoIterator<Item = Layout<M>>) -> Layout<M> {
     parts

@@ -12,6 +12,11 @@ pub enum Back<A> {
 }
 
 /// The frame of a page: the way back (when there is one), the title, and the body, which the caller has already drawn.
+///
+/// ```
+/// use components::{Back, label, page};
+/// let home = page("Ada's kitchen", Back::<()>::Nowhere, label("Two cups of flour"));
+/// ```
 #[must_use]
 pub fn page<A: Clone + 'static>(title: impl Into<String>, back: Back<A>, body: Node<A>) -> Node<A> {
     let way = match back {

@@ -78,15 +78,22 @@ impl ElementInfo {
     }
 }
 
-/// Law 1: the draw is idempotent. A second view of the same data diffs to no patch.
+/// Law 1: a second view of the same data diffs to no patch.
+#[doc(alias = "label")]
+#[doc(alias = "page")]
 pub fn draw_is_idempotent<M: Clone + 'static>(view: impl Fn() -> Node<M>) {
     let (mut painter, _) = Painter::start(view());
     let again = painter.paint(view());
     assert!(again.is_empty(), "a second view painted {again:?}");
 }
 
-/// Law 3: the thumb size. Every node a gesture drives, and everything else that takes a tap, a handler or a link,
-/// carries the `tap` class, whose one rule sets `min-height: var(--tap)`.
+/// Law 3: every node that takes a tap, a handler or a link carries the `tap` class, which sets `min-height: var(--tap)`.
+///
+/// A node a gesture drives is one of them.
+#[doc(alias = "button")]
+#[doc(alias = "button_unavailable")]
+#[doc(alias = "checkbox")]
+#[doc(alias = "toggle")]
 pub fn thumb_size<M>(node: &Node<M>) {
     let mut all = Vec::new();
     elements(node, &mut all);
@@ -99,8 +106,11 @@ pub fn thumb_size<M>(node: &Node<M>) {
     }
 }
 
+/// The `Required` law: with the chosen value among the options, exactly one is lit, and it has no handler.
+///
 /// The `Required` law: when the chosen value is among the options, exactly one option is lit, and the lit one has no
 /// handler, since a pick of it changes nothing.
+#[doc(alias = "choice")]
 pub fn required_is_lit_once<M>(view: &Node<M>, options: usize) {
     let mut all = Vec::new();
     elements(view, &mut all);
@@ -121,10 +131,13 @@ pub fn required_is_lit_once<M>(view: &Node<M>, options: usize) {
     assert_eq!(handled, options - 1, "{handled} options take a touch");
 }
 
+/// The `Fold` law: `aria-expanded` is the fold, the region is in the view only when open, two flips undo.
+///
 /// The `Fold` law: `aria-expanded` of the header is the fold, the region the header controls is in the view exactly
 /// when the fold is open, and two flips are the identity. The header's `aria-label` is `name`: the name of a drawn
 /// header, and none for words, which name themselves. The header is a `button`, and holds each of `kept`, the caller's
 /// attributes that the disclosure does not set itself.
+#[doc(alias = "Disclosure")]
 pub fn expanded_is_the_fold<M>(
     view: &Node<M>,
     fold: Fold,
@@ -160,6 +173,7 @@ pub fn expanded_is_the_fold<M>(
 }
 
 /// The `menu` law: the view holds one `menu`, and it holds each of its `items` as a `menuitem`, none of them outside it.
+#[doc(alias = "action_sheet")]
 pub fn menu_holds_its_items<M>(view: &Node<M>, items: usize) {
     let mut menus = Vec::new();
     collect(view, &mut menus, "menu");
@@ -233,11 +247,14 @@ fn keyboard_is_the_kinds(control: &ElementInfo, kind: Kind) {
     );
 }
 
+/// The `Field` law: one label names the one control; a refusal is marked on it, named by it, drawn once.
+///
 /// The `Field` law: one label names the one control, which has words under it; a refusal is marked on the control,
 /// named by it, and drawn once, and a field that is not refused has no mark and no words of the kind. The control shows
 /// `prompt` as its placeholder, and no element shows a placeholder where there is no prompt. A `Verbatim` kind sets the
 /// four keyboard attributes its `case` says, and every other kind sets none of them. A one-line kind sets `maxlength` to its
 /// limit where it has one, and no other kind sets it.
+#[doc(alias = "field")]
 pub fn field_is_named_and_said<M>(view: &Node<M>, said: &Said, prompt: Option<&str>, kind: Kind) {
     let mut all = Vec::new();
     elements(view, &mut all);
@@ -462,20 +479,32 @@ fn drawn<M: Debug>(layout: Layout<M>) -> Vec<(String, String)> {
 }
 
 /// Unit: `empty` before or after a run leaves it as it was, the same views under the same keys in the same order.
+#[doc(alias = "column")]
+#[doc(alias = "row")]
+#[doc(alias = "stack")]
+#[doc(alias = "tiles")]
 pub fn layout_unit<M: Clone + Debug>(a: &Layout<M>) {
     assert_eq!(drawn(Layout::empty().then(a.clone())), drawn(a.clone()));
     assert_eq!(drawn(a.clone().then(Layout::empty())), drawn(a.clone()));
 }
 
 /// Associativity: three runs joined give the same views however the joins are bracketed.
+#[doc(alias = "column")]
+#[doc(alias = "row")]
+#[doc(alias = "stack")]
+#[doc(alias = "tiles")]
 pub fn layout_associates<M: Clone + Debug>(a: &Layout<M>, b: &Layout<M>, c: &Layout<M>) {
     let left = a.clone().then(b.clone()).then(c.clone());
     let right = a.clone().then(b.clone().then(c.clone()));
     assert_eq!(drawn(left), drawn(right));
 }
 
+/// Law 5 of a pile: waiting or empty it is one `status` region with words, and with rows it has none.
+///
 /// Law 5 of a pile: while it waits and when it is answered with nothing, it is one `status` region that has words,
 /// and with rows it has none.
+#[doc(alias = "list")]
+#[doc(alias = "grouped")]
 pub fn pile_says_why<M>(loading: &Node<M>, empty: &Node<M>, rows: &Node<M>) {
     let statuses = |node: &Node<M>| {
         let mut found = Vec::new();
@@ -511,8 +540,12 @@ fn skeleton<M>(node: &Node<M>) -> Vec<(viewtree::Tag, Vec<String>)> {
     found
 }
 
+/// Law 6 of a list's row: under any mark it has the same elements, order and keys; only words change.
+///
 /// Law 6 of a list's row: under any mark it has the same elements in the same order under the same keys, so a
 /// write that is slow or refused changes words and never moves a row's parts.
+#[doc(alias = "list")]
+#[doc(alias = "grouped")]
 pub fn row_keeps_its_shape<M>(row: impl Fn(Mark<'_>) -> Node<M>, words: &str) {
     let quiet = skeleton(&row(Mark::Quiet));
     assert_eq!(quiet, skeleton(&row(Mark::StillTrying)));

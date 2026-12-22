@@ -71,6 +71,17 @@ impl<T> Actions<T> {
 
 /// A sheet over a menu of one to five actions. A press on an action sends `pick` of its value, and a dismissal or a
 /// press on the header sends `dismiss`; the page shuts the sheet with `Sheet::step`.
+///
+/// ```
+/// use components::{Action, Actions, Fold, Inset, LayerId, Opener, Sheet, Share, Tone, action_sheet};
+/// let sheet = Sheet::new(LayerId("actions"), "Ada's list", Fold::Open, "actions-body", Share::FULL, Inset::NONE, Opener::Page);
+/// let actions = Actions::new(
+///     Action::new("Rename", Tone::Plain, "rename"),
+///     vec![Action::new("Delete", Tone::Destructive, "delete")],
+/// )
+/// .unwrap();
+/// let menu = action_sheet(&sheet, &actions, |act| *act, "dismiss");
+/// ```
 #[must_use]
 pub fn action_sheet<T, A: Clone + 'static>(
     sheet: &Sheet,

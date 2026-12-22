@@ -31,6 +31,16 @@ impl<T: PartialEq> Chosen<T> {
 /// Pick one of a few, each option a button, or a link when `go` gives one. The chosen option of a `Required` choice
 /// that is a button has no handler, since a pick of it changes nothing; the chosen one of an `Optional` choice sends
 /// the act `go` gives for it, which the page makes the one that clears it.
+///
+/// ```
+/// use components::{Chosen, Go, choice};
+/// let size = choice(
+///     "Size",
+///     &Chosen::Required("m"),
+///     [("s", "Small".into()), ("m", "Medium".into())],
+///     |size| Go::Act(*size),
+/// );
+/// ```
 #[must_use]
 pub fn choice<T: PartialEq, A: Clone + 'static>(
     said: &str,
