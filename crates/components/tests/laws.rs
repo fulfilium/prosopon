@@ -353,7 +353,7 @@ proptest! {
                 answered,
                 0,
                 "things",
-                &empty,
+                empty.as_str(),
                 |_, name, _| label(name.as_str()),
                 |k| format!("thing-{k}"),
                 |_, m: ()| m,

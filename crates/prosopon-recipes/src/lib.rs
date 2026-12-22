@@ -10,8 +10,8 @@ mod seeds;
 use std::collections::{BTreeMap, BTreeSet};
 
 use components::{
-    Action, Actions, Answered, Back, Body, Chosen, Field, Fold, Go, Heard, Inset, Kind, LayerId,
-    Layout, Opener, Said, Share, Sheet, Tick, Tone, Typed, action_sheet, button,
+    Action, Actions, Answered, Back, Body, Chosen, Empty, Field, Fold, Go, Heard, Inset, Kind,
+    LayerId, Layout, Opener, Said, Share, Sheet, Tick, Tone, Typed, action_sheet, button,
     button_unavailable, checkbox, chips, choice, column, field, item, label, list, numbered, page,
     row,
 };
@@ -207,12 +207,13 @@ fn shelf(known: &Known<Recipes>) -> Node<Act> {
     let empty = if filtered {
         let search = Line::of(search).map(|s| s.words().to_owned());
         let asked = asked.iter().copied().map(str::to_owned).chain(search);
-        format!(
+        let words = format!(
             "Nothing matches {}",
             asked.collect::<Vec<_>>().join(" and ")
-        )
+        );
+        Empty::Press(words, "Clear".into(), Go::Act(Act::Clear))
     } else {
-        "No recipes yet".to_owned()
+        "No recipes yet".into()
     };
     let cards = list(
         &All::<BTreeMap<String, Recipe>>::new(),
@@ -220,7 +221,7 @@ fn shelf(known: &Known<Recipes>) -> Node<Act> {
         Answered::of(&known.book),
         0,
         "recipes",
-        &empty,
+        empty,
         |_, recipe, mark| {
             item(recipe.title.words(), recipe.summary())
                 .opens(Go::Act(()))
@@ -229,10 +230,6 @@ fn shelf(known: &Known<Recipes>) -> Node<Act> {
         |id| format!("recipe-{id}"),
         |id, ()| Act::Show(Screen::Recipe(id.clone(), Over::Nothing)),
     );
-    let press = match (Answered::of(&known.book), shown.is_empty(), filtered) {
-        (Answered::In, true, true) => Some(button("Clear", Go::Act(Act::Clear))),
-        (Answered::In, true, false) | (Answered::In, false, _) | (Answered::Waiting, ..) => None,
-    };
     let searching = Field::new(
         "search",
         "Search",
@@ -243,8 +240,7 @@ fn shelf(known: &Known<Recipes>) -> Node<Act> {
     let body = Layout::empty()
         .with("search", field(&searching, Act::Search))
         .with("tags", tag_chips(lit, Act::Light))
-        .with("cards", cards)
-        .with("clear", press);
+        .with("cards", cards);
     let body = Body::Acting(column(body), "Add".into(), add);
     page("Recipes", Back::Nowhere, body)
 }
