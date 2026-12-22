@@ -1063,11 +1063,9 @@ Compiled files of `crates/components/examples`.
 ```rust
 //! The About page: words and two numbers that the server answers. It writes nothing, so it has no store.
 
-use components::{Back, label, page as frame};
-use viewtree::node::Never;
-use viewtree::reads::{Defines, Page, page, read};
+use components::label;
+use viewtree::reads::{Defines, Page, head, page, read};
 use viewtree::{question, view};
-
 question!(Added, "/added", u64);
 question!(Held, "/held", u64);
 
@@ -1076,16 +1074,18 @@ pub struct About;
 impl Defines for About {
     type T = (u64, u64);
     fn page() -> Page<(u64, u64)> {
-        page(read(&Added).zip(read(&Held)), |&(added, held)| {
-            let body = view! { Div "about" [
-                label::<Never>(format!("{added} tasks were ever added.")),
-                label(format!("The office holds {held} things in all.")),
-            ] };
-            frame("About this office", Back::Nowhere, body)
-        })
+        page(
+            head("About this office"),
+            read(&Added).zip(read(&Held)),
+            |&(added, held)| {
+                view! { Div "about" [
+                    label(format!("{added} tasks were ever added.")),
+                    label(format!("The office holds {held} things in all.")),
+                ] }
+            },
+        )
     }
 }
-
 fn main() {
     let _ = About::page();
 }
@@ -1222,10 +1222,10 @@ fn main() {
 ## The order of a page
 
 1. data: a `#[derive(Parts)]` state, each field placed `view`, `device` or `shared`
-2. reads: `read`, `zip`, `page`, with `question!` naming each question (`map` and `read_after` come with later stages)
-3. view: leaves and layouts (`label`, `button`, `field`, `checkbox`, `row`, `column`) in `page as frame`
+2. reads: `read`, `map`, `zip`, `read_after`, `head` and `page`, with `question!` naming each question
+3. view: leaves and layouts (`label`, `button`, `field`, `checkbox`, `row`, `column`) in `shell::page`
 4. acts: an `Act` sum, answered by `Page::act` with an `Update`
-5. libraries: `list` and `grouped` for rows (`forms`, `shell` and `routes` come with later stages)
+5. libraries: `lists` (`list`, `grouped`) and `shell`
 6. inside: `over`, the optics and the laws
 
 `button`, `button_unavailable`, `row` and `page` take three arguments or fewer; `list` takes nine.

@@ -432,8 +432,8 @@ The two pages are compiled files in `crates/components/examples/` (`about.rs`, `
 `CATALOGUE.md` ends with them. They use master's names, which differ from the sketches here:
 
 - the back of a page is `Back::Nowhere`, not `Back::None`;
-- the About page is `page(read(&A).zip(read(&B)), |&(a, b)| ..)` with `question!` naming each question,
-  and its closure is a `fn` that returns `Node<Never>`;
+- the About page is `page(head("About this office"), read(&A).zip(read(&B)), |&(a, b)| ..)` with `question!`
+  naming each question; the frame draws the title, and the closure is a `fn` that gives the body as a `Node<Never>`;
 - the keyed list has add and flip only. `forms::line`, `.remove`, `.acting` and `shell::undoable` come
   with their pieces in stage 11, and the remove act with them.
 
