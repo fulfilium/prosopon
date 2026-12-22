@@ -101,7 +101,7 @@ globalThis.fetch = (input, init) => {
   return Promise.resolve(new Response(input === OFFICE ? office.send(String(init?.body)) : office.get(input)))
 }
 
-// `?page=about` is the About page, which only reads what the office answers and takes no flags.
+// `?page=about` is the About page, which only reads what the office answers. Its chrome is told the person's time zone.
 const about = new URLSearchParams(location.search).get("page") === "about"
 
 const root = document.getElementById("root")
@@ -111,7 +111,7 @@ const box = (): Element => document.scrollingElement ?? document.documentElement
 plain.mount<In, Out, Handle, Source, Around>(
   {
     page: about ? "about" : "example",
-    flags: () => (about ? "null" : JSON.stringify({ actor: "ada", epoch: Date.now(), objects: JSON.parse(office.frame()).objects })),
+    flags: () => (about ? JSON.stringify(-new Date().getTimezoneOffset()) : JSON.stringify({ actor: "ada", epoch: Date.now(), objects: JSON.parse(office.frame()).objects })),
     make: flags => (about ? new AboutPage(flags) : new ExamplePage(flags)),
     door,
     box,

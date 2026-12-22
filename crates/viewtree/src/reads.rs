@@ -12,6 +12,8 @@
 //! whatever the answers. The view is given the answer and never a standing, so a page cannot forget the loading or
 //! the refused case. The application gives one [`Frame`] to the runtime, once: it draws the head, in every standing,
 //! and the page's [`Standing`], the page's own view inside it when there is an answer, in the application's chrome.
+//! What the chrome needs to know of the person, such as their time zone, is the frame's [`Frame::Data`]: the host
+//! gives it once, as the runtime's flags. A page has none.
 //! [`Plain`] is the frame the library draws when none is given: "Loading…" until every answer has come and, when the
 //! server was not reached and an answer is still missing, the words and a "Try again" press. An answer already held
 //! stays shown through a lost connection, as [`Standing::Behind`], which says since when: the instant the source
@@ -366,15 +368,18 @@ pub struct Again;
 
 /// How an application draws any page's standing in its chrome. Given to [`Reads`] once.
 pub trait Frame: 'static {
+    /// What the chrome reads besides the page, decoded from the flags the host opens the runtime with.
+    type Data: FromJson + Clone + 'static;
     /// The head is the page's own and is drawn in every standing; the standing holds the page's view or its words.
-    fn draw(head: Head<Again>, standing: Standing<Node<Again>>) -> Node<Again>;
+    fn draw(data: &Self::Data, head: Head<Again>, standing: Standing<Node<Again>>) -> Node<Again>;
 }
 
-/// The library's frame.
+/// The library's frame. It reads nothing, so a host opens it with `null`.
 pub struct Plain;
 
 impl Frame for Plain {
-    fn draw(head: Head<Again>, standing: Standing<Node<Again>>) -> Node<Again> {
+    type Data = ();
+    fn draw((): &(), head: Head<Again>, standing: Standing<Node<Again>>) -> Node<Again> {
         let under = match standing {
             Standing::Shown(body) | Standing::Behind { body, .. } => body,
             Standing::Loading => para("loading", "Loading…"),
@@ -431,18 +436,18 @@ pub enum Msg {
 }
 
 impl<D: Defines, F: Frame> Program for Reads<D, F> {
-    type Model = Newest;
+    type Model = (Newest, F::Data);
     type Msg = Msg;
     type Effect = Never;
-    type Flags = ();
+    type Flags = F::Data;
     type Slot = Slot;
     type Sub = Fetching;
 
-    fn init((): ()) -> (Newest, Vec<Never>) {
-        (Newest::default(), Vec::new())
+    fn init(data: F::Data) -> (Self::Model, Vec<Never>) {
+        ((Newest::default(), data), Vec::new())
     }
 
-    fn update(newest: &mut Newest, msg: Msg) -> Vec<Never> {
+    fn update((newest, _): &mut Self::Model, msg: Msg) -> Vec<Never> {
         match msg {
             Msg::Took(answer) => newest.hear(answer),
             Msg::Refused { path, words } => newest.refuse(path, words),
@@ -457,7 +462,7 @@ impl<D: Defines, F: Frame> Program for Reads<D, F> {
         Vec::new()
     }
 
-    fn view(newest: &Newest) -> Node<Msg> {
+    fn view((newest, data): &Self::Model) -> Node<Msg> {
         let Page { head, reads, view } = D::page();
         let standing = match reads.stand(newest) {
             Reading::Loading => Standing::Loading,
@@ -480,10 +485,10 @@ impl<D: Defines, F: Frame> Program for Reads<D, F> {
             title: head.title,
             text: head.text.into_iter().map(quiet).collect(),
         };
-        F::draw(head, standing.map(quiet)).map(|Again| Msg::Again)
+        F::draw(data, head, standing.map(quiet)).map(|Again| Msg::Again)
     }
 
-    fn subscriptions(newest: &Newest) -> Subs<Slot, Fetching> {
+    fn subscriptions((newest, _): &Self::Model) -> Subs<Slot, Fetching> {
         match newest.reach {
             Reach::Online => D::page()
                 .reads

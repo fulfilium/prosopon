@@ -276,7 +276,7 @@ app.scene("the About page keeps its head and says since when it is behind, once 
   await app.page.navigate(`${ABOUT}&answer=gone`);
   await app.page.waitFor(`document.querySelector(".behind") !== null`, { timeout: 15000 });
   assert.equal(await app.page.evaluate(aboutTitle), "About this office", "the head is drawn when behind");
-  assert.match(String(await app.page.evaluate(`document.querySelector(".since")?.textContent`)), /what it said at \d\d:\d\d UTC/);
+  assert.match(String(await app.page.evaluate(`document.querySelector(".since")?.textContent`)), /what it said at \d\d:\d\d\./);
   assert.notEqual(await app.page.evaluate(`document.querySelector(".behind .about")`), null, "the held answers stay shown");
   await app.page.screenshot(join(SHOTS, "about-4-behind.png"));
   await app.page.viewport(...WIDE);

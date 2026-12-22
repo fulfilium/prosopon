@@ -806,7 +806,7 @@ way. The answer's body decodes with `prodrome_json::FromJson`. The runtime asks 
 lost connection and on the press, and knows when every answer has come. The page writes none of this.
 The view gets `&T`, never a standing. The part of a page that reads no answer is its `Head`, given
 once next to the reads: a title and any text. The application gives one `Frame` to the runtime, once
-(`Reads<D, F = Plain>`): `Frame::draw` takes the page's `Head` and its `Standing` (`Shown`,
+(`Reads<D, F = Plain>`): `Frame::draw` takes the frame's `Data`, the page's `Head` and its `Standing` (`Shown`,
 `Behind { body, since }`, `Loading`, `Refused { words }`) and draws both inside the application's
 chrome, with the `Again` press as the retry. Every frame is handed the head in every standing. A frame may ignore it,
 so a law checks that the library's frame draws it; a frame that wants the title in the shell's bar
@@ -825,6 +825,11 @@ no press for it, because the frame is told only how the whole page stands. The w
 any other refusal as the server's words. `Plain` is the library's own drawing (§1). A page cannot
 name the frame. A page that wants to draw its own loading asks with `reading()`, which hands it the
 `Reading` of its answer. A host mounts a program of reads with no `surroundings`.
+
+What the chrome needs besides the page, such as the person's time zone for `since`, is
+`Frame::Data`: a type that decodes with `prodrome_json::FromJson`, which the host gives once, as the
+runtime's flags. It is the frame's and never the page's. `Plain` reads nothing, so its host passes
+`null`.
 
 **A finding about `Page`.** Today `Page` forces a store on a page with no writes, in three places.
 `Parts` has `type Store: Store`, with `Replica`, `shared_event`, `store` and `store_mut`.
