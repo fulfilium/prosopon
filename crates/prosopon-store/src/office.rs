@@ -11,9 +11,6 @@ use viewtree::replica::Store as _;
 
 use crate::shelf::{Folded, Object, Recorded, Shelf, Stored, Value, Valued, genesis};
 
-/// The words an event of `R`'s schema is refused in, or `None` where it is taken.
-type Judge<R> = fn(&<R as Recorded>::Kind) -> Option<String>;
-
 type Reading<R> = fn(&Replica<<R as Recorded>::Kind>) -> Result<serde_json::Value, String>;
 
 /// What a page sends: its writes, and the readings it asks for.
@@ -23,10 +20,11 @@ struct Sent {
     readings: Vec<String>,
 }
 
-/// A store of record that a page hosts: the objects it has taken, its refusals in words, and its readings by name.
+/// A store of record a page hosts: a set of objects, a refusal and readings.
 ///
 /// ```
 /// # use prodrome::composed::{self, Composed};
+/// # use prodrome::definitions::Definitions as D;
 /// # use prodrome::event::{canonical, mk_created};
 /// # use prodrome::literal::Datetime;
 /// # use prodrome::reference::Todo;
@@ -47,9 +45,9 @@ struct Sent {
 ///     fn vocabulary() -> Result<<Self::Kind as Schema>::Vocabulary, String> {
 ///         composed::vocabulary::<Todo>().map_err(|e| e.to_string())
 ///     }
-///     fn print(title: &String, at: Datetime, actor: &str) -> Result<String, String> {
-///         let made = mk_created::<Todo>(title, at, actor, title, "").map_err(|e| e.to_string())?;
-///         Ok(canonical(&Both::<_, prodrome::definitions::Definitions>::of(Side::Left(made))))
+///     fn print(title: &String, at: Datetime, by: &str) -> Result<String, String> {
+///         let made = mk_created::<Todo>(title, at, by, title, "").map_err(|e| e.to_string())?;
+///         Ok(canonical(&Both::<_, D>::of(Side::Left(made))))
 ///     }
 /// }
 /// let mut office = Office::<Titles>::open("shop", "ada", 0, ["milk".to_owned()])?;
@@ -60,13 +58,13 @@ struct Sent {
 pub struct Office<R: Recorded> {
     /// The objects taken, none of them marked refused.
     taken: Shelf<R>,
-    judge: Judge<R>,
+    judge: fn(&R::Kind) -> Option<String>,
     readings: BTreeMap<&'static str, Reading<R>>,
 }
 
 impl<R: Recorded> Office<R> {
-    /// The store named `store`, holding what `actor` wrote when the clock read `epoch` ms since 1970. It refuses
-    /// nothing and computes no reading.
+    /// The store named `store`, with `first` as `actor`'s writes at `epoch` ms.
+    /// It refuses nothing and computes no reading.
     ///
     /// # Errors
     /// The first objects have no honest print.
@@ -87,14 +85,14 @@ impl<R: Recorded> Office<R> {
         })
     }
 
-    /// The same store, refusing each event `judge` gives words for.
+    /// Refuses each event `judge` words.
     #[must_use]
-    pub fn judging(mut self, judge: Judge<R>) -> Self {
+    pub fn judging(mut self, judge: fn(&R::Kind) -> Option<String>) -> Self {
         self.judge = judge;
         self
     }
 
-    /// The same store, answering the reading `name` with `F` of what it did not refuse.
+    /// Answers `name` with `F`.
     #[must_use]
     pub fn reading<F: Folded<R, Value: Serialize>>(mut self, name: &'static str) -> Self {
         self.readings.insert(name, |replica| {
@@ -103,7 +101,8 @@ impl<R: Recorded> Office<R> {
         self
     }
 
-    /// Takes objects. A refusal they claim is dropped: only this store's judgment refuses.
+    /// Takes objects.
+    /// A refusal they claim is dropped: only this store's judgment refuses.
     ///
     /// # Errors
     /// The objects held and sent have no honest reading.
@@ -142,8 +141,9 @@ impl<R: Recorded> Office<R> {
         F::read(&Shelf::<R>::replica(&self.judged()?.held)?)
     }
 
-    /// Every object held, the heads of what was not refused, and each reading asked for that this store computes,
-    /// at those heads.
+    /// All it holds, its heads and readings.
+    ///
+    /// The heads are those of what was not refused. A reading this store does not compute has no value.
     ///
     /// # Errors
     /// What is held has no honest reading.
@@ -169,7 +169,7 @@ impl<R: Recorded> Office<R> {
         })
     }
 
-    /// Takes the JSON a page sends, `{objects, readings}`, and answers with the frame as JSON.
+    /// Takes `{objects, readings}`; answers in JSON.
     ///
     /// # Errors
     /// The body is not a send, or its objects have no honest reading.
