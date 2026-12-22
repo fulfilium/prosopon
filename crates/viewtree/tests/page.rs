@@ -20,9 +20,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::convert::Infallible;
 
 use proptest::prelude::*;
+use viewtree::gap::OFFLINE;
 use viewtree::laws::lens;
 use viewtree::node::text;
 use viewtree::page::{Heard, Msg, Page, Paged, Slot, Syncing, Writes};
+use viewtree::program::Program;
 use viewtree::replica::{Computes, Store as _};
 use viewtree::state::{Gap, Known, ObjectKey, Set, Unsettled, Update};
 use viewtree::{Node, Parts, Runtime, SubPatch};
@@ -395,4 +397,23 @@ proptest! {
         held.join(&record.answer(&[])).expect("a toy answer joins");
         prop_assert_eq!(lens::<_, Tally>(&held, toy::tally, &mark), Ok(()));
     }
+}
+
+fn drawn(runtime: &Running) -> String {
+    Paged::<Board>::view(runtime.model()).words()
+}
+
+/// The root says writes are kept on this device when there is one kept, and says nothing before it and after it.
+#[test]
+fn the_root_draws_the_offline_line_while_a_write_is_kept_here() {
+    let (mut runtime, _) = Running::start(());
+    assert!(!drawn(&runtime).contains(OFFLINE), "no write: no line");
+    runtime.send(Msg::Store(Heard::Unreached));
+    runtime.send(Msg::Act(Act::Mark(1)));
+    assert!(drawn(&runtime).contains(OFFLINE), "kept on this device");
+    runtime.send(Msg::Store(Heard::Online));
+    assert!(
+        !drawn(&runtime).contains(OFFLINE),
+        "back online: going, no line"
+    );
 }

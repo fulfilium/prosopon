@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use proptest::prelude::*;
 use viewtree::kit::Reading;
-use viewtree::reads::{Newest, Question, Read, read};
+use viewtree::reads::{Newest, Question, Read, read, read_after};
 
 /// A question with a path, the answer a number.
 #[derive(Debug, Clone)]
@@ -62,7 +62,9 @@ struct Generated(Read<u32>);
 
 impl std::fmt::Debug for Generated {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_set().entries(self.0.questions()).finish()
+        f.debug_set()
+            .entries(self.0.questions(&Newest::default()))
+            .finish()
     }
 }
 
@@ -164,7 +166,29 @@ proptest! {
 }
 
 fn asks<T: 'static>(read: &Read<T>) -> BTreeSet<String> {
-    read.questions().clone()
+    read.questions(&Newest::default())
+}
+
+/// The path the dependent question is asked at: the number the first answer gave.
+struct Under(u32);
+
+impl Question for Under {
+    type Answer = u32;
+    fn path(&self) -> String {
+        format!("/under/{}", self.0)
+    }
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "`read_after` hands the answer by reference"
+)]
+fn under(n: &u32) -> Under {
+    Under(*n)
+}
+
+fn after() -> Read<u32> {
+    read_after(read(&at(0)), under)
 }
 
 proptest! {
@@ -184,5 +208,39 @@ proptest! {
             asks(&a.0.clone().zip(b.0.clone())),
             asks(&a.0).union(&asks(&b.0)).cloned().collect::<BTreeSet<_>>()
         );
+    }
+}
+
+#[test]
+fn read_after_asks_the_dependent_question_once_the_first_is_answered() {
+    let mut n = Newest::default();
+    n.hear("/a".to_owned(), b"7".to_vec());
+    assert_eq!(
+        after().questions(&n),
+        BTreeSet::from(["/a".to_owned(), "/under/7".to_owned()])
+    );
+    assert_eq!(after().stand(&n), Reading::Loading);
+    n.hear("/under/7".to_owned(), b"70".to_vec());
+    assert_eq!(after().stand(&n), Reading::Val { v: 70 });
+}
+
+proptest! {
+    /// The questions of `read_after` hold the first read's and, whenever the first has a value, one more.
+    #[test]
+    fn read_after_widens_the_set_by_one_exactly_when_the_first_has_a_value(n in newest()) {
+        let first = read(&at(0)).questions(&n);
+        let all = after().questions(&n);
+        prop_assert!(first.is_subset(&all));
+        let has_value = matches!(read(&at(0)).stand(&n), Reading::Val { .. });
+        prop_assert_eq!(all.len(), first.len() + usize::from(has_value));
+    }
+
+    #[test]
+    fn read_after_stands_as_the_first_until_it_has_a_value(n in newest()) {
+        match read(&at(0)).stand(&n) {
+            Reading::Val { .. } => {}
+            Reading::Loading => prop_assert_eq!(after().stand(&n), Reading::Loading),
+            Reading::Error { e } => prop_assert_eq!(after().stand(&n), Reading::Error { e }),
+        }
     }
 }
