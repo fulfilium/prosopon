@@ -120,7 +120,6 @@ phone.scene("removed and on its way: the notice is said once, and leaves by itse
   })()`);
   await openPorridge();
   await remove();
-  await shot("removed-held");
   await gone();
   assert.deepEqual(await page.evaluate(`window.said`), ["Removed."]);
   assert.equal(await page.evaluate(`document.body.innerText.includes("Pear porridge")`), false);
