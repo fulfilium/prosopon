@@ -416,11 +416,41 @@
   box-sizing: border-box;
   width: 100%;
   padding: var(--s-2) var(--s-3);
-  border: 2px solid var(--rule);
+  border: 2px solid var(--edge);
   border-radius: var(--r-card);
   background: var(--surface);
   color: inherit;
   font: 400 var(--t-body) / var(--line) var(--f-sans);
+  --edge: var(--rule);
+}
+
+/* A search field's clear cross, drawn here so that its target is a finger's size. A press on a border goes to the
+   field, so the field's edge is a shadow and the cross can take the whole height, without the field growing. Forced
+   colours drop shadows, so there it keeps the border. */
+.field-input[type="search"] {
+  padding: calc(var(--s-2) + 2px) calc(var(--s-3) + 2px);
+  border: 0;
+  box-shadow: inset 0 0 0 2px var(--edge);
+}
+
+@media (forced-colors: active) {
+  .field-input[type="search"] {
+    padding: var(--s-2) var(--s-3);
+    border: 2px solid;
+  }
+}
+
+.field-input[type="search"]::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  width: var(--tap);
+  height: var(--tap);
+  margin: calc(-1 * var(--s-2) - 2px) calc(-1 * var(--s-3) - 2px);
+  margin-inline-start: 0;
+  cursor: pointer;
+  background:
+    linear-gradient(45deg, transparent calc(50% - 1px), var(--ink-muted) 0 calc(50% + 1px), transparent 0) center / 0.75rem 0.75rem no-repeat,
+    linear-gradient(-45deg, transparent calc(50% - 1px), var(--ink-muted) 0 calc(50% + 1px), transparent 0) center / 0.75rem 0.75rem no-repeat;
 }
 
 textarea.field-input {
@@ -430,7 +460,7 @@ textarea.field-input {
 }
 
 .field-input[aria-invalid="true"] {
-  border-color: var(--destructive);
+  --edge: var(--destructive);
 }
 
 .field-said {
@@ -1009,10 +1039,20 @@ body:has(.sheet-layer) .pinned > * {
   background: var(--tint);
 }
 
-/* Every list of `components::lists`: each row a block of its own, without the browser's list marks. */
+/* Every list of `components::lists`: each row a block of its own, without the browser's list marks. What is around the
+   list sets the space above and below it, so the browser's margin goes, and a row keeps its own only towards a row. */
 .pile {
+  margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.pile > :first-child {
+  margin-top: 0;
+}
+
+.pile > :last-child {
+  margin-bottom: 0;
 }
 
 .group-heading {
