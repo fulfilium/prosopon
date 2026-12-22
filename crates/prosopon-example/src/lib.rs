@@ -32,7 +32,7 @@ pub type Wire = prosopon::Input<Nothing, Handle, Handle, Handle, Beside>;
 pub type ExampleProgram = Paged<Example>;
 
 /// The About page under its runtime.
-pub type AboutProgram = Reads<about::About>;
+pub type AboutProgram = Reads<about::About, about::Chrome>;
 
 #[cfg(target_arch = "wasm32")]
 viewtree::export_element!(ExamplePage = ExampleProgram);

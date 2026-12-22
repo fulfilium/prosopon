@@ -232,16 +232,42 @@ impl<T: 'static> Read<T> {
     }
 }
 
-/// A page that reads: the answer, and how it is drawn.
+/// The part of a page that reads no answer: its title and the text that is fixed. It is given once, next to the reads,
+/// and the frame draws it in every standing, so a page that is loading or refused still says which page it is.
+pub struct Head<M> {
+    pub title: String,
+    pub text: Vec<Node<M>>,
+}
+
+/// A head of a title alone.
+#[must_use]
+pub fn head(title: impl Into<String>) -> Head<Never> {
+    Head {
+        title: title.into(),
+        text: Vec::new(),
+    }
+}
+
+impl<M> Head<M> {
+    /// The same head, with `text` after what it held.
+    #[must_use]
+    pub fn text(mut self, text: Node<M>) -> Self {
+        self.text.push(text);
+        self
+    }
+}
+
+/// A page that reads: what it says whatever the answers, the answers, and how they are drawn.
 pub struct Page<T> {
+    pub head: Head<Never>,
     pub reads: Read<T>,
     pub view: fn(&T) -> Node<Never>,
 }
 
 /// A page of what the server answers.
 #[must_use]
-pub const fn page<T>(reads: Read<T>, view: fn(&T) -> Node<Never>) -> Page<T> {
-    Page { reads, view }
+pub const fn page<T>(head: Head<Never>, reads: Read<T>, view: fn(&T) -> Node<Never>) -> Page<T> {
+    Page { head, reads, view }
 }
 
 /// An app's page of reads, as a type the runtime can name.
@@ -281,23 +307,34 @@ pub struct Again;
 
 /// How an application draws any page's standing in its chrome. Given to [`Reads`] once.
 pub trait Frame: 'static {
-    fn draw(standing: Standing<Node<Never>>) -> Node<Again>;
+    /// The head is the page's own and is drawn in every standing; the standing holds the page's view or its words.
+    fn draw(head: Head<Again>, standing: Standing<Node<Again>>) -> Node<Again>;
 }
 
 /// The library's frame.
 pub struct Plain;
 
 impl Frame for Plain {
-    fn draw(standing: Standing<Node<Never>>) -> Node<Again> {
-        match standing {
-            Standing::Shown(body) | Standing::Behind(body) => body.map(|never| match never {}),
+    fn draw(head: Head<Again>, standing: Standing<Node<Again>>) -> Node<Again> {
+        let under = match standing {
+            Standing::Shown(body) | Standing::Behind(body) => body,
             Standing::Loading => para("loading", "Loading…"),
             Standing::Refused { words } => el(Tag::Div)
                 .child(para("refused", words))
                 .child(button("again", TRY_AGAIN, Again))
                 .node(),
-        }
+        };
+        el(Tag::Div)
+            .child(para("title", head.title))
+            .child(head.text)
+            .child(under)
+            .node()
     }
+}
+
+/// A node that sends nothing, as one that can send the press.
+fn quiet(node: Node<Never>) -> Node<Again> {
+    node.map(|never| match never {})
 }
 
 /// The runtime of a page of reads.
@@ -349,7 +386,7 @@ impl<D: Defines, F: Frame> Program for Reads<D, F> {
     }
 
     fn view(newest: &Newest) -> Node<Msg> {
-        let Page { reads, view } = D::page();
+        let Page { head, reads, view } = D::page();
         let standing = match reads.stand(newest) {
             Reading::Loading => Standing::Loading,
             Reading::Error { e } => Standing::Refused { words: e },
@@ -358,7 +395,11 @@ impl<D: Defines, F: Frame> Program for Reads<D, F> {
                 Reach::Offline => Standing::Behind(view(&v)),
             },
         };
-        F::draw(standing).map(|Again| Msg::Again)
+        let head = Head {
+            title: head.title,
+            text: head.text.into_iter().map(quiet).collect(),
+        };
+        F::draw(head, standing.map(quiet)).map(|Again| Msg::Again)
     }
 
     fn subscriptions(newest: &Newest) -> Subs<Slot, Fetching> {

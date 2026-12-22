@@ -229,7 +229,8 @@ app.scene("a task added while the server is out of reach counts at once and is k
 // The About page only reads: two answers of the office, and no store of its own. Its three standings are photographed at
 // phone width and at a desktop's.
 const ABOUT = `${BASE}?page=about`;
-const aboutWords = `[...document.querySelectorAll(".about p")].map((n) => n.textContent)`;
+const aboutWords = `[...document.querySelectorAll(".shell .title, .about p")].map((n) => n.textContent)`;
+const aboutTitle = `document.querySelector(".shell .title")?.textContent`;
 const WIDE: readonly [number, number] = [1280, 800];
 
 app.scene("the About page shows both answers once both have come", async () => {
@@ -251,6 +252,7 @@ app.scene("the About page says Loading while the office has not answered", async
   await app.page.waitFor(`document.querySelector(".loading")?.textContent === "Loading…"`);
   await new Promise((resume) => setTimeout(resume, 500));
   assert.equal(await app.page.evaluate(`document.querySelector(".about")`), null, "nothing of the page is drawn from half its answers");
+  assert.equal(await app.page.evaluate(aboutTitle), "About this office", "the head is drawn while loading");
   await app.page.screenshot(join(SHOTS, "about-2-loading.png"));
   await app.page.viewport(...WIDE);
   await app.page.screenshot(join(SHOTS, "about-2-loading-wide.png"));
@@ -260,6 +262,7 @@ app.scene("the About page says Loading while the office has not answered", async
 app.scene("the About page says why it is refused, and Try again asks again", async () => {
   await app.page.navigate(`${ABOUT}&answer=offline`);
   await app.page.waitFor(`document.querySelector(".refused") !== null`);
+  assert.equal(await app.page.evaluate(aboutTitle), "About this office", "the head is drawn when refused");
   await app.page.screenshot(join(SHOTS, "about-3-refused.png"));
   await app.page.viewport(...WIDE);
   await app.page.screenshot(join(SHOTS, "about-3-refused-wide.png"));
