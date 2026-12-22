@@ -682,16 +682,15 @@ Missing pieces, most needed first:
 2. Floating button (not in the table of §9).
 3. Numbered rows (not in the table).
 4. An empty list's press (not in the table).
-5. A store of record that a page hosts (not in the table).
+5. A store of record that a page hosts (not in the table). Done in stage 11.
 
 The application also had to write two helpers:
 
 - `laid`, `each` and `under` turn a `Layout` back into a `Node`, and lift nodes into keyed layouts.
   `components::layout` has `Layout::one` and `into_parts` but no such step, although every page
   needs one.
-- `Office` is now written twice: in `crates/prosopon-recipes/src/office.rs` and in
-  `crates/prosopon-example/src/office.rs`. One store of record, generic over `Recorded`, belongs
-  in `prosopon-store`.
+- `Office` was written twice, once by each page. Done in stage 11: both take
+  `prosopon_store::office::Office`.
 
 ## 11. Stages after this paper
 
@@ -757,6 +756,7 @@ Stages in the same wave need nothing from each other and can run at the same tim
     A piece that adds `Layer<A>`, or a `submit` that takes `Valid`, also adds that row's
     `#[diagnostic::on_unimplemented]` and its `trybuild` case (§3.6).
     Each needs 8. Pieces that share no module can run at the same time.
+    Done: the store of record that a page hosts.
 
 ## 12. The order of the catalogue, and what a page reads as
 
