@@ -5,7 +5,7 @@ use components::button::button;
 use components::go::Go;
 use components::shell::{Back, page as shell};
 use viewtree::gap::TRY_AGAIN;
-use viewtree::kit::para;
+use viewtree::kit::{Reading, para};
 use viewtree::reads::{Again, Defines, Frame, Head, Page, Standing, head, page, read};
 use viewtree::{Node, question, view};
 
@@ -15,15 +15,22 @@ question!(Held, office::HELD_AT, u64);
 pub struct About;
 
 impl Defines for About {
-    type T = (u64, u64);
-    fn page() -> Page<(u64, u64)> {
+    type T = (u64, Reading<u64>);
+    fn page() -> Page<(u64, Reading<u64>)> {
         page(
             head("About this office"),
-            read(&Added).zip(read(&Held)),
-            |&(added, held)| {
+            // The second number may be kept from a reader, so the page takes it as a reading: its line says why,
+            // and the first line stays.
+            read(&Added).zip(read(&Held).reading()),
+            |(added, held)| {
+                let held = match held {
+                    Reading::Val { v } => format!("The office holds {v} things in all."),
+                    Reading::Loading => "Loading…".to_owned(),
+                    Reading::Error { e } => e.clone(),
+                };
                 view! { Div "about" [
                     para("added", format!("{added} tasks were ever added.")),
-                    para("held", format!("The office holds {held} things in all.")),
+                    para("held", held),
                 ] }
             },
         )
