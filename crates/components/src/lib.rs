@@ -29,7 +29,7 @@ pub use action_sheet::{Action, Actions, Tone, action_sheet};
 pub use button::{button, button_unavailable};
 pub use catalogue::Catalogued;
 pub use checkbox::{Tick, checkbox};
-pub use choice::{Chosen, choice};
+pub use choice::{Chosen, chips, choice};
 pub use disclosure::{Disclosure, Fold, Header, Press};
 pub use field::{Case, Date, Field, Heard, Kind, Said, Typed, field};
 pub use folds::Folds;

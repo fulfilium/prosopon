@@ -11,8 +11,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use components::{
     Action, Actions, Answered, Back, Chosen, Field, Fold, Go, Heard, Inset, Kind, LayerId, Layout,
-    Opener, Role, Said, Share, Sheet, Switch, Tick, Tone, Typed, action_sheet, button,
-    button_unavailable, checkbox, choice, column, field, label, list, page, row, toggle,
+    Opener, Said, Share, Sheet, Tick, Tone, Typed, action_sheet, button, button_unavailable,
+    checkbox, chips, choice, column, field, label, list, page, row,
 };
 use prosopon::reply::Reply;
 use prosopon_store::shelf::{Object, Shelf};
@@ -114,11 +114,7 @@ impl Page for Recipes {
             Act::Began(prefix) => Recipes::names(Names { prefix, made: 0 }),
             Act::Search(Heard::Typed(Typed(words))) => Recipes::search(words),
             Act::Search(Heard::Enter | Heard::Escape) => Update::none(),
-            Act::Light(tag) => {
-                let mut lit = known.lit.value.clone();
-                flip(&mut lit, tag);
-                Recipes::lit(lit)
-            }
+            Act::Light(tag) => Recipes::lit(&known.lit.value ^ &BTreeSet::from([tag])),
             Act::Clear => Recipes::search(String::new()).then(Recipes::lit(BTreeSet::new())),
             Act::Show(screen) => Recipes::screen(screen),
             Act::Write(draft) => Recipes::screen(match screen {
@@ -175,7 +171,8 @@ impl Page for Recipes {
             }),
             Act::Tick(ingredient) => open.map_or_else(Update::none, |(id, _)| {
                 let mut ticked = known.ticked.value.clone();
-                flip(ticked.entry(id.clone()).or_default(), ingredient);
+                let of = ticked.entry(id.clone()).or_default();
+                *of = &*of ^ &BTreeSet::from([ingredient]);
                 Recipes::ticked(ticked)
             }),
         };
@@ -194,25 +191,6 @@ impl Page for Recipes {
             },
         }
     }
-}
-
-/// Takes `one` out of the set, or puts it in.
-fn flip<T: Ord>(set: &mut BTreeSet<T>, one: T) {
-    if !set.remove(&one) {
-        set.insert(one);
-    }
-}
-
-fn chips<A: Clone + 'static>(lit: &BTreeSet<Tag>, flip: impl Fn(Tag) -> A) -> Node<A> {
-    let chip = |&tag: &Tag| {
-        let state = if lit.contains(&tag) {
-            Switch::On
-        } else {
-            Switch::Off
-        };
-        toggle(Role::Pressed, tag.word(), state, Go::Act(flip(tag)))
-    };
-    row(Tag::ALL.iter().map(|tag| (tag.word(), chip(tag))))
 }
 
 fn shelf(known: &Known<Recipes>) -> Node<Act> {
@@ -269,13 +247,18 @@ fn shelf(known: &Known<Recipes>) -> Node<Act> {
     let add = Go::Act(Act::Show(Screen::Adding(Draft::blank())));
     let body = Layout::empty()
         .with("search", field(&searching, Act::Search))
-        .with("tags", chips(lit, Act::Light))
+        .with("tags", tag_chips(lit, Act::Light))
         .with("missing-card", label("missing: card"))
         .with("cards", cards)
         .with("clear", press)
         .with("missing-floating-button", label("missing: floating button"))
         .with("add", button("Add", add));
     page("Recipes", Back::Nowhere, column(body))
+}
+
+fn tag_chips<A: Clone + 'static>(lit: &BTreeSet<Tag>, press: impl Fn(Tag) -> A) -> Node<A> {
+    let options = Tag::ALL.iter().map(|&tag| (tag, tag.word().into()));
+    chips("Tags", lit, options, |&tag| Go::Act(press(tag)))
 }
 
 fn sheet(open: &str, over: &'static str) -> Sheet {
@@ -338,10 +321,11 @@ fn form(heading: &str, draft: &Draft, shut: Screen) -> Option<Node<Act>> {
             }))
         },
     );
-    let tags = chips(&draft.tags, |tag| {
-        let mut next = draft.clone();
-        flip(&mut next.tags, tag);
-        Act::Write(next)
+    let tags = tag_chips(&draft.tags, |tag| {
+        Act::Write(Draft {
+            tags: &draft.tags ^ &BTreeSet::from([tag]),
+            ..draft.clone()
+        })
     });
     let rows: Vec<(String, Node<Act>)> = draft
         .ingredients

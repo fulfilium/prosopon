@@ -1,15 +1,15 @@
 //! The laws of `components::laws`, run over the seven functions and the disclosure.
 
 use components::laws::{
-    draw_is_idempotent, expanded_is_the_fold, field_is_named_and_said, layout_absent_is_nothing,
-    layout_associates, layout_unit, pile_says_why, required_is_lit_once, row_keeps_its_shape,
-    thumb_size,
+    chips_press_what_is_lit, draw_is_idempotent, expanded_is_the_fold, field_is_named_and_said,
+    layout_absent_is_nothing, layout_associates, layout_unit, pile_says_why, required_is_lit_once,
+    row_keeps_its_shape, thumb_size,
 };
 use components::{Answered, list};
 use components::{Case, Date, Field, Heard, Kind, Layout, Said, Typed};
 use components::{
     Chosen, Disclosure, Fold, Folds, Go, Header, Press, Role, Switch, Tick, button,
-    button_unavailable, checkbox, choice, label, toggle,
+    button_unavailable, checkbox, chips, choice, label, toggle,
 };
 use proptest::prelude::*;
 use std::collections::BTreeMap;
@@ -123,6 +123,16 @@ proptest! {
             // The lit one of an optional choice still has its handler: the page's act for it clears.
             prop_assert!(acts.contains(&ch));
         }
+    }
+
+    #[test]
+    fn chips_are_pressed_as_lit(words in words(), mask in 0u8..32) {
+        let lit: Vec<bool> = (0..words.len()).map(|i| mask & (1 << i) != 0).collect();
+        let set = words.iter().zip(&lit).filter(|&(_, on)| *on).map(|(w, _)| w.clone()).collect();
+        let options = words.iter().map(|w| (w.clone(), w.as_str().into()));
+        let view = chips("which", &set, options, |w| Go::Act(w.clone()));
+        chips_press_what_is_lit(&view, &lit);
+        thumb_size(&view);
     }
 
     /// Links are drawn as links, and take the thumb size.

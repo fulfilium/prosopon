@@ -130,6 +130,23 @@ pub fn required_is_lit_once<M>(view: &Node<M>, options: usize) {
     assert_eq!(handled, options - 1, "{handled} options take a touch");
 }
 
+/// An option of a chip row is pressed exactly when `lit` holds it.
+///
+/// `lit_in_order` says which are held, for each option in order.
+#[doc(alias = "chips")]
+pub fn chips_press_what_is_lit<M>(view: &Node<M>, lit_in_order: &[bool]) {
+    let mut all = Vec::new();
+    elements(view, &mut all);
+    let pressed: Vec<bool> = all
+        .iter()
+        .filter_map(|e| {
+            let said = e.attrs.iter().find(|(a, _)| *a == Attr::AriaPressed);
+            said.map(|(_, v)| v == "true")
+        })
+        .collect();
+    assert_eq!(pressed, lit_in_order);
+}
+
 /// The `Fold` law: `aria-expanded` is the fold, the region is in the view only when open, two flips undo.
 ///
 /// The header's `aria-label` is `name`: the name of a drawn
