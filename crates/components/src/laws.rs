@@ -130,6 +130,23 @@ pub fn required_is_lit_once<M>(view: &Node<M>, options: usize) {
     assert_eq!(handled, options - 1, "{handled} options take a touch");
 }
 
+/// An option of a chip row is pressed exactly when `lit` holds it.
+///
+/// `lit_in_order` says which are held, for each option in order.
+#[doc(alias = "chips")]
+pub fn chips_press_what_is_lit<M>(view: &Node<M>, lit_in_order: &[bool]) {
+    let mut all = Vec::new();
+    elements(view, &mut all);
+    let pressed: Vec<bool> = all
+        .iter()
+        .filter_map(|e| {
+            let said = e.attrs.iter().find(|(a, _)| *a == Attr::AriaPressed);
+            said.map(|(_, v)| v == "true")
+        })
+        .collect();
+    assert_eq!(pressed, lit_in_order);
+}
+
 /// The `Fold` law: `aria-expanded` is the fold, the region is in the view only when open, two flips undo.
 ///
 /// The header's `aria-label` is `name`: the name of a drawn
@@ -469,7 +486,6 @@ where
 
 fn drawn<M: Debug>(layout: Layout<M>) -> Vec<(String, String)> {
     layout
-        .into_parts()
         .into_iter()
         .map(|(key, node)| (key, format!("{node:?}")))
         .collect()
@@ -494,6 +510,26 @@ pub fn layout_associates<M: Clone + Debug>(a: &Layout<M>, b: &Layout<M>, c: &Lay
     let left = a.clone().then(b.clone()).then(c.clone());
     let right = a.clone().then(b.clone().then(c.clone()));
     assert_eq!(drawn(left), drawn(right));
+}
+
+/// An absent view is the unit too: a run with one part absent is the run without that part, so a part that
+/// comes or goes renames no other.
+#[doc(alias = "column")]
+#[doc(alias = "row")]
+#[doc(alias = "stack")]
+#[doc(alias = "tiles")]
+pub fn layout_absent_is_nothing<M: Clone + Debug>(parts: &[(String, Node<M>)], absent: usize) {
+    let run = |parts: &[(String, Node<M>)], absent| {
+        let parts = parts.iter().enumerate();
+        parts.fold(Layout::empty(), |run, (i, (key, view))| {
+            run.with(key.clone(), (i != absent).then(|| view.clone()))
+        })
+    };
+    let mut others = drawn(run(parts, parts.len()));
+    if absent < others.len() {
+        others.remove(absent);
+    }
+    assert_eq!(drawn(run(parts, absent)), others);
 }
 
 /// Law 5 of a pile: waiting or empty it is one `status` region with words, and with rows it has none.

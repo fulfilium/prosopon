@@ -1,9 +1,12 @@
+use std::collections::BTreeSet;
+
 use crate::catalogue::Catalogued;
-use viewtree::Attr::{AriaCurrent, AriaLabel, AriaSelected, Role};
+use viewtree::Attr::{AriaCurrent, AriaLabel, AriaSelected, Class, Role};
 use viewtree::{Node, view};
 
 use crate::go::Go;
 use crate::label::Label;
+use crate::toggle::{Role as Held, Switch, toggle};
 
 /// What is chosen. A `Required` choice has its value among the options, so a pick of it changes
 /// nothing; a value that no option holds lights none. An `Optional` one can be empty, and the page's act for the
@@ -68,10 +71,46 @@ pub fn choice<T: PartialEq, A: Clone + 'static>(
         })
         .collect();
     let role = if links { "group" } else { "listbox" };
-    view! { Div "choice" {Role => role, AriaLabel => said} [options] }
+    named("choice", role, said, options)
 }
 
-/// The choice, required and optional, with a value chosen and with none, and as links.
+/// Options under one name, which a screen reader says for the set.
+fn named<A>(class: &'static str, role: &'static str, said: &str, options: Vec<Node<A>>) -> Node<A> {
+    view! { Div {Class => class, Role => role, AriaLabel => said} [options] }
+}
+
+/// Light any number of a few: each option a [`toggle`], pressed when `lit` holds it. `go` is given the option
+/// pressed, not the set it would leave, so two presses before the next draw both count.
+///
+/// ```
+/// use components::{Go, chips};
+/// use std::collections::BTreeSet;
+/// let days = chips(
+///     "Days",
+///     &BTreeSet::from(["mon"]),
+///     [("mon", "Monday".into()), ("tue", "Tuesday".into())],
+///     |day| Go::Act(*day),
+/// );
+/// ```
+#[must_use]
+pub fn chips<T: Ord, A: Clone + 'static>(
+    said: &str,
+    lit: &BTreeSet<T>,
+    options: impl IntoIterator<Item = (T, Label)>,
+    go: impl Fn(&T) -> Go<A>,
+) -> Node<A> {
+    let options = options
+        .into_iter()
+        .map(|(value, label)| {
+            let state = Switch::from(lit.contains(&value));
+            toggle(Held::Pressed, label, state, go(&value))
+        })
+        .collect();
+    named("layout-row", "group", said, options)
+}
+
+/// The choice, required and optional, with a value chosen and with none, and as links; the chips with none, some
+/// and all lit, and more than one line holds.
 #[must_use]
 pub(crate) fn catalogue() -> Vec<Catalogued> {
     let options = || {
@@ -81,7 +120,7 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
     };
     let act = |_: &&str| Go::Act(());
     let link = |words: &&str| Go::Link(format!("#/{words}"));
-    crate::catalogue::states(
+    let mut states = crate::catalogue::states(
         "choice",
         [
             (
@@ -101,5 +140,29 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
                 choice("Range", &Chosen::Required("Week"), options(), link),
             ),
         ],
-    )
+    );
+    let meals = ["Breakfast", "Lunch", "Dinner"];
+    let many = [
+        "Breakfast",
+        "Lunch",
+        "Dinner",
+        "Dessert",
+        "Vegetarian",
+        "Quick",
+        "Freezes well",
+    ];
+    let lit = |of: &[&'static str], lit: &[&'static str]| {
+        let options = of.iter().map(|&words| (words, Label::from(words)));
+        chips("Tags", &lit.iter().copied().collect(), options, act)
+    };
+    states.extend(crate::catalogue::states(
+        "chips",
+        [
+            ("none lit", lit(&meals, &[])),
+            ("some lit", lit(&meals, &["Dinner"])),
+            ("all lit", lit(&meals, &meals)),
+            ("more than a line holds", lit(&many, &["Dinner", "Quick"])),
+        ],
+    ));
+    states
 }
