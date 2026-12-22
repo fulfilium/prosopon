@@ -1,7 +1,9 @@
 // An input handed to a page's class. An answer's text crosses beside its input (`Hosted::reply`), so the page parses it
 // once into the type it reads, and nothing prints it again.
 
-import type { Answer, Handle, Reading } from "../wire/generated/viewtree"
+import type { Input } from "../wire/generated/prosopon"
+import type { Handle } from "../wire/generated/viewtree"
+import type { sources } from "./sources"
 
 // The patches of the step, or undefined when the input names an ask the page no longer holds.
 export type Page = {
@@ -11,29 +13,21 @@ export type Page = {
   readonly asked: (handle: number) => string | undefined
 }
 
-// The inputs that carry an answer: a held question's reading, a one-time question's answer and the store's answer to a page
-// runtime's send.
-type Carrying = {
-  readonly type: string
-  readonly ask?: Handle
-  readonly behind?: unknown
-  readonly reading?: Reading<Answer>
-  readonly answer?: Answer
-  readonly body?: Uint8Array
-  readonly at?: number
-}
+// Every input a host is given: the generated inputs of `prosopon::Sub`, with an application's own context, and the store's
+// words to a page runtime. Several of their fields share a name across cases (`at`), so a case is read by its `type`.
+export type Carrying = Input<object, Handle, Handle, Handle> | sources.Stored
 
 // An input as a measure names it: its case, and the handle and name of the ask it answers where it answers one. The
 // rehearsal names its inputs too, so the code that names them is compiled before a page needs it.
 export const named = (page: Page, input: Carrying): string =>
-  input.ask === undefined ? input.type : `${input.type} ${input.ask} ${page.asked(input.ask) ?? "gone"}`
+  input.type === "Context" ? input.type : `${input.type} ${input.ask} ${page.asked(input.ask) ?? "gone"}`
 
 export const deliver = (page: Page, input: Carrying): Uint8Array | undefined =>
-  input.type === "Held" && input.reading?.type === "Val" && input.reading.v.type === "Done"
+  input.type === "Held" && input.reading.type === "Val" && input.reading.v.type === "Done"
     ? page.reply(JSON.stringify({ type: "Held", ask: input.ask, behind: input.behind }), input.reading.v.body)
-    : input.type === "Answered" && input.answer?.type === "Done"
+    : input.type === "Answered" && input.answer.type === "Done"
       ? page.reply(JSON.stringify({ type: "Answered", ask: input.ask }), input.answer.body)
-      : input.type === "Stored" && input.body !== undefined
+      : input.type === "Stored"
         ? page.reply(JSON.stringify({ type: "Stored", ask: input.ask, at: input.at }), input.body)
         : page.input(JSON.stringify(input))
 export default deliver
