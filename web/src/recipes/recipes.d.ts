@@ -7,6 +7,8 @@ export default function init(input: { readonly module_or_path: URL | string }): 
 /** The store of record, kept in the page: a tab's flags out, and a send's objects in and the objects held out. */
 export class RecipesOffice {
   constructor()
+  /** The box, which refuses to remove a recipe. */
+  static keeping(): RecipesOffice
   flags(actor: string, epoch: number): string
   send(body: string): string
   free(): void
