@@ -2,6 +2,7 @@
 // mark settles, a list that closes up under a finger, and a notice that offers to undo. The page is drawn here, by hand,
 // to show what the hosts do; an application draws the same markup from Rust, and its wasm names its own layers.
 
+import floor from "../prosopon/floor"
 import layers from "../prosopon/layers"
 import settled from "../prosopon/settled"
 import stay from "../prosopon/stay"
@@ -146,6 +147,7 @@ root.append(el("h1", { textContent: "Hosts" }), el("div", { className: "bar" }, 
 draw()
 
 layers.install(new Stacking(), { claims: () => false })
+floor.watch()
 
 // A layer's own close button is its dismiss control; this removes the layer from the page once it is pressed.
 document.addEventListener("click", event => {

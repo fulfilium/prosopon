@@ -286,8 +286,9 @@
 
 /* A sheet (`Sheet`, `ActionSheet`): a scrim over the page and a panel that stands above the keyboard. The view hands
    the CSS `--shown`, the share of openness the page's `Settle` gives, and `--inset`, the keyboard's height. The layer
-   is above the page's tab bar, and the panel is no taller than the room above the keyboard, so a body that grows
-   scrolls in the panel and its last button is never under the bar. */
+   is above the page's tab bar. The panel stands on whichever reaches higher, the keyboard or the notices at the foot
+   (`--floor`, `floor.ts`), so neither covers its last button, and it is no taller than the room above that: a body that
+   grows scrolls in the panel. */
 .sheet-layer {
   position: fixed;
   inset: 0;
@@ -306,9 +307,9 @@
 .sheet {
   position: absolute;
   inset-inline: 0;
-  bottom: var(--inset, 0px);
+  bottom: max(var(--inset, 0px), var(--floor, 0px));
   box-sizing: border-box;
-  max-height: calc(100% - var(--inset, 0px) - var(--s-4));
+  max-height: calc(100% - max(var(--inset, 0px), var(--floor, 0px)) - var(--s-4));
   overflow-y: auto;
   overscroll-behavior: contain;
   background: var(--surface);
@@ -728,7 +729,7 @@ body:has(#view.tiled) {
 .toast {
   position: fixed;
   inset-inline: var(--s-3);
-  bottom: calc(var(--s-3) + env(safe-area-inset-bottom));
+  bottom: calc(var(--pinned, 0px) + var(--s-3) + env(safe-area-inset-bottom));
   z-index: var(--z-toast);
   display: flex;
   align-items: center;
@@ -764,10 +765,17 @@ body:has(#view.tiled) {
 
 /* The one line for writes kept on this device, the root's last child, drawn by the runtime. It stays in the
    flow, so the page ends with room as tall as the line, and it sticks to the viewport's bottom while the page scrolls
-   above it. The page sets its colours: `--offline` under the words and `--on-offline` for them. */
+   above it; under an open sheet it is fixed there, because the sheet stands on it. The page may set its colours,
+   `--offline` under the words and `--on-offline` for them; unset, they are a notice's. */
+:where(:root) {
+  --offline: var(--ink);
+  --on-offline: var(--surface);
+}
+
 .pinned {
   position: sticky;
   bottom: 0;
+  margin-top: var(--s-3);
 }
 
 .pinned > * {
@@ -776,6 +784,13 @@ body:has(#view.tiled) {
   background: var(--offline);
   color: var(--on-offline);
   font-size: 0.85rem;
+}
+
+body:has(.sheet-layer) .pinned > * {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: var(--z-toast);
 }
 
 /* The named layouts of `components::layout`: how the views of one run sit inside the view that holds them. */
