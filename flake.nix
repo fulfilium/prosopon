@@ -82,17 +82,14 @@
           installPhaseCommand = "";
         });
 
-        # `CATALOGUE.md` is written from the workspace's source by `cargo run -p catalogue`. This check writes it again and fails
-        # when the checked-in file differs, naming the command that brings it up to date.
-        catalogue = craneLib.mkCargoDerivation (commonOf (lib.fileset.toSource {
-          root = ./.;
-          fileset = lib.fileset.unions [ ./Cargo.toml ./Cargo.lock ./crates ./scripts/wire.sh ./CATALOGUE.md ];
-        }) // {
+        # The catalogue of the library's public items, written from the workspace's source: `$out` is the text. The build fails
+        # when a rule of the generator is broken.
+        catalogue = craneLib.mkCargoDerivation (common // {
           pname = "catalogue";
           cargoArtifacts = null;
-          buildPhaseCargoCommand = "cargo run --offline --frozen --release -p catalogue -- --check";
+          buildPhaseCargoCommand = "cargo run --offline --frozen --release -p catalogue > $out";
           doInstallCargoArtifacts = false;
-          installPhaseCommand = "touch $out";
+          installPhaseCommand = "";
         });
 
         # The fonts of the deck and the list: DejaVu, with its hinting dropped, which Typst never runs, and its glyphs cut to the
@@ -218,7 +215,7 @@
 
         checks = { inherit catalogue; };
 
-        packages = { inherit prosopon-ts flooper; typeset-wasm = typesetWasm; typeset-full-wasm = typesetFullWasm; default = pageOf "example"; }
+        packages = { inherit catalogue prosopon-ts flooper; typeset-wasm = typesetWasm; typeset-full-wasm = typesetFullWasm; default = pageOf "example"; }
           // lib.genAttrs (map (n: "prosopon-${n}") names) (n: pageOf (lib.removePrefix "prosopon-" n))
           // lib.genAttrs (map (n: "prosopon-${n}-wasm") names) (n: wasmOf { crate = lib.removeSuffix "-wasm" n; })
           // lib.genAttrs (map (n: "prosopon-${n}-assets") names) (n: assets.${lib.removeSuffix "-assets" (lib.removePrefix "prosopon-" n)});

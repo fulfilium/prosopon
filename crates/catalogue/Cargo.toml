@@ -1,6 +1,6 @@
 [package]
 name = "catalogue"
-description = "Writes CATALOGUE.md: the public items of the library's crates, one line each"
+description = "Prints the catalogue: the public items of the library's crates, one line each"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
