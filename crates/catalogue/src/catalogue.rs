@@ -29,7 +29,7 @@ const PAGES: [&str; 2] = [
 const ORDER: &str = "\n## The order of a page\n\n\
     1. data: a `#[derive(Parts)]` state, each field placed `view`, `device` or `shared`\n\
     2. reads: `read`, `map`, `zip`, `read_after`, `head` and `page`, with `question!` naming each question\n\
-    3. view: leaves and layouts (`label`, `button`, `field`, `checkbox`, `row`, `column`) in `shell::page`\n\
+    3. view: leaves and layouts (`label`, `button`, `field`, `checkbox`, `item`, `row`, `column`) in `shell::page`\n\
     4. acts: an `Act` sum, answered by `Page::act` with an `Update`\n\
     5. libraries: `lists` (`list`, `grouped`) and `shell`\n\
     6. inside: `over`, the optics and the laws\n\n\

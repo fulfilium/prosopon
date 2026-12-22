@@ -9,7 +9,7 @@ use components::laws::{
 };
 use proptest::prelude::*;
 use viewtree::Parts;
-use viewtree::gap::{Mark, Row};
+use viewtree::gap::Mark;
 use viewtree::optic::{Each, Optic, Prism, Put, Then, Via};
 use viewtree::state::{Gap, KnownPart, ObjectKey, Part, Set, Unsettled, Writers};
 
@@ -213,14 +213,9 @@ fn chains_and_tree() -> impl Strategy<Value = (Vec<Step>, Vec<Step>, Tree)> {
         })
 }
 
-fn row<'a, K>(_: &'a K, t: &'a Tree) -> Row<'a, i32> {
+fn row<K>(_: &K, t: &Tree) -> components::Item<i32> {
     let n = if let Tree::Leaf(item) = t { item.n } else { 0 };
-    Row {
-        class: "r",
-        title: "t",
-        state: if n < 0 { "neg" } else { "pos" },
-        press: ("p", n),
-    }
+    components::item("t", if n < 0 { "neg" } else { "pos" }).press("p", n)
 }
 
 fn the_other_rows_change(chain: &Chain) -> impl Fn(&mut Tree, &Vec<u8>) + '_ {

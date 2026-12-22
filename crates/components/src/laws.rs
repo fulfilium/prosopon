@@ -1,7 +1,7 @@
 //! The laws every part obeys, as checks a part's standing test runs over its own views.
 
 use std::fmt::Debug;
-use viewtree::gap::{Mark, Row};
+use viewtree::gap::Mark;
 use viewtree::node::{Element, Kids};
 use viewtree::optic::{Optic, Prism, Put, Then, over};
 use viewtree::{Attr, Node, Painter};
@@ -9,6 +9,7 @@ use viewtree::{Attr, Node, Painter};
 use crate::disclosure::Fold;
 use crate::field::{Case, Kind, Said};
 use crate::gesture::DRIVEN;
+use crate::item::Item;
 use crate::layout::Layout;
 
 fn elements<M>(node: &Node<M>, into: &mut Vec<ElementInfo>) {
@@ -432,13 +433,13 @@ pub fn over_is_still<A, O, C>(
     a: &A,
     key: &O::Key,
     now: u64,
-    part: impl for<'a> Fn(&'a O::Key, &'a O::Focus) -> Row<'a, C> + Copy,
+    part: impl for<'a> Fn(&'a O::Key, &'a O::Focus) -> Item<C> + Copy,
     scramble: impl Fn(&mut A, &O::Key),
 ) where
     A: Clone,
     O: Optic<A>,
     O::Key: 'static,
-    C: Debug + 'static,
+    C: Debug + Clone + 'static,
 {
     let name = |k: &O::Key| format!("{k:?}");
     let row = |a: &A| {
@@ -570,13 +571,43 @@ fn skeleton<M>(node: &Node<M>) -> Vec<(viewtree::Tag, Vec<String>)> {
     found
 }
 
-/// Law 6 of a list's row: under any mark it has the same elements, order and keys; only words change.
-///
-/// So a write that is slow or refused changes words and never moves a row's parts.
+/// Law 6 of a list's item: a mark changes only words. The elements, their keys, the title, the listeners and the links
+/// are the same under every mark, so a write that is slow or refused never moves a part or changes what a tap does.
+#[doc(alias = "item")]
 #[doc(alias = "list")]
 #[doc(alias = "grouped")]
-pub fn row_keeps_its_shape<M>(row: impl Fn(Mark<'_>) -> Node<M>, words: &str) {
-    let quiet = skeleton(&row(Mark::Quiet));
-    assert_eq!(quiet, skeleton(&row(Mark::StillTrying)));
-    assert_eq!(quiet, skeleton(&row(Mark::Refused { words })));
+pub fn item_keeps_its_title_and_taps<M: std::fmt::Debug>(
+    item: impl Fn(Mark<'_>) -> Node<M>,
+    words: &str,
+) {
+    let quiet = kept(&item(Mark::Quiet));
+    assert_eq!(quiet, kept(&item(Mark::StillTrying)));
+    assert_eq!(quiet, kept(&item(Mark::Refused { words })));
+}
+
+/// What [`item_keeps_its_title_and_taps`] holds still.
+#[derive(Debug, PartialEq)]
+struct Kept {
+    skeleton: Vec<(viewtree::Tag, Vec<String>)>,
+    title: Option<String>,
+    taps: Vec<String>,
+}
+
+fn kept<M: std::fmt::Debug>(node: &Node<M>) -> Kept {
+    let mut title = None;
+    let mut taps = Vec::new();
+    node.elements(&mut |_, e| {
+        let class = e.attrs.iter().find(|(a, _)| *a == viewtree::Attr::Class);
+        if class.is_some_and(|(_, c)| c.starts_with("item-title")) {
+            title = Some(format!("{e:?}"));
+        }
+        let href = e.attrs.iter().filter(|(a, _)| *a == viewtree::Attr::Href);
+        taps.extend(href.map(|(_, to)| to.clone()));
+        taps.extend(e.on.iter().map(|on| format!("{on:?}")));
+    });
+    Kept {
+        skeleton: skeleton(node),
+        title,
+        taps,
+    }
 }
