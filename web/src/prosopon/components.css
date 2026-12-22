@@ -739,6 +739,55 @@ body:has(#view.tiled) {
   font-size: 0.85rem;
 }
 
+/* The named layouts of `components::layout`: how the views of one run sit inside the view that holds them. */
+.layout-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.layout-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.layout-stack {
+  display: grid;
+}
+
+.layout-stack > * {
+  grid-area: 1 / 1;
+}
+
+.layout-stack > .stack-box {
+  padding: var(--s-4) var(--s-5);
+  border: 1px solid var(--rule);
+}
+
+.layout-stack > .stack-badge {
+  justify-self: end;
+  align-self: start;
+  margin: var(--s-1);
+}
+
+.layout-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8em, 1fr));
+  gap: var(--s-3);
+}
+
+/* Every list of `components::lists`: each row a block of its own, without the browser's list marks. */
+.pile {
+  padding: 0;
+  list-style: none;
+}
+
+.group-heading {
+  margin: var(--s-3) 0 var(--s-2);
+}
+
 /* The frame of a page (`shell::page`): the way back and the title in a row above the body. */
 .shell > .masthead {
   display: flex;

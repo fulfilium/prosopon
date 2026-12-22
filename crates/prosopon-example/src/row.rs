@@ -1,9 +1,10 @@
 use components::{Go, button, button_unavailable};
+use viewtree::optic::Entries;
 use viewtree::{Attr, Node, view};
 
 /// A row's name, given once when it is added and never reused, so a row keeps its place in the
 /// painted tree, its field's caret and its focus whatever order the rows are in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct RowId(pub(crate) u32);
 
 impl RowId {
@@ -23,6 +24,21 @@ impl RowId {
 pub struct Row {
     pub id: RowId,
     pub words: String,
+}
+
+/// The rows, in the order the person has put them in. A list walks them in that order, each by its name.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Rows(pub Vec<Row>);
+
+impl Entries for Rows {
+    type Key = RowId;
+    type Item = Row;
+    fn keys(&self) -> Vec<RowId> {
+        self.0.iter().map(|r| r.id).collect()
+    }
+    fn get(&self, key: &RowId) -> Option<&Row> {
+        self.0.iter().find(|r| r.id == *key)
+    }
 }
 
 /// What a row says; the list adds which row said it (`Node::map`).

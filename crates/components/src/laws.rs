@@ -1,14 +1,15 @@
 //! The laws every part obeys, as checks a part's standing test runs over its own views.
 
 use std::fmt::Debug;
-use viewtree::gap::Row;
-use viewtree::node::Element;
+use viewtree::gap::{Mark, Row};
+use viewtree::node::{Element, Kids};
 use viewtree::optic::{Optic, Prism, Put, Then, over};
 use viewtree::{Attr, Node, Painter};
 
 use crate::disclosure::Fold;
 use crate::field::{Case, Kind, Said};
 use crate::gesture::DRIVEN;
+use crate::layout::Layout;
 
 fn elements<M>(node: &Node<M>, into: &mut Vec<ElementInfo>) {
     node.elements(&mut |_, e| into.push(ElementInfo::of(e)));
@@ -410,10 +411,17 @@ pub fn over_is_still<A, O, C>(
 {
     let name = |k: &O::Key| format!("{k:?}");
     let row = |a: &A| {
-        over(optic, a, now, part, name, |_, c| c)
-            .into_iter()
-            .find(|(n, _)| *n == name(key))
-            .map(|(n, node)| (n, format!("{node:?}")))
+        over(
+            optic,
+            a,
+            now,
+            |k, f, mark| part(k, f).draw(mark),
+            name,
+            |_, c| c,
+        )
+        .into_iter()
+        .find(|(n, _)| *n == name(key))
+        .map(|(n, node)| (n, format!("{node:?}")))
     };
     let mut scrambled = a.clone();
     scramble(&mut scrambled, key);
@@ -443,4 +451,70 @@ where
         }
     }
     assert_eq!(both.keys(a), nested);
+}
+
+fn drawn<M: Debug>(layout: Layout<M>) -> Vec<(String, String)> {
+    layout
+        .into_parts()
+        .into_iter()
+        .map(|(key, node)| (key, format!("{node:?}")))
+        .collect()
+}
+
+/// Unit: `empty` before or after a run leaves it as it was, the same views under the same keys in the same order.
+pub fn layout_unit<M: Clone + Debug>(a: &Layout<M>) {
+    assert_eq!(drawn(Layout::empty().then(a.clone())), drawn(a.clone()));
+    assert_eq!(drawn(a.clone().then(Layout::empty())), drawn(a.clone()));
+}
+
+/// Associativity: three runs joined give the same views however the joins are bracketed.
+pub fn layout_associates<M: Clone + Debug>(a: &Layout<M>, b: &Layout<M>, c: &Layout<M>) {
+    let left = a.clone().then(b.clone()).then(c.clone());
+    let right = a.clone().then(b.clone().then(c.clone()));
+    assert_eq!(drawn(left), drawn(right));
+}
+
+/// Law 5 of a pile: while it waits and when it is answered with nothing, it is one `status` region that has words,
+/// and with rows it has none.
+pub fn pile_says_why<M>(loading: &Node<M>, empty: &Node<M>, rows: &Node<M>) {
+    let statuses = |node: &Node<M>| {
+        let mut found = Vec::new();
+        node.elements(&mut |_, e| {
+            if e.attrs
+                .iter()
+                .any(|(a, v)| *a == Attr::Role && v == "status")
+            {
+                found.push(e.kids.nodes().map(Node::words).collect::<String>());
+            }
+        });
+        found
+    };
+    for node in [loading, empty] {
+        let said = statuses(node);
+        assert_eq!(said.len(), 1, "one status region: {said:?}");
+        assert!(!said[0].trim().is_empty(), "the region has words");
+    }
+    assert_ne!(statuses(loading), statuses(empty));
+    assert!(statuses(rows).is_empty());
+}
+
+/// Every element's tag and the keys it holds its children under, in the order the elements stand.
+fn skeleton<M>(node: &Node<M>) -> Vec<(viewtree::Tag, Vec<String>)> {
+    let mut found = Vec::new();
+    node.elements(&mut |_, e| {
+        let keys = match &e.kids {
+            Kids::Plain(_) => Vec::new(),
+            Kids::Keyed(rows) => rows.keys().map(str::to_owned).collect(),
+        };
+        found.push((e.tag, keys));
+    });
+    found
+}
+
+/// Law 6 of a list's row: under any mark it has the same elements in the same order under the same keys, so a
+/// write that is slow or refused changes words and never moves a row's parts.
+pub fn row_keeps_its_shape<M>(row: impl Fn(Mark<'_>) -> Node<M>, words: &str) {
+    let quiet = skeleton(&row(Mark::Quiet));
+    assert_eq!(quiet, skeleton(&row(Mark::StillTrying)));
+    assert_eq!(quiet, skeleton(&row(Mark::Refused { words })));
 }
