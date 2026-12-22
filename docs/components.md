@@ -762,6 +762,9 @@ Stages in the same wave need nothing from each other and can run at the same tim
     `#[diagnostic::on_unimplemented]` and its `trybuild` case (§3.6).
     Each needs 8. Pieces that share no module can run at the same time.
     Done so far: the chip row (§9 row 10), with the two layout steps that run 1 asked for.
+Also done: the looks that the recipe box showed to be wrong at phone width: the toast, what a sheet
+covers, its sides and its title, a lit chip's width, a refused item's words, the mark of an item
+that opens, an unavailable button's reason, and a field in a row.
 
 ## 12. The order of the catalogue, and what a page reads as
 
