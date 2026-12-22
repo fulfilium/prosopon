@@ -30,13 +30,29 @@ impl Defines for About {
     }
 }
 
+/// What a person is told while the office cannot be reached and the page shows what it last said.
+fn last_said(since: i64) -> String {
+    chrono::DateTime::from_timestamp_millis(since).map_or_else(
+        || "The office cannot be reached. This is what it last said.".to_owned(),
+        |at| {
+            format!(
+                "The office cannot be reached. This is what it said at {} UTC.",
+                at.format("%H:%M")
+            )
+        },
+    )
+}
+
 /// The office's chrome: every standing of the page sits in the shell, under the page's title.
 pub struct Chrome;
 
 impl Frame for Chrome {
     fn draw(head: Head<Again>, standing: Standing<Node<Again>>) -> Node<Again> {
         let under = match standing {
-            Standing::Shown(body) | Standing::Behind(body) => body,
+            Standing::Shown(body) => body,
+            Standing::Behind { body, since } => {
+                view! { Div "behind" [para("since", last_said(since)), body] }
+            }
             Standing::Loading => para("loading", "Loading…"),
             Standing::Refused { words } => view! { Div "refused" [
                 para("words", words),

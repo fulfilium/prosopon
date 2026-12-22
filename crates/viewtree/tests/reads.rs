@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use proptest::prelude::*;
 use viewtree::kit::Reading;
-use viewtree::reads::{Newest, Question, Read, read, read_after};
+use viewtree::reads::{Answer, Newest, Question, Read, read, read_after};
 
 /// A question with a path, the answer a number.
 #[derive(Debug, Clone)]
@@ -37,6 +37,15 @@ fn body() -> impl Strategy<Value = Option<Vec<u8>>> {
     ]
 }
 
+/// An answer heard at the epoch, which the reads of a value do not look at.
+fn answer(path: &str, body: Vec<u8>) -> Answer {
+    Answer {
+        path: path.to_owned(),
+        body,
+        at: 0,
+    }
+}
+
 fn newest() -> impl Strategy<Value = Newest> {
     (
         proptest::collection::vec(body(), PATHS.len()),
@@ -46,7 +55,7 @@ fn newest() -> impl Strategy<Value = Newest> {
             let mut newest = Newest::default();
             for (path, body) in PATHS.iter().zip(bodies) {
                 if let Some(body) = body {
-                    newest.hear((*path).to_owned(), body);
+                    newest.hear(answer(path, body));
                 }
             }
             if lost {
@@ -152,7 +161,7 @@ proptest! {
         let mut n = Newest::default();
         for (path, body) in PATHS.iter().zip(&bodies) {
             if let Some(body) = body {
-                n.hear((*path).to_owned(), body.clone());
+                n.hear(answer(path, body.clone()));
             }
         }
         if lost {
@@ -214,13 +223,13 @@ proptest! {
 #[test]
 fn read_after_asks_the_dependent_question_once_the_first_is_answered() {
     let mut n = Newest::default();
-    n.hear("/a".to_owned(), b"7".to_vec());
+    n.hear(answer("/a", b"7".to_vec()));
     assert_eq!(
         after().questions(&n),
         BTreeSet::from(["/a".to_owned(), "/under/7".to_owned()])
     );
     assert_eq!(after().stand(&n), Reading::Loading);
-    n.hear("/under/7".to_owned(), b"70".to_vec());
+    n.hear(answer("/under/7", b"70".to_vec()));
     assert_eq!(after().stand(&n), Reading::Val { v: 70 });
 }
 

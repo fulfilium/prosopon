@@ -33,6 +33,6 @@ export const deliver = (page: Page, input: Carrying): Uint8Array | undefined =>
     : input.type === "Answered" && input.answer?.type === "Done"
       ? page.reply(JSON.stringify({ type: "Answered", ask: input.ask }), input.answer.body)
       : input.type === "Stored" && input.body !== undefined
-        ? page.reply(JSON.stringify({ type: "Stored", ask: input.ask }), input.body)
+        ? page.reply(JSON.stringify({ type: "Stored", ask: input.ask, at: input.at }), input.body)
         : page.input(JSON.stringify(input))
 export default deliver

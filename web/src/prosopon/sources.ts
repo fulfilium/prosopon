@@ -81,7 +81,7 @@ export namespace sources {
 
   // What the source of a page runtime (`viewtree::page`, `viewtree::reads`) says: an answer, with its text beside it, the
   // server not answering, and the network coming back.
-  export type Stored = { readonly type: "Stored"; readonly ask: Handle; readonly body: Uint8Array } | { readonly type: "Unreached" | "Online"; readonly ask: Handle }
+  export type Stored = { readonly type: "Stored"; readonly ask: Handle; readonly body: Uint8Array; readonly at: number } | { readonly type: "Unreached" | "Online"; readonly ask: Handle }
 
   // A conversation with a server: `request` is made, its answer told, and made again `again` ms after each answer, which is
   // how the page hears what another device wrote. A timer is the plainest way to hear, since the server offers no long
@@ -108,7 +108,7 @@ export namespace sources {
       request(stop.signal)
         .then(async response => {
           if (!response.ok) return send({ type: "Unreached", ask })
-          send({ type: "Stored", ask, body: new Uint8Array(await response.arrayBuffer()) })
+          send({ type: "Stored", ask, body: new Uint8Array(await response.arrayBuffer()), at: Date.now() })
           timer = setTimeout(once, again)
         })
         .catch(() => stop.signal.aborted || send({ type: "Unreached", ask }))

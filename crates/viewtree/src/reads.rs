@@ -61,17 +61,32 @@ macro_rules! question {
 /// What a person sees while an answer is missing and the server was not reached.
 pub const NO_ANSWER: &str = "The answer did not come. Check the connection and try again.";
 
-/// The body of the newest answer to each path, as the server last said it, and whether it was reached.
+/// An answer to a path: its body, and the instant the source heard it, in milliseconds since the epoch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Answer {
+    pub path: String,
+    pub body: Vec<u8>,
+    pub at: i64,
+}
+
+/// A body held, and when it was heard.
+#[derive(Debug, Clone, PartialEq)]
+struct Held {
+    body: Vec<u8>,
+    at: i64,
+}
+
+/// The newest answer to each path, as the server last said it, and whether it was reached.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Newest {
-    bodies: BTreeMap<String, Vec<u8>>,
+    held: BTreeMap<String, Held>,
     reach: Reach,
 }
 
 impl Default for Newest {
     fn default() -> Self {
         Self {
-            bodies: BTreeMap::new(),
+            held: BTreeMap::new(),
             reach: Reach::Online,
         }
     }
@@ -79,9 +94,18 @@ impl Default for Newest {
 
 impl Newest {
     /// The server answered `path`: the body replaces the one before it, and the server is reached.
-    pub fn hear(&mut self, path: String, body: Vec<u8>) {
-        self.bodies.insert(path, body);
+    pub fn hear(&mut self, Answer { path, body, at }: Answer) {
+        self.held.insert(path, Held { body, at });
         self.reach = Reach::Online;
+    }
+
+    /// When the newest of the answers held to `paths` was heard; none while none of them has come.
+    fn latest(&self, paths: &BTreeSet<String>) -> Option<i64> {
+        paths
+            .iter()
+            .filter_map(|path| self.held.get(path))
+            .map(|held| held.at)
+            .max()
     }
 
     /// The server was not reached. The answers held are kept.
@@ -99,8 +123,8 @@ impl Newest {
     }
 
     fn standing<A: FromJson>(&self, path: &str) -> Reading<A> {
-        match (self.bodies.get(path), self.reach) {
-            (Some(body), _) => prodrome_json::from_slice(body).map_or_else(
+        match (self.held.get(path), self.reach) {
+            (Some(Held { body, .. }), _) => prodrome_json::from_slice(body).map_or_else(
                 |_| Reading::Error {
                     e: NO_ANSWER.to_owned(),
                 },
@@ -281,8 +305,8 @@ pub trait Defines: 'static {
 pub enum Standing<B> {
     /// Every answer is held and the server was reached at the last one.
     Shown(B),
-    /// Every answer is held, and the server was not reached since.
-    Behind(B),
+    /// Every answer is held, and the server was not reached since `since`, when the newest of them was heard.
+    Behind { body: B, since: i64 },
     /// An answer has not come.
     Loading,
     /// An answer will not come, or does not read, in these words.
@@ -294,7 +318,10 @@ impl<B> Standing<B> {
     pub fn map<C>(self, f: impl FnOnce(B) -> C) -> Standing<C> {
         match self {
             Self::Shown(b) => Standing::Shown(f(b)),
-            Self::Behind(b) => Standing::Behind(f(b)),
+            Self::Behind { body, since } => Standing::Behind {
+                body: f(body),
+                since,
+            },
             Self::Loading => Standing::Loading,
             Self::Refused { words } => Standing::Refused { words },
         }
@@ -317,7 +344,7 @@ pub struct Plain;
 impl Frame for Plain {
     fn draw(head: Head<Again>, standing: Standing<Node<Again>>) -> Node<Again> {
         let under = match standing {
-            Standing::Shown(body) | Standing::Behind(body) => body,
+            Standing::Shown(body) | Standing::Behind { body, .. } => body,
             Standing::Loading => para("loading", "Loading…"),
             Standing::Refused { words } => el(Tag::Div)
                 .child(para("refused", words))
@@ -360,7 +387,7 @@ kinded!(Slot: Path, Network);
 #[derive(Clone)]
 pub enum Msg {
     /// A path was answered with a body, or the server was not reached, or the network is back.
-    Heard(Heard<(String, Vec<u8>)>),
+    Heard(Heard<Answer>),
     Again,
 }
 
@@ -378,7 +405,7 @@ impl<D: Defines, F: Frame> Program for Reads<D, F> {
 
     fn update(newest: &mut Newest, msg: Msg) -> Vec<Never> {
         match msg {
-            Msg::Heard(Heard::Took((path, body))) => newest.hear(path, body),
+            Msg::Heard(Heard::Took(answer)) => newest.hear(answer),
             Msg::Heard(Heard::Unreached) => newest.lose(),
             Msg::Heard(Heard::Online) | Msg::Again => newest.retry(),
         }
@@ -392,7 +419,16 @@ impl<D: Defines, F: Frame> Program for Reads<D, F> {
             Reading::Error { e } => Standing::Refused { words: e },
             Reading::Val { v } => match newest.reach() {
                 Reach::Online => Standing::Shown(view(&v)),
-                Reach::Offline => Standing::Behind(view(&v)),
+                // Behind is a page that was shown: with no answer ever heard there is nothing to be behind.
+                Reach::Offline => match newest.latest(&reads.questions(newest)) {
+                    Some(since) => Standing::Behind {
+                        body: view(&v),
+                        since,
+                    },
+                    None => Standing::Refused {
+                        words: NO_ANSWER.to_owned(),
+                    },
+                },
             },
         };
         let head = Head {
@@ -441,8 +477,12 @@ impl<D: Defines, F: Frame> Hosted for Reads<D, F> {
         ask: impl FnOnce(crate::Handle) -> Option<Slot>,
     ) -> Option<Msg> {
         match reply.stored() {
-            Ok(handle) => ask(handle).and_then(|slot| match slot {
-                Slot::Path(path) => Some(Msg::Heard(Heard::Took((path, text)))),
+            Ok((handle, at)) => ask(handle).and_then(|slot| match slot {
+                Slot::Path(path) => Some(Msg::Heard(Heard::Took(Answer {
+                    path,
+                    body: text,
+                    at,
+                }))),
                 Slot::Network => None,
             }),
             Err(never) => match never {},
