@@ -29,6 +29,24 @@ const LISTED: &[&str] = &[
 ];
 const SUPPORT: &[&str] = &["clocked-derive", "viewtree-derive"];
 
+/// Modules of `viewtree` that a host, a painter or a test implements and a page never names. The file goes to the
+/// author of a page, so they are left out; their items stay public.
+const HOST_SIDE: &[&str] = &[
+    "answer",
+    "application",
+    "asks",
+    "dom",
+    "host",
+    "machine",
+    "paint",
+    "patch",
+    "presses",
+    "program",
+    "subpatch",
+    "subs",
+    "wire",
+];
+
 struct Line {
     signature: String,
     doc: Option<String>,
@@ -127,7 +145,10 @@ impl Book<'_> {
             }
         }
         for &kid in &tree.mods[m].kids {
-            if tree.mods[kid].public {
+            let host_side = tree.crates[krate].name == "viewtree"
+                && path.is_empty()
+                && HOST_SIDE.contains(&tree.mods[kid].name.as_str());
+            if tree.mods[kid].public && !host_side {
                 path.push(tree.mods[kid].name.clone());
                 self.walk(kid, krate, path)?;
                 path.pop();
