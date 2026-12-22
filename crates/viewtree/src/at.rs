@@ -3,13 +3,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_json::FromJson;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::program::{Covered, Turn};
 
 /// The state a reading was read at: the heads of each chain it read, the objects the box still has open, and the
 /// objects it turned down.
-#[derive(Debug, Clone, PartialEq, Eq, FromJson, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub struct At {
     pub read: BTreeMap<String, Vec<String>>,
     pub waiting: Vec<String>,
