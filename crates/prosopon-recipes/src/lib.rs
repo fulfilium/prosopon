@@ -10,9 +10,10 @@ mod seeds;
 use std::collections::{BTreeMap, BTreeSet};
 
 use components::{
-    Action, Actions, Answered, Back, Chosen, Field, Fold, Go, Heard, Inset, Kind, LayerId, Layout,
-    Opener, Share, Sheet, Tick, Tone, Typed, action_sheet, button, button_unavailable, checkbox,
-    chips, choice, column, field, item, label, list, page, row,
+    Action, Actions, Answered, Back, Body, Chosen, Empty, Field, Fold, Go, Heard, Inset, Kind,
+    LayerId, Layout, Opener, Share, Sheet, Tick, Tone, Typed, action_sheet, button,
+    button_unavailable, checkbox, chips, choice, column, field, item, label, list, numbered, page,
+    row,
 };
 use prosopon::reply::Reply;
 use prosopon_store::shelf::{Object, Shelf};
@@ -206,12 +207,13 @@ fn shelf(known: &Known<Recipes>) -> Node<Act> {
     let empty = if filtered {
         let search = Line::of(search).map(|s| s.words().to_owned());
         let asked = asked.iter().copied().map(str::to_owned).chain(search);
-        format!(
+        let words = format!(
             "Nothing matches {}",
             asked.collect::<Vec<_>>().join(" and ")
-        )
+        );
+        Empty::Press(words, "Clear".into(), Go::Act(Act::Clear))
     } else {
-        "No recipes yet".to_owned()
+        "No recipes yet".into()
     };
     let cards = list(
         &All::<BTreeMap<String, Recipe>>::new(),
@@ -219,7 +221,7 @@ fn shelf(known: &Known<Recipes>) -> Node<Act> {
         Answered::of(&known.book),
         0,
         "recipes",
-        &empty,
+        empty,
         |_, recipe, mark| {
             item(recipe.title.words(), recipe.summary())
                 .opens(Go::Act(()))
@@ -228,10 +230,6 @@ fn shelf(known: &Known<Recipes>) -> Node<Act> {
         |id| format!("recipe-{id}"),
         |id, ()| Act::Show(Screen::Recipe(id.clone(), Over::Nothing)),
     );
-    let press = match (Answered::of(&known.book), shown.is_empty(), filtered) {
-        (Answered::In, true, true) => Some(button("Clear", Go::Act(Act::Clear))),
-        (Answered::In, true, false) | (Answered::In, false, _) | (Answered::Waiting, ..) => None,
-    };
     let searching = Field::new(
         "search",
         "Search",
@@ -242,11 +240,9 @@ fn shelf(known: &Known<Recipes>) -> Node<Act> {
     let body = Layout::empty()
         .with("search", field(&searching, Act::Search))
         .with("tags", tag_chips(lit, Act::Light))
-        .with("cards", cards)
-        .with("clear", press)
-        .with("missing-floating-button", label("missing: floating button"))
-        .with("add", button("Add", add));
-    page("Recipes", Back::Nowhere, column(body))
+        .with("cards", cards);
+    let body = Body::Acting(column(body), "Add".into(), add);
+    page("Recipes", Back::Nowhere, body)
 }
 
 fn tag_chips<A: Clone + 'static>(lit: &BTreeSet<Tag>, press: impl Fn(Tag) -> A) -> Node<A> {
@@ -421,8 +417,7 @@ fn one(known: &Known<Recipes>, id: &str, recipe: &Recipe, over: &Over) -> Node<A
         ("summary", label(summary.as_str())),
         ("more", button("More", Go::Act(Act::Show(show(Over::Menu))))),
         ("ingredients", column(ingredients)),
-        ("missing-rows", label("missing: numbered rows")),
-        ("steps", column(steps)),
+        ("steps", numbered(steps)),
     ]);
     let body = view! { Div "" [ read, lying, ] };
     page(

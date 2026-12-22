@@ -12,7 +12,10 @@ use viewtree::optic::{All, Optic, over};
 use viewtree::state::{KnownPart, Part};
 use viewtree::{Attr, Node, view};
 
+use crate::button::button;
 use crate::catalogue::Catalogued;
+use crate::go::Go;
+use crate::label::Label;
 
 /// Whether the answer the rows come from has come.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,6 +53,25 @@ impl<R> Pile<R> {
     }
 }
 
+/// What a list says when it has no rows, and what the person can do about it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Empty<M> {
+    Words(String),
+    Press(String, Label, Go<M>),
+}
+
+impl<M> From<&str> for Empty<M> {
+    fn from(words: &str) -> Self {
+        Self::Words(words.to_owned())
+    }
+}
+
+impl<M> From<String> for Empty<M> {
+    fn from(words: String) -> Self {
+        Self::Words(words)
+    }
+}
+
 const LOADING: &str = "Loading…";
 /// The class every list of rows carries, which gives it one row per line.
 const PILE: &str = "pile";
@@ -59,11 +81,20 @@ fn status<M>(words: &str) -> Node<M> {
     view! { P "status" {Attr::Role => "status"} [words] }
 }
 
-impl<M: 'static> Pile<Vec<(String, Node<M>)>> {
-    fn draw(self, class: &'static str, empty: &str) -> Node<M> {
+/// The pile without rows: the status line, and beside it the press when there is one. The line keeps its place
+/// from the wait to the answer, so a reader hears it change.
+fn without_rows<M: Clone + 'static>(words: &str, press: Vec<Node<M>>) -> Node<M> {
+    view! { Div "pile-without" [status(words), press] }
+}
+
+impl<M: Clone + 'static> Pile<Vec<(String, Node<M>)>> {
+    fn draw(self, class: &'static str, empty: Empty<M>) -> Node<M> {
         match self {
-            Pile::Loading => status(LOADING),
-            Pile::Empty => status(empty),
+            Pile::Loading => without_rows(LOADING, Vec::new()),
+            Pile::Empty => match empty {
+                Empty::Words(words) => without_rows(&words, Vec::new()),
+                Empty::Press(words, label, go) => without_rows(&words, vec![button(label, go)]),
+            },
             Pile::Rows(rows) => view! { Ul {Attr::Class => format!("{PILE} {class}")} => rows },
         }
     }
@@ -71,6 +102,7 @@ impl<M: 'static> Pile<Vec<(String, Node<M>)>> {
 
 /// The foci of `optic` in `a`, one row each, as a list of `class`: the rows when there are any, otherwise one
 /// status line, `empty` once the answer is in and a wait before it. `part` draws a focus under its mark.
+/// `empty` is the words, or an [`Empty::Press`] with the act that mends it.
 ///
 /// ```
 /// use components::{Answered, label, list};
@@ -84,6 +116,21 @@ impl<M: 'static> Pile<Vec<(String, Node<M>)>> {
 ///     |_, act: ()| act,
 /// );
 /// ```
+///
+/// With nothing to show and something to do about it:
+///
+/// ```
+/// use components::{Answered, Empty, Go, label, list};
+/// use std::collections::BTreeMap;
+/// use viewtree::optic::All;
+/// let none = Empty::Press("Nothing matches.".into(), "Clear".into(), Go::Act(()));
+/// let rows = list(
+///     &All::<BTreeMap<u8, &str>>::new(), &BTreeMap::new(), Answered::In, 0, "people", none,
+///     |_, name, _| label(*name),
+///     |key| format!("person-{key}"),
+///     |_, act: ()| act,
+/// );
+/// ```
 #[allow(clippy::too_many_arguments)]
 pub fn list<A, O, C, M>(
     optic: &O,
@@ -91,7 +138,7 @@ pub fn list<A, O, C, M>(
     answered: Answered,
     now: u64,
     class: &'static str,
-    empty: &str,
+    empty: impl Into<Empty<M>>,
     part: impl for<'a> Fn(&'a O::Key, &'a O::Focus, Mark<'a>) -> Node<C>,
     name: impl Fn(&O::Key) -> String,
     lift: impl Fn(&O::Key, C) -> M + Clone + 'static,
@@ -100,13 +147,13 @@ where
     O: Optic<A>,
     O::Key: 'static,
     C: 'static,
-    M: 'static,
+    M: Clone + 'static,
 {
     let rows = match answered {
         Answered::Waiting => Vec::new(),
         Answered::In => over(optic, a, now, part, name, lift),
     };
-    Pile::of(answered, rows, Vec::is_empty).draw(class, empty)
+    Pile::of(answered, rows, Vec::is_empty).draw(class, empty.into())
 }
 
 /// The keys of `optic` that are in `keys`, in the optic's own order, with every focus and mark the optic's.
@@ -152,7 +199,7 @@ pub fn grouped<A, O, G, C, M>(
     a: &A,
     answered: Answered,
     now: u64,
-    empty: &str,
+    empty: impl Into<Empty<M>>,
     group_of: impl Fn(&O::Key, &O::Focus) -> G,
     heading: impl Fn(&G) -> String,
     part: impl for<'a> Fn(&'a O::Key, &'a O::Focus, Mark<'a>) -> Node<C>,
@@ -164,7 +211,7 @@ where
     O::Key: 'static,
     G: Ord + Debug,
     C: 'static,
-    M: 'static,
+    M: Clone + 'static,
 {
     let mut groups: BTreeMap<G, Vec<O::Key>> = BTreeMap::new();
     if answered == Answered::In {
@@ -185,7 +232,7 @@ where
             (format!("{g:?}"), section)
         })
         .collect();
-    Pile::of(answered, sections, Vec::is_empty).draw("groups", empty)
+    Pile::of(answered, sections, Vec::is_empty).draw("groups", empty.into())
 }
 
 /// Each case of a plain list and a grouped one.
@@ -233,6 +280,24 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
         [
             ("loading", plain(Answered::Waiting, &none)),
             ("empty", plain(Answered::In, &none)),
+            (
+                "empty with a press",
+                list(
+                    &All::<People>::new(),
+                    &none,
+                    Answered::In,
+                    0,
+                    "people",
+                    Empty::Press(
+                        "Nothing matches.".into(),
+                        "Clear".into(),
+                        Go::Link("#/".into()),
+                    ),
+                    person,
+                    |k| format!("person-{k}"),
+                    |_, m: ()| m,
+                ),
+            ),
             ("rows", plain(Answered::In, &people)),
             ("grouped loading", by_group(Answered::Waiting, &none)),
             ("grouped empty", by_group(Answered::In, &none)),

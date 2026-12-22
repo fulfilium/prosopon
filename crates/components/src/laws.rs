@@ -10,7 +10,7 @@ use crate::disclosure::Fold;
 use crate::field::{Case, Kind, Said};
 use crate::gesture::DRIVEN;
 use crate::item::Item;
-use crate::layout::Layout;
+use crate::layout::{Layout, numbered};
 
 fn elements<M>(node: &Node<M>, into: &mut Vec<ElementInfo>) {
     node.elements(&mut |_, e| into.push(ElementInfo::of(e)));
@@ -531,6 +531,23 @@ pub fn layout_absent_is_nothing<M: Clone + Debug>(parts: &[(String, Node<M>)], a
         others.remove(absent);
     }
     assert_eq!(drawn(run(parts, absent)), others);
+}
+
+/// Steps: `numbered` is one `ol` with an `li` per part of the run, in order, under the part's key.
+#[doc(alias = "numbered")]
+pub fn numbered_keeps_the_run<M: Clone + Debug>(run: &Layout<M>) {
+    let parts = drawn(run.clone());
+    let list = numbered(run.clone());
+    let (tag, keys) = skeleton(&list).swap_remove(0);
+    assert_eq!(tag, viewtree::Tag::Ol);
+    assert!(keys.iter().eq(parts.iter().map(|(key, _)| key)));
+    let mut items = Vec::new();
+    list.elements(&mut |_, e| {
+        if e.tag == viewtree::Tag::Li {
+            items.extend(e.kids.nodes().map(|part| format!("{part:?}")));
+        }
+    });
+    assert!(items.iter().eq(parts.iter().map(|(_, part)| part)));
 }
 
 /// Law 5 of a pile: waiting or empty it is one `status` region with words, and with rows it has none.
