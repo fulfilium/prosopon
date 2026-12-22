@@ -194,6 +194,12 @@ impl Field {
 }
 
 /// A field, with the act the page makes of each thing heard in it.
+///
+/// ```
+/// use components::{Field, Heard, Kind, field};
+/// let name = Field::new("name", "Name", Kind::Line { most: None }, "Ada").hint("As on the door");
+/// let view = field(&name, |heard: Heard| heard);
+/// ```
 #[must_use]
 pub fn field<A: 'static>(lent: &Field, act: impl Fn(Heard) -> A + 'static) -> Node<A> {
     let described = [

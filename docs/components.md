@@ -426,6 +426,17 @@ over(State::answers, pile(                       // a prism: loading | refused |
 )) ++ layers::empty()
 ```
 
+### What is compiled now
+
+The two pages are compiled files in `crates/components/examples/` (`about.rs`, `keyed_list.rs`), and
+`CATALOGUE.md` ends with them. They use master's names, which differ from the sketches here:
+
+- the back of a page is `Back::Nowhere`, not `Back::None`;
+- the About page is `page(head("About this office"), read(&A).zip(read(&B)), |&(a, b)| ..)` with `question!`
+  naming each question; the frame draws the title, and the closure is a `fn` that gives the body as a `Node<Never>`;
+- the keyed list has add and flip only. `forms::line`, `.remove`, `.acting` and `shell::undoable` come
+  with their pieces in stage 11, and the remove act with them.
+
 ### A keyed list with row acts, twice
 
 The commonest composed shape the measure found, in 7 files. Each row has a press that changes it in
@@ -698,7 +709,7 @@ Stages in the same wave need nothing from each other and can run at the same tim
 
 **Wave 4.**
 
-8. **The catalogue extension and the worked pages.** Adds the law, refused-page and worked-call
+8. **The catalogue extension and the worked pages (done).** Adds the law, refused-page and worked-call
    lines to #71's generator (§5), a doctest on every surface item, and the two pages of §6 as
    compiled files in `crates/components/examples/`. Deletes nothing. Needs #71 merged, and 6 and
    7. It shows `CATALOGUE.md` under its cap.
@@ -723,13 +734,8 @@ Stages in the same wave need nothing from each other and can run at the same tim
 surface in the order a page is written. That order is for the reader of a page and the agent's
 brief, not a course for a learner:
 
-1. **data**: the `#[derive(Parts)]` state, each field placed `view`, `device` or `shared`, and a
-   sum wherever a state could otherwise be impossible;
-2. **reads**: `read`, `map`, `zip`, `read_after`;
-3. **view**: leaves and layouts;
-4. **acts**: an `Act` sum and `acting`, giving an `Update`;
-5. **libraries**: `lists`, `forms`, `shell`, `routes`;
-6. **inside**: `over` with a lens, prism or traversal, the monoids, and the laws.
+The order is six steps: data, reads, view, acts, libraries and inside. It lives in `ORDER` in
+`crates/catalogue/src/catalogue.rs`, which names only what master holds, and this paper keeps no copy of it.
 
 **The common call is the shortest.** The ten most-used pieces, in the measured order of §9: `meta`,
 `lists::list`, the marks (no call at all), `shell::page`, `button`, `row`, `section`, `link`,

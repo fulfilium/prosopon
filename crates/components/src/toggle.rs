@@ -54,6 +54,11 @@ impl Role {
 
 /// Switch one thing on or off. The page holds `state`, and `go` is what a press does: an act that sends the other
 /// state, or a link to it.
+///
+/// ```
+/// use components::{Go, Role, Switch, toggle};
+/// let wifi = toggle(Role::Switch, "Wifi", Switch::On, Go::Act("wifi off"));
+/// ```
 #[must_use]
 pub fn toggle<A: Clone + 'static>(
     role: Role,

@@ -108,10 +108,16 @@ Parts of a page that name no application: pick one of a few, and switch one thin
 - struct Actions<T> { .. } // One to five actions: the first is held apart so that none…
 - fn Actions::new(first: Action<T>, rest: Vec<Action<T>>) -> Result<Self, TooMany>
 - fn action_sheet<T, A: Clone + 'static>(sheet: &Sheet, actions: &Actions<T>, pick: impl Fn(&T) -> A, dismiss: A) -> Node<A> // A sheet over a menu of one to five actions
+  - law: The `menu` law: the view holds one `menu`, and it holds each of its `items` as a `menuitem`, none of them outside it
+  - example: use components::{Action, Actions, Fold, Inset, LayerId, Opener, Sheet, Share, Tone, action_sheet}; let sheet = Sheet::new(LayerId("actions"), "Ada's list", Fold::Open, "actions-body", Share::FULL, Inset::NONE, Opener::Page); let actions = Actions::new( Action::new("Rename", Tone::Plain, "rename"), vec![Action::new("Delete", Tone::Destructive, "delete")], ) .unwrap(); let menu = action_sheet(&sheet, &actions, |act| *act, "dismiss");
 
 ### components::button
 - fn button<A: Clone + 'static>(label: impl Into<Label>, go: Go<A>) -> Node<A> // Do one thing: a press sends the act, or goes to the link
+  - law: Law 3: every node that takes a tap, a handler or a link carries the `tap` class, which sets `min-height: var(--tap)`
+  - example: use components::{Go, button}; let save = button("Save", Go::Act("save")); let help = button("Help", Go::<&str>::Link("#/help".into()));
 - fn button_unavailable<A: Clone + 'static>(label: impl Into<Label>, why: impl Into<String>) -> Node<A> // A button that cannot be pressed, and says why in words a…
+  - law: Law 3: every node that takes a tap, a handler or a link carries the `tap` class, which sets `min-height: var(--tap)`
+  - example: use components::button_unavailable; let send = button_unavailable::<&str>("Send", "Write a message first");
 
 ### components::catalogue
 - struct Catalogued { pub piece: &'static str, pub state: &'static str, pub node: Node<()> } // One piece in one state
@@ -121,10 +127,14 @@ Parts of a page that name no application: pick one of a few, and switch one thin
 - enum Tick { Off, On, Mixed } // What a checkbox shows
 - fn Tick::pressed(self) -> Switch // What a press makes it: a mixed box is first made whole
 - fn checkbox<A: Clone + 'static>(label: impl Into<Label>, state: Tick, act: A) -> Node<A> // Tick one thing on or off, as a button with the role of a…
+  - law: Law 3: every node that takes a tap, a handler or a link carries the `tap` class, which sets `min-height: var(--tap)`
+  - example: use components::{Tick, checkbox}; let done = checkbox("Done", Tick::On, "untick");
 
 ### components::choice
 - enum Chosen<T> { Required(T), Optional(Option<T>) } // What is chosen
 - fn choice<T: PartialEq, A: Clone + 'static>(said: &str, chosen: &Chosen<T>, options: impl IntoIterator<Item = (T, Label)>, go: impl Fn(&T) -> Go<A>) -> Node<A> // Pick one of a few, each option a button, or a link when…
+  - law: The `Required` law: with the chosen value among the options, exactly one is lit, and it has no handler
+  - example: use components::{Chosen, Go, choice}; let size = choice( "Size", &Chosen::Required("m"), [("s", "Small".into()), ("m", "Medium".into())], |size| Go::Act(*size), );
 
 ### components::disclosure
 - enum Fold { Shut, Open } // Whether a fold shows its body
@@ -134,6 +144,7 @@ Parts of a page that name no application: pick one of a few, and switch one thin
 - fn Header::drawn(name: impl Into<String>, nodes: Vec<Node<Never>>) -> Self
 - struct Press // A press on a disclosure's header
 - struct Disclosure { .. } // A header that opens and shuts a body
+  - law: The `Fold` law: `aria-expanded` is the fold, the region is in the view only when open, two flips undo
 - fn Disclosure::new(header: impl Into<Header>, fold: Fold, body_id: impl Into<String>) -> Self
 - fn Disclosure::with_button(mut self, attrs: impl IntoIterator<Item = (Attr, String)>) -> Self // Puts `attrs` on the header button, for a page that finds…
 - fn Disclosure::drawn<M: 'static>(&self, class: &str, flip: M, body: impl FnOnce() -> Vec<Node<M>>) -> Node<M> // The header, and when the fold is open the region holding…
@@ -152,6 +163,8 @@ Parts of a page that name no application: pick one of a few, and switch one thin
 - fn Field::prompt(mut self, prompt: impl Into<String>) -> Self // Words drawn inside the box while it is empty, for a compact…
 - fn Field::said(mut self, said: Said) -> Self
 - fn field<A: 'static>(lent: &Field, act: impl Fn(Heard) -> A + 'static) -> Node<A> // A field, with the act the page makes of each thing heard in…
+  - law: The `Field` law: one label names the one control; a refusal is marked on it, named by it, drawn once
+  - example: use components::{Field, Heard, Kind, field}; let name = Field::new("name", "Name", Kind::Line { most: None }, "Ada").hint("As on the door"); let view = field(&name, |heard: Heard| heard);
 
 ### components::folds
 - struct Folds<K, const N: usize> { .. } // The folds of one page: a `Fold` for each key the page has…
@@ -191,6 +204,8 @@ Parts of a page that name no application: pick one of a few, and switch one thin
 - fn Label::counted(words: impl Into<String>, count: Count) -> Self
 - struct Count { pub shown: String, pub said: String }
 - fn label<A>(words: impl Into<Label>) -> Node<A> // Words that name something and take no touch
+  - law: Law 1: a second view of the same data diffs to no patch
+  - example: use components::label; let words = label::<()>("Two cups of flour");
 
 ### components::layers
 - struct LayerId(pub &'static str) // What a layer is known by
@@ -218,16 +233,28 @@ Parts of a page that name no application: pick one of a few, and switch one thin
 - fn Layout::into_parts(self) -> Vec<(String, Node<M>)> // The views and their keys, in order
 - enum Flow { Column, Row, Stack, Tiles } // How the views of a layout sit inside the one that holds them
 - fn column<M>(key: impl Into<String>, parts: impl IntoIterator<Item = Layout<M>>) -> Layout<M> // `parts`, one under another
+  - law: Unit: `empty` before or after a run leaves it as it was, the same views under the same keys in the same order; Associativity: three runs joined give the same views however the joins are bracketed
+  - example: use components::{Layout, label, column}; let names = column("names", [Layout::<()>::one("ada", label("Ada")), Layout::one("grace", label("Grace"))]);
 - fn row<M>(key: impl Into<String>, parts: impl IntoIterator<Item = Layout<M>>) -> Layout<M> // `parts`, one beside another
+  - law: Unit: `empty` before or after a run leaves it as it was, the same views under the same keys in the same order; Associativity: three runs joined give the same views however the joins are bracketed
+  - example: use components::{Layout, label, row}; let names = row("names", [Layout::<()>::one("ada", label("Ada")), Layout::one("grace", label("Grace"))]);
 - fn stack<M>(key: impl Into<String>, parts: impl IntoIterator<Item = Layout<M>>) -> Layout<M> // `parts`, one over another in the same place
+  - law: Unit: `empty` before or after a run leaves it as it was, the same views under the same keys in the same order; Associativity: three runs joined give the same views however the joins are bracketed
+  - example: use components::{Layout, label, stack}; let names = stack("names", [Layout::<()>::one("ada", label("Ada")), Layout::one("grace", label("Grace"))]);
 - fn tiles<M>(key: impl Into<String>, parts: impl IntoIterator<Item = Layout<M>>) -> Layout<M> // `parts`, as a grid of cells
+  - law: Unit: `empty` before or after a run leaves it as it was, the same views under the same keys in the same order; Associativity: three runs joined give the same views however the joins are bracketed
+  - example: use components::{Layout, label, tiles}; let names = tiles("names", [Layout::<()>::one("ada", label("Ada")), Layout::one("grace", label("Grace"))]);
 
 ### components::lists
 - enum Answered { Waiting, In } // Whether the answer the rows come from has come
 - fn Answered::of<P: Part>(part: &KnownPart<P>) -> Self // A part the store computes has no answer until it has heads
 - enum Pile<R> { Loading, Empty, Rows(R) } // What a list has to show: nothing yet, nothing at all, or…
 - fn list<A, O, C, M>(optic: &O, a: &A, answered: Answered, now: u64, class: &'static str, empty: &str, part: impl for<'a> Fn(&'a O::Key, &'a O::Focus, Mark<'a>) -> Node<C>, name: impl Fn(&O::Key) -> String, lift: impl Fn(&O::Key, C) -> M + Clone + 'static) -> Node<M> // The foci of `optic` in `a`, one row each, as a list of…
+  - law: Law 5 of a pile: waiting or empty it is one `status` region with words, and with rows it has none; Law 6 of a list's row: under any mark it has the same elements, order and keys; only words change
+  - example: use components::{Answered, label, list}; use std::collections::BTreeMap; use viewtree::optic::All; let people = BTreeMap::from([(1, "Ada"), (2, "Grace")]); let rows = list( &All::<BTreeMap<u8, &str>>::new(), &people, Answered::In, 0, "people", "No people yet.", |_, name, _| label(*name), |key| format!("person-{key}"), |_, act: ()| act, );
 - fn grouped<A, O, G, C, M>(optic: &O, a: &A, answered: Answered, now: u64, empty: &str, group_of: impl Fn(&O::Key, &O::Focus) -> G, heading: impl Fn(&G) -> String, part: impl for<'a> Fn(&'a O::Key, &'a O::Focus, Mark<'a>) -> Node<C>, name: impl Fn(&O::Key) -> String, lift: impl Fn(&O::Key, C) -> M + Clone + 'static) -> Node<M> // Rows in groups: the foci of `optic` in `a` are split by…
+  - law: Law 5 of a pile: waiting or empty it is one `status` region with words, and with rows it has none; Law 6 of a list's row: under any mark it has the same elements, order and keys; only words change
+  - example: use components::{Answered, grouped, label}; use std::collections::BTreeMap; use viewtree::optic::All; let people = BTreeMap::from([(1, ("Ada", "Analysts")), (2, ("Grace", "Compilers"))]); let rows = grouped( &All::<BTreeMap<u8, (&str, &str)>>::new(), &people, Answered::In, 0, "No people yet.", |_, (_, group)| *group, |group| group.to_string(), |_, (name, _), _| label(*name), |key| format!("person-{key}"), |_, act: ()| act, );
 
 ### components::motion
 - enum Kind { Movement, Dwell } // What a duration is for, which decides what reduced motion…
@@ -267,6 +294,8 @@ Parts of a page that name no application: pick one of a few, and switch one thin
 ### components::shell
 - enum Back<A> { Nowhere, To(Label, Go<A>) } // Where the way back from a page leads, if anywhere
 - fn page<A: Clone + 'static>(title: impl Into<String>, back: Back<A>, body: Node<A>) -> Node<A> // The frame of a page: the way back (when there is one), the…
+  - law: Law 1: a second view of the same data diffs to no patch
+  - example: use components::{Back, label, page}; let home = page("Ada's kitchen", Back::<()>::Nowhere, label("Two cups of flour"));
 
 ### components::stack
 - trait Named: Copy + Serialize + DeserializeOwned + 'static // The layers an application has, each by a name the browser…
@@ -282,6 +311,8 @@ Parts of a page that name no application: pick one of a few, and switch one thin
 - fn Switch::flip(self) -> Self
 - enum Role { Pressed, Switch } // What the page says a toggle is to a screen reader: a button…
 - fn toggle<A: Clone + 'static>(role: Role, label: impl Into<Label>, state: Switch, go: Go<A>) -> Node<A> // Switch one thing on or off
+  - law: Law 3: every node that takes a tap, a handler or a link carries the `tap` class, which sets `min-height: var(--tap)`
+  - example: use components::{Go, Role, Switch, toggle}; let wifi = toggle(Role::Switch, "Wifi", Switch::On, Go::Act("wifi off"));
 
 ## prosopon
 
@@ -719,63 +750,14 @@ Typst for the page: a compiler that lays a document out as SVG pages, with only 
 A page's view as data, the keyed diff that paints it, and the patches a painter applies
 
 - #[derive(Parts)]
-- macro kinded! // [`Kinded`] for an enum, from the names of its cases; a case…
-- macro export_application! // The class of [`export_element!`](crate::export_element)…
-- macro export_element! // A wasm-bindgen class `$class` over the element `$program`…
-- macro export_machine! // A wasm-bindgen class `$class` over a [`Machine`]: `new()`…
-- macro export_stepper! // A wasm-bindgen class `$class` over a [`Stepper`]: `new()`…
 - macro view! // An element as data, expanding to `el` and `El`'s methods…
 - macro question! // A question as a type: `question!(Added, "/added", u64)`
-
-### viewtree::answer
-- struct Text(..) // The JSON text of an answer's body, in UTF-8, parsed once by…
-- fn Text::of(text: Vec<u8>) -> Self // A text the host handed over beside its input…
-- fn Text::bytes(&self) -> &[u8] // The text, in UTF-8
-- fn Text::printed(value: &impl Serialize) -> Self // `value` printed, as the host prints a value it made
-- enum Beside // An answer's body lies beside the printed input…
-- enum Answer<B = Text> { Done { body: B }, Refused { status: u16, words: String } }
-
-### viewtree::application
-- trait Application: Program<Effect = Navigate<Self::Url>> // An element that also owns the address
-- type Application::Url: Clone + PartialEq
-- type Application::Origin // Where a request came from, in the application's own terms
-- fn Application::url_changed(url: Self::Url) -> Self::Msg
-- fn Application::url_requested(request: Requested<Self::Url, Self::Origin>) -> Self::Msg
-- enum Navigate<U> { Push { url: U }, Replace { url: U } } // A move of the address: a new entry of the history, or the…
-- fn Navigate::map<V>(self, f: impl FnOnce(U) -> V) -> Navigate<V> // The same entry, to another address
-- struct Requested<U, O> { pub from: O, pub to: Navigate<U> } // A part of the application asked for `to`: the address it…
-
-### viewtree::asks
-- struct Handle(pub u32) // A number that stands for one ask in one [`Asks`]
-- trait Kinded // What a program calls an ask, for a host's log line, which…
-- fn Kinded::kind(&self) -> &'static str
-- enum Arrival { Once, First, Later } // Which delivery through a handle this is
-- struct Asks<K> { .. } // The asks a host's program wrote and its host has not…
-- fn Asks::once(&mut self, ask: K) -> Handle // A new handle for an ask that is answered once, even where…
-- fn Asks::subscribe(&mut self, ask: K) -> Handle // The handle of a source's ask, the same for equal asks while…
-- fn Asks::stop(&mut self, ask: &K) -> Option<Handle> // The handle a source's ask had, which no longer names it…
-- fn Asks::resolve(&mut self, handle: Handle) -> Option<(K, Arrival)> // The ask `handle` stands for, and which delivery this is: an…
-- fn Asks::took(&mut self, handle: Handle) // The program took what a source delivered, so the next…
-- fn Asks::let_go(&mut self, handle: Handle) // Let go an ask answered once that nothing will answer, as an…
-- fn Asks::holds(&self, handle: Handle) -> bool // Whether `handle` stands for an ask now
-- fn Asks::live(&self) -> usize // How many handles stand for an ask now
-- fn Asks::kind(&self, handle: Handle) -> Option<&'static str>
 
 ### viewtree::at
 - struct At { pub read: BTreeMap<String, Vec<String>>, pub waiting: Vec<String>, pub refused: Vec<String> } // The state a reading was read at: the heads of each chain it…
 - fn At::named(&self, pending: &BTreeMap<Turn, &str>) -> Covered // What the state holds of `pending`, when `read` names every…
 - trait Frontier // An input that may say the state its reading was read at
 - fn Frontier::at(&self) -> Option<&At>
-
-### viewtree::dom
-- struct Dom { pub nodes: BTreeMap<u32, Shape>, pub kids: BTreeMap<u32, Vec<u32>> }
-- fn Dom::apply(&mut self, patches: &[Patch]) // Panics on a patch the DOM cannot take
-- fn Dom::page(&self) -> Vec<Seen>
-- fn Dom::ids(&self, id: u32, out: &mut Vec<u32>)
-- enum Shape { Element, Text, Foreign, Block }
-- enum Seen { Element, Text, Foreign, Block } // A node as a reader sees it: no ids
-- fn fresh<M: Clone>(view: &Node<M>) -> Vec<Seen> // What a fresh painter draws of `view`, as a reader sees it
-- fn page_laws< P: Program<Msg: std::fmt::Debug, Slot: std::fmt::Debug, Sub: std::fmt::Debug>>(flags: impl Fn() -> P::Flags, msgs: &[P::Msg]) // A page's three laws over one run of `msgs`: the view is a…
 
 ### viewtree::gap
 - const STILL_TRYING_AFTER: u64 // How long a write may be on its way before its row says so…
@@ -787,37 +769,6 @@ A page's view as data, the keyed diff that paints it, and the patches a painter 
 - struct Row<'a, M> { pub class: &'a str, pub title: &'a str, pub state: &'a str, pub press: (&'a str, M) } // A row as its part says it, with no gap in sight: a title…
 - fn Row::draw(self, mark: Mark<'_>) -> Node<M> // The row under `mark`: its own words while quiet, "still…
 
-### viewtree::host
-- trait Hosted: Program<Model: Clone, Flags: FromJson, Slot: Kinded, Sub: Serialize> // The host holds each ask a program wrote, by the program's…
-- type Hosted::Told: Serialize // An effect as the host reads it, each ask as a handle
-- fn Hosted::told(effect: Self::Effect, ask: impl FnMut(Self::Slot) -> Handle) -> Self::Told // `ask` gives each ask of the effect a handle, once
-- type Hosted::Input: FromJson + Frontier // An input as the host prints it, each ask as a handle
-- fn Hosted::input(input: Self::Input, ask: impl FnOnce(Handle) -> Option<Self::Slot>) -> Option<Self::Msg> // `ask` gives the ask its handle names, and none for a handle…
-- type Hosted::Reply: FromJson // An input whose answer the host hands over beside it as…
-- fn Hosted::reply(reply: Self::Reply, text: Vec<u8>, ask: impl FnOnce(Handle) -> Option<Self::Slot>) -> Option<Self::Msg>
-- fn Hosted::rehearsal() -> Option<&'static str> // `{"flags": …, "inputs": […]}` that a worker hands the…
-- type Cover = Box<dyn Fn(&At, &BTreeMap<Turn, &str>) -> Covered> // How the host tells what the state a message was read at…
-- struct Host<P: Hosted> { .. }
-- fn Host::start(flags: &str) -> Result<(Self, Vec<u8>), String>
-- fn Host::input(&mut self, input: &str) -> Result<Option<Vec<u8>>, String> // A bad input steps nothing, and neither does one that names…
-- fn Host::cover_with(&mut self, cover: Cover) // Reads states by `cover` from now on: a host that keeps a…
-- fn Host::pending(&self) -> BTreeMap<Turn, &str> // The person's turns whose write is not yet ended, with the…
-- fn Host::turn(&mut self) -> Option<Turn> // The turn of the person's last own step, once: the page…
-- fn Host::wrote(&mut self, turn: Turn, object: String) // The host wrote `object` for `turn` in the box: the turn is…
-- fn Host::reply(&mut self, reply: &str, text: Vec<u8>) -> Result<Option<Vec<u8>>, String> // As [`Host::input`]; the reply's text is the program's to…
-- fn Host::look(&mut self, ids: &[u32]) -> Option<Vec<u8>> // The painted elements in view, which decide what a reading…
-- fn Host::show(&mut self) -> Option<Vec<u8>> // Takes the held readings, in order, whatever they move
-- fn Host::waiting(&self) -> u32 // How many rows the held readings would change together; none…
-- fn Host::event(&mut self, id: u32, on: u8, words: String, at: Option<u32>) -> Option<Vec<u8>> // An event the handler of element `id` took
-- fn Host::fresh(&self) -> Vec<u8>
-- fn Host::effects(&mut self) -> Result<String, String> // The effects since the host last took them, as a JSON array
-- fn Host::subs(&mut self) -> Result<String, String> // The changes to the listeners since the host last took them…
-- fn Host::asked(&self, handle: Handle) -> Option<&'static str> // The name of the ask `handle` stands for, for a log line…
-- fn Host::let_go(&mut self, handle: Handle) -> Vec<u8> // The host will not answer the effect that carries `handle`
-- fn Host::held(&self) -> usize // How many handles stand for an ask now
-- fn Host::changed(&mut self, url: &str) -> Result<Vec<u8>, String> // The address moved, by any cause; a bad address steps nothing
-- fn Host::requested(&mut self, request: &str) -> Result<Vec<u8>, String> // A link followed or an open asked; a bad request steps…
-
 ### viewtree::kit
 - enum Reading<T> { Loading, Error { e: String }, Val { v: T } } // Printed the same way as the web's `lo`, so a host hands one…
 - fn Reading::map<U>(self, f: impl FnOnce(T) -> U) -> Reading<U>
@@ -826,22 +777,6 @@ A page's view as data, the keyed diff that paints it, and the patches a painter 
 - fn para<M>(class: &str, words: impl Child<M>) -> Node<M>
 - fn button<M>(class: &str, label: &str, m: M) -> Node<M>
 - fn disclosure<M>(class: &str, summary: impl Child<M>, body: impl Child<M>) -> Node<M>
-
-### viewtree::machine
-- trait Machine: Default + Serialize + Sized // A state stepped by the host's events, which the host may…
-- type Machine::Event: DeserializeOwned
-- type Machine::Question: DeserializeOwned
-- type Machine::Answer: Serialize
-- fn Machine::step(&self, event: Self::Event) -> Option<Self> // `None` when the event changes nothing, so the host keeps…
-- fn Machine::ask(&self, question: &Self::Question) -> Self::Answer
-- fn declare<M>(visit: &mut impl TypeVisitor) // The machine's types, for the host's generated declarations
-- trait Stepper: Default // A state stepped by the host's events, each step answering…
-- type Stepper::Event: DeserializeOwned
-- type Stepper::Step: Serialize
-- type Stepper::Reading: Serialize
-- fn Stepper::step(&mut self, event: Self::Event) -> Self::Step
-- fn Stepper::reading(&self) -> Self::Reading // What the host draws before any event
-- fn declare_stepper<S>(visit: &mut impl TypeVisitor) // The stepper's types, for the host's generated declarations
 
 ### viewtree::node
 - enum Tag { Div, Section, H2, H3, P, A, Button, Input, Details, Summary, Code, Span, H1, Ul, Li, Dl, Dt, Dd, Strong, Form, Pre, Textarea, Nav, Article, Img, Label, Aside, Ol, Table, Thead, Tbody, Tr, Th, Td, Progress, Meter } // Closed: no `script`, `iframe` or `style`
@@ -917,6 +852,7 @@ A page's view as data, the keyed diff that paints it, and the patches a painter 
 
 ### viewtree::optic
 - trait Optic<A> // Where in an `A` there are foci, and what is known of each
+  - refuses: A page draws a part of its state through `over`, and passes the part's own type where the way into it goes
 - type Optic::Key: Clone + Ord + Debug // Names a place: `()` for one that is the only one, the…
 - type Optic::Focus: 'static
 - fn Optic::keys(&self, a: &A) -> Vec<Self::Key> // The places that have a focus, in order
@@ -925,12 +861,14 @@ A page's view as data, the keyed diff that paints it, and the patches a painter 
 - trait Put<A>: Optic<A> // An optic whose foci can be written in place
 - fn Put::at_mut<'a>(&self, a: &'a mut A, key: &Self::Key) -> Option<&'a mut Self::Focus>
 - trait Prism<A>: Optic<A, Key = ()> // An optic with at most one focus, which a focus can build…
+  - refuses: A page holds a sheet's open-or-closed state as a way into the state that cannot build the state back from a focus
 - fn Prism::review(&self, focus: Self::Focus) -> A
 - struct Via<S, F>(..) // A field of a struct of parts, as an optic of the struct's…
 - const fn Via::new() -> Self
 - struct Each<P>(..) // The entries of a keyed part's value, one focus each, with…
 - const fn Each::new() -> Self
 - trait Entries // A value made of entries, each found by a key, in the…
+  - refuses: A page draws the rows of a list that is a sequence with no key, so a row can only be found by where it stands
 - type Entries::Key: Clone + Ord + Debug
 - type Entries::Item: 'static
 - fn Entries::keys(&self) -> Vec<Self::Key>
@@ -980,80 +918,13 @@ A page's view as data, the keyed diff that paints it, and the patches a painter 
 - enum Input<I> { Unreached(Handle), Refused(Handle, String), Online(Handle), Page(I) } // An input of the store's source, or of the page's
 - enum Reply<R> { Store(Handle, i64), Page(R) } // The store's answer, or a reply of the page's
 
-### viewtree::paint
-- struct Painter<M> { .. } // Also the hash of each lazy part, by the id of the node it…
-- fn Painter::start(view: Node<M>) -> (Self, Vec<Patch>)
-- fn Painter::paint(&mut self, view: Node<M>) -> Vec<Patch> // The patches that turn what was painted into `view`
-- fn Painter::message(&self, id: u32, on: On, words: String) -> Option<M> // `None` when the element is gone, does not listen for `on`…
-- fn Painter::window(&self, ids: &[u32]) -> Window // The keyed rows among the elements `ids` name, as the…
-- fn Painter::is_busy(&self, id: u32) -> bool
-- fn Painter::mark_busy(&mut self, id: u32) -> Option<Patch> // Draws the element `id` busy, if it is still painted
-- fn Painter::clear_busy(&mut self, id: u32) -> Option<Patch> // Draws the element `id` as the view says, if it was busy and…
-- fn stays<K: Eq + Hash>(old: &[K], new: &[K]) -> Vec<usize> // The places in `new` of the keys that stay where they are…
-
 ### viewtree::parts
 - trait View: Part<Ev: 'static> // A part that draws itself, lent what it is lent when it steps
 - fn View::view(&self, lent: Self::Lent<'_>) -> Node<Self::Ev>
 
-### viewtree::patch
-- const ROOT: u32
-- enum Patch { Element, Text, Foreign, Set, Unset, Retext, Reprop, Move, Remove, Listen, Unlisten, Block, Rekey }
-- fn typescript() -> String // The painter's tables, as TypeScript: tags and events by…
-- fn encode(patches: &[Patch]) -> Vec<u8>
-- struct Malformed(pub usize)
-- fn decode(bytes: &[u8]) -> Result<Vec<Patch>, Malformed> // The painter's reading, here so the round trip is a law
-
-### viewtree::presses
-- struct Silent { pub model: String, pub place: Place, pub label: String, pub on: On } // A press that answers nothing: where its handler stands…
-- fn silent_presses<'a, P: Program>(models: impl IntoIterator<Item = (&'a str, P::Model)>) -> Vec<Silent> // The presses of each named model that do not answer
-- fn silent_presses_by<S: Clone, M: Clone, T>(name: &str, state: &S, view: impl Fn(&S) -> Node<M>, step: impl Fn(&mut S, M) -> Vec<T>) -> Vec<Silent> // The same law over any state with a view and a step that…
-
-### viewtree::program
-- trait Program
-- type Program::Model
-- type Program::Msg: Clone
-- type Program::Effect
-- type Program::Flags
-- type Program::Slot: Ord + Clone // The name a program gives a source it listens to
-- type Program::Sub: Clone + PartialEq // A listener, as data: equal sources are one listener
-- fn Program::init(flags: Self::Flags) -> (Self::Model, Vec<Self::Effect>)
-- fn Program::update(model: &mut Self::Model, msg: Self::Msg) -> Vec<Self::Effect> // `&mut` is a pure step here: nothing else holds the model
-- fn Program::view(model: &Self::Model) -> Node<Self::Msg>
-- fn Program::holds(_msg: &Self::Msg) -> Option<Source<Self::Slot>> // The source `msg` is a whole reading of, if it is one…
-- fn Program::subscriptions(_model: &Self::Model) -> Subs<Self::Slot, Self::Sub> // What the program listens to when the model is `model`; a…
-- struct Frame<E, K, V> { pub patches: Vec<u8>, pub subs: Vec<SubPatch<K, V>>, pub effects: Vec<E> }
-- struct Stepped<P: Program> { pub patches: Vec<Patch>, pub subs: Vec<SubPatch<P::Slot, P::Sub>>, pub effects: Vec<P::Effect> } // A step before its patches are printed
-- enum Source<S> { Context, Slot(S) } // A source of readings: one of the program's slots, or the…
-- struct Runtime<P: Program> { .. }
-- fn Runtime::start(flags: P::Flags) -> (Self, Sent<P>) // The first frame starts every source of the first model
-- fn Runtime::model(&self) -> &P::Model
-- fn Runtime::window(&self) -> &Window // The keyed rows in view, as last reported
-- fn Runtime::active(&self) -> &Subs<P::Slot, P::Sub>
-- fn Runtime::send(&mut self, msg: P::Msg) -> Sent<P>
-- fn Runtime::step(&mut self, msg: P::Msg) -> (Vec<Patch>, Vec<P::Effect>) // The patches and effects of a step, for a reader that does…
-- fn Runtime::advance(&mut self, msg: P::Msg) -> Stepped<P>
-- fn Runtime::fresh(&self) -> Vec<u8> // The view drawn from nothing, which a painted DOM must equal…
-- fn Runtime::is_busy(&self, id: u32) -> bool
-- fn Runtime::mark_busy(&mut self, id: u32) -> Option<Patch> // Draws the element `id` busy until [`Runtime::clear_busy`]
-- fn Runtime::clear_busy(&mut self, id: u32) -> Option<Patch> // Draws the element `id` as the view says; `None` if it was…
-- fn Runtime::event(&mut self, id: u32, on: On, words: String) -> Option<(Turn, Sent<P>, Sent<P>)> // `None` when no handler answers, so the painter leaves the…
-- fn Runtime::reading(&mut self, msg: P::Msg) -> Sent<P> // A reading: a host message the person did not make
-- fn Runtime::answer(&mut self, msg: P::Msg) -> Sent<P> // The answer to an effect of the person's own step: the…
-- fn Runtime::hear(&mut self, msg: P::Msg, hearing: Hearing, covered: &Covered) -> (Sent<P>, Whose) // A message from outside, as the host heard it: a reading…
-- fn Runtime::pend(&mut self, turn: Turn) // The turn `turn` has a write pending in the box
-- const fn Runtime::pending(&self) -> &BTreeSet<Turn> // The turns the box has not yet had its last word on
-- fn Runtime::own(&mut self, msg: P::Msg) -> (Turn, Sent<P>, Sent<P>) // A step of the person's own, never held, and then the…
-- const fn Runtime::turn(&mut self) -> Turn // The next number of the person's steps
-- fn Runtime::apply(&mut self) -> Sent<P> // The held readings, in order, taken whatever they move
-- fn Runtime::waiting(&self) -> u32 // How many rows the held readings would change together; none…
-- fn Runtime::look(&mut self, ids: &[u32]) -> Sent<P> // The rows in view are those the painted elements `ids` name
-- struct Turn(pub u32) // One of the person's own steps, numbered in the order they…
-- struct Covered { pub includes: BTreeSet<Turn>, pub ends: BTreeSet<Turn> } // What the state a message was read at holds of the person's…
-- enum Hearing { Reading, Asked, Load } // What the host knows of a message from outside before the…
-- enum Whose { Person, Outside } // Whose the frame of a message from outside is
-
 ### viewtree::reads
 - trait Question // A question the server answers: the path the host fetches…
+  - refuses: A page reads the path where a question goes
 - type Question::Answer: FromJson + Clone + 'static
 - fn Question::path(&self) -> String // The path the host fetches for the answer
 - const NO_ANSWER: &str // What a person sees while an answer is missing and the…
@@ -1178,23 +1049,183 @@ A page's view as data, the keyed diff that paints it, and the patches a painter 
 - enum Still { Taken, Waiting { rows: u32 } } // What a reading does to the window
 - fn still<M: Clone>(shown: &Node<M>, newest: &Node<M>, window: &Window) -> Still // Whether the newest view may replace the one shown while…
 
-### viewtree::subpatch
-- enum SubPatch<K, V> { Start { slot: K, source: V }, Stop { slot: K } } // What a host does to its listeners so they equal a program's…
-
-### viewtree::subs
-- struct Subs<K, V>(..) // A slot is the name a program gives a source, so no two…
-- fn Subs::new() -> Self
-- fn Subs::with(mut self, slot: K, source: V) -> Self
-- fn Subs::get(&self, slot: &K) -> Option<&V>
-- fn Subs::iter(&self) -> impl Iterator<Item = (&K, &V)>
-- fn Subs::diff(&self, next: &Self) -> Vec<SubPatch<K, V>> // What takes a host from `self` to `next`: a `Stop` for each…
-- fn Subs::apply(&mut self, patches: &[SubPatch<K, V>]) // A host's listeners after `patches`, which is how a host…
-
 ### viewtree::verdict
 - enum Verdict { Performs, Waits, Drops } // What a host does with one effect in one state of the page…
 - enum Owing { Answer, Nothing } // Whether the effect's answer is owed to a page that has been…
 - struct Verdicts { pub hidden: Verdict, pub leaving: Verdict, pub owing: Owing } // An effect's verdict in each state a page can be in
 
-### viewtree::wire
-- fn tagged(at: At<'_>) -> Result<(Obj<'_>, &str), Refused> // The object `at` holds and the variant its `type` names
-- fn members<'t, const N: usize>(object: Obj<'t>, names: &'static [&'static str; N]) -> Result<[Option<At<'t>>; N], Refused> // The members of a variant `object` named `names`, found as…
+## Worked pages
+
+Compiled files of `crates/components/examples`.
+
+### crates/components/examples/about.rs
+
+```rust
+//! The About page: words and two numbers that the server answers. It writes nothing, so it has no store.
+
+use components::label;
+use viewtree::reads::{Defines, Page, head, page, read};
+use viewtree::{question, view};
+question!(Added, "/added", u64);
+question!(Held, "/held", u64);
+
+pub struct About;
+
+impl Defines for About {
+    type T = (u64, u64);
+    fn page() -> Page<(u64, u64)> {
+        page(
+            head("About this office"),
+            read(&Added).zip(read(&Held)),
+            |&(added, held)| {
+                view! { Div "about" [
+                    label(format!("{added} tasks were ever added.")),
+                    label(format!("The office holds {held} things in all.")),
+                ] }
+            },
+        )
+    }
+}
+fn main() {
+    let _ = About::page();
+}
+```
+
+### crates/components/examples/keyed_list.rs
+
+```rust
+//! A list of the person's own rows, each keyed, with an act on every row: add one, tick one. The rows are one part
+//! that the view keeps, so the page has no store and no server.
+
+use std::collections::BTreeMap;
+
+use components::{
+    Answered, Back, Go, Heard, Kind, Tick, button, button_unavailable, checkbox, field, list,
+    page as frame,
+};
+use components::{Field, Typed};
+use viewtree::optic::All;
+use viewtree::page::Page;
+use viewtree::state::{Known, Set, Update};
+use viewtree::{Node, Parts, view};
+
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Item {
+    name: String,
+    done: bool,
+}
+
+type Items = BTreeMap<u8, Item>;
+
+#[derive(Parts)]
+#[expect(
+    dead_code,
+    reason = "a struct of parts names them; it is never a value"
+)]
+struct Todo {
+    #[place(view)]
+    items: Set<Items>,
+    #[place(view)]
+    draft: Set<String>,
+}
+
+#[derive(Debug, Clone)]
+enum Act {
+    Heard(Heard),
+    Add,
+    Flip(u8),
+}
+
+impl Page for Todo {
+    type State = Todo;
+    type Act = Act;
+    type Effect = ();
+    type Flags = ();
+
+    fn init((): ()) -> (Vec<Act>, Vec<Self::Effect>) {
+        (Vec::new(), Vec::new())
+    }
+
+    fn act(known: &Known<Todo>, act: Act) -> (Update<Todo>, Vec<Self::Effect>) {
+        let items = &known.items.value;
+        let update = match act {
+            Act::Heard(Heard::Typed(Typed(words))) => Todo::draft(words),
+            Act::Heard(_) => Update::none(),
+            Act::Add if known.draft.value.is_empty() => Update::none(),
+            Act::Add => {
+                let id = items
+                    .keys()
+                    .next_back()
+                    .map_or(0, |id| id.saturating_add(1));
+                let mut next = items.clone();
+                next.insert(
+                    id,
+                    Item {
+                        name: known.draft.value.clone(),
+                        done: false,
+                    },
+                );
+                Todo::items(next).then(Todo::draft(String::new()))
+            }
+            Act::Flip(id) => {
+                let mut next = items.clone();
+                if let Some(item) = next.get_mut(&id) {
+                    item.done = !item.done;
+                }
+                Todo::items(next)
+            }
+        };
+        (update, Vec::new())
+    }
+
+    fn view(known: &Known<Todo>) -> Node<Act> {
+        let draft = Field::new(
+            "draft",
+            "Next",
+            Kind::Line { most: None },
+            known.draft.value.as_str(),
+        );
+        let rows = list(
+            &All::<Items>::new(),
+            &known.items.value,
+            Answered::of(&known.items),
+            0,
+            "items",
+            "Nothing to do yet.",
+            |_, item, _| {
+                let tick = if item.done { Tick::On } else { Tick::Off };
+                checkbox(item.name.as_str(), tick, ())
+            },
+            |id| format!("item-{id}"),
+            |id, ()| Act::Flip(*id),
+        );
+        let add = if known.draft.value.is_empty() {
+            button_unavailable("Add", "Write something first")
+        } else {
+            button("Add", Go::Act(Act::Add))
+        };
+        let body = view! { Div "todo" [
+            field(&draft, Act::Heard),
+            add,
+            rows,
+        ] };
+        frame("To do", Back::Nowhere, body)
+    }
+}
+
+fn main() {
+    let (acts, effects) = Todo::init(());
+    assert!(acts.is_empty() && effects.is_empty());
+}
+```
+
+## The order of a page
+
+1. data: a `#[derive(Parts)]` state, each field placed `view`, `device` or `shared`
+2. reads: `read`, `map`, `zip`, `read_after`, `head` and `page`, with `question!` naming each question
+3. view: leaves and layouts (`label`, `button`, `field`, `checkbox`, `row`, `column`) in `shell::page`
+4. acts: an `Act` sum, answered by `Page::act` with an `Update`
+5. libraries: `lists` (`list`, `grouped`) and `shell`
+6. inside: `over`, the optics and the laws
+
+`button`, `button_unavailable`, `row` and `page` take three arguments or fewer; `list` takes nine.

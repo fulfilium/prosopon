@@ -44,6 +44,11 @@ impl<S: Into<String>> From<S> for Label {
 }
 
 /// Words that name something and take no touch.
+///
+/// ```
+/// use components::label;
+/// let words = label::<()>("Two cups of flour");
+/// ```
 #[must_use]
 pub fn label<A>(words: impl Into<Label>) -> Node<A> {
     el(Tag::Span)

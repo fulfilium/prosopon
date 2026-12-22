@@ -71,6 +71,19 @@ impl<M: 'static> Pile<Vec<(String, Node<M>)>> {
 
 /// The foci of `optic` in `a`, one row each, as a list of `class`: the rows when there are any, otherwise one
 /// status line, `empty` once the answer is in and a wait before it. `part` draws a focus under its mark.
+///
+/// ```
+/// use components::{Answered, label, list};
+/// use std::collections::BTreeMap;
+/// use viewtree::optic::All;
+/// let people = BTreeMap::from([(1, "Ada"), (2, "Grace")]);
+/// let rows = list(
+///     &All::<BTreeMap<u8, &str>>::new(), &people, Answered::In, 0, "people", "No people yet.",
+///     |_, name, _| label(*name),
+///     |key| format!("person-{key}"),
+///     |_, act: ()| act,
+/// );
+/// ```
 #[allow(clippy::too_many_arguments)]
 pub fn list<A, O, C, M>(
     optic: &O,
@@ -118,6 +131,21 @@ impl<A, O: Optic<A>> Optic<A> for Within<'_, O::Key, O> {
 
 /// Rows in groups: the foci of `optic` in `a` are split by `group_of` into one section each, in the groups' order,
 /// and each section is a list of its rows drawn by [`over`], so a row has the mark `optic` gives its key.
+///
+/// ```
+/// use components::{Answered, grouped, label};
+/// use std::collections::BTreeMap;
+/// use viewtree::optic::All;
+/// let people = BTreeMap::from([(1, ("Ada", "Analysts")), (2, ("Grace", "Compilers"))]);
+/// let rows = grouped(
+///     &All::<BTreeMap<u8, (&str, &str)>>::new(), &people, Answered::In, 0, "No people yet.",
+///     |_, (_, group)| *group,
+///     |group| group.to_string(),
+///     |_, (name, _), _| label(*name),
+///     |key| format!("person-{key}"),
+///     |_, act: ()| act,
+/// );
+/// ```
 #[allow(clippy::too_many_arguments)]
 pub fn grouped<A, O, G, C, M>(
     optic: &O,

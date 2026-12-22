@@ -44,6 +44,11 @@ impl Tick {
 
 /// Tick one thing on or off, as a button with the role of a checkbox. The page holds `state`; a press sends `act`,
 /// which the page makes from `state.pressed()`.
+///
+/// ```
+/// use components::{Tick, checkbox};
+/// let done = checkbox("Done", Tick::On, "untick");
+/// ```
 #[must_use]
 pub fn checkbox<A: Clone + 'static>(label: impl Into<Label>, state: Tick, act: A) -> Node<A> {
     el(Tag::Button)
