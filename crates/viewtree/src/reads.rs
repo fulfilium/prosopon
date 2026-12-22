@@ -394,7 +394,7 @@ pub enum Slot {
 
 kinded!(Slot: Path, Network);
 
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub enum Msg {
     /// A path was answered with a body.
     Took(Answer),
