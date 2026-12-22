@@ -1,4 +1,4 @@
-use components::lists::{Answered, Computed, list};
+use components::lists::{Answered, list};
 use prodrome_json::FromJson;
 use prosopon::{Never, Nothing, Reply, ToastKind, answered};
 use prosopon_store::shelf::{Object, Shelf};
@@ -167,7 +167,7 @@ impl Page for Example {
         let tasks = list(
             &Then(Via::<State, StateTasks>::new(), Each::<Tasks>::new()),
             known,
-            Answered::of(&known.tasks, Computed::ByStore),
+            Answered::of(&known.tasks),
             now,
             "tasklist",
             "No tasks yet.",

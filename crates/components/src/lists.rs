@@ -22,23 +22,15 @@ pub enum Answered {
 }
 
 impl Answered {
-    /// A part the store computes has no answer until it has heads. A part of the person's own has one from the start.
+    /// A part the store computes has no answer until it has heads. A part of the person's own is always `In`.
     #[must_use]
-    pub fn of<P: Part>(part: &KnownPart<P>, computed: Computed) -> Self {
-        match computed {
-            Computed::ByStore if part.at.is_none() => Answered::Waiting,
-            Computed::ByStore | Computed::Here => Answered::In,
+    pub fn of<P: Part>(part: &KnownPart<P>) -> Self {
+        if part.at.is_none() {
+            Answered::Waiting
+        } else {
+            Answered::In
         }
     }
-}
-
-/// Where a part's value comes from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Computed {
-    /// By the store of record, so it is unknown until the first answer.
-    ByStore,
-    /// By this page, so it is always known.
-    Here,
 }
 
 /// What a list has to show: nothing yet, nothing at all, or its rows.
@@ -59,6 +51,8 @@ impl<R> Pile<R> {
 }
 
 const LOADING: &str = "Loading…";
+/// The class every list of rows carries, which gives it one row per line.
+const PILE: &str = "pile";
 
 /// The one region that tells the person why there are no rows, announced politely by a reader.
 fn status<M>(words: &str) -> Node<M> {
@@ -70,7 +64,7 @@ impl<M: 'static> Pile<Vec<(String, Node<M>)>> {
         match self {
             Pile::Loading => status(LOADING),
             Pile::Empty => status(empty),
-            Pile::Rows(rows) => view! { Ul {Attr::Class => class} => rows },
+            Pile::Rows(rows) => view! { Ul {Attr::Class => format!("{PILE} {class}")} => rows },
         }
     }
 }
@@ -102,85 +96,107 @@ where
     Pile::of(answered, rows, Vec::is_empty).draw(class, empty)
 }
 
-/// Rows in groups: `items` are split by `group_of` into one section each, in the groups' order, and each section is a
-/// list of its rows by `row`. The outer traversal walks the groups and the inner one the rows of a group.
-pub fn grouped<K, T, G, M>(
-    items: &BTreeMap<K, T>,
+/// The keys of `optic` that are in `keys`, in the optic's own order, with every focus and mark the optic's.
+struct Within<'o, K, O> {
+    optic: &'o O,
+    keys: Vec<K>,
+}
+
+impl<A, O: Optic<A>> Optic<A> for Within<'_, O::Key, O> {
+    type Key = O::Key;
+    type Focus = O::Focus;
+    fn keys(&self, _: &A) -> Vec<Self::Key> {
+        self.keys.clone()
+    }
+    fn at<'a>(&self, a: &'a A, key: &Self::Key) -> Option<&'a Self::Focus> {
+        self.optic.at(a, key)
+    }
+    fn mark<'a>(&self, a: &'a A, key: &Self::Key, now: u64) -> Mark<'a> {
+        self.optic.mark(a, key, now)
+    }
+}
+
+/// Rows in groups: the foci of `optic` in `a` are split by `group_of` into one section each, in the groups' order,
+/// and each section is a list of its rows drawn by [`over`], so a row has the mark `optic` gives its key.
+#[allow(clippy::too_many_arguments)]
+pub fn grouped<A, O, G, C, M>(
+    optic: &O,
+    a: &A,
     answered: Answered,
+    now: u64,
     empty: &str,
-    group_of: impl Fn(&K, &T) -> G,
+    group_of: impl Fn(&O::Key, &O::Focus) -> G,
     heading: impl Fn(&G) -> String,
-    row: impl Fn(&K, &T) -> Node<M>,
+    part: impl for<'a> Fn(&'a O::Key, &'a O::Focus, Mark<'a>) -> Node<C>,
+    name: impl Fn(&O::Key) -> String,
+    lift: impl Fn(&O::Key, C) -> M + Clone + 'static,
 ) -> Node<M>
 where
-    K: Clone + Ord + Debug + 'static,
-    T: Clone + 'static,
-    G: Clone + Ord + Debug + 'static,
+    O: Optic<A>,
+    O::Key: 'static,
+    G: Ord + Debug,
+    C: 'static,
     M: 'static,
 {
-    let mut groups: BTreeMap<G, BTreeMap<K, T>> = BTreeMap::new();
-    for (k, t) in items {
-        groups
-            .entry(group_of(k, t))
-            .or_default()
-            .insert(k.clone(), t.clone());
+    let mut groups: BTreeMap<G, Vec<O::Key>> = BTreeMap::new();
+    if answered == Answered::In {
+        for key in optic.keys(a) {
+            if let Some(focus) = optic.at(a, &key) {
+                groups.entry(group_of(&key, focus)).or_default().push(key);
+            }
+        }
     }
-    let sections = match answered {
-        Answered::Waiting => Vec::new(),
-        Answered::In => over(
-            &All::<BTreeMap<G, BTreeMap<K, T>>>::new(),
-            &groups,
-            0,
-            |g, members, _| {
-                let rows = over(
-                    &All::<BTreeMap<K, T>>::new(),
-                    members,
-                    0,
-                    |k, t, _| row(k, t),
-                    |k| format!("{k:?}"),
-                    |_, m| m,
-                );
-                view! { Section "group" [
-                    view! { H3 "group-heading" [heading(g)] },
-                    view! { Ul "grouped" => rows },
-                ] }
-            },
-            |g| format!("{g:?}"),
-            |_, m| m,
-        ),
-    };
+    let sections: Vec<(String, Node<M>)> = groups
+        .into_iter()
+        .map(|(g, keys)| {
+            let rows = over(&Within { optic, keys }, a, now, &part, &name, lift.clone());
+            let section = view! { Section "group" [
+                view! { H3 "group-heading" [heading(&g)] },
+                view! { Ul "pile grouped" => rows },
+            ] };
+            (format!("{g:?}"), section)
+        })
+        .collect();
     Pile::of(answered, sections, Vec::is_empty).draw("groups", empty)
 }
 
 /// Each case of a plain list and a grouped one.
 #[must_use]
 pub(crate) fn catalogue() -> Vec<Catalogued> {
-    let people: BTreeMap<u8, (&'static str, &'static str)> = BTreeMap::from([
+    type People = BTreeMap<u8, (&'static str, &'static str)>;
+    let people: People = BTreeMap::from([
         (1, ("Ada", "Analysts")),
         (2, ("Grace", "Compilers")),
         (3, ("Edsger", "Compilers")),
     ]);
-    let plain = |answered, items: &BTreeMap<u8, (&'static str, &'static str)>| {
+    let person = |_: &u8, (name, _): &(&'static str, &'static str), _: Mark<'_>| {
+        view! { Li "person" [crate::label(*name)] }
+    };
+    let plain = |answered, items: &People| {
         list(
-            &All::<BTreeMap<u8, (&'static str, &'static str)>>::new(),
+            &All::<People>::new(),
             items,
             answered,
             0,
             "people",
             "No people yet.",
-            |_, (name, _), _| crate::label(*name),
+            person,
             |k| format!("person-{k}"),
             |_, m: ()| m,
         )
     };
-    let by_group = |answered, items: &BTreeMap<u8, (&'static str, &'static str)>| {
+    let by_group = |answered, items: &People| {
         grouped(
+            &All::<People>::new(),
             items,
             answered,
+            0,
             "No people yet.",
             |_, (_, group)| *group,
             |g| (*g).to_owned(),
-            |_, (name, _)| crate::label(*name),
+            person,
+            |k| format!("person-{k}"),
+            |_, m: ()| m,
         )
     };
     let none = BTreeMap::new();
