@@ -92,7 +92,7 @@ export namespace plain {
   }
 
   // "N updates" with a button that shows them, for as long as rows wait; none when 0.
-  const updates: host.Spec<host.Input, host.Effect, never, never, never>["updates"] = (rows, show, within) => {
+  export const updates: host.Spec<host.Input, host.Effect, never, never, never>["updates"] = (rows, show, within) => {
     const line = within.querySelector<HTMLElement>(".toast.standing")
     if (rows === 0) return line?.remove()
     const words = `${rows} ${rows === 1 ? "update" : "updates"}`
