@@ -1055,19 +1055,21 @@ body:has(.sheet-layer) .pinned > * {
   background: var(--tint);
 }
 
-/* Every list of `components::lists`: each row a block of its own, without the browser's list marks. What is around the
-   list sets the space above and below it, so the browser's margin goes, and a row keeps its own only towards a row. */
+/* Every list of `components::lists`: each row a block of its own, without the browser's list marks. */
 .pile {
-  margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.pile > :first-child {
+/* A column's gap is the space around a list in it, and a margin adds to a gap, so neither the list nor its first or
+   last row keeps one there. */
+.layout-column > .pile,
+.layout-column > .pile > :first-child {
   margin-top: 0;
 }
 
-.pile > :last-child {
+.layout-column > .pile,
+.layout-column > .pile > :last-child {
   margin-bottom: 0;
 }
 
