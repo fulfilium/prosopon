@@ -29,32 +29,3 @@ impl TryFrom<String> for Line {
 prodrome::text_literal!(Line => |line| line.words().to_owned());
 prodrome::word_literal!(Tag: Tag::ALL.iter().copied() => |tag| tag.word());
 prodrome::word_literal!(Course: Course::ALL.iter().copied() => |course| course.word());
-
-/// The minutes of a recipe: a whole number of them that is not zero, or nothing.
-pub(crate) mod minutes {
-    use std::fmt::Display;
-    use std::num::NonZeroU32;
-
-    use prodrome::literal::codec::Literal;
-    use prodrome::literal::{ProdromeError, Value};
-
-    #[expect(
-        clippy::ref_option,
-        clippy::trivially_copy_pass_by_ref,
-        reason = "the derive passes the field by reference"
-    )]
-    pub(crate) fn to_value(minutes: &Option<NonZeroU32>) -> Value {
-        minutes.map(NonZeroU32::get).to_value()
-    }
-
-    pub(crate) fn from_field(
-        value: Value,
-        context: &dyn Display,
-    ) -> Result<Option<NonZeroU32>, ProdromeError> {
-        Option::<u32>::from_field(value, context)?
-            .map(|m| {
-                NonZeroU32::new(m).ok_or_else(|| ProdromeError::invalid("no minutes".to_owned()))
-            })
-            .transpose()
-    }
-}

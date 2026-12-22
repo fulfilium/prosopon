@@ -2,12 +2,13 @@
 
 use std::collections::BTreeMap;
 use std::convert::Infallible;
-use std::fmt::Debug;
+use std::fmt::{Debug, Display};
 use std::marker::PhantomData;
+use std::num::NonZeroU32;
 
 use prodrome::event::{Actor, canonical};
 use prodrome::fold::sole::{One, Only, Whole};
-use prodrome::literal::codec::{self, Constructor, Fields, Record};
+use prodrome::literal::codec::{self, Constructor, Fields, Literal, Record};
 use prodrome::literal::{Datetime, ProdromeError, Value};
 use prodrome::schema::Schema;
 use prodrome::schema::headed::{Body, Event};
@@ -22,6 +23,54 @@ pub trait Kept: Record + Clone + Debug + PartialEq + Send + Sync + 'static {
     const KIND: &'static str;
     /// The field of a stored event that holds the name, unlike every field of the record.
     const NAMED: &'static str;
+}
+
+/// How a record stores a count that is not zero, or an optional one: `#[literal(with = records::not_zero)]`.
+pub mod not_zero {
+    use super::{Display, Literal, NonZeroU32, ProdromeError, Value};
+
+    /// A field that [`not_zero`](self) stores.
+    pub trait NotZero: Sized {
+        fn to_value(&self) -> Value;
+
+        /// # Errors
+        /// The value is no natural number that fits the field, or it is zero.
+        fn from_field(value: Value, context: &dyn Display) -> Result<Self, ProdromeError>;
+    }
+
+    impl NotZero for NonZeroU32 {
+        fn to_value(&self) -> Value {
+            self.get().to_value()
+        }
+
+        fn from_field(value: Value, context: &dyn Display) -> Result<Self, ProdromeError> {
+            Self::new(u32::from_field(value, context)?)
+                .ok_or_else(|| ProdromeError::invalid(format!("{context} is zero")))
+        }
+    }
+
+    impl<T: NotZero> NotZero for Option<T> {
+        fn to_value(&self) -> Value {
+            self.as_ref().map_or(Value::None, NotZero::to_value)
+        }
+
+        fn from_field(value: Value, context: &dyn Display) -> Result<Self, ProdromeError> {
+            match value {
+                Value::None => Ok(None),
+                other => T::from_field(other, context).map(Some),
+            }
+        }
+    }
+
+    pub fn to_value<T: NotZero>(field: &T) -> Value {
+        field.to_value()
+    }
+
+    /// # Errors
+    /// The field does not read; see [`NotZero::from_field`].
+    pub fn from_field<T: NotZero>(value: Value, context: &dyn Display) -> Result<T, ProdromeError> {
+        T::from_field(value, context)
+    }
 }
 
 /// What one write says of a name.

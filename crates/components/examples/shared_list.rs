@@ -1,149 +1,41 @@
-//! A shopping list that the people who share it keep together: its schema, its shared part, its page and the store of
+//! A shopping list that the people who share it keep together: its record, its page and the store of
 //! record a demo page holds. The store refuses to take milk off, so the refused row can be seen.
 
-use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 use components::{
     Answered, Back, Field, Go, Heard, Kind, Typed, button, button_unavailable, field, item, list,
     page as frame,
 };
-use prodrome::event::{Actor, canonical};
-use prodrome::fold::sole::{One, Only, Whole};
-use prodrome::literal::codec::{self, Constructor, Fields};
-use prodrome::literal::{Datetime, ProdromeError, Value};
+use prodrome::literal::codec::Literal;
 use prodrome::schema::Schema;
-use prodrome::schema::headed::{Body, Event};
-use prodrome_wasm_exports::Replica;
+use prodrome::schema::headed::Event;
+use prosopon::never::Never;
 use prosopon_store::office::Office;
-use prosopon_store::shelf::{Folded, Object, Recorded, Shelf};
+use prosopon_store::records::{self, Change, Entry, Kept, Records};
+use prosopon_store::shelf::{Object, Shelf};
 use viewtree::Handle;
 use viewtree::optic::Each;
 use viewtree::page::{HostedPage, Page, Writes};
 use viewtree::replica::Computes;
-use viewtree::state::{Known, Part, Set, Shared, Update, Writers};
+use viewtree::state::{Known, Set, Shared, Update};
 use viewtree::{Node, Parts, view};
 
-// The schema: how a write is stored. A write is about one key, here the thing's name. A put says how many.
+// The record: what the list keeps under each thing's name, and how a store writes it.
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Entry {
-    Put(NonZeroU32),
-    Remove,
+#[derive(Clone, Debug, PartialEq, Literal)]
+struct Count {
+    #[literal(with = records::not_zero)]
+    count: NonZeroU32,
 }
 
-const PUT: Constructor = ("Put", &["item", "at", "actor", "count"]);
-const REMOVE: Constructor = ("Removed", &["item", "at", "actor"]);
-
-impl Body for Entry {
-    type Key = String;
-    type Register = Only;
-    type Registers<'a> = One<'a, Whole<Event<Entry>>>;
-    type Refusal = std::convert::Infallible;
-
-    const NAME: &'static str = "Shopping";
-    const EVENTS: &'static [Constructor] = &[PUT, REMOVE];
-
-    fn writes(&self) -> impl Iterator<Item = Only> {
-        Some(Only).into_iter()
-    }
-
-    fn fields(&self) -> (Constructor, Vec<Value>) {
-        match self {
-            Self::Put(count) => (PUT, vec![Value::int(count.get().into())]),
-            Self::Remove => (REMOVE, Vec::new()),
-        }
-    }
-
-    fn parse(fields: &mut Fields) -> Result<Event<Self>, ProdromeError> {
-        let entry = match fields.name() {
-            "Put" => {
-                let count = NonZeroU32::new(fields.get("count")?);
-                Self::Put(count.ok_or_else(|| ProdromeError::invalid("none of it".to_owned()))?)
-            }
-            "Removed" => Self::Remove,
-            other => return Err(codec::no_arm(Self::NAME, other)),
-        };
-        let Ok(event) = Event::new(
-            fields.get("item")?,
-            fields.get("at")?,
-            fields.get("actor")?,
-            entry,
-        );
-        Ok(event)
-    }
+impl Kept for Count {
+    const KIND: &'static str = "Shopping";
+    const NAMED: &'static str = "item";
 }
 
-// The shared part: the value the page reads, and how one write changes it.
-
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct Change {
-    name: String,
-    entry: Entry,
-}
-
-impl viewtree::Kinded for Change {
-    fn kind(&self) -> &'static str {
-        match self.entry {
-            Entry::Put(_) => "Put",
-            Entry::Remove => "Removed",
-        }
-    }
-}
-
-/// How many of each name are on the list.
-struct Items;
-
-impl Part for Items {
-    type Value = BTreeMap<String, NonZeroU32>;
-    type Event = Change;
-    type Key = String;
-    const WRITERS: Writers = Writers::MultiValue;
-
-    fn apply(value: &mut Self::Value, change: &Change) {
-        match change.entry {
-            Entry::Put(count) => {
-                value.insert(change.name.clone(), count);
-            }
-            Entry::Remove => {
-                value.remove(&change.name);
-            }
-        }
-    }
-
-    fn key(change: &Change) -> String {
-        change.name.clone()
-    }
-}
-
-impl Recorded for Items {
-    type Kind = Event<Entry>;
-
-    fn vocabulary() -> Result<<Event<Entry> as Schema>::Vocabulary, String> {
-        Ok(<<Event<Entry> as Schema>::Vocabulary as Default>::default())
-    }
-
-    fn print(change: &Change, at: Datetime, actor: &str) -> Result<String, String> {
-        let actor = Actor::new(actor).map_err(|refused| refused.to_string())?;
-        let Ok(event) = Event::new(change.name.clone(), at, actor, change.entry.clone());
-        Ok(canonical(&event))
-    }
-}
-
-impl Folded<Items> for Items {
-    fn read(replica: &Replica<Event<Entry>>) -> Result<Self::Value, String> {
-        let read = replica.read().map_err(|refusal| refusal.clone())?;
-        let mut value = BTreeMap::new();
-        for event in read.events() {
-            let change = Change {
-                name: event.key().clone(),
-                entry: event.body().clone(),
-            };
-            Self::apply(&mut value, &change);
-        }
-        Ok(value)
-    }
-}
+/// How many of each name are on the list: the shared part.
+type Items = Records<Count>;
 
 // The page. `shared` is stored and others write it, `view` is this tab's own.
 
@@ -170,7 +62,7 @@ enum Act {
 /// Who writes, the number of this opening of the page, and the objects the store holds.
 type Flags = (String, u64, Vec<Object>);
 
-type Effect = prosopon::Effect<Change, (), prosopon::never::Never>;
+type Effect = prosopon::Effect<Never, (), Never>;
 
 impl Page for Shop {
     type State = Shop;
@@ -190,18 +82,25 @@ impl Page for Shop {
             Act::Add if draft.is_empty() => Update::none(),
             // A write to the shared part: the runtime applies it at once and sends it to the store. A name already on
             // the list is one more of it.
-            Act::Add => Shop::items(Change {
-                name: draft.to_owned(),
-                entry: Entry::Put(
-                    (known.items.value.get(draft))
-                        .map_or(NonZeroU32::MIN, |had| had.saturating_add(1)),
-                ),
-            })
-            .then(Shop::draft(String::new())),
-            Act::Remove(name) => Shop::items(Change {
-                name,
-                entry: Entry::Remove,
-            }),
+            Act::Add => {
+                let had = known.items.value.get(draft);
+                let count = had.map_or(NonZeroU32::MIN, |had| had.count.saturating_add(1));
+                Shop::items(Change {
+                    id: draft.to_owned(),
+                    entry: Entry::Put(Count { count }),
+                })
+                .then(Shop::draft(String::new()))
+            }
+            // The removal beside the put that takes it back, which `undoable` offers on its notice.
+            Act::Remove(name) => {
+                let words = format!("Got {name}.");
+                let removal = Change {
+                    id: name,
+                    entry: Entry::Remove,
+                };
+                let removed = Records::with_inverse(&known.items.value, removal);
+                Update::undoable::<ShopItems>(words, removed)
+            }
         };
         (update, Vec::new())
     }
@@ -227,7 +126,7 @@ impl Page for Shop {
             0,
             "items",
             "Nothing to buy.",
-            |name, count, mark| {
+            |name, Count { count }, mark| {
                 let facts = (count.get() > 1).then(|| format!("{count} of them"));
                 item(name.as_str(), facts.unwrap_or_default())
                     .press("Got it", ())
@@ -258,19 +157,19 @@ impl Writes for Shop {
 // What the browser and the page say to each other. This page asks nothing of the host.
 
 impl HostedPage for Shop {
-    type Told = prosopon::Effect<Handle, (), prosopon::never::Never>;
+    type Told = prosopon::Effect<Handle, (), Never>;
     type Input = viewtree::node::Never;
     type Reply = prosopon::reply::Reply<Handle, Handle>;
 
-    fn told(effect: Effect, ask: impl FnMut(Change) -> Handle) -> Self::Told {
+    fn told(effect: Effect, ask: impl FnMut(Never) -> Handle) -> Self::Told {
         effect.map(ask)
     }
 
-    fn input(input: Self::Input, _: impl FnOnce(Handle) -> Option<Change>) -> Option<Act> {
+    fn input(input: Self::Input, _: impl FnOnce(Handle) -> Option<Never>) -> Option<Act> {
         match input {}
     }
 
-    fn reply(_: Self::Reply, _: Vec<u8>, _: impl FnOnce(Handle) -> Option<Change>) -> Option<Act> {
+    fn reply(_: Self::Reply, _: Vec<u8>, _: impl FnOnce(Handle) -> Option<Never>) -> Option<Act> {
         None
     }
 }
@@ -281,15 +180,17 @@ viewtree::export_element!(ShopPage = viewtree::page::Paged<Shop>);
 
 // The store of record, held by the page for a demo. A server holds the same `Office`.
 
-fn keeps_milk(event: &Event<Entry>) -> Option<String> {
+fn keeps_milk(event: &Event<Entry<Count>>) -> Option<String> {
     (event.key() == "milk" && *event.body() == Entry::Remove)
         .then(|| "Milk stays on the list.".to_owned())
 }
 
 fn open() -> Result<Office<Items>, String> {
     let milk = Change {
-        name: "milk".to_owned(),
-        entry: Entry::Put(NonZeroU32::MIN),
+        id: "milk".to_owned(),
+        entry: Entry::Put(Count {
+            count: NonZeroU32::MIN,
+        }),
     };
     Ok(Office::open("shopping", "office", 0, [milk])?.judging(keeps_milk))
 }
