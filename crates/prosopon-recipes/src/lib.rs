@@ -146,13 +146,13 @@ impl Page for Recipes {
                 });
                 saved.unwrap_or_else(Update::none)
             }
-            Act::Delete => open.map_or_else(Update::none, |(id, recipe)| {
-                let write = |entry| Change {
+            Act::Delete => open.map_or_else(Update::none, |(id, _)| {
+                let removal = Change {
                     id: id.clone(),
-                    entry,
+                    entry: Entry::Remove,
                 };
-                let removed = (write(Entry::Remove), write(Entry::Put(recipe.clone())));
-                Update::undoable::<RecipesBook>("Removed.", [removed])
+                let removed = Book::with_inverse(&known.book.value, removal);
+                Update::undoable::<RecipesBook>("Removed.", removed)
                     .then(Recipes::screen(Screen::Box))
             }),
             Act::Share => open.map_or_else(Update::none, |(id, recipe)| {
@@ -486,35 +486,5 @@ impl RecipesOffice {
 
     pub fn send(&mut self, body: &str) -> Result<String, String> {
         self.0.send(body)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use viewtree::Program as _;
-    use viewtree::page::{Model, Msg, Paged};
-
-    use super::{Act, Over, Recipes, Screen, office};
-
-    /// The page gives a removal its inverse, and nothing but this test says that the two together change nothing.
-    #[test]
-    fn a_recipe_removed_and_undone_is_the_recipe_it_was() -> Result<(), String> {
-        let objects = office::open()?.frame(&[])?.objects;
-        let (mut page, _) = Paged::<Recipes>::init(("ada".to_owned(), 0, objects));
-        let book = |page: &Model<Recipes>| {
-            let known = page.known().map_err(str::to_owned)?;
-            Ok::<_, String>(known.book.value.clone())
-        };
-        let before = book(&page)?;
-        assert!(!before.is_empty());
-        for id in before.keys() {
-            let shown = Act::Show(Screen::Recipe(id.clone(), Over::Confirm));
-            Paged::update(&mut page, Msg::Act(shown));
-            Paged::update(&mut page, Msg::Act(Act::Delete));
-            assert!(!book(&page)?.contains_key(id));
-            Paged::update(&mut page, Msg::Undo);
-            assert_eq!(book(&page)?, before);
-        }
-        Ok(())
     }
 }

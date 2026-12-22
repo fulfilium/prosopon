@@ -12,6 +12,7 @@ pub mod list;
 pub mod names;
 pub mod office;
 mod read;
+pub mod records;
 pub mod shelf;
 
 use prosopon::Never;

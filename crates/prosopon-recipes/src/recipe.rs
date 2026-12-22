@@ -3,13 +3,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
+use prodrome::literal::codec::Literal;
+
 /// One of a few words that a recipe is filed under.
 pub trait Named: Copy + Ord + Sized + 'static {
     const ALL: &'static [Self];
     fn word(self) -> &'static str;
-    fn named(word: &str) -> Option<Self> {
-        Self::ALL.iter().copied().find(|one| one.word() == word)
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -63,9 +62,10 @@ impl Line {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Literal)]
 pub struct Recipe {
     pub title: Line,
+    #[literal(with = crate::book::minutes)]
     pub minutes: Option<NonZeroU32>,
     pub course: Course,
     pub tags: BTreeSet<Tag>,
