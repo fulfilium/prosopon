@@ -470,7 +470,7 @@ mod hosted {
             input: Self::Input,
             ask: impl FnOnce(Handle) -> Option<Ask<Self>>,
         ) -> Option<Self::Act>;
-        type Reply: FromJson;
+        type Reply: FromJson + Frontier;
         fn reply(
             reply: Self::Reply,
             text: Vec<u8>,
@@ -570,6 +570,15 @@ mod hosted {
             match self {
                 Self::Unreached(_) | Self::Refused(..) | Self::Online(_) => None,
                 Self::Page(input) => input.at(),
+            }
+        }
+    }
+
+    impl<R: Frontier> Frontier for Reply<R> {
+        fn at(&self) -> Option<&At> {
+            match self {
+                Self::Store(..) => None,
+                Self::Page(reply) => reply.at(),
             }
         }
     }

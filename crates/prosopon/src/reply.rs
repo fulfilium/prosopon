@@ -1,9 +1,9 @@
-use prodrome_json::{At, FromJson, Obj, Refused};
+use prodrome_json::{At as Place, FromJson, Obj, Refused};
 use ts_rs::TS;
 use viewtree::asks::Handle;
 use viewtree::kit::Reading;
 use viewtree::wire::{members, tagged};
-use viewtree::{Answer, Text};
+use viewtree::{Answer, At, Frontier, Text};
 
 use crate::behind::Behind;
 use crate::input::Input;
@@ -14,19 +14,27 @@ use crate::slot::Slot;
 #[derive(Debug, Clone, TS)]
 #[ts(tag = "type")]
 pub enum Reply<H, A> {
-    Held { ask: H, behind: Option<Behind> },
-    Answered { ask: A },
+    Held {
+        ask: H,
+        behind: Option<Behind>,
+        /// The state the reading was read at, as [`Input::Held`].
+        at: Option<At>,
+    },
+    Answered {
+        ask: A,
+    },
 }
 
 impl<H: FromJson, A: FromJson> FromJson for Reply<H, A> {
-    fn read(at: At<'_>) -> Result<Self, Refused> {
+    fn read(at: Place<'_>) -> Result<Self, Refused> {
         let (object, tag) = tagged(at)?;
         match tag {
             "Held" => {
-                let [ask, behind] = members(object, &["ask", "behind"])?;
+                let [ask, behind, state] = members(object, &["ask", "behind", "at"])?;
                 Ok(Reply::Held {
                     ask: object.get(ask, "ask")?,
                     behind: object.get(behind, "behind")?,
+                    at: object.get(state, "at")?,
                 })
             }
             "Answered" => {
@@ -50,9 +58,11 @@ impl Reply<Handle, Handle> {
             Reply::Held {
                 ask: handle,
                 behind,
+                at,
             } => Reply::Held {
                 ask: ask(handle)?.held()?,
                 behind,
+                at,
             },
             Reply::Answered { ask: handle } => Reply::Answered {
                 ask: ask(handle)?.asked()?,
@@ -69,13 +79,22 @@ impl<H, A> Reply<H, A> {
             body: Text::of(text),
         };
         match self {
-            Reply::Held { ask, behind } => Input::Held {
+            Reply::Held { ask, behind, at } => Input::Held {
                 ask,
                 reading: Reading::Val { v: answer },
                 behind,
-                at: None,
+                at,
             },
             Reply::Answered { ask } => Input::Answered { ask, answer },
+        }
+    }
+}
+
+impl<H, A> Frontier for Reply<H, A> {
+    fn at(&self) -> Option<&At> {
+        match self {
+            Reply::Held { at, .. } => at.as_ref(),
+            Reply::Answered { .. } => None,
         }
     }
 }

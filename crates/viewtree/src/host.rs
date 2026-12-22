@@ -33,7 +33,7 @@ pub trait Hosted: Program<Model: Clone, Flags: FromJson, Slot: Kinded, Sub: Seri
     ) -> Option<Self::Msg>;
     /// An input whose answer the host hands over beside it as text, in UTF-8: the program parses
     /// that text once, into the type that reads it, and no answer is printed inside an input's JSON.
-    type Reply: FromJson;
+    type Reply: FromJson + Frontier;
     fn reply(
         reply: Self::Reply,
         text: Vec<u8>,
@@ -113,13 +113,17 @@ impl<P: Hosted> Host<P> {
     /// alone: the program never sees it.
     pub fn input(&mut self, input: &str) -> Result<Option<Vec<u8>>, String> {
         let input: P::Input = prodrome_json::from_str(input).map_err(|e| format!("input: {e}"))?;
-        let covered = input
-            .at()
-            .map_or_else(Covered::default, |at| (self.cover)(at, &self.pending()));
+        let covered = self.covered(&input);
         let mut named = Named::outside();
         let msg = P::input(input, |handle| self.name(handle, &mut named));
         let patches = msg.map(|msg| self.heard(msg, &named, &covered));
         Ok(self.settled(patches))
+    }
+
+    /// What the state `read` was read at holds of the person's pending turns.
+    fn covered(&self, read: &impl Frontier) -> Covered {
+        read.at()
+            .map_or_else(Covered::default, |at| (self.cover)(at, &self.pending()))
     }
 
     /// Reads states by `cover` from now on: a host that keeps a replica of the box tells what a state holds by the
@@ -152,10 +156,12 @@ impl<P: Hosted> Host<P> {
 
     /// As [`Host::input`]; the reply's text is the program's to parse.
     pub fn reply(&mut self, reply: &str, text: Vec<u8>) -> Result<Option<Vec<u8>>, String> {
-        let reply = prodrome_json::from_str(reply).map_err(|e| format!("reply: {e}"))?;
+        let reply: P::Reply =
+            prodrome_json::from_str(reply).map_err(|e| format!("reply: {e}"))?;
+        let covered = self.covered(&reply);
         let mut named = Named::outside();
         let msg = P::reply(reply, text, |handle| self.name(handle, &mut named));
-        let patches = msg.map(|msg| self.heard(msg, &named, &Covered::default()));
+        let patches = msg.map(|msg| self.heard(msg, &named, &covered));
         Ok(self.settled(patches))
     }
 
