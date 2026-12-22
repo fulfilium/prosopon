@@ -8,7 +8,7 @@ use viewtree::Program;
 use viewtree::kit::{Reading, para};
 use viewtree::node::{Node, Tag, el};
 use viewtree::reads::{
-    Answer, Defines, Frame, Head, Msg, Newest, Page, Question, Read, Reads, Standing, head, page,
+    Body, Defines, Frame, Head, Msg, Newest, Page, Question, Read, Reads, Standing, head, page,
     read, read_after,
 };
 
@@ -43,8 +43,8 @@ fn body() -> impl Strategy<Value = Option<Vec<u8>>> {
 }
 
 /// An answer heard at the epoch, which the reads of a value do not look at.
-fn answer(path: &str, body: Vec<u8>) -> Answer {
-    Answer {
+fn answer(path: &str, body: Vec<u8>) -> Body {
+    Body {
         path: path.to_owned(),
         body,
         at: 0,
@@ -309,13 +309,13 @@ fn msg() -> impl Strategy<Value = Msg> {
 }
 
 proptest! {
-    /// The head is drawn in every standing: whatever the page has been told, in whatever order.
+    /// The library's frame draws the head in every standing: whatever the page has been told, in whatever order.
     #[test]
     fn the_head_is_drawn_in_every_standing(told in proptest::collection::vec(msg(), 0..12)) {
         let mut newest = Newest::default();
         for msg in told {
-            <Reads<Titled, Says> as Program>::update(&mut newest, msg);
-            let words = <Reads<Titled, Says> as Program>::view(&newest).words();
+            <Reads<Titled> as Program>::update(&mut newest, msg);
+            let words = <Reads<Titled> as Program>::view(&newest).words();
             prop_assert!(words.contains("Ada's office"), "{words}");
         }
     }

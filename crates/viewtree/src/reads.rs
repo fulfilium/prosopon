@@ -66,7 +66,7 @@ pub const NO_ANSWER: &str = "The answer did not come. Check the connection and t
 
 /// An answer to a path: its body, and the instant the source heard it, in milliseconds since the epoch.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Answer {
+pub struct Body {
     pub path: String,
     pub body: Vec<u8>,
     pub at: i64,
@@ -97,7 +97,7 @@ impl Default for Newest {
 
 impl Newest {
     /// The server answered `path`: the body replaces the one before it, and the server is reached.
-    pub fn hear(&mut self, Answer { path, body, at }: Answer) {
+    pub fn hear(&mut self, Body { path, body, at }: Body) {
         self.held.insert(path, Held::Body { body, at });
         self.reach = Reach::Online;
     }
@@ -400,7 +400,7 @@ kinded!(Slot: Path, Network);
 #[derive(Debug, Clone)]
 pub enum Msg {
     /// A path was answered with a body.
-    Took(Answer),
+    Took(Body),
     /// A path was answered that the server will not, in these words.
     Refused { path: String, words: String },
     /// The server was not reached.
@@ -505,7 +505,7 @@ impl<D: Defines, F: Frame> Hosted for Reads<D, F> {
     ) -> Option<Msg> {
         match reply.stored() {
             Ok((handle, at)) => ask(handle).and_then(|slot| match slot {
-                Slot::Path(path) => Some(Msg::Took(Answer {
+                Slot::Path(path) => Some(Msg::Took(Body {
                     path,
                     body: text,
                     at,
