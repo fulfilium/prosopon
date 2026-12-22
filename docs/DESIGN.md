@@ -27,8 +27,9 @@ supplies.
 - **`web/src/prosopon/`**: the DOM painter, patch delivery, the mailbox, scrolling, files, the run
   loop, the host with its drain and subscriptions, the timing measure, and the handlers of the
   effects that need nothing of an application (`effects.ts`: `Get`, `Post`, `Timer`, `Focus`,
-  `Scroll`, `Copy`, `Toast`, `Offer`, `Mark`). Sources are listened to in `sources.ts`: `At`
-  (through a clock port), `Frames`, `Stream` and `Keys`. `typeset.ts` is a door for blocks that
+  `Scroll`, `Copy`, `Toast`, `Mark`). Sources are listened to in `sources.ts`: `At`
+  (through a clock port), `Frames`, `Stream` and `Keys`, and for a page that writes, its store and
+  the notice of its newest undoable write (`sources.page`). `typeset.ts` is a door for blocks that
   are pages of one Typst document (below).
 - **`prosopon-slides`**: a slide deck to present from: the deck's pages and their notes, the
   place in it, next and back as steps, a presenter's view, the keys, and the place in the address.
