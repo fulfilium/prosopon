@@ -1028,11 +1028,11 @@ body:has(.sheet-layer) .pinned > * {
 }
 
 /* A page's main act (`shell::Body::Acting`): at the end of the viewport's foot while the body scrolls above it, and
-   above the line for kept writes, whose height the host gives as `--kept`. It stays in the flow, so the last row
-   scrolls clear of it. It has no layer of its own, so a sheet covers it. */
+   above the notices (`--floor`, `floor.ts`), so none covers it. It stays in the flow, so the last row scrolls clear
+   of it. It has no layer of its own, so a sheet covers it. */
 .shell-act {
   position: sticky;
-  bottom: var(--kept, 0px);
+  bottom: var(--floor, 0px);
   display: flex;
   justify-content: flex-end;
   padding: var(--s-3) 0;
@@ -1046,7 +1046,7 @@ body:has(.sheet-layer) .pinned > * {
 
 /* A control that takes the focus scrolls clear of the act. */
 .shell:has(> .shell-act) :is(a, button, input, textarea) {
-  scroll-margin-bottom: calc(var(--tap) + var(--s-5) + var(--kept, 0px));
+  scroll-margin-bottom: calc(var(--tap) + var(--s-5) + var(--floor, 0px));
 }
 
 /* Steps in order (`layout::numbered`): a column that keeps the browser's numbers, which hang beside each part. */
