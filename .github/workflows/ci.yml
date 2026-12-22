@@ -35,9 +35,9 @@ jobs:
               cargo clippy --workspace --all-targets -- -D warnings
           - name: rust tests
             run: cargo test --workspace
-          # The flake's checks (CATALOGUE.md is current), and the TypeScript over the types the pages are built with.
+          # The flake's checks (the catalogue builds, so its rules hold), and the TypeScript over the types the pages are built with.
           - name: flake checks and typescript
-            keep: .#prosopon-ts .#checks.x86_64-linux.catalogue
+            keep: .#prosopon-ts .#catalogue
             run: |
               nix flake check
               types="$(nix build .#prosopon-ts --no-link --print-out-paths)"
