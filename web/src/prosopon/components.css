@@ -946,12 +946,6 @@ body:has(.sheet-layer) .pinned > * {
   grid-row: 1 / 3;
 }
 
-.item-facts.clipped {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .item.refused {
   border-color: var(--destructive);
 }
@@ -962,6 +956,7 @@ body:has(.sheet-layer) .pinned > * {
 
 .item-press {
   grid-area: press;
+  align-self: start; /* so that the press stays under the thumb when a refusal wraps */
   position: relative;
   padding: 0 var(--s-3);
   border: 2px solid var(--rule);
