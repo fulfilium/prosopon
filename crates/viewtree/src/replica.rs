@@ -207,6 +207,20 @@ impl<E> Writes<E> {
             .map(|own| store.object(&own.key))
             .collect()
     }
+
+    /// Whether the writes named `keys` stand: the store refused none of them, and no later write satisfies `over`.
+    pub(crate) fn stand(&self, keys: &[ObjectKey], over: impl Fn(&E) -> bool) -> bool {
+        self.own
+            .iter()
+            .skip_while(|own| !keys.contains(&own.key))
+            .all(|own| {
+                if keys.contains(&own.key) {
+                    own.stands == Stands::Held
+                } else {
+                    !over(&own.event)
+                }
+            })
+    }
 }
 
 impl<S: Store, P: Part<Event = S::Event>> Computes<S, P> {

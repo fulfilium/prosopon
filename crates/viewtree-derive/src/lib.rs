@@ -13,7 +13,7 @@
 //! writes `StateKnown` (each field as `KnownPart<_>`), `StateEvent` (one variant per field, holding that part's
 //! event), a marker `StateTasks` for each field (a `Field`), a function `State::tasks(event) -> Update<State>` for
 //! each field, and `Parts for State`. When some field is shared it also writes `StateReplica` (the store, and for
-//! each shared field who computes it) and `Shared for State`; every shared field names the one store, `#[store(..)]`
+//! each shared field who computes it), `Shared for State` and `SharedField` for each shared field's marker; every shared field names the one store, `#[store(..)]`
 //! is asked for then and only then, and a part that has one writer cannot be shared. A struct with no shared field
 //! names no store.
 
@@ -116,14 +116,19 @@ fn expand(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
         sharing,
         shared,
     } = gather(state, fields, &v)?;
-    let sharing_impl = match store(input, !shared.is_empty())? {
+    let store_ty = store(input, !shared.is_empty())?;
+    let write = store_ty.as_ref().map_or_else(
+        || quote!(::core::convert::Infallible),
+        |store_ty| quote!(<#store_ty as ::viewtree::replica::Store>::Event),
+    );
+    let sharing_impl = match &store_ty {
         Some(store_ty) => shared_impl(&Sharing {
             state,
             vis,
             known: &known,
             event: &event,
             replica: &replica,
-            store: &store_ty,
+            store: store_ty,
             shared: &shared,
             variants: &variants,
             sharers: &sharing,
@@ -142,6 +147,7 @@ fn expand(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
         impl #v::Parts for #state {
             type Known = #known;
             type Event = #event;
+            type Write = #write;
             fn place(event: &#event) -> #v::Place {
                 match event { #(#event::#variants(_) => #places,)* }
             }
@@ -167,7 +173,7 @@ fn expand(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
             #(
                 #[must_use]
                 #vis fn #names(e: <#tys as #v::Part>::Event) -> #v::Update<#state> {
-                    #v::Update(vec![#event::#variants(e)])
+                    #v::Update::over::<#markers>([e])
                 }
             )*
         }
@@ -183,7 +189,14 @@ struct Gathered {
     places: Vec<proc_macro2::TokenStream>,
     sharing: Vec<proc_macro2::TokenStream>,
     /// The shared parts, which all name one store.
-    shared: Vec<(Ident, syn::Type)>,
+    shared: Vec<SharedPart>,
+}
+
+/// A shared part's name, type and marker.
+struct SharedPart {
+    name: Ident,
+    ty: syn::Type,
+    marker: Ident,
 }
 
 fn gather(
@@ -204,7 +217,7 @@ fn gather(
         })?;
         let at = place(&f.attrs, &name)?;
         let variant = Ident::new(&camel(&name.to_string()), name.span());
-        markers.push(Ident::new(&format!("{state}{variant}"), name.span()));
+        let marker = Ident::new(&format!("{state}{variant}"), name.span());
         places.push(match &at {
             Where::View => quote!(#v::Place::View),
             Where::Device => quote!(#v::Place::Device),
@@ -220,21 +233,27 @@ fn gather(
             })
         });
         if let Where::Shared(lit) = &at {
-            shared.push((name.clone(), f.ty.clone(), lit.clone()));
+            let part = SharedPart {
+                name: name.clone(),
+                ty: f.ty.clone(),
+                marker: marker.clone(),
+            };
+            shared.push((part, lit.clone()));
         }
+        markers.push(marker);
         names.push(name);
         tys.push(f.ty.clone());
         variants.push(variant);
     }
-    if let Some((_, _, first)) = shared.first()
-        && let Some((_, _, other)) = shared.iter().find(|(_, _, s)| s.value() != first.value())
+    if let Some((_, first)) = shared.first()
+        && let Some((_, other)) = shared.iter().find(|(_, s)| s.value() != first.value())
     {
         return Err(syn::Error::new(
             other.span(),
             "every shared part names the one store",
         ));
     }
-    let shared = shared.into_iter().map(|(name, ty, _)| (name, ty)).collect();
+    let shared = shared.into_iter().map(|(part, _)| part).collect();
     Ok(Gathered {
         names,
         tys,
@@ -264,7 +283,7 @@ struct Sharing<'a> {
     event: &'a Ident,
     replica: &'a Ident,
     store: &'a syn::Type,
-    shared: &'a [(Ident, syn::Type)],
+    shared: &'a [SharedPart],
     variants: &'a [Ident],
     sharers: &'a [proc_macro2::TokenStream],
     v: &'a proc_macro2::TokenStream,
@@ -284,8 +303,9 @@ fn shared_impl(of: &Sharing) -> proc_macro2::TokenStream {
         sharers,
         v,
     } = of;
-    let shared_names: Vec<_> = shared.iter().map(|(n, _)| n).collect();
-    let shared_tys: Vec<_> = shared.iter().map(|(_, t)| t).collect();
+    let shared_names: Vec<_> = shared.iter().map(|part| &part.name).collect();
+    let shared_tys: Vec<_> = shared.iter().map(|part| &part.ty).collect();
+    let shared_markers = shared.iter().map(|part| &part.marker);
     let one_writer = shared_tys.iter().map(|ty| quote_spanned_assert(ty, v));
     let r = quote!(::viewtree::replica);
     quote! {
@@ -297,6 +317,8 @@ fn shared_impl(of: &Sharing) -> proc_macro2::TokenStream {
         }
 
         #(#one_writer)*
+
+        #(impl #v::SharedField<#state> for #shared_markers {})*
 
         impl #v::Shared for #state {
             type Store = #store_ty;

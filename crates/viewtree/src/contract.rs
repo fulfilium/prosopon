@@ -2,13 +2,15 @@
 //! read, generated from the Rust and written by `tests/contract.rs`.
 
 use crate::{
-    Answer, At, Handle, Owing, Scroll, SubPatch, Text, Verdict, Verdicts, kit::Reading,
-    page::Syncing, reads::Fetching,
+    Answer, At, Handle, Owing, Scroll, SubPatch, Text, Verdict, Verdicts,
+    kit::Reading,
+    page::{Source, Syncing, Undo},
+    reads::Fetching,
 };
 use ts_rs::TS;
 
 /// Each declaration, which names no type but those that follow it or its own parameters.
-fn declared() -> [String; 12] {
+fn declared() -> [String; 14] {
     [
         At::decl(),
         Handle::decl(),
@@ -20,7 +22,9 @@ fn declared() -> [String; 12] {
         Text::decl(),
         Answer::<Text>::decl(),
         Scroll::decl(),
+        Source::<String>::decl(),
         Syncing::<String>::decl(),
+        Undo::decl(),
         Fetching::decl(),
     ]
 }

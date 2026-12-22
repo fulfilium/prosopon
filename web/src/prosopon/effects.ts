@@ -23,14 +23,15 @@ export namespace effects {
     readonly read: (path: string) => Promise<Answer>
     // `wrote` names the object the box wrote for the person's step, so the page can tell which state holds it.
     readonly post: (path: string, body: unknown, wrote: (object: string) => void) => Promise<Answer>
-    readonly toast: (words: string, action: Action | undefined, within: HTMLElement) => void
+    // Gives the function that withdraws the notice.
+    readonly toast: (words: string, action: Action | undefined, within: HTMLElement) => () => void
     readonly offered: number
   }
 
-  // A notice is drawn by `toast` and said to a screen reader.
-  export const notice = (toast: Ports["toast"], words: string, politeness: Politeness, action: Action | undefined, within: HTMLElement): void => {
-    toast(words, action, within)
+  // A notice is drawn by `toast` and said to a screen reader. The function it gives withdraws what is drawn.
+  export const notice = (toast: Ports["toast"], words: string, politeness: Politeness, action: Action | undefined, within: HTMLElement): (() => void) => {
     announce.shared().say(words, politeness)
+    return toast(words, action, within)
   }
 
   const utf8 = new TextEncoder()
@@ -49,7 +50,7 @@ export namespace effects {
   export const performs = <X extends { readonly box: () => Element }>(ports: Ports): Pick<host.Handlers<Answering, Common, X>, Performed> => {
     // Its regions are in the document before the first words are said.
     const speech = announce.shared()
-    const say = (words: string, politeness: Politeness, action: Action | undefined, within: HTMLElement): void => notice(ports.toast, words, politeness, action, within)
+    const say = (words: string, politeness: Politeness, action: Action | undefined, within: HTMLElement): void => void notice(ports.toast, words, politeness, action, within)
     return {
       Get: (e, at) => void ports.read(e.path).then(answered(at, e.ask)),
       Post: (e, at) => void ports.post(e.path, e.body, at.wrote).then(answered(at, e.ask)),

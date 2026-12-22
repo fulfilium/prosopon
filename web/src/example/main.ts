@@ -11,10 +11,8 @@ import plain from "../prosopon/plain"
 import awaited from "../prosopon/awaited"
 import type { Answer } from "../wire/generated/viewtree"
 import sources from "../prosopon/sources"
-import type { Fetching, Syncing } from "../wire/generated/viewtree"
+import type { Fetching, Source } from "../wire/generated/viewtree"
 import init, { AboutPage, ExampleOffice, ExamplePage } from "./example.js"
-
-type Source = Syncing<string> | Fetching
 
 const TYPESET = /^\/typeset\/(-?\d+)$/
 
@@ -72,10 +70,12 @@ globalThis.fetch = (input, init) => {
   return Promise.resolve(new Response(input === OFFICE ? office.send(String(init?.body)) : office.get(input)))
 }
 
+const written = sources.page(OFFICE, plain.toast)
+
 // `?page=about` is the About page, which only reads what the office answers. Its chrome is told the person's time zone.
 const about = new URLSearchParams(location.search).get("page") === "about"
 
-plain.mount<sources.Stored, Source>({
+plain.mount<sources.Stored | sources.Undone, Source<string> | Fetching>({
   page: about ? "about" : "example",
   flags: () => (about ? JSON.stringify(-new Date().getTimezoneOffset()) : JSON.stringify({ actor: "ada", epoch: Date.now(), objects: JSON.parse(office.frame()).objects })),
   make: flags => (about ? new AboutPage(flags) : new ExamplePage(flags)),
@@ -83,5 +83,5 @@ plain.mount<sources.Stored, Source>({
   // The page asks no write of the host: the runtime sends the tasks itself.
   ports: { read: answer },
   handlers: { Rendered: e => blocks.join(e.pairs) },
-  listen: (slot, source, send) => (source.type === "Get" ? sources.fetching(source, slot, send) : sources.store(OFFICE, source, slot, send)),
+  listen: (slot, source, send, at) => (source.type === "Get" ? sources.fetching(source, slot, send) : written(slot, source, send, at)),
 })
