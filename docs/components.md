@@ -704,6 +704,33 @@ The application also had to write two helpers:
 - `Office` was written twice, once by each page. Done in stage 11: both take
   `prosopon_store::office::Office`.
 
+**Run 2: one real page, "What the assistant remembers" (22 December 2026).** Short facts an assistant keeps about a
+person, grouped by kind, each with "Forget" and an Undo, a refusal in the store's words, and a search. The page is not
+kept; this is its record.
+
+| Measure | Target | Result |
+|---|---|---|
+| parts drawn by hand that the catalogue has | 0 | no `el(..)`, no class, no bare wrapper; one `Msg` wrapper (the search's `Heard`) and the forwarding arms for the search and `HostedPage` |
+| lines that are not content, list page | under 25 | about 59: 33 in the page and its declarations, 26 in `Writes`, `HostedPage` and the export; schema (47 lines of code) and shared part (41) apart |
+| compile round-trips | reported | 7 failed runs: 4 `cargo build`, 1 `tsc`, 1 `clippy` and 1 test build that lacked `alsa` outside `nix develop` (run 1 had 17) |
+| send-backs | reported | not yet reviewed |
+
+The counts of lines were made by hand over a script's list of code lines. Of the schema's lines 21, and of the shared
+part's 29, stand in the worked shared page with only the names changed. The page was written from the catalogue; for
+the web entry the session also read `web/serve.mjs`, `web/tsconfig.json` and the recipe box's `index.html`.
+
+No part was missing: the page put no "missing:" label. What it lacked, most needed first:
+
+1. An offer to undo that follows the write: a refused write still says "Forgotten. Undo", and the toast covers the
+   refusal's words for 5 s when the refused row is the last one.
+2. Room under the toast: it takes none, so it covers the last row and its press even at the end of the scroll.
+3. A refusal that is final: a refused item always offers "Try again".
+4. A shared part for a map of records (the schema's body, `Part`, `Recorded`, `Folded`).
+5. A `HostedPage` for a page whose only ask is one of its own writes.
+6. A list that does not put the next row's press under the finger when a row leaves.
+
+At phone width the clear cross of a search field is under 44 px.
+
 ## 11. Stages after this paper
 
 Each stage is one pull request of about 100 steps. **Build stage 0 first**: it is all the About
@@ -759,9 +786,10 @@ Stages in the same wave need nothing from each other and can run at the same tim
 
 **Then.**
 
-9. **The test of §10 (done)** for run 1, run with what stages 1 to 8 have. The session draws marked
-   placeholders ("missing: card"). The output is the measures and the ordered list of missing
-   pieces, checked against §9; §10 records them. Run 2 (one real page) is left. Needs 8.
+9. **The test of §10 (done),** both runs: run 1 with what stages 1 to 8 had, run 2 (one real page)
+   after run 1's pieces. The session draws marked placeholders ("missing: card"). The output is the
+   measures and the ordered list of missing pieces, checked against §9; §10 records them. The next
+   stage takes run 2's list. Needs 8.
 10. **The authoring axis (§14)**, only after the About gate of stage 0 is met. Needs 0.
 11. **One library or piece per stage, most repeated first** (§9). Each comes with its catalogue
     entry, laws and pictures, and replaces every hand-drawn instance in the example and the recipe
