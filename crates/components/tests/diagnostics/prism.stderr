@@ -1,0 +1,18 @@
+error[E0277]: `Adding` is not a prism
+  --> tests/diagnostics/prism.rs:27:31
+   |
+27 |     preview_of_review::<Open, _>(&Adding, &String::new());
+   |                               ^ a choice needs a way into one case of a sum that can also build the sum from that case
+   |
+help: the trait `Prism<Open>` is not implemented for `Adding`
+  --> tests/diagnostics/prism.rs:10:1
+   |
+10 | struct Adding;
+   | ^^^^^^^^^^^^^
+   = note: hold the open-or-closed state as an enum case (`enum Open { Shut, Adding(Draft) }`), not a flag beside an option
+   = note: implement `Optic<Open, Key = ()>` for the case, and `Prism<Open>` with `review` building `Open::Adding(draft)`
+note: required by a bound in `preview_of_review`
+  --> src/laws.rs
+   |
+   | pub fn preview_of_review<A, P: Prism<A>>(prism: &P, focus: &P::Focus)
+   |                                ^^^^^^^^ required by this bound in `preview_of_review`

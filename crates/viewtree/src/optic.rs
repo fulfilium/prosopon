@@ -40,6 +40,12 @@ pub trait Put<A>: Optic<A> {
 }
 
 /// An optic with at most one focus, which a focus can build the whole from.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not a prism",
+    label = "a choice needs a way into one case of a sum that can also build the sum from that case",
+    note = "hold the open-or-closed state as an enum case (`enum Open {{ Shut, Adding(Draft) }}`), not a flag beside an option",
+    note = "implement `Optic<Open, Key = ()>` for the case, and `Prism<Open>` with `review` building `Open::Adding(draft)`"
+)]
 pub trait Prism<A>: Optic<A, Key = ()> {
     fn review(&self, focus: Self::Focus) -> A;
 }
