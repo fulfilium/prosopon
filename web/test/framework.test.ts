@@ -76,10 +76,10 @@ test("the components crate names no application and depends on no application's 
   assert.ok(files.length >= 10, "the crate's files were found");
   for (const file of files) assert.ok(!NAMES_THE_APPLICATION.test(readFileSync(file, "utf8")), `${file} names the application`);
   const manifest = readFileSync(join(CRATE, "Cargo.toml"), "utf8");
-  const dependencies = [...manifest.matchAll(/^\[(?:dev-)?dependencies\]\n((?:[^\[\n][^\n]*\n)*)/gm)]
+  const dependencies = [...manifest.matchAll(/^\[(?:target\.[^\n]*\.)?(?:dev-)?dependencies\]\n((?:[^\[\n][^\n]*\n)*)/gm)]
     .flatMap((m) => (m[1] ?? "").split("\n"))
     .flatMap((line) => /^([a-z0-9_-]+)\s*[.=]/.exec(line)?.slice(1) ?? []);
-  assert.deepEqual([...dependencies].sort(), ["clocked", "proptest", "scene", "serde", "serde_json", "trybuild", "ts-rs", "viewtree"]);
+  assert.deepEqual([...dependencies].sort(), ["clocked", "prodrome", "prodrome_wasm_exports", "proptest", "prosopon", "prosopon-store", "scene", "serde", "serde_json", "trybuild", "ts-rs", "viewtree", "wasm-bindgen"]);
 });
 
 // The properties whose values may carry a colour. Beside `var(…)`, a number or a unit they take only these words.

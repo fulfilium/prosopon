@@ -19,12 +19,15 @@ const LIMIT: usize = 100_000;
 /// What the components section, the worked pages and the order of a page may take together.
 const COMPONENTS_LIMIT: usize = 48_000;
 
-/// The pages that the catalogue shows in full, as compiled files of the surface crate.
-const PAGES: [&str; 2] = [
+/// The files that the catalogue shows in full: pages that the surface crate compiles, and the script that mounts one
+/// with the declaration of its module, which `tsc` compiles.
+const PAGES: [&str; 5] = [
     "crates/components/examples/about.rs",
     "crates/components/examples/keyed_list.rs",
+    "crates/components/examples/shared_list.rs",
+    "web/src/recipes/main.ts",
+    "web/src/recipes/recipes.d.ts",
 ];
-
 /// The order a page is written in, for the reader of a page and for a brief.
 const ORDER: &str = "\n## The order of a page\n\n\
     1. data: a `#[derive(Parts)]` state, each field placed `view`, `device` or `shared`\n\
@@ -33,14 +36,27 @@ const ORDER: &str = "\n## The order of a page\n\n\
     4. acts: an `Act` sum, answered by `Page::act` with an `Update`\n\
     5. libraries: `lists` (`list`, `grouped`) and `shell`\n\
     6. inside: `over`, the optics and the laws\n\n\
-    `button`, `button_unavailable`, `row` and `page` take three arguments or fewer; `list` takes nine.\n";
+    `button`, `button_unavailable`, `row` and `page` take three arguments or fewer; `list` takes nine.\n\n\
+    An application `<app>` is the crate `crates/prosopon-<app>` (`cdylib` and `rlib`), which exports the page with\n\
+    `viewtree::export_element!` and a demo's `Office`; `web/src/<app>/main.ts`, with `<app>.d.ts` for that module;\n\
+    and `web/<app>/index.html`, which links `tokens.css` and `components.css` and loads `./main.js` over\n\
+    `<div id=\"root\">`. Add the name to `names` and `assets` in `flake.nix`. `web/run.sh <app>` builds and serves it.\n";
 
 fn worked_pages(root: &Path) -> Result<String, String> {
-    let mut out =
-        String::from("\n## Worked pages\n\nCompiled files of `crates/components/examples`.\n");
+    let mut out = String::from(
+        "\n## Worked pages\n\nCompiled files: pages of `crates/components/examples`, then the script that mounts one and its module's types.\n",
+    );
     for path in PAGES {
         let text = std::fs::read_to_string(root.join(path)).map_err(|e| format!("{path}: {e}"))?;
-        let _ = write!(out, "\n### {path}\n\n```rust\n{}```\n", text.trim_start());
+        let language = match Path::new(path).extension().and_then(|e| e.to_str()) {
+            Some("ts") => "ts",
+            _ => "rust",
+        };
+        let _ = write!(
+            out,
+            "\n### {path}\n\n```{language}\n{}```\n",
+            text.trim_start()
+        );
     }
     out.push_str(ORDER);
     Ok(out)
