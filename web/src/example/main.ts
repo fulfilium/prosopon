@@ -80,25 +80,28 @@ await init({ module_or_path: new URL("./example_bg.wasm", import.meta.url) })
 // office that never answers, `?answer=offline` one that cannot be reached, and `?answer=drops` one that answers once and
 // then cannot be reached, which the scenes photograph. `?answer=gone` answers each path once and then cannot be reached
 // at that path, so a page of reads that polls is behind after its first poll, and `?answer=closed` answers the paths of
-// a page of reads with a 403 and its words, which is how the page shows the server's own refusal.
+// a page of reads with a 403 and its words, which is how the page shows the server's own refusal; `?answer=held-closed`
+// does so for one of them alone, the number of things held.
 const OFFICE = "/office"
 const office = new ExampleOffice()
 const reach = globalThis.fetch.bind(globalThis)
 let answered = false
 const answeredPaths = new Set<string>()
 const CLOSED = "The office is closed to readers today."
+const HELD_CLOSED = "The count of things held is closed to readers today."
 globalThis.fetch = (input, init) => {
   if (typeof input !== "string" || (input !== OFFICE && !input.startsWith(`${OFFICE}/`))) return reach(input, init)
   if (answering === "offline" || (answering === "drops" && answered)) return Promise.reject(new TypeError("offline"))
   if (answering === "gone" && answeredPaths.has(input)) return Promise.reject(new TypeError("offline"))
   answeredPaths.add(input)
   if (answering === "closed" && input !== OFFICE) return Promise.resolve(new Response(CLOSED, { status: 403 }))
+  if (answering === "held-closed" && input === `${OFFICE}/held`) return Promise.resolve(new Response(HELD_CLOSED, { status: 403 }))
   answered = true
   if (answering === "stuck") return new Promise<Response>((_, fail) => init?.signal?.addEventListener("abort", () => fail(new DOMException("aborted", "AbortError"))))
   return Promise.resolve(new Response(input === OFFICE ? office.send(String(init?.body)) : office.get(input)))
 }
 
-// `?page=about` is the About page, which only reads what the office answers and takes no flags.
+// `?page=about` is the About page, which only reads what the office answers. Its chrome is told the person's time zone.
 const about = new URLSearchParams(location.search).get("page") === "about"
 
 const root = document.getElementById("root")
@@ -108,7 +111,7 @@ const box = (): Element => document.scrollingElement ?? document.documentElement
 plain.mount<In, Out, Handle, Source, Around>(
   {
     page: about ? "about" : "example",
-    flags: () => (about ? "null" : JSON.stringify({ actor: "ada", epoch: Date.now(), objects: JSON.parse(office.frame()).objects })),
+    flags: () => (about ? JSON.stringify(-new Date().getTimezoneOffset()) : JSON.stringify({ actor: "ada", epoch: Date.now(), objects: JSON.parse(office.frame()).objects })),
     make: flags => (about ? new AboutPage(flags) : new ExamplePage(flags)),
     door,
     box,

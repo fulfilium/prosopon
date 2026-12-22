@@ -12,6 +12,8 @@
 //! whatever the answers. The view is given the answer and never a standing, so a page cannot forget the loading or
 //! the refused case. The application gives one [`Frame`] to the runtime, once: it draws the head, in every standing,
 //! and the page's [`Standing`], the page's own view inside it when there is an answer, in the application's chrome.
+//! What the chrome needs to know of the person, such as their time zone, is the frame's [`Frame::Data`]: the host
+//! gives it once, as the runtime's flags. A page has none.
 //! [`Plain`] is the frame the library draws when none is given: "Loading…" until every answer has come and, when the
 //! server was not reached and an answer is still missing, the words and a "Try again" press. An answer already held
 //! stays shown through a lost connection, as [`Standing::Behind`], which says since when: the instant the source
@@ -19,10 +21,12 @@
 //! as is a body that does not decode, in the decoder's. A page that wants the standing in its own view reads it with
 //! [`Read::reading`].
 //!
-//! The runtime holds the body of the newest answer to each path, as `Computes::Server { newest }` does for a page
-//! that writes, and listens to each path as a [`Fetching::Get`]. Offline, it waits for the network; "Try again", and
-//! the network's return, ask again. [`Reads`] is that runtime, a [`Program`] and a [`Hosted`] one, for an app to
-//! export.
+//! The runtime holds what the server last said to each path, a body or a refusal, and whether it was reached at the last
+//! try: an answer and a refusal both reach it, and only a failed try does not. Online, it listens to each question that
+//! is not refused as a [`Fetching::Get`], so a refused question leaves the page's other questions asked and shown. No
+//! timer asks a refused question again: "Try again", and the network's return after a loss, forget the refusals, and a
+//! reload starts with none. Offline, the runtime waits for the network. [`Reads`] is that runtime, a [`Program`] and a
+//! [`Hosted`] one, for an app to export.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::marker::PhantomData;
@@ -107,11 +111,18 @@ impl Newest {
         self.reach = Reach::Online;
     }
 
-    /// The server answered `path` that it will not, in these words. They stand in place of what it said before, and the
-    /// source waits to ask again.
+    /// The server answered `path` that it will not, in these words, so the server is reached. They stand in place of
+    /// what it said before, and `path` is not asked again while they stand.
     pub fn refuse(&mut self, path: String, words: String) {
         self.held.insert(path, Held::Refused { words });
-        self.reach = Reach::Offline;
+        self.reach = Reach::Online;
+    }
+
+    fn refused(&self, path: &str) -> bool {
+        match self.held.get(path) {
+            Some(Held::Refused { .. }) => true,
+            Some(Held::Body { .. }) | None => false,
+        }
     }
 
     /// When the newest of the answers held to `paths` was heard; none while none of them has come.
@@ -134,8 +145,13 @@ impl Newest {
         self.reach
     }
 
-    /// The network is back, or the person asked again.
+    /// The network is back after a loss, or the person asked again: the refusals are forgotten, so their questions are
+    /// loading and asked, and the answers held are kept.
     pub fn retry(&mut self) {
+        self.held.retain(|_, held| match held {
+            Held::Body { .. } => true,
+            Held::Refused { .. } => false,
+        });
         self.reach = Reach::Online;
     }
 
@@ -352,15 +368,18 @@ pub struct Again;
 
 /// How an application draws any page's standing in its chrome. Given to [`Reads`] once.
 pub trait Frame: 'static {
+    /// What the chrome reads besides the page, decoded from the flags the host opens the runtime with.
+    type Data: FromJson + Clone + 'static;
     /// The head is the page's own and is drawn in every standing; the standing holds the page's view or its words.
-    fn draw(head: Head<Again>, standing: Standing<Node<Again>>) -> Node<Again>;
+    fn draw(data: &Self::Data, head: Head<Again>, standing: Standing<Node<Again>>) -> Node<Again>;
 }
 
-/// The library's frame.
+/// The library's frame. It reads nothing, so a host opens it with `null`.
 pub struct Plain;
 
 impl Frame for Plain {
-    fn draw(head: Head<Again>, standing: Standing<Node<Again>>) -> Node<Again> {
+    type Data = ();
+    fn draw((): &(), head: Head<Again>, standing: Standing<Node<Again>>) -> Node<Again> {
         let under = match standing {
             Standing::Shown(body) | Standing::Behind { body, .. } => body,
             Standing::Loading => para("loading", "Loading…"),
@@ -417,28 +436,33 @@ pub enum Msg {
 }
 
 impl<D: Defines, F: Frame> Program for Reads<D, F> {
-    type Model = Newest;
+    type Model = (Newest, F::Data);
     type Msg = Msg;
     type Effect = Never;
-    type Flags = ();
+    type Flags = F::Data;
     type Slot = Slot;
     type Sub = Fetching;
 
-    fn init((): ()) -> (Newest, Vec<Never>) {
-        (Newest::default(), Vec::new())
+    fn init(data: F::Data) -> (Self::Model, Vec<Never>) {
+        ((Newest::default(), data), Vec::new())
     }
 
-    fn update(newest: &mut Newest, msg: Msg) -> Vec<Never> {
+    fn update((newest, _): &mut Self::Model, msg: Msg) -> Vec<Never> {
         match msg {
             Msg::Took(answer) => newest.hear(answer),
             Msg::Refused { path, words } => newest.refuse(path, words),
             Msg::Unreached => newest.lose(),
-            Msg::Online | Msg::Again => newest.retry(),
+            // Each source may say the network is back; with no loss before it, there is nothing to take up again.
+            Msg::Online => match newest.reach {
+                Reach::Offline => newest.retry(),
+                Reach::Online => {}
+            },
+            Msg::Again => newest.retry(),
         }
         Vec::new()
     }
 
-    fn view(newest: &Newest) -> Node<Msg> {
+    fn view((newest, data): &Self::Model) -> Node<Msg> {
         let Page { head, reads, view } = D::page();
         let standing = match reads.stand(newest) {
             Reading::Loading => Standing::Loading,
@@ -461,15 +485,16 @@ impl<D: Defines, F: Frame> Program for Reads<D, F> {
             title: head.title,
             text: head.text.into_iter().map(quiet).collect(),
         };
-        F::draw(head, standing.map(quiet)).map(|Again| Msg::Again)
+        F::draw(data, head, standing.map(quiet)).map(|Again| Msg::Again)
     }
 
-    fn subscriptions(newest: &Newest) -> Subs<Slot, Fetching> {
+    fn subscriptions((newest, _): &Self::Model) -> Subs<Slot, Fetching> {
         match newest.reach {
             Reach::Online => D::page()
                 .reads
                 .questions(newest)
                 .iter()
+                .filter(|path| !newest.refused(path))
                 .map(|path| {
                     (
                         Slot::Path(path.clone()),

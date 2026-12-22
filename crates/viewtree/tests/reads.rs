@@ -8,8 +8,8 @@ use viewtree::Program;
 use viewtree::kit::{Reading, para};
 use viewtree::node::{Node, Tag, el};
 use viewtree::reads::{
-    Body, Defines, Frame, Head, Msg, Newest, Page, Question, Read, Reads, Standing, head, page,
-    read, read_after,
+    Body, Defines, Fetching, Frame, Head, Msg, Newest, Page, Plain, Question, Read, Reads,
+    Standing, head, page, read, read_after,
 };
 
 /// A question with a path, the answer a number.
@@ -274,7 +274,9 @@ impl Defines for Titled {
 struct Says;
 
 impl Frame for Says {
+    type Data = ();
     fn draw(
+        (): &(),
         head: Head<viewtree::reads::Again>,
         standing: Standing<Node<viewtree::reads::Again>>,
     ) -> Node<viewtree::reads::Again> {
@@ -308,14 +310,79 @@ fn msg() -> impl Strategy<Value = Msg> {
     ]
 }
 
+/// The page as it opens.
+fn opened<F: Frame<Data = ()>>() -> <Reads<Titled, F> as Program>::Model {
+    <Reads<Titled, F> as Program>::init(()).0
+}
+
+/// The paths the page is listening to.
+fn asked(model: &<Reads<Titled> as Program>::Model) -> BTreeSet<String> {
+    <Reads<Titled> as Program>::subscriptions(model)
+        .iter()
+        .filter_map(|(_, source)| match source {
+            Fetching::Get { path } => Some(path.clone()),
+            Fetching::Wait => None,
+        })
+        .collect()
+}
+
+fn told_to(msgs: Vec<Msg>) -> <Reads<Titled> as Program>::Model {
+    let mut model = opened::<Plain>();
+    for msg in msgs {
+        <Reads<Titled> as Program>::update(&mut model, msg);
+    }
+    model
+}
+
 proptest! {
+    /// A refusal of one path changes neither how another path's answer stands nor whether it is asked. A path is refused
+    /// only while it is asked, for the host drops what a source it no longer listens to says.
+    #[test]
+    fn a_refusal_touches_only_its_path(
+        told in proptest::collection::vec(msg(), 0..12),
+        which in any::<proptest::sample::Index>(),
+    ) {
+        let mut model = told_to(told);
+        let listening: Vec<String> = asked(&model).into_iter().collect();
+        if listening.is_empty() {
+            return Ok(());
+        }
+        let refused = which.get(&listening);
+        let others = |model: &<Reads<Titled> as Program>::Model| {
+            Titled::page()
+                .reads
+                .questions(&model.0)
+                .iter()
+                .filter(|path| *path != refused)
+                .map(|path| {
+                    let stands = read(&At(path.clone())).stand(&model.0);
+                    (path.clone(), stands, asked(model).contains(path))
+                })
+                .collect::<Vec<_>>()
+        };
+        let before = others(&model);
+        <Reads<Titled> as Program>::update(&mut model, Msg::Refused {
+            path: refused.clone(),
+            words: "no".to_owned(),
+        });
+        prop_assert_eq!(others(&model), before);
+    }
+
+    /// The press asks every question, whatever the page had been told.
+    #[test]
+    fn again_leaves_every_question_asked(told in proptest::collection::vec(msg(), 0..12)) {
+        let mut model = told_to(told);
+        <Reads<Titled> as Program>::update(&mut model, Msg::Again);
+        prop_assert_eq!(asked(&model), Titled::page().reads.questions(&model.0));
+    }
+
     /// The library's frame draws the head in every standing: whatever the page has been told, in whatever order.
     #[test]
     fn the_head_is_drawn_in_every_standing(told in proptest::collection::vec(msg(), 0..12)) {
-        let mut newest = Newest::default();
+        let mut model = opened::<Plain>();
         for msg in told {
-            <Reads<Titled> as Program>::update(&mut newest, msg);
-            let words = <Reads<Titled> as Program>::view(&newest).words();
+            <Reads<Titled> as Program>::update(&mut model, msg);
+            let words = <Reads<Titled> as Program>::view(&model).words();
             prop_assert!(words.contains("Ada's office"), "{words}");
         }
     }
@@ -323,12 +390,12 @@ proptest! {
     /// A page is behind only after an answer was heard: before the first there is nothing to be behind.
     #[test]
     fn behind_is_never_shown_before_a_first_answer(told in proptest::collection::vec(msg(), 0..12)) {
-        let mut newest = Newest::default();
+        let mut model = opened::<Says>();
         let mut heard = false;
         for msg in told {
             heard |= matches!(msg, Msg::Took(_));
-            <Reads<Titled, Says> as Program>::update(&mut newest, msg);
-            let words = <Reads<Titled, Says> as Program>::view(&newest).words();
+            <Reads<Titled, Says> as Program>::update(&mut model, msg);
+            let words = <Reads<Titled, Says> as Program>::view(&model).words();
             prop_assert!(heard || !words.contains("[behind]"), "{words}");
         }
     }
