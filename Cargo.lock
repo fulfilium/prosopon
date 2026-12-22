@@ -3078,7 +3078,6 @@ version = "0.0.0"
 dependencies = [
  "components",
  "prodrome-core",
- "prodrome-wasm-exports",
  "prosopon",
  "prosopon-store",
  "serde",
