@@ -263,7 +263,7 @@ button_unavailable("Add", "Name the book first") -> Node<A>       // says why, n
 toggle("Read", book.read, Act::Flip(id)) -> Node<A>
 choice(&COURSES, chosen, Act::Course) -> Node<A>
 field(Line, "Title", &draft.title, Act::Title) -> Node<A>
-row(&book.title, book.standing.words(), press("Read", Act::Flip(id))) -> Node<A>
+item(&book.title, book.standing.words()).press("Read", Act::Flip(id)) -> Item<A>
 ```
 
 Each is defined inside as a node with tokens and no state: the identity structure over a leaf. So
@@ -455,7 +455,7 @@ fn books() -> Page {
     shell::page("Reading", Back::None, column([
         forms::line("Add a book", |k| &k.draft.value, Act::Draft, Act::Add),
         lists::list(|k| &k.books, "No books yet. Add one above.", |book, id| {
-            row(&book.title, book.standing.words(), press(book.standing.press(), Act::Flip(id)))
+            item(&book.title, book.standing.words()).press(book.standing.press(), Act::Flip(id))
                 .remove(Act::Remove(id))
         }),
     ]))
@@ -536,7 +536,7 @@ In the example (`crates/prosopon-example`):
 - The index-keyed rows in `page.rs`, which become `lists::list`.
 - `row.rs`'s hand-drawn `toward` button, which becomes `button_unavailable("Up", "Already at the
   top")`.
-- `Task::view` and its `Mark` calls, which become `row`.
+- `Task::view` and its `Mark` calls, which became `item` (done).
 - `offline_line` in `view`, which the root draws.
 
 In applications, after the pin moves: every `lift`, per-page `Msg` wrapper, forwarding arm and
@@ -573,10 +573,10 @@ surface function defined on a structure of §3.
 | 3 | refused, waiting and empty marks (14; 54) | none on a row: the traversal and `over` draw them; alone: `notice(words, retry)` | the gap lifted through `Known` (§3.4); the pile's cases | `Mark`, by hand |
 | 4 | page frame (13) | `shell::page(title, back, body)` | the layout monoid | none |
 | 5 | button with busy state, tone and children (13; 58) | `button(words, act)`; `button(words, act).tone(Tone::Destructive)`; `button_with(nodes, act)` | a leaf; busy is the press's gap, drawn by `over`, never an argument | `Button`, no busy, tone or children |
-| 6 | list row (12; 133) | `row(title, secondary, press)`; `row_with(lead, title, secondary, trail)` for slots | a leaf, made a part by the traversal | `task.rs`, by hand |
+| 6 | list row (12; 133) | `item(title, facts).press(label, act)`; slots for a lead and a trail are left | a leaf, made a part by the traversal | **done**, with row 9 |
 | 7 | section heading with a count (12; 88) | `section(words, count, body)` | layout; the heading level is the nesting depth, so it is never passed and never wrong | none |
 | 8 | reference link (12; 57) | `link(words, Route::Book(id))` | a route prism's `review`, so a link cannot name a route that does not parse | none |
-| 9 | card (9; 66) | `card(title, body)` | layout | none |
+| 9 | card (9; 66) | `item(title, facts).opens(go)`: the row and the card are one piece | a leaf, made a part by the traversal | **done**, with row 6 |
 | 10 | chip row, many lit (8) | `chips(options, &lit, act)` | a leaf over a set | none |
 
 **Needs the components cannot meet now**, and where each lands:
@@ -676,7 +676,7 @@ the gallery's picture gate run over its pages.
 The counts of lines were made by hand. The web half was not written from the catalogue alone: the
 session read the example's `main.ts` and the web host's sources.
 
-Missing pieces, most needed first:
+Missing pieces, most needed first (the card has since landed as `item`, §11):
 
 1. Card (row 9 of §9).
 2. Floating button (not in the table of §9).
@@ -752,7 +752,7 @@ Stages in the same wave need nothing from each other and can run at the same tim
 10. **The authoring axis (§14)**, only after the About gate of stage 0 is met. Needs 0.
 11. **One library or piece per stage, most repeated first** (§9). Each comes with its catalogue
     entry, laws and pictures, and replaces every hand-drawn instance in the example and the recipe
-    box. Its deletions come with it: `row` takes `Task::view` and its `Mark` calls; `shell::sheet`
+    box. Its deletions come with it: `item` (done: rows 6 and 9 of §9) took `Task::view`, its `Mark` calls and `gap::Row`; `shell::sheet`
     and the folds take `Sheet::drawn`, `Disclosure`'s body, one layer stack and `Fold::of_open`.
     A piece that adds `Layer<A>`, or a `submit` that takes `Valid`, also adds that row's
     `#[diagnostic::on_unimplemented]` and its `trybuild` case (§3.6).
@@ -768,8 +768,8 @@ The order is six steps: data, reads, view, acts, libraries and inside. It lives 
 `crates/catalogue/src/catalogue.rs`, which names only what master holds, and this paper keeps no copy of it.
 
 **The common call is the shortest.** The ten most-used pieces, in the measured order of §9: `meta`,
-`lists::list`, the marks (no call at all), `shell::page`, `button`, `row`, `section`, `link`,
-`card` and `chips`. Each has at most three arguments, and the variants (`.tone`, `row_with`,
+`lists::list`, the marks (no call at all), `shell::page`, `button`, `item` (the row and the card),
+`section`, `link` and `chips`. Each has at most three arguments, and the variants (`.tone`, `.opens`,
 `lists::grouped`) are longer only for the rarer case.
 
 A generality that makes one of these calls longer is rejected. A structure that makes a wrong call

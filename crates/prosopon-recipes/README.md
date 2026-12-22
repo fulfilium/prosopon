@@ -9,9 +9,8 @@ and a reload starts it again.
 
 ## Missing pieces
 
-The page shows `missing: …` where the first three belong.
+The page shows `missing: …` where the first two belong.
 
-- Card: a list row with a title and two more facts that opens when the card is tapped.
 - Floating button: a press that stays at the foot of the screen while the list scrolls.
 - Numbered rows: steps in order, each with its number.
 - An empty list's press: `list` takes words for an empty list and no act, so "Clear" is a button under it and
@@ -20,7 +19,6 @@ The page shows `missing: …` where the first three belong.
 
 ## What the library did at phone width
 
-- `Row`'s press is an unstyled button about 21 px high.
 - A toast is unstyled text at the foot of the page, and its "Undo" is about 21 px high.
 - A sheet's body has no padding at its sides, so fields and buttons touch its edges.
 - Controls touch one another unless the application gathers them with `column` or `row`.
