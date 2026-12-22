@@ -2,7 +2,7 @@
  * The tiles host (`web/src/prosopon/tiles.ts`) in its own example (`web/run.sh tiles`), in a browser: the three laws of
  * the host, and the person's acts on the tiles it draws.
  *
- * Built by `web/run.sh`, so it needs what that script needs: `$PROSOPON_WASM`, `$PROSOPON_TS` and `$PROSOPON_ASSETS`, or nix.
+ * Built by `nix build .#prosopon-tiles` (`serve`), so it needs nix.
  */
 
 import assert from "node:assert/strict";
