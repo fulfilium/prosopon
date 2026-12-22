@@ -803,7 +803,8 @@ body:has(#view.tiled) {
 
 /* The one line for writes kept on this device, the root's last child, drawn by the runtime. It stays in the
    flow, so the page ends with room as tall as the line, and it sticks to the viewport's bottom while the page scrolls
-   above it; under an open sheet it is fixed there, because the sheet stands on it. The page may set its colours,
+   above it; under an open sheet it is fixed there, because the sheet stands on it. Above it is the room the notices
+   take (`--room`, `floor.ts`), so the last row scrolls clear of them; a tiled page does not scroll. The page may set its colours,
    `--offline` under the words and `--on-offline` for them; unset, they are a notice's. */
 :where(:root) {
   --offline: var(--ink);
@@ -813,6 +814,10 @@ body:has(#view.tiled) {
 .pinned {
   position: sticky;
   bottom: 0;
+  margin-top: calc(var(--s-3) + var(--room, 0px));
+}
+
+body:has(#view.tiled) .pinned {
   margin-top: var(--s-3);
 }
 

@@ -68,8 +68,11 @@ export namespace scroll {
     return Math.max(0, scrollHeight - b.room - clientHeight - scrollTop) <= clientHeight ? "bottom" : "above"
   }
 
-  // A window's height while a page reserves it; otherwise only as much as the reader still sees, so letting it go never
-  // leaves the box shorter than the view and never pulls the reader down.
+  // What stays of a room of height `had`, let go while `seen` of it, from its top to the view's bottom, is in view. So
+  // letting a room go never leaves the box shorter than the view and never pulls the reader down.
+  export const kept = (had: number, seen: number): number => Math.min(had, Math.max(0, seen))
+
+  // A window's height while a page reserves it; otherwise what is `kept`.
   // A room not held only shrinks, so one already gone stays gone without reading the layout: a step's patches are then
   // laid out once, by the browser's frame, and never forced by the step that made them.
   const fit = (b: Box): void => {
@@ -82,7 +85,7 @@ export namespace scroll {
     if (!held && b.room === 0) return void ((room.style.height = "0px"), (room.hidden = true))
     const height = b.box.clientHeight
     const shown = room.hidden ? 0 : offsetOf(b.box, room)
-    const next = held ? height : Math.min(b.room, Math.max(0, b.box.scrollTop + height - shown))
+    const next = held ? height : kept(b.room, b.box.scrollTop + height - shown)
     b.room = next
     room.style.height = `${next}px`
     room.hidden = next === 0
