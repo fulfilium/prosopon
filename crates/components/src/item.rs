@@ -50,9 +50,8 @@ impl<A: Clone + 'static> Item<A> {
         self
     }
 
-    /// The item under `mark`: its own words while quiet, "still trying" in the facts' place when a write has gone on
-    /// past ten seconds, and the store's whole words, wrapping, when it refused. The press keeps its label and its act
-    /// in every mark.
+    /// Drawn under `mark`; the press keeps its label. The facts are the item's own while quiet,
+    /// "still trying" when a write has gone on past ten seconds, and the store's whole words, wrapping, when it refused.
     #[must_use]
     pub fn draw(self, mark: Mark<'_>) -> Node<A> {
         let facts = |words: &str| para("item-facts", words);

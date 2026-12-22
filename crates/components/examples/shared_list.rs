@@ -2,6 +2,7 @@
 //! record a demo page holds. The store refuses to take milk off, so the refused row can be seen.
 
 use std::collections::BTreeMap;
+use std::num::NonZeroU32;
 
 use components::{
     Answered, Back, Field, Go, Heard, Kind, Typed, button, button_unavailable, field, item, list,
@@ -23,15 +24,15 @@ use viewtree::replica::Computes;
 use viewtree::state::{Known, Part, Set, Shared, Update, Writers};
 use viewtree::{Node, Parts, view};
 
-// The schema: how a write is stored. A write is about one key, here the thing's name.
+// The schema: how a write is stored. A write is about one key, here the thing's name. A put says how many.
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Entry {
-    Put,
+    Put(NonZeroU32),
     Remove,
 }
 
-const PUT: Constructor = ("Put", &["item", "at", "actor"]);
+const PUT: Constructor = ("Put", &["item", "at", "actor", "count"]);
 const REMOVE: Constructor = ("Removed", &["item", "at", "actor"]);
 
 impl Body for Entry {
@@ -49,14 +50,17 @@ impl Body for Entry {
 
     fn fields(&self) -> (Constructor, Vec<Value>) {
         match self {
-            Self::Put => (PUT, Vec::new()),
+            Self::Put(count) => (PUT, vec![Value::int(count.get().into())]),
             Self::Remove => (REMOVE, Vec::new()),
         }
     }
 
     fn parse(fields: &mut Fields) -> Result<Event<Self>, ProdromeError> {
         let entry = match fields.name() {
-            "Put" => Self::Put,
+            "Put" => {
+                let count = NonZeroU32::new(fields.get("count")?);
+                Self::Put(count.ok_or_else(|| ProdromeError::invalid("none of it".to_owned()))?)
+            }
             "Removed" => Self::Remove,
             other => return Err(codec::no_arm(Self::NAME, other)),
         };
@@ -81,25 +85,25 @@ struct Change {
 impl viewtree::Kinded for Change {
     fn kind(&self) -> &'static str {
         match self.entry {
-            Entry::Put => "Put",
+            Entry::Put(_) => "Put",
             Entry::Remove => "Removed",
         }
     }
 }
 
-/// The names on the list.
+/// How many of each name are on the list.
 struct Items;
 
 impl Part for Items {
-    type Value = BTreeMap<String, ()>;
+    type Value = BTreeMap<String, NonZeroU32>;
     type Event = Change;
     type Key = String;
     const WRITERS: Writers = Writers::MultiValue;
 
     fn apply(value: &mut Self::Value, change: &Change) {
         match change.entry {
-            Entry::Put => {
-                value.insert(change.name.clone(), ());
+            Entry::Put(count) => {
+                value.insert(change.name.clone(), count);
             }
             Entry::Remove => {
                 value.remove(&change.name);
@@ -184,10 +188,14 @@ impl Page for Shop {
             Act::Heard(Heard::Typed(Typed(words))) => Shop::draft(words),
             Act::Heard(_) => Update::none(),
             Act::Add if draft.is_empty() => Update::none(),
-            // A write to the shared part: the runtime applies it at once and sends it to the store.
+            // A write to the shared part: the runtime applies it at once and sends it to the store. A name already on
+            // the list is one more of it.
             Act::Add => Shop::items(Change {
                 name: draft.to_owned(),
-                entry: Entry::Put,
+                entry: Entry::Put(
+                    (known.items.value.get(draft))
+                        .map_or(NonZeroU32::MIN, |had| had.saturating_add(1)),
+                ),
             })
             .then(Shop::draft(String::new())),
             Act::Remove(name) => Shop::items(Change {
@@ -219,7 +227,12 @@ impl Page for Shop {
             0,
             "items",
             "Nothing to buy.",
-            |name, (), mark| item(name.as_str(), "").press("Got it", ()).draw(mark),
+            |name, count, mark| {
+                let facts = (count.get() > 1).then(|| format!("{count} of them"));
+                item(name.as_str(), facts.unwrap_or_default())
+                    .press("Got it", ())
+                    .draw(mark)
+            },
             |name| format!("item-{name}"),
             |name, ()| Act::Remove(name.clone()),
         );
@@ -276,7 +289,7 @@ fn keeps_milk(event: &Event<Entry>) -> Option<String> {
 fn open() -> Result<Office<Items>, String> {
     let milk = Change {
         name: "milk".to_owned(),
-        entry: Entry::Put,
+        entry: Entry::Put(NonZeroU32::MIN),
     };
     Ok(Office::open("shopping", "office", 0, [milk])?.judging(keeps_milk))
 }
