@@ -1,7 +1,7 @@
 //! A program (one model, one pure `update`, a view of the model, the sources it listens to) and the
 //! runtime that steps it.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use crate::node::{Node, On};
 use crate::paint::Painter;
@@ -147,29 +147,30 @@ pub struct Runtime<P: Program> {
     held: Held<P>,
     /// What the held readings do to the window, as of the last step; `Taken` while none is held.
     gate: Still,
-    /// The person's own steps whose write the box has not yet had its last word on.
-    pending: BTreeSet<Turn>,
-    /// The number the next own step takes.
-    turns: u32,
+    /// The person's writes the tab has named, oldest first, at most [`KEPT`].
+    writes: VecDeque<Write<P::Slot>>,
 }
 
-/// One of the person's own steps, numbered in the order they are made. The effects of the step carry its number to
-/// the host, and the box's writes for it are named by it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-#[cfg_attr(
-    feature = "host",
-    derive(serde::Serialize, prodrome_json::FromJson, ts_rs::TS)
-)]
-pub struct Turn(pub u32);
+/// How many writes a page keeps: as many as the tab keeps the names of (`web/src/prosopon/writes.ts`).
+const KEPT: usize = 64;
 
-/// What the state a message was read at holds of the person's pending turns, as the host found out from the
+/// A write of the person's, as a page knows it.
+struct Write<S> {
+    name: ObjectKey,
+    /// The sources that heard the box's last word on it. Each ends it for itself, since one can answer it before
+    /// another does.
+    ended: BTreeSet<Option<Source<S>>>,
+}
+
+/// What the state a message was read at holds of the person's writes, as the host found out from the
 /// store. A host that cannot tell says nothing, which is the safe side: the message is then a reading.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Covered {
-    /// The turns whose write the state includes. A message whose state includes one is the person's.
-    pub includes: BTreeSet<Turn>,
-    /// The turns whose write the box has had its last word on in that state, which are no longer pending.
-    pub ends: BTreeSet<Turn>,
+    /// The writes the state includes.
+    pub includes: BTreeSet<ObjectKey>,
+    /// The writes the box has had its last word on in that state, which are no longer pending for the message's
+    /// source. A message whose state includes or ends a pending write is the person's: a refused write is in no state.
+    pub ends: BTreeSet<ObjectKey>,
 }
 
 /// What the host knows of a message from outside before the runtime reads it.
@@ -186,8 +187,8 @@ pub enum Hearing {
 /// Whose the frame of a message from outside is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Whose {
-    /// The answer to an ask of the person's step or to a write of theirs, or a message read at a state that includes a
-    /// pending turn: the asks of the frame are the person's too.
+    /// The answer to an ask of the person's step or to a write of theirs, or a message read at a state that includes or
+    /// ends a pending write: the asks of the frame are the person's too.
     Person,
     /// Not the person's: a reading, an answer, or a load.
     Outside,
@@ -217,8 +218,7 @@ impl<P: Program> Runtime<P> {
                 window: Window::default(),
                 held: Held::new(),
                 gate: Still::Taken,
-                pending: BTreeSet::new(),
-                turns: 0,
+                writes: VecDeque::new(),
             },
             frame,
         )
@@ -301,7 +301,7 @@ impl<P: Program> Runtime<P> {
     }
 
     /// `None` when no handler answers, so the painter leaves the event to the browser.
-    pub fn event(&mut self, id: u32, on: On, words: String) -> Option<(Turn, Sent<P>, Sent<P>)>
+    pub fn event(&mut self, id: u32, on: On, words: String) -> Option<(Sent<P>, Sent<P>)>
     where
         P::Model: Clone,
     {
@@ -349,18 +349,22 @@ impl<P: Program<Model: Clone>> Runtime<P> {
     }
 
     /// A message from outside, as the host heard it: a reading, unless the person asked for it, it is a load, the
-    /// state it was read at includes a pending turn of the person's, or it answers a write the model sealed. Those go
-    /// through at once, behind the readings that wait. `covered` also ends the turns the box has had its last word on.
+    /// state it was read at includes or ends a write of the person's pending for its source, or it answers a write the
+    /// model sealed. Those go through at once, behind the readings that wait.
     pub fn hear(&mut self, msg: P::Msg, hearing: Hearing, covered: &Covered) -> (Sent<P>, Whose) {
+        let source = P::holds(&msg);
+        let speaks = self
+            .pending(source.as_ref())
+            .any(|name| covered.includes.contains(name) || covered.ends.contains(name));
         let whose = match hearing {
-            Hearing::Reading | Hearing::Load
-                if covered.includes.is_disjoint(&self.pending) && !self.answers(&msg) =>
-            {
-                Whose::Outside
-            }
+            Hearing::Reading | Hearing::Load if !speaks && !self.answers(&msg) => Whose::Outside,
             Hearing::Asked | Hearing::Reading | Hearing::Load => Whose::Person,
         };
-        self.pending.retain(|turn| !covered.ends.contains(turn));
+        for write in &mut self.writes {
+            if covered.ends.contains(&write.name) {
+                write.ended.insert(source.clone());
+            }
+        }
         let frame = match (hearing, whose) {
             (Hearing::Reading, Whose::Outside) => self.reading(msg),
             (Hearing::Asked | Hearing::Load, _) | (Hearing::Reading, Whose::Person) => {
@@ -370,30 +374,64 @@ impl<P: Program<Model: Clone>> Runtime<P> {
         (frame, whose)
     }
 
-    /// The turn `turn` has a write pending in the box. The host says so when the write is made.
-    pub fn pend(&mut self, turn: Turn) {
-        self.pending.insert(turn);
+    /// The person wrote `name`, on this page or another, and `read` is what the last state heard from each source
+    /// holds of it: the write is pending for a source until a state of that source ends it. A state already heard that
+    /// includes or ends it is the person's, so what waits goes through.
+    pub fn pend(
+        &mut self,
+        name: ObjectKey,
+        read: impl IntoIterator<Item = (Option<Source<P::Slot>>, Covered)>,
+    ) -> (Sent<P>, Whose) {
+        let known = self.writes.iter().position(|write| write.name == name);
+        if let Some(write) = known.and_then(|at| self.writes.remove(at)) {
+            self.writes.push_back(write);
+            return (quiet::<P>(), Whose::Outside);
+        }
+        let mut write = Write {
+            name,
+            ended: BTreeSet::new(),
+        };
+        let mut whose = Whose::Outside;
+        for (source, covered) in read {
+            let ends = covered.ends.contains(&write.name);
+            if ends || covered.includes.contains(&write.name) {
+                whose = Whose::Person;
+            }
+            if ends {
+                write.ended.insert(source);
+            }
+        }
+        self.writes.push_back(write);
+        if self.writes.len() > KEPT {
+            self.writes.pop_front();
+        }
+        let frame = match whose {
+            Whose::Person => self.flush(),
+            Whose::Outside => quiet::<P>(),
+        };
+        (frame, whose)
     }
 
-    /// The turns the box has not yet had its last word on.
+    /// Every write the page keeps.
     #[must_use]
-    pub const fn pending(&self) -> &BTreeSet<Turn> {
-        &self.pending
+    pub fn writes(&self) -> BTreeSet<ObjectKey> {
+        self.writes.iter().map(|write| write.name.clone()).collect()
+    }
+
+    /// The writes `source` has not yet heard the box's last word on.
+    pub fn pending(&self, source: Option<&Source<P::Slot>>) -> impl Iterator<Item = &ObjectKey> {
+        let source = source.cloned();
+        self.writes
+            .iter()
+            .filter(move |write| !write.ended.contains(&source))
+            .map(|write| &write.name)
     }
 
     /// A step of the person's own, never held, and then the readings it lets through, if any, as a
     /// frame of their own: what they ask is not what the person asked.
-    pub fn own(&mut self, msg: P::Msg) -> (Turn, Sent<P>, Sent<P>) {
-        let turn = self.turn();
+    pub fn own(&mut self, msg: P::Msg) -> (Sent<P>, Sent<P>) {
         let frame = self.send(msg);
-        (turn, frame, self.after(quiet::<P>()))
-    }
-
-    /// The next number of the person's steps.
-    pub const fn turn(&mut self) -> Turn {
-        let turn = Turn(self.turns);
-        self.turns += 1;
-        turn
+        (frame, self.after(quiet::<P>()))
     }
 
     /// The held readings, in order, taken whatever they move.

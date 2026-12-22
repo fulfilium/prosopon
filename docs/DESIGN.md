@@ -51,17 +51,24 @@ supplies.
 ## The page stays still, and whose reading it is
 
 A reading that would move the window waits behind "N updates" (`still` in `viewtree`), unless it
-answers the person. The runtime numbers each of the person's own steps as a `Turn`. A step that
-writes tells the host the object it wrote (`Host::wrote`), and the turn is pending until the host
-hears a reading that ends it. A reading says the state it was read at (the `at` of `Input::Held` and `Input::Heard`),
-and the host, not the program, works out which pending turns that state includes and ends:
-by default from the objects `at` lists, or, for a host that keeps a Prodrome replica, by
-`prosopon_store::covers` installed with `Host::cover_with`. A program has no `covered` to write. A reading that includes a pending turn, or answers an ask the person's frame
-made, is the person's and applies at once. A page that seals its own writes (`page::Paged`) needs no host for this: its
-model knows which of them the store has not answered (`Program::unanswered`), and a message that answers one, taken or
-refused, is the person's. Any other reading, including another device's fold
-that lacks the person's write, is held when it would move the window. A program has no cause code
-to write. The laws are in `docs/cause-derived.md`.
+answers the person. A write of the person's is known by the object it became. The tab keeps those
+names (`web/src/prosopon/writes.ts`) and tells every page that is open each of them
+(`Host::wrote`), since a write made on one page changes what the others read. In each page the
+write is pending until the host hears a reading that ends it, from each source on its own. A
+reading says the state it was read at (the `at` of `Input::Held`, `Input::Heard` and
+`Reply::Held`), and the host, not the program, works out which pending writes that state includes
+and ends: by default from the objects `at` lists, or, for a host that keeps a Prodrome replica, by
+`prosopon_store::covers` installed with `Host::cover_with`. The heads of a store do not name a
+write another write stands on, so a host without a replica asks its box about its writes by name.
+A program has no `covered` to write. A reading that includes or refuses a pending write, or
+answers an ask the person's frame made, is the person's and applies at once, whether the write is
+named before the reading or after it (`Host::wrote` lets a held one in). An ask that is made again
+before its first answer, of the same kind, stays the person's. A source that says it has read
+nothing yet has not loaded. A page that seals its own writes (`page::Paged`) needs no host for
+this: its model knows which of them the store has not answered (`Program::unanswered`), and a
+message that answers one, taken or refused, is the person's. Any other reading, including another
+device's fold that lacks the person's write, is held when it would move the window. A program has
+no cause code to write. The laws are in `docs/cause-derived.md`.
 
 ## Dependencies point one way
 

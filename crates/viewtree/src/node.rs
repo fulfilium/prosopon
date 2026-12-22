@@ -679,7 +679,7 @@ impl prodrome_json::FromJson for Never {
 
 #[cfg(feature = "host")]
 impl crate::Frontier for Never {
-    fn at(&self) -> Option<&crate::At> {
+    fn at(&self) -> crate::ReadAt {
         match *self {}
     }
 }

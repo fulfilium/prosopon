@@ -6,8 +6,9 @@
 use proptest::prelude::*;
 use std::collections::BTreeSet;
 use viewtree::node::{el, text};
-use viewtree::program::{Hearing, Whose};
-use viewtree::{Covered, Node, Program, Runtime, Tag, Turn};
+use viewtree::program::{Hearing, Source, Whose};
+use viewtree::state::ObjectKey;
+use viewtree::{Covered, Node, Program, Runtime, Tag};
 
 #[derive(Clone, Debug)]
 enum Msg {
@@ -21,6 +22,8 @@ enum Msg {
     Act(u8),
     /// A whole state the box folded for some device; the program cannot tell whose.
     Fold(Vec<(u8, u8)>),
+    /// The whole of what one held source reads.
+    Of(u8, Vec<(u8, u8)>),
 }
 
 struct List;
@@ -30,7 +33,7 @@ impl Program for List {
     type Msg = Msg;
     type Effect = u8;
     type Flags = ();
-    type Slot = ();
+    type Slot = u8;
     type Sub = ();
 
     fn init((): ()) -> (Self::Model, Vec<u8>) {
@@ -39,7 +42,7 @@ impl Program for List {
 
     fn update(model: &mut Self::Model, msg: Msg) -> Vec<u8> {
         match msg {
-            Msg::Reading(rows) | Msg::Fold(rows) => *model = rows,
+            Msg::Reading(rows) | Msg::Fold(rows) | Msg::Of(_, rows) => *model = rows,
             Msg::Act(cause) => return vec![cause],
             Msg::Append(key) => {
                 if model.iter().all(|r| r.0 != key) {
@@ -52,6 +55,13 @@ impl Program for List {
                 .for_each(|r| r.1 += 1),
         }
         Vec::new()
+    }
+
+    fn holds(msg: &Msg) -> Option<Source<u8>> {
+        match msg {
+            Msg::Of(source, _) => Some(Source::Slot(*source)),
+            Msg::Reading(_) | Msg::Append(_) | Msg::Bump(_) | Msg::Act(_) | Msg::Fold(_) => None,
+        }
     }
 
     fn view(model: &Self::Model) -> Node<Msg> {
@@ -210,59 +220,113 @@ proptest! {
     }
 }
 
-/// The turn of an own step that wrote, as the host reports it: pending until a message ends it.
-fn wrote(rt: &mut Runtime<List>, msg: Msg) -> Turn {
-    let (turn, ..) = rt.own(msg);
-    rt.pend(turn);
-    turn
+/// An own step whose write is named `name`: pending until a message ends it.
+fn wrote(rt: &mut Runtime<List>, msg: Msg, name: &str) -> ObjectKey {
+    let name = ObjectKey(name.to_owned());
+    drop(rt.own(msg));
+    drop(rt.pend(name.clone(), []));
+    name
 }
 
-fn turns(of: &[Turn], mask: u8) -> BTreeSet<Turn> {
+fn named(of: &[ObjectKey], mask: u8) -> BTreeSet<ObjectKey> {
     of.iter()
         .enumerate()
         .filter(|(i, _)| mask >> i & 1 == 1)
-        .map(|(_, t)| *t)
+        .map(|(_, name)| name.clone())
         .collect()
+}
+
+fn pending(rt: &Runtime<List>, source: Option<u8>) -> BTreeSet<ObjectKey> {
+    let source = source.map(Source::Slot);
+    rt.pending(source.as_ref()).cloned().collect()
 }
 
 #[derive(Debug, Clone)]
 struct Heard {
+    /// The held source that reads the whole list, or none for a change.
+    source: Option<u8>,
     rows: Rows,
     includes: u8,
     ends: u8,
 }
 
-fn heard() -> impl Strategy<Value = Vec<Heard>> {
-    proptest::collection::vec(
-        (rows(), 0u8..8, 0u8..8).prop_map(|(rows, includes, ends)| Heard {
+impl Heard {
+    fn msg(&self) -> Msg {
+        match self.source {
+            Some(source) => Msg::Of(source, self.rows.clone()),
+            None => Msg::Fold(self.rows.clone()),
+        }
+    }
+}
+
+fn one() -> impl Strategy<Value = Heard> {
+    (proptest::option::of(0u8..2), rows(), 0u8..8, 0u8..8).prop_map(
+        |(source, rows, includes, ends)| Heard {
+            source,
             rows,
             includes,
-            // A message ends only what it includes.
-            ends: ends & includes,
-        }),
-        0..6,
+            ends,
+        },
     )
 }
+
+const SOURCES: [Option<u8>; 3] = [None, Some(0), Some(1)];
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(cases()))]
 
-    /// Law 1 of the plan: a reading is the person's only if it includes a pending turn of theirs; and law 4: a turn
-    /// leaves `pending` exactly when a heard message's `ends` names it.
+    /// Law 1 of the plan: a reading is the person's exactly if its state includes or ends a write of theirs pending for
+    /// its source; and law 4: a write leaves a source's `pending` exactly when a message of that source ends it.
     #[test]
-    fn a_reading_is_theirs_only_if_it_includes_their_turn_and_a_turn_ends_when_named(
-        before in steps(), messages in heard(),
+    fn a_reading_is_theirs_exactly_if_it_speaks_of_their_pending_write(
+        before in steps(), messages in proptest::collection::vec(one(), 0..9),
     ) {
         let mut rt = after(&before);
-        let own: Vec<Turn> = (0..3).map(|k| wrote(&mut rt, Msg::Bump(k))).collect();
-        let mut pending: BTreeSet<Turn> = own.iter().copied().collect();
+        let own: Vec<ObjectKey> = (0..3)
+            .map(|k| wrote(&mut rt, Msg::Bump(k), &format!("w{k}")))
+            .collect();
+        let mut left = SOURCES.map(|_| own.iter().cloned().collect::<BTreeSet<_>>());
         for m in messages {
-            let covered = Covered { includes: turns(&own, m.includes), ends: turns(&own, m.ends) };
-            let (_, whose) = rt.hear(Msg::Fold(m.rows), Hearing::Reading, &covered);
-            let included = !covered.includes.is_disjoint(&pending);
-            prop_assert_eq!(whose == Whose::Person, included);
-            pending.retain(|t| !covered.ends.contains(t));
-            prop_assert_eq!(rt.pending(), &pending);
+            let covered = Covered { includes: named(&own, m.includes), ends: named(&own, m.ends) };
+            let (_, whose) = rt.hear(m.msg(), Hearing::Reading, &covered);
+            let of = SOURCES.iter().zip(&mut left).find(|(source, _)| **source == m.source);
+            let (_, of) = of.expect("a source of the strategy");
+            let speaks = !covered.includes.is_disjoint(of) || !covered.ends.is_disjoint(of);
+            prop_assert_eq!(whose == Whose::Person, speaks);
+            of.retain(|name| !covered.ends.contains(name));
+            for (source, left) in SOURCES.iter().zip(&left) {
+                prop_assert_eq!(&pending(&rt, *source), left);
+            }
+        }
+    }
+
+    /// A write's name and a reading of it commute: the person sees the same whether the page hears the name first or
+    /// the state.
+    #[test]
+    fn a_writes_name_and_a_reading_of_it_commute(
+        before in steps(), waiting in rows(), message in one(),
+    ) {
+        let name = ObjectKey("w".to_owned());
+        let covered = Covered {
+            includes: named(std::slice::from_ref(&name), message.includes),
+            ends: named(std::slice::from_ref(&name), message.ends),
+        };
+        let start = || {
+            let mut rt = after(&before);
+            drop(rt.own(Msg::Bump(0)));
+            drop(rt.reading(Msg::Fold(waiting.clone())));
+            rt
+        };
+        let mut early = start();
+        drop(early.pend(name.clone(), []));
+        drop(early.hear(message.msg(), Hearing::Reading, &covered));
+        let mut late = start();
+        drop(late.hear(message.msg(), Hearing::Reading, &Covered::default()));
+        drop(late.pend(name, [(message.source.map(Source::Slot), covered)]));
+        prop_assert_eq!(early.model(), late.model());
+        prop_assert_eq!(early.waiting(), late.waiting());
+        for source in SOURCES {
+            prop_assert_eq!(pending(&early, source), pending(&late, source));
         }
     }
 
@@ -273,9 +337,9 @@ proptest! {
         before in steps(), waiting in rows(), landed in rows(), key in 0u8..6,
     ) {
         let mut rt = after(&before);
-        let turn = wrote(&mut rt, Msg::Bump(key));
+        let name = wrote(&mut rt, Msg::Bump(key), "w");
         drop(rt.reading(Msg::Reading(waiting)));
-        let covered = Covered { includes: BTreeSet::from([turn]), ends: BTreeSet::from([turn]) };
+        let covered = Covered { includes: BTreeSet::from([name.clone()]), ends: BTreeSet::from([name.clone()]) };
         let (_, whose) = rt.hear(Msg::Fold(landed.clone()), Hearing::Reading, &covered);
         prop_assert_eq!(whose, Whose::Person);
         prop_assert_eq!(rt.model(), &landed);
@@ -283,18 +347,18 @@ proptest! {
     }
 
     /// Law 3 of the plan: a fold that includes only another device's write is not the answer to this device's step,
-    /// and its turn stays pending; the join that includes both is the answer, and `ends` ends the turn.
+    /// and the write stays pending; the join that includes both is the answer, and `ends` ends it.
     #[test]
     fn another_devices_fold_is_not_the_answer(before in steps(), theirs in rows(), joined in rows()) {
         let mut rt = after(&before);
-        let turn = wrote(&mut rt, Msg::Act(7));
+        let name = wrote(&mut rt, Msg::Act(7), "w");
         let (_, whose) = rt.hear(Msg::Fold(theirs), Hearing::Reading, &Covered::default());
         prop_assert_eq!(whose, Whose::Outside);
-        prop_assert_eq!(rt.pending(), &BTreeSet::from([turn]));
-        let covered = Covered { includes: BTreeSet::from([turn]), ends: BTreeSet::from([turn]) };
+        prop_assert_eq!(pending(&rt, None), BTreeSet::from([name.clone()]));
+        let covered = Covered { includes: BTreeSet::from([name.clone()]), ends: BTreeSet::from([name.clone()]) };
         let (_, whose) = rt.hear(Msg::Fold(joined), Hearing::Reading, &covered);
         prop_assert_eq!(whose, Whose::Person);
-        prop_assert!(rt.pending().is_empty());
+        prop_assert!(pending(&rt, None).is_empty());
     }
 
     /// Law 6 of the plan: a reading that is what the person's press already did to the page is taken, with nothing

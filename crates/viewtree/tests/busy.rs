@@ -19,7 +19,7 @@ use viewtree::dom::{Dom, Shape};
 use viewtree::host::{Host, Hosted};
 use viewtree::node::el;
 use viewtree::patch::{self, ROOT};
-use viewtree::{At, Attr, Frontier, Handle, Kinded, Node, On, Program, Tag};
+use viewtree::{Attr, Frontier, Handle, Kinded, Node, On, Program, ReadAt, Tag};
 
 const ROWS: [&str; 2] = ["a", "b"];
 
@@ -333,7 +333,7 @@ proptest! {
 
 /// Nothing here says what state it was read at.
 impl Frontier for Answer {
-    fn at(&self) -> Option<&At> {
-        None
+    fn at(&self) -> ReadAt {
+        ReadAt::Unsaid
     }
 }

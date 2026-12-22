@@ -8,7 +8,7 @@ use viewtree::{Answer, Beside, Source, Text};
 use crate::behind::Behind;
 use crate::never::Never;
 use crate::slot::Slot;
-use viewtree::{At, Frontier};
+use viewtree::{At, Frontier, ReadAt};
 
 /// What the host tells a page: its context `C`, a held reading, an answer, or a stream's frame.
 #[derive(Debug, Clone, TS)]
@@ -193,13 +193,17 @@ impl<C, H, A, S> Input<C, H, A, S, Beside> {
 }
 
 impl<C, H, A, S, B> Frontier for Input<C, H, A, S, B> {
-    fn at(&self) -> Option<&At> {
+    fn at(&self) -> ReadAt {
         match self {
-            Input::Held { at, .. } | Input::Heard { at, .. } => at.as_ref(),
+            Input::Held {
+                reading: Reading::Loading,
+                ..
+            } => ReadAt::Unread,
+            Input::Held { at, .. } | Input::Heard { at, .. } => at.clone().into(),
             Input::Context(_)
             | Input::Answered { .. }
             | Input::Opened { .. }
-            | Input::Lost { .. } => None,
+            | Input::Lost { .. } => ReadAt::Unsaid,
         }
     }
 }

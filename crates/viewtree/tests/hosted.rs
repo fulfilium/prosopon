@@ -19,7 +19,7 @@ use viewtree::page::{HostedPage, Page, Paged, Writes};
 use viewtree::patch::{self, ROOT};
 use viewtree::replica::Computes;
 use viewtree::state::{Known, Update};
-use viewtree::{At, Attr, Frontier, Handle, Node, On, Parts, Tag};
+use viewtree::{Attr, Frontier, Handle, Node, On, Parts, ReadAt, Tag};
 
 use toy::{Held, Marks, TALLY, Tally};
 
@@ -50,8 +50,8 @@ struct Ping {
 }
 
 impl Frontier for Ping {
-    fn at(&self) -> Option<&At> {
-        None
+    fn at(&self) -> ReadAt {
+        ReadAt::Unsaid
     }
 }
 

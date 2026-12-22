@@ -19,9 +19,9 @@ use prodrome_wasm_exports::{Replica, append};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use viewtree::At;
 use viewtree::replica::{Answered, Answers, Folds, Own, Stands, Store};
 use viewtree::state::{ObjectKey, Part};
-use viewtree::{At, Turn};
 
 use crate::covers::{covers, refusals};
 
@@ -308,15 +308,8 @@ impl<R: Recorded> Store for Shelf<R> {
             waiting: Vec::new(),
             refused: Vec::new(),
         };
-        let names: BTreeMap<Turn, &str> = (0..)
-            .map(Turn)
-            .zip(self.own.keys().map(String::as_str))
-            .collect();
-        Ok(covers(&replica, Some(&at), &names)?
-            .includes
-            .iter()
-            .filter_map(|turn| Some(ObjectKey((*names.get(turn)?).to_owned())))
-            .collect())
+        let own = self.own.keys().cloned().map(ObjectKey).collect();
+        Ok(covers(&replica, Some(&at), &own)?.includes)
     }
 
     fn descends(

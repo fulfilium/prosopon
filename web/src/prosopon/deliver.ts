@@ -25,7 +25,7 @@ export const named = (page: Page, input: Carrying): string =>
 
 export const deliver = (page: Page, input: Carrying): Uint8Array | undefined =>
   input.type === "Held" && input.reading.type === "Val" && input.reading.v.type === "Done"
-    ? page.reply(JSON.stringify({ type: "Held", ask: input.ask, behind: input.behind }), input.reading.v.body)
+    ? page.reply(JSON.stringify({ type: "Held", ask: input.ask, behind: input.behind, at: input.at ?? null }), input.reading.v.body)
     : input.type === "Answered" && input.answer.type === "Done"
       ? page.reply(JSON.stringify({ type: "Answered", ask: input.ask }), input.answer.body)
       : input.type === "Stored"

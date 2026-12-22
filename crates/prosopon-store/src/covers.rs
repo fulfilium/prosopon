@@ -8,7 +8,8 @@ use prodrome::dag::Absent;
 use prodrome::event::Hash;
 use prodrome::schema::Schema;
 use prodrome_wasm_exports::Replica;
-use viewtree::{At, Covered, Turn};
+use viewtree::state::ObjectKey;
+use viewtree::{At, Covered};
 
 /// Every object the replica holds that is refused, with the words of the refusal: the objects the store of
 /// record refused, and every object that rests on one of them. A write over a refused write can never land, so it
@@ -29,8 +30,8 @@ pub fn refusals<E: Schema>(replica: &Replica<E>) -> Result<BTreeMap<Hash, String
     Ok(words)
 }
 
-/// The pending turns whose write is in the history of the state `at` names, and, of those, the turns whose
-/// object `at` no longer lists as waiting at the box: the write has landed. A turn whose object is refused ends
+/// The writes that are in the history of the state `at` names, and, of those, the ones
+/// `at` no longer lists as waiting at the box: the write has landed. A turn whose object is refused ends
 /// too, in every state, because a refused write is in no history: a write the store refused, or one over such a
 /// write (see [`refusals`]).
 ///
@@ -43,7 +44,7 @@ pub fn refusals<E: Schema>(replica: &Replica<E>) -> Result<BTreeMap<Hash, String
 pub fn covers<E: Schema>(
     replica: &Replica<E>,
     at: Option<&At>,
-    pending: &BTreeMap<Turn, &str>,
+    writes: &BTreeSet<ObjectKey>,
 ) -> Result<Covered, String> {
     let Some(at) = at else {
         return Ok(Covered::default());
@@ -61,23 +62,23 @@ pub fn covers<E: Schema>(
         .filter_map(|name| Hash::new(name.as_str()).ok())
         .collect();
     let refused = refusals(replica)?;
-    let objects: BTreeMap<Turn, Hash> = pending
+    let objects: BTreeMap<&ObjectKey, Hash> = writes
         .iter()
-        .filter_map(|(turn, object)| Some((*turn, Hash::new(*object).ok()?)))
+        .filter_map(|write| Some((write, Hash::new(write.0.as_str()).ok()?)))
         .collect();
-    let includes: BTreeSet<Turn> = objects
+    let includes: BTreeSet<ObjectKey> = objects
         .iter()
         .filter(|(_, object)| seen.contains(object))
-        .map(|(turn, _)| *turn)
+        .map(|(write, _)| (*write).clone())
         .collect();
     Ok(Covered {
         ends: objects
             .iter()
-            .filter(|(turn, object)| {
-                (includes.contains(turn) || refused.contains_key(object))
+            .filter(|(write, object)| {
+                (includes.contains(write) || refused.contains_key(object))
                     && !waiting.contains(object)
             })
-            .map(|(turn, _)| *turn)
+            .map(|(write, _)| (*write).clone())
             .collect(),
         includes,
     })

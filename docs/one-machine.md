@@ -50,7 +50,7 @@ runtime already sees. Its pieces, and what this plan does with each:
 | cause-derived keeps | What it is here | What this plan simplifies further |
 |---|---|---|
 | (a) an `Asked` hearing is the person's, transitively; `Again` is an ask | a read the person's frame caused is the person's | unchanged. With writes going to a part instead of `Post`, fewer frames ask at all. |
-| (c) `Turn` and the frontier `At`; `pending: BTreeSet<Turn>` | pending = own writes not under the store of record's frontier | the turn becomes the **object** the write sealed. `pending` is a set difference the replica computes (`own \ ↓frontier`), so the runtime keeps no counter. |
+| (c) the written object and the frontier `At`; the runtime's pending writes | pending = own writes not under the store of record's frontier | the write is already the **object** it sealed. `pending` becomes a set difference the replica computes (`own \ ↓frontier`), so the runtime keeps no counter. |
 | `covers(replica, at, pending) -> (includes, ends)` in `prosopon-store` | the one seam between L0 and L1 | becomes `Known<P>`: the same function, returned to the page as part of the state as known here, instead of a pair of sets handed to `hear`. |
 | (b) the optimistic page as a homomorphism, a property a page may have | the law every page satisfies by construction: the local replica already holds the tap | stops being a page's choice. The tap is written to the local replica, so `view(fold(s + a))` is drawn from `fold(s + a)` itself. |
 | the Still gate, unchanged | the threshold for position | unchanged, and its reason is narrowed: it guards position, not knowledge. |
@@ -269,7 +269,7 @@ place each, plus a view and world effects.
 
 | It falls out | As | Deletes (present mechanism) | Does not delete |
 |---|---|---|---|
-| pending | `own \ ↓frontier`: my objects not under the store of record's frontier | `Program::Cause`, `owes`, `settles`, `Runtime.owed` (cause-derived already removes these); cause-derived's `Turn` counter and `pending: BTreeSet<Turn>`; the example's `State::Sending` and act counter `acts`; the application's per-page "asks in flight" lists and timers that say a write is late | the store of record's frontier on each reading (`At`); the inclusion test (`covers`) |
+| pending | `own \ ↓frontier`: my objects not under the store of record's frontier | `Program::Cause`, `owes`, `settles`, `Runtime.owed` (cause-derived already removes these); cause-derived's list of pending writes; the example's `State::Sending` and act counter `acts`; the application's per-page "asks in flight" lists and timers that say a write is late | the store of record's frontier on each reading (`At`); the inclusion test (`covers`) |
 | optimistic drawing | the local replica already holds the tap, so `view(read(k ∪ {e}))` is drawn from the replica | each page's "mark it sent at once" branch (the example's `act` setting `Sending`); the pattern of drawing a guess and then reconciling it with the answer | nothing: law H makes it true by construction |
 | "the person's own" | the authoring replica: the actor that sealed the object is this device's key | cause-derived's `Whose::Person` decision for store readings; the application's "own" annotations on rows | `Whose` for asks (cause-derived (a)), since a plain `Get` has no author |
 | the Still gate | when to take the join of a remote state into what is shown | nothing. It is the threshold for position. | `still()`, `Window`, `drawn_alike`; cause-derived's one held state, now "the newest remote state per part" |
@@ -573,7 +573,7 @@ line per state:
 |---|---|---|---|---|---|
 | `Part` with `Event` and `apply` | a schema (shared) or a register (local) | Prodrome schemas; `memo::Tree` | C, M | a local part's update is any `End(P)`, so there is nothing to check; a shared part's is tested by C | the page's own `Msg` cases for readings and answers |
 | `Place` (three kinds) | where a part lives, chosen once | Prodrome store genesis; the overlay | none of its own; consequences under L1 | a part's place is in its declaration and nowhere else | `Slot`, `Sub` |
-| `Known<S>`, `KnownPart<P>` and `Gap` (three kinds, keyed by object) | the state as known here, and the difference to the store of record | `covers` (cause-derived); the Prodrome's refused set; the replica's sync outcome | G | computed by one function in `prosopon-store` | `Cause`, `owes`, `settles`, `Turn`, every page's sending and refused states |
+| `Known<S>`, `KnownPart<P>` and `Gap` (three kinds, keyed by object) | the state as known here, and the difference to the store of record | `covers` (cause-derived); the Prodrome's refused set; the replica's sync outcome | G | computed by one function in `prosopon-store` | `Cause`, `owes`, `settles`, the runtime's pending writes, every page's sending and refused states |
 | `Update<State>` | a value of the update monoid | lenses are new to Prosopon; the monoid is `End(State)` | L, M | built only from lens setters and part writes | `Vec<Effect>` for writes |
 | `#[derive(Parts)]` | the product and its lenses | nothing in Prosopon; proc macros already used for `FromJson` | L | lenses are generated, so the laws hold for every field | hand-written getters and setters |
 

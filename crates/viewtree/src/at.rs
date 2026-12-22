@@ -3,13 +3,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_json::FromJson;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::program::{Covered, Turn};
+use crate::program::Covered;
+use crate::state::ObjectKey;
 
 /// The state a reading was read at: the heads of each chain it read, the objects the box still has open, and the
 /// objects it turned down.
-#[derive(Debug, Clone, PartialEq, Eq, FromJson, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub struct At {
     pub read: BTreeMap<String, Vec<String>>,
     pub waiting: Vec<String>,
@@ -17,31 +19,49 @@ pub struct At {
 }
 
 impl At {
-    /// What the state holds of `pending`, when `read` names every object the state holds: a turn's write is
-    /// included when its object is named, and the turn ends when the box has had its last word on it, which is to
-    /// refuse it or to hold it with nothing open on it. A box with a history to walk tells it from a replica instead
-    /// (`prosopon_store::covers`).
+    /// What the state holds of `writes`, when `read` names every object of them the state holds: a write is included
+    /// when its object is named, and it ends when the box has had its last word on it, which is to refuse it or to
+    /// hold it with nothing open on it. A refused write is in no state, so it is ended and never included. Heads alone
+    /// do not name a write another stands on: a host with a replica of the history tells that from it
+    /// (`prosopon_store::covers`), and one without asks the box by name.
     #[must_use]
-    pub fn named(&self, pending: &BTreeMap<Turn, &str>) -> Covered {
+    pub fn named(&self, writes: &BTreeSet<ObjectKey>) -> Covered {
         let held: BTreeSet<&str> = self.read.values().flatten().map(String::as_str).collect();
-        let includes: BTreeSet<Turn> = pending
+        let includes: BTreeSet<ObjectKey> = writes
             .iter()
-            .filter(|(_, object)| held.contains(**object))
-            .map(|(turn, _)| *turn)
+            .filter(|write| held.contains(write.0.as_str()))
+            .cloned()
             .collect();
-        let ends = pending
+        let ends = writes
             .iter()
-            .filter(|(turn, object)| {
-                (includes.contains(turn) || self.refused.iter().any(|name| name == **object))
-                    && !self.waiting.iter().any(|name| name == **object)
+            .filter(|write| {
+                (includes.contains(write) || self.refused.contains(&write.0))
+                    && !self.waiting.contains(&write.0)
             })
-            .map(|(turn, _)| *turn)
+            .cloned()
             .collect();
         Covered { includes, ends }
     }
 }
 
-/// An input that may say the state its reading was read at.
+/// What a message says about the state it was read at.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum ReadAt {
+    /// The source has read nothing yet, so the message is no reading: the source has not loaded.
+    Unread,
+    /// The message does not say.
+    #[default]
+    Unsaid,
+    State(At),
+}
+
+impl From<Option<At>> for ReadAt {
+    fn from(at: Option<At>) -> Self {
+        at.map_or(Self::Unsaid, Self::State)
+    }
+}
+
+/// An input or a reply that says what it was read at.
 pub trait Frontier {
-    fn at(&self) -> Option<&At>;
+    fn at(&self) -> ReadAt;
 }
