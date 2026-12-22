@@ -116,9 +116,7 @@ impl Page for Recipes {
             Act::Search(Heard::Enter | Heard::Escape) => Update::none(),
             Act::Light(tag) => {
                 let mut lit = known.lit.value.clone();
-                if !lit.remove(&tag) {
-                    lit.insert(tag);
-                }
+                flip(&mut lit, tag);
                 Recipes::lit(lit)
             }
             Act::Clear => Recipes::search(String::new()).then(Recipes::lit(BTreeSet::new())),
@@ -128,34 +126,30 @@ impl Page for Recipes {
                 Screen::Recipe(id, _) => Screen::Recipe(id.clone(), Over::Editing(draft)),
                 Screen::Box => Screen::Box,
             }),
-            Act::Save => match screen {
-                Screen::Adding(draft) => draft.recipe().map_or_else(
-                    |_| Update::none(),
-                    |recipe| {
+            Act::Save => {
+                let written = match screen {
+                    Screen::Adding(draft) => {
                         let names = &known.names.value;
                         let id = format!("{}-{}", names.prefix, names.made);
-                        let entry = Entry::Put(recipe);
-                        Recipes::book(Change { id, entry })
-                            .then(Recipes::names(Names {
-                                made: names.made + 1,
-                                ..names.clone()
-                            }))
-                            .then(Recipes::screen(Screen::Box))
-                    },
-                ),
-                Screen::Recipe(id, Over::Editing(draft)) => draft.recipe().map_or_else(
-                    |_| Update::none(),
-                    |recipe| {
-                        let entry = Entry::Put(recipe);
-                        Recipes::book(Change {
-                            id: id.clone(),
-                            entry,
-                        })
-                        .then(Recipes::screen(Screen::Recipe(id.clone(), Over::Nothing)))
-                    },
-                ),
-                Screen::Box | Screen::Recipe(..) => Update::none(),
-            },
+                        let made = names.made + 1;
+                        let next = Recipes::names(Names {
+                            made,
+                            ..names.clone()
+                        });
+                        Some((draft, id, next.then(Recipes::screen(Screen::Box))))
+                    }
+                    Screen::Recipe(id, Over::Editing(draft)) => {
+                        let shut = Screen::Recipe(id.clone(), Over::Nothing);
+                        Some((draft, id.clone(), Recipes::screen(shut)))
+                    }
+                    Screen::Box | Screen::Recipe(..) => None,
+                };
+                let saved = written.and_then(|(draft, id, next)| {
+                    let entry = Entry::Put(draft.recipe().ok()?);
+                    Some(Recipes::book(Change { id, entry }).then(next))
+                });
+                saved.unwrap_or_else(Update::none)
+            }
             Act::Delete => open.map_or_else(Update::none, |(id, recipe)| {
                 let undo = Change {
                     id: id.clone(),
@@ -181,10 +175,7 @@ impl Page for Recipes {
             }),
             Act::Tick(ingredient) => open.map_or_else(Update::none, |(id, _)| {
                 let mut ticked = known.ticked.value.clone();
-                let of = ticked.entry(id.clone()).or_default();
-                if !of.remove(&ingredient) {
-                    of.insert(ingredient);
-                }
+                flip(ticked.entry(id.clone()).or_default(), ingredient);
                 Recipes::ticked(ticked)
             }),
         };
@@ -202,6 +193,13 @@ impl Page for Recipes {
                 None => shelf(known),
             },
         }
+    }
+}
+
+/// Takes `one` out of the set, or puts it in.
+fn flip<T: Ord>(set: &mut BTreeSet<T>, one: T) {
+    if !set.remove(&one) {
+        set.insert(one);
     }
 }
 
@@ -359,9 +357,7 @@ fn form(heading: &str, draft: &Draft, shut: Screen) -> Option<Node<Act>> {
     );
     let tags = chips(&draft.tags, |tag| {
         let mut next = draft.clone();
-        if !next.tags.remove(&tag) {
-            next.tags.insert(tag);
-        }
+        flip(&mut next.tags, tag);
         Act::Write(next)
     });
     let rows: Vec<Node<Act>> = draft

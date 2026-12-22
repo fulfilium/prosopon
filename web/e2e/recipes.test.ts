@@ -123,4 +123,7 @@ phone.scene("added with the box out of reach, then edited", async () => {
   await tap("Edit");
   await says("Add ingredient");
   await shot("edit");
+  await page.type("#time", "5");
+  await page.clickText(".sheet button", "Save");
+  await says("205 min");
 });
