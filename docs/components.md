@@ -439,9 +439,9 @@ over(State::answers, pile(                       // a prism: loading | refused |
 ### What is compiled now
 
 The two pages are compiled files in `crates/components/examples/` (`about.rs`, `keyed_list.rs`), and
-the catalogue prints them with a third, `shared_list.rs`: a store's schema, a part placed `shared`, a
-write from an act, a refusal on its row and a store of record the page holds. They use master's
-names, which differ from the sketches here:
+the catalogue prints them with a third, `shared_list.rs`: a record kept by name and placed `shared`, a
+write from an act, a removal that can be undone, a refusal on its row and a store of record the page
+holds. They use master's names, which differ from the sketches here:
 
 - the back of a page is `Back::Nowhere`, not `Back::None`;
 - the About page is `page(head("About this office"), read(&A).zip(read(&B)), |&(a, b)| ..)` with `question!`
@@ -826,7 +826,8 @@ Stages in the same wave need nothing from each other and can run at the same tim
     inverse of a write. It took the recipe box's schema body, `Part`, `Recorded` and `Folded`.
     Also done, from run 2's list: the room at a page's end under a notice, a refused row that keeps
     its press's label, the search field's clear cross, the gap around a list, and the catalogue's
-    misread lines.
+    misread lines. Also done: the worked page with a shared part keeps its list with those records, and
+    its "Got it" can be undone. A count that is not zero is stored by `records::not_zero`.
 
 ## 12. The order of the catalogue, and what a page reads as
 
