@@ -333,6 +333,26 @@
   background: var(--rule);
 }
 
+/* A sheet's header is its title, and the cross at its end says that the press on it closes the sheet. */
+.sheet > .disclosure > .fold {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.sheet > .disclosure > .fold .chevron {
+  width: auto;
+  height: auto;
+  border: 0;
+  transform: none;
+  color: var(--ink-muted);
+  font-size: 1.75em; /* em: a glyph beside the title */
+  font-weight: 400;
+}
+
+.sheet > .disclosure > .fold .chevron::after {
+  content: "\00d7" / "";
+}
+
 /* The body keeps clear of the sheet's sides and of the screen's foot. */
 .sheet > .disclosure > .fold-body {
   padding: 0 var(--s-3) max(var(--s-3), env(safe-area-inset-bottom));
