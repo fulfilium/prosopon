@@ -713,7 +713,7 @@ kept; this is its record.
 | parts drawn by hand that the catalogue has | 0 | no `el(..)`, no class, no bare wrapper; one `Msg` wrapper (the search's `Heard`) and the forwarding arms for the search and `HostedPage` |
 | lines that are not content, list page | under 25 | about 59: 33 in the page and its declarations, 26 in `Writes`, `HostedPage` and the export; schema (47 lines of code) and shared part (41) apart |
 | compile round-trips | reported | 7 failed runs: 4 `cargo build`, 1 `tsc`, 1 `clippy` and 1 test build that lacked `alsa` outside `nix develop` (run 1 had 17) |
-| send-backs | reported | not yet reviewed |
+| send-backs | reported | 0; the page was accepted as written |
 
 The counts of lines were made by hand over a script's list of code lines. Of the schema's lines 21, and of the shared
 part's 29, stand in the worked shared page with only the names changed. The page was written from the catalogue; for
@@ -727,9 +727,22 @@ No part was missing: the page put no "missing:" label. What it lacked, most need
 3. A refusal that is final: a refused item always offers "Try again".
 4. A shared part for a map of records (the schema's body, `Part`, `Recorded`, `Folded`).
 5. A `HostedPage` for a page whose only ask is one of its own writes.
-6. A list that does not put the next row's press under the finger when a row leaves.
+6. A list that does not put the next row's press under the finger when a row leaves. The library already drops a press
+   on a control that moved in the last 500 ms (`web/src/prosopon/stay.ts`), so such a row takes no second tap; the
+   catalogue does not say it.
 
 At phone width the clear cross of a search field is under 44 px.
+
+What was misread or not understood in the catalogue:
+
+| The catalogue | What would have helped |
+|---|---|
+| the worked shared page imports `Value`, but its fields are `Vec::new()` | one field written and parsed, with the `Value` constructor |
+| `Effect::Offer { words, label, ask }` | "the notice stands whether or not the store refuses the write" |
+| the worked `HostedPage::reply` returns `None` | "an `Offer` comes back as `Reply::Answered { ask }`; return its act" |
+| `item(..).draw(mark)` | "a refused row's press reads Try again" |
+| `Computes::tab()` in the worked page, `Computes::server` listed | which one gives the page a loading state |
+| "add the name to `names` and `assets` in `flake.nix`" | how to build and run a scene without the flake (`scripts/web-test.sh`), and an example `index.html` |
 
 ## 11. Stages after this paper
 
