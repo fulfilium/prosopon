@@ -79,9 +79,10 @@ export namespace sources {
     return () => cancelAnimationFrame(f)
   }
 
-  // What the source of a page runtime (`viewtree::page`, `viewtree::reads`) says: an answer, with its text beside it, the
-  // server not answering, and the network coming back.
-  export type Stored = { readonly type: "Stored"; readonly ask: Handle; readonly body: Uint8Array; readonly at: number } | { readonly type: "Unreached" | "Online"; readonly ask: Handle }
+  // What the source of a page runtime (`viewtree::page`, `viewtree::reads`) says: an answer, with its text beside it and the
+  // instant it was heard; the server answering that it will not, in its words (a status below 500); the server not
+  // answering (a status of 500 or more, or no response); and the network coming back.
+  export type Stored = { readonly type: "Stored"; readonly ask: Handle; readonly body: Uint8Array; readonly at: number } | { readonly type: "Refused"; readonly ask: Handle; readonly words: string } | { readonly type: "Unreached" | "Online"; readonly ask: Handle }
 
   // A conversation with a server: `request` is made, its answer told, and made again `again` ms after each answer, which is
   // how the page hears what another device wrote. A timer is the plainest way to hear, since the server offers no long
@@ -107,7 +108,11 @@ export namespace sources {
     const once = (): void => {
       request(stop.signal)
         .then(async response => {
-          if (!response.ok) return send({ type: "Unreached", ask })
+          if (response.status >= 500) return send({ type: "Unreached", ask })
+          if (!response.ok) {
+            const said = (await response.text()).trim()
+            return send({ type: "Refused", ask, words: said === "" ? `${response.status} ${response.statusText}`.trim() : said })
+          }
           send({ type: "Stored", ask, body: new Uint8Array(await response.arrayBuffer()), at: Date.now() })
           timer = setTimeout(once, again)
         })

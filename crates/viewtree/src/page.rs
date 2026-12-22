@@ -146,6 +146,8 @@ pub enum Heard<A> {
     Took(A),
     /// The store did not answer.
     Unreached,
+    /// The store answered that it will not, in these words.
+    Refused(String),
     /// The network is back.
     Online,
 }
@@ -275,7 +277,7 @@ impl<G: Writes> Running<G> {
                         }
                     }
                     Heard::Online => Reach::Online,
-                    Heard::Unreached => Reach::Offline,
+                    Heard::Unreached | Heard::Refused(_) => Reach::Offline,
                 };
                 self.refresh()?;
                 Ok(Vec::new())
@@ -353,8 +355,9 @@ impl<G: Writes> Program for Paged<G> {
 pub use hosted::{HostedPage, Input, Reply};
 
 /// A page a host drives over JSON. The store's source talks in three inputs of its own, named by the handle of the
-/// `Store` slot: `{"type": "Stored", "ask", "at"}` (the instant it was heard, in milliseconds since the epoch) with the store's answer as its text, `{"type": "Unreached", "ask"}`, and
-/// `{"type": "Online", "ask"}`. A page's own inputs must not use those three names.
+/// `Store` slot: `{"type": "Stored", "ask", "at"}` (the instant it was heard, in milliseconds since the epoch) with the
+/// store's answer as its text, `{"type": "Unreached", "ask"}`, `{"type": "Refused", "ask", "words"}` (the server answered
+/// that it will not, in its own words) and `{"type": "Online", "ask"}`. A page's own inputs must not use those four names.
 #[cfg(feature = "host")]
 mod hosted {
     use prodrome_json::{At as Json, FromJson, Refused};
@@ -401,6 +404,7 @@ mod hosted {
     #[serde(tag = "type")]
     enum Said {
         Unreached { ask: Handle },
+        Refused { ask: Handle, words: String },
         Online { ask: Handle },
     }
 
@@ -413,6 +417,7 @@ mod hosted {
     /// An input of the store's source, or of the page's.
     pub enum Input<I> {
         Unreached(Handle),
+        Refused(Handle, String),
         Online(Handle),
         Page(I),
     }
@@ -428,6 +433,7 @@ mod hosted {
             at.read::<Said>()
                 .map(|said| match said {
                     Said::Unreached { ask } => Self::Unreached(ask),
+                    Said::Refused { ask, words } => Self::Refused(ask, words),
                     Said::Online { ask } => Self::Online(ask),
                 })
                 .or_else(|_| at.read().map(Self::Page))
@@ -445,7 +451,7 @@ mod hosted {
     impl<I: Frontier> Frontier for Input<I> {
         fn at(&self) -> Option<&At> {
             match self {
-                Self::Unreached(_) | Self::Online(_) => None,
+                Self::Unreached(_) | Self::Refused(..) | Self::Online(_) => None,
                 Self::Page(input) => input.at(),
             }
         }
@@ -456,6 +462,7 @@ mod hosted {
         pub(crate) fn heard<X>(self) -> Result<(Handle, Heard<X>), I> {
             match self {
                 Self::Unreached(handle) => Ok((handle, Heard::Unreached)),
+                Self::Refused(handle, words) => Ok((handle, Heard::Refused(words))),
                 Self::Online(handle) => Ok((handle, Heard::Online)),
                 Self::Page(input) => Err(input),
             }

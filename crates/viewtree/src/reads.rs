@@ -69,11 +69,11 @@ pub struct Answer {
     pub at: i64,
 }
 
-/// A body held, and when it was heard.
+/// What the server last said to a path: a body, and when it was heard, or that it will not answer, in its words.
 #[derive(Debug, Clone, PartialEq)]
-struct Held {
-    body: Vec<u8>,
-    at: i64,
+enum Held {
+    Body { body: Vec<u8>, at: i64 },
+    Refused { words: String },
 }
 
 /// The newest answer to each path, as the server last said it, and whether it was reached.
@@ -95,16 +95,25 @@ impl Default for Newest {
 impl Newest {
     /// The server answered `path`: the body replaces the one before it, and the server is reached.
     pub fn hear(&mut self, Answer { path, body, at }: Answer) {
-        self.held.insert(path, Held { body, at });
+        self.held.insert(path, Held::Body { body, at });
         self.reach = Reach::Online;
+    }
+
+    /// The server answered `path` that it will not, in these words. They stand in place of what it said before, and the
+    /// source waits to ask again.
+    pub fn refuse(&mut self, path: String, words: String) {
+        self.held.insert(path, Held::Refused { words });
+        self.reach = Reach::Offline;
     }
 
     /// When the newest of the answers held to `paths` was heard; none while none of them has come.
     fn latest(&self, paths: &BTreeSet<String>) -> Option<i64> {
         paths
             .iter()
-            .filter_map(|path| self.held.get(path))
-            .map(|held| held.at)
+            .filter_map(|path| match self.held.get(path) {
+                Some(Held::Body { at, .. }) => Some(*at),
+                Some(Held::Refused { .. }) | None => None,
+            })
             .max()
     }
 
@@ -124,12 +133,13 @@ impl Newest {
 
     fn standing<A: FromJson>(&self, path: &str) -> Reading<A> {
         match (self.held.get(path), self.reach) {
-            (Some(Held { body, .. }), _) => prodrome_json::from_slice(body).map_or_else(
-                |_| Reading::Error {
-                    e: NO_ANSWER.to_owned(),
+            (Some(Held::Body { body, .. }), _) => prodrome_json::from_slice(body).map_or_else(
+                |refused| Reading::Error {
+                    e: refused.to_string(),
                 },
                 |v| Reading::Val { v },
             ),
+            (Some(Held::Refused { words }), _) => Reading::Error { e: words.clone() },
             (None, Reach::Online) => Reading::Loading,
             (None, Reach::Offline) => Reading::Error {
                 e: NO_ANSWER.to_owned(),
@@ -386,8 +396,15 @@ kinded!(Slot: Path, Network);
 
 #[derive(Clone)]
 pub enum Msg {
-    /// A path was answered with a body, or the server was not reached, or the network is back.
-    Heard(Heard<Answer>),
+    /// A path was answered with a body.
+    Took(Answer),
+    /// A path was answered that the server will not, in these words.
+    Refused { path: String, words: String },
+    /// The server was not reached.
+    Unreached,
+    /// The network is back.
+    Online,
+    /// The person asked again.
     Again,
 }
 
@@ -405,9 +422,10 @@ impl<D: Defines, F: Frame> Program for Reads<D, F> {
 
     fn update(newest: &mut Newest, msg: Msg) -> Vec<Never> {
         match msg {
-            Msg::Heard(Heard::Took(answer)) => newest.hear(answer),
-            Msg::Heard(Heard::Unreached) => newest.lose(),
-            Msg::Heard(Heard::Online) | Msg::Again => newest.retry(),
+            Msg::Took(answer) => newest.hear(answer),
+            Msg::Refused { path, words } => newest.refuse(path, words),
+            Msg::Unreached => newest.lose(),
+            Msg::Online | Msg::Again => newest.retry(),
         }
         Vec::new()
     }
@@ -464,8 +482,14 @@ impl<D: Defines, F: Frame> Hosted for Reads<D, F> {
 
     type Input = Input<Never>;
     fn input(input: Input<Never>, ask: impl FnOnce(crate::Handle) -> Option<Slot>) -> Option<Msg> {
-        match input.heard() {
-            Ok((handle, heard)) => ask(handle).map(|_| Msg::Heard(heard)),
+        match input.heard::<Never>() {
+            Ok((handle, heard)) => ask(handle).and_then(|slot| match (heard, slot) {
+                (Heard::Refused(words), Slot::Path(path)) => Some(Msg::Refused { path, words }),
+                (Heard::Unreached, _) => Some(Msg::Unreached),
+                (Heard::Online, _) => Some(Msg::Online),
+                (Heard::Refused(_), Slot::Network) => None,
+                (Heard::Took(never), _) => match never {},
+            }),
             Err(never) => match never {},
         }
     }
@@ -478,11 +502,11 @@ impl<D: Defines, F: Frame> Hosted for Reads<D, F> {
     ) -> Option<Msg> {
         match reply.stored() {
             Ok((handle, at)) => ask(handle).and_then(|slot| match slot {
-                Slot::Path(path) => Some(Msg::Heard(Heard::Took(Answer {
+                Slot::Path(path) => Some(Msg::Took(Answer {
                     path,
                     body: text,
                     at,
-                }))),
+                })),
                 Slot::Network => None,
             }),
             Err(never) => match never {},
