@@ -14,9 +14,14 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # Smaller target directories to keep; a backtrace still names files and lines.
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
 jobs:
-  # Each part needs nothing from another. The steps are written once; what differs is the data.
+  # Each part needs nothing from another. The steps are written once; what differs is the data. `keep` names what the
+  # default branch saves of the part's Nix builds. Each is listed, since a build that a cache answers never fetches its
+  # dependencies' build, which would then be missing from the next save.
   part:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
@@ -32,6 +37,7 @@ jobs:
             run: cargo test --workspace
           # The flake's checks (CATALOGUE.md is current), and the TypeScript over the types the pages are built with.
           - name: flake checks and typescript
+            keep: .#prosopon-ts .#checks.x86_64-linux.catalogue
             run: |
               nix flake check
               types="$(nix build .#prosopon-ts --no-link --print-out-paths)"
@@ -40,15 +46,28 @@ jobs:
               tsc -p web
               scripts/web-test.sh web/test/framework.test.ts web/test/pointer.test.ts web/test/announce.test.ts web/test/hosts.test.ts
           - name: scenes of example
+            keep: .#prosopon-ts .#prosopon-example-wasm .#prosopon-example-wasm.cargoArtifacts
             run: scripts/web-test.sh web/e2e/example.test.ts
           - name: scenes of slides
+            keep: >-
+              .#prosopon-ts .#prosopon-slides-wasm .#prosopon-slides-wasm.cargoArtifacts
+              .#typeset-wasm .#typeset-wasm.cargoArtifacts
             run: scripts/web-test.sh web/e2e/slides.test.ts
           - name: scenes of viewer
+            keep: >-
+              .#prosopon-ts .#prosopon-viewer-wasm .#prosopon-viewer-wasm.cargoArtifacts
+              .#typeset-wasm .#typeset-wasm.cargoArtifacts
             run: scripts/web-test.sh web/e2e/viewer.test.ts
-          - name: scenes of field, hosts and gallery
+          - name: scenes of field hosts and gallery
+            keep: >-
+              .#prosopon-ts .#prosopon-hosts-wasm .#prosopon-hosts-wasm.cargoArtifacts
+              .#prosopon-gallery-wasm .#prosopon-gallery-wasm.cargoArtifacts
             run: scripts/web-test.sh web/e2e/field.test.ts web/e2e/hosts.test.ts web/e2e/gallery.test.ts
           # No scene opens the source field's page, so it is built, served by its one command and fetched here.
           - name: source is served
+            keep: >-
+              .#prosopon-ts .#prosopon-source-wasm .#prosopon-source-wasm.cargoArtifacts
+              .#typeset-full-wasm .#typeset-full-wasm.cargoArtifacts
             run: |
               nix build .#prosopon-source
               nix run .#prosopon-source -- 8788 > serve.log &
@@ -63,11 +82,27 @@ jobs:
               kill "$server"
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      # What a run before this one compiled. It only saves time: Nix takes a stored path only when its name, a hash of
+      # everything that decides it, is the one asked for, and cargo rebuilds what its fingerprints say changed.
+      - name: Restore what was compiled
+        id: cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: &kept |
+            ~/nix-cache
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ci-${{ matrix.name }}-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: ci-${{ matrix.name }}-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}-${{ hashFiles('Cargo.lock') }}-
+      # The Nix daemon reads it as root; made here, the directory is the runner's.
+      - run: mkdir -p "$HOME/nix-cache"
       - uses: cachix/install-nix-action@2126ae7fc54c9df00dd18f7f18754393182c73cd # v31.9.1
         with:
           # The shell runs under `nix develop`, which this step has to be able to start first.
           extra_nix_config: |
             accept-flake-config = true
+            extra-substituters = file:///home/runner/nix-cache?trusted=1
       - name: ${{ matrix.name }}
         # In the flake's dev shell, which carries the pinned toolchain and the browser.
         shell: nix develop --command bash -euo pipefail {0}
@@ -83,6 +118,23 @@ jobs:
           name: pictures of ${{ matrix.name }}
           path: pictures
           if-no-files-found: ignore
+      # A pull request reads the default branch's cache, and the default branch writes it.
+      - name: Gather the Nix builds to keep
+        if: github.ref == 'refs/heads/master'
+        env:
+          KEEP: ${{ matrix.keep }}
+        run: |
+          if [[ -n "$KEEP" ]]; then
+            nix build --no-link $KEEP
+            rm -rf "$HOME/nix-cache"
+            nix copy --to "file://$HOME/nix-cache?compression=zstd" $KEEP
+          fi
+      - name: Save what was compiled
+        if: github.ref == 'refs/heads/master'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: *kept
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
   # The merge gate reads this name.
   check:
