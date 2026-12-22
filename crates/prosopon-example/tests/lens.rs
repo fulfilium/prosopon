@@ -3,7 +3,7 @@
 
 use proptest::prelude::*;
 use prosopon_example::added::Added;
-use prosopon_example::office::{CLOSED, Office};
+use prosopon_example::office::{self, CLOSED};
 use prosopon_example::tasks::{Event, Tasks};
 use prosopon_store::shelf::Shelf;
 use viewtree::laws::lens;
@@ -29,7 +29,7 @@ fn event() -> impl Strategy<Value = Event> {
 proptest! {
     #[test]
     fn law_h_for_added(log in prop::collection::vec(event(), 0..6), id in "[a-z]{1,4}") {
-        let mut office = Office::open().expect("an office");
+        let mut office = office::open().expect("an office");
         let mut other = Shelf::<Tasks>::new("bea", EPOCH, office.frame(&[]).expect("a frame").objects)
             .expect("a shelf");
         for (at, event) in log.iter().enumerate() {

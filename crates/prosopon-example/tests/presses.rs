@@ -1,7 +1,7 @@
 //! Every press of the example answers, in a page with no rows, one row and several. A task added while the office is
 //! out of reach counts at once, and its gap says it is kept here.
 
-use prosopon_example::office::{ADDED, Office};
+use prosopon_example::office::{self, ADDED};
 use prosopon_example::{Act, ExampleProgram};
 use viewtree::gap::OFFLINE;
 use viewtree::page::{Heard, Msg};
@@ -9,7 +9,7 @@ use viewtree::state::Gap;
 use viewtree::{Program, silent_presses};
 
 fn opened() -> <ExampleProgram as Program>::Model {
-    let objects = Office::open()
+    let objects = office::open()
         .expect("a store")
         .frame(&[])
         .expect("a frame")
@@ -48,7 +48,7 @@ fn every_press_answers() {
 #[test]
 fn a_task_added_out_of_reach_counts_at_once_and_is_kept_here() {
     let mut model = opened();
-    let answer = Office::open()
+    let answer = office::open()
         .expect("a store")
         .frame(&[ADDED.to_owned()])
         .expect("a frame");

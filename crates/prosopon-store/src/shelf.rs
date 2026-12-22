@@ -119,7 +119,7 @@ pub struct Shelf<R: Recorded> {
     actor: String,
     /// The wall clock, in ms since 1970, when the page's clock read zero.
     epoch: u64,
-    held: BTreeMap<String, Object>,
+    pub(crate) held: BTreeMap<String, Object>,
     own: BTreeMap<String, (R::Event, u64)>,
     frontier: BTreeSet<String>,
 }
