@@ -298,7 +298,8 @@ impl<P: Hosted> Host<P> {
     }
 
     /// The frame's listeners and effects as the host reads them, which names each ask by a handle;
-    /// its patches, and the handles its effects asked. The asks of a frame of the person's are theirs.
+    /// its patches, and the handles its effects asked. The asks of a frame of the person's are theirs,
+    /// and so is an ask of the same kind as one of theirs that waits.
     fn took(
         &mut self,
         frame: Frame<P::Effect, P::Slot, P::Sub>,
@@ -321,8 +322,22 @@ impl<P: Hosted> Host<P> {
                 handle
             })
         }));
-        if whose == Whose::Person {
-            self.theirs.extend(&asked);
+        match whose {
+            Whose::Person => self.theirs.extend(&asked),
+            // An ask made again while the person's is unanswered stays theirs.
+            Whose::Outside => {
+                let waited: BTreeSet<_> = self
+                    .theirs
+                    .iter()
+                    .filter_map(|&handle| self.asks.kind(handle))
+                    .collect();
+                let again = asked.iter().copied().filter(|&handle| {
+                    self.asks
+                        .kind(handle)
+                        .is_some_and(|kind| waited.contains(kind))
+                });
+                self.theirs.extend(again);
+            }
         }
         (frame.patches, asked)
     }
