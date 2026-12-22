@@ -760,9 +760,9 @@ The view gets `&T`, never a standing. The part of a page that reads no answer is
 once next to the reads: a title and any text. The application gives one `Frame` to the runtime, once
 (`Reads<D, F = Plain>`): `Frame::draw` takes the page's `Head` and its `Standing` (`Shown`,
 `Behind { body, since }`, `Loading`, `Refused { words }`) and draws both inside the application's
-chrome, with the `Again` press as the retry. The head is drawn in every standing, so a frame has no
-place to leave it out; a frame that wants the title in the shell's bar (`components::shell::page`)
-draws it there. `since` is when the source heard the newest of the answers the page holds, in
+chrome, with the `Again` press as the retry. Every frame is handed the head in every standing. A frame may ignore it,
+so a law checks that the library's frame draws it; a frame that wants the title in the shell's bar
+(`components::shell::page`) draws it there. `since` is when the source heard the newest of the answers the page holds, in
 milliseconds since the epoch: the source stamps each answer when it arrives, because the runtime is
 pure and has no clock, and the same instant is what `Behind` in the store pages already carries.
 `Behind` is shown only when an answer was heard; offline before a first answer stands as `Refused`.
@@ -809,7 +809,7 @@ These figures were relayed from the application, which this paper does not read.
    not change does not redraw. The head is drawn in every standing. `Behind` is never shown before a
    first answer. Both are property tests in `crates/viewtree/tests/reads.rs`.
 4. **By construction.** The view sees `&T`, so it cannot draw a loading state or a retry of its
-   own. The frame is handed the head with every standing, so none can be drawn without it. The
+   own. Every frame is handed the head with every standing, and the law checks the library's frame draws it. The
    standing is a sum, and `Behind` holds the instant it needs, so it cannot be built without one. There is no store type, so no write can be written. The questions are known before any
    answer comes, because there is no bind. The dependent question is the named `read_after` (§3.3).
 5. **What goes.** In the page: `Hold`, `Ask`, `Model`, `Msg`, the arms, the retry list and
