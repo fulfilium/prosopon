@@ -1,0 +1,1 @@
+Change(genesis='4124673e15233504743da34e9e998ff944c732eecacb8dbd8e528203b638a444', deps=('018f96dd2b784ebd65e2f90ed6c104bc3a91aec5913c47c1609ff5bc90d1bf9a',), event=SpecRevised(todo='flooper', at=datetime(2026, 12, 22, 4, 32, 48, 911301), actor='bmabsout', spec=Offset(delta=0.5, term=Flat(value=0.0)), note='moves +examples'))

@@ -1,0 +1,1 @@
+Change(genesis='4124673e15233504743da34e9e998ff944c732eecacb8dbd8e528203b638a444', deps=('d9a3f412a1ae48cabd28e489c60bd19ce88c0d632985614cf6c8a63049518ea8',), event=SpecRevised(todo='tilesarrangements', at=datetime(2026, 12, 22, 4, 32, 53, 227303), actor='bmabsout', spec=Offset(delta=0.8, term=Flat(value=0.0)), note='An example or a refinement, with no user waiting on it.'))

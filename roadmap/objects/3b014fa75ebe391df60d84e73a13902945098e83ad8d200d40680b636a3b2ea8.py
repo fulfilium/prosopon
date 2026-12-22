@@ -1,0 +1,1 @@
+Change(genesis='4124673e15233504743da34e9e998ff944c732eecacb8dbd8e528203b638a444', deps=('b744350ee613a3fefe8dd59157c31f946bf6cb4eccb49f161ecaa3ec8a303333',), event=SpecRevised(todo='cihalved', at=datetime(2026, 12, 22, 4, 36, 50, 29653), actor='bmabsout', spec=Offset(delta=0.35, term=Flat(value=0.0)), note='A round takes 25 to 40 minutes today.'))
