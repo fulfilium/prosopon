@@ -228,7 +228,7 @@ impl<E> Writes<E> {
 }
 
 impl<S: Store, P: Part<Event = S::Event>> Computes<S, P> {
-    /// The tab folds what it holds.
+    /// Read by the tab, at once: never loading.
     #[must_use]
     pub fn tab() -> Self
     where
@@ -237,7 +237,7 @@ impl<S: Store, P: Part<Event = S::Event>> Computes<S, P> {
         Self::Tab { fold: S::fold }
     }
 
-    /// The server answers the reading named `reading`.
+    /// Read by the server as `reading`: loading until it answers.
     #[must_use]
     pub fn server(reading: &'static str) -> Self
     where

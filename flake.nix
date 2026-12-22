@@ -84,8 +84,8 @@
         # when a rule of the generator is broken.
         catalogue = craneLib.mkCargoDerivation (common // {
           pname = "catalogue";
-          # The catalogue also prints the recipe box's script and its module's types.
-          src = lib.fileset.toSource { root = ./.; fileset = lib.fileset.union rustFiles ./web/src/recipes; };
+          # The catalogue also prints the recipe box's script, its module's types and its `index.html`.
+          src = lib.fileset.toSource { root = ./.; fileset = lib.fileset.unions [ rustFiles ./web/src/recipes ./web/recipes/index.html ]; };
           cargoArtifacts = null;
           buildPhaseCargoCommand = "cargo run --offline --frozen --release -p catalogue > $out";
           doInstallCargoArtifacts = false;

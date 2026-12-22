@@ -16,7 +16,7 @@ pub const STILL_TRYING_AFTER: u64 = 10_000;
 pub const STILL_TRYING: &str = "Not saved yet. Still trying.";
 pub const OFFLINE: &str =
     "Offline. Your changes are kept on this device and go when the connection is back.";
-/// What a refused row's press says in place of its own.
+/// The press that asks a refused question again, where asking is all it does.
 pub const TRY_AGAIN: &str = "Try again";
 
 /// What a row says of its latest write.

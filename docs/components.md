@@ -81,7 +81,7 @@ handles it. At phone width (390 pt) the person sees:
 | just tapped (under 100 ms) | the row in its new standing ("Done" for "Open"); the press reads "Undo" | shown, the same picture as done |
 | on its way | nothing new; the row in place is the answer | hidden for 10 s, then the secondary line reads "Not saved yet. Still trying." in its own height |
 | kept here | nothing on the row; one line pinned to the foot of the page: "Offline. Your changes are kept on this device and go when the connection is back." | hidden on the row, one line per page |
-| refused | the store's words in place of the secondary line, whole, wrapping if long, so the row grows downward and its title and press stay; the press reads "Try again" at its own size | shown |
+| refused | the store's words in place of the secondary line, whole, wrapping if long, so the row grows downward and its title and press stay; the press keeps its label and sends the same act | shown |
 | done | the same as just tapped | shown |
 | undone | an act that removes a row is followed by a toast at the foot, "Removed. Undo", for 5 s; a change in place has its own press as its undo | shown only where the act removes |
 
@@ -824,6 +824,9 @@ Stages in the same wave need nothing from each other and can run at the same tim
     part that keeps records by name (§10 run 2, item 4). An application declares the record and its
     fields, and `prosopon_store::records::Records` gives the stored events, the part, its fold and the
     inverse of a write. It took the recipe box's schema body, `Part`, `Recorded` and `Folded`.
+    Also done, from run 2's list: the room at a page's end under a notice, a refused row that keeps
+    its press's label, the search field's clear cross, the gap around a list, and the catalogue's
+    misread lines.
 
 ## 12. The order of the catalogue, and what a page reads as
 

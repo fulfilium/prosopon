@@ -20,14 +20,15 @@ const LIMIT: usize = 100_000;
 const COMPONENTS_LIMIT: usize = 48_000;
 
 /// The files that the catalogue shows in full: pages that the surface crate compiles, then an application's manifest,
-/// the script that mounts it and the declaration of its module, which `tsc` compiles.
-const PAGES: [&str; 6] = [
+/// the script that mounts it, the declaration of its module, which `tsc` compiles, and its `index.html`.
+const PAGES: [&str; 7] = [
     "crates/components/examples/about.rs",
     "crates/components/examples/keyed_list.rs",
     "crates/components/examples/shared_list.rs",
     "crates/prosopon-recipes/Cargo.toml",
     "web/src/recipes/main.ts",
     "web/src/recipes/recipes.d.ts",
+    "web/recipes/index.html",
 ];
 /// The order a page is written in, for the reader of a page and for a brief.
 const ORDER: &str = "\n## The order of a page\n\n\
@@ -41,16 +42,27 @@ const ORDER: &str = "\n## The order of a page\n\n\
     An application `<app>` is the crate `crates/prosopon-<app>` (`cdylib` and `rlib`, a member of the workspace),\n\
     which exports the page with `viewtree::export_element!` and a demo's `Office`; `web/src/<app>/main.ts`, with `<app>.d.ts` for that module;\n\
     and `web/<app>/index.html`, which links `tokens.css` and `components.css` and loads `./main.js` over\n\
-    `<div id=\"root\">`. Add the name to `names` and `assets` in `flake.nix`. `web/run.sh <app>` builds and serves it.\n";
+    `<div id=\"root\">`. Add the name to `names` and `assets` in `flake.nix`. `web/run.sh <app>` builds and serves it.\n\n\
+    Without the flake, with `esbuild` and `node` on PATH:\n\n\
+    ```sh\n\
+    cargo build --release --target wasm32-unknown-unknown -p prosopon-<app>\n\
+    wasm-bindgen --target web --out-dir <wasm>/web --out-name <app> target/wasm32-unknown-unknown/release/prosopon_<app>.wasm\n\
+    PROSOPON_WASM=<wasm> PROSOPON_ASSETS=<empty dir> web/run.sh <app> build <site>\n\
+    PROSOPON_CHROMIUM=<chromium> scripts/web-test.sh web/e2e/<app>.test.ts\n\
+    ```\n\n\
+    The scene there serves the built page with `serveSite(\"<site>\")`; `serve(\"<app>\")` builds with nix.\n\n\
+    The runtime drops a press on a control that a redraw moved in the last 500 ms, so a list may close up at once when\n\
+    a row leaves.\n";
 
 fn worked_pages(root: &Path) -> Result<String, String> {
     let mut out = String::from(
-        "\n## Worked pages\n\nCompiled files: pages of `crates/components/examples`, then an application's manifest, the script that mounts it and its module's types.\n",
+        "\n## Worked pages\n\nCompiled files: pages of `crates/components/examples`, then an application's manifest, the script that mounts it, its module's types and its `index.html`.\n",
     );
     for path in PAGES {
         let text = std::fs::read_to_string(root.join(path)).map_err(|e| format!("{path}: {e}"))?;
         let language = match Path::new(path).extension().and_then(|e| e.to_str()) {
             Some("ts") => "ts",
+            Some("html") => "html",
             Some("toml") => "toml",
             _ => "rust",
         };

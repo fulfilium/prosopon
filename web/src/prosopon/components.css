@@ -416,11 +416,57 @@
   box-sizing: border-box;
   width: 100%;
   padding: var(--s-2) var(--s-3);
-  border: 2px solid var(--rule);
+  border: 2px solid var(--edge);
   border-radius: var(--r-card);
   background: var(--surface);
   color: inherit;
   font: 400 var(--t-body) / var(--line) var(--f-sans);
+  --edge: var(--rule);
+}
+
+/* A search field's clear cross, drawn here so that its target is a finger's size. A press on a border goes to the
+   field, so the field's edge is a shadow and the cross can take the whole height, without the field growing. Forced
+   colours drop shadows, so there the edge is an outline, which takes no press either; a thicker one marks the focus. */
+.field-input[type="search"] {
+  padding: calc(var(--s-2) + 2px) calc(var(--s-3) + 2px);
+  border: 0;
+  box-shadow: inset 0 0 0 2px var(--edge);
+}
+
+@media (forced-colors: active) {
+  .field-input[type="search"] {
+    outline: 2px solid;
+    outline-offset: -2px;
+  }
+
+  .field-input[type="search"]:focus-visible {
+    outline-width: 4px;
+    outline-offset: -4px;
+  }
+}
+
+.field-input[type="search"]::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  width: var(--tap);
+  height: var(--tap);
+  margin: calc(-1 * var(--s-2) - 2px) calc(-1 * var(--s-3) - 2px);
+  margin-inline-start: 0;
+  cursor: pointer;
+  background: var(--ink-muted);
+  --cross:
+    linear-gradient(45deg, transparent calc(50% - 1px), currentColor 0 calc(50% + 1px), transparent 0) center / 0.75rem 0.75rem no-repeat,
+    linear-gradient(-45deg, transparent calc(50% - 1px), currentColor 0 calc(50% + 1px), transparent 0) center / 0.75rem 0.75rem no-repeat;
+  -webkit-mask: var(--cross);
+  mask: var(--cross);
+}
+
+/* Forced colours replace a background, which is all the cross is, so it keeps the field's own text colour. */
+@media (forced-colors: active) {
+  .field-input[type="search"]::-webkit-search-cancel-button {
+    forced-color-adjust: none;
+    background: currentColor;
+  }
 }
 
 textarea.field-input {
@@ -430,7 +476,7 @@ textarea.field-input {
 }
 
 .field-input[aria-invalid="true"] {
-  border-color: var(--destructive);
+  --edge: var(--destructive);
 }
 
 .field-said {
@@ -801,22 +847,26 @@ body:has(#view.tiled) {
   cursor: pointer;
 }
 
-/* The one line for writes kept on this device, the root's last child, drawn by the runtime. It stays in the
-   flow, so the page ends with room as tall as the line, and it sticks to the viewport's bottom while the page scrolls
-   above it; under an open sheet it is fixed there, because the sheet stands on it. The page may set its colours,
-   `--offline` under the words and `--on-offline` for them; unset, they are a notice's. */
+/* The one line for writes kept on this device, the root's last child, drawn by the runtime. It stands at the
+   viewport's foot, out of the flow, so nothing moves it. `.pinned` holds the page's end in one room for all that
+   stands at the foot, the line and the notices above it (`--room`, `floor.ts`), so the last row scrolls clear of
+   them. A tiled page does not scroll, and each tile scrolls itself: there the line stays in its tile's flow, stuck to
+   the tile's bottom, except under an open sheet, which stands on it. The page may set its colours, `--offline` under
+   the words and `--on-offline` for them; unset, they are a notice's. */
 :where(:root) {
   --offline: var(--ink);
   --on-offline: var(--surface);
 }
 
 .pinned {
-  position: sticky;
-  bottom: 0;
-  margin-top: var(--s-3);
+  margin-top: calc(var(--s-3) + var(--room, 0px));
 }
 
 .pinned > * {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: var(--z-toast);
   margin: 0;
   padding: 0.5rem 1rem;
   background: var(--offline);
@@ -824,11 +874,14 @@ body:has(#view.tiled) {
   font-size: 0.85rem;
 }
 
-body:has(.sheet-layer) .pinned > * {
-  position: fixed;
-  inset-inline: 0;
+body:has(#view.tiled) .pinned {
+  position: sticky;
   bottom: 0;
-  z-index: var(--z-toast);
+  margin-top: var(--s-3);
+}
+
+body:has(#view.tiled):not(:has(.sheet-layer)) .pinned > * {
+  position: static;
 }
 
 /* The named layouts of `components::layout`: how the views of one run sit inside the view that holds them. */
@@ -1008,6 +1061,18 @@ body:has(.sheet-layer) .pinned > * {
 .pile {
   padding: 0;
   list-style: none;
+}
+
+/* A column's gap is the space around a list in it, and a margin adds to a gap, so neither the list nor its first or
+   last row keeps one there. */
+.layout-column > .pile,
+.layout-column > .pile > :first-child {
+  margin-top: 0;
+}
+
+.layout-column > .pile,
+.layout-column > .pile > :last-child {
+  margin-bottom: 0;
 }
 
 .group-heading {
