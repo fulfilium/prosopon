@@ -963,7 +963,7 @@ A page's view as data, the keyed diff that paints it, and the patches a painter 
 - trait Asking // Effects that ask the world, each ask named by an `Ask` the…
 - type Asking::Ask: Ord + Clone
 - enum Syncing<O> { Send { objects: Vec<O>, readings: Vec<String> }, Wait } // The runtime's source: the writes to send and the readings…
-- enum Heard<A> { Took(A), Unreached, Online } // What the store's source says
+- enum Heard<A> { Took(A), Unreached, Refused(String), Online } // What the store's source says
 - enum Slot<A> { Asked(A), Store } // A source the runtime listens to: the answer to one of the…
 - enum Msg<G: Writes> { Act(G::Act), Store(Heard<<Of<G> as Store>::Answer>) }
 - struct Running<G: Writes> { .. }
@@ -977,8 +977,8 @@ A page's view as data, the keyed diff that paints it, and the patches a painter 
 - fn HostedPage::input(input: Self::Input, ask: impl FnOnce(Handle) -> Option<Ask<Self>>) -> Option<Self::Act>
 - type HostedPage::Reply: FromJson
 - fn HostedPage::reply(reply: Self::Reply, text: Vec<u8>, ask: impl FnOnce(Handle) -> Option<Ask<Self>>) -> Option<Self::Act>
-- enum Input<I> { Unreached(Handle), Online(Handle), Page(I) } // An input of the store's source, or of the page's
-- enum Reply<R> { Store(Handle), Page(R) } // The store's answer, or a reply of the page's
+- enum Input<I> { Unreached(Handle), Refused(Handle, String), Online(Handle), Page(I) } // An input of the store's source, or of the page's
+- enum Reply<R> { Store(Handle, i64), Page(R) } // The store's answer, or a reply of the page's
 
 ### viewtree::paint
 - struct Painter<M> { .. } // Also the hash of each lazy part, by the id of the node it…
@@ -1057,8 +1057,10 @@ A page's view as data, the keyed diff that paints it, and the patches a painter 
 - type Question::Answer: FromJson + Clone + 'static
 - fn Question::path(&self) -> String // The path the host fetches for the answer
 - const NO_ANSWER: &str // What a person sees while an answer is missing and the…
-- struct Newest { .. } // The body of the newest answer to each path, as the server…
-- fn Newest::hear(&mut self, path: String, body: Vec<u8>) // The server answered `path`: the body replaces the one…
+- struct Answer { pub path: String, pub body: Vec<u8>, pub at: i64 } // An answer to a path: its body, and the instant the source…
+- struct Newest { .. } // The newest answer to each path, as the server last said it…
+- fn Newest::hear(&mut self, Answer { path, body, at }: Answer) // The server answered `path`: the body replaces the one…
+- fn Newest::refuse(&mut self, path: String, words: String) // The server answered `path` that it will not, in these words
 - fn Newest::lose(&mut self) // The server was not reached
 - fn Newest::retry(&mut self) // The network is back, or the person asked again
 - struct Read<T> { .. } // What to ask and how to stand its answers as a `T`
@@ -1069,21 +1071,24 @@ A page's view as data, the keyed diff that paints it, and the patches a painter 
 - fn Read::zip<U: Clone + 'static>(self, other: Read<U>) -> Read<(T, U)> // Both reads' questions; the answer is both answers once both…
 - fn read<Q: Question>(question: &Q) -> Read<Q::Answer> // The read of one question
 - fn read_after<T: 'static, Q: Question + 'static>(first: Read<T>, ask: fn(&T) -> Q) -> Read<Q::Answer> // The read of a question that depends on an answer: `first`…
-- struct Page<T> { pub reads: Read<T>, pub view: fn(&T) -> Node<Never> } // A page that reads: the answer, and how it is drawn
-- const fn page<T>(reads: Read<T>, view: fn(&T) -> Node<Never>) -> Page<T> // A page of what the server answers
+- struct Head<M> { pub title: String, pub text: Vec<Node<M>> } // The part of a page that reads no answer: its title and the…
+- fn Head::text(mut self, text: Node<M>) -> Self // The same head, with `text` after what it held
+- fn head(title: impl Into<String>) -> Head<Never> // A head of a title alone
+- struct Page<T> { pub head: Head<Never>, pub reads: Read<T>, pub view: fn(&T) -> Node<Never> } // A page that reads: what it says whatever the answers, the…
+- const fn page<T>(head: Head<Never>, reads: Read<T>, view: fn(&T) -> Node<Never>) -> Page<T> // A page of what the server answers
 - trait Defines: 'static // An app's page of reads, as a type the runtime can name
 - type Defines::T: Clone + 'static
 - fn Defines::page() -> Page<Self::T>
-- enum Standing<B> { Shown(B), Behind(B), Loading, Refused { words: String } } // How a page stands, with `B` what it shows
+- enum Standing<B> { Shown(B), Behind { body: B, since: i64 }, Loading, Refused { words: String } } // How a page stands, with `B` what it shows
 - fn Standing::map<C>(self, f: impl FnOnce(B) -> C) -> Standing<C> // The same standing, `f` applied to what is shown
 - struct Again // The press that asks again
 - trait Frame: 'static // How an application draws any page's standing in its chrome
-- fn Frame::draw(standing: Standing<Node<Never>>) -> Node<Again>
+- fn Frame::draw(head: Head<Again>, standing: Standing<Node<Again>>) -> Node<Again> // The head is the page's own and is drawn in every standing…
 - struct Plain // The library's frame
 - struct Reads<D, F = Plain>(..) // The runtime of a page of reads
 - enum Fetching { Get { path: String }, Wait } // The source of a page of reads: a GET of one path, or a wait…
 - enum Slot { Path(String), Network } // The name of a source: one for each path asked, and one for…
-- enum Msg { Heard(Heard<(String, Vec<u8>)>), Again }
+- enum Msg { Took(Answer), Refused { path: String, words: String }, Unreached, Online, Again }
 
 ### viewtree::replica
 - enum Reach { Online, Offline } // Whether the store of record answered the last send

@@ -8,13 +8,16 @@
 //! The set follows from the expression, with one named exception: [`read_after`] asks a question that depends on an
 //! answer, so its set holds the dependent path only once the first answer has come, and the page waits twice.
 //!
-//! [`page`] pairs a read with a view of the answer, `fn(&T) -> Node`. The view is given the answer and never a
-//! standing, so a page cannot forget the loading or the refused case. The application gives one [`Frame`] to the
-//! runtime, once: it draws a page's [`Standing`], the page's own view inside it when there is an answer, in the
-//! application's chrome. [`Plain`] is the frame the library draws when none is given: "Loading…" until every answer
-//! has come and, when the server was not reached and an answer is still missing, the words and a "Try again" press.
-//! An answer already held stays shown through a lost connection, as [`Standing::Behind`]. A page that wants the
-//! standing in its own view reads it with [`Read::reading`].
+//! [`page`] pairs a [`Head`], a read, and a view of the answer, `fn(&T) -> Node`. The head is what the page says
+//! whatever the answers. The view is given the answer and never a standing, so a page cannot forget the loading or
+//! the refused case. The application gives one [`Frame`] to the runtime, once: it draws the head, in every standing,
+//! and the page's [`Standing`], the page's own view inside it when there is an answer, in the application's chrome.
+//! [`Plain`] is the frame the library draws when none is given: "Loading…" until every answer has come and, when the
+//! server was not reached and an answer is still missing, the words and a "Try again" press. An answer already held
+//! stays shown through a lost connection, as [`Standing::Behind`], which says since when: the instant the source
+//! stamped on the newest answer held. A server that refuses a question is a [`Standing::Refused`] in its own words,
+//! as is a body that does not decode, in the decoder's. A page that wants the standing in its own view reads it with
+//! [`Read::reading`].
 //!
 //! The runtime holds the body of the newest answer to each path, as `Computes::Server { newest }` does for a page
 //! that writes, and listens to each path as a [`Fetching::Get`]. Offline, it waits for the network; "Try again", and
