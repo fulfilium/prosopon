@@ -680,9 +680,9 @@ session read the example's `main.ts` and the web host's sources.
 Missing pieces, most needed first (the card has since landed as `item`, §11):
 
 1. Card (row 9 of §9).
-2. Floating button (not in the table of §9).
-3. Numbered rows (not in the table).
-4. An empty list's press (not in the table).
+2. Floating button (not in the table of §9). Done in stage 11: the page's main act, `shell::Body::Acting`.
+3. Numbered rows (not in the table). Done in stage 11: `layout::numbered`.
+4. An empty list's press (not in the table). Done in stage 11: `lists::Empty::Press`.
 5. A store of record that a page hosts (not in the table). Done in stage 11.
 
 The application also had to write two helpers:
@@ -759,7 +759,9 @@ Stages in the same wave need nothing from each other and can run at the same tim
     `#[diagnostic::on_unimplemented]` and its `trybuild` case (§3.6).
     Each needs 8. Pieces that share no module can run at the same time.
     Done so far: the chip row (§9 row 10), with the two layout steps that run 1 asked for,
-    and the store of record that a page hosts.
+    the store of record that a page hosts, the page's main act, numbered rows and an empty list's
+    press. The recipe box says only "No recipes yet" when it is empty, with no press of its own,
+    because the main act "Add" is on the same screen (§10 asks for an Add press there).
 
 ## 12. The order of the catalogue, and what a page reads as
 

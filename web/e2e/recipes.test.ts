@@ -85,7 +85,7 @@ phone.scene("deleted, undone, and the box emptied", async () => {
   await shot("undone");
   for (let left = 3; left > 0; left -= 1) {
     await page.clickNode(`document.querySelector(".item-open")`);
-    await says("missing: numbered rows");
+    await says("More");
     await remove();
   }
   await says("No recipes yet");
