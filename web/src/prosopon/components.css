@@ -87,14 +87,21 @@
   cursor: pointer;
 }
 
+/* The check stands in room that an unlit button keeps too, so lighting one moves neither it nor what comes after. */
+.toggle[aria-pressed] {
+  position: relative;
+  padding-inline: 1.5em; /* em: room for the glyph */
+}
+
 .toggle[aria-pressed="true"] {
   border-color: var(--primary);
   background: var(--tint);
-  font-weight: 600;
 }
 
 .toggle[aria-pressed="true"]::before {
   content: "\2713";
+  position: absolute;
+  left: 0.35em; /* em: within the room */
 }
 
 .toggle .count {
