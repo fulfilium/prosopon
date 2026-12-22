@@ -28,6 +28,7 @@ const open = async (query = ""): Promise<void> => {
   await page.navigate(`${BASE}${query}`);
   await says("Pear porridge");
 };
+const gone = (timeout?: number): Promise<void> => page.waitFor(`document.querySelector(".toast").hidden`, timeout === undefined ? {} : { timeout });
 const width = (text: string): Promise<number> =>
   page.evaluate(`[...document.querySelectorAll("button")].find((b) => b.textContent === ${JSON.stringify(text)}).getBoundingClientRect().width`);
 const openPorridge = async (): Promise<void> => {
@@ -88,6 +89,7 @@ phone.scene("deleted, undone, and the box emptied", async () => {
   await shot("deleted");
   await tap("Undo");
   await says("Pear porridge");
+  await gone();
   await shot("undone");
   for (let left = 3; left > 0; left -= 1) {
     await page.clickNode(`document.querySelector(".item-open")`);
@@ -102,8 +104,54 @@ phone.scene("deleted, undone, and the box emptied", async () => {
   await still();
   const at = `[...document.querySelectorAll(".sheet button")].find((b) => b.textContent === "Add ingredient").getBoundingClientRect().top`;
   const top = await page.evaluate(at);
-  await page.waitFor(`document.querySelector(".toast").hidden`);
+  await gone();
   assert.equal(await page.evaluate(at), top, "a notice that leaves moves the sheet");
+});
+
+const REFUSED = "Only the owner of the box can remove a recipe.";
+
+phone.scene("removed and on its way: the notice is said once, and leaves by itself", async () => {
+  await open("?answer=held");
+  await page.evaluate(`(() => {
+    window.said = [];
+    new MutationObserver((all) => all.forEach(({ target, addedNodes }) => {
+      if (target.closest?.("[role=status]")) addedNodes.forEach((node) => window.said.push(node.textContent));
+    })).observe(document.body, { childList: true, subtree: true });
+  })()`);
+  await openPorridge();
+  await remove();
+  await gone();
+  assert.deepEqual(await page.evaluate(`window.said`), ["Removed."]);
+  assert.equal(await page.evaluate(`document.body.innerText.includes("Pear porridge")`), false);
+});
+
+phone.scene("removed and refused: the recipe is back with the store's words, and the notice is gone", async () => {
+  await open("?answer=refused");
+  await openPorridge();
+  await remove();
+  await says(REFUSED);
+  // Well before its five seconds are over.
+  await gone(1000);
+  await says("Pear porridge");
+  await shot("removed-refused");
+  await page.viewport(1280, 800);
+  await shot("removed-refused-desk");
+  await page.viewport(PHONE[0], PHONE[1]);
+});
+
+phone.scene("removed with the box out of reach, then undone", async () => {
+  await open("?answer=offline");
+  await openPorridge();
+  await remove();
+  await says("Offline.");
+  await shot("removed-offline");
+  await page.viewport(1280, 800);
+  await shot("removed-offline-desk");
+  await page.viewport(PHONE[0], PHONE[1]);
+  await tap("Undo");
+  await says("Pear porridge");
+  await gone();
+  await shot("undone-offline");
 });
 
 phone.scene("added: unavailable without a title, then with a time that is no number", async () => {

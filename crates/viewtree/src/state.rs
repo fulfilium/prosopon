@@ -155,6 +155,8 @@ pub trait Parts: Sized {
     type Known: Clone + Default + Debug + PartialEq;
     /// One event of one field.
     type Event: Clone + Debug + PartialEq;
+    /// A write to the store the shared parts share; no value when no part is shared.
+    type Write: Clone + Debug + PartialEq;
     fn place(event: &Self::Event) -> Place;
     /// Applies the event of a view or device part.
     fn apply(known: &mut Self::Known, event: &Self::Event);
@@ -163,11 +165,11 @@ pub trait Parts: Sized {
 /// A struct of parts some of which are shared: the store they are written to, and who computes each.
 pub trait Shared: Parts {
     /// The store the shared parts are written to.
-    type Store: Store;
+    type Store: Store<Event = Self::Write>;
     /// The store, and who computes each shared part.
     type Replica: Clone;
     /// The event, when it is a shared part's: a write to the store.
-    fn shared_event(event: &Self::Event) -> Option<&<Self::Store as Store>::Event>;
+    fn shared_event(event: &Self::Event) -> Option<&Self::Write>;
     fn store(replica: &Self::Replica) -> &Self::Store;
     fn store_mut(replica: &mut Self::Replica) -> &mut Self::Store;
     /// Reads every shared part again from the replica.
@@ -201,8 +203,43 @@ pub trait Field<S: Parts> {
     fn put(event: <Self::P as Part>::Event) -> S::Event;
 }
 
-/// The events a person's act makes, in order.
-pub struct Update<S: Parts>(pub Vec<S::Event>);
+/// A field whose part is shared, so its events are writes to the store. The derive says which fields are.
+pub trait SharedField<S: Shared>: Field<S, P: Part<Event = S::Write>> {}
+
+/// What a person's act changes, in order.
+pub struct Update<S: Parts>(pub(crate) Vec<Change<S::Event, S::Write>>);
+
+/// One change: an event, or writes that can be undone together.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Change<E, W> {
+    Event(E),
+    Undoable(Undoable<W>),
+}
+
+/// Writes of one part, each with its inverse, and the words that say what they did.
+#[derive(Debug, Clone)]
+pub(crate) struct Undoable<W> {
+    pub(crate) words: String,
+    pub(crate) writes: Vec<(W, W)>,
+    /// Whether two writes are about one row, as the part's [`Part::key`] says.
+    same_row: fn(&W, &W) -> bool,
+}
+
+// By hand: `same_row` is the part's, and a function has no equality.
+impl<W: PartialEq> PartialEq for Undoable<W> {
+    fn eq(&self, other: &Self) -> bool {
+        self.words == other.words && self.writes == other.writes
+    }
+}
+
+impl<W> Undoable<W> {
+    /// Whether `write` is about a row that these writes changed.
+    pub(crate) fn touched_by(&self, write: &W) -> bool {
+        self.writes
+            .iter()
+            .any(|(done, _)| (self.same_row)(done, write))
+    }
+}
 
 // By hand, as for `KnownPart`: the struct of parts itself is never a value.
 impl<S: Parts> Clone for Update<S> {
@@ -244,6 +281,33 @@ impl<S: Parts> Update<S> {
     /// The events of one field's part, as the state's.
     #[must_use]
     pub fn over<F: Field<S>>(events: impl IntoIterator<Item = <F::P as Part>::Event>) -> Self {
-        Self(events.into_iter().map(F::put).collect())
+        Self(
+            events
+                .into_iter()
+                .map(|event| Change::Event(F::put(event)))
+                .collect(),
+        )
+    }
+}
+
+impl<S: Shared> Update<S> {
+    /// Writes that the page offers to undo, each with its inverse: a notice says `words` beside an Undo that writes the
+    /// inverses, and it goes when the store refuses one of the writes or the page writes one of their rows again.
+    ///
+    /// The page owes that an inverse is about its write's row and that the write and then the inverse read as before.
+    #[must_use]
+    pub fn undoable<F: SharedField<S>>(
+        words: impl Into<String>,
+        writes: impl IntoIterator<Item = (S::Write, S::Write)>,
+    ) -> Self {
+        let writes: Vec<_> = writes.into_iter().collect();
+        if writes.is_empty() {
+            return Self::none();
+        }
+        Self(vec![Change::Undoable(Undoable {
+            words: words.into(),
+            writes,
+            same_row: |one, other| F::P::key(one) == F::P::key(other),
+        })])
     }
 }

@@ -2,7 +2,7 @@
 // application turns each other source into its listener itself, since those name its readings and its locals.
 
 import type { Input } from "../wire/generated/prosopon"
-import type { Fetching, Handle, Syncing } from "../wire/generated/viewtree"
+import type { Fetching, Handle, Source, Syncing } from "../wire/generated/viewtree"
 import effects from "./effects"
 import stream from "./stream"
 
@@ -132,6 +132,18 @@ export namespace sources {
       ask,
       send,
     )
+
+  // A press on the notice of an undoable write.
+  export type Undone = { readonly type: "Undo"; readonly ask: Handle }
+
+  // The sources of a page that writes, as `listen` takes them: its store at `path`, and the notice of its newest undoable
+  // write, which `toast` draws for as long as the source stands and the notice lasts.
+  export const page =
+    (path: string, toast: effects.Ports["toast"]) =>
+    <O>(slot: Handle, source: Source<O>, send: (input: Stored | Undone) => void, at: { readonly root: HTMLElement }): (() => void) =>
+      source.type === "Undo"
+        ? effects.notice(toast, source.words, "Polite", { label: "Undo", onClick: () => send({ type: "Undo", ask: slot }) }, at.root)
+        : store(path, source, slot, send)
 
   // The source of a page of reads: a `Get` fetches its path, which the host serves as any web host serves a path.
   export const fetching = (syncing: Fetching, ask: Handle, send: (input: Stored) => void): (() => void) =>

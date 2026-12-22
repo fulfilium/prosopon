@@ -22,12 +22,12 @@ use std::convert::Infallible;
 use proptest::prelude::*;
 use viewtree::gap::OFFLINE;
 use viewtree::laws::lens;
-use viewtree::node::text;
-use viewtree::page::{Heard, Msg, Page, Paged, Slot, Syncing, Writes};
-use viewtree::program::Program;
+use viewtree::node::{el, text};
+use viewtree::page::{Heard, Msg, Page, Paged, Slot, Source, Syncing, Undo, Writes};
+use viewtree::program::{Covered, Hearing, Program, Whose};
 use viewtree::replica::{Computes, Store as _};
 use viewtree::state::{Gap, Known, ObjectKey, Set, Unsettled, Update};
-use viewtree::{Node, Parts, Runtime, SubPatch};
+use viewtree::{Node, Parts, Runtime, SubPatch, Tag};
 
 use toy::{Answer, Entry, Held, LOG, Marks, REFUSED_FROM, Record, TALLY, Tally, Valued};
 
@@ -51,6 +51,8 @@ struct Board {
 #[derive(Debug, Clone)]
 enum Act {
     Mark(u8),
+    /// Marks rows and offers to undo it. A mark cannot be taken off, so the inverse is a second mark on the row.
+    Undoably(Vec<u8>),
     Tick(u64),
     Type(String),
 }
@@ -68,6 +70,10 @@ impl Page for Board {
     fn act(_: &Known<Board>, act: Act) -> (Update<Board>, Vec<()>) {
         let update = match act {
             Act::Mark(row) => Board::marks(row),
+            Act::Undoably(rows) => {
+                let words = format!("{} marked.", rows.len());
+                Update::undoable::<BoardMarks>(words, rows.into_iter().map(|row| (row, row)))
+            }
             Act::Tick(now) => Board::now(now),
             Act::Type(words) => Board::draft(words),
         };
@@ -75,7 +81,8 @@ impl Page for Board {
     }
 
     fn view(known: &Known<Board>) -> Node<Act> {
-        text(format!("{:?} {}", known.marks.value, known.tally.value))
+        let row = text(format!("{:?} {}", known.marks.value, known.tally.value));
+        el(Tag::Ul).keyed([("board".to_owned(), row)]).node()
     }
 }
 
@@ -242,7 +249,21 @@ fn known(runtime: &Running) -> Known<Board> {
 }
 
 fn syncing(runtime: &Running) -> Option<Syncing<Entry>> {
-    runtime.active().get(&Slot::<Infallible>::Store).cloned()
+    match runtime.active().get(&Slot::<Infallible>::Store)? {
+        Source::Store(syncing) => Some(syncing.clone()),
+        Source::Undo(_) => None,
+    }
+}
+
+/// The names of the writes the person is offered to undo, and the words.
+fn offered(runtime: &Running) -> Option<(Vec<ObjectKey>, Undo)> {
+    runtime
+        .active()
+        .iter()
+        .find_map(|(slot, source)| match (slot, source) {
+            (Slot::Undo(keys), Source::Undo(undo)) => Some((keys.clone(), undo.clone())),
+            (Slot::Undo(_) | Slot::Store | Slot::Asked(_), _) => None,
+        })
 }
 
 fn heads(keys: Vec<String>) -> BTreeMap<String, Vec<String>> {
@@ -304,6 +325,7 @@ proptest! {
                     prop_assert_eq!(&after.marks.value, &marks);
                     prop_assert_eq!(after.tally.value, before.tally.value + 1);
                 }
+                Step::Act(Act::Undoably(_)) => unreachable!("no step makes one here"),
                 Step::Act(Act::Tick(now)) => prop_assert_eq!(after.now.value, *now),
                 Step::Act(Act::Type(words)) => prop_assert_eq!(&after.draft.value, words),
                 Step::Answer(_) | Step::Late(_) | Step::Value(_) | Step::Unreached | Step::Online => {
@@ -399,6 +421,92 @@ proptest! {
     }
 }
 
+/// What happens around an undoable write.
+#[derive(Debug, Clone)]
+enum Around {
+    Mark(u8),
+    Undoably(Vec<u8>),
+    Undo,
+    Answer,
+    Unreached,
+}
+
+fn around() -> impl Strategy<Value = Around> {
+    let row = || prop_oneof![4 => 0u8..4, 1 => Just(REFUSED_FROM)];
+    prop_oneof![
+        1 => row().prop_map(Around::Mark),
+        2 => prop::collection::vec(row(), 0..3).prop_map(Around::Undoably),
+        1 => Just(Around::Undo),
+        1 => Just(Around::Answer),
+        1 => Just(Around::Unreached),
+    ]
+}
+
+proptest! {
+    /// The notice is a function of the page's writes: the newest undoable group, while the store has refused none of it
+    /// and no later write is about one of its rows. A press writes the inverses, last first, and only when it stands.
+    #[test]
+    fn the_notice_is_the_newest_undoable_writes_while_they_stand(
+        steps in prop::collection::vec(around(), 0..24)
+    ) {
+        let (mut runtime, _) = Running::start(());
+        let mut record = Record::default();
+        let mut rows: Vec<u8> = Vec::new();
+        let mut refused: BTreeSet<usize> = BTreeSet::new();
+        let mut newest = 0..0;
+        for step in steps {
+            let stood = offered(&runtime);
+            let msg = match step {
+                Around::Mark(row) => {
+                    rows.push(row);
+                    Msg::Act(Act::Mark(row))
+                }
+                Around::Undoably(group) => {
+                    if !group.is_empty() {
+                        newest = rows.len()..rows.len() + group.len();
+                        rows.extend(&group);
+                    }
+                    Msg::Act(Act::Undoably(group))
+                }
+                Around::Undo => {
+                    if stood.is_some() {
+                        let inverses: Vec<u8> = rows[newest.clone()].iter().rev().copied().collect();
+                        rows.extend(inverses);
+                    }
+                    Msg::Undo
+                }
+                Around::Answer => {
+                    let Some(Syncing::Send { objects, readings }) = syncing(&runtime) else {
+                        runtime.send(Msg::Store(Heard::Online));
+                        continue;
+                    };
+                    record.take(&objects);
+                    refused = (0..rows.len()).filter(|i| rows[*i] >= REFUSED_FROM).collect();
+                    Msg::Store(Heard::Took(record.answer(&readings)))
+                }
+                Around::Unreached => Msg::Store(Heard::Unreached),
+            };
+            runtime.send(msg);
+
+            let stands = !newest.is_empty()
+                && newest.clone().all(|i| !refused.contains(&i))
+                && rows[newest.end..].iter().all(|row| !rows[newest.clone()].contains(row));
+            let expected = stands.then(|| (
+                newest.clone().map(|i| ObjectKey(format!("w{i:04}"))).collect::<Vec<_>>(),
+                Undo { words: format!("{} marked.", newest.len()) },
+            ));
+            prop_assert_eq!(offered(&runtime), expected);
+            let marks: BTreeSet<u8> = rows
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| !refused.contains(i))
+                .map(|(_, row)| *row)
+                .collect();
+            prop_assert_eq!(known(&runtime).marks.value, marks);
+        }
+    }
+}
+
 fn drawn(runtime: &Running) -> String {
     Paged::<Board>::view(runtime.model()).words()
 }
@@ -416,4 +524,36 @@ fn the_root_draws_the_offline_line_while_a_write_is_kept_here() {
         !drawn(&runtime).contains(OFFLINE),
         "back online: going, no line"
     );
+}
+
+/// Another device's write that would change a row in view waits. The store's answer to the person's own write, taken or
+/// refused, does not, and takes what waited with it.
+#[test]
+fn an_answer_to_the_persons_write_does_not_wait() {
+    let theirs = Entry {
+        key: "x0000".to_owned(),
+        row: 3,
+    };
+    for own in [1, REFUSED_FROM] {
+        let (mut runtime, _) = Running::start(());
+        runtime.look(&(1..=40).collect::<Vec<u32>>());
+        runtime.send(Msg::Act(Act::Mark(own)));
+        let Some(Syncing::Send { objects, .. }) = syncing(&runtime) else {
+            panic!("the write is on its way");
+        };
+        let mut record = Record::default();
+        for (sent, heard) in [
+            (vec![theirs.clone()], (Whose::Outside, 1)),
+            (objects, (Whose::Person, 0)),
+        ] {
+            record.take(&sent);
+            let answer = Msg::Store(Heard::Took(record.answer(&[])));
+            let (_, whose) = runtime.hear(answer, Hearing::Reading, &Covered::default());
+            assert_eq!((whose, runtime.waiting()), heard, "a mark on row {own}");
+        }
+        assert!(
+            known(&runtime).marks.value.contains(&3),
+            "what waited went too"
+        );
+    }
 }

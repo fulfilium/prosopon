@@ -13,9 +13,10 @@ export type Page = {
   readonly asked: (handle: number) => string | undefined
 }
 
-// Every input a host is given: the generated inputs of `prosopon::Sub`, with an application's own context, and the store's
-// words to a page runtime. Several of their fields share a name across cases (`at`), so a case is read by its `type`.
-export type Carrying = Input<object, Handle, Handle, Handle> | sources.Stored
+// Every input a host is given: the generated inputs of `prosopon::Sub`, with an application's own context, and what a page
+// runtime is told, the store's words and a press on Undo. Several of their fields share a name across cases (`at`), so a
+// case is read by its `type`.
+export type Carrying = Input<object, Handle, Handle, Handle> | sources.Stored | sources.Undone
 
 // An input as a measure names it: its case, and the handle and name of the ask it answers where it answers one. The
 // rehearsal names its inputs too, so the code that names them is compiled before a page needs it.

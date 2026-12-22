@@ -89,10 +89,10 @@ impl Store for Held {
     type Object = Entry;
     type Answer = Answer;
 
-    fn seal(&mut self, row: &u8, at: u64) -> Result<(), String> {
+    fn seal(&mut self, row: &u8, at: u64) -> Result<ObjectKey, String> {
         let key = ObjectKey(format!("w{:04}", self.own.len()));
-        self.own.push((key, *row, at));
-        Ok(())
+        self.own.push((key.clone(), *row, at));
+        Ok(key)
     }
 
     fn object(&self, key: &ObjectKey) -> Result<Entry, String> {

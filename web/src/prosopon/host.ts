@@ -32,12 +32,8 @@ export namespace host {
     readonly around: X
     // The effect's answer has been sent; for an effect whose verdicts owe no answer, it does nothing.
     readonly answered: () => void
-    // A page let go stays until the offer expires; `Offered` starts the wait and `Expired` ends it.
-    readonly lived: (e: "Offered" | "Expired") => void
     // A timer that is cleared when the page is let go.
     readonly later: (after: number, f: () => void) => void
-    // The effect will not be answered, so the page lets its ask go.
-    readonly unasked: (ask: Handle) => void
     // The box wrote `object` for the person's step that made the effect; nothing for an effect of any other step.
     readonly wrote: (object: string) => void
   }
@@ -136,12 +132,10 @@ export namespace host {
         field,
         around: spec.around,
         answered: () => (write ? lived("Answered") : undefined),
-        lived: e => lived(e),
         later: (after, f) => {
           const t = setTimeout(() => (timers.delete(t), f()), after)
           timers.add(t)
         },
-        unasked: letGo,
         wrote,
       }
       perform(e.type, e, at)

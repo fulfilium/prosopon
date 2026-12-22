@@ -15,9 +15,10 @@ use components::{
     button_unavailable, checkbox, chips, choice, column, field, item, label, list, numbered, page,
     row,
 };
-use prosopon::reply::Reply;
+use prosopon::never::Never;
 use prosopon_store::shelf::{Object, Shelf};
 use viewtree::Handle;
+use viewtree::gap::Mark;
 use viewtree::optic::All;
 use viewtree::page::{HostedPage, Page, Writes};
 use viewtree::replica::Computes;
@@ -83,7 +84,6 @@ pub enum Act {
     Write(Draft),
     Save,
     Delete,
-    Undo(Change),
     Share,
     Tick(String),
 }
@@ -91,7 +91,7 @@ pub enum Act {
 /// Who writes, and the number that keeps one opening's writes apart from the next one's.
 pub type Flags = (String, u64, Vec<Object>);
 
-type Effect = prosopon::Effect<Change, (), prosopon::never::Never>;
+type Effect = prosopon::Effect<Never, (), Never>;
 
 impl Page for Recipes {
     type State = Recipes;
@@ -147,22 +147,14 @@ impl Page for Recipes {
                 saved.unwrap_or_else(Update::none)
             }
             Act::Delete => open.map_or_else(Update::none, |(id, recipe)| {
-                let undo = Change {
+                let write = |entry| Change {
                     id: id.clone(),
-                    entry: Entry::Put(recipe.clone()),
+                    entry,
                 };
-                effects.push(Effect::Offer {
-                    words: "Removed.".into(),
-                    label: "Undo".into(),
-                    ask: undo,
-                });
-                Recipes::book(Change {
-                    id: id.clone(),
-                    entry: Entry::Remove,
-                })
-                .then(Recipes::screen(Screen::Box))
+                let removed = (write(Entry::Remove), write(Entry::Put(recipe.clone())));
+                Update::undoable::<RecipesBook>("Removed.", [removed])
+                    .then(Recipes::screen(Screen::Box))
             }),
-            Act::Undo(change) => Recipes::book(change),
             Act::Share => open.map_or_else(Update::none, |(id, recipe)| {
                 effects.push(Effect::Copy {
                     text: recipe.text(),
@@ -222,10 +214,11 @@ fn shelf(known: &Known<Recipes>) -> Node<Act> {
         0,
         "recipes",
         empty,
-        |_, recipe, mark| {
+        // The recipes that match are a copy without the marks, which stay with the part.
+        |id, recipe, _| {
             item(recipe.title.words(), recipe.summary())
                 .opens(Go::Act(()))
-                .draw(mark)
+                .draw(Mark::of(known.book.gap_of(id), 0))
         },
         |id| format!("recipe-{id}"),
         |id, ()| Act::Show(Screen::Recipe(id.clone(), Over::Nothing)),
@@ -441,39 +434,27 @@ impl Writes for Recipes {
     }
 }
 
-type Told = prosopon::Effect<Handle, (), prosopon::never::Never>;
+type Told = prosopon::Effect<Handle, (), Never>;
 
 impl HostedPage for Recipes {
     type Told = Told;
     type Input = viewtree::node::Never;
-    type Reply = Reply<Handle, Handle>;
+    type Reply = viewtree::node::Never;
 
-    fn told(effect: Effect, ask: impl FnMut(Change) -> Handle) -> Told {
+    fn told(effect: Effect, ask: impl FnMut(Never) -> Handle) -> Told {
         effect.map(ask)
     }
 
-    fn input(
-        input: viewtree::node::Never,
-        _: impl FnOnce(Handle) -> Option<Change>,
-    ) -> Option<Act> {
+    fn input(input: Self::Input, _: impl FnOnce(Handle) -> Option<Never>) -> Option<Act> {
         match input {}
     }
 
     fn reply(
-        reply: Reply<Handle, Handle>,
+        reply: Self::Reply,
         _: Vec<u8>,
-        ask: impl FnOnce(Handle) -> Option<Change>,
+        _: impl FnOnce(Handle) -> Option<Never>,
     ) -> Option<Act> {
-        match reply {
-            Reply::Answered { ask: handle } => ask(handle).map(Act::Undo),
-            Reply::Held { .. } => None,
-        }
-    }
-}
-
-impl viewtree::Kinded for Change {
-    fn kind(&self) -> &'static str {
-        "Undo"
+        match reply {}
     }
 }
 
@@ -493,6 +474,11 @@ impl RecipesOffice {
         office::open().map(RecipesOffice)
     }
 
+    /// The box, which refuses to remove a recipe.
+    pub fn keeping() -> Result<RecipesOffice, String> {
+        office::open().map(|office| RecipesOffice(office.judging(office::keeps)))
+    }
+
     /// The flags of the tab named `actor`, as JSON.
     pub fn flags(&self, actor: &str, epoch: u32) -> Result<String, String> {
         office::flags(&self.0, actor, u64::from(epoch))
@@ -500,5 +486,35 @@ impl RecipesOffice {
 
     pub fn send(&mut self, body: &str) -> Result<String, String> {
         self.0.send(body)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use viewtree::Program as _;
+    use viewtree::page::{Model, Msg, Paged};
+
+    use super::{Act, Over, Recipes, Screen, office};
+
+    /// The page gives a removal its inverse, and nothing but this test says that the two together change nothing.
+    #[test]
+    fn a_recipe_removed_and_undone_is_the_recipe_it_was() -> Result<(), String> {
+        let objects = office::open()?.frame(&[])?.objects;
+        let (mut page, _) = Paged::<Recipes>::init(("ada".to_owned(), 0, objects));
+        let book = |page: &Model<Recipes>| {
+            let known = page.known().map_err(str::to_owned)?;
+            Ok::<_, String>(known.book.value.clone())
+        };
+        let before = book(&page)?;
+        assert!(!before.is_empty());
+        for id in before.keys() {
+            let shown = Act::Show(Screen::Recipe(id.clone(), Over::Confirm));
+            Paged::update(&mut page, Msg::Act(shown));
+            Paged::update(&mut page, Msg::Act(Act::Delete));
+            assert!(!book(&page)?.contains_key(id));
+            Paged::update(&mut page, Msg::Undo);
+            assert_eq!(book(&page)?, before);
+        }
+        Ok(())
     }
 }

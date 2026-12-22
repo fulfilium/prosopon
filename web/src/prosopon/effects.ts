@@ -10,27 +10,26 @@ import scroll from "./scroll"
 
 export namespace effects {
   type Common = Effect<Handle, never>
-  export type Performed = "Get" | "Post" | "Timer" | "Focus" | "Scroll" | "Copy" | "Toast" | "Announce" | "Offer" | "Mark"
+  export type Performed = "Get" | "Post" | "Timer" | "Focus" | "Scroll" | "Copy" | "Toast" | "Announce" | "Mark"
 
   // The input a handler sends: the answer to its effect's ask.
   export type Answering = Extract<Input<never, Handle, Handle, Handle>, { readonly type: "Answered" }>
 
   export type Action = { readonly label: string; readonly onClick: () => void }
 
-  // What the application gives the handlers: the box it asks, the notices it draws, and how long one that offers a button
-  // stays (ms).
+  // What the application gives the handlers: the box it asks, and the notices it draws.
   export type Ports = {
     readonly read: (path: string) => Promise<Answer>
     // `wrote` names the object the box wrote for the person's step, so the page can tell which state holds it.
     readonly post: (path: string, body: unknown, wrote: (object: string) => void) => Promise<Answer>
-    readonly toast: (words: string, action: Action | undefined, within: HTMLElement) => void
-    readonly offered: number
+    // Gives the function that withdraws the notice.
+    readonly toast: (words: string, action: Action | undefined, within: HTMLElement) => () => void
   }
 
-  // A notice is drawn by `toast` and said to a screen reader.
-  export const notice = (toast: Ports["toast"], words: string, politeness: Politeness, action: Action | undefined, within: HTMLElement): void => {
-    toast(words, action, within)
+  // A notice is drawn by `toast` and said to a screen reader. The function it gives withdraws what is drawn.
+  export const notice = (toast: Ports["toast"], words: string, politeness: Politeness, action: Action | undefined, within: HTMLElement): (() => void) => {
     announce.shared().say(words, politeness)
+    return toast(words, action, within)
   }
 
   const utf8 = new TextEncoder()
@@ -49,7 +48,7 @@ export namespace effects {
   export const performs = <X extends { readonly box: () => Element }>(ports: Ports): Pick<host.Handlers<Answering, Common, X>, Performed> => {
     // Its regions are in the document before the first words are said.
     const speech = announce.shared()
-    const say = (words: string, politeness: Politeness, action: Action | undefined, within: HTMLElement): void => notice(ports.toast, words, politeness, action, within)
+    const say = (words: string, politeness: Politeness, within: HTMLElement): void => void notice(ports.toast, words, politeness, undefined, within)
     return {
       Get: (e, at) => void ports.read(e.path).then(answered(at, e.ask)),
       Post: (e, at) => void ports.post(e.path, e.body, at.wrote).then(answered(at, e.ask)),
@@ -67,16 +66,11 @@ export namespace effects {
       Scroll: (e, at) => (e.to.type === "Keep" ? undefined : scroll.move(at.around.box(), at.root, e.to)),
       Copy: (e, at) =>
         void navigator.clipboard.writeText(e.text).then(
-          () => say("Copied", "Polite", undefined, at.root),
-          (x: unknown) => say(x instanceof Error ? x.message : String(x), "Assertive", undefined, at.root),
+          () => say("Copied", "Polite", at.root),
+          (x: unknown) => say(x instanceof Error ? x.message : String(x), "Assertive", at.root),
         ),
-      Toast: (e, at) => say(e.words, e.kind === "Error" ? "Assertive" : "Polite", undefined, at.root),
+      Toast: (e, at) => say(e.words, e.kind === "Error" ? "Assertive" : "Polite", at.root),
       Announce: e => speech.say(e.words, e.politeness),
-      Offer: (e, at) => {
-        at.lived("Offered")
-        setTimeout(() => (at.unasked(e.ask), at.lived("Expired")), ports.offered)
-        return say(e.words, "Polite", { label: e.label, onClick: () => answered(at, e.ask)(done(null)) }, at.root)
-      },
       Mark: e => void requestAnimationFrame(() => (performance.clearMarks(e.name), performance.mark(e.name))),
     }
   }

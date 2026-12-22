@@ -211,7 +211,7 @@ impl<R: Recorded> Store for Shelf<R> {
     type Object = Object;
     type Answer = Stored;
 
-    fn seal(&mut self, event: &R::Event, at: u64) -> Result<(), String> {
+    fn seal(&mut self, event: &R::Event, at: u64) -> Result<ObjectKey, String> {
         // The store names an event by what it says, so two taps that say the same thing in the same instant would
         // be one event. Each write is stamped a millisecond after the person's last, at the least.
         let at = self
@@ -233,7 +233,7 @@ impl<R: Recorded> Store for Shelf<R> {
         self.own
             .entry(hash.to_owned())
             .or_insert_with(|| (event.clone(), at));
-        Ok(())
+        Ok(ObjectKey(hash.to_owned()))
     }
 
     fn object(&self, key: &ObjectKey) -> Result<Object, String> {
