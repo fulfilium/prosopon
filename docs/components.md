@@ -402,7 +402,7 @@ of the structure it is defined on.
 | `reads`: `read(q)`, `.map`, `.zip`, `page(readings, body)` | the reading applicative | the set of questions from the expression, so asking, subscribing, loading, "behind", refused and "Try again" are drawn the same on every reading page, with no hold or ask sum |
 | `lists`: `list(items, empty, row)` | a traversal under a prism (the pile: loading, empty, rows) | still rows by key, one mark per row, one empty and one loading state, with no index and no flag |
 | `forms`: `form(fields, validate, submit)` | a product of lenses, with `validate: fn(&Draft) -> Result<Valid, Words>` | the refusal under the field it names; submit unavailable with the words while `validate` refuses; one submit; cancel keeps the draft on the device |
-| `shell`: `page(masthead, back, body)`, `sheet`, `confirm`, `undoable` | the layout and layers monoids, prisms for open-or-closed | one frame per page; one layer on top; Escape, scrim and focus return; the undo toast for acts that remove |
+| `shell`: `page(masthead, back, body)`, `sheet`, `confirm` | the layout and layers monoids, prisms for open-or-closed | one frame per page; one layer on top; Escape, scrim and focus return |
 | `routes`: `routes(parse, table)` with `product(chrome, routes)` | a prism per route | exactly one page drawn, and every URL either parses or reaches the not-found page |
 
 ### The About page, twice
@@ -446,7 +446,7 @@ names, which differ from the sketches here:
 - the back of a page is `Back::Nowhere`, not `Back::None`;
 - the About page is `page(head("About this office"), read(&A).zip(read(&B)), |&(a, b)| ..)` with `question!`
   naming each question; the frame draws the title, and the closure is a `fn` that gives the body as a `Node<Never>`;
-- the keyed list has add and flip only. `forms::line`, `.remove`, `.acting` and `shell::undoable` come
+- the keyed list has add and flip only. `forms::line`, `.remove` and `.acting` come
   with their pieces in stage 11, and the remove act with them.
 
 ### A keyed list with row acts, twice
@@ -460,21 +460,21 @@ place and a remove that can be undone.
 #[derive(Parts)] #[store(Shelf<Books>)]
 struct State { #[place(shared = "books")] books: Books, #[place(device)] draft: Set<String> }
 
-enum Act { Draft(String), Add, Flip(BookId), Remove(BookId) }
+enum Act { Draft(String), Add, Flip(BookId), Remove(BookId, Book) }
 
 fn books() -> Page {
     shell::page("Reading", Back::None, column([
         forms::line("Add a book", |k| &k.draft.value, Act::Draft, Act::Add),
         lists::list(|k| &k.books, "No books yet. Add one above.", |book, id| {
             item(&book.title, book.standing.words()).press(book.standing.press(), Act::Flip(id))
-                .remove(Act::Remove(id))
+                .remove(Act::Remove(id, book.clone()))
         }),
     ]))
     .acting(|k, act| match act {
         Act::Draft(t) => State::draft(t),
         Act::Add => State::books.write(Event::Add(k.draft.value.clone())).then(State::draft(String::new())),
         Act::Flip(id) => State::books.write(Event::Flip(id)),
-        Act::Remove(id) => shell::undoable(State::books.write(Event::Remove(id))),
+        Act::Remove(id, book) => Update::undoable::<BooksField>("Removed.", [(Event::Remove(id), Event::Put(id, book))]),
     })
 }
 ```
@@ -612,7 +612,7 @@ surface function defined on a structure of §3.
 |---|---|---|
 | keyed list with row acts | 7 files | `lists` (§6, shown twice) |
 | form with fields, submit, refusal and cancel | 5 files, 9 forms | `forms` |
-| confirm or undo around an act | 4 | `shell::confirm`, `shell::undoable` |
+| confirm or undo around an act | 4 | `shell::confirm`, `viewtree::state::Update::undoable` |
 | reads only, of N readings | 4 | `reads` (§6, shown twice) |
 | conversation | 3 | `conversation(items, row, composer)`, defined as `column([lists::list(..), forms::line(..)])` with the newest row kept in view |
 | master and detail | 3 pairs | `routes`: a choice of the list page and the detail page, joined by `link` |
@@ -817,7 +817,10 @@ Stages in the same wave need nothing from each other and can run at the same tim
     because the main act "Add" is on the same screen (§10 asks for an Add press there). Also done: the
     looks that the recipe box showed to be wrong at phone width: the toast, what a sheet covers, its
     sides and its title, a lit chip's width, a refused item's words, the mark of an item that opens, an
-    unavailable button's reason, and a field in a row.
+    unavailable button's reason, and a field in a row. Also done: an undo that belongs to its write
+    (`viewtree::state::Update::undoable`). The page gives each write its inverse and the words that announce
+    it. The runtime shows the notice, takes it away when the store refuses the write, and writes the
+    inverse on a press. It took `Effect::Offer`, and the recipe box's undo act and `reply`.
     Also done, from run 2's list: the room at a page's end under a notice, a refused row that keeps
     its press's label, the search field's clear cross, the gap around a list, and the catalogue's
     misread lines.

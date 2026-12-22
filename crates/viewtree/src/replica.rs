@@ -29,11 +29,11 @@ pub trait Store: Clone {
     type Object: Clone + PartialEq;
     /// What the store sends back.
     type Answer: Clone;
-    /// Writes `event` over everything held, at `at` ms on the page's clock.
+    /// Writes `event` over everything held, at `at` ms on the page's clock, and names the write.
     ///
     /// # Errors
     /// The event has no write the store could take.
-    fn seal(&mut self, event: &Self::Event, at: u64) -> Result<(), String>;
+    fn seal(&mut self, event: &Self::Event, at: u64) -> Result<ObjectKey, String>;
     /// # Errors
     /// No write of that name is held.
     fn object(&self, key: &ObjectKey) -> Result<Self::Object, String>;
@@ -196,16 +196,34 @@ impl<E> Writes<E> {
         })
     }
 
-    /// The writes to send: neither settled nor refused, oldest first.
+    /// The writes the store has neither taken nor refused, oldest first.
+    pub(crate) fn unanswered(&self) -> impl Iterator<Item = &ObjectKey> {
+        self.own
+            .iter()
+            .filter(|own| own.stands == Stands::Held && !self.settled.contains(&own.key))
+            .map(|own| &own.key)
+    }
+
+    /// The writes to send: those the store has not answered, as objects.
     ///
     /// # Errors
     /// The store does not hold one of them.
     pub fn outbox<S: Store<Event = E>>(&self, store: &S) -> Result<Vec<S::Object>, String> {
+        self.unanswered().map(|key| store.object(key)).collect()
+    }
+
+    /// Whether the writes named `keys` stand: the store refused none of them, and no later write satisfies `over`.
+    pub(crate) fn stand(&self, keys: &[ObjectKey], over: impl Fn(&E) -> bool) -> bool {
         self.own
             .iter()
-            .filter(|own| own.stands == Stands::Held && !self.settled.contains(&own.key))
-            .map(|own| store.object(&own.key))
-            .collect()
+            .skip_while(|own| !keys.contains(&own.key))
+            .all(|own| {
+                if keys.contains(&own.key) {
+                    own.stands == Stands::Held
+                } else {
+                    !over(&own.event)
+                }
+            })
     }
 }
 

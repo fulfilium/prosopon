@@ -47,7 +47,6 @@ export namespace plain {
       read: path => Promise.resolve(refused(path)),
       post: path => Promise.resolve(refused(path)),
       toast,
-      offered: 5000,
       ...spec.ports,
     }
     const unused = nowhere<In<C, S>, Around>
@@ -111,7 +110,7 @@ export namespace plain {
   }
 
   // One notice at a time in the page's root, which goes after `--m-toast`; `action` adds a button that does it and
-  // removes the notice. It is not a live region: the host's `Toast` and `Offer` handlers say the words through theirs.
+  // removes the notice. It is not a live region: `effects.notice` says the words through its own.
   const notices = new WeakMap<HTMLElement, toasts.Host>()
   const noticesIn = (within: HTMLElement): toasts.Host => {
     const held = notices.get(within)

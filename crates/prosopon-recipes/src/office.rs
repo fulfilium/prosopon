@@ -1,14 +1,24 @@
 //! The box's store of record. The page holds it, so two tabs do not share it
 //! and a reload starts it again.
 
+use prodrome::schema::headed::Event;
 use prosopon_store::office::Office;
 
-use crate::book::Book;
+use crate::book::{Book, Entry};
 use crate::seeds::seeds;
 
 /// A box that holds the invented recipes.
 pub fn open() -> Result<Office<Book>, String> {
     Office::open("recipes", "office", 0, seeds())
+}
+
+/// Refuses to remove a recipe.
+#[must_use]
+pub fn keeps(event: &Event<Entry>) -> Option<String> {
+    match event.body() {
+        Entry::Put(_) => None,
+        Entry::Remove => Some("Only the owner of the box can remove a recipe.".to_owned()),
+    }
 }
 
 /// The flags a tab starts from: its name, its epoch and the objects held.

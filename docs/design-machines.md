@@ -337,7 +337,7 @@ the meter and the play head are behaviours of it, sampled at the frame's time.
 clock becomes a buffer end; `Frames` and `At` become behaviours the painter samples; a widget's state
 becomes a private field. The host's effect vocabulary, `Effect<A, P, X>` in
 `crates/prosopon/src/effect.rs`, should become local host verbs plus one seam. **Local verbs:** `Timer`,
-`Focus`, `Scroll`, `Copy`, `Toast`, `Offer`, `Go`, `Leave`, `Replace`, `Back`, `Mark`, `Release`, and
+`Focus`, `Scroll`, `Copy`, `Toast`, `Go`, `Leave`, `Replace`, `Back`, `Mark`, `Release`, and
 `Other(X)` for an application's own local verbs. **The seam:** one `Decide(D)`, a decision written to the
 local replica of the store, never awaited. **Request-era leftovers** to leave the framework's sum: `Get`
 and `Post` (a round trip a page awaits; reads become store readings through §1's bridge, writes become

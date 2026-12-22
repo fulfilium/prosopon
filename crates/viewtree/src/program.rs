@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::node::{Node, On};
 use crate::paint::Painter;
 use crate::patch::{self, Patch};
+use crate::state::ObjectKey;
 use crate::still::{Still, Window, still};
 use crate::subpatch::SubPatch;
 use crate::subs::Subs;
@@ -32,6 +33,12 @@ pub trait Program {
     /// source's state, and a change is a barrier: a reading it came after is not replaced. A program whose sources all say changes leaves this as it is.
     fn holds(_msg: &Self::Msg) -> Option<Source<Self::Slot>> {
         None
+    }
+    /// The writes the model sealed itself and that the store of record has neither taken nor refused. A message that
+    /// takes one out answers the person, so it is not a reading that waits. A program whose host writes for it
+    /// ([`Runtime::pend`]) leaves this as it is.
+    fn unanswered(_model: &Self::Model) -> BTreeSet<ObjectKey> {
+        BTreeSet::new()
     }
     /// What the program listens to when the model is `model`; a program that listens to nothing
     /// leaves this as it is.
@@ -179,8 +186,8 @@ pub enum Hearing {
 /// Whose the frame of a message from outside is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Whose {
-    /// The answer to an ask of the person's step, or a message read at a state that includes a pending turn: the asks
-    /// of the frame are the person's too.
+    /// The answer to an ask of the person's step or to a write of theirs, or a message read at a state that includes a
+    /// pending turn: the asks of the frame are the person's too.
     Person,
     /// Not the person's: a reading, an answer, or a load.
     Outside,
@@ -328,12 +335,27 @@ impl<P: Program<Model: Clone>> Runtime<P> {
         self.flush()
     }
 
-    /// A message from outside, as the host heard it: a reading, unless the person asked for it, it is a load, or the
-    /// state it was read at includes a pending turn of the person's. Those go through at once, behind the readings
-    /// that wait. `covered` also ends the turns the box has had its last word on.
+    /// Whether `msg`, after the readings that wait, answers one of the writes the model sealed.
+    fn answers(&self, msg: &P::Msg) -> bool {
+        let unanswered = P::unanswered(&self.model);
+        if unanswered.is_empty() {
+            return false;
+        }
+        let mut model = self.model.clone();
+        for msg in self.held.in_order().into_iter().chain([msg]) {
+            P::update(&mut model, msg.clone());
+        }
+        !unanswered.is_subset(&P::unanswered(&model))
+    }
+
+    /// A message from outside, as the host heard it: a reading, unless the person asked for it, it is a load, the
+    /// state it was read at includes a pending turn of the person's, or it answers a write the model sealed. Those go
+    /// through at once, behind the readings that wait. `covered` also ends the turns the box has had its last word on.
     pub fn hear(&mut self, msg: P::Msg, hearing: Hearing, covered: &Covered) -> (Sent<P>, Whose) {
         let whose = match hearing {
-            Hearing::Reading | Hearing::Load if covered.includes.is_disjoint(&self.pending) => {
+            Hearing::Reading | Hearing::Load
+                if covered.includes.is_disjoint(&self.pending) && !self.answers(&msg) =>
+            {
                 Whose::Outside
             }
             Hearing::Asked | Hearing::Reading | Hearing::Load => Whose::Person,

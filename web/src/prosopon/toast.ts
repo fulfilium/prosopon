@@ -23,8 +23,11 @@ export namespace toast {
     | { readonly type: "Shown"; readonly notice: Notice; readonly until: number }
     | { readonly type: "Holding"; readonly notice: Act; readonly until: number; readonly aside: string }
 
-  // `Ended`: the dwell ran out, or the person used the button.
-  export type Event = { readonly type: "Offered"; readonly notice: Notice; readonly at: number } | { readonly type: "Ended"; readonly at: number }
+  // `Ended`: the dwell ran out, or the person used the button. `Withdrawn`: what the notice says no longer holds.
+  export type Event =
+    | { readonly type: "Offered"; readonly notice: Notice; readonly at: number }
+    | { readonly type: "Withdrawn"; readonly notice: Notice; readonly at: number }
+    | { readonly type: "Ended"; readonly at: number }
 
   export const HIDDEN: T = { type: "Hidden" }
 
@@ -44,6 +47,7 @@ export namespace toast {
 
   export const step = (t: T, e: Event, dwell: number): T => {
     if (e.type === "Ended") return ended(t, e.at, dwell)
+    if (e.type === "Withdrawn") return shown(t) === e.notice ? ended(t, e.at, dwell) : t
     const now = t.type !== "Hidden" && e.at >= t.until ? ended(t, t.until, dwell) : t
     const n = e.notice
     switch (now.type) {
@@ -70,8 +74,9 @@ export namespace toast {
   }
 
   export type Host = {
-    // The answer to what the person just did, in `within` when it came from there.
-    readonly act: (message: string, action?: Action, within?: Element) => void
+    // The answer to what the person just did, in `within` when it came from there. The function it gives withdraws that
+    // notice, and does nothing once another is shown.
+    readonly act: (message: string, action?: Action, within?: Element) => () => void
     // What moved without the person.
     readonly aside: (message: string) => void
   }
@@ -110,8 +115,11 @@ export namespace toast {
     }
 
     return {
-      act: (message, action, within) =>
-        settle({ type: "Offered", notice: { type: "Act", message, ...(action === undefined ? {} : { action }), ...(within === undefined ? {} : { within }) }, at: spec.now() }),
+      act: (message, action, within) => {
+        const notice: Act = { type: "Act", message, ...(action === undefined ? {} : { action }), ...(within === undefined ? {} : { within }) }
+        settle({ type: "Offered", notice, at: spec.now() })
+        return () => settle({ type: "Withdrawn", notice, at: spec.now() })
+      },
       aside: message => settle({ type: "Offered", notice: { type: "Aside", message }, at: spec.now() }),
     }
   }

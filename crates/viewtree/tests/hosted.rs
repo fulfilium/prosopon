@@ -36,6 +36,12 @@ struct Sheet {
     tally: Tally,
 }
 
+/// The page's one act.
+#[derive(Clone)]
+enum Act {
+    MarkSeven,
+}
+
 /// The page's own input, which it never gets.
 #[derive(FromJson)]
 struct Ping {
@@ -51,22 +57,23 @@ impl Frontier for Ping {
 
 impl Page for Sheet {
     type State = Sheet;
-    type Act = u8;
+    type Act = Act;
     type Effect = ();
     type Flags = ();
 
-    fn init((): ()) -> (Vec<u8>, Vec<()>) {
+    fn init((): ()) -> (Vec<Act>, Vec<()>) {
         (Vec::new(), Vec::new())
     }
 
-    fn act(_: &Known<Sheet>, row: u8) -> (Update<Sheet>, Vec<()>) {
-        (Sheet::marks(row), Vec::new())
+    fn act(_: &Known<Sheet>, Act::MarkSeven: Act) -> (Update<Sheet>, Vec<()>) {
+        let update = Update::undoable::<SheetMarks>("Marked.", [(7, 7)]);
+        (update, Vec::new())
     }
 
-    fn view(known: &Known<Sheet>) -> Node<u8> {
+    fn view(known: &Known<Sheet>) -> Node<Act> {
         el(Tag::Button)
             .set(Attr::Class, "mark")
-            .click(7)
+            .click(Act::MarkSeven)
             .child(format!("{:?} {}", known.marks.value, known.tally.value))
             .node()
     }
@@ -90,11 +97,11 @@ impl HostedPage for Sheet {
     type Told = ();
     fn told((): (), _: impl FnMut(Infallible) -> Handle) {}
     type Input = Ping;
-    fn input(_: Ping, _: impl FnOnce(Handle) -> Option<Infallible>) -> Option<u8> {
+    fn input(_: Ping, _: impl FnOnce(Handle) -> Option<Infallible>) -> Option<Act> {
         None
     }
     type Reply = Ping;
-    fn reply(_: Ping, _: Vec<u8>, _: impl FnOnce(Handle) -> Option<Infallible>) -> Option<u8> {
+    fn reply(_: Ping, _: Vec<u8>, _: impl FnOnce(Handle) -> Option<Infallible>) -> Option<Act> {
         None
     }
 }
@@ -112,6 +119,14 @@ fn busy(dom: &Dom) -> bool {
     })
 }
 
+fn button(dom: &Dom) -> u32 {
+    let mut all = Vec::new();
+    dom.ids(ROOT, &mut all);
+    all.into_iter()
+        .find(|id| matches!(&dom.nodes[id], Shape::Element { tag: "button", .. }))
+        .expect("the button")
+}
+
 #[test]
 fn the_store_is_one_source_a_write_starts_and_an_answer_or_the_reach_moves() {
     let (mut host, first) = Host::<Paged<Sheet>>::start("null").expect("flags");
@@ -122,12 +137,7 @@ fn the_store_is_one_source_a_write_starts_and_an_answer_or_the_reach_moves() {
         json!({"type": "Send", "objects": [], "readings": ["tally"]}),
         "nothing to send is a read, and the tally is asked for"
     );
-    let mut all = Vec::new();
-    dom.ids(ROOT, &mut all);
-    let button = all
-        .into_iter()
-        .find(|id| matches!(&dom.nodes[id], Shape::Element { tag: "button", .. }))
-        .expect("the button");
+    let button = button(&dom);
 
     let pressed = host
         .event(button, On::Click.code(), String::new(), None)
@@ -185,5 +195,44 @@ fn the_store_is_one_source_a_write_starts_and_an_answer_or_the_reach_moves() {
         subs(&mut host)[0]["source"],
         json!({"type": "Send", "objects": [], "readings": []}),
         "what is taken and answered, the source neither sends nor asks"
+    );
+}
+
+/// A press on Undo names its notice's slot, so a press on a notice that has gone writes nothing, and nor does one that
+/// names the store.
+#[test]
+fn a_press_on_undo_is_heard_once_through_the_slot_of_its_notice() {
+    let (mut host, first) = Host::<Paged<Sheet>>::start("null").expect("flags");
+    let mut dom = Dom::default();
+    dom.apply(&patch::decode(&first).expect("patches read back"));
+    let store = subs(&mut host)[0]["slot"].clone();
+    host.event(button(&dom), On::Click.code(), String::new(), None)
+        .expect("a press is taken");
+    let started = subs(&mut host);
+    let notice = started
+        .as_array()
+        .expect("a list")
+        .iter()
+        .find(|patch| patch["source"]["type"] == "Undo")
+        .expect("the notice starts");
+    assert_eq!(
+        notice["source"],
+        json!({"type": "Undo", "words": "Marked."})
+    );
+
+    let press = |slot: &Value| json!({"type": "Undo", "ask": slot}).to_string();
+    assert!(host.input(&press(&store)).expect("reads").is_none());
+    assert!(
+        host.input(&press(&notice["slot"]))
+            .expect("reads")
+            .is_some()
+    );
+    let undone = subs(&mut host).to_string();
+    assert!(undone.contains("w0001"), "the inverse is sent: {undone}");
+    assert!(undone.contains("Stop"), "the notice stops: {undone}");
+    assert!(
+        host.input(&press(&notice["slot"]))
+            .expect("reads")
+            .is_none()
     );
 }

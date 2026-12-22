@@ -24,7 +24,6 @@ pub enum Kind {
     Back,
     Toast,
     Announce,
-    Offer,
     Mark,
     Release,
 }
@@ -55,14 +54,13 @@ impl Kind {
             Effect::Back { .. } => Case::Framework(Kind::Back),
             Effect::Toast { .. } => Case::Framework(Kind::Toast),
             Effect::Announce { .. } => Case::Framework(Kind::Announce),
-            Effect::Offer { .. } => Case::Framework(Kind::Offer),
             Effect::Mark { .. } => Case::Framework(Kind::Mark),
             Effect::Release => Case::Framework(Kind::Release),
             Effect::Other(own) => Case::Application(own),
         }
     }
 
-    pub const ALL: [Kind; 17] = [
+    pub const ALL: [Kind; 16] = [
         Kind::Again,
         Kind::Rendered,
         Kind::Get,
@@ -77,7 +75,6 @@ impl Kind {
         Kind::Back,
         Kind::Toast,
         Kind::Announce,
-        Kind::Offer,
         Kind::Mark,
         Kind::Release,
     ];
@@ -93,7 +90,7 @@ impl Kind {
                 leaving: Performs,
                 owing: Owing::Answer,
             },
-            Kind::Toast | Kind::Announce | Kind::Offer => Verdicts {
+            Kind::Toast | Kind::Announce => Verdicts {
                 hidden: Performs,
                 leaving: Performs,
                 owing: Owing::Nothing,

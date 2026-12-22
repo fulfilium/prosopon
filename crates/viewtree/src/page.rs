@@ -14,6 +14,11 @@
 //! nothing else does; a host that serves it asks again after a pause, so a write another device made is heard. A
 //! source is no press's effect, so sending never draws a control busy.
 //!
+//! The page's newest [`Update::undoable`] writes are a source too, `Undo`, for as long as they stand: the store has
+//! refused none of them, and the page has written none of their rows again. A host draws its words with an Undo for as
+//! long as it shows a notice, and takes the notice away when the source stops. A press writes the inverses, as writes
+//! like any other, so what becomes of an undo is read as a [`Gap`](crate::state::Gap) too.
+//!
 //! A page's effects are its own type, and nothing the page is given holds a write it could send: the replica is
 //! moved into the runtime by [`Writes::replica`], [`Page::act`] sees only what the page reads, and a host that holds the
 //! runtime cannot reach the replica either.
@@ -29,6 +34,7 @@
 //! }
 //! ```
 
+use std::collections::BTreeSet;
 use std::convert::Infallible;
 use std::marker::PhantomData;
 
@@ -36,7 +42,7 @@ use crate::gap::kept_line;
 use crate::node::{Node, Tag, el, text};
 use crate::program::Program;
 use crate::replica::{self, Reach, Store};
-use crate::state::{Known, Parts, Shared, Update};
+use crate::state::{Change, Known, ObjectKey, Parts, Shared, Undoable, Update};
 use crate::subs::Subs;
 use crate::view;
 
@@ -139,6 +145,23 @@ pub enum Syncing<O> {
     Wait,
 }
 
+/// The offer to undo the page's newest undoable writes, in the words the page gave them.
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "host", derive(serde::Serialize, ts_rs::TS))]
+#[cfg_attr(feature = "host", serde(tag = "type"))]
+pub struct Undo {
+    pub words: String,
+}
+
+/// What the runtime listens to for a page that writes: its store, or a press on Undo.
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "host", derive(serde::Serialize, ts_rs::TS))]
+#[cfg_attr(feature = "host", serde(untagged))]
+pub enum Source<O> {
+    Store(Syncing<O>),
+    Undo(Undo),
+}
+
 /// What the store's source says.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Heard<A> {
@@ -152,11 +175,13 @@ pub enum Heard<A> {
     Online,
 }
 
-/// A source the runtime listens to: the answer to one of the page's asks, or the store.
+/// A source the runtime listens to: the answer to one of the page's asks, the store, or a press on the Undo of the
+/// writes of those names.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Slot<A> {
     Asked(A),
     Store,
+    Undo(Vec<ObjectKey>),
 }
 
 type Of<G> = <<G as Page>::State as Shared>::Store;
@@ -165,6 +190,8 @@ type Ask<G> = <<G as Page>::Effect as Asking>::Ask;
 pub enum Msg<G: Writes> {
     Act(G::Act),
     Store(Heard<<Of<G> as Store>::Answer>),
+    /// The person pressed Undo.
+    Undo,
 }
 
 // By hand: a derive would ask `G` itself to be `Clone`.
@@ -173,16 +200,28 @@ impl<G: Writes> Clone for Msg<G> {
         match self {
             Self::Act(act) => Self::Act(act.clone()),
             Self::Store(heard) => Self::Store(heard.clone()),
+            Self::Undo => Self::Undo,
         }
     }
+}
+
+/// The newest undoable writes, and the store's name for each.
+#[derive(Clone)]
+struct Offered<W> {
+    keys: Vec<ObjectKey>,
+    undoable: Undoable<W>,
 }
 
 pub struct Running<G: Writes> {
     known: Known<G::State>,
     replica: <G::State as Shared>::Replica,
     reach: Reach,
+    /// The person's writes the store has neither taken nor refused.
+    unanswered: BTreeSet<ObjectKey>,
     /// What the source sends, kept with the reading it was made with.
     syncing: Syncing<<Of<G> as Store>::Object>,
+    /// What the person can undo; `None` once it no longer stands.
+    offered: Option<Offered<<G::State as Parts>::Write>>,
 }
 
 impl<G: Writes> Clone for Running<G> {
@@ -191,7 +230,9 @@ impl<G: Writes> Clone for Running<G> {
             known: self.known.clone(),
             replica: self.replica.clone(),
             reach: self.reach,
+            unanswered: self.unanswered.clone(),
             syncing: self.syncing.clone(),
+            offered: self.offered.clone(),
         }
     }
 }
@@ -232,13 +273,18 @@ impl<G: Writes> Model<G> {
 }
 
 impl<G: Writes> Running<G> {
-    /// Reads the shared parts again from the replica, and what to send.
+    /// Reads the shared parts again from the replica, what to send, and whether the undoable writes still stand.
     fn refresh(&mut self) -> Result<(), String> {
         <G::State as Shared>::read(&self.replica, &mut self.known, self.reach)?;
         let store = <G::State as Shared>::store(&self.replica);
+        let writes = replica::Writes::of(store)?;
+        self.offered = self.offered.take().filter(|offered| {
+            writes.stand(&offered.keys, |write| offered.undoable.touched_by(write))
+        });
+        self.unanswered = writes.unanswered().cloned().collect();
         self.syncing = match self.reach {
             Reach::Online => Syncing::Send {
-                objects: replica::Writes::of(store)?.outbox(store)?,
+                objects: writes.outbox(store)?,
                 readings: <G::State as Shared>::readings(&self.replica)?,
             },
             Reach::Offline => Syncing::Wait,
@@ -246,21 +292,44 @@ impl<G: Writes> Running<G> {
         Ok(())
     }
 
+    fn seal(&mut self, write: &<G::State as Parts>::Write, at: u64) -> Result<ObjectKey, String> {
+        <G::State as Shared>::store_mut(&mut self.replica).seal(write, at)
+    }
+
     fn update(&mut self, msg: Msg<G>) -> Result<Vec<G::Effect>, String> {
         match msg {
             Msg::Act(act) => {
-                let (Update(events), effects) = G::act(&self.known, act);
+                let (Update(changes), effects) = G::act(&self.known, act);
                 let at = G::now(&self.known);
-                for event in &events {
-                    match <G::State as Shared>::shared_event(event) {
-                        Some(write) => {
-                            <G::State as Shared>::store_mut(&mut self.replica).seal(write, at)?;
+                for change in changes {
+                    match change {
+                        Change::Event(event) => match <G::State as Shared>::shared_event(&event) {
+                            Some(write) => {
+                                self.seal(write, at)?;
+                            }
+                            None => <G::State as Parts>::apply(&mut self.known, &event),
+                        },
+                        Change::Undoable(undoable) => {
+                            let keys = undoable
+                                .writes
+                                .iter()
+                                .map(|(write, _)| self.seal(write, at))
+                                .collect::<Result<_, _>>()?;
+                            self.offered = Some(Offered { keys, undoable });
                         }
-                        None => <G::State as Parts>::apply(&mut self.known, event),
                     }
                 }
                 self.refresh()?;
                 Ok(effects)
+            }
+            Msg::Undo => {
+                let at = G::now(&self.known);
+                let undone = self.offered.take().map(|offered| offered.undoable.writes);
+                for (_, inverse) in undone.into_iter().flatten().rev() {
+                    self.seal(&inverse, at)?;
+                }
+                self.refresh()?;
+                Ok(Vec::new())
             }
             Msg::Store(heard) => {
                 self.reach = match heard {
@@ -295,14 +364,16 @@ impl<G: Writes> Program for Paged<G> {
     type Effect = G::Effect;
     type Flags = G::Flags;
     type Slot = Slot<Ask<G>>;
-    type Sub = Syncing<<Of<G> as Store>::Object>;
+    type Sub = Source<<Of<G> as Store>::Object>;
 
     fn init(flags: G::Flags) -> (Model<G>, Vec<G::Effect>) {
         let mut running = Running {
             known: Default::default(),
             replica: G::replica(&flags),
             reach: Reach::Online,
+            unanswered: BTreeSet::new(),
             syncing: Syncing::Wait,
+            offered: None,
         };
         let (acts, mut effects) = G::init(flags);
         let started = running.refresh().and_then(|()| {
@@ -341,23 +412,39 @@ impl<G: Writes> Program for Paged<G> {
         }
     }
 
+    fn unanswered(model: &Model<G>) -> BTreeSet<ObjectKey> {
+        match &model.0 {
+            Life::Running(running) => running.unanswered.clone(),
+            Life::Broke { .. } => BTreeSet::new(),
+        }
+    }
+
     fn subscriptions(model: &Model<G>) -> Subs<Self::Slot, Self::Sub> {
         match &model.0 {
-            Life::Running(running) => [(Slot::Store, running.syncing.clone())]
-                .into_iter()
-                .collect(),
+            Life::Running(running) => {
+                let store = (Slot::Store, Source::Store(running.syncing.clone()));
+                let undo = running.offered.as_ref().map(|offered| {
+                    let words = offered.undoable.words.clone();
+                    (
+                        Slot::Undo(offered.keys.clone()),
+                        Source::Undo(Undo { words }),
+                    )
+                });
+                [store].into_iter().chain(undo).collect()
+            }
             Life::Broke { .. } => Subs::new(),
         }
     }
 }
 
 #[cfg(feature = "host")]
-pub use hosted::{HostedPage, Input, Reply};
+pub use hosted::{HostedPage, Input, Pressed, Reply};
 
 /// A page a host drives over JSON. The store's source talks in three inputs of its own, named by the handle of the
 /// `Store` slot: `{"type": "Stored", "ask", "at"}` (the instant it was heard, in milliseconds since the epoch) with the
 /// store's answer as its text, `{"type": "Unreached", "ask"}`, `{"type": "Refused", "ask", "words"}` (the server answered
-/// that it will not, in its own words) and `{"type": "Online", "ask"}`. A page's own inputs must not use those four names.
+/// that it will not, in its own words) and `{"type": "Online", "ask"}`. A press on Undo is `{"type": "Undo", "ask"}`, with
+/// the handle of the `Undo` slot. A page's own inputs must not use those five names.
 #[cfg(feature = "host")]
 mod hosted {
     use prodrome_json::{At as Json, FromJson, Refused};
@@ -396,6 +483,7 @@ mod hosted {
             match self {
                 Self::Asked(ask) => ask.kind(),
                 Self::Store => "Store",
+                Self::Undo(_) => "Undo",
             }
         }
     }
@@ -420,6 +508,35 @@ mod hosted {
         Refused(Handle, String),
         Online(Handle),
         Page(I),
+    }
+
+    #[derive(FromJson)]
+    #[serde(tag = "type")]
+    enum Press {
+        Undo { ask: Handle },
+    }
+
+    /// A press on Undo, or an input of the page's own.
+    pub enum Pressed<I> {
+        Undo(Handle),
+        Page(I),
+    }
+
+    impl<I: FromJson> FromJson for Pressed<I> {
+        fn read(at: Json<'_>) -> Result<Self, Refused> {
+            at.read::<Press>()
+                .map(|Press::Undo { ask }| Self::Undo(ask))
+                .or_else(|_| at.read().map(Self::Page))
+        }
+    }
+
+    impl<I: Frontier> Frontier for Pressed<I> {
+        fn at(&self) -> Option<&At> {
+            match self {
+                Self::Undo(_) => None,
+                Self::Page(input) => input.at(),
+            }
+        }
     }
 
     /// The store's answer, or a reply of the page's.
@@ -484,11 +601,11 @@ mod hosted {
         matches!(slot, Some(Slot::Store))
     }
 
-    /// The page's own ask a handle names; none for the store's.
+    /// The page's own ask a handle names; none for the runtime's own slots.
     fn page<A>(slot: Option<Slot<A>>) -> Option<A> {
         match slot {
             Some(Slot::Asked(ask)) => Some(ask),
-            Some(Slot::Store) | None => None,
+            Some(Slot::Store | Slot::Undo(_)) | None => None,
         }
     }
 
@@ -498,14 +615,19 @@ mod hosted {
             G::told(effect, |asked| ask(Slot::Asked(asked)))
         }
 
-        type Input = Input<G::Input>;
+        type Input = Input<Pressed<G::Input>>;
         fn input(
             input: Self::Input,
             ask: impl FnOnce(Handle) -> Option<Slot<Ask<G>>>,
         ) -> Option<Msg<G>> {
             match input.heard() {
                 Ok((handle, heard)) => is_store(ask(handle).as_ref()).then_some(Msg::Store(heard)),
-                Err(input) => G::input(input, |handle| page(ask(handle))).map(Msg::Act),
+                Err(Pressed::Undo(handle)) => {
+                    matches!(ask(handle), Some(Slot::Undo(_))).then_some(Msg::Undo)
+                }
+                Err(Pressed::Page(input)) => {
+                    G::input(input, |handle| page(ask(handle))).map(Msg::Act)
+                }
             }
         }
 
