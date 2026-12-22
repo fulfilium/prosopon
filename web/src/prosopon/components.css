@@ -845,6 +845,16 @@ body:has(.sheet-layer) .pinned > * {
   gap: var(--s-3);
 }
 
+/* A field in a row takes the room that is left, and what stands beside it is level with its foot, where its control
+   is, not with the middle of label and control. */
+.layout-row:has(> .field) {
+  align-items: flex-end;
+}
+
+.layout-row > .field {
+  flex: 1 1 10rem;
+}
+
 .layout-stack {
   display: grid;
 }

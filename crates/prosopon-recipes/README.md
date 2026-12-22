@@ -20,4 +20,3 @@ The page shows `missing: …` where the first two belong.
 ## What the library did at phone width
 
 - Controls touch one another unless the application gathers them with `column` or `row`.
-- `row` does not align a labelled field with the foot of a button beside it.
