@@ -664,6 +664,35 @@ toast, or route table and chrome.
 **A pass:** the targets above, and nothing clipped, overlapping or under 44 px at phone width in
 the gallery's picture gate run over its pages.
 
+**Run 1: the recipe box (22 December 2026).**
+
+| Measure | Target | Result |
+|---|---|---|
+| parts drawn by hand that the catalogue has | 0 | no `el(..)`; one class (`Row`'s), three bare `Div` wrappers, one `Msg` wrapper and the forwarding arms for the search, the form's `Heard` and `HostedPage` |
+| lines that are not content, list page | under 25 | about 22, or 43 with the layout helpers |
+| compile round-trips | reported | 17 failed runs: 11 `cargo check`, 4 `clippy`, 1 test build, 1 `tsc` |
+| send-backs | reported | 1, for this record and the root README |
+
+The counts of lines were made by hand. The web half was not written from the catalogue alone: the
+session read the example's `main.ts` and the web host's sources.
+
+Missing pieces, most needed first:
+
+1. Card (row 9 of §9).
+2. Floating button (not in the table of §9).
+3. Numbered rows (not in the table).
+4. An empty list's press (not in the table).
+5. A store of record that a page hosts (not in the table).
+
+The application also had to write two helpers:
+
+- `laid`, `each` and `under` turn a `Layout` back into a `Node`, and lift nodes into keyed layouts.
+  `components::layout` has `Layout::one` and `into_parts` but no such step, although every page
+  needs one.
+- `Office` is now written twice: in `crates/prosopon-recipes/src/office.rs` and in
+  `crates/prosopon-example/src/office.rs`. One store of record, generic over `Recorded`, belongs
+  in `prosopon-store`.
+
 ## 11. Stages after this paper
 
 Each stage is one pull request of about 100 steps. **Build stage 0 first**: it is all the About
@@ -717,9 +746,9 @@ Stages in the same wave need nothing from each other and can run at the same tim
 
 **Then.**
 
-9. **The test of §10**, run with what stages 1 to 8 have. The session draws marked placeholders
-   ("missing: chip row"). The output is the measures and the ordered list of missing pieces,
-   checked against §9. Needs 8.
+9. **The test of §10 (done)** for run 1, run with what stages 1 to 8 have. The session draws marked
+   placeholders ("missing: card"). The output is the measures and the ordered list of missing
+   pieces, checked against §9; §10 records them. Run 2 (one real page) is left. Needs 8.
 10. **The authoring axis (§14)**, only after the About gate of stage 0 is met. Needs 0.
 11. **One library or piece per stage, most repeated first** (§9). Each comes with its catalogue
     entry, laws and pictures, and replaces every hand-drawn instance in the example and the recipe
