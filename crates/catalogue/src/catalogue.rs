@@ -1,4 +1,4 @@
-//! The text of `CATALOGUE.md`: for each listed crate, the public items under the module a user names them by.
+//! The text of the catalogue: for each listed crate, the public items under the module a user names them by.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -13,13 +13,13 @@ use syn::{
 use crate::evidence::{Evidence, SURFACE_CRATE, example, is_surface};
 use crate::tree::{Binding, Target, Tree, attrs, derive_name, item_name};
 
-/// The file goes into a prompt, so it stays under this many bytes.
+/// The catalogue goes into a prompt, so it stays under this many bytes.
 const LIMIT: usize = 100_000;
 
 /// What the components section, the worked pages and the order of a page may take together.
 const COMPONENTS_LIMIT: usize = 48_000;
 
-/// The pages that the file shows in full, as compiled files of the surface crate.
+/// The pages that the catalogue shows in full, as compiled files of the surface crate.
 const PAGES: [&str; 2] = [
     "crates/components/examples/about.rs",
     "crates/components/examples/keyed_list.rs",
@@ -61,7 +61,7 @@ const LISTED: &[&str] = &[
 ];
 const SUPPORT: &[&str] = &["clocked-derive", "viewtree-derive"];
 
-/// Modules of `viewtree` that a host, a painter or a test implements and a page never names. The file goes to the
+/// Modules of `viewtree` that a host, a painter or a test implements and a page never names. The catalogue goes to the
 /// author of a page, so they are left out; their items stay public.
 const HOST_SIDE: &[&str] = &[
     "answer",
@@ -102,7 +102,7 @@ impl Line {
     }
 }
 
-/// A crate and a module path inside it (empty for the root), in the order the file lists them.
+/// A crate and a module path inside it (empty for the root), in the order the catalogue lists them.
 type Place = (usize, String);
 
 struct Book<'a> {
@@ -130,16 +130,16 @@ pub fn render(root: &Path) -> Result<String, String> {
     let (text, components) = book.text(&worked_pages(root)?);
     if components > COMPONENTS_LIMIT {
         return Err(format!(
-            "the components part of CATALOGUE.md would be {components} bytes and its limit is {COMPONENTS_LIMIT}: shorten its lines or the worked pages."
+            "the components part of the catalogue would be {components} bytes and its limit is {COMPONENTS_LIMIT}: shorten its lines or the worked pages."
         ));
     }
     if text.len() > LIMIT {
         return Err(format!(
-            "CATALOGUE.md would be {} bytes and the limit is {LIMIT}: it goes into a prompt. Leave out more items or shorten more lines in crates/catalogue.",
+            "the catalogue would be {} bytes and the limit is {LIMIT}: it goes into a prompt. Leave out more items or shorten more lines in crates/catalogue.",
             text.len()
         ));
     }
-    eprintln!("CATALOGUE.md: {} bytes", text.len());
+    eprintln!("the catalogue: {} bytes", text.len());
     for (krate, c) in tree.crates.iter().enumerate().filter(|(_, c)| c.listed) {
         let n: usize = book
             .sections
@@ -329,7 +329,7 @@ impl Book<'_> {
         Ok(())
     }
 
-    /// The file, and the bytes that belong to the components part: its section, the pages and the order.
+    /// The catalogue, and the bytes that belong to the components part: its section, the pages and the order.
     fn text(&self, pages: &str) -> (String, usize) {
         let mut out = String::from(
             "# Catalogue\n\n\

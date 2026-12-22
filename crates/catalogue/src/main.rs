@@ -1,6 +1,5 @@
-//! Writes `CATALOGUE.md` at the repository root: every public item of the library's crates, one line each.
-//!
-//! `catalogue` writes the file; `catalogue --check` fails when the checked-in file differs from what the sources give.
+//! Prints the catalogue to standard output: every public item of the library's crates, one line each. Sizes and messages go
+//! to standard error, and a broken rule fails the run.
 
 mod catalogue;
 mod evidence;
