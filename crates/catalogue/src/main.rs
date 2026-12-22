@@ -1,5 +1,6 @@
-//! Prints the catalogue to standard output: every public item of the library's crates, one line each. Sizes and messages go
-//! to standard error, and a broken rule fails the run.
+//! Prints the catalogue to standard output: the public items of the library's crates, one line each. With the name of a
+//! crate, prints that crate alone with every signature. Sizes and messages go to standard error, and a broken rule fails
+//! the run.
 
 mod catalogue;
 mod evidence;
@@ -21,7 +22,12 @@ fn main() -> ExitCode {
 }
 
 fn run(root: &Path) -> Result<(), String> {
-    let text = catalogue::render(root)?;
+    let mut arguments = std::env::args().skip(1);
+    let only = arguments.next();
+    if let Some(extra) = arguments.next() {
+        return Err(format!("`{extra}`: name one crate or none"));
+    }
+    let text = catalogue::render(root, only.as_deref())?;
     std::io::stdout()
         .write_all(text.as_bytes())
         .map_err(|e| format!("standard output: {e}"))
