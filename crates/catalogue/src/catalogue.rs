@@ -497,9 +497,6 @@ fn macro_kind(attrs: &[Attribute]) -> Option<String> {
     None
 }
 
-/// The longest an enum is written with its variants' fields.
-const ENUM_WIDTH: usize = 160;
-
 /// The longest a doc line gets, in characters.
 const DOC_WIDTH: usize = 60;
 
@@ -517,8 +514,7 @@ pub fn first_sentence(line: &str, width: usize) -> String {
     format!("{}…", words.trim_end_matches([',', ';', ':']))
 }
 
-/// The first line of the item's doc.
-/// An enum on one line; when that is too long, with the variant names alone, the payloads being in the source.
+/// An enum on one line, with its variants' fields: a page constructs and matches them.
 fn enum_signature(e: &syn::ItemEnum) -> String {
     let mut e = e.clone();
     e.attrs.clear();
@@ -527,11 +523,6 @@ fn enum_signature(e: &syn::ItemEnum) -> String {
         v.attrs.clear();
         v.fields.iter_mut().for_each(|f| f.attrs.clear());
     }
-    let full = shorten(&print(Item::Enum(e.clone())));
-    if full.len() <= ENUM_WIDTH {
-        return full;
-    }
-    e.variants.iter_mut().for_each(|v| v.fields = Fields::Unit);
     shorten(&print(Item::Enum(e)))
 }
 
