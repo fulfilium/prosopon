@@ -578,7 +578,7 @@ surface function defined on a structure of §3.
 | 7 | section heading with a count (12; 88) | `section(words, count, body)` | layout; the heading level is the nesting depth, so it is never passed and never wrong | none |
 | 8 | reference link (12; 57) | `link(words, Route::Book(id))` | a route prism's `review`, so a link cannot name a route that does not parse | none |
 | 9 | card (9; 66) | `card(title, body)` | layout | none |
-| 10 | chip row, many lit (8) | `chips(options, &lit, act)` | a leaf over a set | none |
+| 10 | chip row, many lit (8) | `chips(said, &lit, options, go)`, done | a leaf over a set | none |
 
 **Needs the components cannot meet now**, and where each lands:
 
@@ -660,7 +660,7 @@ in its README until a stage adds it.
 **What exists today for it:** `Field`, `Choice`, `Button` and `ActionSheet` as pieces; `Sheet` of
 the wrong kind; `Checkbox` but no checklist row. There is nothing yet for the chip row, card,
 numbered row, floating press, pile, marked row (`task.rs` draws one by hand), form, confirm, undo
-toast, or route table and chrome.
+toast, or route table and chrome. Stage 11 has added the chip row since.
 
 **A pass:** the targets above, and nothing clipped, overlapping or under 44 px at phone width in
 the gallery's picture gate run over its pages.
@@ -670,7 +670,7 @@ the gallery's picture gate run over its pages.
 | Measure | Target | Result |
 |---|---|---|
 | parts drawn by hand that the catalogue has | 0 | no `el(..)`; one class (`Row`'s), three bare `Div` wrappers, one `Msg` wrapper and the forwarding arms for the search, the form's `Heard` and `HostedPage` |
-| lines that are not content, list page | under 25 | about 22, or 43 with the layout helpers |
+| lines that are not content, list page | under 25 | about 22, or 43 with the layout helpers; about 24 since stage 11 gave the layout steps and the chip row |
 | compile round-trips | reported | 17 failed runs: 11 `cargo check`, 4 `clippy`, 1 test build, 1 `tsc` |
 | send-backs | reported | 1, for this record and the root README |
 
@@ -687,9 +687,10 @@ Missing pieces, most needed first:
 
 The application also had to write two helpers:
 
-- `laid`, `each` and `under` turn a `Layout` back into a `Node`, and lift nodes into keyed layouts.
-  `components::layout` has `Layout::one` and `into_parts` but no such step, although every page
-  needs one.
+- Three functions that turned a `Layout` back into a `Node` and lifted nodes into keyed layouts,
+  and one that drew the chip row. Stage 11 replaced all of them: `column` and its siblings take a
+  keyed run and give a `Node`, and `components::chips` is the chip row. The list page keeps one
+  function of four lines, which names its tags for the two places that draw them.
 - `Office` is now written twice: in `crates/prosopon-recipes/src/office.rs` and in
   `crates/prosopon-example/src/office.rs`. One store of record, generic over `Recorded`, belongs
   in `prosopon-store`.
@@ -758,6 +759,7 @@ Stages in the same wave need nothing from each other and can run at the same tim
     A piece that adds `Layer<A>`, or a `submit` that takes `Valid`, also adds that row's
     `#[diagnostic::on_unimplemented]` and its `trybuild` case (§3.6).
     Each needs 8. Pieces that share no module can run at the same time.
+    Done so far: the chip row (§9 row 10), with the two layout steps that run 1 asked for.
 
 ## 12. The order of the catalogue, and what a page reads as
 
@@ -768,10 +770,11 @@ brief, not a course for a learner:
 The order is six steps: data, reads, view, acts, libraries and inside. It lives in `ORDER` in
 `crates/catalogue/src/catalogue.rs`, which names only what master holds, and this paper keeps no copy of it.
 
-**The common call is the shortest.** The ten most-used pieces, in the measured order of §9: `meta`,
-`lists::list`, the marks (no call at all), `shell::page`, `button`, `row`, `section`, `link`,
-`card` and `chips`. Each has at most three arguments, and the variants (`.tone`, `row_with`,
-`lists::grouped`) are longer only for the rarer case.
+**The common call is the shortest.** The ten most-used pieces, in the measured order of §9:
+`meta`, `lists::list`, the marks (no call at all), `shell::page`, `button`, `row`, `section`,
+`link`, `card` and `chips`. Each has at most three arguments, but for `chips`, which takes four
+as `choice` does: the group's name, what is lit, the options and what a tap does. The variants
+(`.tone`, `row_with`, `lists::grouped`) are longer only for the rarer case.
 
 A generality that makes one of these calls longer is rejected. A structure that makes a wrong call
 fail to compile is kept, even when its signature is generic. A page reads as its content: the About
