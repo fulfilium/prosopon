@@ -58,11 +58,12 @@ jobs:
               .#prosopon-ts .#prosopon-viewer-wasm .#prosopon-viewer-wasm.cargoArtifacts
               .#typeset-wasm .#typeset-wasm.cargoArtifacts
             run: scripts/web-test.sh web/e2e/viewer.test.ts
-          - name: scenes of field hosts and gallery
+          - name: scenes of field hosts gallery and recipes
             keep: >-
               .#prosopon-ts .#prosopon-hosts-wasm .#prosopon-hosts-wasm.cargoArtifacts
               .#prosopon-gallery-wasm .#prosopon-gallery-wasm.cargoArtifacts
-            run: scripts/web-test.sh web/e2e/field.test.ts web/e2e/hosts.test.ts web/e2e/gallery.test.ts
+              .#prosopon-recipes-wasm .#prosopon-recipes-wasm.cargoArtifacts
+            run: scripts/web-test.sh web/e2e/field.test.ts web/e2e/hosts.test.ts web/e2e/gallery.test.ts web/e2e/recipes.test.ts
           # No scene opens the source field's page, so it is built, served by its one command and fetched here.
           - name: source is served
             keep: >-
