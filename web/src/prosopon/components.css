@@ -749,5 +749,5 @@ body:has(#view.tiled) {
 
 .shell .title {
   margin: 0;
-  font: 700 var(--t-title, var(--t-body)) / 1.2 var(--f-sans);
+  font: 700 var(--t-body) / 1.2 var(--f-sans);
 }

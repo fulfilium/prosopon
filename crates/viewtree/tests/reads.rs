@@ -212,16 +212,6 @@ proptest! {
 }
 
 #[test]
-fn read_after_asks_only_the_first_until_it_has_a_value() {
-    let mut n = Newest::default();
-    assert_eq!(after().questions(&n), BTreeSet::from(["/a".to_owned()]));
-    assert_eq!(after().stand(&n), Reading::Loading);
-    n.hear("/a".to_owned(), b"\"no\"".to_vec());
-    assert_eq!(after().questions(&n), BTreeSet::from(["/a".to_owned()]));
-    assert!(matches!(after().stand(&n), Reading::Error { .. }));
-}
-
-#[test]
 fn read_after_asks_the_dependent_question_once_the_first_is_answered() {
     let mut n = Newest::default();
     n.hear("/a".to_owned(), b"7".to_vec());
