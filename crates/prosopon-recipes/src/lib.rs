@@ -12,7 +12,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use components::{
     Action, Actions, Answered, Back, Body, Chosen, Field, Fold, Go, Heard, Inset, Kind, LayerId,
     Layout, Opener, Said, Share, Sheet, Tick, Tone, Typed, action_sheet, button,
-    button_unavailable, checkbox, chips, choice, column, field, item, label, list, page, row,
+    button_unavailable, checkbox, chips, choice, column, field, item, label, list, numbered, page,
+    row,
 };
 use prosopon::reply::Reply;
 use prosopon_store::shelf::{Object, Shelf};
@@ -429,8 +430,7 @@ fn one(known: &Known<Recipes>, id: &str, recipe: &Recipe, over: &Over) -> Node<A
         ("summary", label(summary.as_str())),
         ("more", button("More", Go::Act(Act::Show(show(Over::Menu))))),
         ("ingredients", column(ingredients)),
-        ("missing-rows", label("missing: numbered rows")),
-        ("steps", column(steps)),
+        ("steps", numbered(steps)),
     ]);
     let body = view! { Div "" [ read, lying, ] };
     page(

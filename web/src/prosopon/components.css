@@ -936,3 +936,12 @@ body:has(#view.tiled) {
 .shell:has(> .shell-act) :is(a, button, input, textarea) {
   scroll-margin-bottom: calc(var(--tap) + var(--s-5) + var(--kept, 0px));
 }
+
+/* Steps in order (`layout::numbered`): a column that keeps the browser's numbers, which hang beside each part. */
+.layout-numbered {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  margin: 0;
+  padding-inline-start: var(--s-5);
+}

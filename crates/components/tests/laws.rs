@@ -3,7 +3,7 @@
 use components::laws::{
     chips_press_what_is_lit, draw_is_idempotent, expanded_is_the_fold, field_is_named_and_said,
     item_keeps_its_title_and_taps, layout_absent_is_nothing, layout_associates, layout_unit,
-    pile_says_why, required_is_lit_once, thumb_size,
+    numbered_keeps_the_run, pile_says_why, required_is_lit_once, thumb_size,
 };
 use components::{Answered, list};
 use components::{Case, Date, Field, Heard, Kind, Layout, Said, Typed};
@@ -334,6 +334,11 @@ proptest! {
     #[test]
     fn a_part_that_comes_or_goes_renames_no_other(a in run("a"), absent in 0usize..6) {
         layout_absent_is_nothing(&a.into_iter().collect::<Vec<_>>(), absent);
+    }
+
+    #[test]
+    fn numbered_rows_are_the_run_as_an_ordered_list(a in run("a")) {
+        numbered_keeps_the_run(&a);
     }
 }
 
