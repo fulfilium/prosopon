@@ -47,7 +47,7 @@ const busy = `document.querySelector(".increment")?.getAttribute("aria-busy")`;
 
 app.scene("the counter's button is busy from its press until its answer, and shows a spinner past 300 ms", async () => {
   await app.page.navigate(`${BASE}?answer=slow`);
-  // The clock's tick comes first and waits behind "1 update", and the first answer behind it.
+  // The clock's tick comes first: the program hears it, and the page waits behind "1 update".
   await app.page.waitFor(`document.querySelector(".standing") !== null`);
   await app.page.screenshot(join(SHOTS, "busy-1-before.png"));
 
@@ -67,8 +67,8 @@ app.scene("the counter's button is busy from its press until its answer, and sho
 
   await app.page.waitFor(`${busy} === null`);
   await app.page.waitFor(`document.querySelector(".typeset .block")?.textContent === "1 squared is 1"`);
-  // The answer to the person's own press took the waiting readings with it, in order, and the line went.
-  assert.equal(await app.page.evaluate(`document.querySelector(".standing")`), null);
+  // The answer to the person's own press shows the model now, with the lines the clock added while the page waited.
+  assert.ok((await app.page.evaluate(lines)) as number > 12);
   await app.page.screenshot(join(SHOTS, "busy-4-done.png"));
 });
 
@@ -84,7 +84,7 @@ app.scene("a refused answer clears the mark and the program says why", async () 
 const tops = `[...document.querySelectorAll(".line")].slice(0, 2).map((n) => n.getBoundingClientRect().top)`;
 const lines = `document.querySelectorAll(".line").length`;
 
-app.scene("a reading inside the window waits behind one update, and Show applies it with the first row where it was", async () => {
+app.scene("the page waits while the program hears on, and Show draws it as it is now with the first row where it was", async () => {
   await app.page.navigate(BASE);
   await app.page.waitFor(`${lines} === 12`);
   const before = await app.page.evaluate(tops);
@@ -94,10 +94,15 @@ app.scene("a reading inside the window waits behind one update, and Show applies
   assert.equal(await app.page.evaluate(lines), 12, "the reading has not reached the page");
   assert.deepEqual(await app.page.evaluate(tops), before, "nothing moved");
   await app.page.screenshot(join(SHOTS, "still-2-waiting.png"));
+  // The clock asks for its next second only when one is heard, so a count that grows is a program that still answers.
+  await app.page.waitFor(`document.querySelector(".standing span")?.textContent === "2 updates"`);
+  assert.equal(await app.page.evaluate(lines), 12, "the page waits still");
+  assert.deepEqual(await app.page.evaluate(tops), before, "nothing moved");
+  await app.page.screenshot(join(SHOTS, "still-2b-hearing.png"));
 
-  await app.page.click(".standing button");
-  await app.page.waitFor(`${lines} === 13`);
-  assert.equal(await app.page.evaluate(`document.querySelector(".standing")`), null, "the line goes with the reading");
+  // One task, so no second is heard between the press and the look at the page.
+  assert.equal(await app.page.evaluate(`(document.querySelector(".standing button").click(), document.querySelector(".standing"))`), null, "the line goes with the news");
+  assert.ok((await app.page.evaluate(lines)) as number >= 14, "both lines came at once");
   assert.deepEqual(await app.page.evaluate(tops), before, "the first row kept its top");
   await app.page.screenshot(join(SHOTS, "still-3-after.png"));
 });
@@ -163,9 +168,8 @@ app.scene("a write the store has not taken in ten seconds says it is still tryin
   assert.equal(await app.page.evaluate(`document.querySelectorAll(".item-press")[0].textContent`), "Undo", "the press keeps its label");
   assert.equal(await app.page.evaluate(pressBusy), null, "the press is not busy while the write goes");
   await app.page.screenshot(join(SHOTS, "tasks-2b-going.png"));
-  // The page's clock is a reading like any other, and it asks for its next second only when a second is heard. A second
-  // that would change a row in view waits behind the line that offers it, so the clock moves one second for each press of
-  // Show. The person lets each in until the row says so.
+  // The program hears each second. One that would change a row in view waits behind the line that offers it, and the
+  // person lets the news in until the row says so.
   const said = `${states}[0] === "Not saved yet. Still trying."`;
   for (let at = Date.now(); Date.now() - at < 60000 && (await app.page.evaluate(said)) !== true; ) {
     if ((await app.page.evaluate(`document.querySelector(".standing button") !== null`)) === true) await app.page.click(".standing button");
