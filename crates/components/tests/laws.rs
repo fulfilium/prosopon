@@ -5,7 +5,7 @@ use components::laws::{
     item_keeps_its_title_and_taps, layout_absent_is_nothing, layout_associates, layout_unit,
     numbered_keeps_the_run, pile_says_why, required_is_lit_once, thumb_size,
 };
-use components::{Answered, column, list, row};
+use components::{Answered, column, grouped, list, row};
 use components::{Case, Date, Field, Heard, Kind, Layout, Said, Typed};
 use components::{
     Chosen, Disclosure, Fold, Folds, Go, Header, Press, Role, Switch, Tick, button,
@@ -343,10 +343,11 @@ proptest! {
     }
 }
 
-type People = BTreeMap<u8, String>;
+/// People by key, each with the team they are in.
+type People = BTreeMap<u8, (String, u8)>;
 
 fn people() -> impl Strategy<Value = People> {
-    proptest::collection::btree_map(0u8..6, "[a-b]", 0..6)
+    proptest::collection::btree_map(0u8..6, ("[a-b]", 0u8..2), 0..6)
 }
 
 fn plain(people: &People) -> Node<()> {
@@ -357,7 +358,22 @@ fn plain(people: &People) -> Node<()> {
         0,
         "people",
         "No people yet.",
-        |_, name, _| label(name.as_str()),
+        |_, (name, _), _| label(name.as_str()),
+        |k| format!("person-{k}"),
+        |_, m: ()| m,
+    )
+}
+
+fn teams(people: &People) -> Node<()> {
+    grouped(
+        &All::<People>::new(),
+        people,
+        Answered::In,
+        0,
+        "No people yet.",
+        |_, (_, team)| *team,
+        |team| format!("Team {team}"),
+        |_, (name, _), _| label(name.as_str()),
         |k| format!("person-{k}"),
         |_, m: ()| m,
     )
@@ -398,6 +414,12 @@ proptest! {
             said_of(&page(&heads[0], &shown, sends[0]), &page(&heads[1], &news, sends[1]), mask),
             said_of(&plain(&shown), &plain(&news), mask)
         );
+    }
+
+    /// The rows of a grouped list are its people, one each, and no group is one.
+    #[test]
+    fn a_group_is_not_a_row(shown in people()) {
+        prop_assert_eq!(row_ids(&teams(&shown)).len(), shown.len());
     }
 
     /// Law 5: a pile that waits or is empty is one status region with words; a pile with rows has none.
