@@ -1,0 +1,24 @@
+[package]
+name = "prosopon-counter"
+description = "A counter: the smallest program of the framework, and the README's first command"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "prosopon_counter"
+path = "src/lib.rs"
+# The browser's module (`web/run.sh counter`).
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+components = { path = "../components" }
+viewtree = { path = "../viewtree", features = ["host"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.127"
+
+[lints]
+workspace = true

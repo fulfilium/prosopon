@@ -28,7 +28,7 @@
         common = commonOf rustSrc;
 
         # The applications this repository builds: each is the crate `prosopon-<name>` and the page `web/src/<name>`.
-        names = [ "example" "slides" "viewer" "source" "tiles" "hosts" "gallery" "recipes" ];
+        names = [ "counter" "example" "slides" "viewer" "source" "tiles" "hosts" "gallery" "recipes" ];
 
         # A crate as a browser module: `wasm-bindgen`'s script and wasm, the wasm then through `wasm-opt`, which drops the name
         # section (more than half of an application's module) and shrinks the code. `wasm-bindgen-cli` is pinned in lockstep
@@ -69,7 +69,7 @@
             '';
           });
 
-        # The TypeScript of the contract, written by the two crates' contract tests (`scripts/wire.sh`).
+        # The TypeScript of the contract, written by `crates/wire` (`scripts/wire.sh`).
         prosopon-ts = craneLib.mkCargoDerivation (common // {
           pname = "prosopon-ts";
           cargoArtifacts = null;
@@ -121,7 +121,7 @@
           mkdir -p $out/typst
           cp ${typesetFullWasm}/web/typeset.js ${typesetFullWasm}/web/typeset_bg.wasm ${fonts}/*.ttf $out/typst/
         '';
-        assets = { example = pkgs.emptyDirectory; slides = typeset; viewer = typeset; source = typesetSource; tiles = pkgs.emptyDirectory; hosts = pkgs.emptyDirectory; gallery = pkgs.emptyDirectory; recipes = pkgs.emptyDirectory; };
+        assets = { counter = pkgs.emptyDirectory; example = pkgs.emptyDirectory; slides = typeset; viewer = typeset; source = typesetSource; tiles = pkgs.emptyDirectory; hosts = pkgs.emptyDirectory; gallery = pkgs.emptyDirectory; recipes = pkgs.emptyDirectory; };
 
         # flooper, the Linux program. The sound card's library is linked at build time; the window's libraries are opened
         # when it starts, so the wrapper puts them on its library path.

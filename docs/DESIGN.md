@@ -20,6 +20,7 @@ supplies.
 - **`prosopon`**: the vocabulary between a page and its host: `Effect`, `Input`, `Reply`, `Sub`
   and `Slot`, each generic over what an application adds (its context, its own effects, the
   readings and keys its host keeps), and the pure parts of reading an answer.
+- **`prosopon-counter`**: a counter, the smallest page and the README's first command.
 - **`prosopon-example`**: a counter, a feed a clock adds to, a keyed list with a field per row, a Typst block, and tasks kept in a store.
   It depends on `viewtree`, `prosopon` and the Prodrome's JSON crate alone. Its scene test
   drives it through the JSON host and checks that a reorder makes and removes no node and each
@@ -87,8 +88,8 @@ is named in it. `web/test/framework.test.ts` holds the TypeScript to the same ru
 
 ## The contract is declared once, in Rust
 
-`web/src/wire/generated/viewtree.ts` and `prosopon.ts` are written by the two crates' contract
-tests (`scripts/wire.sh`) and are not committed. `prosopon.ts` carries `Effect`, `Input`, `Sub`,
+`web/src/wire/generated/viewtree.ts` and `prosopon.ts` are written from the crates' `contract::typescript`
+by `crates/wire` (`scripts/wire.sh`) and are not committed. `prosopon.ts` carries `Effect`, `Input`, `Sub`,
 `Reply`, `Behind` and `Nothing` with the application's types as parameters, so an application
 instantiates them in a few lines. `Slot` is not in it: it never crosses, since the host names a
 slot by its handle.
