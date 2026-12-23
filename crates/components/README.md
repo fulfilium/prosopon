@@ -56,6 +56,9 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   `Dismiss`; less, and the page's `Settle` carries the sheet back open. `Seat` is its place in `Layers`: Escape is
   `Dismiss`. Its answers are `Became(Fold)`, and on shutting `Focus(opener)`. The page starts the sheet's `Settle`
   with `Sheet::motion` when its layer is first shown (`sources.painted`), not at the flip.
+- `pinned(lines)` draws the lines at the foot of the window, over the end of the page, and nothing with no line;
+  `line(words, acts)` is one of them: what there is to say, and the things to do about it ("No connection." beside "Try now").
+  The words are the caller's. Both are `viewtree::gap`'s, which draws the line for writes kept on this device with them.
 - `action_sheet(&sheet, &actions, pick, dismiss)` is a sheet over one to five `Action`s (a label, a `Tone` and the caller's
   value), a `menu` of `menuitem`s. A press on an action sends `pick(value)`; the header sends `dismiss`. The page shuts the
   sheet with `Sheet::step`.

@@ -47,3 +47,4 @@ pub use settle::Settle;
 pub use sheet::{Grab, Seat, Sheet};
 pub use shell::{Back, Body, page};
 pub use toggle::{Role, Switch, toggle};
+pub use viewtree::gap::{line, pinned};

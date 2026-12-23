@@ -892,7 +892,8 @@ body:has(#view.tiled) {
   cursor: pointer;
 }
 
-/* The one line for writes kept on this device, the root's last child, drawn by the runtime. The page may set its
+/* The lines at the foot (`viewtree::gap::pinned`): the one for writes kept on this device, which the runtime draws as
+   the root's last child, and a page's own, each words with the things to do about them after them. The page may set their
    colours, `--offline` under the words and `--on-offline` for them; unset, they are a notice's. */
 :where(:root) {
   --offline: var(--ink);
@@ -903,11 +904,29 @@ body:has(#view.tiled) {
   background: var(--offline);
 }
 
+.pinned:empty {
+  display: none;
+}
+
 .pinned > * {
   margin: 0;
   padding: 0.5rem 1rem;
   color: var(--on-offline);
   font-size: 0.85rem;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-height: var(--tap);
+  max-width: 40rem;
+  margin: 0 auto;
+}
+
+.line p {
+  margin: 0;
 }
 
 /* The named layouts of `components::layout`: how the views of one run sit inside the view that holds them. */
