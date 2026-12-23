@@ -156,8 +156,8 @@ proptest! {
         prop_assert!(again.patches.is_empty() && again.effects.is_empty());
     }
 
-    /// Law 3: a source's first message is the page's load and is shown at once, whatever it moves, and nothing
-    /// waits after it.
+    /// Law 3: a source's first message is the page's load and is shown at once, whatever it moves, and
+    /// nothing of what it replaces waits after it.
     #[test]
     fn a_sources_first_message_is_always_taken(before in steps(), waiting in rows(), load in rows()) {
         let mut rt = after(&before);

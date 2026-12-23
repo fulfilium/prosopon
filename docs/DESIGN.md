@@ -55,7 +55,9 @@ The model is the fold of every message, and each message's effects and listeners
 once, whether or not somebody reads. The page is the view of a model: of the model now or, while that
 view would move a row in the window, of the last model it was allowed to show (`Runtime::seen`). The
 line "N updates" says how many rows differ (`still` in `viewtree`). "Show" draws the model now, and so
-do a page's load and a state that holds or refuses a write of the person's, since each is read whole.
+does a state that holds or refuses a write of the person's, since it is read whole. A source's first
+message goes to both models, so it shows at once and lets in nothing of another source: a source may
+speak first long after the page opened, as one that reports a scroll does.
 
 A handler belongs to the page, so a press on a page that is behind is said of the older model. Both
 models take the message: the model now decides what it means and asks its effects, and the older one

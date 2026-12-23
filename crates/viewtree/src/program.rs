@@ -311,8 +311,9 @@ impl<P: Program<Model: Clone>> Runtime<P> {
     }
 
     /// A message from outside, as the host heard it. An answer to what the person asked, or to a write the model sealed,
-    /// is shown at once and lets in nothing else, as a step of their own does. A load, and a state that includes or ends
-    /// a write of the person's pending for its source, show the model now, with all that waited. Any other is a reading.
+    /// and a source's first message are shown at once and let in nothing else, as a step of the person's own does. A state
+    /// that includes or ends a write of theirs pending for its source shows the model now, with all that waited. Any other
+    /// is a reading.
     pub fn hear(&mut self, msg: P::Msg, hearing: Hearing, covered: &Covered) -> (Sent<P>, Whose) {
         let source = P::holds(&msg);
         let speaks = self
@@ -330,10 +331,9 @@ impl<P: Program<Model: Clone>> Runtime<P> {
             Hearing::Asked | Hearing::Reading | Hearing::Load if speaks => {
                 (self.now(), Whose::Person)
             }
-            Hearing::Load if answers => (self.now(), Whose::Person),
-            Hearing::Asked => (self.theirs(msg), Whose::Person),
-            Hearing::Reading if answers => (self.theirs(msg), Whose::Person),
-            Hearing::Load => (self.now(), Whose::Outside),
+            Hearing::Reading | Hearing::Load if answers => (self.both(msg), Whose::Person),
+            Hearing::Asked => (self.both(msg), Whose::Person),
+            Hearing::Load => (self.both(msg), Whose::Outside),
             Hearing::Reading => (self.weigh(seen, self.shown.clone()), Whose::Outside),
         };
         (self.stepped(patches, effects).printed(), whose)
@@ -395,13 +395,13 @@ impl<P: Program<Model: Clone>> Runtime<P> {
     /// older model: that one takes it too and the page shows it at once, while the effects are those of the model now.
     pub fn own(&mut self, msg: P::Msg) -> Sent<P> {
         let effects = P::update(&mut self.model, msg.clone());
-        let patches = self.theirs(msg);
+        let patches = self.both(msg);
         self.stepped(patches, effects).printed()
     }
 
     /// Shows what `msg`, which the model has taken, does to the page the person looks at. Its effects are the model's
     /// to ask.
-    fn theirs(&mut self, msg: P::Msg) -> Vec<Patch> {
+    fn both(&mut self, msg: P::Msg) -> Vec<Patch> {
         match std::mem::replace(&mut self.picture, Picture::Now) {
             Picture::Now => self.now(),
             Picture::Behind { mut model, .. } => {

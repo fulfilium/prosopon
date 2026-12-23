@@ -217,21 +217,29 @@ proptest! {
         }
     }
 
-    /// What the person does, and what answers an ask or a write of theirs, is on the page at once and lets in nothing else: the
-    /// page is the view of the model it showed with that message, or of the model now.
+    /// What the person does, what answers an ask or a write of theirs, and a source's first message are on the page at once
+    /// and let in nothing else: the page is the view of the model it showed with that message, and of the model now only where
+    /// that moves nothing in view.
     #[test]
-    fn what_is_theirs_lets_in_nothing_else(steps in steps()) {
+    fn what_does_not_wait_lets_in_nothing_else(steps in steps()) {
         let mut page = Page::open();
         for step in &steps {
             let mut with = page.runtime.seen().clone();
             let whose = page.take(step);
             let msg = match (step, whose) {
                 (Step::Press(key), _) => Msg::Press(*key),
-                (Step::Hear(msg, Hearing::Asked | Hearing::Reading), Whose::Person) => msg.clone(),
-                (Step::Hear(..) | Step::Look(_) | Step::Show, _) => continue,
+                (Step::Hear(msg, Hearing::Asked | Hearing::Load), _)
+                | (Step::Hear(msg, Hearing::Reading), Whose::Person) => msg.clone(),
+                (Step::Hear(_, Hearing::Reading), Whose::Outside)
+                | (Step::Look(_) | Step::Show, _) => continue,
             };
             drop(Rows::update(&mut with, msg));
-            prop_assert!(page.runtime.waiting() == 0 || page.runtime.seen() == &with);
+            let now = page.runtime.model();
+            let shown = match still(&Rows::view(&with), &Rows::view(now), page.runtime.window()) {
+                Still::Taken => now,
+                Still::Waiting { .. } => &with,
+            };
+            prop_assert_eq!(page.runtime.seen(), shown);
         }
     }
 
