@@ -22,12 +22,23 @@
   .page li a { display: flex; align-items: center; }
   .crumbs { display: flex; gap: var(--s-3); align-items: center; padding: 0 var(--s-3); }
   .crumbs a { display: inline-flex; align-items: center; min-height: var(--tap); }
+  .tabbar { display: flex; justify-content: space-around; background: var(--surface); border-top: 1px solid var(--rule);
+    padding-bottom: max(0px, env(safe-area-inset-bottom) - var(--stand, 0px)); }
+  .tabbar a { display: flex; align-items: center; min-height: var(--tap); padding: 0 var(--s-3); }
+  .handle { min-height: var(--tap); border: 0; border-top: 1px solid var(--rule); background: var(--surface); color: var(--primary); font: inherit; }
+  .composer { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); }
+  .composer button { min-height: var(--tap); }
+  .composer textarea,
   .page textarea { width: 100%; box-sizing: border-box; min-height: 6rem; font: inherit; }
 </style>
 </head>
 <body>
 <div id="view"></div>
 <div id="layers"></div>
+<nav class="tabbar" data-foot="bar" aria-label="Sections">
+  <a href="#%2F">Notes</a>
+  <a href="#%2Foutline">Outline</a>
+</nav>
 <script type="module" src="./main.js"></script>
 </body>
 </html>
