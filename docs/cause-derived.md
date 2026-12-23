@@ -37,7 +37,7 @@ still cannot stand alone.
 With (a) and (c), `Program::Cause`, `owes`, `settles` and the runtime's `owed` go away. So do the
 application's `Due`, `Owed`, `held::settles`, `fold_settles`, `refusal_owed`,
 `waiting::stages_in_cards` as a cause source, and every page's `owes` and `settles` impls. The
-Still gate stays as it is: `still()` and one held queue, which becomes two held parts.
+Still gate stays as it is: `still()`, and the last model the page was allowed to show.
 
 ## Meaning (what a page is)
 
@@ -86,7 +86,7 @@ rows, the newest view equals the shown one, where equality is "same keys in the 
 still(shown, newest, w) = Taken   iff   π_w(view(newest)) = π_w(view(shown))
 ```
 
-So `still` is exactly "the held readings act as the identity seen through the window". Nothing
+So `still` is exactly "what was heard since acts as the identity seen through the window". Nothing
 more is hidden in it. It ignores what is outside the window by design.
 
 Now put the two together. Say the page drew `act(a)` at the tap, so `shown = act(a)(view(fold s))`,
@@ -134,7 +134,7 @@ frontier. "End" means the box has read the write and is not waiting on it.
 
 Two settings readings, `Device` and the overview when no `again()` follows, are not store states
 and carry no frontier. If a settings act changes them and no ask follows, the reading arrives as a
-reading. It waits behind the gate until the window would not move or the person looks, which is
+reading. Its picture waits behind the gate until the window would not move or the person looks, which is
 the gate's ordinary job. Today it is taken at once because settings owes everything after any act,
 which is the coarse list the plan removes. The application PR checks each settings act. Where the
 answer frame does not re-ask a source the act changed, it adds the `again()` (one effect, not a
@@ -162,9 +162,8 @@ The fix is one rule in the runtime: **an `Asked` hearing is `Whose::Person`**. W
 existing `theirs.extend(asked)` carries the mark down the chain, and `Read`, `Drawn`, `Added` and
 settings' `Answer` have nothing left to do. The variants go.
 
-One case must stay as it is. The asks of the frame that releases held readings (`after`) are not
-added to `theirs`. They react to readings that are not the person's. That is already true and the
-plan keeps it.
+A reading that is not the person's asks its effects when it is heard, in a frame of its own, so its
+asks are never added to `theirs`, also when the page shows what it did later.
 
 `Again{path}` becomes an ask for this purpose. The host gives the re-read a handle like any `Get`,
 and its first answer arrives `Arrival::Once` or as a reading in the ordinary way. If the frame that
@@ -248,54 +247,29 @@ refused), it lands in a state the host reads and nothing it waits on is open, or
 closed. No timeout ends a write. `prosopon-store/tests/covers.rs` checks the first two over two
 real replicas.
 
-## Two held parts in place of `held`
+## One older model in place of `held`
 
-Today `held: Vec<P::Msg>` grows by one per message that waits, and `ahead()` clones the model and
-replays every one of them to build one view. #52 skips this while nothing is held. #53 builds one
-view per reading and keeps the gate's view as the one drawn.
-
-The queue holds two different things, and one `Vec` confuses them. A reading is a whole state of
-one source, so a later reading replaces an earlier one of the same source. A stream's frame or an
-effect's answer is a change, so its order matters and none may be dropped. Held state is therefore
-two parts:
+`held: Vec<P::Msg>` kept the messages that would move the window and stepped none of them. So their
+effects did not go, and every later message waited too, whatever it was about. A first version of this
+plan sorted that queue into readings and changes. The queue itself was the fault: what waits is not a
+message but the picture.
 
 ```
-readings: BTreeMap<Source, Msg>    // the newest reading per source
-changes:  Vec<Msg>                 // every change, in order
+model:   P::Model                       // every message, folded
+picture: Now | Behind { model, rows }   // which model the page is a view of
 ```
-
-`Source` is a closed sum: `Context`, which no handle names, or `Slot(P::Slot)`, the slot the host
-already resolves per handle. A program says which of its messages is a reading of which source with
-`Program::holds`; the default says none, so a program that does not say keeps every message as a
-change, as today. `Input::reading_of` says it for the standard inputs: `Context` and `Held` are
-readings, the others are changes. Each message takes a number when it arrives, and release puts the
-two parts back in that order. A change is a barrier: a reading replaces the waiting reading of its
-source only if no change came after that reading; otherwise the older one keeps its place among the
-changes, so the change steps against the state it would have seen.
 
 What this does:
 
-- **Bounds** the held state by the number of sources plus the changes, not by the number of
-  readings. A newer reading replaces the older one at once.
-- **Keeps `ahead()` as a plain computation**, over the held parts, and does not cache it. It is
-  recomputed when a message arrives from the model last drawn, now over one reading per source, so a
-  kept copy would only add a state to keep equal to it. #52 stays: nothing held is `None`.
-- **Counts held states per source**, which the map gives and the `Vec` did not.
-- **Requires**: a reading's update replaces its source's state and reads no other source's
-  state. Readings of different sources may change order among themselves. The law in
-  `tests/held.rs` states it: releasing what waits takes the model where hearing every message in
-  order would. A handler that adds to what its source said before breaks it, and a test program
-  shows the law catching one.
+- **Bounds** what waits by one model.
+- **Asks every effect at once**, so a program answers while somebody reads.
+- **Makes the count a function** of the two views and the window: `rows` of `still`.
+- **Requires nothing** of a program's readings. `Program::holds` still names the source of a reading,
+  because a pending write ends for each source by itself.
 
-**What the application's pages show** (every `Input::Held` and `Input::Heard` handler): each
-`Input::Held` handler replaces its source's slot, or diffs the new reading against the one before
-it. The `Hold::Asks` handler (`Asks::hear`) diffs, and its own doc says a reading that skipped the
-waiting state still says it, so a person loses nothing when an asking appears and vanishes between
-two held readings: there is nothing left to answer. Streams are the case that is not a state: the
-conversation page's `Input::Heard` handler steps a `Landing` machine per frame. Its frames stay in
-the change list, so none is dropped.
-
-The pending-turn work does not depend on this change. It is staged last for that reason.
+`tests/behind.rs` states the laws: the model, the effects and the listeners of a run are those of the
+same run with nobody looking; the page is the view of one model at every step; and what the person lets
+in is the view of the model now.
 
 ## Stages
 
@@ -313,7 +287,8 @@ The pending-turn work does not depend on this change. It is staged last for that
    its `owes` and `settles`. The acts the example's `Frame.settles` names become that frame's
    `ends`, filled by the example host from turn to `ActId`.
 7. Delete `Program::Cause`, `owes`, `settles` and `owed`. Laws 1 to 4 now pass.
-8. Held as two parts (the section above), with its test program. This is last and separable.
+8. One older model in place of `held` (the section above), with its test program. This is last and
+   separable.
 9. Update DESIGN.md's paragraph on the gate.
 
 ### Application PR (about 100 steps), taking the new pin
@@ -336,7 +311,7 @@ The pending-turn work does not depend on this change. It is staged last for that
 - Their act's result from the box (landing, price, standing, return, answer): drawn at once
   (unchanged), now because the reading includes their write.
 - A refusal of their act: drawn at once (unchanged).
-- Another device's change while they read: **held** until the window would not move or they look.
+- Another device's change while they read: the page **waits** until the window would not move or they look.
   Today it is drawn at once whenever this tab has any fold owed, which is the bug.
 - A settings source no ask re-reads after their act: drawn when the window would not move. Today it
   is drawn at once.
@@ -353,7 +328,7 @@ show it.
 | 3. `At` on `Input::Held`, `includes`/`ends` on `Hearing` | new field and two sets; host fills them | high | law 1 with random frontiers |
 | 4. `covers` in `prosopon-store` | one function over a Prodrome replica: ancestry and waiting | medium-high (depends on the waiting set naming objects; the stream and unsents already list waiting work) | law 3 against two real replicas |
 | 5. Delete `Cause`/`owes`/`settles` | remove from `Program`, the runtime and the example | high once rows 1 to 4 land | the workspace builds, laws 1 to 4 pass |
-| 6. Held as one state | `BTreeMap<Source, Msg>` and a kept `Ahead` | medium (rests on slot-replacing handlers) | law 5 unchanged; a test program with an accumulating handler fails loudly; the #52/#53 timings do not regress |
+| 6. One older model | `Picture::{Now, Behind}` in place of the queue | small | law 5 unchanged; the laws of `tests/behind.rs`; the #52/#53 timings do not regress |
 | 7. App: `read` on prices, waits, proposals | wire fields; the box copies the heads it read | high | the application's wire tests; law 3 in the app |
 | 8. App: delete `Due` and the page lists | delete per page | high after row 7 | the application builds with no `Cause`; its gate tests pass |
 | 9. App: settings `again()` where missing | one effect per affected act | medium (needs a per-act check) | a settings test where each act's changed source is re-read by its answer frame |
