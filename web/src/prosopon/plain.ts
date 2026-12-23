@@ -99,6 +99,7 @@ export namespace plain {
     if (text) return void (text.textContent = words)
     const fresh = document.createElement("div")
     fresh.className = "toast standing"
+    fresh.dataset["foot"] = "notice"
     fresh.append(Object.assign(document.createElement("span"), { textContent: words }))
     const button = document.createElement("button")
     button.textContent = "Show"
@@ -116,6 +117,7 @@ export namespace plain {
     const held = notices.get(within)
     if (held !== undefined) return held
     const box = Object.assign(document.createElement("div"), { className: "toast", hidden: true })
+    box.dataset["foot"] = "notice"
     within.append(box)
     const made = toasts.host({ box: () => box, now: () => performance.now(), anchor: () => {}, changed: () => settle(within) })
     notices.set(within, made)

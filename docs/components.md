@@ -332,7 +332,7 @@ read. Each case's cost is held down by the diagnostic of §3.6.
 | colour | `--ink`, `--ink-muted`, `--surface`, `--rule`, `--primary`, `--on-primary`, `--tint`, `--destructive`, `--scrim` |
 | space | `--s-1` to `--s-6`, `--tap` (44 px), `--line` |
 | type | `--f-sans`, `--t-body`, `--t-small`, `--t-tiny` |
-| shape, layer | `--r-pill`, `--r-card`, `--z-sheet`, `--z-toast` |
+| shape, layer | `--r-pill`, `--r-card`, `--z-foot`, `--z-sheet`, `--z-toast` |
 | motion | `--m-quick` (120 ms), `--m-sheet` (280 ms), `--m-toast` (5 s) |
 
   `components.css` reads these names today but has no defaults, so each application must set all
@@ -827,7 +827,9 @@ Stages in the same wave need nothing from each other and can run at the same tim
     Also done, from run 2's list: the room at a page's end under a notice, a refused row that keeps
     its press's label, the search field's clear cross, the gap around a list, and the catalogue's
     misread lines. Also done: the worked page with a shared part keeps its list with those records, and
-    its "Got it" can be undone. A count that is not zero is stored by `records::not_zero`.
+    its "Got it" can be undone. A count that is not zero is stored by `records::not_zero`. Also done: one owner
+    for the foot of a page (`floor.ts`): a thing says its layer with `data-foot`, and its place, a sheet's
+    cover and the room at the page's end are read off that set.
 
 ## 12. The order of the catalogue, and what a page reads as
 
