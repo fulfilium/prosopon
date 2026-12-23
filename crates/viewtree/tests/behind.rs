@@ -204,7 +204,9 @@ proptest! {
     #[test]
     fn show_draws_the_model_now(steps in steps()) {
         let mut page = Page::open();
-        steps.iter().for_each(|step| page.take(step));
+        for step in &steps {
+            page.take(step);
+        }
         page.take(&Step::Show);
         prop_assert_eq!(page.dom.page(), fresh(&Rows::view(page.runtime.model())));
         prop_assert_eq!(page.runtime.waiting(), 0);
