@@ -90,7 +90,7 @@ const covering = `(() => {
 
 for (const size of [[390, 844], [360, 780], [1440, 900]] as const) {
   app.scene(`at ${size[0]} px nothing at the foot covers what it stands on`, async () => {
-    await app.page.viewport(...size);
+    await app.page.viewport(size[0], size[1]);
     await open("/note/1");
     // A comment posted leaves its notice up, and then the sheet opens again under it.
     await app.page.click(".handle");
