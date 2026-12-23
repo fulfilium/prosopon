@@ -2,11 +2,15 @@
 // one IndexedDB database for each name. Every tab that opens the same name shows the same set.
 //
 // A thing is stored under its hash, so the same thing twice is one entry and tabs need no lock. Each set has a mark, and
-// a thing's key is the mark and the name. `forget` deletes the things and replaces the mark. A tab adds and reads only
+// a thing's keys begin with the mark and the name. `forget` deletes the things and replaces the mark. A tab adds and reads only
 // under the mark it opened with, so what a tab was still writing when another forgot does not come back.
 //
 // An add is written and committed in the task that asks for it. The browser finishes such a write also when the tab
-// closes at once; a write that first waits for an answer is lost with the tab.
+// closes at once; a write that first waits for an answer is lost with the tab. So is a large value, whose bytes Chromium
+// takes from the page after the write was asked for. A thing is therefore written in pieces that are small enough to
+// travel with the write, all in one transaction. A write that queues behind another transaction is lost too, so the
+// opening ends its own before the program starts. An add that is asked for while another write, of this tab or another,
+// is not finished can still be lost if the tab closes at once; it was then never confirmed.
 
 import type { Device, Effect, Input, Keeping, Named, Thing } from "../wire/generated/prosopon"
 import type { Handle } from "../wire/generated/viewtree"
@@ -30,14 +34,19 @@ export namespace device {
     readonly performs: Pick<host.Handlers<In, Out, unknown>, "Keep" | "Forget">
   }
 
-  // In the database: the things under their names, and the one mark.
+  // In the database: the pieces of the things under `[mark, name, place]`, and the one mark.
   const THINGS = "things"
   const MARK = "mark"
+  // Chromium sends a value of up to 64 KiB with the write.
+  const PIECE = 60_000
 
   const bytes = (thing: Thing): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(thing), c => c.charCodeAt(0))
-  const thing = (of: Uint8Array): Thing => {
+  // Nothing at all is one empty piece, so it has a key too.
+  const pieces = (of: Uint8Array<ArrayBuffer>): readonly Uint8Array<ArrayBuffer>[] =>
+    Array.from({ length: Math.max(1, Math.ceil(of.length / PIECE)) }, (_, place) => of.slice(place * PIECE, (place + 1) * PIECE))
+  const joined = (of: readonly Uint8Array[]): Thing => {
     let binary = ""
-    for (let i = 0; i < of.length; i += 8192) binary += String.fromCharCode(...of.subarray(i, i + 8192))
+    for (const piece of of) for (let i = 0; i < piece.length; i += 8192) binary += String.fromCharCode(...piece.subarray(i, i + 8192))
     return btoa(binary)
   }
 
@@ -69,19 +78,20 @@ export namespace device {
 
   const markIn = (tx: IDBTransaction): IDBRequest<string> => tx.objectStore(MARK).get(MARK)
 
-  // A list sorts after every text, so these are the keys `[mark, name]`.
-  const under = (mark: string): IDBKeyRange => IDBKeyRange.bound([mark], [mark, []])
+  // The keys that begin with `start`: a list sorts after every text and number.
+  const under = (...start: readonly string[]): IDBKeyRange => IDBKeyRange.bound(start, [...start, []])
 
   // The things under `mark` whose names are not in `known`, each with its name.
   const others = async (tx: IDBTransaction, mark: string, known: ReadonlySet<string>): Promise<readonly (readonly [string, Thing])[]> => {
     const things = tx.objectStore(THINGS)
-    const names = (await got(things.getAllKeys(under(mark)))).map(key => (key as [string, string])[1]).filter(name => !known.has(name))
-    return Promise.all(names.map(async name => [name, thing(await got<Uint8Array>(things.get([mark, name])))] as const))
+    const names = new Set((await got(things.getAllKeys(under(mark)))).map(key => (key as [string, string, number])[1]))
+    const fresh = [...names].filter(name => !known.has(name))
+    return Promise.all(fresh.map(async name => [name, joined(await got<Uint8Array[]>(things.getAll(under(mark, name))))] as const))
   }
 
-  // Deletes what a tab wrote under a mark that was already replaced.
-  const sweep = async (tx: IDBTransaction): Promise<void> => {
-    const { lower, upper } = under(await got(markIn(tx)))
+  // Deletes what a tab wrote under a mark that was already replaced by `mark`.
+  const sweep = (tx: IDBTransaction, mark: string): void => {
+    const { lower, upper } = under(mark)
     tx.objectStore(THINGS).delete(IDBKeyRange.upperBound(lower))
     tx.objectStore(THINGS).delete(IDBKeyRange.lowerBound(upper))
   }
@@ -124,11 +134,12 @@ export namespace device {
     const writing = async (): Promise<IDBTransaction> => (await db).transaction([THINGS, MARK], "readwrite", { durability: "strict" })
     const reading = async (): Promise<IDBTransaction> => (await db).transaction([THINGS, MARK])
 
-    const first = await reading()
+    const first = await writing()
     const mark = await got(markIn(first))
+    sweep(first, mark)
     const held = await others(first, mark, new Set())
+    await ended(first)
     const lasting = await navigator.storage.persisted()
-    void writing().then(sweep)
 
     // Something may have been added or forgotten. A tab that slept through the word of it looks when it is shown again.
     const hearing = new Set<() => Promise<void>>()
@@ -146,7 +157,7 @@ export namespace device {
       if (things.length === 0) return "Kept"
       try {
         const tx = await writing()
-        things.forEach(({ name, thing }) => tx.objectStore(THINGS).put(bytes(thing), [mark, name]))
+        things.forEach(({ name, thing }) => pieces(bytes(thing)).forEach((piece, place) => tx.objectStore(THINGS).put(piece, [mark, name, place])))
         const now = markIn(tx)
         tx.commit()
         await ended(tx)

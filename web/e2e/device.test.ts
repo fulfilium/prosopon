@@ -46,7 +46,7 @@ browser.scene("any order and repeat of adds from three tabs is one set, and each
     const below = numbers(seed);
     const adds = Array.from({ length: 30 }, () => ({
       tab: tabs[below(tabs.length)]!,
-      things: Array.from({ length: below(4) }, () => `thing ${below(20)}`),
+      things: Array.from({ length: below(4) }, () => "thing ".repeat(below(20))),
     }));
     for (const tab of tabs) await opens(tab, `order ${seed}`);
     const answers = await Promise.all(adds.map(({ tab, things }) => keep(tab, things)));
@@ -106,8 +106,9 @@ browser.scene("an add is there after its tab is closed at once", async () => {
       const tab = await browser.tab();
       await opens(tab, "closed");
       await tab.evaluate(`named([${JSON.stringify(name)} + noise(${length})]).then((things) => { window.things = things; })`);
-      // The close is asked for in the same breath.
-      await Promise.all([tab.evaluate("void kept.keep(things)"), tab.close()]);
+      // Closed as soon as the task that asks has ended.
+      await tab.evaluate(`new Promise((done) => { void kept.keep(things); setTimeout(done); })`);
+      await tab.close();
     }
     await opens(browser.page, "closed");
     const held = await browser.page.evaluate<string[]>(`[...shown].filter((t) => t.startsWith("${length} ")).map((t) => t.slice(0, ${names[0]!.length})).sort()`);
@@ -175,20 +176,19 @@ browser.scene("a full device says so and holds what it held; a page that may kee
 
 browser.scene("a loop of 4,000,000 bytes is kept and read again", async () => {
   await opens(browser.page, "loop");
-  const spent = await browser.page.evaluate<number>(`(async () => {
+  const [spent, kept] = await browser.page.evaluate<[number, string]>(`(async () => {
     const loop = await named([noise(4000000)]);
     const from = performance.now();
     if ((await kept.keep(loop)) !== "Kept") throw new Error("not kept");
-    return performance.now() - from;
+    return [performance.now() - from, loop[0].name];
   })()`);
-  await browser.page.navigate("about:blank");
-  await browser.page.navigate(BASE);
-  await browser.page.waitFor("window.device !== undefined");
-  const [read, length] = await browser.page.evaluate<[number, number]>(`(async () => {
+  await opens(browser.page, "nothing");
+  const [read, held] = await browser.page.evaluate<[number, string[]]>(`(async () => {
     const from = performance.now();
     const { held } = await device.open("loop");
-    return [performance.now() - from, atob(held.things[0]).length];
+    const read = performance.now() - from;
+    return [read, (await named(held.things.map(atob))).map(({ name }) => name)];
   })()`);
-  assert.equal(length, 4000000);
+  assert.deepEqual(held, [kept]);
   console.log(`measure device_keep_4mb_ms ${Math.round(spent)}\nmeasure device_open_4mb_ms ${Math.round(read)}`);
 });
