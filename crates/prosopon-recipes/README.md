@@ -5,8 +5,8 @@ with its ingredients as a checklist kept on the device, and a form in a sheet. I
 (`cargo run -p catalogue` prints it) alone, to find what the catalogue and the components lack.
 
 `web/run.sh recipes` builds and serves it. The device keeps the box (`web/src/prosopon/device.ts`): a reload finds
-it with no network, every tab of the device shows the same one, and "More" on the list says how it is kept and forgets
-it.
+it and asks no server for it, every tab of the device shows the same one, and "More" on the list says how it is kept
+and forgets it. The page's own files still come from the server.
 
 ## What the library did at phone width
 
