@@ -59,7 +59,13 @@ jobs:
             keep: >-
               .#prosopon-ts .#prosopon-viewer-wasm .#prosopon-viewer-wasm.cargoArtifacts
               .#typeset-wasm .#typeset-wasm.cargoArtifacts
-            run: scripts/web-test.sh web/e2e/viewer.test.ts
+            run: |
+              scripts/web-test.sh web/e2e/viewer.test.ts
+              for module in viewer:prosopon-viewer-wasm typeset:typeset-wasm; do
+                wasm="$(nix build ".#${module#*:}" --no-link --print-out-paths)/web/${module%:*}_bg.wasm"
+                echo "measure ${module%:*}_wasm_bytes $(stat -c %s "$wasm")"
+                echo "measure ${module%:*}_wasm_gzip_bytes $(gzip -9 -n -c "$wasm" | wc -c)"
+              done
           - name: scenes of field hosts gallery and recipes
             keep: >-
               .#prosopon-ts .#prosopon-hosts-wasm .#prosopon-hosts-wasm.cargoArtifacts
