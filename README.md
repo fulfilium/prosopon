@@ -91,7 +91,7 @@ impl Program for Counter {
 - `crates/prosopon-gallery`, `web/src/gallery`: every piece of `components` in every state on one page
 - `crates/prosopon-hosts`, `web/src/hosts`: the page of the browser hosts: a sheet, a layer with Back, a settled mark, a toast with Undo, and the stay law
 - `crates/prosopon-recipes`, `web/src/recipes`: a recipe box kept in a store the page holds, written from the catalogue alone to find what the library lacks ([the list](crates/prosopon-recipes/README.md))
-- `web/src/prosopon`: the painter, the host, `typeset.ts`, which compiles a Typst document in the page, and the hosts `layers.ts`, `settled.ts`, `stay.ts`, `toast.ts` and `focus.ts`
+- `web/src/prosopon`: the painter, the host, `typeset.ts`, which compiles a Typst document in the page, and the hosts `layers.ts`, `settled.ts`, `stay.ts`, `toast.ts` and `focus.ts`, and `floor.ts`, which places what stands at the foot of a page by its `data-foot` layer
 
 ## Run an application
 

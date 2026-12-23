@@ -484,8 +484,8 @@ line. A row's mark is drawn inside the row's existing height: the words take the
 secondary text, clipped to one line, with the full words in the row's announced label. The row's own
 press stays as it is. (The example's task rows already draw a refusal this way: the state line
 changes, the row's height does not.) The page's one
-line is an overlay pinned to the viewport's bottom edge, outside the flow of rows, so it moves no
-row. So no mark changes `π_w(view)` positions, and the Still gate is unaffected by marks coming and
+line is an overlay at the foot of the window (`floor.ts` places it), outside the flow of rows, so it
+moves no row. So no mark changes `π_w(view)` positions, and the Still gate is unaffected by marks coming and
 going.
 
 The Still gate already works over keyed rows, so the key is there. Where a write has no row (a
@@ -547,7 +547,7 @@ line per state:
   seconds after the tap, with the box reachable, does its row say "Not saved yet. Still trying.",
   inside the row's height.
 - **Kept on the device, the box out of reach**: the rows look ordinary. One line for the page,
-  pinned to the bottom edge over the content: "Offline. Your changes are kept on this device and go
+  at the foot of the window over the content: "Offline. Your changes are kept on this device and go
   when the connection is back." It is one line because the cause is one. It is shown because the
   person may otherwise close the page or switch devices believing others can see the change.
   Closing and reopening the page shows the same rows and the same line.
