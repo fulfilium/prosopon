@@ -249,9 +249,10 @@ impl<C, H, A, S, B> Frontier for Input<C, H, A, S, B> {
             Input::Context(_)
             | Input::Answered { .. }
             | Input::Kept { .. }
-            | Input::Added { .. }
             | Input::Opened { .. }
             | Input::Lost { .. } => ReadAt::Unsaid,
+            // Only this person's tabs keep things on their device.
+            Input::Added { .. } => ReadAt::Own,
         }
     }
 }

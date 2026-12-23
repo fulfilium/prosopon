@@ -67,7 +67,9 @@ named before the reading or after it (`Host::wrote` lets a held one in). An ask 
 before its first answer, of the same kind, stays the person's. A source that says it has read
 nothing yet has not loaded. A page that seals its own writes (`page::Paged`) needs no host for
 this: its model knows which of them the store has not answered (`Program::unanswered`), and a
-message that answers one, taken or refused, is the person's. Any other reading, including another
+message that answers one, taken or refused, is the person's. A source that only the person writes
+to, on this page or another tab, says so in place of a state (`ReadAt::Own`), and what it reads is
+the person's. Any other reading, including another
 device's fold that lacks the person's write, is held when it would move the window. A program has
 no cause code to write. The laws are in `docs/cause-derived.md`.
 

@@ -277,7 +277,7 @@ impl<P: Hosted> Host<P> {
     }
 
     /// A message from outside: the answer to the person's own ask, a source's first message and
-    /// what was read at a state that includes a pending write go through at once with the readings that wait;
+    /// what was read at a state that includes a pending write, or that is all their own, go through at once with the readings that wait;
     /// any other is a reading. The asks a message of the person's makes are the person's too.
     fn heard(&mut self, msg: P::Msg, named: &Named, read: ReadAt) -> Vec<u8> {
         // A source that has read nothing has not loaded, so its next message is still its first.
@@ -286,15 +286,16 @@ impl<P: Hosted> Host<P> {
         {
             self.asks.took(handle);
         }
-        let covered = match read {
+        let (hearing, covered) = match read {
             ReadAt::State(at) => {
                 let covered = (self.cover)(&at, &self.runtime.writes());
                 self.last.insert(P::holds(&msg), at);
-                covered
+                (named.hearing, covered)
             }
-            ReadAt::Unread | ReadAt::Unsaid => Covered::default(),
+            ReadAt::Unread | ReadAt::Unsaid => (named.hearing, Covered::default()),
+            ReadAt::Own => (Hearing::Asked, Covered::default()),
         };
-        let (frame, whose) = self.runtime.hear(msg, named.hearing, &covered);
+        let (frame, whose) = self.runtime.hear(msg, hearing, &covered);
         self.took(frame, whose).0
     }
 

@@ -82,10 +82,14 @@ export namespace sources {
   // What the source of a page runtime (`viewtree::page`, `viewtree::reads`) says: an answer, with its text beside it and the
   // instant it was heard; the server answering that it will not, in its words (a status below 500); the server not
   // answering (a status of 500 or more, or no response); and the network coming back.
-  export type Stored = { readonly type: "Stored"; readonly ask: Handle; readonly body: Uint8Array; readonly at: number } | { readonly type: "Refused"; readonly ask: Handle; readonly words: string } | { readonly type: "Unreached" | "Online"; readonly ask: Handle }
+  export type Stored = { readonly type: "Stored"; readonly ask: Handle; readonly body: Uint8Array; readonly at: number; readonly whose: Store["whose"] } | { readonly type: "Refused"; readonly ask: Handle; readonly words: string } | { readonly type: "Unreached" | "Online"; readonly ask: Handle }
 
   // Calls its argument once there may be something new to read, and returns what cancels that.
   export type Pause = (then: () => void) => () => void
+
+  // A store of record: whose writes it holds, the person's alone or those of others too, and the pause before it is read
+  // again. What only the person wrote never waits behind "1 update".
+  export type Store = { readonly whose: "Person" | "Outside"; readonly pause: Pause }
 
   // A pause that is over at the next `ring`. A ring that came before the pause began ends it at once, so none is missed.
   export const bell = (): { readonly pause: Pause; readonly ring: () => void } => {
@@ -115,10 +119,13 @@ export namespace sources {
     return () => clearTimeout(timer)
   }
 
-  // A conversation with a server: `request` is made, its answer told, and made again when the `pause` after each answer is
+  // A server that others write to as well.
+  const shared: Store = { whose: "Outside", pause: later }
+
+  // A conversation with a server: `request` is made, its answer told, and made again when the store's `pause` after each answer is
   // over, which is how the page hears what another device wrote. A `Wait` tells once, when the browser is online again or
   // after a while, whichever comes first. A source that is stopped before its answer tells nothing.
-  const converse = (request: ((signal: AbortSignal) => Promise<Response>) | null, ask: Handle, send: (input: Stored) => void, pause: Pause): (() => void) => {
+  const converse = (request: ((signal: AbortSignal) => Promise<Response>) | null, ask: Handle, send: (input: Stored) => void, store: Store): (() => void) => {
     if (request === null) {
       const stop = (): void => {
         removeEventListener("online", online)
@@ -142,8 +149,8 @@ export namespace sources {
             const said = (await response.text()).trim()
             return send({ type: "Refused", ask, words: said === "" ? `${response.status} ${response.statusText}`.trim() : said })
           }
-          send({ type: "Stored", ask, body: new Uint8Array(await response.arrayBuffer()), at: Date.now() })
-          rested = pause(once)
+          send({ type: "Stored", ask, body: new Uint8Array(await response.arrayBuffer()), at: Date.now(), whose: store.whose })
+          rested = store.pause(once)
         })
         .catch(() => stop.signal.aborted || send({ type: "Unreached", ask }))
     }
@@ -153,31 +160,30 @@ export namespace sources {
 
   // The store's source: a `Send` posts its objects and the readings it asks for to `path`; the answer holds everything the
   // store of record holds and the values of those readings. With no objects it is a read.
-  export const store = <O>(path: string, syncing: Syncing<O>, ask: Handle, send: (input: Stored) => void, pause: Pause = later): (() => void) =>
+  export const store = <O>(path: string, syncing: Syncing<O>, ask: Handle, send: (input: Stored) => void, from: Store = shared): (() => void) =>
     converse(
       syncing.type === "Wait"
         ? null
         : signal => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ objects: syncing.objects, readings: syncing.readings }), signal }),
       ask,
       send,
-      pause,
+      from,
     )
 
   // A press on the notice of an undoable write.
   export type Undone = { readonly type: "Undo"; readonly ask: Handle }
 
   // The sources of a page that writes, as `listen` takes them: its store at `path`, and the notice of its newest undoable
-  // write, which `toast` draws for as long as the source stands and the notice lasts. `pause` is for a store that tells
-  // when it holds more.
+  // write, which `toast` draws for as long as the source stands and the notice lasts.
   export const page =
-    (path: string, toast: effects.Ports["toast"], pause?: Pause) =>
+    (path: string, toast: effects.Ports["toast"], from?: Store) =>
     <O>(slot: Handle, source: Source<O>, send: (input: Stored | Undone) => void, at: { readonly root: HTMLElement }): (() => void) =>
       source.type === "Undo"
         ? effects.notice(toast, source.words, "Polite", { label: "Undo", onClick: () => send({ type: "Undo", ask: slot }) }, at.root)
-        : store(path, source, slot, send, pause)
+        : store(path, source, slot, send, from)
 
   // The source of a page of reads: a `Get` fetches its path, which the host serves as any web host serves a path.
   export const fetching = (syncing: Fetching, ask: Handle, send: (input: Stored) => void): (() => void) =>
-    converse(syncing.type === "Wait" ? null : signal => fetch(syncing.path, { signal }), ask, send, later)
+    converse(syncing.type === "Wait" ? null : signal => fetch(syncing.path, { signal }), ask, send, shared)
 }
 export default sources
