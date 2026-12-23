@@ -72,7 +72,15 @@ impl<B: FromJson> FromJson for Answer<B> {
                     words: object.get(words, "words")?,
                 })
             }
-            other => Err(Obj::unknown_tag("type", other, &["Done", "Refused"])),
+            "Unreached" => {
+                let [] = members(object, &[])?;
+                Ok(Answer::Unreached)
+            }
+            other => Err(Obj::unknown_tag(
+                "type",
+                other,
+                &["Done", "Refused", "Unreached"],
+            )),
         }
     }
 }

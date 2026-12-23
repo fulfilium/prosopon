@@ -55,10 +55,11 @@ fn answer(mut stream: TcpStream, dir: &Path) {
     let _ = stream.write_all(&reply);
 }
 
-/// What the host answers: a body, or a refusal with its status.
+/// What the host answers: a body, a refusal with its status, or nothing.
 pub enum Got {
     Body(Vec<u8>),
     Refused(u16),
+    Unreached,
 }
 
 /// A GET of `http://<at><path>`.

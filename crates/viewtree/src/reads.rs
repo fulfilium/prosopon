@@ -34,6 +34,7 @@ use std::rc::Rc;
 
 use prodrome_json::FromJson;
 
+use crate::answer::NO_ANSWER;
 use crate::gap::TRY_AGAIN;
 use crate::host::Hosted;
 use crate::kinded;
@@ -69,9 +70,6 @@ macro_rules! question {
         }
     };
 }
-
-/// What a person sees while an answer is missing and the server was not reached.
-pub const NO_ANSWER: &str = "The answer did not come. Check the connection and try again.";
 
 /// An answer to a path: its body, and the instant the source heard it, in milliseconds since the epoch.
 #[derive(Debug, Clone, PartialEq, Eq)]

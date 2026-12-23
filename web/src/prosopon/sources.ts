@@ -108,7 +108,7 @@ export namespace sources {
     const once = (): void => {
       request(stop.signal)
         .then(async response => {
-          if (response.status >= 500) return send({ type: "Unreached", ask })
+          if (!effects.reached(response.status)) return send({ type: "Unreached", ask })
           if (!response.ok) {
             const said = (await response.text()).trim()
             return send({ type: "Refused", ask, words: said === "" ? `${response.status} ${response.statusText}`.trim() : said })

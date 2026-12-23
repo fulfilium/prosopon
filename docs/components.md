@@ -892,8 +892,9 @@ held for its path, and every other question stays asked and shown. The sources a
 what is held and whether the server was reached: online, one `Get` for each question that is not
 refused. No timer asks a refused question again; `Again`, and `Online` after a loss, forget the
 refusals, and a reload starts with none. A page with one refused question among answered ones has
-no press for it, because the frame is told only how the whole page stands. The web source reads a status of 500 or more as `Unreached` (the server may come back), and
-any other refusal as the server's words. `Plain` is the library's own drawing (§1). A page cannot
+no press for it, because the frame is told only how the whole page stands. No response, or a status of 500 or more, is no verdict
+(the server may come back): the web source hears `Unreached`, and the host's `Get` and `Post` answer `Answer::Unreached`, by the one
+rule `effects.reached`. A status below 500 is a refusal, with the server's words. `Plain` is the library's own drawing (§1). A page cannot
 name the frame. A page that wants to draw its own loading asks with `reading()`, which hands it the
 `Reading` of its answer. A host mounts a program of reads with no `surroundings`.
 

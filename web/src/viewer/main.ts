@@ -5,6 +5,7 @@
 // A todo's page is nodes of the program's own view; the program hears the address move as its context.
 // It reaches the framework alone (`test/framework.test.ts`).
 
+import effects from "../prosopon/effects"
 import plain from "../prosopon/plain"
 import sources from "../prosopon/sources"
 import typeset from "../prosopon/typeset"
@@ -21,8 +22,6 @@ const list = typeset.of({
   compiler: { script: here("./typst/typeset.js"), wasm: here("./typst/typeset_bg.wasm") },
   fonts: ["DejaVuSans.ttf", "DejaVuSans-Bold.ttf"].map(font => here(`./typst/${font}`)),
 })
-
-const NO_ANSWER = 0
 
 // The most bytes of one body, as the library's old viewer bounds them: an object's print (`.py`) at 1 MiB, a listing at 16 MiB.
 const atMost = (url: string): number => (url.endsWith(".py") ? 1 << 20 : 16 << 20)
@@ -44,15 +43,12 @@ const bounded = async (body: ReadableStream<Uint8Array> | null, most: number): P
 
 // A file of the store, as the bytes the host sent.
 const stored = (url: string): Promise<Answer> =>
-  fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", redirect: "follow", mode: "cors" }).then(
-    async (r): Promise<Answer> => {
-      if (!r.ok) return { type: "Refused", status: r.status, words: `${url}: HTTP ${r.status}` }
-      const most = atMost(url)
-      const body = await bounded(r.body, most)
-      return body === undefined ? { type: "Refused", status: r.status, words: `${url}: larger than ${most} bytes, the page's bound` } : { type: "Done", body }
-    },
-    (e: unknown): Answer => ({ type: "Refused", status: NO_ANSWER, words: `${url}: ${e instanceof Error ? e.message : String(e)}` }),
-  )
+  effects.heard(fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", redirect: "follow", mode: "cors" }), async r => {
+    if (!r.ok) return { type: "Refused", status: r.status, words: `${url}: HTTP ${r.status}` }
+    const most = atMost(url)
+    const body = await bounded(r.body, most)
+    return body === undefined ? { type: "Refused", status: r.status, words: `${url}: larger than ${most} bytes, the page's bound` } : { type: "Done", body }
+  })
 
 await init({ module_or_path: new URL("./viewer_bg.wasm", import.meta.url) })
 

@@ -91,3 +91,12 @@ app.scene("stores that refer to each other list together under an objective, and
   await other.waitFor(`document.querySelector(".list .typst-page") !== null`);
   assert.ok((await other.evaluate<string>(`document.querySelector(".list").textContent`)).includes("Build the dock"), "the store that is held is listed");
 });
+
+app.scene("a store that nobody reaches is said in the library's words, not the browser's", async () => {
+  const tab = await app.tab();
+  await tab.navigate(`${BASE}#/?http://127.0.0.1:1/`);
+  await tab.waitFor(`document.querySelector(".failed") !== null`);
+  const words = await tab.evaluate<string>(`document.querySelector(".failed").textContent`);
+  assert.ok(words.includes("The answer did not come"), words);
+  assert.ok(!words.includes("Failed to fetch"), words);
+});
