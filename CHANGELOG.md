@@ -1,5 +1,6 @@
 # Changelog
 
+- `prosopon::Never` reads as a context: `Input<Never, …>` is what a program with no surroundings is told, where `Input<Nothing, …>` accepted a context and dropped it. `prosopon-example` says so.
 - A notice of two lines has room above and below it (`.toast` in `components.css`). A notice of one line keeps its height.
 - `components::pinned(lines)` and `components::line(words, acts)` draw a line at the foot with a page's own words, such as "No connection." beside "Try now", as the runtime draws the one for writes kept on this device; `components.css` styles `.line`, and an empty `.pinned` is not drawn. An application that wrote these by hand deletes its own rules.
 - `components::Tone` is the tone of a button as well as of a sheet's action, and gains `Quiet`: `Tone::Quiet.button(label, go)` and `Tone::Destructive.button(label, go)` draw the other two, and `button` is the plain one as before. Breaking, `components::action_sheet::Tone` is now `components::Tone` (`components::button::Tone`). To upgrade, ONE way: import `components::Tone`, and add the arm `Quiet` where you match it. There is no separate UPGRADING file, so this entry is the upgrade note.
