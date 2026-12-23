@@ -26,6 +26,7 @@ use prosopon_viewer::Viewer;
 use serde_json::{Value, json};
 use support::fixture;
 use support::serve::{Got, get, serve};
+use viewtree::answer::NO_ANSWER;
 use viewtree::dom::{Dom, Shape};
 use viewtree::host::Host;
 use viewtree::patch::{self, ROOT};
@@ -89,6 +90,13 @@ impl Browser {
                 .host
                 .input(
                     &json!({"type": "Answered", "ask": ask, "answer": {"type": "Refused", "status": status, "words": "no"}})
+                        .to_string(),
+                )
+                .expect("an input"),
+            Got::Unreached => self
+                .host
+                .input(
+                    &json!({"type": "Answered", "ask": ask, "answer": {"type": "Unreached"}})
                         .to_string(),
                 )
                 .expect("an input"),
@@ -329,6 +337,12 @@ fn the_store_lists_what_the_library_keeps_and_says_what_it_leaves_out() {
     let mut page = Browser::open(&format!("#/?http://{host}/absent/"));
     let words = page.settle(&loopback(host)).expect_err("a refusal");
     assert!(words.contains("has no index.json"), "{words}");
+    assert_eq!(page.words("failed"), [words]);
+
+    // A host that nobody reached: the page says so in the library's words.
+    let mut page = Browser::open("#/?gh:ada/fixture/store");
+    let words = page.settle(&|_| Got::Unreached).expect_err("no answer");
+    assert!(words.contains(NO_ANSWER), "{words}");
     assert_eq!(page.words("failed"), [words]);
 
     let mut page = Browser::open("#/?gh:ada/fixture/store");
