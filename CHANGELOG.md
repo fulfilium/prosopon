@@ -1,5 +1,6 @@
 # Changelog
 
+- `clocked`: a queue whose writer is in another memory, as a page and its audio thread are: the writer holds `Sends<T, N>`, sends bytes on a `Permission`, and hears `Write::popped`; `Crosses` is a value as bytes. `Read::pop_if` takes a queue's next value only when it is due, and `Runner::tick` gives one tick to a driver that another program steps. `docs/design-machines.md` §14 says how a page and a sound meet.
 - `lib.wasmOf` takes `level`, what `wasm-opt` is given after `-O`; `z` when it is left out, as before.
 - Breaking for an application's scenes, the browser harness is the directory `web/harness/`: `cdp.ts`, `harness.ts`, `budget.ts` and `node.d.ts`, which now declares `node:test` and `node:assert/strict` too. `served(command, args)` is exported and answers `{ address, stop }`. `serve(app)`, which builds one of this repository's applications, is in `web/e2e/apps.ts`. To upgrade, ONE way: take `web/harness/` in place of `web/e2e/` and `web/test/node.d.ts`, and replace a copy of `served` with the exported one.
 - `web/serve.mjs` answers 400 to a request that is no address, where a request for `//` ended it.

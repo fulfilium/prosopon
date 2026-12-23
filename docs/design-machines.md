@@ -175,7 +175,7 @@ pub fn latest<A, B, T: Copy + Send>(first: T) -> Ends<A, B, Latest<T>>;
 pub fn queue<A, B, T: Copy + Send, const N: usize>() -> Ends<A, B, Queue<T, N>>;
 pub fn lerp<A: Periodic, B, T: Lerp + Send>(first: T) -> Ends<A, B, Lerped<A, T>>;
 // put(Tick<A>, T); push(Tick<A>, T) -> Result<(), Full<T>>; read(Tick<B>) -> T; pop(Tick<B>) -> Option<T>;
-// Lerped's read(Tick<B>, Alpha<A>) -> T.
+// Lerped's read(Tick<B>, Alpha<A>) -> T; a queue's pop_if(Tick<B>, due) -> Option<T> and popped(Tick<A>) -> u32.
 ```
 
 *Latest* reads the last value written at or before tₘ; *Queue* gives each value once, in order, and a
@@ -191,10 +191,32 @@ whatever the retry, while three slots handed over by one atomic swap never share
 single-producer ring. The reader takes values one at a time with `pop`, not `drain`, so the looper hears
 at most one press a tick and each press lands on a tick a replay can name. Lerp is a Latest of the last
 two values, not a third mechanism. A crossing is deterministic only when one runner steps both clocks, so
-a replay records what each crossing *read*. Flooper's presses cross in a `Queue<Press, 64>`; the `At`
-this note proposed (the tick a press takes effect, for quantising to the bar) waits for flooper, which
-needs it. Readings return in a `Latest<Reading>`. On audio and frame clocks every effect is one of these
-operations, and `push` answers `Full` rather than wait.
+a replay records what each crossing *read*. Flooper's presses cross in a `Queue<_, 64>` and its readings return in a `Latest<Reading>`. On audio and
+frame clocks every effect is one of these operations, and `push` answers `Full` rather than wait.
+
+**A value with its time is a pair**, `(sample, press)` or a struct of the application's, and there is no
+`At` type. What the reader needs is to leave a value in the queue until it holds: `pop_if(t, |next|
+next.at <= now)` takes the next value when it is due and otherwise leaves it, and those behind it, where
+they are. The queue compares nothing, so the time may be a tick, a bar or a sample of a clock that has no
+runner here. What to do with a value that is due *in the past* is the application's (§14).
+
+**A queue whose ends are in two memories.** A page and the audio thread of a browser are two instances of
+a module, and share no `Arc`. Between them is a message port: it keeps the order and loses nothing, but
+it has no capacity and tells nobody when it is full. A queue is two counts, the values sent and the values
+popped, and its writer refuses while they are N apart. So the reader's memory holds the whole `Queue<T,
+N>`, filled by whoever hears the port, and the writer's memory holds `Sends<T, N>`: the count it sent, and
+the count popped as the port last told it (`Write::popped` counts it). That count is late and never too
+high. Then every value sent has a place, and the reader pops what was sent, in order. `reserve` gives a
+`Permission` or nothing, and the bytes of a message come only out of a permission. The count is
+cumulative, so hearing one twice, or missing one before a later one, changes nothing. A *latest* across
+a port is the same with N = 1: the writer makes its value when it has the permission, so what it sends is
+the latest, and one message at most is on its way.
+
+`Sends` is not a `Write` of one more kind. `Write<C, _>` takes a `Tick<C>`, which only a runner makes, and
+a page's program has none; and a page's model is cloned, where a `Write` is the one writer of its ring.
+So the trait of a buffer's kind stays private. `Crosses` says a value as a fixed number of bytes. JSON and
+the Prodrome's literals have no fixed length and allocate to be read, which an audio thread may not do.
+No clock is named by a time here, because `pop_if` compares two times that the application gives.
 
 ## 5. The runner and the fixed step
 
@@ -202,7 +224,8 @@ operations, and `push` answers `Full` rather than wait.
 sound card, or a test's unit struct standing in for one), and there is no `Default`. The clock's type
 names the domain; its value is the driver, so a device whose handle cannot be made twice has one runner.
 The sound card's runner calls `run` per block; an event runner (the page's `Runtime`) steps once per
-input. `Fixed<C: Periodic> { runner, phase: u32, most }` advances by elapsed nanoseconds and answers
+input. A driver that another program steps takes one tick with `tick`: a browser hands over a message
+between two blocks, and the message is pushed at that tick. `Fixed<C: Periodic> { runner, phase: u32, most }` advances by elapsed nanoseconds and answers
 `Due { ticks, alpha, dropped }`: the block of ticks to step now, `Alpha<C>`, and the whole ticks dropped.
 It keeps its remainder as an integer, `phase += elapsed_ns · RATE`, a step per 10⁹, `alpha = phase /
 10⁹`. An advance owing more than `most` ticks steps `most` and counts the rest as dropped, keeping the
@@ -359,6 +382,7 @@ example can violate today is stated, not built.
 | replay of (start state, recorded crossings) equals the live run | built: `replay_is_exact`, on flooper's meter from a recorded tape; equal by `PartialEq`, so a sample's sign of zero is not checked |
 | the fixed step steps and drops ⌊E·RATE/10⁹⌋ ticks however E is split | built: `fixed_step_ignores_the_split`; a float accumulator fails it |
 | nothing allocates after start | built: `allocations` under `Counting`, on ten seconds of flooper's audio blocks and window frames, the pool and the chain |
+| a queue across a port reads as one queue, later: a prefix of what was sent, every value sent has a place, and a send is refused exactly while N are not known to be popped | built: `a_queue_across_a_port_is_a_queue`, in `clocked`'s `port.rs`, for any order of sends, deliveries, pops and counts, with one place and with three |
 | a lent store keeps interchange, and the order of stepping does not reach it | built in the measurement crate's test, for §6's form, with `In<'t> = &'t S` |
 | each composite equals its loop by hand, bit for bit | built in the measurement crate's test |
 | locality: an event steps its child alone, as the child alone; another child's event leaves it | built: `locality`, over a route, on derived products and sums (generic ones too) and on `Keyed` per key |
@@ -449,7 +473,7 @@ the unmet bound `<Reads as Machine>::In<'t> = u32`, which names the mismatch.
 1. **A clocked core**, built as `crates/clocked`: `Clock`, `Periodic`, `Tick` and `Ticks` (unforgeable),
    `Runner` taking its driver, `Fixed`, the buffers (`Latest`, `Queue`, `Lerp`), `Pool`, `Prev`,
    `DelayLine`, `Reset`, `Machine` with `type In<'t>` and `Readout`, `Part`, `Keyed`, and the law kit. It
-   depends on nothing; flooper is built on it next, with no browser. `#[derive(Part, Views)]` is a
+   depends on nothing. `#[derive(Part, Views)]` is a
    proc-macro crate beside it, `crates/clocked-derive`, so the core still depends on nothing.
 2. **A scene crate**, built as `crates/scene`: `Scene`, `hit` and `paint` onto a `Canvas`, behaviours
    as a rate-free applicative with the sampling law, and content-keyed layers with their memo, the
@@ -465,5 +489,71 @@ the unmet bound `<Reads as Machine>::In<'t> = u32`, which names the mismatch.
    is kept. The sound card is the `Device` kind of the audio clock's driver, `Card<K>`; tests and the measurement use
    the `Stepped` kind, which is a different clock at the same rate. The window is `winit` and `softbuffer`; its labels
    are set by a pixel font until Typst can be used there.
-3. **The browser host**: `Program` as a machine on the event clock, `Stepper` and `machine::Machine`
-   migrated before it (§3), and the effect vocabulary of §8 with its one `Decide` seam to the store.
+3. **The browser host.** Built: a page's program and a machine on the audio thread of the browser, with
+   `Sends` and a `Queue` between them (§4, §14); the [looper](https://github.com/fulfilium/flooper) runs so.
+   Not built: `Program` as a machine on the event clock, with `Stepper` and `machine::Machine` migrated
+   before it (§3), and the effect vocabulary of §8 with its one `Decide` seam to the store.
+
+## 14. How a page and a sound meet
+
+This section is for anyone who writes a page with sound, a game or a drawing that moves. The example is the
+[looper](https://github.com/fulfilium/flooper): one audio machine in an `AudioWorklet`, and a page.
+
+```text
+event clock                                              audio clock
+the page's Program: decides, stamps, logs                the machine: a fold of (decisions, input)
+     │ an effect: a decision, with its sample ─ queue ─▶ taken when due, as of its sample
+     ◀──────────── how many it has taken, and a reading ─┘
+frame clock
+the canvas: a function of time, sampled at each frame, from the last reading
+```
+
+**The page decides and the audio thread follows.** Every state has one writer. The page's program takes a
+press, gives it a sample, writes it in the log and sends it. The audio thread decides nothing: its state is
+the fold of the decisions that have reached it. So there is no question which of two states is true, and the
+same log gives the same sound on another driver.
+
+**A press gets the sample that the person was hearing.** A person presses to what comes out of the
+speaker, and the audio thread is ahead of that: by 31 to 42 ms in the looper's trial, changing from press
+to press. A press stamped when its message arrives puts that change into the music. Ask the browser
+instead: `AudioContext.getOutputTimestamp()` says which sample left the speaker at which moment of the
+page's clock, and an event carries its own moment, `event.timeStamp`, on that clock. Three details:
+
+- Take the moment of `pointerdown` or `keydown`. A `click` comes when the finger leaves.
+- Without `getOutputTimestamp`, the time heard is `currentTime` less `outputLatency` (or `baseLatency`),
+  read at the moment of the press.
+- Use one function from the page's moments to samples, for the stamp and for what the canvas draws. Then a
+  hand that turns points at the stamp of a press when the press is made. The browser may move its map, for
+  example when headphones connect. Keep yours from going back, or a "Stop" can stand before its "Record";
+  and keep it from passing the last sample made.
+
+**Tick 0 of the machine is not the browser's sample 0.** The context's clock runs for some time before the
+worklet's first block, about 40 ms in the looper. Let the worklet post `currentFrame` at its first block, as
+`began`; then the machine's sample at a context time is `time * sampleRate - began`. Without this every press
+is late by the same amount. No law of the machine sees it, because the loop still comes round exactly. The
+rate is the context's too: 44,100 on one device and 48,000 on another.
+
+**When a message arrives does not matter.** The machine takes each decision with `pop_if` as of its sample.
+One that comes early waits in the queue. One that comes late, which is the usual case, is applied as if it
+had come in time. How far back that reaches is the application's own choice. Where a position is a function of
+time, it costs nothing: a loop that began at `from` is at `(n - from) mod len`, also when `from` is in the
+past. Where the machine wrote something since, it needs what it replaced: the looper keeps the last second.
+Beyond that, something is lost, and the page should say so.
+
+**The program does not hear of each frame.** It hears of decisions, a few in a minute. What moves is a
+function of time (`scene`'s behaviours), and the canvas samples it at each frame from the last reading.
+
+**A held clock makes no samples while the page's clock goes on.** A phone stops the sound for a call or a
+locked screen. Decisions sent meanwhile would pile up on the port, which never says it is full. So the
+program sends only on a permission of `Sends`. A permission is back when the machine has *popped* the
+value, not when the value has arrived, so the machine's queue is the only place where values wait. Without a
+permission the press is not decided: nothing on the page changes, and one line says that the sound does not
+answer. This is also why the map above never passes the last sample made: after a hold, it would put the
+next press in the future.
+
+**How it is wired.** The model of the page's program holds `Sends<Decision, N>`; `update` reserves,
+sends into bytes and answers with an effect that carries them. The script posts the bytes, in the order of
+the effects, and does not read them. The worklet's module holds the machine and its `Queue<Decision, N>`. Its script
+writes each message into the module's memory, and the module pushes it at `Runner::tick`. After a block that
+popped something, the script posts `Write::popped` with a reading, and the program gives the count to its `Sends`.
+Nothing in the module allocates in a block. The browser makes an object for each message, and N bounds those on their way.

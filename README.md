@@ -60,7 +60,7 @@ Write a `Program`, and write a `viewtree::page::Page` only for a page that write
 - `crates/tileshost`, `crates/prosopon-tiles`, `web/src/prosopon/tiles.ts`, `web/src/tiles`: the browser host of `tiles` (what the page draws for an arrangement, and the DOM that equals it), and a notes reader that uses it
 - `crates/prosopon-viewer`, `web/src/viewer`, `web/viewer/list.typ`: the open todos of one or several stores in the order of
   their price under their groups, read from the address's stores with the Prodrome library and typeset from the rows ([plan](docs/viewer-plan.md))
-- `crates/clocked`, `crates/scene`: machines on clocks, and what a frame draws ([docs/design-machines.md](docs/design-machines.md))
+- `crates/clocked`, `crates/scene`: machines on clocks, and what a frame draws ([docs/design-machines.md](docs/design-machines.md)); a page with sound, a game or a moving drawing starts at [how a page and a sound meet](docs/design-machines.md#14-how-a-page-and-a-sound-meet)
 - `crates/clocked-derive`: `#[derive(Part, Views)]`, a struct of parts as one part routed by field, an enum of parts as their sum
 - `crates/components`: parts of a page that name no application: a choice of a few, a toggle or switch, a checkbox, a share that settles, and `components::stack`, a stack of named layers the page drives
 - `crates/flooper`: an audio looper for Linux on `clocked` and `scene`, with a window and a sound card and no browser
