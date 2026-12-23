@@ -112,7 +112,9 @@ for (const size of [[390, 844], [360, 780], [1440, 900]] as const) {
     await app.page.waitFor(`document.querySelector(".sheet") === null`);
     await app.page.waitFor(`${covering}.length === 0`);
     // The page's last words scroll clear of the foot.
-    await app.page.evaluate(`(() => { const s = document.querySelector(".tiled > .tile:has(.handle)") ?? document.documentElement; s.scrollTop = s.scrollHeight; return true; })()`);
+    const scroller = `(document.querySelector(".tiled > .tile:has(.handle)") ?? document.documentElement)`;
+    assert.equal(await app.page.evaluate(`${scroller}.scrollHeight > ${scroller}.clientHeight`), true, "the note is longer than what holds it");
+    await app.page.evaluate(`(() => { const s = ${scroller}; s.scrollTop = s.scrollHeight; return true; })()`);
     await app.page.waitFor(`(() => {
       const last = document.querySelector(".tile .page p:last-child").getBoundingClientRect();
       return [...document.querySelectorAll("[data-foot]")].filter((e) => e.offsetHeight > 0).every((e) => e.getBoundingClientRect().top >= last.bottom - 0.5);

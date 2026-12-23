@@ -826,10 +826,13 @@ body:has(#view.tiled) {
   display: none;
 }
 
-:where(html:not(:has(.tiled))),
-:where(.tiled > .tile) {
-  box-sizing: border-box;
-  padding-bottom: var(--room, 0px);
+/* The page ends in the room of its foot: a block after its last words, not padding, which a sticky main act would
+   count a second time in a tile. */
+:where(html:not(:has(.tiled)))::after,
+.tiled > .tile::after {
+  content: "";
+  display: block;
+  height: var(--room, 0px);
 }
 
 /* A notice (`toast.ts`, and `plain.ts`'s standing "N updates"): one bar over the foot of the page, its words and at most

@@ -98,7 +98,7 @@ const page = (leaf: string, place: tiles.Place): ((root: HTMLElement) => tiles.M
     const area = document.createElement("textarea")
     area.setAttribute("aria-label", "Ada's scratch")
     body.append(text("h1", NOTES[Number(note) - 1] ?? "A note"), area)
-    for (let i = 1; i <= 12; i++) body.append(text("p", `Paragraph ${i} of note ${note}: Ada writes a line about the example.test project.`))
+    for (let i = 1; i <= 40; i++) body.append(text("p", `Paragraph ${i} of note ${note}: Ada writes a line about the example.test project.`))
   } else {
     const close = text("button", "Close the outline")
     close.addEventListener("click", () => place.release())
