@@ -151,7 +151,7 @@ jobs:
       # What a person who then changes the program's words waits.
       - run: |
           sed -i 's/"Add one"/"Add another"/' crates/prosopon-counter/src/lib.rs
-          ! git diff --quiet
+          grep -q "Add another" crates/prosopon-counter/src/lib.rs
           echo "measure quickstart_edit_seconds $(scripts/served.sh counter_bg.wasm .#prosopon-counter)"
 
   # The merge gate reads this name.
