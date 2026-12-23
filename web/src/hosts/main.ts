@@ -2,6 +2,7 @@
 // mark settles, a list that closes up under a finger, and a notice that offers to undo. The page is drawn here, by hand,
 // to show what the hosts do; an application draws the same markup from Rust, and its wasm names its own layers.
 
+import device from "../prosopon/device"
 import floor from "../prosopon/floor"
 import layers from "../prosopon/layers"
 import settled from "../prosopon/settled"
@@ -9,6 +10,9 @@ import stay from "../prosopon/stay"
 import toast from "../prosopon/toast"
 import tokens from "../prosopon/tokens"
 import init, { Settling, Stacking } from "./hosts.js"
+
+// What a device keeps draws nothing, so its scenes call it.
+Object.assign(window, { device })
 
 await init({ module_or_path: new URL("./hosts_bg.wasm", import.meta.url) })
 
