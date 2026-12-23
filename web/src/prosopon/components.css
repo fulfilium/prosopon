@@ -865,10 +865,11 @@ body:has(#view.tiled) {
   align-items: center;
   justify-content: space-between;
   gap: var(--s-3);
+  box-sizing: border-box;
   max-width: 40rem;
   min-height: var(--tap);
   margin: 0 auto calc(var(--s-4) + max(0px, env(safe-area-inset-bottom) - var(--stand, 0px)));
-  padding: 0 var(--s-2) 0 var(--s-4);
+  padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4);
   border-radius: var(--r-card);
   background: var(--ink);
   color: var(--surface);
@@ -879,8 +880,10 @@ body:has(#view.tiled) {
   inset-inline: calc(var(--foot-left, 0px) + var(--s-3)) calc(var(--foot-right, 0px) + var(--s-3));
 }
 
+/* The press is a thumb's height and takes the box's room above and below, so a notice of one line keeps its height. */
 .toast button {
   flex: none;
+  margin-block: calc(-1 * var(--s-2));
   min-height: var(--tap);
   min-width: var(--tap);
   padding: 0 var(--s-3);
