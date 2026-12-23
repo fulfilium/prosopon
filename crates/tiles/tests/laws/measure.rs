@@ -2,14 +2,14 @@
 //! although its other axis would hold every child. It prints a table and asserts nothing:
 //! `cargo test -p tiles --test laws measure -- --ignored --nocapture`.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::fmt::Debug;
 
 use proptest::strategy::{Strategy, ValueTree};
 use proptest::test_runner::TestRunner;
 use tiles::{
-    Act, Axis, Fit, Measures, Node, Page, Part, Policy, Px, RootRow, Share, Tiles, Tree, Viewport,
-    act, arrange, save,
+    Act, Arranged, Axis, Fit, Measures, Node, Page, Part, Policy, Px, RootRow, Share, Tiles, Tree,
+    Viewport, act, arrange, save,
 };
 
 use super::notes::Pane;
@@ -144,6 +144,14 @@ struct Count {
     held: usize,
 }
 
+/// Where each drawn leaf stands among the tree's leaves, in order.
+fn places<P: Page>(tiles: &Tiles<P>, drawn: &Arranged<P>) -> BTreeSet<usize> {
+    let leaves: Vec<_> = tiles.root().parts().flat_map(|p| p.tree.leaves()).collect();
+    (0..leaves.len())
+        .filter(|&i| drawn.tiles.iter().any(|t| t.id == leaves[i].id()))
+        .collect()
+}
+
 fn count<P: Page + Debug>(tiles: &Tiles<P>, at: Viewport, m: &Measures, c: &mut Count) {
     let drawn = arrange(tiles, at, m);
     let kept = save(tiles);
@@ -156,17 +164,21 @@ fn count<P: Page + Debug>(tiles: &Tiles<P>, at: Viewport, m: &Measures, c: &mut 
     let held = short.iter().any(|path| {
         let turned = Tiles::new(flipped(kept.clone(), path), tiles.policy())
             .expect("an axis below the root does not unform a tree");
-        let other = arrange(&turned, at, m);
-        let pages: Vec<String> = other
-            .tiles
-            .iter()
-            .map(|t| format!("{:?}", t.page))
-            .collect();
-        let shown = |p: &P| pages.contains(&format!("{p:?}"));
-        let every_child = at_path(&kept, path)
-            .parts()
-            .all(|part| part.tree.leaves().iter().any(|p| shown(p)));
-        every_child && drawn.tiles.iter().all(|t| shown(&t.page))
+        // Leaves are matched by their place in the tree: two may show the same page.
+        let (were, now) = (
+            places(tiles, &drawn),
+            places(&turned, &arrange(&turned, at, m)),
+        );
+        let mut from: usize = (0..path.len())
+            .flat_map(|d| at_path(&kept, &path[..d]).parts().take(path[d]))
+            .map(|part| part.tree.leaves().len())
+            .sum();
+        let every_child = at_path(&kept, path).parts().all(|part| {
+            let child = from..from + part.tree.leaves().len();
+            from = child.end;
+            child.into_iter().any(|i| now.contains(&i))
+        });
+        every_child && were.iter().all(|i| now.contains(i))
     });
     c.layouts += 1;
     c.short += usize::from(!short.is_empty());
