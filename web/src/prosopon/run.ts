@@ -16,16 +16,16 @@ export namespace run {
     readonly first: () => Uint8Array
     readonly input: (json: string) => Uint8Array | undefined
     readonly reply: (json: string, text: Uint8Array) => Uint8Array | undefined
-    // The painted elements in view, by id; the patches of the held readings that this lets through.
+    // The painted elements in view, by id; the patches of what this lets the page show.
     readonly look: (ids: Uint32Array) => Uint8Array | undefined
-    // Takes the held readings, in order, whatever they move.
+    // Shows the model now, whatever that moves.
     readonly show: () => Uint8Array | undefined
-    // How many rows the held reading would change; 0 when none is held.
+    // How many rows the view of the model now would change; 0 when that is the view on the page.
     readonly waiting: () => number
     readonly event: (id: number, on: number, words: string, at: number | undefined) => Uint8Array | undefined
     readonly effects: () => string
-    // The person wrote `object`, on this page or another: it is pending until a state that holds it is heard. What waited
-    // comes through when a state already heard holds it.
+    // The person wrote `object`, on this page or another: it is pending until a state that holds it is heard. The page
+    // shows the model now when a state already heard holds it.
     readonly wrote: (object: string) => Uint8Array | undefined
     readonly subs: () => string
     readonly asked: (handle: number) => string | undefined
@@ -63,7 +63,7 @@ export namespace run {
     // Told after each step is painted and its listeners changed: the input it delivered (none for the first step or an
     // event), and the subscription patches it sent.
     painted: (input: I | null, patched: readonly Patched<K, V>[]) => void = () => {},
-    // Told after each step with how many rows the reading held back would change.
+    // Told after each step with how many rows the view of the model now would change.
     held: (rows: number) => void = () => {},
   ): T<I> => {
     let live = true

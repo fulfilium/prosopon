@@ -54,8 +54,24 @@ supplies.
 
 ## The page stays still, and whose reading it is
 
-A reading that would move the window waits behind "N updates" (`still` in `viewtree`), unless it
-answers the person. A write of the person's is known by the object it became. The tab keeps those
+The model is the fold of every message, and each message's effects and listeners reach the host at
+once, whether or not somebody reads. The page is the view of a model: of the model now or, while that
+view would move a row in the window, of the last model it was allowed to show (`Runtime::seen`). The
+line "N updates" says how many rows differ (`still` in `viewtree`). "Show" draws the model now, and so
+does a state that holds or refuses a write of the person's, since it is read whole. A source's first
+message goes to both models, so it shows at once and lets in nothing of another source: a source may
+speak first long after the page opened, as one that reports a scroll does.
+
+A handler belongs to the page, so a press on a page that is behind is said of the older model. Both
+models take the message: the model now decides what it means and asks its effects, and the older one
+is what the person sees answer. When the model has lost the row, `update` finds no such key, as when
+a press crosses a reading on its way. The answer to an ask that a press made, or to a write that the
+model sealed, goes to both models in the same way, so it shows at once and what waits for another
+reason still waits. A message that says what a row becomes means the same to both models. One that
+says "the other way round" does not, once the model has turned the row, so write the first kind.
+`Effect::Focus` and `Effect::Scroll` act on the page as it stands, which may be the older picture.
+
+A write of the person's is known by the object it became. The tab keeps those
 names (`web/src/prosopon/writes.ts`) and tells every page that is open each of them
 (`Host::wrote`), since a write made on one page changes what the others read. In each page the
 write is pending until the host hears a reading that ends it, from each source on its own. A
@@ -65,15 +81,16 @@ and ends: by default from the objects `at` lists, or, for a host that keeps a Pr
 `prosopon_store::covers` installed with `Host::cover_with`. The heads of a store do not name a
 write another write stands on, so a host without a replica asks its box about its writes by name.
 A program has no `covered` to write. A reading that includes or refuses a pending write, or
-answers an ask the person's frame made, is the person's and applies at once, whether the write is
-named before the reading or after it (`Host::wrote` lets a held one in). An ask that is made again
+answers an ask the person's frame made, is the person's and shows at once, whether the write is
+named before the reading or after it (`Host::wrote` then shows the model now). An ask that is made again
 before its first answer, of the same kind, stays the person's. A source that says it has read
 nothing yet has not loaded. A page that seals its own writes (`page::Paged`) needs no host for
 this: its model knows which of them the store has not answered (`Program::unanswered`), and a
 message that answers one, taken or refused, is the person's. A source that only the person writes
-to, on this page or another tab, says so in place of a state (`ReadAt::Own`), and what it reads is
-the person's. Any other reading, including another
-device's fold that lacks the person's write, is held when it would move the window. A program has
+to, on this page or another tab, says so in place of a state (`ReadAt::Own`). What it reads goes to
+both models, so it shows at once and lets in nothing of another source. Any other reading, including
+another device's fold that lacks the person's write, leaves the page as it was when it would move the
+window. A program has
 no cause code to write. The laws are in `docs/cause-derived.md`.
 
 ## Dependencies point one way

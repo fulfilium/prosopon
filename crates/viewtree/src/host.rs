@@ -158,9 +158,8 @@ impl<P: Hosted> Host<P> {
             .iter()
             .map(|(source, at)| (source.clone(), (self.cover)(at, &one)))
             .collect();
-        let (frame, whose) = self.runtime.pend(name, read);
-        let patches = self.took(frame, whose).0;
-        self.settled((whose == Whose::Person).then_some(patches))
+        let patches = self.runtime.pend(name, read);
+        self.settled((!patches.is_empty()).then_some(patches))
     }
 
     /// As [`Host::input`]; the reply's text is the program's to parse.
@@ -173,22 +172,19 @@ impl<P: Hosted> Host<P> {
         Ok(self.settled(patches))
     }
 
-    /// The painted elements in view, which decide what a reading may move. The patches of a held
-    /// reading that this lets through.
+    /// The painted elements in view, which decide what a reading may move. The patches of what this lets the page show.
     pub fn look(&mut self, ids: &[u32]) -> Option<Vec<u8>> {
-        let frame = self.runtime.look(ids);
-        let patches = self.took(frame, Whose::Outside).0;
+        let patches = self.runtime.look(ids);
         self.settled((!patches.is_empty()).then_some(patches))
     }
 
-    /// Takes the held readings, in order, whatever they move. Nothing when none is held.
+    /// Shows the model now, whatever that moves. Nothing when the page shows it already.
     pub fn show(&mut self) -> Option<Vec<u8>> {
-        let frame = self.runtime.apply();
-        let patches = self.took(frame, Whose::Outside).0;
+        let patches = self.runtime.apply();
         self.settled((!patches.is_empty()).then_some(patches))
     }
 
-    /// How many rows the held readings would change together; none when nothing waits.
+    /// How many rows the view of the model now would change; none when that is the view on the page.
     #[must_use]
     pub fn waiting(&self) -> u32 {
         self.runtime.waiting()
@@ -205,9 +201,8 @@ impl<P: Hosted> Host<P> {
         if pressed.is_some_and(|control| self.runtime.is_busy(control)) {
             return None;
         }
-        let (frame, released) = self.runtime.event(id, on, words)?;
+        let frame = self.runtime.event(id, on, words)?;
         let (mut patches, asked) = self.took(frame, Whose::Person);
-        patches.extend(self.took(released, Whose::Outside).0);
         if !asked.is_empty()
             && let Some(control) = pressed
             && let Some(mark) = self.runtime.mark_busy(control)
@@ -255,10 +250,8 @@ impl<P: Hosted> Host<P> {
     }
 
     fn sent(&mut self, msg: P::Msg) -> Vec<u8> {
-        let (frame, released) = self.runtime.own(msg);
-        let mut patches = self.took(frame, Whose::Person).0;
-        patches.extend(self.took(released, Whose::Outside).0);
-        patches
+        let frame = self.runtime.own(msg);
+        self.took(frame, Whose::Person).0
     }
 
     /// The ask `handle` names, and how the message that comes through it is to be heard.
@@ -276,8 +269,9 @@ impl<P: Hosted> Host<P> {
         Some(slot)
     }
 
-    /// A message from outside: the answer to the person's own ask, a source's first message and
-    /// what was read at a state that includes a pending write, or that is all their own, go through at once with the readings that wait;
+    /// A message from outside: the answer to the person's own ask, a source's first message and a
+    /// state that only the person's writes made are shown at once, what was read at a state that
+    /// includes a pending write is shown with all that waited, and
     /// any other is a reading. The asks a message of the person's makes are the person's too.
     fn heard(&mut self, msg: P::Msg, named: &Named, read: ReadAt) -> Vec<u8> {
         // A source that has read nothing has not loaded, so its next message is still its first.
@@ -478,17 +472,17 @@ macro_rules! export_element {
                 self.host.fresh()
             }
 
-            /// The painted elements in view; the patches of the held readings this lets through.
+            /// The painted elements in view; the patches of what this lets the page show.
             pub fn look(&mut self, ids: &[u32]) -> Option<Vec<u8>> {
                 self.host.look(ids)
             }
 
-            /// Takes the held readings, in order, whatever they move.
+            /// Shows the model now, whatever that moves.
             pub fn show(&mut self) -> Option<Vec<u8>> {
                 self.host.show()
             }
 
-            /// How many rows the held readings would change together; 0 when none is held.
+            /// How many rows the view of the model now would change; 0 when that is the view on the page.
             pub fn waiting(&self) -> u32 {
                 self.host.waiting()
             }

@@ -538,7 +538,7 @@ fn the_root_draws_the_offline_line_while_a_write_is_kept_here() {
 }
 
 /// Another device's write that would change a row in view waits. The store's answer to the person's own write, taken or
-/// refused, does not, and takes what waited with it.
+/// refused, does not, and it brings that write too, since it says all that the store holds.
 #[test]
 fn an_answer_to_the_persons_write_does_not_wait() {
     let theirs = Entry {

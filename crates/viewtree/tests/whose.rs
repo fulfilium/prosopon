@@ -216,7 +216,7 @@ fn a_reading_of_their_write_is_let_in_whenever_the_write_is_named() {
     }
 }
 
-/// It comes behind what waits, as an answer to the person does.
+/// Both models take it, as they take an answer to the person.
 #[test]
 fn what_only_the_person_wrote_never_waits() {
     let mut host = loaded();

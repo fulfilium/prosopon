@@ -54,7 +54,7 @@ runtime already sees. Its pieces, and what this plan does with each:
 | `covers(replica, at, pending) -> (includes, ends)` in `prosopon-store` | the one seam between L0 and L1 | becomes `Known<P>`: the same function, returned to the page as part of the state as known here, instead of a pair of sets handed to `hear`. |
 | (b) the optimistic page as a homomorphism, a property a page may have | the law every page satisfies by construction: the local replica already holds the tap | stops being a page's choice. The tap is written to the local replica, so `view(fold(s + a))` is drawn from `fold(s + a)` itself. |
 | the Still gate, unchanged | the threshold for position | unchanged, and its reason is narrowed: it guards position, not knowledge. |
-| held as one state: `BTreeMap<Source, Msg>` and a kept `Ahead` | the remote state not yet joined into what is shown | becomes literally "the newest remote state per part, not yet joined"; the gate decides when to join. |
+| the last model the page was allowed to show, `Picture::Behind` | the state shown, without the remote state heard since | becomes literally "the newest remote state per part, not yet joined"; the gate decides when to join. |
 | laws 1 to 6 | instances of the one homomorphism law below | law 6 becomes law H here; laws 1 to 4 become properties of `Known`. |
 
 So cause-derived is the special case of this plan where every part's writes still travel as
@@ -272,7 +272,7 @@ place each, plus a view and world effects.
 | pending | `own \ ↓frontier`: my objects not under the store of record's frontier | `Program::Cause`, `owes`, `settles`, `Runtime.owed` (cause-derived already removes these); cause-derived's list of pending writes; the example's `State::Sending` and act counter `acts`; the application's per-page "asks in flight" lists and timers that say a write is late | the store of record's frontier on each reading (`At`); the inclusion test (`covers`) |
 | optimistic drawing | the local replica already holds the tap, so `view(read(k ∪ {e}))` is drawn from the replica | each page's "mark it sent at once" branch (the example's `act` setting `Sending`); the pattern of drawing a guess and then reconciling it with the answer | nothing: law H makes it true by construction |
 | "the person's own" | the authoring replica: the actor that sealed the object is this device's key | cause-derived's `Whose::Person` decision for store readings; the application's "own" annotations on rows | `Whose` for asks (cause-derived (a)), since a plain `Get` has no author |
-| the Still gate | when to take the join of a remote state into what is shown | nothing. It is the threshold for position. | `still()`, `Window`, `drawn_alike`; cause-derived's one held state, now "the newest remote state per part" |
+| the Still gate | when to take the join of a remote state into what is shown | nothing. It is the threshold for position. | `still()`, `Window`, `drawn_alike`; the runtime's `Picture`, now "the newest remote state per part" |
 | device journal, unsent list, drafts, held questions | the same store kept on the device: sealed but unsynced objects are the overlay's own; drafts are a `device` register; a held question is a sealed object the store of record has not decided | the application's separate outbox, unsent list, "kept until the connection is back" marks and their timers; the page-level unsent and refused folds | the overlay itself (Prodrome), and the store of record's decision (below) |
 | refused | a decision event the store of record writes, kept by this replica as a belief | each page's `Answered::Refused` handler that writes words into a row (the example's `acted`); hand-written refusal rows | the decision itself; the words come from the store of record |
 | `Effect::Post` for a write | a write to a shared part | `Effect::Post` as the way a page writes; the ask type a write carries only to be matched against its answer | `Effect::Get`/`Post` for calls that are not writes to a part (an upload, a one-off query) |
@@ -358,8 +358,8 @@ attestation, which is break 1 in the verdict. The plan keeps both statements, be
 
 - `Program::Cause`, `owes`, `settles` and `Runtime.owed`: page code naming events to match answers
   (cause-derived removes them).
-- `Runtime.held: Vec<Msg>`: a log of events where a state would do (cause-derived's one held state
-  fixes it).
+- `Runtime.held: Vec<Msg>`: a log of events where a state would do (`Runtime` now keeps one older
+  model in its place).
 - `Effect::Post` used for writes: a write is an event dressed as an effect, and its answer comes
   back as another message the page must fold.
 - `Input::Held { behind }`, `Input::Answered`: the page sees the transport, not the state.
@@ -618,7 +618,7 @@ inbox, then settings. Each PR:
    and `Again` uses;
 3. deletes any shared helper (outbox, unsent fold, refused rows) once its last user is gone;
 4. once the last page moves, deletes `Program` itself, `Effect::Post` for writes, `Slot`, `Sub`
-   and the runtime's held queue in favour of the per-part remote state.
+   and the runtime's `Picture` in favour of the per-part remote state.
 
 No compatibility layer: Prosopon changes in its own PR and the application takes the pin.
 
