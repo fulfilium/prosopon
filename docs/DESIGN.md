@@ -111,9 +111,12 @@ An application fixes the generic parameters once, in aliases; the example's are 
 An application in another repository takes this one as a flake input and by git revision in its `Cargo.toml`, the same sha
 in both. The flake exports the two builders its own applications use, as `prosopon.lib.${system}`:
 
-- `wasmOf { crate, module, name, src }` builds the application's crate to a browser module, as the applications here are
+- `wasmOf { crate, module, name, src, level }` builds the application's crate to a browser module, as the applications here are
   built (`wasm-bindgen`, `wasm-opt`, a brotli file). `src` is the application's source tree, with its `Cargo.toml` and
-  `Cargo.lock`.
+  `Cargo.lock`. Two settings trade size for speed, and both are the application's: the `wasm-release` profile in that
+  `Cargo.toml` (this repository's asks for `opt-level = "z"`), and `level`, what `wasm-opt` is given after `-O` (`z`
+  unless it says another). One application outside measured a press at 111 ms, and at 61 ms with `opt-level = 3` in its
+  profile.
 - `pageOf { name, src, wasm, module, assets }` bundles the application's page. `src` holds `main.ts`, any other TypeScript,
   the module's `<module>.d.ts` and the files the page serves as they are. The framework's TypeScript and the contract's
   generated types are put beside them and checked and bundled with them, and `components.css` and `serve.mjs` are served

@@ -1,5 +1,6 @@
 # Changelog
 
+- `lib.wasmOf` takes `level`, what `wasm-opt` is given after `-O`; `z` when it is left out, as before.
 - Breaking for an application's scenes, the browser harness is the directory `web/harness/`: `cdp.ts`, `harness.ts`, `budget.ts` and `node.d.ts`, which now declares `node:test` and `node:assert/strict` too. `served(command, args)` is exported and answers `{ address, stop }`. `serve(app)`, which builds one of this repository's applications, is in `web/e2e/apps.ts`. To upgrade, ONE way: take `web/harness/` in place of `web/e2e/` and `web/test/node.d.ts`, and replace a copy of `served` with the exported one.
 - `web/serve.mjs` answers 400 to a request that is no address, where a request for `//` ended it.
 - `viewtree::host::Silent`: a program that asks its host nothing and listens to nothing is hosted by `impl Silent for P {}`. An application that wrote those empty `Hosted` cases by hand deletes them. `crates/prosopon-counter` is the smallest page, and the README's first command.
