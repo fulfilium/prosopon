@@ -112,11 +112,13 @@ const sheet = (): HTMLElement => {
     notices.act(`Added “${title}”`)
     close.click()
   })
+  const panel = el("div", { className: "sheet", role: "dialog" }, el("div", { className: "grabber" }), el("div", { className: "sheet-body" }, el("strong", { textContent: "Add a row" }), text, add, close))
+  panel.dataset["foot"] = "sheet"
   const layer = el(
     "div",
     { className: "sheet-layer" },
     el("div", { className: "scrim" }),
-    el("div", { className: "sheet", role: "dialog" }, el("div", { className: "grabber" }), el("div", { className: "sheet-body" }, el("strong", { textContent: "Add a row" }), text, add, close)),
+    panel,
   )
   layer.dataset["layer"] = "sheet"
   layer.dataset["opener"] = "note"

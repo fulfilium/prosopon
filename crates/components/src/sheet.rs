@@ -25,6 +25,8 @@ const INSET: viewtree::Attr = Data("prop-inset");
 /// focus before it opened, left off when that was the page.
 const LAYER: viewtree::Attr = Data("layer");
 const OPENER: viewtree::Attr = Data("opener");
+/// The sheet's place at the foot of the window (`floor.ts`).
+const FOOT: viewtree::Attr = Data("foot");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ev {
@@ -110,6 +112,7 @@ impl Sheet {
         self.is_drawn().then(|| {
             let sheet = el(Tag::Div)
                 .set(Class, "sheet")
+                .set(FOOT, "sheet")
                 .set(Role, "dialog")
                 .set(AriaModal, "true")
                 .child(el(Tag::Div).set(Class, "grabber").node())

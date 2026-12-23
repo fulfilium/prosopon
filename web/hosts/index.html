@@ -24,13 +24,13 @@
   .sheet { max-width: 40rem; margin-inline: auto; }
   .detail button { margin-bottom: 0.75rem; }
   .detail { position: fixed; inset: 0; z-index: 50; background: var(--surface); padding: 1rem; overflow-y: auto; }
-  .sheet-body { padding: 0 1rem 1rem; display: flex; flex-direction: column; gap: 0.5rem; }
+  .sheet-body { padding: 0 1rem max(1rem, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 0.5rem; }
 </style>
 </head>
 <body>
 <div id="root"></div>
 <div id="layers"></div>
-<div class="toast" hidden></div>
+<div class="toast" data-foot="notice" hidden></div>
 <script type="module" src="./main.js"></script>
 </body>
 </html>

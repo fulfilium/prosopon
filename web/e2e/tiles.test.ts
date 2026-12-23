@@ -76,3 +76,49 @@ app.scene("the pinned page is docked beside the tiles and let go by its close bu
   await app.page.waitFor(`${tiles}.length === 1`);
   assert.equal(await app.page.evaluate<string>(`decodeURIComponent(location.hash.slice(1))`), "/");
 });
+
+// Law 1 on the page: no two things of different layers overlap, but a sheet over what it covers.
+const covering = `(() => {
+  const covered = (a, b) => a === "sheet" && ["bar", "dock", "line"].includes(b);
+  const things = [...document.querySelectorAll("[data-foot]")].filter((e) => e.offsetHeight > 0);
+  return things.flatMap((a, i) => things.slice(i + 1).filter((b) => {
+    const [x, y] = [a.dataset.foot, b.dataset.foot];
+    const [p, q] = [a.getBoundingClientRect(), b.getBoundingClientRect()];
+    return x !== y && !covered(x, y) && !covered(y, x) && p.top < q.bottom - 0.5 && q.top < p.bottom - 0.5 && p.left < q.right - 0.5 && q.left < p.right - 0.5;
+  }).map((b) => a.dataset.foot + " over " + b.dataset.foot));
+})()`;
+
+for (const size of [[390, 844], [360, 780], [1440, 900]] as const) {
+  app.scene(`at ${size[0]} px nothing at the foot covers what it stands on`, async () => {
+    await app.page.viewport(size[0], size[1]);
+    await open("/note/1");
+    // A comment posted leaves its notice up, and then the sheet opens again under it.
+    await app.page.click(".handle");
+    await app.page.evaluate(`document.querySelector(".composer textarea").value = "Ada's comment"`);
+    await app.page.click(".composer button:first-of-type");
+    await app.page.click(".handle");
+    await app.page.waitFor(`document.querySelector(".sheet") !== null && !document.querySelector(".toast").hidden`);
+    await app.page.waitFor(`${covering}.length === 0`);
+    // The notice is up and the sheet's buttons take the press.
+    assert.equal(await app.page.evaluate(`(() => {
+      const b = document.querySelector(".sheet button").getBoundingClientRect();
+      return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2).closest(".sheet") !== null;
+    })()`), true);
+    // A refusal is read over the open sheet, which stays.
+    await app.page.click(".composer button:first-of-type");
+    await app.page.waitFor(`document.querySelector(".toast").textContent.startsWith("Refused") && document.querySelector(".sheet") !== null`);
+    await app.page.waitFor(`${covering}.length === 0`);
+    await app.page.click(".composer button:last-child");
+    await app.page.waitFor(`document.querySelector(".sheet") === null`);
+    await app.page.waitFor(`${covering}.length === 0`);
+    // The page's last words scroll clear of the foot.
+    const scroller = `(document.querySelector(".tiled > .tile:has(.handle)") ?? document.documentElement)`;
+    assert.equal(await app.page.evaluate(`${scroller}.scrollHeight > ${scroller}.clientHeight`), true, "the note is longer than what holds it");
+    await app.page.evaluate(`(() => { const s = ${scroller}; s.scrollTop = s.scrollHeight; return true; })()`);
+    await app.page.waitFor(`(() => {
+      const last = document.querySelector(".tile .page p:last-child").getBoundingClientRect();
+      return [...document.querySelectorAll("[data-foot]")].filter((e) => e.offsetHeight > 0).every((e) => e.getBoundingClientRect().top >= last.bottom - 0.5);
+    })()`);
+    await app.page.viewport(...WIDE);
+  });
+}

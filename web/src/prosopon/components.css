@@ -299,9 +299,8 @@
 
 /* A sheet (`Sheet`, `ActionSheet`): a scrim over the page and a panel that stands above the keyboard. The view hands
    the CSS `--shown`, the share of openness the page's `Settle` gives, and `--inset`, the keyboard's height. The layer
-   is above the page's tab bar. The panel stands on whichever reaches higher, the keyboard or the notices at the foot
-   (`--floor`, `floor.ts`), so neither covers its last button, and it is no taller than the room above that: a body that
-   grows scrolls in the panel. */
+   covers what stands at the foot (`floor.ts`). The panel stands above the keyboard, and it leaves over it the room of
+   a notice, which stands on the sheet: a body that grows scrolls in the panel. */
 .sheet-layer {
   position: fixed;
   inset: 0;
@@ -320,9 +319,9 @@
 .sheet {
   position: absolute;
   inset-inline: 0;
-  bottom: max(var(--inset, 0px), var(--floor, 0px));
+  bottom: var(--inset, 0px);
   box-sizing: border-box;
-  max-height: calc(100% - max(var(--inset, 0px), var(--floor, 0px)) - var(--s-4));
+  max-height: calc(100% - var(--inset, 0px) - var(--s-4) - 2 * var(--tap));
   overflow-y: auto;
   overscroll-behavior: contain;
   background: var(--surface);
@@ -808,21 +807,52 @@ body:has(#view.tiled) {
   font-weight: 600;
 }
 
+/* What stands at the foot of the window: `data-foot` names its layer, and `floor.ts` says where its bottom edge is
+   (`--stand`) and, inside a tile that scrolls itself, where the tile's sides are. They are `position: fixed` inside a
+   tile too: a `container-type` box, which a tile is, is not a containing block for fixed children. The lowest thing is
+   kept clear of the screen's safe area by a border its own background shows through, which no padding of the page's
+   cancels; a notice floats, so it takes that room as margin, and a sheet pads its own body. */
+[data-foot]:not([data-foot="sheet"]) {
+  position: fixed;
+  inset-inline: var(--foot-left, 0px) var(--foot-right, 0px);
+  bottom: var(--stand, 0px);
+  z-index: var(--z-foot);
+  box-sizing: border-box;
+}
+
+[data-foot]:not([data-foot="sheet"], [data-foot="notice"]) {
+  box-sizing: content-box; /* a thing's `min-height` is what stands above the safe area */
+  border-bottom: solid transparent;
+  border-bottom-width: max(0px, env(safe-area-inset-bottom) - var(--stand, 0px));
+}
+
+[data-foot="notice"]:not([data-foot="sheet"]) {
+  z-index: var(--z-toast);
+}
+
+[data-foot][hidden] {
+  display: none;
+}
+
+/* The page ends in the room of its foot: a block after its last words, not padding, which a sticky main act would
+   count a second time in a tile. */
+:where(html:not(:has(.tiled)))::after,
+.tiled > .tile::after {
+  content: "";
+  display: block;
+  height: var(--room, 0px);
+}
+
 /* A notice (`toast.ts`, and `plain.ts`'s standing "N updates"): one bar over the foot of the page, its words and at most
    one press. It is fixed, so it moves nothing. Its colours are the text's and the surface's, changed over. */
 .toast {
-  position: fixed;
-  inset-inline: var(--s-3);
-  bottom: calc(var(--pinned, 0px) + var(--s-4) + env(safe-area-inset-bottom));
-  z-index: var(--z-toast);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--s-3);
-  box-sizing: border-box;
   max-width: 40rem;
   min-height: var(--tap);
-  margin: 0 auto;
+  margin: 0 auto calc(var(--s-4) + max(0px, env(safe-area-inset-bottom) - var(--stand, 0px)));
   padding: 0 var(--s-2) 0 var(--s-4);
   border-radius: var(--r-card);
   background: var(--ink);
@@ -830,8 +860,8 @@ body:has(#view.tiled) {
   font: 400 var(--t-body) / 1.3 var(--f-sans);
 }
 
-.toast[hidden] {
-  display: none;
+.toast[data-foot] {
+  inset-inline: calc(var(--foot-left, 0px) + var(--s-3)) calc(var(--foot-right, 0px) + var(--s-3));
 }
 
 .toast button {
@@ -847,41 +877,22 @@ body:has(#view.tiled) {
   cursor: pointer;
 }
 
-/* The one line for writes kept on this device, the root's last child, drawn by the runtime. It stands at the
-   viewport's foot, out of the flow, so nothing moves it. `.pinned` holds the page's end in one room for all that
-   stands at the foot, the line and the notices above it (`--room`, `floor.ts`), so the last row scrolls clear of
-   them. A tiled page does not scroll, and each tile scrolls itself: there the line stays in its tile's flow, stuck to
-   the tile's bottom, except under an open sheet, which stands on it. The page may set its colours, `--offline` under
-   the words and `--on-offline` for them; unset, they are a notice's. */
+/* The one line for writes kept on this device, the root's last child, drawn by the runtime. The page may set its
+   colours, `--offline` under the words and `--on-offline` for them; unset, they are a notice's. */
 :where(:root) {
   --offline: var(--ink);
   --on-offline: var(--surface);
 }
 
 .pinned {
-  margin-top: calc(var(--s-3) + var(--room, 0px));
+  background: var(--offline);
 }
 
 .pinned > * {
-  position: fixed;
-  inset-inline: 0;
-  bottom: 0;
-  z-index: var(--z-toast);
   margin: 0;
   padding: 0.5rem 1rem;
-  background: var(--offline);
   color: var(--on-offline);
   font-size: 0.85rem;
-}
-
-body:has(#view.tiled) .pinned {
-  position: sticky;
-  bottom: 0;
-  margin-top: var(--s-3);
-}
-
-body:has(#view.tiled):not(:has(.sheet-layer)) .pinned > * {
-  position: static;
 }
 
 /* The named layouts of `components::layout`: how the views of one run sit inside the view that holds them. */

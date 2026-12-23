@@ -1,7 +1,9 @@
 // Tiles alone on a page: the desk of `crates/prosopon-tiles` in the host of `prosopon/tiles.ts`. The address is kept in the
 // URL's fragment, so a reload of this static page opens the same tiles. It reaches the framework alone.
 
+import floor from "../prosopon/floor"
 import tiles from "../prosopon/tiles"
+import toast from "../prosopon/toast"
 import type { Drawing } from "../wire/generated/tileshost"
 import init, { Desk, running_kept } from "./tiles.js"
 
@@ -25,6 +27,60 @@ const titled = (leaf: string): string => (leaf === "/" ? "Notes" : leaf === "/ou
 const text = (tag: string, words: string): HTMLElement => Object.assign(document.createElement(tag), { textContent: words })
 const link = (href: string, words: string): HTMLElement => Object.assign(text("a", words), { href })
 
+// What a note's page stands at its foot: the line for writes kept on this device, the handle that opens a composer, and
+// its notices. The tab bar is the window's, in `index.html`.
+const foot = (root: HTMLElement): (() => void) => {
+  const handle = text("button", "Write a comment")
+  handle.className = "handle"
+  handle.dataset["foot"] = "dock"
+  const line = document.createElement("div")
+  line.className = "pinned"
+  line.dataset["foot"] = "line"
+  line.append(text("p", "Offline. Writes are kept on this device."))
+  const box = Object.assign(document.createElement("div"), { className: "toast", hidden: true })
+  box.dataset["foot"] = "notice"
+  const notices = toast.host({ box: () => box, now: () => performance.now(), anchor: () => {}, changed: () => {} })
+  let sheet: HTMLElement | null = null
+  const close = (): void => {
+    sheet?.remove()
+    sheet = null
+  }
+  const open = (draft: string): void => {
+    close()
+    sheet = composer(draft, close, words => {
+      // A refusal leaves the sheet and its words as they are.
+      if (words.trim() === "") return void notices.act("Refused: the comment is empty.")
+      close()
+      // Undo takes the comment back into the composer.
+      notices.act("Comment kept on this device.", { label: "Undo", onClick: () => open(words), lasts: 60_000 })
+    })
+    layers.append(sheet)
+  }
+  handle.addEventListener("click", () => open(""))
+  root.append(handle, line, box)
+  return () => [handle, line, box, sheet].forEach(e => e?.remove())
+}
+
+const composer = (draft: string, close: () => void, send: (words: string) => void): HTMLElement => {
+  const layer = document.createElement("div")
+  layer.className = "sheet-layer"
+  layer.style.setProperty("--shown", "1")
+  const scrim = Object.assign(document.createElement("div"), { className: "scrim" })
+  scrim.addEventListener("click", close)
+  const sheet = Object.assign(document.createElement("div"), { className: "sheet", role: "dialog", ariaLabel: "A comment" })
+  sheet.dataset["foot"] = "sheet"
+  const body = Object.assign(document.createElement("div"), { className: "composer" })
+  const words = Object.assign(document.createElement("textarea"), { ariaLabel: "Comment", value: draft })
+  const post = text("button", "Post")
+  post.addEventListener("click", () => send(words.value))
+  const cancel = text("button", "Cancel")
+  cancel.addEventListener("click", close)
+  body.append(words, post, cancel)
+  sheet.append(body)
+  layer.append(scrim, sheet)
+  return layer
+}
+
 // A page, by its leaf: the list, a note, or the outline that stays beside whichever note is open.
 const page = (leaf: string, place: tiles.Place): ((root: HTMLElement) => tiles.Mounted) => root => {
   const body = document.createElement("div")
@@ -42,7 +98,7 @@ const page = (leaf: string, place: tiles.Place): ((root: HTMLElement) => tiles.M
     const area = document.createElement("textarea")
     area.setAttribute("aria-label", "Ada's scratch")
     body.append(text("h1", NOTES[Number(note) - 1] ?? "A note"), area)
-    for (let i = 1; i <= 12; i++) body.append(text("p", `Paragraph ${i} of note ${note}: Ada writes a line about the example.test project.`))
+    for (let i = 1; i <= 40; i++) body.append(text("p", `Paragraph ${i} of note ${note}: Ada writes a line about the example.test project.`))
   } else {
     const close = text("button", "Close the outline")
     close.addEventListener("click", () => place.release())
@@ -55,7 +111,13 @@ const page = (leaf: string, place: tiles.Place): ((root: HTMLElement) => tiles.M
     body.append(text("h1", "Outline"), list, close)
   }
   root.append(body)
-  return { destroy: () => body.remove() }
+  const standing = note === undefined ? () => {} : foot(root)
+  return {
+    destroy: () => {
+      standing()
+      body.remove()
+    },
+  }
 }
 
 let host: tiles.Host<string>
@@ -99,5 +161,6 @@ host = tiles.install<string, tiles.Machine<string>>(view, layers, {
   words: { crumbs: "Pages", divider: "Resize the tiles" },
 })
 
+floor.watch()
 window.addEventListener("popstate", () => void host.go(addressNow(), false, true))
 await host.go(addressNow(), false, false)
