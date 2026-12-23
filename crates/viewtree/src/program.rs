@@ -1,7 +1,7 @@
 //! A program (one model, one pure `update`, a view of the model, the sources it listens to) and the
 //! runtime that steps it.
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeSet, VecDeque};
 
 use crate::node::{Node, On};
 use crate::paint::Painter;
@@ -26,16 +26,14 @@ pub trait Program {
     /// `&mut` is a pure step here: nothing else holds the model.
     fn update(model: &mut Self::Model, msg: Self::Msg) -> Vec<Self::Effect>;
     fn view(model: &Self::Model) -> Node<Self::Msg>;
-    /// The source `msg` is a whole reading of, if it is one: `update` then replaces what that source
-    /// said before, so a reading that waits is replaced by a newer one of its source. Any other
-    /// message is a change, which `update` steps and no later message stands for; every held change
-    /// goes through, in order. A reading's `update` replaces its source's state and reads no other
-    /// source's state, and a change is a barrier: a reading it came after is not replaced. A program whose sources all say changes leaves this as it is.
+    /// The source `msg` is a whole reading of, if it is one. A write of the person's is pending for each source until
+    /// a reading of that source ends it ([`Runtime::pend`]). A program whose sources all say changes leaves this as it
+    /// is.
     fn holds(_msg: &Self::Msg) -> Option<Source<Self::Slot>> {
         None
     }
     /// The writes the model sealed itself and that the store of record has neither taken nor refused. A message that
-    /// takes one out answers the person, so it is not a reading that waits. A program whose host writes for it
+    /// takes one out answers the person, so its picture does not wait. A program whose host writes for it
     /// ([`Runtime::pend`]) leaves this as it is.
     fn unanswered(_model: &Self::Model) -> BTreeSet<ObjectKey> {
         BTreeSet::new()
@@ -65,6 +63,16 @@ pub struct Stepped<P: Program> {
     pub effects: Vec<P::Effect>,
 }
 
+impl<P: Program> Stepped<P> {
+    fn printed(self) -> Sent<P> {
+        Frame {
+            patches: patch::encode(&self.patches),
+            subs: self.subs,
+            effects: self.effects,
+        }
+    }
+}
+
 /// A source of readings: one of the program's slots, or the context the host tells it, which no
 /// handle names.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -73,80 +81,25 @@ pub enum Source<S> {
     Slot(S),
 }
 
-/// What waits for the model to take it: the newest reading of each source, and every change.
-struct Held<P: Program> {
-    /// The number the next message takes, which puts the two parts back in the order they came.
-    next: u64,
-    readings: BTreeMap<Source<P::Slot>, (u64, P::Msg)>,
-    changes: Vec<(u64, P::Msg)>,
-}
-
-impl<P: Program> Held<P> {
-    const fn new() -> Self {
-        Self {
-            next: 0,
-            readings: BTreeMap::new(),
-            changes: Vec::new(),
-        }
-    }
-
-    fn is_empty(&self) -> bool {
-        self.readings.is_empty() && self.changes.is_empty()
-    }
-
-    fn push(&mut self, msg: P::Msg) {
-        let at = self.next;
-        self.next += 1;
-        match P::holds(&msg) {
-            Some(source) => {
-                // A change that came after the waiting reading stepped against it, so it keeps its
-                // place among the changes; only a reading with no change since is replaced.
-                if let Some(old) = self.readings.insert(source, (at, msg))
-                    && self.changes.last().is_some_and(|(last, _)| *last > old.0)
-                {
-                    self.changes.push(old);
-                    self.changes.sort_by_key(|(at, _)| *at);
-                }
-            }
-            None => self.changes.push((at, msg)),
-        }
-    }
-
-    /// The held messages in the order they came, a replaced reading gone.
-    fn in_order(&self) -> Vec<&P::Msg> {
-        let mut all: Vec<&(u64, P::Msg)> =
-            self.readings.values().chain(self.changes.iter()).collect();
-        all.sort_by_key(|(at, _)| *at);
-        all.into_iter().map(|(_, msg)| msg).collect()
-    }
-
-    fn clear(&mut self) {
-        self.readings.clear();
-        self.changes.clear();
-    }
-}
-
-/// What the held readings reach together.
-struct Ahead<P: Program> {
-    model: P::Model,
-    view: Node<P::Msg>,
-    effects: Vec<P::Effect>,
+/// Which model the page is a view of.
+enum Picture<M> {
+    /// The model now.
+    Now,
+    /// An older one: the view of the model now would change `rows` rows and move one that is in view.
+    Behind { model: M, rows: u32 },
 }
 
 pub struct Runtime<P: Program> {
+    /// Every message so far, folded.
     model: P::Model,
+    picture: Picture<P::Model>,
     painter: Painter<P::Msg>,
     /// What the host listens to: the subscriptions of the model as of the last frame.
     active: Subs<P::Slot, P::Sub>,
-    /// The view the painter last drew, which a reading is held against.
+    /// The view the painter last drew.
     shown: Node<P::Msg>,
     /// The keyed rows in view, as the host last reported them.
     window: Window,
-    /// What waits: a reading is a whole state of its source, so the newest of each source stands for
-    /// the rest; an effect's answer or a stream's frame is a change, so none is dropped or passed over.
-    held: Held<P>,
-    /// What the held readings do to the window, as of the last step; `Taken` while none is held.
-    gate: Still,
     /// The person's writes the tab has named, oldest first, at most [`KEPT`].
     writes: VecDeque<Write<P::Slot>>,
 }
@@ -212,12 +165,11 @@ impl<P: Program> Runtime<P> {
         (
             Self {
                 model,
+                picture: Picture::Now,
                 painter,
                 active: next,
                 shown,
                 window: Window::default(),
-                held: Held::new(),
-                gate: Still::Taken,
                 writes: VecDeque::new(),
             },
             frame,
@@ -226,6 +178,23 @@ impl<P: Program> Runtime<P> {
 
     pub fn model(&self) -> &P::Model {
         &self.model
+    }
+
+    /// The model the page is a view of.
+    pub fn seen(&self) -> &P::Model {
+        match &self.picture {
+            Picture::Now => &self.model,
+            Picture::Behind { model, .. } => model,
+        }
+    }
+
+    /// How many rows the view of the model now would change; none when that is the view on the page.
+    #[must_use]
+    pub fn waiting(&self) -> u32 {
+        match self.picture {
+            Picture::Now => 0,
+            Picture::Behind { rows, .. } => rows,
+        }
     }
 
     /// The keyed rows in view, as last reported.
@@ -237,17 +206,9 @@ impl<P: Program> Runtime<P> {
         &self.active
     }
 
+    /// Steps the model and draws it, whatever that moves.
     pub fn send(&mut self, msg: P::Msg) -> Sent<P> {
-        let Stepped {
-            patches,
-            subs,
-            effects,
-        } = self.advance(msg);
-        Frame {
-            patches: patch::encode(&patches),
-            subs,
-            effects,
-        }
+        self.advance(msg).printed()
     }
 
     /// The patches and effects of a step, for a reader that does not look at the subscriptions.
@@ -260,14 +221,23 @@ impl<P: Program> Runtime<P> {
 
     pub fn advance(&mut self, msg: P::Msg) -> Stepped<P> {
         let effects = P::update(&mut self.model, msg);
-        let view = P::view(&self.model);
-        self.draw(view, effects)
+        let patches = self.now();
+        self.stepped(patches, effects)
     }
 
-    /// Draws `view`, the view of the model as it now stands.
-    fn draw(&mut self, view: Node<P::Msg>, effects: Vec<P::Effect>) -> Stepped<P> {
+    /// Draws the model now.
+    fn now(&mut self) -> Vec<Patch> {
+        self.picture = Picture::Now;
+        self.paint(P::view(&self.model))
+    }
+
+    fn paint(&mut self, view: Node<P::Msg>) -> Vec<Patch> {
         self.shown = view;
-        let patches = self.painter.paint(self.shown.clone());
+        self.painter.paint(self.shown.clone())
+    }
+
+    /// The step that drew `patches` and asked `effects`, with what takes the listeners to the model's.
+    fn stepped(&mut self, patches: Vec<Patch>, effects: Vec<P::Effect>) -> Stepped<P> {
         let next = P::subscriptions(&self.model);
         let subs = self.active.diff(&next);
         self.active = next;
@@ -282,7 +252,7 @@ impl<P: Program> Runtime<P> {
     /// busy mark belongs to the host, not to the view.
     #[must_use]
     pub fn fresh(&self) -> Vec<u8> {
-        patch::encode(&Painter::start(P::view(&self.model)).1)
+        patch::encode(&Painter::start(P::view(self.seen())).1)
     }
 
     #[must_use]
@@ -301,7 +271,7 @@ impl<P: Program> Runtime<P> {
     }
 
     /// `None` when no handler answers, so the painter leaves the event to the browser.
-    pub fn event(&mut self, id: u32, on: On, words: String) -> Option<(Sent<P>, Sent<P>)>
+    pub fn event(&mut self, id: u32, on: On, words: String) -> Option<Sent<P>>
     where
         P::Model: Clone,
     {
@@ -310,82 +280,76 @@ impl<P: Program> Runtime<P> {
     }
 }
 
-/// A step with nothing to show.
-fn quiet<P: Program>() -> Sent<P> {
-    Frame {
-        patches: Vec::new(),
-        subs: Vec::new(),
-        effects: Vec::new(),
-    }
-}
-
 impl<P: Program<Model: Clone>> Runtime<P> {
-    /// A reading: a host message the person did not make. What waits goes through in the order it
-    /// came, a reading replaced by a newer one of its source, when the model it would reach leaves
-    /// the window as it was. Until then nothing is drawn or asked.
+    /// The model the page is a view of, taken out to be weighed against the model now.
+    fn take_seen(&mut self) -> P::Model {
+        match std::mem::replace(&mut self.picture, Picture::Now) {
+            Picture::Now => self.model.clone(),
+            Picture::Behind { model, .. } => model,
+        }
+    }
+
+    /// Draws the model now if that leaves the rows in view as `shown`, the view of `seen`, has them; else `shown`.
+    fn weigh(&mut self, seen: P::Model, shown: Node<P::Msg>) -> Vec<Patch> {
+        let now = P::view(&self.model);
+        match still(&shown, &now, &self.window) {
+            Still::Taken => self.paint(now),
+            Still::Waiting { rows } => {
+                self.picture = Picture::Behind { model: seen, rows };
+                self.paint(shown)
+            }
+        }
+    }
+
+    /// A message the person did not make. The model takes it and its effects go; the page shows it when that leaves the
+    /// rows in view as they were.
     pub fn reading(&mut self, msg: P::Msg) -> Sent<P> {
-        self.held.push(msg);
-        self.after(quiet::<P>())
-    }
-
-    /// The answer to an effect of the person's own step: the person asked, so a move is expected.
-    /// The held readings go through first, in order, and the answer after them, as one frame.
-    pub fn answer(&mut self, msg: P::Msg) -> Sent<P> {
-        self.held.push(msg);
-        self.flush()
-    }
-
-    /// Whether `msg`, after the readings that wait, answers one of the writes the model sealed.
-    fn answers(&self, msg: &P::Msg) -> bool {
-        let unanswered = P::unanswered(&self.model);
-        if unanswered.is_empty() {
-            return false;
-        }
-        let mut model = self.model.clone();
-        for msg in self.held.in_order().into_iter().chain([msg]) {
-            P::update(&mut model, msg.clone());
-        }
-        !unanswered.is_subset(&P::unanswered(&model))
+        let seen = self.take_seen();
+        let effects = P::update(&mut self.model, msg);
+        let patches = self.weigh(seen, self.shown.clone());
+        self.stepped(patches, effects).printed()
     }
 
     /// A message from outside, as the host heard it: a reading, unless the person asked for it, it is a load, the
     /// state it was read at includes or ends a write of the person's pending for its source, or it answers a write the
-    /// model sealed. Those go through at once, behind the readings that wait.
+    /// model sealed. The page shows those at once, and with them all that waited.
     pub fn hear(&mut self, msg: P::Msg, hearing: Hearing, covered: &Covered) -> (Sent<P>, Whose) {
         let source = P::holds(&msg);
         let speaks = self
             .pending(source.as_ref())
             .any(|name| covered.includes.contains(name) || covered.ends.contains(name));
-        let whose = match hearing {
-            Hearing::Reading | Hearing::Load if !speaks && !self.answers(&msg) => Whose::Outside,
-            Hearing::Asked | Hearing::Reading | Hearing::Load => Whose::Person,
-        };
         for write in &mut self.writes {
             if covered.ends.contains(&write.name) {
                 write.ended.insert(source.clone());
             }
         }
-        let frame = match (hearing, whose) {
-            (Hearing::Reading, Whose::Outside) => self.reading(msg),
-            (Hearing::Asked | Hearing::Load, _) | (Hearing::Reading, Whose::Person) => {
-                self.answer(msg)
-            }
+        let seen = self.take_seen();
+        let unanswered = P::unanswered(&self.model);
+        let effects = P::update(&mut self.model, msg);
+        let answers = !unanswered.is_subset(&P::unanswered(&self.model));
+        let whose = match hearing {
+            Hearing::Reading | Hearing::Load if !speaks && !answers => Whose::Outside,
+            Hearing::Asked | Hearing::Reading | Hearing::Load => Whose::Person,
         };
-        (frame, whose)
+        let patches = match (hearing, whose) {
+            (Hearing::Reading, Whose::Outside) => self.weigh(seen, self.shown.clone()),
+            (Hearing::Asked | Hearing::Load, _) | (Hearing::Reading, Whose::Person) => self.now(),
+        };
+        (self.stepped(patches, effects).printed(), whose)
     }
 
     /// The person wrote `name`, on this page or another, and `read` is what the last state heard from each source
     /// holds of it: the write is pending for a source until a state of that source ends it. A state already heard that
-    /// includes or ends it is the person's, so what waits goes through.
+    /// includes or ends it is the person's, so the page shows the model now.
     pub fn pend(
         &mut self,
         name: ObjectKey,
         read: impl IntoIterator<Item = (Option<Source<P::Slot>>, Covered)>,
-    ) -> (Sent<P>, Whose) {
+    ) -> Vec<u8> {
         let known = self.writes.iter().position(|write| write.name == name);
         if let Some(write) = known.and_then(|at| self.writes.remove(at)) {
             self.writes.push_back(write);
-            return (quiet::<P>(), Whose::Outside);
+            return Vec::new();
         }
         let mut write = Write {
             name,
@@ -405,11 +369,10 @@ impl<P: Program<Model: Clone>> Runtime<P> {
         if self.writes.len() > KEPT {
             self.writes.pop_front();
         }
-        let frame = match whose {
-            Whose::Person => self.flush(),
-            Whose::Outside => quiet::<P>(),
-        };
-        (frame, whose)
+        match whose {
+            Whose::Person => self.apply(),
+            Whose::Outside => Vec::new(),
+        }
     }
 
     /// Every write the page keeps.
@@ -427,91 +390,39 @@ impl<P: Program<Model: Clone>> Runtime<P> {
             .map(|write| &write.name)
     }
 
-    /// A step of the person's own, never held, and then the readings it lets through, if any, as a
-    /// frame of their own: what they ask is not what the person asked.
-    pub fn own(&mut self, msg: P::Msg) -> (Sent<P>, Sent<P>) {
-        let frame = self.send(msg);
-        (frame, self.after(quiet::<P>()))
-    }
-
-    /// The held readings, in order, taken whatever they move.
-    pub fn apply(&mut self) -> Sent<P> {
-        self.flush()
-    }
-
-    /// How many rows the held readings would change together; none when nothing waits.
-    #[must_use]
-    pub fn waiting(&self) -> u32 {
-        match self.gate {
-            Still::Waiting { rows } => rows,
-            Still::Taken => 0,
-        }
-    }
-
-    /// The rows in view are those the painted elements `ids` name.
-    pub fn look(&mut self, ids: &[u32]) -> Sent<P> {
-        self.window = self.painter.window(ids);
-        self.after(quiet::<P>())
-    }
-
-    /// Where every held reading, in order, would take the program: the model, its one view, and
-    /// the effects the readings ask. `None` when nothing is held, which reaches no other model.
-    fn ahead(&self) -> Option<Ahead<P>> {
-        if self.held.is_empty() {
-            return None;
-        }
-        let mut model = self.model.clone();
-        let effects = self
-            .held
-            .in_order()
-            .into_iter()
-            .flat_map(|msg| P::update(&mut model, msg.clone()))
-            .collect();
-        let view = P::view(&model);
-        Some(Ahead {
-            model,
-            view,
-            effects,
-        })
-    }
-
-    /// Goes to `ahead` as one frame: the held readings are through.
-    fn take(&mut self, ahead: Ahead<P>) -> Sent<P> {
-        self.held.clear();
-        self.model = ahead.model;
-        let Stepped {
-            patches,
-            subs,
-            effects,
-        } = self.draw(ahead.view, ahead.effects);
-        Frame {
-            patches: patch::encode(&patches),
-            subs,
-            effects,
-        }
-    }
-
-    /// Sends every held reading, in order, as one frame.
-    fn flush(&mut self) -> Sent<P> {
-        self.gate = Still::Taken;
-        self.ahead()
-            .map_or_else(quiet::<P>, |ahead| self.take(ahead))
-    }
-
-    /// `frame`, and the held readings' if what the person did or saw lets them through now: the
-    /// view they reach keeps the window as it was.
-    fn after(&mut self, mut frame: Sent<P>) -> Sent<P> {
-        let Some(ahead) = self.ahead() else {
-            self.gate = Still::Taken;
-            return frame;
+    /// A step of the person's own. A handler belongs to the page, so while the page is behind, `msg` was said of the
+    /// older model: that one takes it too and the page shows it at once, while the effects are those of the model now.
+    pub fn own(&mut self, msg: P::Msg) -> Sent<P> {
+        let picture = std::mem::replace(&mut self.picture, Picture::Now);
+        let effects = P::update(&mut self.model, msg.clone());
+        let patches = match picture {
+            Picture::Now => self.now(),
+            Picture::Behind { mut model, .. } => {
+                drop(P::update(&mut model, msg));
+                let shown = P::view(&model);
+                self.weigh(model, shown)
+            }
         };
-        self.gate = still(&self.shown, &ahead.view, &self.window);
-        if self.gate == Still::Taken {
-            let more = self.take(ahead);
-            frame.patches.extend(more.patches);
-            frame.subs.extend(more.subs);
-            frame.effects.extend(more.effects);
+        self.stepped(patches, effects).printed()
+    }
+
+    /// Shows the model now, whatever that moves; the patches.
+    pub fn apply(&mut self) -> Vec<u8> {
+        match self.picture {
+            Picture::Now => Vec::new(),
+            Picture::Behind { .. } => patch::encode(&self.now()),
         }
-        frame
+    }
+
+    /// The rows in view are those the painted elements `ids` name; the patches of what this lets the page show.
+    pub fn look(&mut self, ids: &[u32]) -> Vec<u8> {
+        self.window = self.painter.window(ids);
+        match std::mem::replace(&mut self.picture, Picture::Now) {
+            Picture::Now => Vec::new(),
+            Picture::Behind { model, .. } => {
+                let patches = self.weigh(model, self.shown.clone());
+                patch::encode(&patches)
+            }
+        }
     }
 }

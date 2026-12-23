@@ -1,0 +1,233 @@
+//! The laws of a page that may be behind its model. A list of rows hears whole states and changes, asks something at
+//! each, and listens to one source for each row; the person presses, looks elsewhere and asks to see what waits. The
+//! reference is the same run where nobody looks, so no row is in view and nothing can wait.
+
+use std::collections::BTreeMap;
+
+use proptest::prelude::*;
+use viewtree::dom::{Dom, fresh};
+use viewtree::node::{el, text};
+use viewtree::patch::decode;
+use viewtree::program::Hearing;
+use viewtree::still::{Still, still};
+use viewtree::{Covered, Node, Program, Runtime, Subs, Tag};
+
+#[derive(Clone, Debug)]
+enum Msg {
+    /// Every row.
+    Whole(BTreeMap<u8, u8>),
+    /// One more on a row, which is there from then on.
+    More(u8),
+    /// A press on a row.
+    Press(u8),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Told {
+    Heard(usize),
+    Pressed(u8, u8),
+    /// A press on a row the model does not hold.
+    Gone(u8),
+}
+
+struct Rows;
+
+impl Program for Rows {
+    type Model = BTreeMap<u8, u8>;
+    type Msg = Msg;
+    type Effect = Told;
+    type Flags = ();
+    type Slot = u8;
+    type Sub = u8;
+
+    fn init((): ()) -> (Self::Model, Vec<Told>) {
+        ((0..4).map(|key| (key, 0)).collect(), Vec::new())
+    }
+
+    fn update(model: &mut Self::Model, msg: Msg) -> Vec<Told> {
+        vec![match msg {
+            Msg::Whole(rows) => {
+                *model = rows;
+                Told::Heard(model.len())
+            }
+            Msg::More(key) => {
+                let count = model.entry(key).or_default();
+                *count = count.wrapping_add(1);
+                Told::Heard(model.len())
+            }
+            Msg::Press(key) => match model.get_mut(&key) {
+                Some(count) => {
+                    *count = count.wrapping_add(10);
+                    Told::Pressed(key, *count)
+                }
+                None => Told::Gone(key),
+            },
+        }]
+    }
+
+    fn view(model: &Self::Model) -> Node<Msg> {
+        el(Tag::Ul)
+            .keyed(model.iter().map(|(&key, count)| {
+                let row = el(Tag::Li).click(Msg::Press(key));
+                (key.to_string(), row.child(text(count.to_string())).node())
+            }))
+            .node()
+    }
+
+    fn subscriptions(model: &Self::Model) -> Subs<u8, u8> {
+        model
+            .iter()
+            .map(|(&key, &count)| (key, count % 2))
+            .collect()
+    }
+}
+
+#[derive(Clone, Debug)]
+enum Step {
+    Hear(Msg, Hearing),
+    Press(u8),
+    /// The ids in view, as bits.
+    Look(u64),
+    Show,
+}
+
+fn steps() -> impl Strategy<Value = Vec<Step>> {
+    let heard = prop_oneof![
+        proptest::collection::btree_map(0u8..6, 0u8..3, 0..6).prop_map(Msg::Whole),
+        (0u8..6).prop_map(Msg::More),
+    ];
+    let hearing = prop_oneof![
+        6 => Just(Hearing::Reading),
+        1 => Just(Hearing::Asked),
+        1 => Just(Hearing::Load),
+    ];
+    let step = prop_oneof![
+        4 => (heard, hearing).prop_map(|(msg, hearing)| Step::Hear(msg, hearing)),
+        2 => (0u8..6).prop_map(Step::Press),
+        2 => any::<u64>().prop_map(Step::Look),
+        1 => Just(Step::Show),
+    ];
+    proptest::collection::vec(step, 0..16)
+}
+
+fn ids(mask: u64) -> Vec<u32> {
+    (1..=40).filter(|id| mask >> (id - 1) & 1 == 1).collect()
+}
+
+/// A page with its reader: what is drawn, what the host listens to and what it was told, each from the frames alone.
+struct Page {
+    runtime: Runtime<Rows>,
+    dom: Dom,
+    subs: Subs<u8, u8>,
+    told: Vec<Told>,
+}
+
+impl Page {
+    fn open() -> Self {
+        let (runtime, first) = Runtime::<Rows>::start(());
+        let mut page = Self {
+            runtime,
+            dom: Dom::default(),
+            subs: Subs::new(),
+            told: first.effects,
+        };
+        page.subs.apply(&first.subs);
+        page.draw(&first.patches);
+        page
+    }
+
+    fn draw(&mut self, patches: &[u8]) {
+        self.dom.apply(&decode(patches).expect("patches read back"));
+    }
+
+    fn take(&mut self, step: &Step) {
+        let frame = match step {
+            Step::Hear(msg, hearing) => {
+                let (frame, _) = self
+                    .runtime
+                    .hear(msg.clone(), *hearing, &Covered::default());
+                frame
+            }
+            Step::Press(key) => self.runtime.own(Msg::Press(*key)),
+            Step::Look(mask) => {
+                let patches = self.runtime.look(&ids(*mask));
+                return self.draw(&patches);
+            }
+            Step::Show => {
+                let patches = self.runtime.apply();
+                return self.draw(&patches);
+            }
+        };
+        self.draw(&frame.patches);
+        self.subs.apply(&frame.subs);
+        self.told.extend(frame.effects);
+    }
+}
+
+proptest! {
+    /// The model, the effects and the listeners do not depend on the reader.
+    #[test]
+    fn a_reader_changes_only_the_page(steps in steps()) {
+        let (mut read, mut unread) = (Page::open(), Page::open());
+        for step in &steps {
+            read.take(step);
+            if !matches!(step, Step::Look(_)) {
+                unread.take(step);
+            }
+            prop_assert_eq!(read.runtime.model(), unread.runtime.model());
+            prop_assert_eq!(&read.told, &unread.told);
+            prop_assert_eq!(&read.subs, &unread.subs);
+            prop_assert_eq!(unread.runtime.waiting(), 0);
+        }
+    }
+
+    /// The page is the view of one model at every step, and the count is what the two pictures and the window say.
+    #[test]
+    fn the_page_is_a_view_and_the_count_is_of_two_views(steps in steps()) {
+        let mut page = Page::open();
+        for step in &steps {
+            page.take(step);
+            let (seen, now) = (Rows::view(page.runtime.seen()), Rows::view(page.runtime.model()));
+            prop_assert_eq!(page.dom.page(), fresh(&seen));
+            let rows = match page.runtime.waiting() {
+                0 => {
+                    prop_assert_eq!(page.runtime.seen(), page.runtime.model());
+                    continue;
+                }
+                rows => rows,
+            };
+            prop_assert_eq!(still(&seen, &now, page.runtime.window()), Still::Waiting { rows });
+        }
+    }
+
+    /// What the person lets in is the model now, and nothing waits after it.
+    #[test]
+    fn show_draws_the_model_now(steps in steps()) {
+        let mut page = Page::open();
+        steps.iter().for_each(|step| page.take(step));
+        page.take(&Step::Show);
+        prop_assert_eq!(page.dom.page(), fresh(&Rows::view(page.runtime.model())));
+        prop_assert_eq!(page.runtime.waiting(), 0);
+    }
+}
+
+/// A press on a row the model has lost: the row answers on the page and leaves when the person lets it, and the program
+/// asks what the model now says of it.
+#[test]
+fn a_press_on_a_lost_row() {
+    let mut page = Page::open();
+    page.take(&Step::Look(u64::MAX));
+    let without = BTreeMap::from([(0, 0), (1, 0), (3, 0)]);
+    page.take(&Step::Hear(Msg::Whole(without.clone()), Hearing::Reading));
+    assert_eq!(page.runtime.waiting(), 1);
+
+    page.take(&Step::Press(2));
+    assert_eq!(page.told, [Told::Heard(3), Told::Gone(2)]);
+    assert_eq!(page.runtime.model(), &without);
+    assert_eq!(page.runtime.seen().get(&2), Some(&10));
+    assert_eq!(page.dom.page(), fresh(&Rows::view(page.runtime.seen())));
+    assert_eq!(page.runtime.waiting(), 1);
+
+    page.take(&Step::Show);
+    assert_eq!(page.dom.page(), fresh(&Rows::view(&without)));
+}
