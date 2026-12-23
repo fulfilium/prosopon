@@ -166,6 +166,7 @@ impl<C, H, A, S> Input<C, H, A, S, Beside> {
             match a {
                 Answer::Done { body } => match body {},
                 Answer::Refused { status, words } => Answer::Refused { status, words },
+                Answer::Unreached => Answer::Unreached,
             }
         }
         match self {

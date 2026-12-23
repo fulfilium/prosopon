@@ -313,21 +313,23 @@ fn deadline_words() -> String {
 
 /// GitHub's listing, which is JSON.
 fn tree(answer: Answer) -> Result<Vec<u8>, String> {
-    match answer {
-        Answer::Done { body } => Ok(body.bytes().to_vec()),
+    if matches!(
+        answer,
         Answer::Refused {
-            status: 403 | 429, ..
-        } => Err("GitHub allows a visitor who is not signed in a small number of listings an hour, and this browser may have used them: a store with an index.json needs no listing".to_owned()),
-        Answer::Refused { words, .. } => Err(format!("the GitHub listing: {words}")),
+            status: 403 | 429,
+            ..
+        }
+    ) {
+        return Err("GitHub allows a visitor who is not signed in a small number of listings an hour, and this browser may have used them: a store with an index.json needs no listing".to_owned());
+    }
+    match answer.body() {
+        Ok(body) => Ok(body.bytes().to_vec()),
+        Err(words) => Err(format!("the GitHub listing: {words}")),
     }
 }
 
 /// An object's print, which is not JSON.
 fn text(answer: Answer) -> Result<String, String> {
-    match answer {
-        Answer::Done { body } => {
-            String::from_utf8(body.bytes().to_vec()).map_err(|_| "it is not UTF-8 text".to_owned())
-        }
-        Answer::Refused { words, .. } => Err(words),
-    }
+    String::from_utf8(answer.body()?.bytes().to_vec())
+        .map_err(|_| "it is not UTF-8 text".to_owned())
 }
