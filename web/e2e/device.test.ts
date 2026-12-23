@@ -125,6 +125,15 @@ browser.scene("a full device says so and holds what it held; a page that may kee
   await opens(browser.page, "full");
   assert.deepEqual(await shown(browser.page), ["small"]);
 
+  // No room even for an empty set.
+  await browser.page.navigate("about:blank");
+  await browser.page.forget(origin);
+  await browser.page.quota(origin, 1);
+  await opens(browser.page, "full");
+  assert.equal(await browser.page.evaluate("kept.held.type"), "Barred");
+  assert.equal(await keep(browser.page, ["small"]), "NoRoom");
+  await browser.page.quota(origin, null);
+
   const open = await browser.page.beforeEveryDocument(`indexedDB.open = () => { throw new DOMException("not here", "SecurityError"); };`);
   await opens(browser.page, "full");
   assert.equal(await browser.page.evaluate("kept.held.type"), "Barred");

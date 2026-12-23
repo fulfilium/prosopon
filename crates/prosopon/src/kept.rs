@@ -75,7 +75,8 @@ pub enum Device {
     Lasting { things: Vec<Thing> },
     /// The browser made no promise, and may clear them when space runs low.
     Clearable { things: Vec<Thing> },
-    /// The browser lets this page keep nothing, as in some private windows.
+    /// This page can keep nothing: the browser does not let it, as in some private windows, or the
+    /// device is full. The answer to a keep says which.
     Barred,
 }
 

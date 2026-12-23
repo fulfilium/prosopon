@@ -51,14 +51,20 @@ export namespace device {
       tx.onabort = () => (tx.error === null ? done("Stopped") : failed(tx.error))
     })
 
-  const connected = (name: string): Promise<IDBDatabase> => {
-    const request = indexedDB.open(`kept ${name}`)
-    request.onupgradeneeded = () => {
-      request.result.createObjectStore(THINGS)
-      request.result.createObjectStore(MARK).put(crypto.randomUUID(), MARK)
-    }
-    return got(request)
-  }
+  const connected = (name: string): Promise<IDBDatabase> =>
+    new Promise((done, failed) => {
+      const request = indexedDB.open(`kept ${name}`)
+      request.onupgradeneeded = () => {
+        const made = request.result
+        made.createObjectStore(THINGS)
+        const mark = made.createObjectStore(MARK)
+        mark.put(crypto.randomUUID(), MARK)
+        // Heard before the request's own error, which does not say that there was no room.
+        mark.transaction.onabort = () => failed(mark.transaction.error)
+      }
+      request.onsuccess = () => done(request.result)
+      request.onerror = () => failed(request.error)
+    })
 
   const markIn = (tx: IDBTransaction): IDBRequest<string> => tx.objectStore(MARK).get(MARK)
 
@@ -78,9 +84,12 @@ export namespace device {
     Forget: () => void forget(),
   })
 
-  // A page that may keep nothing: a private window of some browsers, or an address that is neither https nor localhost.
-  const barred = (restart: () => void): T => {
-    const keep: T["keep"] = () => Promise.resolve("Barred")
+  const refused = (x: unknown): Exclude<Keeping, "Kept"> => (x instanceof DOMException && x.name === "QuotaExceededError" ? "NoRoom" : "Barred")
+
+  // A page that can keep nothing: a private window of some browsers, an address that is neither https nor localhost, or a
+  // device too full to make the database.
+  const barred = (restart: () => void, why: Exclude<Keeping, "Kept">): T => {
+    const keep: T["keep"] = () => Promise.resolve(why)
     const forget: T["forget"] = () => Promise.resolve(restart())
     return { held: { type: "Barred" }, keep, forget, hear: () => () => {}, listen: () => () => {}, performs: performs(keep, forget) }
   }
@@ -88,7 +97,7 @@ export namespace device {
   // Opens what this device keeps under `name`, which is the person's, so two people of one device share nothing.
   // `restart` starts the page again after the set was forgotten.
   export const open = (name: string, restart: () => void = () => location.reload()): Promise<T> =>
-    isSecureContext ? opened(name, restart).catch(() => barred(restart)) : Promise.resolve(barred(restart))
+    isSecureContext ? opened(name, restart).catch(x => barred(restart, refused(x))) : Promise.resolve(barred(restart, "Barred"))
 
   const opened = async (name: string, restart: () => void): Promise<T> => {
     const connect = async (): Promise<IDBDatabase> => {
@@ -136,7 +145,7 @@ export namespace device {
           return await new Promise<never>(() => {})
         }
       } catch (x) {
-        return x instanceof DOMException && x.name === "QuotaExceededError" ? "NoRoom" : "Barred"
+        return refused(x)
       }
       // Asked now that there is something to lose, and not waited for: a browser may ask the person.
       if (!lasting) void navigator.storage.persist()
