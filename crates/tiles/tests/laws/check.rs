@@ -104,6 +104,28 @@ pub fn holds(tree: &Tree<Leaf<Pg>>, drawn: &BTreeSet<Id>) -> bool {
     tree.leaves().iter().any(|l| drawn.contains(&l.id()))
 }
 
+/// The tiles of `tree`'s drawn leaves.
+fn tiles_of(a: &Arranged<Pg>, tree: &Tree<Leaf<Pg>>) -> Option<Rect> {
+    let ids: BTreeSet<Id> = tree.leaves().iter().map(|l| l.id()).collect();
+    let all: Vec<Rect> = a
+        .tiles
+        .iter()
+        .filter(|t| ids.contains(&t.id))
+        .map(|t| t.rect)
+        .collect();
+    bound(&all)
+}
+
+/// The axis a node's drawn children stand along; the node's own where fewer than two are drawn.
+pub fn axis_of(a: &Arranged<Pg>, n: &Node<Leaf<Pg>>) -> Axis {
+    let lit: Vec<Rect> = n.parts().filter_map(|p| tiles_of(a, &p.tree)).collect();
+    match lit.as_slice() {
+        [first, second, ..] if first.x.0 + first.w.0 <= second.x.0 => Axis::Across,
+        [_, _, ..] => Axis::Down,
+        [_] | [] => n.axis,
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Side {
     Before,
@@ -113,41 +135,44 @@ pub enum Side {
 /// What is drawn of `tree` reaches its edge on `side` of `axis`: no leaf behind stands between
 /// it and that edge. The children behind a `Never` node are its crumbs, not tiles, so only its
 /// focused child counts.
-pub fn full(tree: &Tree<Leaf<Pg>>, axis: Axis, side: Side, drawn: &BTreeSet<Id>) -> bool {
+pub fn full(tree: &Tree<Leaf<Pg>>, axis: Axis, side: Side, a: &Arranged<Pg>) -> bool {
+    let drawn = drawn(a);
     match tree {
         Tree::Leaf(l) => drawn.contains(&l.id()),
-        Tree::Node(n) if n.fit == Fit::Never => full(&n.focus.tree, axis, side, drawn),
+        Tree::Node(n) if n.fit == Fit::Never => full(&n.focus.tree, axis, side, a),
         Tree::Node(n) => {
             let parts: Vec<_> = n.parts().collect();
             let lit: Vec<usize> = (0..parts.len())
-                .filter(|&i| holds(&parts[i].tree, drawn))
+                .filter(|&i| holds(&parts[i].tree, &drawn))
                 .collect();
-            if n.axis == axis {
+            if axis_of(a, n) == axis {
                 let (edge, end) = match side {
                     Side::Before => (lit.first(), 0),
                     Side::After => (lit.last(), parts.len() - 1),
                 };
-                edge.is_some_and(|&i| i == end && full(&parts[i].tree, axis, side, drawn))
+                edge.is_some_and(|&i| i == end && full(&parts[i].tree, axis, side, a))
             } else {
-                !lit.is_empty() && lit.iter().all(|&i| full(&parts[i].tree, axis, side, drawn))
+                !lit.is_empty() && lit.iter().all(|&i| full(&parts[i].tree, axis, side, a))
             }
         }
     }
 }
 
 /// Each node's drawn children are consecutive, and nothing behind stands between two of them.
-pub fn nothing_between(n: &Node<Leaf<Pg>>, drawn: &BTreeSet<Id>) -> Result<(), String> {
+pub fn nothing_between(n: &Node<Leaf<Pg>>, a: &Arranged<Pg>) -> Result<(), String> {
+    let drawn = drawn(a);
     let parts: Vec<_> = n.parts().collect();
     let lit: Vec<usize> = (0..parts.len())
-        .filter(|&i| holds(&parts[i].tree, drawn))
+        .filter(|&i| holds(&parts[i].tree, &drawn))
         .collect();
     if lit.windows(2).any(|w| w[1] != w[0] + 1) {
         return Err(format!("drawn children {lit:?} are not consecutive"));
     }
     if n.fit == Fit::Fits {
         for w in lit.windows(2) {
-            let (a, b) = (&parts[w[0]].tree, &parts[w[1]].tree);
-            if !full(a, n.axis, Side::After, drawn) || !full(b, n.axis, Side::Before, drawn) {
+            let (first, second) = (&parts[w[0]].tree, &parts[w[1]].tree);
+            let axis = axis_of(a, n);
+            if !full(first, axis, Side::After, a) || !full(second, axis, Side::Before, a) {
                 return Err(format!(
                     "a leaf behind stands between children {} and {}",
                     w[0], w[1]
@@ -157,7 +182,7 @@ pub fn nothing_between(n: &Node<Leaf<Pg>>, drawn: &BTreeSet<Id>) -> Result<(), S
     }
     for p in parts {
         if let Tree::Node(c) = &p.tree {
-            nothing_between(c, drawn)?;
+            nothing_between(c, a)?;
         }
     }
     Ok(())
@@ -187,34 +212,67 @@ fn combine(all: &[(u64, u64)], axis: Axis, m: &Measures) -> (u64, u64) {
     }
 }
 
-/// The least extent of a tree drawn whole, by the rule of the design note.
-pub fn least(tree: &Tree<Leaf<Pg>>, m: &Measures) -> (u64, u64) {
+/// Every size a tree can be drawn whole at, one for each choice of axes in it: the meaning the
+/// module's smallest sizes stand for, stated by trying them all.
+pub fn sizes(tree: &Tree<Leaf<Pg>>, m: &Measures) -> Vec<(u64, u64)> {
     match tree {
-        Tree::Leaf(l) => least_of(l.page(), m),
+        Tree::Leaf(l) => vec![least_of(l.page(), m)],
         Tree::Node(n) if n.fit == Fit::Never => {
-            let (w, h) = least(&n.focus.tree, m);
-            (w, h + if n.len() > 1 { u64::from(m.row.0) } else { 0 })
+            let row = if n.len() > 1 { u64::from(m.row.0) } else { 0 };
+            let focus = sizes(&n.focus.tree, m);
+            focus.into_iter().map(|(w, h)| (w, h + row)).collect()
         }
         Tree::Node(n) => {
-            let all: Vec<_> = n.parts().map(|p| least(&p.tree, m)).collect();
-            combine(&all, n.axis, m)
+            let kids: Vec<_> = n.parts().map(|p| &p.tree).collect();
+            let mut all = beside(&kids, n.axis, m);
+            if n.len() > 1 {
+                all.extend(beside(&kids, other(n.axis), m));
+            }
+            all
         }
     }
 }
 
+pub fn other(axis: Axis) -> Axis {
+    match axis {
+        Axis::Across => Axis::Down,
+        Axis::Down => Axis::Across,
+    }
+}
+
+/// Every size the trees can be drawn whole at, one after another on `axis`.
+pub fn beside(kids: &[&Tree<Leaf<Pg>>], axis: Axis, m: &Measures) -> Vec<(u64, u64)> {
+    let mut all = vec![Vec::new()];
+    for kid in kids {
+        let kid = sizes(kid, m);
+        all = all
+            .iter()
+            .flat_map(|so_far: &Vec<(u64, u64)>| {
+                kid.iter().map(|s| {
+                    let mut next = so_far.clone();
+                    next.push(*s);
+                    next
+                })
+            })
+            .collect();
+    }
+    all.iter().map(|one| combine(one, axis, m)).collect()
+}
+
 /// The least extent of what is drawn of a tree: its drawn children, and a row where a child is
 /// behind.
-pub fn extent(tree: &Tree<Leaf<Pg>>, lit: &BTreeSet<Id>, m: &Measures) -> (u64, u64) {
+pub fn extent(tree: &Tree<Leaf<Pg>>, arranged: &Arranged<Pg>, m: &Measures) -> (u64, u64) {
     match tree {
         Tree::Leaf(l) => least_of(l.page(), m),
         Tree::Node(n) => {
-            let drawn: Vec<_> = n
+            let lit = drawn(arranged);
+            let kids: Vec<_> = n
                 .parts()
-                .filter(|p| holds(&p.tree, lit))
-                .map(|p| extent(&p.tree, lit, m))
+                .filter(|p| holds(&p.tree, &lit))
+                .map(|p| extent(&p.tree, arranged, m))
                 .collect();
-            let (w, h) = combine(&drawn, n.axis, m);
-            let row = if drawn.len() < n.len() {
+            let (w, h) = combine(&kids, axis_of(arranged, n), m);
+            let row = if kids.len() < n.len() {
                 u64::from(m.row.0)
             } else {
                 0
@@ -247,13 +305,4 @@ pub fn given(a: &Arranged<Pg>, tree: &Tree<Leaf<Pg>>, path: &[usize]) -> Option<
         )
         .collect();
     bound(&all)
-}
-
-/// The tree is drawn whole: every child of a `Fits` node, the focused child of a `Never` node.
-pub fn whole(tree: &Tree<Leaf<Pg>>, drawn: &BTreeSet<Id>) -> bool {
-    match tree {
-        Tree::Leaf(l) => drawn.contains(&l.id()),
-        Tree::Node(n) if n.fit == Fit::Never => whole(&n.focus.tree, drawn),
-        Tree::Node(n) => n.parts().all(|p| whole(&p.tree, drawn)),
-    }
 }

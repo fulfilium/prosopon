@@ -2,6 +2,8 @@
 
 use std::ops::{Add, Sub};
 
+use super::node::Axis;
+
 /// A length in CSS pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct Px(pub u32);
@@ -37,6 +39,36 @@ pub struct Viewport {
 }
 
 impl Rect {
+    pub(crate) fn start(self, axis: Axis) -> Px {
+        match axis {
+            Axis::Across => self.x,
+            Axis::Down => self.y,
+        }
+    }
+
+    pub(crate) fn length(self, axis: Axis) -> Px {
+        match axis {
+            Axis::Across => self.w,
+            Axis::Down => self.h,
+        }
+    }
+
+    /// The part from `at` to `at + len` along `axis`.
+    pub(crate) fn cut(self, axis: Axis, at: Px, len: Px) -> Rect {
+        match axis {
+            Axis::Across => Rect {
+                x: self.x + at,
+                w: len,
+                ..self
+            },
+            Axis::Down => Rect {
+                y: self.y + at,
+                h: len,
+                ..self
+            },
+        }
+    }
+
     /// The rectangle cut into a band of `h` at its top (or foot) and the rest.
     pub(crate) fn band(self, h: Px, at: Edge) -> (Rect, Rect) {
         let h = Px(h.0.min(self.h.0));
@@ -69,11 +101,20 @@ pub(crate) enum Edge {
     Foot,
 }
 
-/// A least extent: a width and a height.
+/// A width and a height.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) struct Size {
     pub w: Px,
     pub h: Px,
+}
+
+impl Size {
+    pub(crate) fn length(self, axis: Axis) -> Px {
+        match axis {
+            Axis::Across => self.w,
+            Axis::Down => self.h,
+        }
+    }
 }
 
 impl Px {

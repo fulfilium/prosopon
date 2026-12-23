@@ -145,11 +145,12 @@ fn at_360_px_the_todo_is_drawn_alone_with_both_neighbours_as_crumbs() {
 }
 
 #[test]
-fn at_900_px_the_todo_is_still_drawn_alone() {
+fn at_900_px_the_todo_stacks_over_the_side_page() {
     let t = three();
     let a = arrange(&t, at(900, 800), &M);
-    assert_eq!(a.tiles.len(), 1);
-    assert_eq!(tile(&a, id(&t, &todo())), Some(rect(0, 44, 900, 712)));
+    assert_eq!(a.tiles.len(), 2);
+    assert_eq!(tile(&a, id(&t, &todo())), Some(rect(0, 44, 900, 368)));
+    assert_eq!(tile(&a, id(&t, &side())), Some(rect(0, 436, 900, 320)));
     assert_eq!(crumbs(&a)[0].len(), 3);
 }
 

@@ -8,14 +8,14 @@ use tiles::{
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Pane {
+enum Pane {
     Notes,
     Note(u32),
     Outline,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Kind {
+enum Kind {
     Notes,
     Note,
     Outline,
