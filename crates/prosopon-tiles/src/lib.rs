@@ -17,7 +17,7 @@ const MEASURES: Measures = Measures {
     divider: Px(16),
     row: Px(48),
     crumb: Px(0),
-    tall: Px(0),
+    tall: Px(320),
     root_row: RootRow::Top,
 };
 
