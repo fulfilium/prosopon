@@ -31,6 +31,17 @@ for part in "${parts[@]}"; do
   scripts+=("$script")
 done
 
+# The tree is read before the first part: the parts themselves write into it, and a run takes long.
+git fetch --quiet origin master || echo "note: could not fetch origin/master" >&2
+behind="$(git rev-list --count HEAD..origin/master)"
+((behind == 0)) || echo "note: origin/master has $behind commits your branch lacks; CI runs with them." >&2
+if [[ -n "$(git status --porcelain)" ]]; then
+  echo "note: the tree has changes that are not committed; CI does not see them." >&2
+fi
+# The browser scenes write the committed pictures.
+pictures() { git status --porcelain -- 'web/e2e/*.png'; }
+pictures_before="$(pictures)"
+
 failed=()
 for i in "${!parts[@]}"; do
   echo "=== ${parts[i]}"
@@ -39,11 +50,8 @@ for i in "${!parts[@]}"; do
 ${scripts[i]}" || failed+=("${parts[i]}")
 done
 
-git fetch --quiet origin master || echo "note: could not fetch origin/master" >&2
-behind="$(git rev-list --count HEAD..origin/master)"
-((behind == 0)) || echo "note: origin/master has $behind commits your branch lacks; CI runs with them. Merge and run again." >&2
-if [[ -n "$(git status --porcelain)" ]]; then
-  echo "note: the tree has changes that are not committed; CI does not see them." >&2
+if [[ -z "$pictures_before" && -n "$(pictures)" ]]; then
+  echo "note: the run changed pictures under web/e2e; if your change draws no page differently: git restore 'web/e2e/*.png'" >&2
 fi
 
 if ((${#failed[@]})); then
