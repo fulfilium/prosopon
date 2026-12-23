@@ -6,7 +6,7 @@ use std::num::NonZeroUsize;
 
 use proptest::prelude::*;
 
-use crate::laws::{self, Counting, Route, Shape};
+use crate::laws::{self, Counting, Recorded, Route, Shape};
 use crate::{
     Clock, Fixed, Full, Gone, Keyed, Machine, Part, Periodic, Pool, Readout, Reset, Runner, Tick,
     Ticks,
@@ -289,6 +289,12 @@ impl Machine for Level {
     }
 }
 
+impl Reset for Level {
+    fn reset(&mut self) {
+        self.0 = 0.0;
+    }
+}
+
 impl Readout for Level {
     type Reading = f32;
     fn reading(&self) -> f32 {
@@ -330,4 +336,27 @@ proptest! {
 #[should_panic(expected = "outputs of the parts and of the whole")]
 fn a_run_that_restarts_at_each_block_fails_the_cut() {
     laws::blocks_join(|| Restarts(Level::default()), |_| (), &[1.0, 0.0], &[1]);
+}
+
+#[test]
+fn a_level_meter_keeps_the_laws_of_a_machine() {
+    let input = [0.5, -1.0, 0.0, 0.25, 0.0, 0.9, -0.1, 0.0];
+    laws::pipe_associates(Level::default, Level::default, Level::default, &input);
+    let step = |x, held| {
+        let level = fall(held, x);
+        (level, level)
+    };
+    laws::delay_slides(step, |held| held * 0.5, 2.0, &input);
+    laws::reset_is_fresh(Level::default, Level::reading, &input[..6], &input[6..]);
+
+    let (mut live, mut runner) = (Level::default(), Runner::new(Beat));
+    let tape: Vec<_> = input
+        .iter()
+        .map(|&input| Recorded {
+            input,
+            output: runner.step(&mut live, input),
+            observed: live.reading(),
+        })
+        .collect();
+    laws::replay_is_exact(Level::default, Level::reading, &tape);
 }
