@@ -1,5 +1,6 @@
 # Changelog
 
+- Breaking, `components`: a field's kind says which keys it hears. `Kind` is a trait of two types: `Keyed` (`Line`, `Search`, `Verbatim`, and the new `Digits`, which brings a phone's keyboard of digits), whose field answers `Heard`, and `Unkeyed` (`Lines`, `Day`), whose field answers `Typed`. To upgrade, ONE way: write `Keyed::Line` and the like in place of `Kind::Line`; for `Lines` and `Day`, give `field` a function of `Typed` and delete the arm for `Heard::Enter` and `Heard::Escape`. There is no separate UPGRADING file, so this entry is the upgrade note.
 - `lib.wasmOf` takes `level`, what `wasm-opt` is given after `-O`; `z` when it is left out, as before.
 - Breaking for an application's scenes, the browser harness is the directory `web/harness/`: `cdp.ts`, `harness.ts`, `budget.ts` and `node.d.ts`, which now declares `node:test` and `node:assert/strict` too. `served(command, args)` is exported and answers `{ address, stop }`. `serve(app)`, which builds one of this repository's applications, is in `web/e2e/apps.ts`. To upgrade, ONE way: take `web/harness/` in place of `web/e2e/` and `web/test/node.d.ts`, and replace a copy of `served` with the exported one.
 - `web/serve.mjs` answers 400 to a request that is no address, where a request for `//` ended it.

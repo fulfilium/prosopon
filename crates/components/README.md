@@ -21,16 +21,19 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   and, only while open, a region the caller fills (`drawn(flip, body)`; the part does not own the body). Its answer is
   `Press`. `Fold` (`Shut`, `Open`) is the page's state and is a `clocked::Part`, so folds live in one `Keyed<FoldKey, Fold>`
   and `reconcile` drops the folds whose key went.
-- `Field` is words or a day typed in a control: a `Label` (required), a `Kind`, the text, an optional hint and a `Said`. `Kind` is
-  `Line { most }`, `Lines { most }` (a textarea one line high that the host grows to `most` lines and then scrolls, showing its
-  last line), `Search { most }`, `Verbatim { case, most }` (a code or a secret: the keyboard does not complete, correct or
-  spell-check it, and `Case` says whether it is left `AsTyped` or set in `Capitals`), or `Day { min }` (the browser's date
-  input; a `Date` is read once from `YYYY-MM-DD`). The `most` of the three one-line kinds is an optional limit in characters
-  (`maxlength`); `Lines` and `Day` take none. A `Said::Refused(words)` is drawn once, under the field, which is `aria-invalid`
-  and `aria-describedby` it. Its answer is `Heard`: `Typed(text)` from every kind, and a plain `Enter` or `Escape` from the
-  one-line kinds, which the browser then does nothing with. A `Lines` field keeps Enter for a new line, and a `Day` field
-  leaves both keys to the date picker. The page's `id` for it is also the `data-field` that `Focus` names.
-- `field(&field, act)` draws a `Field` and turns each `Heard` into the caller's message with `act`.
+- `Field` is words or a day typed in a control: a `Label` (required), a kind, the text, an optional hint and a `Said`. The
+  kind's type says which keys the field hears. `Keyed` is a control of one line, whose answer is `Heard`: `Typed(text)`,
+  and a plain `Enter` or `Escape`, which the browser then does nothing with. It is `Line { most }`, `Search { most }`,
+  `Digits { most }` (digits, on a phone's keyboard of digits; the text is still the person's to check) or
+  `Verbatim { case, most }` (a code or a secret: the keyboard does not complete, correct or spell-check it, and `Case` says
+  whether it is left `AsTyped` or set in `Capitals`). `Unkeyed` leaves both keys to the control and its answer is `Typed`
+  alone: `Lines { most }` is a textarea one line high that the host grows to `most` lines and then scrolls, showing its
+  last line, and keeps Enter for a new line; `Day { min }` is the browser's date input (a `Date` is read once from
+  `YYYY-MM-DD`). The `most` of a `Keyed` kind is an optional limit in characters (`maxlength`). A `Said::Refused(words)` is
+  drawn once, under the field, which is `aria-invalid` and `aria-describedby` it. The page's `id` for it is also the
+  `data-field` that `Focus` names.
+- `field(&field, act)` draws a `Field` and turns what the control hears, `Heard` or `Typed` by its kind, into the caller's
+  message with `act`.
 - `gesture::Recogniser` is the one pointer machine, on the clock `Events`: the host's edge parses the browser into
   `PointerEvent` (down, move, up, cancel, scroll, key), and each event, with the scene lent for it, gives `Option<Gesture>`:
   `Press`, `Drag { from, to }` or `Release { velocity }`. A press is a down and an up on the node `Scene::hit` finds at the

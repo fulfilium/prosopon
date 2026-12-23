@@ -4,7 +4,7 @@
 use std::num::NonZeroU32;
 
 use components::{
-    Answered, Back, Field, Go, Heard, Kind, Typed, button, button_unavailable, field, item, list,
+    Answered, Back, Field, Go, Heard, Keyed, Typed, button, button_unavailable, field, item, list,
     page as frame,
 };
 use prodrome::literal::codec::Literal;
@@ -109,7 +109,7 @@ impl Page for Shop {
         let draft = Field::new(
             "draft",
             "Buy",
-            Kind::Line { most: None },
+            Keyed::Line { most: None },
             known.draft.value.as_str(),
         );
         let add = if known.draft.value.trim().is_empty() {

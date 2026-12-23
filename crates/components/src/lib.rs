@@ -32,7 +32,7 @@ pub use catalogue::Catalogued;
 pub use checkbox::{Tick, checkbox};
 pub use choice::{Chosen, chips, choice};
 pub use disclosure::{Disclosure, Fold, Header, Press};
-pub use field::{Case, Date, Field, Heard, Kind, Said, Typed, field};
+pub use field::{AnyKind, Case, Date, Field, Heard, Keyed, Kind, Said, Typed, Unkeyed, field};
 pub use folds::Folds;
 pub use gesture::{Gesture, PointerEvent, Recogniser};
 pub use go::Go;
