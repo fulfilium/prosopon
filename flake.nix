@@ -123,24 +123,6 @@
         '';
         assets = { counter = pkgs.emptyDirectory; example = pkgs.emptyDirectory; slides = typeset; viewer = typeset; source = typesetSource; tiles = pkgs.emptyDirectory; hosts = pkgs.emptyDirectory; gallery = pkgs.emptyDirectory; recipes = pkgs.emptyDirectory; };
 
-        # flooper, the Linux program. The sound card's library is linked at build time; the window's libraries are opened
-        # when it starts, so the wrapper puts them on its library path.
-        flooperLibs = with pkgs; [ alsa-lib wayland libxkbcommon libx11 libxcursor libxi libxrandr libxcb ];
-        flooperBuild = {
-          pname = "flooper";
-          cargoExtraArgs = "-p flooper";
-          nativeBuildInputs = [ pkgs.pkg-config ];
-          buildInputs = [ pkgs.alsa-lib ];
-        };
-        flooper = craneLib.buildPackage (common // flooperBuild // {
-          cargoArtifacts = craneLib.buildDepsOnly (common // flooperBuild);
-          nativeBuildInputs = [ pkgs.pkg-config pkgs.makeWrapper ];
-          postInstall = ''
-            wrapProgram $out/bin/flooper --prefix LD_LIBRARY_PATH : ${lib.makeLibraryPath flooperLibs}
-          '';
-          meta.description = "flooper: an audio looper with a window and a sound card";
-        });
-
         # The page, bundled with the module and ready to serve.
         pageOf = name: pkgs.stdenv.mkDerivation {
           pname = "prosopon-${name}";
@@ -215,19 +197,17 @@
 
         checks = { inherit catalogue; };
 
-        packages = { inherit catalogue prosopon-ts flooper; typeset-wasm = typesetWasm; typeset-full-wasm = typesetFullWasm; default = pageOf "example"; }
+        packages = { inherit catalogue prosopon-ts; typeset-wasm = typesetWasm; typeset-full-wasm = typesetFullWasm; default = pageOf "example"; }
           // lib.genAttrs (map (n: "prosopon-${n}") names) (n: pageOf (lib.removePrefix "prosopon-" n))
           // lib.genAttrs (map (n: "prosopon-${n}-wasm") names) (n: wasmOf { crate = lib.removeSuffix "-wasm" n; })
           // lib.genAttrs (map (n: "prosopon-${n}-assets") names) (n: assets.${lib.removeSuffix "-assets" (lib.removePrefix "prosopon-" n)});
 
         apps = lib.genAttrs (map (n: "prosopon-${n}") names) (n: appOf (lib.removePrefix "prosopon-" n))
-          // { default = appOf "example"; flooper = { type = "app"; program = "${flooper}/bin/flooper"; }; };
+          // { default = appOf "example"; };
 
         # `nodejs_24` by name, not the alias, which moves with nixpkgs.
         devShells.default = pkgs.mkShell {
-          packages = with pkgs; [ cargo rustc rustfmt clippy lld wasm-bindgen-cli_0_2_127 esbuild typescript nodejs_24 chromium pkg-config ];
-          # flooper's sound card library, which its build finds through `pkg-config`.
-          buildInputs = [ pkgs.alsa-lib ];
+          packages = with pkgs; [ cargo rustc rustfmt clippy lld wasm-bindgen-cli_0_2_127 esbuild typescript nodejs_24 chromium ];
           RUST_BACKTRACE = "1";
           # The browser's fonts are the shell's: a runner has none, and chromium dies in Skia's font manager with
           # nothing to fall back to.
