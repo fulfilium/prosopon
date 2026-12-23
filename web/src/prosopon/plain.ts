@@ -119,7 +119,7 @@ export namespace plain {
     const box = Object.assign(document.createElement("div"), { className: "toast", hidden: true })
     box.dataset["foot"] = "notice"
     within.append(box)
-    const made = toasts.host({ box: () => box, now: () => performance.now(), anchor: () => {}, changed: () => settle(within) })
+    const made = toasts.host({ box: () => box, now: () => performance.now(), changed: () => settle(within) })
     notices.set(within, made)
     return made
   }

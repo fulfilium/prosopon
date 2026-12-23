@@ -56,3 +56,54 @@ test("while a sheet is open no layer gets lower, and when it closes the foot is 
     if (now.sheet === 0) assert.deepEqual(held, now);
     else for (const layer of floor.LAYERS) assert.equal(held[layer], Math.max(before[layer], now[layer]));
   }));
+
+const onStanding = (all: readonly floor.Thing[]): floor.Thing[] => all.filter(t => t.layer !== "sheet");
+
+const tiled = (next: (below: number) => number): floor.Tile[] =>
+  Array.from({ length: next(4) }, () => ({ gap: [0, 0, 16, 49, 300][next(5)] ?? 0, things: onStanding(things(next)) }));
+
+// The upper edge of a thing of a tile in the window: its tile's gap, where the tile's own foot places it, and its height.
+const edge = (outside: readonly floor.Thing[], tile: floor.Tile, thing: floor.Thing): number =>
+  tile.gap + floor.stand(floor.inTile(outside, tile), thing.layer) + thing.height;
+
+// Every thing that is shown, with its upper edge as it is drawn.
+const edges = (outside: readonly floor.Thing[], tiles: readonly floor.Tile[]): { layer: floor.Layer; upper: number }[] => {
+  const window = floor.across(outside, tiles);
+  const shown = (t: floor.Thing): boolean => t.height > 0;
+  return [
+    ...outside.filter(shown).map(t => ({ layer: t.layer, upper: floor.stand(window, t.layer) + t.height })),
+    ...tiles.flatMap(tile => tile.things.filter(shown).map(t => ({ layer: t.layer, upper: edge(outside, tile, t) }))),
+  ];
+};
+
+test("a thing of the window never covers a thing of a lower layer, whichever tile that one stands in", () =>
+  over((next, outside) => {
+    const tiles = tiled(next);
+    const window = floor.across(outside, tiles);
+    for (const above of outside) {
+      if (above.layer === "sheet" || above.height === 0) continue;
+      const lower = edges(outside, tiles).filter(e => floor.LAYERS.indexOf(e.layer) < floor.LAYERS.indexOf(above.layer));
+      for (const below of lower) assert.ok(floor.stand(window, above.layer) >= below.upper, `${above.layer} covers ${below.layer} in ${JSON.stringify({ outside, tiles })}`);
+    }
+  }));
+
+test("the window's top is the upper edge of one of the things, and none is higher", () =>
+  over((next, outside) => {
+    const tiles = tiled(next);
+    const window = floor.across(outside, tiles);
+    const uppers = edges(outside, tiles).map(e => e.upper);
+    // The notice is the last layer, so this is the top of every layer, the sheet with them.
+    assert.equal(floor.stand(window, "notice") + window.notice, Math.max(0, ...uppers), JSON.stringify({ outside, tiles }));
+  }));
+
+test("with no tile, or one tile that reaches the window's bottom, the window's foot is that of all the things", () =>
+  over((next, outside) => {
+    const own = onStanding(things(next));
+    assert.deepEqual(floor.across(outside, []), floor.foot(outside));
+    assert.deepEqual(floor.across(outside, [{ gap: 0, things: own }]), floor.foot([...outside, ...own]), JSON.stringify({ outside, own }));
+  }));
+
+test("a tile's gap counts once, however many layers it has", () => {
+  const window = floor.across([], [{ gap: 16, things: [{ layer: "dock", height: 100 }, { layer: "line", height: 40 }] }]);
+  assert.equal(floor.top(window), 156);
+});

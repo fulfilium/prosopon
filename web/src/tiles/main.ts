@@ -27,8 +27,15 @@ const titled = (leaf: string): string => (leaf === "/" ? "Notes" : leaf === "/ou
 const text = (tag: string, words: string): HTMLElement => Object.assign(document.createElement(tag), { textContent: words })
 const link = (href: string, words: string): HTMLElement => Object.assign(text("a", words), { href })
 
-// What a note's page stands at its foot: the line for writes kept on this device, the handle that opens a composer, and
-// its notices. The tab bar is the window's, in `index.html`.
+// One notice box for the page, drawn outside the tiles: a notice that answers an act in a note stands in that note's tile.
+const box = Object.assign(document.createElement("div"), { className: "toast", hidden: true })
+box.dataset["foot"] = "notice"
+document.body.append(box)
+const notices = toast.host({ box: () => box, now: () => performance.now(), changed: () => {} })
+window.addEventListener("online", () => notices.aside("Back online."))
+
+// What a note's page stands at its foot: the line for writes kept on this device and the handle that opens a composer.
+// The tab bar is the window's, in `index.html`.
 const foot = (root: HTMLElement): (() => void) => {
   const handle = text("button", "Write a comment")
   handle.className = "handle"
@@ -37,9 +44,8 @@ const foot = (root: HTMLElement): (() => void) => {
   line.className = "pinned"
   line.dataset["foot"] = "line"
   line.append(text("p", "Offline. Writes are kept on this device."))
-  const box = Object.assign(document.createElement("div"), { className: "toast", hidden: true })
-  box.dataset["foot"] = "notice"
-  const notices = toast.host({ box: () => box, now: () => performance.now(), anchor: () => {}, changed: () => {} })
+  // Takes back the note's last notice, whose Undo would open a composer for a note that is gone.
+  let withdraw = (): void => {}
   let sheet: HTMLElement | null = null
   const close = (): void => {
     sheet?.remove()
@@ -49,16 +55,19 @@ const foot = (root: HTMLElement): (() => void) => {
     close()
     sheet = composer(draft, close, words => {
       // A refusal leaves the sheet and its words as they are.
-      if (words.trim() === "") return void notices.act("Refused: the comment is empty.")
+      if (words.trim() === "") return void (withdraw = notices.act("Refused: the comment is empty.", undefined, handle))
       close()
       // Undo takes the comment back into the composer.
-      notices.act("Comment kept on this device.", { label: "Undo", onClick: () => open(words), lasts: 60_000 })
+      withdraw = notices.act("Comment kept on this device.", { label: "Undo", onClick: () => open(words), lasts: 60_000 }, handle)
     })
     layers.append(sheet)
   }
   handle.addEventListener("click", () => open(""))
-  root.append(handle, line, box)
-  return () => [handle, line, box, sheet].forEach(e => e?.remove())
+  root.append(handle, line)
+  return () => {
+    withdraw()
+    ;[handle, line, sheet].forEach(e => e?.remove())
+  }
 }
 
 const composer = (draft: string, close: () => void, send: (words: string) => void): HTMLElement => {

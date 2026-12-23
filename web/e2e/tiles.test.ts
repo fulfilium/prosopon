@@ -6,7 +6,8 @@
  */
 
 import assert from "node:assert/strict";
-import { serve, suite } from "./harness";
+import { join } from "node:path";
+import { SHOTS, serve, suite } from "./harness";
 
 const WIDE: readonly [number, number] = [1280, 800];
 const app = await suite("tiles", WIDE);
@@ -108,9 +109,11 @@ for (const size of [[390, 844], [360, 780], [1440, 900]] as const) {
     await app.page.click(".composer button:first-of-type");
     await app.page.waitFor(`document.querySelector(".toast").textContent.startsWith("Refused") && document.querySelector(".sheet") !== null`);
     await app.page.waitFor(`${covering}.length === 0`);
+    await app.page.screenshot(join(SHOTS, `tiles-refused-${size[0]}.png`));
     await app.page.click(".composer button:last-child");
     await app.page.waitFor(`document.querySelector(".sheet") === null`);
     await app.page.waitFor(`${covering}.length === 0`);
+    await app.page.screenshot(join(SHOTS, `tiles-closed-${size[0]}.png`));
     // The page's last words scroll clear of the foot.
     const scroller = `(document.querySelector(".tiled > .tile:has(.handle)") ?? document.documentElement)`;
     assert.equal(await app.page.evaluate(`${scroller}.scrollHeight > ${scroller}.clientHeight`), true, "the note is longer than what holds it");
@@ -122,3 +125,48 @@ for (const size of [[390, 844], [360, 780], [1440, 900]] as const) {
     await app.page.viewport(...WIDE);
   });
 }
+
+// Where an element is drawn.
+const rect = (selector: string): Promise<{ left: number; right: number; top: number; bottom: number }> =>
+  app.page.evaluate(`document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().toJSON()`);
+
+app.scene("on a tiled page a notice stands in the tile it answers, and one that answers none covers no composer", async () => {
+  await app.page.viewport(1440, 900);
+  await open("/note/1");
+  // The tiles reach the window's bottom, so the composer is docked on the tab bar, and news still stands above it.
+  assert.ok((await rect(".tiled > .tile:has(.handle)")).bottom >= 900, "the tile reaches the window's bottom");
+  await app.page.waitFor(`document.querySelector(".toast").hidden`);
+  await app.page.evaluate(`dispatchEvent(new Event("online")); true`);
+  // Asked in one reading, and of a notice that shows: one that has gone covers nothing.
+  await app.page.waitFor(`(() => {
+    const [n, l] = [".toast", ".pinned"].map((s) => document.querySelector(s).getBoundingClientRect());
+    return n.height > 0 && document.querySelector(".toast").textContent === "Back online." && n.bottom <= l.top + 0.5 && ${covering}.length === 0;
+  })()`);
+  await app.page.screenshot(join(SHOTS, "tiles-notice-bottom.png"));
+  await app.page.waitFor(`document.querySelector(".toast").hidden`);
+  // Tiles that end above the window's bottom, clear of the tab bar by 16 px.
+  await app.page.evaluate(`document.head.append(Object.assign(document.createElement("style"), {
+    textContent: ".tiled > .tile { max-height: " + (innerHeight - document.querySelector(".tabbar").offsetHeight - 16) + "px } body:has(#view.tiled) { overflow: clip }",
+  })); true`);
+  await app.page.waitFor(`document.querySelector(".tabbar").getBoundingClientRect().top - document.querySelector(".tiled > .tile:has(.handle)").getBoundingClientRect().bottom >= 15`);
+  // A refusal answers the note.
+  await app.page.click(".handle");
+  await app.page.click(".composer button:first-of-type");
+  await app.page.click(".composer button:last-child");
+  await app.page.waitFor(`document.querySelector(".sheet") === null && ${covering}.length === 0`);
+  await app.page.waitFor(`(() => {
+    const [n, t, l] = [".toast", ".tiled > .tile:has(.handle)", ".pinned"].map((s) => document.querySelector(s).getBoundingClientRect());
+    return n.height > 0 && n.left >= t.left - 0.5 && n.right <= t.right + 0.5 && n.bottom <= l.top + 0.5 && l.top - n.bottom < 32;
+  })()`);
+  await app.page.screenshot(join(SHOTS, "tiles-notice-answered.png"));
+  // The refusal ends, and then news arrives that answers no act.
+  await app.page.waitFor(`document.querySelector(".toast").hidden`);
+  await app.page.evaluate(`dispatchEvent(new Event("online")); true`);
+  await app.page.waitFor(`!document.querySelector(".toast").hidden && ${covering}.length === 0`);
+  const [notice, handle] = [await rect(".toast"), await rect(".handle")];
+  assert.ok(Math.abs((notice.left + notice.right) / 2 - 720) < 1, "it stands in the middle of the window, held to no tile");
+  assert.ok(handle.bottom <= (await rect(".tabbar")).top - 15, "the tiles end above the window's bottom");
+  assert.ok(notice.bottom <= handle.top + 0.5, `the notice ends at ${notice.bottom}, over the composer's handle at ${handle.top}`);
+  await app.page.screenshot(join(SHOTS, "tiles-notice-window.png"));
+  await app.page.viewport(...WIDE);
+});

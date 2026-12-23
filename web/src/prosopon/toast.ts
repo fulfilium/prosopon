@@ -1,3 +1,4 @@
+import floor from "./floor"
 import tokens from "./tokens"
 
 // One line over the foot of where the person is: the answer to their act (a refusal in the server's words, an Undo for as
@@ -67,8 +68,6 @@ export namespace toast {
     // The element the notice is drawn in, which stays in the document and is hidden while there is none.
     readonly box: () => HTMLElement
     readonly now: () => number
-    // Where the notice stands, set on the box when a notice is drawn: as custom properties its stylesheet reads.
-    readonly anchor: (box: HTMLElement, notice: Notice) => void
     // After the box shows another notice, or none.
     readonly changed: () => void
   }
@@ -107,7 +106,7 @@ export namespace toast {
       state = step(state, e, tokens.ms("--m-toast"))
       const now = shown(state)
       const box = spec.box()
-      if (now !== was && now !== null && state.type !== "Hidden") (spec.anchor(box, now), box.replaceChildren(...drawn(now, state.until)))
+      if (now !== was && now !== null && state.type !== "Hidden") (floor.answer(box, now.type === "Act" ? now.within : undefined), box.replaceChildren(...drawn(now, state.until)))
       box.hidden = now === null
       if (now !== was) spec.changed()
       window.clearTimeout(clearing)

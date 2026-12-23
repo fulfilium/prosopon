@@ -34,7 +34,6 @@ const rows: Row[] = [
 const notices = toast.host({
   box: () => box,
   now: () => performance.now(),
-  anchor: () => undefined,
   changed: () => undefined,
 })
 
