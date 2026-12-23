@@ -69,7 +69,8 @@ export namespace typeset {
         return d?.startsWith(ORIGIN) ? [[`#${symbol.id}`, d.slice(ORIGIN.length)] as const] : []
       }),
     )
-    let run: { readonly path: Element; readonly paint: string } | null = null
+    let run: { readonly path: Element; readonly paint: string; d: string } | null = null
+    const written = (): void => run?.path.setAttribute("d", run.d)
     for (const use of drawn.querySelectorAll("use")) {
       const outline = outlines.get(use.getAttribute(HREF) ?? "")
       const paint = [...use.attributes].filter(a => a.name !== "x" && a.name !== "y" && a.name !== HREF)
@@ -77,16 +78,17 @@ export namespace typeset {
       const placed = `M ${use.getAttribute("x") ?? 0} ${use.getAttribute("y") ?? 0}${outline}`
       const alike = paint.map(a => `${a.name}=${a.value}`).join(" ")
       if (run !== null && run.paint === alike && run.path === use.previousElementSibling) {
-        run.path.setAttribute("d", run.path.getAttribute("d") + placed)
+        run.d += placed
         use.remove()
         continue
       }
+      written()
       const path = document.createElementNS(SVG, "path")
       for (const a of paint) path.setAttribute(a.name, a.value)
-      path.setAttribute("d", placed)
       use.replaceWith(path)
-      run = { path, paint: alike }
+      run = { path, paint: alike, d: placed }
     }
+    written()
   }
 
   // The compiler gives each page as an SVG of its own, its view box the page's size. The page keeps that box, so it keeps its
