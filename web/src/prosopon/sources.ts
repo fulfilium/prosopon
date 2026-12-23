@@ -84,27 +84,56 @@ export namespace sources {
   // answering (a status of 500 or more, or no response); and the network coming back.
   export type Stored = { readonly type: "Stored"; readonly ask: Handle; readonly body: Uint8Array; readonly at: number } | { readonly type: "Refused"; readonly ask: Handle; readonly words: string } | { readonly type: "Unreached" | "Online"; readonly ask: Handle }
 
-  // A conversation with a server: `request` is made, its answer told, and made again `again` ms after each answer, which is
-  // how the page hears what another device wrote. A timer is the plainest way to hear, since the server offers no long
-  // poll, and the page that sends nothing pays one small read in that time. A `Wait` tells once, when the browser is
-  // online again or `again` ms have passed, whichever comes first. A source that is stopped before its answer tells nothing.
-  const again = 5000
-  const converse = (request: ((signal: AbortSignal) => Promise<Response>) | null, ask: Handle, send: (input: Stored) => void): (() => void) => {
+  // Calls its argument once there may be something new to read, and returns what cancels that.
+  export type Pause = (then: () => void) => () => void
+
+  // A pause that is over at the next `ring`. A ring that came before the pause began ends it at once, so none is missed.
+  export const bell = (): { readonly pause: Pause; readonly ring: () => void } => {
+    let state: "Quiet" | "Rung" | (() => void) = "Quiet"
+    return {
+      pause: then => {
+        if (state === "Rung") {
+          state = "Quiet"
+          then()
+          return () => {}
+        }
+        state = then
+        return () => void (state === then && (state = "Quiet"))
+      },
+      ring: () => {
+        if (typeof state !== "function") return void (state = "Rung")
+        const then = state
+        state = "Quiet"
+        then()
+      },
+    }
+  }
+
+  // For a server that offers no long poll: the page that sends nothing pays one small read in that time.
+  const later: Pause = then => {
+    const timer = setTimeout(then, 5000)
+    return () => clearTimeout(timer)
+  }
+
+  // A conversation with a server: `request` is made, its answer told, and made again when the `pause` after each answer is
+  // over, which is how the page hears what another device wrote. A `Wait` tells once, when the browser is online again or
+  // after a while, whichever comes first. A source that is stopped before its answer tells nothing.
+  const converse = (request: ((signal: AbortSignal) => Promise<Response>) | null, ask: Handle, send: (input: Stored) => void, pause: Pause): (() => void) => {
     if (request === null) {
       const stop = (): void => {
         removeEventListener("online", online)
-        clearTimeout(timer)
+        rested()
       }
       const online = (): void => {
         stop()
         send({ type: "Online", ask })
       }
       addEventListener("online", online)
-      const timer = setTimeout(online, again)
+      const rested = later(online)
       return stop
     }
     const stop = new AbortController()
-    let timer: ReturnType<typeof setTimeout> | undefined
+    let rested = (): void => {}
     const once = (): void => {
       request(stop.signal)
         .then(async response => {
@@ -114,39 +143,41 @@ export namespace sources {
             return send({ type: "Refused", ask, words: said === "" ? `${response.status} ${response.statusText}`.trim() : said })
           }
           send({ type: "Stored", ask, body: new Uint8Array(await response.arrayBuffer()), at: Date.now() })
-          timer = setTimeout(once, again)
+          rested = pause(once)
         })
         .catch(() => stop.signal.aborted || send({ type: "Unreached", ask }))
     }
     once()
-    return () => (stop.abort(), clearTimeout(timer))
+    return () => (stop.abort(), rested())
   }
 
   // The store's source: a `Send` posts its objects and the readings it asks for to `path`; the answer holds everything the
   // store of record holds and the values of those readings. With no objects it is a read.
-  export const store = <O>(path: string, syncing: Syncing<O>, ask: Handle, send: (input: Stored) => void): (() => void) =>
+  export const store = <O>(path: string, syncing: Syncing<O>, ask: Handle, send: (input: Stored) => void, pause: Pause = later): (() => void) =>
     converse(
       syncing.type === "Wait"
         ? null
         : signal => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ objects: syncing.objects, readings: syncing.readings }), signal }),
       ask,
       send,
+      pause,
     )
 
   // A press on the notice of an undoable write.
   export type Undone = { readonly type: "Undo"; readonly ask: Handle }
 
   // The sources of a page that writes, as `listen` takes them: its store at `path`, and the notice of its newest undoable
-  // write, which `toast` draws for as long as the source stands and the notice lasts.
+  // write, which `toast` draws for as long as the source stands and the notice lasts. `pause` is for a store that tells
+  // when it holds more.
   export const page =
-    (path: string, toast: effects.Ports["toast"]) =>
+    (path: string, toast: effects.Ports["toast"], pause?: Pause) =>
     <O>(slot: Handle, source: Source<O>, send: (input: Stored | Undone) => void, at: { readonly root: HTMLElement }): (() => void) =>
       source.type === "Undo"
         ? effects.notice(toast, source.words, "Polite", { label: "Undo", onClick: () => send({ type: "Undo", ask: slot }) }, at.root)
-        : store(path, source, slot, send)
+        : store(path, source, slot, send, pause)
 
   // The source of a page of reads: a `Get` fetches its path, which the host serves as any web host serves a path.
   export const fetching = (syncing: Fetching, ask: Handle, send: (input: Stored) => void): (() => void) =>
-    converse(syncing.type === "Wait" ? null : signal => fetch(syncing.path, { signal }), ask, send)
+    converse(syncing.type === "Wait" ? null : signal => fetch(syncing.path, { signal }), ask, send, later)
 }
 export default sources

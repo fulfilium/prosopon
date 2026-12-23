@@ -120,6 +120,7 @@ export namespace device {
     void stirred()
 
     const keep: T["keep"] = async things => {
+      if (things.length === 0) return "Kept"
       try {
         const rows = await Promise.all(things.map(bytes).map(async of => [await named(of), of] as const))
         const tx = await writing()
