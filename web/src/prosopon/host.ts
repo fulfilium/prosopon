@@ -64,7 +64,7 @@ export namespace host {
     readonly showed: (x: X) => void
     // Told after each step is painted, with the input it delivered and the subscription patches it sent.
     readonly painted: (input: I | null, patched: readonly SubPatch<K, V>[]) => void
-    // The standing line of a reading held back: how many rows it would change (0 takes the line away), and the way to show it.
+    // The standing line of a page that is behind its model: how many rows the news would change (0 takes the line away), and the way to show it.
     readonly updates: (rows: number, show: () => void, within: HTMLElement) => void
   }
 
