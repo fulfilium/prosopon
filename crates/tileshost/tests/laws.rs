@@ -165,6 +165,23 @@ proptest! {
         seen.sort_unstable();
         prop_assert_eq!(seen, keys_of(&tiles));
     }
+
+    /// Tiles stand in the room, none over another.
+    #[test]
+    fn tiles_stand_apart_in_the_room(steps in steps(), w in 300u32..1700) {
+        let tiles = painted(&follow(start(), &steps), &Shares::default(), w).tiles;
+        for (i, a) in tiles.iter().enumerate() {
+            let r = a.rect;
+            prop_assert!(r.x + r.w <= w && r.y + r.h <= 800, "{:?} outside {}×800", r, w);
+            for b in &tiles[i + 1..] {
+                let s = b.rect;
+                prop_assert!(
+                    r.x + r.w <= s.x || s.x + s.w <= r.x || r.y + r.h <= s.y || s.y + s.h <= r.y,
+                    "{:?} over {:?}", r, s
+                );
+            }
+        }
+    }
 }
 
 /// The stop a divider's drawing offers other than the one it stands at.
