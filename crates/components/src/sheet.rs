@@ -24,9 +24,9 @@ const INSET: viewtree::Attr = Data("prop-inset");
 /// What the browser's layer host reads (`web/src/prosopon/layers.ts`): the layer's name, and the `data-field` that had
 /// focus before it opened, left off when that was the page.
 const LAYER: viewtree::Attr = Data("layer");
+const OPENER: viewtree::Attr = Data("opener");
 /// The sheet's place at the foot of the window (`floor.ts`).
 const FOOT: viewtree::Attr = Data("foot");
-const OPENER: viewtree::Attr = Data("opener");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ev {
