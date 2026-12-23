@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::application::{Application, Requested};
 use crate::asks::{Arrival, Asks, Handle, Kinded};
 use crate::at::{At, Frontier, ReadAt};
-use crate::node::On;
+use crate::node::{Never, On};
 use crate::patch;
 use crate::program::{Covered, Frame, Hearing, Program, Runtime, Source, Whose};
 use crate::state::ObjectKey;
@@ -47,6 +47,30 @@ pub trait Hosted: Program<Model: Clone, Flags: FromJson, Slot: Kinded, Sub: Seri
     #[must_use]
     fn rehearsal() -> Option<&'static str> {
         None
+    }
+}
+
+/// A program that asks its host nothing and listens to nothing. No effect leaves it and no answer comes back, so its
+/// boundary with the host is settled by its types: `impl Silent for Counter {}` is all it takes to be [`Hosted`].
+pub trait Silent:
+    Program<Model: Clone, Flags: FromJson, Effect = Never, Slot = Never, Sub = Never>
+{
+}
+
+impl<P: Silent> Hosted for P {
+    type Told = Never;
+    fn told(effect: Never, _: impl FnMut(Never) -> Handle) -> Never {
+        match effect {}
+    }
+
+    type Input = Never;
+    fn input(input: Never, _: impl FnOnce(Handle) -> Option<Never>) -> Option<P::Msg> {
+        match input {}
+    }
+
+    type Reply = Never;
+    fn reply(reply: Never, _: Vec<u8>, _: impl FnOnce(Handle) -> Option<Never>) -> Option<P::Msg> {
+        match reply {}
     }
 }
 
