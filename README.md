@@ -131,10 +131,9 @@ tap on either writes it, and both move when the server sends it. The remote show
 ## Test
 
 ```
-nix develop
-cargo test --workspace
-scripts/wire.sh && tsc -p web
-scripts/web-test.sh web/test/framework.test.ts web/e2e/example.test.ts web/e2e/slides.test.ts
+scripts/check.sh                                              # everything CI's `check` runs, part by part
+scripts/check.sh clippy "rust tests"                          # some parts, by their names in .github/workflows/ci.yml
+nix develop --command scripts/web-test.sh web/e2e/example.test.ts   # one TypeScript file, over generated types (scripts/wire.sh)
 ```
 
 ## Licence

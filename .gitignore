@@ -1,2 +1,6 @@
 target/
 web/src/wire/generated/
+# What the part "source is served" leaves when scripts/check.sh runs it.
+/index.html
+/serve.log
+/result
