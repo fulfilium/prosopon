@@ -1,0 +1,1 @@
+Change(genesis='4124673e15233504743da34e9e998ff944c732eecacb8dbd8e528203b638a444', deps=('815a63ec52673a6298bef7a318ad4eccda38fa0af7454ea76acb6517ce11cca2',), event=Completed(todo='peerchat', at=datetime(2026, 12, 23, 21, 42, 11, 769972), actor='bmabsout', note='All four parts merged in https://github.com/fulfilium/lalia; each finding has a row'))
