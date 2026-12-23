@@ -37,6 +37,16 @@ export namespace effects {
   // A value as the answer of an ask that was done.
   export const done = (value: unknown): Answer => ({ type: "Done", body: utf8.encode(JSON.stringify(value)) })
 
+  // A status of 500 or more is no verdict: the server may come back. Below that, it answered.
+  export const reached = (status: number): boolean => status < 500
+
+  // The answer of a request: `answer` of what the server said, and `Unreached` where it gave no verdict, which is no
+  // response, a connection that drops while `answer` reads, or a status `reached` rules out.
+  export const heard = (request: Promise<Response>, answer: (response: Response) => Promise<Answer>): Promise<Answer> => {
+    const unreached = (): Answer => ({ type: "Unreached" })
+    return request.then(response => (reached(response.status) ? answer(response) : unreached())).catch(unreached)
+  }
+
   // The answer to `ask`, sent to the program, and told to the host as sent.
   export const answered =
     <X>(at: host.At<Answering, X>, ask: Handle) =>
