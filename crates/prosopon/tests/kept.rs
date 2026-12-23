@@ -1,7 +1,7 @@
 //! Things cross the bridge as they are, and what does not say bytes is refused.
 
 use proptest::prelude::*;
-use prosopon::{Device, Input, Keeping, Never, Nothing, Thing};
+use prosopon::{Device, Input, Keeping, Named, Never, Nothing, Thing};
 use viewtree::Beside;
 
 type In = Input<Nothing, Never, u32, u32, Beside>;
@@ -47,4 +47,13 @@ fn what_the_host_says_is_read_once_and_nothing_else_is() {
             keeping: Keeping::NoRoom
         })
     ));
+}
+
+/// The host stores a thing under this name, so what is already on a device is found by it.
+#[test]
+fn a_thing_goes_to_the_host_under_its_sha_256() {
+    assert_eq!(
+        serde_json::json!(Named::from(Thing::from("abc".to_owned()))),
+        serde_json::json!({ "name": "ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0=", "thing": "YWJj" })
+    );
 }

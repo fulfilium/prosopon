@@ -3031,6 +3031,7 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
+ "sha2",
  "ts-rs",
  "viewtree",
 ]

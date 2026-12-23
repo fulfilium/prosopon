@@ -10,6 +10,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use prodrome_json::{At, FromJson, Refused};
 use serde::{Serialize, Serializer};
+use sha2::{Digest, Sha256};
 use ts_rs::TS;
 
 /// A text or bytes to keep. Two things with the same bytes are one.
@@ -62,6 +63,23 @@ impl FromJson for Thing {
             .decode(at.read::<String>()?)
             .map(Self)
             .map_err(|e| Refused::message(&e))
+    }
+}
+
+/// A thing to keep under its name, the SHA-256 of its bytes. The program names it, because the browser's
+/// own hash answers later, and a page that closes in between would lose the thing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct Named {
+    name: String,
+    thing: Thing,
+}
+
+impl From<Thing> for Named {
+    fn from(thing: Thing) -> Self {
+        Self {
+            name: STANDARD.encode(Sha256::digest(thing.bytes())),
+            thing,
+        }
     }
 }
 

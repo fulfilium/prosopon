@@ -1,11 +1,14 @@
 // What this device keeps for a page (`prosopon::kept`): a set of things that only grows until the person forgets it, in
 // one IndexedDB database for each name. Every tab that opens the same name shows the same set.
 //
-// A thing is stored under the SHA-256 of its bytes, so the same thing twice is one entry and tabs need no lock. Each set
-// has a mark, which `forget` replaces in the transaction that deletes the things. A tab adds and reads only under the
-// mark it opened with, so what a tab was still writing when another forgot does not come back.
+// A thing is stored under its hash, so the same thing twice is one entry and tabs need no lock. Each set has a mark, and
+// a thing's key is the mark and the name. `forget` deletes the things and replaces the mark. A tab adds and reads only
+// under the mark it opened with, so what a tab was still writing when another forgot does not come back.
+//
+// An add is written and committed in the task that asks for it. The browser finishes such a write also when the tab
+// closes at once; a write that first waits for an answer is lost with the tab.
 
-import type { Device, Effect, Input, Keeping, Thing } from "../wire/generated/prosopon"
+import type { Device, Effect, Input, Keeping, Named, Thing } from "../wire/generated/prosopon"
 import type { Handle } from "../wire/generated/viewtree"
 import type host from "./host"
 
@@ -17,7 +20,7 @@ export namespace device {
     // What was held when it was opened: a part of the program's flags.
     readonly held: Device
     // Answers when the things are in the database, or cannot be.
-    readonly keep: (things: readonly Thing[]) => Promise<Keeping>
+    readonly keep: (things: readonly Named[]) => Promise<Keeping>
     // Forgets everything, and starts every tab again.
     readonly forget: () => Promise<void>
     // Tells what is held and was not in `held`, now and whenever there is more, until it is stopped.
@@ -37,18 +40,16 @@ export namespace device {
     for (let i = 0; i < of.length; i += 8192) binary += String.fromCharCode(...of.subarray(i, i + 8192))
     return btoa(binary)
   }
-  const named = async (of: Uint8Array<ArrayBuffer>): Promise<string> => thing(new Uint8Array(await crypto.subtle.digest("SHA-256", of)))
 
   const got = <V>(request: IDBRequest<V>): Promise<V> =>
     new Promise((done, failed) => {
       request.onsuccess = () => done(request.result)
       request.onerror = () => failed(request.error)
     })
-  // "Stopped" is the module's own abort; the database's carries an error.
-  const ended = (tx: IDBTransaction): Promise<"Done" | "Stopped"> =>
+  const ended = (tx: IDBTransaction): Promise<void> =>
     new Promise((done, failed) => {
-      tx.oncomplete = () => done("Done")
-      tx.onabort = () => (tx.error === null ? done("Stopped") : failed(tx.error))
+      tx.oncomplete = () => done()
+      tx.onabort = () => failed(tx.error)
     })
 
   const connected = (name: string): Promise<IDBDatabase> =>
@@ -68,11 +69,21 @@ export namespace device {
 
   const markIn = (tx: IDBTransaction): IDBRequest<string> => tx.objectStore(MARK).get(MARK)
 
-  // The things whose names are not in `known`, each with its name.
-  const others = async (tx: IDBTransaction, known: ReadonlySet<string>): Promise<readonly (readonly [string, Thing])[]> => {
+  // A list sorts after every text, so these are the keys `[mark, name]`.
+  const under = (mark: string): IDBKeyRange => IDBKeyRange.bound([mark], [mark, []])
+
+  // The things under `mark` whose names are not in `known`, each with its name.
+  const others = async (tx: IDBTransaction, mark: string, known: ReadonlySet<string>): Promise<readonly (readonly [string, Thing])[]> => {
     const things = tx.objectStore(THINGS)
-    const names = (await got(things.getAllKeys())).map(String).filter(name => !known.has(name))
-    return Promise.all(names.map(async name => [name, thing(await got<Uint8Array>(things.get(name)))] as const))
+    const names = (await got(things.getAllKeys(under(mark)))).map(key => (key as [string, string])[1]).filter(name => !known.has(name))
+    return Promise.all(names.map(async name => [name, thing(await got<Uint8Array>(things.get([mark, name])))] as const))
+  }
+
+  // Deletes what a tab wrote under a mark that was already replaced.
+  const sweep = async (tx: IDBTransaction): Promise<void> => {
+    const { lower, upper } = under(await got(markIn(tx)))
+    tx.objectStore(THINGS).delete(IDBKeyRange.upperBound(lower))
+    tx.objectStore(THINGS).delete(IDBKeyRange.lowerBound(upper))
   }
 
   const performs = (keep: T["keep"], forget: T["forget"]): T["performs"] => ({
@@ -114,7 +125,10 @@ export namespace device {
     const reading = async (): Promise<IDBTransaction> => (await db).transaction([THINGS, MARK])
 
     const first = await reading()
-    const [mark, held, lasting] = await Promise.all([got(markIn(first)), others(first, new Set()), navigator.storage.persisted()])
+    const mark = await got(markIn(first))
+    const held = await others(first, mark, new Set())
+    const lasting = await navigator.storage.persisted()
+    void writing().then(sweep)
 
     // Something may have been added or forgotten. A tab that slept through the word of it looks when it is shown again.
     const hearing = new Set<() => Promise<void>>()
@@ -131,15 +145,12 @@ export namespace device {
     const keep: T["keep"] = async things => {
       if (things.length === 0) return "Kept"
       try {
-        const rows = await Promise.all(things.map(bytes).map(async of => [await named(of), of] as const))
         const tx = await writing()
+        things.forEach(({ name, thing }) => tx.objectStore(THINGS).put(bytes(thing), [mark, name]))
         const now = markIn(tx)
-        now.onsuccess = () => {
-          if (now.result !== mark) return tx.abort()
-          rows.forEach(([name, of]) => tx.objectStore(THINGS).put(of, name))
-          tx.commit()
-        }
-        if ((await ended(tx)) === "Stopped") {
+        tx.commit()
+        await ended(tx)
+        if (now.result !== mark) {
           restart()
           // The page starts again, so nobody waits for this answer.
           return await new Promise<never>(() => {})
@@ -171,7 +182,7 @@ export namespace device {
       const known = new Set(held.map(([name]) => name))
       const look = async (): Promise<void> => {
         // Two looks may overlap, and each tells only what the other did not.
-        const fresh = (await others(await reading(), known)).filter(([name]) => !known.has(name))
+        const fresh = (await others(await reading(), mark, known)).filter(([name]) => !known.has(name))
         fresh.forEach(([name]) => known.add(name))
         if (fresh.length > 0 && hearing.has(look)) more(fresh.map(([, of]) => of))
       }

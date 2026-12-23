@@ -3,7 +3,7 @@ use ts_rs::TS;
 use viewtree::Scroll;
 use viewtree::asks::Handle;
 
-use crate::kept::Thing;
+use crate::kept::Named;
 use crate::never::Never;
 use crate::slot::Slot;
 
@@ -50,7 +50,7 @@ pub enum Effect<A, P, X> {
     /// Add `things` to what this device keeps; `Input::Kept` answers through `ask` once they are there or cannot be.
     Keep {
         ask: A,
-        things: Vec<Thing>,
+        things: Vec<Named>,
     },
     /// Forget all this device keeps for the page. Each tab then starts again, so nothing answers.
     Forget,

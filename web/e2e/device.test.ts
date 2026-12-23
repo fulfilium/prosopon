@@ -10,7 +10,6 @@ import { serve, suite } from "./harness";
 const browser = await suite("device");
 const BASE = await serve("hosts");
 
-const text = (json: string): string => `(${json}).map((t) => btoa(t))`;
 
 /** Opens the set `name` in `tab`, which then writes down what it holds, what it heard and how often it was restarted. */
 const opens = async (tab: Page, name: string): Promise<void> => {
@@ -22,12 +21,17 @@ const opens = async (tab: Page, name: string): Promise<void> => {
     window.kept = await device.open(${JSON.stringify(name)}, () => { window.restarts += 1; });
     window.shown = new Set((kept.held.things ?? []).map(atob));
     window.told = [];
+    window.named = (texts) => Promise.all(texts.map(async (t) => {
+      const hash = await crypto.subtle.digest("SHA-256", Uint8Array.from(t, (c) => c.charCodeAt(0)));
+      return { name: btoa(String.fromCharCode(...new Uint8Array(hash))), thing: btoa(t) };
+    }));
+    window.keep = async (texts) => kept.keep(await named(texts));
     // Bytes that do not compress, as a recording's do not.
     window.noise = (length) => Array.from({ length }, () => String.fromCharCode(Math.random() * 256)).join("");
     kept.hear((things) => things.map(atob).forEach((t) => { shown.add(t); told.push(t); }));
   })()`);
 };
-const keep = (tab: Page, things: readonly string[]): Promise<string> => tab.evaluate(`kept.keep(${text(JSON.stringify(things))})`);
+const keep = (tab: Page, things: readonly string[]): Promise<string> => tab.evaluate(`keep(${JSON.stringify(things)})`);
 const shown = (tab: Page): Promise<string[]> => tab.evaluate("[...shown].sort()");
 
 /** Numbers from a seed, so a failing order is found again. */
@@ -76,7 +80,7 @@ browser.scene("what was confirmed is there, and whole, after the tab is killed a
       const said = new BroadcastChannel("confirmed");
       const add = async (n) => {
         const thing = (n + " " + noise(200000)).slice(0, 200000);
-        if ((await kept.keep([btoa(thing)])) === "Kept") said.postMessage(n);
+        if ((await keep([thing])) === "Kept") said.postMessage(n);
         return add(n + 1);
       };
       void add(${after * 1000});
@@ -95,6 +99,22 @@ browser.scene("what was confirmed is there, and whole, after the tab is killed a
   }
 });
 
+browser.scene("an add is there after its tab is closed at once", async () => {
+  for (const length of [200, 1000000]) {
+    const names = Array.from({ length: 8 }, (_, n) => `${length} ${n} `);
+    for (const name of names) {
+      const tab = await browser.tab();
+      await opens(tab, "closed");
+      await tab.evaluate(`named([${JSON.stringify(name)} + noise(${length})]).then((things) => { window.things = things; })`);
+      // The close is asked for in the same breath.
+      await Promise.all([tab.evaluate("void kept.keep(things)"), tab.close()]);
+    }
+    await opens(browser.page, "closed");
+    const held = await browser.page.evaluate<string[]>(`[...shown].filter((t) => t.startsWith("${length} ")).map((t) => t.slice(0, ${names[0]!.length})).sort()`);
+    assert.deepEqual(held, names);
+  }
+});
+
 browser.scene("forgetting reaches the other tab, and a tab that has not heard writes nothing", async () => {
   const other = await browser.tab();
   await opens(browser.page, "forgotten");
@@ -102,13 +122,25 @@ browser.scene("forgetting reaches the other tab, and a tab that has not heard wr
   await opens(other, "forgotten");
   assert.deepEqual(await shown(other), ["a letter"]);
   // The add is asked for in the same breath as the other tab's forgetting, so it comes before it or after it.
-  await Promise.all([browser.page.evaluate("kept.forget()"), other.evaluate(`void kept.keep(${text('["late"]')})`)]);
+  await Promise.all([browser.page.evaluate("kept.forget()"), other.evaluate(`void keep(["late"])`)]);
   await browser.page.waitFor("restarts > 0");
   await other.waitFor("restarts > 0");
   // The tab goes on after its restart was asked for, as one does until the browser has left the page.
-  await other.evaluate(`void kept.keep(${text('["later still"]')})`);
+  await other.evaluate(`void keep(["later still"])`);
   await opens(browser.page, "forgotten");
   assert.deepEqual(await shown(browser.page), []);
+  // Nor is it left on the device.
+  await browser.page.evaluate(`(async () => {
+    const request = indexedDB.open("kept forgotten");
+    await new Promise((done) => { request.onsuccess = done; });
+    window.left = 1;
+    const count = () => {
+      const counted = request.result.transaction("things").objectStore("things").count();
+      counted.onsuccess = () => { window.left = counted.result; if (left > 0) count(); };
+    };
+    count();
+  })()`);
+  await browser.page.waitFor("left === 0");
   await other.close();
 });
 
@@ -120,7 +152,7 @@ browser.scene("a full device says so and holds what it held; a page that may kee
   await browser.page.quota(origin, 2000000);
   await opens(browser.page, "full");
   assert.equal(await keep(browser.page, ["small"]), "Kept");
-  assert.equal(await browser.page.evaluate(`kept.keep([btoa(noise(3000000))])`), "NoRoom");
+  assert.equal(await browser.page.evaluate(`keep([noise(3000000)])`), "NoRoom");
   await browser.page.quota(origin, null);
   await opens(browser.page, "full");
   assert.deepEqual(await shown(browser.page), ["small"]);
@@ -144,9 +176,9 @@ browser.scene("a full device says so and holds what it held; a page that may kee
 browser.scene("a loop of 4,000,000 bytes is kept and read again", async () => {
   await opens(browser.page, "loop");
   const spent = await browser.page.evaluate<number>(`(async () => {
-    const loop = btoa(noise(4000000));
+    const loop = await named([noise(4000000)]);
     const from = performance.now();
-    if ((await kept.keep([loop])) !== "Kept") throw new Error("not kept");
+    if ((await kept.keep(loop)) !== "Kept") throw new Error("not kept");
     return performance.now() - from;
   })()`);
   await browser.page.navigate("about:blank");
