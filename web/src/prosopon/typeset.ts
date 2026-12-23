@@ -55,6 +55,44 @@ export namespace typeset {
 
   const refused = (words: string): Document => ({ pages: [{ type: "Refused", words }], metadata: () => [] })
 
+  // The compiler draws each glyph as a `<use>` of a symbol, and the browser draws each `<use>` as a tree of its own: a page of
+  // a few hundred lines holds thousands, and its style and layout are a pause a reader feels. A glyph's outline is a path that
+  // says only its `d`, `M 0 0` and then relative commands (no capital but `Z`), so adjacent glyphs painted alike are one path, each outline begun where its `<use>` stood.
+  // A glyph that is not one outline (a colour glyph, or the box drawn for one the compiler cannot) and paint that is a reference (a gradient, which the `<use>` places)
+  // keep their `<use>`.
+  const OUTLINE = /^M 0 0([^A-Y]*)$/
+  const HREF = "xlink:href"
+  const joined = (drawn: SVGSVGElement): void => {
+    const outlines = new Map<string, string>(
+      [...drawn.querySelectorAll("symbol")].flatMap(symbol => {
+        const only = symbol.children.length === 1 ? symbol.firstElementChild : null
+        const d = only?.localName === "path" && only.attributes.length === 1 ? only.getAttribute("d") : null
+        const rest = OUTLINE.exec(d ?? "")?.[1]
+        return rest === undefined ? [] : [[`#${symbol.id}`, rest] as const]
+      }),
+    )
+    let run: { readonly path: Element; readonly paint: string; d: string } | null = null
+    const written = (): void => run?.path.setAttribute("d", run.d)
+    for (const use of drawn.querySelectorAll("use")) {
+      const outline = outlines.get(use.getAttribute(HREF) ?? "")
+      const paint = [...use.attributes].filter(a => a.name !== "x" && a.name !== "y" && a.name !== HREF)
+      if (outline === undefined || paint.some(a => a.value.startsWith("url("))) continue
+      const placed = `M ${use.getAttribute("x") ?? 0} ${use.getAttribute("y") ?? 0}${outline}`
+      const alike = paint.map(a => `${a.name}=${a.value}`).join(" ")
+      if (run !== null && run.paint === alike && run.path === use.previousElementSibling) {
+        run.d += placed
+        use.remove()
+        continue
+      }
+      written()
+      const path = document.createElementNS(SVG, "path")
+      for (const a of paint) path.setAttribute(a.name, a.value)
+      use.replaceWith(path)
+      run = { path, paint: alike, d: placed }
+    }
+    written()
+  }
+
   // The compiler gives each page as an SVG of its own, its view box the page's size. The page keeps that box, so it keeps its
   // aspect ratio in whatever box it fills, and its drawing moves into a group that names it: the page's number, from 1.
   // The SVG is read as HTML reads one inline (its script is not XML, and a template runs nothing).
@@ -63,6 +101,7 @@ export namespace typeset {
       const read = document.createElement("template")
       read.innerHTML = text
       const drawn = read.content.firstElementChild as SVGSVGElement
+      joined(drawn)
       const page = document.createElementNS(SVG, "svg")
       page.setAttribute("viewBox", drawn.getAttribute("viewBox") as string)
       page.setAttribute("width", "100%")
