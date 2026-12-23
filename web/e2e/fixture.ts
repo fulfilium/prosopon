@@ -6,8 +6,8 @@ import { execFileSync } from "node:child_process";
 import { cpSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-export function fixtureStores(site: string): void {
-  execFileSync("cargo", ["run", "--quiet", "-p", "prosopon-viewer", "--example", "fixture", "--", join(site, "fixture")], { encoding: "utf8" });
+export function fixtureStores(site: string, ...options: readonly "--long"[]): void {
+  execFileSync("cargo", ["run", "--quiet", "-p", "prosopon-viewer", "--example", "fixture", "--", join(site, "fixture"), ...options], { encoding: "utf8" });
   cpSync("crates/prosopon-viewer/tests/stores", join(site, "fixture", "library"), { recursive: true });
 }
 

@@ -28,7 +28,7 @@ use prodrome::schema::both::Both;
 use prodrome::schema::side::Side;
 use prodrome::store::EventStore;
 
-type Event = Both<TodoEvent<Todo>, prodrome::definitions::Definitions>;
+pub type Event = Both<TodoEvent<Todo>, prodrome::definitions::Definitions>;
 
 fn at(day: u32, hour: u32) -> Result<Datetime, ProdromeError> {
     Datetime::new(2026, 9, day, hour, 0, 0, 0)
@@ -39,7 +39,7 @@ fn todo(event: TodoEvent<Todo>) -> Event {
 }
 
 /// A todo that decays toward its deadline `due`, in September 2099, from the level `start`.
-fn created(id: &str, text: &str, start: f64, due: u32) -> Result<Vec<Event>, ProdromeError> {
+pub fn created(id: &str, text: &str, start: f64, due: u32) -> Result<Vec<Event>, ProdromeError> {
     let deadline = instant_of(Datetime::new(2099, 9, due, 17, 0, 0, 0)?);
     Ok(vec![
         todo(mk_created(id, at(1, 9)?, "ada", text, "")?),
@@ -53,7 +53,7 @@ fn created(id: &str, text: &str, start: f64, due: u32) -> Result<Vec<Event>, Pro
     ])
 }
 
-fn group(id: &str, text: &str, members: &[&str]) -> Result<Vec<Event>, ProdromeError> {
+pub fn group(id: &str, text: &str, members: &[&str]) -> Result<Vec<Event>, ProdromeError> {
     let edges = members
         .iter()
         .map(|member| TodoId::new(*member).map(Edge::to))
@@ -89,7 +89,7 @@ fn begin(dir: &Path, label: &str) -> Result<(Store, Hash), ProdromeError> {
     Ok((store, genesis))
 }
 
-fn write(dir: &Path, label: &str, events: Vec<Event>) -> Result<(), ProdromeError> {
+pub fn write(dir: &Path, label: &str, events: Vec<Event>) -> Result<(), ProdromeError> {
     let (store, _) = begin(dir, label)?;
     fill(&store, dir, events)
 }
