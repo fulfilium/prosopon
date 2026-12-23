@@ -51,7 +51,7 @@ pub fn all() -> Vec<Catalogued> {
 
 /// The lines at the foot, which `viewtree::gap` draws.
 fn foot() -> Vec<Catalogued> {
-    let try_now = || crate::button("Try now", crate::Go::Act(()));
+    let try_now = || crate::Tone::Quiet.button("Try now", crate::Go::Act(()));
     let words = || crate::line("Trying\u{2026}", []);
     let act = || crate::line("No connection. What you write is kept here.", [try_now()]);
     let two = || {

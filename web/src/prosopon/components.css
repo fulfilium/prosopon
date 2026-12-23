@@ -889,10 +889,16 @@ body:has(#view.tiled) {
   padding: 0 var(--s-3);
   border: 0;
   background: none;
-  color: inherit;
   font: 600 var(--t-body) / 1 var(--f-sans);
-  text-decoration: underline;
   cursor: pointer;
+}
+
+/* A press on a bar whose colours are its own, a notice's or a quiet one in a line at the foot: the bar's ink, underlined.
+   `--primary` cannot be read on it. */
+.toast button,
+.pinned .button.quiet {
+  color: inherit;
+  text-decoration: underline;
 }
 
 /* The lines at the foot (`viewtree::gap::pinned`): the one for writes kept on this device, which the runtime draws as
