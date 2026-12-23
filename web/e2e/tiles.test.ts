@@ -92,6 +92,10 @@ for (const size of [[390, 844], [360, 780], [1440, 900]] as const) {
   app.scene(`at ${size[0]} px nothing at the foot covers what it stands on`, async () => {
     await app.page.viewport(...size);
     await open("/note/1");
+    // A comment posted leaves its notice up, and then the sheet opens again under it.
+    await app.page.click(".handle");
+    await app.page.evaluate(`document.querySelector(".composer textarea").value = "Ada's comment"`);
+    await app.page.click(".composer button:first-of-type");
     await app.page.click(".handle");
     await app.page.waitFor(`document.querySelector(".sheet") !== null && !document.querySelector(".toast").hidden`);
     await app.page.waitFor(`${covering}.length === 0`);
@@ -100,6 +104,10 @@ for (const size of [[390, 844], [360, 780], [1440, 900]] as const) {
       const b = document.querySelector(".sheet button").getBoundingClientRect();
       return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2).closest(".sheet") !== null;
     })()`), true);
+    // A refusal is read over the open sheet, which stays.
+    await app.page.click(".composer button:first-of-type");
+    await app.page.waitFor(`document.querySelector(".toast").textContent.startsWith("Refused") && document.querySelector(".sheet") !== null`);
+    await app.page.waitFor(`${covering}.length === 0`);
     await app.page.click(".composer button:last-child");
     await app.page.waitFor(`document.querySelector(".sheet") === null`);
     await app.page.waitFor(`${covering}.length === 0`);

@@ -45,20 +45,23 @@ const foot = (root: HTMLElement): (() => void) => {
     sheet?.remove()
     sheet = null
   }
-  handle.addEventListener("click", () => {
+  const open = (draft: string): void => {
     close()
-    sheet = composer(close, () => {
+    sheet = composer(draft, close, words => {
+      // A refusal leaves the sheet and its words as they are.
+      if (words.trim() === "") return void notices.act("Refused: the comment is empty.")
       close()
-      notices.act("Refused: the comment is empty.", { label: "Undo", onClick: () => {}, lasts: 60_000 })
+      // Undo takes the comment back into the composer.
+      notices.act("Comment kept on this device.", { label: "Undo", onClick: () => open(words), lasts: 60_000 })
     })
     layers.append(sheet)
-    notices.act("Comment kept on this device.", { label: "Undo", onClick: close, lasts: 60_000 })
-  })
+  }
+  handle.addEventListener("click", () => open(""))
   root.append(handle, line, box)
   return () => [handle, line, box, sheet].forEach(e => e?.remove())
 }
 
-const composer = (close: () => void, send: () => void): HTMLElement => {
+const composer = (draft: string, close: () => void, send: (words: string) => void): HTMLElement => {
   const layer = document.createElement("div")
   layer.className = "sheet-layer"
   layer.style.setProperty("--shown", "1")
@@ -67,9 +70,9 @@ const composer = (close: () => void, send: () => void): HTMLElement => {
   const sheet = Object.assign(document.createElement("div"), { className: "sheet", role: "dialog", ariaLabel: "A comment" })
   sheet.dataset["foot"] = "sheet"
   const body = Object.assign(document.createElement("div"), { className: "composer" })
-  const words = Object.assign(document.createElement("textarea"), { ariaLabel: "Comment" })
+  const words = Object.assign(document.createElement("textarea"), { ariaLabel: "Comment", value: draft })
   const post = text("button", "Post")
-  post.addEventListener("click", send)
+  post.addEventListener("click", () => send(words.value))
   const cancel = text("button", "Cancel")
   cancel.addEventListener("click", close)
   body.append(words, post, cancel)
