@@ -145,11 +145,12 @@ fn at_360_px_the_todo_is_drawn_alone_with_both_neighbours_as_crumbs() {
 }
 
 #[test]
-fn at_900_px_the_todo_is_still_drawn_alone() {
+fn at_900_px_the_todo_stacks_over_the_side_page() {
     let t = three();
     let a = arrange(&t, at(900, 800), &M);
-    assert_eq!(a.tiles.len(), 1);
-    assert_eq!(tile(&a, id(&t, &todo())), Some(rect(0, 44, 900, 712)));
+    assert_eq!(a.tiles.len(), 2);
+    assert_eq!(tile(&a, id(&t, &todo())), Some(rect(0, 44, 900, 368)));
+    assert_eq!(tile(&a, id(&t, &side())), Some(rect(0, 436, 900, 320)));
     assert_eq!(crumbs(&a)[0].len(), 3);
 }
 
@@ -179,7 +180,7 @@ fn stacked() -> (Tiles<Pg>, [Pg; 3]) {
 }
 
 #[test]
-fn three_lists_stack_on_a_portrait_tablet_and_collapse_on_a_landscape_phone() {
+fn three_lists_stack_on_a_portrait_tablet_and_stand_two_across_on_a_landscape_phone() {
     let (t, [inbox, mail, todos]) = stacked();
     let a = arrange(&t, at(800, 1280), &M);
     // 1,280 less the bar (44) and two dividers (48) leaves 1,188: 396 each.
@@ -187,14 +188,16 @@ fn three_lists_stack_on_a_portrait_tablet_and_collapse_on_a_landscape_phone() {
     assert_eq!(tile(&a, id(&t, &mail)), Some(rect(0, 420, 800, 396)));
     assert_eq!(tile(&a, id(&t, &todos)), Some(rect(0, 840, 800, 396)));
     let b = arrange(&t, at(740, 360), &M);
-    assert_eq!(b.tiles.len(), 1);
-    assert_eq!(tile(&b, id(&t, &mail)), Some(rect(0, 44, 740, 272)));
+    // Lower than one page is tall, the pages stand side by side all the same.
+    assert_eq!(b.tiles.len(), 2);
+    assert_eq!(tile(&b, id(&t, &mail)), Some(rect(0, 44, 358, 272)));
+    assert_eq!(tile(&b, id(&t, &todos)), Some(rect(382, 44, 358, 272)));
     assert_eq!(
         crumbs(&b),
         vec![vec![
             (At::Before, id(&t, &inbox)),
             (At::Drawn, id(&t, &mail)),
-            (At::After, id(&t, &todos))
+            (At::Drawn, id(&t, &todos))
         ]]
     );
 }

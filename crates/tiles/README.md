@@ -28,8 +28,8 @@ of one child has one workspace and draws no crumb row of its own.
 - **A tree** (`Tree`) is a leaf or a `Node`. A node has an `Axis` (`Across` or `Down`), a `Fit`
   and its children as a zipper: the focused child is the hole, so a focus that names no child
   cannot be written. Each child has a `Share`, its weight from 1 to 255 (`Share::of`, `Share::ONE`).
-- **A fit** is declared, not computed. A `Fits` node draws as many children side by side as fit
-  and stacks the rest behind; a `Never` node draws its focused child alone, as tabs do.
+- **A fit** is declared, not computed. A `Fits` node draws as many children as fit, side by side
+  or stacked, and keeps the rest behind; a `Never` node draws its focused child alone, as tabs do.
 - **`Tiles`** holds the root, the home it started from, the `Policy`, and the counter that gives
   each opened page a fresh `Id`. A host keeps a page's running state by that `Id`.
 - **A pinned leaf** stands at its workspace's end and stays when the pages beside it are replaced.
@@ -62,10 +62,15 @@ of one child has one workspace and draws no crumb row of its own.
 arrange(tiles, viewport, measures) = place(walk(tiles.root, viewport, measures), viewport)
 ```
 
-`walk` starts at the focused leaf and climbs its ancestors. At each `Fits` node it adds the
-children after the drawn region, then the ones before, nearest first, while the region still fits
-the viewport. `place` gives a node with children behind a crumb row and divides the rest by the
-shares, each child at least its least size. The answer (`Arranged`) holds the drawn tiles
+`walk` is one recursion from the root. A `Fits` node has one list of arrangements, the runs of its
+children that hold the focused one: a longer run first; of one length, the node's own axis first,
+then the other; then the run that reaches further past the focused child; and the focused child
+alone at the end. The node takes the first whose children are all drawn whole in its rectangle, so
+a larger viewport never draws fewer of its children. Which neighbour is drawn can differ between
+two sizes. `Measures::tall` is the least height of a flowing page in a stack; pages side by side
+ask no height, since leaving one out would give no page more. So a window too low for a stack
+still draws every page that its width holds. `place` gives a node with children behind a crumb row and divides the rest by the
+shares, each child at least its least size, along the drawn axis. The answer (`Arranged`) holds the drawn tiles
 (`Placed`: a rectangle, a page and its `Opens`), the dividers with their `Stop`s (each gives the two
 children beside it a weight up to the policy's steps), and the crumb rows. Together they cover the
 viewport exactly. `Measures` holds the lengths a host chooses, and `RootRow` says where the root's

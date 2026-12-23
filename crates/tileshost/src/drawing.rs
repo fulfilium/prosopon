@@ -2,7 +2,7 @@
 //! pixels at the 16px root, where each tile, crumb row and divider stands.
 
 use serde::Serialize;
-use tiles::{Act, Arranged, At, Axis, Measures, Pin, Px, Rect, Tiles, Viewport};
+use tiles::{Act, Arranged, At, Axis, Fit, Measures, Pin, Px, Rect, Tiles, Viewport};
 use ts_rs::TS;
 
 use crate::Dressed;
@@ -166,8 +166,10 @@ pub struct Painted<P: Dressed> {
     pub root: Option<tiles::Row<P>>,
 }
 
-/// `tiles` as the room draws them. The bar's band stands above the room, and the arrangement is
-/// given the room and that band; its rectangles are cut back into the room's frame.
+/// `tiles` as the room draws them. A root of tabs with more than one child has a crumb row, the
+/// bar, whose band stands outside the room: the arrangement is given the room and that band, and a
+/// bar at its top is cut back off the rectangles. A root that fits has a bar only while a child is
+/// behind, so its bar is cut from the room itself.
 #[must_use]
 pub fn draw<P: Dressed>(
     tiles: &Tiles<P>,
@@ -177,6 +179,10 @@ pub fn draw<P: Dressed>(
 ) -> Painted<P> {
     let m = &way.measures;
     let shown = shares.shown(tiles);
+    let band = match shown.root().fit {
+        Fit::Never if shown.root().len() > 1 => m.row,
+        Fit::Never | Fit::Fits => Px(0),
+    };
     let Arranged {
         tiles: placed,
         dividers,
@@ -185,13 +191,17 @@ pub fn draw<P: Dressed>(
         &shown,
         Viewport {
             w: room.w,
-            h: room.h + m.row,
+            h: room.h + band,
         },
         m,
     );
+    let above = rows
+        .iter()
+        .find(|r| r.node.is_empty() && r.rect.y == Px(0))
+        .map_or(Px(0), |r| r.rect.h);
     let area = |r: Rect| Area {
         x: r.x.0,
-        y: (r.y - m.row).0,
+        y: (r.y - above).0,
         w: r.w.0,
         h: r.h.0,
     };
@@ -260,7 +270,7 @@ pub fn draw<P: Dressed>(
             .collect(),
         dividers: dividers
             .into_iter()
-            .map(|d| line(d, m.row, &area))
+            .map(|d| line(d, above, &area))
             .collect(),
     };
     Painted {
@@ -304,11 +314,11 @@ fn pinned<P: Dressed>(
 }
 
 /// A divider as the host draws it, its stops in the room's frame: one across stands in the room's
-/// frame already, and one down is a crumb row's height lower.
-fn line(d: tiles::Divider, row: Px, area: &dyn Fn(Rect) -> Area) -> Line {
-    let row = match d.axis {
+/// frame already, and one down is lower by what stands above the room.
+fn line(d: tiles::Divider, above: Px, area: &dyn Fn(Rect) -> Area) -> Line {
+    let above = match d.axis {
         Axis::Across => Px(0),
-        Axis::Down => row,
+        Axis::Down => above,
     };
     let weights = |shares: [tiles::Share; 2]| shares.map(|s| u32::from(s.weight()));
     Line {
@@ -325,7 +335,7 @@ fn line(d: tiles::Divider, row: Px, area: &dyn Fn(Rect) -> Area) -> Line {
             .stops
             .into_iter()
             .map(|s| Notch {
-                at: (s.at - row).0,
+                at: (s.at - above).0,
                 shares: weights(s.shares),
             })
             .collect(),

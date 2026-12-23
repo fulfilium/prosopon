@@ -6,16 +6,16 @@ use std::cell::Cell;
 use proptest::prelude::*;
 use proptest::test_runner::{FileFailurePersistence, TestRunner};
 use tiles::{
-    Act, Address, Beside, Entry, Fit, Home, Leaf, Node, Page, Pin, Share, Tiles, Tree, act,
-    arrange, entry, follow, parse, print,
+    Act, Address, Axis, Beside, Entry, Fit, Home, Leaf, Measures, Node, Page, Part, Pin, Policy,
+    Px, Shape, Share, Tiles, Tree, Viewport, act, arrange, entry, follow, parse, print,
 };
 
 use super::check::{
-    bounds, covers, drawn, extent, given, holds, inside, least, least_of, nothing_between, pieces,
-    region, screen, whole,
+    axis_of, beside, bounds, covers, drawn, extent, floor_at, given, holds, inside, least_of,
+    nothing_between, other, pieces, region, screen,
 };
 use super::page::Pg;
-use super::runs::{Made, ids, page, run, states, viewport};
+use super::runs::{Made, ids, measures, page, run, states, viewport};
 
 /// The count a law over runs affords in the suite; `PROPTEST_CASES` raises it for one run. A
 /// failing seed is kept beside this file.
@@ -62,19 +62,6 @@ pub(super) fn all_nodes(t: &Tiles<Pg>) -> Vec<(&Node<Leaf<Pg>>, Vec<usize>)> {
     out
 }
 
-/// The places of the nodes on the focus path, the root first.
-fn focus_path(t: &Tiles<Pg>) -> Vec<Vec<usize>> {
-    let mut out = vec![Vec::new()];
-    let mut n = t.root();
-    let mut path = Vec::new();
-    while let Tree::Node(c) = &n.focus.tree {
-        path.push(n.index());
-        out.push(path.clone());
-        n = c;
-    }
-    out
-}
-
 proptest! {
     #![proptest_config(cases(256))]
 
@@ -112,7 +99,7 @@ proptest! {
         for (_, _, t, at) in states(home, first, &steps) {
             let a = arrange(&t, at, &m);
             prop_assert_eq!(region(&a), Ok(()));
-            prop_assert_eq!(nothing_between(t.root(), &drawn(&a)), Ok(()));
+            prop_assert_eq!(nothing_between(t.root(), &a), Ok(()));
         }
     }
 
@@ -147,50 +134,107 @@ proptest! {
                 continue;
             }
             for p in &a.tiles {
-                let (w, h) = least_of(&p.page, &m);
+                let (w, h) = least_of(&p.page, Px(0));
                 prop_assert!(u64::from(p.rect.w.0) >= w && u64::from(p.rect.h.0) >= h, "{:?} under {}x{}", p.rect, w, h);
             }
         }
     }
 
-    /// Every `Never` node with a drawn leaf draws its focused child alone. A `Fits` node drawn in
-    /// part is on the focus path, or a child of a `Fits` node of its own axis; and one on the focus
-    /// path whose children all fit, beside a row for every node above it of two children or more,
-    /// draws them all.
+    /// Every drawn flowing page under a node whose children are stacked is at least `tall` high.
     #[test]
-    fn a_never_node_draws_its_focused_child_and_a_node_that_fits_draws_all((home, m, first, steps) in run()) {
+    fn every_stacked_child_is_at_least_tall((home, m, first, steps) in run()) {
         for (_, _, t, at) in states(home, first, &steps) {
             let a = arrange(&t, at, &m);
             let lit = drawn(&a);
-            let on = focus_path(&t);
-            let all = all_nodes(&t);
-            for (n, path) in &all {
-                let tree = Tree::Node((*n).clone());
+            for (n, _) in all_nodes(&t) {
+                let kids: Vec<_> = n.parts().filter(|p| holds(&p.tree, &lit)).collect();
+                if kids.len() < 2 || axis_of(&a, n) != Axis::Down {
+                    continue;
+                }
+                for l in kids.iter().flat_map(|p| p.tree.leaves()) {
+                    for p in a.tiles.iter().filter(|p| p.id == l.id() && matches!(p.page.shape(), Shape::Flows { .. })) {
+                        prop_assert!(p.rect.h >= m.tall, "{:?} under {:?}", p.rect, m.tall);
+                    }
+                }
+            }
+        }
+    }
+
+    /// The least height takes no page away from pages that stand side by side: what a node of
+    /// pages draws side by side without it, it draws with it. Leaving one out would give no page
+    /// more height.
+    #[test]
+    fn the_least_height_leaves_out_no_page_that_stands_side_by_side(
+        pages in prop::collection::vec(page(), 2..5),
+        focus in any::<prop::sample::Index>(),
+        at in viewport(),
+        m in measures(),
+    ) {
+        let focus = focus.index(pages.len());
+        let mut parts = pages.into_iter().map(|p| Part::new(Share::ONE, Tree::Leaf(p)));
+        let first = parts.next().expect("two pages or more");
+        let node = Node::new(Axis::Across, Fit::Fits, first, parts.collect(), focus);
+        let t = Tiles::new(node, Policy::default()).expect("pages of one node");
+        let without = arrange(&t, at, &Measures { tall: Px(0), ..m });
+        if without.tiles.len() < 2 || axis_of(&without, t.root()) == Axis::Across {
+            let with = arrange(&t, at, &m);
+            if without.tiles.len() > 1 {
+                prop_assert_eq!(drawn(&with), drawn(&without));
+                prop_assert_eq!(axis_of(&with, t.root()), Axis::Across);
+            }
+        }
+    }
+
+    /// A node takes the first of its arrangements whose children are all drawn whole in its
+    /// rectangle, and its focused child alone when none does: all of them on its axis, else on
+    /// the other; else as many as fit beside a row, on its axis if they can. A `Never` node takes
+    /// its focused child.
+    #[test]
+    fn a_node_takes_the_first_arrangement_that_fits((home, m, first, steps) in run()) {
+        for (_, _, t, at) in states(home, first, &steps) {
+            let a = arrange(&t, at, &m);
+            let lit = drawn(&a);
+            for (n, path) in all_nodes(&t) {
+                let tree = Tree::Node(n.clone());
                 if !holds(&tree, &lit) {
                     continue;
                 }
-                match n.fit {
-                    Fit::Never => {
-                        let shown: Vec<usize> = n.parts().enumerate().filter(|(_, p)| holds(&p.tree, &lit)).map(|(i, _)| i).collect();
-                        prop_assert_eq!(shown, vec![n.index()]);
-                    }
-                    Fit::Fits => {
-                        let (w, h) = least(&tree, &m);
-                        let rows: u64 = all
-                            .iter()
-                            .filter(|(q, p)| p.len() < path.len() && path.starts_with(p) && q.len() > 1)
-                            .map(|_| u64::from(m.row.0))
-                            .sum();
-                        let room = u64::from(at.h.0).saturating_sub(rows);
-                        if on.contains(path) && w <= u64::from(at.w.0) && h <= room {
-                            prop_assert!(whole(&tree, &lit));
-                        }
-                        if !whole(&tree, &lit) && !on.contains(path) {
-                            let parent = all.iter().find(|(_, q)| q.len() + 1 == path.len() && path.starts_with(q));
-                            prop_assert!(parent.is_some_and(|(p, _)| p.fit == Fit::Fits && p.axis == n.axis));
-                        }
-                    }
+                let shown: Vec<usize> = n.parts().enumerate().filter(|(_, p)| holds(&p.tree, &lit)).map(|(i, _)| i).collect();
+                if n.fit == Fit::Never || n.len() == 1 {
+                    prop_assert_eq!(shown, vec![n.index()]);
+                    continue;
                 }
+                let rect = if path.is_empty() { screen(at) } else { given(&a, &tree, &path).expect("a drawn node has a rectangle") };
+                let parts: Vec<_> = n.parts().map(|p| &p.tree).collect();
+                let fits = |k: usize, axis| {
+                    let row = if k < parts.len() { u64::from(m.row.0) } else { 0 };
+                    (0..=parts.len() - k)
+                        .filter(|&s| s <= n.index() && n.index() < s + k)
+                        .any(|s| beside(&parts[s..s + k], axis, floor_at(&a, t.root(), &path, &m), &m).into_iter().any(|(w, h)| w <= u64::from(rect.w.0) && h + row <= u64::from(rect.h.0)))
+                };
+                let chosen = (2..=parts.len())
+                    .rev()
+                    .flat_map(|k| [(k, n.axis), (k, other(n.axis))])
+                    .find(|&(k, axis)| fits(k, axis));
+                if let Some((k, axis)) = chosen {
+                    prop_assert_eq!((shown.len(), axis_of(&a, n)), (k, axis), "{:?}", path);
+                } else {
+                    prop_assert_eq!(shown, vec![n.index()], "{:?}", path);
+                }
+            }
+        }
+    }
+
+    /// A larger viewport never draws fewer children of a node drawn on both.
+    #[test]
+    fn a_larger_viewport_never_shows_fewer_children((home, m, first, steps) in run(), dw in 0u32..1600, dh in 0u32..1600) {
+        for (_, _, t, at) in states(home, first, &steps) {
+            let larger = Viewport { w: Px(at.w.0 + dw), h: Px(at.h.0 + dh) };
+            let lit = drawn(&arrange(&t, at, &m));
+            let more = drawn(&arrange(&t, larger, &m));
+            for (n, _) in all_nodes(&t) {
+                let count = |lit| n.parts().filter(|p| holds(&p.tree, lit)).count();
+                prop_assert!(count(&more) == 0 || count(&more) >= count(&lit), "{} at {:?}, {} at {:?}", count(&lit), at, count(&more), larger);
             }
         }
     }
@@ -207,7 +251,8 @@ proptest! {
                 if kids.len() < 2 {
                     continue;
                 }
-                let along = |r: tiles::Rect, e: (u64, u64)| match n.axis {
+                let axis = axis_of(&a, n);
+                let along = |r: tiles::Rect, e: (u64, u64)| match axis {
                     tiles::Axis::Across => (u64::from(r.w.0), e.0),
                     tiles::Axis::Down => (u64::from(r.h.0), e.1),
                 };
@@ -216,7 +261,7 @@ proptest! {
                     let mut at_child = path.clone();
                     at_child.push(*i);
                     let r = given(&a, tree, &at_child).expect("a drawn child has a rectangle");
-                    let (len, least) = along(r, extent(tree, &lit, &m));
+                    let (len, least) = along(r, extent(tree, &a, floor_at(&a, t.root(), &at_child, &m), &m));
                     lens.push((len, least, u64::from(s.weight())));
                 }
                 let total: u64 = lens.iter().map(|l| l.0).sum();
@@ -509,7 +554,7 @@ proptest! {
                     prop_assert_eq!(drawn(&b), drawn(&a));
                     if b.tiles.len() > 1 {
                         for p in &b.tiles {
-                            let (w, h) = least_of(&p.page, &m);
+                            let (w, h) = least_of(&p.page, Px(0));
                             prop_assert!(u64::from(p.rect.w.0) >= w && u64::from(p.rect.h.0) >= h);
                         }
                     }

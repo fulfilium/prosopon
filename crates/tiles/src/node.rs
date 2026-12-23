@@ -31,8 +31,17 @@ pub enum Axis {
     Down,
 }
 
-/// `Fits` draws as many children side by side as fit, and stacks the rest behind; `Never` draws
-/// only its focused child.
+impl Axis {
+    pub(crate) fn other(self) -> Axis {
+        match self {
+            Axis::Across => Axis::Down,
+            Axis::Down => Axis::Across,
+        }
+    }
+}
+
+/// `Fits` draws as many children as fit, side by side on its axis if it can and else on the
+/// other, and keeps the rest behind; `Never` draws only its focused child.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fit {
     Fits,

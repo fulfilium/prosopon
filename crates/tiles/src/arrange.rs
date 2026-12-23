@@ -1,6 +1,5 @@
 //! The arrangement: a function of the tiles and the viewport alone.
 
-use super::apportion::apportion;
 use super::arranged::{Arranged, At, Crumb, Divider, Opens, Placed, Row, Stop};
 use super::leaf::{Id, Leaf};
 use super::measures::Measures;
@@ -8,14 +7,13 @@ use super::node::{Axis, Node, Share};
 use super::open;
 use super::page::{Page, Pin, Shape};
 use super::policy::Policy;
-use super::px::{Edge, Px, Rect, Size, Viewport};
-use super::walk::{Drawn, walk};
+use super::px::{Px, Rect, Viewport};
+use super::walk::{Drawn, Of, lengths, walk};
 use super::{Tile, Tiles};
 
-/// The drawn leaves (`walk`) laid out top down: a node with children behind gives its crumb row
-/// the top of its rectangle, and divides the rest along its axis among its drawn children
-/// (`apportion`), a divider between each two. A viewport smaller than a leaf's least still draws
-/// the leaf, at the viewport's size.
+/// What `walk` drew, read off: each leaf's tile, the dividers between a node's drawn children,
+/// and a crumb row for each node that leaves a child behind. A viewport smaller than a leaf's
+/// least still draws the leaf, at the viewport's size.
 #[must_use]
 pub fn arrange<P: Page>(tiles: &Tiles<P>, at: Viewport, m: &Measures) -> Arranged<P> {
     let drawn = walk(&tiles.root, at, m);
@@ -30,14 +28,7 @@ pub fn arrange<P: Page>(tiles: &Tiles<P>, at: Viewport, m: &Measures) -> Arrange
         dividers: Vec::new(),
         rows: Vec::new(),
     };
-    let whole = Rect {
-        x: Px(0),
-        y: Px(0),
-        w: at.w,
-        h: at.h,
-    };
-    let edge = m.root_row.edge(at);
-    place(&drawn, whole, edge, &mut Vec::new(), &cx, &mut out);
+    place(&drawn, &mut Vec::new(), &cx, &mut out);
     out
 }
 
@@ -116,98 +107,55 @@ struct Cx<'t, 'm, P> {
 
 fn place<P: Page>(
     drawn: &Drawn<'_, Leaf<P>>,
-    rect: Rect,
-    edge: Edge,
     path: &mut Vec<usize>,
     cx: &Cx<'_, '_, P>,
     out: &mut Arranged<P>,
 ) {
     let m = cx.m;
-    match drawn {
-        Drawn::Leaf(l) => out.tiles.push(Placed {
+    match &drawn.of {
+        Of::Leaf(l) => out.tiles.push(Placed {
             id: l.id(),
             page: l.page().clone(),
-            rect,
-            fill: l.page().shape().fill(rect),
+            rect: drawn.rect,
+            fill: l.page().shape().fill(drawn.rect),
             opens: opens(cx, l),
         }),
-        Drawn::Node { node, first, kids } => {
-            let body = if kids.len() < node.len() {
-                let (band, body) = rect.band(m.row, edge);
-                out.rows.push(row(node, *first, kids.len(), band, path, m));
-                body
-            } else {
-                rect
-            };
-            let shares: Vec<Share> = node
-                .parts()
-                .skip(*first)
-                .take(kids.len())
-                .map(|p| p.share)
-                .collect();
-            let leasts: Vec<(Px, u32)> = kids
-                .iter()
-                .zip(shares.iter().copied())
-                .map(|(k, s)| (along(k.extent(m), node.axis), u32::from(s.weight())))
-                .collect();
-            let (sizes, gaps) = lengths(length(body, node.axis), &leasts, m.divider);
+        Of::Split(s) => {
+            let (body, axis) = (s.body, s.axis);
+            if let Some(band) = s.band {
+                out.rows
+                    .push(row(s.node, s.first, s.kids.len(), band, axis, path, m));
+            }
             let split = Split {
-                start: start(body, node.axis),
-                length: length(body, node.axis),
-                kids: leasts.iter().map(|&(l, _)| l).zip(shares).collect(),
+                start: body.start(axis),
+                length: body.length(axis),
+                kids: s.kids.iter().map(|k| (k.least, k.share)).collect(),
             };
-            let kids: Vec<_> = kids.iter().collect();
-            let mut at = Px(0);
-            for (j, (kid, size)) in kids.iter().zip(sizes).enumerate() {
-                path.push(first + j);
-                place(
-                    kid,
-                    cut(body, node.axis, at, size),
-                    Edge::Top,
-                    path,
-                    cx,
-                    out,
-                );
+            let kids: Vec<_> = s.kids.iter().collect();
+            for (j, kid) in kids.iter().enumerate() {
+                path.push(s.first + j);
+                place(&kid.drawn, path, cx, out);
                 path.pop();
-                at = at + size;
-                if let (Some(next), Some(&gap), Some(&(_, a)), Some(&(_, b))) = (
-                    kids.get(j + 1),
-                    gaps.get(j),
-                    split.kids.get(j),
-                    split.kids.get(j + 1),
-                ) {
-                    let (stops, now) = split.stops(j, [a, b], m.divider, cx.policy.steps());
+                if let Some(next) = kids.get(j + 1) {
+                    let at = kid.drawn.rect.start(axis) + kid.drawn.rect.length(axis);
+                    let (stops, now) =
+                        split.stops(j, [kid.share, next.share], m.divider, cx.policy.steps());
                     out.dividers.push(Divider {
-                        rect: cut(body, node.axis, at, gap),
+                        rect: body.cut(
+                            axis,
+                            at - body.start(axis),
+                            next.drawn.rect.start(axis) - at,
+                        ),
                         node: path.clone(),
-                        axis: node.axis,
-                        before: nearest(kid, End::Last),
-                        after: nearest(next, End::First),
+                        axis,
+                        before: nearest(&kid.drawn, End::Last),
+                        after: nearest(&next.drawn, End::First),
                         stops,
                         now,
                     });
-                    at = at + gap;
                 }
             }
         }
-    }
-}
-
-/// The children's lengths, and the dividers' between them: all sum to `length`. Each divider is
-/// `d` when the length holds them all, and the children get nothing otherwise.
-fn lengths(length: Px, children: &[(Px, u32)], d: Px) -> (Vec<Px>, Vec<Px>) {
-    let n = children.len().saturating_sub(1);
-    let gaps: u64 = std::iter::repeat_n(u64::from(d.0), n).sum();
-    if u64::from(length.0) >= gaps {
-        (
-            apportion(length - Px::saturating(gaps), children),
-            vec![d; n],
-        )
-    } else {
-        (
-            vec![Px(0); children.len()],
-            apportion(length, &vec![(Px(0), 1); n]),
-        )
     }
 }
 
@@ -216,6 +164,7 @@ fn row<P: Clone>(
     first: usize,
     drawn: usize,
     rect: Rect,
+    axis: Axis,
     path: &[usize],
     m: &Measures,
 ) -> Row<P> {
@@ -254,7 +203,7 @@ fn row<P: Clone>(
     Row {
         rect,
         node: path.to_vec(),
-        axis: node.axis,
+        axis,
         shown,
         more,
     }
@@ -319,48 +268,11 @@ enum End {
 
 /// The drawn leaf of the child nearest the divider on `end`'s side of it.
 fn nearest<P>(drawn: &Drawn<'_, Leaf<P>>, end: End) -> Id {
-    match drawn {
-        Drawn::Leaf(l) => l.id(),
-        Drawn::Node { kids, .. } => match end {
-            End::First => nearest(kids.first(), end),
-            End::Last => nearest(kids.last(), end),
-        },
-    }
-}
-
-fn along(s: Size, axis: Axis) -> Px {
-    match axis {
-        Axis::Across => s.w,
-        Axis::Down => s.h,
-    }
-}
-
-fn start(r: Rect, axis: Axis) -> Px {
-    match axis {
-        Axis::Across => r.x,
-        Axis::Down => r.y,
-    }
-}
-
-fn length(r: Rect, axis: Axis) -> Px {
-    match axis {
-        Axis::Across => r.w,
-        Axis::Down => r.h,
-    }
-}
-
-/// The part of `r` from `at` to `at + len` along `axis`.
-fn cut(r: Rect, axis: Axis, at: Px, len: Px) -> Rect {
-    match axis {
-        Axis::Across => Rect {
-            x: r.x + at,
-            w: len,
-            ..r
-        },
-        Axis::Down => Rect {
-            y: r.y + at,
-            h: len,
-            ..r
+    match &drawn.of {
+        Of::Leaf(l) => l.id(),
+        Of::Split(s) => match end {
+            End::First => nearest(&s.kids.first().drawn, end),
+            End::Last => nearest(&s.kids.last().drawn, end),
         },
     }
 }
