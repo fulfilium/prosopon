@@ -21,7 +21,8 @@
  */
 
 import { fixtureStores, measuredStore } from "./fixture";
-import { serve, suite } from "./harness";
+import { suite } from "../harness/harness";
+import { serve } from "./apps";
 
 const RUNS = 3;
 const SAMPLES = 20;

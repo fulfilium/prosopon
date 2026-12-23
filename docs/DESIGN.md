@@ -111,9 +111,12 @@ An application fixes the generic parameters once, in aliases; the example's are 
 An application in another repository takes this one as a flake input and by git revision in its `Cargo.toml`, the same sha
 in both. The flake exports the two builders its own applications use, as `prosopon.lib.${system}`:
 
-- `wasmOf { crate, module, name, src }` builds the application's crate to a browser module, as the applications here are
+- `wasmOf { crate, module, name, src, level }` builds the application's crate to a browser module, as the applications here are
   built (`wasm-bindgen`, `wasm-opt`, a brotli file). `src` is the application's source tree, with its `Cargo.toml` and
-  `Cargo.lock`.
+  `Cargo.lock`. Two settings trade size for speed, and both are the application's: the `wasm-release` profile in that
+  `Cargo.toml` (this repository's asks for `opt-level = "z"`), and `level`, what `wasm-opt` is given after `-O` (`z`
+  unless it says another). One application outside measured a press at 111 ms, and at 61 ms with `opt-level = 3` in its
+  profile.
 - `pageOf { name, src, wasm, module, assets }` bundles the application's page. `src` holds `main.ts`, any other TypeScript,
   the module's `<module>.d.ts` and the files the page serves as they are. The framework's TypeScript and the contract's
   generated types are put beside them and checked and bundled with them, and `components.css` and `serve.mjs` are served
@@ -133,12 +136,14 @@ types, reorders, and checks each row kept its words.
 
 ## Browser scenes for an application outside this repository
 
-The harness of this repository's browser scenes is in `web/e2e/`: `cdp.ts` drives Chromium over the DevTools Protocol
-with no dependency, and `harness.ts` gives a file one headless browser, a phone-sized page and `scene`, which keeps a
-screenshot of the page when it fails. An application in another repository takes the directory from its framework input
-(`${prosopon}/web/e2e/`, and `web/test/node.d.ts`, which the one in `web/e2e/` augments) and bundles its
-scenes with `esbuild` as `scripts/web-test.sh` does. It serves its own built page, which holds `serve.mjs` beside it, with
-`serveSite(site)`; `serve(app)` is that after building one of this repository's applications.
+The harness of this repository's browser scenes is in `web/harness/`, which holds nothing about this repository: `cdp.ts`
+drives Chromium over the DevTools Protocol with no dependency, `harness.ts` gives a file one headless browser, a
+phone-sized page and `scene`, which keeps a screenshot of the page when it fails, and `node.d.ts` declares the part of
+node they call. An application in another repository takes that directory from its framework input
+(`${prosopon}/web/harness/`) and bundles its scenes with `esbuild` as `scripts/web-test.sh` does. It serves its own built
+page, which holds `serve.mjs` beside it, with `serveSite(site)`. Another server of its own, a second process a scene talks
+to, it starts with `served(command, args)`, which answers the address the command prints and a `stop` that answers once the
+process is gone; a scene that stops it and starts it again on the same port has a server that went away and came back.
 
 ## A Typst document in the page
 

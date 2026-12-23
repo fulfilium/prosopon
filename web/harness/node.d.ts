@@ -1,12 +1,37 @@
 /**
- * The node surface the browser tests use, declared since there is no npm and so no `@types/node`; `WebSocket`, `URL`
- * and `setTimeout` come from the DOM lib. The modules `web/test/node.d.ts` already declares are augmented, since
- * ambient module declarations merge and a second `test` would be a duplicate identifier.
+ * The node surface the tests and the browser scenes use, declared since there is no npm and so no `@types/node`;
+ * `WebSocket`, `URL` and `setTimeout` come from the DOM lib. No toolchain is added for it: `tsc` checks a test against
+ * these lines, so a test that calls something not declared here fails the build rather than at runtime.
  */
 
 declare module "node:test" {
+  /** A test's own context: its clock, mocked, for a law about time that must not wait for it. */
+  export interface TestContext {
+    readonly mock: { readonly timers: { enable(options: { apis: readonly ("setTimeout" | "setInterval")[] }): void; tick(ms: number): void } };
+  }
+  export function test(name: string, fn: (t: TestContext) => void | Promise<void>): void;
+  export function test(name: string, options: { skip: string | false }, fn: () => void | Promise<void>): void;
+  export function describe(name: string, fn: () => void): void;
+  export function it(name: string, fn: () => void | Promise<void>): void;
   /** Runs after every test in the file, however they ended. */
   export function after(fn: () => void | Promise<void>): void;
+}
+
+declare module "node:assert/strict" {
+  interface Assertions {
+    (value: unknown, message?: string): void;
+    ok(value: unknown, message?: string): asserts value;
+    equal(actual: unknown, expected: unknown, message?: string): void;
+    notEqual(actual: unknown, expected: unknown, message?: string): void;
+    deepEqual(actual: unknown, expected: unknown, message?: string): void;
+    notDeepEqual(actual: unknown, expected: unknown, message?: string): void;
+    throws(fn: () => unknown, message?: string | RegExp): void;
+    rejects(promise: Promise<unknown>, message?: string | RegExp): Promise<void>;
+    match(actual: string, expected: RegExp, message?: string): void;
+    fail(message?: string): never;
+  }
+  const assert: Assertions;
+  export default assert;
 }
 
 declare module "node:child_process" {
