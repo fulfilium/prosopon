@@ -163,7 +163,7 @@ existing `theirs.extend(asked)` carries the mark down the chain, and `Read`, `Dr
 settings' `Answer` have nothing left to do. The variants go.
 
 A reading that is not the person's asks its effects when it is heard, in a frame of its own, so its
-asks are never added to `theirs`, also when an answer of the person's later shows what waited.
+asks are never added to `theirs`, also when the page shows what it did later.
 
 `Again{path}` becomes an ask for this purpose. The host gives the re-read a handle like any `Get`,
 and its first answer arrives `Arrival::Once` or as a reading in the ordinary way. If the frame that

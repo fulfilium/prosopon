@@ -200,6 +200,24 @@ proptest! {
         }
     }
 
+    /// What the person does, and what answers what they asked, is on the page at once and lets in nothing else: the
+    /// page is the view of the model it showed with that message, or of the model now.
+    #[test]
+    fn what_is_theirs_lets_in_nothing_else(steps in steps()) {
+        let mut page = Page::open();
+        for step in &steps {
+            let mut with = page.runtime.seen().clone();
+            page.take(step);
+            let msg = match step {
+                Step::Press(key) => Msg::Press(*key),
+                Step::Hear(msg, Hearing::Asked) => msg.clone(),
+                Step::Hear(_, Hearing::Reading | Hearing::Load) | Step::Look(_) | Step::Show => continue,
+            };
+            drop(Rows::update(&mut with, msg));
+            prop_assert!(page.runtime.waiting() == 0 || page.runtime.seen() == &with);
+        }
+    }
+
     /// What the person lets in is the model now, and nothing waits after it.
     #[test]
     fn show_draws_the_model_now(steps in steps()) {

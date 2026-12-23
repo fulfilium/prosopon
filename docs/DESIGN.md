@@ -55,15 +55,16 @@ The model is the fold of every message, and each message's effects and listeners
 once, whether or not somebody reads. The page is the view of a model: of the model now or, while that
 view would move a row in the window, of the last model it was allowed to show (`Runtime::seen`). The
 line "N updates" says how many rows differ (`still` in `viewtree`). "Show" draws the model now, and so
-does a message that answers the person.
+do a page's load and a state that holds or refuses a write of the person's, since each is read whole.
 
 A handler belongs to the page, so a press on a page that is behind is said of the older model. Both
-models take the message: the model now decides what it means and asks its effects, and the older one is
-what the person sees answer. When the model has lost the row, `update` finds no such key, as when a
-press crosses a reading on its way. A message that says what a row becomes means the same to both
-models. One that says "the other way round" does not, once the model has turned the row, so write the
-first kind. `Effect::Focus` and `Effect::Scroll` act on the page as it stands, which may be the older
-picture.
+models take the message: the model now decides what it means and asks its effects, and the older one
+is what the person sees answer. When the model has lost the row, `update` finds no such key, as when
+a press crosses a reading on its way. The answer to an ask that a press made goes to both models in
+the same way, so it shows at once and what waits for another reason still waits. A message that says
+what a row becomes means the same to both models. One that says "the other way round" does not, once
+the model has turned the row, so write the first kind. `Effect::Focus` and `Effect::Scroll` act on
+the page as it stands, which may be the older picture.
 
 A write of the person's is known by the object it became. The tab keeps those
 names (`web/src/prosopon/writes.ts`) and tells every page that is open each of them

@@ -281,19 +281,20 @@ impl<P: Program> Runtime<P> {
 }
 
 impl<P: Program<Model: Clone>> Runtime<P> {
-    /// The model the page is a view of, taken out to be weighed against the model now.
-    fn take_seen(&mut self) -> P::Model {
-        match std::mem::replace(&mut self.picture, Picture::Now) {
-            Picture::Now => self.model.clone(),
-            Picture::Behind { model, .. } => model,
-        }
+    /// The model takes `msg`; its effects, and the model the page is a view of.
+    fn heard(&mut self, msg: P::Msg) -> (Vec<P::Effect>, P::Model) {
+        let seen = self.seen().clone();
+        (P::update(&mut self.model, msg), seen)
     }
 
     /// Draws the model now if that leaves the rows in view as `shown`, the view of `seen`, has them; else `shown`.
     fn weigh(&mut self, seen: P::Model, shown: Node<P::Msg>) -> Vec<Patch> {
         let now = P::view(&self.model);
         match still(&shown, &now, &self.window) {
-            Still::Taken => self.paint(now),
+            Still::Taken => {
+                self.picture = Picture::Now;
+                self.paint(now)
+            }
             Still::Waiting { rows } => {
                 self.picture = Picture::Behind { model: seen, rows };
                 self.paint(shown)
@@ -304,15 +305,15 @@ impl<P: Program<Model: Clone>> Runtime<P> {
     /// A message the person did not make. The model takes it and its effects go; the page shows it when that leaves the
     /// rows in view as they were.
     pub fn reading(&mut self, msg: P::Msg) -> Sent<P> {
-        let seen = self.take_seen();
-        let effects = P::update(&mut self.model, msg);
+        let (effects, seen) = self.heard(msg);
         let patches = self.weigh(seen, self.shown.clone());
         self.stepped(patches, effects).printed()
     }
 
-    /// A message from outside, as the host heard it: a reading, unless the person asked for it, it is a load, the
-    /// state it was read at includes or ends a write of the person's pending for its source, or it answers a write the
-    /// model sealed. The page shows those at once, and with them all that waited.
+    /// A message from outside, as the host heard it. A load, a state that includes or ends a write of the person's
+    /// pending for its source, and an answer to a write the model sealed show the model now, with all that waited. An
+    /// answer to what the person asked is shown at once and lets in nothing else, as a step of their own does. Any other
+    /// is a reading.
     pub fn hear(&mut self, msg: P::Msg, hearing: Hearing, covered: &Covered) -> (Sent<P>, Whose) {
         let source = P::holds(&msg);
         let speaks = self
@@ -323,17 +324,16 @@ impl<P: Program<Model: Clone>> Runtime<P> {
                 write.ended.insert(source.clone());
             }
         }
-        let seen = self.take_seen();
         let unanswered = P::unanswered(&self.model);
-        let effects = P::update(&mut self.model, msg);
+        let (effects, seen) = self.heard(msg.clone());
         let answers = !unanswered.is_subset(&P::unanswered(&self.model));
-        let whose = match hearing {
-            Hearing::Reading | Hearing::Load if !speaks && !answers => Whose::Outside,
-            Hearing::Asked | Hearing::Reading | Hearing::Load => Whose::Person,
-        };
-        let patches = match (hearing, whose) {
-            (Hearing::Reading, Whose::Outside) => self.weigh(seen, self.shown.clone()),
-            (Hearing::Asked | Hearing::Load, _) | (Hearing::Reading, Whose::Person) => self.now(),
+        let (patches, whose) = match hearing {
+            Hearing::Asked | Hearing::Reading | Hearing::Load if speaks || answers => {
+                (self.now(), Whose::Person)
+            }
+            Hearing::Asked => (self.theirs(msg), Whose::Person),
+            Hearing::Load => (self.now(), Whose::Outside),
+            Hearing::Reading => (self.weigh(seen, self.shown.clone()), Whose::Outside),
         };
         (self.stepped(patches, effects).printed(), whose)
     }
@@ -393,17 +393,22 @@ impl<P: Program<Model: Clone>> Runtime<P> {
     /// A step of the person's own. A handler belongs to the page, so while the page is behind, `msg` was said of the
     /// older model: that one takes it too and the page shows it at once, while the effects are those of the model now.
     pub fn own(&mut self, msg: P::Msg) -> Sent<P> {
-        let picture = std::mem::replace(&mut self.picture, Picture::Now);
         let effects = P::update(&mut self.model, msg.clone());
-        let patches = match picture {
+        let patches = self.theirs(msg);
+        self.stepped(patches, effects).printed()
+    }
+
+    /// Shows what `msg`, which the model has taken, does to the page the person looks at. Its effects are the model's
+    /// to ask.
+    fn theirs(&mut self, msg: P::Msg) -> Vec<Patch> {
+        match std::mem::replace(&mut self.picture, Picture::Now) {
             Picture::Now => self.now(),
             Picture::Behind { mut model, .. } => {
                 drop(P::update(&mut model, msg));
                 let shown = P::view(&model);
                 self.weigh(model, shown)
             }
-        };
-        self.stepped(patches, effects).printed()
+        }
     }
 
     /// Shows the model now, whatever that moves; the patches.

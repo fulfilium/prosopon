@@ -67,8 +67,8 @@ app.scene("the counter's button is busy from its press until its answer, and sho
 
   await app.page.waitFor(`${busy} === null`);
   await app.page.waitFor(`document.querySelector(".typeset .block")?.textContent === "1 squared is 1"`);
-  // The answer to the person's own press shows the model now, with the lines the clock added while the page waited.
-  assert.ok((await app.page.evaluate(lines)) as number > 12);
+  // The answer shows at once, and the lines the clock added wait still.
+  assert.equal(await app.page.evaluate(lines), 12);
   await app.page.screenshot(join(SHOTS, "busy-4-done.png"));
 });
 
@@ -99,6 +99,13 @@ app.scene("the page waits while the program hears on, and Show draws it as it is
   assert.equal(await app.page.evaluate(lines), 12, "the page waits still");
   assert.deepEqual(await app.page.evaluate(tops), before, "nothing moved");
   await app.page.screenshot(join(SHOTS, "still-2b-hearing.png"));
+
+  // A press asks the port for a block. The press and its answer show, and the lines wait still.
+  await app.page.click(".increment");
+  await app.page.waitFor(`document.querySelector(".typeset")?.textContent?.includes("1 squared") === true`);
+  assert.equal(await app.page.evaluate(lines), 12, "an answer lets in nothing else");
+  assert.deepEqual(await app.page.evaluate(tops), before, "nothing moved");
+  await app.page.screenshot(join(SHOTS, "still-2c-pressed.png"));
 
   // One task, so no second is heard between the press and the look at the page.
   assert.equal(await app.page.evaluate(`(document.querySelector(".standing button").click(), document.querySelector(".standing"))`), null, "the line goes with the news");

@@ -269,9 +269,9 @@ impl<P: Hosted> Host<P> {
         Some(slot)
     }
 
-    /// A message from outside: the answer to the person's own ask, a source's first message and
-    /// what was read at a state that includes a pending write are shown at once, with all that waited;
-    /// any other is a reading. The asks a message of the person's makes are the person's too.
+    /// A message from outside: the answer to the person's own ask is shown at once, a source's first
+    /// message and what was read at a state that includes a pending write are shown with all that waited,
+    /// and any other is a reading. The asks a message of the person's makes are the person's too.
     fn heard(&mut self, msg: P::Msg, named: &Named, read: ReadAt) -> Vec<u8> {
         // A source that has read nothing has not loaded, so its next message is still its first.
         if let Some(handle) = named.handle
