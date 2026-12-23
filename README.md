@@ -66,8 +66,8 @@ A program has no cause, and no `owes` or `settles`. The runtime works out which 
 - `crates/flooper`: an audio looper for Linux on `clocked` and `scene`, with a window and a sound card and no browser
 - `crates/prosopon-gallery`, `web/src/gallery`: every piece of `components` in every state on one page
 - `crates/prosopon-hosts`, `web/src/hosts`: the page of the browser hosts: a sheet, a layer with Back, a settled mark, a toast with Undo, and the stay law
-- `crates/prosopon-recipes`, `web/src/recipes`: a recipe box kept in a store the page holds, written from the catalogue alone to find what the library lacks ([the list](crates/prosopon-recipes/README.md))
-- `web/src/prosopon`: the painter, the host, `typeset.ts`, which compiles a Typst document in the page, and the hosts `layers.ts`, `settled.ts`, `stay.ts`, `toast.ts` and `focus.ts`, and `floor.ts`, which places what stands at the foot of a page by its `data-foot` layer
+- `crates/prosopon-recipes`, `web/src/recipes`: a recipe box the device keeps, the same in every tab, written from the catalogue alone to find what the library lacks ([the list](crates/prosopon-recipes/README.md))
+- `web/src/prosopon`: the painter, the host, `typeset.ts`, which compiles a Typst document in the page, `device.ts`, which keeps what a program asks it to on the device, and the hosts `layers.ts`, `settled.ts`, `stay.ts`, `toast.ts` and `focus.ts`, and `floor.ts`, which places what stands at the foot of a page by its `data-foot` layer
 
 ## Run an application
 

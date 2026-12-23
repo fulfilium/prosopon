@@ -659,6 +659,7 @@ in its README until a stage adds it.
 1. *Recipes.* A search field, tag chips (Breakfast, Dinner, Quick) with any number lit, and the
    recipes as cards with title, time and tags. The pile shows loading; "No recipes yet" with an
    Add press; or "Nothing matches Quick and Breakfast" with a Clear press. A floating Add press.
+   "More" at the end says how the device keeps the box and offers "Forget everything", which asks once.
 2. *Recipe.* The title, and "More" opening an action sheet: Edit, Share, Delete (destructive). The
    ingredients as a checklist kept on the device, and the steps as numbered rows. Delete asks once
    ("Delete this recipe? It goes for everyone who shares the box."), then leaves with "Removed.

@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import type { Page } from "./cdp";
 import { PHONE, serve, suite } from "./harness";
 
 const PICTURES = join("web", "e2e", "recipes");
@@ -15,24 +16,32 @@ mkdirSync(PICTURES, { recursive: true });
 const phone = await suite("recipes", PHONE);
 const page = phone.page;
 
-const says = (words: string): Promise<void> => page.waitFor(`document.body.innerText.includes(${JSON.stringify(words)})`);
-/** A sheet slides in, so it is photographed once it has stopped. */
+const says = (words: string, tab: Page = page): Promise<void> => tab.waitFor(`document.body.innerText.includes(${JSON.stringify(words)})`);
+/** A sheet slides in and a fold's arrow turns, so they are photographed once they have stopped. */
 const still = (): Promise<void> =>
-  page.waitFor(`[...document.querySelectorAll(".sheet-layer")].every((l) => l.dataset["propShown"] === "1.000")`);
+  page.waitFor(`[...document.querySelectorAll(".sheet-layer")].every((l) => l.dataset["propShown"] === "1.000") && document.getAnimations().length === 0`);
 const shot = async (name: string): Promise<void> => {
   await still();
   await page.screenshot(join(PICTURES, `${name}.png`));
 };
 const tap = (text: string): Promise<void> => page.clickText("button", text);
+const visit = async (tab: Page, query = ""): Promise<void> => {
+  await tab.navigate("about:blank");
+  await tab.navigate(`${BASE}${query}`);
+  await says("Pear porridge", tab);
+};
+const { origin } = new URL(BASE);
+/** Opens the box on a device that keeps nothing yet. */
 const open = async (query = ""): Promise<void> => {
-  await page.navigate(`${BASE}${query}`);
-  await says("Pear porridge");
+  await page.navigate("about:blank");
+  await page.forget(origin);
+  await visit(page, query);
 };
 const gone = (timeout?: number): Promise<void> => page.waitFor(`document.querySelector(".toast").hidden`, timeout === undefined ? {} : { timeout });
 const width = (text: string): Promise<number> =>
   page.evaluate(`[...document.querySelectorAll("button")].find((b) => b.textContent === ${JSON.stringify(text)}).getBoundingClientRect().width`);
 const openPorridge = async (): Promise<void> => {
-  await page.clickNode(`document.querySelectorAll(".item-open")[1]`);
+  await page.clickNode(`[...document.querySelectorAll(".item-open")].find((b) => b.textContent.includes("Pear porridge"))`);
   await says("80 g oats");
 };
 const remove = async (): Promise<void> => {
@@ -93,7 +102,7 @@ phone.scene("deleted, undone, and the box emptied", async () => {
   await shot("undone");
   for (let left = 3; left > 0; left -= 1) {
     await page.clickNode(`document.querySelector(".item-open")`);
-    await says("More");
+    await page.waitFor(`document.querySelector("[role=checkbox]") !== null`);
     await remove();
   }
   await says("No recipes yet");
@@ -188,4 +197,146 @@ phone.scene("added with the box out of reach, then edited", async () => {
   await page.type("#time", "5");
   await page.clickText(".sheet button", "Save");
   await says("205 min");
+});
+
+const MENU_ACT = `[...document.querySelectorAll("[role=menuitem]")].pop()`;
+/** Fills in the form of a new recipe, and leaves the press on Save. */
+const fill = async (tab: Page, title: string): Promise<void> => {
+  await tab.clickText("button", "Add");
+  await says("Ingredient", tab);
+  await tab.type("#title", title);
+  await tab.type("#ingredient-0", "200 g flour");
+};
+const save = (tab: Page): Promise<void> => tab.clickText(".sheet button", "Save");
+const add = async (tab: Page, title: string): Promise<void> => {
+  await fill(tab, title);
+  await save(tab);
+  await says(title, tab);
+};
+
+phone.scene("added, and there after a reload, after the tab is closed at once, and after it is killed", async () => {
+  await open();
+  await add(page, "Ada's flatbread");
+  await page.reload();
+  await says("Ada's flatbread");
+  await shot("kept-reloaded");
+
+  const closed = await phone.tab();
+  await visit(closed);
+  await fill(closed, "Closed at once");
+  await save(closed);
+  await closed.close();
+  await visit(page);
+  await says("Closed at once");
+
+  const killed = await phone.tab();
+  await visit(killed);
+  await add(killed, "Killed soup");
+  // The other tab shows it, so it is kept.
+  await says("Killed soup");
+  await killed.kill();
+  await killed.close();
+  await visit(page);
+  await says("Killed soup");
+});
+
+phone.scene("a second tab shows an add, an edit and a removal without a press, and both write", async () => {
+  await open();
+  const other = await phone.tab();
+  await visit(other);
+  await add(page, "Ada's flatbread");
+  await says("Ada's flatbread", other);
+  await other.screenshot(join(PICTURES, "second-tab.png"));
+  await add(other, "Bread soup");
+  await says("Bread soup");
+  await openPorridge();
+  await tap("More");
+  await still();
+  await tap("Edit");
+  await says("Add ingredient");
+  await page.type("#title", "Plum porridge");
+  await save(page);
+  await says("Plum porridge", other);
+  await page.waitFor(`document.querySelector(".sheet-layer") === null`);
+  await remove();
+  await other.waitFor(`!document.body.innerText.includes("Plum porridge")`);
+  await other.close();
+});
+
+phone.scene("no room: the recipe says it is not kept, its form is still there, and it is kept once there is room", async () => {
+  await page.navigate("about:blank");
+  await page.forget(origin);
+  // Set before the first write, because the browser remembers for a while how much room it counted.
+  await page.quota(origin, 2000000);
+  await visit(page);
+  // Something else of this origin takes all the room.
+  await page.evaluate(`new Promise((full) => {
+    const open = indexedDB.open("other");
+    open.onupgradeneeded = () => open.result.createObjectStore("all", { autoIncrement: true });
+    open.onsuccess = () => {
+      const fill = (size) => {
+        if (size < 100) return full(null);
+        const adding = open.result.transaction("all", "readwrite");
+        adding.objectStore("all").add(crypto.getRandomValues(new Uint8Array(size)));
+        adding.oncomplete = () => fill(size);
+        adding.onabort = () => fill(size / 2);
+      };
+      fill(60000);
+    };
+  })`);
+  await add(page, "Ada's flatbread");
+  await says("Not kept: this device has no room left.");
+  await shot("no-room");
+  await page.quota(origin, null);
+  await page.clickNode(`[...document.querySelectorAll(".item-open")].find((b) => b.textContent.includes("flatbread"))`);
+  await says("Add ingredient");
+  await still();
+  assert.equal(await page.evaluate(`document.querySelector("#ingredient-0").value`), "200 g flour");
+  await shot("no-room-again");
+  await save(page);
+  await page.waitFor(`!document.body.innerText.includes("Not kept") && document.querySelector(".sheet-layer") === null`);
+  await says("Ada's flatbread");
+  await page.reload();
+  await says("Ada's flatbread");
+});
+
+phone.scene("a page that may keep nothing says so at the write and under More", async () => {
+  const undo = await page.beforeEveryDocument(`indexedDB.open = () => { throw new DOMException("not here", "SecurityError"); };`);
+  await open();
+  await add(page, "Ada's flatbread");
+  await says("Not kept: this browser does not let the page keep anything.");
+  await shot("not-allowed");
+  await openPorridge();
+  await tap("More");
+  await still();
+  await tap("Edit");
+  await says("Add ingredient");
+  await page.type("#title", "Plum porridge");
+  await save(page);
+  await page.waitFor(`document.querySelector(".sheet-layer") === null`);
+  await says("Not kept: this browser");
+  await shot("not-allowed-edit");
+  await undo();
+});
+
+phone.scene("everything is forgotten, in every tab", async () => {
+  await open();
+  const other = await phone.tab();
+  await visit(other);
+  await add(page, "Ada's flatbread");
+  await says("Ada's flatbread", other);
+  await tap("More");
+  await says("Forget everything");
+  await shot("keeping");
+  await tap("Forget everything");
+  await says("This cannot be undone.");
+  await shot("forget-asked");
+  await page.clickNode(MENU_ACT);
+  for (const tab of [page, other]) {
+    await tab.waitFor(`!document.body.innerText.includes("flatbread") && document.body.innerText.includes("Pear porridge")`);
+  }
+  await shot("forgotten");
+  await visit(page);
+  assert.equal(await page.evaluate(`document.body.innerText.includes("flatbread")`), false);
+  await other.close();
 });

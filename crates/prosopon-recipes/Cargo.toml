@@ -14,6 +14,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 components = { path = "../components" }
 prodrome.workspace = true
+prodrome_json.workspace = true
 prosopon = { path = "../prosopon" }
 prosopon-store = { path = "../prosopon-store" }
 serde.workspace = true

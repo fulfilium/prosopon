@@ -10,13 +10,15 @@ mod seeds;
 use std::collections::{BTreeMap, BTreeSet};
 
 use components::{
-    Action, Actions, Answered, Back, Body, Chosen, Empty, Field, Fold, Go, Heard, Inset, Kind,
-    LayerId, Layout, Opener, Share, Sheet, Tick, Tone, Typed, action_sheet, button,
+    Action, Actions, Answered, Back, Body, Chosen, Disclosure, Empty, Field, Fold, Go, Heard,
+    Inset, Kind, LayerId, Layout, Opener, Share, Sheet, Tick, Tone, Typed, action_sheet, button,
     button_unavailable, checkbox, chips, choice, column, field, item, label, list, numbered, page,
     row,
 };
+use prodrome_json::FromJson;
 use prosopon::never::Never;
 use prosopon_store::shelf::{Object, Shelf};
+use serde::Serialize;
 use viewtree::Handle;
 use viewtree::gap::Mark;
 use viewtree::optic::All;
@@ -42,15 +44,29 @@ pub enum Over {
 pub enum Screen {
     #[default]
     Box,
-    Adding(Draft),
+    /// How the device keeps the box.
+    Keeping,
+    /// Whether to forget it.
+    Forgetting,
+    /// The form of the recipe that is to have this id.
+    Adding(String, Draft),
     Recipe(String, Over),
 }
 
-/// What makes the names of this tab's new recipes its own.
+/// What this opening of the page wrote.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Names {
-    pub prefix: String,
-    pub made: u64,
+pub struct Wrote {
+    /// No other opening has it, so the ids made here are new.
+    pub opening: String,
+    /// The last form saved of each recipe, for a save that was refused.
+    pub forms: BTreeMap<String, Draft>,
+}
+
+impl Wrote {
+    /// An id for a new recipe, until a form is saved under it.
+    fn id(&self) -> String {
+        format!("{}-{}", self.opening, self.forms.len())
+    }
 }
 
 #[derive(Parts)]
@@ -69,14 +85,16 @@ pub struct Recipes {
     #[place(view)]
     screen: Set<Screen>,
     #[place(view)]
-    names: Set<Names>,
+    wrote: Set<Wrote>,
+    #[place(view)]
+    standing: Set<String>,
     #[place(device)]
     ticked: Set<BTreeMap<String, BTreeSet<String>>>,
 }
 
 #[derive(Clone, Debug)]
 pub enum Act {
-    Began(String),
+    Began { opening: String, standing: String },
     Search(Heard),
     Light(Tag),
     Clear,
@@ -86,10 +104,22 @@ pub enum Act {
     Delete,
     Share,
     Tick(String),
+    Forget,
 }
 
-/// Who writes, and the number that keeps one opening's writes apart from the next one's.
-pub type Flags = (String, u64, Vec<Object>);
+/// What a tab starts from.
+#[derive(Clone, Debug, Serialize, FromJson)]
+pub struct Flags {
+    /// Who writes.
+    pub actor: String,
+    /// A name no other opening of the page has.
+    pub opening: String,
+    /// When it opened, in ms since 1970.
+    pub epoch: u64,
+    /// What the person is told of how the device keeps the box.
+    pub standing: String,
+    pub objects: Vec<Object>,
+}
 
 type Effect = prosopon::Effect<Never, (), Never>;
 
@@ -99,60 +129,66 @@ impl Page for Recipes {
     type Effect = Effect;
     type Flags = Flags;
 
-    fn init((actor, epoch, _): Flags) -> (Vec<Act>, Vec<Effect>) {
-        (vec![Act::Began(format!("{actor}-{epoch}"))], Vec::new())
+    fn init(flags: Flags) -> (Vec<Act>, Vec<Effect>) {
+        let Flags {
+            opening, standing, ..
+        } = flags;
+        (vec![Act::Began { opening, standing }], Vec::new())
     }
 
     fn act(known: &Known<Recipes>, act: Act) -> (Update<Recipes>, Vec<Effect>) {
         let screen = &known.screen.value;
         let open = match screen {
             Screen::Recipe(id, _) => known.book.value.get(id).map(|recipe| (id, recipe)),
-            Screen::Box | Screen::Adding(_) => None,
+            Screen::Box | Screen::Keeping | Screen::Forgetting | Screen::Adding(..) => None,
+        };
+        let wrote = |id: &str, form: &Draft| {
+            let mut wrote = known.wrote.value.clone();
+            wrote.forms.insert(id.to_owned(), form.clone());
+            Recipes::wrote(wrote)
         };
         let mut effects = Vec::new();
         let update = match act {
-            Act::Began(prefix) => Recipes::names(Names { prefix, made: 0 }),
+            Act::Began { opening, standing } => {
+                let forms = BTreeMap::new();
+                Recipes::wrote(Wrote { opening, forms }).then(Recipes::standing(standing))
+            }
             Act::Search(Heard::Typed(Typed(words))) => Recipes::search(words),
             Act::Search(Heard::Enter | Heard::Escape) => Update::none(),
             Act::Light(tag) => Recipes::lit(&known.lit.value ^ &BTreeSet::from([tag])),
             Act::Clear => Recipes::search(String::new()).then(Recipes::lit(BTreeSet::new())),
             Act::Show(screen) => Recipes::screen(screen),
             Act::Write(draft) => Recipes::screen(match screen {
-                Screen::Adding(_) => Screen::Adding(draft),
+                Screen::Adding(id, _) => Screen::Adding(id.clone(), draft),
                 Screen::Recipe(id, _) => Screen::Recipe(id.clone(), Over::Editing(draft)),
-                Screen::Box => Screen::Box,
+                Screen::Box | Screen::Keeping | Screen::Forgetting => screen.clone(),
             }),
             Act::Save => {
                 let written = match screen {
-                    Screen::Adding(draft) => {
-                        let names = &known.names.value;
-                        let id = format!("{}-{}", names.prefix, names.made);
-                        let made = names.made + 1;
-                        let next = Recipes::names(Names {
-                            made,
-                            ..names.clone()
-                        });
-                        Some((draft, id, next.then(Recipes::screen(Screen::Box))))
-                    }
+                    Screen::Adding(id, draft) => Some((id, draft, Screen::Box)),
                     Screen::Recipe(id, Over::Editing(draft)) => {
-                        let shut = Screen::Recipe(id.clone(), Over::Nothing);
-                        Some((draft, id.clone(), Recipes::screen(shut)))
+                        Some((id, draft, Screen::Recipe(id.clone(), Over::Nothing)))
                     }
-                    Screen::Box | Screen::Recipe(..) => None,
+                    Screen::Box | Screen::Keeping | Screen::Forgetting | Screen::Recipe(..) => None,
                 };
-                let saved = written.and_then(|(draft, id, next)| {
-                    let entry = Entry::Put(draft.recipe().ok()?);
-                    Some(Recipes::book(Change { id, entry }).then(next))
+                let saved = written.and_then(|(id, draft, next)| {
+                    let change = Change {
+                        id: id.clone(),
+                        entry: Entry::Put(draft.recipe().ok()?),
+                    };
+                    let next = wrote(id, draft).then(Recipes::screen(next));
+                    Some(Recipes::book(change).then(next))
                 });
                 saved.unwrap_or_else(Update::none)
             }
-            Act::Delete => open.map_or_else(Update::none, |(id, _)| {
+            Act::Delete => open.map_or_else(Update::none, |(id, recipe)| {
                 let removal = Change {
                     id: id.clone(),
                     entry: Entry::Remove,
                 };
                 let removed = Book::with_inverse(&known.book.value, removal);
                 Update::undoable::<RecipesBook>("Removed.", removed)
+                    .then(wrote(id, &Draft::of(recipe)))
                     .then(Recipes::screen(Screen::Box))
             }),
             Act::Share => open.map_or_else(Update::none, |(id, recipe)| {
@@ -167,14 +203,20 @@ impl Page for Recipes {
                 *of = &*of ^ &BTreeSet::from([ingredient]);
                 Recipes::ticked(ticked)
             }),
+            // Every tab starts again when it is done.
+            Act::Forget => {
+                effects.push(Effect::Forget);
+                Recipes::screen(Screen::Box)
+            }
         };
         (update, effects)
     }
 
     fn view(known: &Known<Recipes>) -> Node<Act> {
         match &known.screen.value {
-            Screen::Box => shelf(known),
-            Screen::Adding(draft) => {
+            Screen::Box | Screen::Keeping => shelf(known),
+            Screen::Forgetting => view! { Div "" [ shelf(known), forgetting(), ] },
+            Screen::Adding(_, draft) => {
                 view! { Div "" [ shelf(known), form("Add a recipe", draft, Screen::Box), ] }
             }
             Screen::Recipe(id, over) => match known.book.value.get(id) {
@@ -183,6 +225,36 @@ impl Page for Recipes {
             },
         }
     }
+}
+
+fn forgetting() -> Option<Node<Act>> {
+    let asked = "Forget everything on this device? The box goes back to the recipes it came with. \
+                 This cannot be undone.";
+    let forget = Action::new("Forget everything", Tone::Destructive, Act::Forget);
+    Actions::new(forget, Vec::new()).ok().map(|actions| {
+        action_sheet(
+            &sheet(asked, "forgetting"),
+            &actions,
+            Clone::clone,
+            Act::Show(Screen::Box),
+        )
+    })
+}
+
+/// The new recipes that were refused, each with its form as it was saved.
+fn unkept(known: &Known<Recipes>) -> Vec<(String, Node<Act>)> {
+    let forms = known.wrote.value.forms.iter();
+    forms
+        .filter(|(id, _)| !known.book.value.contains_key(*id))
+        .filter_map(|(id, form)| match Mark::of(known.book.gap_of(id), 0) {
+            mark @ Mark::Refused { .. } => {
+                let again = Act::Show(Screen::Adding(id.clone(), form.clone()));
+                let row = item(form.title.as_str(), "").opens(Go::Act(again));
+                Some((id.clone(), row.draw(mark)))
+            }
+            Mark::Quiet | Mark::StillTrying => None,
+        })
+        .collect()
 }
 
 fn shelf(known: &Known<Recipes>) -> Node<Act> {
@@ -229,11 +301,31 @@ fn shelf(known: &Known<Recipes>) -> Node<Act> {
         Kind::Search { most: None },
         search.as_str(),
     );
-    let add = Go::Act(Act::Show(Screen::Adding(Draft::blank())));
+    let add = Go::Act(Act::Show(Screen::Adding(
+        known.wrote.value.id(),
+        Draft::blank(),
+    )));
+    let fold = Fold::of_open(matches!(
+        known.screen.value,
+        Screen::Keeping | Screen::Forgetting
+    ));
+    let flip = Act::Show(match fold {
+        Fold::Shut => Screen::Keeping,
+        Fold::Open => Screen::Box,
+    });
+    let more = Disclosure::new("More", fold, "device").drawn("", flip, || {
+        let forget = item("Forget everything", "").opens(Go::Act(Act::Show(Screen::Forgetting)));
+        vec![column([
+            ("standing", label(known.standing.value.as_str())),
+            ("forget", forget.draw(Mark::Quiet)),
+        ])]
+    });
     let body = Layout::empty()
         .with("search", field(&searching, Act::Search))
         .with("tags", tag_chips(lit, Act::Light))
-        .with("cards", cards);
+        .with("unkept", column(unkept(known)))
+        .with("cards", cards)
+        .with("more", more);
     let body = Body::Acting(column(body), "Add".into(), add);
     page("Recipes", Back::Nowhere, body)
 }
@@ -357,6 +449,12 @@ enum More {
 
 fn one(known: &Known<Recipes>, id: &str, recipe: &Recipe, over: &Over) -> Node<Act> {
     let show = |over| Screen::Recipe(id.to_owned(), over);
+    let mark = Mark::of(known.book.gap_of(&id.to_owned()), 0);
+    // What the person wrote, also where it was not kept.
+    let form_of = || match mark {
+        Mark::Refused { .. } => known.wrote.value.forms.get(id).cloned(),
+        Mark::Quiet | Mark::StillTrying => None,
+    };
     let ticked = known.ticked.value.get(id);
     let ingredients = recipe.ingredients.iter().enumerate().map(|(n, line)| {
         let words = line.words().to_owned();
@@ -380,7 +478,9 @@ fn one(known: &Known<Recipes>, id: &str, recipe: &Recipe, over: &Over) -> Node<A
             ];
             Actions::new(edit, rest).ok().map(|actions| {
                 let pick = |more: &More| match more {
-                    More::Edit => Act::Show(show(Over::Editing(Draft::of(recipe)))),
+                    More::Edit => Act::Show(show(Over::Editing(
+                        form_of().unwrap_or_else(|| Draft::of(recipe)),
+                    ))),
                     More::Share => Act::Share,
                     More::Delete => Act::Show(show(Over::Confirm)),
                 };
@@ -405,7 +505,10 @@ fn one(known: &Known<Recipes>, id: &str, recipe: &Recipe, over: &Over) -> Node<A
             }),
         Over::Editing(draft) => form("Edit the recipe", draft, show(Over::Nothing)),
     };
-    let summary = recipe.summary();
+    let summary = match mark {
+        Mark::Refused { words } => words.to_owned(),
+        Mark::Quiet | Mark::StillTrying => recipe.summary(),
+    };
     let read = column([
         ("summary", label(summary.as_str())),
         ("more", button("More", Go::Act(Act::Show(show(Over::Menu))))),
@@ -421,8 +524,8 @@ fn one(known: &Known<Recipes>, id: &str, recipe: &Recipe, over: &Over) -> Node<A
 }
 
 impl Writes for Recipes {
-    fn replica((actor, epoch, objects): &Flags) -> <Self as Shared>::Replica {
-        let shelf = Shelf::new(actor, *epoch, objects.clone());
+    fn replica(flags: &Flags) -> <Self as Shared>::Replica {
+        let shelf = Shelf::new(&flags.actor, flags.epoch, flags.objects.clone());
         RecipesReplica {
             store: shelf.expect("the page's own objects"),
             book: Computes::tab(),
@@ -464,27 +567,74 @@ viewtree::export_element!(RecipesPage = viewtree::page::Paged<Recipes>);
 /// The store of record, which the page's script answers the tab with.
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
-pub struct RecipesOffice(prosopon_store::office::Office<book::Book>);
+pub struct RecipesOffice {
+    office: prosopon_store::office::Office<Book>,
+    standing: &'static str,
+}
+
+/// Reads JSON from the page's script.
+#[cfg(target_arch = "wasm32")]
+fn told<T: FromJson>(json: &str) -> Result<T, String> {
+    prodrome_json::from_str(json).map_err(|error| error.to_string())
+}
+
+#[cfg(target_arch = "wasm32")]
+fn json(value: &impl Serialize) -> Result<String, String> {
+    serde_json::to_string(value).map_err(|error| error.to_string())
+}
 
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
 impl RecipesOffice {
+    /// The box over `device`, which is what the device held when the page opened.
     #[wasm_bindgen(constructor)]
-    pub fn open() -> Result<RecipesOffice, String> {
-        office::open().map(RecipesOffice)
+    pub fn open(device: &str) -> Result<RecipesOffice, String> {
+        let device: prosopon::Device = told(device)?;
+        Ok(RecipesOffice {
+            office: office::open(device.things())?,
+            standing: office::standing(&device),
+        })
     }
 
     /// The box, which refuses to remove a recipe.
-    pub fn keeping() -> Result<RecipesOffice, String> {
-        office::open().map(|office| RecipesOffice(office.judging(office::keeps)))
+    #[must_use]
+    pub fn keeping(self) -> RecipesOffice {
+        RecipesOffice {
+            office: self.office.judging(office::keeps),
+            ..self
+        }
     }
 
-    /// The flags of the tab named `actor`, as JSON.
-    pub fn flags(&self, actor: &str, epoch: u32) -> Result<String, String> {
-        office::flags(&self.0, actor, u64::from(epoch))
+    /// The flags of a tab of `actor`.
+    pub fn flags(&self, actor: String, opening: String, epoch: u64) -> Result<String, String> {
+        json(&Flags {
+            actor,
+            opening,
+            epoch,
+            standing: self.standing.to_owned(),
+            objects: self.office.frame(&[])?.objects,
+        })
+    }
+
+    /// What to keep of a send.
+    pub fn things(&self, body: &str) -> Result<String, String> {
+        json(&office::things(
+            &prosopon_store::office::Sent::read(body)?.objects,
+        )?)
+    }
+
+    /// Takes what the device keeps.
+    pub fn receive(&mut self, things: &str) -> Result<(), String> {
+        self.office
+            .receive(office::objects(&told::<Vec<prosopon::Thing>>(things)?)?)
     }
 
     pub fn send(&mut self, body: &str) -> Result<String, String> {
-        self.0.send(body)
+        self.office.send(body)
+    }
+
+    /// Answers a send that was not kept.
+    pub fn refuse(&self, body: &str, words: &str) -> Result<String, String> {
+        self.office.refuse(body, words)
     }
 }
