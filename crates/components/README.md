@@ -8,7 +8,8 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
 - The stateless parts are plain functions from the caller's data to a `Node<A>`, where `A` is the caller's own message.
   A tap sends the act the caller gave, or, where a part takes a `Go<A>`, follows the link it gave (`Go::Act(a)` or
   `Go::Link(address)`). The caller's state is the only state.
-- `label(words)` is a label's words. `button(label, go)` does one thing; `button_unavailable(label, why)` has no handler and
+- `label(words)` is a label's words. `button(label, go)` does one thing, and is the main act; a `Tone` draws another one: `Tone::Quiet.button(label, go)` waits beside it, and
+  `Tone::Destructive.button(label, go)` takes something away. An action of a sheet takes the same `Tone`. `button_unavailable(label, why)` has no handler and
   says why to a screen reader (`aria-disabled`, and the words). A press that is on its way is the host's `aria-busy`.
 - `choice(said, &chosen, options, go)` picks one of a few options; `go` gives each option's act or link. `Chosen::Required`
   always has its value among the options, and its lit option takes no touch when it is an act; `Chosen::Optional` may hold none,

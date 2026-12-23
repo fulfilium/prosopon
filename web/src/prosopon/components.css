@@ -211,7 +211,7 @@
   color: var(--ink-muted);
 }
 
-/* Do one thing (`Button`): filled. A gesture drives it, so the browser leaves it its pan and zoom, and its own click and
+/* Do one thing (`Button`): filled, and by its tone quiet (words alone) or destructive (filled in `--destructive`). A gesture drives it, so the browser leaves it its pan and zoom, and its own click and
    long-press menu do nothing. One that is waiting or cannot be pressed is pale, and says why in `.why`, on a line of
    its own under the label. */
 .button {
@@ -231,6 +231,17 @@
   touch-action: manipulation;
   -webkit-touch-callout: none;
   user-select: none;
+}
+
+.button.quiet {
+  border-color: transparent;
+  background: none;
+  color: var(--primary);
+}
+
+.button.destructive {
+  border-color: var(--destructive);
+  background: var(--destructive);
 }
 
 .button[aria-disabled="true"] {
@@ -385,6 +396,10 @@
   font: var(--t-body) / 1 var(--f-sans);
   text-align: center;
   cursor: pointer;
+}
+
+.actions .action.quiet {
+  color: var(--ink-muted);
 }
 
 .actions .action.destructive {

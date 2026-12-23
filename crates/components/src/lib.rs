@@ -26,8 +26,8 @@ pub mod shell;
 pub mod stack;
 pub mod toggle;
 
-pub use action_sheet::{Action, Actions, Tone, action_sheet};
-pub use button::{button, button_unavailable};
+pub use action_sheet::{Action, Actions, action_sheet};
+pub use button::{Tone, button, button_unavailable};
 pub use catalogue::Catalogued;
 pub use checkbox::{Tick, checkbox};
 pub use choice::{Chosen, chips, choice};
