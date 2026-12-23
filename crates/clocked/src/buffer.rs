@@ -225,13 +225,24 @@ impl<T, const N: usize> Room<'_, T, N> {
 
 impl<C, T, const N: usize> Read<C, Queue<T, N>> {
     /// The oldest value written and not yet read, if any.
-    pub fn pop(&mut self, _: Tick<C>) -> Option<T> {
+    pub fn pop(&mut self, t: Tick<C>) -> Option<T> {
+        self.pop_if(t, |_| true)
+    }
+
+    /// The oldest value written and not yet read, if it is `due`. One that is not stays the oldest, keeps its place, and
+    /// holds back those behind it.
+    pub fn pop_if(&mut self, _: Tick<C>, due: impl FnOnce(&T) -> bool) -> Option<T> {
         let end = &mut self.end;
         if end.head == end.ring.tail.load(Ordering::Acquire) {
             return None;
         }
+        let slot = end.ring.slots[end.head % N].get();
         // SAFETY: the writer published this slot as written, and does not touch it until `head` passes it.
-        let value = unsafe { (*end.ring.slots[end.head % N].get()).assume_init_read() };
+        if !due(unsafe { (*slot).assume_init_ref() }) {
+            return None;
+        }
+        // SAFETY: as above, and `head` passes the slot next, so it is read out once.
+        let value = unsafe { (*slot).assume_init_read() };
         end.head = end.head.wrapping_add(1);
         end.ring.head.store(end.head, Ordering::Release);
         Some(value)
