@@ -206,6 +206,13 @@ impl<C, T, const N: usize> Write<C, Queue<T, N>> {
         let end = &mut self.end;
         (end.tail.wrapping_sub(end.ring.head.load(Ordering::Acquire)) < N).then_some(Room { end })
     }
+
+    /// How many values the reader has popped, modulo 2³²: what a port carries back to [`Sends`](crate::Sends).
+    #[must_use]
+    #[expect(clippy::cast_possible_truncation, reason = "the count is modulo 2³²")]
+    pub fn popped(&self, _: Tick<C>) -> u32 {
+        self.end.ring.head.load(Ordering::Acquire) as u32
+    }
 }
 
 /// Room in a queue for one value; see [`Write::reserve`].

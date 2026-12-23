@@ -11,6 +11,7 @@ mod fixed;
 mod keyed;
 pub mod laws;
 mod pool;
+mod port;
 #[cfg(test)]
 mod tests;
 
@@ -21,6 +22,7 @@ pub use delay::{DelayLine, Prev};
 pub use fixed::{Alpha, Due, Fixed};
 pub use keyed::Keyed;
 pub use pool::{Id, Pool};
+pub use port::{Crosses, Permission, Sends};
 
 /// A domain of ticks t₀ < t₁ < …, named by a type. Two clocks at one rate are still two clocks: two sound cards at
 /// 48 kHz drift. A value of the type is the clock's driver (a sound card, a display, or a test standing in for one),
