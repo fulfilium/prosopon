@@ -11,7 +11,7 @@ use crate::clocks::{Capture, Card, Control, Frame, Stepped, Typing};
 use crate::font::Pixels;
 use crate::log::{Audio, Decision, Phase, Press, Replica, Sample, State, TAPE};
 use crate::panel::{Look, PLACES, Sent, head, meter};
-use crate::sound::{Meter, Reading, Seen, Trouble, slew};
+use crate::sound::{Meter, Reading, Seen, Sound, Trouble, slew};
 use crate::wire::{Wired, wired};
 
 #[global_allocator]
@@ -236,4 +236,27 @@ fn the_panel_keeps_the_laws_of_its_scene() {
         &scenes,
         slow,
     );
+}
+
+/// The sound card's machine overrides `run`: a recording of the microphone's tone is the same however it is blocked.
+#[test]
+fn the_sound_card_runs_the_same_however_its_block_is_cut() {
+    let recording = || {
+        let mut wired = wired::<Audio48>();
+        for t in Runner::new(Capture).block(BLOCK) {
+            assert!(
+                wired.mic.push(t, tone(t)).is_ok(),
+                "the microphone's queue has room"
+            );
+        }
+        let press = Look {
+            now: Time::from_nanos(0),
+            key: Some(Press::Record),
+            pointer: None,
+        };
+        Runner::new(Frame).step(&mut wired.panel, press);
+        wired.sound
+    };
+    let observe = |sound: &Sound<Audio48>| (sound.state(), sound.tape()[..BLOCK].to_vec());
+    laws::blocks_join(recording, observe, &[(); BLOCK], &[1, 0, 100, 60]);
 }

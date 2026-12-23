@@ -9,6 +9,7 @@ use proptest::prelude::*;
 use crate::laws::{self, Counting, Route, Shape};
 use crate::{
     Clock, Fixed, Full, Gone, Keyed, Machine, Part, Periodic, Pool, Readout, Reset, Runner, Tick,
+    Ticks,
 };
 
 #[global_allocator]
@@ -255,4 +256,78 @@ fn a_full_list_names_the_first_key_without_a_part() {
     );
     assert_eq!(list.reconcile([4, 1]), Ok(()));
     assert_eq!(list.reading(), BTreeMap::from([(1, 0), (4, 0)]));
+}
+
+/// The peak of the input, falling by a quarter each tick.
+#[derive(Default)]
+struct Level(f32);
+
+fn fall(held: f32, x: f32) -> f32 {
+    x.abs().max(held * 0.75)
+}
+
+impl Machine for Level {
+    type Clock = Beat;
+    type In<'t> = f32;
+    type Out = f32;
+    fn step(&mut self, _: Tick<Beat>, x: f32) -> f32 {
+        self.0 = fall(self.0, x);
+        self.0
+    }
+
+    /// Holds the level in a local for the block.
+    fn run<'t>(&mut self, ticks: Ticks<Beat>, input: &[f32], output: &mut [f32])
+    where
+        Self::In<'t>: Copy,
+    {
+        let mut held = self.0;
+        for (_, &x, out) in ticks.each(input, output) {
+            held = fall(held, x);
+            *out = held;
+        }
+        self.0 = held;
+    }
+}
+
+impl Readout for Level {
+    type Reading = f32;
+    fn reading(&self) -> f32 {
+        self.0
+    }
+}
+
+/// A wrong override: it starts each block from rest.
+struct Restarts(Level);
+
+impl Machine for Restarts {
+    type Clock = Beat;
+    type In<'t> = f32;
+    type Out = f32;
+    fn step(&mut self, tick: Tick<Beat>, x: f32) -> f32 {
+        self.0.step(tick, x)
+    }
+
+    fn run<'t>(&mut self, ticks: Ticks<Beat>, input: &[f32], output: &mut [f32])
+    where
+        Self::In<'t>: Copy,
+    {
+        self.0 = Level::default();
+        self.0.run(ticks, input, output);
+    }
+}
+
+proptest! {
+    #[test]
+    fn a_level_meter_runs_the_same_however_its_block_is_cut(
+        input in prop::collection::vec(-1.0f32..1.0, 64),
+        parts in prop::collection::vec(0..=16usize, 0..=4),
+    ) {
+        laws::blocks_join(Level::default, Level::reading, &input, &parts);
+    }
+}
+
+#[test]
+#[should_panic(expected = "outputs of the parts and of the whole")]
+fn a_run_that_restarts_at_each_block_fails_the_cut() {
+    laws::blocks_join(|| Restarts(Level::default()), |_| (), &[1.0, 0.0], &[1]);
 }
