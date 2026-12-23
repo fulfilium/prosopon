@@ -129,6 +129,11 @@ served from loopback and in stage 4 on the roadmap store. The target is not to e
 figures: 3.4 s, 27.1 MB of the site's files, and 124 KB of objects. The script goes in `web/e2e/`
 with the other measures so the figures can be repeated.
 
+**What the checks print**, one line `measure <name> <value>` each: `quickstart_seconds`, on the default branch, from
+`nix run .#prosopon-example` on a runner with no cache of ours until the page, its script and its module answer; the bytes
+of the viewer's and the typesetter's modules, as built and compressed; and the times of `web/e2e/viewer-measure.ts`, which
+says what each is from and to.
+
 ## 4. Stages
 
 Each stage is one pull request with its own checks (`cargo test`, `cargo clippy --all-targets -- -D
