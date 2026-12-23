@@ -9,7 +9,8 @@
 
 import assert from "node:assert/strict";
 
-import { serve, suite } from "./harness";
+import { suite } from "../harness/harness";
+import { serve } from "./apps";
 
 const app = await suite("slides", [1280, 720]);
 const BASE = await serve("slides");

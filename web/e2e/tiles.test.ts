@@ -7,7 +7,8 @@
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { SHOTS, serve, suite } from "./harness";
+import { SHOTS, suite } from "../harness/harness";
+import { serve } from "./apps";
 
 const WIDE: readonly [number, number] = [1280, 800];
 const app = await suite("tiles", WIDE);

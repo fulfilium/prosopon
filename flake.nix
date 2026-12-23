@@ -36,11 +36,13 @@
         # is named `module`, by default its crate without the `prosopon-` of an application's. `features` are the crate's
         # cargo features, and `name` tells builds of one crate with different features apart. An application outside this
         # repository builds its own workspace with `src`, a source tree holding its `Cargo.toml` and `Cargo.lock` (the
-        # default is `rustSrc`, this repository's), and names its crate by `crate` and its module by `module`.
+        # default is `rustSrc`, this repository's), and names its crate by `crate` and its module by `module`. The crate is
+        # compiled with the workspace's `wasm-release` profile, which `src`'s `Cargo.toml` holds, and `level` is what
+        # `wasm-opt` is given after `-O`: `z`, the default, for the smallest module, `3` for the fastest.
         #
         # Beside the wasm go its brotli file at quality 11, which a host serves as `Content-Encoding: br` and never compresses
         # on a request, and `SIZES`, the two sizes in bytes: the compressed one is what a first visit pays.
-        wasmOf = { crate, features ? [ ], name ? crate, module ? lib.removePrefix "prosopon-" crate, src ? rustSrc }:
+        wasmOf = { crate, features ? [ ], name ? crate, module ? lib.removePrefix "prosopon-" crate, src ? rustSrc, level ? "z" }:
           let
             common = commonOf src;
             selected = lib.optionalString (features != [ ]) " --features ${lib.concatStringsSep "," features}";
@@ -60,7 +62,7 @@
             installPhaseCommand = ''
               wasm-bindgen --target web --out-dir "$out/web" --out-name ${module} \
                 target/wasm32-unknown-unknown/wasm-release/${builtins.replaceStrings [ "-" ] [ "_" ] crate}.wasm
-              wasm-opt -Oz --enable-bulk-memory --enable-bulk-memory-opt --enable-sign-ext --enable-nontrapping-float-to-int \
+              wasm-opt -O${level} --enable-bulk-memory --enable-bulk-memory-opt --enable-sign-ext --enable-nontrapping-float-to-int \
                 --enable-mutable-globals --enable-multivalue --enable-reference-types \
                 -o "$out/web/${module}_bg.wasm" "$out/web/${module}_bg.wasm"
               brotli -q 11 -o "$out/web/${module}_bg.wasm.br" "$out/web/${module}_bg.wasm"
