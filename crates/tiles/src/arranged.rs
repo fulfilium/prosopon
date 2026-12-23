@@ -39,6 +39,7 @@ pub struct Divider {
     pub rect: Rect,
     /// The node's place: each child's index from the root down, empty for the root.
     pub node: Vec<usize>,
+    /// The axis the node is drawn on, which may be the other than its own.
     pub axis: Axis,
     pub before: Id,
     pub after: Id,
@@ -48,7 +49,7 @@ pub struct Divider {
     pub now: usize,
 }
 
-/// A place a divider may stand: its start along its node's axis, in the viewport's frame, and
+/// A place a divider may stand: its start along the divider's axis, in the viewport's frame, and
 /// the shares of the children either side of it there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Stop {
