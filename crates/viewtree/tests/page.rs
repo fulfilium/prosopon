@@ -82,7 +82,7 @@ impl Page for Board {
 
     fn view(known: &Known<Board>) -> Node<Act> {
         let row = text(format!("{:?} {}", known.marks.value, known.tally.value));
-        el(Tag::Ul).keyed([("board".to_owned(), row)]).node()
+        el(Tag::Ul).rows([("board".to_owned(), row)]).node()
     }
 }
 

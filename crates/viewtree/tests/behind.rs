@@ -81,7 +81,7 @@ impl Program for Rows {
 
     fn view(model: &Self::Model) -> Node<Msg> {
         el(Tag::Ul)
-            .keyed(model.iter().map(|(&key, count)| {
+            .rows(model.iter().map(|(&key, count)| {
                 let row = el(Tag::Li).click(Msg::Press(key));
                 (key.to_string(), row.child(text(count.to_string())).node())
             }))

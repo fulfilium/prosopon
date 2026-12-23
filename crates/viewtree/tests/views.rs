@@ -30,7 +30,7 @@ impl Program for Counter {
     fn view(model: &u32) -> Node<u32> {
         VIEWS.with(|n| n.set(n.get() + 1));
         el(Tag::Div)
-            .keyed([(
+            .rows([(
                 "row".to_string(),
                 el(Tag::Li).child(text(model.to_string())).node(),
             )])

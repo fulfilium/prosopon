@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::Hash;
 
-use crate::node::{Attr, Element, Kids, Lazy, Listener, Never, Node, On, Rows};
+use crate::node::{Attr, Element, Keying, Kids, Lazy, Listener, Never, Node, On, Run};
 use crate::patch::{Patch, ROOT};
 use crate::still::Window;
 
@@ -57,7 +57,7 @@ impl<M: Clone> Painter<M> {
             .answer(words)
     }
 
-    /// The keyed rows among the elements `ids` name, as the browser reports what is in view, in document order.
+    /// The rows among the elements `ids` name, as the browser reports what is in view, in document order.
     #[must_use]
     pub fn window(&self, ids: &[u32]) -> Window {
         let mut out = Vec::new();
@@ -295,8 +295,8 @@ impl<M: Clone> Painter<M> {
         }
         let kids = match (was.kids, e.kids) {
             (Kids::Plain(olds), Kids::Plain(news)) => Kids::Plain(self.plain(olds, news, id, out)),
-            (Kids::Keyed(olds), Kids::Keyed(news)) => {
-                Kids::Keyed(Rows(self.keyed(olds.0, news.0, id, out)))
+            (Kids::Keyed(_, olds), Kids::Keyed(keying, news)) => {
+                Kids::Keyed(keying, Run(self.keyed(olds.0, news.0, id, out)))
             }
             (olds, news) => {
                 olds.nodes().for_each(|x| self.remove(x, out));
@@ -411,11 +411,12 @@ fn named<M>(node: &Painted<M>, ids: &[u32], at: &mut Vec<String>, out: &mut Vec<
     };
     match &element.kids {
         Kids::Plain(kids) => kids.iter().for_each(|kid| named(kid, ids, at, out)),
-        Kids::Keyed(rows) => {
-            for (key, kid) in &rows.0 {
+        Kids::Keyed(keying, run) => {
+            for (key, kid) in &run.0 {
                 at.push(key.clone());
-                if ids.contains(&id_of(kid)) {
-                    out.push(at.clone());
+                match keying {
+                    Keying::Rows if ids.contains(&id_of(kid)) => out.push(at.clone()),
+                    Keying::Rows | Keying::Named => {}
                 }
                 named(kid, ids, at, out);
                 at.pop();

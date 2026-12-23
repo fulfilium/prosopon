@@ -60,6 +60,6 @@ impl<'a> Mark<'a> {
 /// The one line for writes kept on this device, or nothing at all. The runtime draws it as the last child of the
 /// root, a thing of the `line` layer at the foot of the window (`floor.ts`).
 pub(crate) fn kept_line<M>(kept_here: bool) -> Node<M> {
-    let line = kept_here.then(|| ("offline".to_owned(), para("offline", OFFLINE)));
-    view! { Div "pinned" {Data("foot") => "line"} => line }
+    let line = kept_here.then(|| para("offline", OFFLINE));
+    view! { Div "pinned" {Data("foot") => "line"} [line] }
 }

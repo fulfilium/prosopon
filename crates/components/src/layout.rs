@@ -6,7 +6,8 @@
 //! its own. [`Layout`] is a monoid: [`Layout::empty`] is the run with no view, [`Layout::then`] puts one run after
 //! another and keeps the order and the keys of both, and a part that comes or goes renames no other.
 
-use viewtree::{Attr, Node, view};
+use viewtree::node::el;
+use viewtree::{Attr, Node, Tag, view};
 
 use crate::catalogue::Catalogued;
 use crate::label::label;
@@ -58,7 +59,7 @@ fn holding<K: Into<String>, M>(
     parts: impl IntoIterator<Item = (K, Node<M>)>,
 ) -> Node<M> {
     let parts = parts.into_iter().map(|(key, view)| (key.into(), view));
-    view! { Div {Attr::Class => class} => parts }
+    el(Tag::Div).set(Attr::Class, class).named(parts).node()
 }
 
 /// `parts`, one under another.
