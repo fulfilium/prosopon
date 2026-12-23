@@ -250,15 +250,37 @@ export namespace tiles {
     }
     const heard = (t: Tile<L>): void => t.heard.forEach(f => f())
 
+    // Where on the screen a tile's scroller stands: the window for the document's, else the tile's box.
+    const edges = (t: Tile<L>, alone: boolean): { readonly top: number; readonly bottom: number } =>
+      alone ? { top: 0, bottom: window.innerHeight } : t.root.getBoundingClientRect()
+
+    type Stood = { readonly at: Element; readonly top: number; readonly edge: number; readonly scrolled: number }
+    const standing = (t: Tile<L>, alone: boolean): Stood => {
+      const at = anchor(t)
+      return { at, top: at.getBoundingClientRect().top, edge: edges(t, alone).top, scrolled: (alone ? page_() : t.root).scrollTop }
+    }
+    // A page at its top stays there. Any other keeps its anchor where it stood on the screen where the tile's new box
+    // holds that place, and else as far from the top of the box as it was.
+    const restore = (t: Tile<L>, was: Stood): void => {
+      const scroller = box(t)()
+      if (was.scrolled === 0) {
+        scroller.scrollTop = 0
+        return
+      }
+      const now = edges(t, lone())
+      const to = was.top >= now.top && was.top < now.bottom ? was.top : now.top + was.top - was.edge
+      scroller.scrollTop += was.at.getBoundingClientRect().top - to
+    }
+
     // Makes the DOM the drawing's. A kept tile whose scroller changes (alone, it scrolls the document; beside another, it
-    // scrolls itself) keeps its anchor where it stood on the screen, though the page reflows to its new width. A tile
-    // hidden keeps where its scroller stood, and stands there again when it is drawn again.
+    // scrolls itself) is restored to where it stood, though the page reflows to its new width. A tile hidden keeps where
+    // its scroller stood, and stands there again when it is drawn again.
     const draw = ([was, next]: readonly [Drawing<L>["scroll"], Drawing<L>]): void => {
       drawings += 1
       const turns = was !== next.scroll
       const drawn = (t: Tile<L>): Drawn<L> | undefined => next.tiles.find(x => x.key === t.key)
       const behind = (t: Tile<L>): boolean => next.behind.some(x => x.key === t.key)
-      const stood = new Map(turns ? live.filter(t => t.root.isConnected && t.shown === "Drawn" && drawn(t) !== undefined).map(t => [t, { at: anchor(t), top: anchor(t).getBoundingClientRect().top }]) : [])
+      const stood = new Map(turns ? live.filter(t => t.root.isConnected && t.shown === "Drawn" && drawn(t) !== undefined).map(t => [t, standing(t, was === "Document")]) : [])
       for (const t of live)
         if (t.shown === "Drawn" && behind(t)) {
           t.y = (was === "Document" ? page_() : t.root).scrollTop
@@ -326,7 +348,7 @@ export namespace tiles {
       if (lone() && view.firstElementChild !== lines) view.prepend(lines)
       if (!lone() && view.lastElementChild !== lines) view.appendChild(lines)
       for (const e of edits) if (e.type === "Insert") view.insertBefore(e.e, e.before)
-      for (const [t, { at, top }] of stood) box(t)().scrollTop += at.getBoundingClientRect().top - top
+      for (const [t, was] of stood) restore(t, was)
       for (const t of back) box(t)().scrollTop = t.y
       // Told drawn once in the document, a page does what waited (a focus it asked for among it); then what had the
       // keyboard is put back, only where nothing on screen holds it.

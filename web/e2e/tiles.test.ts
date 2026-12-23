@@ -170,3 +170,39 @@ app.scene("on a tiled page a notice stands in the tile it answers, and one that 
   await app.page.screenshot(join(SHOTS, "tiles-notice-window.png"));
   await app.page.viewport(...WIDE);
 });
+
+// At 720 px wide the list and the note stack in a window 900 px high, and the note stands alone in one 600 px high.
+app.scene("a note that stacks or unstacks stays at its top, and part way down keeps its place in its box", async () => {
+  const resize = async (height: number, stacked: boolean): Promise<void> => {
+    await app.page.viewport(720, height);
+    await app.page.waitFor(`${tiles}.length === ${stacked ? 2 : 1} && document.querySelector("#view").classList.contains("tiled") === ${stacked}`);
+  };
+  const note = `document.querySelector(".tile:has(.handle)")`;
+  const paragraph = `${note}.querySelectorAll(".page p")[20].getBoundingClientRect().top`;
+  const top = (): Promise<number> => app.page.evaluate<number>(`${note}.getBoundingClientRect().top`);
+  const y = (): Promise<number> => app.page.evaluate<number>(paragraph);
+  const scrolled = (): Promise<readonly number[]> => app.page.evaluate<number[]>(`[scrollY, ${note}.scrollTop]`);
+
+  await app.page.viewport(720, 600);
+  await open("/note/1");
+  await app.page.evaluate(`scrollTo(0, 0); true`);
+  await resize(900, true);
+  assert.deepEqual(await scrolled(), [0, 0], "stacked at its top");
+  await app.page.screenshot(join(SHOTS, "tiles-stacked-top.png"));
+  await resize(600, false);
+  assert.deepEqual(await scrolled(), [0, 0], "alone again at its top");
+
+  // The last thing pressed is the composer's handle, which stands at the window's foot and not in the page.
+  await app.page.evaluate(`scrollTo(0, 900); document.querySelector(".handle").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); true`);
+  const alone = await y();
+  await resize(900, true);
+  const stacked = await y();
+  assert.ok((await top()) > 0, "the note's tile starts below the list's");
+  assert.ok(Math.abs(stacked - (await top()) - alone) < 2, `as far from the box's top: ${stacked - (await top())} and ${alone}`);
+  await app.page.screenshot(join(SHOTS, "tiles-stacked-down.png"));
+  // A tile's place is a share of the window, so the box's top has moved with the window by the time it is drawn again.
+  const stood = ((await top()) * 600) / 900 + alone;
+  await resize(600, false);
+  assert.ok(Math.abs((await y()) - stood) < 2, `where it stood on the screen: ${await y()} and ${stood}`);
+  await app.page.viewport(...WIDE);
+});
