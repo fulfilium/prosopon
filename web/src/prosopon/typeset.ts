@@ -63,7 +63,7 @@ export namespace typeset {
   const ORIGIN = "M 0 0"
   const HREF = "xlink:href"
   const joined = (drawn: SVGSVGElement): void => {
-    const outlines = new Map(
+    const outlines = new Map<string, string>(
       [...drawn.querySelectorAll("symbol")].flatMap(symbol => {
         const d = symbol.children.length === 1 ? symbol.firstElementChild?.getAttribute("d") : null
         return d?.startsWith(ORIGIN) ? [[`#${symbol.id}`, d.slice(ORIGIN.length)] as const] : []
