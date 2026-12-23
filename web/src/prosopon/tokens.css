@@ -33,6 +33,7 @@
   /* shape, layer */
   --r-pill: 999px;
   --r-card: 8px;
+  --z-foot: 90;
   --z-sheet: 100;
   --z-toast: 110;
 }

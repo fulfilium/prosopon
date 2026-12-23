@@ -1,50 +1,129 @@
-// The room the notices take at the foot of the page, published on the root for `components.css`: `--floor`, from the
-// viewport's bottom to the top of the highest notice, which an open sheet and a page's main act stand on, and `--pinned`,
-// the height of the line for writes kept on this device, which a toast stands on. It is measured, because the words of a
-// notice wrap as the screen and the text size have it.
+// The foot of the window: what stands there, how high each thing is, and which layer it is in. A page says it where it
+// draws the thing, `data-foot="bar|dock|line|sheet|notice"`, and everything else is read off that set. The layers run
+// from the bottom up. A thing stands on the layers under its own; a sheet covers them instead, so nothing that stands
+// under it lifts it, and a notice stands on the sheet or on what it covers, whichever reaches higher.
 //
-// `--room` is the same height as `--floor` without the sheet's rule: the page ends in that much room, so its last row
-// scrolls clear of the line and the notices, which all stand fixed over the foot. The room is after the last row, and it
-// shrinks only as far as the page can without scrolling back (`scroll.kept`), so a notice moves nothing the person reads.
+// `watch` publishes three readings. `--stand`, on each thing, is where its bottom edge is. `--floor`, on the root and on
+// each tile that scrolls itself, is the top of what stands there, which a page's main act stands on. `--room` is the
+// room the page ends in, so that its last row scrolls clear of the foot.
 //
-// While a sheet is open `--floor` rises and never falls: a new notice must not cover the sheet's last button, and a
-// notice that leaves must not move a button under a tap. It is read afresh when the sheet closes.
+// On a tiled page each tile scrolls itself and has its own foot: the things drawn in it, the things outside every tile
+// where the tile reaches the window's bottom, and the sheets. The window's foot is every thing, so that what stands
+// outside the tiles never covers what stands in one.
 
 import scroll from "./scroll"
 
 export namespace floor {
-  const LINE = ".pinned > *"
-  const TOAST = ".toast"
-  const SHEET = ".sheet-layer"
+  export const LAYERS = ["bar", "dock", "line", "sheet", "notice"] as const
+  export type Layer = (typeof LAYERS)[number]
+
+  const STANDS: Readonly<Record<Layer, "On" | "Over">> = { bar: "On", dock: "On", line: "On", sheet: "Over", notice: "On" }
+
+  export type Thing = { readonly layer: Layer; readonly height: number }
+  // The height of each layer: its tallest thing, since the things of one layer stand in one place.
+  export type Foot = Readonly<Record<Layer, number>>
+
+  export const EMPTY: Foot = { bar: 0, dock: 0, line: 0, sheet: 0, notice: 0 }
+
+  export const foot = (things: readonly Thing[]): Foot =>
+    things.reduce<Foot>((all, t) => ({ ...all, [t.layer]: Math.max(all[t.layer], t.height) }), EMPTY)
+
+  // The top of the layers given: one that stands on the others adds its height, one that stands over them reaches as far
+  // as it is high.
+  const reach = (heights: Foot, layers: readonly Layer[]): number =>
+    layers.reduce((top, l) => (STANDS[l] === "On" ? top + heights[l] : Math.max(top, heights[l])), 0)
+
+  // Where a thing of `layer` has its bottom edge.
+  export const stand = (heights: Foot, layer: Layer): number =>
+    STANDS[layer] === "Over" ? 0 : reach(heights, LAYERS.slice(0, LAYERS.indexOf(layer)))
+
+  // The top of what stands on the page. A sheet is not counted: it lies over the page and ends no part of it.
+  export const top = (heights: Foot): number => reach(heights, LAYERS.filter(l => STANDS[l] === "On"))
+
+  // While a sheet is open no layer gets lower, so a thing that leaves moves nothing under a finger.
+  export const held = (before: Foot, now: Foot): Foot => (now.sheet === 0 ? now : foot(LAYERS.flatMap(layer => [before, now].map(f => ({ layer, height: f[layer] })))))
+
+  const TILE = ".tiled > .tile"
+
+  type Place = { held: Foot; room: number }
+
+  const layerOf = (e: Element): Layer | undefined => LAYERS.find(l => l === e.getAttribute("data-foot"))
+
+  // Written only when it differs, since the watcher observes the styles it writes.
+  const set = (e: HTMLElement, name: string, px: number): void => {
+    if (e.style.getPropertyValue(name) !== `${px}px`) e.style.setProperty(name, `${px}px`)
+  }
 
   export const watch = (): void => {
     const root = document.documentElement
     // Observing an element twice does nothing, and a new observation reports its first size.
     const sizes = new ResizeObserver(() => publish())
-    const boxes = (selector: string): DOMRect[] =>
-      [...document.querySelectorAll(selector)].map(e => (sizes.observe(e), e.getBoundingClientRect())).filter(box => box.height > 0)
-    let wanted = 0
-    let height = 0
-    const fit = (): void => {
+    const places = new WeakMap<Element, Place>()
+    const placeOf = (e: Element): Place => {
+      const known = places.get(e) ?? { held: EMPTY, room: 0 }
+      places.set(e, known)
+      return known
+    }
+
+    const room = (at: HTMLElement, wanted: number): void => {
+      const place = placeOf(at)
       // What of the room the page would scroll back without. At the top it cannot scroll back, so all of it may go.
-      const seen = root.scrollTop === 0 ? 0 : height - (root.scrollHeight - root.clientHeight - root.scrollTop)
-      height = Math.max(wanted, scroll.kept(height, seen))
-      root.style.setProperty("--room", `${height}px`)
+      const seen = at.scrollTop === 0 ? 0 : place.room - (at.scrollHeight - at.clientHeight - at.scrollTop)
+      place.room = Math.max(wanted, scroll.kept(place.room, seen))
+      set(at, "--room", place.room)
     }
-    window.addEventListener("scroll", () => (height > wanted ? fit() : undefined), { passive: true })
-    let floor = 0
+
+    // A thing's height with its margins; a sheet's, from the window's bottom to its top, which its slide does not move.
+    const measure = (e: HTMLElement, layer: Layer): number => {
+      sizes.observe(e, { box: "border-box" })
+      if (e.offsetHeight === 0) return 0
+      const style = getComputedStyle(e)
+      if (STANDS[layer] === "Over") return parseFloat(style.bottom) + e.offsetHeight
+      return e.offsetHeight + parseFloat(style.marginTop) + parseFloat(style.marginBottom)
+    }
+
     const publish = (): void => {
-      // The line first: a toast stands on it, so its place is read once the line's height is set.
-      const pinned = Math.max(0, ...boxes(LINE).map(box => box.height))
-      root.style.setProperty("--pinned", `${pinned}px`)
-      // The line counts by its height, not its place: on a tiled page it sits in its tile's flow.
-      const now = Math.max(pinned, ...boxes(TOAST).map(box => root.clientHeight - box.top))
-      floor = document.querySelector(SHEET) === null ? now : Math.max(floor, now)
-      root.style.setProperty("--floor", `${floor}px`)
-      wanted = now
-      fit()
+      const things = [...document.querySelectorAll<HTMLElement>("[data-foot]")].flatMap(e => {
+        const layer = layerOf(e)
+        return layer === undefined ? [] : [{ e, layer, tile: e.closest<HTMLElement>(TILE) }]
+      })
+      // A tile that no longer scrolls itself reads the window's foot again.
+      for (const alone of document.querySelectorAll<HTMLElement>(":not(.tiled) > .tile"))
+        for (const name of ["--floor", "--room"]) alone.style.removeProperty(name)
+
+      for (const at of [null, ...document.querySelectorAll<HTMLElement>(TILE)]) {
+        if (at !== null) sizes.observe(at, { box: "border-box" })
+        const box = at?.getBoundingClientRect() ?? new DOMRect(0, 0, root.clientWidth, root.clientHeight)
+        const gap = Math.max(0, root.clientHeight - box.bottom)
+        const here = things.filter(t => at === null || t.tile === at || STANDS[t.layer] === "Over" || (t.tile === null && gap < 1))
+        const now = foot(here.map(t => ({ layer: t.layer, height: Math.max(0, measure(t.e, t.layer) - (STANDS[t.layer] === "Over" ? gap : 0)) })))
+        // The things' places first: the room is read off the page as they leave it.
+        // Each thing is placed by one foot: its tile's, or the window's.
+        for (const t of here.filter(t => t.tile === at && STANDS[t.layer] === "On")) {
+          set(t.e, "--stand", gap + stand(now, t.layer))
+          set(t.e, "--foot-left", box.left)
+          set(t.e, "--foot-right", Math.max(0, root.clientWidth - box.right))
+        }
+        const scroller = at ?? root
+        const place = placeOf(scroller)
+        place.held = held(place.held, now)
+        set(scroller, "--floor", top(place.held))
+        room(scroller, top(now))
+      }
     }
-    new MutationObserver(publish).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "data-layer"] })
+
+    // A tile's scroll does not bubble, so it is heard on the way down.
+    window.addEventListener(
+      "scroll",
+      e => {
+        const at = e.target instanceof HTMLElement ? e.target : root
+        const place = places.get(at)
+        if (place !== undefined && place.room > top(place.held)) publish()
+      },
+      { passive: true, capture: true },
+    )
+    window.addEventListener("resize", publish)
+    new MutationObserver(publish).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "data-foot", "class", "style"] })
     publish()
   }
 }

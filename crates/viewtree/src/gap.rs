@@ -10,6 +10,7 @@ use crate::kit::para;
 use crate::node::Node;
 use crate::state::{Gap, Unsettled};
 use crate::view;
+use crate::Attr::Data;
 
 /// How long a write may be on its way before its row says so (ms).
 pub const STILL_TRYING_AFTER: u64 = 10_000;
@@ -57,8 +58,8 @@ impl<'a> Mark<'a> {
 }
 
 /// The one line for writes kept on this device, or nothing at all. The runtime draws it as the last child of the
-/// root, and `components.css` holds it to the viewport's bottom inside the flow.
+/// root, a thing of the `line` layer at the foot of the window (`floor.ts`).
 pub(crate) fn kept_line<M>(kept_here: bool) -> Node<M> {
     let line = kept_here.then(|| ("offline".to_owned(), para("offline", OFFLINE)));
-    view! { Div "pinned" => line }
+    view! { Div "pinned" {Data("foot") => "line"} => line }
 }
