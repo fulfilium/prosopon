@@ -67,7 +67,9 @@ children that hold the focused one: a longer run first; of one length, the node'
 then the other; then the run that reaches further past the focused child; and the focused child
 alone at the end. The node takes the first whose children are all drawn whole in its rectangle, so
 a larger viewport never draws fewer of its children. Which neighbour is drawn can differ between
-two sizes. `place` gives a node with children behind a crumb row and divides the rest by the
+two sizes. `Measures::tall` is the least height of a flowing page in a stack; pages side by side
+ask no height, since leaving one out would give no page more. So a window too low for a stack
+still draws every page that its width holds. `place` gives a node with children behind a crumb row and divides the rest by the
 shares, each child at least its least size, along the drawn axis. The answer (`Arranged`) holds the drawn tiles
 (`Placed`: a rectangle, a page and its `Opens`), the dividers with their `Stop`s (each gives the two
 children beside it a weight up to the policy's steps), and the crumb rows. Together they cover the

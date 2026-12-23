@@ -65,6 +65,7 @@ pub struct Row<P> {
     pub rect: Rect,
     /// The node's place: each child's index from the root down, empty for the root.
     pub node: Vec<usize>,
+    /// The axis the node is drawn on, which may be the other than its own.
     pub axis: Axis,
     pub shown: Vec<Crumb<P>>,
     pub more: Vec<Crumb<P>>,

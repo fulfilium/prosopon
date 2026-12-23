@@ -77,7 +77,7 @@ fn main() {
         divider: Px(16),
         row: Px(40),
         crumb: Px(0),
-        tall: Px(0),
+        tall: Px(320),
         root_row: RootRow::Top,
     };
     let wide = arrange(&tiles, viewport(1280, 800), &m);
