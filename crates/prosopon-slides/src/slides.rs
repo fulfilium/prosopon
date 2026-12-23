@@ -84,7 +84,9 @@ fn heard(input: Input) -> Option<Msg> {
             "lost the connection to the deck's place".to_owned(),
         )),
         Input::Held { ask, .. } => match ask {},
-        Input::Opened { .. }
+        Input::Kept { .. }
+        | Input::Added { .. }
+        | Input::Opened { .. }
         | Input::Lost {
             ask: Hearing::Pressing(_),
         } => None,

@@ -298,8 +298,9 @@ fn typeset_answered(count: i64, answer: Answer<Text>) -> Vec<Effect> {
 fn heard(input: prosopon::Input<Nothing, Never, Ask, Never>) -> Option<Act> {
     match input {
         prosopon::Input::Answered { ask, answer } => Some(Act::Answered(ask, answer)),
-        prosopon::Input::Context(Nothing {}) => None,
+        prosopon::Input::Context(Nothing {}) | prosopon::Input::Kept { .. } => None,
         prosopon::Input::Held { ask: never, .. }
+        | prosopon::Input::Added { ask: never, .. }
         | prosopon::Input::Heard { ask: never, .. }
         | prosopon::Input::Opened { ask: never }
         | prosopon::Input::Lost { ask: never } => match never {},

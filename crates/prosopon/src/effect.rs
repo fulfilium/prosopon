@@ -3,6 +3,7 @@ use ts_rs::TS;
 use viewtree::Scroll;
 use viewtree::asks::Handle;
 
+use crate::kept::Thing;
 use crate::never::Never;
 use crate::slot::Slot;
 
@@ -46,6 +47,13 @@ pub enum Effect<A, P, X> {
         #[ts(type = "unknown")]
         body: P,
     },
+    /// Add `things` to what this device keeps; `Input::Kept` answers through `ask` once they are there or cannot be.
+    Keep {
+        ask: A,
+        things: Vec<Thing>,
+    },
+    /// Forget all this device keeps for the page. Each tab then starts again, so nothing answers.
+    Forget,
     /// Answered with the instant in epoch ms, `after` ms from now.
     Timer {
         ask: A,
@@ -120,6 +128,11 @@ impl<A, P, X> Effect<A, P, X> {
                 path,
                 body,
             },
+            Effect::Keep { ask, things } => Effect::Keep {
+                ask: f(ask),
+                things,
+            },
+            Effect::Forget => Effect::Forget,
             Effect::Timer { ask, after } => Effect::Timer { ask: f(ask), after },
             Effect::Focus { field } => Effect::Focus { field },
             Effect::Scroll { to } => Effect::Scroll { to },

@@ -6,6 +6,7 @@ import { VERDICTS } from "../wire/generated/prosopon"
 import type { Effect, Input } from "../wire/generated/prosopon"
 import type { Answer, Handle } from "../wire/generated/viewtree"
 import announce from "./announce"
+import type device from "./device"
 import effects from "./effects"
 import floor from "./floor"
 import host from "./host"
@@ -24,7 +25,8 @@ export namespace plain {
   // `flags` is what `make` reads, `null` when left out; `listen` hears the program's sources, which a page without any
   // leaves out; `surroundings` tells it where it is. `ports` and `handlers` replace the defaults one by one: a path read
   // or posted is refused, a notice is `toast`, and an effect the page has no use for is told to the reader. `door` draws
-  // blocks, and left out a block is its words. Such a page has no foreign part.
+  // blocks, and left out a block is its words. `device` is where the page keeps things; a page that keeps nothing leaves
+  // it out. Such a page has no foreign part.
   export type Spec<I extends host.Input, V> = {
     readonly page: string
     readonly make: Full<I, V>["make"]
@@ -34,6 +36,7 @@ export namespace plain {
     readonly ports?: Partial<effects.Ports>
     readonly handlers?: Partial<Full<I, V>["handlers"]>
     readonly door?: painter.Door
+    readonly device?: device.T
   }
 
   const noParts: Full<host.Input, never>["parts"] = { draw: () => document.createTextNode(""), gone: () => {}, refresh: () => false }
@@ -63,7 +66,7 @@ export namespace plain {
         box,
         around: { box },
         verdicts: VERDICTS,
-        handlers: { ...effects.performs<Around>(ports), Rendered: unused, Again: unused, Go: unused, Leave: unused, Replace: unused, Back: unused, Release: unused, ...spec.handlers },
+        handlers: { ...effects.performs<Around>(ports), ...(spec.device?.performs ?? { Keep: unused, Forget: unused }), Rendered: unused, Again: unused, Go: unused, Leave: unused, Replace: unused, Back: unused, Release: unused, ...spec.handlers },
         layer: null,
         keeps: () => false,
         standing: { shown: () => "Drawn", hear: () => () => {} },
