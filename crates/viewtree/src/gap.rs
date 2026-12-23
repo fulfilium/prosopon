@@ -3,14 +3,14 @@
 //! A tap takes at once, so a row says nothing while its write is on its way. Only a write that has gone on past
 //! ten seconds, or that the store refused, speaks, and it speaks where the row's facts are. A write kept on this
 //! device for want of the connection is one line for the page, and never a mark on a row. The runtime draws it: it is
-//! the root's last child in the flow, held to the bottom of the viewport, so the page has room under its last row as tall as
-//! the line and the line covers nothing once the page is scrolled to its end.
+//! the root's last child and says it stands at the foot in the `line` layer (`web/src/prosopon/floor.ts`), which places it
+//! and ends the page with room for it, so the line covers nothing once the page is scrolled to its end.
 
+use crate::Attr::Data;
 use crate::kit::para;
 use crate::node::Node;
 use crate::state::{Gap, Unsettled};
 use crate::view;
-use crate::Attr::Data;
 
 /// How long a write may be on its way before its row says so (ms).
 pub const STILL_TRYING_AFTER: u64 = 10_000;
