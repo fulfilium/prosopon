@@ -11,6 +11,8 @@
 // where the tile reaches the window's bottom, and the sheets. The window's foot is every thing, so that what stands
 // outside the tiles never covers what stands in one: there a thing of a tile counts as high as it reaches above the
 // window's bottom.
+//
+// A thing drawn outside the tiles can answer something inside one: `answer` says so, and it then stands in that tile.
 
 import scroll from "./scroll"
 
@@ -67,6 +69,22 @@ export namespace floor {
 
   const TILE = ".tiled > .tile"
 
+  const answered = new WeakMap<Element, Element>()
+  const ANSWERED = "prosopon:answered"
+
+  // `thing` answers `within`, or nothing: it stands in the tile that draws `within`, for as long as that tile draws it.
+  export const answer = (thing: Element, within: Element | undefined): void => {
+    if (within === undefined) answered.delete(thing)
+    else answered.set(thing, within)
+    document.dispatchEvent(new Event(ANSWERED))
+  }
+
+  const tileOf = (thing: Element): HTMLElement | null => {
+    const tile = answered.get(thing)?.closest<HTMLElement>(TILE)
+    // A tile that is not drawn has no foot to stand in.
+    return tile != null && tile.getClientRects().length > 0 ? tile : thing.closest<HTMLElement>(TILE)
+  }
+
   type Place = { held: Foot; room: number }
 
   const layerOf = (e: Element): Layer | undefined => LAYERS.find(l => l === e.getAttribute("data-foot"))
@@ -110,7 +128,7 @@ export namespace floor {
     const publish = (): void => {
       const things = [...document.querySelectorAll<HTMLElement>("[data-foot]")].flatMap(e => {
         const layer = layerOf(e)
-        return layer === undefined ? [] : [{ e, layer, tile: e.closest<HTMLElement>(TILE), height: measure(e, layer) }]
+        return layer === undefined ? [] : [{ e, layer, tile: tileOf(e), height: measure(e, layer) }]
       })
       // A tile that no longer scrolls itself reads the window's foot again.
       for (const alone of document.querySelectorAll<HTMLElement>(":not(.tiled) > .tile"))
@@ -156,6 +174,8 @@ export namespace floor {
       { passive: true, capture: true },
     )
     window.addEventListener("resize", publish)
+    // Read once the caller has drawn what it says it about.
+    document.addEventListener(ANSWERED, () => queueMicrotask(publish))
     new MutationObserver(publish).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "data-foot", "class", "style"] })
     publish()
   }

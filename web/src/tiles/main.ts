@@ -39,7 +39,7 @@ const foot = (root: HTMLElement): (() => void) => {
   line.append(text("p", "Offline. Writes are kept on this device."))
   const box = Object.assign(document.createElement("div"), { className: "toast", hidden: true })
   box.dataset["foot"] = "notice"
-  const notices = toast.host({ box: () => box, now: () => performance.now(), anchor: () => {}, changed: () => {} })
+  const notices = toast.host({ box: () => box, now: () => performance.now(), changed: () => {} })
   let sheet: HTMLElement | null = null
   const close = (): void => {
     sheet?.remove()
