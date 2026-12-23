@@ -4,6 +4,19 @@ A page framework. A program is a model, a pure `update` and a `view`; a small ho
 
 Every public item of the library crates is in the catalogue: one line each for the crates a page is written with, by name for the others. It is computed from the sources: `cargo run -p catalogue` prints it, `cargo run -p catalogue -- <crate>` prints one crate whole, and `nix build .#catalogue` gives it as a file. CI fails when the sources break a rule of the generator.
 
+## Try it
+
+With [Nix](https://nixos.org/download/) and git:
+
+```
+git clone https://github.com/fulfilium/prosopon && cd prosopon
+nix run .#prosopon-counter
+```
+
+If Nix answers that an experimental feature is disabled, add `--extra-experimental-features 'nix-command flakes'` after `nix`. The first run downloads the toolchain and compiles, then prints `http://127.0.0.1:8788/`. Open it: a number and a button that adds one.
+
+The whole program is [crates/prosopon-counter/src/lib.rs](crates/prosopon-counter/src/lib.rs). Change the button's words there, stop the server (Ctrl-C) and run the second command again; the dependencies are not compiled again.
+
 ## A program
 
 A program implements `viewtree::Program`. Its associated types are:
@@ -24,46 +37,7 @@ Its functions are:
 
 A program has no cause, and no `owes` or `settles`. The runtime works out which readings answer the person from the state each reading was read at, and a reading that would move the rows in view waits behind "N updates" ([docs/cause-derived.md](docs/cause-derived.md)).
 
-A counter:
-
-```rust
-use viewtree::node::{el, text};
-use viewtree::{Node, Program, Tag};
-
-#[derive(Clone)]
-enum Msg {
-    Add,
-}
-
-struct Counter;
-
-impl Program for Counter {
-    type Model = u8;
-    type Msg = Msg;
-    type Effect = ();
-    type Flags = ();
-    type Slot = ();
-    type Sub = ();
-
-    fn init((): ()) -> (u8, Vec<()>) {
-        (0, Vec::new())
-    }
-
-    fn update(model: &mut u8, msg: Msg) -> Vec<()> {
-        match msg {
-            Msg::Add => *model += 1,
-        }
-        Vec::new()
-    }
-
-    fn view(model: &u8) -> Node<Msg> {
-        el(Tag::Div)
-            .child(text(model.to_string()))
-            .child(el(Tag::Button).click(Msg::Add).child("Add").node())
-            .node()
-    }
-}
-```
+[The counter](crates/prosopon-counter/src/lib.rs) is the smallest one. To go on a page a program also says, as `viewtree::host::Hosted`, how its effects and answers cross to the host; one that asks its host nothing says only `impl Silent`. [web/src/counter/main.ts](web/src/counter/main.ts) mounts it.
 
 `viewtree::Runtime<P>` steps a program. `prosopon-slides` and `prosopon-viewer` are programs of this kind.
 
@@ -74,6 +48,8 @@ impl Program for Counter {
 - `crates/viewtree`: the view tree, the keyed diff, the patch format and the runtime
 - `crates/tiles`: a tree of pages arranged for a viewport
 - `crates/prosopon`: the effects a page asks of its host and the inputs the host answers with
+- `crates/prosopon-counter`, `web/src/counter`: the counter, the smallest page
+- `crates/wire`: writes the TypeScript of the contract (`scripts/wire.sh`)
 - `crates/prosopon-example`, `web/src/example`: a counter, a feed a clock adds to, a keyed list and a block, and tasks kept in a store
 - `crates/prosopon-slides`, `web/src/slides`, `web/slides/deck.typ`: a slide deck you present from, each slide a page of
   a Typst document
@@ -95,13 +71,8 @@ impl Program for Counter {
 
 ## Run an application
 
-flooper is a Linux program, not a page: `nix run .#flooper` opens its window and takes the default sound card, which must
-give 32-bit floats at 48 kHz in and out. `r` records, `s` stops, `o` overdubs, `p` plays; the up and down arrows set the gain;
-escape quits; a click on a button presses it. It prints its log's loops and the blocks that missed their deadline when it
-closes. `cargo run --release -p flooper --example measure` runs a minute of play on a driver with no device and prints the
-same counts, the delay from a press to its sound and the allocations inside the audio blocks.
-
 ```
+nix run .#prosopon-counter
 nix run .#prosopon-example
 nix run .#prosopon-slides
 nix run .#prosopon-viewer
@@ -127,6 +98,12 @@ open `http://<host>:8788/#prosopon/1` on the computer that shows it and `http://
 phone. Pages with the same name in the address (`prosopon`) share one place, which the server holds in memory: a press or a
 tap on either writes it, and both move when the server sends it. The remote shows a big Back and Next, the slide's notes and
 "n of N". The server asks nobody who they are, so name an address only a network you trust can reach.
+
+flooper is a Linux program, not a page: `nix run .#flooper` opens its window and takes the default sound card, which must
+give 32-bit floats at 48 kHz in and out. `r` records, `s` stops, `o` overdubs, `p` plays; the up and down arrows set the gain;
+escape quits; a click on a button presses it. It prints its log's loops and the blocks that missed their deadline when it
+closes. `cargo run --release -p flooper --example measure` runs a minute of play on a driver with no device and prints the
+same counts, the delay from a press to its sound and the allocations inside the audio blocks.
 
 ## Test
 
