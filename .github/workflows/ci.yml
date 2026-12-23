@@ -156,11 +156,19 @@ jobs:
 
   split:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        run:
+          - python3 -I scripts/quickstart-split.py .#prosopon-counter
+          - echo "measure jobs1 $(scripts/served.sh counter_bg.wasm .#prosopon-counter --max-jobs 1)"
+          - echo "measure jobs32 $(scripts/served.sh counter_bg.wasm .#prosopon-counter --max-jobs 32)"
+          - bash scripts/vendor-once.sh
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
       - uses: cachix/install-nix-action@2126ae7fc54c9df00dd18f7f18754393182c73cd # v31.9.1
-      - run: python3 -I scripts/quickstart-split.py .#prosopon-example
+      - run: ${{ matrix.run }}
 
   # The merge gate reads this name.
   check:
