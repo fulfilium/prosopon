@@ -51,8 +51,18 @@ async function place(request, response, held, stream) {
   response.writeHead(200).end(String(written))
 }
 
+// The path a request names, or undefined where it names no address: `//?again` has no host, `/%` is no escape.
+const pathOf = url => {
+  try {
+    return normalize(decodeURIComponent(new URL(url, "http://localhost").pathname))
+  } catch {
+    return undefined
+  }
+}
+
 createServer(async (request, response) => {
-  const path = normalize(decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname))
+  const path = pathOf(request.url ?? "/")
+  if (path === undefined) return void response.writeHead(400).end("not an address")
   const named = PLACE.exec(path)
   if (named !== null) return place(request, response, deck(named[1]), named[2] !== undefined)
   const file = resolve(join(base, path.endsWith("/") ? `${path}index.html` : path))

@@ -6,8 +6,9 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import type { Page } from "./cdp";
-import { PHONE, serve, suite } from "./harness";
+import type { Page } from "../harness/cdp";
+import { PHONE, suite } from "../harness/harness";
+import { serve } from "./apps";
 
 const PICTURES = join("web", "e2e", "recipes");
 const BASE = await serve("recipes");

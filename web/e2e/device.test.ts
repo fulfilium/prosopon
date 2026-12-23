@@ -4,8 +4,9 @@
  */
 
 import assert from "node:assert/strict";
-import type { Page } from "./cdp";
-import { serve, suite } from "./harness";
+import type { Page } from "../harness/cdp";
+import { suite } from "../harness/harness";
+import { serve } from "./apps";
 
 const browser = await suite("device");
 const BASE = await serve("hosts");

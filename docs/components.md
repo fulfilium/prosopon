@@ -55,7 +55,12 @@ act  : Known S × Act → Update S      Update S: the monoid of events on S (non
 view : Known S → Node Act
 ```
 
-This is `viewtree::page::Page` without its runner items: `init`, `Flags` and `Effect` belong to the
+A part is the meaning this plan builds on, not a type to write today. Write a `Program`, and write a
+`viewtree::page::Page` only for a page that writes parts kept in a Prodrome store and has the
+runtime send each write and show where it stands, as the recipe box does: that second form is an
+experiment and may change ([one-machine.md](one-machine.md)).
+
+A part is `viewtree::page::Page` without its runner items: `init`, `Flags` and `Effect` belong to the
 root that runs a part, and `now` is a reading of `Known`. A page is a part at the root. A row, a
 sheet and a whole route table are parts too. There is no second kind, so no question of "how a
 component and a page fit together" arises.

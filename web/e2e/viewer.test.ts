@@ -13,7 +13,8 @@ import { cpSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { fixtureStores } from "./fixture";
-import { serve, suite } from "./harness";
+import { suite } from "../harness/harness";
+import { serve } from "./apps";
 
 const app = await suite("viewer", [1280, 720]);
 // The geneses of the two fixture stores that refer to each other, which the fixture writes with them.
