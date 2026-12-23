@@ -133,12 +133,14 @@ types, reorders, and checks each row kept its words.
 
 ## Browser scenes for an application outside this repository
 
-The harness of this repository's browser scenes is in `web/e2e/`: `cdp.ts` drives Chromium over the DevTools Protocol
-with no dependency, and `harness.ts` gives a file one headless browser, a phone-sized page and `scene`, which keeps a
-screenshot of the page when it fails. An application in another repository takes the directory from its framework input
-(`${prosopon}/web/e2e/`, and `web/test/node.d.ts`, which the one in `web/e2e/` augments) and bundles its
-scenes with `esbuild` as `scripts/web-test.sh` does. It serves its own built page, which holds `serve.mjs` beside it, with
-`serveSite(site)`; `serve(app)` is that after building one of this repository's applications.
+The harness of this repository's browser scenes is in `web/harness/`, which holds nothing about this repository: `cdp.ts`
+drives Chromium over the DevTools Protocol with no dependency, `harness.ts` gives a file one headless browser, a
+phone-sized page and `scene`, which keeps a screenshot of the page when it fails, and `node.d.ts` declares the part of
+node they call. An application in another repository takes that directory from its framework input
+(`${prosopon}/web/harness/`) and bundles its scenes with `esbuild` as `scripts/web-test.sh` does. It serves its own built
+page, which holds `serve.mjs` beside it, with `serveSite(site)`. Another server of its own, a second process a scene talks
+to, it starts with `served(command, args)`, which answers the address the command prints and a `stop` that answers once the
+process is gone; a scene that stops it and starts it again on the same port has a server that went away and came back.
 
 ## A Typst document in the page
 

@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PHONE, serveSite, suite } from "./harness";
+import { PHONE, serveSite, suite } from "../harness/harness";
 
 const app = await suite("field", PHONE);
 

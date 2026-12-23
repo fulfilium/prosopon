@@ -1,7 +1,8 @@
 /** The counter (`web/run.sh counter`), the README's first page: what it shows and what a tap does, at a phone's width and at a desk's. */
 
 import { join } from "node:path";
-import { PHONE, SHOTS, serve, suite } from "./harness";
+import { PHONE, SHOTS, suite } from "../harness/harness";
+import { serve } from "./apps";
 
 const phone = await suite("counter", PHONE);
 const BASE = await serve("counter");

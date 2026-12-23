@@ -1,9 +1,9 @@
 // What a browser scene needs: one headless browser for the file, a phone-sized page, and `scene`, which names a test and
 // keeps a screenshot of the page when it fails.
 
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { after, test } from "node:test";
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -53,37 +53,46 @@ export async function suite(prefix: string, size: readonly [number, number] = PH
   };
 }
 
+/** A command that is serving: the address it printed, and its end. */
+export interface Server {
+  readonly address: string;
+  /** Kills it, and answers once it is gone, so what follows can take its port. */
+  stop: () => Promise<void>;
+}
+
+/**
+ * Runs a command that serves until killed and prints its address as its one line. It runs until `stop`: no hook is made
+ * here, because a hook made inside a test ends with that test.
+ */
+export async function served(command: string, args: readonly string[]): Promise<Server> {
+  const server = spawn(command, args, { stdio: ["ignore", "pipe", "inherit"] });
+  const gone = new Promise<void>((done) => server.on("exit", () => done()));
+  const address = await new Promise<string>((found, lost) => {
+    server.on("error", lost);
+    server.on("exit", (code) => lost(new Error(`${command} ${args.join(" ")} ended (${code}) before it served`)));
+    server.stdout?.on("data", (line) => found(line.toString().trim()));
+  });
+  return {
+    address,
+    stop: () => {
+      server.kill();
+      return gone;
+    },
+  };
+}
+
+/** `served` until the file's tests end. Call it outside a test. */
+export async function servedForSuite(command: string, args: readonly string[]): Promise<string> {
+  const server = await served(command, args);
+  after(server.stop);
+  return server.address;
+}
+
 /**
  * Serves a built page's directory on a free loopback port until the file's tests end, and answers its address. The
  * directory holds `serve.mjs`, the file server, beside the page, as every build of a Prosopon page leaves it, so a page
  * built outside this repository is served by the same harness as the ones in it.
  */
 export async function serveSite(site: string): Promise<string> {
-  return served("node", [join(site, "serve.mjs"), site, "0"]);
-}
-
-/** Runs a command that serves until killed, and answers the address it prints as its one line. */
-async function served(command: string, args: readonly string[]): Promise<string> {
-  const server = spawn(command, args, { stdio: ["ignore", "pipe", "inherit"] });
-  after(() => void server.kill());
-  return new Promise<string>((found, lost) => {
-    server.on("error", lost);
-    server.on("exit", (code) => lost(new Error(`${command} ${args.join(" ")} ended (${code}) before it served`)));
-    server.stdout?.on("data", (line) => found(line.toString().trim()));
-  });
-}
-
-/**
- * Serves the application `app` as it is shipped, `nix build .#prosopon-<app>`, which leaves out any file git does not
- * track. With nothing to add, the flake's own app serves it. `prepare` adds what the scene reads from the same host, to a
- * copy of the built page, because the store is read-only.
- */
-export async function serve(app: string, prepare?: (site: string) => void): Promise<string> {
-  const flake = `.#prosopon-${app}`;
-  if (prepare === undefined) return served("nix", ["run", flake, "--", "0"]);
-  const built = execFileSync("nix", ["build", flake, "--no-link", "--print-out-paths"], { encoding: "utf8" }).trim();
-  const site = mkdtempSync(join(tmpdir(), `prosopon-${app}-`));
-  execFileSync("cp", ["-r", "--no-preserve=mode", `${built}/.`, site], { encoding: "utf8" });
-  prepare(site);
-  return serveSite(site);
+  return servedForSuite("node", [join(site, "serve.mjs"), site, "0"]);
 }
