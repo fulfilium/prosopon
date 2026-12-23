@@ -9,7 +9,8 @@
 //
 // On a tiled page each tile scrolls itself and has its own foot: the things drawn in it, the things outside every tile
 // where the tile reaches the window's bottom, and the sheets. The window's foot is every thing, so that what stands
-// outside the tiles never covers what stands in one.
+// outside the tiles never covers what stands in one: there a thing of a tile counts as high as it reaches above the
+// window's bottom.
 
 import scroll from "./scroll"
 
@@ -28,10 +29,11 @@ export namespace floor {
   export const foot = (things: readonly Thing[]): Foot =>
     things.reduce<Foot>((all, t) => ({ ...all, [t.layer]: Math.max(all[t.layer], t.height) }), EMPTY)
 
-  // The top of the layers given: one that stands on the others adds its height, one that stands over them reaches as far
+  // The top after one more layer: one that stands on the others adds its height, one that stands over them reaches as far
   // as it is high.
-  const reach = (heights: Foot, layers: readonly Layer[]): number =>
-    layers.reduce((top, l) => (STANDS[l] === "On" ? top + heights[l] : Math.max(top, heights[l])), 0)
+  const on = (top: number, layer: Layer, height: number): number => (STANDS[layer] === "On" ? top + height : Math.max(top, height))
+
+  const reach = (heights: Foot, layers: readonly Layer[]): number => layers.reduce((top, l) => on(top, l, heights[l]), 0)
 
   // Where a thing of `layer` has its bottom edge.
   export const stand = (heights: Foot, layer: Layer): number =>
@@ -39,6 +41,26 @@ export namespace floor {
 
   // The top of what stands on the page. A sheet is not counted: it lies over the page and ends no part of it.
   export const top = (heights: Foot): number => reach(heights, LAYERS.filter(l => STANDS[l] === "On"))
+
+  // A tile's things, and how far above the window's bottom it ends.
+  export type Tile = { readonly gap: number; readonly things: readonly Thing[] }
+
+  // The window's foot: `outside` are the things that stand outside every tile, and the sheets, which are fixed to the
+  // window wherever they are drawn. After each layer the top is the higher of the window's own things on the top so far
+  // and, for each tile that has a thing in that layer, the upper edge of that thing. With no tile it is `foot(outside)`.
+  export const across = (outside: readonly Thing[], tiles: readonly Tile[]): Foot => {
+    const own = foot(outside)
+    let edges = tiles.map(t => ({ at: t.gap, heights: foot(t.things) }))
+    let top = 0
+    const heights = { ...EMPTY }
+    for (const layer of LAYERS) {
+      edges = edges.map(({ at, heights }) => ({ heights, at: on(at, layer, STANDS[layer] === "On" ? heights[layer] : own[layer]) }))
+      const next = Math.max(on(top, layer, own[layer]), ...edges.filter(e => e.heights[layer] > 0).map(e => e.at))
+      heights[layer] = STANDS[layer] === "On" ? next - top : own[layer]
+      top = next
+    }
+    return heights
+  }
 
   // While a sheet is open no layer gets lower, so a thing that leaves moves nothing under a finger.
   export const held = (before: Foot, now: Foot): Foot => (now.sheet === 0 ? now : foot(LAYERS.flatMap(layer => [before, now].map(f => ({ layer, height: f[layer] })))))
@@ -82,21 +104,32 @@ export namespace floor {
       return e.offsetHeight + parseFloat(style.marginTop) + parseFloat(style.marginBottom)
     }
 
+    // How far above the window's bottom a box ends.
+    const under = (box: DOMRect): number => Math.max(0, root.clientHeight - box.bottom)
+
     const publish = (): void => {
       const things = [...document.querySelectorAll<HTMLElement>("[data-foot]")].flatMap(e => {
         const layer = layerOf(e)
-        return layer === undefined ? [] : [{ e, layer, tile: e.closest<HTMLElement>(TILE) }]
+        return layer === undefined ? [] : [{ e, layer, tile: e.closest<HTMLElement>(TILE), height: measure(e, layer) }]
       })
       // A tile that no longer scrolls itself reads the window's foot again.
       for (const alone of document.querySelectorAll<HTMLElement>(":not(.tiled) > .tile"))
         for (const name of ["--floor", "--room"]) alone.style.removeProperty(name)
 
-      for (const at of [null, ...document.querySelectorAll<HTMLElement>(TILE)]) {
+      const tiles = [...document.querySelectorAll<HTMLElement>(TILE)]
+      for (const at of [null, ...tiles]) {
         if (at !== null) sizes.observe(at, { box: "border-box" })
         const box = at?.getBoundingClientRect() ?? new DOMRect(0, 0, root.clientWidth, root.clientHeight)
-        const gap = Math.max(0, root.clientHeight - box.bottom)
+        const gap = under(box)
         const here = things.filter(t => at === null || t.tile === at || STANDS[t.layer] === "Over" || (t.tile === null && gap < 1))
-        const now = foot(here.map(t => ({ layer: t.layer, height: Math.max(0, measure(t.e, t.layer) - (STANDS[t.layer] === "Over" ? gap : 0)) })))
+        // A sheet is read from this foot's bottom.
+        const now =
+          at === null
+            ? across(
+                here.filter(t => t.tile === null || STANDS[t.layer] === "Over"),
+                tiles.map(tile => ({ gap: under(tile.getBoundingClientRect()), things: here.filter(t => t.tile === tile && STANDS[t.layer] === "On") })),
+              )
+            : foot(here.map(t => ({ layer: t.layer, height: Math.max(0, t.height - (STANDS[t.layer] === "Over" ? gap : 0)) })))
         // The things' places first: the room is read off the page as they leave it.
         // Each thing is placed by one foot: its tile's, or the window's.
         for (const t of here.filter(t => t.tile === at && STANDS[t.layer] === "On")) {
