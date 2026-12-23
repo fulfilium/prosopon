@@ -150,13 +150,18 @@ impl<C> Mint<C> {
         ticks
     }
 
+    fn tick(&mut self) -> Tick<C> {
+        let tick = Tick::at(self.next);
+        self.next += 1;
+        tick
+    }
+
     pub(crate) fn step<M: Machine<Clock = C>>(
         &mut self,
         machine: &mut M,
         input: M::In<'_>,
     ) -> M::Out {
-        let tick = Tick::at(self.next);
-        self.next += 1;
+        let tick = self.tick();
         machine.step(tick, input)
     }
 }
@@ -242,7 +247,12 @@ impl<C: Clock> Runner<C> {
         self.mint.block(len)
     }
 
-    /// The next tick.
+    /// The next tick, for a buffer's end: a program that steps this clock from outside writes and reads with it.
+    pub fn tick(&mut self) -> Tick<C> {
+        self.mint.tick()
+    }
+
+    /// One tick of `machine`.
     pub fn step<M: Machine<Clock = C>>(&mut self, machine: &mut M, input: M::In<'_>) -> M::Out {
         self.mint.step(machine, input)
     }
