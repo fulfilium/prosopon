@@ -95,6 +95,18 @@ fn start() -> Tiles<Pane> {
     Tiles::new(home, Policy::default()).expect("one list is a well-formed home")
 }
 
+/// Two workspaces under a root that draws them as `fit` says.
+fn two_workspaces(fit: Fit) -> Tiles<Pane> {
+    let mut home = Node::of(
+        Axis::Across,
+        fit,
+        Part::new(Share::ONE, Tree::Leaf(Pane::Notes)),
+    );
+    home.after
+        .push(Part::new(Share::ONE, Tree::Leaf(Pane::Note(7))));
+    Tiles::new(home, Policy::default()).expect("two pages are a well-formed home")
+}
+
 fn print(tiles: &Tiles<Pane>) -> String {
     format!("{:?}", tiles.focused())
 }
@@ -168,8 +180,16 @@ proptest! {
 
     /// Tiles stand in the room, none over another.
     #[test]
-    fn tiles_stand_apart_in_the_room(steps in steps(), w in 300u32..1700) {
-        let tiles = painted(&follow(start(), &steps), &Shares::default(), w).tiles;
+    fn tiles_stand_apart_in_the_room(
+        steps in steps(),
+        home in prop_oneof![
+            Just(start()),
+            Just(two_workspaces(Fit::Never)),
+            Just(two_workspaces(Fit::Fits)),
+        ],
+        w in 300u32..1700,
+    ) {
+        let tiles = painted(&follow(home, &steps), &Shares::default(), w).tiles;
         for (i, a) in tiles.iter().enumerate() {
             let r = a.rect;
             prop_assert!(r.x + r.w <= w && r.y + r.h <= 800, "{:?} outside {}×800", r, w);

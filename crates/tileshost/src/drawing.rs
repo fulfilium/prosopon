@@ -2,7 +2,7 @@
 //! pixels at the 16px root, where each tile, crumb row and divider stands.
 
 use serde::Serialize;
-use tiles::{Act, Arranged, At, Axis, Measures, Pin, Px, Rect, Tiles, Viewport};
+use tiles::{Act, Arranged, At, Axis, Fit, Measures, Pin, Px, Rect, Tiles, Viewport};
 use ts_rs::TS;
 
 use crate::Dressed;
@@ -166,9 +166,10 @@ pub struct Painted<P: Dressed> {
     pub root: Option<tiles::Row<P>>,
 }
 
-/// `tiles` as the room draws them. Where the root has a crumb row, the bar, its band stands
-/// outside the room: the arrangement is given the room and that band, and a bar at its top is cut
-/// back off the rectangles.
+/// `tiles` as the room draws them. A root of tabs with more than one child has a crumb row, the
+/// bar, whose band stands outside the room: the arrangement is given the room and that band, and a
+/// bar at its top is cut back off the rectangles. A root that fits has a bar only while a child is
+/// behind, so its bar is cut from the room itself.
 #[must_use]
 pub fn draw<P: Dressed>(
     tiles: &Tiles<P>,
@@ -178,7 +179,10 @@ pub fn draw<P: Dressed>(
 ) -> Painted<P> {
     let m = &way.measures;
     let shown = shares.shown(tiles);
-    let band = if shown.root().len() > 1 { m.row } else { Px(0) };
+    let band = match shown.root().fit {
+        Fit::Never if shown.root().len() > 1 => m.row,
+        Fit::Never | Fit::Fits => Px(0),
+    };
     let Arranged {
         tiles: placed,
         dividers,
