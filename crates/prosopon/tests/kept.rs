@@ -1,7 +1,7 @@
 //! Things cross the bridge as they are, and what does not say bytes is refused.
 
 use proptest::prelude::*;
-use prosopon::{Device, Input, Keeping, Named, Never, Nothing, Thing};
+use prosopon::{Device, Effect, Input, Keeping, Never, Nothing, Thing};
 use viewtree::Beside;
 
 type In = Input<Nothing, Never, u32, u32, Beside>;
@@ -53,7 +53,12 @@ fn what_the_host_says_is_read_once_and_nothing_else_is() {
 #[test]
 fn a_thing_goes_to_the_host_under_its_sha_256() {
     assert_eq!(
-        serde_json::json!(Named::from(Thing::from("abc".to_owned()))),
-        serde_json::json!({ "name": "ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0=", "thing": "YWJj" })
+        serde_json::json!(Effect::<u32, serde_json::Value, Never>::Keep {
+            ask: 7,
+            things: vec![Thing::from("abc".to_owned())]
+        }),
+        serde_json::json!({ "type": "Keep", "ask": 7, "things": [
+            { "name": "ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0=", "thing": "YWJj" }
+        ] })
     );
 }

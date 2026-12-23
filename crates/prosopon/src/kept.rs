@@ -66,21 +66,25 @@ impl FromJson for Thing {
     }
 }
 
-/// A thing to keep under its name, the SHA-256 of its bytes. The program names it, because the browser's
-/// own hash answers later, and a page that closes in between would lose the thing.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-pub struct Named {
+/// A thing as the host is asked to keep it: with its name, the SHA-256 of its bytes. It is named here because the
+/// browser's own hash answers later, and a page that closes in between would lose the thing.
+#[derive(Debug, Serialize, TS)]
+pub struct Named<'a> {
     name: String,
-    thing: Thing,
+    thing: &'a Thing,
 }
 
-impl From<Thing> for Named {
-    fn from(thing: Thing) -> Self {
+impl<'a> From<&'a Thing> for Named<'a> {
+    fn from(thing: &'a Thing) -> Self {
         Self {
             name: STANDARD.encode(Sha256::digest(thing.bytes())),
             thing,
         }
     }
+}
+
+pub(crate) fn named<S: Serializer>(things: &[Thing], to: S) -> Result<S::Ok, S::Error> {
+    to.collect_seq(things.iter().map(Named::from))
 }
 
 /// What the device held when the page opened: a part of the program's flags, so its first picture
