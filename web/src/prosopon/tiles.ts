@@ -227,14 +227,16 @@ export namespace tiles {
     }
 
     // What stands still in a tile whose scroller changes, which the person sees: what they last pressed in it while it is
-    // on screen (the row clicked), else the element crossing the top of what the tile shows, else its page.
+    // on screen (the row clicked), else the element crossing the top of what the tile shows, else its page. What stands at
+    // the foot (`floor`) does not move with the page, so it holds nothing still.
     const anchor = (t: Tile<L>): Element => {
       const box = t.root.getBoundingClientRect()
       const shown = (e: Element): boolean => {
         const r = e.getBoundingClientRect()
         return r.bottom > Math.max(box.top, 0) && r.top < Math.min(box.bottom, window.innerHeight)
       }
-      if (t.pressed !== null && t.pressed.isConnected && t.root.contains(t.pressed) && shown(t.pressed)) return t.pressed
+      const moves = (e: Element): boolean => e.isConnected && t.root.contains(e) && e.closest("[data-foot]") === null
+      if (t.pressed !== null && moves(t.pressed) && shown(t.pressed)) return t.pressed
       const top = document.elementsFromPoint(box.left + box.width / 2, Math.max(box.top, 0) + 1).find(e => e !== t.root && t.root.contains(e))
       return top ?? t.root.firstElementChild ?? t.root
     }
