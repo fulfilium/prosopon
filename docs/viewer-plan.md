@@ -130,7 +130,8 @@ figures: 3.4 s, 27.1 MB of the site's files, and 124 KB of objects. The script g
 with the other measures so the figures can be repeated.
 
 **What the checks print**, one line `measure <name> <value>` each: `quickstart_seconds`, on the default branch, from
-`nix run .#prosopon-example` on a runner with no cache of ours until the page, its script and its module answer; the bytes
+`nix run .#prosopon-counter` on a runner with no cache of ours until the page, its script and its module answer; `quickstart_edit_seconds`,
+the same after one word of the counter changes; the bytes
 of the viewer's and the typesetter's modules, as built and compressed; and the times of `web/e2e/viewer-measure.ts`, which
 says what each is from and to.
 

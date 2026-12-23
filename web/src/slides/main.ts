@@ -6,6 +6,7 @@
 // (`serve.mjs`): the program writes it with a POST and hears it as a stream, which `sources.open` keeps open. It reaches
 // the framework alone (`test/framework.test.ts`).
 
+import effects from "../prosopon/effects"
 import plain from "../prosopon/plain"
 import sources from "../prosopon/sources"
 import typeset from "../prosopon/typeset"
@@ -30,12 +31,9 @@ const deck = typeset.of({
 const PAGES = /^\/pages\/([\w-]+)$/
 
 // The deck posts its place to the server that served the page, which answers with the place it kept.
-const UNREACHED = 503
-
 const write = (path: string, body: unknown): Promise<Answer> =>
-  fetch(path, { method: "POST", body: JSON.stringify(body) }).then(
-    async (r): Promise<Answer> => (r.ok ? { type: "Done", body: new Uint8Array(await r.arrayBuffer()) } : { type: "Refused", status: r.status, words: await r.text() }),
-    (e: unknown): Answer => ({ type: "Refused", status: UNREACHED, words: e instanceof Error ? e.message : String(e) }),
+  effects.heard(fetch(path, { method: "POST", body: JSON.stringify(body) }), async r =>
+    r.ok ? { type: "Done", body: new Uint8Array(await r.arrayBuffer()) } : { type: "Refused", status: r.status, words: await r.text() },
   )
 
 // The deck listens to keys, and to the stream of its place.

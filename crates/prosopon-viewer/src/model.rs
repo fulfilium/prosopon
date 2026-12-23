@@ -116,9 +116,9 @@ impl Load {
                     None => (None, asked),
                 }
             }
-            (Load::Typesetting(listing), Ask::Typeset) => match answer {
-                Answer::Done { .. } => (Some(Load::Listed(listing.clone())), Vec::new()),
-                Answer::Refused { words, .. } => {
+            (Load::Typesetting(listing), Ask::Typeset) => match answer.body() {
+                Ok(_) => (Some(Load::Listed(listing.clone())), Vec::new()),
+                Err(words) => {
                     let (next, effects) = failed(words);
                     (Some(next), effects)
                 }

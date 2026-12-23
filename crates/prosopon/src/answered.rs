@@ -5,14 +5,9 @@ use viewtree::kit::Reading;
 pub const UNREAD: &str = "the box answered in a shape this page does not read";
 
 /// # Errors
-/// The box refused it, or answered in another shape.
+/// The box refused it, did not answer, or answered in another shape.
 pub fn answered<T: FromJson>(a: Answer) -> Result<T, String> {
-    match a {
-        Answer::Done { body } => {
-            prodrome_json::from_slice(body.bytes()).map_err(|e| format!("{UNREAD} ({e})"))
-        }
-        Answer::Refused { words, .. } => Err(words),
-    }
+    prodrome_json::from_slice(a.body()?.bytes()).map_err(|e| format!("{UNREAD} ({e})"))
 }
 
 /// A refusal, or an answer of another shape, is an error in its words.

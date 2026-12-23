@@ -1,0 +1,19 @@
+[package]
+name = "wire"
+description = "Writes the TypeScript of the contract between a host and a program (`scripts/wire.sh`)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+# The libraries whose contract it writes, and nothing they are only tested with: every page is built after this.
+[dependencies]
+components = { path = "../components" }
+prosopon = { path = "../prosopon" }
+sourcefield = { path = "../sourcefield" }
+tileshost = { path = "../tileshost" }
+viewtree = { path = "../viewtree", features = ["host"] }
+
+[lints]
+workspace = true

@@ -44,26 +44,7 @@ impl Program for Gallery {
     }
 }
 
-impl viewtree::host::Hosted for Gallery {
-    type Told = Never;
-    fn told(effect: Never, _: impl FnMut(Never) -> viewtree::Handle) -> Never {
-        effect
-    }
-
-    type Input = Never;
-    fn input(input: Never, _: impl FnOnce(viewtree::Handle) -> Option<Never>) -> Option<()> {
-        match input {}
-    }
-
-    type Reply = Never;
-    fn reply(
-        reply: Never,
-        _: Vec<u8>,
-        _: impl FnOnce(viewtree::Handle) -> Option<Never>,
-    ) -> Option<()> {
-        match reply {}
-    }
-}
+impl viewtree::host::Silent for Gallery {}
 
 #[cfg(target_arch = "wasm32")]
 viewtree::export_element!(GalleryPage = Gallery);

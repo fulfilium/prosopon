@@ -3034,6 +3034,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "prosopon-counter"
+version = "0.0.0"
+dependencies = [
+ "components",
+ "viewtree",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "prosopon-example"
 version = "0.0.0"
 dependencies = [
@@ -5426,6 +5435,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
 dependencies = [
  "memchr",
+]
+
+[[package]]
+name = "wire"
+version = "0.0.0"
+dependencies = [
+ "components",
+ "prosopon",
+ "sourcefield",
+ "tileshost",
+ "viewtree",
 ]
 
 [[package]]

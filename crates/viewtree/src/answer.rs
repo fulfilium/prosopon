@@ -1,5 +1,5 @@
 //! What a host answers a program's question with: a body, as text that crosses beside the input,
-//! or a refusal.
+//! a refusal, or that nobody answered.
 
 use prodrome_json::FromJson;
 use serde::Serialize;
@@ -37,15 +37,35 @@ impl Text {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, FromJson)]
 pub enum Beside {}
 
+/// What a person sees while an answer is missing and the server was not reached.
+pub const NO_ANSWER: &str = "The answer did not come. Check the connection and try again.";
+
 #[derive(Debug, Clone, TS)]
 #[ts(tag = "type", concrete(B = Text))]
 pub enum Answer<B = Text> {
     Done {
         body: B,
     },
+    /// A verdict against the ask: the server's, or the host's own.
     Refused {
-        /// 0 when no answer came.
+        /// In HTTP's numbers: what the server sent, or what a host that refuses by itself means.
         status: u16,
         words: String,
     },
+    /// Nobody gave a verdict: no response, or a status of 500 or more.
+    Unreached,
+}
+
+impl<B> Answer<B> {
+    /// The body, or the words to show a person.
+    ///
+    /// # Errors
+    /// The ask was refused, in the refusal's words, or not answered, in [`NO_ANSWER`].
+    pub fn body(self) -> Result<B, String> {
+        match self {
+            Answer::Done { body } => Ok(body),
+            Answer::Refused { words, .. } => Err(words),
+            Answer::Unreached => Err(NO_ANSWER.to_owned()),
+        }
+    }
 }
