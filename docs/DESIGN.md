@@ -87,8 +87,8 @@ is named in it. `web/test/framework.test.ts` holds the TypeScript to the same ru
 
 ## The contract is declared once, in Rust
 
-`web/src/wire/generated/viewtree.ts` and `prosopon.ts` are written by the two crates' contract
-tests (`scripts/wire.sh`) and are not committed. `prosopon.ts` carries `Effect`, `Input`, `Sub`,
+`web/src/wire/generated/viewtree.ts` and `prosopon.ts` are written from the crates' `contract::typescript`
+by `crates/wire` (`scripts/wire.sh`) and are not committed. `prosopon.ts` carries `Effect`, `Input`, `Sub`,
 `Reply`, `Behind` and `Nothing` with the application's types as parameters, so an application
 instantiates them in a few lines. `Slot` is not in it: it never crosses, since the host names a
 slot by its handle.

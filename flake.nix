@@ -69,7 +69,7 @@
             '';
           });
 
-        # The TypeScript of the contract, written by the two crates' contract tests (`scripts/wire.sh`).
+        # The TypeScript of the contract, written by `crates/wire` (`scripts/wire.sh`).
         prosopon-ts = craneLib.mkCargoDerivation (common // {
           pname = "prosopon-ts";
           cargoArtifacts = null;
