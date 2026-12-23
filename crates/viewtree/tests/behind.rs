@@ -2,13 +2,14 @@
 //! each, and listens to one source for each row; the person presses, looks elsewhere and asks to see what waits. The
 //! reference is the same run where nobody looks, so no row is in view and nothing can wait.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use proptest::prelude::*;
 use viewtree::dom::{Dom, fresh};
 use viewtree::node::{el, text};
 use viewtree::patch::decode;
-use viewtree::program::Hearing;
+use viewtree::program::{Hearing, Whose};
+use viewtree::state::ObjectKey;
 use viewtree::still::{Still, still};
 use viewtree::{Covered, Node, Program, Runtime, Subs, Tag};
 
@@ -18,8 +19,10 @@ enum Msg {
     Whole(BTreeMap<u8, u8>),
     /// One more on a row, which is there from then on.
     More(u8),
-    /// A press on a row.
+    /// A press on a row, which is a write until it is answered.
     Press(u8),
+    /// The answer to the presses on a row.
+    Answer(u8),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -62,7 +65,18 @@ impl Program for Rows {
                 }
                 None => Told::Gone(key),
             },
+            Msg::Answer(key) => {
+                if let Some(count) = model.get_mut(&key) {
+                    *count %= 10;
+                }
+                Told::Heard(model.len())
+            }
         }]
+    }
+
+    fn unanswered(model: &Self::Model) -> BTreeSet<ObjectKey> {
+        let pressed = model.iter().filter(|(_, count)| **count >= 10);
+        pressed.map(|(key, _)| ObjectKey(key.to_string())).collect()
     }
 
     fn view(model: &Self::Model) -> Node<Msg> {
@@ -95,6 +109,7 @@ fn steps() -> impl Strategy<Value = Vec<Step>> {
     let heard = prop_oneof![
         proptest::collection::btree_map(0u8..6, 0u8..3, 0..6).prop_map(Msg::Whole),
         (0u8..6).prop_map(Msg::More),
+        (0u8..6).prop_map(Msg::Answer),
     ];
     let hearing = prop_oneof![
         6 => Just(Hearing::Reading),
@@ -140,27 +155,29 @@ impl Page {
         self.dom.apply(&decode(patches).expect("patches read back"));
     }
 
-    fn take(&mut self, step: &Step) {
-        let frame = match step {
+    /// Whose step it was.
+    fn take(&mut self, step: &Step) -> Whose {
+        let (frame, whose) = match step {
             Step::Hear(msg, hearing) => {
-                let (frame, _) = self
-                    .runtime
-                    .hear(msg.clone(), *hearing, &Covered::default());
-                frame
+                self.runtime
+                    .hear(msg.clone(), *hearing, &Covered::default())
             }
-            Step::Press(key) => self.runtime.own(Msg::Press(*key)),
+            Step::Press(key) => (self.runtime.own(Msg::Press(*key)), Whose::Person),
             Step::Look(mask) => {
                 let patches = self.runtime.look(&ids(*mask));
-                return self.draw(&patches);
+                self.draw(&patches);
+                return Whose::Person;
             }
             Step::Show => {
                 let patches = self.runtime.apply();
-                return self.draw(&patches);
+                self.draw(&patches);
+                return Whose::Person;
             }
         };
         self.draw(&frame.patches);
         self.subs.apply(&frame.subs);
         self.told.extend(frame.effects);
+        whose
     }
 }
 
@@ -200,18 +217,18 @@ proptest! {
         }
     }
 
-    /// What the person does, and what answers what they asked, is on the page at once and lets in nothing else: the
+    /// What the person does, and what answers an ask or a write of theirs, is on the page at once and lets in nothing else: the
     /// page is the view of the model it showed with that message, or of the model now.
     #[test]
     fn what_is_theirs_lets_in_nothing_else(steps in steps()) {
         let mut page = Page::open();
         for step in &steps {
             let mut with = page.runtime.seen().clone();
-            page.take(step);
-            let msg = match step {
-                Step::Press(key) => Msg::Press(*key),
-                Step::Hear(msg, Hearing::Asked) => msg.clone(),
-                Step::Hear(_, Hearing::Reading | Hearing::Load) | Step::Look(_) | Step::Show => continue,
+            let whose = page.take(step);
+            let msg = match (step, whose) {
+                (Step::Press(key), _) => Msg::Press(*key),
+                (Step::Hear(msg, Hearing::Asked | Hearing::Reading), Whose::Person) => msg.clone(),
+                (Step::Hear(..) | Step::Look(_) | Step::Show, _) => continue,
             };
             drop(Rows::update(&mut with, msg));
             prop_assert!(page.runtime.waiting() == 0 || page.runtime.seen() == &with);

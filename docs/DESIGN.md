@@ -60,11 +60,11 @@ do a page's load and a state that holds or refuses a write of the person's, sinc
 A handler belongs to the page, so a press on a page that is behind is said of the older model. Both
 models take the message: the model now decides what it means and asks its effects, and the older one
 is what the person sees answer. When the model has lost the row, `update` finds no such key, as when
-a press crosses a reading on its way. The answer to an ask that a press made goes to both models in
-the same way, so it shows at once and what waits for another reason still waits. A message that says
-what a row becomes means the same to both models. One that says "the other way round" does not, once
-the model has turned the row, so write the first kind. `Effect::Focus` and `Effect::Scroll` act on
-the page as it stands, which may be the older picture.
+a press crosses a reading on its way. The answer to an ask that a press made, or to a write that the
+model sealed, goes to both models in the same way, so it shows at once and what waits for another
+reason still waits. A message that says what a row becomes means the same to both models. One that
+says "the other way round" does not, once the model has turned the row, so write the first kind.
+`Effect::Focus` and `Effect::Scroll` act on the page as it stands, which may be the older picture.
 
 A write of the person's is known by the object it became. The tab keeps those
 names (`web/src/prosopon/writes.ts`) and tells every page that is open each of them

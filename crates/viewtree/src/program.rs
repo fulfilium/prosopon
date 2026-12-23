@@ -310,10 +310,9 @@ impl<P: Program<Model: Clone>> Runtime<P> {
         self.stepped(patches, effects).printed()
     }
 
-    /// A message from outside, as the host heard it. A load, a state that includes or ends a write of the person's
-    /// pending for its source, and an answer to a write the model sealed show the model now, with all that waited. An
-    /// answer to what the person asked is shown at once and lets in nothing else, as a step of their own does. Any other
-    /// is a reading.
+    /// A message from outside, as the host heard it. An answer to what the person asked, or to a write the model sealed,
+    /// is shown at once and lets in nothing else, as a step of their own does. A load, and a state that includes or ends
+    /// a write of the person's pending for its source, show the model now, with all that waited. Any other is a reading.
     pub fn hear(&mut self, msg: P::Msg, hearing: Hearing, covered: &Covered) -> (Sent<P>, Whose) {
         let source = P::holds(&msg);
         let speaks = self
@@ -328,10 +327,12 @@ impl<P: Program<Model: Clone>> Runtime<P> {
         let (effects, seen) = self.heard(msg.clone());
         let answers = !unanswered.is_subset(&P::unanswered(&self.model));
         let (patches, whose) = match hearing {
-            Hearing::Asked | Hearing::Reading | Hearing::Load if speaks || answers => {
+            Hearing::Asked | Hearing::Reading | Hearing::Load if speaks => {
                 (self.now(), Whose::Person)
             }
+            Hearing::Load if answers => (self.now(), Whose::Person),
             Hearing::Asked => (self.theirs(msg), Whose::Person),
+            Hearing::Reading if answers => (self.theirs(msg), Whose::Person),
             Hearing::Load => (self.now(), Whose::Outside),
             Hearing::Reading => (self.weigh(seen, self.shown.clone()), Whose::Outside),
         };
