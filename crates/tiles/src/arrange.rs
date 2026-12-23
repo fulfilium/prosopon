@@ -31,6 +31,7 @@ pub fn arrange<P: Page>(tiles: &Tiles<P>, at: Viewport, m: &Measures) -> Arrange
     place(&drawn, &mut Vec::new(), &cx, &mut out);
     out
 }
+
 /// A node's drawn children as `place` divides them: the start and length of its body along its
 /// axis, and each child's least and share.
 struct Split {
