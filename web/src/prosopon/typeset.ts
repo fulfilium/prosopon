@@ -56,17 +56,19 @@ export namespace typeset {
   const refused = (words: string): Document => ({ pages: [{ type: "Refused", words }], metadata: () => [] })
 
   // The compiler draws each glyph as a `<use>` of a symbol, and the browser draws each `<use>` as a tree of its own: a page of
-  // a few hundred lines holds thousands, and its style and layout are a pause a reader feels. A glyph's outline is `M 0 0`
-  // and then relative commands, so adjacent glyphs painted alike are one path, each outline begun where its `<use>` stood.
-  // A glyph that is not one outline (a colour glyph) and paint that is a reference (a gradient, which the `<use>` places)
+  // a few hundred lines holds thousands, and its style and layout are a pause a reader feels. A glyph's outline is a path that
+  // says only its `d`, `M 0 0` and then relative commands (no capital but `Z`), so adjacent glyphs painted alike are one path, each outline begun where its `<use>` stood.
+  // A glyph that is not one outline (a colour glyph, or the box drawn for one the compiler cannot) and paint that is a reference (a gradient, which the `<use>` places)
   // keep their `<use>`.
-  const ORIGIN = "M 0 0"
+  const OUTLINE = /^M 0 0([^A-Y]*)$/
   const HREF = "xlink:href"
   const joined = (drawn: SVGSVGElement): void => {
     const outlines = new Map<string, string>(
       [...drawn.querySelectorAll("symbol")].flatMap(symbol => {
-        const d = symbol.children.length === 1 ? symbol.firstElementChild?.getAttribute("d") : null
-        return d?.startsWith(ORIGIN) ? [[`#${symbol.id}`, d.slice(ORIGIN.length)] as const] : []
+        const only = symbol.children.length === 1 ? symbol.firstElementChild : null
+        const d = only?.localName === "path" && only.attributes.length === 1 ? only.getAttribute("d") : null
+        const rest = OUTLINE.exec(d ?? "")?.[1]
+        return rest === undefined ? [] : [[`#${symbol.id}`, rest] as const]
       }),
     )
     let run: { readonly path: Element; readonly paint: string; d: string } | null = null
