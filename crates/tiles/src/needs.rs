@@ -7,19 +7,30 @@ use super::node::{Axis, Fit};
 use super::px::{Px, Rect, Size};
 use super::tree::Tree;
 
+/// The least height of the flowing pages in `len` children on `axis`, under `floor`: a page in a
+/// stack is at least `Measures::tall` high. Pages side by side ask no height of their own, since
+/// leaving one out would give no page more.
+pub(crate) fn under(axis: Axis, len: usize, floor: Px, m: &Measures) -> Px {
+    match axis {
+        Axis::Down if len > 1 => m.tall,
+        Axis::Down | Axis::Across => floor,
+    }
+}
+
 /// None of these is as wide and as high as another.
 pub(crate) struct Needs(Vec<Size>);
 
 impl Needs {
-    pub(crate) fn of<L: Tile>(tree: &Tree<L>, m: &Measures) -> Needs {
+    /// `floor` is the least height of the tree's flowing pages where no node of it stacks them.
+    pub(crate) fn of<L: Tile>(tree: &Tree<L>, floor: Px, m: &Measures) -> Needs {
         match tree {
             Tree::Leaf(l) => {
-                let (w, h) = l.shape().least(m.tall);
+                let (w, h) = l.shape().least(floor);
                 Needs(vec![Size { w, h }])
             }
             Tree::Node(n) => match n.fit {
                 Fit::Never => {
-                    let focus = Needs::of(&n.focus.tree, m);
+                    let focus = Needs::of(&n.focus.tree, floor, m);
                     if n.len() > 1 {
                         focus.under_row(m)
                     } else {
@@ -27,8 +38,12 @@ impl Needs {
                     }
                 }
                 Fit::Fits => {
-                    let kids: Vec<Needs> = n.parts().map(|p| Needs::of(&p.tree, m)).collect();
-                    Needs::beside(&kids, n.axis, m).or(Needs::beside(&kids, n.axis.other(), m))
+                    let joined = |axis| {
+                        let floor = under(axis, n.len(), floor, m);
+                        let kids = n.parts().map(|p| Needs::of(&p.tree, floor, m));
+                        Needs::beside(&kids.collect::<Vec<_>>(), axis, m)
+                    };
+                    joined(n.axis).or(joined(n.axis.other()))
                 }
             },
         }

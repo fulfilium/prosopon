@@ -180,7 +180,7 @@ fn stacked() -> (Tiles<Pg>, [Pg; 3]) {
 }
 
 #[test]
-fn three_lists_stack_on_a_portrait_tablet_and_collapse_on_a_landscape_phone() {
+fn three_lists_stack_on_a_portrait_tablet_and_stand_two_across_on_a_landscape_phone() {
     let (t, [inbox, mail, todos]) = stacked();
     let a = arrange(&t, at(800, 1280), &M);
     // 1,280 less the bar (44) and two dividers (48) leaves 1,188: 396 each.
@@ -188,14 +188,16 @@ fn three_lists_stack_on_a_portrait_tablet_and_collapse_on_a_landscape_phone() {
     assert_eq!(tile(&a, id(&t, &mail)), Some(rect(0, 420, 800, 396)));
     assert_eq!(tile(&a, id(&t, &todos)), Some(rect(0, 840, 800, 396)));
     let b = arrange(&t, at(740, 360), &M);
-    assert_eq!(b.tiles.len(), 1);
-    assert_eq!(tile(&b, id(&t, &mail)), Some(rect(0, 44, 740, 272)));
+    // Lower than one page is tall, the pages stand side by side all the same.
+    assert_eq!(b.tiles.len(), 2);
+    assert_eq!(tile(&b, id(&t, &mail)), Some(rect(0, 44, 358, 272)));
+    assert_eq!(tile(&b, id(&t, &todos)), Some(rect(382, 44, 358, 272)));
     assert_eq!(
         crumbs(&b),
         vec![vec![
             (At::Before, id(&t, &inbox)),
             (At::Drawn, id(&t, &mail)),
-            (At::After, id(&t, &todos))
+            (At::Drawn, id(&t, &todos))
         ]]
     );
 }

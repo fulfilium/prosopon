@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use tiles::{Arranged, Axis, Fit, Id, Leaf, Measures, Node, Page, Rect, Shape, Tree, Viewport};
+use tiles::{Arranged, Axis, Fit, Id, Leaf, Measures, Node, Page, Px, Rect, Shape, Tree, Viewport};
 
 use super::page::Pg;
 
@@ -189,9 +189,9 @@ pub fn nothing_between(n: &Node<Leaf<Pg>>, a: &Arranged<Pg>) -> Result<(), Strin
 }
 
 /// A leaf's least width and height.
-pub fn least_of(p: &Pg, m: &Measures) -> (u64, u64) {
+pub fn least_of(p: &Pg, floor: Px) -> (u64, u64) {
     match p.shape() {
-        Shape::Flows { least } => (u64::from(least.0), u64::from(m.tall.0)),
+        Shape::Flows { least } => (u64::from(least.0), u64::from(floor.0)),
         Shape::Paged { least, ratio } => (
             u64::from(least.0),
             (u64::from(least.0) * u64::from(ratio.h.get())).div_ceil(u64::from(ratio.w.get())),
@@ -212,21 +212,47 @@ fn combine(all: &[(u64, u64)], axis: Axis, m: &Measures) -> (u64, u64) {
     }
 }
 
+/// The least height of the flowing pages of `len` children on `axis`, under `floor`: a stack
+/// asks `tall` of them.
+pub fn under(axis: Axis, len: usize, floor: Px, m: &Measures) -> Px {
+    if axis == Axis::Down && len > 1 {
+        m.tall
+    } else {
+        floor
+    }
+}
+
+/// The floor the nodes above the place `path` leave the tree there: `tall` once one of them
+/// stacks its drawn children.
+pub fn floor_at(a: &Arranged<Pg>, root: &Node<Leaf<Pg>>, path: &[usize], m: &Measures) -> Px {
+    let lit = drawn(a);
+    let mut floor = Px(0);
+    let mut node = root;
+    for &i in path {
+        let shown = node.parts().filter(|p| holds(&p.tree, &lit)).count();
+        floor = under(axis_of(a, node), shown, floor, m);
+        if let Some(Tree::Node(next)) = node.parts().nth(i).map(|p| &p.tree) {
+            node = next;
+        }
+    }
+    floor
+}
+
 /// Every size a tree can be drawn whole at, one for each choice of axes in it: the meaning the
 /// module's smallest sizes stand for, stated by trying them all.
-pub fn sizes(tree: &Tree<Leaf<Pg>>, m: &Measures) -> Vec<(u64, u64)> {
+pub fn sizes(tree: &Tree<Leaf<Pg>>, floor: Px, m: &Measures) -> Vec<(u64, u64)> {
     match tree {
-        Tree::Leaf(l) => vec![least_of(l.page(), m)],
+        Tree::Leaf(l) => vec![least_of(l.page(), floor)],
         Tree::Node(n) if n.fit == Fit::Never => {
             let row = if n.len() > 1 { u64::from(m.row.0) } else { 0 };
-            let focus = sizes(&n.focus.tree, m);
+            let focus = sizes(&n.focus.tree, floor, m);
             focus.into_iter().map(|(w, h)| (w, h + row)).collect()
         }
         Tree::Node(n) => {
             let kids: Vec<_> = n.parts().map(|p| &p.tree).collect();
-            let mut all = beside(&kids, n.axis, m);
+            let mut all = beside(&kids, n.axis, floor, m);
             if n.len() > 1 {
-                all.extend(beside(&kids, other(n.axis), m));
+                all.extend(beside(&kids, other(n.axis), floor, m));
             }
             all
         }
@@ -241,10 +267,11 @@ pub fn other(axis: Axis) -> Axis {
 }
 
 /// Every size the trees can be drawn whole at, one after another on `axis`.
-pub fn beside(kids: &[&Tree<Leaf<Pg>>], axis: Axis, m: &Measures) -> Vec<(u64, u64)> {
+pub fn beside(kids: &[&Tree<Leaf<Pg>>], axis: Axis, floor: Px, m: &Measures) -> Vec<(u64, u64)> {
+    let floor = under(axis, kids.len(), floor, m);
     let mut all = vec![Vec::new()];
     for kid in kids {
-        let kid = sizes(kid, m);
+        let kid = sizes(kid, floor, m);
         all = all
             .iter()
             .flat_map(|so_far: &Vec<(u64, u64)>| {
@@ -261,15 +288,21 @@ pub fn beside(kids: &[&Tree<Leaf<Pg>>], axis: Axis, m: &Measures) -> Vec<(u64, u
 
 /// The least extent of what is drawn of a tree: its drawn children, and a row where a child is
 /// behind.
-pub fn extent(tree: &Tree<Leaf<Pg>>, arranged: &Arranged<Pg>, m: &Measures) -> (u64, u64) {
+pub fn extent(
+    tree: &Tree<Leaf<Pg>>,
+    arranged: &Arranged<Pg>,
+    floor: Px,
+    m: &Measures,
+) -> (u64, u64) {
     match tree {
-        Tree::Leaf(l) => least_of(l.page(), m),
+        Tree::Leaf(l) => least_of(l.page(), floor),
         Tree::Node(n) => {
             let lit = drawn(arranged);
-            let kids: Vec<_> = n
-                .parts()
-                .filter(|p| holds(&p.tree, &lit))
-                .map(|p| extent(&p.tree, arranged, m))
+            let drawn: Vec<_> = n.parts().filter(|p| holds(&p.tree, &lit)).collect();
+            let inner = under(axis_of(arranged, n), drawn.len(), floor, m);
+            let kids: Vec<_> = drawn
+                .iter()
+                .map(|p| extent(&p.tree, arranged, inner, m))
                 .collect();
             let (w, h) = combine(&kids, axis_of(arranged, n), m);
             let row = if kids.len() < n.len() {

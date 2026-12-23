@@ -10,7 +10,9 @@ pub struct Measures {
     pub row: Px,
     /// A crumb's width, which bounds how many crumbs a row shows; zero shows every crumb.
     pub crumb: Px,
-    /// Every flowing page's least height.
+    /// The least height of a flowing page in a stack. Pages side by side, and a page alone, take
+    /// the height there is: leaving one of them out would give no page more. Zero stacks two pages
+    /// at any height.
     pub tall: Px,
     pub root_row: RootRow,
 }

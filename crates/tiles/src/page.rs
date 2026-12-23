@@ -62,11 +62,11 @@ pub enum Pin {
 }
 
 impl Shape {
-    /// The least width, and the least height: `tall` for a flowing page, `least / ratio` rounded
-    /// up for a paged one.
-    pub(crate) fn least(self, tall: Px) -> (Px, Px) {
+    /// The least width, and the least height: `floor` for a flowing page, `least / ratio`
+    /// rounded up for a paged one.
+    pub(crate) fn least(self, floor: Px) -> (Px, Px) {
         match self {
-            Shape::Flows { least } => (least, tall),
+            Shape::Flows { least } => (least, floor),
             Shape::Paged { least, ratio } => {
                 let h = (u64::from(least.0) * u64::from(ratio.h.get()))
                     .div_ceil(u64::from(ratio.w.get()));

@@ -4,7 +4,7 @@
 use super::Tile;
 use super::apportion::apportion;
 use super::measures::Measures;
-use super::needs::Needs;
+use super::needs::{self, Needs};
 use super::node::{Axis, Fit, Node, Part, Share};
 use super::px::{Edge, Px, Rect, Viewport};
 use super::tree::Tree;
@@ -75,21 +75,35 @@ pub(crate) fn walk<'t, L: Tile>(root: &'t Node<L>, at: Viewport, m: &Measures) -
         w: at.w,
         h: at.h,
     };
-    node(root, rect, m.root_row.edge(at), m)
+    node(root, rect, m.root_row.edge(at), Px(0), m)
 }
 
-fn tree<'t, L: Tile>(t: &'t Tree<L>, rect: Rect, m: &Measures) -> Drawn<'t, L> {
+fn tree<'t, L: Tile>(t: &'t Tree<L>, rect: Rect, floor: Px, m: &Measures) -> Drawn<'t, L> {
     match t {
         Tree::Leaf(l) => Drawn {
             rect,
             of: Of::Leaf(l),
         },
-        Tree::Node(n) => node(n, rect, Edge::Top, m),
+        Tree::Node(n) => node(n, rect, Edge::Top, floor, m),
     }
 }
 
-fn node<'t, L: Tile>(n: &'t Node<L>, rect: Rect, edge: Edge, m: &Measures) -> Drawn<'t, L> {
-    let needs: Vec<Needs> = n.parts().map(|p| Needs::of(&p.tree, m)).collect();
+fn node<'t, L: Tile>(
+    n: &'t Node<L>,
+    rect: Rect,
+    edge: Edge,
+    floor: Px,
+    m: &Measures,
+) -> Drawn<'t, L> {
+    let of = |floor| -> Vec<Needs> { n.parts().map(|p| Needs::of(&p.tree, floor, m)).collect() };
+    let (side, stacked) = (of(floor), of(m.tall));
+    let needs = |a: Arrangement| {
+        if needs::under(a.axis, a.len, floor, m) == floor {
+            &side
+        } else {
+            &stacked
+        }
+    };
     let alone = Arrangement {
         axis: n.axis,
         first: n.index(),
@@ -98,8 +112,8 @@ fn node<'t, L: Tile>(n: &'t Node<L>, rect: Rect, edge: Edge, m: &Measures) -> Dr
     let chosen = match n.fit {
         Fit::Never => alone,
         Fit::Fits => arrangements(n.axis, n.len(), n.index())
-            .find(|a| {
-                let run = &needs[a.first..a.first + a.len];
+            .find(|&a| {
+                let run = &needs(a)[a.first..a.first + a.len];
                 let joined = Needs::beside(run, a.axis, m);
                 let joined = if a.len < n.len() {
                     joined.under_row(m)
@@ -111,6 +125,7 @@ fn node<'t, L: Tile>(n: &'t Node<L>, rect: Rect, edge: Edge, m: &Measures) -> Dr
             .unwrap_or(alone),
     };
     let Arrangement { axis, first, len } = chosen;
+    let within = needs::under(axis, len, floor, m);
     let (band, body) = if len < n.len() {
         let (band, body) = rect.band(m.row, edge);
         (Some(band), body)
@@ -120,7 +135,7 @@ fn node<'t, L: Tile>(n: &'t Node<L>, rect: Rect, edge: Edge, m: &Measures) -> Dr
     let leasts: Vec<(Px, u32)> = n
         .parts()
         .skip(first)
-        .zip(&needs[first..first + len])
+        .zip(&needs(chosen)[first..first + len])
         .map(|(p, need)| (need.least(axis, body), u32::from(p.share.weight())))
         .collect();
     let (sizes, gaps) = lengths(body.length(axis), &leasts, m.divider);
@@ -132,7 +147,7 @@ fn node<'t, L: Tile>(n: &'t Node<L>, rect: Rect, edge: Edge, m: &Measures) -> Dr
         Kid {
             least: leasts[j].0,
             share: part.share,
-            drawn: tree(&part.tree, body.cut(axis, before, sizes[j]), m),
+            drawn: tree(&part.tree, body.cut(axis, before, sizes[j]), within, m),
         }
     };
     let focus = n.index() - first;

@@ -6,16 +6,16 @@ use std::cell::Cell;
 use proptest::prelude::*;
 use proptest::test_runner::{FileFailurePersistence, TestRunner};
 use tiles::{
-    Act, Address, Beside, Entry, Fit, Home, Leaf, Node, Page, Pin, Px, Share, Tiles, Tree,
-    Viewport, act, arrange, entry, follow, parse, print,
+    Act, Address, Axis, Beside, Entry, Fit, Home, Leaf, Measures, Node, Page, Part, Pin, Policy,
+    Px, Shape, Share, Tiles, Tree, Viewport, act, arrange, entry, follow, parse, print,
 };
 
 use super::check::{
-    axis_of, beside, bounds, covers, drawn, extent, given, holds, inside, least_of,
+    axis_of, beside, bounds, covers, drawn, extent, floor_at, given, holds, inside, least_of,
     nothing_between, other, pieces, region, screen,
 };
 use super::page::Pg;
-use super::runs::{Made, ids, page, run, states, viewport};
+use super::runs::{Made, ids, measures, page, run, states, viewport};
 
 /// The count a law over runs affords in the suite; `PROPTEST_CASES` raises it for one run. A
 /// failing seed is kept beside this file.
@@ -134,8 +134,53 @@ proptest! {
                 continue;
             }
             for p in &a.tiles {
-                let (w, h) = least_of(&p.page, &m);
+                let (w, h) = least_of(&p.page, Px(0));
                 prop_assert!(u64::from(p.rect.w.0) >= w && u64::from(p.rect.h.0) >= h, "{:?} under {}x{}", p.rect, w, h);
+            }
+        }
+    }
+
+    /// Every drawn flowing page under a node whose children are stacked is at least `tall` high.
+    #[test]
+    fn every_stacked_child_is_at_least_tall((home, m, first, steps) in run()) {
+        for (_, _, t, at) in states(home, first, &steps) {
+            let a = arrange(&t, at, &m);
+            let lit = drawn(&a);
+            for (n, _) in all_nodes(&t) {
+                let kids: Vec<_> = n.parts().filter(|p| holds(&p.tree, &lit)).collect();
+                if kids.len() < 2 || axis_of(&a, n) != Axis::Down {
+                    continue;
+                }
+                for l in kids.iter().flat_map(|p| p.tree.leaves()) {
+                    for p in a.tiles.iter().filter(|p| p.id == l.id() && matches!(p.page.shape(), Shape::Flows { .. })) {
+                        prop_assert!(p.rect.h >= m.tall, "{:?} under {:?}", p.rect, m.tall);
+                    }
+                }
+            }
+        }
+    }
+
+    /// The least height takes no page away from pages that stand side by side: what a node of
+    /// pages draws side by side without it, it draws with it. Leaving one out would give no page
+    /// more height.
+    #[test]
+    fn the_least_height_leaves_out_no_page_that_stands_side_by_side(
+        pages in prop::collection::vec(page(), 2..5),
+        focus in any::<prop::sample::Index>(),
+        at in viewport(),
+        m in measures(),
+    ) {
+        let focus = focus.index(pages.len());
+        let mut parts = pages.into_iter().map(|p| Part::new(Share::ONE, Tree::Leaf(p)));
+        let first = parts.next().expect("two pages or more");
+        let node = Node::new(Axis::Across, Fit::Fits, first, parts.collect(), focus);
+        let t = Tiles::new(node, Policy::default()).expect("pages of one node");
+        let without = arrange(&t, at, &Measures { tall: Px(0), ..m });
+        if without.tiles.len() < 2 || axis_of(&without, t.root()) == Axis::Across {
+            let with = arrange(&t, at, &m);
+            if without.tiles.len() > 1 {
+                prop_assert_eq!(drawn(&with), drawn(&without));
+                prop_assert_eq!(axis_of(&with, t.root()), Axis::Across);
             }
         }
     }
@@ -165,7 +210,7 @@ proptest! {
                     let row = if k < parts.len() { u64::from(m.row.0) } else { 0 };
                     (0..=parts.len() - k)
                         .filter(|&s| s <= n.index() && n.index() < s + k)
-                        .any(|s| beside(&parts[s..s + k], axis, &m).into_iter().any(|(w, h)| w <= u64::from(rect.w.0) && h + row <= u64::from(rect.h.0)))
+                        .any(|s| beside(&parts[s..s + k], axis, floor_at(&a, t.root(), &path, &m), &m).into_iter().any(|(w, h)| w <= u64::from(rect.w.0) && h + row <= u64::from(rect.h.0)))
                 };
                 let chosen = (2..=parts.len())
                     .rev()
@@ -216,7 +261,7 @@ proptest! {
                     let mut at_child = path.clone();
                     at_child.push(*i);
                     let r = given(&a, tree, &at_child).expect("a drawn child has a rectangle");
-                    let (len, least) = along(r, extent(tree, &a, &m));
+                    let (len, least) = along(r, extent(tree, &a, floor_at(&a, t.root(), &at_child, &m), &m));
                     lens.push((len, least, u64::from(s.weight())));
                 }
                 let total: u64 = lens.iter().map(|l| l.0).sum();
@@ -509,7 +554,7 @@ proptest! {
                     prop_assert_eq!(drawn(&b), drawn(&a));
                     if b.tiles.len() > 1 {
                         for p in &b.tiles {
-                            let (w, h) = least_of(&p.page, &m);
+                            let (w, h) = least_of(&p.page, Px(0));
                             prop_assert!(u64::from(p.rect.w.0) >= w && u64::from(p.rect.h.0) >= h);
                         }
                     }
