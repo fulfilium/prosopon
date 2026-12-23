@@ -63,10 +63,8 @@ const tiled = (next: (below: number) => number): floor.Tile[] =>
   Array.from({ length: next(4) }, () => ({ gap: [0, 0, 16, 49, 300][next(5)] ?? 0, things: onStanding(things(next)) }));
 
 // The upper edge of a thing of a tile in the window: its tile's gap, where the tile's own foot places it, and its height.
-const edge = (outside: readonly floor.Thing[], tile: floor.Tile, thing: floor.Thing): number => {
-  const sheets = outside.filter(t => t.layer === "sheet").map(t => ({ layer: t.layer, height: Math.max(0, t.height - tile.gap) }));
-  return tile.gap + floor.stand(floor.foot([...tile.things, ...sheets]), thing.layer) + thing.height;
-};
+const edge = (outside: readonly floor.Thing[], tile: floor.Tile, thing: floor.Thing): number =>
+  tile.gap + floor.stand(floor.inTile(outside, tile), thing.layer) + thing.height;
 
 // Every thing that is shown, with its upper edge as it is drawn.
 const edges = (outside: readonly floor.Thing[], tiles: readonly floor.Tile[]): { layer: floor.Layer; upper: number }[] => {
@@ -98,10 +96,11 @@ test("the window's top is the upper edge of one of the things, and none is highe
     assert.equal(floor.stand(window, "notice") + window.notice, Math.max(0, ...uppers), JSON.stringify({ outside, tiles }));
   }));
 
-test("with no tile, or one tile that reaches the window's bottom and nothing outside it, the window's foot is that of its things", () =>
-  over((_, all) => {
-    assert.deepEqual(floor.across(all, []), floor.foot(all));
-    assert.deepEqual(floor.across(all.filter(t => t.layer === "sheet"), [{ gap: 0, things: onStanding(all) }]), floor.foot(all));
+test("with no tile, or one tile that reaches the window's bottom, the window's foot is that of all the things", () =>
+  over((next, outside) => {
+    const own = onStanding(things(next));
+    assert.deepEqual(floor.across(outside, []), floor.foot(outside));
+    assert.deepEqual(floor.across(outside, [{ gap: 0, things: own }]), floor.foot([...outside, ...own]), JSON.stringify({ outside, own }));
   }));
 
 test("a tile's gap counts once, however many layers it has", () => {

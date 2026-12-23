@@ -133,6 +133,17 @@ const rect = (selector: string): Promise<{ left: number; right: number; top: num
 app.scene("on a tiled page a notice stands in the tile it answers, and one that answers none covers no composer", async () => {
   await app.page.viewport(1440, 900);
   await open("/note/1");
+  // The tiles reach the window's bottom, so the composer is docked on the tab bar, and news still stands above it.
+  assert.ok((await rect(".tiled > .tile:has(.handle)")).bottom >= 900, "the tile reaches the window's bottom");
+  await app.page.waitFor(`document.querySelector(".toast").hidden`);
+  await app.page.evaluate(`dispatchEvent(new Event("online")); true`);
+  // Asked in one reading, and of a notice that shows: one that has gone covers nothing.
+  await app.page.waitFor(`(() => {
+    const [n, l] = [".toast", ".pinned"].map((s) => document.querySelector(s).getBoundingClientRect());
+    return n.height > 0 && document.querySelector(".toast").textContent === "Back online." && n.bottom <= l.top + 0.5 && ${covering}.length === 0;
+  })()`);
+  await app.page.screenshot(join(SHOTS, "tiles-notice-bottom.png"));
+  await app.page.waitFor(`document.querySelector(".toast").hidden`);
   // Tiles that end above the window's bottom, clear of the tab bar by 16 px.
   await app.page.evaluate(`document.head.append(Object.assign(document.createElement("style"), {
     textContent: ".tiled > .tile { max-height: " + (innerHeight - document.querySelector(".tabbar").offsetHeight - 16) + "px } body:has(#view.tiled) { overflow: clip }",

@@ -47,17 +47,28 @@ export namespace floor {
   // A tile's things, and how far above the window's bottom it ends.
   export type Tile = { readonly gap: number; readonly things: readonly Thing[] }
 
-  // The window's foot: `outside` are the things that stand outside every tile, and the sheets, which are fixed to the
-  // window wherever they are drawn. After each layer the top is the higher of the window's own things on the top so far
-  // and, for each tile that has a thing in that layer, the upper edge of that thing. With no tile it is `foot(outside)`.
+  // A tile's own foot, read from the tile's bottom. `outside` are the things that stand outside every tile, and the
+  // sheets. A tile that reaches the window's bottom holds them all; a tile that ends above it holds only the sheets. A
+  // sheet is fixed to the window, so it counts for what of it reaches above the gap.
+  export const inTile = (outside: readonly Thing[], { gap, things }: Tile): Foot =>
+    foot([
+      ...things,
+      ...outside.flatMap(t =>
+        STANDS[t.layer] === "Over" ? [{ layer: t.layer, height: Math.max(0, t.height - gap) }] : gap < 1 ? [t] : [],
+      ),
+    ])
+
+  // The window's foot: `outside` as for `inTile`. After each layer the top is the higher of the window's own things on
+  // the top so far and, for each tile whose foot has a thing in that layer, the upper edge of that thing. With no tile it
+  // is `foot(outside)`.
   export const across = (outside: readonly Thing[], tiles: readonly Tile[]): Foot => {
     const own = foot(outside)
-    let edges = tiles.map(t => ({ at: t.gap, heights: foot(t.things) }))
+    const feet = tiles.map(tile => ({ gap: tile.gap, heights: inTile(outside, tile) }))
     let top = 0
     const heights = { ...EMPTY }
-    for (const layer of LAYERS) {
-      edges = edges.map(({ at, heights }) => ({ heights, at: on(at, layer, STANDS[layer] === "On" ? heights[layer] : own[layer]) }))
-      const next = Math.max(on(top, layer, own[layer]), ...edges.filter(e => e.heights[layer] > 0).map(e => e.at))
+    for (const [i, layer] of LAYERS.entries()) {
+      const through = LAYERS.slice(0, i + 1)
+      const next = Math.max(on(top, layer, own[layer]), ...feet.filter(f => f.heights[layer] > 0).map(f => f.gap + reach(f.heights, through)))
       heights[layer] = STANDS[layer] === "On" ? next - top : own[layer]
       top = next
     }
@@ -135,22 +146,16 @@ export namespace floor {
         for (const name of ["--floor", "--room"]) alone.style.removeProperty(name)
 
       const tiles = [...document.querySelectorAll<HTMLElement>(TILE)]
+      const outside = things.filter(t => t.tile === null || STANDS[t.layer] === "Over")
+      const tileAt = (at: HTMLElement): Tile => ({ gap: under(at.getBoundingClientRect()), things: things.filter(t => t.tile === at && STANDS[t.layer] === "On") })
       for (const at of [null, ...tiles]) {
         if (at !== null) sizes.observe(at, { box: "border-box" })
         const box = at?.getBoundingClientRect() ?? new DOMRect(0, 0, root.clientWidth, root.clientHeight)
         const gap = under(box)
-        const here = things.filter(t => at === null || t.tile === at || STANDS[t.layer] === "Over" || (t.tile === null && gap < 1))
-        // A sheet is read from this foot's bottom.
-        const now =
-          at === null
-            ? across(
-                here.filter(t => t.tile === null || STANDS[t.layer] === "Over"),
-                tiles.map(tile => ({ gap: under(tile.getBoundingClientRect()), things: here.filter(t => t.tile === tile && STANDS[t.layer] === "On") })),
-              )
-            : foot(here.map(t => ({ layer: t.layer, height: Math.max(0, t.height - (STANDS[t.layer] === "Over" ? gap : 0)) })))
+        const now = at === null ? across(outside, tiles.map(tileAt)) : inTile(outside, tileAt(at))
         // The things' places first: the room is read off the page as they leave it.
         // Each thing is placed by one foot: its tile's, or the window's.
-        for (const t of here.filter(t => t.tile === at && STANDS[t.layer] === "On")) {
+        for (const t of things.filter(t => t.tile === at && STANDS[t.layer] === "On")) {
           set(t.e, "--stand", gap + stand(now, t.layer))
           set(t.e, "--foot-left", box.left)
           set(t.e, "--foot-right", Math.max(0, root.clientWidth - box.right))
