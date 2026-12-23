@@ -488,7 +488,7 @@ line is an overlay at the foot of the window (`floor.ts` places it), outside the
 moves no row. So no mark changes `π_w(view)` positions, and the Still gate is unaffected by marks coming and
 going.
 
-The Still gate already works over keyed rows, so the key is there. Where a write has no row (a
+The Still gate already works over the rows of lists, so the key is there. Where a write has no row (a
 settings toggle), the part names the key of the row that shows it. That is one line per part, not
 per act. If even that is too much for some page, `view` reads `s.tasks.gap` directly, and the
 experiment counts how often that happens.

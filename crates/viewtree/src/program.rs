@@ -98,7 +98,7 @@ pub struct Runtime<P: Program> {
     active: Subs<P::Slot, P::Sub>,
     /// The view the painter last drew.
     shown: Node<P::Msg>,
-    /// The keyed rows in view, as the host last reported them.
+    /// The rows in view, as the host last reported them.
     window: Window,
     /// The person's writes the tab has named, oldest first, at most [`KEPT`].
     writes: VecDeque<Write<P::Slot>>,
@@ -197,7 +197,7 @@ impl<P: Program> Runtime<P> {
         }
     }
 
-    /// The keyed rows in view, as last reported.
+    /// The rows in view, as last reported.
     pub fn window(&self) -> &Window {
         &self.window
     }

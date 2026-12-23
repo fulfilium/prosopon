@@ -154,7 +154,7 @@ fn over<O: Optic<T, S>>(optic: O, part: Part<S, A>) -> Part<T, O::Acts<A>>;
 |---|---|---|---|
 | lens | **focus**: a part used inside a larger state | `Field<S>` (`get` gives the `KnownPart`, `put`), `Update::over`, one per field from the `Parts` derive | the act injection beside it, as part of `over` |
 | prism | **choice**: one of several parts is present | the sum arm of `#[derive(Part)]` (machines only) | a prism on page state: `preview` (the case, if present) and `review` (build that case) |
-| traversal | **each**: one part per keyed item | `clocked::Keyed`, `Kids::Keyed`, `gap_of(key)` | a traversal joining the three, keyed so rows are still |
+| traversal | **each**: one part per keyed item | `clocked::Keyed`, `Kids::Keyed`, `gap_of(key)` | a traversal joining the three, whose items are rows (`El::rows`), so the page stays still |
 
 **Focus** replaces, in an application:
 
@@ -178,7 +178,8 @@ page author writes a name, not a lens.
 - **Product and layout.** Two parts side by side have the product state (the `Parts` derive), the
   sum of acts, and a layout of the views. A run of keyed views is a monoid (`Layout`, with `empty`
   as the unit, and an absent view as nothing). `column`, `row`, `stack` and `tiles` each take a run
-  and give one view, spaced by tokens. So empty, absent and nesting need no cases. Missing: the
+  and give one view, spaced by tokens. Its parts have names and are not rows (`El::named`), so a box
+  under a list never makes the list's news wait. So empty, absent and nesting need no cases. Missing: the
   named layouts.
 - **Layers.** A sheet, an action sheet, a confirm and a toast sit over the page. `layers` is a
   monoid: `[]` is the unit, and `a ++ b` puts `b` over `a`. Escape and the scrim close the top

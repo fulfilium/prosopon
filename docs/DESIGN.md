@@ -54,7 +54,10 @@ supplies.
 The model is the fold of every message, and each message's effects and listeners reach the host at
 once, whether or not somebody reads. The page is the view of a model: of the model now or, while that
 view would move a row in the window, of the last model it was allowed to show (`Runtime::seen`). The
-line "N updates" says how many rows differ (`still` in `viewtree`). "Show" draws the model now, and so
+line "N updates" says how many rows differ (`still` in `viewtree`). A row is an item of a list and nothing
+else: the parts of a `row`, a `column` or an `item`, and the groups of a grouped list, have names for the
+diff and are not rows, so a message under the last row in view shows at once above the box to write in.
+"Show" draws the model now, and so
 does a state that holds or refuses a write of the person's, since it is read whole. A source's first
 message goes to both models, so it shows at once and lets in nothing of another source: a source may
 speak first long after the page opened, as one that reports a scroll does.
