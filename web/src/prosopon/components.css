@@ -808,14 +808,22 @@ body:has(#view.tiled) {
 }
 
 /* What stands at the foot of the window: `data-foot` names its layer, and `floor.ts` says where its bottom edge is
-   (`--stand`) and, inside a tile that scrolls itself, where the tile's sides are. The lowest thing also pads past the
-   screen's safe area. A page ends in the room they take (`--room`), so its last row scrolls clear of them. */
+   (`--stand`) and, inside a tile that scrolls itself, where the tile's sides are. They are `position: fixed` inside a
+   tile too: a `container-type` box, which a tile is, is not a containing block for fixed children. The lowest thing is
+   kept clear of the screen's safe area by a border its own background shows through, which no padding of the page's
+   cancels; a notice floats, so it takes that room as margin, and a sheet pads its own body. */
 [data-foot]:not([data-foot="sheet"]) {
   position: fixed;
   inset-inline: var(--foot-left, 0px) var(--foot-right, 0px);
   bottom: var(--stand, 0px);
   z-index: var(--z-foot);
   box-sizing: border-box;
+}
+
+[data-foot]:not([data-foot="sheet"], [data-foot="notice"]) {
+  box-sizing: content-box; /* a thing's `min-height` is what stands above the safe area */
+  border-bottom: solid transparent;
+  border-bottom-width: max(0px, env(safe-area-inset-bottom) - var(--stand, 0px));
 }
 
 [data-foot="notice"]:not([data-foot="sheet"]) {
@@ -876,10 +884,13 @@ body:has(#view.tiled) {
   --on-offline: var(--surface);
 }
 
+.pinned {
+  background: var(--offline);
+}
+
 .pinned > * {
   margin: 0;
-  padding: 0.5rem 1rem calc(0.5rem + max(0px, env(safe-area-inset-bottom) - var(--stand, 0px)));
-  background: var(--offline);
+  padding: 0.5rem 1rem;
   color: var(--on-offline);
   font-size: 0.85rem;
 }
