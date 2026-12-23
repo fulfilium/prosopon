@@ -7,7 +7,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { PHONE, SHOTS, serve, suite } from "./harness";
+import { PHONE, SHOTS, suite } from "../harness/harness";
+import { serve } from "./apps";
 
 const app = await suite("example", PHONE);
 const BASE = await serve("example");
