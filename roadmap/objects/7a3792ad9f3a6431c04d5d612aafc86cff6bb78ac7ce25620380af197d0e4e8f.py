@@ -1,0 +1,1 @@
+Change(genesis='4124673e15233504743da34e9e998ff944c732eecacb8dbd8e528203b638a444', deps=('a41e373f0d560bfbcaa3b48d6c839f963fb67ce2010e14077da89669af4ee12e',), event=SpecRevised(todo='modulesize', at=datetime(2026, 12, 23, 10, 59, 16, 144475), actor='assistant', spec=Flat(value=0.5), note='move the links to the todos'))
