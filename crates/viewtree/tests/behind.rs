@@ -80,12 +80,7 @@ impl Program for Rows {
     }
 
     fn view(model: &Self::Model) -> Node<Msg> {
-        el(Tag::Ul)
-            .rows(model.iter().map(|(&key, count)| {
-                let row = el(Tag::Li).click(Msg::Press(key));
-                (key.to_string(), row.child(text(count.to_string())).node())
-            }))
-            .node()
+        page(model, model)
     }
 
     fn subscriptions(model: &Self::Model) -> Subs<u8, u8> {
@@ -94,6 +89,27 @@ impl Program for Rows {
             .map(|(&key, &count)| (key, count % 2))
             .collect()
     }
+}
+
+/// The rows of `rows` in a page that is otherwise of `now`: a heading that counts, and a line at the foot that comes and
+/// goes. No list stands where there is no row.
+fn page(rows: &BTreeMap<u8, u8>, now: &BTreeMap<u8, u8>) -> Node<Msg> {
+    let list = el(Tag::Ul).rows(rows.iter().map(|(&key, count)| {
+        let row = el(Tag::Li).click(Msg::Press(key));
+        (key.to_string(), row.child(text(count.to_string())).node())
+    }));
+    let total: u32 = now.values().copied().map(u32::from).sum();
+    let heading = el(Tag::H2).child(text(total.to_string())).node();
+    let foot = (total % 2 == 1).then(|| el(Tag::Div).child(text("odd")).node());
+    let kids = std::iter::once(heading)
+        .chain((!rows.is_empty()).then(|| list.node()))
+        .chain(foot);
+    kids.fold(el(Tag::Div), viewtree::node::El::child).node()
+}
+
+/// What a page shows: the rows of the model `seen` and the rest of the model `now`, or all of `seen` where the list is gone.
+fn held(seen: &BTreeMap<u8, u8>, now: &BTreeMap<u8, u8>) -> Node<Msg> {
+    page(seen, if now.is_empty() { seen } else { now })
 }
 
 #[derive(Clone, Debug)]
@@ -198,14 +214,19 @@ proptest! {
         }
     }
 
-    /// The page is the view of one model at every step, and the count is what the two pictures and the window say.
+    /// Only rows wait: at every step the rest of the page is of the model now. The count is what the two pictures and the
+    /// window say, and a page opened anew is drawn the same.
     #[test]
-    fn the_page_is_a_view_and_the_count_is_of_two_views(steps in steps()) {
+    fn only_rows_wait_and_the_count_is_of_two_views(steps in steps()) {
         let mut page = Page::open();
         for step in &steps {
             page.take(step);
-            let (seen, now) = (Rows::view(page.runtime.seen()), Rows::view(page.runtime.model()));
+            let seen = held(page.runtime.seen(), page.runtime.model());
+            let now = Rows::view(page.runtime.model());
             prop_assert_eq!(page.dom.page(), fresh(&seen));
+            let mut anew = Dom::default();
+            anew.apply(&decode(&page.runtime.fresh()).expect("patches read back"));
+            prop_assert_eq!(anew.page(), fresh(&seen));
             let rows = match page.runtime.waiting() {
                 0 => {
                     prop_assert_eq!(page.runtime.seen(), page.runtime.model());
@@ -235,7 +256,7 @@ proptest! {
             };
             drop(Rows::update(&mut with, msg));
             let now = page.runtime.model();
-            let shown = match still(&Rows::view(&with), &Rows::view(now), page.runtime.window()) {
+            let shown = match still(&held(&with, now), &Rows::view(now), page.runtime.window()) {
                 Still::Taken => now,
                 Still::Waiting { .. } => &with,
             };
@@ -342,7 +363,7 @@ fn a_press_on_a_lost_row() {
     assert_eq!(page.told, [Told::Heard(3), Told::Gone(2)]);
     assert_eq!(page.runtime.model(), &without);
     assert_eq!(page.runtime.seen().get(&2), Some(&10));
-    assert_eq!(page.dom.page(), fresh(&Rows::view(page.runtime.seen())));
+    assert_eq!(page.dom.page(), fresh(&held(page.runtime.seen(), &without)));
     assert_eq!(page.runtime.waiting(), 1);
 
     page.take(&Step::Show);

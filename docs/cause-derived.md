@@ -256,7 +256,7 @@ message but the picture.
 
 ```
 model:   P::Model                       // every message, folded
-picture: Now | Behind { model, rows }   // which model the page is a view of
+picture: Now | Behind { model, rows }   // which model the lists of the page are a view of
 ```
 
 What this does:

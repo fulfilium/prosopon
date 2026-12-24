@@ -1,6 +1,7 @@
 //! The view's vocabulary: closed sets of tags and attributes, text, keyed children, foreign parts.
 //! A view builds `Node<M>`; the painter keeps the same type as `Node<M, u32, Never>`, with DOM ids.
 
+use std::cell::OnceCell;
 use std::collections::BTreeSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
@@ -713,12 +714,18 @@ pub struct Block {
 pub struct Lazy<M> {
     pub hash: u64,
     draw: Rc<dyn Fn() -> Node<M>>,
+    drawn: Rc<OnceCell<Node<M>>>,
 }
 
 impl<M> Lazy<M> {
     #[must_use]
     pub fn draw(&self) -> Node<M> {
         (self.draw)()
+    }
+
+    /// The part to look into, drawn once for this lazy part and every clone of it.
+    pub(crate) fn drawn(&self) -> &Node<M> {
+        self.drawn.get_or_init(|| self.draw())
     }
 }
 
@@ -727,6 +734,7 @@ impl<M> Clone for Lazy<M> {
         Self {
             hash: self.hash,
             draw: Rc::clone(&self.draw),
+            drawn: Rc::clone(&self.drawn),
         }
     }
 }
@@ -774,6 +782,7 @@ pub fn lazy<M: 'static, A: Hash + 'static>(draw: fn(&A) -> Node<M>, a: A) -> Nod
     Node::Lazy(Lazy {
         hash: h.finish(),
         draw: Rc::new(move || draw(&a)),
+        drawn: Rc::default(),
     })
 }
 
