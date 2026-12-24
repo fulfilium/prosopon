@@ -8,7 +8,7 @@ import type { PointerEvent as Parsed } from "../wire/generated/components"
 export namespace pointer {
   // What a page needs of an event, so a test can stand in for the browser's.
   export type Raw =
-    | { readonly type: "pointerdown" | "pointermove" | "pointerup"; readonly pointerId: number; readonly button: number; readonly clientX: number; readonly clientY: number; readonly timeStamp: number }
+    | { readonly type: "pointerdown" | "pointermove" | "pointerup"; readonly pointerId: number; readonly button: number; readonly clientX: number; readonly clientY: number }
     | { readonly type: "pointercancel"; readonly pointerId: number }
     | { readonly type: "scroll" }
     | { readonly type: "keydown"; readonly key: string; readonly repeat: boolean }
@@ -24,7 +24,7 @@ export namespace pointer {
       case "pointerup": {
         const type = ev.type === "pointerdown" ? "Down" : ev.type === "pointermove" ? "Move" : "Up"
         if (type !== "Move" && ev.button !== 0) return null
-        return { type, pointer: ev.pointerId, x: ev.clientX, y: ev.clientY, ms: Math.round(ev.timeStamp) }
+        return { type, pointer: ev.pointerId, x: ev.clientX, y: ev.clientY }
       }
       case "pointercancel":
         return { type: "Cancel", pointer: ev.pointerId }

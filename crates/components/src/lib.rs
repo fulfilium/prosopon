@@ -43,7 +43,7 @@ pub use field::{
     AnyKind, Case, Date, Days, Field, Heard, Keyed, Kind, Said, Typed, Unkeyed, field,
 };
 pub use folds::Folds;
-pub use gesture::{Gesture, PointerEvent, Recogniser};
+pub use gesture::{PointerEvent, Pressed, Recogniser};
 pub use go::Go;
 pub use inset::Inset;
 pub use instant::instant;
