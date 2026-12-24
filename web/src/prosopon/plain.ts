@@ -1,4 +1,4 @@
-// Mounting a page that is always on screen and owns no layer, and whose effects are the framework's own: the page says
+// Mounting a page that is always on screen, and whose effects are the framework's own: the page says
 // what is its own and `mount` gives the rest. It also holds the notice such a page shows, the answer it gives a path it
 // serves nothing at, and a store of record the page keeps itself. A page with effects of its own takes `host.mount`.
 
@@ -10,6 +10,7 @@ import type device from "./device"
 import effects from "./effects"
 import floor from "./floor"
 import host from "./host"
+import layers from "./layers"
 import painter from "./painter"
 import toasts from "./toast"
 import tokens from "./tokens"
@@ -27,7 +28,8 @@ export namespace plain {
   // place there (`sources.address`). `ports` and `handlers` replace the defaults one by one: a path read or posted is
   // refused, a notice is `toast`, and an effect the page has no use for is told to the reader. `door` draws blocks, and
   // left out a block is its words. `device` is where the page keeps things; a page that keeps nothing leaves it out. Such
-  // a page has no foreign part.
+  // a page has no foreign part. `layers` is the stack of the sheets it lifts over itself, which `layers.install` then
+  // drives; a page that leaves it out draws a sheet where the sheet stands in it.
   export type Spec<I extends host.Input, V> = {
     readonly page: string
     readonly make: Full<I, V>["make"]
@@ -39,6 +41,15 @@ export namespace plain {
     readonly handlers?: Partial<Full<I, V>["handlers"]>
     readonly door?: painter.Door
     readonly device?: device.T
+    readonly layers?: layers.Stack
+  }
+
+  // Beside the page's root, so that a sheet is over the whole of it and leaves after the page has moved on.
+  const above = (root: HTMLElement, stack: layers.Stack): HTMLElement => {
+    const layer = document.createElement("div")
+    root.after(layer)
+    layers.install(stack, { claims: () => false })
+    return layer
   }
 
   const noParts: Full<host.Input, never>["parts"] = { draw: () => document.createTextNode(""), gone: () => {}, refresh: () => false }
@@ -70,7 +81,7 @@ export namespace plain {
         around: { box },
         verdicts: VERDICTS,
         handlers: { ...effects.performs<Around>(ports), ...(spec.device?.performs ?? { Keep: unused, Forget: unused }), Rendered: unused, Again: unused, Go: unused, Leave: unused, Replace: unused, Back: unused, Release: unused, ...spec.handlers },
-        layer: null,
+        layer: spec.layers === undefined ? null : above(root, spec.layers),
         keeps: () => false,
         standing: { shown: () => "Drawn", hear: () => () => {} },
         hid: () => {},

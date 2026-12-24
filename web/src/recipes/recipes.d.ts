@@ -23,3 +23,11 @@ export class RecipesOffice {
 
 /** The recipe box's page. */
 export class RecipesPage extends Program {}
+
+/** The sheets over the page, as `plain.mount` takes them. */
+export class RecipesSheets {
+  constructor()
+  reading(): string
+  step(event: string): string
+  free(): void
+}

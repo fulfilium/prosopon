@@ -6,7 +6,7 @@ import plain from "../prosopon/plain"
 import sources from "../prosopon/sources"
 import type { Keeping } from "../wire/generated/prosopon"
 import type { Source } from "../wire/generated/viewtree"
-import init, { RecipesOffice, RecipesPage } from "./recipes.js"
+import init, { RecipesOffice, RecipesPage, RecipesSheets } from "./recipes.js"
 
 const [kept] = await Promise.all([device.open("recipe-box"), init({ module_or_path: new URL("./recipes_bg.wasm", import.meta.url) })])
 
@@ -43,4 +43,5 @@ plain.mount<sources.Stored | sources.Undone, Source<object>>({
   flags: () => office.flags("ada", crypto.randomUUID(), BigInt(Date.now())),
   listen: sources.page("/office", plain.toast, { whose: "Person", pause: more.pause }),
   device: kept,
+  layers: new RecipesSheets(),
 })

@@ -11,3 +11,4 @@
 - `choice_of_lines` is a `choice` whose options are sentences: they stand under each other.
 - `talk` draws the foci of an optic as messages: a bubble for each `Message`, those of one person together, a time where an hour or more lies between two, "Not saved yet" once at the end, and under a refused message the reason and "Try again", which gives that message's key.
 - `Body::Writing` is a page that is there to be written on: `Write::new` makes the field and its act, which stand at the foot of the window. `--r-bubble` is a new token.
+- `plain.mount` takes `layers`, the stack of the sheets that a page lifts over itself. With it a tap on the scrim and Escape shut a sheet of a plain page. The recipe box gives one; before, only the cross shut its sheets.
