@@ -14,6 +14,8 @@
   .frame:has(.sheet-layer) { position: relative; height: 24rem; transform: translateZ(0); overflow: hidden; }
   /* A line of the foot is held in its entry too, where the window would have them all. */
   .frame > .pinned { position: static; }
+  .frame > .writing { min-height: 28rem; padding-inline: 0; }
+  .frame .write-foot { position: static; margin-inline: calc(-1 * var(--gutter)); }
 </style>
 </head>
 <body>

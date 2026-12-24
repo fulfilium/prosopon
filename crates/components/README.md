@@ -82,7 +82,9 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
 - `page(title, bar, body)` is the frame of a page. `Back::To(label, go)` is its way back, and `.beside(label, go)` puts one act at
   the other end of the same line. `Body::Acting(node, label, act)` gives the page its one main act: `Ok(go)` when it can be
   done, `Err(why)` when it cannot be done yet, and the act then says why. `Sheet::drawn` takes the same `Body`. A page draws
-  the act beside its title and a sheet at its foot. `laws::one_main_act` checks that no layer has two.
+  the act beside its title and a sheet at its foot. `Body::Writing(node, Write::new(&field, hear, label, act))` is for a page
+  that is there to be written on: the field stands at the foot of the window with its act beside it, and says its label
+  inside while it is empty. `laws::one_main_act` checks that no layer has two.
 - `pinned(lines)` draws the lines at the foot of the window, over the end of the page, and nothing with no line;
   `line(words, acts)` is one of them: what there is to say, and the things to do about it ("No connection." beside "Try now").
   The words are the caller's. Both are `viewtree::gap`'s, which draws the line for writes that wait for the connection with them.
