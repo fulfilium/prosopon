@@ -336,12 +336,14 @@ const heading = `[...document.querySelectorAll(".shell .title")].filter((n) => n
 const standing = `document.querySelector(".standing span")?.textContent ?? null`;
 const rowKeys = `[...document.querySelectorAll(".lines .item-title")].map((n) => n.textContent)`;
 const lineTop = `[...document.querySelectorAll(".lines .item-title")].find((n) => n.textContent === "Line 7").getBoundingClientRect().top`;
-// Does `act` and answers what the page says two frames after the address has moved, so a page that waits for anything else fails.
-const moves = (act: string): string => `new Promise((said) => {
-  addEventListener("hashchange", () => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => said(
-    { heading: ${heading}, standing: ${standing}, hash: location.hash })))), { once: true });
+// Does `act` and answers what the page says two frames after the move has ended, so a page that waits for anything else fails.
+const moves = (act: string): string => `(async () => {
+  const ended = new Promise((done) => navigation.addEventListener("navigatesuccess", done, { once: true }));
   ${act};
-})`;
+  await ended;
+  await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  return { heading: ${heading}, standing: ${standing}, hash: location.hash };
+})()`;
 
 app.scene("a press on a link to another address of the page shows that place at once, and so does the way back", async () => {
   await app.page.navigate(LINES);
@@ -384,5 +386,26 @@ app.scene("a press on a link to another address of the page shows that place at 
   await app.page.evaluate(moves(`history.back()`));
   await app.page.viewport(...WIDE);
   await app.page.screenshot(join(SHOTS, "lines-4-wide.png"));
+  await app.page.viewport(...PHONE);
+});
+
+app.scene("a new place stands at its top, and the way back stands where the person left the list", async () => {
+  const scrolled = `document.scrollingElement.scrollTop`;
+  const room = `document.scrollingElement.scrollHeight - innerHeight`;
+  // A low screen, so that a line's page scrolls too, though less far than the list.
+  await app.page.viewport(PHONE[0], 120);
+  await app.page.navigate(LINES);
+  await app.page.waitFor(`document.querySelectorAll(".lines .item").length === 16`);
+  await app.page.evaluate(`scrollTo(0, ${room})`);
+  await app.page.scrollSettled();
+  const left = await app.page.evaluate<number>(scrolled);
+
+  await app.page.evaluate(moves(`document.querySelector(".lines a[href='#line-9']").click()`));
+  assert.equal(await app.page.evaluate(scrolled), 0, "the line's page stands at its top");
+  const less = await app.page.evaluate<number>(room);
+  assert.ok(less > 0 && less < left, `the line's page scrolls ${less}, less far than the list was, ${left}`);
+
+  await app.page.evaluate(moves(`history.back()`));
+  assert.equal(await app.page.evaluate(scrolled), left, "the list stands where it was left");
   await app.page.viewport(...PHONE);
 });

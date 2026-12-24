@@ -59,6 +59,9 @@ supplies.
 The model is the fold of every message, and each message's effects and listeners reach the host at
 once, whether or not somebody reads. The page is the view of a model: of the model now or, while that
 view would move a row in the window, of the last model it was allowed to show (`Runtime::seen`).
+The window begins at the first thing in view, also a heading: that is what the browser keeps in its place, and only while the
+page is scrolled. So a row that comes over the rows in view shows at once when they are first in view, and waits when the page
+stands at its start.
 A row is an item of a list and nothing else: the parts of a `row`, a `column` or an `item`, and the groups of a grouped list, have names for the
 diff and are not rows, so a message under the last row in view shows at once above the box to write in.
 A list is one lazy part and each of its rows is a lazy part in it (`Rows` in `viewtree::optic`), so a letter typed
@@ -82,9 +85,10 @@ A move of the address is not a reading. The person followed a link, went back or
 answered a step of theirs with `Go`, so the move is the person's (`Input::Moved`, which a page hears with
 `address: sources.address`) and goes to both models, as a press does. The page shows the place at once and
 what waits still waits, unless the new place holds none of the rows in view: then the page is the view of the
-model now, nothing waits, and what had waited is drawn when the person comes back. A program asks for `Go`
-only in answer to a step of the person's: asked for by a timer, it would move the page under them. What is
-around the page and is not the person's doing, such as the size of the viewport, is an `Input::Context`, and a
+model now, nothing waits, and what had waited is drawn when the person comes back. The browser scrolls once
+the place is drawn: a new place stands at its top, and one the person goes back to stands where they left it.
+A program asks for `Go` only in answer to a step of the person's: asked for by a timer, it would move the page
+under them. What is around the page and is not the person's doing, such as the size of the viewport, is an `Input::Context`, and a
 context is a reading.
 
 A handler belongs to the page, so a press on a page that is behind is said of the older model. Both
