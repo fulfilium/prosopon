@@ -11,17 +11,15 @@ use viewtree::{Attr, Moment, Node, Painter, view};
 
 use crate::disclosure::Fold;
 use crate::field::{AnyKind, Case, Keyed, Said};
-use crate::gesture::DRIVEN;
 use crate::layout::{Layout, numbered, rows, section};
 
 fn elements<M>(node: &Node<M>, into: &mut Vec<ElementInfo>) {
     node.elements(&mut |_, e| into.push(ElementInfo::of(e)));
 }
 
-/// What takes a touch on a node: the gesture that drives it, a handler of the view, or a link.
+/// What takes a touch on a node: a handler of the view, or a link.
 #[derive(Debug)]
 enum Touch {
-    Gesture,
     Handler,
     Link,
 }
@@ -52,9 +50,7 @@ impl ElementInfo {
                 .find(|(b, _)| *b == a)
                 .map(|(_, v)| v.clone())
         };
-        let touch = if attr(DRIVEN).is_some() {
-            Some(Touch::Gesture)
-        } else if !e.on.is_empty() {
+        let touch = if !e.on.is_empty() {
             Some(Touch::Handler)
         } else if e.tag == viewtree::Tag::A && attr(Attr::Href).is_some() {
             Some(Touch::Link)
@@ -91,8 +87,6 @@ pub fn draw_is_idempotent<M: Clone + 'static>(view: impl Fn() -> Node<M>) {
 }
 
 /// Law 3: every node that takes a tap, a handler or a link carries the `tap` class, which sets `min-height: var(--tap)`.
-///
-/// A node a gesture drives is one of them.
 #[doc(alias = "button")]
 #[doc(alias = "button_unavailable")]
 #[doc(alias = "checkbox")]

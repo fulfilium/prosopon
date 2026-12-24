@@ -9,9 +9,9 @@ pub mod choice;
 pub mod code;
 pub mod contract;
 pub mod disclosure;
+pub mod events;
 pub mod field;
 pub mod folds;
-pub mod gesture;
 pub mod go;
 pub mod inset;
 pub mod instant;
@@ -43,7 +43,6 @@ pub use field::{
     AnyKind, Case, Date, Days, Field, Heard, Keyed, Kind, Said, Typed, Unkeyed, field,
 };
 pub use folds::Folds;
-pub use gesture::{PointerEvent, Pressed, Recogniser};
 pub use go::Go;
 pub use inset::Inset;
 pub use instant::instant;

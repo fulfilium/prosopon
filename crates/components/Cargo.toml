@@ -47,10 +47,6 @@ name = "diagnostics"
 path = "tests/diagnostics.rs"
 
 [[test]]
-name = "gesture"
-path = "tests/gesture.rs"
-
-[[test]]
 name = "layers"
 path = "tests/layers.rs"
 
