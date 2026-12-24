@@ -15,7 +15,7 @@
         craneLib = crane.mkLib pkgs;
 
         # The workspace, and nothing of the page's TypeScript.
-        rustFiles = lib.fileset.unions [ ./Cargo.toml ./Cargo.lock ./crates ./scripts/wire.sh ./web/src/prosopon/tokens.css ];
+        rustFiles = lib.fileset.unions [ ./Cargo.toml ./Cargo.lock ./crates ./scripts/wire.sh ./web/src/prosopon/tokens.css ./web/looks ];
         rustSrc = lib.fileset.toSource { root = ./.; fileset = rustFiles; };
         commonOf = src: {
           pname = "prosopon";
@@ -123,7 +123,10 @@
           mkdir -p $out/typst
           cp ${typesetFullWasm}/web/typeset.js ${typesetFullWasm}/web/typeset_bg.wasm ${fonts}/*.ttf $out/typst/
         '';
-        assets = { counter = pkgs.emptyDirectory; board = pkgs.emptyDirectory; example = pkgs.emptyDirectory; slides = typeset; viewer = typeset; source = typesetSource; tiles = pkgs.emptyDirectory; hosts = pkgs.emptyDirectory; gallery = pkgs.emptyDirectory; recipes = pkgs.emptyDirectory; };
+        assets = { counter = pkgs.emptyDirectory; board = pkgs.emptyDirectory; example = pkgs.emptyDirectory; slides = typeset; viewer = typeset; source = typesetSource; tiles = pkgs.emptyDirectory; hosts = pkgs.emptyDirectory; gallery = pkgs.emptyDirectory; recipes = looks.warm; };
+
+        # A look that is not the default: its `tokens.css` and the typefaces it names with their licence, for a page to serve.
+        looks = lib.mapAttrs (name: _: pkgs.runCommand "prosopon-look-${name}" { } "cp -r ${./web/looks + "/${name}"} $out") (builtins.readDir ./web/looks);
 
         # The page, bundled with the module and ready to serve.
         pageOf = name: pkgs.stdenv.mkDerivation {
@@ -194,8 +197,9 @@
       in
       {
         # What an application outside this repository builds itself with, for its program and its page (`wasmOf` and
-        # `outsidePageOf` above): `inputs.prosopon.lib.${system}.wasmOf` and `.pageOf`.
-        lib = { inherit wasmOf; pageOf = outsidePageOf; };
+        # `outsidePageOf` above): `inputs.prosopon.lib.${system}.wasmOf` and `.pageOf`; and the `assets` of a page in
+        # another look than the default, `.looks.warm`.
+        lib = { inherit wasmOf looks; pageOf = outsidePageOf; };
 
         checks = { inherit catalogue; };
 

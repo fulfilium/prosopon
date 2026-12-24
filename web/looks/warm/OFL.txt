@@ -1,9 +1,8 @@
 crimson-pro.woff2: Copyright 2018 The Crimson Pro Project Authors (https://github.com/Fonthausen/CrimsonPro)
 prosopon-serif.woff2, cut from Source Serif 4: © 2014 - 2023 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
 prosopon-sans.woff2, cut from Source Sans 3: © 2023 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'
-prosopon-marker.woff2, cut from Mona Sans: Copyright 2022 The Mona Sans Project Authors (https://github.com/github/mona-sans), with Reserved Font Name "Mona"
 
-Each file holds the Latin letters of its face. A cut copy may not carry a reserved name, so three of them have new names.
+Each file holds the Latin letters of its face. A cut copy may not carry a reserved name, so two of them have new names.
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 

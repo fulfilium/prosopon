@@ -1,5 +1,7 @@
 //! `web/src/wire/generated/components.ts` declares what it must hold.
 
+use components::look::{PLAIN, WARM, tokens_css};
+
 #[test]
 fn generates_the_settle_inset_and_key_types() {
     let out = components::contract::typescript();
@@ -10,16 +12,31 @@ fn generates_the_settle_inset_and_key_types() {
     assert!(out.contains("export type StackEvent<L>"), "{out}");
 }
 
-/// `web/src/prosopon/tokens.css` is the library's default look. A stale file is rewritten and the test fails, so the next run
-/// passes and the change is in the diff.
+/// Each stylesheet of a look is written from it, and the files that it names stand beside it. A stale stylesheet is rewritten
+/// and the test fails, so the next run passes and the change is in the diff.
 #[test]
-fn tokens_css_is_the_plain_look() {
-    let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/src/prosopon/tokens.css");
-    let held = std::fs::read_to_string(&path).expect("tokens.css is beside components.css");
-    let current = components::look::tokens_css(&components::look::PLAIN);
-    if current != held {
-        std::fs::write(&path, &current).expect("tokens.css is writable");
-        panic!("tokens.css was stale and is rewritten; commit it");
-    }
+fn every_look_has_its_stylesheet_and_its_typefaces() {
+    let web = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web");
+    let looks = [("src/prosopon", PLAIN), ("looks/warm", WARM)];
+    let stale: Vec<_> = looks
+        .iter()
+        .filter(|(at, look)| {
+            let current = tokens_css(look);
+            for named in current.split("url(\"").skip(1) {
+                let (file, _) = named.split_once('"').expect("a url ends");
+                assert!(web.join(at).join(file).is_file(), "{at} lacks {file}");
+            }
+            let path = web.join(at).join("tokens.css");
+            let written = std::fs::read_to_string(&path).is_ok_and(|held| held == current);
+            if !written {
+                std::fs::write(&path, &current).expect("a look's stylesheet is writable");
+            }
+            !written
+        })
+        .map(|(at, _)| at)
+        .collect();
+    assert!(
+        stale.is_empty(),
+        "tokens.css in {stale:?} was stale and is rewritten; commit it"
+    );
 }
