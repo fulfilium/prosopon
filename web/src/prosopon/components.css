@@ -908,7 +908,7 @@ body:has(#view.tiled) {
   text-decoration: underline;
 }
 
-/* The lines at the foot (`viewtree::gap::pinned`): the one for writes kept on this device, which the runtime draws as
+/* The lines at the foot (`viewtree::gap::pinned`): the one for writes that wait for the connection, which the runtime draws as
    the root's last child, and a page's own, each words with the things to do about them after them. The page may set their
    colours, `--offline` under the words and `--on-offline` for them; unset, they are a notice's. */
 :where(:root) {

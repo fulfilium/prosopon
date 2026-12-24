@@ -13,7 +13,7 @@ use prodrome::schema::headed::Event;
 use prosopon::never::Never;
 use prosopon_store::office::Office;
 use prosopon_store::records::{self, Change, Entry, Kept, Records};
-use prosopon_store::shelf::{Object, Shelf};
+use prosopon_store::shelf::{Shelf, Stored};
 use viewtree::Handle;
 use viewtree::optic::Each;
 use viewtree::page::{HostedPage, Page, Writes};
@@ -60,7 +60,7 @@ enum Act {
 }
 
 /// Who writes, the number of this opening of the page, and the objects the store holds.
-type Flags = (String, u64, Vec<Object>);
+type Flags = (String, u64, Stored);
 
 type Effect = prosopon::Effect<Never, (), Never>;
 
@@ -142,8 +142,8 @@ impl Page for Shop {
 }
 
 impl Writes for Shop {
-    fn replica((actor, epoch, objects): &Flags) -> <Self as Shared>::Replica {
-        let shelf = Shelf::new(actor, *epoch, objects.clone());
+    fn replica((actor, epoch, store): &Flags) -> <Self as Shared>::Replica {
+        let shelf = Shelf::new(actor, *epoch, store);
         ShopReplica {
             store: shelf.expect("the page's own objects"),
             items: Computes::tab(),
@@ -198,8 +198,7 @@ fn open() -> Result<Office<Items>, String> {
 
 /// The flags a tab starts from, as JSON.
 fn flags(office: &Office<Items>, actor: &str, epoch: u64) -> Result<String, String> {
-    serde_json::to_string(&(actor, epoch, office.frame(&[])?.objects))
-        .map_err(|error| error.to_string())
+    serde_json::to_string(&(actor, epoch, office.frame(&[])?)).map_err(|error| error.to_string())
 }
 
 #[cfg(target_arch = "wasm32")]
