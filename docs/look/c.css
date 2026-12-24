@@ -2,6 +2,7 @@
 :root {
   --ground: #fafaf9;
   --raised: #ffffff;
+  --sheet: #fafaf9;
   --fill: #e9eae6;
   --ink: #22221d;
   --note: #696963;
@@ -12,10 +13,7 @@
   --on-main: #fafaf9;
   --chosen: #e2e941;
   --on-chosen: #161710;
-  --mine: #e2e941;
-  --on-mine: #161710;
-  --mark: #e2e941;
-  --on-mark: #161710;
+  --mine: #f8f5ae;
   --diamond: #e8ecdb;
   --diamond-line: #bebd84;
   --rule: #d9dad4;
@@ -64,14 +62,10 @@
   --between-fill: currentcolor;
   --between-line: 0;
   --between-round: 0;
-  --field-ground: var(--raised);
   --field-line: inset 0 0 0 1.5px var(--edge);
   --field-round: var(--r-control);
   --field-inset: 12px;
   --gutter: 20px;
-  --go: none;
-  --go-room: 0px;
-  --sheet: var(--ground);
   --theirs: var(--fill);
   --r-chip: 2px;
   --r-tick: 1px;
@@ -92,10 +86,11 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --ground: #121210;
-    --raised: #1d1d1b;
+    --raised: #242422;
+    --sheet: #1a1a18;
     --fill: #30302a;
     --ink: #e8e8e1;
-    --note: #bbbbb4;
+    --note: #cbcbc4;
     --title: #e8e8e1;
     --heading: #e8e8e1;
     --act: #e8e8e1;
@@ -103,15 +98,12 @@
     --on-main: #121210;
     --chosen: #e2e941;
     --on-chosen: #161710;
-    --mine: #e2e941;
-    --on-mine: #161710;
-    --mark: #e2e941;
-    --on-mark: #161710;
+    --mine: #4d4b1f;
     --diamond: #262512;
     --diamond-line: #6a6700;
     --rule: #383931;
-    --edge: #a2a29b;
-    --danger: #fdcabd;
+    --edge: #aeafa7;
+    --danger: #ffe0d7;
     --scrim: #0000008c;
   }
 }

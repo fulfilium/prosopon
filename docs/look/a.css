@@ -2,9 +2,10 @@
 :root {
   --ground: #faf6f1;
   --raised: #ffffff;
+  --sheet: #f8f6f4;
   --fill: #ece5db;
   --ink: #24211c;
-  --note: #696560;
+  --note: #5e5a55;
   --title: #6b0021;
   --heading: #914048;
   --act: #6b0021;
@@ -13,14 +14,11 @@
   --chosen: #f3d0cd;
   --on-chosen: #62001e;
   --mine: #f3d0cd;
-  --on-mine: #24211c;
-  --mark: #6b0021;
-  --on-mark: #fefbfb;
   --diamond: #f8e0de;
   --diamond-line: #d9a8a6;
   --rule: #ecc5c2;
-  --edge: #b47172;
-  --danger: #8e0414;
+  --edge: #ac6669;
+  --danger: #65010f;
   --scrim: #19151159;
   --t-title: 600 2.2032rem / 1.248 "Crimson Pro", Georgia, serif;
   --t-title-tracking: -0.005em;
@@ -64,14 +62,10 @@
   --between-fill: var(--diamond);
   --between-line: 1px solid var(--diamond-line);
   --between-round: 0.08em;
-  --field-ground: none;
   --field-line: inset 0 -1.5px var(--edge);
-  --field-round: 0;
-  --field-inset: 0px;
+  --field-round: 4px 4px 0 0;
+  --field-inset: 12px;
   --gutter: 20px;
-  --go: none;
-  --go-room: 0px;
-  --sheet: var(--ground);
   --theirs: var(--raised);
   --r-chip: 999px;
   --r-tick: 6px;
@@ -79,12 +73,12 @@
   --focus: var(--act);
   --c-enter: cubic-bezier(0.2, 0.9, 0.3, 1);
   --c-leave: cubic-bezier(0.4, 0, 1, 1);
-  --head-rule: 2.5px;
+  --head-rule: 2px;
   --head-gap: 24px;
-  --rule-height: 2.5px;
+  --rule-height: 2px;
   --f-title: "Crimson Pro", Georgia, serif;
-  --rule-image: radial-gradient(circle at 1.25px 50%, var(--rule) 1.25px, transparent 1.6px), linear-gradient(90deg, transparent 1.25px, var(--rule) 1.25px 5px, transparent 5px), radial-gradient(circle at 5px 50%, var(--rule) 1.25px, transparent 1.6px);
-  --rule-size: 9px 2.5px;
+  --rule-image: linear-gradient(90deg, var(--rule) 4px, transparent 4px);
+  --rule-size: 8px 100%;
   --group-ground: none;
   --group-inset: 0px;
 }
@@ -92,26 +86,24 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --ground: #1b1717;
-    --raised: #272323;
+    --raised: #2f2a2a;
+    --sheet: #241f1f;
     --fill: #403434;
     --ink: #eee5e5;
-    --note: #c7bebe;
-    --title: #e1b4b2;
-    --heading: #e1b4b2;
-    --act: #e1b4b2;
+    --note: #cec5c4;
+    --title: #e8bfbd;
+    --heading: #e8bfbd;
+    --act: #e8bfbd;
     --main: #86323d;
     --on-main: #fefbfb;
-    --chosen: #562e32;
-    --on-chosen: #f4d1cf;
-    --mine: #562e32;
-    --on-mine: #eee5e5;
-    --mark: #86323d;
-    --on-mark: #fefbfb;
+    --chosen: #6a363b;
+    --on-chosen: #f8d9d6;
+    --mine: #6a363b;
     --diamond: #3b2426;
     --diamond-line: #9d5256;
     --rule: #6a363b;
-    --edge: #cc9493;
-    --danger: #fecec1;
+    --edge: #d39f9d;
+    --danger: #ffd7cc;
     --scrim: #0000008c;
   }
 }

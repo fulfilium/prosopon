@@ -2,25 +2,23 @@
 :root {
   --ground: #f2f3f5;
   --raised: #ffffff;
+  --sheet: #f3f3f4;
   --fill: #e0e3e8;
   --ink: #1f2227;
-  --note: #606369;
+  --note: #55585e;
   --title: #1f2227;
-  --heading: #606369;
-  --act: #0061ca;
+  --heading: #1f2227;
+  --act: #0055ac;
   --main: #0064d0;
   --on-main: #fbfcfe;
   --chosen: #c8d6f4;
   --on-chosen: #002e5b;
-  --mine: #0064d0;
-  --on-mine: #fbfcfe;
-  --mark: #0064d0;
-  --on-mark: #fbfcfe;
+  --mine: #c8d6f4;
   --diamond: #d9e3f8;
   --diamond-line: #97b3e8;
   --rule: #cfd3d9;
-  --edge: #7d8086;
-  --danger: #850313;
+  --edge: #74777d;
+  --danger: #5c010e;
   --scrim: #14161b59;
   --t-title: 700 1.7280rem / 1.302 system-ui, sans-serif;
   --t-title-tracking: -0.02em;
@@ -64,14 +62,10 @@
   --between-fill: currentcolor;
   --between-line: 0;
   --between-round: 50%;
-  --field-ground: var(--fill);
   --field-line: none;
   --field-round: var(--r-control);
   --field-inset: 14px;
   --gutter: 20px;
-  --go: block;
-  --go-room: 24px;
-  --sheet: var(--raised);
   --theirs: var(--raised);
   --r-chip: 999px;
   --r-tick: 6px;
@@ -92,26 +86,24 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --ground: #0c0d0f;
-    --raised: #17181a;
+    --raised: #1e1f21;
+    --sheet: #141517;
     --fill: #282b31;
     --ink: #e4e8ef;
-    --note: #b7bbc1;
+    --note: #bec1c8;
     --title: #e4e8ef;
-    --heading: #b7bbc1;
-    --act: #9bbbf8;
+    --heading: #e4e8ef;
+    --act: #a4c1fa;
     --main: #0064d0;
     --on-main: #fbfcfe;
-    --chosen: #193049;
-    --on-chosen: #c0d4ff;
-    --mine: #0064d0;
-    --on-mine: #fbfcfe;
-    --mark: #0064d0;
-    --on-mark: #fbfcfe;
+    --chosen: #1e3c5f;
+    --on-chosen: #cadbff;
+    --mine: #1e3c5f;
     --diamond: #14202e;
     --diamond-line: #2d5e9e;
     --rule: #30333a;
-    --edge: #9b9ea5;
-    --danger: #fbc6b8;
+    --edge: #a1a5ab;
+    --danger: #fecec1;
     --scrim: #0000008c;
   }
 }
