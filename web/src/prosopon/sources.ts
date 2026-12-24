@@ -36,13 +36,6 @@ export namespace sources {
     return () => document.removeEventListener("keydown", press)
   }
 
-  // The address's fragment moved: `moved` is called at each `hashchange`, and the returned function stops it. This is a source
-  // of a page's surroundings (`plain.mount`'s `hear`), not of a program's `Sub`.
-  export const hashchange = (moved: () => void): (() => void) => {
-    addEventListener("hashchange", moved)
-    return () => removeEventListener("hashchange", moved)
-  }
-
   // The address of a page that keeps its place in the fragment, for its host's `address`; it is not a source of a program's
   // `Sub`. A move is told as the input `Moved`, which is the person's, so the page shows the place at once.
   export const address: host.Address<Extract<Input<never, never, never>, { readonly type: "Moved" }>> = {

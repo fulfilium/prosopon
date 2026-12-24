@@ -22,7 +22,8 @@ supplies.
   readings and keys its host keeps), the pure parts of reading an answer, and what a device keeps for a page
   (`Device`, `Thing`, `Keeping`).
 - **`prosopon-counter`**: a counter, the smallest page and the README's first command.
-- **`prosopon-example`**: a counter, a feed a clock adds to, a keyed list with a field per row, a Typst block, and tasks kept in a store.
+- **`prosopon-example`**: a counter, a feed a clock adds to, a keyed list with a field per row, a Typst block, and tasks kept in a store,
+  and beside it a page that only reads (`about`) and a list that keeps its place in the address (`lines`).
   It depends on `viewtree`, `prosopon` and the Prodrome's JSON crate alone. Its scene test
   drives it through the JSON host and checks that a reorder makes and removes no node and each
   row keeps its field and words.
@@ -68,12 +69,14 @@ does a state that holds or refuses a write of the person's, since it is read who
 message goes to both models, so it shows at once and lets in nothing of another source: a source may
 speak first long after the page opened, as one that reports a scroll does.
 
-A move of the address is not a reading. The person followed a link, went back or typed, or a step of theirs asked
-for it with `Go`, so the move is the person's (`Input::Moved`) and
-goes to both models, as a press does. The page shows the place at once and what waits still waits, unless the new place
-holds none of the rows in view: then the page is the view of the model now, nothing waits, and what had waited is
-drawn when the person comes back. What is around the page and is not the person's doing, such as the size of the
-viewport, is an `Input::Context`, and a context is a reading.
+A move of the address is not a reading. The person followed a link, went back or typed, or the program
+answered a step of theirs with `Go`, so the move is the person's (`Input::Moved`, which a page hears with
+`address: sources.address`) and goes to both models, as a press does. The page shows the place at once and
+what waits still waits, unless the new place holds none of the rows in view: then the page is the view of the
+model now, nothing waits, and what had waited is drawn when the person comes back. A program asks for `Go`
+only in answer to a step of the person's: asked for by a timer, it would move the page under them. What is
+around the page and is not the person's doing, such as the size of the viewport, is an `Input::Context`, and a
+context is a reading.
 
 A handler belongs to the page, so a press on a page that is behind is said of the older model. Both
 models take the message: the model now decides what it means and asks its effects, and the older one
@@ -214,7 +217,7 @@ pages and the notes of each. The model is the deck and the place in it (a `Place
 deck's last index, so next and back are total). A slide is a block keyed by its page's number.
 The program listens to the keys through a `Keys` source, one slot for each view so a key's frame
 says which view it was pressed in. The address holds the slide: the page reads `location.hash` as
-the program's flags and, when the address moves, as an `Input::Context`; the program writes it
+the program's flags and, when the address moves, as an `Input::Moved`; the program writes it
 back with `Effect::Replace`. The presenter's view is laid out by the page's CSS: `tiles` arranges
 separate pages, and nothing in `web/src/prosopon/` draws one. The scene `web/e2e/slides.test.ts`
 checks that a page is drawn as SVG, goes next (to the page the presenter showed as next), back and
