@@ -35,7 +35,7 @@ pub use action_sheet::{Action, Actions, action_sheet};
 pub use button::{Tone, button, button_unavailable};
 pub use catalogue::Catalogued;
 pub use checkbox::{Tick, checkbox};
-pub use choice::{Chosen, chips, choice};
+pub use choice::{Chosen, chips, choice, choice_of_lines};
 pub use code::{Code, TooLong, code};
 pub use disclosure::{Disclosure, Fold, Header, Press};
 pub use field::{

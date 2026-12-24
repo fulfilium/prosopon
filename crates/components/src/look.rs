@@ -591,15 +591,14 @@ fn palette(look: &Look, theme: Theme) -> Palette {
 
     let ink = readable(grey, theme.pick(0.25, 0.93), theme, INK, &on);
     let act = readable(ramp, theme.pick(look.colour.l, 0.78), theme, ACT, &on);
-    let edge = |ramp: Ramp| readable(ramp, theme.pick(0.66, 0.55), theme, EDGE, &on);
-    let (title, heading, edge, rule) = match look.titles {
+    let edge = readable(grey, theme.pick(0.66, 0.55), theme, EDGE, &on);
+    let (title, heading, rule) = match look.titles {
         Titles::Coloured => (
             act,
             readable(ramp, theme.pick(0.48, 0.74), theme, NOTE, &on),
-            edge(ramp),
             toned(0.12).shown(),
         ),
-        Titles::Ink => (ink, ink, edge(grey), greyed(0.10, 0.15, 1.0)),
+        Titles::Ink => (ink, ink, greyed(0.10, 0.15, 1.0)),
     };
     let note = readable(grey, theme.pick(0.52, 0.68), theme, NOTE, &on);
     let (mark, mark_edge) = match look.between {

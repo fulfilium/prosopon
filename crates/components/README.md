@@ -20,7 +20,11 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   says why to a screen reader (`aria-disabled`, and the words). A press that is on its way is the host's `aria-busy`.
 - `choice(said, &chosen, options, go)` picks one of a few options; `go` gives each option's act or link. `Chosen::Required`
   always has its value among the options, and its lit option takes no touch when it is an act; `Chosen::Optional` may hold none,
-  and the lit one sends whatever `go` gives it, which the caller makes the act that clears.
+  and the lit one sends whatever `go` gives it, which the caller makes the act that clears. `choice_of_lines` is the same
+  for options that are sentences: they stand under each other.
+- What is chosen, lit, ticked or on has one ground, `--chosen`, and its words are ink, or a note's tone in a
+  list's finished row; the chosen option has the edge of a control as well. While a press on an option, a toggle or a
+  checkbox waits, its state stays drawn and it dims; a button shows a ring instead.
 - `toggle(role, label, state, go)` switches one thing on or off. Its `Role` is `Pressed` (a button held down,
   `aria-pressed`) or `Switch` (`role="switch"`, `aria-checked`).
 - `checkbox(label, tick, act)` is a toggle whose reading, `Tick`, has a third value, `Mixed`, which only a page sets.
@@ -40,7 +44,8 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   `section(heading, body)` is a heading over what it names. The part never draws the edge between two rows: the look does.
 - `Field` is words or a day typed in a control: a `Label` (required), a kind, the text, an optional hint and a `Said`. The
   kind's type says which keys the field hears. `Keyed` is a control of one line, whose answer is `Heard`: `Typed(text)`,
-  and a plain `Enter` or `Escape`, which the browser then does nothing with. It is `Line { most }`, `Search { most }`,
+  and a plain `Enter` or `Escape`, which the browser then does nothing with. It is `Line { most }`, `Search { most }`
+  (its label is drawn inside, after a magnifier, unless the page gives a prompt; the label itself is for a screen reader),
   `Digits { most }` (digits, on a phone's keyboard of digits; the text is still the person's to check) or
   `Verbatim { case, most }` (a code or a secret: the keyboard does not complete, correct or spell-check it, and `Case` says
   whether it is left `AsTyped` or set in `Capitals`). `Unkeyed` leaves both keys to the control and its answer is `Typed`

@@ -51,6 +51,37 @@ pub fn choice<T: PartialEq, A: Clone + 'static>(
     options: impl IntoIterator<Item = (T, Label)>,
     go: impl Fn(&T) -> Go<A>,
 ) -> Node<A> {
+    one_of("choice", said, chosen, options, go)
+}
+
+/// A [`choice`] whose options are sentences: they stand under each other.
+///
+/// ```
+/// use components::{Chosen, Go, choice_of_lines};
+/// let who = choice_of_lines(
+///     "Who reads it",
+///     &Chosen::Required(0),
+///     [(0, "Only you".into()), (1, "Everyone who has the link to this recipe".into())],
+///     |who| Go::Act(*who),
+/// );
+/// ```
+#[must_use]
+pub fn choice_of_lines<T: PartialEq, A: Clone + 'static>(
+    said: &str,
+    chosen: &Chosen<T>,
+    options: impl IntoIterator<Item = (T, Label)>,
+    go: impl Fn(&T) -> Go<A>,
+) -> Node<A> {
+    one_of("choice lines", said, chosen, options, go)
+}
+
+fn one_of<T: PartialEq, A: Clone + 'static>(
+    class: &'static str,
+    said: &str,
+    chosen: &Chosen<T>,
+    options: impl IntoIterator<Item = (T, Label)>,
+    go: impl Fn(&T) -> Go<A>,
+) -> Node<A> {
     let mut links = true;
     let options: Vec<Node<A>> = options
         .into_iter()
@@ -71,7 +102,7 @@ pub fn choice<T: PartialEq, A: Clone + 'static>(
         })
         .collect();
     let role = if links { "group" } else { "listbox" };
-    named("choice", role, said, options)
+    named(class, role, said, options)
 }
 
 /// Options under one name, which a screen reader says for the set.
@@ -106,7 +137,7 @@ pub fn chips<T: Ord, A: Clone + 'static>(
             toggle(Held::Pressed, label, state, go(&value))
         })
         .collect();
-    named("layout-row", "group", said, options)
+    named("chips", "group", said, options)
 }
 
 /// The choice, required and optional, with a value chosen and with none, and as links; the chips with none, some
@@ -138,6 +169,21 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
             (
                 "links",
                 choice("Range", &Chosen::Required("Week"), options(), link),
+            ),
+            (
+                "sentences",
+                choice_of_lines(
+                    "Who reads it",
+                    &Chosen::Required("Only you"),
+                    [
+                        "Only you",
+                        "The people of this kitchen",
+                        "Everyone who has the link, also without an account of their own",
+                    ]
+                    .into_iter()
+                    .map(|words| (words, Label::from(words))),
+                    act,
+                ),
             ),
         ],
     );

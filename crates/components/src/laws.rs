@@ -113,6 +113,7 @@ pub fn thumb_size<M>(node: &Node<M>) {
 ///
 /// A pick of the lit option changes nothing, so it has no handler.
 #[doc(alias = "choice")]
+#[doc(alias = "choice_of_lines")]
 pub fn required_is_lit_once<M>(view: &Node<M>, options: usize) {
     let mut all = Vec::new();
     elements(view, &mut all);
@@ -348,7 +349,7 @@ fn keyboard_is_the_kinds(control: &ElementInfo, kind: AnyKind) {
 /// The `Field` law: one label names the one control; a refusal is marked on it, named by it, drawn once.
 ///
 /// A field that is not refused has no mark and no words of the kind. The control shows
-/// `prompt` as its placeholder, and no element shows a placeholder where there is no prompt. A `Verbatim` kind sets the
+/// `prompt` as its placeholder, and a `Search` without one shows its label; no other element shows a placeholder. A `Verbatim` kind sets the
 /// four keyboard attributes its `case` says, and every other kind sets none of them. A one-line kind sets `maxlength` to its
 /// limit where it has one, and no other kind sets it.
 #[doc(alias = "field")]
@@ -379,14 +380,19 @@ pub fn field_is_named_and_said<M>(
     let [control] = controls.as_slice() else {
         panic!("{} elements have the id the label names", controls.len())
     };
-    assert_eq!(
-        control.placeholder.as_deref(),
-        prompt,
-        "the prompt is not the placeholder"
-    );
+    let shown = control.placeholder.as_deref();
+    match (prompt, kind) {
+        (None, AnyKind::Keyed(Keyed::Search { .. })) => assert!(
+            shown.is_some_and(|shown| !shown.is_empty() && label.text.starts_with(shown)),
+            "a search without a prompt does not say its label"
+        ),
+        (_, AnyKind::Keyed(_) | AnyKind::Unkeyed(_)) => {
+            assert_eq!(shown, prompt, "the prompt is not the placeholder");
+        }
+    }
     assert_eq!(
         all.iter().filter(|e| e.placeholder.is_some()).count(),
-        usize::from(prompt.is_some()),
+        usize::from(shown.is_some()),
         "a placeholder is drawn outside the control"
     );
     keyboard_is_the_kinds(control, kind);

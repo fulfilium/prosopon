@@ -271,8 +271,8 @@ impl<K: Kind> Field<K> {
     }
 
     /// Words drawn inside the box while it is empty, for a compact box with no room for a visible label or hint. The
-    /// label stays the field's name; the prompt never replaces it. A `Day` field draws none: the browser's date input
-    /// ignores `placeholder`.
+    /// label stays the field's name; the prompt never replaces it. A `Search` without one says its label there, since its
+    /// label is only for a screen reader. A `Day` field draws none: the browser's date input ignores `placeholder`.
     #[must_use]
     pub fn prompt(mut self, prompt: impl Into<String>) -> Self {
         self.prompt = Some(prompt.into());
@@ -318,12 +318,18 @@ pub fn field<K: Kind, A: 'static>(
         AnyKind::Unkeyed(Unkeyed::Lines { .. }) => Tag::Textarea,
         AnyKind::Keyed(_) | AnyKind::Unkeyed(Unkeyed::Day(_)) => Tag::Input,
     };
+    // A search has no room for a label above it, so it says its name inside.
+    let within = match kind {
+        AnyKind::Keyed(Keyed::Search { .. }) => Some(lent.label.words()),
+        AnyKind::Keyed(Keyed::Line { .. } | Keyed::Verbatim { .. } | Keyed::Digits { .. })
+        | AnyKind::Unkeyed(_) => None,
+    };
     let typed = el(tag)
         .set(Id, lent.id.as_str())
         .set(Attr::Data("field"), lent.id.as_str())
         .set(Class, "tap field-input")
         .set(Value, lent.text.as_str())
-        .set(Placeholder, lent.prompt.as_deref())
+        .set(Placeholder, lent.prompt.as_deref().or(within))
         .set(
             AriaInvalid,
             matches!(lent.said, Said::Refused(_)).then_some("true"),
@@ -451,6 +457,15 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
                     "Find",
                     Keyed::Search { most: None },
                     "",
+                )),
+            ),
+            (
+                "search, typed in",
+                drawn(&Field::new(
+                    "found",
+                    "Find",
+                    Keyed::Search { most: None },
+                    "pear",
                 )),
             ),
             (
