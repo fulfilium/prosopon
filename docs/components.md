@@ -337,10 +337,10 @@ read. Each case's cost is held down by the diagnostic of §3.6.
 |---|---|
 | grounds | `--ground`, `--raised`, `--sheet`, `--fill`, `--chosen`, `--scrim` |
 | words | `--ink`, `--note`, `--title`, `--heading`, `--act`, `--on-main`, `--danger` |
-| the main act, lines | `--main`; `--rule`, `--edge` |
+| the main act, lines | `--main`, `--main-held`; `--rule`, `--edge` |
 | type, each a whole `font` | `--t-title`, `--t-layer`, `--t-heading` (each with a `-tracking` and a `-case`), `--t-item`, `--t-read`, `--t-control`, `--t-strong`, `--t-note`, `--t-code` |
-| space | `--s-near`, `--s-with`, `--s-apart`, `--s-section`, `--tap` (44 px) |
-| shape, layer | `--r-control`, `--r-round`, `--z-foot`, `--z-sheet`, `--z-toast` |
+| space | `--s-near`, `--s-with`, `--s-apart`, `--s-section`, `--gutter` (a page's and a sheet's sides), `--tap` (44 px) |
+| shape, layer | `--r-control`, `--r-sheet`, `--r-round`, `--z-foot`, `--z-sheet`, `--z-toast` |
 | motion | `--m-quick` (120 ms), `--m-sheet` (280 ms), `--m-toast` (5 s) |
 
   A new application links the two files and draws correctly with no stylesheet of its own. One that wants its own look
@@ -665,7 +665,7 @@ in its README until a stage adds it.
 
 1. *Recipes.* A search field, tag chips (Breakfast, Dinner, Quick) with any number lit, and the
    recipes as cards with title, time and tags. The pile shows loading; "No recipes yet" with an
-   Add press; or "Nothing matches Quick and Breakfast" with a Clear press. A floating Add press.
+   Add press; or "Nothing matches Quick and Breakfast" with a Clear press. Add beside the title.
    "More" at the end says how the device keeps the box and offers "Forget everything", which asks once.
 2. *Recipe.* The title, and "More" opening an action sheet: Edit, Share, Delete (destructive). The
    ingredients as a checklist kept on the device, and the steps as numbered rows. Delete asks once
@@ -677,8 +677,8 @@ in its README until a stage adds it.
 
 **What exists today for it:** `Field`, `Choice`, `Button` and `ActionSheet` as pieces; `Sheet` of
 the wrong kind; `Checkbox` but no checklist row. There is nothing yet for the chip row, card,
-numbered row, floating press, pile, marked row (`task.rs` draws one by hand), form, confirm, undo
-toast, or route table and chrome. Stage 11 has added the chip row since.
+numbered row, pile, marked row (`task.rs` draws one by hand), form, confirm, undo
+toast, or route table and chrome. Stage 11 has added the chip row since, and `Body::Acting` is the page's one press.
 
 **A pass:** the targets above, and nothing clipped, overlapping or under 44 px at phone width in
 the gallery's picture gate run over its pages.
@@ -698,7 +698,7 @@ session read the example's `main.ts` and the web host's sources.
 Missing pieces, most needed first (the card has since landed as `item`, §11):
 
 1. Card (row 9 of §9).
-2. Floating button (not in the table of §9). Done in stage 11: the page's main act, `shell::Body::Acting`.
+2. Floating button (not in the table of §9). Done in stage 11: the page's main act, `shell::Body::Acting`. It stands beside the title now, and at the foot of a sheet.
 3. Numbered rows (not in the table). Done in stage 11: `layout::numbered`.
 4. An empty list's press (not in the table). Done in stage 11: `lists::Empty::Press`.
 5. A store of record that a page hosts (not in the table). Done in stage 11.

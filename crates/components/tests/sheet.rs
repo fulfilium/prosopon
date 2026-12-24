@@ -7,7 +7,7 @@ use components::gesture::{Events, Gesture, Velocity};
 use components::laws::{draw_is_idempotent, menu_holds_its_items, thumb_size};
 use components::layers::{Event, Layer, LayerId, Layers, Opener, Told};
 use components::sheet::{Ev, Grab, Out, Seat};
-use components::{Fold, Inset, Key, Share, Sheet};
+use components::{Fold, Inset, Key, Share, Sheet, label};
 use proptest::prelude::*;
 use scene::{Point, Rect, Scene};
 use viewtree::Attr::Data;
@@ -57,7 +57,7 @@ proptest! {
     fn a_sheet_is_drawn_while_it_shows(fold in fold(), shown in share(), inset in 0u8..250) {
         let sheet = sheet(fold, shown, inset);
         let drawn = fold == Fold::Open || shown != Share::EMPTY;
-        prop_assert_eq!(sheet.drawn((), Vec::new).is_some(), drawn);
+        prop_assert_eq!(sheet.drawn((), || label("Two cups")).is_some(), drawn);
         let mut scene = Scene::<Ev, ()>::with_capacity(0, 2);
         sheet.claim(SCREEN, HEIGHT, &mut scene);
         prop_assert_eq!(scene.regions.is_empty(), !drawn);
@@ -100,7 +100,7 @@ proptest! {
     fn a_sheet_obeys_the_laws(fold in fold(), inset in 0u8..250) {
         // A shut sheet is drawn while it is closing.
         let sheet = sheet(fold, Share::clamped(0.5), inset);
-        let view = || slot(sheet.drawn(Ev::Flip, Vec::new));
+        let view = || slot(sheet.drawn(Ev::Flip, || label("Two cups")));
         draw_is_idempotent(view);
         thumb_size(&view());
         // The header's press is its one handler.
@@ -154,7 +154,7 @@ fn actions(n: usize) -> Actions<usize> {
             if i == 0 {
                 Tone::Destructive
             } else {
-                Tone::Plain
+                Tone::Quiet
             },
             i,
         )
@@ -203,9 +203,25 @@ proptest! {
     }
 }
 
+/// A question's last answer is the one that changes nothing, whatever the actions over it are.
+#[test]
+fn a_question_ends_in_the_answer_that_changes_nothing() {
+    for n in 1..=MOST {
+        let asked = actions(n).asked("It goes for everyone.", "Keep it");
+        let view = action_sheet(
+            &sheet_of(Fold::Open),
+            &asked,
+            |i| Said::Pick(*i),
+            Said::Shut,
+        );
+        menu_holds_its_items(&view, n + 1);
+        assert_eq!(view.answers("").last(), Some(&Said::Shut));
+    }
+}
+
 #[test]
 fn six_actions_are_too_many() {
-    let make = |i: usize| Action::new("x", Tone::Plain, i);
+    let make = |i: usize| Action::new("x", Tone::Quiet, i);
     assert_eq!(
         Actions::new(make(0), (1..6).map(make).collect()).err(),
         Some(TooMany(6))
@@ -225,7 +241,10 @@ fn a_drawn_sheet_declares_its_layer_and_opener() {
             Inset::NONE,
             opener,
         );
-        match sheet.drawn((), Vec::new).expect("an open sheet is drawn") {
+        match sheet
+            .drawn((), || label("Two cups"))
+            .expect("an open sheet is drawn")
+        {
             Node::Element(e) => e
                 .attrs
                 .iter()

@@ -45,13 +45,14 @@ const openPorridge = async (): Promise<void> => {
   await page.clickNode(`[...document.querySelectorAll(".item-open")].find((b) => b.textContent.includes("Pear porridge"))`);
   await says("80 g oats");
 };
+const MENU_ACT = `document.querySelector("[role=menuitem].destructive")`;
 const remove = async (): Promise<void> => {
   await tap("More");
   await still();
   await tap("Delete");
   await says("It goes for everyone");
   await still();
-  await page.clickNode(`[...document.querySelectorAll("[role=menuitem]")].pop()`);
+  await page.clickNode(MENU_ACT);
   await says("Removed.");
 };
 
@@ -91,10 +92,13 @@ phone.scene("deleted, undone, and the box emptied", async () => {
   await openPorridge();
   await tap("More");
   await still();
+  // The press that asks, made again at the same place, meets the answer that changes nothing.
+  const asking = await page.evaluate<number>(`(({ top, height }) => top + height / 2)(${MENU_ACT}.getBoundingClientRect())`);
   await tap("Delete");
   await says("It goes for everyone");
   await shot("delete-asked");
-  await page.clickNode(`[...document.querySelectorAll("[role=menuitem]")].pop()`);
+  assert.equal(await page.evaluate(`document.elementFromPoint(40, ${asking}).closest("button").textContent`), "Keep it");
+  await page.clickNode(MENU_ACT);
   await says("Removed.");
   await shot("deleted");
   await tap("Undo");
@@ -200,7 +204,6 @@ phone.scene("added with the box out of reach, then edited", async () => {
   await says("205 min");
 });
 
-const MENU_ACT = `[...document.querySelectorAll("[role=menuitem]")].pop()`;
 /** Fills in the form of a new recipe, and leaves the press on Save. */
 const fill = async (tab: Page, title: string): Promise<void> => {
   await tab.clickText("button", "Add");

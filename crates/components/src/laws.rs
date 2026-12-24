@@ -5,7 +5,7 @@ use std::fmt::Debug;
 use std::hash::Hash;
 
 use viewtree::gap::Mark;
-use viewtree::node::{Element, Kids, On};
+use viewtree::node::{Element, Kids, On, Place};
 use viewtree::optic::{Draw, Optic, Prism, Put, Then, over};
 use viewtree::{Attr, Moment, Node, Painter, view};
 
@@ -246,6 +246,32 @@ pub fn menu_holds_its_items<M>(view: &Node<M>, items: usize) {
     collect(view, &mut anywhere, "menuitem");
     assert_eq!(inside.len(), items, "the menu holds {} items", inside.len());
     assert_eq!(anywhere.len(), items, "an item lies outside the menu");
+}
+
+/// The main act: the page, and each sheet over it, has at most one. [`Body`](crate::Body) holds one act, and a page drawn
+/// inside a page would still have two.
+#[doc(alias = "Body")]
+#[doc(alias = "page")]
+#[doc(alias = "Sheet")]
+pub fn one_main_act<M>(view: &Node<M>) {
+    let is = |e: &Element<M>, name: &str| {
+        e.attrs
+            .iter()
+            .any(|(a, v)| *a == Attr::Class && v.split(' ').any(|class| class == name))
+    };
+    let mut layers = vec![Place::default()];
+    let mut taken = Vec::new();
+    view.elements(&mut |place, e| {
+        if is(e, "sheet-layer") {
+            layers.push(place.clone());
+        }
+        if is(e, "main") {
+            // Parents come before kids, so the last layer that holds the act is the nearest.
+            let layer = layers.iter().rposition(|l| place.0.starts_with(&l.0));
+            assert!(!taken.contains(&layer), "a second main act at {place}");
+            taken.push(layer);
+        }
+    });
 }
 
 /// The nodes of `view` that have the role `role`, each with the nodes under it.

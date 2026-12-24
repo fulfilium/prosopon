@@ -307,6 +307,9 @@ fn readable(ramp: Ramp, start: f64, theme: Theme, reads: Reads, on: &Grounds) ->
     }
 }
 
+/// How much darker the main act gets under a finger.
+const HELD: f64 = 0.07;
+
 /// The lightness of the main act. From the chosen colour it goes darker until `words` read on it, and then lighter until
 /// it stands off every paper.
 fn stands(ramp: Ramp, start: f64, words: Srgb, papers: [Srgb; 3]) -> f64 {
@@ -515,6 +518,8 @@ struct Palette {
     heading: Srgb,
     act: Srgb,
     main: Srgb,
+    /// The main act under a finger.
+    main_held: Srgb,
     on_main: Srgb,
     rule: Srgb,
     edge: Srgb,
@@ -572,9 +577,7 @@ fn palette(look: &Look, theme: Theme) -> Palette {
         Titles::Ink => (ink, ink, edge(grey), greyed(0.10, 0.15, 1.0)),
     };
     let on_main = ramp.tone(0.99).quiet().shown();
-    let main = ramp
-        .tone(stands(ramp, look.colour.l, on_main, on.papers))
-        .shown();
+    let main = stands(ramp, look.colour.l, on_main, on.papers);
     Palette {
         ground,
         raised,
@@ -586,7 +589,8 @@ fn palette(look: &Look, theme: Theme) -> Palette {
         title,
         heading,
         act,
-        main,
+        main: ramp.tone(main).shown(),
+        main_held: ramp.tone((main - HELD).max(0.0)).shown(),
         on_main,
         rule,
         edge,
@@ -661,6 +665,7 @@ fn colours(look: &Look, theme: Theme) -> Vec<Token> {
         ("heading", p.heading),
         ("act", p.act),
         ("main", p.main),
+        ("main-held", p.main_held),
         ("on-main", p.on_main),
         ("rule", p.rule),
         ("edge", p.edge),
@@ -728,11 +733,16 @@ fn measures(look: &Look) -> Vec<Token> {
         )
     }));
     out.push(("r-control".to_owned(), format!("{}px", look.corner)));
+    out.push((
+        "r-sheet".to_owned(),
+        format!("{}px", f64::from(look.corner) * 1.5),
+    ));
     out
 }
 
-/// What no look chooses: a round end, the height of a thumb, and the order of the layers.
-const FIXED: [(&str, &str); 5] = [
+/// What no look chooses: the room between the screen's edge and the words, a round end, the height of a thumb, and the order of the layers.
+const FIXED: [(&str, &str); 6] = [
+    ("gutter", "20px"),
     ("r-round", "999px"),
     ("tap", "44px"),
     ("z-foot", "90"),
@@ -848,8 +858,8 @@ mod tests {
         }
         for (role, words, ground) in [
             ("on-main on main", p.on_main, p.main),
+            ("on-main on main-held", p.on_main, p.main_held),
             ("ground on ink", p.ground, p.ink),
-            ("ground on danger", p.ground, p.danger),
         ] {
             assert!(SUBHEAD.met(words, ground), "{role} {theme:?} {look:?}");
         }

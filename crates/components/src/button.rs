@@ -5,11 +5,10 @@ use viewtree::{Node, view};
 use crate::go::Go;
 use crate::label::Label;
 
-/// What a press means to the person, for the page's colour to answer: the main act, one that waits beside it, or one
-/// that takes something away.
+/// What a press means to the person, for the look to answer: one act among others, or one that takes something away. The
+/// main act is no tone: only a [`Body`](crate::Body) draws it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tone {
-    Plain,
     Quiet,
     Destructive,
 }
@@ -18,8 +17,7 @@ impl Tone {
     /// The classes of a control `base` of this tone.
     pub(crate) fn class(self, base: &str) -> String {
         match self {
-            Tone::Plain => format!("tap {base}"),
-            Tone::Quiet => format!("tap {base} quiet"),
+            Tone::Quiet => format!("tap {base}"),
             Tone::Destructive => format!("tap {base} destructive"),
         }
     }
@@ -29,7 +27,6 @@ impl Tone {
     /// ```
     /// use components::{Go, Tone};
     /// let leave = Tone::Destructive.button("Leave", Go::Act("leave"));
-    /// let later = Tone::Quiet.button("Not now", Go::Act("later"));
     /// ```
     #[must_use]
     pub fn button<A: Clone + 'static>(self, label: impl Into<Label>, go: Go<A>) -> Node<A> {
@@ -42,16 +39,17 @@ impl Tone {
     }
 }
 
-/// Do one thing: a press sends the act, or goes to the link. `Tone::button` is one that does not look like the main act.
+/// Do one thing: a press sends the act, or goes to the link. It is words alone; the one main act of a page or a sheet goes
+/// with its [`Body`](crate::Body).
 ///
 /// ```
 /// use components::{Go, button};
-/// let save = button("Save", Go::Act("save"));
+/// let later = button("Not now", Go::Act("later"));
 /// let help = button("Help", Go::<&str>::Link("#/help".into()));
 /// ```
 #[must_use]
 pub fn button<A: Clone + 'static>(label: impl Into<Label>, go: Go<A>) -> Node<A> {
-    Tone::Plain.button(label, go)
+    Tone::Quiet.button(label, go)
 }
 
 /// A button that cannot be pressed, and says why in words under its label. It has no handler.
@@ -65,11 +63,27 @@ pub fn button_unavailable<A: Clone + 'static>(
     label: impl Into<Label>,
     why: impl Into<String>,
 ) -> Node<A> {
-    let mut kids = label.into().nodes();
-    kids.push(view! { Span "why" [why.into()] });
-    Go::tap(None, &Tone::Plain.class("button"), kids, |e, _| {
-        e.set(AriaDisabled, "true")
-    })
+    unavailable("tap button", &label.into(), why.into())
+}
+
+fn unavailable<A: Clone + 'static>(class: &str, label: &Label, why: String) -> Node<A> {
+    let mut kids = label.nodes();
+    kids.push(view! { Span "why" [why] });
+    Go::tap(None, class, kids, |e, _| e.set(AriaDisabled, "true"))
+}
+
+/// The main act of a page or a sheet: what a press does, or why it cannot be done yet.
+pub(crate) fn main_act<A: Clone + 'static>(label: &Label, go: Result<Go<A>, String>) -> Node<A> {
+    let class = "tap button main";
+    match go {
+        Ok(go) => Go::tap(Some(go), class, label.nodes(), |e, _| e),
+        Err(why) => unavailable(class, label, why),
+    }
+}
+
+/// The way back from a page.
+pub(crate) fn way_back<A: Clone + 'static>(label: &Label, go: Go<A>) -> Node<A> {
+    Go::tap(Some(go), "tap button back", label.nodes(), |e, _| e)
 }
 
 /// The button in each of its states.
@@ -78,8 +92,7 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
     crate::catalogue::states(
         "button",
         [
-            ("available", button("Save", Go::Act(()))),
-            ("quiet", Tone::Quiet.button("Not now", Go::Act(()))),
+            ("available", button("Not now", Go::Act(()))),
             (
                 "destructive",
                 Tone::Destructive.button("Leave", Go::Act(())),
