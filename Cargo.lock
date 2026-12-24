@@ -2026,6 +2026,7 @@ dependencies = [
  "chrono",
  "components",
  "prodrome-core",
+ "prosopon-store",
  "viewtree",
  "wasm-bindgen",
 ]
