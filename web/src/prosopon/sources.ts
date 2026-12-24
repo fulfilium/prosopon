@@ -19,7 +19,7 @@ export namespace sources {
 
   // A stream the box keeps open (`stream.ts`): told when it opens, for each frame, and when it gives up.
   export const open = (path: string, ask: Handle, send: (input: Heard) => void): (() => void) =>
-    stream.open(stream.of(path), { opened: () => send({ type: "Opened", ask }), gaveUp: () => send({ type: "Lost", ask }), frame: (frame, id) => send({ type: "Heard", ask, frame, id, at: null }) }, stream.browser)
+    stream.open(stream.of(path), { opened: () => send({ type: "Opened", ask }), gaveUp: () => send({ type: "Lost", ask }), frame: (frame, id) => send({ type: "Heard", ask, frame, id, at: null }) }, stream.browser).close
 
   // A `Keys` source: each press of a key named in `names`, as `KeyboardEvent.key` spells it, is heard with that name as its
   // frame and is kept from the browser's own use of it (a space scrolls). A press with ctrl, meta or alt is a shortcut of

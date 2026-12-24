@@ -6,3 +6,4 @@
 - The scene harness: `launch` and `suite` take flags of Chromium, `Page::key` holds a key, and `clickNode` counts a press that the page takes as it goes down.
 - `components::code` draws a text as a code that a camera reads: `Code::of` makes it from a text once, and it is dark on white in both themes.
 - Breaking: `prosopon::Input::Heard` has `id`, the last id the stream's server gave (empty for a key), and `stream.ts` hands it beside the data to `Ends.frame`. A pattern that names every field of `Heard` needs `id` or `..`.
+- Breaking: `stream.open` of `web/src/prosopon/stream.ts` returns `{ close, look }`, gives up at once when the browser goes offline, and calls `make` with the last id heard. Call `.close` where the returned function was called; a `Wake` takes `(back, gone)`.
