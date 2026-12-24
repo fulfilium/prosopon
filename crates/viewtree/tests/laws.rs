@@ -23,8 +23,8 @@ use viewtree::{Node, On, Painter, Patch, Tag, view};
 
 type Msg = u8;
 
-// The last three stand past the first twenty-eight codes, so the laws also run over the table's tags and the meter.
-const TAGS: [Tag; 7] = [
+// The last four stand past the first twenty-eight codes, so the laws also run over the table's tags, the meter and a film.
+const TAGS: [Tag; 8] = [
     Tag::Div,
     Tag::P,
     Tag::Section,
@@ -32,6 +32,7 @@ const TAGS: [Tag; 7] = [
     Tag::Table,
     Tag::Td,
     Tag::Meter,
+    Tag::Video,
 ];
 const CLASSES: [&str; 3] = ["a", "b", "c"];
 
