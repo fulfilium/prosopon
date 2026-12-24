@@ -229,6 +229,31 @@ impl<A, O: Put<A>, P: Put<O::Focus>> Put<A> for Then<O, P> {
     }
 }
 
+/// The foci of the first optic that the predicate keeps, each at its own key and under its own mark, in the first
+/// optic's order: a list that a search or a filter narrows.
+#[derive(Clone, Copy)]
+pub struct Only<O, F>(pub O, pub F);
+
+impl<A, O, F> Optic<A> for Only<O, F>
+where
+    O: Optic<A>,
+    F: Fn(&O::Key, &O::Focus) -> bool,
+{
+    type Key = O::Key;
+    type Focus = O::Focus;
+    fn keys(&self, a: &A) -> Vec<O::Key> {
+        let mut keys = self.0.keys(a);
+        keys.retain(|key| self.at(a, key).is_some());
+        keys
+    }
+    fn at<'a>(&self, a: &'a A, key: &O::Key) -> Option<&'a O::Focus> {
+        self.0.at(a, key).filter(|focus| (self.1)(key, focus))
+    }
+    fn mark<'a>(&self, a: &'a A, key: &O::Key, now: u64) -> Mark<'a> {
+        self.0.mark(a, key, now)
+    }
+}
+
 /// Draws `part` at every key of `optic` in `a`, each under its own mark, named by `name`, its acts lifted by `lift`.
 /// The drawing of a key does not depend on any other key's focus or mark, and a key keeps its name, so a keyed list of
 /// these rows stays still when other keys come and go.

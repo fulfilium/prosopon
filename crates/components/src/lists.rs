@@ -165,26 +165,6 @@ where
     )
 }
 
-/// The keys of `optic` that are in `keys`, in the optic's own order, with every focus and mark the optic's.
-struct Within<'o, K, O> {
-    optic: &'o O,
-    keys: Vec<K>,
-}
-
-impl<A, O: Optic<A>> Optic<A> for Within<'_, O::Key, O> {
-    type Key = O::Key;
-    type Focus = O::Focus;
-    fn keys(&self, _: &A) -> Vec<Self::Key> {
-        self.keys.clone()
-    }
-    fn at<'a>(&self, a: &'a A, key: &Self::Key) -> Option<&'a Self::Focus> {
-        self.optic.at(a, key)
-    }
-    fn mark<'a>(&self, a: &'a A, key: &Self::Key, now: u64) -> Mark<'a> {
-        self.optic.mark(a, key, now)
-    }
-}
-
 /// Rows in groups: the foci of `optic` in `a` are split by `group_of` into one section each, in the groups' order,
 /// and each section is a list of its rows drawn by [`over`], so a row has the mark `optic` gives its key.
 /// A group is no row itself: a row after the last one in view is taken at once, also when its group is in view.
@@ -223,18 +203,18 @@ where
     C: 'static,
     M: Clone + 'static,
 {
-    let mut groups: BTreeMap<G, Vec<O::Key>> = BTreeMap::new();
+    let mut groups: BTreeMap<G, Vec<(String, Node<M>)>> = BTreeMap::new();
     if answered == Answered::In {
-        for key in optic.keys(a) {
-            if let Some(focus) = optic.at(a, &key) {
-                groups.entry(group_of(&key, focus)).or_default().push(key);
-            }
+        let keys = optic.keys(a).into_iter();
+        let group = keys.filter_map(|key| optic.at(a, &key).map(|focus| group_of(&key, focus)));
+        // `over` draws one row for each key with a focus, in the keys' order.
+        for (group, row) in group.zip(over(optic, a, now, part, name, lift)) {
+            groups.entry(group).or_default().push(row);
         }
     }
     let sections: Vec<(String, Node<M>)> = groups
         .into_iter()
-        .map(|(g, keys)| {
-            let rows = over(&Within { optic, keys }, a, now, &part, &name, lift.clone());
+        .map(|(g, rows)| {
             let section = view! { Section "group" [
                 view! { H3 "group-heading" [heading(&g)] },
                 view! { Ul "pile grouped" => rows },

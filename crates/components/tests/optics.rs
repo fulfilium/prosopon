@@ -10,7 +10,7 @@ use components::laws::{
 use proptest::prelude::*;
 use viewtree::Parts;
 use viewtree::gap::Mark;
-use viewtree::optic::{Each, Optic, Prism, Put, Then, Via};
+use viewtree::optic::{Each, Only, Optic, Prism, Put, Then, Via};
 use viewtree::state::{Gap, KnownPart, ObjectKey, Part, Set, Unsettled, Writers};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -269,6 +269,25 @@ proptest! {
             put_get(&both, tree.clone(), &key, &f);
             get_put(&both, tree.clone(), &key);
             put_leaves_other_keys(&both, tree.clone(), &key, &f);
+        }
+    }
+
+    /// A filter keeps the laws of what it filters, and is the first optic where it keeps everything.
+    #[test]
+    fn a_filter_keeps_every_law((steps, _, tree) in chains_and_tree(), low in -3i32..3, now in 0u64..40_000) {
+        let chain = Chain(steps);
+        let kept = |_: &Vec<u8>, t: &Tree| !matches!(t, Tree::Leaf(item) if item.n < low);
+        let only = Only(chain.clone(), kept);
+        keys_have_foci(&only, &tree);
+        let by_hand: Vec<_> = chain
+            .keys(&tree)
+            .into_iter()
+            .filter(|key| chain.at(&tree, key).is_some_and(|t| kept(key, t)))
+            .collect();
+        prop_assert_eq!(only.keys(&tree), by_hand);
+        for key in only.keys(&tree) {
+            prop_assert_eq!(only.at(&tree, &key), chain.at(&tree, &key));
+            prop_assert_eq!(only.mark(&tree, &key, now), chain.mark(&tree, &key, now));
         }
     }
 
