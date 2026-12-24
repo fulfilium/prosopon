@@ -1,9 +1,11 @@
-//! The law "a reading never moves the page": a reading is taken at once only when it leaves the window, the keyed
+//! The law "a reading never moves the page": a reading is taken at once only when it leaves the window, the
 //! rows the person can see, as it was. Otherwise it waits, and is counted in rows.
 //!
-//! A row is a keyed node and its subtree, named by the keys from the root down to it, so a row of one list is not
-//! the row of another that happens to use the same key. The window is the rows that intersect the viewport, in
-//! document order, and the painter names them from the ids the browser reports ([`Painter::window`]).
+//! A row is an item of a list ([`Keying::Rows`]) and its subtree, named by the keys from the root down to it, so a
+//! row of one list is not the row of another that happens to use the same key. The parts of a layout
+//! ([`Keying::Named`]) are not rows: what comes between a list's last row and the box under it moves no row. The
+//! window is the rows that intersect the viewport, in document order, and the painter names them from the ids the
+//! browser reports ([`Painter::window`]).
 //!
 //! The window is kept when each of its rows is in the new view, in the same order, with the same rows between them,
 //! each drawing exactly what it drew. Rows before the first or after the last may come, go, grow or move: the
@@ -11,13 +13,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::node::{Kids, Node};
+use crate::node::{Keying, Kids, Node};
 use crate::paint::{Painter, stays};
 
-/// The keys from the root down to a keyed row.
+/// The keys from the root down to a row.
 pub type Path = Vec<String>;
 
-/// The keyed rows in view, in document order.
+/// The rows in view, in document order.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Window(pub(crate) Vec<Path>);
 
@@ -103,7 +105,7 @@ fn drawn_alike<M: Clone>(a: Node<M>, b: Node<M>) -> bool {
     Painter::start(a).0.paint(b).is_empty()
 }
 
-/// Every keyed row of a view, parents before kids, with lazy parts drawn.
+/// Every row of a view, parents before kids, with lazy parts drawn.
 fn rows<M: Clone>(view: &Node<M>) -> Vec<(Path, Node<M>)> {
     let mut out = Vec::new();
     collect(view, &mut Vec::new(), &mut out);
@@ -115,10 +117,13 @@ fn collect<M: Clone>(node: &Node<M>, at: &mut Path, out: &mut Vec<(Path, Node<M>
         Node::Lazy(lazy) => collect(&lazy.draw(), at, out),
         Node::Element(element) => match &element.kids {
             Kids::Plain(kids) => kids.iter().for_each(|kid| collect(kid, at, out)),
-            Kids::Keyed(rows) => {
-                for (key, kid) in &rows.0 {
+            Kids::Keyed(keying, run) => {
+                for (key, kid) in &run.0 {
                     at.push(key.clone());
-                    out.push((at.clone(), kid.clone()));
+                    match keying {
+                        Keying::Rows => out.push((at.clone(), kid.clone())),
+                        Keying::Named => {}
+                    }
                     collect(kid, at, out);
                     at.pop();
                 }

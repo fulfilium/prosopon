@@ -596,7 +596,7 @@ fn skeleton<M>(node: &Node<M>) -> Vec<(viewtree::Tag, Vec<String>)> {
     node.elements(&mut |_, e| {
         let keys = match &e.kids {
             Kids::Plain(_) => Vec::new(),
-            Kids::Keyed(rows) => rows.keys().map(str::to_owned).collect(),
+            Kids::Keyed(_, run) => run.keys().map(str::to_owned).collect(),
         };
         found.push((e.tag, keys));
     });

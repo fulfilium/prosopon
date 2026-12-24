@@ -95,7 +95,7 @@ impl Program for List {
         el(Tag::Div)
             .child(
                 el(Tag::Ul)
-                    .keyed(
+                    .rows(
                         [top]
                             .into_iter()
                             .chain(rows.iter().map(|r| row(format!("r{r}"))))

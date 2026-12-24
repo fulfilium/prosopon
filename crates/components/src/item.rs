@@ -78,7 +78,7 @@ impl<A: Clone + 'static> Item<A> {
         let parts = [("title".to_owned(), title), ("facts".to_owned(), facts)];
         el(Tag::Li)
             .set(Attr::Class, class)
-            .keyed(parts.into_iter().chain(press))
+            .named(parts.into_iter().chain(press))
             .node()
     }
 }

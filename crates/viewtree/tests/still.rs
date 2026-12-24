@@ -61,7 +61,7 @@ impl Program for List {
             .child(text("above"))
             .child(
                 el(Tag::Ul)
-                    .keyed(model.iter().map(|&(k, v)| {
+                    .rows(model.iter().map(|&(k, v)| {
                         let row = el(Tag::Li).click(Msg::Bump(k)).child(text(v.to_string()));
                         (format!("r{k}"), row.node())
                     }))

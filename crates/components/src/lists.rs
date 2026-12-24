@@ -8,9 +8,10 @@ use std::collections::BTreeMap;
 use std::fmt::Debug;
 
 use viewtree::gap::Mark;
+use viewtree::node::el;
 use viewtree::optic::{All, Optic, over};
 use viewtree::state::{KnownPart, Part};
-use viewtree::{Attr, Node, view};
+use viewtree::{Attr, Node, Tag, view};
 
 use crate::button::button;
 use crate::catalogue::Catalogued;
@@ -88,14 +89,19 @@ fn without_rows<M: Clone + 'static>(words: &str, press: Vec<Node<M>>) -> Node<M>
 }
 
 impl<M: Clone + 'static> Pile<Vec<(String, Node<M>)>> {
-    fn draw(self, class: &'static str, empty: Empty<M>) -> Node<M> {
+    /// `full` draws the rows when there are any.
+    fn draw(
+        self,
+        empty: Empty<M>,
+        full: impl FnOnce(Vec<(String, Node<M>)>) -> Node<M>,
+    ) -> Node<M> {
         match self {
             Pile::Loading => without_rows(LOADING, Vec::new()),
             Pile::Empty => match empty {
                 Empty::Words(words) => without_rows(&words, Vec::new()),
                 Empty::Press(words, label, go) => without_rows(&words, vec![button(label, go)]),
             },
-            Pile::Rows(rows) => view! { Ul {Attr::Class => format!("{PILE} {class}")} => rows },
+            Pile::Rows(rows) => full(rows),
         }
     }
 }
@@ -153,7 +159,10 @@ where
         Answered::Waiting => Vec::new(),
         Answered::In => over(optic, a, now, part, name, lift),
     };
-    Pile::of(answered, rows, Vec::is_empty).draw(class, empty.into())
+    Pile::of(answered, rows, Vec::is_empty).draw(
+        empty.into(),
+        |rows| view! { Ul {Attr::Class => format!("{PILE} {class}")} => rows },
+    )
 }
 
 /// The keys of `optic` that are in `keys`, in the optic's own order, with every focus and mark the optic's.
@@ -178,6 +187,7 @@ impl<A, O: Optic<A>> Optic<A> for Within<'_, O::Key, O> {
 
 /// Rows in groups: the foci of `optic` in `a` are split by `group_of` into one section each, in the groups' order,
 /// and each section is a list of its rows drawn by [`over`], so a row has the mark `optic` gives its key.
+/// A group is no row itself: a row after the last one in view is taken at once, also when its group is in view.
 ///
 /// ```
 /// use components::{Answered, grouped, label};
@@ -232,7 +242,12 @@ where
             (format!("{g:?}"), section)
         })
         .collect();
-    Pile::of(answered, sections, Vec::is_empty).draw("groups", empty.into())
+    Pile::of(answered, sections, Vec::is_empty).draw(empty.into(), |groups| {
+        el(Tag::Ul)
+            .set(Attr::Class, "pile groups")
+            .named(groups)
+            .node()
+    })
 }
 
 /// Each case of a plain list and a grouped one.

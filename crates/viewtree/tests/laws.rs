@@ -97,7 +97,7 @@ fn view() -> impl Strategy<Value = Node<Msg>> {
                 match kids {
                     Kids::Plain(xs) => e.child(xs).node(),
                     Kids::Keyed(xs) => e
-                        .keyed(xs.into_iter().map(|(k, x)| (format!("r{k}"), x)))
+                        .rows(xs.into_iter().map(|(k, x)| (format!("r{k}"), x)))
                         .node(),
                 }
             })
@@ -208,7 +208,7 @@ fn row(k: usize) -> (String, Node<Msg>) {
 #[test]
 fn reordering_keyed_rows_keeps_every_node() {
     let order = [3usize, 0, 4, 1, 2, 5, 7, 6];
-    let list = |ks: &[usize]| el::<Msg>(Tag::Div).keyed(ks.iter().map(|&k| row(k))).node();
+    let list = |ks: &[usize]| el::<Msg>(Tag::Div).rows(ks.iter().map(|&k| row(k))).node();
     let (mut painter, _) = Painter::start(list(&[0, 1, 2, 3, 4, 5, 6, 7]));
     let ps = painter.paint(list(&order));
     assert!(ps.iter().all(|p| matches!(p, Patch::Move { .. })), "{ps:?}");
@@ -264,7 +264,7 @@ fn counted(k: &(usize, u8)) -> Node<Msg> {
 fn an_unchanged_lazy_part_is_not_drawn_again() {
     let page = |changed: u8| -> Node<Msg> {
         el::<Msg>(Tag::Div)
-            .keyed((0..200).map(|k| {
+            .rows((0..200).map(|k| {
                 let v = if k == 7 { changed } else { 0 };
                 (format!("row{k}"), lazy(counted, (k, v)))
             }))

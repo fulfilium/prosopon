@@ -5,7 +5,7 @@ use components::laws::{
     item_keeps_its_title_and_taps, layout_absent_is_nothing, layout_associates, layout_unit,
     numbered_keeps_the_run, pile_says_why, required_is_lit_once, thumb_size,
 };
-use components::{Answered, list};
+use components::{Answered, column, grouped, list, row};
 use components::{AnyKind, Case, Date, Field, Heard, Keyed, Kind, Layout, Said, Typed, Unkeyed};
 use components::{
     Chosen, Disclosure, Fold, Folds, Go, Header, Press, Role, Switch, Tick, button,
@@ -18,7 +18,8 @@ use std::num::{NonZeroU8, NonZeroU16};
 use viewtree::Attr::{AriaControls, AriaExpanded, AriaLabel, Class, Data, Type};
 use viewtree::node::{Never, el};
 use viewtree::optic::All;
-use viewtree::{Key, Node, Tag};
+use viewtree::still::{Still, still};
+use viewtree::{Key, Node, Painter, Tag};
 
 fn words() -> impl Strategy<Value = Vec<String>> {
     proptest::collection::btree_set("[a-z]{1,6}", 1..6).prop_map(|s| s.into_iter().collect())
@@ -376,7 +377,85 @@ proptest! {
     }
 }
 
+/// People by key, each with the team they are in.
+type People = BTreeMap<u8, (String, u8)>;
+
+fn people() -> impl Strategy<Value = People> {
+    proptest::collection::btree_map(0u8..6, ("[a-b]", 0u8..2), 0..6)
+}
+
+fn plain(people: &People) -> Node<()> {
+    list(
+        &All::<People>::new(),
+        people,
+        Answered::In,
+        0,
+        "people",
+        "No people yet.",
+        |_, (name, _), _| label(name.as_str()),
+        |k| format!("person-{k}"),
+        |_, m: ()| m,
+    )
+}
+
+fn teams(people: &People) -> Node<()> {
+    grouped(
+        &All::<People>::new(),
+        people,
+        Answered::In,
+        0,
+        "No people yet.",
+        |_, (_, team)| *team,
+        |team| format!("Team {team}"),
+        |_, (name, _), _| label(name.as_str()),
+        |k| format!("person-{k}"),
+        |_, m: ()| m,
+    )
+}
+
+/// The ids of the painted rows, in document order.
+fn row_ids(view: &Node<()>) -> Vec<u32> {
+    let painter = Painter::start(view.clone()).0;
+    (1..200)
+        .filter(|id| !painter.window(&[*id]).paths().is_empty())
+        .collect()
+}
+
+/// What the still law says of `news` in the place of `shown`, while the rows of `shown` that `mask` names are in view.
+fn said_of(shown: &Node<()>, news: &Node<()>, mask: u8) -> Still {
+    let seen: Vec<u32> = row_ids(shown)
+        .into_iter()
+        .enumerate()
+        .filter(|(i, _)| mask >> i & 1 == 1)
+        .map(|(_, id)| id)
+        .collect();
+    still(shown, news, &Painter::start(shown.clone()).0.window(&seen))
+}
+
 proptest! {
+    /// Only rows are rows: a list in a layout, under a heading and over a box and its button, waits exactly when the
+    /// list waits by itself, and counts the same rows, whatever the parts around it become.
+    #[test]
+    fn a_layout_around_a_list_changes_nothing_the_still_law_says(
+        shown in people(), news in people(), mask in any::<u8>(), heads in ["[a-b]", "[a-b]"], sends in any::<[bool; 2]>(),
+    ) {
+        let page = |head: &str, people: &People, sends: bool| {
+            let send = sends.then(|| button("Send", Go::Act(())));
+            let write = Layout::empty().with("words", label(head)).with("send", send);
+            column([("head", label(head)), ("list", plain(people)), ("write", row(write))])
+        };
+        prop_assert_eq!(
+            said_of(&page(&heads[0], &shown, sends[0]), &page(&heads[1], &news, sends[1]), mask),
+            said_of(&plain(&shown), &plain(&news), mask)
+        );
+    }
+
+    /// The rows of a grouped list are its people, one each, and no group is one.
+    #[test]
+    fn a_group_is_not_a_row(shown in people()) {
+        prop_assert_eq!(row_ids(&teams(&shown)).len(), shown.len());
+    }
+
     /// Law 5: a pile that waits or is empty is one status region with words; a pile with rows has none.
     #[test]
     fn a_pile_without_rows_says_why(empty in "[A-Za-z]{1,12}", items in proptest::collection::btree_map(0u8..9, "[a-z]{1,6}", 1..5)) {
