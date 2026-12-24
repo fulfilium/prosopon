@@ -307,6 +307,23 @@ impl<E: Schema> Shelf<E> {
         })
     }
 
+    /// The letter to each other program with the prints of `written` alone, so that what waits for a program that is
+    /// away does not go again with each write. Its next report says whether something else is missing.
+    ///
+    /// # Errors
+    /// Those of [`Shelf::by`].
+    pub fn tell(&mut self, written: &[Hash]) -> Result<Letters, ProdromeError> {
+        self.send(|other, held| {
+            // The report is what is wanted here: with no room, the letter brings one print at most, which goes.
+            let mut letter = other.peer.letter(held, |name| held.print(name), 0)?;
+            let prints = written.iter().filter_map(|name| held.print(name));
+            letter.prints = prints
+                .filter_map(|print| String::from_utf8(print).ok())
+                .collect();
+            Ok(Some(letter))
+        })
+    }
+
     /// The letters that are owed when the program's clock ticks, also those that an answer held back.
     ///
     /// # Errors

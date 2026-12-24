@@ -153,6 +153,22 @@ fn a_program_that_starts_twice_with_nothing_new_is_answered_at_the_next_tick() {
 }
 
 #[test]
+fn a_write_that_was_left_out_goes_when_the_other_says_that_it_lacks_it() {
+    let (mut ada, mut bo) = (shelf('b', &['c']), shelf('c', &['b']));
+    let greeting = ada.greet(LIMIT).expect("a letter");
+    talk(&mut ada, &mut bo, greeting);
+    let lost = note(&mut ada, "ada", "door", "red");
+    let _: Letters = ada.tell(&[lost]).expect("a letter");
+    let told = note(&mut ada, "ada", "roof", "blue");
+    let letters = to(ada.tell(&[told]).expect("a letter"));
+    assert_eq!(letters[0].prints.len(), 1);
+    // Bo has not heard the second letter either, and greets Ada when his connection opens.
+    let greeting = bo.greet(LIMIT).expect("a letter");
+    talk(&mut bo, &mut ada, greeting);
+    assert_eq!(latest(&bo), latest(&ada));
+}
+
+#[test]
 fn two_programs_that_share_nothing_send_one_letter_for_each_tick() {
     // Eve's program reads no note: the text of each is no object there. Its store has another genesis.
     let other = Declaration::admit(&SCHEMA.replace("Noted", "Seen"))
