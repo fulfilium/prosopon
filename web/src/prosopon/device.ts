@@ -5,12 +5,12 @@
 // a thing's keys begin with the mark and the name. `forget` deletes the things and replaces the mark. A tab adds and reads only
 // under the mark it opened with, so what a tab was still writing when another forgot does not come back.
 //
-// An add is written and committed in the task that asks for it. The browser finishes such a write also when the tab
-// closes at once; a write that first waits for an answer is lost with the tab. So is a large value, whose bytes Chromium
-// takes from the page after the write was asked for. A thing is therefore written in pieces that are small enough to
-// travel with the write, all in one transaction. A write that queues behind another transaction is lost too, so the
-// opening ends its own before the program starts. An add that is asked for while another write, of this tab or another,
-// is not finished can still be lost if the tab closes at once; it was then never confirmed.
+// An add and a forget are written and committed in the task that asks for them. The browser finishes such a write also
+// when the tab closes at once; a write that first waits for an answer is lost with the tab. So is a large value, whose
+// bytes Chromium takes from the page after the write was asked for. A thing is therefore written in pieces that are small
+// enough to travel with the write, all in one transaction. A write that queues behind another transaction is lost too, so
+// the opening ends its own before the program starts. An add or a forget that is asked for while another transaction, of
+// this tab or another, is not finished can still be lost if the tab closes at once; an add was then never confirmed.
 
 import type { Device, Effect, Input, Keeping, Named, Thing } from "../wire/generated/prosopon"
 import type { Handle } from "../wire/generated/viewtree"
@@ -181,6 +181,7 @@ export namespace device {
         const tx = await writing()
         tx.objectStore(THINGS).clear()
         tx.objectStore(MARK).put(crypto.randomUUID(), MARK)
+        tx.commit()
         await ended(tx)
         tabs.postMessage(null)
       } finally {

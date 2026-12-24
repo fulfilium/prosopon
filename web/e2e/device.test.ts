@@ -117,6 +117,24 @@ browser.scene("an add is there after its tab is closed at once", async () => {
   }
 });
 
+browser.scene("what was forgotten is gone after its tab is closed at once", async () => {
+  for (let n = 0; n < 6; n++) {
+    const tab = await browser.tab();
+    await opens(tab, "shut");
+    // Large, so that deleting it takes the browser a while.
+    assert.equal(await tab.evaluate("keep([noise(4000000)])"), "Kept");
+    // The tab has read it back, so no transaction stands before the forgetting's.
+    await tab.waitFor("shown.size === 1");
+    // Closed as soon as the task that asks has ended.
+    await tab.evaluate("void kept.forget()");
+    await tab.close();
+    await opens(browser.page, "shut");
+    assert.equal(await browser.page.evaluate("shown.size"), 0, `try ${n}`);
+    // So it does not read what the next try keeps.
+    await browser.page.navigate("about:blank");
+  }
+});
+
 browser.scene("forgetting reaches the other tab, and a tab that has not heard writes nothing", async () => {
   const other = await browser.tab();
   await opens(browser.page, "forgotten");
