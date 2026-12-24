@@ -1,6 +1,6 @@
 use viewtree::gap::{Mark, STILL_TRYING};
-use viewtree::node::{el, text};
-use viewtree::{Attr, Node, Tag, view};
+use viewtree::node::text;
+use viewtree::{Node, view};
 
 /// What a thing is called, over a run of facts about it: the head of its page, and of its row in a list. Plain words
 /// are a title with no facts. The look draws the mark between two facts, so no caller types one.
@@ -57,13 +57,17 @@ impl Title {
     /// The line under the title. It is there without facts too, and then it takes no room, so a mark that comes adds no
     /// element.
     pub(crate) fn line<A>(&self) -> Node<A> {
-        let (class, said): (_, Vec<Node<A>>) = match &self.line {
-            Line::Facts(run) => ("facts", parted(run)),
-            Line::StillTrying => ("facts", vec![text(STILL_TRYING)]),
-            Line::Refused(words) => ("facts refused", vec![text(words.as_str())]),
-        };
-        el(Tag::P).set(Attr::Class, class).child(said).node()
+        match &self.line {
+            Line::Facts(run) => view! { P "facts" [parted(run)] },
+            Line::StillTrying => view! { P "facts" [STILL_TRYING] },
+            Line::Refused(words) => refused(words),
+        }
     }
+}
+
+/// Why the store refused a thing, on the line under it.
+pub(crate) fn refused<A>(words: &str) -> Node<A> {
+    view! { P "facts refused" [words] }
 }
 
 /// Each fact in a box of its own, with a space between two for a reader and for a copy.

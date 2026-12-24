@@ -1760,6 +1760,118 @@ body:has(#view.tiled) {
   max-width: 50%;
 }
 
+/* A talk (`talk`): bubbles at the side of who said them, those of one person nearer to each other than to the next
+   person's, with a small corner where a person begins. A message reads nothing of the one after it. */
+.talk {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.when,
+.by,
+.bubble,
+.late {
+  margin: 0;
+}
+
+.when,
+.by,
+.late {
+  color: var(--note);
+  font: var(--t-note);
+}
+
+.when {
+  padding-block: var(--s-with);
+  text-align: center;
+}
+
+.by:not(.unseen) {
+  padding: 0 var(--s-apart) var(--s-near);
+}
+
+.said {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.message {
+  position: relative;
+}
+
+.message > .over {
+  padding-top: var(--s-apart);
+}
+
+.message.next > .over {
+  padding-top: var(--s-near);
+}
+
+.said > :first-child > .message > .over {
+  padding-top: 0;
+}
+
+.bubble {
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 78%;
+  padding: var(--s-with) var(--s-apart);
+  border-radius: var(--r-bubble);
+  background: var(--fill);
+  color: var(--ink);
+  font: var(--t-read);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  text-wrap: pretty;
+  unicode-bidi: plaintext; /* a message reads in its own direction, whichever way the page runs */
+}
+
+.mine > .bubble {
+  margin-inline-start: auto;
+  background: var(--chosen);
+}
+
+.first > .bubble {
+  border-start-start-radius: var(--s-near);
+}
+
+.mine.first > .bubble {
+  border-start-start-radius: var(--r-bubble);
+  border-start-end-radius: var(--s-near);
+}
+
+.under {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.mine > .under {
+  align-items: flex-end;
+}
+
+.under > .refused {
+  margin-top: var(--s-near);
+}
+
+.under > .button {
+  margin: calc(-1 * var(--s-with)) calc(-1 * var(--s-with)) 0;
+}
+
+.late {
+  min-height: 1lh;
+  margin-top: var(--s-near);
+  text-align: end;
+}
+
+@media (forced-colors: active) {
+  .bubble {
+    border: 1px solid;
+  }
+}
+
 /* A list with no rows (`lists::Empty`): the words, and under them the act that mends it. */
 .pile-without {
   display: flex;

@@ -85,6 +85,10 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   the act beside its title and a sheet at its foot. `Body::Writing(node, Write::new(&field, hear, label, act))` is for a page
   that is there to be written on: the field stands at the foot of the window with its act beside it, and says its label
   inside while it is empty. `laws::one_main_act` checks that no layer has two.
+- `talk(…)` draws the foci of an optic as messages, each a `Message` (who, when, which words): a bubble for each, those of
+  one person together, and a time where an hour or more lies between two. A refused message says why under its bubble and has "Try
+  again", which gives the message's own key. A replica does not hold a write that the store refused, so give the optic a
+  focus for what the person wrote on this device until it is kept. Open the page at its end with `Effect::Scroll`.
 - `pinned(lines)` draws the lines at the foot of the window, over the end of the page, and nothing with no line;
   `line(words, acts)` is one of them: what there is to say, and the things to do about it ("No connection." beside "Try now").
   The words are the caller's. Both are `viewtree::gap`'s, which draws the line for writes that wait for the connection with them.

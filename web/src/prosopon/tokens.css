@@ -51,6 +51,7 @@
   --group-inset: var(--s-apart);
   --group-gap: var(--s-with);
   --gutter: 20px;
+  --r-bubble: 18px;
   --r-round: 999px;
   --tap: 44px;
   --z-foot: 90;

@@ -340,7 +340,7 @@ read. Each case's cost is held down by the diagnostic of §3.6.
 | the main act, lines | `--main`, `--main-held`; `--rule`, `--edge` |
 | type, each a whole `font` | `--t-title`, `--t-layer`, `--t-heading` (each with a `-tracking` and a `-case`), `--t-item`, `--t-read`, `--t-control`, `--t-strong`, `--t-note`, `--t-code` |
 | space | `--s-near`, `--s-with`, `--s-apart`, `--s-section`, `--gutter` (a page's and a sheet's sides), `--tap` (44 px) |
-| shape, layer | `--r-control`, `--r-sheet`, `--r-round`, `--z-foot`, `--z-sheet`, `--z-toast` |
+| shape, layer | `--r-control`, `--r-sheet`, `--r-bubble`, `--r-round`, `--z-foot`, `--z-sheet`, `--z-toast` |
 | motion | `--m-quick` (120 ms), `--m-sheet` (280 ms), `--m-toast` (5 s) |
 
   A new application links the two files and draws correctly with no stylesheet of its own. One that wants its own look

@@ -46,7 +46,7 @@ pub enum Pile<R> {
 }
 
 impl<R> Pile<R> {
-    fn of(answered: Answered, rows: R, is_empty: impl Fn(&R) -> bool) -> Self {
+    pub(crate) fn of(answered: Answered, rows: R, is_empty: impl Fn(&R) -> bool) -> Self {
         match answered {
             Answered::Waiting => Pile::Loading,
             Answered::In if is_empty(&rows) => Pile::Empty,
@@ -89,7 +89,11 @@ fn without_rows<M: Clone + 'static>(words: &str, press: Vec<Node<M>>) -> Node<M>
 
 impl<R> Pile<R> {
     /// `full` draws the rows when there are any.
-    fn draw<M: Clone + 'static>(self, empty: Empty<M>, full: impl FnOnce(R) -> Node<M>) -> Node<M> {
+    pub(crate) fn draw<M: Clone + 'static>(
+        self,
+        empty: Empty<M>,
+        full: impl FnOnce(R) -> Node<M>,
+    ) -> Node<M> {
         match self {
             Pile::Loading => without_rows(LOADING, Vec::new()),
             Pile::Empty => match empty {
@@ -102,7 +106,7 @@ impl<R> Pile<R> {
 }
 
 /// The rows as one lazy part, and each of them a lazy part in it.
-fn pile<K, F, W, C, M>(class: &'static str, rows: Rows<K, F, W, C, M>) -> Node<M>
+pub(crate) fn pile<K, F, W, C, M>(class: String, rows: Rows<K, F, W, C, M>) -> Node<M>
 where
     K: Clone + Hash + 'static,
     F: Hash + 'static,
@@ -111,7 +115,7 @@ where
     M: 'static,
 {
     lazy(
-        |(class, rows)| layout::pile(Tag::Ul, format!("pile {class}"), rows.draw()),
+        |(class, rows)| layout::pile(Tag::Ul, class.clone(), rows.draw()),
         (class, rows),
     )
 }
@@ -170,7 +174,8 @@ where
     M: Clone + 'static,
 {
     let rows = over(optic, a, now, with, part, name, lift);
-    Pile::of(answered, rows, Rows::is_empty).draw(empty.into(), |rows| pile(class, rows))
+    Pile::of(answered, rows, Rows::is_empty)
+        .draw(empty.into(), |rows| pile(format!("pile {class}"), rows))
 }
 
 /// Rows in groups: the foci of `optic` in `a` are split by `group_of` into one section each, in the groups' order,
@@ -219,7 +224,7 @@ where
         .grouped(group_of)
         .into_iter()
         .map(|(g, rows)| {
-            let section = section(heading(&g), pile("grouped", rows));
+            let section = section(heading(&g), pile("pile grouped".to_owned(), rows));
             (format!("{g:?}"), section)
         })
         .collect();
