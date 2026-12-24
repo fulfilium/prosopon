@@ -6,6 +6,7 @@ pub mod button;
 pub mod catalogue;
 pub mod checkbox;
 pub mod choice;
+pub mod code;
 pub mod contract;
 pub mod disclosure;
 pub mod field;
@@ -33,6 +34,7 @@ pub use button::{Tone, button, button_unavailable};
 pub use catalogue::Catalogued;
 pub use checkbox::{Tick, checkbox};
 pub use choice::{Chosen, chips, choice};
+pub use code::{Code, TooLong, code};
 pub use disclosure::{Disclosure, Fold, Header, Press};
 pub use field::{
     AnyKind, Case, Date, Days, Field, Heard, Keyed, Kind, Said, Typed, Unkeyed, field,

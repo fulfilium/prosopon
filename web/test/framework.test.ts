@@ -79,7 +79,7 @@ test("the components crate names no application and depends on no application's 
   const dependencies = [...manifest.matchAll(/^\[(?:target\.[^\n]*\.)?(?:dev-)?dependencies\]\n((?:[^\[\n][^\n]*\n)*)/gm)]
     .flatMap((m) => (m[1] ?? "").split("\n"))
     .flatMap((line) => /^([a-z0-9_-]+)\s*[.=]/.exec(line)?.slice(1) ?? []);
-  assert.deepEqual([...dependencies].sort(), ["clocked", "prodrome", "prodrome_wasm_exports", "proptest", "prosopon", "prosopon-store", "scene", "serde", "serde_json", "trybuild", "ts-rs", "viewtree", "wasm-bindgen"]);
+  assert.deepEqual([...dependencies].sort(), ["clocked", "prodrome", "prodrome_wasm_exports", "proptest", "prosopon", "prosopon-store", "qrcodegen", "scene", "serde", "serde_json", "trybuild", "ts-rs", "viewtree", "wasm-bindgen"]);
 });
 
 // The properties whose values may carry a colour. Beside `var(…)`, a number or a unit they take only these words.
