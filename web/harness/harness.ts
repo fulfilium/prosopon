@@ -24,9 +24,10 @@ export interface Suite {
 
 const slug = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
-export async function suite(prefix: string, size: readonly [number, number] = PHONE): Promise<Suite> {
+/** `flags` are Chromium's own, for what the scene needs of the browser: a fake microphone, a language. */
+export async function suite(prefix: string, size: readonly [number, number] = PHONE, flags: readonly string[] = []): Promise<Suite> {
   mkdirSync(SHOTS, { recursive: true });
-  const browser = await launch();
+  const browser = await launch("Hidden", flags);
   after(() => browser.close());
   const page = browser.page;
   await page.viewport(size[0], size[1]);
