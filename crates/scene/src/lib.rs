@@ -44,12 +44,27 @@ pub struct Point {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Place(pub usize);
 
-/// One thing drawn, in order: a filled rectangle, the layer typeset from `content` with its top left at `at`, or a
-/// group, which is a scene of its own drawn inside a [`Frame`] at an opacity.
+/// One thing drawn, in order: a filled rectangle that `to` places, the layer typeset from `content` with its top left at
+/// `at`, or a group, which is a scene of its own drawn inside a [`Frame`] at an opacity.
+///
+/// A fill placed by `to` is drawn as a group in that frame draws the fill placed by [`Affine::IDENTITY`], and is no box on
+/// the heap, so a scene can hold hundreds that turn. It has an [`Affine`] and not a [`Frame`] because it holds no point,
+/// and so needs no way back.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Item<N, C> {
-    Fill { rect: Rect, rgba: u32 },
-    Layer { at: Point, place: Place, content: C },
+    /// `round` is the radius of the corners, in the rectangle's own points: 0 leaves them sharp, and half the shorter
+    /// side or more makes that side a half circle.
+    Fill {
+        to: Affine,
+        rect: Rect,
+        round: f32,
+        rgba: u32,
+    },
+    Layer {
+        at: Point,
+        place: Place,
+        content: C,
+    },
     Group(Box<Group<N, C>>),
 }
 
@@ -100,7 +115,8 @@ impl<N, C> Scene<N, C> {
     pub fn each_drawn(&self, look: Look, each: &mut impl FnMut(Look, &Item<N, C>)) {
         for item in &self.items {
             match item {
-                Item::Fill { .. } | Item::Layer { .. } => each(look, item),
+                Item::Fill { to, .. } => each(look.placed(*to), item),
+                Item::Layer { .. } => each(look, item),
                 Item::Group(group) if group.shows() => {
                     group
                         .scene
@@ -137,7 +153,8 @@ impl<N: Copy, C> Scene<N, C> {
 
 /// What draws a scene: a window's painter, or a test's record of what was drawn. Each is told the look it is drawn with.
 pub trait Canvas<L> {
-    fn fill(&mut self, look: Look, rect: Rect, rgba: u32);
+    /// Fills `rect`, whose corners have the radius `round`. `look` places it: the fill's own placing is in it.
+    fn fill(&mut self, look: Look, rect: Rect, round: f32, rgba: u32);
     fn layer(&mut self, look: Look, at: Point, layer: &L);
 }
 
@@ -153,7 +170,9 @@ impl<N, C> Scene<N, C> {
         T: Typeset<Content = C>,
     {
         self.each_drawn(Look::PLAIN, &mut |look, item| match *item {
-            Item::Fill { rect, rgba } => canvas.fill(look, rect, rgba),
+            Item::Fill {
+                rect, round, rgba, ..
+            } => canvas.fill(look, rect, round, rgba),
             Item::Layer { at, place, .. } => {
                 if let Some(layer) = memo.shown(place) {
                     canvas.layer(look, at, layer);
