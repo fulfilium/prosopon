@@ -1,0 +1,3 @@
+# Changelog
+
+- A place that a link opens stands at its top, and the way back shows the last place where the person left it. Before, a link pressed far down a list opened with its heading above the screen, and a list came back at another line when the page in between was shorter. A program does nothing for it: `sources.address` tells the browser that the page draws the place itself (`navigate`), and the browser scrolls once it is drawn. This needs Chrome 105, Safari 26.2 or Firefox 147, and a frame with an origin of its own (`allow-same-origin` when it is sandboxed). A press on a link no longer fires `hashchange`, so code beside the page that listened to it listens to `navigation`'s `navigatesuccess`.
