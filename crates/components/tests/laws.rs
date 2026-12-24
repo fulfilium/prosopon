@@ -1,4 +1,4 @@
-//! The laws of `components::laws`, run over the seven functions and the disclosure.
+//! The laws of `components::laws`, run over the functions and the three layouts of an opening.
 
 use components::laws::{
     chips_press_what_is_lit, draw_is_idempotent, expanded_is_the_fold, field_is_named_and_said,
@@ -11,12 +11,13 @@ use components::{
     Chosen, Disclosure, Fold, Folds, Go, Header, Press, Role, Switch, Tick, button,
     button_unavailable, checkbox, chips, choice, label, toggle,
 };
+use components::{Inset, LayerId, Opener, Share, Sheet};
 use proptest::prelude::*;
 use proptest::test_runner::TestCaseError;
 use std::collections::BTreeMap;
 use std::num::{NonZeroU8, NonZeroU16};
 use viewtree::Attr::{AriaControls, AriaExpanded, AriaLabel, Class, Data, Type};
-use viewtree::node::{Never, el};
+use viewtree::node::{Never, el, slot};
 use viewtree::optic::All;
 use viewtree::still::{Still, still};
 use viewtree::{Key, Node, Painter, Tag};
@@ -31,6 +32,36 @@ fn switch() -> impl Strategy<Value = Switch> {
 
 fn fold() -> impl Strategy<Value = Fold> {
     prop_oneof![Just(Fold::Shut), Just(Fold::Open)]
+}
+
+/// The two headers an opening may have.
+#[derive(Debug, Clone, Copy)]
+enum Head {
+    Words,
+    Drawn,
+}
+
+impl Head {
+    fn header(self) -> Header {
+        match self {
+            Head::Words => Header::from("Details"),
+            Head::Drawn => Header::drawn(
+                "More",
+                vec![el::<Never>(Tag::Span).set(Class, "icon").node()],
+            ),
+        }
+    }
+
+    fn name(self) -> Option<&'static str> {
+        match self {
+            Head::Words => None,
+            Head::Drawn => Some("More"),
+        }
+    }
+}
+
+fn head() -> impl Strategy<Value = Head> {
+    prop_oneof![Just(Head::Words), Just(Head::Drawn)]
 }
 
 /// Folds over keys 0..6, which `Folds<u8, 8>` always has room for.
@@ -266,13 +297,17 @@ proptest! {
     }
 
     #[test]
-    fn a_disclosure_obeys_the_laws(fold in fold(), drawn in any::<bool>(), attributed in any::<bool>()) {
-        let (header, name) = if drawn {
-            let icon = el::<Never>(Tag::Span).set(Class, "icon").node();
-            (Header::drawn("More", vec![icon]), Some("More"))
-        } else {
-            (Header::from("Details"), None)
-        };
+    fn a_disclosure_obeys_the_laws(fold in fold(), head in head()) {
+        let d = Disclosure::new(head.header(), fold, "details-body");
+        let view = || d.drawn("", Press, Vec::new);
+        draw_is_idempotent(view);
+        thumb_size(&view());
+        prop_assert_eq!(view().answers(""), vec![Press]);
+    }
+
+    /// The opening is one thing in each layout around it.
+    #[test]
+    fn every_layout_opens_by_the_same_law(head in head(), attributed in any::<bool>()) {
         // The first two are the page's own; the rest try to take the button's.
         let caller = [
             (Data("key"), "row-3"),
@@ -282,16 +317,17 @@ proptest! {
             (AriaLabel, "Other"),
             (Type, "submit"),
         ];
-        let mut d = Disclosure::new(header, fold, "details-body");
-        if attributed {
-            d = d.with_button(caller.iter().map(|&(a, v)| (a, v.to_owned())));
-        }
-        let kept: &[_] = if attributed { &caller[..2] } else { &[] };
-        let view = || d.drawn("", Press, Vec::new);
-        draw_is_idempotent(view);
-        thumb_size(&view());
-        prop_assert_eq!(view().answers(""), vec![Press]);
-        expanded_is_the_fold(&view(), fold, name, kept);
+        let (given, kept) = if attributed { (&caller[..], &caller[..2]) } else { (&[][..], &[][..]) };
+        let opening = |fold| {
+            Disclosure::new(head.header(), fold, "body")
+                .with_button(given.iter().map(|&(a, v)| (a, v.to_owned())))
+        };
+        expanded_is_the_fold(|fold, body| opening(fold).drawn("", Press, body), head.name(), kept);
+        // A sheet lends its button no attributes. A shut one is drawn while it is closing.
+        let sheet = |fold| Sheet::new(
+            LayerId("sheet"), head.header(), fold, "body", Share::FULL, Inset::NONE, Opener::Page,
+        );
+        expanded_is_the_fold(|fold, body| slot(sheet(fold).drawn(Press, body)), head.name(), &[]);
     }
 
     #[test]
