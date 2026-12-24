@@ -488,9 +488,10 @@ impl<P: Program<Model: Clone>> Runtime<P> {
         }
     }
 
-    /// The rows in view are those the painted elements `ids` name; the patches of what this lets the page show.
-    pub fn look(&mut self, ids: &[u32]) -> Vec<u8> {
-        self.window = self.painter.window(ids);
+    /// The rows in view are those the painted elements `ids` name, and the browser keeps `anchor` in its place
+    /// ([`Painter::window`]); the patches of what this lets the page show.
+    pub fn look(&mut self, anchor: Option<u32>, ids: &[u32]) -> Vec<u8> {
+        self.window = self.painter.window(anchor, ids);
         for path in self.window.paths() {
             self.unseen.remove(path);
         }

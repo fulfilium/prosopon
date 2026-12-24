@@ -138,7 +138,7 @@ impl<R: Recorded> Office<R> {
         self
     }
 
-    /// Sends pages the values they ask for, and not the texts those are read from.
+    /// Sends pages values, and no texts. The values are those that a page asks for.
     #[must_use]
     pub fn values_only(mut self) -> Self {
         self.sends = Sends::Genesis;
@@ -189,7 +189,7 @@ impl<R: Recorded> Office<R> {
         F::read(&self.judged()?)
     }
 
-    /// What it tells a page that has said nothing yet: its history and `readings`.
+    /// Its first answer to a page. It has the history and `readings`.
     ///
     /// # Errors
     /// What is held has no honest reading.

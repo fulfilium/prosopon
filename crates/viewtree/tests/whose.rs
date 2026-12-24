@@ -191,14 +191,14 @@ fn loaded() -> Host<List> {
     input(&mut host, &json!({"type": "Loading", "ask": 0}));
     read(&mut host, &[1, 9], &[], &[]);
     assert_eq!(host.show(), None);
-    host.look(&(0..20).collect::<Vec<_>>());
+    host.look(None, &(0..20).collect::<Vec<_>>());
     host
 }
 
 #[test]
 fn a_source_that_has_read_nothing_has_not_loaded() {
     let (mut host, _) = Host::<List>::start("null").expect("it starts");
-    host.look(&(0..20).collect::<Vec<_>>());
+    host.look(None, &(0..20).collect::<Vec<_>>());
     input(&mut host, &json!({"type": "Loading", "ask": 0}));
     read(&mut host, &[1, 9], &[], &[]);
     assert_eq!(host.show(), None);

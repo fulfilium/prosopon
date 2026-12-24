@@ -59,6 +59,9 @@ supplies.
 The model is the fold of every message, and each message's effects and listeners reach the host at
 once, whether or not somebody reads. The page is the view of a model: of the model now or, while that
 view would move a row in the window, of the last model it was allowed to show (`Runtime::seen`).
+The window begins at the first thing in view, also a heading: that is what the browser keeps in its place, and only while the
+page is scrolled. So a row that comes over the rows in view shows at once when they are first in view, and waits when the page
+stands at its start.
 A row is an item of a list and nothing else: the parts of a `row`, a `column` or an `item`, and the groups of a grouped list, have names for the
 diff and are not rows, so a message under the last row in view shows at once above the box to write in.
 A list is one lazy part and each of its rows is a lazy part in it (`Rows` in `viewtree::optic`), so a letter typed

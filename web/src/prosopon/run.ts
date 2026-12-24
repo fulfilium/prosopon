@@ -17,7 +17,7 @@ export namespace run {
     readonly input: (json: string) => Uint8Array | undefined
     readonly reply: (json: string, text: Uint8Array) => Uint8Array | undefined
     // The painted elements in view, by id; the patches of what this lets the page show.
-    readonly look: (ids: Uint32Array) => Uint8Array | undefined
+    readonly look: (anchor: number | undefined, ids: Uint32Array) => Uint8Array | undefined
     // Shows the model now, whatever that moves.
     readonly show: () => Uint8Array | undefined
     // The JSON of a `News`: what the reader is told of what they cannot see.
@@ -125,10 +125,11 @@ export namespace run {
       still.noted(box(), last, shown)
       last = shown
       const ids = still.ids(shown, dom.id)
-      const key = ids.join()
+      const anchor = still.anchor(box(), shown, dom.id)
+      const key = `${anchor}:${ids.join()}`
       if (key === known) return
       known = key
-      step("look", () => page.look(ids))
+      step("look", () => page.look(anchor, ids))
     }
     const unheard = scroll.of(box()).hear(looked)
     window.addEventListener("resize", looked)

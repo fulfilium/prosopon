@@ -9,7 +9,7 @@ export declare class Program implements run.Module {
   first(): Uint8Array
   input(json: string): Uint8Array | undefined
   reply(json: string, text: Uint8Array): Uint8Array | undefined
-  look(ids: Uint32Array): Uint8Array | undefined
+  look(anchor: number | undefined, ids: Uint32Array): Uint8Array | undefined
   show(): Uint8Array | undefined
   news(): string
   next_new(): number | undefined

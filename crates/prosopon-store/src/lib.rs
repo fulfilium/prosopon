@@ -14,6 +14,7 @@ pub mod office;
 mod read;
 pub mod records;
 pub mod shelf;
+pub mod signed;
 
 use prosopon::Never;
 

@@ -173,9 +173,10 @@ impl<P: Hosted> Host<P> {
         Ok(self.settled(patches))
     }
 
-    /// The painted elements in view, which decide what a reading may move. The patches of what this lets the page show.
-    pub fn look(&mut self, ids: &[u32]) -> Option<Vec<u8>> {
-        let patches = self.runtime.look(ids);
+    /// The painted elements in view, and the one among them that the browser keeps in its place, which decide what a
+    /// reading may move. The patches of what this lets the page show.
+    pub fn look(&mut self, anchor: Option<u32>, ids: &[u32]) -> Option<Vec<u8>> {
+        let patches = self.runtime.look(anchor, ids);
         self.settled((!patches.is_empty()).then_some(patches))
     }
 
@@ -479,9 +480,9 @@ macro_rules! export_element {
                 self.host.fresh()
             }
 
-            /// The painted elements in view; the patches of what this lets the page show.
-            pub fn look(&mut self, ids: &[u32]) -> Option<Vec<u8>> {
-                self.host.look(ids)
+            /// The painted elements in view, and the one that the browser keeps in its place; the patches of what this lets the page show.
+            pub fn look(&mut self, anchor: Option<u32>, ids: &[u32]) -> Option<Vec<u8>> {
+                self.host.look(anchor, ids)
             }
 
             /// Shows the model now, whatever that moves.

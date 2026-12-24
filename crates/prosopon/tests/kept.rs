@@ -152,7 +152,7 @@ impl Hosted for Shelf {
 /// A page that is scrolled up, so that what waits for its reader does not move it.
 fn scrolled_up() -> Host<Shelf> {
     let (mut host, _) = Host::<Shelf>::start("null").expect("it starts");
-    host.look(&(0..100).collect::<Vec<_>>());
+    host.look(None, &(0..100).collect::<Vec<_>>());
     host
 }
 

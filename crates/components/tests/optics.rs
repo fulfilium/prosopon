@@ -360,7 +360,7 @@ struct Local {
 fn a_key_is_marked_by_its_own_writes_only() {
     let mut known = <Local as viewtree::state::Parts>::Known::default();
     known.bag.value = BTreeMap::from([(1, 10), (2, 20)]);
-    known.bag.gap.insert(
+    known.bag.gap.push((
         ObjectKey("a".into()),
         Unsettled {
             row: 2,
@@ -369,7 +369,7 @@ fn a_key_is_marked_by_its_own_writes_only() {
                 words: "No.".into(),
             },
         },
-    );
+    ));
     let bag = Then(Via::<Local, LocalBag>::new(), Each::<Bag>::new());
     assert_eq!(bag.keys(&known), [((), 1), ((), 2)]);
     assert_eq!(bag.mark(&known, &((), 1), 0), Mark::Quiet);

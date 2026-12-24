@@ -1,7 +1,8 @@
 # A shelf and its holders
 
-Design note for row `shelfpeer`. The page with a server (steps 1 to 4 under "Order of the work") is written. The hands,
-the device as a holder and the chat are not.
+Design note for row `shelfpeer`. All of it is written. Two shelves hold a store: `prosopon_store::shelf::Shelf` in a
+page with a server, and `prosopon_store::signed::Shelf` where the writers sign and nobody judges. "Where the code
+departs from the first note" says what came out otherwise.
 
 ## The question
 
@@ -55,24 +56,27 @@ report cannot be credited to the wrong holder. Nobody is believed about the name
 drops a text that is no object without dropping the ones beside it.
 
 **An unknown state is not written as known (King).** The runtime used to break this: `Gap::KeptHere` was computed from
-`Reach::Offline`, and the page then said "Your changes are kept on this device", which no device had reported. The line
-is now a reading of `with(x)`. `gap::offline(waiting, device)` says "kept on this device" only when the device is among
-the holders of every write that waits. Until step 6 no device reports to a page, so the runtime passes an empty set.
+`Reach::Offline`, and the page then said "Your changes are kept on this device", which no device had reported. The
+line is now a reading of `with(x)`. `gap::offline(waiting, device)` says "kept on this device" only when the device is
+among the holders of every write that waits. A page with a server keeps no unsent write yet (choice 1), so the runtime
+passes an empty set.
 
 ## A page that holds a part of the store
 
 A page with a server often holds the genesis and its own writes, and asks for values. Then the server lacks nothing that
 the page knows of, but the page lacks most of the store.
 
-- **The server chooses the prints.** `Office::values_only` answers with the report whole and sends of its texts only the
-  genesis, which a page needs once. The Prodrome allows a caller to take prints out of a letter, and the report stays true.
-- **`both` settles a write.** It names the page's own tips once the server holds them, and the page needs no text for it.
-- **What the page lacks does not make it send.** Its letter is a function of what it holds and what it was told. Names it
-  does not hold change nothing in it, and a letter that is equal starts no new request.
+- **The server chooses the prints.** `Office::values_only` answers with the report whole and sends of its texts only
+  the genesis, which a page needs once. The Prodrome allows a caller to take prints out of a letter, and the report
+  stays true.
+- **`both` settles a write.** It names the page's own tips once the server holds them, and the page needs no text for
+  it.
+- **What the page lacks does not make it send.** Its letter is a function of what it holds and what it was told. Names
+  it does not hold change nothing in it, and a letter that is equal starts no new request.
 
 After the first answer the letter changes once: the write moves from `more`, with its text, to `both`, without. So one
-small request with a report and no text follows, as an empty `objects` did before. Then the letter stays equal. The clock's
-request goes on as before, because it is the only way a page hears of other people's writes. The law is
+small request with a report and no text follows, as an empty `objects` did before. Then the letter stays equal. The
+clock's request goes on as before, because it is the only way a page hears of other people's writes. The law is
 `a_page_that_holds_a_part_of_the_store_says_nothing_more_once_its_write_is_there` in
 `crates/prosopon-store/tests/shelf.rs`, on a store of 1,000 events.
 
@@ -80,7 +84,7 @@ request goes on as before, because it is the only way a page hears of other peop
 
 | Today | Then |
 |---|---|
-| `own`, a map filled by `seal`, lost at reload | a reading: the events my hand wrote. For a named hand, those with my actor. For a signing hand, those my root key proves. |
+| `own`, a map filled by `seal`, lost at reload | a reading: the events I wrote. In a page with a server, those with my actor. In a signing shelf, those my root key proves. |
 | `frontier`, one set raised by the server's heads and by its values' heads | the tips of `R(server)`, computed. A value's heads no longer settle a write. |
 | the outbox, own writes not under the frontier | the letter: what the holder's last report lacks, less what it refused |
 | `heads` in an answer | a report |
@@ -90,66 +94,75 @@ request goes on as before, because it is the only way a page hears of other peop
 
 `under` and `descends` stay. They ask about the heads a value was computed at, which has nothing to do with holders.
 
-**Own writes from another device.** With a named hand, a write I made on my phone is also "mine" on my laptop. It gets no
-gap there, because it can only have come through the server, which therefore has it. Undo will see it as a later write of
-mine, which it is.
+**Own writes from another device.** In a page with a server, a write I made on my phone is also "mine" on my laptop.
+It gets no gap there, because it can only have come through the server, which therefore has it. Undo will see it as a
+later write of mine, which it is.
 
 ## The types
 
 ```rust
 /// Who can have an object besides this program.
-pub enum Holder<P> { Device, Other(P) }
+pub enum Holder { Device, Key(PublicKey) }
 
-/// What a shelf knows. It only grows, and it is all that a device has to keep.
-pub struct Facts<P> { texts: BTreeMap<Hash, String>, reports: BTreeSet<(P, Hash)> }
+/// An event that a trusted key proves, and the holders for whom it is proved.
+pub struct Write<'a, E> { pub name: Hash, pub event: &'a E, pub with: BTreeSet<Holder> }
 
-/// Who writes here, and so who the others are and how they are believed.
-pub trait Hand { type Other: Ord + Clone; /* seal an event; which events are mine */ }
-pub struct Named { actor: String }     // Other = Server. A write is one object.
-pub struct Signing { secret: Secret }  // Other = PublicKey. A write is the event and my signature on it.
-
-pub struct Shelf<R: Recorded, H: Hand> { /* the Dag, a Peer for each other, the device's report */ }
+/// The store that one genesis begins, as the holder of one key has it.
+pub struct Shelf<E: Schema> { /* the Dag, the secret, a Peer for each other program, what the device reported */ }
 ```
 
-`Hand` is a trait and not a sum, so that an unsigned server beside signed writes, or a key beside named ones, has no type.
+What a signing shelf answers:
 
-What a shelf answers: `seal(event, at)`, `join(facts)`, `kept(facts)`, `unkept() -> Facts`, `letter(&other)`,
-`by(whose) -> writes`, each write with its event and its holders. A signing shelf also has
-`exchange(letters) -> letters`. A write of two objects is had by a holder when the holder has the signature, which rests
-on the event.
+| To write and read | `seal(event)`, `by(root)`, `latest(root)` |
+|---|---|
+| For the other programs | `greet(limit)`, `tell(names)`, `due(limit)`, `exchange(letters, limit)` |
+| For the device | `join(things)`, `kept(things)`, `unkept()` |
 
-**A reading knows whose words it reads.** `Folded::read` gets the events with their writer: an actor in a named store, a
-root key in a signed one. Each key is read alone, because with two in one list each could speak for the other.
+A write is two objects, the event and the signature on it. A holder has the write when what the holder has proves it:
+the event, a signature on it, and the key that made the signature. So `with(x)` asks the same question of a holder
+that `by` asks of this program.
 
-**`Recorded` has the way back.** `own` as a reading needs the event out of the stored form, which is `Recorded::event`. The
-law is `event(print(e)) = e`, and it is tested for `Records`.
+**One of the page's own writes over another.** `seal` rests a change on exactly what SPEC §3 says, which is never a
+signature. So the signature of a change that was replaced stays a tip, and a report names every tip. A shelf with more
+than 32 tips writes a snapshot over them, and its report stays short.
+
+**The order of a person's writes** is causal, and by their own instants where neither rests on the other. Causal order
+alone is not enough: a second try does not rest on the write that the server refused, and still it is the later one.
+
+**A reading knows whose words it reads.** `by(root)` gives the events that one root key proves. Each key is read alone,
+because with two in one list each could speak for the other.
+
+**`Recorded` has the way back.** `own` as a reading needs the event out of the stored form, which is
+`Recorded::event`. The law is `event(print(e)) = e`, and it is tested for `Records`.
 
 **`exchange` does not repeat an answer.** The Prodrome asks its caller never to send a letter equal to the last one it
-sent, because two programs would answer each other without end. What a program sent last is a fact about its transport, so
-the shelf remembers it and no application has to. An answer is held back only when it is equal to the last letter, and it
-then goes at the next tick of the clock. There is no other case. If the other program lost its store, or if there is
-something new for it, the letter is different and goes at once. If the letter is equal, the other program misses only the
-words "I heard you". Two tests: a program that starts twice with nothing new gets its answer at the next tick, and two
-programs that share nothing send at most one letter for each tick.
+sent, because two programs would answer each other without end. What a program sent last is a fact about its
+transport, so the shelf remembers it and no application has to. An answer is held back only when it is equal to the
+last letter, and it then goes at the next tick of the clock. There is no other case. If the other program lost its
+store, or if there is something new for it, the letter is different and goes at once. If the letter is equal, the
+other program misses only the words "I heard you". Two tests: a program that starts twice with nothing new gets its
+answer at the next tick, and two programs that share nothing send at most one letter for each tick. What is remembered
+is the letter as it was sent, also when `tell` sent one write alone.
+
+**A letter that has no room for everything can still be read.** The keys go first, and each signature goes next to its
+object. A change does not rest on the key that proves it, so in the order of the names alone a first letter could bring
+many changes and no key, and the reader could show none of them.
 
 ## Before a concept is added
 
 **`Holder` and the map of reports.** (1) Meaning: a function from holders to sets of names. (2) Already there: the
-Prodrome's `Peer` is one entry of it; the shelf adds the map and the device. (3) Law: `with(x)` is monotone under every
-join, and joining the same facts twice is joining them once. (4) By construction: no function sets a mark. (5) What goes:
-`frontier`, `Gap::KeptHere`, and the chat's three sets.
+Prodrome's `Peer` is one entry of it; the shelf adds the map and the device. (3) Law: `with(x)` is monotone under
+every join, and joining the same facts twice is joining them once. (4) By construction: no function sets a mark. (5)
+What goes: `frontier`, `Gap::KeptHere`, and the chat's three sets.
 
-**`Facts`.** (1) A pair of sets, the durable part of a shelf. (2) `prosopon::kept` already holds a set of byte strings
-that only grows, so facts are kept there one thing each. (3) `join(a); join(b) = join(a ∪ b)`. (4) What to keep is
+**What the device keeps**, a set of `prosopon::kept::Thing`s. (1) A pair of sets, the durable part of a shelf. (2)
+`prosopon::kept` already holds a set of byte strings that only grows. An object is its print there, and a report is
+`has`, a key and names, so no new type is needed. (3) `join(a); join(b) = join(a ∪ b)`. (4) What to keep is
 `unkept()`, a difference, so no caller threads a list of news. If a `Keep` fails, the next one asks for the same facts
-again. (5) The chat's `News`, and most of its `web/page/device.ts`.
+again. (5) The chat's `News`, and its `web/page/device.ts`.
 
-**`Hand`.** (1) How an event becomes objects, and which objects are mine. (2) Not there: `Shelf` holds an actor's name,
-which cannot sign. (3) What a hand seals, that hand reads as its own. (4) See above. (5) The `own` map and `actor`.
-
-**One gap in the Prodrome.** `Peer` holds `R(h)` and does not give it out. An accessor for it is being written there, and
-step 6 waits for it. The shelf does not keep a second copy of the reports: `unkept()` is the texts and reports the shelf
-has, less those the device has reported.
+**No second copy of the reports.** The Prodrome's `Peer` holds `R(h)` and gives it out with `names`. `unkept()` is the
+texts and reports the shelf has, less those the device has reported.
 
 ## What the person sees
 
@@ -165,13 +178,14 @@ A page with a server:
 | done | nothing more |
 | undone | as today: the undo is a write, and takes at once |
 
-The chat. Its screen and words do not change:
+The chat. Its screen does not change. One sentence is new, for a message that the device does not have:
 
 | State | What they see |
 |---|---|
 | before | the draft and the send button |
 | just sent, and on its way | the message stands in the talk: "You · Thu 24 Dec, 14:02" |
 | kept on the device, out of reach | the same row, and the line "No connection. What you write is kept here and goes when it is back." beside "Try now" |
+| the device could not keep it, and out of reach | the same row, and the line "No connection. What you wrote goes when it is back. Keep this page open until then." beside "Try now" |
 | the device could not keep it | "This phone could not keep that. Free some space, or it is gone when you close this page." |
 | refused | cannot happen: the other program holds or does not hold, and does not judge |
 | done | "You · Thu 24 Dec, 14:02 · arrived" |
@@ -183,8 +197,9 @@ The chat. Its screen and words do not change:
 something they can act on. After a reload, a write that the device kept is still theirs and still says whether it
 arrived.
 
-**Code.** One question replaces four pieces (`own`, `frontier`, the outbox and `KeptHere`), and the chat's exchange goes.
-What grows is the shelf: it gains the map of holders and a second kind of hand.
+**Code.** One question replaces four pieces (`own`, `frontier`, the outbox and `KeptHere`), and the chat's exchange
+goes. The board keeps no objects, no reports and no letters by hand. What grows is the library: it gains a signing
+shelf.
 
 ## How they would go about it
 
@@ -192,18 +207,44 @@ What grows is the shelf: it gains the map of holders and a second kind of hand.
 - **Edward Kmett** sees a product of joins, and takes the last report out of it because it can shrink.
 - **Mark Miller** makes the signing key the holder's name, and gives a stranger an answer but no belief.
 - **Alexis King** deletes `KeptHere`, and computes names from texts instead of accepting them.
-- **Justin Le** pairs the hand with its kind of holder in one trait.
+- **Justin Le** looks for one trait over the two shelves, finds no function that would be generic in it, and writes
+  none.
 - **The Rust maintainers** keep `letter` and `exchange` the Prodrome's own types, with no wrapper here.
 
 ## Choices for the reviewer
 
-1. **A page with a server does not start to keep its unsent writes in this change.** The line says so honestly instead.
-   Keeping them raises a question of its own: with a named hand, the next person to sign in to the same browser would send
-   the last person's unsent writes. The shelf has everything such a change needs.
+1. **A page with a server does not start to keep its unsent writes in this change.** The line says so honestly
+   instead. Keeping them raises a question of its own: where a write carries a name and no signature, the next person
+   to sign in to the same browser would send the last person's unsent writes. The page's shelf would need the `kept`
+   and `unkept` that the signing shelf has.
 2. **The letter offers everything the server lacks**, also other people's writes, so that a server that lost its store
-   gets it back. A server that must not take another person's writes from this page judges the actor of each object. It has
-   to do that today too, because a page can post anything.
-3. **A server and a person are not two kinds of `Holder`.** Both are `Other`; the hand says how they are believed.
+   gets it back. A server that must not take another person's writes from this page judges the actor of each object.
+   It has to do that today too, because a page can post anything.
+3. **A server and a person are not two kinds in one `Holder`.** A page has either a server or other people, so each
+   shelf names only the holders it can have.
+4. **The chat keeps its own sentence for being offline.** The library's speaks of changes and is there only while a
+   write waits. The chat's speaks of messages, and tells a person before they write that it will wait. It says "kept
+   here" by the library's rule: only when the device has reported everything.
+
+## Where the code departs from the first note
+
+- **No `Hand`, and no second type parameter on `Shelf`.** The first note had one shelf over a trait with two
+  instances. Sealing, reading and judging are different in the two, and so is the type of the other program. No
+  function would have been generic in the hand. What the two shelves share is the Prodrome's `Peer`, `Report` and
+  `Letter`, and the meaning of `with(x)`.
+- **No `Facts`.** What a device keeps already has a type, `prosopon::kept::Thing`.
+- **The board moved too.** It kept signed events by hand. It now states its schema, its keys and its drafts.
+
+## What the chat showed
+
+The chat (https://github.com/fulfilium/lalia) on this shelf has no set of names of its own, no comparison of letters and
+no file that writes to the browser's storage. The parts that were the exchange and the device (`talk.rs`, `letter.rs`,
+`flags.rs`, `mail.ts` and `device.ts`) went from 643 lines of source to 420. The whole went down by 150: `app.rs` and
+`meeting.rs` grew by 56, because a page now follows another page of the same person without loading itself again.
+
+Reading a talk of 1,000 messages takes about 60 ms in a native release build, and happens when a letter comes, not at a
+tap. `Proof::grow` could make it cost only what is new, when a talk is
+long enough to need that.
 
 ## Order of the work
 
@@ -219,10 +260,11 @@ The first pull request:
 
 The second:
 
-5. `Hand`, with `Named` and `Signing`; `Folded` knows the writer; `exchange`, with its two tests.
-6. The device as a holder: `Facts`, `kept`, `unkept`, on the Prodrome that gives a `Peer`'s names out.
-7. The chat on the shelf in a branch of a clone, its laws and its browser scene run, and its diff in the pull request.
+5. The signing shelf: `seal`, `by`, `exchange`, with its two tests.
+6. The device as a holder: `join`, `kept`, `unkept`, on the Prodrome that gives a `Peer`'s names out.
+7. The board on the signing shelf.
+8. The chat on the shelf in a branch of a clone, its laws and its browser scene run, and its diff in the pull request.
    The recipe box and the example run too.
 
-It worked if the chat then has no set of names of its own, no comparison of letters, and no file that writes to the
+The test was that the chat then has no set of names of its own, no comparison of letters, and no file that writes to the
 browser's storage.
