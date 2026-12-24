@@ -12,6 +12,7 @@
   --heading: #1f2227;
   --act: #0055ac;
   --main: #0064d0;
+  --main-held: #0053a7;
   --on-main: #fbfcfe;
   --rule: #cfd3d9;
   --edge: #74777d;
@@ -37,6 +38,8 @@
   --s-apart: 16px;
   --s-section: 32px;
   --r-control: 12px;
+  --r-sheet: 18px;
+  --gutter: 20px;
   --r-round: 999px;
   --tap: 44px;
   --z-foot: 90;
@@ -60,6 +63,7 @@
     --heading: #e4e8ef;
     --act: #a8c4fb;
     --main: #0065d3;
+    --main-held: #0054a9;
     --on-main: #fbfcfe;
     --rule: #30333a;
     --edge: #a5a8ae;
