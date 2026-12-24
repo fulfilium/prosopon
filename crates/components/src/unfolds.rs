@@ -2,7 +2,7 @@ use viewtree::kit::para;
 use viewtree::node::{Child, Never, el};
 use viewtree::{Attr, Node, Tag, view};
 
-use crate::button::Tone;
+use crate::button::button;
 use crate::catalogue::Catalogued;
 use crate::checkbox::{Tick, checkbox};
 use crate::disclosure::{Disclosure, Fold};
@@ -114,7 +114,7 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
     };
     let water = "Water the plants";
     let answered = |fold| {
-        let later = Tone::Quiet.button("Not today", Go::Act(()));
+        let later = button("Not today", Go::Act(()));
         task(water, fold).foot(vec![later])
     };
     crate::catalogue::states(

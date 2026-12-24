@@ -38,7 +38,8 @@ const ORDER: &str = "\n## The order of a page\n\n\
     4. acts: an `Act` sum, answered by `Page::act` with an `Update`\n\
     5. libraries: `lists` (`list`, `grouped`) and `shell`\n\
     6. inside: `over`, the optics and the laws\n\n\
-    `button`, `button_unavailable`, `row` and `page` take three arguments or fewer; `list` takes nine.\n\n\
+    `button`, `button_unavailable`, `row` and `page` take three arguments or fewer; `list` takes nine.\n\
+    A page or a sheet has one main act, in its `Body::Acting`; every `button` is quiet.\n\n\
     An application `<app>` is the crate `crates/prosopon-<app>` (`cdylib` and `rlib`, a member of the workspace),\n\
     which exports the page with `viewtree::export_element!` and a demo's `Office`; `web/src/<app>/main.ts`, with `<app>.d.ts` for that module;\n\
     and `web/<app>/index.html`, which links `tokens.css` and `components.css` and loads `./main.js` over\n\

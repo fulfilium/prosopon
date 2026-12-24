@@ -1,7 +1,7 @@
 use crate::catalogue::Catalogued;
-use viewtree::Attr::{Class, Role, Type};
+use viewtree::Attr::{AriaDescribedby, Class, Id, Role, Type};
 use viewtree::node::{el, slot};
-use viewtree::{Node, Tag};
+use viewtree::{Node, Tag, view};
 
 use crate::button::Tone;
 use crate::label::Label;
@@ -33,9 +33,17 @@ pub const MOST: usize = 5;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TooMany(pub usize);
 
+/// What a question over a sheet says under itself, and the words of the answer that changes nothing.
+#[derive(Debug, Clone)]
+struct Asked {
+    words: String,
+    keep: Label,
+}
+
 /// One to five actions: the first is held apart so that none is not a value.
 #[derive(Debug, Clone)]
 pub struct Actions<T> {
+    asked: Option<Asked>,
     first: Action<T>,
     rest: Vec<Action<T>>,
 }
@@ -43,9 +51,33 @@ pub struct Actions<T> {
 impl<T> Actions<T> {
     pub fn new(first: Action<T>, rest: Vec<Action<T>>) -> Result<Self, TooMany> {
         if rest.len() < MOST {
-            Ok(Self { first, rest })
+            Ok(Self {
+                asked: None,
+                first,
+                rest,
+            })
         } else {
             Err(TooMany(rest.len() + 1))
+        }
+    }
+
+    /// These actions as the answers to a question, which the sheet's header asks: `words` say what follows from them, and
+    /// `keep` is the answer that changes nothing. It sends the sheet's `dismiss` and stands last, at the foot of the
+    /// screen, where the press that asked often was, so the same press made twice changes nothing.
+    ///
+    /// ```
+    /// use components::{Action, Actions, Tone};
+    /// let delete = Action::new("Delete", Tone::Destructive, "delete");
+    /// let asked = Actions::new(delete, Vec::new()).unwrap().asked("This cannot be undone.", "Keep it");
+    /// ```
+    #[must_use]
+    pub fn asked(self, words: impl Into<String>, keep: impl Into<Label>) -> Self {
+        Self {
+            asked: Some(Asked {
+                words: words.into(),
+                keep: keep.into(),
+            }),
+            ..self
         }
     }
 
@@ -61,7 +93,7 @@ impl<T> Actions<T> {
 /// use components::{Action, Actions, Fold, Inset, LayerId, Opener, Sheet, Share, Tone, action_sheet};
 /// let sheet = Sheet::new(LayerId("actions"), "Ada's list", Fold::Open, "actions-body", Share::FULL, Inset::NONE, Opener::Page);
 /// let actions = Actions::new(
-///     Action::new("Rename", Tone::Plain, "rename"),
+///     Action::new("Rename", Tone::Quiet, "rename"),
 ///     vec![Action::new("Delete", Tone::Destructive, "delete")],
 /// )
 /// .unwrap();
@@ -74,54 +106,65 @@ pub fn action_sheet<T, A: Clone + 'static>(
     pick: impl Fn(&T) -> A,
     dismiss: A,
 ) -> Node<A> {
-    slot(sheet.drawn(dismiss, || {
+    slot(sheet.drawn(dismiss.clone(), || {
+        let item = |label: &Label, tone: Tone, act: A| {
+            el(Tag::Button)
+                .set(Class, tone.class("action"))
+                .set(Type, "button")
+                .set(Role, "menuitem")
+                .click(act)
+                .child(label.nodes())
+                .node()
+        };
+        let asked = actions.asked.as_ref();
         let items: Vec<Node<A>> = actions
             .all()
-            .map(|action| {
-                el(Tag::Button)
-                    .set(Class, action.tone.class("action"))
-                    .set(Type, "button")
-                    .set(Role, "menuitem")
-                    .click(pick(&action.value))
-                    .child(action.label.nodes())
-                    .node()
-            })
+            .map(|action| item(&action.label, action.tone, pick(&action.value)))
+            .chain(asked.map(|asked| item(&asked.keep, Tone::Quiet, dismiss)))
             .collect();
-        vec![
-            el(Tag::Div)
-                .set(Class, "actions")
-                .set(Role, "menu")
-                .child(items)
-                .node(),
-        ]
+        let told = format!("{}-told", sheet.layer.0);
+        let words = asked.map(|asked| {
+            el(Tag::P)
+                .set(Class, "actions-told")
+                .set(Id, told.as_str())
+                .child(asked.words.as_str())
+                .node()
+        });
+        let menu = el(Tag::Div)
+            .set(Class, "actions")
+            .set(Role, "menu")
+            .set(AriaDescribedby, words.as_ref().map(|_| told.as_str()))
+            .child(items)
+            .node();
+        view! { Div "" [words, menu] }
     }))
 }
 
 /// The sheet of actions, open: shut, it draws nothing.
 #[must_use]
 pub(crate) fn catalogue() -> Vec<Catalogued> {
-    let sheet = Sheet::new(
-        crate::layers::LayerId("actions"),
-        "Ada's list",
-        crate::disclosure::Fold::Open,
-        "actions-body",
-        scene::Share::FULL,
-        crate::inset::Inset::NONE,
-        crate::layers::Opener::Page,
-    );
+    let sheet = Sheet::open("actions", "Ada's list", "actions-body");
     let actions = Actions::new(
-        Action::new("Rename", Tone::Plain, ()),
-        vec![
-            Action::new("Keep it", Tone::Quiet, ()),
-            Action::new("Delete", Tone::Destructive, ()),
-        ],
+        Action::new("Rename", Tone::Quiet, ()),
+        vec![Action::new("Delete", Tone::Destructive, ())],
     )
-    .expect("three actions are within the most a sheet offers");
+    .expect("two actions are within the most a sheet offers");
+    let question = Sheet::open("asked", "Delete this list?", "asked-body");
+    let delete = Action::new("Delete", Tone::Destructive, ());
+    let asked = Actions::new(delete, Vec::new())
+        .expect("one action is within the most a sheet offers")
+        .asked("It goes for everyone who shares it.", "Keep it");
     crate::catalogue::states(
         "action_sheet",
-        [(
-            "open, plain, quiet and destructive",
-            action_sheet(&sheet, &actions, |()| (), ()),
-        )],
+        [
+            (
+                "open, quiet and destructive",
+                action_sheet(&sheet, &actions, |()| (), ()),
+            ),
+            (
+                "open, a question and what follows",
+                action_sheet(&question, &asked, |()| (), ()),
+            ),
+        ],
     )
 }

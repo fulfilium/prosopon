@@ -4,8 +4,8 @@
 // under it lifts it, and a notice stands on the sheet or on what it covers, whichever reaches higher.
 //
 // `watch` publishes three readings. `--stand`, on each thing, is where its bottom edge is. `--floor`, on the root and on
-// each tile that scrolls itself, is the top of what stands there, which a page's main act stands on. `--room` is the
-// room the page ends in, so that its last row scrolls clear of the foot.
+// each tile that scrolls itself, is the top of what stands there: a row that lies behind it is not in view (`scroll.ts`).
+// `--room` is the room the page ends in, so that its last row scrolls clear of the foot.
 //
 // On a tiled page each tile scrolls itself and has its own foot: the things drawn in it, the things outside every tile
 // where the tile reaches the window's bottom, and the sheets. The window's foot is every thing, so that what stands
