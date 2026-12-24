@@ -20,7 +20,7 @@ use prodrome::reference::Todo;
 use prodrome::registers;
 use prodrome::sides::Sided;
 use prodrome::view::{self, Entry};
-use prodrome_wasm_exports::{Replica, Sender};
+use prodrome_wasm_exports::{Opening, Replica};
 
 use crate::address::{Fragment, Key, Name, Part, Pin, Pricing, Route, Scope, Stores};
 use crate::list::{
@@ -37,14 +37,37 @@ fn read_address(
     pin: &Pin,
     fetched: &Fetched,
 ) -> Result<(Address<Composite>, Vec<Notice>), String> {
-    let sent = serde_json::to_string(&fetched.held).map_err(|e| e.to_string())?;
-    let replica = Replica::<Composite>::composed(&sent, Sender::Stranger)?;
+    // A host is a stranger: it sends texts, and the name of each is computed. A print the host gave under
+    // another name is not sent, and the page says so.
+    let (named, misnamed): (Vec<_>, Vec<_>) = fetched
+        .held
+        .iter()
+        .map(|object| (object, Hash::of_bytes(object.text.as_bytes())))
+        .partition(|(object, computed)| object.hash == computed.to_hex());
+    let texts: Vec<&str> = named
+        .iter()
+        .map(|(object, _)| object.text.as_str())
+        .collect();
+    let sent = serde_json::to_string(&texts).map_err(|e| e.to_string())?;
+    let replica = Replica::<Composite>::composed(Opening::stranger(&sent)?)?;
     let read = replica.read()?;
     let pin = match pin {
         Pin::Any => join::Pin::Any,
         Pin::Genesis(genesis) => join::Pin::Genesis(*genesis),
     };
-    let notices = left_out(read.excluded, &fetched.missing)
+    let tampered = misnamed
+        .into_iter()
+        .map(|(object, computed)| {
+            let name = Hash::new(object.hash.as_str()).map_err(|e| e.to_string())?;
+            let why = Why::Unread(unread(&name, &Unparsed::Tampered(computed)));
+            Ok((name, why))
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    let unserved = fetched
+        .missing
+        .iter()
+        .map(|Missing { name, words }| (*name, Why::Unserved(words.clone())));
+    let notices = left_out(read.excluded, unserved.chain(tampered))
         .into_iter()
         .map(|out| Notice::LeftOut {
             store: store.clone(),
@@ -66,9 +89,9 @@ fn read_address(
     ))
 }
 
-/// The objects `excluded` names, and the names the host did not serve, which the library knows only where
-/// something rests on them.
-fn left_out(excluded: &[Excluded], missing: &[Missing]) -> Vec<LeftOut> {
+/// The objects `excluded` names, and those the page did not send (`unsent`, each with why), which the library
+/// knows only where something rests on them.
+fn left_out(excluded: &[Excluded], unsent: impl Iterator<Item = (Hash, Why)>) -> Vec<LeftOut> {
     let mut all: BTreeMap<Hash, LeftOut> = excluded
         .iter()
         .map(|out| {
@@ -84,17 +107,9 @@ fn left_out(excluded: &[Excluded], missing: &[Missing]) -> Vec<LeftOut> {
             (name, LeftOut { name, why, resting })
         })
         .collect();
-    for Missing { name, words } in missing {
-        let resting = all.get(name).map_or(0, |out| out.resting);
-        let why = Why::Unserved(words.clone());
-        all.insert(
-            *name,
-            LeftOut {
-                name: *name,
-                why,
-                resting,
-            },
-        );
+    for (name, why) in unsent {
+        let resting = all.get(&name).map_or(0, |out| out.resting);
+        all.insert(name, LeftOut { name, why, resting });
     }
     all.into_values().collect()
 }

@@ -2,8 +2,9 @@
 
 use components::laws::{
     chips_press_what_is_lit, draw_is_idempotent, expanded_is_the_fold, field_is_named_and_said,
-    item_keeps_its_title_and_taps, layout_absent_is_nothing, layout_associates, layout_unit,
-    numbered_keeps_the_run, pile_says_why, required_is_lit_once, thumb_size,
+    instant_is_its_moment, item_keeps_its_title_and_taps, layout_absent_is_nothing,
+    layout_associates, layout_unit, numbered_keeps_the_run, pile_says_why, required_is_lit_once,
+    thumb_size,
 };
 use components::{Answered, column, grouped, list, row};
 use components::{
@@ -552,5 +553,14 @@ proptest! {
             |mark| components::item(&title, &state).opens(components::Go::Act("open")).press(&press, "press").draw(mark),
             &refused,
         );
+    }
+}
+
+proptest! {
+    #[test]
+    fn an_instant_is_its_moment(millis in any::<i64>()) {
+        let view = || components::instant::<()>(viewtree::Moment(millis));
+        instant_is_its_moment(&view(), viewtree::Moment(millis));
+        draw_is_idempotent(view);
     }
 }

@@ -1,13 +1,29 @@
 use viewtree::Attr::{Class, Href, Type};
 use viewtree::node::el;
+use viewtree::{Moment, When};
 use viewtree::{Node, Tag};
 
-/// What a tap does: tell the page something, or go to a place in the address.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// What a tap does: tell the page something, tell it something with the instant of the press, or go to a place in
+/// the address.
+#[derive(Debug, Clone)]
 pub enum Go<A> {
     Act(A),
+    Press(When, fn(Moment) -> A),
     Link(String),
 }
+
+impl<A: PartialEq> PartialEq for Go<A> {
+    fn eq(&self, other: &Go<A>) -> bool {
+        match (self, other) {
+            (Go::Act(a), Go::Act(b)) => a == b,
+            (Go::Press(a, f), Go::Press(b, g)) => a == b && std::ptr::fn_addr_eq(*f, *g),
+            (Go::Link(a), Go::Link(b)) => a == b,
+            (Go::Act(_) | Go::Press(..) | Go::Link(_), _) => false,
+        }
+    }
+}
+
+impl<A: Eq> Eq for Go<A> {}
 
 impl<A: Clone + 'static> Go<A> {
     /// A button that sends the act, or a link to the place; `mark` adds what the caller's part says of it. With
@@ -30,6 +46,10 @@ impl<A: Clone + 'static> Go<A> {
                 let go = Go::Act(act.clone());
                 mark(button(class), Some(&go)).click(act).child(kids).node()
             }
+            Some(Go::Press(when, f)) => mark(button(class), Some(&Go::Press(when, f)))
+                .press(when, f)
+                .child(kids)
+                .node(),
             None => mark(button(class), None).child(kids).node(),
         }
     }
