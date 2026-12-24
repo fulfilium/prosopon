@@ -74,7 +74,7 @@ const written = sources.page(OFFICE, plain.toast)
 // The pages, by the name `?page=` gives. The About page only reads what the office answers, and its chrome is told the person's
 // time zone. The Lines page keeps its place in the address.
 const PAGES = {
-  example: { make: (flags: string) => new ExamplePage(flags), flags: () => JSON.stringify({ actor: "ada", epoch: Date.now(), objects: JSON.parse(office.frame()).objects }) },
+  example: { make: (flags: string) => new ExamplePage(flags), flags: () => JSON.stringify({ actor: "ada", epoch: Date.now(), store: JSON.parse(office.frame()) }) },
   about: { make: (flags: string) => new AboutPage(flags), flags: () => JSON.stringify(-new Date().getTimezoneOffset()) },
   lines: { make: (flags: string) => new LinesPage(flags), flags: () => JSON.stringify({ hash: location.hash }), address: sources.address },
 }

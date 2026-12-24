@@ -162,13 +162,13 @@ export namespace sources {
     return () => (stop.abort(), rested())
   }
 
-  // The store's source: a `Send` posts its objects and the readings it asks for to `path`; the answer holds everything the
-  // store of record holds and the values of those readings. With no objects it is a read.
-  export const store = <O>(path: string, syncing: Syncing<O>, ask: Handle, send: (input: Stored) => void, from: Store = shared): (() => void) =>
+  // The store's source: a `Send` posts its letter and the readings it asks for to `path`; the answer holds the store of
+  // record's letter back, which has what the page lacks, and the values of those readings.
+  export const store = <L>(path: string, syncing: Syncing<L>, ask: Handle, send: (input: Stored) => void, from: Store = shared): (() => void) =>
     converse(
       syncing.type === "Wait"
         ? null
-        : signal => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ objects: syncing.objects, readings: syncing.readings }), signal }),
+        : signal => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ letter: syncing.letter, readings: syncing.readings }), signal }),
       ask,
       send,
       from,

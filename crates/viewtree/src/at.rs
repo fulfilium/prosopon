@@ -56,6 +56,8 @@ pub enum ReadAt {
     /// A state that only the person's own steps made: their writes, on this page or another of theirs, or their moves of
     /// the address. So the message is the person's.
     Own,
+    /// What others made: a reading, also when it is the first message of its source, so it is never a page's load.
+    News,
 }
 
 impl From<Option<At>> for ReadAt {

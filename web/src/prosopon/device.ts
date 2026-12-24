@@ -1,20 +1,22 @@
 // What this device keeps for a page (`prosopon::kept`): a set of things that only grows until the person forgets it, in
 // one IndexedDB database for each name. Every tab that opens the same name shows the same set.
 //
-// A thing is stored under its hash, so the same thing twice is one entry and tabs need no lock. Each set has a mark, and
-// a thing's keys begin with the mark and the name. `forget` deletes the things and replaces the mark. A tab adds and reads only
+// A thing is stored under its hash, so the same thing twice is one entry and tabs need no lock. A thing that was kept as
+// the person's has one more entry that says so, which nothing takes away, so it stays theirs whichever keep came first.
+// Each set has a mark, and a thing's keys begin with the mark and the name. `forget` deletes the things and replaces the mark. A tab adds and reads only
 // under the mark it opened with, so what a tab was still writing when another forgot does not come back.
 //
-// An add is written and committed in the task that asks for it. The browser finishes such a write also when the tab
-// closes at once; a write that first waits for an answer is lost with the tab. So is a large value, whose bytes Chromium
-// takes from the page after the write was asked for. A thing is therefore written in pieces that are small enough to
-// travel with the write, all in one transaction. A write that queues behind another transaction is lost too, so the
-// opening ends its own before the program starts. An add that is asked for while another write, of this tab or another,
-// is not finished can still be lost if the tab closes at once; it was then never confirmed.
+// An add and a forget are written and committed in the task that asks for them. The browser finishes such a write also
+// when the tab closes at once; a write that first waits for an answer is lost with the tab. So is a large value, whose
+// bytes Chromium takes from the page after the write was asked for. A thing is therefore written in pieces that are small
+// enough to travel with the write, all in one transaction. A write that queues behind another transaction is lost too, so
+// the opening ends its own before the program starts. An add or a forget that is asked for while another transaction, of
+// this tab or another, is not finished can still be lost if the tab closes at once; an add was then never confirmed.
 
 import type { Device, Effect, Input, Keeping, Named, Thing } from "../wire/generated/prosopon"
-import type { Handle } from "../wire/generated/viewtree"
+import type { Handle, Whose } from "../wire/generated/viewtree"
 import type host from "./host"
+import writes from "./writes"
 
 export namespace device {
   type Out = Effect<Handle, never>
@@ -23,18 +25,20 @@ export namespace device {
   export type T = {
     // What was held when it was opened: a part of the program's flags.
     readonly held: Device
-    // Answers when the things are in the database, or cannot be.
-    readonly keep: (things: readonly Named[]) => Promise<Keeping>
+    // Answers when the things are in the database, or cannot be. Things of the person's are named to `writes`.
+    readonly keep: (things: readonly Named[], whose: Whose) => Promise<Keeping>
     // Forgets everything, and starts every tab again.
     readonly forget: () => Promise<void>
-    // Tells what is held and was not in `held`, now and whenever there is more, until it is stopped.
-    readonly hear: (more: (things: Thing[]) => void) => () => void
+    // Tells what is held and was not in `held`, or has since become the person's, now and whenever there is more,
+    // until it is stopped. `whose` is the person's if any of the things is.
+    readonly hear: (more: (things: Thing[], whose: Whose) => void) => () => void
     // The listener of the source `Sub::Device`.
     readonly listen: (ask: Handle, send: (input: In) => void) => () => void
     readonly performs: Pick<host.Handlers<In, Out, unknown>, "Keep" | "Forget">
   }
 
-  // In the database: the pieces of the things under `[mark, name, place]`, and the one mark.
+  // In the database: the pieces of the things under `[mark, name, place]`, `[mark, name, "person"]` for each thing of the
+  // person's, and the one mark.
   const THINGS = "things"
   const MARK = "mark"
   // Chromium sends a value of up to 64 KiB with the write.
@@ -81,12 +85,24 @@ export namespace device {
   // The keys that begin with `start`: a list sorts after every text and number.
   const under = (...start: readonly string[]): IDBKeyRange => IDBKeyRange.bound(start, [...start, []])
 
-  // The things under `mark` whose names are not in `known`, each with its name.
-  const others = async (tx: IDBTransaction, mark: string, known: ReadonlySet<string>): Promise<readonly (readonly [string, Thing])[]> => {
+  // The pieces of one thing: their places are numbers, which sort before every text.
+  const piecesOf = (mark: string, name: string): IDBKeyRange => IDBKeyRange.bound([mark, name], [mark, name, ""])
+
+  // Whether to tell of a thing that is now `whose` to one who knows it as `known`: it only ever becomes the person's.
+  const news = (known: Whose | undefined, whose: Whose): boolean => known === undefined || (known === "Outside" && whose === "Person")
+
+  type Held = readonly [name: string, whose: Whose, thing: Thing]
+
+  // The things under `mark` that are news to one who knows `known`.
+  const others = async (tx: IDBTransaction, mark: string, known: ReadonlyMap<string, Whose>): Promise<readonly Held[]> => {
     const things = tx.objectStore(THINGS)
-    const names = new Set((await got(things.getAllKeys(under(mark)))).map(key => (key as [string, string, number])[1]))
-    const fresh = [...names].filter(name => !known.has(name))
-    return Promise.all(fresh.map(async name => [name, joined(await got<Uint8Array[]>(things.getAll(under(mark, name))))] as const))
+    const found = new Map<string, Whose>()
+    for (const key of await got(things.getAllKeys(under(mark)))) {
+      const [, name, place] = key as [string, string, number | "person"]
+      found.set(name, place === "person" || found.get(name) === "Person" ? "Person" : "Outside")
+    }
+    const fresh = [...found].filter(([name, whose]) => news(known.get(name), whose))
+    return Promise.all(fresh.map(async ([name, whose]) => [name, whose, joined(await got<Uint8Array[]>(things.getAll(piecesOf(mark, name))))] as const))
   }
 
   // Deletes what a tab wrote under a mark that was already replaced by `mark`.
@@ -98,7 +114,7 @@ export namespace device {
 
   const performs = (keep: T["keep"], forget: T["forget"]): T["performs"] => ({
     Keep: (e, at) =>
-      void keep(e.things).then(keeping => {
+      void keep(e.things, e.whose).then(keeping => {
         at.send({ type: "Kept", ask: e.ask, keeping })
         at.answered()
       }),
@@ -107,10 +123,20 @@ export namespace device {
 
   const refused = (x: unknown): Exclude<Keeping, "Kept"> => (x instanceof DOMException && x.name === "QuotaExceededError" ? "NoRoom" : "Barred")
 
+  // Names what the person keeps, so what a box or another source holds of it lets in what waited. After the write is
+  // asked for, which the pages that hear the name must not delay.
+  const naming =
+    (keep: T["keep"]): T["keep"] =>
+    (things, whose) => {
+      const kept = keep(things, whose)
+      if (whose === "Person") things.forEach(({ name }) => writes.wrote(name))
+      return kept
+    }
+
   // A page that can keep nothing: a private window of some browsers, an address that is neither https nor localhost, or a
   // device too full to make the database.
   const barred = (restart: () => void, why: Exclude<Keeping, "Kept">): T => {
-    const keep: T["keep"] = () => Promise.resolve(why)
+    const keep: T["keep"] = naming(() => Promise.resolve(why))
     const forget: T["forget"] = () => Promise.resolve(restart())
     return { held: { type: "Barred" }, keep, forget, hear: () => () => {}, listen: () => () => {}, performs: performs(keep, forget) }
   }
@@ -137,7 +163,7 @@ export namespace device {
     const first = await writing()
     const mark = await got(markIn(first))
     sweep(first, mark)
-    const held = await others(first, mark, new Set())
+    const held = await others(first, mark, new Map())
     await ended(first)
     const lasting = await navigator.storage.persisted()
 
@@ -153,11 +179,14 @@ export namespace device {
     // For what another tab did since `first`.
     void stirred()
 
-    const keep: T["keep"] = async things => {
+    const keep: T["keep"] = naming(async (things, whose) => {
       if (things.length === 0) return "Kept"
       try {
         const tx = await writing()
-        things.forEach(({ name, thing }) => pieces(bytes(thing)).forEach((piece, place) => tx.objectStore(THINGS).put(piece, [mark, name, place])))
+        things.forEach(({ name, thing }) => {
+          pieces(bytes(thing)).forEach((piece, place) => tx.objectStore(THINGS).put(piece, [mark, name, place]))
+          if (whose === "Person") tx.objectStore(THINGS).put(true, [mark, name, "person"])
+        })
         const now = markIn(tx)
         tx.commit()
         await ended(tx)
@@ -174,13 +203,14 @@ export namespace device {
       tabs.postMessage(null)
       void stirred()
       return "Kept"
-    }
+    })
 
     const forget: T["forget"] = async () => {
       try {
         const tx = await writing()
         tx.objectStore(THINGS).clear()
         tx.objectStore(MARK).put(crypto.randomUUID(), MARK)
+        tx.commit()
         await ended(tx)
         tabs.postMessage(null)
       } finally {
@@ -190,12 +220,13 @@ export namespace device {
     }
 
     const hear: T["hear"] = more => {
-      const known = new Set(held.map(([name]) => name))
+      const known = new Map(held.map(([name, whose]) => [name, whose]))
       const look = async (): Promise<void> => {
         // Two looks may overlap, and each tells only what the other did not.
-        const fresh = (await others(await reading(), mark, known)).filter(([name]) => !known.has(name))
-        fresh.forEach(([name]) => known.add(name))
-        if (fresh.length > 0 && hearing.has(look)) more(fresh.map(([, of]) => of))
+        const fresh = (await others(await reading(), mark, known)).filter(([name, whose]) => news(known.get(name), whose))
+        fresh.forEach(([name, whose]) => known.set(name, whose))
+        const theirs = fresh.some(([, whose]) => whose === "Person")
+        if (fresh.length > 0 && hearing.has(look)) more(fresh.map(([, , of]) => of), theirs ? "Person" : "Outside")
       }
       hearing.add(look)
       void look()
@@ -203,11 +234,11 @@ export namespace device {
     }
 
     return {
-      held: { type: lasting ? "Lasting" : "Clearable", things: held.map(([, of]) => of) },
+      held: { type: lasting ? "Lasting" : "Clearable", things: held.map(([, , of]) => of) },
       keep,
       forget,
       hear,
-      listen: (ask, send) => hear(things => send({ type: "Added", ask, things })),
+      listen: (ask, send) => hear((things, whose) => send({ type: "Added", ask, whose, things })),
       performs: performs(keep, forget),
     }
   }

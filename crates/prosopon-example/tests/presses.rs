@@ -1,21 +1,19 @@
 //! Every press of the example answers, in a page with no rows, one row and several. A task added while the office is
-//! out of reach counts at once, and its gap says it is kept here.
+//! out of reach counts at once, and the page says that only it holds the task.
 
 use prosopon_example::office::{self, ADDED};
 use prosopon_example::{Act, ExampleProgram};
-use viewtree::gap::OFFLINE;
+use viewtree::gap::OFFLINE_UNKEPT;
 use viewtree::page::{Heard, Msg};
 use viewtree::state::Gap;
 use viewtree::{Program, silent_presses};
 
 fn opened() -> <ExampleProgram as Program>::Model {
-    let objects = office::open()
+    let store = office::open()
         .expect("a store")
         .frame(&[])
-        .expect("a frame")
-        .objects;
-    let flags =
-        serde_json::json!({"actor": "ada", "epoch": 1_800_000_000_000_u64, "objects": objects});
+        .expect("a frame");
+    let flags = serde_json::json!({"actor": "ada", "epoch": 1_800_000_000_000_u64, "store": store});
     ExampleProgram::init(prodrome_json::from_str(&flags.to_string()).expect("flags")).0
 }
 
@@ -46,7 +44,7 @@ fn every_press_answers() {
 }
 
 #[test]
-fn a_task_added_out_of_reach_counts_at_once_and_is_kept_here() {
+fn a_task_added_out_of_reach_counts_at_once_and_waits() {
     let mut model = opened();
     let answer = office::open()
         .expect("a store")
@@ -63,9 +61,11 @@ fn a_task_added_out_of_reach_counts_at_once_and_is_kept_here() {
     assert_eq!(after.value, 3);
     assert_eq!(after.at, before.at, "no answer came");
     let gaps: Vec<&Gap> = after.gap.values().map(|unsettled| &unsettled.gap).collect();
-    assert_eq!(gaps, [&Gap::KeptHere]);
+    assert_eq!(gaps, [&Gap::Going]);
     assert!(
-        ExampleProgram::view(&model).words().contains(OFFLINE),
+        ExampleProgram::view(&model)
+            .words()
+            .contains(OFFLINE_UNKEPT),
         "the root says so once"
     );
 }
