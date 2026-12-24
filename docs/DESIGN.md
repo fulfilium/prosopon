@@ -33,7 +33,8 @@ supplies.
   (through a clock port), `Frames`, `Stream` and `Keys`, and for a page that writes, its store and
   the notice of its newest undoable write (`sources.page`). `device.ts` keeps a set of things on the
   device, which only grows until the person forgets it: the effects `Keep` and `Forget`, and the source
-  `Device`, which tells what this tab or another added. `typeset.ts` is a door for blocks that
+  `Device`, which tells what this tab or another added. Each keep says whose its things are, the person's or
+  from outside; the device stores that, `Added` carries it, and a keep of the person's is named to `writes`. `typeset.ts` is a door for blocks that
   are pages of one Typst document (below).
 - **`prosopon-slides`**: a slide deck to present from: the deck's pages and their notes, the
   place in it, next and back as steps, a presenter's view, the keys, and the place in the address.
@@ -91,9 +92,11 @@ nothing yet has not loaded. A page that seals its own writes (`page::Paged`) nee
 this: its model knows which of them the store has not answered (`Program::unanswered`), and a
 message that answers one, taken or refused, is the person's. A source that only the person writes
 to, on this page or another tab, says so in place of a state (`ReadAt::Own`). What it reads goes to
-both models, so it shows at once and lets in nothing of another source. Any other reading, including
-another device's fold that lacks the person's write, leaves the page as it was when it would move the
-window. A program has
+both models, so it shows at once and lets in nothing of another source. What others wrote and told in
+a source that never loads says `ReadAt::News`: it is a reading even as the source's first word, as when
+a page keeps what it was sent and hears of it from the device. Any other reading, including another
+device's fold that lacks the person's write, leaves the page as it was when it would move the window.
+A program has
 no cause code to write. The laws are in `docs/cause-derived.md`.
 
 ## Dependencies point one way
