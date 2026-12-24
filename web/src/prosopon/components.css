@@ -715,6 +715,7 @@
 .field-input {
   --field-line: 1px;
   --field-edge: var(--edge);
+  --field-ring: -2px;
   box-sizing: border-box;
   width: 100%;
   padding: 0.625rem var(--s-apart);
@@ -733,12 +734,12 @@
 
 .field-input:focus-visible {
   outline: 2px solid var(--act);
-  outline-offset: -2px;
+  outline-offset: var(--field-ring);
 }
 
 /* The refusal's edge stays in sight. */
 .field-input[aria-invalid="true"]:focus-visible {
-  outline-offset: 1px;
+  --field-ring: 1px;
 }
 
 @media (forced-colors: active) {
@@ -847,7 +848,7 @@ textarea.field-input {
 .field:has(> .once-left) > .field-input:focus {
   --field-line: 1px;
   --field-edge: var(--edge);
-  outline-offset: -2px;
+  --field-ring: -2px;
 }
 
 /* A field and the button that takes it away (`entry`). */
@@ -1411,7 +1412,7 @@ body:has(#view.tiled) {
   flex: 1 1 10rem;
 }
 
-/* Of two fields, a number has the room of a number, and words have the rest or a line of their own. */
+/* Beside other fields, words have the room that numbers leave, or a line of their own. */
 .layout-row:has(> .field + .field) {
   align-items: flex-start;
 }
@@ -1421,7 +1422,7 @@ body:has(#view.tiled) {
   flex: 999 1 16rem;
 }
 
-/* What is said under a number has the whole line, where the number has it alone. */
+/* A number in a row is narrow. What is said under it has the whole line, where the number has it alone. */
 .layout-row > .field:has(> [inputmode="numeric"]) {
   flex: 1 1 9rem;
 }
