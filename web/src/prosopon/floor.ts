@@ -127,7 +127,7 @@ export namespace floor {
     // A thing's height with its margins; a sheet's, from the window's bottom to its top, which its slide does not move.
     const measure = (e: HTMLElement, layer: Layer): number => {
       sizes.observe(e, { box: "border-box" })
-      if (e.offsetHeight === 0) return 0
+      if (e.hidden || e.offsetHeight === 0) return 0
       const style = getComputedStyle(e)
       if (STANDS[layer] === "Over") return parseFloat(style.bottom) + e.offsetHeight
       return e.offsetHeight + parseFloat(style.marginTop) + parseFloat(style.marginBottom)

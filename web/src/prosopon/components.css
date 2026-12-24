@@ -113,7 +113,7 @@
 
 /* The signs of a chosen thing are cut out of a square of the words' own colour. */
 .toggle[aria-pressed="true"]::before,
-.checkbox:not([aria-checked="false"])::after {
+.checkbox::after {
   content: "";
   flex: none;
   width: var(--box);
@@ -221,6 +221,11 @@
 .checkbox::after {
   order: -1;
   margin-inline-start: calc(-1 * (var(--box) + var(--beside)));
+  transition: transform var(--m-answer) var(--c-enter);
+}
+
+.checkbox[aria-checked="false"]::after {
+  transform: scale(0);
 }
 
 /* As a row of a list, a tick has the whole row for its target, and the words of what is done step back. */
@@ -295,11 +300,31 @@
   cursor: pointer;
   touch-action: manipulation;
   -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent; /* its own answer to the finger is below */
   user-select: none;
+  transition:
+    transform var(--m-answer) var(--c-enter),
+    background-color var(--m-answer);
 }
 
+/* It answers the finger at once and takes its time when it is let go. */
 .button:active {
   background: var(--fill);
+  transition-duration: 0ms;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .button:active:not([aria-disabled="true"]) {
+    position: relative;
+    transform: scale(0.97);
+  }
+
+  /* What it draws in from is still its target. */
+  .button:active:not([aria-disabled="true"], [aria-busy="true"])::after {
+    content: "";
+    position: absolute;
+    inset: -2%;
+  }
 }
 
 @media (hover: hover) {
@@ -1159,6 +1184,25 @@ body:has(#view.tiled) {
   background: var(--ink);
   color: var(--ground);
   font: var(--t-control);
+  transition:
+    opacity var(--m-enter) var(--c-enter),
+    transform var(--m-enter) var(--c-enter);
+}
+
+@starting-style {
+  .toast:not([hidden]) {
+    opacity: 0;
+    transform: translateY(var(--s-with));
+  }
+}
+
+/* One that is over fades where it stands, and takes no press. */
+.toast[hidden] {
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--m-leave) var(--c-leave),
+    display var(--m-leave) allow-discrete;
 }
 
 .toast[data-foot] {
