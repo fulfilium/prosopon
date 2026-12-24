@@ -73,7 +73,7 @@ mod tests {
             id: "porridge".to_owned(),
             entry: Entry::Remove,
         };
-        let mut tab = Shelf::<Book>::new("ada", 0, office.frame(&[])?.objects)?;
+        let mut tab = Shelf::<Book>::new("ada", 0, &office.frame(&[])?)?;
         tab.seal(&removal, 1)?;
         let mut sent = Vec::new();
         for own in tab.own()? {

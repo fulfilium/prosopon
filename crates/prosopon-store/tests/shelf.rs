@@ -48,19 +48,17 @@ impl Recorded for Titles {
             &Both::<_, prodrome::definitions::Definitions>::of(Side::Left(made)),
         ))
     }
+    fn event(recorded: &Kind) -> Option<String> {
+        match recorded.side() {
+            Side::Left(TodoEvent::Created(made)) => Some(made.text.clone()),
+            Side::Left(_) | Side::Right(_) => None,
+        }
+    }
 }
 
 impl Folded<Titles> for Titles {
     fn read(replica: &Replica<Kind>) -> Result<BTreeSet<String>, String> {
-        Ok(replica
-            .read()?
-            .nodes
-            .iter()
-            .filter_map(|node| match node.event().map(Both::side) {
-                Some(Side::Left(TodoEvent::Created(made))) => Some(made.text.clone()),
-                _ => None,
-            })
-            .collect())
+        Ok(replica.read()?.events().filter_map(Self::event).collect())
     }
 }
 
@@ -86,7 +84,7 @@ fn writes_settle_under_the_heads_and_refused_writes_leave_the_value() {
     let mut shelf: Shelf<Titles> = Shelf::new(
         "ada",
         0,
-        vec![genesis::<Titles>("example.test").expect("a genesis with a plain name prints")],
+        &genesis::<Titles>("example.test").expect("a genesis with a plain name prints"),
     )
     .expect("the genesis reads");
     let tab = Computes::tab();
@@ -147,7 +145,7 @@ fn a_value_the_store_computed_reads_at_its_heads_with_the_writes_it_does_not_cov
     let mut shelf: Shelf<Titles> = Shelf::new(
         "ada",
         0,
-        vec![genesis::<Titles>("example.test").expect("a genesis with a plain name prints")],
+        &genesis::<Titles>("example.test").expect("a genesis with a plain name prints"),
     )
     .expect("the genesis reads");
     let mut server = Computes::server("titles");
@@ -194,6 +192,22 @@ fn a_value_the_store_computed_reads_at_its_heads_with_the_writes_it_does_not_cov
     );
 }
 
+#[test]
+fn a_write_is_still_the_persons_after_a_reload() {
+    let mut office = office();
+    let frame = office.frame(&[]).expect("frames");
+    let mut before: Shelf<Titles> = Shelf::new("bea", 0, &frame).expect("reads");
+    let key = before.seal(&"eggs".to_owned(), 5).expect("seals");
+    office
+        .receive(vec![before.object(&key).expect("held")])
+        .expect("takes");
+
+    let frame = office.frame(&[]).expect("frames");
+    let after: Shelf<Titles> = Shelf::new("bea", 0, &frame).expect("reads");
+    assert_eq!(after.own(), before.own());
+    assert_eq!(read_own(&after, &Computes::tab()), [], "the store has it");
+}
+
 /// A write the office under test refuses, and one it takes.
 fn no_bread(event: &Kind) -> Option<String> {
     match Both::side(event) {
@@ -226,7 +240,7 @@ proptest! {
         batch in 1..4usize,
     ) {
         let mut tab: Shelf<Titles> =
-            Shelf::new("bea", 0, office().frame(&[]).expect("frames").objects).expect("reads");
+            Shelf::new("bea", 0, &office().frame(&[]).expect("frames")).expect("reads");
         for title in &written {
             tab.seal(title, 1).expect("seals");
         }
@@ -234,7 +248,7 @@ proptest! {
             .iter()
             .map(|key| tab.object(key).expect("held"))
             .collect();
-        sent.push(genesis::<Titles>("example.test").expect("prints"));
+        sent.extend(genesis::<Titles>("example.test").expect("prints").objects);
         let asked = ["titles".to_owned()];
 
         let mut at_once = office();

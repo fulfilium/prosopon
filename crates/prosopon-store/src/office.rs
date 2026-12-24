@@ -33,7 +33,7 @@ impl Sent {
 /// ```
 /// # use prodrome::composed::{self, Composed};
 /// # use prodrome::definitions::Definitions as D;
-/// # use prodrome::event::{canonical, mk_created};
+/// # use prodrome::event::{TodoEvent, canonical, mk_created};
 /// # use prodrome::literal::Datetime;
 /// # use prodrome::reference::Todo;
 /// # use prodrome::schema::{Schema, both::Both, side::Side};
@@ -56,6 +56,12 @@ impl Sent {
 ///     fn print(title: &String, at: Datetime, by: &str) -> Result<String, String> {
 ///         let made = mk_created::<Todo>(title, at, by, title, "").map_err(|e| e.to_string())?;
 ///         Ok(canonical(&Both::<_, D>::of(Side::Left(made))))
+///     }
+///     fn event(recorded: &Self::Kind) -> Option<String> {
+///         match recorded.side() {
+///             Side::Left(TodoEvent::Created(made)) => Some(made.text.clone()),
+///             Side::Left(_) | Side::Right(_) => None,
+///         }
 ///     }
 /// }
 /// let mut office = Office::<Titles>::open("shop", "ada", 0, ["milk".to_owned()])?;
@@ -82,7 +88,7 @@ impl<R: Recorded> Office<R> {
         epoch: u64,
         first: impl IntoIterator<Item = R::Event>,
     ) -> Result<Self, String> {
-        let mut taken = Shelf::new(actor, epoch, vec![genesis::<R>(store)?])?;
+        let mut taken = Shelf::new(actor, epoch, &genesis::<R>(store)?)?;
         for event in first {
             taken.seal(&event, 0)?;
         }

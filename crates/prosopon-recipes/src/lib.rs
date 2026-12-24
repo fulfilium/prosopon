@@ -17,7 +17,7 @@ use components::{
 };
 use prodrome_json::FromJson;
 use prosopon::never::Never;
-use prosopon_store::shelf::{Object, Shelf};
+use prosopon_store::shelf::{Shelf, Stored};
 use serde::Serialize;
 use viewtree::Handle;
 use viewtree::gap::Mark;
@@ -118,7 +118,8 @@ pub struct Flags {
     pub epoch: u64,
     /// What the person is told of how the device keeps the box.
     pub standing: String,
-    pub objects: Vec<Object>,
+    /// What the box holds as it opened.
+    pub store: Stored,
 }
 
 type Effect = prosopon::Effect<Never, (), Never>;
@@ -525,7 +526,7 @@ fn one(known: &Known<Recipes>, id: &str, recipe: &Recipe, over: &Over) -> Node<A
 
 impl Writes for Recipes {
     fn replica(flags: &Flags) -> <Self as Shared>::Replica {
-        let shelf = Shelf::new(&flags.actor, flags.epoch, flags.objects.clone());
+        let shelf = Shelf::new(&flags.actor, flags.epoch, &flags.store);
         RecipesReplica {
             store: shelf.expect("the page's own objects"),
             book: Computes::tab(),
@@ -612,7 +613,7 @@ impl RecipesOffice {
             opening,
             epoch,
             standing: self.standing.to_owned(),
-            objects: self.office.frame(&[])?.objects,
+            store: self.office.frame(&[])?,
         })
     }
 

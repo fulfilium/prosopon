@@ -9,13 +9,11 @@ use viewtree::state::Gap;
 use viewtree::{Program, silent_presses};
 
 fn opened() -> <ExampleProgram as Program>::Model {
-    let objects = office::open()
+    let store = office::open()
         .expect("a store")
         .frame(&[])
-        .expect("a frame")
-        .objects;
-    let flags =
-        serde_json::json!({"actor": "ada", "epoch": 1_800_000_000_000_u64, "objects": objects});
+        .expect("a frame");
+    let flags = serde_json::json!({"actor": "ada", "epoch": 1_800_000_000_000_u64, "store": store});
     ExampleProgram::init(prodrome_json::from_str(&flags.to_string()).expect("flags")).0
 }
 

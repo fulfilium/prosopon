@@ -5,6 +5,7 @@
 //! unions. A write is held at once, and it is settled once it is under the heads.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::marker::PhantomData;
 
 use chrono::DateTime;
 use prodrome::event::{Envelope, Hash, canonical_envelope, seal_hash};
@@ -35,6 +36,9 @@ pub trait Recorded: Part {
     /// # Errors
     /// The event has no honest print.
     fn print(event: &Self::Event, at: Datetime, actor: &str) -> Result<String, String>;
+    /// The event that `recorded` is the print of: `event(print(e))` is `e`. It is `None` for a record of the schema
+    /// that no event of this part prints.
+    fn event(recorded: &Self::Kind) -> Option<Self::Event>;
 }
 
 /// A part the tab computes from a store of `R`'s schema: `f` over the replica.
@@ -119,8 +123,8 @@ pub struct Shelf<R: Recorded> {
     /// The wall clock, in ms since 1970, when the page's clock read zero.
     epoch: u64,
     pub(crate) held: BTreeMap<String, Object>,
-    own: BTreeMap<String, (R::Event, u64)>,
     frontier: BTreeSet<String>,
+    part: PhantomData<fn() -> R>,
 }
 
 impl<R: Recorded> Clone for Shelf<R> {
@@ -129,23 +133,28 @@ impl<R: Recorded> Clone for Shelf<R> {
             actor: self.actor.clone(),
             epoch: self.epoch,
             held: self.held.clone(),
-            own: self.own.clone(),
             frontier: self.frontier.clone(),
+            part: PhantomData,
         }
     }
 }
 
-/// The first object of the store named `store`, in `R`'s schema: every history of the part is written over it.
+/// The store named `store` before any write, in `R`'s schema: every history of the part is written over it.
 ///
 /// # Errors
 /// The name has no honest genesis.
-pub fn genesis<R: Recorded>(store: &str) -> Result<Object, String> {
+pub fn genesis<R: Recorded>(store: &str) -> Result<Stored, String> {
     let genesis: Envelope<R::Kind> =
         Envelope::Genesis(mk_genesis(store, &"0".repeat(32)).map_err(|e| e.to_string())?);
-    Ok(Object {
-        hash: seal_hash(&genesis).to_hex(),
-        text: canonical_envelope(&genesis),
-        refused: None,
+    let hash = seal_hash(&genesis).to_hex();
+    Ok(Stored {
+        objects: vec![Object {
+            hash: hash.clone(),
+            text: canonical_envelope(&genesis),
+            refused: None,
+        }],
+        heads: vec![hash],
+        values: BTreeMap::new(),
     })
 }
 
@@ -159,27 +168,20 @@ fn instant(ms: u64) -> Result<Datetime, String> {
 }
 
 impl<R: Recorded> Shelf<R> {
-    /// A shelf that holds `objects`, such as the store's genesis. Its writes are `actor`'s, and the page's clock
-    /// read zero at `epoch` ms since 1970.
+    /// A shelf that has heard `opening`. Its writes are `actor`'s, and the page's clock read zero at `epoch` ms
+    /// since 1970.
     ///
     /// # Errors
     /// The objects have no honest reading.
-    pub fn new(actor: &str, epoch: u64, objects: Vec<Object>) -> Result<Self, String> {
+    pub fn new(actor: &str, epoch: u64, opening: &Stored) -> Result<Self, String> {
         let mut shelf = Self {
             actor: actor.to_owned(),
             epoch,
             held: BTreeMap::new(),
-            own: BTreeMap::new(),
             frontier: BTreeSet::new(),
+            part: PhantomData,
         };
-        Store::join(
-            &mut shelf,
-            &Stored {
-                objects,
-                heads: Vec::new(),
-                values: BTreeMap::new(),
-            },
-        )?;
+        shelf.join(opening)?;
         Ok(shelf)
     }
 
@@ -193,6 +195,40 @@ impl<R: Recorded> Shelf<R> {
             R::vocabulary()?,
             Opening::keeper(&json!(objects).to_string())?,
         ))
+    }
+
+    /// The person's writes among the objects held, refused ones too: every event of `actor`, with the reading of
+    /// the page's clock at its instant. It is read from the texts, so a write is still theirs after a reload.
+    fn written(&self) -> Result<Vec<(Hash, u64, R::Event)>, String> {
+        let objects = self
+            .held
+            .iter()
+            .map(|(name, object)| {
+                let unjudged = Object {
+                    refused: None,
+                    ..object.clone()
+                };
+                (name.clone(), unjudged)
+            })
+            .collect();
+        Ok(Self::replica(&objects)?
+            .read()?
+            .nodes
+            .iter()
+            .filter_map(|node| {
+                let record = node.event()?;
+                let event = (record.actor().as_str() == self.actor)
+                    .then(|| R::event(record))
+                    .flatten()?;
+                Some((*node.name(), self.clock(record.at()), event))
+            })
+            .collect())
+    }
+
+    /// What the page's clock read at `at`, and zero for an instant before the page opened.
+    fn clock(&self, at: Datetime) -> u64 {
+        let ms = prodrome::fpl::instant_of(at).and_utc().timestamp_millis();
+        u64::try_from(ms).map_or(0, |ms| ms.saturating_sub(self.epoch))
     }
 }
 
@@ -213,9 +249,9 @@ impl<R: Recorded> Store for Shelf<R> {
         // The store names an event by what it says, so two taps that say the same thing in the same instant would
         // be one event. Each write is stamped a millisecond after the person's last, at the least.
         let at = self
-            .own
-            .values()
-            .map(|(_, at)| *at)
+            .written()?
+            .iter()
+            .map(|(_, at, _)| *at)
             .max()
             .map_or(at, |last| at.max(last + 1));
         let print = R::print(event, instant(self.epoch.saturating_add(at))?, &self.actor)?;
@@ -228,9 +264,6 @@ impl<R: Recorded> Store for Shelf<R> {
                 serde_json::from_value(object.clone()).map_err(|e| e.to_string())?;
             self.held.insert(object.hash.clone(), object);
         }
-        self.own
-            .entry(hash.to_owned())
-            .or_insert_with(|| (event.clone(), at));
         Ok(ObjectKey(hash.to_owned()))
     }
 
@@ -262,16 +295,13 @@ impl<R: Recorded> Store for Shelf<R> {
     fn own(&self) -> Result<Vec<Own<R::Event>>, String> {
         let refused = refusals(&Self::replica(&self.held)?)?;
         Ok(self
-            .own
-            .iter()
-            .map(|(name, (event, at))| Own {
-                key: ObjectKey(name.clone()),
-                at: *at,
-                event: event.clone(),
-                stands: match Hash::new(name.as_str())
-                    .ok()
-                    .and_then(|hash| refused.get(&hash))
-                {
+            .written()?
+            .into_iter()
+            .map(|(name, at, event)| Own {
+                key: ObjectKey(name.to_hex()),
+                at,
+                event,
+                stands: match refused.get(&name) {
                     Some(words) => Stands::Refused {
                         words: words.clone(),
                     },
@@ -306,7 +336,11 @@ impl<R: Recorded> Store for Shelf<R> {
             waiting: Vec::new(),
             refused: Vec::new(),
         };
-        let own = self.own.keys().cloned().map(ObjectKey).collect();
+        let own = self
+            .written()?
+            .iter()
+            .map(|(name, ..)| ObjectKey(name.to_hex()))
+            .collect();
         Ok(covers(&replica, Some(&at), &own)?.includes)
     }
 

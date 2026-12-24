@@ -95,6 +95,30 @@ impl Recorded for Tasks {
             &Both::<_, prodrome::definitions::Definitions>::of(Side::Left(made)),
         ))
     }
+
+    fn event(recorded: &Kind) -> Option<Event> {
+        let Side::Left(event) = recorded.side() else {
+            return None;
+        };
+        match event {
+            TodoEvent::Created(made) => Some(Event::Add {
+                id: made.todo.to_string(),
+                title: made.text.clone(),
+            }),
+            TodoEvent::Completed(l) => Some(Event::Take {
+                id: l.todo.to_string(),
+            }),
+            TodoEvent::Reopened(l) => Some(Event::Undo {
+                id: l.todo.to_string(),
+            }),
+            TodoEvent::Cancelled(_)
+            | TodoEvent::Tended(_)
+            | TodoEvent::SpecRevised(_)
+            | TodoEvent::EffectsRevised(_)
+            | TodoEvent::EntryRevised(_)
+            | TodoEvent::Authored(_) => None,
+        }
+    }
 }
 
 impl Folded<Tasks> for Tasks {
@@ -105,27 +129,19 @@ impl Folded<Tasks> for Tasks {
         let mut titles: BTreeMap<String, String> = BTreeMap::new();
         let mut lifecycle: BTreeMap<String, Vec<(Hash, Standing)>> = BTreeMap::new();
         for node in read.nodes {
-            let Some(Side::Left(event)) = node.event().map(Both::side) else {
-                continue;
-            };
-            match event {
-                TodoEvent::Created(made) => {
-                    titles.insert(made.todo.to_string(), made.text.clone());
+            match node.event().and_then(Self::event) {
+                Some(Event::Add { id, title }) => {
+                    titles.insert(id, title);
                 }
-                TodoEvent::Completed(l) => lifecycle
-                    .entry(l.todo.to_string())
+                Some(Event::Take { id }) => lifecycle
+                    .entry(id)
                     .or_default()
                     .push((*node.name(), Standing::Done)),
-                TodoEvent::Reopened(l) => lifecycle
-                    .entry(l.todo.to_string())
+                Some(Event::Undo { id }) => lifecycle
+                    .entry(id)
                     .or_default()
                     .push((*node.name(), Standing::Open)),
-                TodoEvent::Cancelled(_)
-                | TodoEvent::Tended(_)
-                | TodoEvent::SpecRevised(_)
-                | TodoEvent::EffectsRevised(_)
-                | TodoEvent::EntryRevised(_)
-                | TodoEvent::Authored(_) => {}
+                None => {}
             }
         }
         let parents: BTreeMap<Hash, Vec<Hash>> = read
