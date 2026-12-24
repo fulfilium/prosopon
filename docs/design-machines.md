@@ -300,10 +300,10 @@ Built as `crates/scene`:
 
 ```rust
 pub struct Scene<N, C> { pub items: Vec<Item<C>>, pub regions: Vec<(Rect, N)> }
-pub enum Item<C> { Fill { rect: Rect, rgba: u32 }, Layer { at: Point, place: Place, content: C } }
+pub enum Item<C> { Fill { to: Affine, rect: Rect, round: f32, rgba: u32 }, Layer { at: Point, place: Place, content: C } }
 impl<N: Copy, C> Scene<N, C> { pub fn hit(&self, at: Point) -> Option<N>; }
 impl<N, C> Scene<N, C> { pub fn paint(&self, memo: &Memo<..>, canvas: &mut impl Canvas<T::Layer>); }
-pub trait Canvas<L> { fn fill(&mut self, rect: Rect, rgba: u32); fn layer(&mut self, at: Point, layer: &L); }
+pub trait Canvas<L> { fn fill(&mut self, look: Look, rect: Rect, round: f32, rgba: u32); fn layer(&mut self, look: Look, at: Point, layer: &L); }
 ```
 
 **Law:** `hit` gives the message of the last drawn region holding the point, or nothing (regions searched
@@ -313,6 +313,12 @@ that touch share no point. Plain code and Typst both produce scenes: a Typst pag
 and the producer parses each name once, at that edge, into `N`. A painter clears and refills one scene
 each frame, so its vectors keep their storage.
 
+**A fill has a place of its own.** `Fill { to, .. }` is drawn as a group in the frame `to` draws the plain fill
+(`a_placed_fill_is_a_group_of_a_plain_one`), and costs no box and no scene. So a picture of some hundred bars that
+stand round a circle, a hand that turns or a knob is made of fills in each frame, and allocates nothing. It is an
+`Affine` and not a `Frame`, which keeps its inverse for the hit test: a fill holds no point. `round` is the radius of
+its corners, so a hand has a round end and a circle is a square whose corners are half its side.
+
 **Typesetting is a pure function from content to a layer**, memoised outside the frame step:
 
 ```rust
@@ -321,6 +327,8 @@ pub fn typesetting<A, B, T, const N: usize, const S: usize, const P: usize>(t: T
 impl Machine for Typesetter<A, T, N> { type Clock = A; type In<'t> = (); type Out = (); }
 impl Memo<B, T, N, S, P> { pub fn frame(&mut self, Tick<B>, &Scene<R, T::Content>); pub fn shown(&self, Place) -> Option<&T::Layer>; }
 ```
+
+For Typst the layer of a window is a page as pixels, which `Typesetter::draw` of `crates/typeset` gives (feature `pixels`).
 
 The painter names the content it shows; the memo keys it by the content's hash. Each frame the memo takes
 the layers typeset since the last, and each place draws the layer of its content when it is ready and

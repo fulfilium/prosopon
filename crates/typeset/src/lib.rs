@@ -12,6 +12,8 @@ mod html;
 mod ide;
 mod library;
 mod offsets;
+#[cfg(feature = "pixels")]
+mod pixels;
 mod text;
 mod world;
 
@@ -21,6 +23,8 @@ pub use html::{Html, answer};
 #[cfg(feature = "ide")]
 pub use ide::{Completions, Highlight, Hover, HoverKind, Item, highlight, json};
 pub use library::Library;
+#[cfg(feature = "pixels")]
+pub use pixels::Pixels;
 
 use typst::foundations::{Label, Selector};
 use typst::introspection::Introspector;
@@ -65,6 +69,26 @@ impl Typesetter {
 
     /// Compiles the file at `main`. The document stays for [`Typesetter::metadata`] until the next compile.
     pub fn compile(&mut self, main: &str) -> Compiled {
+        self.paged(main, |document| {
+            document
+                .pages()
+                .iter()
+                .map(|page| {
+                    text::over(
+                        &typst_svg::svg(page, &SvgOptions::default()),
+                        &text::layer(page),
+                    )
+                })
+                .collect()
+        })
+    }
+
+    /// Compiles the file at `main`, keeps the document, and answers what `pages` makes of it.
+    fn paged<P>(
+        &mut self,
+        main: &str,
+        pages: impl FnOnce(&PagedDocument) -> P,
+    ) -> Result<P, Vec<Diagnostic>> {
         self.document = None;
         let world = self
             .project
@@ -73,16 +97,7 @@ impl Typesetter {
         let warned = typst::compile::<PagedDocument>(&world);
         let compiled = match warned.output {
             Ok(document) => {
-                let pages = document
-                    .pages()
-                    .iter()
-                    .map(|page| {
-                        text::over(
-                            &typst_svg::svg(page, &SvgOptions::default()),
-                            &text::layer(page),
-                        )
-                    })
-                    .collect();
+                let pages = pages(&document);
                 self.document = Some(document);
                 Ok(pages)
             }

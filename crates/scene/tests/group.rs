@@ -58,10 +58,19 @@ fn rect() -> impl Strategy<Value = Rect> {
     })
 }
 
+fn fill(to: Affine, rect: Rect) -> Item<u8, ()> {
+    Item::Fill {
+        to,
+        rect,
+        round: 0.5,
+        rgba: 0,
+    }
+}
+
 /// A group that holds one region, answering `n`.
 fn group(frame: Frame, opacity: Opacity, rect: Rect, n: u8) -> Item<u8, ()> {
     let mut scene = Plain::with_capacity(1, 1);
-    scene.items.push(Item::Fill { rect, rgba: 0 });
+    scene.items.push(fill(Affine::IDENTITY, rect));
     scene.regions.push((rect, n));
     Item::Group(Box::new(Group {
         frame,
@@ -113,6 +122,22 @@ proptest! {
         prop_assert_eq!(through_both.hit(at), through_one.hit(at));
     }
 
+    /// A placed fill is drawn as a group in that frame draws the plain fill, wherever the two stand.
+    #[test]
+    fn a_placed_fill_is_a_group_of_a_plain_one(outer in frame(), opacity in opacity(), to in frame(), rect in rect()) {
+        let looks = |item| {
+            let inner = scene_of(vec![item]);
+            let scene = scene_of(vec![Item::Group(Box::new(Group { frame: outer, opacity, scene: inner }))]);
+            let mut looks = Vec::new();
+            scene.each_drawn(Look::PLAIN, &mut |look, _| looks.push(look));
+            looks
+        };
+        prop_assert_eq!(
+            looks(fill(to.forward(), rect)),
+            looks(group(to, Opacity::FULL, rect, 0))
+        );
+    }
+
     /// Of groups laid over one rectangle, the last one that shows answers; one at opacity 0 neither answers nor is
     /// walked, and the look of what is walked is its frames' composition and its opacities' product.
     #[test]
@@ -145,5 +170,17 @@ proptest! {
             .map(|&(opacity, frame)| Look::PLAIN.within(frame, opacity))
             .collect();
         prop_assert_eq!(looks, want);
+    }
+
+    /// Turns add, a whole one is none, and a quarter takes what points up to the right, as a clock's hand goes.
+    #[test]
+    fn turns_add(a in -2.0f32..2.0, b in -2.0f32..2.0, x in -8.0f32..8.0, y in -8.0f32..8.0) {
+        let at = Point { x, y };
+        let near = |p: Point, q: Point| (p.x - q.x).abs() < 1e-3 && (p.y - q.y).abs() < 1e-3;
+        let both = Affine::turn(a).then(Affine::turn(b)).apply(at);
+        prop_assert!(near(both, Affine::turn(a + b).apply(at)));
+        prop_assert!(near(Affine::turn(1.0).apply(at), at));
+        let (up, right) = (Point { x: 0.0, y: -1.0 }, Point { x: 1.0, y: 0.0 });
+        prop_assert!(near(Affine::turn(0.25).apply(up), right));
     }
 }

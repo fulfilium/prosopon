@@ -2,7 +2,7 @@
 
 use clocked::laws::Counting;
 use clocked::{Clock, Periodic, Runner};
-use scene::{Item, Place, Point, Rect, Scene, Typeset, time};
+use scene::{Affine, Item, Place, Point, Rect, Scene, Typeset, time};
 
 #[global_allocator]
 static COUNTING: Counting = Counting;
@@ -59,12 +59,14 @@ fn panel(level: f32, status: &'static str) -> Scene<(), &'static str> {
     let mut scene = Scene::with_capacity(3, 0);
     scene.items.extend([
         Item::Fill {
+            to: Affine::turn(level),
             rect: Rect {
                 x: 0.0,
                 y: 10.0,
                 w: level * 100.0,
                 h: 4.0,
             },
+            round: 2.0,
             rgba: 0x00ff_00ff,
         },
         text(0.0, 0, status),
