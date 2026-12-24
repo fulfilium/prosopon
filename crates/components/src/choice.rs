@@ -106,7 +106,7 @@ pub fn chips<T: Ord, A: Clone + 'static>(
             toggle(Held::Pressed, label, state, go(&value))
         })
         .collect();
-    named("layout-row", "group", said, options)
+    named("chips", "group", said, options)
 }
 
 /// The choice, required and optional, with a value chosen and with none, and as links; the chips with none, some

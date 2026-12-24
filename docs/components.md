@@ -739,7 +739,7 @@ No part was missing: the page put no "missing:" label. What it lacked, most need
    on a control that moved in the last 500 ms (`web/src/prosopon/stay.ts`), so such a row takes no second tap; the
    catalogue does not say it.
 
-At phone width the clear cross of a search field is under 44 px.
+At phone width the clear cross of a search field was under 44 px. Done: its target is 44 px square.
 
 What was misread or not understood in the catalogue:
 

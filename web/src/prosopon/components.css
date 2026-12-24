@@ -19,55 +19,37 @@
   min-height: var(--tap);
 }
 
-/* Pick one of a few (`choice`): one look wherever it stands. The lit option is filled.
-   A row too long for its line scrolls inside its border. */
+/* Pick one of a few (`choice`): the options stand in one track, and the corner of the chosen one is concentric with the
+   track's. Cells are equally wide while their words fit, and wrap where they do not. All have
+   one weight, so choosing moves nothing.
+   The clear border is what forced colours draw. */
 .choice {
+  --rim: 3px;
   display: flex;
+  flex-wrap: wrap;
   min-width: 0;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-  border: 2px solid var(--edge);
-  border-radius: var(--r-round);
-  background: var(--raised);
-}
-
-.choice::-webkit-scrollbar {
-  display: none;
+  padding: calc(var(--rim) - 1px);
+  border: 1px solid transparent;
+  border-radius: calc(var(--r-control) + var(--rim));
+  background: var(--fill);
 }
 
 .choice > * {
-  flex: 1 0 auto;
+  flex: 1 0 var(--tap);
+  min-width: fit-content;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.35em; /* em: beside a glyph */
-  padding: 0 var(--s-apart);
+  padding: 0 var(--s-with);
   border: 0;
-  border-radius: 0;
+  border-radius: var(--r-control);
   background: none;
-  color: var(--act);
-  font: var(--t-control);
+  color: var(--ink);
+  font: var(--t-strong);
+  text-align: center;
   text-decoration: none;
-  white-space: nowrap;
   cursor: pointer;
-}
-
-.choice > * + * {
-  border-left: 1px solid var(--rule);
-}
-
-/* The ring is drawn inside the cell, where the border's clip cannot cut it. */
-.choice > :focus-visible {
-  outline-offset: -4px;
-}
-
-.choice > [aria-selected="true"],
-.choice > [aria-checked="true"],
-.choice > [aria-current="true"] {
-  background: var(--main);
-  color: var(--on-main);
-  font-weight: 600;
 }
 
 .label .count {
@@ -75,92 +57,109 @@
   font: var(--t-note);
 }
 
-.choice .count {
-  font: var(--t-note);
-  font-variant-numeric: tabular-nums;
-}
-
-/* Switch one thing on or off (`toggle`) as a held-down button: outlined, and a check when on. */
-.toggle {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35em; /* em: beside a glyph */
-  padding: 0 var(--s-apart);
-  border: 2px solid var(--edge);
-  border-radius: var(--r-round);
-  background: none;
-  color: var(--act);
-  font: var(--t-note);
-  text-decoration: none;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-/* The check stands in room that an unlit button keeps too, so lighting one moves neither it nor what comes after. */
-.toggle[aria-pressed] {
-  position: relative;
-  padding-inline: 1.5em; /* em: room for the glyph */
-}
-
-.toggle[aria-pressed="true"] {
-  border-color: var(--act);
-  background: var(--chosen);
-}
-
-.toggle[aria-pressed="true"]::before {
-  content: "\2713";
-  position: absolute;
-  left: 0.35em; /* em: within the room */
-}
-
-.toggle .count {
+.choice .count,
+.toggle .count,
+.checkbox .count,
+.fold .count {
   font: var(--t-note);
   font-variant-numeric: tabular-nums;
   color: var(--note);
 }
 
-/* The same parts with `Role::Switch`: the label, then a track (`::after`) with a thumb (`::before`) over it. The
-   thumb sits at the track's right edge and is shifted left by a transform when off; `aria-checked` changes the
-   transform, and the thumb slides between the two places over `--m-quick`, which is 0 under reduced motion. */
-.toggle[role="switch"] {
+/* Light any number of a few (`chips`): they belong together, so they stand near. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s-with); /* the clear edges of the pills part the lines */
+}
+
+/* Switch one thing on or off (`toggle`) as a held-down button, with a check when on. Its pill is drawn inside a clear
+   edge, so it is lower than its target and does not outweigh the rows beside it. The check stands in room that an
+   unlit button keeps too, so lighting one moves neither it nor what comes after. */
+.toggle {
   position: relative;
-  gap: 0.75em; /* em: beside a track */
-  padding: 0 var(--s-apart);
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em; /* em: beside a glyph */
+  padding: 0 1.5em; /* em: room for the check */
+  border: solid transparent;
+  border-width: var(--s-near) 0;
+  border-radius: var(--r-round);
+  background: var(--fill);
+  background-clip: padding-box;
+  color: var(--ink);
   font: var(--t-control);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* The signs of a chosen thing are cut out of a square of the words' own colour. */
+.toggle[aria-pressed="true"]::before,
+.checkbox:not([aria-checked="false"])::after {
+  content: "";
+  flex: none;
+  width: var(--box);
+  height: var(--box);
+  background: currentColor;
+  clip-path: polygon(20% 53%, 27% 46%, 42% 61%, 73% 27%, 81% 34%, 43% 76%);
+  forced-color-adjust: none;
+}
+
+.checkbox[aria-checked="mixed"]::after {
+  clip-path: inset(45% 25%);
+}
+
+.toggle[aria-pressed="true"]::before {
+  --box: 1.25em;
+  position: absolute;
+  inset-inline-start: 0.25em; /* em: within the room */
+}
+
+/* The same with `Role::Switch`: the words, then a track (`::after`) with a thumb (`::before`) over it: a tick's box, drawn
+   long. `aria-checked` changes how far the thumb stands from the track's end, and it slides between the two places over
+   `--m-quick`, which is 0 under reduced motion. */
+.toggle[role="switch"] {
+  gap: 0.75em; /* em: beside a track */
+  padding: 0;
+  border: 0;
+  background: none;
 }
 
 .toggle[role="switch"]::after {
   content: "";
   flex: none;
   box-sizing: border-box;
-  width: 2.5em;
-  height: 1.5em;
+  width: 2.75em;
+  height: 1.65em;
+  border: 1.5px solid var(--edge);
   border-radius: var(--r-round);
-  background-color: var(--edge);
 }
 
 .toggle[role="switch"]::before {
   content: "";
   position: absolute;
-  top: calc(50% - 0.55em);
-  right: calc(var(--s-apart) + 0.2em);
-  width: 1.1em;
-  height: 1.1em;
+  top: calc(50% - 0.5em);
+  inset-inline-end: 1.425em; /* 2.75em track - 0.325em - 1em thumb */
+  width: 1em;
+  height: 1em;
   border-radius: var(--r-round);
-  background-color: var(--raised);
+  background: var(--edge);
   z-index: 1;
-  transform: translateX(-1em); /* 2.5em track - 2 * 0.2em inset - 1.1em thumb */
-  transition: transform var(--m-quick);
-}
-
-.toggle[role="switch"][aria-checked="true"]::after {
-  background-color: var(--main);
+  transition: inset-inline-end var(--m-quick);
 }
 
 .toggle[role="switch"][aria-checked="true"]::before {
-  background-color: var(--on-main);
-  transform: none;
+  inset-inline-end: 0.325em; /* as far from the end as from the sides */
+  background: currentColor;
+}
+
+@media (forced-colors: active) {
+  .toggle[role="switch"]::before {
+    forced-color-adjust: none;
+    background: currentColor;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -169,17 +168,25 @@
   }
 }
 
-/* Tick one thing (`Checkbox`): a box before the label, with a check when on and a dash when mixed. */
+/* Tick one thing (`checkbox`): a box before the words, with a check when on and a dash when mixed. The sign follows the
+   box in the row and is drawn back over it, so the words stand in one place whether it is there or not. */
+.checkbox,
+.pile,
+.unfolds {
+  --box: 1.375rem;
+  --beside: 0.75rem;
+}
+
 .checkbox {
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 0.6em; /* em: beside a box */
-  padding: 0 var(--s-apart);
+  gap: var(--beside);
+  padding: 0;
   border: 0;
   background: none;
   color: var(--ink);
-  font: var(--t-control);
+  font: var(--t-read);
   text-align: start;
   cursor: pointer;
 }
@@ -187,45 +194,68 @@
 .checkbox::before {
   content: "";
   flex: none;
+  order: -1;
   box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.4em;
-  height: 1.4em;
-  border: 2px solid var(--edge);
-  border-radius: 0.3em;
-  background: var(--raised);
-  color: var(--on-main);
-  font-size: 0.9em;
-  font-weight: 700;
+  width: var(--box);
+  height: var(--box);
+  border: 1.5px solid var(--edge);
+  border-radius: calc(var(--r-control) / 2);
 }
 
-.checkbox[aria-checked="true"]::before,
-.checkbox[aria-checked="mixed"]::before {
-  border-color: var(--main);
-  background: var(--main);
+.checkbox::after {
+  order: -1;
+  margin-inline-start: calc(-1 * (var(--box) + var(--beside)));
 }
 
-.checkbox[aria-checked="true"]::before {
-  content: "\2713";
-}
-
-.checkbox[aria-checked="mixed"]::before {
-  content: "\2212";
-}
-
-.checkbox .count {
-  font: var(--t-note);
-  font-variant-numeric: tabular-nums;
-  color: var(--note);
-}
-
-/* As a row of a list, a tick has the whole row for its target, and its box stands where the words of a row begin. */
+/* As a row of a list, a tick has the whole row for its target, and the words of what is done step back. */
 .pile > * > .checkbox {
   display: flex;
   width: 100%;
-  font: var(--t-read);
+}
+
+.pile > * > .checkbox[aria-checked="true"] {
+  color: var(--note);
+}
+
+/* What is chosen, lit, ticked or on has one ground, wherever it stands. A second sign beside the tone tells it to an
+   eye that does not part the two: a check, or an edge. Forced colours have a pair for what is a word. */
+.choice > [aria-selected="true"],
+.choice > [aria-current="true"],
+.toggle[aria-pressed="true"],
+.toggle[aria-checked="true"]::after,
+.checkbox[aria-checked="true"]::before,
+.checkbox[aria-checked="mixed"]::before {
+  background-color: var(--chosen);
+}
+
+.choice > [aria-selected="true"],
+.choice > [aria-current="true"] {
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+
+.toggle[aria-checked="true"]::after,
+.checkbox:not([aria-checked="false"])::before {
+  border-color: currentColor;
+}
+
+@media (forced-colors: active) {
+  /* A clear edge is drawn there. */
+  .toggle[aria-pressed] {
+    border-width: 1px;
+  }
+
+  .choice > [aria-selected="true"],
+  .choice > [aria-current="true"],
+  .toggle[aria-pressed="true"] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .choice .count,
+  .toggle .count {
+    color: inherit;
+  }
 }
 
 /* Do one thing (`button`): words in `--act`, with no box. `main` is the filled look of the one act of its page or sheet,
@@ -358,12 +388,6 @@
 .fold[aria-expanded="true"] .chevron,
 .unfolds-head:has(> .unfolds-title[aria-expanded="true"])::before {
   transform: rotate(45deg) translate(-0.15em, -0.15em); /* points down when open */
-}
-
-.fold .count {
-  font: var(--t-note);
-  font-variant-numeric: tabular-nums;
-  color: var(--note);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -724,7 +748,7 @@ textarea.field-input {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [aria-busy="true"]::after {
+  [aria-busy="true"]:not(.choice > *, .toggle, .checkbox)::after {
     animation: busy-show 1ms linear 300ms forwards;
   }
 }
@@ -814,7 +838,6 @@ textarea.field-input {
 
 .sourcefield-item[aria-selected="true"] {
   background: var(--chosen);
-  color: var(--act);
 }
 
 .sourcefield-detail {
@@ -1296,7 +1319,7 @@ body:has(#view.tiled) {
 
 .numbered > * {
   counter-increment: step;
-  grid-template-columns: 1.875em minmax(0, 1fr); /* em: room for two figures */
+  grid-template-columns: calc(var(--box) + var(--beside)) minmax(0, 1fr); /* the words stand where a tick's do */
   align-items: baseline;
   padding-inline-start: var(--group-inset);
 }
@@ -1304,7 +1327,7 @@ body:has(#view.tiled) {
 .numbered > *::before {
   content: counter(step);
   color: var(--heading);
-  font-weight: 600;
+  font: var(--t-strong);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1388,6 +1411,7 @@ body:has(#view.tiled) {
 }
 
 /* Where the words stand at the edge of the row, what lights up reaches past them. */
+.pile > * > .checkbox:active,
 .item:has(> .item-open:active),
 .unfolds-head:has(> .unfolds-title:active) {
   --reach: calc(var(--s-with) - var(--group-inset) / 2);
@@ -1397,8 +1421,8 @@ body:has(#view.tiled) {
 }
 
 /* What lights up has its own edges, so the rules that touch it go. */
-.pile:not(.numbered) > :has(> .item > .item-open:active, > .unfolds > .unfolds-head > .unfolds-title:active)::before,
-.pile:not(.numbered) > :has(> .item > .item-open:active, > .unfolds > .unfolds-head > .unfolds-title:active) + *::before {
+.pile:not(.numbered) > :has(> .checkbox:active, > .item > .item-open:active, > .unfolds > .unfolds-head > .unfolds-title:active)::before,
+.pile:not(.numbered) > :has(> .checkbox:active, > .item > .item-open:active, > .unfolds > .unfolds-head > .unfolds-title:active) + *::before {
   visibility: hidden;
 }
 
@@ -1426,7 +1450,7 @@ body:has(#view.tiled) {
    both. The title's `::after` covers the facts, as an item's covers its row, and the control keeps a column of its
    own. */
 .unfolds {
-  --lead: calc(var(--group-inset) + 1.86rem - var(--s-with)); /* the box and the room beside it, so that the title stands where a tick's words do */
+  --lead: calc(var(--group-inset) + var(--box) + var(--beside) - var(--s-with)); /* the title stands where a tick's words do */
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   grid-template-areas: "lead head" "foot foot" "body body";
@@ -1452,19 +1476,12 @@ body:has(#view.tiled) {
   width: calc(var(--lead) + var(--past));
   height: 100%;
   margin-inline-start: calc(-1 * var(--past));
-  padding: calc(var(--s-with) + 0.25rem) 0 0 calc(var(--group-inset) + var(--past)); /* the middle of the box on the middle of the line */
+  padding: calc(var(--s-with) + 0.1rem) 0 0 calc(var(--group-inset) + var(--past)); /* the middle of the box on the middle of the line */
 }
 
 .unfolds-lead > .checkbox,
 .unfolds-lead > .checkbox .count {
   font-size: 0;
-}
-
-/* The same box as a tick's, whose glyph is 0.9 of the words. */
-.unfolds-lead > .checkbox::before {
-  width: 1.26em;
-  height: 1.26em;
-  font: var(--t-strong);
 }
 
 .unfolds-head {
