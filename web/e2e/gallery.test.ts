@@ -1,6 +1,6 @@
 /**
- * The gallery (`web/run.sh gallery`): every piece in every state it has, photographed at a phone's width, in both themes,
- * and at a desk's.
+ * The gallery (`web/run.sh gallery`): every piece in every state it has, photographed at a phone's width and at a desk's,
+ * in both themes.
  * The pictures are checked in under `web/e2e/gallery/`; the scene writes them there, so a change to a piece shows as a
  * change to a picture. `zbarimg` reads the codes back from the pictures, as a camera would.
  */
@@ -40,10 +40,11 @@ phone.scene("every entry is headed by its piece and its state", async () => {
   assert.ok(heads.every((head) => head.includes(": ")));
 });
 
-phone.scene("the gallery at a phone's width, in both themes, and at a desk's", async () => {
+phone.scene("the gallery at a phone's width and at a desk's, in both themes", async () => {
   await photograph("phone", PHONE, "light");
   await photograph("phone-dark", PHONE, "dark");
   await photograph("desk", DESK, "light");
+  await photograph("desk-dark", DESK, "dark");
 });
 
 // The texts of the gallery's codes, as `components::code` states them.

@@ -1,6 +1,6 @@
 /**
  * The recipe box (`web/run.sh recipes`): each page and each state a person reaches by a tap, photographed at a phone's
- * width, and the list at a desk's. The pictures are checked in under `web/e2e/recipes/`.
+ * width, and the list, a recipe and its form also in the dark and at a desk's width. The pictures are checked in under `web/e2e/recipes/`.
  */
 
 import assert from "node:assert/strict";
@@ -23,6 +23,16 @@ const still = (tab: Page = page): Promise<void> => tab.waitFor(`document.getAnim
 const shot = async (name: string): Promise<void> => {
   await still();
   await page.screenshot(join(PICTURES, `${name}.png`));
+};
+/** What stands on the page now, as a phone in the dark and as a desk show it too. */
+const everywhere = async (name: string): Promise<void> => {
+  await shot(name);
+  await page.colorScheme("dark");
+  await shot(`${name}-dark`);
+  await page.colorScheme("light");
+  await page.viewport(1280, 800);
+  await shot(`${name}-desk`);
+  await page.viewport(PHONE[0], PHONE[1]);
 };
 const tap = (text: string): Promise<void> => page.clickText("button", text);
 const visit = async (tab: Page, query = ""): Promise<void> => {
@@ -57,10 +67,7 @@ const remove = async (): Promise<void> => {
 
 phone.scene("the list, searched, and narrowed to nothing", async () => {
   await open();
-  await shot("list");
-  await page.viewport(1280, 800);
-  await shot("list-desk");
-  await page.viewport(PHONE[0], PHONE[1]);
+  await everywhere("list");
   const unlit = await width("Breakfast");
   await tap("Breakfast");
   await page.waitFor(`document.querySelector("[aria-pressed=true]") !== null`);
@@ -78,7 +85,7 @@ phone.scene("a recipe, ticked, its menu, and shared", async () => {
   await shot("recipe");
   await tap("80 g oats");
   await page.waitFor(`document.querySelector("[role=checkbox]").getAttribute("aria-checked") === "true"`);
-  await shot("recipe-ticked");
+  await everywhere("recipe-ticked");
   await tap("More");
   await shot("menu");
   await tap("Share");
@@ -190,6 +197,16 @@ phone.scene("deleted, undone, and the box emptied", async () => {
   assert.equal(await page.evaluate(at), top, "a notice that leaves moves the sheet");
 });
 
+phone.scene("added, and the box answers nothing: the page says that it still tries", async () => {
+  await open("?answer=held");
+  await add(page, "Ada's flatbread");
+  // News that would change a row in view waits behind the line that offers it.
+  await page.waitFor(`document.body.innerText.includes("1 update")`, { timeout: 15000 });
+  await tap("Show");
+  await says("Not saved yet. Still trying.");
+  await shot("still-trying");
+});
+
 const REFUSED = "Only the owner of the box can remove a recipe.";
 
 phone.scene("removed and on its way: the notice is said once, and leaves by itself", async () => {
@@ -243,7 +260,11 @@ phone.scene("added: unavailable without a title, then with a time that is no num
   await shot("add-blank");
   await page.type("#title", "Ada's flatbread");
   await page.type("#time", "soon");
+  const under = (seen: "visible" | "hidden"): Promise<void> => page.waitFor(`getComputedStyle(document.querySelector("#time ~ .once-left")).visibility === "${seen}"`);
+  await under("hidden"); // while it is typed only Save says why
   await says("Time is a whole number of minutes");
+  await page.evaluate(`document.querySelector("#title").focus()`);
+  await under("visible");
   await shot("add-time-unfit");
 });
 
@@ -266,7 +287,7 @@ phone.scene("added with the box out of reach, then edited", async () => {
   await still();
   await tap("Edit");
   await says("Add ingredient");
-  await shot("edit");
+  await everywhere("edit");
   await page.type("#time", "5");
   await page.clickText(".sheet button", "Save");
   await says("205 min");
