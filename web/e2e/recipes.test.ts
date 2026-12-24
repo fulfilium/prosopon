@@ -34,7 +34,7 @@ const everywhere = async (name: string): Promise<void> => {
   await shot(`${name}-desk`);
   await page.viewport(PHONE[0], PHONE[1]);
 };
-const tap = (text: string): Promise<void> => page.clickText("button", text);
+const tap = (text: string, tab: Page = page): Promise<void> => tab.clickText("button", text);
 const visit = async (tab: Page, query = ""): Promise<void> => {
   await tab.navigate("about:blank");
   await tab.navigate(`${BASE}${query}`);
@@ -50,19 +50,26 @@ const open = async (query = ""): Promise<void> => {
 const gone = (timeout?: number): Promise<void> => page.waitFor(`document.querySelector(".toast").hidden`, timeout === undefined ? {} : { timeout });
 const width = (text: string): Promise<number> =>
   page.evaluate(`[...document.querySelectorAll("button")].find((b) => b.textContent === ${JSON.stringify(text)}).getBoundingClientRect().width`);
-const openPorridge = async (): Promise<void> => {
-  await page.clickNode(`[...document.querySelectorAll(".item-open")].find((b) => b.textContent.includes("Pear porridge"))`);
-  await says("80 g oats");
+const openPorridge = async (tab: Page = page): Promise<void> => {
+  await tab.clickNode(`[...document.querySelectorAll(".item-open")].find((b) => b.textContent.includes("Pear porridge"))`);
+  await says("80 g oats", tab);
+};
+/** Opens the form of the recipe that `tab` shows. */
+const edit = async (tab: Page = page): Promise<void> => {
+  await tap("More", tab);
+  await still(tab);
+  await tap("Edit", tab);
+  await says("Add ingredient", tab);
 };
 const MENU_ACT = `document.querySelector("[role=menuitem].destructive")`;
-const remove = async (): Promise<void> => {
-  await tap("More");
-  await still();
-  await tap("Delete");
-  await says("It goes for everyone");
-  await still();
-  await page.clickNode(MENU_ACT);
-  await says("Removed.");
+const remove = async (tab: Page = page): Promise<void> => {
+  await tap("More", tab);
+  await still(tab);
+  await tap("Delete", tab);
+  await says("It goes for everyone", tab);
+  await still(tab);
+  await tab.clickNode(MENU_ACT);
+  await says("Removed.", tab);
 };
 
 phone.scene("the list, searched, and narrowed to nothing", async () => {
@@ -283,10 +290,7 @@ phone.scene("added with the box out of reach, then edited", async () => {
   await shot("added-offline");
   await page.clickNode(`[...document.querySelectorAll(".item-open")].find((b) => b.textContent.includes("flatbread"))`);
   await says("200 g flour");
-  await tap("More");
-  await still();
-  await tap("Edit");
-  await says("Add ingredient");
+  await edit();
   await everywhere("edit");
   await page.type("#time", "5");
   await page.clickText(".sheet button", "Save");
@@ -344,16 +348,31 @@ phone.scene("a second tab shows an add, an edit and a removal without a press, a
   await add(other, "Bread soup");
   await says("Bread soup");
   await openPorridge();
-  await tap("More");
-  await still();
-  await tap("Edit");
-  await says("Add ingredient");
+  await edit();
   await page.type("#title", "Plum porridge");
   await save(page);
   await says("Plum porridge", other);
   await page.waitFor(`document.querySelector(".sheet-layer") === null`);
   await remove();
   await other.waitFor(`!document.body.innerText.includes("Plum porridge")`);
+  await other.close();
+});
+
+phone.scene("a recipe deleted elsewhere while its form is open: the form stays, and Save puts the recipe back", async () => {
+  await open();
+  const other = await phone.tab();
+  await visit(other);
+  await openPorridge();
+  await edit();
+  await page.type("#time", "5");
+  await openPorridge(other);
+  await remove(other);
+  await page.waitFor(`document.querySelector("h1").textContent === "Recipes"`);
+  assert.equal(await page.evaluate(`document.activeElement.id`), "time", "the person goes on typing");
+  await still();
+  await shot("deleted-elsewhere");
+  await save(page);
+  await says("Pear porridge", other);
   await other.close();
 });
 
@@ -401,10 +420,7 @@ phone.scene("a page that may keep nothing says so at the write and under More", 
   await says("Not kept: this browser does not let the page keep anything.");
   await shot("not-allowed");
   await openPorridge();
-  await tap("More");
-  await still();
-  await tap("Edit");
-  await says("Add ingredient");
+  await edit();
   await page.type("#title", "Plum porridge");
   await save(page);
   await page.waitFor(`document.querySelector(".sheet-layer") === null`);

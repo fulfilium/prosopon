@@ -61,14 +61,16 @@ pub enum Screen {
 pub struct Wrote {
     /// No other opening has it, so the ids made here are new.
     pub opening: String,
-    /// The last form saved of each recipe, for a save that was refused.
+    /// How many forms were saved.
+    pub saved: u32,
+    /// The last form saved of each recipe that was not deleted since, for a save that was refused.
     pub forms: BTreeMap<String, Draft>,
 }
 
 impl Wrote {
     /// An id for a new recipe, until a form is saved under it.
     fn id(&self) -> String {
-        format!("{}-{}", self.opening, self.forms.len())
+        format!("{}-{}", self.opening, self.saved)
     }
 }
 
@@ -122,6 +124,9 @@ pub enum Ask {
 
 viewtree::kinded!(Ask: Clock);
 
+/// What stands over the form of a recipe that is in the box.
+const EDIT: &str = "Edit the recipe";
+
 /// How long the clock waits between two ticks (ms).
 const TICK: u32 = 2000;
 
@@ -168,16 +173,14 @@ impl Page for Recipes {
             Screen::Recipe(id, _) => known.book.value.get(id).map(|recipe| (id, recipe)),
             Screen::Box | Screen::Keeping | Screen::Forgetting | Screen::Adding(..) => None,
         };
-        let wrote = |id: &str, form: &Draft| {
-            let mut wrote = known.wrote.value.clone();
-            wrote.forms.insert(id.to_owned(), form.clone());
-            Recipes::wrote(wrote)
-        };
         let mut effects = Vec::new();
         let update = match act {
             Act::Began { opening, standing } => {
-                let forms = BTreeMap::new();
-                Recipes::wrote(Wrote { opening, forms }).then(Recipes::standing(standing))
+                let wrote = Wrote {
+                    opening,
+                    ..Wrote::default()
+                };
+                Recipes::wrote(wrote).then(Recipes::standing(standing))
             }
             Act::Search(Heard::Typed(Typed(words))) => Recipes::search(words),
             Act::Search(Heard::Enter | Heard::Escape) => Update::none(),
@@ -202,19 +205,24 @@ impl Page for Recipes {
                         id: id.clone(),
                         entry: Entry::Put(draft.recipe().ok()?),
                     };
-                    let next = wrote(id, draft).then(Recipes::screen(next));
+                    let mut wrote = known.wrote.value.clone();
+                    wrote.saved += 1;
+                    wrote.forms.insert(id.clone(), draft.clone());
+                    let next = Recipes::wrote(wrote).then(Recipes::screen(next));
                     Some(Recipes::book(change).then(next))
                 });
                 saved.unwrap_or_else(Update::none)
             }
-            Act::Delete => open.map_or_else(Update::none, |(id, recipe)| {
+            Act::Delete => open.map_or_else(Update::none, |(id, _)| {
                 let removal = Change {
                     id: id.clone(),
                     entry: Entry::Remove,
                 };
                 let removed = Book::with_inverse(&known.book.value, removal);
+                let mut wrote = known.wrote.value.clone();
+                wrote.forms.remove(id);
                 Update::undoable::<RecipesBook>("Removed.", removed)
-                    .then(wrote(id, &Draft::of(recipe)))
+                    .then(Recipes::wrote(wrote))
                     .then(Recipes::screen(Screen::Box))
             }),
             Act::Share => open.map_or_else(Update::none, |(id, recipe)| {
@@ -251,7 +259,13 @@ impl Page for Recipes {
             }
             Screen::Recipe(id, over) => match known.book.value.get(id) {
                 Some(recipe) => one(known, id, recipe, over),
-                None => shelf(known),
+                // Somebody else deleted it. What is being written stays, and Save puts the recipe back.
+                None => match over {
+                    Over::Editing(draft) => {
+                        view! { Div "" [ shelf(known), form(EDIT, draft, Screen::Box), ] }
+                    }
+                    Over::Nothing | Over::Menu | Over::Confirm => shelf(known),
+                },
             },
         }
     }
@@ -530,7 +544,7 @@ fn one(known: &Known<Recipes>, id: &str, recipe: &Recipe, over: &Over) -> Node<A
                     Act::Show(show(Over::Nothing)),
                 )
             }),
-        Over::Editing(draft) => form("Edit the recipe", draft, show(Over::Nothing)),
+        Over::Editing(draft) => form(EDIT, draft, show(Over::Nothing)),
     };
     let with = (!recipe.ingredients.is_empty())
         .then(|| ("ingredients", section("Ingredients", rows(ingredients))));
