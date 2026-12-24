@@ -3,7 +3,7 @@ use ts_rs::TS;
 use viewtree::asks::Handle;
 use viewtree::kit::Reading;
 use viewtree::wire::{members, tagged};
-use viewtree::{Answer, Beside, Source, Text};
+use viewtree::{Answer, Beside, Source, Text, Whose};
 
 use crate::behind::Behind;
 use crate::kept::{Keeping, Thing};
@@ -32,9 +32,11 @@ pub enum Input<C, H, A, S = Never, B = Text> {
         ask: A,
         keeping: Keeping,
     },
-    /// More that this device keeps, a thing the page added itself included.
+    /// More that this device keeps, a thing the page added itself included. It is the person's if any of the things was
+    /// kept as theirs, so the page shows it at once; else it waits as any reading does.
     Added {
         ask: S,
+        whose: Whose,
         things: Vec<Thing>,
     },
     Heard {
@@ -89,9 +91,10 @@ impl<C: FromMembers, H: FromJson, A: FromJson, S: FromJson, B: FromJson> FromJso
                 })
             }
             "Added" => {
-                let [ask, things] = members(object, &["ask", "things"])?;
+                let [ask, whose, things] = members(object, &["ask", "whose", "things"])?;
                 Ok(Input::Added {
                     ask: object.get(ask, "ask")?,
+                    whose: object.get(whose, "whose")?,
                     things: object.get(things, "things")?,
                 })
             }
@@ -180,9 +183,11 @@ impl<C, B> Input<C, Handle, Handle, Handle, B> {
             },
             Input::Added {
                 ask: handle,
+                whose,
                 things,
             } => Input::Added {
                 ask: ask(handle)?.streamed()?,
+                whose,
                 things,
             },
             Input::Heard {
@@ -235,7 +240,7 @@ impl<C, H, A, S> Input<C, H, A, S, Beside> {
                 answer: refused(answer),
             },
             Input::Kept { ask, keeping } => Input::Kept { ask, keeping },
-            Input::Added { ask, things } => Input::Added { ask, things },
+            Input::Added { ask, whose, things } => Input::Added { ask, whose, things },
             Input::Heard { ask, frame, id, at } => Input::Heard { ask, frame, id, at },
             Input::Opened { ask } => Input::Opened { ask },
             Input::Lost { ask } => Input::Lost { ask },
@@ -256,8 +261,14 @@ impl<C, H, A, S, B> Frontier for Input<C, H, A, S, B> {
             | Input::Kept { .. }
             | Input::Opened { .. }
             | Input::Lost { .. } => ReadAt::Unsaid,
-            // Only this person's tabs keep things on their device.
-            Input::Added { .. } => ReadAt::Own,
+            Input::Added {
+                whose: Whose::Person,
+                ..
+            } => ReadAt::Own,
+            Input::Added {
+                whose: Whose::Outside,
+                ..
+            } => ReadAt::News,
         }
     }
 }
