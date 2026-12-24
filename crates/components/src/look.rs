@@ -819,8 +819,9 @@ fn group(group: Group) -> [(&'static str, &'static str); 3] {
 }
 
 /// What no look chooses: the room between the screen's edge and the words, a round end, the height of a thumb, and the order of the layers.
-const FIXED: [(&str, &str); 6] = [
+const FIXED: [(&str, &str); 7] = [
     ("gutter", "20px"),
+    ("r-bubble", "18px"),
     ("r-round", "999px"),
     ("tap", "44px"),
     ("z-foot", "90"),

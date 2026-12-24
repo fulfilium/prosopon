@@ -1,9 +1,9 @@
 # The look: a function from a few chosen things to every value the parts read
 
 Status: the functions and their laws are in `components::look`, and `tokens.css` is written from them (step 1 of §9). Button,
-page, sheet, item, list, field, choice, chips and checkbox are in roles (step 2); the talk follows, and the source field
+page, sheet, item, list, field, choice, chips, checkbox and a talk are in roles (step 2); the source field
 still has its own boxes. The drawings' markup is written by hand, with some classes that no part emits yet.
-`components::look` does not have the width of a voice and `on-chosen` yet: they come with the talk.
+`components::look` does not have the width of a voice and `on-chosen`: only look c needs them, and it is not built.
 
 ## 1. What a look means
 
@@ -117,8 +117,9 @@ from boxes.
 In the drawings the page's words, its lists and its fields begin at one gutter (20 px); `page` and the sheet have it. Words inside a card, a field or a bubble begin at
 that thing's own inset. A quiet act has no box, so its words stand on the gutter and its target reaches past it.
 
-`docs/look/parts.css` still holds distances of its own, such as the inset of a bubble. Step 2 gives each of
-them a role or takes it away. The box of a tick and its gap are two properties of the part, `--box` and `--beside`, in
+The inset of a bubble is two of the distances: 8 px above and below its words, 16 px beside them. The bubbles of one person
+stand the near distance apart, and two people the distance between things. The round of a bubble, 18 px, is the same in
+every look, because it says "somebody said this" and not whose application it is. The box of a tick and its gap are two properties of the part, `--box` and `--beside`, in
 `rem`, because they go with the words; a numbered step and a row that opens stand on the same two.
 
 ## 6. Depth and motion
@@ -143,8 +144,8 @@ still read the old times. The motion step changes that and shows it as a strip o
 
 - **The quiet look is what you get when you say nothing.** `button(label, go)` is words in the act colour, with no box.
 - **Two main acts do not compile.** The filled look has no public function. The only way to write it is the act of a
-  `Body`, and a `Body` has room for one: `Body::Acting(node, label, act)` on a page and in a sheet, and later
-  `Body::Writing` for a field with its act at the foot (a talk). The act is a `Result`: what it does, or the reason why it
+  `Body`, and a `Body` has room for one: `Body::Acting(node, label, act)` on a page and in a sheet, and
+  `Body::Writing(node, write)` for a field with its act at the foot (a talk). The act is a `Result`: what it does, or the reason why it
   cannot be done yet. A page inside a page would still compile. To refuse it,
   `page` would have to return a type other than `Node<A>`, and every place that puts a page into a tree would have to unwrap
   it. That costs more than it gives, so a law over the drawn tree checks it: at most one main act in each layer
@@ -162,7 +163,11 @@ still read the old times. The motion step changes that and shows it as a strip o
   tone, the weight and the place of the words stay, so choosing moves nothing. While a press waits, the part dims.
 - **A field** is a raised ground with an edge at 3:1, the same for every kind and in both looks. The label of a search
   stands inside it. A card has no edge. Between two rows stands one rule, or space.
-- **A new part**: a talk (bubbles in runs by one person, a time between runs, the field at the foot).
+- **A talk** is a sequence of messages: who, when, and in which words. What stands over a
+  message follows from the message before it: its time, where an hour or more lies between them, and who says it, there
+  and where another person begins. So a message that comes changes itself and at most the one after it. What the person said stands at the end side on `chosen`, and what others said at the start side on `fill`;
+  the first bubble of a person has one small corner at that side. A name stands over a run only when more than one other
+  person writes, and a screen reader hears it always.
 
 ### What the person sees
 
@@ -175,7 +180,7 @@ Send, a tick and Save take at once. "On its way" and "done" look the same on pur
 | just tapped (within 100 ms) | Send sinks a little and darkens | Save sinks a little and darkens | the row takes the fill tone |
 | on its way | the bubble stands at the end of the talk, the field is empty | the sheet leaves, the recipe has its new facts | the box is ticked, the words go to the note tone |
 | not saved after 10 s | "Not saved yet. Still trying." once, at the end of the talk, in room that is always kept | the same words where the facts stand | does not happen: a tick stays on this device |
-| kept, no connection | "Offline. Your changes are kept on this device and go when the connection is back." under the bar of the talk | the same line at the foot of the page | does not happen |
+| kept, no connection | "No connection. What you write is kept here." at the foot, over the field | the same line at the foot of the page | does not happen |
 | refused | a sign and the reason under the bubble ("Too many messages at once. Wait a minute."), and "Try again" | a sign and the reason where the facts stand ("Only the people of this box may change it."); Edit opens the form as the person left it, with the reason above Save | does not happen |
 | done | as on its way | as on its way | as on its way |
 | undone | not here: a message that was sent stays | Edit again | the same tap |
@@ -184,7 +189,7 @@ The offline line asks nothing of the reader, so it is as quiet as "Not saved yet
 Only a refusal is loud. A main act darkens under the finger today; that it sinks as well comes with motion (step 3). The way back is the quietest act of its page: words in the note tone, no fill, 44 px to the thumb.
 
 The offline line stands at the foot of a page, which ends with room for it. A sheet covers it until the sheet leaves.
-In a talk, whose main act is at the foot, it stands at the top instead, so it never covers that act and never moves it.
+In a talk it stands on the field, so it never covers Send and never moves it.
 
 ### Orders of events
 
@@ -192,7 +197,8 @@ In a talk, whose main act is at the foot, it stands at the top instead, so it ne
   all of them.
 - **The first is refused and the second is not.** The refused one keeps its place, with its reason under it.
 - **The answer was lost, and the person taps "Try again".** It sends the same message, so it can arrive once only. A message
-  must carry an identity of its own from the first tap; the step that builds the talk has this as a law.
+  must carry an identity of its own from the first tap; in `talk` that is its key in the optic, "Try again" gives
+  that key, and a law checks it.
 - **A refusal comes while there is no connection.** Both show: the refusal is on its row and the offline line on the page.
 - **A reload.** What was kept goes on its way. Refusals are gone, and with them the refused form: that is so today
   (`docs/components.md`, "refusals") and this work does not change it. Unsent text in a sheet is lost as well.
@@ -237,14 +243,14 @@ Sans and Prosopon Marker.
 | `Title` | a name over one line: facts, "still trying", or a refusal | the recipe held its facts apart and joined them for the page | a mark changes only words | a line is one of three | the list's own facts line, the page's own refusal |
 | `rows`, `numbered`, `section` | a run of parts, each in a row; a heading over a body | `Layout` is the run | one row for each part, in order, under its key | an item is a `div`, and only the list makes the row | four ways to draw a list, two ways to draw a heading |
 | `Between`, `Group` | what parts two things of a run; whether a list stands on a ground | no | every choice gives every token | closed choices | the border and margins of an item |
-| `Body::Writing` | a page whose main act sends its field | `Body` holds the act | one main act in a layer | `Body` has room for one | nothing: a talk has no part today |
+| `Body::Writing` | a page whose main act sends its field | `Body` holds the act | one main act in a layer | `Body` has room for one | the CSS rule that knew a search by its input: a search and this field are one case, a label inside |
 
 ## 9. The order of the work
 
 1. **Functions (done).** `crates/components/src/look.rs`: the ramp, the scale, `Day`, `Night`, `Look`, the laws, and two looks:
    `PLAIN` is b, the default, and `WARM` is a. The contract test writes `tokens.css` from `PLAIN`. The old names went in the
    same change, and `components.css` reads the new ones.
-2. **The parts in roles**, group by group: button, page and sheet (done); item, list and facts (done); field, choice, chips and checkbox (done); the talk.
+2. **The parts in roles**, group by group: button, page and sheet (done); item, list and facts (done); field, choice, chips and checkbox (done); the talk (done).
 3. **Motion**: what answers, enters and leaves, with its frames.
 4. **The recipe box** in look a and **the gallery** in the default look, each also in the dark.
 

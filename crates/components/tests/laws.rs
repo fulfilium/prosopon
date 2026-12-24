@@ -4,12 +4,13 @@ use components::laws::{
     a_list_keeps_the_run, chips_press_what_is_lit, code_is_a_named_picture, draw_is_idempotent,
     expanded_is_the_fold, field_is_named_and_said, instant_is_its_moment,
     item_keeps_its_title_and_taps, layout_absent_is_nothing, layout_associates, layout_unit,
-    pile_says_why, required_is_lit_once, section_names_its_body, thumb_size,
+    pile_says_why, required_is_lit_once, section_names_its_body, talk_is_its_messages, thumb_size,
 };
 use components::{Answered, column, grouped, list, row};
 use components::{
     AnyKind, Case, Date, Days, Field, Heard, Keyed, Kind, Layout, Said, Typed, Unkeyed,
 };
+use components::{By, Message, talk};
 use components::{
     Chosen, Disclosure, Fold, Folds, Go, Header, Press, Role, Switch, Tick, button,
     button_unavailable, checkbox, chips, choice, label, toggle, unfolds,
@@ -20,8 +21,9 @@ use proptest::test_runner::TestCaseError;
 use std::collections::BTreeMap;
 use std::num::{NonZeroU8, NonZeroU16};
 use viewtree::Attr::{AriaControls, AriaExpanded, AriaLabel, Class, Data, Type};
+use viewtree::gap::Mark;
 use viewtree::node::{Never, el, slot};
-use viewtree::optic::All;
+use viewtree::optic::{All, Optic};
 use viewtree::still::{Still, still};
 use viewtree::{Key, Node, Painter, Tag};
 
@@ -488,8 +490,95 @@ fn teams(people: &People) -> Node<()> {
     )
 }
 
+/// What became of a message.
+#[derive(Debug, Clone, Hash)]
+enum Fate {
+    Kept,
+    Late,
+    Refused(String),
+}
+
+impl Fate {
+    fn mark(&self) -> Mark<'_> {
+        match self {
+            Fate::Kept => Mark::Quiet,
+            Fate::Late => Mark::StillTrying,
+            Fate::Refused(words) => Mark::Refused { words },
+        }
+    }
+}
+
+type Told = Vec<(Message, Fate)>;
+
+struct Talk;
+
+impl Optic<Told> for Talk {
+    type Key = usize;
+    type Focus = (Message, Fate);
+    fn keys(&self, a: &Told) -> Vec<usize> {
+        (0..a.len()).collect()
+    }
+    fn at<'a>(&self, a: &'a Told, key: &usize) -> Option<&'a (Message, Fate)> {
+        a.get(*key)
+    }
+    fn mark<'a>(&self, a: &'a Told, key: &usize, _now: u64) -> Mark<'a> {
+        a.get(*key).map_or(Mark::Quiet, |(_, fate)| fate.mark())
+    }
+}
+
+fn told() -> impl Strategy<Value = Told> {
+    let by = prop_oneof![Just(By::Me), "[A-C]".prop_map(By::Other)];
+    let fate = prop_oneof![
+        Just(Fate::Kept),
+        Just(Fate::Late),
+        "[a-z]{1,9}".prop_map(Fate::Refused)
+    ];
+    // Any instant: a device's clock may say that a message comes before the one it answers.
+    let at = prop_oneof![any::<i64>(), 0..10_000_000i64].prop_map(viewtree::Moment);
+    let message = (by, at, "[a-z]{1,9}").prop_map(|(by, at, words)| Message { by, at, words });
+    proptest::collection::vec((message, fate), 0..12)
+}
+
+fn spoken(told: &Told) -> Node<usize> {
+    talk(
+        &Talk,
+        told,
+        Answered::In,
+        0,
+        "No messages yet.",
+        &(),
+        |_, (message, _), ()| message.clone(),
+        |n| format!("message-{n}"),
+        |n, ()| *n,
+    )
+}
+
+/// The class and the words of each element in each row.
+fn drawn<M: Clone>(view: &Node<M>) -> Vec<Vec<(String, String)>> {
+    let mut rows = Vec::new();
+    view.elements(&mut |_, row| {
+        if row.tag == viewtree::Tag::Li {
+            let mut parts = Vec::new();
+            let mut part = |_: &_, e: &viewtree::node::Element<M>| {
+                let class = e
+                    .attrs
+                    .iter()
+                    .find(|(attr, _)| *attr == viewtree::Attr::Class);
+                let words = e.kids.nodes().map(Node::words).collect();
+                parts.push((
+                    class.map(|(_, class)| class.clone()).unwrap_or_default(),
+                    words,
+                ));
+            };
+            row.kids.nodes().for_each(|kid| kid.elements(&mut part));
+            rows.push(parts);
+        }
+    });
+    rows
+}
+
 /// The ids of the painted rows, in document order.
-fn row_ids(view: &Node<()>) -> Vec<u32> {
+fn row_ids<M: Clone>(view: &Node<M>) -> Vec<u32> {
     let painter = Painter::start(view.clone()).0;
     (1..200)
         .filter(|id| !painter.window(None, &[*id]).paths().is_empty())
@@ -533,6 +622,62 @@ proptest! {
     #[test]
     fn a_group_is_not_a_row(shown in people()) {
         prop_assert_eq!(row_ids(&teams(&shown)).len(), shown.len());
+    }
+
+    /// Over a message stand its time, where an hour or more parts it from the one before, and its person's name, there and
+    /// where another person begins. Names are for the eye when two others write.
+    #[test]
+    fn what_stands_over_a_message_follows_from_the_one_before_it(told in told()) {
+        let others = told.iter().filter(|(m, _)| m.by != By::Me).map(|(m, _)| &m.by).collect::<std::collections::BTreeSet<_>>();
+        let expected = (0..told.len()).map(|i| {
+            let (m, before) = (&told[i].0, i.checked_sub(1).map(|b| &told[b].0));
+            let far = before.is_none_or(|b| (i128::from(b.at.0) - i128::from(m.at.0)).abs() >= 3_600_000);
+            let begins = far || before.is_none_or(|b| b.by != m.by);
+            let name = match &m.by {
+                By::Me => ("by unseen".to_owned(), "You".to_owned()),
+                By::Other(name) => (if others.len() > 1 { "by" } else { "by unseen" }.to_owned(), name.clone()),
+            };
+            (far, begins.then_some(name))
+        });
+        let shown = drawn(&spoken(&told)).into_iter().map(|row| (
+            row.iter().any(|(class, _)| class == "when"),
+            row.into_iter().find(|(class, _)| class.starts_with("by")),
+        ));
+        prop_assert_eq!(shown.collect::<Vec<_>>(), expected.collect::<Vec<_>>());
+    }
+
+    /// A message that comes changes no message but the one after it, while the same people write.
+    #[test]
+    fn a_message_that_comes_leaves_the_others_as_they_were(told in told(), at in any::<prop::sample::Index>()) {
+        prop_assume!(!told.is_empty());
+        let at = at.index(told.len());
+        let mut fewer = told.clone();
+        let (came, _) = fewer.remove(at);
+        prop_assume!(came.by == By::Me || fewer.iter().any(|(m, _)| m.by == came.by));
+        let (mut with, mut without) = (drawn(&spoken(&told)), drawn(&spoken(&fewer)));
+        with.remove(at);
+        if at < without.len() {
+            with.remove(at);
+            without.remove(at);
+        }
+        prop_assert_eq!(with, without);
+    }
+
+    /// A talk holds each message once, in order, whoever wrote it and whenever, and says what became of it.
+    #[test]
+    fn a_talk_draws_its_messages(told in told()) {
+        let marks = told.iter().map(|(message, fate)| (message.words.as_str(), fate.mark())).collect::<Vec<_>>();
+        if !told.is_empty() {
+            talk_is_its_messages(&spoken(&told), &marks);
+        }
+        draw_is_idempotent(|| spoken(&told));
+        // The rows of a talk are its messages: so what arrives waits as in any list.
+        prop_assert_eq!(row_ids(&spoken(&told)).len(), told.len());
+        // What sends a message again names the message.
+        let painter = Painter::start(spoken(&told)).0;
+        let again = (1..400).filter_map(|id| painter.message(id, viewtree::node::On::Click, String::new())).collect::<Vec<_>>();
+        let refused = |(n, (_, fate)): (usize, &(Message, Fate))| matches!(fate, Fate::Refused(_)).then_some(n);
+        prop_assert_eq!(again, told.iter().enumerate().filter_map(refused).collect::<Vec<_>>());
     }
 
     /// Law 5: a pile that waits or is empty is one status region with words; a pile with rows has none.

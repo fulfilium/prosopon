@@ -1,10 +1,11 @@
 use crate::button::{button, main_act, way_back};
 use crate::catalogue::Catalogued;
+use crate::field::{Field, Kind, field_within};
 use crate::go::Go;
 use crate::label::Label;
 use crate::title::Title;
 use viewtree::gap::Mark;
-use viewtree::{Node, view};
+use viewtree::{Attr, Node, view};
 
 /// Where the way back from a page leads, if anywhere.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,6 +51,34 @@ pub enum Body<A> {
     /// The act's label, and what a press does or why it cannot be done yet. A page has it beside its title, a sheet at
     /// its foot.
     Acting(Node<A>, Label, Result<Go<A>, String>),
+    /// The field that the main act sends, both at the foot, where a page keeps them in view over its scroll.
+    Writing(Node<A>, Write<A>),
+}
+
+/// A field and beside it the act that sends what it holds.
+#[derive(Debug, Clone)]
+pub struct Write<A>(Node<A>);
+
+impl<A: Clone + 'static> Write<A> {
+    /// The field says its label inside, while it is empty. The act is as in [`Body::Acting`]; why it cannot be done yet is
+    /// for a screen reader alone while the field is empty, which says it to the eye.
+    ///
+    /// ```
+    /// use components::{Back, Body, Field, Keyed, Write, label, page};
+    /// let words = Field::new("words", "Write to Grace", Keyed::Line { most: None }, "");
+    /// let send = Write::new(&words, |_| (), "Send", Err("Write a message first".into()));
+    /// let talk = page("Grace", Back::Nowhere, Body::Writing(label("Lunch?"), send));
+    /// ```
+    #[must_use]
+    pub fn new<K: Kind>(
+        field: &Field<K>,
+        hear: impl Fn(K::Heard) -> A + 'static,
+        label: impl Into<Label>,
+        act: Result<Go<A>, String>,
+    ) -> Self {
+        let act = main_act(&label.into(), act);
+        Self(view! { Div "write" [field_within(field, hear), act] })
+    }
 }
 
 impl<A> From<Node<A>> for Body<A> {
@@ -59,11 +88,12 @@ impl<A> From<Node<A>> for Body<A> {
 }
 
 impl<A: Clone + 'static> Body<A> {
-    /// The body and its main act, drawn.
+    /// The body, and what stands at the foot of a sheet that holds it.
     pub(crate) fn drawn(self) -> (Node<A>, Option<Node<A>>) {
         match self {
             Self::Plain(body) => (body, None),
             Self::Acting(body, label, go) => (body, Some(main_act(&label, go))),
+            Self::Writing(body, Write(write)) => (body, Some(write)),
         }
     }
 }
@@ -93,15 +123,26 @@ pub fn page<A: Clone + 'static>(
         Back::Nowhere => None,
         Back::To(label, go) => Some(way_back(&label, go)),
     };
-    let ends: Vec<Node<A>> = back
-        .into_iter()
-        .chain(beside.map(|(label, go)| button(label, go)))
-        .collect();
-    let bar = (!ends.is_empty()).then(|| view! { Div "shell-bar" [ends] });
-    let (body, act) = body.into().drawn();
+    let beside = beside.map(|(label, go)| button(label, go));
     let title = title.into();
     let facts = title.line();
     let title = view! { Div "titled" [view! { H1 "title" [title.words] }, facts] };
+    let (body, act) = match body.into() {
+        Body::Plain(body) => (body, None),
+        Body::Acting(body, label, go) => (body, Some(main_act(&label, go))),
+        // The newest words are at the end, so the title stays in view over them.
+        Body::Writing(body, Write(write)) => {
+            return view! {
+                Section "shell writing" [
+                    view! { Div "shell-bar" [back, title, beside] },
+                    body,
+                    view! { Div "write-foot" {Attr::Data("foot") => "bar"} [write] },
+                ]
+            };
+        }
+    };
+    let ends: Vec<Node<A>> = back.into_iter().chain(beside).collect();
+    let bar = (!ends.is_empty()).then(|| view! { Div "shell-bar" [ends] });
     view! {
         Section "shell" [
             bar,

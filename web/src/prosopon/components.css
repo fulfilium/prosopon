@@ -621,12 +621,15 @@
   }
 }
 
-/* A search says its name inside the field, after a magnifier; the label is there for a screen reader. */
-.field:has(> .field-input[type="search"]) {
+/* A field that says its name inside: the label is there for a screen reader. */
+.field.within {
   position: relative;
 }
 
-.field:has(> .field-input[type="search"]) > .field-label {
+/* Words for a screen reader alone. */
+.unseen,
+.write:has(.field-input:placeholder-shown) > .button > .why,
+.field.within > .field-label {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -635,6 +638,7 @@
   white-space: nowrap;
 }
 
+/* A search has a magnifier before its words. */
 .field-input[type="search"] {
   padding-inline-start: calc(var(--s-apart) + 1.625rem);
   background-image:
@@ -1156,6 +1160,11 @@ body:has(#view.tiled) {
 
 .line p {
   margin: 0;
+  text-wrap: pretty;
+}
+
+.line > .button:last-child {
+  margin-inline-end: calc(-1 * var(--s-with));
 }
 
 /* The named layouts of `components::layout`: how the views of one run sit inside the view that holds them. */
@@ -1658,6 +1667,209 @@ body:has(#view.tiled) {
   text-transform: var(--t-title-case);
   color: var(--title);
   text-wrap: balance;
+}
+
+/* A page to write on (`Body::Writing`): one line keeps the way back, the title and an act beside it in view, and the body
+   ends where the field at the foot begins, however short it is. */
+.shell.writing {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - var(--room, 0px));
+  padding-block: 0 var(--s-with);
+}
+
+.writing > .shell-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  margin-block: 0;
+  padding-block: var(--s-with);
+  background: var(--ground);
+}
+
+.writing > .shell-bar > .titled {
+  grid-column: 2;
+  min-width: 0;
+  text-align: center;
+}
+
+.writing > .shell-bar > .button {
+  grid-row: 1;
+  justify-self: start;
+}
+
+.writing > .shell-bar > .titled ~ .button {
+  justify-self: end;
+}
+
+.writing > .shell-bar .title {
+  font: var(--t-layer);
+  letter-spacing: normal;
+  text-transform: none;
+  overflow-wrap: anywhere;
+}
+
+.writing > .shell-bar + * {
+  flex: 1;
+}
+
+/* The words of an empty body stand where its first thing will. */
+.writing > .pile-without {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.writing > .pile-without > .status {
+  color: var(--note);
+}
+
+.writing > .pile-without > .button {
+  align-self: auto;
+  margin-inline-start: 0;
+}
+
+.write-foot {
+  background: var(--ground);
+}
+
+.write-foot > .write {
+  box-sizing: border-box;
+  max-width: 40rem;
+  margin-inline: auto;
+  padding: var(--s-with) var(--gutter) var(--s-apart);
+}
+
+.write {
+  display: flex;
+  align-items: flex-end; /* the act stays by the last line of a field that grows */
+  gap: var(--s-with);
+}
+
+.write > .field {
+  flex: 1;
+  min-width: 0;
+}
+
+.write > .button {
+  position: relative;
+  max-width: 50%;
+}
+
+/* A talk (`talk`): bubbles at the side of who said them, those of one person nearer to each other than to the next
+   person's, with a small corner where a person begins. A message reads nothing of the one after it. */
+.talk {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.when,
+.by,
+.bubble,
+.late {
+  margin: 0;
+}
+
+.when,
+.by,
+.late {
+  color: var(--note);
+  font: var(--t-note);
+}
+
+.when {
+  padding-block: var(--s-with);
+  text-align: center;
+}
+
+.by:not(.unseen) {
+  padding: 0 var(--s-apart) var(--s-near);
+}
+
+.said {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.message {
+  position: relative;
+}
+
+.message > .over {
+  padding-top: var(--s-apart);
+}
+
+.message.next > .over {
+  padding-top: var(--s-near);
+}
+
+.said > :first-child > .message > .over {
+  padding-top: 0;
+}
+
+.bubble {
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 78%;
+  padding: var(--s-with) var(--s-apart);
+  border-radius: var(--r-bubble);
+  background: var(--fill);
+  color: var(--ink);
+  font: var(--t-read);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  text-wrap: pretty;
+  unicode-bidi: plaintext; /* a message reads in its own direction, whichever way the page runs */
+}
+
+.mine > .bubble {
+  margin-inline-start: auto;
+  background: var(--chosen);
+}
+
+.first > .bubble {
+  border-start-start-radius: var(--s-near);
+}
+
+.mine.first > .bubble {
+  border-start-start-radius: var(--r-bubble);
+  border-start-end-radius: var(--s-near);
+}
+
+.under {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.mine > .under {
+  align-items: flex-end;
+}
+
+.under > .refused {
+  margin-top: var(--s-near);
+}
+
+.under > .button {
+  margin: calc(-1 * var(--s-with)) calc(-1 * var(--s-with)) 0;
+}
+
+.late {
+  min-height: 1lh;
+  margin-top: var(--s-near);
+  text-align: end;
+}
+
+@media (forced-colors: active) {
+  .bubble {
+    border: 1px solid;
+  }
 }
 
 /* A list with no rows (`lists::Empty`): the words, and under them the act that mends it. */
