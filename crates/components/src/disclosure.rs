@@ -1,7 +1,7 @@
 use crate::catalogue::Catalogued;
 use clocked::{Machine, Part, Readout, Reset, Tick};
 use viewtree::Attr::{self, AriaControls, AriaExpanded, AriaLabel, Class, Id, Type};
-use viewtree::node::{Never, el};
+use viewtree::node::{El, Never, el};
 use viewtree::{Node, Tag};
 
 use crate::gesture::Events;
@@ -88,6 +88,24 @@ impl Header {
             nodes,
         }
     }
+
+    pub(crate) fn nodes<M: 'static>(&self) -> Vec<Node<M>> {
+        match self {
+            Header::Words(label) => label.nodes(),
+            Header::Drawn { nodes, .. } => nodes
+                .iter()
+                .map(|node| node.clone().map(|never| match never {}))
+                .collect(),
+        }
+    }
+
+    /// What a screen reader says in place of the nodes; words are their own name.
+    fn name(&self) -> Option<&str> {
+        match self {
+            Header::Words(_) => None,
+            Header::Drawn { name, .. } => Some(name),
+        }
+    }
 }
 
 impl<L: Into<Label>> From<L> for Header {
@@ -129,6 +147,45 @@ impl Disclosure {
         self
     }
 
+    pub(crate) fn fold(&self) -> Fold {
+        self.fold
+    }
+
+    pub(crate) fn header(&self) -> &Header {
+        &self.header
+    }
+
+    /// The button that names the region it opens. A layout puts the header's nodes in it, where it wants them.
+    pub(crate) fn button<M: 'static>(&self, class: &'static str, flip: M) -> El<M> {
+        self.button
+            .iter()
+            .fold(el(Tag::Button), |button, (a, v)| button.set(*a, v.as_str()))
+            .set(Class, class)
+            .set(Type, "button")
+            .set(AriaExpanded, self.fold.aria())
+            .set(AriaControls, self.body_id.as_str())
+            .set(AriaLabel, self.header.name())
+            .click(flip)
+    }
+
+    /// The region the button names, holding `body`, which is not built while the fold is shut.
+    pub(crate) fn region<M: 'static>(
+        &self,
+        class: &'static str,
+        body: impl FnOnce() -> Vec<Node<M>>,
+    ) -> Option<Node<M>> {
+        match self.fold {
+            Fold::Shut => None,
+            Fold::Open => Some(
+                el(Tag::Div)
+                    .set(Id, self.body_id.as_str())
+                    .set(Class, class)
+                    .child(body())
+                    .node(),
+            ),
+        }
+    }
+
     /// The header, and when the fold is open the region holding `body`, which the caller's nodes fill and which is
     /// not built at all while shut. A press on the header is `flip`, the caller's own message for it. The wrapper has
     /// the class `disclosure` and then `class`, which may be empty.
@@ -139,43 +196,15 @@ impl Disclosure {
         flip: M,
         body: impl FnOnce() -> Vec<Node<M>>,
     ) -> Node<M> {
-        let (name, content) = match &self.header {
-            Header::Words(label) => (None, label.nodes()),
-            Header::Drawn { name, nodes } => (
-                Some(name.as_str()),
-                nodes
-                    .iter()
-                    .map(|n| n.clone().map(|never| match never {}))
-                    .collect(),
-            ),
-        };
         let header = self
-            .button
-            .iter()
-            .fold(el(Tag::Button), |button, (a, v)| button.set(*a, v.as_str()))
-            .set(Class, "tap fold")
-            .set(Type, "button")
-            .set(AriaExpanded, self.fold.aria())
-            .set(AriaControls, self.body_id.as_str())
-            .set(AriaLabel, name)
-            .click(flip)
-            .child(content)
+            .button("tap fold", flip)
+            .child(self.header.nodes())
             .child(el(Tag::Span).set(Class, "chevron").node())
             .node();
-        let region = match self.fold {
-            Fold::Shut => None,
-            Fold::Open => Some(
-                el(Tag::Div)
-                    .set(Id, self.body_id.as_str())
-                    .set(Class, "fold-body")
-                    .child(body())
-                    .node(),
-            ),
-        };
         el(Tag::Div)
             .set(Class, format!("disclosure {class}").trim_end())
             .child(header)
-            .child(region)
+            .child(self.region("fold-body", body))
             .node()
     }
 }

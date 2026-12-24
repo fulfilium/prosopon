@@ -4,7 +4,8 @@ use std::num::{NonZeroU8, NonZeroU16};
 
 use viewtree::Attr::{
     self, AriaDescribedby, AriaInvalid, Autocapitalize, Autocomplete, Autocorrect, Class,
-    EnterKeyHint, For, Id, Inputmode, Maxlength, Min, Placeholder, Rows, Spellcheck, Type, Value,
+    EnterKeyHint, For, Id, Inputmode, Max, Maxlength, Min, Placeholder, Rows, Spellcheck, Type,
+    Value,
 };
 use viewtree::node::{El, el, text};
 use viewtree::{Key, Node, Tag};
@@ -43,6 +44,55 @@ impl Date {
             year,
             month: u8::try_from(month).ok()?,
             day: u8::try_from(day).ok()?,
+        })
+    }
+}
+
+/// The days a `Day` field offers, both ends included. A range that ends before it starts is no value.
+///
+/// ```
+/// use components::{Date, Days};
+/// let (first, last) = (Date::parse("2026-03-01").unwrap(), Date::parse("2026-03-31").unwrap());
+/// assert!(Days::between(first, last).is_some());
+/// assert_eq!(Days::between(last, first), None);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Days {
+    first: Option<Date>,
+    last: Option<Date>,
+}
+
+impl Days {
+    /// Every day.
+    pub const ANY: Self = Self {
+        first: None,
+        last: None,
+    };
+
+    /// `first` and every day after it.
+    #[must_use]
+    pub const fn since(first: Date) -> Self {
+        Self {
+            first: Some(first),
+            last: None,
+        }
+    }
+
+    /// `last` and every day before it.
+    #[must_use]
+    pub const fn until(last: Date) -> Self {
+        Self {
+            first: None,
+            last: Some(last),
+        }
+    }
+
+    /// `first`, `last` and the days between them; `None` when `last` is before `first`.
+    #[must_use]
+    pub fn between(first: Date, last: Date) -> Option<Self> {
+        (first <= last).then_some(Self {
+            first: Some(first),
+            last: Some(last),
         })
     }
 }
@@ -86,8 +136,8 @@ pub enum Unkeyed {
     /// Words over lines: one line high when empty, growing with its content to `most` lines and then scrolling. `Enter`
     /// starts a new line.
     Lines { most: NonZeroU8 },
-    /// A day, picked in the browser's own date input, not before `min`. `Enter` and `Escape` are its date picker's.
-    Day { min: Option<Date> },
+    /// One of these days, picked in the browser's own date input. `Enter` and `Escape` are its date picker's.
+    Day(Days),
 }
 
 /// Either kind, as the laws and the drawing see it.
@@ -266,7 +316,7 @@ pub fn field<K: Kind, A: 'static>(
     let kind: AnyKind = lent.kind.into();
     let tag = match kind {
         AnyKind::Unkeyed(Unkeyed::Lines { .. }) => Tag::Textarea,
-        AnyKind::Keyed(_) | AnyKind::Unkeyed(Unkeyed::Day { .. }) => Tag::Input,
+        AnyKind::Keyed(_) | AnyKind::Unkeyed(Unkeyed::Day(_)) => Tag::Input,
     };
     let typed = el(tag)
         .set(Id, lent.id.as_str())
@@ -310,9 +360,10 @@ pub fn field<K: Kind, A: 'static>(
         AnyKind::Unkeyed(Unkeyed::Lines { most }) => typed
             .set(Rows, "1")
             .set(Attr::Data("most"), most.to_string()),
-        AnyKind::Unkeyed(Unkeyed::Day { min }) => typed
+        AnyKind::Unkeyed(Unkeyed::Day(days)) => typed
             .set(Type, "date")
-            .set(Min, min.map(|day| day.to_string())),
+            .set(Min, days.first.map(|day| day.to_string()))
+            .set(Max, days.last.map(|day| day.to_string())),
     };
     el(Tag::Div)
         .set(Class, "field")
@@ -419,8 +470,17 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
                 drawn(&Field::new(
                     "due",
                     "Due",
-                    Unkeyed::Day { min: Some(day) },
+                    Unkeyed::Day(Days::since(day)),
                     "2026-03-05",
+                )),
+            ),
+            (
+                "a day that has passed",
+                drawn(&Field::new(
+                    "watered",
+                    "Last watered",
+                    Unkeyed::Day(Days::until(day)),
+                    "2026-02-27",
                 )),
             ),
         ],

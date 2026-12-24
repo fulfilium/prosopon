@@ -28,6 +28,10 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   and, only while open, a region the caller fills (`drawn(flip, body)`; the part does not own the body). Its answer is
   `Press`. `Fold` (`Shut`, `Open`) is the page's state and is a `clocked::Part`, so folds live in one `Keyed<FoldKey, Fold>`
   and `reconcile` drops the folds whose key went.
+- `unfolds(disclosure)` draws a `Disclosure` as an item of a list, a title over its facts. `.lead(control)` puts a control
+  at its leading edge (of a checkbox only the box is drawn, so its label names what it ticks), `.fact(key, line)` adds a
+  line under the title, words or a drawn node, `.foot(controls)` adds controls under the facts, and `.draw(flip, body)`
+  draws it. A shut title ends after three lines. The items stand in a `Ul "unfolding"`, which is one card.
 - `Field` is words or a day typed in a control: a `Label` (required), a kind, the text, an optional hint and a `Said`. The
   kind's type says which keys the field hears. `Keyed` is a control of one line, whose answer is `Heard`: `Typed(text)`,
   and a plain `Enter` or `Escape`, which the browser then does nothing with. It is `Line { most }`, `Search { most }`,
@@ -35,7 +39,7 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   `Verbatim { case, most }` (a code or a secret: the keyboard does not complete, correct or spell-check it, and `Case` says
   whether it is left `AsTyped` or set in `Capitals`). `Unkeyed` leaves both keys to the control and its answer is `Typed`
   alone: `Lines { most }` is a textarea one line high that the host grows to `most` lines and then scrolls, showing its
-  last line, and keeps Enter for a new line; `Day { min }` is the browser's date input (a `Date` is read once from
+  last line, and keeps Enter for a new line; `Day(days)` is the browser's date input (a `Date` is read once from
   `YYYY-MM-DD`). The `most` of a `Keyed` kind is an optional limit in characters (`maxlength`). A `Said::Refused(words)` is
   drawn once, under the field, which is `aria-invalid` and `aria-describedby` it. The page's `id` for it is also the
   `data-field` that `Focus` names.
@@ -75,7 +79,7 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   one control, and a refusal is marked on the control, named by it and drawn once.
 - `web/src/prosopon/tokens.css` is the look as custom properties, each with a default (colour, space, type, shape, layer, motion). Its motion block is written from
   `components::motion` by `tests/contract.rs`, which fails when the file is stale. A page links it first and overrides a token on `:root`.
-- `web/src/prosopon/components.css` gives `.tap` its thumb height, `.choice` its look, `.toggle` (and, as a switch, its track), `.checkbox`, `.button`, `.fold`, `.field`, `.sheet` and `.actions` their looks,
+- `web/src/prosopon/components.css` gives `.tap` its thumb height, `.choice` its look, `.toggle` (and, as a switch, its track), `.checkbox`, `.button`, `.fold`, `.unfolds`, `.field`, `.sheet` and `.actions` their looks,
   over the tokens, with no colour, duration or size of its own that a token names.
 - `components.ts`, written by `scripts/wire.sh`, holds the wire types of `Settle`, `Share`, `PointerEvent`, `Inset` and `Key`.
 - A view hands the CSS a number as `data-prop-x`, which the painter also sets as the custom property `--x`: a sheet's
