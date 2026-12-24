@@ -344,7 +344,8 @@ read. Each case's cost is held down by the diagnostic of §3.6.
 | motion | `--m-answer` (120 ms), `--m-leave` (180 ms), `--m-enter` (270 ms), `--m-toast` (5 s); `--c-enter`, `--c-leave` |
 
   A new application links the two files and draws correctly with no stylesheet of its own. One that wants its own look
-  writes its `tokens.css` from its own `Look`. Durations are Rust constants in `components::motion`. The contract test
+  writes its `tokens.css` from its own `Look`, and puts the files of the look's typefaces beside it: the file names them.
+  `web/looks/warm/` is `look::WARM` with its three, which the flake gives as `looks.warm`. Durations are Rust constants in `components::motion`. The contract test
   writes the whole file, as `contract.rs` writes the wire types.
 
 - **A catalogue: the README and a gallery.** The README gives each piece one line in the person's

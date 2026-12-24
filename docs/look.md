@@ -1,9 +1,8 @@
 # The look: a function from a few chosen things to every value the parts read
 
-Status: the functions and their laws are in `components::look`, and `tokens.css` is written from them (step 1 of §9). Button,
-page, sheet, item, list, field, choice, chips, checkbox and a talk are in roles (step 2); the source field
-still has its own boxes. The drawings' markup is written by hand, with some classes that no part emits yet.
-`components::look` does not have the width of a voice and `on-chosen`: only look c needs them, and it is not built.
+Status: built (§9). The functions and their laws are in `components::look`, every part is in roles, the recipe box
+(`web/recipes`) stands in the warm look and the gallery (`web/gallery`) in the default one. The source field still has its own
+boxes.
 
 ## 1. What a look means
 
@@ -26,8 +25,6 @@ The value of a role is **derived**, so nobody has to check it. These cannot come
 ground, a title smaller than its text, a gap inside a group wider than the gap between groups.
 
 `crates/components/src/look.rs` is this function, and its tests hold the laws marked **tried** over random looks.
-`docs/look/look.rs` is the same function as it was tried for the drawings, with look c. A law marked with a step of §9 has no
-test yet.
 
 ## 2. Two pieces, and everything else is made of them
 
@@ -62,12 +59,12 @@ white`; on a dark paper the distance is `1.6 · d` and is measured from that pap
 |---|---|---|
 | `ground`, `raised`, `sheet` | the page, a thing on it (a card, a field), a layer over it | the paper, and small steps from it. By day a sheet is the paper itself, and the scrim parts it from the page |
 | `fill` | a thing at rest that can be pressed; what the other person said | the paper's own hue, 0.06 away (0.08 dark) |
-| `chosen`, `on-chosen` | what this person did: chose, ticked, said | the ramp, 0.09 away (0.13 dark); in c the marker itself, with a dark ink of its own |
+| `chosen` | what this person did: chose, ticked, said | the ramp, 0.09 away (0.13 dark) |
 | `ink`, `note` | words; words beside them | the paper's hue, almost grey |
 | `title`, `heading` | the names of a page and of a group | the ramp, or `ink`: the look chooses |
 | `act` | the words of anything that can be pressed | the ramp, or `ink` |
-| `main`, `on-main` | the one main act | the chosen colour, darker only as far as its words ask, then lighter until it stands 3:1 off its page; `ink` in c |
-| `main-held` | the main act under a finger | the same ramp, 0.07 darker; in the drawings of c, nearer to the paper |
+| `main`, `on-main` | the one main act | the chosen colour, darker only as far as its words ask, then lighter until it stands 3:1 off its page |
+| `main-held` | the main act under a finger | the same ramp, 0.07 darker |
 | `rule` | a mark between things | the ramp or grey |
 | `edge` | the edge of a control | grey in every look, so that a refusal alone is red |
 | `danger` | a refusal | a red ramp of its own, and always with a sign beside it |
@@ -79,7 +76,7 @@ the four needs are those of typst-design:
 | Need | Lc | ratio | on the ground, a sheet, a raised thing | on `fill` and `chosen` |
 |---|---|---|---|---|
 | small | 90 | 7 | `ink` | |
-| body | 75 | 7 | `note`, `heading`, `danger` | `ink`, `on-chosen` |
+| body | 75 | 7 | `note`, `heading`, `danger` | `ink` |
 | subhead | 60 | 4.5 | `act`, `title` | `note`, `heading`, `danger`, `act`, `title`, `on-main` on `main` and `main-held` |
 | headline | 45 | 3 | `edge` | `edge` |
 
@@ -87,10 +84,8 @@ the four needs are those of typst-design:
 and `main` stands 3:1 off the ground, the sheet and a raised thing.
 
 The law needs a paper that leaves room for ink. `Day::paper` takes a lightness of 0.955 or more and `Night::paper` one of
-0.21 or less, both with a chroma of 0.02 or less. The looks are constants, so a middle grey does not compile. For the drawings the law was
-tried on 4,000 random colours, in the three looks and both themes, each on the look's own paper and on a random one: 48,000
-palettes. With limits of 0.93 or of 0.27 it fails. `main` was not held
-against a raised thing then; now it is, over 4,096 random looks in every test run, and a night of 0.22 fails.
+0.21 or less, both with a chroma of 0.02 or less. The looks are constants, so a middle grey does not compile. The law is tried over 4,096 random looks in
+every test run, and a night of 0.22 fails.
 
 ## 4. Type
 
@@ -98,7 +93,10 @@ The size of a role is a position on the type scale. The gap between two lines is
 of the words: `line(n) = size(n) + ½ · body`. So large words stand closer in proportion, and no role chooses a leading.
 
 A look has five voices: `title`, `heading`, `item` (the title of a thing in a list), `read` (what the person came to read)
-and `control` (what they press). A voice is a family, a weight, a width, a tracking and a case. Weight and colour part the roles before size does: an item's title is half
+and `control` (what they press). A voice is a family and a weight; `title` and `heading` also have a tracking and a case. A family
+is what the device has, or a `Face` that the page serves: a file beside `tokens.css`, and the weights that it holds. A look
+that asks a face for a weight its file lacks does not compile. A face that comes late waits for the next visit, so no words
+move on an open page. Weight and colour part the roles before size does: an item's title is half
 a step above body and heavier, and a heading is no larger than body.
 
 Laws, **tried**: sizes rise with their step; `line(n) / size(n)` falls as the step rises; `line(n) > size(n)`. Sizes are in `rem`, so a
@@ -114,7 +112,7 @@ around it: `section` holds a heading and one body and brings the small distance,
 one, so a caller sets neither. A thing 44 px tall whose words are 20 px tall brings space of its own, so the parts measure from words and not
 from boxes.
 
-In the drawings the page's words, its lists and its fields begin at one gutter (20 px); `page` and the sheet have it. Words inside a card, a field or a bubble begin at
+The page's words, its lists and its fields begin at one gutter (20 px), which `page` and the sheet have. Words inside a card, a field or a bubble begin at
 that thing's own inset. A quiet act has no box, so its words stand on the gutter and its target reaches past it.
 
 The inset of a bubble is two of the distances: 8 px above and below its words, 16 px beside them. The bubbles of one person
@@ -124,7 +122,8 @@ every look, because it says "somebody said this" and not whose application it is
 
 ## 6. Depth and motion
 
-Depth is a role with three values: at rest, raised, over the page. Tone says it, without a shadow. The chosen part of
+Depth is a role with three values: at rest, raised, over the page. Tone says it, without a shadow. A sheet comes from the
+foot of a phone, where the thumb is. On a wide screen it stands in the middle, no wider than 34 rem, and fades. The chosen part of
 a choice has the outer corner less the distance between them, so the two are concentric.
 
 | Role | Time | Curve | Under reduced motion |
@@ -154,17 +153,23 @@ where it stands; a page that opens does not, and what a person removed is gone a
   (`laws::one_main_act`).
 - **The way back** is a quiet act with an arrow, and **More** is a quiet act at the other end of the same line.
 - **A title stands over its facts**: `Title::new(words).facts(run)` takes the facts one by one, and the look draws the mark
-  between them (a diamond in a, a dot in b and c). `item` and `page` both take a `Title`, so a thing has one head in its
+  between them (a diamond in `WARM`, a dot in `PLAIN`). `item` and `page` both take a `Title`, so a thing has one head in its
   list and on its page, and a refusal stands in the same place in both.
 - **A list draws its own edges**: `rows(parts)` and `numbered(parts)` give each part a row, and the look says what parts
   two rows (`Between`) and whether a list stands on a raised ground or on the page (`Group`). `section(heading, body)`
-  sets a heading nearer to what it names than to what comes before.
+  sets a heading nearer to what it names than to what comes before. In a form that heading is a label. A look whose lists
+  stand on no ground draws one rule under a page's head, where groups follow it.
+- **Two halves**: `halves(parts)` is what a page is read by and what it leads to: a search and what it found, the ingredients
+  and the method. On a phone they stand under one another, and from 56 rem beside one another, where a title with no way back
+  stands on the first line of the list.
 - **Chosen, ticked and said are one role**, so the words of a chip, a checkbox and an ingredient are ink and not links.
   The ground is `chosen`, and a second sign stands beside it for an eye that does not part the two tones: a check in a chip
   and a box, the edge of a control round a chosen option, an edge in the colour of the words round a box and a switch. The
   tone, the weight and the place of the words stay, so choosing moves nothing. While a press waits, the part dims.
 - **A field** is a raised ground with an edge at 3:1, the same for every kind and in both looks. The label of a search
-  stands inside it. A card has no edge. Between two rows stands one rule, or space.
+  stands inside it. What does not fit yet (`Said::Unfit`) is said once the person has left the field, in room that is kept
+  while they type; what was refused (`Said::Refused`) is said at once. Both have a sign. An `entry` is a field with the
+  button that takes it away. A card has no edge. Between two rows stands one rule, or space.
 - **A talk** is a sequence of messages: who, when, and in which words. What stands over a
   message follows from the message before it: its time, where an hour or more lies between them, and who says it, there
   and where another person begins. So a message that comes changes itself and at most the one after it. What the person said stands at the end side on `chosen`, and what others said at the start side on `fill`;
@@ -178,10 +183,10 @@ Send, a tick and Save take at once. "On its way" and "done" look the same on pur
 | | Send in a talk | Save in the form | A tick |
 |---|---|---|---|
 | before | the words in the field, Send filled | the form, Save filled at its foot | an empty box, words in ink |
-| cannot be done yet | the field is empty and Send is quiet; a screen reader says "Write a message first" | Save is quiet, with the reason under its name: "Give it a title first", "Time is a whole number of minutes"; a field that does not fit has a red edge | does not happen |
+| cannot be done yet | the field is empty and Send is quiet; a screen reader says "Write a message first" | Save is quiet, with the reason under its name: "Give it a title first", "Time is a whole number of minutes"; once the person has left the time, its edge is red and the reason stands under it too | does not happen |
 | just tapped (within 100 ms) | Send sinks a little and darkens | Save sinks a little and darkens | the row takes the fill tone |
 | on its way | the bubble stands at the end of the talk, the field is empty | the sheet leaves, the recipe has its new facts | the box is ticked, the words go to the note tone |
-| not saved after 10 s | "Not saved yet. Still trying." once, at the end of the talk, in room that is always kept | the same words where the facts stand | does not happen: a tick stays on this device |
+| not saved after 10 s | "Not saved yet. Still trying." once, at the end of the talk, in room that is always kept | the same words where the facts stand; in a list they would change a row that nobody touched, so they wait behind "1 update" and "Show" | does not happen: a tick stays on this device |
 | kept, no connection | "No connection. What you write is kept here." at the foot, over the field | the same line at the foot of the page | does not happen |
 | refused | a sign and the reason under the bubble ("Too many messages at once. Wait a minute."), and "Try again" | a sign and the reason where the facts stand ("Only the people of this box may change it."); Edit opens the form as the person left it, with the reason above Save | does not happen |
 | done | as on its way | as on its way | as on its way |
@@ -218,21 +223,22 @@ Code gets simpler where the parts read: one `components.css` with roles, and no 
 the values come from: the functions here replace a list of values written by hand. That is worth it, because an
 application changes one colour and need not check a single pair.
 
-## 8. The three looks
+## 8. The two looks
 
-| | a | b | c |
-|---|---|---|---|
-| for | the maintainer's own applications | the library's default | an application with a loud voice of its own |
-| colour | maroon, in titles, acts and marks | blue, in acts alone | a marker's yellow-green, only under what the person did |
-| paper | warm | cool, near white; groups on cards | white |
-| type | Crimson Pro titles, a cut of Source Serif 4 for text, of Source Sans 3 for controls | the device's own typeface | a cut of Mona Sans, narrow and heavy in titles |
-| type ratio | 1.2 | 1.2 | 1.25 |
-| marks | dashed rules, diamonds | hairlines, dots | hairlines, square corners |
-| typefaces served | 67,992 bytes | 0 | 65,812 bytes |
+| | `WARM` | `PLAIN` |
+|---|---|---|
+| for | the maintainer's own applications | the library's default |
+| colour | maroon, in titles, acts and marks | blue, in acts alone |
+| paper | warm | cool, near white; groups on cards |
+| type | Crimson Pro titles, a cut of Source Serif 4 for text, of Source Sans 3 for controls | the device's own typeface |
+| type ratio | 1.2 | 1.2 |
+| marks | dashed rules, diamonds | hairlines, dots |
+| typefaces served | 67,992 bytes: 15,332, 33,888 and 18,772 | 0 |
+| where | `web/looks/warm/` | `web/src/prosopon/tokens.css` |
 
-The typefaces are cut to Latin letters and served by the page. All four are under the SIL Open Font License, which stands
-beside them in `fonts/OFL.txt`. Three of them reserve their name, so their cut copies are called Prosopon Serif, Prosopon
-Sans and Prosopon Marker.
+The typefaces are cut to Latin letters and served by the page. All three are under the SIL Open Font License, which stands
+beside them in `web/looks/warm/OFL.txt`. Two of them reserve their name, so their cut copies are called Prosopon Serif and
+Prosopon Sans.
 
 ### What each concept is
 
@@ -245,6 +251,10 @@ Sans and Prosopon Marker.
 | `Title` | a name over one line: facts, "still trying", or a refusal | the recipe held its facts apart and joined them for the page | a mark changes only words | a line is one of three | the list's own facts line, the page's own refusal |
 | `rows`, `numbered`, `section` | a run of parts, each in a row; a heading over a body | `Layout` is the run | one row for each part, in order, under its key | an item is a `div`, and only the list makes the row | four ways to draw a list, two ways to draw a heading |
 | `Between`, `Group` | what parts two things of a run; whether a list stands on a ground | no | every choice gives every token | closed choices | the border and margins of an item |
+| `Face`, `Family` | a typeface's file and the weights in it; what the device has, or a face | a family was text, and the file, its weights and its rule were written by hand | each look's stylesheet names each of its faces once, and the file is beside it | a weight that the file lacks does not compile | `fonts.css` |
+| `Said::Unfit` | words that do not fit yet, against words that were refused | only as Save's reason, far from the field | said and marked as a refusal is | a field says one of three | – |
+| `entry` | one of several fields that can go | `field` beside a button, in the form | its one button is named by what it removes | it has both | the form's row with "Remove" in words |
+| `halves` | a run of two parts, read by and led to | `column` is the run | those of a layout | – | – |
 | `Body::Writing` | a page whose main act sends its field | `Body` holds the act | one main act in a layer | `Body` has room for one | the CSS rule that knew a search by its input: a search and this field are one case, a label inside |
 
 ## 9. The order of the work
@@ -254,10 +264,10 @@ Sans and Prosopon Marker.
    same change, and `components.css` reads the new ones.
 2. **The parts in roles**, group by group: button, page and sheet (done); item, list and facts (done); field, choice, chips and checkbox (done); the talk (done).
 3. **Motion (done)**: what answers, enters and leaves.
-4. **The recipe box** in look a and **the gallery** in the default look, each also in the dark.
+4. **The recipe box** in `WARM` and **the gallery** in `PLAIN`, each also in the dark and wide (done). Their pictures are in
+   `web/e2e/recipes/` and `web/e2e/gallery/`, so the drawings of the first step are gone.
 
 No old token stays beside a new one: each step moves every use.
-`docs/look/` holds the drawings until step 4, which deletes it: the applications then draw these screens.
 
 ## 10. Whose rules these are
 
@@ -266,6 +276,5 @@ proportion to their distance from white, the 1.2 scale, the dashed rule and the 
 [typst-design](https://github.com/bmabsout/typst-design) (MIT, © 2026 Bassel El Mabsout). They are written again here in
 Rust. Nothing depends on that repository.
 
-The looks depart from it in three things. Notes on a tone need Lc 60 and not 75: they are short and stand beside words that
-pass 75. The dashed rule has dashes 4 px long, where typst-design has round dots 6 pt apart. A look can take its titles in ink
-and its colour as a marker, which typst-design does not have.
+The looks depart from it in two things. Notes on a tone need Lc 60 and not 75: they are short and stand beside words that
+pass 75. The dashed rule has dashes 4 px long, where typst-design has round dots 6 pt apart.
