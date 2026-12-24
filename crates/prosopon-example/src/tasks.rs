@@ -21,7 +21,7 @@ use viewtree::state::{Part, Writers};
 pub type Kind = Composed<Todo>;
 
 /// Where a task stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Standing {
     Open,
     Done,
@@ -29,7 +29,7 @@ pub enum Standing {
     Disputed,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Task {
     pub title: String,
     pub standing: Standing,

@@ -13,30 +13,37 @@ help: the trait `Optic<_>` is not implemented for `Sheet`
    | ^^^^^^^^^^^^
    = note: a field of the page's state is `Via::<State, StateField>::new()`: the `Parts` derive names the marker after the struct and the field
    = note: a keyed part's entries are `Each::<Part>::new()`, a sum's case is a type that implements `Prism`, and `Then(outer, inner)` joins two
-help: the following other types implement trait `Optic<A>`
-  --> $WORKSPACE/crates/viewtree/src/optic.rs
-   |
-   | / impl<S: Parts, F: Field<S>> Optic<S::Known> for Via<S, F>
-   | | where
-   | |     F::P: 'static,
-   | |__________________^ `Via<S, F>` implements `Optic<<S as Parts>::Known>`
-...
-   | / impl<P> Optic<KnownPart<P>> for Each<P>
-   | | where
-   | |     P: Part + 'static,
-   | |     P::Value: Entries<Key = P::Key>,
-   | |____________________________________^ `Each<P>` implements `Optic<KnownPart<P>>`
-...
-   |   impl<E: Entries> Optic<E> for All<E> {
-   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `All<E>` implements `Optic<E>`
-...
-   |   impl<A, O: Optic<A>, P: Optic<O::Focus>> Optic<A> for Then<O, P> {
-   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Then<O, P>` implements `Optic<A>`
+   = help: the following other types implement trait `Optic<A>`:
+             `All<E>` implements `Optic<E>`
+             `Each<P>` implements `Optic<KnownPart<P>>`
+             `Only<O, F>` implements `Optic<A>`
+             `Then<O, P>` implements `Optic<A>`
+             `Via<S, F>` implements `Optic<<S as Parts>::Known>`
 note: required by a bound in `over`
   --> $WORKSPACE/crates/viewtree/src/optic.rs
    |
-   | pub fn over<A, O, C, M>(
+   | pub fn over<A, O, W, C, M>(
    |        ---- required by a bound in this function
 ...
    |     O: Optic<A>,
    |        ^^^^^^^^ required by this bound in `over`
+
+error[E0277]: `Sheet` is not an optic
+  --> tests/diagnostics/optic.rs:14:9
+   |
+14 |         |(), (), _, ()| view! { P "para" ["Shut"] },
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `over` and `list` take the way into a part, not the part's value
+   |
+help: the trait `Optic<State>` is not implemented for `Sheet`
+  --> tests/diagnostics/optic.rs:6:1
+   |
+ 6 | struct Sheet;
+   | ^^^^^^^^^^^^
+   = note: a field of the page's state is `Via::<State, StateField>::new()`: the `Parts` derive names the marker after the struct and the field
+   = note: a keyed part's entries are `Each::<Part>::new()`, a sum's case is a type that implements `Prism`, and `Then(outer, inner)` joins two
+   = help: the following other types implement trait `Optic<A>`:
+             `All<E>` implements `Optic<E>`
+             `Each<P>` implements `Optic<KnownPart<P>>`
+             `Only<O, F>` implements `Optic<A>`
+             `Then<O, P>` implements `Optic<A>`
+             `Via<S, F>` implements `Optic<<S as Parts>::Known>`

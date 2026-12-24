@@ -28,7 +28,7 @@
         common = commonOf rustSrc;
 
         # The applications this repository builds: each is the crate `prosopon-<name>` and the page `web/src/<name>`.
-        names = [ "counter" "example" "slides" "viewer" "source" "tiles" "hosts" "gallery" "recipes" ];
+        names = [ "counter" "board" "example" "slides" "viewer" "source" "tiles" "hosts" "gallery" "recipes" ];
 
         # A crate as a browser module: `wasm-bindgen`'s script and wasm, the wasm then through `wasm-opt`, which drops the name
         # section (more than half of an application's module) and shrinks the code. `wasm-bindgen-cli` is pinned in lockstep
@@ -123,7 +123,7 @@
           mkdir -p $out/typst
           cp ${typesetFullWasm}/web/typeset.js ${typesetFullWasm}/web/typeset_bg.wasm ${fonts}/*.ttf $out/typst/
         '';
-        assets = { counter = pkgs.emptyDirectory; example = pkgs.emptyDirectory; slides = typeset; viewer = typeset; source = typesetSource; tiles = pkgs.emptyDirectory; hosts = pkgs.emptyDirectory; gallery = pkgs.emptyDirectory; recipes = pkgs.emptyDirectory; };
+        assets = { counter = pkgs.emptyDirectory; board = pkgs.emptyDirectory; example = pkgs.emptyDirectory; slides = typeset; viewer = typeset; source = typesetSource; tiles = pkgs.emptyDirectory; hosts = pkgs.emptyDirectory; gallery = pkgs.emptyDirectory; recipes = pkgs.emptyDirectory; };
 
         # The page, bundled with the module and ready to serve.
         pageOf = name: pkgs.stdenv.mkDerivation {
