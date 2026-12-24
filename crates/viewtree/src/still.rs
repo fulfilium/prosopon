@@ -41,6 +41,22 @@ pub enum Still {
     Waiting { rows: u32 },
 }
 
+/// What the page tells its reader of what readings brought. A new row is one that no step of the person's own, no
+/// answer to them and no load brought, and that has not been in view since: the page draws it out of view, or waits with it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "host", derive(serde::Serialize, ts_rs::TS))]
+#[cfg_attr(feature = "host", serde(tag = "type"))]
+pub enum News {
+    None,
+    New {
+        rows: u32,
+    },
+    /// No row is new, and the picture waits because `rows` rows would change, move or go.
+    Changed {
+        rows: u32,
+    },
+}
+
 /// Whether the newest view may replace the one shown while `window` is on the screen. Rows in `window`
 /// that the shown view no longer holds are not on the screen, and are not asked about.
 #[must_use]
@@ -68,8 +84,19 @@ pub fn still<M: Clone>(shown: &Node<M>, newest: &Node<M>, window: &Window) -> St
         return Still::Taken;
     }
     Still::Waiting {
-        rows: u32::try_from(differing.len()).unwrap_or(u32::MAX).max(1),
+        rows: count(differing.len()).max(1),
     }
+}
+
+pub(crate) fn count(rows: usize) -> u32 {
+    u32::try_from(rows).unwrap_or(u32::MAX)
+}
+
+/// The rows of `newest` that `shown` lacks.
+pub(crate) fn added<M: Clone>(shown: &Node<M>, newest: &Node<M>) -> BTreeSet<Path> {
+    let old: BTreeSet<Path> = rows(shown).into_iter().map(|(path, _)| path).collect();
+    let new = rows(newest).into_iter().map(|(path, _)| path);
+    new.filter(|path| !old.contains(path)).collect()
 }
 
 /// The rows that are added, removed, moved or drawn differently.
