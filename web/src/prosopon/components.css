@@ -433,12 +433,16 @@
 .unfolds-head::before {
   flex: none;
   box-sizing: border-box;
-  width: 0.6em;
-  height: 0.6em;
+  width: 0.5em;
+  height: 0.5em;
   border-right: 2px solid currentcolor;
   border-bottom: 2px solid currentcolor;
   transform: rotate(-45deg) translate(-0.15em, -0.15em); /* points right when shut, about the middle of what shows */
   transition: transform var(--m-answer) var(--c-enter);
+}
+
+.fold .chevron {
+  color: var(--edge);
 }
 
 .fold:dir(rtl) .chevron,
@@ -449,7 +453,12 @@
 
 .fold[aria-expanded="true"] .chevron,
 .unfolds-head:has(> .unfolds-title[aria-expanded="true"])::before {
-  transform: rotate(45deg) translate(-0.15em, -0.15em); /* points down when open */
+  transform: rotate(45deg) translate(-0.22em, -0.08em); /* points down when open, and is no nearer to the edge */
+}
+
+.fold[aria-expanded="true"]:dir(rtl) .chevron,
+.unfolds-head:has(> .unfolds-title[aria-expanded="true"]):dir(rtl)::before {
+  transform: rotate(45deg) translate(-0.08em, -0.22em);
 }
 
 /* A sheet (`Sheet`, `ActionSheet`): a scrim over the page and a panel that stands above the keyboard. The view hands
@@ -1290,7 +1299,7 @@ body:has(#view.tiled) {
 /* The press is a thumb's height and takes the box's room above and below, so a notice of one line keeps its height. */
 .toast button {
   flex: none;
-  margin-block: calc(-1 * var(--s-with));
+  margin: calc(-1 * var(--s-with)); /* and its words end as far from the side as the notice's begin */
   min-height: var(--tap);
   min-width: var(--tap);
   padding: 0 var(--s-apart);
@@ -1616,6 +1625,11 @@ body:has(#view.tiled) {
   grid-area: facts;
 }
 
+/* A title over its facts is one thing: it has more room to the next row than its two lines have between them. */
+.pile > * > .item {
+  padding-block: calc(var(--s-near) + var(--s-with));
+}
+
 /* The chevron that says a tap on the row opens it: a fold's, at the row's end. */
 .pile > * > .item:has(> .item-open) {
   padding-inline-end: calc(var(--group-inset) + 1.5em); /* em: room for the glyph */
@@ -1626,7 +1640,7 @@ body:has(#view.tiled) {
   content: "";
   position: absolute;
   top: calc(50% - 0.25em);
-  inset-inline-end: calc(var(--group-inset) - 0.1em); /* the tip of the turned box ends where the row's words may end */
+  inset-inline-end: var(--group-inset);
   width: 0.5em;
   height: 0.5em;
   color: var(--edge);
@@ -1634,7 +1648,11 @@ body:has(#view.tiled) {
 }
 
 /* Level with the title's first line, where a press stands and where a control or a body does not move it. */
-.item:has(> .item-press)::before,
+.item:has(> .item-press)::before {
+  grid-row: title;
+  top: calc(var(--tap) / 2 - var(--s-with) - 0.25em); /* the middle of the press, which gives the row back its margins */
+}
+
 .unfolds-head::before {
   top: calc(var(--tap) / 2 - 0.25em);
 }
@@ -1686,6 +1704,11 @@ body:has(#view.tiled) {
 
 .actions .action:active {
   --reach: var(--s-with);
+}
+
+/* The boxes of a list to tick stand under each other, and that is line enough. */
+.pile:not(.numbered) > :has(> .checkbox) + :has(> .checkbox)::before {
+  content: none;
 }
 
 /* What lights up has its own edges, so the rules that touch it go. */
