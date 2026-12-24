@@ -8,6 +8,12 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
 - The stateless parts are plain functions from the caller's data to a `Node<A>`, where `A` is the caller's own message.
   A tap sends the act the caller gave, or, where a part takes a `Go<A>`, follows the link it gave (`Go::Act(a)` or
   `Go::Link(address)`). The caller's state is the only state.
+- `Go::Press(when, f)` is an act told its instant: `f` gets the `Moment` the finger or the key went down. With
+  `When::Release` it acts at the click, as any button, and a finger that slides off takes it back; with `When::Down` it
+  acts as the finger comes down, for a control that is played (nothing takes it back, and a scroll that starts on it
+  presses it). A screen reader's press has only its click's instant. `Go::Act` carries no time.
+- `instant(moment)` writes an instant as the reader's browser does, in their zone and language, right across a change of
+  the clocks. A page drawn without a browser shows nothing there.
 - `label(words)` is a label's words. `button(label, go)` does one thing, and is the main act; a `Tone` draws another one: `Tone::Quiet.button(label, go)` waits beside it, and
   `Tone::Destructive.button(label, go)` takes something away. An action of a sheet takes the same `Tone`. `button_unavailable(label, why)` has no handler and
   says why to a screen reader (`aria-disabled`, and the words). A press that is on its way is the host's `aria-busy`.
