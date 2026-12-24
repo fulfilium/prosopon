@@ -48,7 +48,8 @@ pub struct Board {
     /// The one key each copy trusts to say whose a key is.
     root: PublicKey,
     copies: [Side; 2],
-    refused: Option<String>,
+    /// What the last act gave, with the words of a refusal.
+    last: Result<(), String>,
 }
 
 impl Board {
@@ -86,7 +87,7 @@ impl Board {
             root: root.public(),
             copies: [copy("ada", &ada, &bo), copy("bo", &bo, &ada)],
             schema,
-            refused: None,
+            last: Ok(()),
         })
     }
 
@@ -215,7 +216,7 @@ impl Program for OneBoard {
             Msg::Write(who, at) => board.write(who, at),
             Msg::Join => board.join(),
         };
-        board.refused = done.err().map(|error| error.to_string());
+        board.last = done.map_err(|error| error.to_string());
         Vec::new()
     }
 
@@ -224,7 +225,7 @@ impl Program for OneBoard {
             Ok(board) => board,
             Err(error) => return label(error.to_string()),
         };
-        let refused = board.refused.clone().map(label);
+        let refused = board.last.clone().err().map(label);
         let body = column(
             [
                 ("ada", board.section(Who::Ada)),
