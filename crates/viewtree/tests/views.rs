@@ -52,7 +52,7 @@ fn a_step_with_nothing_held_builds_only_the_view_it_draws() {
         for n in 1..=5 {
             rt.own(n);
             assert_eq!(rt.waiting(), 0);
-            rt.look(&[]);
+            rt.look(None, &[]);
             assert_eq!(rt.waiting(), 0);
         }
     });

@@ -37,12 +37,22 @@ export namespace still {
     return true
   }
 
-  // The first element seen that is still drawn and holds nothing seen after it (a row's own content, never the list around
-  // it, whose top stays where rows are added above) goes back to the top it had.
+  // The first element seen that is still drawn and holds nothing seen after it: a row's own content, never the list around
+  // it, whose top stays where rows are added above.
+  const first = (box: Element, shown: readonly Seen[]): Seen | undefined =>
+    shown.find((s, i) => s.node.isConnected && !s.node.contains(shown[i + 1]?.node ?? null) && moves(s.node, box))
+
+  // What the browser keeps in its place when something before it changes. It keeps nothing in a box that is not scrolled.
+  export const anchor = (box: Element, shown: readonly Seen[], idOf: (n: Node) => number | undefined): number | undefined => {
+    const kept = box.scrollTop > 0 ? first(box, shown) : undefined
+    return kept === undefined ? undefined : idOf(kept.node)
+  }
+
+  // Gives the first element seen the top it had.
   export const keep = (box: Element, shown: readonly Seen[]): void => {
-    const first = shown.find((s, i) => s.node.isConnected && !s.node.contains(shown[i + 1]?.node ?? null) && moves(s.node, box))
-    if (first === undefined) return
-    const by = first.node.getBoundingClientRect().top - first.top
+    const kept = first(box, shown)
+    if (kept === undefined) return
+    const by = kept.node.getBoundingClientRect().top - kept.top
     if (by !== 0) box.scrollTop += by
   }
 

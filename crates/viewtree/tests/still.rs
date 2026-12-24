@@ -3,11 +3,13 @@
 //! ids that are no row at all), and readings arrive in any order.
 
 use proptest::prelude::*;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use viewtree::node::{el, text};
+use viewtree::patch::Patch;
 use viewtree::program::{Hearing, Source, Whose};
 use viewtree::state::ObjectKey;
-use viewtree::{Covered, Node, Program, Runtime, Tag};
+use viewtree::still::{Still, still};
+use viewtree::{Covered, Node, Painter, Program, Runtime, Tag};
 
 #[derive(Clone, Debug)]
 enum Msg {
@@ -85,7 +87,8 @@ fn rows() -> impl Strategy<Value = Rows> {
 enum Step {
     Reading(Rows),
     Bump(u8),
-    Look(u64),
+    /// What the browser keeps in its place, and the ids in view, as bits.
+    Look(Option<u32>, u64),
 }
 
 fn steps() -> impl Strategy<Value = Vec<Step>> {
@@ -93,7 +96,8 @@ fn steps() -> impl Strategy<Value = Vec<Step>> {
         prop_oneof![
             rows().prop_map(Step::Reading),
             (0u8..6).prop_map(Step::Bump),
-            any::<u64>().prop_map(Step::Look),
+            (proptest::option::of(1u32..41), any::<u64>())
+                .prop_map(|(anchor, mask)| Step::Look(anchor, mask)),
         ],
         0..12,
     )
@@ -110,7 +114,7 @@ fn after(steps: &[Step]) -> Runtime<List> {
         match step {
             Step::Reading(rows) => drop(rt.reading(Msg::Reading(rows.clone()))),
             Step::Bump(key) => drop(rt.own(Msg::Bump(*key))),
-            Step::Look(mask) => drop(rt.look(&ids(*mask))),
+            Step::Look(anchor, mask) => drop(rt.look(*anchor, &ids(*mask))),
         }
     }
     rt
@@ -330,4 +334,81 @@ fn cases() -> u32 {
         .ok()
         .and_then(|n| n.parse().ok())
         .unwrap_or(256)
+}
+
+/// Two lists, each under a heading: the rows of each, by key and height.
+type Lists = [Rows; 2];
+
+fn page(lists: &Lists) -> Node<Msg> {
+    let list = |name: &str, rows: &Rows| {
+        let rows = rows.iter().map(|&(key, height)| {
+            let row = el(Tag::Li).child(text(height.to_string()));
+            (format!("{name}{key}"), row.node())
+        });
+        [
+            el(Tag::H2).child(text(name)).node(),
+            el(Tag::Ul).rows(rows).node(),
+        ]
+    };
+    let [first, second] = lists;
+    let parts = list("a", first).into_iter().chain(list("b", second));
+    parts.fold(el(Tag::Div), viewtree::node::El::child).node()
+}
+
+/// The headings and the rows of the page from the top down, each with the place of its top; a heading has no key.
+fn tops(lists: &Lists) -> Vec<((usize, Option<u8>), u32)> {
+    let blocks = lists.iter().enumerate().flat_map(|(list, rows)| {
+        let rows = rows
+            .iter()
+            .map(move |&(key, height)| ((list, Some(key)), u32::from(height) + 1));
+        std::iter::once(((list, None), 1)).chain(rows)
+    });
+    blocks
+        .scan(0, |top, (block, height)| {
+            *top += height;
+            Some((block, *top - height))
+        })
+        .collect()
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(cases()))]
+
+    /// The page beside a browser: it keeps the first heading or row in view in its place, or the start of the page where
+    /// that is in view. No row in view moves by what the page takes in, and what changes only over that first thing
+    /// or under the rows is always taken.
+    #[test]
+    fn no_row_in_view_moves_where_the_browser_keeps_the_first_thing_in_view(
+        shown in [rows(), rows()], news in [rows(), rows()], more in rows(), from in 0usize..14, count in 1usize..8, scrolled in any::<bool>(),
+    ) {
+        let (painter, patches) = Painter::start(page(&shown));
+        let ids = patches.iter().filter_map(|patch| match patch {
+            Patch::Element { id, tag, .. } if *tag == Tag::H2 || *tag == Tag::Li => Some(*id),
+            _ => None,
+        });
+        let blocks: Vec<_> = tops(&shown).into_iter().zip(ids).collect();
+        prop_assert_eq!(blocks.len(), 2 + shown[0].len() + shown[1].len());
+        let from = if scrolled { from % blocks.len() } else { 0 };
+        let view = &blocks[from..blocks.len().min(from + count)];
+        let ids: Vec<u32> = view.iter().map(|(_, id)| *id).collect();
+        let anchor = scrolled.then(|| ids[0]);
+        let window = painter.window(anchor, &ids);
+
+        if still(&page(&shown), &page(&news), &window) == Still::Taken {
+            let now: BTreeMap<_, _> = tops(&news).into_iter().collect();
+            let (first, top) = view[0].0;
+            let moved = if scrolled { i64::from(now[&first]) - i64::from(top) } else { 0 };
+            for ((block, top), _) in view.iter().filter(|((block, _), _)| block.1.is_some()) {
+                prop_assert_eq!(i64::from(now[block]) - i64::from(*top), moved);
+            }
+        }
+
+        let mut after = shown.clone();
+        after[1].extend(more.iter().map(|&(key, height)| (key + 10, height)));
+        // The first list is over the second heading, and out of view where that comes first in view.
+        if scrolled && blocks[from].0.0.0 == 1 {
+            after[0].clone_from(&news[0]);
+        }
+        prop_assert_eq!(still(&page(&shown), &page(&after), &window), Still::Taken);
+    }
 }

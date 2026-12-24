@@ -10,8 +10,10 @@
 //! ids the browser reports ([`Painter::window`]).
 //!
 //! The window is kept when each of its rows is in the new view, in the same order, with the same rows between them,
-//! each drawing exactly what it drew. Rows before the first or after the last may come, go, grow or move: the
-//! browser's scroll anchoring holds the place, because the anchor is a window row and no window row changes.
+//! each drawing exactly what it drew. Rows after the last may come, go, grow or move. So may rows before the place where
+//! the window begins: the browser's scroll anchoring makes up for them, because its anchor is the first thing in view.
+//! That is a heading while one is in view above the rows, and a page that stands at its start has no anchor, so there a
+//! row that comes in front of the rows in view would move them, and waits.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -21,14 +23,27 @@ use crate::paint::{Painter, stays};
 /// The keys from the root down to a row that is in no other row.
 pub type Path = Vec<String>;
 
-/// The rows in view, in document order.
+/// The rows in view, in document order, and the place of the first thing in view, which the browser keeps where it is
+/// while the page is scrolled. A page that stands at its start keeps nothing: the place is then the root.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Window(pub(crate) Vec<Path>);
+pub struct Window {
+    pub(crate) from: Place,
+    pub(crate) rows: Vec<Path>,
+}
+
+/// The way from the root down to a node, as the painter keeps nodes from one view to the next.
+pub(crate) type Place = Vec<Turn>;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Turn {
+    Nth(usize),
+    Key(String),
+}
 
 impl Window {
     #[must_use]
     pub fn paths(&self) -> &[Path] {
-        &self.0
+        &self.rows
     }
 }
 
@@ -66,22 +81,29 @@ pub fn still<M: Clone>(shown: &Node<M>, newest: &Node<M>, window: &Window) -> St
     let differing = differing(&old, &new);
 
     let seen: Vec<&Path> = window
-        .0
+        .rows
         .iter()
         .filter(|p| old.iter().any(|(q, _)| q == *p))
         .collect();
-    // A viewport shows every row from the first window row to the last, whichever of them the report names.
-    let run = |rows: &[(Path, Node<M>)]| -> Vec<Path> {
+    // A step of the person's own may have taken the first thing away since the browser reported it.
+    let from: &[Turn] = match rows_before(shown, &window.from) {
+        Some(_) => &window.from,
+        None => &[],
+    };
+    // A viewport shows every row from where it begins to the last window row, whichever of them the report names. A row
+    // that stays at the head of the box is in view before the first thing that scrolls.
+    let run = |view: &Node<M>, rows: &[(Path, Node<M>)]| -> Vec<Path> {
         let at = |p: Option<&&Path>| p.and_then(|p| rows.iter().position(|(q, _)| q == *p));
-        match (at(seen.first()), at(seen.last())) {
-            (Some(from), Some(to)) if from <= to => {
-                rows[from..=to].iter().map(|(p, _)| p.clone()).collect()
-            }
+        match (rows_before(view, from), at(seen.first()), at(seen.last())) {
+            (Some(from), Some(first), Some(to)) if first <= to => rows[from.min(first)..=to]
+                .iter()
+                .map(|(p, _)| p.clone())
+                .collect(),
             _ => Vec::new(),
         }
     };
-    let shown_run = run(&old);
-    if shown_run == run(&new) && shown_run.iter().all(|p| !differing.contains(p)) {
+    let shown_run = run(shown, &old);
+    if shown_run == run(newest, &new) && shown_run.iter().all(|p| !differing.contains(p)) {
         return Still::Taken;
     }
     Still::Waiting {
@@ -137,6 +159,37 @@ fn rows<M: Clone>(view: &Node<M>) -> Vec<(Path, Node<M>)> {
     let mut out = Vec::new();
     collect(view, &mut Vec::new(), &mut out);
     out
+}
+
+/// How many rows a view has before `place`, or none where it has no such place.
+fn rows_before<M: Clone>(view: &Node<M>, place: &[Turn]) -> Option<usize> {
+    let Some((turn, rest)) = place.split_first() else {
+        return Some(0);
+    };
+    if let Node::Lazy(lazy) = view {
+        return rows_before(&lazy.draw(), place);
+    }
+    let Node::Element(element) = view else {
+        return None;
+    };
+    let (before, kid) = match (&element.kids, turn) {
+        (Kids::Plain(kids), Turn::Nth(nth)) => {
+            let before = kids.iter().take(*nth).map(|kid| rows(kid).len()).sum();
+            (before, kids.get(*nth)?)
+        }
+        (Kids::Keyed(keying, run), Turn::Key(key)) => {
+            let nth = run.0.iter().position(|(k, _)| k == key)?;
+            match keying {
+                Keying::Rows => return Some(nth),
+                Keying::Named => {
+                    let before = run.0.iter().take(nth).map(|(_, kid)| rows(kid).len());
+                    (before.sum::<usize>(), &run.0[nth].1)
+                }
+            }
+        }
+        (Kids::Plain(_), Turn::Key(_)) | (Kids::Keyed(..), Turn::Nth(_)) => return None,
+    };
+    Some(before + rows_before(kid, rest)?)
 }
 
 fn collect<M: Clone>(node: &Node<M>, at: &mut Path, out: &mut Vec<(Path, Node<M>)>) {

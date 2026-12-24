@@ -8,7 +8,7 @@ use viewtree::host::Host;
 /// The Lines page at its list, in view, where one turn of the clock waits.
 fn waiting() -> Host<Lines> {
     let (mut host, _) = Host::<Lines>::start(&json!({"hash": ""}).to_string()).expect("it starts");
-    host.look(&(0..200).collect::<Vec<_>>());
+    host.look(None, &(0..200).collect::<Vec<_>>());
     turned(&mut host);
     assert_eq!(host.news(), Ok(told(News::Changed { rows: 1 })));
     host
@@ -52,7 +52,7 @@ fn a_move_to_another_place_leaves_nothing_waiting() {
     assert_eq!(host.news(), Ok(told(News::None)));
     moved(&mut host, "");
     assert_eq!(host.news(), Ok(told(News::None)));
-    host.look(&(0..400).collect::<Vec<_>>());
+    host.look(None, &(0..400).collect::<Vec<_>>());
     turned(&mut host);
     assert_eq!(host.news(), Ok(told(News::Changed { rows: 1 })));
 }
