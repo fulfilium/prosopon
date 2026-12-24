@@ -1,10 +1,10 @@
 //! The laws of `components::laws`, run over the functions and the three layouts of an opening.
 
 use components::laws::{
-    chips_press_what_is_lit, code_is_a_named_picture, draw_is_idempotent, expanded_is_the_fold,
-    field_is_named_and_said, instant_is_its_moment, item_keeps_its_title_and_taps,
-    layout_absent_is_nothing, layout_associates, layout_unit, numbered_keeps_the_run,
-    pile_says_why, required_is_lit_once, thumb_size,
+    a_list_keeps_the_run, chips_press_what_is_lit, code_is_a_named_picture, draw_is_idempotent,
+    expanded_is_the_fold, field_is_named_and_said, instant_is_its_moment,
+    item_keeps_its_title_and_taps, layout_absent_is_nothing, layout_associates, layout_unit,
+    pile_says_why, required_is_lit_once, section_names_its_body, thumb_size,
 };
 use components::{Answered, column, grouped, list, row};
 use components::{
@@ -440,8 +440,13 @@ proptest! {
     }
 
     #[test]
-    fn numbered_rows_are_the_run_as_an_ordered_list(a in run("a")) {
-        numbered_keeps_the_run(&a);
+    fn a_list_is_its_run(a in run("a")) {
+        a_list_keeps_the_run(&a);
+    }
+
+    #[test]
+    fn a_section_is_a_heading_over_its_body(heading in "[a-z]{1,8}", a in run("a")) {
+        section_names_its_body(&heading, &column(a));
     }
 }
 
@@ -557,7 +562,7 @@ proptest! {
         title in "[a-z]{0,8}", state in "[a-z]{0,8}", press in "[a-z]{1,8}", refused in "[a-z]{0,20}",
     ) {
         item_keeps_its_title_and_taps(
-            |mark| components::item(&title, &state).opens(components::Go::Act("open")).press(&press, "press").draw(mark),
+            |mark| components::item(components::Title::new(&title).facts([&state])).opens(components::Go::Act("open")).press(&press, "press").draw(mark),
             &refused,
         );
     }

@@ -109,8 +109,8 @@ Four distances, each twice the one before: `near` 4 px (a title and its facts), 
 `apart` 16 px (one thing and the next), `section` 32 px (one group and the next).
 
 **Laws.** Each distance is wider than the one before it (**tried**). The distance inside a group is smaller than the distance
-around it (step 2): a layout takes the level of its children and gives its own gap as the level above, so a part cannot
-break it. A thing 44 px tall whose words are 20 px tall brings space of its own, so the parts measure from words and not
+around it: `section` holds a heading and one body and brings the small distance, and a column of sections takes the large
+one, so a caller sets neither. A thing 44 px tall whose words are 20 px tall brings space of its own, so the parts measure from words and not
 from boxes.
 
 In the drawings the page's words, its lists and its fields begin at one gutter (20 px); `page` and the sheet have it. Words inside a card, a field or a bubble begin at
@@ -148,11 +148,15 @@ still read the old times. The motion step changes that and shows it as a strip o
   it. That costs more than it gives, so a law over the drawn tree checks it: at most one main act in each layer
   (`laws::one_main_act`).
 - **The way back** is a quiet act with an arrow, and **More** is a quiet act at the other end of the same line.
-- **Facts are a run**: `item(title, facts)` takes the facts one by one, and the look draws the mark between them (a diamond
-  in a, a dot in b and c). Today the caller types the dot into the text.
+- **A title stands over its facts**: `Title::new(words).facts(run)` takes the facts one by one, and the look draws the mark
+  between them (a diamond in a, a dot in b and c). `item` and `page` both take a `Title`, so a thing has one head in its
+  list and on its page, and a refusal stands in the same place in both.
+- **A list draws its own edges**: `rows(parts)` and `numbered(parts)` give each part a row, and the look says what parts
+  two rows (`Between`) and whether a list stands on a raised ground or on the page (`Group`). `section(heading, body)`
+  sets a heading nearer to what it names than to what comes before.
 - **Chosen, ticked and said are one role**, so the words of a chip, a checkbox and an ingredient are ink and not links.
 - **A field** is a raised ground with an edge at 3:1. A card has no edge. Between two rows stands one rule, or space.
-- **New parts**: `heading`, and a talk (bubbles in runs by one person, a time between runs, the field at the foot).
+- **A new part**: a talk (bubbles in runs by one person, a time between runs, the field at the foot).
 
 ### What the person sees
 
@@ -224,6 +228,9 @@ Sans and Prosopon Marker.
 | `Scale` | a size and a ratio | no | steps compose | – | 3 type sizes, 6 spaces, 2 movement times written by hand |
 | `Day`, `Night` | a ground that leaves room for ink | no | every role reads on it | a middle grey does not compile | the dark block written by hand |
 | `Look` | the chosen things | as a stylesheet each application edits | `look` is total | its choices are closed, and `Sizes` and `Unit` take only the ranges that the laws are tried on | `--ink` … `--scrim` as things an application sets |
+| `Title` | a name over one line: facts, "still trying", or a refusal | the recipe held its facts apart and joined them for the page | a mark changes only words | a line is one of three | the list's own facts line, the page's own refusal |
+| `rows`, `numbered`, `section` | a run of parts, each in a row; a heading over a body | `Layout` is the run | one row for each part, in order, under its key | an item is a `div`, and only the list makes the row | four ways to draw a list, two ways to draw a heading |
+| `Between`, `Group` | what parts two things of a run; whether a list stands on a ground | no | every choice gives every token | closed choices | the border and margins of an item |
 | `Body::Writing` | a page whose main act sends its field | `Body` holds the act | one main act in a layer | `Body` has room for one | nothing: a talk has no part today |
 
 ## 9. The order of the work
@@ -231,7 +238,7 @@ Sans and Prosopon Marker.
 1. **Functions (done).** `crates/components/src/look.rs`: the ramp, the scale, `Day`, `Night`, `Look`, the laws, and two looks:
    `PLAIN` is b, the default, and `WARM` is a. The contract test writes `tokens.css` from `PLAIN`. The old names went in the
    same change, and `components.css` reads the new ones.
-2. **The parts in roles**, group by group: button, page and sheet (done); item, list and facts; field, choice and checkbox; the talk.
+2. **The parts in roles**, group by group: button, page and sheet (done); item, list and facts (done); field, choice and checkbox; the talk.
 3. **Motion**: what answers, enters and leaves, with its frames.
 4. **The recipe box** in look a and **the gallery** in the default look, each also in the dark.
 

@@ -391,6 +391,22 @@ pub struct Naming {
     pub case: Case,
 }
 
+/// What parts two facts of a run, and two rows of a list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Between {
+    DashesAndDiamonds,
+    HairlinesAndDots,
+}
+
+/// How a list of rows stands on its page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Group {
+    /// On the page itself, its words where the page's words are.
+    Open,
+    /// On a raised ground of its own, its words inside it.
+    Raised,
+}
+
 /// The sizes of type. A title that is not larger than its text fails to compile where a look is a `const`.
 #[derive(Clone, Copy, Debug)]
 pub struct Sizes {
@@ -444,6 +460,8 @@ pub struct Look {
     pub unit: Unit,
     /// The corner of a control, in px.
     pub corner: u8,
+    pub between: Between,
+    pub group: Group,
 }
 
 const SYSTEM: &str = "system-ui, sans-serif";
@@ -476,6 +494,8 @@ pub const PLAIN: Look = Look {
     sizes: Sizes::new(16.0, 1.2, 3.0),
     unit: Unit::px(4.0),
     corner: 12,
+    between: Between::HairlinesAndDots,
+    group: Group::Raised,
 };
 
 /// Warm paper, maroon, and a serif for what is read. A page that serves none of its three typefaces shows the next in each
@@ -501,6 +521,8 @@ pub const WARM: Look = Look {
     sizes: Sizes::new(17.0, 1.2, 4.0),
     unit: Unit::px(4.0),
     corner: 6,
+    between: Between::DashesAndDiamonds,
+    group: Group::Open,
 };
 
 const DANGER: Oklch = oklch(0.52, 0.21, 29.0);
@@ -522,6 +544,9 @@ struct Palette {
     main_held: Srgb,
     on_main: Srgb,
     rule: Srgb,
+    /// The mark between two facts, and its edge.
+    mark: Srgb,
+    mark_edge: Srgb,
     edge: Srgb,
     danger: Srgb,
     scrim: Srgb,
@@ -576,6 +601,11 @@ fn palette(look: &Look, theme: Theme) -> Palette {
         ),
         Titles::Ink => (ink, ink, edge(grey), greyed(0.10, 0.15, 1.0)),
     };
+    let note = readable(grey, theme.pick(0.52, 0.68), theme, NOTE, &on);
+    let (mark, mark_edge) = match look.between {
+        Between::DashesAndDiamonds => (toned(0.05).shown(), toned(0.20).shown()),
+        Between::HairlinesAndDots => (note, note),
+    };
     let on_main = ramp.tone(0.99).quiet().shown();
     let main = stands(ramp, look.colour.l, on_main, on.papers);
     Palette {
@@ -585,7 +615,7 @@ fn palette(look: &Look, theme: Theme) -> Palette {
         fill,
         chosen,
         ink,
-        note: readable(grey, theme.pick(0.52, 0.68), theme, NOTE, &on),
+        note,
         title,
         heading,
         act,
@@ -593,6 +623,8 @@ fn palette(look: &Look, theme: Theme) -> Palette {
         main_held: ramp.tone((main - HELD).max(0.0)).shown(),
         on_main,
         rule,
+        mark,
+        mark_edge,
         edge,
         danger: readable(
             Ramp::through(DANGER),
@@ -668,6 +700,8 @@ fn colours(look: &Look, theme: Theme) -> Vec<Token> {
         ("main-held", p.main_held),
         ("on-main", p.on_main),
         ("rule", p.rule),
+        ("mark", p.mark),
+        ("mark-edge", p.mark_edge),
         ("edge", p.edge),
         ("danger", p.danger),
     ]
@@ -737,7 +771,52 @@ fn measures(look: &Look) -> Vec<Token> {
         "r-sheet".to_owned(),
         format!("{}px", f64::from(look.corner) * 1.5),
     ));
+    let named = |(name, value): (&str, &str)| (name.to_owned(), value.to_owned());
+    out.extend(between(look.between).map(named));
+    out.extend(group(look.group).map(named));
     out
+}
+
+/// The size and corner of the mark between two facts, and the rule between two rows: its picture, how often that repeats,
+/// its height, and how far it reaches past the words, so that a row of dashes begins and ends with a whole one.
+fn between(between: Between) -> [(&'static str, &'static str); 6] {
+    match between {
+        Between::DashesAndDiamonds => [
+            ("mark-size", "0.5em"),
+            ("mark-corner", "0.1em"),
+            (
+                "rule-drawn",
+                "linear-gradient(90deg, transparent 2px, var(--rule) 2px 6px, transparent 6px)",
+            ),
+            ("rule-repeat", "8px 100%"),
+            ("rule-height", "2px"),
+            ("rule-past", "2px"),
+        ],
+        Between::HairlinesAndDots => [
+            ("mark-size", "0.24em"),
+            ("mark-corner", "50%"),
+            ("rule-drawn", "linear-gradient(var(--rule), var(--rule))"),
+            ("rule-repeat", "100% 100%"),
+            ("rule-height", "1px"),
+            ("rule-past", "0px"),
+        ],
+    }
+}
+
+/// The ground of a list, and how far its words stand in from its edge.
+fn group(group: Group) -> [(&'static str, &'static str); 3] {
+    match group {
+        Group::Open => [
+            ("group", "none"),
+            ("group-inset", "0px"),
+            ("group-gap", "0px"),
+        ],
+        Group::Raised => [
+            ("group", "var(--raised)"),
+            ("group-inset", "var(--s-apart)"),
+            ("group-gap", "var(--s-with)"),
+        ],
+    }
 }
 
 /// What no look chooses: the room between the screen's edge and the words, a round end, the height of a thumb, and the order of the layers.

@@ -15,6 +15,8 @@
   --main-held: #0053a7;
   --on-main: #fbfcfe;
   --rule: #cfd3d9;
+  --mark: #4d5055;
+  --mark-edge: #4d5055;
   --edge: #74777d;
   --danger: #a7080f;
   --scrim: #14161b99;
@@ -39,6 +41,15 @@
   --s-section: 32px;
   --r-control: 12px;
   --r-sheet: 18px;
+  --mark-size: 0.24em;
+  --mark-corner: 50%;
+  --rule-drawn: linear-gradient(var(--rule), var(--rule));
+  --rule-repeat: 100% 100%;
+  --rule-height: 1px;
+  --rule-past: 0px;
+  --group: var(--raised);
+  --group-inset: var(--s-apart);
+  --group-gap: var(--s-with);
   --gutter: 20px;
   --r-round: 999px;
   --tap: 44px;
@@ -66,6 +77,8 @@
     --main-held: #0054a9;
     --on-main: #fbfcfe;
     --rule: #30333a;
+    --mark: #ced1d8;
+    --mark-edge: #ced1d8;
     --edge: #a5a8ae;
     --danger: #fec0af;
     --scrim: #0000008c;

@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::fmt::Debug;
 use std::hash::Hash;
 
-use viewtree::node::{el, lazy};
+use viewtree::node::lazy;
 use viewtree::optic::{All, Draw, Optic, Rows, over};
 use viewtree::state::{KnownPart, Part};
 use viewtree::{Attr, Node, Tag, view};
@@ -17,6 +17,7 @@ use crate::button::button;
 use crate::catalogue::Catalogued;
 use crate::go::Go;
 use crate::label::Label;
+use crate::layout::{self, column, section};
 
 /// Whether the answer the rows come from has come.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,8 +75,6 @@ impl<M> From<String> for Empty<M> {
 }
 
 const LOADING: &str = "Loading…";
-/// The class every list of rows carries, which gives it one row per line.
-const PILE: &str = "pile";
 
 /// The one region that tells the person why there are no rows, announced politely by a reader.
 fn status<M>(words: &str) -> Node<M> {
@@ -112,7 +111,7 @@ where
     M: 'static,
 {
     lazy(
-        |(class, rows)| view! { Ul {Attr::Class => format!("{PILE} {class}")} => rows.draw() },
+        |(class, rows)| layout::pile(Tag::Ul, format!("pile {class}"), rows.draw()),
         (class, rows),
     )
 }
@@ -220,19 +219,11 @@ where
         .grouped(group_of)
         .into_iter()
         .map(|(g, rows)| {
-            let section = view! { Section "group" [
-                view! { H3 "group-heading" [heading(&g)] },
-                pile("grouped", rows),
-            ] };
+            let section = section(heading(&g), pile("grouped", rows));
             (format!("{g:?}"), section)
         })
         .collect();
-    Pile::of(answered, sections, Vec::is_empty).draw(empty.into(), |groups| {
-        el(Tag::Ul)
-            .set(Attr::Class, "pile groups")
-            .named(groups)
-            .node()
-    })
+    Pile::of(answered, sections, Vec::is_empty).draw(empty.into(), column)
 }
 
 /// Each case of a plain list and a grouped one.
@@ -245,7 +236,7 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
         (3, ("Edsger", "Compilers")),
     ]);
     let person: Draw<u8, (&'static str, &'static str), (), ()> =
-        |_, (name, _), _, ()| view! { Li "person" [crate::label(*name)] };
+        |_, (name, _), _, ()| crate::label(*name);
     let plain = |answered, items: &People| {
         list(
             &All::<People>::new(),

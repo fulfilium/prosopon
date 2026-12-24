@@ -178,7 +178,7 @@
   padding: 0 var(--s-apart);
   border: 0;
   background: none;
-  color: var(--act);
+  color: var(--ink);
   font: var(--t-control);
   text-align: start;
   cursor: pointer;
@@ -219,6 +219,13 @@
   font: var(--t-note);
   font-variant-numeric: tabular-nums;
   color: var(--note);
+}
+
+/* As a row of a list, a tick has the whole row for its target, and its box stands where the words of a row begin. */
+.pile > * > .checkbox {
+  display: flex;
+  width: 100%;
+  font: var(--t-read);
 }
 
 /* Do one thing (`button`): words in `--act`, with no box. `main` is the filled look of the one act of its page or sheet,
@@ -336,7 +343,8 @@
 }
 
 .fold .chevron,
-.item:has(> .item-open)::before {
+.item:has(> .item-open)::before,
+.unfolds-head::before {
   flex: none;
   box-sizing: border-box;
   width: 0.6em;
@@ -347,7 +355,8 @@
   transition: transform var(--m-quick);
 }
 
-.fold[aria-expanded="true"] .chevron {
+.fold[aria-expanded="true"] .chevron,
+.unfolds-head:has(> .unfolds-title[aria-expanded="true"])::before {
   transform: rotate(45deg) translate(-0.15em, -0.15em); /* points down when open */
 }
 
@@ -358,7 +367,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fold .chevron {
+  .fold .chevron,
+  .unfolds-head::before {
     transition: none;
   }
 }
@@ -1097,40 +1107,187 @@ body:has(#view.tiled) {
   gap: var(--s-apart);
 }
 
-/* One item of a list (`item`): a card of a title, its facts and at most one press. An item that opens draws its title as
-   the button or link, whose `::after` covers the card, so the whole card is the one target; the press stands above it. */
-.item {
+/* A title's facts (`Title`): the look's mark stands between two, and a reader hears a comma there. */
+.facts {
+  margin: 0;
+  min-width: 0;
+  font: var(--t-note);
+  color: var(--note);
+  overflow-wrap: anywhere;
+}
+
+.facts:empty {
+  display: none;
+}
+
+/* Every fact keeps the room of a mark before it, and the run is cut by that much at its start: a mark stands between two
+   facts on one line, and none begins or ends a line where the run wraps. */
+.facts:has(> .fact) {
+  --lead: calc(var(--mark-size) + 0.9em);
+  margin-inline-start: calc(-1 * var(--lead));
+  clip-path: inset(0 0 0 var(--lead));
+}
+
+.fact {
+  position: relative;
+  display: inline-block;
+  padding-inline-start: var(--lead);
+}
+
+.fact + .fact::before {
+  content: "";
+  content: "" / ", ";
+  position: absolute;
+  inset-inline-start: 0.3em; /* the space before the fact is the rest of the room on this side */
+  inset-block-start: calc(0.5lh - var(--mark-size) / 2);
   box-sizing: border-box;
+  width: var(--mark-size);
+  height: var(--mark-size);
+  border: 1px solid var(--mark-edge);
+  border-radius: var(--mark-corner);
+  background: var(--mark);
+  transform: rotate(45deg);
+}
+
+/* The words of a refusal that wraps stand under its words, and the sign alone before them. */
+.facts.refused {
+  --sign: 1.65em;
+  padding-inline-start: var(--sign);
+  color: var(--danger);
+}
+
+.facts.refused::before {
+  content: "!";
+  content: "!" / "";
+  display: inline-block;
+  width: 1.25em;
+  margin-inline: calc(-1 * var(--sign)) 0.4em;
+  border-radius: 50%;
+  background: var(--danger);
+  color: var(--ground);
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+}
+
+/* A list of rows (`rows`, `numbered`, and every list of `components::lists`). The look draws what stands between two
+   rows, and whether they stand on a ground of their own. A row's part has the room at the sides, so that what is pressed
+   lights up from edge to edge. */
+.pile {
+  margin: 0;
+  padding: 0;
+  border-radius: var(--r-control);
+  background: var(--group);
+  color: var(--ink);
+  list-style: none;
+}
+
+.pile:empty {
+  display: none;
+}
+
+.pile > * {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.pile > :first-child {
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
+}
+
+.pile > :last-child {
+  border-end-start-radius: inherit;
+  border-end-end-radius: inherit;
+}
+
+.pile > * > * {
+  box-sizing: border-box;
+  margin: 0;
+  padding: var(--s-with) var(--group-inset);
+  border-radius: inherit;
+}
+
+.pile:not(.numbered) > * > * {
+  min-height: var(--tap);
+  align-content: center;
+}
+
+.pile:not(.numbered) > * + *::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  inset-inline: calc(var(--group-inset) - var(--rule-past)) calc(-1 * var(--rule-past));
+  height: var(--rule-height);
+  background-image: var(--rule-drawn);
+  background-repeat: round no-repeat;
+  background-size: var(--rule-repeat);
+  pointer-events: none;
+}
+
+.numbered {
+  counter-reset: step;
+}
+
+.numbered > * {
+  counter-increment: step;
+  grid-template-columns: 1.875em minmax(0, 1fr); /* em: room for two figures */
+  align-items: baseline;
+  padding-inline-start: var(--group-inset);
+}
+
+.numbered > *::before {
+  content: counter(step);
+  color: var(--heading);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.numbered > * > * {
+  padding-inline-start: 0;
+}
+
+/* One item of a list (`item`): a title over its facts, and at most one press. An item that opens draws its title as
+   the button or link, whose `::after` covers the row, so the whole row is the one target; the press stands above it. */
+.item {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas: "title press" "facts press";
   align-content: center;
-  align-items: center;
+  align-items: baseline; /* a press stands on the line of the title's first words, whatever is under them */
   column-gap: var(--s-apart);
   min-height: var(--tap);
-  margin: var(--s-with) 0;
-  padding: var(--s-with) var(--s-apart);
-  border: 1px solid var(--rule);
-  border-radius: var(--r-control);
-  background: var(--raised);
-  color: var(--ink);
   overflow-wrap: anywhere;
 }
 
-/* The chevron that says a tap on the card goes somewhere: a shut fold's, at the card's end. */
-.item:has(> .item-open) {
-  padding-right: calc(var(--s-apart) + 1.25em); /* em: room for the glyph */
+.item > .facts {
+  grid-area: facts;
 }
 
-.item:has(> .item-open)::before {
+/* The chevron that says a tap on the row opens it: a fold's, at the row's end. */
+.pile > * > .item:has(> .item-open) {
+  padding-inline-end: calc(var(--group-inset) + 1.5em); /* em: room for the glyph */
+}
+
+.item:has(> .item-open)::before,
+.unfolds-head::before {
   content: "";
   position: absolute;
-  /* Level with the press on a tall card, and in the middle of a low one. */
-  top: calc(min(50%, var(--s-with) + var(--tap) / 2) - 0.3em);
-  right: calc(var(--s-apart) + 0.2em);
-  color: var(--note);
+  top: calc(50% - 0.25em);
+  inset-inline-end: calc(var(--group-inset) - 0.1em); /* the tip of the turned box ends where the row's words may end */
+  width: 0.5em;
+  height: 0.5em;
+  color: var(--edge);
   pointer-events: none;
+}
+
+/* Level with the title's first line, where a press stands and where a control or a body does not move it. */
+.item:has(> .item-press)::before,
+.unfolds-head::before {
+  top: calc(var(--tap) / 2 - 0.25em);
 }
 
 .item-title {
@@ -1162,14 +1319,24 @@ body:has(#view.tiled) {
   border-radius: inherit;
 }
 
-/* `inherit` reaches the card's corners through the button. */
+/* `inherit` reaches the row's corners through the button. */
 .item-open {
   border-radius: inherit;
 }
 
+/* Where the words stand at the edge of the row, what lights up reaches past them. */
 .item:has(> .item-open:active),
 .unfolds-head:has(> .unfolds-title:active) {
+  --reach: calc(var(--s-with) - var(--group-inset) / 2);
   background: var(--fill);
+  box-shadow: 0 0 0 var(--reach) var(--fill);
+  clip-path: inset(0 calc(-1 * var(--reach)) round var(--reach));
+}
+
+/* What lights up has its own edges, so the rules that touch it go. */
+.pile:not(.numbered) > :has(> .item > .item-open:active, > .unfolds > .unfolds-head > .unfolds-title:active)::before,
+.pile:not(.numbered) > :has(> .item > .item-open:active, > .unfolds > .unfolds-head > .unfolds-title:active) + *::before {
+  visibility: hidden;
 }
 
 .item-open:focus-visible,
@@ -1183,63 +1350,20 @@ body:has(#view.tiled) {
   outline-offset: -3px;
 }
 
-.item-facts {
-  grid-area: facts;
-  margin: 0;
-  min-width: 0;
-  font: var(--t-note);
-  color: var(--note);
-}
-
-.item-facts:empty {
-  display: none;
-}
-
-.item:has(> .item-facts:empty) > .item-title {
-  grid-row: 1 / 3;
-}
-
-.item.refused {
-  border-color: var(--danger);
-}
-
-.item.refused .item-facts {
-  color: var(--danger);
-}
-
+/* The press stays under the thumb when a refusal wraps, and its words end where the row's end. */
 .item-press {
   grid-area: press;
-  align-self: start; /* so that the press stays under the thumb when a refusal wraps */
   position: relative;
-  padding: 0 var(--s-apart);
-  border: 2px solid var(--edge);
-  border-radius: var(--r-round);
-  background: none;
-  color: var(--act);
-  font: var(--t-note);
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-
-.item-press:active {
-  background: var(--fill);
+  min-width: var(--tap);
+  margin-block: calc(-1 * var(--s-with));
+  margin-inline-end: calc(-1 * var(--s-with));
 }
 
 /* An item that opens in place (`unfolds`): a control at the leading edge, a title over its facts, and the body under
-   both. The items of a list are one card, parted by hairlines. The title's `::after` covers the facts, as an item's
-   covers its card, and the control keeps a column of its own. */
-.unfolding {
-  margin: 0;
-  padding: 0;
-  border-radius: var(--r-control);
-  background: var(--raised);
-  list-style: none;
-  overflow: clip;
-}
-
+   both. The title's `::after` covers the facts, as an item's covers its row, and the control keeps a column of its
+   own. */
 .unfolds {
+  --lead: calc(var(--group-inset) + 1.86rem - var(--s-with)); /* the box and the room beside it, so that the title stands where a tick's words do */
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   grid-template-areas: "lead head" "foot foot" "body body";
@@ -1248,8 +1372,8 @@ body:has(#view.tiled) {
   overflow-wrap: anywhere;
 }
 
-.unfolds + .unfolds {
-  border-top: 1px solid var(--rule);
+.pile > * > .unfolds {
+  padding: 0;
 }
 
 .unfolds-lead {
@@ -1258,11 +1382,14 @@ body:has(#view.tiled) {
 
 /* Only the box is drawn, on the title's first line; the label is the control's name. */
 .unfolds-lead > .checkbox {
-  justify-content: center;
+  justify-content: flex-start;
   align-items: flex-start;
-  width: var(--tap);
+  /* A thumb is wider than the box, and what it lacks lies before the row. */
+  --past: max(0px, var(--tap) - var(--lead));
+  width: calc(var(--lead) + var(--past));
   height: 100%;
-  padding: var(--s-with) 0 0;
+  margin-inline-start: calc(-1 * var(--past));
+  padding: calc(var(--s-with) + 0.25rem) 0 0 calc(var(--group-inset) + var(--past)); /* the middle of the box on the middle of the line */
 }
 
 .unfolds-lead > .checkbox,
@@ -1270,7 +1397,10 @@ body:has(#view.tiled) {
   font-size: 0;
 }
 
+/* The same box as a tick's, whose glyph is 0.9 of the words. */
 .unfolds-lead > .checkbox::before {
+  width: 1.26em;
+  height: 1.26em;
   font: var(--t-strong);
 }
 
@@ -1279,13 +1409,18 @@ body:has(#view.tiled) {
   position: relative;
   box-sizing: border-box;
   min-height: var(--tap);
-  padding: var(--s-with) var(--s-apart);
-  padding-inline-start: var(--s-with); /* the title clears its own focus ring */
+  padding: var(--s-with) calc(var(--group-inset) + 1.5em) var(--s-with) var(--s-with); /* em: room for the glyph; the title clears its own focus ring */
+  border-radius: inherit;
 }
 
 .unfolds:not(:has(> .unfolds-lead)) > .unfolds-head {
   grid-column: 1 / -1;
-  padding-inline-start: var(--s-apart);
+  padding-inline-start: var(--group-inset);
+}
+
+/* The controls at the foot bring the thumb's height, which is room enough. */
+.unfolds:has(> .unfolds-foot) > .unfolds-head {
+  padding-bottom: 0;
 }
 
 .unfolds-title {
@@ -1302,20 +1437,19 @@ body:has(#view.tiled) {
 }
 
 .unfolds-fact {
-  margin-top: var(--s-near);
   font: var(--t-note);
   color: var(--note);
 }
 
 .unfolds-foot {
   grid-area: foot;
-  padding: 0 var(--s-apart) var(--s-apart);
+  padding: 0 var(--group-inset) var(--s-with);
 }
 
 .unfolds-body {
   grid-area: body;
   min-width: 0;
-  padding: 0 var(--s-apart) var(--s-apart);
+  padding: 0 var(--group-inset) var(--s-with);
 }
 
 /* The padding is the space around the body, so its first and last node keep none there. */
@@ -1328,33 +1462,30 @@ body:has(#view.tiled) {
 }
 
 .unfolds:has(> .unfolds-lead) > :is(.unfolds-foot, .unfolds-body) {
-  padding-inline-start: calc(var(--tap) + var(--s-with));
+  padding-inline-start: calc(var(--lead) + var(--s-with));
 }
 
-/* Every list of `components::lists`: each row a block of its own, without the browser's list marks. */
-.pile {
-  padding: 0;
-  list-style: none;
+/* A group (`section`): its heading stands nearer to what it names than to what comes before. */
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--group-gap);
 }
 
-/* A column's gap is the space around a list in it, and a margin adds to a gap, so neither the list nor its first or
-   last row keeps one there. */
-.layout-column > .pile,
-.layout-column > .pile > :first-child {
-  margin-top: 0;
-}
-
-.layout-column > .pile,
-.layout-column > .pile > :last-child {
-  margin-bottom: 0;
-}
-
-.group-heading {
-  margin: var(--s-apart) 0 var(--s-with);
+.group > .heading {
+  margin: 0;
   color: var(--heading);
   font: var(--t-heading);
   letter-spacing: var(--t-heading-tracking);
   text-transform: var(--t-heading-case);
+}
+
+.layout-column:has(> .group) {
+  gap: var(--s-section);
+}
+
+.shell > .masthead:has(+ * > .layout-column > .group:first-child) {
+  margin-bottom: var(--s-section);
 }
 
 /* The frame of a page (`shell::page`): the line with the way back, the title with the main act beside it, and the body.
@@ -1398,24 +1529,22 @@ body:has(#view.tiled) {
   max-width: 50%; /* a long reason takes more lines, and leaves the title its place */
 }
 
-.shell .title {
+.shell .titled {
   flex: 1 1 0;
   min-width: min-content;
+}
+
+.titled > .facts {
+  margin-top: var(--s-near);
+}
+
+.shell .title {
   margin: 0;
   font: var(--t-title);
   letter-spacing: var(--t-title-tracking);
   text-transform: var(--t-title-case);
   color: var(--title);
   text-wrap: balance;
-}
-
-/* Steps in order (`layout::numbered`): a column that keeps the browser's numbers, which hang beside each part. */
-.layout-numbered {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-apart);
-  margin: 0;
-  padding-inline-start: var(--s-section);
 }
 
 /* A list with no rows (`lists::Empty`): the words, and under them the act that mends it. */

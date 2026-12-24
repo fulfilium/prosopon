@@ -33,6 +33,8 @@ struct Case {
 
 pub struct Evidence {
     laws: Laws,
+    /// The first item that each printed line of laws stands under.
+    said: BTreeMap<String, String>,
     cases: Vec<Case>,
     used_cases: BTreeSet<String>,
 }
@@ -58,16 +60,25 @@ impl Evidence {
         let unused = by_item.keys().cloned().collect();
         Ok(Self {
             laws: Laws { by_item, unused },
+            said: BTreeMap::new(),
             cases: cases(&root.join(CASES))?,
             used_cases: BTreeSet::new(),
         })
     }
 
-    /// The laws that name `item`, one line, joined.
+    /// The laws that name `item`, one line, joined. Laws that an earlier item has whole are said by its name.
     pub fn law(&mut self, item: &str) -> Option<String> {
         self.laws.unused.remove(item);
-        let laws = self.laws.by_item.get(item)?;
-        Some(laws.join("; "))
+        let laws = self.laws.by_item.get(item)?.join("; ");
+        let first = self
+            .said
+            .entry(laws.clone())
+            .or_insert_with(|| item.to_owned());
+        Some(if first == item {
+            laws
+        } else {
+            format!("as `{first}`")
+        })
     }
 
     /// The line of the wrong page that a trait's `on_unimplemented` message answers, when a case does.
@@ -132,7 +143,8 @@ pub fn is_surface(f: &ItemFn) -> bool {
         .is_some_and(|s| s.ident == "Node" || s.ident == "Layout")
 }
 
-/// The first doctest of an item that is written to be run: its lines without the hidden ones, on one line.
+/// The first doctest of an item that is written to be run: its lines on one line, without the hidden ones and without
+/// what it takes from the crate of the parts, whose section it stands in.
 pub fn example(item: &Item) -> Option<String> {
     let mut lines = Vec::new();
     let mut fence = None;
@@ -149,7 +161,11 @@ pub fn example(item: &Item) -> Option<String> {
                 }
                 fence = None;
             }
-            (Some(true), None) if text != "#" && !text.starts_with("# ") => {
+            (Some(true), None)
+                if text != "#"
+                    && !text.starts_with("# ")
+                    && !text.starts_with(&format!("use {SURFACE_CRATE}::")) =>
+            {
                 lines.push(text.to_string());
             }
             _ => {}
@@ -275,6 +291,7 @@ mod tests {
                 unused: by_item.keys().cloned().collect(),
                 by_item,
             },
+            said: BTreeMap::new(),
             cases: cases
                 .iter()
                 .map(|(file, error)| Case {
@@ -288,7 +305,8 @@ mod tests {
     }
 
     #[test]
-    fn the_example_is_the_first_doctest_that_runs_without_its_hidden_lines() {
+    fn the_example_is_the_first_doctest_that_runs_without_its_hidden_lines_and_its_imports_of_the_parts()
+     {
         let item: Item = parse_quote! {
             /// Does a thing.
             ///
@@ -298,6 +316,7 @@ mod tests {
             ///
             /// ```
             /// # use hidden::away;
+            /// use components::thing;
             /// let a = 1;
             /// let b = 2;
             /// ```
@@ -324,6 +343,13 @@ mod tests {
         );
         assert_eq!(e.refuses(&attrs).unwrap().as_deref(), Some("a.rs is wrong"));
         assert!(e.finish().is_err(), "b.rs answers no trait yet");
+    }
+
+    #[test]
+    fn a_law_that_two_items_share_is_said_once() {
+        let mut e = evidence(&["column", "row"], &[]);
+        assert_eq!(e.law("column").as_deref(), Some("a law"));
+        assert_eq!(e.law("row").as_deref(), Some("as `column`"));
     }
 
     #[test]

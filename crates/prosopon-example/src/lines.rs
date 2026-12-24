@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use components::{Answered, Back, Go, item, label, list, page as shell};
+use components::{Answered, Back, Go, Title, item, label, list, page as shell};
 use prodrome_json::FromJson;
 use prosopon::{Never, Reply};
 use viewtree::host::Hosted;
@@ -128,7 +128,7 @@ fn rows(turns: u32) -> Node<Msg> {
         "No lines.",
         &(),
         |(_, n), title, mark, ()| {
-            item(title.clone(), "Opens a page of its own")
+            item(Title::new(title.clone()).facts(["Opens a page of its own"]))
                 .opens(Go::Link(Place::Line(*n).href()))
                 .draw(mark)
         },

@@ -216,7 +216,7 @@ fn chains_and_tree() -> impl Strategy<Value = (Vec<Step>, Vec<Step>, Tree)> {
 /// A row that reads its focus, its mark and one more thing.
 fn row<K>(_: &K, t: &Tree, mark: Mark<'_>, with: i32) -> Node<i32> {
     let n = if let Tree::Leaf(item) = t { item.n } else { 0 };
-    components::item("t", if n < with { "low" } else { "high" })
+    components::item(components::Title::new("t").facts([if n < with { "low" } else { "high" }]))
         .press("p", n + with)
         .draw(mark)
 }
