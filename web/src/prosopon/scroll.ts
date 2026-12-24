@@ -53,14 +53,23 @@ export namespace scroll {
   const target = (box: Element): EventTarget => (page(box) ? window : box)
   const roomOf = (box: Element): HTMLElement | null => (page(box) ? document : box).querySelector<HTMLElement>("[data-room]")
   const top = (box: Element): number => (page(box) ? 0 : box.getBoundingClientRect().top)
-  // The part of the screen the box shows, in the viewport's points.
-  export const view = (box: Element): { readonly top: number; readonly bottom: number } =>
+  // A part of the screen, in the viewport's points.
+  export type View = { readonly top: number; readonly bottom: number }
+  // Where the box is.
+  export const view = (box: Element): View =>
     page(box) ? { top: 0, bottom: window.innerHeight } : box.getBoundingClientRect()
   const shownAt = (b: Element, n: Element): number => n.getBoundingClientRect().top - top(b)
   const offsetOf = (b: Element, n: Element): number => shownAt(b, n) + b.scrollTop
   const nodeOf = (root: Element, field: string): Element | null => root.querySelector(`[data-field="${CSS.escape(field)}"]`)
   // The sticky header covers the top of the page's own box, and of no other.
   const covered = (box: Element): number => (page(box) ? (document.querySelector("body > header")?.getBoundingClientRect().bottom ?? 0) : 0)
+
+  // Where the box shows what it scrolls: under its header, and above what stands at its foot (`floor.ts`).
+  export const open = (box: Element): View => {
+    const { top, bottom } = view(box)
+    const floor = box instanceof HTMLElement ? parseFloat(box.style.getPropertyValue("--floor")) : 0
+    return { top: top + covered(box), bottom: bottom - (floor || 0) }
+  }
 
   // Measured against the end of what the box shows, never the room, which goes as soon as the hold does.
   const placed = (b: Box): Place => {
