@@ -42,6 +42,7 @@ pub fn all() -> Vec<Catalogued> {
         checkbox::catalogue(),
         choice::catalogue(),
         field::catalogue(),
+        field::entries(),
         instant::catalogue(),
         code::catalogue(),
         disclosure::catalogue(),

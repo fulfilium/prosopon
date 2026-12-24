@@ -1,0 +1,121 @@
+/* Written from `components::look`; do not edit. A page links this file before `components.css`. */
+
+@font-face {
+  font-family: "Crimson Pro";
+  font-weight: 600 600;
+  font-display: optional;
+  src: url("crimson-pro.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Prosopon Sans";
+  font-weight: 400 600;
+  font-display: optional;
+  src: url("prosopon-sans.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Prosopon Serif";
+  font-weight: 400 600;
+  font-display: optional;
+  src: url("prosopon-serif.woff2") format("woff2");
+}
+
+:root {
+  --ground: #faf6f1;
+  --raised: #ffffff;
+  --sheet: #faf6f1;
+  --fill: #e9e2d8;
+  --chosen: #f3d0cd;
+  --ink: #24211c;
+  --note: #56524d;
+  --title: #6b0021;
+  --heading: #8c3942;
+  --act: #6b0021;
+  --main: #6b0021;
+  --main-held: #4d0016;
+  --on-main: #fefbfb;
+  --rule: #ecc5c2;
+  --mark: #f8e0de;
+  --mark-edge: #d9a8a6;
+  --edge: #7b7771;
+  --danger: #a7080f;
+  --scrim: #19151199;
+  --t-title: 600 2.2032rem / 1.241 "Crimson Pro", Georgia, serif;
+  --t-title-tracking: -0.005em;
+  --t-title-case: none;
+  --t-layer: 600 1.5300rem / 1.347 "Crimson Pro", Georgia, serif;
+  --t-layer-tracking: -0.005em;
+  --t-layer-case: none;
+  --t-heading: 600 0.8854rem / 1.600 "Prosopon Sans", system-ui, sans-serif;
+  --t-heading-tracking: 0.12em;
+  --t-heading-case: uppercase;
+  --t-item: 500 1.1639rem / 1.456 "Prosopon Serif", Georgia, serif;
+  --t-read: 400 1.0625rem / 1.500 "Prosopon Serif", Georgia, serif;
+  --t-control: 400 1.0625rem / 1.500 "Prosopon Sans", system-ui, sans-serif;
+  --t-strong: 600 1.0625rem / 1.500 "Prosopon Sans", system-ui, sans-serif;
+  --t-note: 400 0.8854rem / 1.600 "Prosopon Sans", system-ui, sans-serif;
+  --t-code: 400 0.8854rem / 1.600 ui-monospace, monospace;
+  --s-near: 4px;
+  --s-with: 8px;
+  --s-apart: 16px;
+  --s-section: 32px;
+  --r-control: 6px;
+  --r-sheet: 9px;
+  --mark-size: 0.5em;
+  --mark-corner: 0.1em;
+  --rule-drawn: linear-gradient(90deg, transparent 2px, var(--rule) 2px 6px, transparent 6px);
+  --rule-repeat: 8px 100%;
+  --rule-height: 2px;
+  --rule-past: 2px;
+  --group: none;
+  --group-inset: 0px;
+  --head-rule: 2px;
+  --head-gap: var(--s-apart);
+  --c-enter: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --c-leave: cubic-bezier(0.4, 0, 1, 1);
+  --gutter: 20px;
+  --r-bubble: 18px;
+  --r-round: 999px;
+  --tap: 44px;
+  --z-foot: 90;
+  --z-sheet: 100;
+  --z-toast: 110;
+  --m-answer: 120ms;
+  --m-leave: 180ms;
+  --m-enter: 270ms;
+  --m-toast: 5000ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #1b1717;
+    --raised: #2c2827;
+    --sheet: #241f1f;
+    --fill: #403434;
+    --chosen: #71393e;
+    --ink: #f2e9e8;
+    --note: #dbd2d1;
+    --title: #e8bfbd;
+    --heading: #efcac8;
+    --act: #e8bfbd;
+    --main: #a65e61;
+    --main-held: #95454c;
+    --on-main: #fefbfb;
+    --rule: #6a363b;
+    --mark: #3b2426;
+    --mark-edge: #9d5256;
+    --edge: #b7afae;
+    --danger: #ffc5b4;
+    --scrim: #0000008c;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --m-answer: 0ms;
+    --m-leave: 0ms;
+    --m-enter: 0ms;
+    --m-toast: 5000ms;
+  }
+}

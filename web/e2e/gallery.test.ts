@@ -1,6 +1,6 @@
 /**
- * The gallery (`web/run.sh gallery`): every piece in every state it has, photographed at a phone's width, in both themes,
- * and at a desk's.
+ * The gallery (`web/run.sh gallery`): every piece in every state it has, photographed at a phone's width and at a desk's,
+ * in both themes.
  * The pictures are checked in under `web/e2e/gallery/`; the scene writes them there, so a change to a piece shows as a
  * change to a picture. `zbarimg` reads the codes back from the pictures, as a camera would.
  */
@@ -24,7 +24,7 @@ const photograph = async (name: string, size: readonly [number, number], scheme:
   await phone.page.colorScheme(scheme);
   await phone.page.viewport(size[0], size[1]);
   await phone.page.navigate(BASE);
-  await phone.page.waitFor(`document.querySelectorAll(".entry").length > 0`);
+  await phone.page.waitFor(`document.querySelectorAll(".example").length > 0`);
   // What enters has come to rest; what turns while it waits goes on for ever.
   await phone.page.waitFor(`document.getAnimations().every((a) => a.effect.getComputedTiming().iterations === Infinity)`);
   const height = await phone.page.evaluate<number>(`document.documentElement.scrollHeight`);
@@ -34,16 +34,17 @@ const photograph = async (name: string, size: readonly [number, number], scheme:
 
 phone.scene("every entry is headed by its piece and its state", async () => {
   await phone.page.navigate(BASE);
-  await phone.page.waitFor(`document.querySelectorAll(".entry").length > 0`);
-  const heads = await phone.page.evaluate<string[]>(`[...document.querySelectorAll(".entry > h2")].map(h => h.textContent)`);
+  await phone.page.waitFor(`document.querySelectorAll(".example").length > 0`);
+  const heads = await phone.page.evaluate<string[]>(`[...document.querySelectorAll(".example > h2")].map(h => h.textContent)`);
   assert.equal(new Set(heads).size, heads.length, "each piece and state is listed once");
   assert.ok(heads.every((head) => head.includes(": ")));
 });
 
-phone.scene("the gallery at a phone's width, in both themes, and at a desk's", async () => {
+phone.scene("the gallery at a phone's width and at a desk's, in both themes", async () => {
   await photograph("phone", PHONE, "light");
   await photograph("phone-dark", PHONE, "dark");
   await photograph("desk", DESK, "light");
+  await photograph("desk-dark", DESK, "dark");
 });
 
 // The texts of the gallery's codes, as `components::code` states them.

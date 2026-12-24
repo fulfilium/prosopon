@@ -433,12 +433,16 @@
 .unfolds-head::before {
   flex: none;
   box-sizing: border-box;
-  width: 0.6em;
-  height: 0.6em;
+  width: 0.5em;
+  height: 0.5em;
   border-right: 2px solid currentcolor;
   border-bottom: 2px solid currentcolor;
   transform: rotate(-45deg) translate(-0.15em, -0.15em); /* points right when shut, about the middle of what shows */
   transition: transform var(--m-answer) var(--c-enter);
+}
+
+.fold .chevron {
+  color: var(--edge);
 }
 
 .fold:dir(rtl) .chevron,
@@ -449,7 +453,12 @@
 
 .fold[aria-expanded="true"] .chevron,
 .unfolds-head:has(> .unfolds-title[aria-expanded="true"])::before {
-  transform: rotate(45deg) translate(-0.15em, -0.15em); /* points down when open */
+  transform: rotate(45deg) translate(-0.22em, -0.08em); /* points down when open, and is no nearer to the edge */
+}
+
+.fold[aria-expanded="true"]:dir(rtl) .chevron,
+.unfolds-head:has(> .unfolds-title[aria-expanded="true"]):dir(rtl)::before {
+  transform: rotate(45deg) translate(-0.08em, -0.22em);
 }
 
 /* A sheet (`Sheet`, `ActionSheet`): a scrim over the page and a panel that stands above the keyboard. The view hands
@@ -527,8 +536,34 @@
   }
 }
 
+/* On a wide screen nothing is near a thumb: the panel stands in the middle, narrower than the page, and fades. */
+@media (min-width: 56rem) {
+  .sheet {
+    top: 0;
+    height: fit-content;
+    max-width: 34rem;
+    margin-block: auto;
+    padding-top: var(--gutter);
+    border-radius: var(--r-sheet);
+    transition: opacity var(--m-enter) var(--c-enter);
+  }
+
+  @starting-style {
+    .sheet-layer > .sheet {
+      opacity: 0;
+      transform: none;
+    }
+  }
+
+  .sheet-layer.leaving > .sheet {
+    opacity: 0;
+    transform: none;
+    transition: opacity var(--m-leave) var(--c-leave);
+  }
+}
+
 /* The grabber is a bar over a strip a thumb can take hold of. */
-.sheet .grabber {
+.sheet > .grabber {
   display: flex;
   justify-content: center;
   align-items: center;
@@ -537,7 +572,7 @@
   cursor: grab;
 }
 
-.sheet .grabber::before {
+.sheet > .grabber::before {
   content: "";
   width: 2.5rem;
   height: 0.25rem;
@@ -545,10 +580,16 @@
   background: var(--edge);
 }
 
+@media (min-width: 56rem) {
+  .sheet > .grabber {
+    display: none;
+  }
+}
+
 /* A sheet's header is its title, and the cross at its end says that the press on it closes the sheet. */
 .sheet > .disclosure > .fold {
   align-items: flex-start; /* the cross stands on the title's first line */
-  padding: max(0px, (var(--tap) - 1lh) / 2) var(--gutter);
+  padding: 0 var(--gutter) calc(var(--s-apart) + var(--s-with)); /* farther from the fields than they are from each other */
   color: var(--title);
   font: var(--t-layer);
   letter-spacing: var(--t-layer-tracking);
@@ -563,27 +604,40 @@
 }
 
 .sheet > .disclosure > .fold .chevron {
-  overflow: clip; /* a glyph taller than its line would push the ring out */
   width: auto;
-  height: auto;
+  height: 1lh; /* the title's */
+  display: grid;
+  align-items: center;
   border: 0;
   transform: none;
-  color: var(--note);
-  margin-inline-end: -0.1em; /* em: the glyph's own room, so the cross ends at the edge */
-  font-size: 1.75em; /* em: a glyph beside the title */
-  line-height: 1lh; /* the title's */
-  font-weight: 400;
+}
+
+/* What puts a thing away: a small round ground with its sign, at the edge that the fields end at. */
+.sheet > .disclosure > .fold .chevron::after,
+.entry-remove::before {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: var(--r-round);
+  background: var(--fill);
+  color: var(--ink);
+  font: var(--t-strong);
+  font-size: 1.25rem;
+  line-height: 1;
 }
 
 .sheet > .disclosure > .fold .chevron::after {
   content: "\00d7" / "";
-  display: block;
-  transform: translateY(-0.08em); /* em: the glyph hangs below the middle of its line */
+}
+
+.entry-remove::before {
+  content: "\2212" / "";
 }
 
 /* The body keeps clear of the sheet's sides and of the screen's foot. */
 .sheet > .disclosure > .fold-body {
-  padding: var(--s-with) var(--gutter) max(var(--s-apart), env(safe-area-inset-bottom));
+  padding: 0 var(--gutter) max(var(--s-apart), env(safe-area-inset-bottom));
 }
 
 /* A sheet's main act (`Body::Acting`) stays at its foot, over the whole width, while the rest scrolls under it. */
@@ -661,6 +715,7 @@
 .field-input {
   --field-line: 1px;
   --field-edge: var(--edge);
+  --field-ring: -2px;
   box-sizing: border-box;
   width: 100%;
   padding: 0.625rem var(--s-apart);
@@ -679,12 +734,12 @@
 
 .field-input:focus-visible {
   outline: 2px solid var(--act);
-  outline-offset: -2px;
+  outline-offset: var(--field-ring);
 }
 
 /* The refusal's edge stays in sight. */
 .field-input[aria-invalid="true"]:focus-visible {
-  outline-offset: 1px;
+  --field-ring: 1px;
 }
 
 @media (forced-colors: active) {
@@ -782,7 +837,48 @@ textarea.field-input {
 .field-said {
   margin: 0;
   font: var(--t-note);
-  color: var(--danger);
+}
+
+/* Words that do not fit yet are said once the field is left. The line keeps its room while the person types, so leaving
+   the field moves nothing. */
+.field:focus-within > .field-said.once-left {
+  visibility: hidden;
+}
+
+.field:has(> .once-left) > .field-input:focus {
+  --field-line: 1px;
+  --field-edge: var(--edge);
+  --field-ring: -2px;
+}
+
+/* A field and the button that takes it away (`entry`). */
+.entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--tap);
+  align-items: start;
+}
+
+/* One list of entries, so they stand nearer than the fields of a form do. */
+.layout-column:has(> .entry) {
+  gap: var(--s-with);
+}
+
+.entry-remove {
+  display: grid;
+  align-items: center;
+  justify-items: end;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.entry-remove:focus-visible {
+  outline: 2px solid var(--act);
+  outline-offset: -2px;
+  border-radius: var(--r-control);
 }
 
 /* A control whose press waits for its answer (the host sets `aria-busy`). It takes no press. A wait that
@@ -1204,7 +1300,7 @@ body:has(#view.tiled) {
 /* The press is a thumb's height and takes the box's room above and below, so a notice of one line keeps its height. */
 .toast button {
   flex: none;
-  margin-block: calc(-1 * var(--s-with));
+  margin: calc(-1 * var(--s-with)); /* and its words end as far from the side as the notice's begin */
   min-height: var(--tap);
   min-width: var(--tap);
   padding: 0 var(--s-apart);
@@ -1268,6 +1364,15 @@ body:has(#view.tiled) {
   margin-inline-end: calc(-1 * var(--s-with));
 }
 
+/* A wide page may be wider than the line's column, so words alone stand in the middle of both. */
+@media (min-width: 56rem) {
+  .pinned > p,
+  .line > p:only-child {
+    flex: 1;
+    text-align: center;
+  }
+}
+
 /* The named layouts of `components::layout`: how the views of one run sit inside the view that holds them. */
 .layout-column {
   display: flex;
@@ -1305,6 +1410,25 @@ body:has(#view.tiled) {
 
 .layout-row > .field {
   flex: 1 1 10rem;
+}
+
+/* Beside other fields, words have the room that numbers leave, or a line of their own. */
+.layout-row:has(> .field + .field) {
+  align-items: flex-start;
+}
+
+.layout-row > .field:has(+ .field),
+.layout-row > .field + .field {
+  flex: 999 1 16rem;
+}
+
+/* A number in a row is narrow. What is said under it has the whole line, where the number has it alone. */
+.layout-row > .field:has(> [inputmode="numeric"]) {
+  flex: 1 1 9rem;
+}
+
+.layout-row > .field > [inputmode="numeric"] {
+  max-width: 9rem;
 }
 
 .layout-stack {
@@ -1379,13 +1503,15 @@ body:has(#view.tiled) {
 }
 
 /* The words of a refusal that wraps stand under its words, and the sign alone before them. */
-.facts.refused {
+.facts.refused,
+.field-said {
   --sign: 1.65em;
   padding-inline-start: var(--sign);
   color: var(--danger);
 }
 
-.facts.refused::before {
+.facts.refused::before,
+.field-said::before {
   content: "!";
   content: "!" / "";
   display: inline-block;
@@ -1443,17 +1569,21 @@ body:has(#view.tiled) {
   align-content: center;
 }
 
-.pile:not(.numbered) > * + *::before {
+.pile:not(.numbered) > * + *::before,
+.shell > .masthead:has(+ .layout-column > .group:first-child)::after {
   content: "";
+  background-image: var(--rule-drawn);
+  background-repeat: round no-repeat;
+  background-size: var(--rule-repeat);
+  pointer-events: none;
+}
+
+.pile:not(.numbered) > * + *::before {
   position: absolute;
   z-index: 1;
   top: 0;
   inset-inline: calc(var(--group-inset) - var(--rule-past)) calc(-1 * var(--rule-past));
   height: var(--rule-height);
-  background-image: var(--rule-drawn);
-  background-repeat: round no-repeat;
-  background-size: var(--rule-repeat);
-  pointer-events: none;
 }
 
 .numbered {
@@ -1496,6 +1626,11 @@ body:has(#view.tiled) {
   grid-area: facts;
 }
 
+/* A title over its facts is one thing: it has more room to the next row than its two lines have between them. */
+.pile > * > .item {
+  padding-block: calc(var(--s-near) + var(--s-with));
+}
+
 /* The chevron that says a tap on the row opens it: a fold's, at the row's end. */
 .pile > * > .item:has(> .item-open) {
   padding-inline-end: calc(var(--group-inset) + 1.5em); /* em: room for the glyph */
@@ -1506,7 +1641,7 @@ body:has(#view.tiled) {
   content: "";
   position: absolute;
   top: calc(50% - 0.25em);
-  inset-inline-end: calc(var(--group-inset) - 0.1em); /* the tip of the turned box ends where the row's words may end */
+  inset-inline-end: var(--group-inset);
   width: 0.5em;
   height: 0.5em;
   color: var(--edge);
@@ -1514,7 +1649,11 @@ body:has(#view.tiled) {
 }
 
 /* Level with the title's first line, where a press stands and where a control or a body does not move it. */
-.item:has(> .item-press)::before,
+.item:has(> .item-press)::before {
+  grid-row: title;
+  top: calc(var(--tap) / 2 - var(--s-with) - 0.25em); /* the middle of the press, which gives the row back its margins */
+}
+
 .unfolds-head::before {
   top: calc(var(--tap) / 2 - 0.25em);
 }
@@ -1566,6 +1705,11 @@ body:has(#view.tiled) {
 
 .actions .action:active {
   --reach: var(--s-with);
+}
+
+/* The boxes of a list to tick stand under each other, and that is line enough. */
+.pile:not(.numbered) > :has(> .checkbox) + :has(> .checkbox)::before {
+  content: none;
 }
 
 /* What lights up has its own edges, so the rules that touch it go. */
@@ -1697,7 +1841,7 @@ body:has(#view.tiled) {
 .group {
   display: flex;
   flex-direction: column;
-  gap: var(--group-gap);
+  gap: var(--s-with);
 }
 
 .group > .heading {
@@ -1712,8 +1856,35 @@ body:has(#view.tiled) {
   gap: var(--s-section);
 }
 
-.shell > .masthead:has(+ * > .layout-column > .group:first-child) {
+/* In a form a heading is the label of what it names. */
+.sheet .group {
+  gap: var(--s-near);
+}
+
+.sheet .group > .heading {
+  color: inherit;
+  font: var(--t-note);
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.sheet .layout-column:has(> .group) {
+  gap: var(--s-apart);
+}
+
+/* A head over groups. A look whose groups have no ground draws a rule between. */
+.shell > .masthead:has(+ .layout-column > .group:first-child) {
   margin-bottom: var(--s-section);
+  padding-bottom: var(--head-gap);
+  position: relative;
+}
+
+.shell > .masthead:has(+ .layout-column > .group:first-child)::after {
+  position: absolute;
+  bottom: 0;
+  inset-inline: calc(-1 * var(--rule-past));
+  height: var(--head-rule);
 }
 
 /* The frame of a page (`shell::page`): the line with the way back, the title with the main act beside it, and the body.
@@ -1723,6 +1894,40 @@ body:has(#view.tiled) {
   max-width: 40rem;
   margin-inline: auto;
   padding: var(--s-apart) var(--gutter) var(--s-section);
+}
+
+/* What a page is read by stands beside what it leads to, once there is room for both (`halves`). */
+@media (min-width: 56rem) {
+  .shell:has(> .layout-halves) {
+    display: grid;
+    grid-template-columns: 22rem minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    column-gap: 4rem;
+    max-width: 64rem;
+  }
+
+  .shell > .layout-halves {
+    display: contents;
+  }
+
+  .shell:has(> .layout-halves) > :is(.shell-bar, .shell-bar + .masthead),
+  .shell > .layout-halves > :only-child {
+    grid-column: 1 / -1;
+  }
+
+  .shell > .layout-halves > * {
+    align-self: start;
+  }
+
+  /* With no way back the title stands over the first half, on the first line of the second. */
+  .shell > .masthead:first-child:has(+ .layout-halves),
+  .shell > .masthead:first-child + .layout-halves > :nth-child(2) {
+    align-self: first baseline;
+  }
+
+  .shell > .masthead:first-child + .layout-halves > :nth-child(2) {
+    grid-area: 1 / 2 / span 2;
+  }
 }
 
 .shell-bar {

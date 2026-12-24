@@ -13,10 +13,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use components::stack::Named as _;
 use components::{
     Action, Actions, Answered, Back, Body, Chosen, Disclosure, Empty, Field, Fold, Go, Heard,
-    Inset, Keyed, Layout, Opener, Sheet, Tick, Tone, Typed, action_sheet, button, checkbox, chips,
-    choice, column, field, item, label, list, numbered, page, row, rows, section,
+    Inset, Keyed, Opener, Said, Sheet, Tick, Tone, Typed, action_sheet, button, checkbox, chips,
+    choice, column, entry, field, halves, item, label, list, numbered, page, row, rows, section,
 };
 use prodrome_json::FromJson;
+use prosopon::Reply;
 use prosopon::never::Never;
 use prosopon_store::shelf::{Shelf, Stored};
 use serde::Serialize;
@@ -26,7 +27,7 @@ use viewtree::optic::{Each, Only};
 use viewtree::page::{HostedPage, Page, Writes};
 use viewtree::replica::Computes;
 use viewtree::state::{Known, Set, Shared, Update};
-use viewtree::{Node, Parts, view};
+use viewtree::{Beside, Node, Parts, view};
 
 use crate::book::{Book, Change, Entry};
 use crate::lifted::Lifted;
@@ -60,14 +61,16 @@ pub enum Screen {
 pub struct Wrote {
     /// No other opening has it, so the ids made here are new.
     pub opening: String,
-    /// The last form saved of each recipe, for a save that was refused.
+    /// How many forms were saved.
+    pub saved: u32,
+    /// The last form saved of each recipe that was not deleted since, for a save that was refused.
     pub forms: BTreeMap<String, Draft>,
 }
 
 impl Wrote {
     /// An id for a new recipe, until a form is saved under it.
     fn id(&self) -> String {
-        format!("{}-{}", self.opening, self.forms.len())
+        format!("{}-{}", self.opening, self.saved)
     }
 }
 
@@ -90,6 +93,9 @@ pub struct Recipes {
     wrote: Set<Wrote>,
     #[place(view)]
     standing: Set<String>,
+    /// How often the clock has ticked.
+    #[place(view)]
+    ticks: Set<u32>,
     #[place(device)]
     ticked: Set<BTreeMap<String, BTreeSet<String>>>,
 }
@@ -107,6 +113,28 @@ pub enum Act {
     Share,
     Tick(String),
     Forget,
+    Answered(Ask),
+}
+
+/// What the page waits for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Ask {
+    Clock,
+}
+
+viewtree::kinded!(Ask: Clock);
+
+/// What stands over the form of a recipe that is in the box.
+const EDIT: &str = "Edit the recipe";
+
+/// How long the clock waits between two ticks (ms).
+const TICK: u32 = 2000;
+
+fn clock() -> Effect {
+    Effect::Timer {
+        ask: Ask::Clock,
+        after: TICK,
+    }
 }
 
 /// What a tab starts from.
@@ -124,7 +152,7 @@ pub struct Flags {
     pub store: Stored,
 }
 
-type Effect = prosopon::Effect<Never, (), Never>;
+type Effect = prosopon::Effect<Ask, (), Never>;
 
 impl Page for Recipes {
     type State = Recipes;
@@ -136,7 +164,7 @@ impl Page for Recipes {
         let Flags {
             opening, standing, ..
         } = flags;
-        (vec![Act::Began { opening, standing }], Vec::new())
+        (vec![Act::Began { opening, standing }], vec![clock()])
     }
 
     fn act(known: &Known<Recipes>, act: Act) -> (Update<Recipes>, Vec<Effect>) {
@@ -145,16 +173,14 @@ impl Page for Recipes {
             Screen::Recipe(id, _) => known.book.value.get(id).map(|recipe| (id, recipe)),
             Screen::Box | Screen::Keeping | Screen::Forgetting | Screen::Adding(..) => None,
         };
-        let wrote = |id: &str, form: &Draft| {
-            let mut wrote = known.wrote.value.clone();
-            wrote.forms.insert(id.to_owned(), form.clone());
-            Recipes::wrote(wrote)
-        };
         let mut effects = Vec::new();
         let update = match act {
             Act::Began { opening, standing } => {
-                let forms = BTreeMap::new();
-                Recipes::wrote(Wrote { opening, forms }).then(Recipes::standing(standing))
+                let wrote = Wrote {
+                    opening,
+                    ..Wrote::default()
+                };
+                Recipes::wrote(wrote).then(Recipes::standing(standing))
             }
             Act::Search(Heard::Typed(Typed(words))) => Recipes::search(words),
             Act::Search(Heard::Enter | Heard::Escape) => Update::none(),
@@ -179,19 +205,24 @@ impl Page for Recipes {
                         id: id.clone(),
                         entry: Entry::Put(draft.recipe().ok()?),
                     };
-                    let next = wrote(id, draft).then(Recipes::screen(next));
+                    let mut wrote = known.wrote.value.clone();
+                    wrote.saved += 1;
+                    wrote.forms.insert(id.clone(), draft.clone());
+                    let next = Recipes::wrote(wrote).then(Recipes::screen(next));
                     Some(Recipes::book(change).then(next))
                 });
                 saved.unwrap_or_else(Update::none)
             }
-            Act::Delete => open.map_or_else(Update::none, |(id, recipe)| {
+            Act::Delete => open.map_or_else(Update::none, |(id, _)| {
                 let removal = Change {
                     id: id.clone(),
                     entry: Entry::Remove,
                 };
                 let removed = Book::with_inverse(&known.book.value, removal);
+                let mut wrote = known.wrote.value.clone();
+                wrote.forms.remove(id);
                 Update::undoable::<RecipesBook>("Removed.", removed)
-                    .then(wrote(id, &Draft::of(recipe)))
+                    .then(Recipes::wrote(wrote))
                     .then(Recipes::screen(Screen::Box))
             }),
             Act::Share => open.map_or_else(Update::none, |(id, recipe)| {
@@ -211,6 +242,10 @@ impl Page for Recipes {
                 effects.push(Effect::Forget);
                 Recipes::screen(Screen::Box)
             }
+            Act::Answered(Ask::Clock) => {
+                effects.push(clock());
+                Recipes::ticks(known.ticks.value.saturating_add(1))
+            }
         };
         (update, effects)
     }
@@ -224,7 +259,13 @@ impl Page for Recipes {
             }
             Screen::Recipe(id, over) => match known.book.value.get(id) {
                 Some(recipe) => one(known, id, recipe, over),
-                None => shelf(known),
+                // Somebody else deleted it. What is being written stays, and Save puts the recipe back.
+                None => match over {
+                    Over::Editing(draft) => {
+                        view! { Div "" [ shelf(known), form(EDIT, draft, Screen::Box), ] }
+                    }
+                    Over::Nothing | Over::Menu | Over::Confirm => shelf(known),
+                },
             },
         }
     }
@@ -250,14 +291,16 @@ fn unkept(known: &Known<Recipes>) -> Vec<(String, Node<Act>)> {
     let forms = known.wrote.value.forms.iter();
     forms
         .filter(|(id, _)| !known.book.value.contains_key(*id))
-        .filter_map(|(id, form)| match known.book.mark(id, 0) {
-            mark @ Mark::Refused { .. } => {
-                let again = Act::Show(Screen::Adding(id.clone(), form.clone()));
-                let row = item(form.title.as_str()).opens(Go::Act(again));
-                Some((id.clone(), row.draw(mark)))
-            }
-            Mark::Quiet | Mark::StillTrying => None,
-        })
+        .filter_map(
+            |(id, form)| match known.book.mark(id, Recipes::now(known)) {
+                mark @ Mark::Refused { .. } => {
+                    let again = Act::Show(Screen::Adding(id.clone(), form.clone()));
+                    let row = item(form.title.as_str()).opens(Go::Act(again));
+                    Some((id.clone(), row.draw(mark)))
+                }
+                Mark::Quiet | Mark::StillTrying => None,
+            },
+        )
         .collect()
 }
 
@@ -283,7 +326,7 @@ fn shelf(known: &Known<Recipes>) -> Node<Act> {
         &shown,
         &known.book,
         Answered::of(&known.book),
-        0,
+        Recipes::now(known),
         "recipes",
         empty,
         &(),
@@ -316,13 +359,17 @@ fn shelf(known: &Known<Recipes>) -> Node<Act> {
             ("forget", rows([("item", forget.draw(Mark::Quiet))])),
         ])]
     });
-    let body = Layout::empty()
-        .with("search", field(&searching, Act::Search))
-        .with("tags", tag_chips(lit, Act::Light))
-        .with("unkept", rows(unkept(known)))
-        .with("cards", cards)
-        .with("more", more);
-    let body = Body::Acting(column(body), "Add".into(), Ok(add));
+    let seek = column([
+        ("search", field(&searching, Act::Search)),
+        ("tags", tag_chips(lit, Act::Light)),
+    ]);
+    let found = column([
+        ("unkept", rows(unkept(known))),
+        ("cards", cards),
+        ("more", more),
+    ]);
+    let body = halves([("seek", seek), ("found", found)]);
+    let body = Body::Acting(body, "Add".into(), Ok(add));
     page("Recipes", Back::Nowhere, body)
 }
 
@@ -365,9 +412,13 @@ fn form(heading: &str, draft: &Draft, shut: Screen) -> Option<Node<Act>> {
     let time = Field::new(
         "time",
         "Time in minutes",
-        Keyed::Line { most: None },
+        Keyed::Digits { most: None },
         draft.time.as_str(),
-    );
+    )
+    .said(match draft.minutes() {
+        Ok(_) => Said::Quiet,
+        Err(why) => Said::Unfit(why.words().to_owned()),
+    });
     let courses = choice(
         "Course",
         &Chosen::Required(draft.course),
@@ -387,7 +438,7 @@ fn form(heading: &str, draft: &Draft, shut: Screen) -> Option<Node<Act>> {
             ..draft.clone()
         })
     });
-    let rows: Vec<(String, Node<Act>)> = draft
+    let lines: Vec<(String, Node<Act>)> = draft
         .ingredients
         .iter()
         .map(|(&n, words)| {
@@ -396,17 +447,18 @@ fn form(heading: &str, draft: &Draft, shut: Screen) -> Option<Node<Act>> {
             let typed = draft.clone();
             let mut without = draft.clone();
             without.ingredients.remove(&n);
-            let typing = field(&line, move |heard| match heard {
+            let typing = move |heard| match heard {
                 Heard::Typed(Typed(words)) => {
                     let mut next = typed.clone();
                     next.ingredients.insert(n, words);
                     Act::Write(next)
                 }
                 Heard::Enter | Heard::Escape => Act::Write(typed.clone()),
-            });
-            let remove = button("Remove", Go::Act(Act::Write(without)));
-            let line = row([("words", typing), ("remove", remove)]);
-            (n.to_string(), line)
+            };
+            (
+                n.to_string(),
+                entry(&line, typing, Go::Act(Act::Write(without))),
+            )
         })
         .collect();
     let mut longer = draft.clone();
@@ -417,19 +469,14 @@ fn form(heading: &str, draft: &Draft, shut: Screen) -> Option<Node<Act>> {
     };
     sheet(heading, Lifted::Form).drawn(Act::Show(shut), || {
         let add = button("Add ingredient", Go::Act(Act::Write(longer)));
+        let title = field(&title, write(|draft, words| draft.title = words));
+        let time = field(&time, write(|draft, words| draft.time = words));
+        let lines = lines.into_iter().chain([("longer".to_owned(), add)]);
         let body = column([
-            (
-                "title",
-                field(&title, write(|draft, words| draft.title = words)),
-            ),
-            (
-                "time",
-                field(&time, write(|draft, words| draft.time = words)),
-            ),
-            ("course", courses),
-            ("tags", tags),
-            ("ingredients", column(rows)),
-            ("longer", add),
+            ("head", row([("title", title), ("time", time)])),
+            ("course", section("Course", courses)),
+            ("tags", section("Tags", tags)),
+            ("ingredients", section("Ingredients", column(lines))),
         ]);
         Body::Acting(body, "Save".into(), save)
     })
@@ -444,7 +491,7 @@ enum More {
 
 fn one(known: &Known<Recipes>, id: &str, recipe: &Recipe, over: &Over) -> Node<Act> {
     let show = |over| Screen::Recipe(id.to_owned(), over);
-    let mark = known.book.mark(&id.to_owned(), 0);
+    let mark = known.book.mark(&id.to_owned(), Recipes::now(known));
     // What the person wrote, also where it was not kept.
     let form_of = || match mark {
         Mark::Refused { .. } => known.wrote.value.forms.get(id).cloned(),
@@ -497,19 +544,18 @@ fn one(known: &Known<Recipes>, id: &str, recipe: &Recipe, over: &Over) -> Node<A
                     Act::Show(show(Over::Nothing)),
                 )
             }),
-        Over::Editing(draft) => form("Edit the recipe", draft, show(Over::Nothing)),
+        Over::Editing(draft) => form(EDIT, draft, show(Over::Nothing)),
     };
     let with = (!recipe.ingredients.is_empty())
         .then(|| ("ingredients", section("Ingredients", rows(ingredients))));
     let how = (!recipe.steps.is_empty()).then(|| ("steps", section("Method", numbered(steps))));
-    let read = column(with.into_iter().chain(how));
-    let body = view! { Div "" [ read, lying, ] };
-    page(
+    let read = page(
         recipe.head().under(mark),
         Back::To("Recipes".into(), Go::Act(Act::Show(Screen::Box)))
             .beside("More", Go::Act(Act::Show(show(Over::Menu)))),
-        body,
-    )
+        halves(with.into_iter().chain(how)),
+    );
+    view! { Div "" [ read, lying, ] }
 }
 
 impl Writes for Recipes {
@@ -521,8 +567,8 @@ impl Writes for Recipes {
         }
     }
 
-    fn now(_: &Known<Recipes>) -> u64 {
-        0
+    fn now(known: &Known<Recipes>) -> u64 {
+        u64::from(known.ticks.value) * u64::from(TICK)
     }
 }
 
@@ -530,23 +576,41 @@ type Told = prosopon::Effect<Handle, (), Never>;
 
 impl HostedPage for Recipes {
     type Told = Told;
-    type Input = viewtree::node::Never;
-    type Reply = viewtree::node::Never;
+    type Input = prosopon::Input<Never, Handle, Handle, Handle, Beside>;
+    type Reply = Reply<Handle, Handle>;
 
-    fn told(effect: Effect, ask: impl FnMut(Never) -> Handle) -> Told {
+    fn told(effect: Effect, ask: impl FnMut(Ask) -> Handle) -> Told {
         effect.map(ask)
     }
 
-    fn input(input: Self::Input, _: impl FnOnce(Handle) -> Option<Never>) -> Option<Act> {
-        match input {}
+    fn input(input: Self::Input, ask: impl FnOnce(Handle) -> Option<Ask>) -> Option<Act> {
+        input
+            .resolve(|h| ask(h).map(prosopon::Slot::<Never, Ask, Never>::Asked))
+            .and_then(|input| heard(&input.bare()))
     }
 
     fn reply(
         reply: Self::Reply,
-        _: Vec<u8>,
-        _: impl FnOnce(Handle) -> Option<Never>,
+        text: Vec<u8>,
+        ask: impl FnOnce(Handle) -> Option<Ask>,
     ) -> Option<Act> {
-        match reply {}
+        reply
+            .resolve(|h| ask(h).map(prosopon::Slot::<Never, Ask, Never>::Asked))
+            .and_then(|reply| heard(&reply.with(text)))
+    }
+}
+
+/// The page hears only its clock: it keeps nothing by itself and does not keep its place in the address.
+fn heard(input: &prosopon::Input<Never, Never, Ask, Never>) -> Option<Act> {
+    match input {
+        prosopon::Input::Answered { ask, .. } => Some(Act::Answered(*ask)),
+        prosopon::Input::Kept { .. } | prosopon::Input::Moved { .. } => None,
+        prosopon::Input::Context(never)
+        | prosopon::Input::Held { ask: never, .. }
+        | prosopon::Input::Added { ask: never, .. }
+        | prosopon::Input::Heard { ask: never, .. }
+        | prosopon::Input::Opened { ask: never }
+        | prosopon::Input::Lost { ask: never } => match *never {},
     }
 }
 

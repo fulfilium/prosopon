@@ -1,7 +1,7 @@
 # prosopon-recipes
 
 A box of recipes that the people who share it keep together: a list with a search field and tag chips, a recipe
-with its ingredients as a checklist kept on the device, and a form in a sheet. It was written from the catalogue
+with its ingredients as a checklist that lasts until a reload, and a form in a sheet. It was written from the catalogue
 (`cargo run -p catalogue` prints it) alone, to find what the catalogue and the components lack.
 
 `web/run.sh recipes` builds and serves it. The device keeps the box (`web/src/prosopon/device.ts`): a reload finds

@@ -405,7 +405,7 @@ pub fn field_is_named_and_said<M>(
             control.invalid, None,
             "a field that is not refused is marked"
         ),
-        Said::Refused(refusal) => {
+        Said::Unfit(refusal) | Said::Refused(refusal) => {
             assert_eq!(control.invalid.as_deref(), Some("true"));
             let named = described
                 .iter()
@@ -420,6 +420,18 @@ pub fn field_is_named_and_said<M>(
             assert_eq!(drawn, 1, "the refusal is drawn {drawn} times");
         }
     }
+}
+
+/// An entry is its field, and beside it one button that a reader hears as "Remove" and what the field holds.
+#[doc(alias = "entry")]
+pub fn entry_names_what_it_removes<M: Clone + PartialEq + Debug>(view: &Node<M>, holds: &str) {
+    let mut buttons = Vec::new();
+    view.elements(&mut |_, e| {
+        if e.tag == viewtree::Tag::Button {
+            buttons.push(e.kids.nodes().map(Node::words).collect::<String>());
+        }
+    });
+    assert_eq!(buttons, [format!("Remove {holds}")]);
 }
 
 /// Optic law: every key an optic names has a focus, and no key is named twice.
@@ -624,6 +636,7 @@ fn drawn<M: Debug>(layout: Layout<M>) -> Vec<(String, String)> {
 
 /// Unit: `empty` before or after a run leaves it as it was, the same views under the same keys in the same order.
 #[doc(alias = "column")]
+#[doc(alias = "halves")]
 #[doc(alias = "row")]
 #[doc(alias = "stack")]
 #[doc(alias = "tiles")]
@@ -634,6 +647,7 @@ pub fn layout_unit<M: Clone + Debug>(a: &Layout<M>) {
 
 /// Associativity: three runs joined give the same views however the joins are bracketed.
 #[doc(alias = "column")]
+#[doc(alias = "halves")]
 #[doc(alias = "row")]
 #[doc(alias = "stack")]
 #[doc(alias = "tiles")]
@@ -646,6 +660,7 @@ pub fn layout_associates<M: Clone + Debug>(a: &Layout<M>, b: &Layout<M>, c: &Lay
 /// An absent view is the unit too: a run with one part absent is the run without that part, so a part that
 /// comes or goes renames no other.
 #[doc(alias = "column")]
+#[doc(alias = "halves")]
 #[doc(alias = "row")]
 #[doc(alias = "stack")]
 #[doc(alias = "tiles")]

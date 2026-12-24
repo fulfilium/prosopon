@@ -42,6 +42,7 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   how the thing's last write stands: "Not saved yet. Still trying." or the store's refusal, in the place of the facts.
 - `rows(parts)` is a list with a row for each part, `numbered(parts)` is the same with a number before each, and
   `section(heading, body)` is a heading over what it names. The part never draws the edge between two rows: the look does.
+- `halves(parts)` is what a page is read by and what it leads to, beside one another on a wide screen.
 - `Field` is words or a day typed in a control: a `Label` (required), a kind, the text, an optional hint and a `Said`. The
   kind's type says which keys the field hears. `Keyed` is a control of one line, whose answer is `Heard`: `Typed(text)`,
   and a plain `Enter` or `Escape`, which the browser then does nothing with. It is `Line { most }`, `Search { most }`
@@ -52,12 +53,13 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   alone: `Lines { most }` is a textarea one line high that the host grows to `most` lines and then scrolls, showing its
   last line, and keeps Enter for a new line; `Day(days)` is the browser's date input (a `Date` is read once from
   `YYYY-MM-DD`). The `most` of a `Keyed` kind is an optional limit in characters (`maxlength`). A `Said::Refused(words)` is
-  drawn once, under the field, which is `aria-invalid` and `aria-describedby` it. The page's `id` for it is also the
+  drawn once, under the field, which is `aria-invalid` and `aria-describedby` it, and so is a `Said::Unfit(words)`, which
+  shows once the person has left the field. The page's `id` for it is also the
   `data-field` that `Focus` names.
 - `code(&code, words)` draws a `Code`, a text as a square of dark and light modules that a phone's camera reads, as a
   picture that `words` names. `Code::of(text)` refuses a text too long for one. It is dark on white in both themes.
 - `field(&field, act)` draws a `Field` and turns what the control hears, `Heard` or `Typed` by its kind, into the caller's
-  message with `act`.
+  message with `act`. `entry(&field, act, remove)` is one of several that the person can take away, with the button beside it.
 - `Settle` moves a `Share` to a new one over a time, as a machine on the host's frame clock. Its reading `shown(at)`
   is a closed form of the instant and the last `set`, so a late or skipped frame draws the same picture; `moving()`
   says whether the host must keep asking for frames. A `Share` is a number in [0, 1], made once where a number enters.
@@ -99,6 +101,7 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   read on every ground where they may stand. `PLAIN` is the default and `WARM` is the maintainer's (`docs/look.md`).
 - `web/src/prosopon/tokens.css` is `tokens_css(&PLAIN)`, written by `tests/contract.rs`, which fails when the file is stale.
   A page links it first. An application with a look of its own links the file it wrote from its own `Look` instead.
+  `web/looks/warm/` holds that of `WARM`, with its three typefaces and their licence.
 - `web/src/prosopon/components.css` gives `.tap` its thumb height, `.choice` its look, `.toggle` (and, as a switch, its track), `.checkbox`, `.button`, `.fold`, `.unfolds`, `.field`, `.sheet` and `.actions` their looks,
   over the tokens, with no colour and no duration of its own.
 - `components.ts`, written by `scripts/wire.sh`, holds the wire types of `Settle`, `Share`, `Inset` and `Key`.

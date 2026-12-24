@@ -340,11 +340,13 @@ read. Each case's cost is held down by the diagnostic of §3.6.
 | the main act, lines | `--main`, `--main-held`; `--rule`, `--edge` |
 | type, each a whole `font` | `--t-title`, `--t-layer`, `--t-heading` (each with a `-tracking` and a `-case`), `--t-item`, `--t-read`, `--t-control`, `--t-strong`, `--t-note`, `--t-code` |
 | space | `--s-near`, `--s-with`, `--s-apart`, `--s-section`, `--gutter` (a page's and a sheet's sides), `--tap` (44 px) |
+| lists | `--head-rule` and `--head-gap`, the rule under a page's head and the room after it, in a look whose lists stand on no ground |
 | shape, layer | `--r-control`, `--r-sheet`, `--r-bubble`, `--r-round`, `--z-foot`, `--z-sheet`, `--z-toast` |
 | motion | `--m-answer` (120 ms), `--m-leave` (180 ms), `--m-enter` (270 ms), `--m-toast` (5 s); `--c-enter`, `--c-leave` |
 
   A new application links the two files and draws correctly with no stylesheet of its own. One that wants its own look
-  writes its `tokens.css` from its own `Look`. Durations are Rust constants in `components::motion`. The contract test
+  writes its `tokens.css` from its own `Look`, and puts the files of the look's typefaces beside it: the file names them.
+  `web/looks/warm/` is `look::WARM` with its three, which the flake gives as `looks.warm`. Durations are Rust constants in `components::motion`. The contract test
   writes the whole file, as `contract.rs` writes the wire types.
 
 - **A catalogue: the README and a gallery.** The README gives each piece one line in the person's
@@ -668,7 +670,7 @@ in its README until a stage adds it.
    Add press; or "Nothing matches Quick and Breakfast" with a Clear press. Add beside the title.
    "More" at the end says how the device keeps the box and offers "Forget everything", which asks once.
 2. *Recipe.* The title, and "More" opening an action sheet: Edit, Share, Delete (destructive). The
-   ingredients as a checklist kept on the device, and the steps as numbered rows. Delete asks once
+   ingredients as a checklist, and the steps as numbered rows. Delete asks once
    ("Delete this recipe? It goes for everyone who shares the box."), then leaves with "Removed.
    Undo" for 5 s.
 3. *Add or edit,* in a sheet. Title and time fields, a choice of course, tag chips, and ingredient

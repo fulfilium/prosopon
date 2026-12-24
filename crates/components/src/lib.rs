@@ -40,7 +40,7 @@ pub use choice::{Chosen, chips, choice, choice_of_lines};
 pub use code::{Code, TooLong, code};
 pub use disclosure::{Disclosure, Fold, Header, Press};
 pub use field::{
-    AnyKind, Case, Date, Days, Field, Heard, Keyed, Kind, Said, Typed, Unkeyed, field,
+    AnyKind, Case, Date, Days, Field, Heard, Keyed, Kind, Said, Typed, Unkeyed, entry, field,
 };
 pub use folds::Folds;
 pub use go::Go;
@@ -49,7 +49,7 @@ pub use instant::instant;
 pub use item::{Item, item};
 pub use label::{Count, Label, label};
 pub use layers::{Focus, Key, Layer, LayerId, Layers, Opener, Told};
-pub use layout::{Layout, column, numbered, row, rows, section, stack, tiles};
+pub use layout::{Layout, column, halves, numbered, row, rows, section, stack, tiles};
 pub use lists::{Answered, Empty, Pile, grouped, list};
 pub use scene::Share;
 pub use settle::Settle;

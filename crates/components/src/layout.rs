@@ -127,6 +127,18 @@ pub fn section<M>(heading: impl Into<String>, body: Node<M>) -> Node<M> {
     view! { Section "group" [view! { H2 "heading" [heading.into()] }, body] }
 }
 
+/// What a page is read by, then what it leads to: one under another, and beside one another on a wide screen, where the
+/// title of a page that leads nowhere back stands over the first.
+///
+/// ```
+/// use components::{halves, label};
+/// let shelf = halves([("search", label::<()>("Search")), ("found", label("Pancakes"))]);
+/// ```
+#[must_use]
+pub fn halves<K: Into<String>, M>(parts: impl IntoIterator<Item = (K, Node<M>)>) -> Node<M> {
+    holding("layout-column layout-halves", parts)
+}
+
 /// `parts`, one beside another.
 ///
 /// ```
@@ -201,6 +213,13 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
             (
                 "two sections",
                 framed(column([
+                    ("who", section("Ingredients", rows(names()))),
+                    ("how", section("Method", numbered(steps(3)))),
+                ])),
+            ),
+            (
+                "halves",
+                framed(halves([
                     ("who", section("Ingredients", rows(names()))),
                     ("how", section("Method", numbered(steps(3)))),
                 ])),

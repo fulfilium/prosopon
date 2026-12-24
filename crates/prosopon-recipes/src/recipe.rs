@@ -158,15 +158,19 @@ impl Draft {
         self.ingredients.insert(next, String::new());
     }
 
+    /// The time the form says, when it says one.
+    pub fn minutes(&self) -> Result<Option<NonZeroU32>, Unfit> {
+        Line::of(&self.time)
+            .map(|time| time.words().parse().map_err(|_| Unfit::Time))
+            .transpose()
+    }
+
     /// The recipe the form says. A blank ingredient row says nothing.
     pub fn recipe(&self) -> Result<Recipe, Unfit> {
         let title = Line::of(&self.title).ok_or(Unfit::Untitled)?;
-        let minutes = Line::of(&self.time)
-            .map(|time| time.words().parse().map_err(|_| Unfit::Time))
-            .transpose()?;
         Ok(Recipe {
             title,
-            minutes,
+            minutes: self.minutes()?,
             course: self.course,
             tags: self.tags.clone(),
             ingredients: self

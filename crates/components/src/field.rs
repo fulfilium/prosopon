@@ -8,8 +8,9 @@ use viewtree::Attr::{
     Value,
 };
 use viewtree::node::{El, el, text};
-use viewtree::{Key, Node, Tag};
+use viewtree::{Key, Node, Tag, view};
 
+use crate::go::Go;
 use crate::label::Label;
 
 /// A calendar day, read once from the `YYYY-MM-DD` that a date input uses.
@@ -184,11 +185,23 @@ impl Kind for Unkeyed {
     }
 }
 
-/// Whether the page refuses what the field holds, and says why.
+/// What the page says of what the field holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Said {
     Quiet,
+    /// It does not fit yet. The words keep their room while the person types, and show once the field is left.
+    Unfit(String),
     Refused(String),
+}
+
+impl Said {
+    /// Why the field cannot be taken as it stands.
+    fn against(&self) -> Option<&str> {
+        match self {
+            Said::Quiet => None,
+            Said::Unfit(words) | Said::Refused(words) => Some(words),
+        }
+    }
 }
 
 /// The words as they stand in the field, after each change a person makes.
@@ -342,7 +355,7 @@ fn named_field<K: Kind, A: 'static>(
 ) -> Node<A> {
     let described = [
         lent.hint.as_ref().map(|_| lent.hint_id()),
-        matches!(lent.said, Said::Refused(_)).then(|| lent.said_id()),
+        lent.said.against().map(|_| lent.said_id()),
     ]
     .into_iter()
     .flatten()
@@ -356,16 +369,17 @@ fn named_field<K: Kind, A: 'static>(
         Named::Over => ("field", None),
         Named::Within => ("field within", Some(lent.label.words())),
     };
+    let said = match lent.said {
+        Said::Unfit(_) => "field-said once-left",
+        Said::Quiet | Said::Refused(_) => "field-said",
+    };
     let typed = el(tag)
         .set(Id, lent.id.as_str())
         .set(Attr::Data("field"), lent.id.as_str())
         .set(Class, "tap field-input")
         .set(Value, lent.text.as_str())
         .set(Placeholder, lent.prompt.as_deref().or(within))
-        .set(
-            AriaInvalid,
-            matches!(lent.said, Said::Refused(_)).then_some("true"),
-        )
+        .set(AriaInvalid, lent.said.against().map(|_| "true"))
         .set(
             AriaDescribedby,
             (!described.is_empty()).then(|| described.join(" ")),
@@ -420,18 +434,38 @@ fn named_field<K: Kind, A: 'static>(
                 .node()
         }))
         .child(K::listening(typed).node())
-        .child(match &lent.said {
-            Said::Quiet => None,
-            Said::Refused(words) => Some(
-                el(Tag::P)
-                    .set(Id, lent.said_id())
-                    .set(Class, "field-said")
-                    .child(text(words.as_str()))
-                    .node(),
-            ),
-        })
+        .child(lent.said.against().map(|words| {
+            el(Tag::P)
+                .set(Id, lent.said_id())
+                .set(Class, said)
+                .child(text(words))
+                .node()
+        }))
         .node()
         .map(act)
+}
+
+/// A field that a person can take away: one of several of a kind, such as the lines of a list, under a heading that says
+/// what they are. It says its label within, and the button beside it is named by what the field holds.
+///
+/// ```
+/// use components::{Field, Go, Heard, Keyed, entry};
+/// let oats = Field::new("line-1", "Ingredient", Keyed::Line { most: None }, "80 g oats");
+/// let line = entry(&oats, |_: Heard| "typed", Go::Act("removed"));
+/// ```
+#[must_use]
+pub fn entry<K: Kind, A: Clone + 'static>(
+    lent: &Field<K>,
+    act: impl Fn(K::Heard) -> A + 'static,
+    remove: Go<A>,
+) -> Node<A> {
+    let named = match lent.text.trim() {
+        "" => lent.label.words(),
+        words => words,
+    };
+    let words = vec![view! { Span "unseen" [format!("Remove {named}")] }];
+    let remove = Go::tap(Some(remove), "tap entry-remove", words, |e, _| e);
+    view! { Div "entry" [field_within(lent, act), remove] }
 }
 
 fn drawn<K: Kind>(field: &Field<K>) -> Node<()> {
@@ -460,6 +494,13 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
                 drawn(
                     &Field::new("mail", "Address", line(), "ada@example.test")
                         .said(Said::Refused("That address is taken".into())),
+                ),
+            ),
+            (
+                "digits that do not fit, once the field is left",
+                drawn(
+                    &Field::new("time", "Time", Keyed::Digits { most: None }, "4x")
+                        .said(Said::Unfit("Time is a whole number of minutes".into())),
                 ),
             ),
             (
@@ -529,6 +570,26 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
                     Unkeyed::Day(Days::until(day)),
                     "2026-02-27",
                 )),
+            ),
+        ],
+    )
+}
+
+/// A field that its form can be without, filled and empty.
+#[must_use]
+pub(crate) fn entries() -> Vec<Catalogued> {
+    let line = || Keyed::Line { most: None };
+    let drawn = |field: &Field<Keyed>| entry(field, |_| (), Go::Act(()));
+    crate::catalogue::states(
+        "entry",
+        [
+            (
+                "filled",
+                drawn(&Field::new("oats", "Ingredient", line(), "80 g oats")),
+            ),
+            (
+                "empty",
+                drawn(&Field::new("more", "Ingredient", line(), "")),
             ),
         ],
     )

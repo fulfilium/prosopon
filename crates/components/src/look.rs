@@ -374,12 +374,47 @@ pub enum Case {
     Capitals,
 }
 
+/// A typeface that the page serves: the file stands beside `tokens.css`, which names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Face {
+    pub name: &'static str,
+    pub file: &'static str,
+    /// The lightest and the heaviest weight that the file holds.
+    pub weights: (u16, u16),
+    /// The CSS `font-family` of a visit that the file comes too late for.
+    pub without: &'static str,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum Family {
+    /// What the device has, as a CSS `font-family`.
+    Device(&'static str),
+    Served(Face),
+}
+
 /// A typeface and its weight.
 #[derive(Clone, Copy, Debug)]
 pub struct Voice {
-    /// A CSS `font-family`.
-    pub family: &'static str,
-    pub weight: u16,
+    family: Family,
+    weight: u16,
+}
+
+impl Voice {
+    /// `family` at `weight`. A weight that the file of a served face lacks fails to compile where a look is a `const`.
+    #[must_use]
+    pub const fn new(family: Family, weight: u16) -> Voice {
+        if let Family::Served(face) = family {
+            assert!(face.weights.0 <= weight && weight <= face.weights.1);
+        }
+        Voice { family, weight }
+    }
+
+    fn css(self) -> String {
+        match self.family {
+            Family::Device(family) => family.to_owned(),
+            Family::Served(Face { name, without, .. }) => format!("\"{name}\", {without}"),
+        }
+    }
 }
 
 /// The voice of words that name what is under them.
@@ -464,13 +499,25 @@ pub struct Look {
     pub group: Group,
 }
 
-const SYSTEM: &str = "system-ui, sans-serif";
-const SANS: &str = "\"Prosopon Sans\", system-ui, sans-serif";
-const SERIF: &str = "\"Prosopon Serif\", Georgia, serif";
-
-const fn voice(family: &'static str, weight: u16) -> Voice {
-    Voice { family, weight }
-}
+const SYSTEM: Family = Family::Device("system-ui, sans-serif");
+const CRIMSON: Family = Family::Served(Face {
+    name: "Crimson Pro",
+    file: "crimson-pro.woff2",
+    weights: (600, 600),
+    without: "Georgia, serif",
+});
+const SERIF: Family = Family::Served(Face {
+    name: "Prosopon Serif",
+    file: "prosopon-serif.woff2",
+    weights: (400, 600),
+    without: "Georgia, serif",
+});
+const SANS: Family = Family::Served(Face {
+    name: "Prosopon Sans",
+    file: "prosopon-sans.woff2",
+    weights: (400, 600),
+    without: "system-ui, sans-serif",
+});
 
 /// Calm and plain, in the device's own typeface: the look of `tokens.css`.
 pub const PLAIN: Look = Look {
@@ -479,18 +526,18 @@ pub const PLAIN: Look = Look {
     day: Day::paper(0.965, 0.003, 265.0),
     night: Night::paper(0.16, 0.004, 265.0),
     title: Naming {
-        voice: voice(SYSTEM, 700),
+        voice: Voice::new(SYSTEM, 700),
         tracking: -0.02,
         case: Case::AsWritten,
     },
     heading: Naming {
-        voice: voice(SYSTEM, 600),
+        voice: Voice::new(SYSTEM, 600),
         tracking: 0.0,
         case: Case::AsWritten,
     },
-    item: voice(SYSTEM, 600),
-    read: voice(SYSTEM, 400),
-    control: voice(SYSTEM, 400),
+    item: Voice::new(SYSTEM, 600),
+    read: Voice::new(SYSTEM, 400),
+    control: Voice::new(SYSTEM, 400),
     sizes: Sizes::new(16.0, 1.2, 3.0),
     unit: Unit::px(4.0),
     corner: 12,
@@ -498,26 +545,25 @@ pub const PLAIN: Look = Look {
     group: Group::Raised,
 };
 
-/// Warm paper, maroon, and a serif for what is read. A page that serves none of its three typefaces shows the next in each
-/// family.
+/// Warm paper, maroon, and a serif for what is read: the look of `web/looks/warm/`, with its three typefaces.
 pub const WARM: Look = Look {
     colour: oklch(0.335, 0.134, 14.0),
     titles: Titles::Coloured,
     day: Day::paper(0.975, 0.008, 75.0),
     night: Night::paper(0.21, 0.007, 20.0),
     title: Naming {
-        voice: voice("\"Crimson Pro\", Georgia, serif", 600),
+        voice: Voice::new(CRIMSON, 600),
         tracking: -0.005,
         case: Case::AsWritten,
     },
     heading: Naming {
-        voice: voice(SANS, 600),
+        voice: Voice::new(SANS, 600),
         tracking: 0.12,
         case: Case::Capitals,
     },
-    item: voice(SERIF, 500),
-    read: voice(SERIF, 400),
-    control: voice(SANS, 400),
+    item: Voice::new(SERIF, 500),
+    read: Voice::new(SERIF, 400),
+    control: Voice::new(SANS, 400),
     sizes: Sizes::new(17.0, 1.2, 4.0),
     unit: Unit::px(4.0),
     corner: 6,
@@ -721,7 +767,7 @@ fn measures(look: &Look) -> Vec<Token> {
                 voice.weight,
                 size / 16.0,
                 look.leading(size) / size,
-                voice.family
+                voice.css()
             ),
         )
     };
@@ -757,7 +803,11 @@ fn measures(look: &Look) -> Vec<Token> {
             0.0,
         ),
         font("note", look.control, -1.0),
-        font("code", voice("ui-monospace, monospace", 400), -1.0),
+        font(
+            "code",
+            Voice::new(Family::Device("ui-monospace, monospace"), 400),
+            -1.0,
+        ),
     ]);
     out.extend(SPACES.map(|(name, step)| {
         (
@@ -802,18 +852,21 @@ fn between(between: Between) -> [(&'static str, &'static str); 6] {
     }
 }
 
-/// The ground of a list, and how far its words stand in from its edge.
-fn group(group: Group) -> [(&'static str, &'static str); 3] {
+/// The ground of a list, how far its words stand in from its edge, and the rule that parts a head from lists that have no
+/// ground of their own.
+fn group(group: Group) -> [(&'static str, &'static str); 4] {
     match group {
         Group::Open => [
             ("group", "none"),
             ("group-inset", "0px"),
-            ("group-gap", "0px"),
+            ("head-rule", "2px"),
+            ("head-gap", "var(--s-apart)"),
         ],
         Group::Raised => [
             ("group", "var(--raised)"),
             ("group-inset", "var(--s-apart)"),
-            ("group-gap", "var(--s-with)"),
+            ("head-rule", "0px"),
+            ("head-gap", "0px"),
         ],
     }
 }
@@ -848,8 +901,39 @@ fn within(query: &str, inner: &str) -> String {
     )
 }
 
-/// The stylesheet of custom properties that `components.css` reads: the look by day and by night, and the durations of
-/// [`motion`], which are 0 under reduced motion.
+/// The served faces of a look, each once. A face that comes late waits for the next visit, so no words move on the page.
+fn faces(look: &Look) -> String {
+    let voices = [
+        look.title.voice,
+        look.heading.voice,
+        look.item,
+        look.read,
+        look.control,
+    ];
+    let mut faces: Vec<Face> = Vec::new();
+    for voice in voices {
+        match voice.family {
+            Family::Served(face) if !faces.contains(&face) => faces.push(face),
+            Family::Served(_) | Family::Device(_) => {}
+        }
+    }
+    let rule = |face: Face| {
+        let (light, heavy) = face.weights;
+        block(
+            "@font-face",
+            [
+                format!("font-family: \"{}\";", face.name),
+                format!("font-weight: {light} {heavy};"),
+                "font-display: optional;".to_owned(),
+                format!("src: url(\"{}\") format(\"woff2\");", face.file),
+            ],
+        )
+    };
+    faces.into_iter().map(|face| rule(face) + "\n").collect()
+}
+
+/// The stylesheet of custom properties that `components.css` reads: the look's served faces, the look by day and by night,
+/// and the durations of [`motion`], which are 0 under reduced motion.
 #[must_use]
 pub fn tokens_css(look: &Look) -> String {
     let times = |ms: fn(&motion::Token) -> u32| {
@@ -868,7 +952,7 @@ pub fn tokens_css(look: &Look) -> String {
         .chain(times(|t| t.ms));
     [
         "/* Written from `components::look`; do not edit. A page links this file before `components.css`. */\n".to_owned(),
-        root(day),
+        faces(look) + &root(day),
         within(
             "prefers-color-scheme: dark",
             &root(colours(look, Theme::Dark)),

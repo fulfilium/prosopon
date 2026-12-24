@@ -1,5 +1,0 @@
-/* The Latin letters of each face, cut with pyftsubset; all four are under the SIL Open Font License (fonts/OFL.txt). */
-@font-face { font-family: "Crimson Pro"; font-weight: 600; font-display: swap; src: url("fonts/crimson-pro.woff2") format("woff2"); }
-@font-face { font-family: "Prosopon Serif"; font-weight: 400 600; font-display: swap; src: url("fonts/prosopon-serif.woff2") format("woff2"); }
-@font-face { font-family: "Prosopon Sans"; font-weight: 400 600; font-display: swap; src: url("fonts/prosopon-sans.woff2") format("woff2"); }
-@font-face { font-family: "Prosopon Marker"; font-weight: 400 800; font-stretch: 75% 100%; font-display: swap; src: url("fonts/prosopon-marker.woff2") format("woff2"); }
