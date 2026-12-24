@@ -1,6 +1,7 @@
 use serde::Serialize;
 use ts_rs::TS;
 use viewtree::Scroll;
+use viewtree::Whose;
 use viewtree::asks::Handle;
 
 use crate::kept::{Named, Thing, named};
@@ -48,8 +49,11 @@ pub enum Effect<A, P, X> {
         body: P,
     },
     /// Add `things` to what this device keeps; `Input::Kept` answers through `ask` once they are there or cannot be.
+    /// `whose` says what the things are: the person's own, or from outside, as what another sent. The host names a
+    /// thing of the person's to the pages as a write of theirs.
     Keep {
         ask: A,
+        whose: Whose,
         #[serde(serialize_with = "named")]
         #[ts(as = "Vec<Named<'_>>")]
         things: Vec<Thing>,
@@ -130,8 +134,9 @@ impl<A, P, X> Effect<A, P, X> {
                 path,
                 body,
             },
-            Effect::Keep { ask, things } => Effect::Keep {
+            Effect::Keep { ask, whose, things } => Effect::Keep {
                 ask: f(ask),
+                whose,
                 things,
             },
             Effect::Forget => Effect::Forget,
