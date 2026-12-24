@@ -121,7 +121,7 @@ app.scene("the page waits while the program hears on, and Show draws it as it is
 
 // A press on a task takes at once and never waits on the network: the store's source sends the write, and the row speaks
 // only for a refusal, for a write kept on the device, and for one that is still trying after ten seconds.
-const states = `[...document.querySelectorAll(".item-facts")].map((n) => n.textContent)`;
+const states = `[...document.querySelectorAll(".item > .facts")].map((n) => n.textContent)`;
 const presses = `[...document.querySelectorAll(".item-press")].map((n) => n.textContent)`;
 const heights = `[...document.querySelectorAll(".item")].map((n) => n.getBoundingClientRect().height)`;
 const pressBusy = `document.querySelectorAll(".item-press")[0].getAttribute("aria-busy")`;
@@ -158,12 +158,12 @@ app.scene("a write the store refuses strikes its row, shows the store's words, a
   const before = await app.page.evaluate(heights);
 
   await app.page.clickNode(`document.querySelectorAll(".item-press")[1]`);
-  await app.page.waitFor(`${task(1)}.classList.contains("refused")`);
+  await app.page.waitFor(`${task(1)}.querySelector(".facts").classList.contains("refused")`);
   assert.equal(await app.page.evaluate(`${states}[1]`), "Needs a second person", "the store's own words");
   assert.deepEqual(await app.page.evaluate(presses), ["Done", "Done"]);
   assert.deepEqual(await app.page.evaluate(heights), before, "the refusal fits the row");
   assert.equal(await app.page.evaluate(`getComputedStyle(${task(1)}.querySelector(".item-title")).textDecorationLine`), "none", "the title is not struck: a strike reads as done");
-  assert.equal(await app.page.evaluate(`getComputedStyle(${task(1)}.querySelector(".item-facts")).color`), "rgb(167, 8, 15)", "the words are in the error colour");
+  assert.equal(await app.page.evaluate(`getComputedStyle(${task(1)}.querySelector(".facts")).color`), "rgb(167, 8, 15)", "the words are in the error colour");
   await app.page.screenshot(join(SHOTS, "tasks-5-refused.png"));
 });
 
@@ -391,9 +391,11 @@ app.scene("a press on a link to another address of the page shows that place at 
   await app.page.screenshot(join(SHOTS, "lines-3-back.png"));
   assert.notEqual(await app.page.evaluate(`${rowKeys}[0]`), "Line 1", "what waited is in the list the person came back to");
 
-  // Scrolled past the title, the clock's next turn comes in at once over what is in view, and moves none of it.
-  await app.page.evaluate(`scrollTo(0, 300)`);
-  await app.page.waitFor(`${lineTop} < 844`);
+  // Scrolled past the title, the clock's next turn comes in at once over what is in view, and moves none of it. The
+  // screen is low, because a turn waits when the last line, which it takes away, is in view.
+  await app.page.viewport(PHONE[0], 600);
+  await app.page.evaluate(`scrollTo(0, 200)`);
+  await app.page.waitFor(`${lineTop} < 600`);
   const [first, place] = [await app.page.evaluate(`${rowKeys}[0]`), await app.page.evaluate(lineTop)];
   await app.page.waitFor(`${rowKeys}[0] !== ${JSON.stringify(first)}`);
   const by = Math.abs(((await app.page.evaluate(lineTop)) as number) - (place as number));
@@ -401,6 +403,7 @@ app.scene("a press on a link to another address of the page shows that place at 
   await app.page.screenshot(join(SHOTS, "lines-5-scrolled.png"));
 
   // Back at the start of the page the clock's next turn waits as before, and a typed address is the person's too.
+  await app.page.viewport(...PHONE);
   await app.page.evaluate(`scrollTo(0, 0)`);
   const top = await app.page.evaluate(`${rowKeys}[0]`);
   await app.page.waitFor(`document.querySelector(".standing") !== null`);

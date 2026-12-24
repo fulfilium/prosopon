@@ -7,7 +7,7 @@ use crate::catalogue::Catalogued;
 use crate::checkbox::{Tick, checkbox};
 use crate::disclosure::{Disclosure, Fold};
 use crate::go::Go;
-use crate::layout::Layout;
+use crate::layout::{Layout, rows};
 
 /// A [`Disclosure`] whose header is a title over its facts, with controls that a press on the title leaves alone.
 /// [`Unfolds::draw`] draws it.
@@ -92,7 +92,7 @@ impl<A: 'static> Unfolds<A> {
             )
             .with("foot", foot.map(|c| view! { Div "unfolds-foot" [c] }))
             .with("body", self.opening.region("unfolds-body", body));
-        el(Tag::Li).set(Attr::Class, "unfolds").named(parts).node()
+        el(Tag::Div).set(Attr::Class, "unfolds").named(parts).node()
     }
 }
 
@@ -110,7 +110,10 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
         let next = "Sweep the stairs";
         let next = unfolds(Disclosure::new(next, Fold::Shut, "unfolds-next")).lead(done(next));
         let body = || vec![para("", "Two cans for the ferns, one for the rest.")];
-        view! { Ul "unfolding" [item.draw((), body), next.draw((), Vec::new)] }
+        rows([
+            ("item", item.draw((), body)),
+            ("next", next.draw((), Vec::new)),
+        ])
     };
     let water = "Water the plants";
     let answered = |fold| {

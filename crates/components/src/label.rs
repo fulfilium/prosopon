@@ -25,6 +25,10 @@ impl Label {
         }
     }
 
+    pub(crate) fn words(&self) -> &str {
+        &self.words
+    }
+
     pub(crate) fn nodes<M>(&self) -> Vec<Node<M>> {
         let mut nodes = vec![viewtree::node::text(self.words.as_str())];
         if let Some(c) = &self.count {

@@ -4,8 +4,8 @@
 use std::num::NonZeroU32;
 
 use components::{
-    Answered, Back, Field, Go, Heard, Keyed, Typed, button, button_unavailable, column, field,
-    item, list, page as frame,
+    Answered, Back, Field, Go, Heard, Keyed, Title, Typed, button, button_unavailable, column,
+    field, item, list, page as frame,
 };
 use prodrome::literal::codec::Literal;
 use prodrome::schema::Schema;
@@ -129,7 +129,7 @@ impl Page for Shop {
             &(),
             |name, Count { count }, mark, ()| {
                 let facts = (count.get() > 1).then(|| format!("{count} of them"));
-                item(name.as_str(), facts.unwrap_or_default())
+                item(Title::new(name.as_str()).facts(facts))
                     .press("Got it", ())
                     .draw(mark)
             },

@@ -171,7 +171,7 @@ fn a_refused_task_shows_the_office_words_and_keeps_its_press() {
             })
             .collect()
     };
-    page.click("item-press tap", 1);
+    page.click("button item-press tap", 1);
     let subs: Vec<Value> =
         serde_json::from_str(&page.host.subs().expect("subs")).expect("a JSON array");
     // The page read the store when it opened, so its send is the last start.

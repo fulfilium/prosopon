@@ -83,8 +83,9 @@ test("the components crate names no application and depends on no application's 
 });
 
 // The properties whose values may carry a colour. Beside `var(…)`, a number or a unit they take only these words.
+// `Highlight` and its text are the person's own colours, which forced colours give for a chosen thing.
 const COLOURED = /^(color|background(-color)?|border(-(top|right|bottom|left))?(-color)?|outline(-color)?|fill|stroke|box-shadow|text-shadow|caret-color|accent-color)$/;
-const STRUCTURAL = new Set(["none", "solid", "dashed", "dotted", "inset", "inherit", "initial", "unset", "currentcolor", "transparent"]);
+const STRUCTURAL = new Set(["none", "solid", "dashed", "dotted", "inset", "inherit", "initial", "unset", "currentcolor", "transparent", "highlight", "highlighttext"]);
 
 test("the stylesheet of the parts sets structure over custom properties and holds no colour", () => {
   const css = readFileSync(join(SRC, "prosopon/components.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/"[^"]*"/g, '""');

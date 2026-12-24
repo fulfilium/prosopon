@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
+use components::Title;
 use prodrome::literal::codec::Literal;
 
 /// One of a few words that a recipe is filed under.
@@ -74,11 +75,11 @@ pub struct Recipe {
 }
 
 impl Recipe {
-    /// The time and the tags in one line.
-    pub fn summary(&self) -> String {
+    /// The title over the time and the tags.
+    pub fn head(&self) -> Title {
         let time = self.minutes.map(|m| format!("{m} min"));
         let tags = self.tags.iter().map(|tag| tag.word().to_owned());
-        time.into_iter().chain(tags).collect::<Vec<_>>().join(" · ")
+        Title::new(self.title.words()).facts(time.into_iter().chain(tags))
     }
 
     /// Whether the title holds `search` and the recipe has every tag in `lit`.

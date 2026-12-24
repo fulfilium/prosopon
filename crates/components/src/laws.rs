@@ -12,7 +12,7 @@ use viewtree::{Attr, Moment, Node, Painter, view};
 use crate::disclosure::Fold;
 use crate::field::{AnyKind, Case, Keyed, Said};
 use crate::gesture::DRIVEN;
-use crate::layout::{Layout, numbered};
+use crate::layout::{Layout, numbered, rows, section};
 
 fn elements<M>(node: &Node<M>, into: &mut Vec<ElementInfo>) {
     node.elements(&mut |_, e| into.push(ElementInfo::of(e)));
@@ -113,6 +113,7 @@ pub fn thumb_size<M>(node: &Node<M>) {
 ///
 /// A pick of the lit option changes nothing, so it has no handler.
 #[doc(alias = "choice")]
+#[doc(alias = "choice_of_lines")]
 pub fn required_is_lit_once<M>(view: &Node<M>, options: usize) {
     let mut all = Vec::new();
     elements(view, &mut all);
@@ -348,7 +349,7 @@ fn keyboard_is_the_kinds(control: &ElementInfo, kind: AnyKind) {
 /// The `Field` law: one label names the one control; a refusal is marked on it, named by it, drawn once.
 ///
 /// A field that is not refused has no mark and no words of the kind. The control shows
-/// `prompt` as its placeholder, and no element shows a placeholder where there is no prompt. A `Verbatim` kind sets the
+/// `prompt` as its placeholder, and a `Search` without one shows its label; no other element shows a placeholder. A `Verbatim` kind sets the
 /// four keyboard attributes its `case` says, and every other kind sets none of them. A one-line kind sets `maxlength` to its
 /// limit where it has one, and no other kind sets it.
 #[doc(alias = "field")]
@@ -379,14 +380,19 @@ pub fn field_is_named_and_said<M>(
     let [control] = controls.as_slice() else {
         panic!("{} elements have the id the label names", controls.len())
     };
-    assert_eq!(
-        control.placeholder.as_deref(),
-        prompt,
-        "the prompt is not the placeholder"
-    );
+    let shown = control.placeholder.as_deref();
+    match (prompt, kind) {
+        (None, AnyKind::Keyed(Keyed::Search { .. })) => assert!(
+            shown.is_some_and(|shown| !shown.is_empty() && label.text.starts_with(shown)),
+            "a search without a prompt does not say its label"
+        ),
+        (_, AnyKind::Keyed(_) | AnyKind::Unkeyed(_)) => {
+            assert_eq!(shown, prompt, "the prompt is not the placeholder");
+        }
+    }
     assert_eq!(
         all.iter().filter(|e| e.placeholder.is_some()).count(),
-        usize::from(prompt.is_some()),
+        usize::from(shown.is_some()),
         "a placeholder is drawn outside the control"
     );
     keyboard_is_the_kinds(control, kind);
@@ -663,13 +669,18 @@ pub fn layout_absent_is_nothing<M: Clone + Debug>(parts: &[(String, Node<M>)], a
     assert_eq!(drawn(run(parts, absent)), others);
 }
 
-/// Steps: `numbered` is one `ol` with an `li` per part of the run, in order, under the part's key.
+/// A list, `rows` as a `ul` and `numbered` as an `ol`, has one `li` per part of the run, in order, under the part's key.
+#[doc(alias = "rows")]
 #[doc(alias = "numbered")]
-pub fn numbered_keeps_the_run<M: Clone + Debug>(run: &Layout<M>) {
+pub fn a_list_keeps_the_run<M: Clone + Debug>(run: &Layout<M>) {
+    keeps_the_run(viewtree::Tag::Ul, &rows(run.clone()), run);
+    keeps_the_run(viewtree::Tag::Ol, &numbered(run.clone()), run);
+}
+
+fn keeps_the_run<M: Clone + Debug>(tag: viewtree::Tag, list: &Node<M>, run: &Layout<M>) {
     let parts = drawn(run.clone());
-    let list = numbered(run.clone());
-    let (tag, keys) = skeleton(&list).swap_remove(0);
-    assert_eq!(tag, viewtree::Tag::Ol);
+    let (drawn_as, keys) = skeleton(list).swap_remove(0);
+    assert_eq!(drawn_as, tag);
     assert!(keys.iter().eq(parts.iter().map(|(key, _)| key)));
     let mut items = Vec::new();
     list.elements(&mut |_, e| {
@@ -678,6 +689,24 @@ pub fn numbered_keeps_the_run<M: Clone + Debug>(run: &Layout<M>) {
         }
     });
     assert!(items.iter().eq(parts.iter().map(|(_, part)| part)));
+}
+
+/// A section is its heading and then its body, which it leaves as it was.
+#[doc(alias = "section")]
+pub fn section_names_its_body<M: Clone + Debug>(heading: &str, body: &Node<M>) {
+    let whole = section(heading, body.clone());
+    let mut outer = Vec::new();
+    whole.elements(&mut |_, e| {
+        if outer.is_empty() {
+            outer = e.kids.nodes().cloned().collect();
+        }
+    });
+    let [named, held] = outer.as_slice() else {
+        panic!("a heading and a body: {whole:?}");
+    };
+    assert_eq!(skeleton(named)[0].0, viewtree::Tag::H2);
+    assert_eq!(named.words(), heading);
+    assert_eq!(format!("{held:?}"), format!("{body:?}"));
 }
 
 /// Law 5 of a pile: waiting or empty it is one `status` region with words, and with rows it has none.
@@ -709,6 +738,11 @@ pub fn pile_says_why<M>(loading: &Node<M>, empty: &Node<M>, rows: &Node<M>) {
 fn skeleton<M>(node: &Node<M>) -> Vec<(viewtree::Tag, Vec<String>)> {
     let mut found = Vec::new();
     node.elements(&mut |_, e| {
+        if e.attrs
+            .contains(&(viewtree::Attr::Class, "fact".to_owned()))
+        {
+            return;
+        }
         let keys = match &e.kids {
             Kids::Plain(_) => Vec::new(),
             Kids::Keyed(_, run) => run.keys().map(str::to_owned).collect(),
@@ -718,8 +752,9 @@ fn skeleton<M>(node: &Node<M>) -> Vec<(viewtree::Tag, Vec<String>)> {
     found
 }
 
-/// Law 6 of a list's item: a mark changes only words. The elements, their keys, the title, the listeners and the links
-/// are the same under every mark, so a write that is slow or refused never moves a part or changes what a tap does.
+/// Law 6 of a list's item: a mark changes only words, and a fact is a word. The elements, their keys, the title, the
+/// listeners and the links are the same under every mark, so a write that is slow or refused never moves a part or changes
+/// what a tap does.
 #[doc(alias = "item")]
 #[doc(alias = "list")]
 #[doc(alias = "grouped")]

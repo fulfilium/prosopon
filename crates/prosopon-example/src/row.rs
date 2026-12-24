@@ -53,7 +53,7 @@ impl Row {
     /// `first` and `last` stand for the row's place in the list, which only the list knows.
     #[must_use]
     pub fn view(&self, first: bool, last: bool) -> Node<Said> {
-        view! { Li "row" [
+        view! { Div "row" [
             view! { Input {
                 Attr::Type => "text",
                 Attr::AriaLabel => "Words of this row",

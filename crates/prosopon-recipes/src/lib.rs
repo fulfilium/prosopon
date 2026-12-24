@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use components::{
     Action, Actions, Answered, Back, Body, Chosen, Disclosure, Empty, Field, Fold, Go, Heard,
     Inset, Keyed, LayerId, Layout, Opener, Share, Sheet, Tick, Tone, Typed, action_sheet, button,
-    checkbox, chips, choice, column, field, item, label, list, numbered, page, row,
+    checkbox, chips, choice, column, field, item, label, list, numbered, page, row, rows, section,
 };
 use prodrome_json::FromJson;
 use prosopon::never::Never;
@@ -250,7 +250,7 @@ fn unkept(known: &Known<Recipes>) -> Vec<(String, Node<Act>)> {
         .filter_map(|(id, form)| match known.book.mark(id, 0) {
             mark @ Mark::Refused { .. } => {
                 let again = Act::Show(Screen::Adding(id.clone(), form.clone()));
-                let row = item(form.title.as_str(), "").opens(Go::Act(again));
+                let row = item(form.title.as_str()).opens(Go::Act(again));
                 Some((id.clone(), row.draw(mark)))
             }
             Mark::Quiet | Mark::StillTrying => None,
@@ -284,11 +284,7 @@ fn shelf(known: &Known<Recipes>) -> Node<Act> {
         "recipes",
         empty,
         &(),
-        |_, recipe, mark, ()| {
-            item(recipe.title.words(), recipe.summary())
-                .opens(Go::Act(()))
-                .draw(mark)
-        },
+        |_, recipe, mark, ()| item(recipe.head()).opens(Go::Act(())).draw(mark),
         |id| format!("recipe-{id}"),
         |id, ()| Act::Show(Screen::Recipe(id.clone(), Over::Nothing)),
     );
@@ -311,16 +307,16 @@ fn shelf(known: &Known<Recipes>) -> Node<Act> {
         Fold::Open => Screen::Box,
     });
     let more = Disclosure::new("More", fold, "device").drawn("", flip, || {
-        let forget = item("Forget everything", "").opens(Go::Act(Act::Show(Screen::Forgetting)));
+        let forget = item("Forget everything").opens(Go::Act(Act::Show(Screen::Forgetting)));
         vec![column([
             ("standing", label(known.standing.value.as_str())),
-            ("forget", forget.draw(Mark::Quiet)),
+            ("forget", rows([("item", forget.draw(Mark::Quiet))])),
         ])]
     });
     let body = Layout::empty()
         .with("search", field(&searching, Act::Search))
         .with("tags", tag_chips(lit, Act::Light))
-        .with("unkept", column(unkept(known)))
+        .with("unkept", rows(unkept(known)))
         .with("cards", cards)
         .with("more", more);
     let body = Body::Acting(column(body), "Add".into(), Ok(add));
@@ -501,18 +497,13 @@ fn one(known: &Known<Recipes>, id: &str, recipe: &Recipe, over: &Over) -> Node<A
             }),
         Over::Editing(draft) => form("Edit the recipe", draft, show(Over::Nothing)),
     };
-    let summary = match mark {
-        Mark::Refused { words } => words.to_owned(),
-        Mark::Quiet | Mark::StillTrying => recipe.summary(),
-    };
-    let read = column([
-        ("summary", label(summary.as_str())),
-        ("ingredients", column(ingredients)),
-        ("steps", numbered(steps)),
-    ]);
+    let with = (!recipe.ingredients.is_empty())
+        .then(|| ("ingredients", section("Ingredients", rows(ingredients))));
+    let how = (!recipe.steps.is_empty()).then(|| ("steps", section("Method", numbered(steps))));
+    let read = column(with.into_iter().chain(how));
     let body = view! { Div "" [ read, lying, ] };
     page(
-        recipe.title.words(),
+        recipe.head().under(mark),
         Back::To("Recipes".into(), Go::Act(Act::Show(Screen::Box)))
             .beside("More", Go::Act(Act::Show(show(Over::Menu)))),
         body,
