@@ -686,6 +686,11 @@ textarea.field-input {
   padding: var(--s-3);
 }
 
+/* The padding round the framed page is the page's paper. */
+.sourcefield-preview:has(> .sourcefield-page) {
+  background: var(--paper);
+}
+
 .sourcefield-preview[data-preview="Stale"] {
   opacity: 0.55;
 }
