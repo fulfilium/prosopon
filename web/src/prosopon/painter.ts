@@ -2,6 +2,7 @@
 
 import { EVENTS, OP, TAGS } from "../wire/generated/viewtree"
 import files from "./files"
+import { pressed } from "./press"
 
 export namespace painter {
   export type Foreign = (kind: string, key: string, props: string) => Node
@@ -101,7 +102,7 @@ export namespace painter {
     const foreigns = new Map<number, readonly [string, string]>()
     // Each block's key, so an answer for a key the block no longer shows is dropped.
     const keys = new Map<number, string>()
-    const heard = new Map<string, EventListener>()
+    const heard = new Map<string, () => void>() // how to stop hearing
 
     const node = (id: number): Node => {
       const n = nodes.get(id)
@@ -263,6 +264,10 @@ export namespace painter {
             const name = EVENTS[on]
             if (name === undefined) throw new Error(`no event ${on}`)
             const e = element(id)
+            if (name === "press" || name === "down") {
+              heard.set(`${id}:${name}`, pressed(e, name, moment => void report(id, on, String(moment), null)))
+              break
+            }
             // A submit is reported, never performed: the page decides where it goes. Files are read whole first (`files.ts`).
             const listener: EventListener = (ev: Event) => {
               if (name === "intent") {
@@ -284,16 +289,17 @@ export namespace painter {
                     : null
               if (report(id, on, said(name, e, ev), touched === null ? null : (ids.get(touched) ?? null)) && name === "keydown") (ev.preventDefault(), ev.stopPropagation())
             }
-            heard.set(`${id}:${name}`, listener)
-            e.addEventListener(name === "intent" ? "click" : name, listener)
+            const type = name === "intent" ? "click" : name
+            e.addEventListener(type, listener)
+            heard.set(`${id}:${name}`, () => e.removeEventListener(type, listener))
             break
           }
           case OP.Unlisten: {
             const id = varint(r)
             const name = EVENTS[byte(r)]
-            const listener = heard.get(`${id}:${name ?? ""}`)
-            if (name === undefined || listener === undefined) throw new Error(`node ${id} does not hear that event`)
-            element(id).removeEventListener(name === "intent" ? "click" : name, listener)
+            const stop = heard.get(`${id}:${name ?? ""}`)
+            if (name === undefined || stop === undefined) throw new Error(`node ${id} does not hear that event`)
+            stop()
             heard.delete(`${id}:${name}`)
             break
           }

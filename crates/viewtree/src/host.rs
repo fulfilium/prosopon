@@ -366,7 +366,7 @@ impl<P: Hosted> Host<P> {
 /// pressed: it holds other controls.
 fn pressed(on: On, taken_by: u32, at: Option<u32>) -> Option<u32> {
     match on {
-        On::Click => Some(taken_by),
+        On::Click | On::Press | On::Down => Some(taken_by),
         On::Keydown => at.filter(|&control| control != taken_by),
         On::Intent | On::Submit => at,
         On::Input | On::Toggle | On::Files => None,
