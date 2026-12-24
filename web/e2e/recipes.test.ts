@@ -118,6 +118,43 @@ phone.scene("a sheet follows a pull on its grabber, comes back from a short one 
   await page.waitFor(`document.querySelector(".sheet-layer") === null`);
 });
 
+phone.scene("the focus goes back over two sheets, a pull ends with its sheet, and Undo is done once", async () => {
+  await open();
+  await openPorridge();
+  const holds = (words: string): Promise<void> => page.waitFor(`document.activeElement.textContent === ${JSON.stringify(words)}`);
+  await tap("More");
+  await still();
+  await tap("Edit");
+  await page.waitFor(`document.querySelector(".field-input") !== null`);
+  await still();
+  await page.press("Escape");
+  await still();
+  await holds("More");
+  await tap("More");
+  await still();
+  const [x, y] = await page.evaluate<readonly [number, number]>(`(({ x, y, width, height }) => [x + width / 2, y + height / 2])(document.querySelector(".grabber").getBoundingClientRect())`);
+  await page.pointer("Down", [x, y], "Finger");
+  await page.pointer("Move", [x, y + 40], "Finger");
+  await page.press("Escape");
+  await still();
+  await page.press("Enter");
+  await still();
+  await page.pointer("Move", [x, y + 200], "Finger");
+  await page.pointer("Up", [x, y + 200], "Finger");
+  await still();
+  assert.equal(await page.evaluate(`document.querySelectorAll(".sheet").length`), 1, "the pull on the sheet that went shuts no other");
+  await tap("Delete");
+  await says("It goes for everyone");
+  await page.clickNode(MENU_ACT);
+  await says("Removed.");
+  await page.evaluate(`document.querySelector(".toastact").focus()`);
+  await page.press("Enter");
+  await page.press("Enter");
+  await says("Pear porridge");
+  await still();
+  assert.equal(await page.evaluate(`[...document.querySelectorAll(".item-open")].filter((row) => row.textContent.includes("Pear porridge")).length`), 1);
+});
+
 phone.scene("deleted, undone, and the box emptied", async () => {
   await open();
   await openPorridge();

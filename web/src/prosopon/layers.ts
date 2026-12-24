@@ -36,8 +36,11 @@ export namespace layers {
     return at === null || at === document.body || (at instanceof HTMLElement && !at.checkVisibility())
   }
 
-  const refocus = (opener: Opener): void => {
-    if (opener.type === "Field" && stranded()) document.querySelector<HTMLElement>(`[data-field="${CSS.escape(opener.name)}"]`)?.focus()
+  // The page's own opener has no name, so it is the element that had the focus as the layer came (`before`).
+  const refocus = (opener: Opener, before: Element | null): void => {
+    if (!stranded()) return
+    if (opener.type === "Field") document.querySelector<HTMLElement>(`[data-field="${CSS.escape(opener.name)}"]`)?.focus()
+    else if (before instanceof HTMLElement) before.focus({ preventScroll: true })
   }
 
   // Tab goes to the head alone: it stays inside the head's own controls.
@@ -58,33 +61,35 @@ export namespace layers {
   }
 
   export const install = (stack: Stack, spec: Spec): void => {
-    const step = (event: StackEvent<string>): void => {
+    const step = (event: StackEvent<string>, before: Element | null = null): void => {
       const told: StackTold<string> = JSON.parse(stack.step(JSON.stringify(event)))
       if (told.type === "Dismiss") {
         const root = named(told.layer)
         if (root !== null) shut(told.layer, root)
-      } else if (told.type === "Focus") refocus(told.opener)
+      } else if (told.type === "Focus") refocus(told.opener, before)
     }
     const order = (): readonly string[] => {
       const reading: StackReading<string> = JSON.parse(stack.reading())
       return reading.layers
     }
-    const up = new Set<string>()
+    // Each layer that is up, with what had the focus as it came.
+    const up = new Map<string, Element | null>()
     // What the document shows is the truth, so a layer drawn again, or restored with its page, is the same layer.
     const look = (): void => {
       const present = new Map<string, HTMLElement>()
       for (const root of document.querySelectorAll<HTMLElement>("[data-layer]")) if (root.dataset.layer !== undefined) present.set(root.dataset.layer, root)
+      // First the ones that went: a sheet that takes the place of another came from where that one did.
+      for (const [layer, before] of [...up]) {
+        if (present.has(layer)) continue
+        up.delete(layer)
+        step({ type: "Closed", layer }, before)
+      }
       for (const [layer, root] of present) {
         if (up.has(layer)) continue
-        up.add(layer)
+        up.set(layer, document.activeElement)
         step({ type: "Opened", layer, opener: opening(root) })
         // The head takes the focus; a layer that put it in a field of its own already has it.
         if (!root.contains(document.activeElement)) focus.focusables(root)[0]?.focus()
-      }
-      for (const layer of [...up]) {
-        if (present.has(layer)) continue
-        up.delete(layer)
-        step({ type: "Closed", layer })
       }
     }
     new MutationObserver(look).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-layer"] })
