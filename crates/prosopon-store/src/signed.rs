@@ -80,16 +80,24 @@ fn by_name(name: &Hash) -> Vec<u8> {
 }
 
 /// The letter that has names for prints, with the prints of those names up to `limit` bytes in total, and one at least.
-/// A signature goes next to its object, so whoever reads this letter can use each change that it brings.
+/// The keys go first and a signature goes next to its object, so whoever reads this letter can use each change that it
+/// brings.
 fn carry<E: Schema>(held: &Dag<E>, letter: Letter, limit: usize) -> Letter {
     let names: Vec<Hash> = letter.prints.iter().flat_map(Hash::new).collect();
     let place: BTreeMap<&Hash, usize> = names.iter().zip(0..).collect();
     let mut order: Vec<&Hash> = names.iter().collect();
     // The names come parents first, and the sort is stable: a signature stays after its object. The object of one whose
-    // object went before has no place, and comes first.
-    order.sort_by_key(|name| match held.get(name) {
-        Some(Envelope::Signed(signed)) => place.get(&signed.object),
-        _ => place.get(name),
+    // object went before has no place, and comes first. No change rests on the key that proves it.
+    order.sort_by_key(|name| {
+        let object = match held.get(name) {
+            Some(Envelope::Signed(signed)) => &signed.object,
+            _ => *name,
+        };
+        let begins = matches!(
+            held.get(object),
+            Some(Envelope::Genesis(_) | Envelope::KeyAdded(_))
+        );
+        (!begins, place.get(object))
     });
     let prints = order.into_iter().filter_map(|name| held.print(name));
     let prints = prints.filter_map(|print| String::from_utf8(print).ok());

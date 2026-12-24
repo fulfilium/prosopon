@@ -98,19 +98,21 @@ fn talk(from: &mut Shelf<Declared>, to_: &mut Shelf<Declared>, letters: Letters)
     went
 }
 
-/// Each letter here has room for a few notes. What it brought is read before the next one goes.
+/// Each letter here has room for a few notes, and bo has no key of ada's yet. What a letter brought is read before the
+/// next one goes.
 #[test]
 fn what_a_letter_brought_can_be_read_before_the_next() {
-    let (mut ada, mut bo) = (shelf('b', &['c']), shelf('c', &['b']));
-    for n in 0..20 {
-        note(&mut ada, "ada", &format!("place {n}"), "x");
+    let mut ada = shelf('b', &['c']);
+    let mut bo = Shelf::new(schema(), begun(), secret('c'), [], [secret('b').public()]);
+    for n in 0..60 {
+        note(&mut ada, "ada", &format!("place {n}"), &"x".repeat(600));
     }
-    let mut letters = to(ada.greet(2 << 10).expect("a letter"));
-    while names(&bo).len() < 20 {
+    let mut letters = to(ada.greet(3 << 10).expect("a letter"));
+    while names(&bo).len() < 60 {
         let before = names(&bo).len();
         letters = to(bo.exchange(letters, LIMIT).expect("exchanged"));
         assert!(names(&bo).len() > before, "nothing after {before}");
-        letters = to(ada.exchange(letters, 2 << 10).expect("exchanged"));
+        letters = to(ada.exchange(letters, 3 << 10).expect("exchanged"));
     }
 }
 
