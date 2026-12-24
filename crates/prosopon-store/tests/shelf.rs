@@ -18,7 +18,7 @@ use proptest::prelude::*;
 use prosopon_store::office::Office;
 use prosopon_store::shelf::{Folded, Posted, Recorded, Shelf, Stored, Value, genesis};
 use viewtree::replica::{Computes, Reading, Stands, Store as _, Writes};
-use viewtree::state::{ObjectKey, Part, Writers};
+use viewtree::state::{Gap, ObjectKey, Part, Writers};
 
 type Kind = Composed<Todo>;
 
@@ -105,14 +105,8 @@ fn heard(answer: &str) -> Stored {
 }
 
 fn keys(shelf: &Shelf<Titles>) -> Vec<ObjectKey> {
-    let mut own: Vec<(u64, ObjectKey)> = shelf
-        .own()
-        .expect("the shelf reads")
-        .into_iter()
-        .map(|own| (own.at, own.key))
-        .collect();
-    own.sort();
-    own.into_iter().map(|(_, key)| key).collect()
+    let own = shelf.own().expect("the shelf reads");
+    own.into_iter().map(|own| own.key).collect()
 }
 
 #[test]
@@ -123,8 +117,8 @@ fn writes_settle_under_the_heads_and_refused_writes_leave_the_value() {
     let first = keys(&shelf)[0].clone();
     let read = reading(&shelf, &tab);
     assert_eq!(read.value, BTreeSet::from(["milk".to_owned()]));
-    assert_eq!(read.own.keys().collect::<Vec<_>>(), [&first]);
-    assert!(read.refused.is_empty());
+    let going = |key: &ObjectKey| (key.clone(), Gap::Going);
+    assert_eq!(gaps(&read), [going(&first)]);
 
     shelf
         .join(&holding(&[&first]))
@@ -143,14 +137,17 @@ fn writes_settle_under_the_heads_and_refused_writes_leave_the_value() {
         .expect("the refusal joins");
     let read = reading(&shelf, &tab);
     assert_eq!(
-        read.own.keys().collect::<BTreeSet<_>>(),
-        BTreeSet::from([&own[1], &own[2]]),
-        "the first write stays settled"
-    );
-    assert_eq!(
-        read.refused.into_iter().collect::<Vec<_>>(),
-        vec![(own[1].clone(), "No such row.".to_owned())],
-        "a write about another row does not rest on the refused one"
+        gaps(&read),
+        [
+            (
+                own[1].clone(),
+                Gap::Refused {
+                    words: "No such row.".to_owned()
+                }
+            ),
+            going(&own[2])
+        ],
+        "the first write stays settled, and a write about another row does not rest on the refused one"
     );
     assert_eq!(
         read.value,
@@ -158,8 +155,15 @@ fn writes_settle_under_the_heads_and_refused_writes_leave_the_value() {
     );
 }
 
+fn gaps(read: &Reading<Titles>) -> Vec<(ObjectKey, Gap)> {
+    let gap = read.gap.iter();
+    gap.map(|(key, write)| (key.clone(), write.gap.clone()))
+        .collect()
+}
+
 fn read_own(shelf: &Shelf<Titles>, computes: &Computes<Shelf<Titles>, Titles>) -> Vec<ObjectKey> {
-    reading(shelf, computes).own.into_keys().collect()
+    let gap = reading(shelf, computes).gap;
+    gap.into_iter().map(|(key, _)| key).collect()
 }
 
 #[test]
@@ -199,8 +203,8 @@ fn a_value_the_store_computed_reads_at_its_heads_with_the_writes_it_does_not_cov
         )]))
     );
     assert_eq!(
-        read.own.keys().collect::<Vec<_>>(),
-        [&own[1]],
+        read_own(&shelf, &server),
+        [own[1].clone()],
         "the heads raise the frontier"
     );
 }
@@ -217,6 +221,28 @@ fn a_write_is_still_the_persons_after_a_reload() {
     let after: Shelf<Titles> = Shelf::new("bea", 0, &frame).expect("reads");
     assert_eq!(after.own(), before.own());
     assert_eq!(read_own(&after, &Computes::tab()), [], "the store has it");
+}
+
+/// The page's clock reads zero at every write from before the page opened, so it cannot say which one is later.
+#[test]
+fn writes_from_before_the_page_opened_are_read_in_the_order_they_were_made_in() {
+    let mut before = opened();
+    let made: Vec<ObjectKey> = ["milk", "eggs", "milk", "bread", "milk"]
+        .iter()
+        .map(|title| before.seal(&(*title).to_owned(), 0).expect("seals"))
+        .collect();
+    let kept = before.letter().expect("the shelf reads");
+    let opening = genesis::<Titles>("example.test").expect("prints");
+    let mut after: Shelf<Titles> = Shelf::new("ada", 1_000_000, &opening).expect("reads");
+    after
+        .join(&Stored {
+            letter: kept,
+            ..holding(&[])
+        })
+        .expect("joins");
+    let own = after.own().expect("the shelf reads");
+    assert!(own.iter().all(|own| own.at == 0));
+    assert_eq!(keys(&after), made);
 }
 
 /// A page that asks a store of a thousand events for a value holds the genesis and its own write. The first answer
@@ -240,7 +266,7 @@ fn a_page_that_holds_a_part_of_the_store_says_nothing_more_once_its_write_is_the
     server.heard(&shelf, &answer).expect("reads");
     assert_eq!(shelf.taken(), Ok(BTreeSet::from([write])));
     let read = reading(&shelf, &server);
-    assert_eq!((read.value.len(), read.own.len()), (1001, 0));
+    assert_eq!((read.value.len(), read.gap.len()), (1001, 0));
 
     let after = shelf.letter().expect("reads");
     assert_eq!(after.0.prints, Vec::<String>::new());

@@ -44,7 +44,8 @@ pub trait Store: Clone {
     /// # Errors
     /// The answer is not one this store can take.
     fn join(&mut self, answer: &Self::Answer) -> Result<(), String>;
-    /// The person's own writes.
+    /// The person's own writes in the order they were made in, each after the writes it was made over. [`Own::at`] does
+    /// not say this order: it is zero at every write from before the page opened.
     ///
     /// # Errors
     /// What is held has no honest reading.
@@ -174,10 +175,8 @@ pub struct Reading<P: Part> {
     pub value: P::Value,
     /// The heads the value stands at; `None` while no answer has come.
     pub at: Option<BTreeMap<String, Vec<String>>>,
-    /// The own writes the store has not said that it holds: the row each is about, and when it was sealed on the page's clock.
-    pub own: BTreeMap<ObjectKey, (P::Key, u64)>,
-    /// Those of them the store refused, or that rest on one it refused, in its words.
-    pub refused: BTreeMap<ObjectKey, String>,
+    /// The own writes the store has not said that it holds, in the order they were made in.
+    pub gap: Vec<(ObjectKey, Unsettled<P::Key>)>,
 }
 
 /// The person's own writes, oldest first, and those of them the store of record has said that it holds.
@@ -190,10 +189,8 @@ impl<E> Writes<E> {
     /// # Errors
     /// What the store holds has no honest reading.
     pub fn of<S: Store<Event = E>>(store: &S) -> Result<Self, String> {
-        let mut own = store.own()?;
-        own.sort_by_key(|own| own.at);
         Ok(Self {
-            own,
+            own: store.own()?,
             settled: store.taken()?,
         })
     }
@@ -271,28 +268,31 @@ impl<S: Store, P: Part<Event = S::Event>> Computes<S, P> {
                 Some(answer.heads.clone()),
             ),
         };
-        let (own, refused) = writes.own.iter().fold(
-            (BTreeMap::new(), BTreeMap::new()),
-            |(mut own, mut refused), write| {
-                let row = P::key(&write.event);
-                if writes.settled.contains(&write.key) {
-                    // The person tried again and the store took it, so what it refused before no longer speaks.
-                    own.retain(|key, (of, _)| *of != row || !refused.contains_key(key));
-                    return (own, refused);
-                }
-                own.insert(write.key.clone(), (row, write.at));
-                if let Stands::Refused { words } = &write.stands {
-                    refused.insert(write.key.clone(), words.clone());
-                }
-                (own, refused)
-            },
-        );
-        Ok(Reading {
-            value,
-            at,
-            own,
-            refused,
-        })
+        let mut gap: Vec<(ObjectKey, Unsettled<P::Key>)> = Vec::new();
+        for write in &writes.own {
+            let row = P::key(&write.event);
+            if writes.settled.contains(&write.key) {
+                // The person tried again and the store took it, so what it refused before no longer speaks.
+                gap.retain(|(_, before)| before.row != row || before.gap == Gap::Going);
+            } else {
+                let stands = match &write.stands {
+                    Stands::Held => Gap::Going,
+                    Stands::Refused { words } => Gap::Refused {
+                        words: words.clone(),
+                    },
+                };
+                let at = write.at;
+                gap.push((
+                    write.key.clone(),
+                    Unsettled {
+                        row,
+                        at,
+                        gap: stands,
+                    },
+                ));
+            }
+        }
+        Ok(Reading { value, at, gap })
     }
 
     /// Keeps the value `answer` holds for this part, unless the value kept strictly descends from it. A tab that holds
@@ -369,24 +369,7 @@ impl<P: Part> Reading<P> {
     /// What the page reads: the value at its heads, and the gap of each own write the frontier does not cover.
     #[must_use]
     pub fn known(self, reach: Reach) -> KnownPart<P> {
-        let Self {
-            value,
-            at,
-            own,
-            refused,
-        } = self;
-        let gap = own
-            .into_iter()
-            .map(|(key, (row, at))| {
-                let gap = match refused.get(&key) {
-                    Some(words) => Gap::Refused {
-                        words: words.clone(),
-                    },
-                    None => Gap::Going,
-                };
-                (key, Unsettled { row, at, gap })
-            })
-            .collect();
+        let Self { value, at, gap } = self;
         KnownPart {
             value,
             at,
