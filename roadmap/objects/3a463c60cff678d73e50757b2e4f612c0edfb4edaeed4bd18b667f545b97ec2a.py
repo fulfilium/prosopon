@@ -1,0 +1,1 @@
+Change(genesis='4124673e15233504743da34e9e998ff944c732eecacb8dbd8e528203b638a444', deps=('056b1cac803878231553d2a87f2b9f4c9a07579fe27044de6ef7494e902ee511',), event=EffectsRevised(todo='lookfeel', at=datetime(2026, 12, 24, 5, 7, 45, 181887), actor='assistant', effects=Open(moves=(('goodlook', Move(bound=Closes(share=0.6), likelihood=1.0)),)), note='moves +goodlook=0.7'))
