@@ -145,3 +145,5 @@ body:has(> .line) .write { bottom: 4rem; }
 body:has(> .line) { padding-bottom: 4rem; }
 body:has(> .line) .talk { min-height: calc(100dvh - 4rem); }
 .checkbox:active { --reach: calc(8px - var(--group-inset) / 2); background: var(--fill); box-shadow: calc(-1 * var(--reach)) 0 0 var(--fill), var(--reach) 0 0 var(--fill); }
+
+.under { margin: 0; padding: 0 0 var(--s-with) calc(var(--group-inset) + 22px + 0.8rem); font: var(--t-note); }

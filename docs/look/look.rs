@@ -479,11 +479,11 @@ fn css(look: &Look) -> String {
     out
 }
 
-const SERIF: &str = "\"Source Serif 4\", Georgia, serif";
-const SANS: &str = "\"Source Sans 3\", system-ui, sans-serif";
+const SERIF: &str = "\"Prosopon Serif\", Georgia, serif";
+const SANS: &str = "\"Prosopon Sans\", system-ui, sans-serif";
 const TITLES: &str = "\"Crimson Pro\", Georgia, serif";
 const SYSTEM: &str = "system-ui, sans-serif";
-const MONA: &str = "\"Mona Sans\", system-ui, sans-serif";
+const MONA: &str = "\"Prosopon Marker\", system-ui, sans-serif";
 
 const fn voice(family: &'static str, weight: u16, tracking: f64) -> Voice {
     Voice { family, weight, tracking, stretch: "normal", capitals: false }
