@@ -193,8 +193,9 @@ app.scene("a note that stacks or unstacks stays at its top, and part way down ke
   await resize(600, false);
   assert.deepEqual(await scrolled(), [0, 0], "alone again at its top");
 
-  // The last thing pressed is the composer's handle, which stands at the window's foot and not in the page.
-  await app.page.evaluate(`scrollTo(0, 900); document.querySelector(".handle").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); true`);
+  // A paragraph crosses the top, so it is what stands still: the last thing pressed is the composer's handle, which stands
+  // at the window's foot and not in the page.
+  await app.page.evaluate(`scrollTo(0, scrollY + ${note}.querySelectorAll(".page p")[17].getBoundingClientRect().top + 4); document.querySelector(".handle").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); true`);
   const alone = await y();
   await resize(900, true);
   const stacked = await y();

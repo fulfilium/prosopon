@@ -1,6 +1,6 @@
 //! How long the page's movements and waits take, named once. The page reads them as the custom
 //! properties `--m-quick`, `--m-sheet` and `--m-toast` of `web/src/prosopon/tokens.css`, which
-//! `tests/contract.rs` writes from here.
+//! `look::tokens_css` writes from here.
 
 /// What a duration is for, which decides what reduced motion does to it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
