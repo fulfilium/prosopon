@@ -96,7 +96,7 @@ reading. A refusal answers the person's own write and is read whole, so it may p
 under it down.
 
 **Motion** is the browser's. A view says what is there, and the CSS says how it comes and goes: a part that is drawn
-enters, and one that is gone leaves as a picture that nothing can press (`leaving.ts`). A mark that a page draws on a canvas
+enters, and a sheet that is gone leaves as a picture that nothing can press (`leaving.ts`). A row that is gone goes at once. A mark that a page draws on a canvas
 keeps a `Settle`, a closed form of the instant and the last `set` (`design-machines.md` §5), so a late frame or none leaves
 the same picture. The times are tokens, and under reduced motion a movement takes none.
 
@@ -280,11 +280,11 @@ Each is defined inside as a node with tokens and no state: the identity structur
 it passes the admission rule as the shortest call for the commonest piece.
 
 **A piece holds state only when the application does not care about it**: open or closed, focus, a
-press in flight, motion. The caller still owns it, in a field placed `view`. The page passes that
+press in flight. The caller still owns it, in a field placed `view`. The page passes that
 field's one-word accessor, and the library embeds through it with `over`:
 
 ```rust
-shell::sheet(State::sheet, body)        // the sheet's open-or-closed and motion live in State::sheet
+shell::sheet(State::sheet, body)        // the sheet's open-or-closed lives in State::sheet
 ```
 
 The page writes no act arm, no `Config` and no `lift`. An optic accessor at the surface is not
@@ -302,13 +302,13 @@ embedding fail to compile.
 | `Settle`, `Seat` | yes: motion, a key | stateful leaves, embedded by `over` | machines: right |
 | `Fold`, `Folds` | yes: open or closed | a prism's case, keyed for `Folds` | a `clocked::Part`: close |
 | `Disclosure` | its `Fold` | structure: `disclosure(State::x, header, body: Node<A>)` | a leaf taking `Vec<Node<Never>>`: **wrong kind** |
-| `Sheet` | fold and motion | structure: a layer over a body | a leaf whose `view` has no body, plus `drawn(flip, body)`: **wrong kind** |
+| `Sheet` | its `Fold` | structure: a layer over a body | a value whose `drawn(flip, body)` draws the layer: right |
 | `Layers` | the layer order | the layers monoid | a structure over parts: right |
 | `Stack` | the layer order, kept by the browser | the same monoid | a stack of names; the page draws each name by hand: **wrong kind**, and a second `Layers` |
 
-So seven components carry a state and an event type they do not need, two structures are written
-as leaves, and there are two layer stacks. The measure agrees: every component an application uses
-has `State = ()`. Only the sheet's drag and motion and a gesture's press in flight hold state the
+So seven components carry a state and an event type they do not need, one structure is written
+as a leaf, and there are two layer stacks. The measure agrees: every component an application uses
+has `State = ()`. Only a gesture's press in flight holds state the
 application does not care about. Every other piece can be a plain function from data to nodes.
 
 ### The stated cost, per case

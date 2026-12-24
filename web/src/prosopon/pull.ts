@@ -26,11 +26,20 @@ export namespace pull {
       const grabber = down.target instanceof Element ? down.target.closest<HTMLElement>(".sheet > .grabber") : null
       const sheet = grabber?.parentElement
       const layer = grabber?.closest<HTMLElement>(".sheet-layer")
+      // A second finger ends nothing that the first began.
+      if (!down.isPrimary) return
       was = false
-      if (!grabber || !sheet || !layer || !down.isPrimary || down.button !== 0) return
+      if (!grabber || !sheet || !layer || down.button !== 0) return
       const until = new AbortController()
       const { signal } = until
       let [y, ms, speed] = [down.clientY, down.timeStamp, 0]
+      // A sheet that still enters is caught where it is.
+      const from = new DOMMatrix(getComputedStyle(sheet).transform).f
+      const stand = (by: number): void => {
+        layer.classList.add("pulled")
+        layer.style.setProperty("--pulled", String(pulled(from + by, sheet.offsetHeight)))
+      }
+      stand(0)
       grabber.setPointerCapture(down.pointerId)
       // Else the browser takes a flick for a scroll that runs on, and the next tap only stops that.
       grabber.addEventListener("touchmove", ev => ev.preventDefault(), { signal, passive: false })
@@ -40,15 +49,18 @@ export namespace pull {
         layer.style.removeProperty("--pulled")
       }
       const on = (name: "pointermove" | "pointerup" | "pointercancel", hear: (ev: PointerEvent) => void): void =>
-        document.addEventListener(name, ev => void (ev.pointerId === down.pointerId && hear(ev)), { signal })
+        document.addEventListener(name, ev => {
+          // The page may take the sheet away under the finger, and the pull goes with it.
+          if (layer.classList.contains("leaving")) until.abort()
+          else if (ev.pointerId === down.pointerId) hear(ev)
+        }, { signal })
       on("pointermove", ev => {
         const by = ev.clientY - down.clientY
         if (Math.abs(by) > SLOP) was = true
         if (!was) return
         if (ev.timeStamp > ms) speed = (ev.clientY - y) / (ev.timeStamp - ms)
         ;[y, ms] = [ev.clientY, ev.timeStamp]
-        layer.classList.add("pulled")
-        layer.style.setProperty("--pulled", String(pulled(by, sheet.offsetHeight)))
+        stand(by)
       })
       on("pointercancel", back)
       on("pointerup", ev => {

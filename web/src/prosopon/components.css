@@ -460,7 +460,6 @@
   opacity: calc(1 - var(--pulled, 0));
   pointer-events: auto;
   transition: opacity var(--m-enter) var(--c-enter);
-  animation: enter-fade var(--m-enter) var(--c-enter);
 }
 
 .sheet {
@@ -478,7 +477,16 @@
   transform: translateY(calc(var(--pulled, 0) * 100%));
   pointer-events: auto;
   transition: transform var(--m-enter) var(--c-enter);
-  animation: enter-up var(--m-enter) var(--c-enter);
+}
+
+@starting-style {
+  .sheet-layer > .scrim {
+    opacity: 0;
+  }
+
+  .sheet-layer > .sheet {
+    transform: translateY(100%);
+  }
 }
 
 .sheet-layer.pulled > * {
@@ -486,39 +494,13 @@
 }
 
 .sheet-layer.leaving > .scrim {
-  animation: leave-fade var(--m-leave) var(--c-leave) forwards;
+  opacity: 0;
+  transition: opacity var(--m-leave) var(--c-leave);
 }
 
 .sheet-layer.leaving > .sheet {
-  animation: leave-down var(--m-leave) var(--c-leave) forwards;
-}
-
-.sheet-layer.leaving > * {
-  pointer-events: none;
-}
-
-@keyframes enter-fade {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes enter-up {
-  from {
-    transform: translateY(100%);
-  }
-}
-
-@keyframes leave-fade {
-  to {
-    opacity: 0;
-  }
-}
-
-@keyframes leave-down {
-  to {
-    transform: translateY(100%);
-  }
+  transform: translateY(100%);
+  transition: transform var(--m-leave) var(--c-leave);
 }
 
 /* A row, a message or an opened body that comes into a page that stands (`data-came`, `painter.ts`) is in its place at
