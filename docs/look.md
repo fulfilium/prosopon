@@ -224,6 +224,7 @@ Sans and Prosopon Marker.
 4. **The recipe box** in look a and **the gallery** in the default look, each also in the dark.
 
 No old token stays beside a new one: each step moves every use.
+`docs/look/` holds the drawings until step 4, which deletes it: the applications then draw these screens.
 
 ## 10. Whose rules these are
 
