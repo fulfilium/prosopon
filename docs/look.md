@@ -113,7 +113,7 @@ around it (step 2): a layout takes the level of its children and gives its own g
 break it. A thing 44 px tall whose words are 20 px tall brings space of its own, so the parts measure from words and not
 from boxes.
 
-The page's words, its lists and its fields begin at one gutter (20 px). Words inside a card, a field or a bubble begin at
+In the drawings the page's words, its lists and its fields begin at one gutter (20 px); step 2 gives it to the parts. Words inside a card, a field or a bubble begin at
 that thing's own inset. A quiet act has no box, so its words stand on the gutter and its target reaches past it.
 
 `docs/look/parts.css` still holds distances of its own, such as the inset of a bubble and the size of a tick. Step 2 gives
