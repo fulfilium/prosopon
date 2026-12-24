@@ -2,8 +2,8 @@
 
 The abstractions Prosopon uses for state that lives over time, so that an application's state layout,
 clocks and capacities are fixed when it is compiled. The clocked core of §13 is built: `crates/clocked`,
-with its law kit. So is the scene crate, `crates/scene`. Flooper, `crates/flooper`, is their first
-program: a looper at 48 kHz run as a Linux program with no browser (§12, §13). The numbers that chose
+with its law kit. So is the scene crate, `crates/scene`. The first program on
+them, a looper, is in [fulfilium/flooper](https://github.com/fulfilium/flooper). The numbers that chose
 their forms come from `docs/design-machines/measure`, a crate outside the workspace.
 
 Two rules decide most of what follows. **Every state has exactly one writer**, the machine that steps
@@ -188,10 +188,10 @@ Option<Room>`, then `room.put(value)`); `push` is the two together. Each end is 
 allocates after it is made. Latest is a **triple buffer**, not the seqlock this note first named: a
 seqlock's reader copies a value while the writer may be writing it, a data race in Rust's memory model
 whatever the retry, while three slots handed over by one atomic swap never share a slot. Queue is a
-single-producer ring. The reader takes values one at a time with `pop`, not `drain`, so the looper hears
+single-producer ring. The reader takes values one at a time with `pop`, not `drain`, so a machine hears
 at most one press a tick and each press lands on a tick a replay can name. Lerp is a Latest of the last
 two values, not a third mechanism. A crossing is deterministic only when one runner steps both clocks, so
-a replay records what each crossing *read*. Flooper's presses cross in a `Queue<_, 64>` and its readings return in a `Latest<Reading>`. On audio and
+a replay records what each crossing *read*. Readings return in a `Latest<Reading>`. On audio and
 frame clocks every effect is one of these operations, and `push` answers `Full` rather than wait.
 
 **A value with its time is a pair**, `(sample, press)` or a struct of the application's, and there is no
@@ -351,8 +351,8 @@ image or turns a layer, so neither is in the sum until one does. *Behaviours.* `
 function `F: Fn(Time) -> A`; `map`, `map2` (the applicative's `liftA2`: the caller's function names what the two make) and `pure` make the rest
 from `time()`, and `sample(Tick<C>)` takes a periodic clock's tick to its time, `n / RATE`, rounded once,
 so tick 1 at 60 Hz and tick 2 at 120 Hz are one time. A frame has no rate, so the host gives its time
-with it (`Time::from_nanos`). The looper's reading crosses to the panel with the time it was read, and
-the meter and the play head are behaviours of it, sampled at the frame's time.
+with it (`Time::from_nanos`). A reading crosses to a panel with the time it was read, and a meter is a
+behaviour of it, sampled at the frame's time.
 
 ## 8. The page today, and the host's effects
 
@@ -376,12 +376,13 @@ example can violate today is stated, not built.
 
 | Law | State |
 |---|---|
-| pipe associative; product associative, with unit; interchange; a delay slides across a stateless map | built: `pipe_associates`, `delay_slides`, on flooper's meter and gain and the chain; product associativity, one field as its unit and interchange with pipe, on derived every-tick records with `agree` |
-| after any steps, `reset` answers and reads as a new machine, and allocates nothing | built: `reset_is_fresh`, on flooper's meter and the chain; a forgotten field fails it |
-| Moore purity: `reading` k times between steps changes no reading or later output | built: `reading_is_pure`, on flooper's meter; a `Cell` in a reading can break it |
-| replay of (start state, recorded crossings) equals the live run | built: `replay_is_exact`, on flooper's meter from a recorded tape; equal by `PartialEq`, so a sample's sign of zero is not checked |
+| pipe associative; product associative, with unit; interchange; a delay slides across a stateless map | built: `pipe_associates`, `delay_slides`, on a level meter in `clocked`'s tests and on the chain; product associativity, one field as its unit and interchange with pipe, on derived every-tick records with `agree` |
+| after any steps, `reset` answers and reads as a new machine, and allocates nothing | built: `reset_is_fresh`, on the level meter and the chain; a forgotten field fails it |
+| Moore purity: `reading` k times between steps changes no reading or later output | built: `reading_is_pure`, on a `Keyed` list and on derived products and sums; a `Cell` in a reading can break it |
+| replay of (start state, recorded crossings) equals the live run | built: `replay_is_exact`, on the level meter from a tape a runner recorded; equal by `PartialEq`, so a sample's sign of zero is not checked |
+| a block may be cut anywhere: running the parts one after another is running the whole | built: `blocks_join`, on the level meter, which overrides `run`; an override that restarts at each block fails it |
 | the fixed step steps and drops ⌊E·RATE/10⁹⌋ ticks however E is split | built: `fixed_step_ignores_the_split`; a float accumulator fails it |
-| nothing allocates after start | built: `allocations` under `Counting`, on ten seconds of flooper's audio blocks and window frames, the pool and the chain |
+| nothing allocates after start | built: `allocations` under `Counting`, on the pool, a `Keyed` list's reset, a painter's frames and the chain |
 | a queue across a port reads as one queue, later: a prefix of what was sent, every value sent has a place, and a send is refused exactly while N are not known to be popped | built: `a_queue_across_a_port_is_a_queue`, in `clocked`'s `port.rs`, for any order of sends, deliveries, pops and counts, with one place and with three |
 | a lent store keeps interchange, and the order of stepping does not reach it | built in the measurement crate's test, for §6's form, with `In<'t> = &'t S` |
 | each composite equals its loop by hand, bit for bit | built in the measurement crate's test |
@@ -390,8 +391,8 @@ example can violate today is stated, not built.
 | a routed derived product agrees with the every-tick derived record of its fields lifted to optional inputs; nested derives agree with the flat one; one field is that field | built: with `agree`, two machines one up to reshaping, readings included |
 | `reconcile` is idempotent, ignores the keys' order, commutes with a step on a surviving key, and gives a new key a fresh part | built: `reconcile_is_idempotent`, `reconcile_ignores_order`, `reconcile_commutes_with_step`, `new_key_is_fresh`, on `Keyed` |
 | `Node::map` is a functor, and a derived view is each child's view mapped once by its tag | built: viewtree's law 6, and the derive's view tests over runs made of the events the views offer |
-| sampling commutes with `map` and `<*>` for any increasing ticks | built: `scene::laws::sampling_commutes`, on flooper's meter and play head, at every tick, 60 Hz, 120 Hz and uneven gaps; a behaviour that keeps a `Cell` fails it |
-| an incremental paint equals a fresh paint; a layer depends only on its hash | built: `scene::laws::painting_is_fresh`, on flooper's panel over its session, with a typesetter that keeps up and one that falls behind with fewer slots than labels; a place that never takes its new layer, or a memo that shows another key's layer, fails it |
+| sampling commutes with `map` and `<*>` for any increasing ticks | built: `scene::laws::sampling_commutes`, on a level and a sweep in `scene`'s tests, at every tick, 60 Hz and uneven gaps; a behaviour that keeps a `Cell` fails it |
+| an incremental paint equals a fresh paint; a layer depends only on its hash | built: `scene::laws::painting_is_fresh`, on a panel of a bar and two texts, with a typesetter that keeps up and one that falls behind with fewer slots than texts; a place that never takes its new layer fails it |
 | joins commutative, associative, idempotent; rollback; warm restore equals cold load | the event-store library proves these; this framework relies on them |
 
 ## 10. Measurements
@@ -417,7 +418,7 @@ The boxed delay line closes the gap: every form of the chain now costs what the 
 within 0.1 ns. Splitting the reading saves 8% of the looper, less than the 32-byte `Played` a tick
 suggested, since the take's match dominates. The band's forms differ by less than run-to-run noise.
 
-**On the core.** The looper's example (removed when flooper became the looper's crate) timed its step the same way, with the measurement crate's profile
+**On the core.** The looper's example, since removed, timed its step the same way, with the measurement crate's profile
 (`CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1`). The machine differs from the
 one above, so both ran on it: the measurement once, the example three times.
 
@@ -458,9 +459,7 @@ behind a box. **Fiedler's fixed timestep**: all but its float accumulator.
 
 ## 12. Not settled
 
-Eviction is settled (§7). So are flooper's two open points: its log holds decisions only (record, play, overdub, stop, a
-gain, each at a sample of the audio clock, and a loop's length once it is sealed), and it draws with `tiny-skia` on the CPU
-through a `Canvas`, so a GPU canvas changes nothing in the scene (§13).
+Eviction is settled (§7).
 
 `type In<'t>` is settled: the core has it. Its costs are three. `Pipe` needs `B: for<'t> Machine<In<'t>
 = A::Out>`, so an output cannot borrow, which a decision never does. A `run` override repeats the trait's
@@ -477,18 +476,8 @@ the unmet bound `<Reads as Machine>::In<'t> = u32`, which names the mismatch.
    proc-macro crate beside it, `crates/clocked-derive`, so the core still depends on nothing.
 2. **A scene crate**, built as `crates/scene`: `Scene`, `hit` and `paint` onto a `Canvas`, behaviours
    as a rate-free applicative with the sampling law, and content-keyed layers with their memo, the
-   typesetter on its own clock, Typst behind `Typeset`, and the painting law. It depends on `clocked`;
-   flooper draws its panel with it, and its own tests need no Typst.
-
-   Flooper, `crates/flooper`, is built on those two before the host: the log is a typed `Vec` of entries `(sample, decision)` behind
-   `Log::record`, since the repository has no store of its own; a loop's samples are a blob named by the SHA-256 of
-   them, the Prodrome's name of an object, hashed on the writer's thread. The audio thread applies a press with
-   `State::press` at the tick it pops it and stamps it with that tick; the writer folds the same entries with the same
-   function, and a test checks that the fold after every block is the state the audio thread has and that the blob
-   the log names is the loop it plays. A loop's position is `(n - from) mod len` of the sample clock, so no counter
-   is kept. The sound card is the `Device` kind of the audio clock's driver, `Card<K>`; tests and the measurement use
-   the `Stepped` kind, which is a different clock at the same rate. The window is `winit` and `softbuffer`; its labels
-   are set by a pixel font until Typst can be used there.
+   typesetter on its own clock, Typst behind `Typeset`, and the painting law. It depends on `clocked`,
+   and its own tests need no Typst.
 3. **The browser host.** Built: a page's program and a machine on the audio thread of the browser, with
    `Sends` and a `Queue` between them (§4, §14); the [looper](https://github.com/fulfilium/flooper) runs so.
    Not built: `Program` as a machine on the event clock, with `Stepper` and `machine::Machine` migrated
