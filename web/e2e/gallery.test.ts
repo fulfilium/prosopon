@@ -1,5 +1,6 @@
 /**
- * The gallery (`web/run.sh gallery`): every piece in every state it has, photographed at a phone's width and at a desk's.
+ * The gallery (`web/run.sh gallery`): every piece in every state it has, photographed at a phone's width, in both themes,
+ * and at a desk's.
  * The pictures are checked in under `web/e2e/gallery/`; the scene writes them there, so a change to a piece shows as a
  * change to a picture.
  */
@@ -18,7 +19,8 @@ mkdirSync(PICTURES, { recursive: true });
 /** The page's whole height at `size`'s width, photographed in one picture. */
 const phone = await suite("gallery", PHONE);
 
-const photograph = async (name: string, size: readonly [number, number]): Promise<void> => {
+const photograph = async (name: string, size: readonly [number, number], scheme: "light" | "dark"): Promise<void> => {
+  await phone.page.colorScheme(scheme);
   await phone.page.viewport(size[0], size[1]);
   await phone.page.navigate(BASE);
   await phone.page.waitFor(`document.querySelectorAll(".entry").length > 0`);
@@ -35,7 +37,8 @@ phone.scene("every entry is headed by its piece and its state", async () => {
   assert.ok(heads.every((head) => head.includes(": ")));
 });
 
-phone.scene("the gallery at a phone's width and at a desk's", async () => {
-  await photograph("phone", PHONE);
-  await photograph("desk", DESK);
+phone.scene("the gallery at a phone's width, in both themes, and at a desk's", async () => {
+  await photograph("phone", PHONE, "light");
+  await photograph("phone-dark", PHONE, "dark");
+  await photograph("desk", DESK, "light");
 });

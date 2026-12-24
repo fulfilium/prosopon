@@ -7,7 +7,7 @@ use viewtree::optic::{Optic, Prism, Put, Then, over};
 use viewtree::{Attr, Node, Painter};
 
 use crate::disclosure::Fold;
-use crate::field::{Case, Kind, Said};
+use crate::field::{AnyKind, Case, Keyed, Said};
 use crate::gesture::DRIVEN;
 use crate::item::Item;
 use crate::layout::{Layout, numbered};
@@ -214,8 +214,8 @@ fn collect<'a, M>(view: &'a Node<M>, into: &mut Vec<&'a Node<M>>, role: &str) {
     }
 }
 
-/// The attributes a control takes from its `Kind`: see `field_is_named_and_said`.
-fn keyboard_is_the_kinds(control: &ElementInfo, kind: Kind) {
+/// The attributes a control takes from its kind: see `field_is_named_and_said`.
+fn keyboard_is_the_kinds(control: &ElementInfo, kind: AnyKind) {
     let given = |a: Attr| {
         control
             .attrs
@@ -224,7 +224,7 @@ fn keyboard_is_the_kinds(control: &ElementInfo, kind: Kind) {
             .map(|(_, v)| v.as_str())
     };
     let keyboard = match kind {
-        Kind::Verbatim { case, .. } => [
+        AnyKind::Keyed(Keyed::Verbatim { case, .. }) => [
             Some("off"),
             Some("off"),
             Some("false"),
@@ -233,9 +233,8 @@ fn keyboard_is_the_kinds(control: &ElementInfo, kind: Kind) {
                 Case::Capitals => "characters",
             }),
         ],
-        Kind::Line { .. } | Kind::Lines { .. } | Kind::Search { .. } | Kind::Day { .. } => {
-            [None; 4]
-        }
+        AnyKind::Keyed(Keyed::Line { .. } | Keyed::Search { .. } | Keyed::Digits { .. })
+        | AnyKind::Unkeyed(_) => [None; 4],
     };
     for (attr, want) in [
         Attr::Autocomplete,
@@ -252,9 +251,20 @@ fn keyboard_is_the_kinds(control: &ElementInfo, kind: Kind) {
             "the control's {attr:?} is not the kind's"
         );
     }
+    let digits = matches!(kind, AnyKind::Keyed(Keyed::Digits { .. })).then_some("numeric");
+    assert_eq!(
+        given(Attr::Inputmode),
+        digits,
+        "the control's keyboard of digits is not the kind's"
+    );
     let most = match kind {
-        Kind::Line { most } | Kind::Search { most } | Kind::Verbatim { most, .. } => most,
-        Kind::Lines { .. } | Kind::Day { .. } => None,
+        AnyKind::Keyed(
+            Keyed::Line { most }
+            | Keyed::Search { most }
+            | Keyed::Digits { most }
+            | Keyed::Verbatim { most, .. },
+        ) => most,
+        AnyKind::Unkeyed(_) => None,
     };
     assert_eq!(
         given(Attr::Maxlength).map(str::to_owned),
@@ -270,7 +280,12 @@ fn keyboard_is_the_kinds(control: &ElementInfo, kind: Kind) {
 /// four keyboard attributes its `case` says, and every other kind sets none of them. A one-line kind sets `maxlength` to its
 /// limit where it has one, and no other kind sets it.
 #[doc(alias = "field")]
-pub fn field_is_named_and_said<M>(view: &Node<M>, said: &Said, prompt: Option<&str>, kind: Kind) {
+pub fn field_is_named_and_said<M>(
+    view: &Node<M>,
+    said: &Said,
+    prompt: Option<&str>,
+    kind: AnyKind,
+) {
     let mut all = Vec::new();
     elements(view, &mut all);
     let labels: Vec<_> = all

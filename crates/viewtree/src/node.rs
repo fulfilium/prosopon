@@ -155,6 +155,8 @@ pub enum Attr {
     Role,
     AriaCurrent,
     EnterKeyHint,
+    /// Which keyboard a phone opens.
+    Inputmode,
     /// Set only when the view's own value moves, since a person opening a `details` does not.
     Open,
     Hidden,
@@ -219,6 +221,7 @@ impl Attr {
             Attr::Role => "role".to_owned(),
             Attr::AriaCurrent => "aria-current".to_owned(),
             Attr::EnterKeyHint => "enterkeyhint".to_owned(),
+            Attr::Inputmode => "inputmode".to_owned(),
             Attr::Open => "open".to_owned(),
             Attr::Hidden => "hidden".to_owned(),
             Attr::Type => "type".to_owned(),

@@ -41,9 +41,31 @@ pub fn all() -> Vec<Catalogued> {
         choice::catalogue(),
         field::catalogue(),
         disclosure::catalogue(),
+        foot(),
         action_sheet::catalogue(),
     ]
     .into_iter()
     .flatten()
     .collect()
+}
+
+/// The lines at the foot, which `viewtree::gap` draws.
+fn foot() -> Vec<Catalogued> {
+    let try_now = || crate::Tone::Quiet.button("Try now", crate::Go::Act(()));
+    let words = || crate::line("Trying\u{2026}", []);
+    let act = || crate::line("No connection. What you write is kept here.", [try_now()]);
+    let two = || {
+        crate::pinned(vec![
+            crate::line("Something arrived that could not be opened.", []),
+            act(),
+        ])
+    };
+    states(
+        "pinned",
+        [
+            ("words", crate::pinned(words())),
+            ("words and an act", crate::pinned(act())),
+            ("two lines", two()),
+        ],
+    )
 }
