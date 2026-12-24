@@ -548,7 +548,7 @@
 /* A sheet's header is its title, and the cross at its end says that the press on it closes the sheet. */
 .sheet > .disclosure > .fold {
   align-items: flex-start; /* the cross stands on the title's first line */
-  padding: max(0px, (var(--tap) - 1lh) / 2) var(--gutter);
+  padding: 0 var(--gutter) calc(var(--s-apart) + var(--s-with)); /* farther from the fields than they are from each other */
   color: var(--title);
   font: var(--t-layer);
   letter-spacing: var(--t-layer-tracking);
@@ -596,7 +596,7 @@
 
 /* The body keeps clear of the sheet's sides and of the screen's foot. */
 .sheet > .disclosure > .fold-body {
-  padding: var(--s-with) var(--gutter) max(var(--s-apart), env(safe-area-inset-bottom));
+  padding: 0 var(--gutter) max(var(--s-apart), env(safe-area-inset-bottom));
 }
 
 /* A sheet's main act (`Body::Acting`) stays at its foot, over the whole width, while the rest scrolls under it. */
@@ -1370,6 +1370,25 @@ body:has(#view.tiled) {
   flex: 1 1 10rem;
 }
 
+/* Of two fields, a number has the room of a number, and words have the rest or a line of their own. */
+.layout-row:has(> .field + .field) {
+  align-items: flex-start;
+}
+
+.layout-row > .field:has(+ .field),
+.layout-row > .field + .field {
+  flex: 999 1 16rem;
+}
+
+/* What is said under a number has the whole line, where the number has it alone. */
+.layout-row > .field:has(> [inputmode="numeric"]) {
+  flex: 1 1 9rem;
+}
+
+.layout-row > .field > [inputmode="numeric"] {
+  max-width: 9rem;
+}
+
 .layout-stack {
   display: grid;
 }
@@ -1779,6 +1798,23 @@ body:has(#view.tiled) {
 
 .layout-column:has(> .group) {
   gap: var(--s-section);
+}
+
+/* In a form a heading is the label of what it names. */
+.sheet .group {
+  gap: var(--s-near);
+}
+
+.sheet .group > .heading {
+  color: inherit;
+  font: var(--t-note);
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.sheet .layout-column:has(> .group) {
+  gap: var(--s-apart);
 }
 
 /* A head over groups. A look whose groups have no ground draws a rule between. */
