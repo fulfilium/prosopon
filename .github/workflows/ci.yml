@@ -31,6 +31,17 @@ jobs:
         include:
           - name: clippy
             run: |
+              # CHANGELOG.md is closed once the default branch's copy points to changelog.d/. The merge base needs
+              # history, which the checkout of a job does not have.
+              deepen=()
+              [[ $(git rev-parse --is-shallow-repository) == false ]] || deepen=(--unshallow)
+              git fetch --quiet "${deepen[@]}" origin master
+              base="$(git merge-base HEAD FETCH_HEAD)"
+              if git grep -q 'changelog\.d/' "$base" -- CHANGELOG.md && ! git diff --quiet "$base" -- CHANGELOG.md; then
+                echo "CHANGELOG.md takes no new entries. Undo your change to it (git checkout $base -- CHANGELOG.md)" >&2
+                echo "and write the entry in changelog.d/<branch>.md, with / in the branch's name written as -." >&2
+                exit 1
+              fi
               cargo fmt --check
               cargo clippy --workspace --all-targets -- -D warnings
               # The browser half of the one worked page that no flake build compiles for the browser.
