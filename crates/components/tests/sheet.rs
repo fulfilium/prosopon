@@ -3,7 +3,7 @@
 use clocked::Runner;
 use components::Tone;
 use components::action_sheet::{Action, Actions, MOST, TooMany, action_sheet};
-use components::gesture::Events;
+use components::events::Events;
 use components::laws::{draw_is_idempotent, menu_holds_its_items, thumb_size};
 use components::layers::{Event, Layer, LayerId, Layers, Opener, Told};
 use components::sheet::{Ev, Out, Seat};

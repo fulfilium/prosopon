@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use clocked::{Machine, Part, Readout, Reset, Runner, Tick};
-use components::gesture::Events;
+use components::events::Events;
 use components::layers::{Event, Focus, Key, Layer, LayerId, Layers, Opener, Told};
 use proptest::prelude::*;
 use scene::{Point, Rect, Scene};

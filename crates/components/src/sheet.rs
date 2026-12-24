@@ -5,7 +5,7 @@ use viewtree::{Node, Tag, view};
 
 use crate::catalogue::Catalogued;
 use crate::disclosure::{Disclosure, Fold, Header};
-use crate::gesture::Events;
+use crate::events::Events;
 use crate::go::Go;
 use crate::inset::Inset;
 use crate::layers::{Key, LayerId, Opener};

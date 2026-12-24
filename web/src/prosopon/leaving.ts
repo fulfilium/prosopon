@@ -3,7 +3,7 @@
 
 export namespace leaving {
   // What finds an element for a page or for another host. A picture is none of it.
-  const NAMES = ["id", "data-layer", "data-opener", "data-dismisses", "data-field", "data-foot", "data-gesture", "data-key"]
+  const NAMES = ["id", "data-layer", "data-opener", "data-dismisses", "data-field", "data-foot", "data-key"]
 
   export const leave = (layer: Element): void => {
     const at = document.activeElement

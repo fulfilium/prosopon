@@ -4,7 +4,7 @@ use viewtree::Attr::{self, AriaControls, AriaExpanded, AriaLabel, Class, Id, Typ
 use viewtree::node::{El, Never, el};
 use viewtree::{Node, Tag};
 
-use crate::gesture::Events;
+use crate::events::Events;
 use crate::label::Label;
 
 /// Whether a fold shows its body.

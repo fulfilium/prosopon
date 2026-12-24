@@ -1,11 +1,10 @@
 //! `web/src/wire/generated/components.ts` declares what it must hold.
 
 #[test]
-fn generates_the_settle_pointer_inset_and_key_types() {
+fn generates_the_settle_inset_and_key_types() {
     let out = components::contract::typescript();
     assert!(out.contains("export type Share = number"), "{out}");
     assert!(out.contains("export type SettleEvent"), "{out}");
-    assert!(out.contains("export type PointerEvent"), "{out}");
     assert!(out.contains("export type Inset = number"), "{out}");
     assert!(out.contains("export type Key"), "{out}");
     assert!(out.contains("export type StackEvent<L>"), "{out}");

@@ -58,11 +58,6 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   picture that `words` names. `Code::of(text)` refuses a text too long for one. It is dark on white in both themes.
 - `field(&field, act)` draws a `Field` and turns what the control hears, `Heard` or `Typed` by its kind, into the caller's
   message with `act`.
-- `gesture::Recogniser` is the one pointer machine, on the clock `Events`: the host's edge parses the browser into
-  `PointerEvent` (down, move, up, cancel, scroll, key), and each event, with the scene lent for it, gives `Option<Pressed>`.
-  A press is a down and an up on the node `Scene::hit` finds at the
-  origin, with no move past `SLOP`; a scroll, a cancel, a second pointer or a move off the node cancels it; Enter or
-  Space presses a focused node once, not on a repeat. `web/src/prosopon/pointer.ts` is the edge.
 - `Settle` moves a `Share` to a new one over a time, as a machine on the host's frame clock. Its reading `shown(at)`
   is a closed form of the instant and the last `set`, so a late or skipped frame draws the same picture; `moving()`
   says whether the host must keep asking for frames. A `Share` is a number in [0, 1], made once where a number enters.
@@ -97,7 +92,7 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
 - `Inset` is the keyboard's height, never negative: the host reads it from `visualViewport` (`sources.inset`, and
   `sources.viewport` to hear it move).
 - A `Label` is words, and perhaps a count a screen reader names.
-- `laws` holds the checks every part must pass: the draw is idempotent, and everything a tap lands on, a node a gesture drives included, carries the class `tap`; a field has one label that names its
+- `laws` holds the checks every part must pass: the draw is idempotent, and everything a tap lands on carries the class `tap`; a field has one label that names its
   one control, and a refusal is marked on the control, named by it and drawn once.
 - `look` is the look as a function: `tokens_css(&Look)` writes every custom property that the parts read, light and dark,
   from a colour, two papers, the voices, the body size, a ratio, a unit and a corner. Its laws run over random looks: words
@@ -106,7 +101,7 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   A page links it first. An application with a look of its own links the file it wrote from its own `Look` instead.
 - `web/src/prosopon/components.css` gives `.tap` its thumb height, `.choice` its look, `.toggle` (and, as a switch, its track), `.checkbox`, `.button`, `.fold`, `.unfolds`, `.field`, `.sheet` and `.actions` their looks,
   over the tokens, with no colour and no duration of its own.
-- `components.ts`, written by `scripts/wire.sh`, holds the wire types of `Settle`, `Share`, `PointerEvent`, `Inset` and `Key`.
+- `components.ts`, written by `scripts/wire.sh`, holds the wire types of `Settle`, `Share`, `Inset` and `Key`.
 - A view hands the CSS a number as `data-prop-x`, which the painter also sets as the custom property `--x`: a sheet's
   `--inset`.
 
