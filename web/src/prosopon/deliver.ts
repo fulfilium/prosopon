@@ -21,7 +21,7 @@ export type Carrying = Input<object, Handle, Handle, Handle> | sources.Stored | 
 // An input as a measure names it: its case, and the handle and name of the ask it answers where it answers one. The
 // rehearsal names its inputs too, so the code that names them is compiled before a page needs it.
 export const named = (page: Page, input: Carrying): string =>
-  input.type === "Context" ? input.type : `${input.type} ${input.ask} ${page.asked(input.ask) ?? "gone"}`
+  input.type === "Context" || input.type === "Moved" ? input.type : `${input.type} ${input.ask} ${page.asked(input.ask) ?? "gone"}`
 
 export const deliver = (page: Page, input: Carrying): Uint8Array | undefined =>
   input.type === "Held" && input.reading.type === "Val" && input.reading.v.type === "Done"

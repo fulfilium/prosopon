@@ -153,7 +153,7 @@
         # checked and bundled with it, so the application gets the types its framework revision was tested with.
         # `wasm` is the application's `wasmOf` build, `module` the name it gave its module, and `assets` what else the page
         # serves (the typesetter and fonts of `typeset`, for instance). `components.css`, the look of `components`' parts,
-        # is served beside the page for it to link, and `serve.mjs`, the file server, to serve it.
+        # is served beside the page for it to link, with the `tokens.css` of `src` or else the default one, and `serve.mjs`, the file server, to serve it.
         outsidePageOf = { name, src, wasm, module ? name, assets ? pkgs.emptyDirectory }:
           pkgs.stdenv.mkDerivation {
             pname = "${name}-page";
@@ -173,10 +173,10 @@
               (cd "$tree" && tsc -p .)
               esbuild "$tree/src/${name}/main.ts" --bundle --minify --format=esm --target=es2022 \
                 "--external:./${module}.js" --outfile="$out/main.js"
+              cp --no-preserve=mode ${./web/src/prosopon/tokens.css} "$out/tokens.css"
               find . -type f ! -name '*.ts' -exec cp --parents --no-preserve=mode -t "$out" {} +
               cp ${wasm}/web/${module}.js ${wasm}/web/${module}_bg.wasm "$out/"
               cp ${./web/src/prosopon/components.css} "$out/components.css"
-              cp ${./web/src/prosopon/tokens.css} "$out/tokens.css"
               cp ${./web/serve.mjs} "$out/serve.mjs"
               cp -r --no-preserve=mode ${assets}/. "$out/"
               runHook postBuild

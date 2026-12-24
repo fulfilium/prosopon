@@ -23,16 +23,18 @@ export namespace plain {
   type Full<I extends host.Input, V> = host.Spec<I, Out, Handle, V, Around>
 
   // `flags` is what `make` reads, `null` when left out; `listen` hears the program's sources, which a page without any
-  // leaves out; `surroundings` tells it where it is. `ports` and `handlers` replace the defaults one by one: a path read
-  // or posted is refused, a notice is `toast`, and an effect the page has no use for is told to the reader. `door` draws
-  // blocks, and left out a block is its words. `device` is where the page keeps things; a page that keeps nothing leaves
-  // it out. Such a page has no foreign part.
+  // leaves out; `surroundings` tells it what is around it, and `address` where the person is, for a program that keeps its
+  // place there (`sources.address`). `ports` and `handlers` replace the defaults one by one: a path read or posted is
+  // refused, a notice is `toast`, and an effect the page has no use for is told to the reader. `door` draws blocks, and
+  // left out a block is its words. `device` is where the page keeps things; a page that keeps nothing leaves it out. Such
+  // a page has no foreign part.
   export type Spec<I extends host.Input, V> = {
     readonly page: string
     readonly make: Full<I, V>["make"]
     readonly flags?: Full<I, V>["flags"]
     readonly listen?: Full<I, V>["listen"]
     readonly surroundings?: Full<I, V>["surroundings"]
+    readonly address?: Full<I, V>["address"]
     readonly ports?: Partial<effects.Ports>
     readonly handlers?: Partial<Full<I, V>["handlers"]>
     readonly door?: painter.Door
@@ -61,6 +63,7 @@ export namespace plain {
         flags: spec.flags ?? (() => "null"),
         listen: spec.listen ?? (() => () => {}),
         ...(spec.surroundings === undefined ? {} : { surroundings: spec.surroundings }),
+        ...(spec.address === undefined ? {} : { address: spec.address }),
         door: spec.door ?? painter.PLAIN,
         parts: noParts,
         box,

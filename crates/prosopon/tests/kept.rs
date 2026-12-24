@@ -134,7 +134,8 @@ impl Hosted for Shelf {
                 ..
             } => ask(handle).map(|Slot::Kept| Added(things)),
             Told::Context(never) => match never {},
-            Told::Held { .. }
+            Told::Moved { .. }
+            | Told::Held { .. }
             | Told::Answered { .. }
             | Told::Kept { .. }
             | Told::Heard { .. }

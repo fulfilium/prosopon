@@ -111,8 +111,8 @@ impl Located {
     }
 }
 
-/// What the host tells the page of the address: its fragment and its query, as `location.hash`
-/// and `location.search` hold them.
+/// The address the page opens at: its fragment and its query, as `location.hash` and
+/// `location.search` hold them.
 #[derive(Debug, Clone, FromJson)]
 pub struct Address {
     pub hash: String,
