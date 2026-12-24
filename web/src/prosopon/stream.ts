@@ -1,5 +1,5 @@
 // A stream the box keeps open, the reconnect the browser's own: given up after GIVE_UP failures with no open between
-// them, or at once when the browser has closed it, and opened anew when the network may be back.
+// them, or at once when the browser has closed it or gone offline, and opened anew when the network may be back.
 
 export namespace stream {
   export type Health = { readonly type: "Open" } | { readonly type: "Trying"; readonly failures: number } | { readonly type: "GivenUp" }
@@ -23,54 +23,70 @@ export namespace stream {
   export type Socket = {
     readonly readyState: number
     addEventListener(type: "open" | "error", l: () => void): void
-    addEventListener(type: "message", l: (e: { readonly data: string }) => void): void
+    addEventListener(type: "message", l: (e: { readonly data: string; readonly lastEventId: string }) => void): void
     close(): void
   }
   const CLOSED = 2
 
-  export type Ends = { readonly frame: (data: string) => void; readonly opened?: () => void; readonly gaveUp?: () => void }
+  // `id` is the last one the server has given this stream, as `EventSource` counts it; empty when it gave none.
+  export type Ends = { readonly frame: (data: string, id: string) => void; readonly opened?: () => void; readonly gaveUp?: () => void }
 
   // The slow tick is for a tab that stays shown and online while the box restarts; `back` opens nothing unless the
-  // stream was given up, so the tick is no poll.
-  export type Wake = (back: () => void) => () => void
+  // stream was given up, so the tick is no poll. `gone` says the browser has lost the network, which an open stream does
+  // not notice by itself.
+  export type Wake = (back: () => void, gone: () => void) => () => void
 
   export const TICK_MS = 30_000
 
-  export const background: Wake = back => {
+  export const background: Wake = (back, gone) => {
     const tick = setInterval(back, TICK_MS)
     self.addEventListener("online", back)
-    return () => (clearInterval(tick), self.removeEventListener("online", back))
+    self.addEventListener("offline", gone)
+    return () => (clearInterval(tick), self.removeEventListener("online", back), self.removeEventListener("offline", gone))
   }
 
-  export const browser: Wake = back => {
+  export const browser: Wake = (back, gone) => {
     const shown = (): void => void (document.visibilityState === "visible" && back())
-    const tick = setInterval(back, TICK_MS)
-    window.addEventListener("online", back)
+    const unwake = background(back, gone)
     document.addEventListener("visibilitychange", shown)
-    return () => (clearInterval(tick), window.removeEventListener("online", back), document.removeEventListener("visibilitychange", shown))
+    return () => (unwake(), document.removeEventListener("visibilitychange", shown))
   }
+
+  // `look` makes the stream anew at once, whatever its health: for an application that has learned something of the
+  // server by another way, such as a post that failed.
+  export type T = { readonly close: () => void; readonly look: () => void }
 
   // Every open is told, a reconnect's included; a given-up stream is made anew when `wake` says the network may be back.
-  export const open = (make: () => Socket, ends: Ends, wake: Wake = browser): (() => void) => {
-    let s = make()
+  // `make` is given the last id heard, empty before the first, to ask for what came after it: the browser sends that id
+  // on its own reconnects only.
+  export const open = (make: (after: string) => Socket, ends: Ends, wake: Wake = browser): T => {
+    let after = ""
     let h: Health = START
-    const listen = (at: Socket): void => {
-      at.addEventListener("open", () => ((h = step(h, { type: "Opened" })), ends.opened?.()))
-      at.addEventListener("message", e => ends.frame(e.data))
-      at.addEventListener("error", () => {
-        const was = h
-        h = step(h, { type: "Failed", closed: at.readyState === CLOSED })
-        if (h !== was && h.type === "GivenUp") (at.close(), ends.gaveUp?.())
-      })
+    const give = (at: Socket, e: Event): void => {
+      const was = h
+      h = step(h, e)
+      if (h !== was && h.type === "GivenUp") (at.close(), ends.gaveUp?.())
     }
-    listen(s)
-    const unwake = wake(() => {
-      if (h.type !== "GivenUp") return
+    const listen = (at: Socket): Socket => {
+      // A socket that was replaced is heard no more.
+      const heard = (k: () => void): void => void (at === s && k())
+      at.addEventListener("open", () => heard(() => ((h = step(h, { type: "Opened" })), ends.opened?.())))
+      at.addEventListener("message", e => heard(() => ((after = e.lastEventId), ends.frame(e.data, after))))
+      at.addEventListener("error", () => heard(() => give(at, { type: "Failed", closed: at.readyState === CLOSED })))
+      return at
+    }
+    let s: Socket
+    const anew = (): void => {
       h = START
-      s = make()
-      listen(s)
-    })
-    return () => (unwake(), s.close())
+      s = listen(make(after))
+    }
+    anew()
+    const look = (): void => (s.close(), anew())
+    const unwake = wake(
+      () => void (h.type === "GivenUp" && anew()),
+      () => give(s, { type: "Failed", closed: true }),
+    )
+    return { close: () => (unwake(), s.close()), look }
   }
 
   export const of = (url: string) => (): Socket => new EventSource(url)
