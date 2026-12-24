@@ -265,7 +265,7 @@ impl<R: Recorded> Shelf<R> {
 
 /// The heads as a page names them: a shelf is one store.
 fn named(names: impl IntoIterator<Item = Hash>) -> BTreeMap<String, Vec<String>> {
-    let names = names.into_iter().map(|name| name.to_hex()).collect();
+    let names = names.into_iter().map(Hash::to_hex).collect();
     BTreeMap::from([("store".to_owned(), names)])
 }
 

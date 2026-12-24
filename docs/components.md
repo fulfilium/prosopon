@@ -989,7 +989,7 @@ A page with writes uses this axis only after the About test of §13 wins.
 1. **Meaning.** An own write is its event, its name once known, and its standing. It is settled
    when some reading's heads descend from its name. The author decides who gives the name: the tab
    at `seal`, or the door in its answer.
-2. **Already there.** `Store::{seal, own, frontier}`, `Stands::Held`, `Computes` as the pattern,
+2. **Already there.** `Store::{seal, own, taken}`, `Stands::Held`, `Computes` as the pattern,
    `Asking` for the door's ask, and `Gap`.
 3. **Laws.** Given the same events and door answers, `Tab` and `Door` give the same `Known` once
    every name is known. A write is the person's own from the tap under both, with no flicker.

@@ -836,8 +836,8 @@ question per shared part: who computes `f`.
 
 There is no second transport. The one `Store` source of #59 and #61 already sends the writes and
 reads what the store holds after each answer. The send gains the names of the readings the page
-shows. The answer gains, for each, the heads and the value. `Syncing::Send { objects }` becomes
-`Syncing::Send { objects, readings }`. `Stored { objects, heads }` gains `values`. A part's `Place`
+shows. The answer gains the value of each. `Syncing::Send { letter }` becomes
+`Syncing::Send { letter, readings }`. `Stored { letter, refused }` gains `values`. A part's `Place`
 does not change: the notes and the counter are both `Shared("notes")`. Who computes `f` is a choice
 of the replica, made once in `Page::init`, and the page's `act` and `view` cannot tell which it is.
 
