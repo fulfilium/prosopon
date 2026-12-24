@@ -1327,3 +1327,18 @@ body:has(#view.tiled) {
 .pile-without > * {
   margin: 0;
 }
+
+/* A code for a camera (`code`): as wide as a phone's page, which puts several pixels under each module, and no wider
+ * than a camera frames at arm's length. White in both themes, as the picture itself is. */
+.camera-code {
+  width: 100%;
+  max-width: 22rem;
+  margin-inline: auto;
+  aspect-ratio: 1;
+}
+
+.camera-code svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
