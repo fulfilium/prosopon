@@ -55,6 +55,8 @@ pub enum ReadAt {
     State(At),
     /// A state that only the person's own writes made, on this page or another of theirs, so the message is the person's.
     Own,
+    /// What others made: a reading, also when it is the first message of its source, so it is never a page's load.
+    News,
 }
 
 impl From<Option<At>> for ReadAt {
