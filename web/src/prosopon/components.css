@@ -226,6 +226,7 @@
   background: var(--primary);
   color: var(--on-primary);
   font: 600 var(--t-body) / 1 var(--f-sans);
+  text-decoration: none; /* one that goes somewhere is a link */
   white-space: nowrap;
   cursor: pointer;
   touch-action: manipulation;
@@ -682,6 +683,12 @@ textarea.field-input {
   border: 2px solid var(--rule);
   border-radius: var(--r-card);
   overflow: hidden;
+  padding: var(--s-3);
+}
+
+/* The padding round the framed page is the page's paper. */
+.sourcefield-preview:has(> .sourcefield-page) {
+  background: var(--paper);
 }
 
 .sourcefield-preview[data-preview="Stale"] {
@@ -1029,8 +1036,9 @@ body:has(#view.tiled) {
   font: 600 var(--t-body) / 1.3 var(--f-sans);
 }
 
-/* The card is the target, so the title's own box keeps the height of its words. */
-.item-title.item-open {
+/* The `::after` is the target, so the title's own box keeps the height of its words. */
+.item-title.item-open,
+.unfolds-title {
   min-height: 0;
   padding: 0;
   border: 0;
@@ -1043,7 +1051,8 @@ body:has(#view.tiled) {
   -webkit-tap-highlight-color: transparent;
 }
 
-.item-open::after {
+.item-open::after,
+.unfolds-title::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -1055,15 +1064,18 @@ body:has(#view.tiled) {
   border-radius: inherit;
 }
 
-.item:has(> .item-open:active) {
+.item:has(> .item-open:active),
+.unfolds-head:has(> .unfolds-title:active) {
   background: var(--tint);
 }
 
-.item-open:focus-visible {
+.item-open:focus-visible,
+.unfolds-title:focus-visible {
   outline: none;
 }
 
-.item-open:focus-visible::after {
+.item-open:focus-visible::after,
+.unfolds-title:focus-visible::after {
   outline: 2px solid var(--primary);
   outline-offset: -3px;
 }
@@ -1109,6 +1121,110 @@ body:has(#view.tiled) {
 
 .item-press:active {
   background: var(--tint);
+}
+
+/* An item that opens in place (`unfolds`): a control at the leading edge, a title over its facts, and the body under
+   both. The items of a list are one card, parted by hairlines. The title's `::after` covers the facts, as an item's
+   covers its card, and the control keeps a column of its own. */
+.unfolding {
+  margin: 0;
+  padding: 0;
+  border-radius: var(--r-card);
+  background: var(--surface);
+  list-style: none;
+  overflow: clip;
+}
+
+.unfolds {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: "lead head" "foot foot" "body body";
+  color: var(--ink);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.unfolds + .unfolds {
+  border-top: 1px solid var(--rule);
+}
+
+.unfolds-lead {
+  grid-area: lead;
+}
+
+/* Only the box is drawn, on the title's first line; the label is the control's name. */
+.unfolds-lead > .checkbox {
+  justify-content: center;
+  align-items: flex-start;
+  width: var(--tap);
+  height: 100%;
+  padding: var(--s-3) 0 0;
+}
+
+.unfolds-lead > .checkbox,
+.unfolds-lead > .checkbox .count {
+  font-size: 0;
+}
+
+.unfolds-lead > .checkbox::before {
+  font-size: var(--t-body);
+}
+
+.unfolds-head {
+  grid-area: head;
+  position: relative;
+  box-sizing: border-box;
+  min-height: var(--tap);
+  padding: var(--s-3);
+  padding-inline-start: var(--s-2); /* the title clears its own focus ring */
+}
+
+.unfolds:not(:has(> .unfolds-lead)) > .unfolds-head {
+  grid-column: 1 / -1;
+  padding-inline-start: var(--s-3);
+}
+
+.unfolds-title {
+  display: block;
+  width: 100%;
+  font: 600 var(--t-body) / 1.3 var(--f-sans);
+}
+
+.unfolds-title[aria-expanded="false"] > .unfolds-words {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+.unfolds-fact {
+  margin-top: var(--s-1);
+  font: 400 var(--t-small) / 1.3 var(--f-sans);
+  color: var(--ink-muted);
+}
+
+.unfolds-foot {
+  grid-area: foot;
+  padding: 0 var(--s-3) var(--s-3);
+}
+
+.unfolds-body {
+  grid-area: body;
+  min-width: 0;
+  padding: 0 var(--s-3) var(--s-3);
+}
+
+/* The padding is the space around the body, so its first and last node keep none there. */
+.unfolds-body > :first-child {
+  margin-top: 0;
+}
+
+.unfolds-body > :last-child {
+  margin-bottom: 0;
+}
+
+.unfolds:has(> .unfolds-lead) > :is(.unfolds-foot, .unfolds-body) {
+  padding-inline-start: calc(var(--tap) + var(--s-2));
 }
 
 /* Every list of `components::lists`: each row a block of its own, without the browser's list marks. */

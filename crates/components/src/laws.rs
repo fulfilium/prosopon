@@ -1,5 +1,6 @@
 //! The laws every part obeys, as checks a part's standing test runs over its own views.
 
+use std::cell::Cell;
 use std::fmt::Debug;
 use viewtree::gap::Mark;
 use viewtree::node::{Element, Kids};
@@ -180,44 +181,56 @@ pub fn chips_press_what_is_lit<M>(view: &Node<M>, lit_in_order: &[bool]) {
     assert_eq!(pressed, lit_in_order);
 }
 
-/// The `Fold` law: `aria-expanded` is the fold, the region is in the view only when open, two flips undo.
+/// The opening law, in each `Fold`: a button says the fold in `aria-expanded` and names a region in `aria-controls`.
+/// Shut, no node has that id and the body was never built; open, one node has it and the body was built once.
 ///
-/// The header's `aria-label` is `name`: the name of a drawn
-/// header, and none for words, which name themselves. The header is a `button`, and holds each of `kept`, the caller's
-/// attributes that the disclosure does not set itself.
+/// `draw` draws the layout in a fold around a body. The button's `aria-label` is `name`: the name of a drawn header, and
+/// none for words, which name themselves. The button holds each of `kept`, the caller's attributes that the opening does
+/// not set itself.
 #[doc(alias = "Disclosure")]
+#[doc(alias = "unfolds")]
 pub fn expanded_is_the_fold<M>(
-    view: &Node<M>,
-    fold: Fold,
+    draw: impl Fn(Fold, &dyn Fn() -> Vec<Node<M>>) -> Node<M>,
     name: Option<&str>,
     kept: &[(Attr, &str)],
 ) {
-    let mut all = Vec::new();
-    elements(view, &mut all);
-    let header = all
-        .iter()
-        .find(|e| e.expanded.is_some())
-        .expect("the view has a header with aria-expanded");
-    assert_eq!(header.expanded.as_deref(), Some(fold.aria()));
-    assert_eq!(header.label.as_deref(), name);
-    assert_eq!(header.kind.as_deref(), Some("button"));
-    for &(a, v) in kept {
-        assert!(
-            header.attrs.iter().any(|(b, w)| *b == a && w == v),
-            "the header lost {a:?}"
-        );
+    for fold in [Fold::Shut, Fold::Open] {
+        let built = Cell::new(0);
+        let view = draw(fold, &|| {
+            built.set(built.get() + 1);
+            Vec::new()
+        });
+        let mut all = Vec::new();
+        elements(&view, &mut all);
+        let header = all
+            .iter()
+            .find(|e| e.expanded.is_some())
+            .expect("the view has a header with aria-expanded");
+        assert_eq!(header.expanded.as_deref(), Some(fold.aria()));
+        assert_eq!(header.label.as_deref(), name);
+        assert_eq!(header.kind.as_deref(), Some("button"));
+        for &(a, v) in kept {
+            assert!(
+                header.attrs.iter().any(|(b, w)| *b == a && w == v),
+                "the header lost {a:?}"
+            );
+        }
+        let controls = header
+            .controls
+            .as_deref()
+            .expect("the header names its body");
+        let regions = all
+            .iter()
+            .filter(|e| e.id.as_deref() == Some(controls))
+            .count();
+        let once = match fold {
+            Fold::Shut => 0,
+            Fold::Open => 1,
+        };
+        assert_eq!(regions, once, "the region is drawn when open only");
+        assert_eq!(built.get(), once, "the body is built when open only");
+        assert_eq!(fold.flip().flip(), fold, "two flips are the identity");
     }
-    let controls = header
-        .controls
-        .as_deref()
-        .expect("the header names its body");
-    let region = all.iter().any(|e| e.id.as_deref() == Some(controls));
-    assert_eq!(
-        region,
-        fold == Fold::Open,
-        "the body is drawn when open only"
-    );
-    assert_eq!(fold.flip().flip(), fold, "two flips are the identity");
 }
 
 /// The `menu` law: the view holds one `menu`, and it holds each of its `items` as a `menuitem`, none of them outside it.

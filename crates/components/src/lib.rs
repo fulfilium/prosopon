@@ -27,6 +27,7 @@ pub mod sheet;
 pub mod shell;
 pub mod stack;
 pub mod toggle;
+pub mod unfolds;
 
 pub use action_sheet::{Action, Actions, action_sheet};
 pub use button::{Tone, button, button_unavailable};
@@ -35,7 +36,9 @@ pub use checkbox::{Tick, checkbox};
 pub use choice::{Chosen, chips, choice};
 pub use code::{Code, TooLong, code};
 pub use disclosure::{Disclosure, Fold, Header, Press};
-pub use field::{AnyKind, Case, Date, Field, Heard, Keyed, Kind, Said, Typed, Unkeyed, field};
+pub use field::{
+    AnyKind, Case, Date, Days, Field, Heard, Keyed, Kind, Said, Typed, Unkeyed, field,
+};
 pub use folds::Folds;
 pub use gesture::{Gesture, PointerEvent, Recogniser};
 pub use go::Go;
@@ -51,4 +54,5 @@ pub use settle::Settle;
 pub use sheet::{Grab, Seat, Sheet};
 pub use shell::{Back, Body, page};
 pub use toggle::{Role, Switch, toggle};
+pub use unfolds::{Unfolds, unfolds};
 pub use viewtree::gap::{line, pinned};
