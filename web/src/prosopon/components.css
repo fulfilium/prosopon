@@ -355,6 +355,11 @@
   transform: rotate(45deg);
 }
 
+.button.back:dir(rtl)::before {
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+
 /* Open and shut a body (`Disclosure`): a full-width header with a chevron at its end. `aria-expanded` turns the
    chevron a quarter turn over `--m-quick`, which is 0 under reduced motion. */
 .fold {
@@ -383,6 +388,12 @@
   border-bottom: 2px solid currentcolor;
   transform: rotate(-45deg) translate(-0.15em, -0.15em); /* points right when shut, about the middle of what shows */
   transition: transform var(--m-quick);
+}
+
+.fold:dir(rtl) .chevron,
+.item:has(> .item-open):dir(rtl)::before,
+.unfolds-head:dir(rtl)::before {
+  transform: rotate(135deg) translate(-0.15em, -0.15em);
 }
 
 .fold[aria-expanded="true"] .chevron,
@@ -1139,7 +1150,9 @@ body:has(#view.tiled) {
 }
 
 /* A button's words stand where the words above them stand. */
+.shell > .button,
 .layout-column > .button,
+.layout-row > .button:first-child,
 .pile-without > .button,
 .unfolds-foot > .button {
   align-self: flex-start;
@@ -1212,6 +1225,10 @@ body:has(#view.tiled) {
   --lead: calc(var(--mark-size) + 0.9em);
   margin-inline-start: calc(-1 * var(--lead));
   clip-path: inset(0 0 0 var(--lead));
+}
+
+.facts:has(> .fact):dir(rtl) {
+  clip-path: inset(0 var(--lead) 0 0);
 }
 
 .fact {
