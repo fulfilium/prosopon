@@ -2,7 +2,7 @@ use prosopon::{Never, Reply, answered};
 use viewtree::host::Hosted;
 use viewtree::{Handle, Node, Program, Subs};
 
-use crate::address::{Address, Number, Sharing};
+use crate::address::{Address, Located, Number, Sharing};
 use crate::ask::{Ask, Pages};
 use crate::hearing::Hearing;
 use crate::keys::Key;
@@ -10,7 +10,7 @@ use crate::model::Model;
 use crate::msg::Msg;
 use crate::{Effect, Slot, Wire};
 
-type Input = prosopon::Input<Address, Never, Ask, Hearing>;
+type Input = prosopon::Input<Never, Never, Ask, Hearing>;
 
 pub struct Slides;
 
@@ -49,7 +49,8 @@ impl Program for Slides {
 /// store says which place, and the answer about the pages is read into the deck here, once.
 fn heard(input: Input) -> Option<Msg> {
     match input {
-        Input::Context(address) => address.located().map(|at| Msg::To(at.number)),
+        Input::Moved { hash } => Located::read(&hash).map(|at| Msg::To(at.number)),
+        Input::Context(never) => match never {},
         Input::Heard {
             ask: Hearing::Pressing(shown),
             frame,

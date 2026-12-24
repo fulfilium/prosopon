@@ -14,7 +14,9 @@ impl Model {
             Model::Refused(refused) => {
                 view! { Div "viewer" [para("refused", refused.to_string())] }
             }
-            Model::Open { scope, route, load } => match (load, route) {
+            Model::Open {
+                scope, route, load, ..
+            } => match (load, route) {
                 (Load::Failed(words), _) => {
                     view! { Div "viewer" [para("failed", words.as_str())] }
                 }

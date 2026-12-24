@@ -13,14 +13,14 @@ use prosopon_store::Ask;
 use viewtree::{Beside, Handle};
 
 pub use model::{Load, Model, Opening};
-pub use msg::{Location, Msg};
+pub use msg::Msg;
 pub use viewer::Viewer;
 
 /// The name of each ask of this program: it holds no reading and listens to nothing.
 pub type Slot = prosopon::Slot<Never, Ask>;
 
 /// What the host tells this program, as it prints it: each ask a handle, and an answer's body beside it.
-pub type Wire = prosopon::Input<Location, Handle, Handle, Handle, Beside>;
+pub type Wire = prosopon::Input<Never, Handle, Handle, Handle, Beside>;
 
 #[cfg(target_arch = "wasm32")]
 viewtree::export_element!(ViewerPage = viewer::Viewer);

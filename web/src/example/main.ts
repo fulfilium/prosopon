@@ -9,10 +9,9 @@ import effects from "../prosopon/effects"
 import painter from "../prosopon/painter"
 import plain from "../prosopon/plain"
 import awaited from "../prosopon/awaited"
-import type { Answer } from "../wire/generated/viewtree"
 import sources from "../prosopon/sources"
-import type { Fetching, Source } from "../wire/generated/viewtree"
-import init, { AboutPage, ExampleOffice, ExamplePage } from "./example.js"
+import type { Answer, Fetching, Source } from "../wire/generated/viewtree"
+import init, { AboutPage, ExampleOffice, ExamplePage, LinesPage } from "./example.js"
 
 const TYPESET = /^\/typeset\/(-?\d+)$/
 
@@ -72,13 +71,19 @@ globalThis.fetch = (input, init) => {
 
 const written = sources.page(OFFICE, plain.toast)
 
-// `?page=about` is the About page, which only reads what the office answers. Its chrome is told the person's time zone.
-const about = new URLSearchParams(location.search).get("page") === "about"
+// The pages, by the name `?page=` gives. The About page only reads what the office answers, and its chrome is told the person's
+// time zone. The Lines page keeps its place in the address.
+const PAGES = {
+  example: { make: (flags: string) => new ExamplePage(flags), flags: () => JSON.stringify({ actor: "ada", epoch: Date.now(), store: JSON.parse(office.frame()) }) },
+  about: { make: (flags: string) => new AboutPage(flags), flags: () => JSON.stringify(-new Date().getTimezoneOffset()) },
+  lines: { make: (flags: string) => new LinesPage(flags), flags: () => JSON.stringify({ hash: location.hash }), address: sources.address },
+}
+const asked = new URLSearchParams(location.search).get("page")
+const page = asked === "about" || asked === "lines" ? asked : "example"
 
 plain.mount<sources.Stored | sources.Undone, Source<string> | Fetching>({
-  page: about ? "about" : "example",
-  flags: () => (about ? JSON.stringify(-new Date().getTimezoneOffset()) : JSON.stringify({ actor: "ada", epoch: Date.now(), store: JSON.parse(office.frame()) })),
-  make: flags => (about ? new AboutPage(flags) : new ExamplePage(flags)),
+  page,
+  ...PAGES[page],
   door,
   // The page asks no write of the host: the runtime sends the tasks itself.
   ports: { read: answer },

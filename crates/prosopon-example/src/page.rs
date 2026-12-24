@@ -296,12 +296,12 @@ fn typeset_answered(count: i64, answer: Answer<Text>) -> Vec<Effect> {
     }
 }
 
-/// An input says nothing to this page but an answer: it keeps nothing, and has no other ask and no
-/// surroundings.
+/// An input says nothing to this page but an answer: it keeps nothing, has no other ask and no
+/// surroundings, and does not keep its place in the address.
 fn heard(input: prosopon::Input<Never, Never, Ask, Never>) -> Option<Act> {
     match input {
         prosopon::Input::Answered { ask, answer } => Some(Act::Answered(ask, answer)),
-        prosopon::Input::Kept { .. } => None,
+        prosopon::Input::Kept { .. } | prosopon::Input::Moved { .. } => None,
         prosopon::Input::Context(never)
         | prosopon::Input::Held { ask: never, .. }
         | prosopon::Input::Added { ask: never, .. }

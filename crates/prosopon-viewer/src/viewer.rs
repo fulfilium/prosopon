@@ -3,13 +3,12 @@ use viewtree::host::Hosted;
 use viewtree::{Handle, Node, Program};
 
 use crate::model::{Model, Opening};
-use crate::msg::{Location, Msg};
+use crate::msg::Msg;
 use crate::{Slot, Wire};
-use prosopon_store::address::Fragment;
 use prosopon_store::list::Row;
 use prosopon_store::{Ask, Effect};
 
-type Input = prosopon::Input<Location, Never, Ask, Never>;
+type Input = prosopon::Input<Never, Never, Ask, Never>;
 
 pub struct Viewer;
 
@@ -38,11 +37,10 @@ impl Program for Viewer {
 fn heard(input: Input) -> Option<Msg> {
     match input {
         Input::Answered { ask, answer } => Some(Msg::Answered(ask, answer)),
-        Input::Context(Location { base, hash }) => {
-            Some(Msg::Moved(Fragment::read(&base, &hash).map(Box::new)))
-        }
+        Input::Moved { hash } => Some(Msg::Moved(hash)),
         Input::Kept { .. } => None,
-        Input::Held { ask, .. }
+        Input::Context(ask)
+        | Input::Held { ask, .. }
         | Input::Added { ask, .. }
         | Input::Heard { ask, .. }
         | Input::Opened { ask }

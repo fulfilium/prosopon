@@ -25,8 +25,10 @@ pub struct Opening {
 pub enum Model {
     /// The fragment names a store this page cannot fetch, or the page moved to stores it cannot show.
     Refused(Refused),
-    /// The page shows `route` of `scope`, which loads as `load` says.
+    /// The page shows `route` of `scope`, which loads as `load` says. A fragment is read against `base`, the directory
+    /// the page is served from.
     Open {
+        base: String,
         scope: Box<Scope>,
         route: Route,
         load: Load,
@@ -54,12 +56,19 @@ impl Model {
             .map_err(|e| e.to_string())
             .and_then(|instant| fpl::datetime_of(instant).map_err(|e| e.to_string()))
             .map_err(|e| format!("the page's clock: {e}"));
-        match (Fragment::read(&opening.base, &opening.hash), now) {
+        let base = opening.base.clone();
+        match (Fragment::read(&base, &opening.hash), now) {
             (Err(refused), _) => (Model::Refused(refused), Vec::new()),
             (Ok(Fragment { route, scope }), Err(words)) => {
                 let load = Load::Failed(words);
                 let scope = Box::new(scope);
-                (Model::Open { scope, route, load }, Vec::new())
+                let open = Model::Open {
+                    base,
+                    scope,
+                    route,
+                    load,
+                };
+                (open, Vec::new())
             }
             (Ok(Fragment { route, scope }), Ok(now)) => {
                 let (reading, mut asked) = Reading::begin(&scope.stores);
@@ -69,23 +78,34 @@ impl Model {
                 });
                 let load = Load::Reading { now, reading };
                 let scope = Box::new(scope);
-                (Model::Open { scope, route, load }, asked)
+                let open = Model::Open {
+                    base,
+                    scope,
+                    route,
+                    load,
+                };
+                (open, asked)
             }
         }
     }
 
     pub fn update(&mut self, msg: Msg) -> Vec<Effect> {
         match (&mut *self, msg) {
-            (Model::Open { scope, route, .. }, Msg::Moved(Ok(at))) if **scope == at.scope => {
-                *route = at.route;
-            }
-            (Model::Open { .. }, Msg::Moved(Err(refused))) => *self = Model::Refused(refused),
-            (Model::Open { scope, .. }, Msg::Moved(Ok(other))) => {
-                *self = Model::Refused(Refused::Reopen {
-                    shown: scope.to_string(),
-                    asked: other.scope.to_string(),
-                });
-            }
+            (
+                Model::Open {
+                    base, scope, route, ..
+                },
+                Msg::Moved(hash),
+            ) => match Fragment::read(base, &hash) {
+                Ok(at) if **scope == at.scope => *route = at.route,
+                Ok(other) => {
+                    *self = Model::Refused(Refused::Reopen {
+                        shown: scope.to_string(),
+                        asked: other.scope.to_string(),
+                    });
+                }
+                Err(refused) => *self = Model::Refused(refused),
+            },
             (Model::Open { scope, load, .. }, Msg::Answered(ask, answer)) => {
                 let (next, asked) = load.update(scope, ask, answer);
                 if let Some(next) = next {

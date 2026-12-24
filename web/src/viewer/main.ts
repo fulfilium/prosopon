@@ -2,7 +2,7 @@
 // it. The program names the store's files by URL and the page fetches them, with no credentials and no referrer, from the
 // store's own host and nowhere else; it never reads them. The program hands the rows of the list to `/typeset/list`, which
 // compiles `list.typ` in the page with the rows as its data (`typeset.ts`), and the block of the list shows the page.
-// A todo's page is nodes of the program's own view; the program hears the address move as its context.
+// A todo's page is nodes of the program's own view; the program hears the address move (`sources.address`).
 // It reaches the framework alone (`test/framework.test.ts`).
 
 import effects from "../prosopon/effects"
@@ -11,9 +11,6 @@ import sources from "../prosopon/sources"
 import typeset from "../prosopon/typeset"
 import type { Answer } from "../wire/generated/viewtree"
 import init, { ViewerPage } from "./viewer.js"
-
-// The program's context is the page's fragment, which it reads again each time the address moves.
-type Context = { readonly base: string; readonly hash: string }
 
 // The typesetter and the fonts the list names, which the build puts in `typst/` beside the page.
 const here = (path: string): URL => new URL(path, import.meta.url)
@@ -58,7 +55,7 @@ const base = (): string => new URL(".", location.href).href
 // The library has no clock: the page says what instant to read at, as an ISO instant with no zone, which reads as UTC.
 const now = (): string => new Date().toISOString().slice(0, 19)
 
-plain.mount<never, never, Context>({
+plain.mount({
   page: "viewer",
   flags: () => JSON.stringify({ base: base(), hash: location.hash, now: now() }),
   make: flags => new ViewerPage(flags),
@@ -68,5 +65,5 @@ plain.mount<never, never, Context>({
     // `/typeset/list`, with the rows.
     post: (path, rows) => (path === "/typeset/list" ? list.read("rows", rows) : Promise.resolve(plain.refused(path))),
   },
-  surroundings: { input: () => ({ type: "Context", base: base(), hash: location.hash }), hear: [sources.hashchange] },
+  address: sources.address,
 })

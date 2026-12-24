@@ -34,7 +34,7 @@ pub type Effect = prosopon::Effect<Ask, Number, Never>;
 pub type Slot = prosopon::Slot<Never, Ask, Hearing>;
 
 /// What the host tells this program, as it prints it: each source a handle.
-pub type Wire = prosopon::Input<Address, Handle, Handle, Handle, Beside>;
+pub type Wire = prosopon::Input<Never, Handle, Handle, Handle, Beside>;
 
 #[cfg(target_arch = "wasm32")]
 viewtree::export_element!(SlidesPage = slides::Slides);
