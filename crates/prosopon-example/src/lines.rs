@@ -1,5 +1,5 @@
-//! The Lines page: a list of lines taller than a phone, whose first line the clock sends to the end, and a page for each
-//! line.
+//! The Lines page: a list of lines taller than a phone, whose last line the clock sends to the front, and a page for
+//! each line.
 //! The address holds which of them is shown (`#line-3`), and each row is a plain link to its line.
 
 use std::collections::BTreeMap;
@@ -63,7 +63,7 @@ pub enum Msg {
 #[derive(Debug, Clone)]
 pub struct Model {
     place: Place,
-    /// How many times the clock has sent the first line to the end, counted round the list.
+    /// How many times the clock has sent the last line to the front, counted round the list.
     turns: u32,
 }
 
@@ -107,16 +107,16 @@ impl Program for Lines {
             Place::Line(n) => shell(
                 title(n),
                 Back::To("Lines".into(), Go::Link(Place::List.href())),
-                label("Every two seconds the clock sends the first line of the list to the end."),
+                label("Every two seconds the clock sends the last line of the list to the front."),
             ),
         }
     }
 }
 
-/// The lines, after the clock has sent the first one to the end `turns` times.
+/// The lines, after the clock has sent the last one to the front `turns` times.
 fn rows(turns: u32) -> Node<Msg> {
     let lines: BTreeMap<(u32, u32), String> = (0..LINES)
-        .map(|at| (at, (at + turns) % LINES + 1))
+        .map(|at| (at, (at + LINES - turns) % LINES + 1))
         .map(|(at, n)| ((at, n), title(n)))
         .collect();
     list(
