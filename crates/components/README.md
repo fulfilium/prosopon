@@ -33,7 +33,7 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   `Verbatim { case, most }` (a code or a secret: the keyboard does not complete, correct or spell-check it, and `Case` says
   whether it is left `AsTyped` or set in `Capitals`). `Unkeyed` leaves both keys to the control and its answer is `Typed`
   alone: `Lines { most }` is a textarea one line high that the host grows to `most` lines and then scrolls, showing its
-  last line, and keeps Enter for a new line; `Day { min }` is the browser's date input (a `Date` is read once from
+  last line, and keeps Enter for a new line; `Day(days)` is the browser's date input (a `Date` is read once from
   `YYYY-MM-DD`). The `most` of a `Keyed` kind is an optional limit in characters (`maxlength`). A `Said::Refused(words)` is
   drawn once, under the field, which is `aria-invalid` and `aria-describedby` it. The page's `id` for it is also the
   `data-field` that `Focus` names.

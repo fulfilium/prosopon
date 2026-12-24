@@ -6,7 +6,9 @@ use components::laws::{
     numbered_keeps_the_run, pile_says_why, required_is_lit_once, thumb_size,
 };
 use components::{Answered, column, grouped, list, row};
-use components::{AnyKind, Case, Date, Field, Heard, Keyed, Kind, Layout, Said, Typed, Unkeyed};
+use components::{
+    AnyKind, Case, Date, Days, Field, Heard, Keyed, Kind, Layout, Said, Typed, Unkeyed,
+};
 use components::{
     Chosen, Disclosure, Fold, Folds, Go, Header, Press, Role, Switch, Tick, button,
     button_unavailable, checkbox, chips, choice, label, toggle, unfolds,
@@ -82,6 +84,15 @@ fn is_set(folds: &Folds<u8, 8>, key: u8) -> bool {
     folds.of(&key, Fold::Shut) == folds.of(&key, Fold::Open)
 }
 
+fn days() -> impl Strategy<Value = Days> {
+    prop_oneof![
+        Just(Days::ANY),
+        day().prop_map(Days::since),
+        day().prop_map(Days::until),
+        (day(), day()).prop_filter_map("a last day before the first", |(a, b)| Days::between(a, b)),
+    ]
+}
+
 fn day() -> impl Strategy<Value = Date> {
     (1u16..=9999, 1u8..=12, 1u8..=28).prop_map(|(y, m, d)| {
         Date::parse(&format!("{y:04}-{m:02}-{d:02}")).expect("a day of every month")
@@ -106,7 +117,7 @@ fn kind() -> impl Strategy<Value = AnyKind> {
             most: NonZeroU8::new(n).expect("n is at least 1")
         }
         .into()),
-        proptest::option::of(day()).prop_map(|min| Unkeyed::Day { min }.into()),
+        days().prop_map(|days| Unkeyed::Day(days).into()),
     ]
 }
 
