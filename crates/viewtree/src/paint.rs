@@ -7,7 +7,7 @@ use std::hash::Hash;
 
 use crate::node::{Attr, Element, Keying, Kids, Lazy, Listener, Never, Node, On, Run};
 use crate::patch::{Patch, ROOT};
-use crate::still::{Path, Window};
+use crate::still::{Path, Place, Turn, Window};
 
 type Painted<M> = Node<M, u32, Never>;
 
@@ -57,11 +57,17 @@ impl<M: Clone> Painter<M> {
             .answer(words)
     }
 
-    /// The rows among the elements `ids` name, as the browser reports what is in view, in document order.
+    /// The rows among the elements `ids` name, as the browser reports what is in view, in document order. `anchor` is
+    /// the element that the browser keeps in its place, the first in view; a page that stands at its start has none.
     #[must_use]
-    pub fn window(&self, ids: &[u32]) -> Window {
+    pub fn window(&self, anchor: Option<u32>, ids: &[u32]) -> Window {
         let seen = self.rows().into_iter().filter(|(id, _)| ids.contains(id));
-        Window(seen.map(|(_, path)| path).collect())
+        Window {
+            from: anchor
+                .and_then(|id| place(&self.painted, id))
+                .unwrap_or_default(),
+            rows: seen.map(|(_, path)| path).collect(),
+        }
     }
 
     /// Every row that is in no other row, by the id of its element, in document order.
@@ -428,6 +434,28 @@ fn named<M>(node: &Painted<M>, at: &mut Path, out: &mut Vec<(u32, Path)>) {
             }
         }
     }
+}
+
+/// The way from `node` down to what is painted as `id`.
+fn place<M>(node: &Painted<M>, id: u32) -> Option<Place> {
+    if id_of(node) == id {
+        return Some(Place::new());
+    }
+    let Node::Element(element) = node else {
+        return None;
+    };
+    let (turn, mut rest) = match &element.kids {
+        Kids::Plain(kids) => kids
+            .iter()
+            .enumerate()
+            .find_map(|(nth, kid)| Some((Turn::Nth(nth), place(kid, id)?)))?,
+        Kids::Keyed(_, run) => run
+            .0
+            .iter()
+            .find_map(|(key, kid)| Some((Turn::Key(key.clone()), place(kid, id)?)))?,
+    };
+    rest.insert(0, turn);
+    Some(rest)
 }
 
 fn id_of<M>(n: &Painted<M>) -> u32 {

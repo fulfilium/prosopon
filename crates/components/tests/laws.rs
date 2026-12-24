@@ -487,19 +487,22 @@ fn teams(people: &People) -> Node<()> {
 fn row_ids(view: &Node<()>) -> Vec<u32> {
     let painter = Painter::start(view.clone()).0;
     (1..200)
-        .filter(|id| !painter.window(&[*id]).paths().is_empty())
+        .filter(|id| !painter.window(None, &[*id]).paths().is_empty())
         .collect()
 }
 
-/// What the still law says of `news` in the place of `shown`, while the rows of `shown` that `mask` names are in view.
-fn said_of(shown: &Node<()>, news: &Node<()>, mask: u8) -> Still {
+/// What the still law says of `news` in the place of `shown`, while the rows of `shown` that `mask` names are in view,
+/// in a page that stands at its start or keeps the first of them in its place.
+fn said_of(shown: &Node<()>, news: &Node<()>, mask: u8, scrolled: bool) -> Still {
     let seen: Vec<u32> = row_ids(shown)
         .into_iter()
         .enumerate()
         .filter(|(i, _)| mask >> i & 1 == 1)
         .map(|(_, id)| id)
         .collect();
-    still(shown, news, &Painter::start(shown.clone()).0.window(&seen))
+    let anchor = seen.first().copied().filter(|_| scrolled);
+    let window = Painter::start(shown.clone()).0.window(anchor, &seen);
+    still(shown, news, &window)
 }
 
 proptest! {
@@ -508,6 +511,7 @@ proptest! {
     #[test]
     fn a_layout_around_a_list_changes_nothing_the_still_law_says(
         shown in people(), news in people(), mask in any::<u8>(), heads in ["[a-b]", "[a-b]"], sends in any::<[bool; 2]>(),
+        scrolled in any::<bool>(),
     ) {
         let page = |head: &str, people: &People, sends: bool| {
             let send = sends.then(|| button("Send", Go::Act(())));
@@ -515,8 +519,8 @@ proptest! {
             column([("head", label(head)), ("list", plain(people)), ("write", row(write))])
         };
         prop_assert_eq!(
-            said_of(&page(&heads[0], &shown, sends[0]), &page(&heads[1], &news, sends[1]), mask),
-            said_of(&plain(&shown), &plain(&news), mask)
+            said_of(&page(&heads[0], &shown, sends[0]), &page(&heads[1], &news, sends[1]), mask, scrolled),
+            said_of(&plain(&shown), &plain(&news), mask, scrolled)
         );
     }
 

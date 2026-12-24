@@ -524,7 +524,7 @@ fn an_answer_to_the_persons_write_does_not_wait() {
     };
     for own in [1, REFUSED_FROM] {
         let (mut runtime, _) = Running::start(());
-        runtime.look(&(1..=40).collect::<Vec<u32>>());
+        runtime.look(None, &(1..=40).collect::<Vec<u32>>());
         runtime.send(Msg::Act(Act::Mark(own)));
         let Some(Syncing::Send { letter, .. }) = syncing(&runtime) else {
             panic!("the write is on its way");

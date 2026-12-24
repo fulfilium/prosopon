@@ -100,8 +100,8 @@ impl Program for Rows {
 enum Step {
     Hear(Msg, Hearing),
     Press(u8),
-    /// The ids in view, as bits.
-    Look(u64),
+    /// What the browser keeps in its place, and the ids in view, as bits.
+    Look(Option<u32>, u64),
     Show,
 }
 
@@ -119,7 +119,7 @@ fn steps() -> impl Strategy<Value = Vec<Step>> {
     let step = prop_oneof![
         4 => (heard, hearing).prop_map(|(msg, hearing)| Step::Hear(msg, hearing)),
         2 => (0u8..6).prop_map(Step::Press),
-        2 => any::<u64>().prop_map(Step::Look),
+        2 => (proptest::option::of(1u32..41), any::<u64>()).prop_map(|(anchor, mask)| Step::Look(anchor, mask)),
         1 => Just(Step::Show),
     ];
     proptest::collection::vec(step, 0..16)
@@ -163,8 +163,8 @@ impl Page {
                     .hear(msg.clone(), *hearing, &Covered::default())
             }
             Step::Press(key) => (self.runtime.own(Msg::Press(*key)), Whose::Person),
-            Step::Look(mask) => {
-                let patches = self.runtime.look(&ids(*mask));
+            Step::Look(anchor, mask) => {
+                let patches = self.runtime.look(*anchor, &ids(*mask));
                 self.draw(&patches);
                 return Whose::Person;
             }
@@ -188,7 +188,7 @@ proptest! {
         let (mut read, mut unread) = (Page::open(), Page::open());
         for step in &steps {
             read.take(step);
-            if !matches!(step, Step::Look(_)) {
+            if !matches!(step, Step::Look(..)) {
                 unread.take(step);
             }
             prop_assert_eq!(read.runtime.model(), unread.runtime.model());
@@ -231,7 +231,7 @@ proptest! {
                 (Step::Hear(msg, Hearing::Asked | Hearing::Load), _)
                 | (Step::Hear(msg, Hearing::Reading), Whose::Person) => msg.clone(),
                 (Step::Hear(_, Hearing::Reading), Whose::Outside)
-                | (Step::Look(_) | Step::Show, _) => continue,
+                | (Step::Look(..) | Step::Show, _) => continue,
             };
             drop(Rows::update(&mut with, msg));
             let now = page.runtime.model();
@@ -273,7 +273,7 @@ impl Book {
             Step::Hear(msg, Hearing::Asked | Hearing::Load) => {
                 drop(Rows::update(&mut with, msg.clone()));
             }
-            Step::Look(_) => {
+            Step::Look(..) => {
                 let window = page.runtime.window().paths();
                 self.0.extend(
                     window
@@ -333,7 +333,7 @@ proptest! {
 #[test]
 fn a_press_on_a_lost_row() {
     let mut page = Page::open();
-    page.take(&Step::Look(u64::MAX));
+    page.take(&Step::Look(None, u64::MAX));
     let without = BTreeMap::from([(0, 0), (1, 0), (3, 0)]);
     page.take(&Step::Hear(Msg::Whole(without.clone()), Hearing::Reading));
     assert_eq!(page.runtime.waiting(), 1);
