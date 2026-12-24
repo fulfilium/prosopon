@@ -18,7 +18,10 @@ export function pressed(e: Element, on: PressOn, say: (moment: number) => void):
 
   if (on === "down") {
     hear("pointerdown", ev => {
-      if (main(ev) && !e.matches(":disabled")) say(moment(ev.timeStamp))
+      if (!main(ev) || e.matches(":disabled")) return
+      // Tells the scene harness that the press has landed, before the act can move or replace the button.
+      e.dispatchEvent(new Event("prosopon:taken", { bubbles: true }))
+      say(moment(ev.timeStamp))
     })
     // The browser would make a click of the key, later: the press has acted already.
     hear("keydown", ev => {

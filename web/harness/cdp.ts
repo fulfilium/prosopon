@@ -519,13 +519,14 @@ export class Page {
   /**
    * One press at a point, which counts only if it lands on what `finder` yields, down and click alike: null when it
    * did, else what it met. A capture-phase guard swallows every event of a missed press, so it does nothing and is
-   * aimed again; a press that landed is never repeated, and one that went down on a node the press itself took away
-   * (nothing is found where it was) counts as landed.
+   * aimed again; a press that landed is never repeated. One that went down on the node has also landed where the page
+   * took it at that moment (it says `prosopon:taken` or clicks the node itself), or took the node away (nothing is
+   * found where it was).
    */
   private async pressAt(finder: string, x: number, y: number): Promise<string | null> {
     await this.evaluate(`(() => {
       const node = (${finder});
-      const aim = { down: null, judged: false, clicked: false, at: "nothing" };
+      const aim = { down: null, judged: false, clicked: false, taken: false, at: "nothing" };
       const name = (t) => (t instanceof Element ? t.tagName.toLowerCase() + [...t.classList].map((c) => "." + c).join("") : String(t));
       const inside = (e) => node !== null && node !== undefined && node.contains(e.target);
       const swallow = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
@@ -533,17 +534,21 @@ export class Page {
         if (e.type === "pointerdown" || e.type === "mousedown") {
           if (aim.down === null) { aim.down = inside(e); aim.at = name(e.target); }
           if (!aim.down) swallow(e);
+        } else if (e.type === "prosopon:taken" || (e.type === "click" && !e.isTrusted)) {
+          if (aim.down === false) swallow(e);
+          else if (inside(e)) aim.taken = true;
+        } else if (aim.taken) {
+          return;
         } else if (e.type === "click") {
-          // The press's own click is judged, once; a click the page makes of it (a label's for, a picker's
-          // click()) is the page's, and passes whenever the press went down on the node.
-          if (e.isTrusted && !aim.judged) {
+          // The press's own click is judged, once.
+          if (!aim.judged) {
             aim.judged = true;
             aim.clicked = aim.down === true && inside(e);
             if (!aim.clicked) { aim.at = "a click on " + name(e.target); swallow(e); }
           } else if (aim.down !== true) swallow(e);
         } else if (aim.down !== true) swallow(e);
       };
-      const kinds = ["pointerdown", "mousedown", "pointerup", "mouseup", "click"];
+      const kinds = ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "prosopon:taken"];
       kinds.forEach((k) => window.addEventListener(k, guard, true));
       aim.off = () => kinds.forEach((k) => window.removeEventListener(k, guard, true));
       window.__e2eAim = aim;
@@ -559,7 +564,7 @@ export class Page {
       if (aim === undefined) return null;
       aim.off();
       delete window.__e2eAim;
-      if (aim.clicked) return null;
+      if (aim.clicked || aim.taken) return null;
       // Down on the node and no click heard: the press itself took the node away (a completion taken on
       // pointerdown) only if nothing is found where it was; a node found is the page's redraw, so the press missed.
       const now = (${finder});
