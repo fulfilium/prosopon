@@ -4,7 +4,7 @@ use viewtree::{Attr, Node, view};
 
 /// A row's name, given once when it is added and never reused, so a row keeps its place in the
 /// painted tree, its field's caret and its focus whatever order the rows are in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct RowId(pub(crate) u32);
 
 impl RowId {
@@ -20,7 +20,7 @@ impl RowId {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Row {
     pub id: RowId,
     pub words: String,

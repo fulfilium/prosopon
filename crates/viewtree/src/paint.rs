@@ -416,9 +416,9 @@ fn named<M>(node: &Painted<M>, ids: &[u32], at: &mut Vec<String>, out: &mut Vec<
                 at.push(key.clone());
                 match keying {
                     Keying::Rows if ids.contains(&id_of(kid)) => out.push(at.clone()),
-                    Keying::Rows | Keying::Named => {}
+                    Keying::Rows => {}
+                    Keying::Named => named(kid, ids, at, out),
                 }
-                named(kid, ids, at, out);
                 at.pop();
             }
         }

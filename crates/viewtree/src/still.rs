@@ -2,10 +2,11 @@
 //! rows the person can see, as it was. Otherwise it waits, and is counted in rows.
 //!
 //! A row is an item of a list ([`Keying::Rows`]) and its subtree, named by the keys from the root down to it, so a
-//! row of one list is not the row of another that happens to use the same key. The parts of a layout
-//! ([`Keying::Named`]) are not rows: what comes between a list's last row and the box under it moves no row. The
-//! window is the rows that intersect the viewport, in document order, and the painter names them from the ids the
-//! browser reports ([`Painter::window`]).
+//! row of one list is not the row of another that happens to use the same key. A row inside a row is part of what
+//! the outer row draws, and nothing asks about it by itself: it is in view only where the outer one is. The parts of
+//! a layout ([`Keying::Named`]) are not rows: what comes between a list's last row and the box under it moves no
+//! row. The window is the rows that intersect the viewport, in document order, and the painter names them from the
+//! ids the browser reports ([`Painter::window`]).
 //!
 //! The window is kept when each of its rows is in the new view, in the same order, with the same rows between them,
 //! each drawing exactly what it drew. Rows before the first or after the last may come, go, grow or move: the
@@ -16,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::node::{Keying, Kids, Node};
 use crate::paint::{Painter, stays};
 
-/// The keys from the root down to a row.
+/// The keys from the root down to a row that is in no other row.
 pub type Path = Vec<String>;
 
 /// The rows in view, in document order.
@@ -36,7 +37,7 @@ pub enum Still {
     /// The window is as it was: take the reading.
     Taken,
     /// Something in the window would move or change, so the reading waits. `rows` is how many rows
-    /// differ, never counting a row inside a row that already differs; at least one.
+    /// differ, at least one.
     Waiting { rows: u32 },
 }
 
@@ -45,67 +46,65 @@ pub enum Still {
 #[must_use]
 pub fn still<M: Clone>(shown: &Node<M>, newest: &Node<M>, window: &Window) -> Still {
     let (old, new) = (rows(shown), rows(newest));
-    let old_paths: Vec<&Path> = old.iter().map(|(p, _)| p).collect();
-    let new_paths: Vec<&Path> = new.iter().map(|(p, _)| p).collect();
     let differing = differing(&old, &new);
 
-    let seen: Vec<&Path> = window.0.iter().filter(|p| old_paths.contains(p)).collect();
+    let seen: Vec<&Path> = window
+        .0
+        .iter()
+        .filter(|p| old.iter().any(|(q, _)| q == *p))
+        .collect();
     // A viewport shows every row from the first window row to the last, whichever of them the report names.
-    let run = |paths: &[&Path]| -> Vec<Path> {
-        let at = |p: Option<&&Path>| p.and_then(|p| paths.iter().position(|q| q == p));
+    let run = |rows: &[(Path, Node<M>)]| -> Vec<Path> {
+        let at = |p: Option<&&Path>| p.and_then(|p| rows.iter().position(|(q, _)| q == *p));
         match (at(seen.first()), at(seen.last())) {
             (Some(from), Some(to)) if from <= to => {
-                paths[from..=to].iter().map(|p| (*p).clone()).collect()
+                rows[from..=to].iter().map(|(p, _)| p.clone()).collect()
             }
             _ => Vec::new(),
         }
     };
-    let shown_run = run(&old_paths);
-    if shown_run == run(&new_paths) && shown_run.iter().all(|p| !differing.contains(p)) {
+    let shown_run = run(&old);
+    if shown_run == run(&new) && shown_run.iter().all(|p| !differing.contains(p)) {
         return Still::Taken;
     }
-    let outermost = differing
-        .iter()
-        .filter(|p| (1..p.len()).all(|n| !differing.contains(&p[..n])))
-        .count();
     Still::Waiting {
-        rows: u32::try_from(outermost).unwrap_or(u32::MAX).max(1),
+        rows: u32::try_from(differing.len()).unwrap_or(u32::MAX).max(1),
     }
 }
 
 /// The rows that are added, removed, moved or drawn differently.
-fn differing<M: Clone>(old: &[(Path, Node<M>)], new: &[(Path, Node<M>)]) -> BTreeSet<Path> {
-    let by =
-        |rows: &[(Path, Node<M>)]| -> BTreeMap<Path, Node<M>> { rows.iter().cloned().collect() };
-    let (before, after) = (by(old), by(new));
-    let order = |rows: &[(Path, Node<M>)], other: &BTreeMap<Path, Node<M>>| -> Vec<Path> {
-        rows.iter()
-            .map(|(p, _)| p.clone())
-            .filter(|p| other.contains_key(p))
-            .collect()
+fn differing<'a, M: Clone>(
+    old: &'a [(Path, Node<M>)],
+    new: &'a [(Path, Node<M>)],
+) -> BTreeSet<&'a Path> {
+    let by = |rows: &'a [(Path, Node<M>)]| -> BTreeMap<&'a Path, &'a Node<M>> {
+        rows.iter().map(|(p, row)| (p, row)).collect()
     };
-    let (in_old, in_new) = (order(old, &after), order(new, &before));
+    let (before, after) = (by(old), by(new));
+    let in_old: Vec<&Path> = old.iter().map(|(p, _)| p).collect();
+    let in_new: Vec<&Path> = new.iter().map(|(p, _)| p).collect();
     let steady: BTreeSet<&Path> = stays(&in_old, &in_new)
         .into_iter()
-        .map(|i| &in_new[i])
+        .map(|i| in_new[i])
         .collect();
     before
         .keys()
         .chain(after.keys())
-        .filter(|path| match (before.get(*path), after.get(*path)) {
-            (Some(a), Some(b)) => !(steady.contains(path) && drawn_alike(a.clone(), b.clone())),
+        .copied()
+        .filter(|path| match (before.get(path), after.get(path)) {
+            (Some(a), Some(b)) => !(steady.contains(path) && drawn_alike(a, b)),
             _ => true,
         })
-        .cloned()
         .collect()
 }
 
 /// Painting `b` over `a` patches nothing: they draw the same.
-fn drawn_alike<M: Clone>(a: Node<M>, b: Node<M>) -> bool {
-    Painter::start(a).0.paint(b).is_empty()
+fn drawn_alike<M: Clone>(a: &Node<M>, b: &Node<M>) -> bool {
+    matches!((a, b), (Node::Lazy(a), Node::Lazy(b)) if a.hash == b.hash)
+        || Painter::start(a.clone()).0.paint(b.clone()).is_empty()
 }
 
-/// Every row of a view, parents before kids, with lazy parts drawn.
+/// Every row of a view that is in no other row, in document order.
 fn rows<M: Clone>(view: &Node<M>) -> Vec<(Path, Node<M>)> {
     let mut out = Vec::new();
     collect(view, &mut Vec::new(), &mut out);
@@ -122,9 +121,8 @@ fn collect<M: Clone>(node: &Node<M>, at: &mut Path, out: &mut Vec<(Path, Node<M>
                     at.push(key.clone());
                     match keying {
                         Keying::Rows => out.push((at.clone(), kid.clone())),
-                        Keying::Named => {}
+                        Keying::Named => collect(kid, at, out),
                     }
-                    collect(kid, at, out);
                     at.pop();
                 }
             }

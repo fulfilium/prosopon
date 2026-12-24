@@ -325,9 +325,14 @@ impl<P: Program<Model: Clone>> Runtime<P> {
                 write.ended.insert(source.clone());
             }
         }
-        let unanswered = P::unanswered(&self.model);
+        // An answer to what the person asked is theirs whatever the model says of it.
+        let unanswered = |model: &P::Model| match hearing {
+            Hearing::Asked => BTreeSet::new(),
+            Hearing::Reading | Hearing::Load => P::unanswered(model),
+        };
+        let before = unanswered(&self.model);
         let (effects, seen) = self.heard(msg.clone());
-        let answers = !unanswered.is_subset(&P::unanswered(&self.model));
+        let answers = !before.is_subset(&unanswered(&self.model));
         let (patches, whose) = match hearing {
             Hearing::Asked | Hearing::Reading | Hearing::Load if speaks => {
                 (self.now(), Whose::Person)

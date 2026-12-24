@@ -460,7 +460,8 @@ fn plain(people: &People) -> Node<()> {
         0,
         "people",
         "No people yet.",
-        |_, (name, _), _| label(name.as_str()),
+        &(),
+        |_, (name, _), _, ()| label(name.as_str()),
         |k| format!("person-{k}"),
         |_, m: ()| m,
     )
@@ -475,7 +476,8 @@ fn teams(people: &People) -> Node<()> {
         "No people yet.",
         |_, (_, team)| *team,
         |team| format!("Team {team}"),
-        |_, (name, _), _| label(name.as_str()),
+        &(),
+        |_, (name, _), _, ()| label(name.as_str()),
         |k| format!("person-{k}"),
         |_, m: ()| m,
     )
@@ -535,7 +537,8 @@ proptest! {
                 0,
                 "things",
                 empty.as_str(),
-                |_, name, _| label(name.as_str()),
+                &(),
+                |_, name, _, ()| label(name.as_str()),
                 |k| format!("thing-{k}"),
                 |_, m: ()| m,
             )

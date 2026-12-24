@@ -10,7 +10,8 @@ fn main() {
         &Sheet,
         &State,
         0,
-        |(), (), _| view! { P "para" ["Shut"] },
+        &(),
+        |(), (), _, ()| view! { P "para" ["Shut"] },
         |()| String::new(),
         |(), c: ()| c,
     );
