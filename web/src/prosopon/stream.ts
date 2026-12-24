@@ -23,12 +23,13 @@ export namespace stream {
   export type Socket = {
     readonly readyState: number
     addEventListener(type: "open" | "error", l: () => void): void
-    addEventListener(type: "message", l: (e: { readonly data: string }) => void): void
+    addEventListener(type: "message", l: (e: { readonly data: string; readonly lastEventId: string }) => void): void
     close(): void
   }
   const CLOSED = 2
 
-  export type Ends = { readonly frame: (data: string) => void; readonly opened?: () => void; readonly gaveUp?: () => void }
+  // `id` is the last one the server has given this stream, as `EventSource` counts it; empty when it gave none.
+  export type Ends = { readonly frame: (data: string, id: string) => void; readonly opened?: () => void; readonly gaveUp?: () => void }
 
   // The slow tick is for a tab that stays shown and online while the box restarts; `back` opens nothing unless the
   // stream was given up, so the tick is no poll.
@@ -56,7 +57,7 @@ export namespace stream {
     let h: Health = START
     const listen = (at: Socket): void => {
       at.addEventListener("open", () => ((h = step(h, { type: "Opened" })), ends.opened?.()))
-      at.addEventListener("message", e => ends.frame(e.data))
+      at.addEventListener("message", e => ends.frame(e.data, e.lastEventId))
       at.addEventListener("error", () => {
         const was = h
         h = step(h, { type: "Failed", closed: at.readyState === CLOSED })

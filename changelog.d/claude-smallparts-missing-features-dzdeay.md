@@ -5,3 +5,4 @@
 - `components::instant(moment)` is written by the reader's browser, in their zone and language. A time zone passed in as a flag, and a format made by hand, can go.
 - The scene harness: `launch` and `suite` take flags of Chromium, `Page::key` holds a key, and `clickNode` counts a press that the page takes as it goes down.
 - `components::code` draws a text as a code that a camera reads: `Code::of` makes it from a text once, and it is dark on white in both themes.
+- Breaking: `prosopon::Input::Heard` has `id`, the last id the stream's server gave (empty for a key), and `stream.ts` hands it beside the data to `Ends.frame`. A pattern that names every field of `Heard` needs `id` or `..`.
