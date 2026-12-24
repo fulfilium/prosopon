@@ -4,8 +4,8 @@
 use std::num::NonZeroU32;
 
 use components::{
-    Answered, Back, Field, Go, Heard, Keyed, Typed, button, button_unavailable, field, item, list,
-    page as frame,
+    Answered, Back, Field, Go, Heard, Keyed, Typed, button, button_unavailable, column, field,
+    item, list, page as frame,
 };
 use prodrome::literal::codec::Literal;
 use prodrome::schema::Schema;
@@ -19,7 +19,7 @@ use viewtree::optic::Each;
 use viewtree::page::{HostedPage, Page, Writes};
 use viewtree::replica::Computes;
 use viewtree::state::{Known, Set, Shared, Update};
-use viewtree::{Node, Parts, view};
+use viewtree::{Node, Parts};
 
 // The record: what the list keeps under each thing's name, and how a store writes it.
 
@@ -136,7 +136,11 @@ impl Page for Shop {
             |name| format!("item-{name}"),
             |name, ()| Act::Remove(name.clone()),
         );
-        let body = view! { Div "shop" [ field(&draft, Act::Heard), add, rows, ] };
+        let body = column([
+            ("draft", field(&draft, Act::Heard)),
+            ("add", add),
+            ("items", rows),
+        ]);
         frame("Shopping", Back::Nowhere, body)
     }
 }

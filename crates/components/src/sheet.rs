@@ -1,15 +1,18 @@
 use clocked::{Machine, Part, Readout, Reset, Tick};
 use scene::{Point, Rect, Scene, Share};
 use viewtree::Attr::{AriaModal, Class, Data, Role};
-use viewtree::node::el;
-use viewtree::{Node, Tag};
+use viewtree::node::{el, slot};
+use viewtree::{Node, Tag, view};
 
+use crate::catalogue::Catalogued;
 use crate::disclosure::{Disclosure, Fold, Header};
 use crate::gesture::{Events, Gesture};
+use crate::go::Go;
 use crate::inset::Inset;
 use crate::layers::{Key, LayerId, Opener};
 use crate::motion;
 use crate::settle;
+use crate::shell::Body;
 
 /// The height of the grabber's strip at the top of the sheet, in points.
 const GRABBER: f32 = 44.0;
@@ -54,7 +57,7 @@ pub enum Out {
 /// `Settle` to [`Sheet::motion`] at the instant its layer is first drawn (`sources.painted` tells it), not at the flip.
 #[derive(Debug, Clone)]
 pub struct Sheet {
-    layer: LayerId,
+    pub(crate) layer: LayerId,
     disclosure: Disclosure,
     shown: Share,
     inset: Inset,
@@ -100,21 +103,27 @@ impl Sheet {
     }
 
     /// The scrim over the page, the grabber, and the sheet, in that order, none of it when the sheet is not drawn. A
-    /// press on the header is `flip`, the caller's own message for it, and `body` fills the region of an open sheet.
+    /// press on the header is `flip`, the caller's own message for it, and `body` fills the region of an open sheet. Its
+    /// main act stays at the sheet's foot while the rest scrolls.
     #[must_use]
-    pub fn drawn<M: 'static>(
+    pub fn drawn<M: Clone + 'static, B: Into<Body<M>>>(
         &self,
         flip: M,
-        body: impl FnOnce() -> Vec<Node<M>>,
+        body: impl FnOnce() -> B,
     ) -> Option<Node<M>> {
         self.is_drawn().then(|| {
+            let inside = || {
+                let (body, act) = body().into().drawn();
+                let foot = act.map(|act| view! { Div "sheet-act" [act] });
+                std::iter::once(body).chain(foot).collect()
+            };
             let sheet = el(Tag::Div)
                 .set(Class, "sheet")
                 .set(FOOT, "sheet")
                 .set(Role, "dialog")
                 .set(AriaModal, "true")
                 .child(el(Tag::Div).set(Class, "grabber").node())
-                .child(self.disclosure.drawn("", flip, body))
+                .child(self.disclosure.drawn("", flip, inside))
                 .node();
             let layer = el(Tag::Div)
                 .set(Class, "sheet-layer")
@@ -142,6 +151,19 @@ impl Sheet {
                 vec![Out::Became(Fold::Shut), Out::Focus(self.opener.clone())]
             }
         }
+    }
+
+    /// A sheet of the catalogue: open, over the page, with no keyboard.
+    pub(crate) fn open(layer: &'static str, title: &str, body_id: &str) -> Self {
+        Self::new(
+            LayerId(layer),
+            title,
+            Fold::Open,
+            body_id,
+            Share::FULL,
+            Inset::NONE,
+            Opener::Page,
+        )
     }
 
     /// Where the sheet stands on a `screen`, for a sheet whose panel is `height` tall when open.
@@ -281,4 +303,35 @@ impl Reset for Seat {
 impl Part for Seat {
     type Lent<'t> = ();
     type Ev = Key;
+}
+
+/// The sheet with its main act at the foot, when it can be done and when it cannot yet.
+#[must_use]
+pub(crate) fn catalogue() -> Vec<Catalogued> {
+    let acting = |layer, body_id, go: Result<Go<()>, String>| {
+        slot(Sheet::open(layer, "New recipe", body_id).drawn((), || {
+            Body::Acting(
+                view! { P "para" ["Two cups of flour, one egg."] },
+                "Save".into(),
+                go,
+            )
+        }))
+    };
+    crate::catalogue::states(
+        "sheet",
+        [
+            (
+                "open, with its main act",
+                acting("sheet-ready", "sheet-ready-body", Ok(Go::Act(()))),
+            ),
+            (
+                "open, with a main act that cannot be done yet",
+                acting(
+                    "sheet-waits",
+                    "sheet-waits-body",
+                    Err("A recipe needs a title".to_owned()),
+                ),
+            ),
+        ],
+    )
 }

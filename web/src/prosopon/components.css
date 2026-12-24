@@ -1,5 +1,6 @@
 /* The look of the parts in `crates/components`: structure only, over the custom properties of `tokens.css`, which is
-   written from `components::look` and which a page links first. This file holds no colour and no duration. The pieces of a page that no token names (`--paper`, `--problem`, `--offline`, `--on-offline`, `--tag-*`,
+   written from `components::look` and which a page links first. This file holds no colour and no
+   duration. The pieces of a page that no token names (`--paper`, `--problem`, `--offline`, `--on-offline`, `--tag-*`,
    `--inset`, `--shown`) are the page's own. */
 
 /* The page itself. The type stands on `body`, because `rem` counts from the root's own size, which is the reader's choice. */
@@ -10,6 +11,7 @@
 }
 
 :where(body) {
+  margin: 0;
   font: var(--t-read);
 }
 
@@ -219,20 +221,21 @@
   color: var(--note);
 }
 
-/* Do one thing (`Button`): filled, and by its tone quiet (words alone) or destructive (filled in `--danger`). A gesture drives it, so the browser leaves it its pan and zoom, and its own click and
-   long-press menu do nothing. One that is waiting or cannot be pressed is pale, and says why in `.why`, on a line of
-   its own under the label. */
+/* Do one thing (`button`): words in `--act`, with no box. `main` is the filled look of the one act of its page or sheet,
+   which only a `Body` draws. A gesture drives it, so the browser leaves it its pan and zoom, and its own click and
+   long-press menu do nothing. One that cannot be pressed is pale, and says why in `.why`, on a line of its own under
+   the label: the main act keeps its box, and any other has none, as when it can be pressed. */
 .button {
   flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.35em; /* em: beside a glyph */
-  padding: 0 var(--s-apart);
-  border: 2px solid var(--main);
-  border-radius: var(--r-round);
-  background: var(--main);
-  color: var(--on-main);
+  padding: 0 var(--s-with);
+  border: 0;
+  border-radius: var(--r-control);
+  background: none;
+  color: var(--act);
   font: var(--t-strong);
   text-decoration: none; /* one that goes somewhere is a link */
   white-space: nowrap;
@@ -242,35 +245,77 @@
   user-select: none;
 }
 
-.button.quiet {
-  border-color: transparent;
-  background: none;
-  color: var(--act);
+.button:active {
+  background: var(--fill);
+}
+
+@media (hover: hover) {
+  .button:hover {
+    background: var(--fill);
+  }
+}
+
+.button:focus-visible {
+  outline-offset: 2px;
 }
 
 .button.destructive {
-  border-color: var(--danger);
-  background: var(--danger);
-  color: var(--ground);
+  color: var(--danger);
+}
+
+.button.main {
+  padding-inline: calc(1.5 * var(--s-apart));
+  border: 1px solid transparent; /* where the browser forces its own colours, this is the edge that remains */
+  background: var(--main);
+  color: var(--on-main);
+}
+
+.button.main:active {
+  background: var(--main-held);
 }
 
 .button[aria-disabled="true"] {
-  border-color: var(--fill);
-  background: var(--fill);
+  background: none;
   color: var(--note);
   cursor: default;
 }
 
+.button.main:has(> .why) {
+  align-items: center;
+  text-align: center;
+}
+
+.button.main[aria-disabled="true"] {
+  background: var(--fill);
+}
+
 .button:has(> .why) {
-  flex-wrap: wrap;
-  row-gap: var(--s-near);
+  flex-direction: column;
+  align-items: flex-start; /* the label stays where it stands when the reason goes */
+  gap: 0;
   padding-block: var(--s-with);
 }
 
 .button .why {
-  flex-basis: 100%;
   font: var(--t-note);
   white-space: normal;
+}
+
+/* The way back (`shell::Back`) is the quietest act of its page. */
+.button.back {
+  color: var(--note);
+  font: var(--t-control);
+}
+
+.button.back::before {
+  content: "";
+  box-sizing: border-box;
+  width: 0.6em;
+  height: 0.6em;
+  margin-inline: 0.15em 0.1em; /* em: a glyph beside its words */
+  border: solid currentcolor;
+  border-width: 0 0 2px 2px;
+  transform: rotate(45deg);
 }
 
 /* Open and shut a body (`Disclosure`): a full-width header with a chevron at its end. `aria-expanded` turns the
@@ -281,7 +326,7 @@
   justify-content: space-between;
   gap: 0.6em; /* em: beside a glyph */
   width: 100%;
-  padding: 0 var(--s-apart);
+  padding: 0;
   border: 0;
   background: none;
   color: var(--act);
@@ -298,12 +343,12 @@
   height: 0.6em;
   border-right: 2px solid currentcolor;
   border-bottom: 2px solid currentcolor;
-  transform: rotate(-45deg); /* points right when shut */
+  transform: rotate(-45deg) translate(-0.15em, -0.15em); /* points right when shut, about the middle of what shows */
   transition: transform var(--m-quick);
 }
 
 .fold[aria-expanded="true"] .chevron {
-  transform: rotate(45deg); /* points down when open */
+  transform: rotate(45deg) translate(-0.15em, -0.15em); /* points down when open */
 }
 
 .fold .count {
@@ -345,6 +390,9 @@
   max-height: calc(100% - var(--inset, 0px) - var(--s-section) - 2 * var(--tap));
   overflow-y: auto;
   overscroll-behavior: contain;
+  max-width: 40rem; /* as wide as the page, so its words stand under the page's */
+  margin-inline: auto;
+  border-radius: var(--r-sheet) var(--r-sheet) 0 0;
   background: var(--sheet);
   transform: translateY(calc((1 - var(--shown, 0)) * 100%));
   pointer-events: auto;
@@ -368,6 +416,8 @@
 
 /* A sheet's header is its title, and the cross at its end says that the press on it closes the sheet. */
 .sheet > .disclosure > .fold {
+  align-items: flex-start; /* the cross stands on the title's first line */
+  padding: max(0px, (var(--tap) - 1lh) / 2) var(--gutter);
   color: var(--title);
   font: var(--t-layer);
   letter-spacing: var(--t-layer-tracking);
@@ -380,20 +430,52 @@
   border: 0;
   transform: none;
   color: var(--note);
+  margin-inline-end: -0.1em; /* em: the glyph's own room, so the cross ends at the edge */
   font-size: 1.75em; /* em: a glyph beside the title */
+  line-height: 1lh; /* the title's */
   font-weight: 400;
 }
 
 .sheet > .disclosure > .fold .chevron::after {
   content: "\00d7" / "";
+  display: block;
+  transform: translateY(-0.08em); /* em: the glyph hangs below the middle of its line */
 }
 
 /* The body keeps clear of the sheet's sides and of the screen's foot. */
 .sheet > .disclosure > .fold-body {
-  padding: 0 var(--s-apart) max(var(--s-apart), env(safe-area-inset-bottom));
+  padding: var(--s-with) var(--gutter) max(var(--s-apart), env(safe-area-inset-bottom));
 }
 
-/* An action sheet's actions: a column of full-width buttons. */
+/* A sheet's main act (`Body::Acting`) stays at its foot, over the whole width, while the rest scrolls under it. */
+.sheet > .disclosure > .fold-body:has(> .sheet-act) {
+  padding-bottom: 0;
+}
+
+.sheet-act {
+  position: sticky;
+  bottom: 0;
+  margin-inline: calc(-1 * var(--gutter));
+  padding: var(--s-apart) var(--gutter) max(var(--s-apart), env(safe-area-inset-bottom));
+  background: var(--sheet);
+}
+
+.sheet-act > .button {
+  width: 100%;
+  min-height: 4rem; /* a label and a reason under it, so the sheet stays still when the reason goes */
+}
+
+/* A control that takes the focus scrolls clear of the act. */
+.sheet:has(.sheet-act) {
+  scroll-padding-bottom: calc(4rem + var(--s-apart) + max(var(--s-apart), env(safe-area-inset-bottom)) + var(--s-with));
+}
+
+/* What follows from the actions (`Actions::asked`), nearer to the question over it than to them. */
+.actions-told {
+  margin: calc(-1 * var(--s-with)) 0 var(--s-with);
+}
+
+/* An action sheet's actions: a column of full-width buttons, whose words stand under the sheet's title. */
 .actions {
   display: flex;
   flex-direction: column;
@@ -401,17 +483,13 @@
 
 .actions .action {
   width: 100%;
-  padding: 0 var(--s-apart);
+  padding: 0;
   border: 0;
   background: none;
   color: var(--act);
-  font: var(--t-control);
-  text-align: center;
+  font: var(--t-strong);
+  text-align: start;
   cursor: pointer;
-}
-
-.actions .action.quiet {
-  color: var(--note);
 }
 
 .actions .action.destructive {
@@ -868,8 +946,8 @@ body:has(#view.tiled) {
   display: none;
 }
 
-/* The page ends in the room of its foot: a block after its last words, not padding, which a sticky main act would
-   count a second time in a tile. */
+/* The page ends in the room of its foot: a block after its last words, not padding, over which a thing that
+   sticks to the foot of a tile would stand. */
 :where(html:not(:has(.tiled)))::after,
 .tiled > .tile::after {
   content: "";
@@ -885,7 +963,7 @@ body:has(#view.tiled) {
   justify-content: space-between;
   gap: var(--s-apart);
   box-sizing: border-box;
-  max-width: 40rem;
+  max-width: calc(40rem - 2 * var(--gutter));
   min-height: var(--tap);
   margin: 0 auto calc(var(--s-apart) + max(0px, env(safe-area-inset-bottom) - var(--stand, 0px)));
   padding: var(--s-with) var(--s-with) var(--s-with) var(--s-apart);
@@ -896,7 +974,7 @@ body:has(#view.tiled) {
 }
 
 .toast[data-foot] {
-  inset-inline: calc(var(--foot-left, 0px) + var(--s-apart)) calc(var(--foot-right, 0px) + var(--s-apart));
+  inset-inline: calc(var(--foot-left, 0px) + var(--gutter)) calc(var(--foot-right, 0px) + var(--gutter));
 }
 
 /* The press is a thumb's height and takes the box's room above and below, so a notice of one line keeps its height. */
@@ -912,20 +990,20 @@ body:has(#view.tiled) {
   cursor: pointer;
 }
 
-/* A press on a bar whose colours are its own, a notice's or a quiet one in a line at the foot: the bar's ink, underlined.
+/* A press on a bar whose colours are its own, a notice's or a line's at the foot: the bar's ink, underlined.
    `--act` cannot be read on it. */
 .toast button,
-.pinned .button.quiet {
+.pinned .button {
   color: inherit;
   text-decoration: underline;
 }
 
 /* The lines at the foot (`viewtree::gap::pinned`): the one for writes that wait for the connection, which the runtime draws as
    the root's last child, and a page's own, each words with the things to do about them after them. The page may set their
-   colours, `--offline` under the words and `--on-offline` for them; unset, they are a notice's. */
+   colours, `--offline` under the words and `--on-offline` for them; unset, the line is as quiet as a note on the page. */
 :where(:root) {
-  --offline: var(--ink);
-  --on-offline: var(--ground);
+  --offline: var(--ground);
+  --on-offline: var(--note);
 }
 
 .pinned {
@@ -937,8 +1015,10 @@ body:has(#view.tiled) {
 }
 
 .pinned > * {
-  margin: 0;
-  padding: var(--s-with) var(--s-apart);
+  box-sizing: border-box;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: var(--s-with) var(--gutter);
   color: var(--on-offline);
   font: var(--t-note);
 }
@@ -949,8 +1029,6 @@ body:has(#view.tiled) {
   justify-content: space-between;
   gap: var(--s-apart);
   min-height: var(--tap);
-  max-width: 40rem;
-  margin: 0 auto;
 }
 
 .line p {
@@ -964,6 +1042,14 @@ body:has(#view.tiled) {
   gap: var(--s-apart);
 }
 
+/* A button's words stand where the words above them stand. */
+.layout-column > .button,
+.pile-without > .button,
+.unfolds-foot > .button {
+  align-self: flex-start;
+  margin-inline-start: calc(-1 * var(--s-with));
+}
+
 .layout-row {
   display: flex;
   flex-wrap: wrap;
@@ -975,6 +1061,11 @@ body:has(#view.tiled) {
    is, not with the middle of label and control. */
 .layout-row:has(> .field) {
   align-items: flex-end;
+}
+
+/* The words of a button at the row's end stand where the row ends, and where it begins when the button wraps. */
+.layout-row > .button:last-child:not(:first-child) {
+  margin-inline: calc(-1 * var(--s-with));
 }
 
 .layout-row > .field {
@@ -1266,42 +1357,56 @@ body:has(#view.tiled) {
   text-transform: var(--t-heading-case);
 }
 
-/* The frame of a page (`shell::page`): the way back and the title in a row above the body. */
+/* The frame of a page (`shell::page`): the line with the way back, the title with the main act beside it, and the body.
+   It has the page's width and its room at the sides, so a page that holds one needs none of its own. */
+.shell {
+  box-sizing: border-box;
+  max-width: 40rem;
+  margin-inline: auto;
+  padding: var(--s-apart) var(--gutter) var(--s-section);
+}
+
+.shell-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  margin: calc(-1 * var(--s-with)) calc(-1 * var(--s-with)) var(--s-near);
+}
+
+.shell-bar > .button:not(.back) {
+  margin-inline-start: auto;
+}
+
 .shell > .masthead {
   display: flex;
+  flex-wrap: wrap; /* the act goes under a title whose longest word leaves it no room */
   align-items: center;
-  gap: var(--s-apart);
-  padding: var(--s-apart) 0;
+  justify-content: space-between;
+  gap: var(--s-with) var(--s-apart);
+  min-height: var(--tap);
+  margin-bottom: var(--s-apart);
+}
+
+/* The act beside the title has the room of a reason too, so the page stays still when the reason goes. */
+.masthead:has(> .button) {
+  min-height: 4rem;
+  margin-bottom: var(--s-with);
+}
+
+.masthead > .button {
+  max-width: 50%; /* a long reason takes more lines, and leaves the title its place */
 }
 
 .shell .title {
+  flex: 1 1 0;
+  min-width: min-content;
   margin: 0;
   font: var(--t-title);
   letter-spacing: var(--t-title-tracking);
   text-transform: var(--t-title-case);
   color: var(--title);
-}
-
-/* A page's main act (`shell::Body::Acting`): at the end of the viewport's foot while the body scrolls above it, and
-   above the notices (`--floor`, `floor.ts`), so none covers it. It stays in the flow, so the last row scrolls clear
-   of it. It has no layer of its own, so a sheet covers it. */
-.shell-act {
-  position: sticky;
-  bottom: var(--floor, 0px);
-  display: flex;
-  justify-content: flex-end;
-  padding: var(--s-apart) 0;
-  pointer-events: none; /* beside the button, a tap reaches the row under the strip */
-}
-
-.shell-act > * {
-  pointer-events: auto;
-  box-shadow: 0 0 0 var(--s-near) var(--ground);
-}
-
-/* A control that takes the focus scrolls clear of the act. */
-.shell:has(> .shell-act) :is(a, button, input, textarea) {
-  scroll-margin-bottom: calc(var(--tap) + var(--s-section) + var(--floor, 0px));
+  text-wrap: balance;
 }
 
 /* Steps in order (`layout::numbered`): a column that keeps the browser's numbers, which hang beside each part. */

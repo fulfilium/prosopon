@@ -359,7 +359,7 @@ proptest! {
         let sheet = |fold| Sheet::new(
             LayerId("sheet"), head.header(), fold, "body", Share::FULL, Inset::NONE, Opener::Page,
         );
-        expanded_is_the_fold(|fold, body| slot(sheet(fold).drawn(Press, body)), head.name(), &[]);
+        expanded_is_the_fold(|fold, body| slot(sheet(fold).drawn(Press, || el(Tag::Div).child(body()).node())), head.name(), &[]);
     }
 
     #[test]

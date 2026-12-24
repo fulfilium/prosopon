@@ -205,6 +205,30 @@ app.scene("a write that waits for the connection is one line for the page, which
   await app.page.screenshot(join(SHOTS, "tasks-4-offline.png"));
 });
 
+// The feed takes its new lines at its top or two below it, so with its first line behind the offline line each of them
+// lands out of view, moves nothing in view, and is drawn at once.
+app.scene("a new line that lands whole behind what stands at the foot is told, since nobody has seen it", async () => {
+  await app.page.viewport(PHONE[0], 400);
+  await app.page.navigate(`${BASE}?answer=offline`);
+  await app.page.waitFor(`${states}.length === 2`);
+  await app.page.clickNode(`document.querySelectorAll(".item-press")[0]`);
+  await app.page.waitFor(`document.querySelector(".pinned")?.textContent?.startsWith("Offline.") === true`);
+  const edges = `[document.querySelector(".line").getBoundingClientRect(), document.querySelector(".pinned > *").getBoundingClientRect()]`;
+  await app.page.evaluate(`(() => { const [line, foot] = ${edges}; window.scrollBy(0, line.top - foot.top - 1); return true; })()`);
+  const first = `document.querySelector(".line").textContent`;
+  const was = await app.page.evaluate(first);
+  await app.page.waitFor(`${first} !== ${JSON.stringify(was)}`);
+  assert.equal(
+    await app.page.evaluate(`(() => { const [line, foot] = ${edges}; return line.top >= foot.top && line.bottom <= innerHeight; })()`),
+    true,
+    "the new line is in the window, whole behind the offline line",
+  );
+  // The feed began with 12 lines, and none of those that came was ever in view.
+  await app.page.waitFor(`document.querySelector(".standing span")?.textContent === \`\${${lines} - 12} new\``);
+  await app.page.screenshot(join(SHOTS, "still-4-behind-foot.png"));
+  await app.page.viewport(...PHONE);
+});
+
 // The count of tasks added is the server's: the page shows its newest answer, plus one for each of the person's own adds
 // it does not cover yet, so a tap counts at once, and a tap with the server out of reach counts too.
 const added = `document.querySelector(".added")?.textContent`;

@@ -5,7 +5,7 @@ use viewtree::Node;
 
 use crate::{
     action_sheet, button, checkbox, choice, code, disclosure, field, instant, item, label, layout,
-    lists, shell, toggle, unfolds,
+    lists, sheet, shell, toggle, unfolds,
 };
 
 /// One piece in one state. The nodes answer nothing: the gallery draws states and takes no part in them.
@@ -45,6 +45,7 @@ pub fn all() -> Vec<Catalogued> {
         code::catalogue(),
         disclosure::catalogue(),
         foot(),
+        sheet::catalogue(),
         action_sheet::catalogue(),
     ]
     .into_iter()
@@ -54,7 +55,7 @@ pub fn all() -> Vec<Catalogued> {
 
 /// The lines at the foot, which `viewtree::gap` draws.
 fn foot() -> Vec<Catalogued> {
-    let try_now = || crate::Tone::Quiet.button("Try now", crate::Go::Act(()));
+    let try_now = || crate::button("Try now", crate::Go::Act(()));
     let words = || crate::line("Trying\u{2026}", []);
     let act = || crate::line("No connection. What you write is kept here.", [try_now()]);
     let two = || {
