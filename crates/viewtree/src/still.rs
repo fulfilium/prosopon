@@ -167,7 +167,7 @@ fn rows_before<M: Clone>(view: &Node<M>, place: &[Turn]) -> Option<usize> {
         return Some(0);
     };
     if let Node::Lazy(lazy) = view {
-        return rows_before(&lazy.draw(), place);
+        return rows_before(lazy.drawn(), place);
     }
     let Node::Element(element) = view else {
         return None;
@@ -194,7 +194,7 @@ fn rows_before<M: Clone>(view: &Node<M>, place: &[Turn]) -> Option<usize> {
 
 fn collect<M: Clone>(node: &Node<M>, at: &mut Path, out: &mut Vec<(Path, Node<M>)>) {
     match node {
-        Node::Lazy(lazy) => collect(&lazy.draw(), at, out),
+        Node::Lazy(lazy) => collect(lazy.drawn(), at, out),
         Node::Element(element) => match &element.kids {
             Kids::Plain(kids) => kids.iter().for_each(|kid| collect(kid, at, out)),
             Kids::Keyed(keying, run) => {
