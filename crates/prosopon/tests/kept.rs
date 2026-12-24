@@ -5,7 +5,7 @@ use proptest::prelude::*;
 use prosopon::{Device, Effect, Input, Keeping, Never, Nothing, Thing};
 use viewtree::host::{Host, Hosted};
 use viewtree::node::{el, text};
-use viewtree::{Beside, Handle, Node, Program, Source, Subs, Tag, Whose};
+use viewtree::{Beside, Handle, News, Node, Program, Source, Subs, Tag, Whose};
 
 type In = Input<Nothing, Never, u32, u32, Beside>;
 
@@ -164,12 +164,22 @@ fn keeps(host: &mut Host<Shelf>, whose: Whose, thing: &str) {
         .expect("a live ask");
 }
 
+/// What the reader is told when `rows` rows are new.
+fn told(rows: u32) -> String {
+    let news = if rows == 0 {
+        News::None
+    } else {
+        News::New { rows }
+    };
+    serde_json::to_string(&news).expect("news is written")
+}
+
 /// The same when the thing is the first word of its source, as when a page keeps what it was sent.
 #[test]
 fn a_page_that_is_scrolled_up_keeps_a_thing_from_outside_and_nothing_moves() {
     let mut host = scrolled_up();
     keeps(&mut host, Whose::Outside, "a letter");
-    assert_eq!(host.waiting(), 1);
+    assert_eq!(host.news(), Ok(told(1)));
 }
 
 proptest! {
@@ -182,7 +192,7 @@ proptest! {
             let whose = if theirs { Whose::Person } else { Whose::Outside };
             outside += u32::from(!theirs);
             keeps(&mut host, whose, &n.to_string());
-            prop_assert_eq!(host.waiting(), outside);
+            prop_assert_eq!(host.news(), Ok(told(outside)));
         }
     }
 }

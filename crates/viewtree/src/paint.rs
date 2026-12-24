@@ -7,7 +7,7 @@ use std::hash::Hash;
 
 use crate::node::{Attr, Element, Keying, Kids, Lazy, Listener, Never, Node, On, Run};
 use crate::patch::{Patch, ROOT};
-use crate::still::Window;
+use crate::still::{Path, Window};
 
 type Painted<M> = Node<M, u32, Never>;
 
@@ -60,9 +60,15 @@ impl<M: Clone> Painter<M> {
     /// The rows among the elements `ids` name, as the browser reports what is in view, in document order.
     #[must_use]
     pub fn window(&self, ids: &[u32]) -> Window {
+        let seen = self.rows().into_iter().filter(|(id, _)| ids.contains(id));
+        Window(seen.map(|(_, path)| path).collect())
+    }
+
+    /// Every row that is in no other row, by the id of its element, in document order.
+    pub(crate) fn rows(&self) -> Vec<(u32, Path)> {
         let mut out = Vec::new();
-        named(&self.painted, ids, &mut Vec::new(), &mut out);
-        Window(out)
+        named(&self.painted, &mut Vec::new(), &mut out);
+        out
     }
 
     #[must_use]
@@ -405,19 +411,18 @@ fn is_element<M>(node: &Painted<M>, id: u32) -> bool {
     }
 }
 
-fn named<M>(node: &Painted<M>, ids: &[u32], at: &mut Vec<String>, out: &mut Vec<Vec<String>>) {
+fn named<M>(node: &Painted<M>, at: &mut Path, out: &mut Vec<(u32, Path)>) {
     let Node::Element(element) = node else {
         return;
     };
     match &element.kids {
-        Kids::Plain(kids) => kids.iter().for_each(|kid| named(kid, ids, at, out)),
+        Kids::Plain(kids) => kids.iter().for_each(|kid| named(kid, at, out)),
         Kids::Keyed(keying, run) => {
             for (key, kid) in &run.0 {
                 at.push(key.clone());
                 match keying {
-                    Keying::Rows if ids.contains(&id_of(kid)) => out.push(at.clone()),
-                    Keying::Rows => {}
-                    Keying::Named => named(kid, ids, at, out),
+                    Keying::Rows => out.push((id_of(kid), at.clone())),
+                    Keying::Named => named(kid, at, out),
                 }
                 at.pop();
             }

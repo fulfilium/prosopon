@@ -2,6 +2,7 @@
 
 use prosopon_example::lines::Lines;
 use serde_json::json;
+use viewtree::News;
 use viewtree::host::Host;
 
 /// The Lines page at its list, in view, where one turn of the clock waits.
@@ -9,8 +10,13 @@ fn waiting() -> Host<Lines> {
     let (mut host, _) = Host::<Lines>::start(&json!({"hash": ""}).to_string()).expect("it starts");
     host.look(&(0..200).collect::<Vec<_>>());
     turned(&mut host);
-    assert_eq!(host.waiting(), 1);
+    assert_eq!(host.news(), Ok(told(News::Changed { rows: 1 })));
     host
+}
+
+/// What the page tells its reader.
+fn told(news: News) -> String {
+    serde_json::to_string(&news).expect("news is written")
 }
 
 /// The clock answers the page's last ask of it.
@@ -35,7 +41,7 @@ fn moved(host: &mut Host<Lines>, hash: &str) {
 fn a_move_to_the_place_in_view_leaves_what_waits_waiting() {
     let mut host = waiting();
     moved(&mut host, "#");
-    assert_eq!(host.waiting(), 1);
+    assert_eq!(host.news(), Ok(told(News::Changed { rows: 1 })));
 }
 
 /// The rows that waited are not in view at the new place, so nothing waits there or on the way back.
@@ -43,10 +49,10 @@ fn a_move_to_the_place_in_view_leaves_what_waits_waiting() {
 fn a_move_to_another_place_leaves_nothing_waiting() {
     let mut host = waiting();
     moved(&mut host, "#line-3");
-    assert_eq!(host.waiting(), 0);
+    assert_eq!(host.news(), Ok(told(News::None)));
     moved(&mut host, "");
-    assert_eq!(host.waiting(), 0);
+    assert_eq!(host.news(), Ok(told(News::None)));
     host.look(&(0..400).collect::<Vec<_>>());
     turned(&mut host);
-    assert_eq!(host.waiting(), 1);
+    assert_eq!(host.news(), Ok(told(News::Changed { rows: 1 })));
 }
