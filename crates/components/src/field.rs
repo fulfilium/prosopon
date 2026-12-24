@@ -4,9 +4,9 @@ use std::num::{NonZeroU8, NonZeroU16};
 
 use viewtree::Attr::{
     self, AriaDescribedby, AriaInvalid, Autocapitalize, Autocomplete, Autocorrect, Class,
-    EnterKeyHint, For, Id, Maxlength, Min, Placeholder, Rows, Spellcheck, Type, Value,
+    EnterKeyHint, For, Id, Inputmode, Maxlength, Min, Placeholder, Rows, Spellcheck, Type, Value,
 };
-use viewtree::node::{el, text};
+use viewtree::node::{El, el, text};
 use viewtree::{Key, Node, Tag};
 
 use crate::label::Label;
@@ -62,13 +62,11 @@ pub enum Case {
     Capitals,
 }
 
-/// What a field takes.
+/// What a field takes, when it is one line: its keyboard can end it, so it hears `Enter` and `Escape`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Kind {
+pub enum Keyed {
     /// One line of words, of at most `most` characters.
     Line { most: Option<NonZeroU16> },
-    /// Words over lines: one line high when empty, growing with its content to `most` lines and then scrolling.
-    Lines { most: NonZeroU8 },
     /// A line the keyboard offers to search with, of at most `most` characters.
     Search { most: Option<NonZeroU16> },
     /// A line of characters, such as a code or a secret, that the keyboard takes as they are typed: it does not
@@ -77,8 +75,63 @@ pub enum Kind {
         case: Case,
         most: Option<NonZeroU16>,
     },
-    /// A day, picked in the browser's own date input, not before `min`.
+    /// Digits, such as a number read out from another phone: a phone opens its keyboard of digits. The field takes
+    /// what is typed, so the page parses it. At most `most` characters.
+    Digits { most: Option<NonZeroU16> },
+}
+
+/// What a field takes, when `Enter` and `Escape` are not the page's: it hears only what is typed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unkeyed {
+    /// Words over lines: one line high when empty, growing with its content to `most` lines and then scrolling. `Enter`
+    /// starts a new line.
+    Lines { most: NonZeroU8 },
+    /// A day, picked in the browser's own date input, not before `min`. `Enter` and `Escape` are its date picker's.
     Day { min: Option<Date> },
+}
+
+/// Either kind, as the laws and the drawing see it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnyKind {
+    Keyed(Keyed),
+    Unkeyed(Unkeyed),
+}
+
+impl From<Keyed> for AnyKind {
+    fn from(kind: Keyed) -> Self {
+        AnyKind::Keyed(kind)
+    }
+}
+
+impl From<Unkeyed> for AnyKind {
+    fn from(kind: Unkeyed) -> Self {
+        AnyKind::Unkeyed(kind)
+    }
+}
+
+/// The kind of a field, which says what the field can hear.
+pub trait Kind: Copy + fmt::Debug + Into<AnyKind> {
+    /// What a field of this kind hears.
+    type Heard: fmt::Debug + 'static;
+
+    /// `control` with the listeners that make each `Heard`.
+    fn listening(control: El<Self::Heard>) -> El<Self::Heard>;
+}
+
+impl Kind for Keyed {
+    type Heard = Heard;
+
+    fn listening(control: El<Heard>) -> El<Heard> {
+        control.input(Heard::typed).keydown(Heard::pressed)
+    }
+}
+
+impl Kind for Unkeyed {
+    type Heard = Typed;
+
+    fn listening(control: El<Typed>) -> El<Typed> {
+        control.input(Typed)
+    }
 }
 
 /// Whether the page refuses what the field holds, and says why.
@@ -92,11 +145,9 @@ pub enum Said {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Typed(pub String);
 
-/// What a person did in a field that the page hears. `Typed` comes from every kind. `Enter` and `Escape` come only from
-/// the one-line kinds (`Line`, `Search` and `Verbatim`): in `Lines` Enter starts a new line, and in `Day` both belong to the
-/// browser's date picker, so those two draw no key handler. A key held with Ctrl, Meta or Shift is not heard, and the
-/// browser keeps its own effect for it. A heard `Enter` or `Escape` has no effect of the browser's: a `Search` is not
-/// cleared by `Escape` unless the page clears it.
+/// What a person did in a field of a [`Keyed`] kind. A key held with Ctrl, Meta or Shift is not heard, and the browser
+/// keeps its own effect for it. A heard `Enter` or `Escape` has no effect of the browser's: a `Search` is not cleared by
+/// `Escape` unless the page clears it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Heard {
     Typed(Typed),
@@ -133,22 +184,22 @@ impl Heard {
 /// `id` is the page's key for the field: the host's `Focus` names it, and the hint and the refusal take their ids
 /// from it.
 #[derive(Debug, Clone)]
-pub struct Field {
+pub struct Field<K> {
     id: String,
     label: Label,
-    kind: Kind,
+    kind: K,
     text: String,
     hint: Option<String>,
     prompt: Option<String>,
     said: Said,
 }
 
-impl Field {
+impl<K: Kind> Field<K> {
     #[must_use]
     pub fn new(
         id: impl Into<String>,
         label: impl Into<Label>,
-        kind: Kind,
+        kind: K,
         text: impl Into<String>,
     ) -> Self {
         Self {
@@ -196,12 +247,15 @@ impl Field {
 /// A field, with the act the page makes of each thing heard in it.
 ///
 /// ```
-/// use components::{Field, Heard, Kind, field};
-/// let name = Field::new("name", "Name", Kind::Line { most: None }, "Ada").hint("As on the door");
+/// use components::{Field, Heard, Keyed, field};
+/// let name = Field::new("name", "Name", Keyed::Line { most: None }, "Ada").hint("As on the door");
 /// let view = field(&name, |heard: Heard| heard);
 /// ```
 #[must_use]
-pub fn field<A: 'static>(lent: &Field, act: impl Fn(Heard) -> A + 'static) -> Node<A> {
+pub fn field<K: Kind, A: 'static>(
+    lent: &Field<K>,
+    act: impl Fn(K::Heard) -> A + 'static,
+) -> Node<A> {
     let described = [
         lent.hint.as_ref().map(|_| lent.hint_id()),
         matches!(lent.said, Said::Refused(_)).then(|| lent.said_id()),
@@ -209,11 +263,10 @@ pub fn field<A: 'static>(lent: &Field, act: impl Fn(Heard) -> A + 'static) -> No
     .into_iter()
     .flatten()
     .collect::<Vec<_>>();
-    let tag = match lent.kind {
-        Kind::Lines { .. } => Tag::Textarea,
-        Kind::Line { .. } | Kind::Search { .. } | Kind::Verbatim { .. } | Kind::Day { .. } => {
-            Tag::Input
-        }
+    let kind: AnyKind = lent.kind.into();
+    let tag = match kind {
+        AnyKind::Unkeyed(Unkeyed::Lines { .. }) => Tag::Textarea,
+        AnyKind::Keyed(_) | AnyKind::Unkeyed(Unkeyed::Day { .. }) => Tag::Input,
     };
     let typed = el(tag)
         .set(Id, lent.id.as_str())
@@ -228,19 +281,20 @@ pub fn field<A: 'static>(lent: &Field, act: impl Fn(Heard) -> A + 'static) -> No
         .set(
             AriaDescribedby,
             (!described.is_empty()).then(|| described.join(" ")),
-        )
-        .input(Heard::typed);
-    let typed = match lent.kind {
-        Kind::Line { most } => typed
+        );
+    let typed = match kind {
+        AnyKind::Keyed(Keyed::Line { most }) => typed
             .set(Type, "text")
-            .set(Maxlength, most.map(|most| most.to_string()))
-            .keydown(Heard::pressed),
-        Kind::Search { most } => typed
+            .set(Maxlength, most.map(|most| most.to_string())),
+        AnyKind::Keyed(Keyed::Digits { most }) => typed
+            .set(Type, "text")
+            .set(Inputmode, "numeric")
+            .set(Maxlength, most.map(|most| most.to_string())),
+        AnyKind::Keyed(Keyed::Search { most }) => typed
             .set(Type, "search")
             .set(Maxlength, most.map(|most| most.to_string()))
-            .set(EnterKeyHint, "search")
-            .keydown(Heard::pressed),
-        Kind::Verbatim { case, most } => typed
+            .set(EnterKeyHint, "search"),
+        AnyKind::Keyed(Keyed::Verbatim { case, most }) => typed
             .set(Type, "text")
             .set(Maxlength, most.map(|most| most.to_string()))
             .set(Autocomplete, "off")
@@ -252,12 +306,11 @@ pub fn field<A: 'static>(lent: &Field, act: impl Fn(Heard) -> A + 'static) -> No
                     Case::AsTyped => "none",
                     Case::Capitals => "characters",
                 },
-            )
-            .keydown(Heard::pressed),
-        Kind::Lines { most } => typed
+            ),
+        AnyKind::Unkeyed(Unkeyed::Lines { most }) => typed
             .set(Rows, "1")
             .set(Attr::Data("most"), most.to_string()),
-        Kind::Day { min } => typed
+        AnyKind::Unkeyed(Unkeyed::Day { min }) => typed
             .set(Type, "date")
             .set(Min, min.map(|day| day.to_string())),
     };
@@ -277,7 +330,7 @@ pub fn field<A: 'static>(lent: &Field, act: impl Fn(Heard) -> A + 'static) -> No
                 .child(text(hint.as_str()))
                 .node()
         }))
-        .child(typed.node())
+        .child(K::listening(typed).node())
         .child(match &lent.said {
             Said::Quiet => None,
             Said::Refused(words) => Some(
@@ -292,52 +345,69 @@ pub fn field<A: 'static>(lent: &Field, act: impl Fn(Heard) -> A + 'static) -> No
         .map(act)
 }
 
+fn drawn<K: Kind>(field: &Field<K>) -> Node<()> {
+    crate::field(field, |_| ())
+}
+
 /// The field of each kind, quiet and refused, with its hint and its prompt.
 #[must_use]
 pub(crate) fn catalogue() -> Vec<Catalogued> {
-    let line = || Kind::Line { most: None };
-    let typed = |field: Field| crate::field(&field, |_| ());
+    let line = || Keyed::Line { most: None };
     let day = Date::parse("2026-03-01").expect("the first of March is a day");
     crate::catalogue::states(
         "field",
         [
-            ("line", typed(Field::new("name", "Name", line(), "Ada"))),
+            ("line", drawn(&Field::new("name", "Name", line(), "Ada"))),
             (
                 "line, empty with a prompt",
-                typed(Field::new("title", "Title", line(), "").prompt("Call it something")),
+                drawn(&Field::new("title", "Title", line(), "").prompt("Call it something")),
             ),
             (
                 "line, with a hint",
-                typed(Field::new("nick", "Nickname", line(), "").hint("What friends call you")),
+                drawn(&Field::new("nick", "Nickname", line(), "").hint("What friends call you")),
             ),
             (
                 "line, refused",
-                typed(
-                    Field::new("mail", "Address", line(), "ada@example.test")
+                drawn(
+                    &Field::new("mail", "Address", line(), "ada@example.test")
                         .said(Said::Refused("That address is taken".into())),
                 ),
             ),
             (
                 "lines",
-                typed(Field::new(
+                drawn(&Field::new(
                     "note",
                     "Note",
-                    Kind::Lines {
+                    Unkeyed::Lines {
                         most: std::num::NonZeroU8::MIN.saturating_add(3),
                     },
                     "First line",
                 )),
             ),
             (
+                "digits",
+                drawn(&Field::new(
+                    "numbers",
+                    "Numbers",
+                    Keyed::Digits { most: None },
+                    "4821 0937",
+                )),
+            ),
+            (
                 "search",
-                typed(Field::new("find", "Find", Kind::Search { most: None }, "")),
+                drawn(&Field::new(
+                    "find",
+                    "Find",
+                    Keyed::Search { most: None },
+                    "",
+                )),
             ),
             (
                 "verbatim, capitals",
-                typed(Field::new(
+                drawn(&Field::new(
                     "code",
                     "Code",
-                    Kind::Verbatim {
+                    Keyed::Verbatim {
                         case: Case::Capitals,
                         most: None,
                     },
@@ -346,10 +416,10 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
             ),
             (
                 "day",
-                typed(Field::new(
+                drawn(&Field::new(
                     "due",
                     "Due",
-                    Kind::Day { min: Some(day) },
+                    Unkeyed::Day { min: Some(day) },
                     "2026-03-05",
                 )),
             ),

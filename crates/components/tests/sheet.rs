@@ -1,7 +1,8 @@
 //! A sheet's laws: presence, what a tap on the scrim does, the pull on the grabber, and one Escape.
 
 use clocked::Runner;
-use components::action_sheet::{Action, Actions, MOST, Tone, TooMany, action_sheet};
+use components::Tone;
+use components::action_sheet::{Action, Actions, MOST, TooMany, action_sheet};
 use components::gesture::{Events, Gesture, Velocity};
 use components::laws::{
     draw_is_idempotent, expanded_is_the_fold, menu_holds_its_items, thumb_size,

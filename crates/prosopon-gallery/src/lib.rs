@@ -3,7 +3,7 @@
 #![forbid(unsafe_code)]
 
 use components::catalogue;
-use viewtree::node::{Never, Tag, el, text};
+use viewtree::node::{El, Never, Tag, el, text};
 use viewtree::{Attr, Node, Program};
 
 /// The page, as the host drives it.
@@ -16,6 +16,28 @@ fn entry(piece: &str, state: &str, drawn: Node<()>) -> Node<()> {
         .child(el(Tag::H2).child(text(format!("{piece}: {state}"))).node())
         .child(el(Tag::Div).set(Attr::Class, "frame").child(drawn).node())
         .node()
+}
+
+/// The host draws a notice's box (`toast.ts`), so no piece does: these hold it still, its words and its one press.
+fn toasts(page: El<()>) -> El<()> {
+    let toast = |words: &str| {
+        el(Tag::Div)
+            .set(Attr::Class, "toast")
+            .child(text(words.to_owned()))
+            .child(
+                el(Tag::Button)
+                    .set(Attr::Type, "button")
+                    .child(text("Undo".to_owned()))
+                    .node(),
+            )
+            .node()
+    };
+    page.child(entry("toast", "one line", toast("Deleted.")))
+        .child(entry(
+            "toast",
+            "two lines",
+            toast("This is too long for one message. Send it in parts."),
+        ))
 }
 
 impl Program for Gallery {
@@ -35,12 +57,10 @@ impl Program for Gallery {
     }
 
     fn view((): &()) -> Node<()> {
-        catalogue::all()
-            .into_iter()
-            .fold(el(Tag::Div), |page, c| {
-                page.child(entry(c.piece, c.state, c.node))
-            })
-            .node()
+        let page = catalogue::all().into_iter().fold(el(Tag::Div), |page, c| {
+            page.child(entry(c.piece, c.state, c.node))
+        });
+        toasts(page).node()
     }
 }
 

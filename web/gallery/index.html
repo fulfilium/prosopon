@@ -13,6 +13,8 @@
   .entry h2 { font-size: 0.85rem; font-weight: 600; margin: 0.5rem 0; }
   /* A fixed layer is placed inside its entry, so an open sheet does not cover the page. */
   .frame:has(.sheet-layer) { position: relative; height: 24rem; transform: translateZ(0); overflow: hidden; }
+  /* A line of the foot is held in its entry too, where the window would have them all. */
+  .frame > .pinned { position: static; }
 </style>
 </head>
 <body>
