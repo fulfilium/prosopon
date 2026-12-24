@@ -85,7 +85,7 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
 - `web/src/prosopon/tokens.css` is `tokens_css(&PLAIN)`, written by `tests/contract.rs`, which fails when the file is stale.
   A page links it first. An application with a look of its own links the file it wrote from its own `Look` instead.
 - `web/src/prosopon/components.css` gives `.tap` its thumb height, `.choice` its look, `.toggle` (and, as a switch, its track), `.checkbox`, `.button`, `.fold`, `.unfolds`, `.field`, `.sheet` and `.actions` their looks,
-  over the tokens, with no colour, duration or size of its own that a token names.
+  over the tokens, with no colour and no duration of its own.
 - `components.ts`, written by `scripts/wire.sh`, holds the wire types of `Settle`, `Share`, `PointerEvent`, `Inset` and `Key`.
 - A view hands the CSS a number as `data-prop-x`, which the painter also sets as the custom property `--x`: a sheet's
   `--shown` and `--inset`.

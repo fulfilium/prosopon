@@ -1,6 +1,5 @@
 /* The look of the parts in `crates/components`: structure only, over the custom properties of `tokens.css`, which is
-   written from `components::look` and which a page links first. This file holds no colour, no duration and no size that a
-   token names. The pieces of a page that no token names (`--paper`, `--problem`, `--offline`, `--on-offline`, `--tag-*`,
+   written from `components::look` and which a page links first. This file holds no colour and no duration. The pieces of a page that no token names (`--paper`, `--problem`, `--offline`, `--on-offline`, `--tag-*`,
    `--inset`, `--shown`) are the page's own. */
 
 /* The page itself. The type stands on `body`, because `rem` counts from the root's own size, which is the reader's choice. */
@@ -72,13 +71,11 @@
 .label .count {
   margin-inline-start: 0.4em;
   font: var(--t-note);
-  opacity: 0.75;
 }
 
 .choice .count {
   font: var(--t-note);
   font-variant-numeric: tabular-nums;
-  opacity: 0.75;
 }
 
 /* Switch one thing on or off (`toggle`) as a held-down button: outlined, and a check when on. */

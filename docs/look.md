@@ -2,7 +2,8 @@
 
 Status: the functions and their laws are in `components::look`, and `tokens.css` is written from them (step 1 of §9). The parts
 read the new names and have not changed their shape yet. The drawings' markup is written by hand, with some classes that no
-part emits yet.
+part emits yet. `components::look` does not have the marks, the grouping, the width of a voice, `on-chosen` and `main-held` yet: they
+come with the parts that read them (step 2).
 
 ## 1. What a look means
 
@@ -48,7 +49,8 @@ the corners and the marks.
 ### Laws of the two pieces
 
 - `Ramp::through(c).at(0.30) = c`, for every colour `c`. **Tried.**
-- Lightness rises along a ramp, so a search along it ends. **Tried.**
+- Lightness never falls along a ramp. It rises along every ramp but those through black and through white, which have one
+  lightness. **Tried.**
 - `at(m + n) · base = at(m) · at(n)`: a step is the same step wherever it is taken. **Tried.**
 
 ## 3. Colour
@@ -81,12 +83,13 @@ the four needs are those of typst-design:
 | headline | 45 | 3 | `edge` | `edge` |
 
 **Law, tried.** For every colour, in both themes, every role of words passes its need on every ground where it may stand,
-and `main` stands 3:1 off the ground and the sheet.
+and `main` stands 3:1 off the ground, the sheet and a raised thing.
 
 The law needs a paper that leaves room for ink. `Day::paper` takes a lightness of 0.955 or more and `Night::paper` one of
-0.22 or less, both with a chroma of 0.02 or less. The looks are constants, so a middle grey does not compile. The law was
+0.21 or less, both with a chroma of 0.02 or less. The looks are constants, so a middle grey does not compile. For the drawings the law was
 tried on 4,000 random colours, in the three looks and both themes, each on the look's own paper and on a random one: 48,000
-palettes. With limits of 0.93 or of 0.27 it fails.
+palettes. With limits of 0.93 or of 0.27 it fails. `main` was not held
+against a raised thing then; now it is, over 4,096 random looks in every test run, and a night of 0.22 fails.
 
 ## 4. Type
 
@@ -127,12 +130,12 @@ a choice has the outer corner less the distance between them, so the two are con
 | enters | 270 ms | fast, then slow | it is there |
 | leaves | 180 ms | slow, then fast | it is gone |
 
-Laws: leaving is shorter than entering (**tried**); every movement is 0 under reduced motion, and nothing that enters moves
+Laws: leaving is shorter than entering (step 3); every movement is 0 under reduced motion, and nothing that enters moves
 what the finger is on (step 3). These three beats replace `QUICK` and `SHEET` of `components::motion`. The time that a
 notice stays (5 s) is a dwell and not a movement, and reduced motion leaves it alone, as today.
 
-The drawings are still, so they show a press but not a sheet that enters. No part reads a
-time yet. The motion step does that and shows it as a strip of frames.
+The drawings are still, so they show a press but not a sheet that enters. The parts
+still read the old times. The motion step changes that and shows it as a strip of frames.
 
 ## 7. The parts name roles
 
@@ -220,7 +223,7 @@ Sans and Prosopon Marker.
 | `Ramp` | a path through one colour | no | at 0.30 it is the colour | it has one constructor | nine colours by day and eight by night, written by hand |
 | `Scale` | a size and a ratio | no | steps compose | – | 3 type sizes, 6 spaces, 2 movement times written by hand |
 | `Day`, `Night` | a ground that leaves room for ink | no | every role reads on it | a middle grey does not compile | the dark block written by hand |
-| `Look` | the chosen things | as a stylesheet each application edits | `look` is total | its choices are closed; its numbers are free, and the laws hold for the ranges tried | `--ink` … `--scrim` as things an application sets |
+| `Look` | the chosen things | as a stylesheet each application edits | `look` is total | its choices are closed, and `Sizes` and `Unit` take only the ranges that the laws are tried on | `--ink` … `--scrim` as things an application sets |
 | `Body::Writing` | a page whose main act sends its field | `Body` holds the act | one main act in a layer | `Body` has room for one | nothing: a talk has no part today |
 
 ## 9. The order of the work

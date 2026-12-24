@@ -50,7 +50,7 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --ground: #0c0d0f;
-    --raised: #1e1f21;
+    --raised: #1c1d1f;
     --sheet: #141517;
     --fill: #282b31;
     --chosen: #204067;
@@ -59,7 +59,7 @@
     --title: #e4e8ef;
     --heading: #e4e8ef;
     --act: #a8c4fb;
-    --main: #0064d0;
+    --main: #0065d3;
     --on-main: #fbfcfe;
     --rule: #30333a;
     --edge: #a5a8ae;
