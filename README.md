@@ -19,6 +19,8 @@ The whole program is [crates/prosopon-counter/src/lib.rs](crates/prosopon-counte
 
 ## A program
 
+For a page that keeps something, read [the board](crates/prosopon-board/src/lib.rs) first (`nix run .#prosopon-board`): an event of its own, signed by a key, held in memory, read under one root, and joined with a second copy of itself.
+
 A program implements `viewtree::Program`. Its associated types are:
 
 - `Model`: the state.
@@ -49,6 +51,7 @@ Write a `Program`, and write a `viewtree::page::Page` only for a page that write
 - `crates/tiles`: a tree of pages arranged for a viewport
 - `crates/prosopon`: the effects a page asks of its host and the inputs the host answers with
 - `crates/prosopon-counter`, `web/src/counter`: the counter, the smallest page
+- `crates/prosopon-board`, `web/src/board`: one board held twice, a signed event of its own joined by the Prodrome's exchange
 - `crates/wire`: writes the TypeScript of the contract (`scripts/wire.sh`)
 - `crates/prosopon-example`, `web/src/example`: a counter, a feed a clock adds to, a keyed list and a block, and tasks kept in a store
 - `crates/prosopon-slides`, `web/src/slides`, `web/slides/deck.typ`: a slide deck you present from, each slide a page of
@@ -72,6 +75,7 @@ Write a `Program`, and write a `viewtree::page::Page` only for a page that write
 
 ```
 nix run .#prosopon-counter
+nix run .#prosopon-board
 nix run .#prosopon-example
 nix run .#prosopon-slides
 nix run .#prosopon-viewer
