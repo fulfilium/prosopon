@@ -64,7 +64,7 @@ pub struct ObjectKey(pub String);
 
 /// Where one of the person's own writes stands, while the store of record's last word does not include it.
 /// A write that has settled has no entry, and no case here.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Gap {
     /// Sent, and the store is reachable.
     Going,
@@ -76,7 +76,7 @@ pub enum Gap {
 
 /// One of the person's own writes the store of record has not taken: the row it is about, when it was written (in
 /// milliseconds on the page's clock), and where it stands.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Unsettled<K> {
     pub row: K,
     pub at: u64,
