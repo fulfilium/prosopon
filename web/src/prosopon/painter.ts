@@ -2,6 +2,7 @@
 
 import { EVENTS, OP, TAGS } from "../wire/generated/viewtree"
 import files from "./files"
+import { code } from "./code"
 import { instant } from "./instant"
 import { pressed } from "./press"
 
@@ -193,6 +194,9 @@ export namespace painter {
       } else if (name === "data-instant" && e instanceof HTMLTimeElement) {
         e.setAttribute(name, value)
         instant(e, value)
+      } else if (name === "data-code") {
+        e.setAttribute(name, value)
+        code(e, value)
       } else if (name !== "href") e.setAttribute(name, value)
       else {
         const h = hrefOf(value, door.owns)
@@ -241,6 +245,7 @@ export namespace painter {
             if (name === "value" && field(e)) e.value = ""
             if (name === "checked" && e instanceof HTMLInputElement) e.checked = false
             if (name === "muted" && e instanceof HTMLMediaElement) e.muted = false
+            if (name === "data-code") e.replaceChildren()
             if (name === "href") (e.removeAttribute("target"), e.removeAttribute("rel"))
             if (name.startsWith(PROP) && e instanceof HTMLElement) e.style.removeProperty(`--${name.slice(PROP.length)}`)
             drop(e, name)

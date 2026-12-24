@@ -148,6 +148,23 @@ pub fn instant_is_its_moment<M>(view: &Node<M>, moment: Moment) {
     assert_eq!(said.and_then(|(_, v)| Moment::read(v)), Some(moment));
 }
 
+/// A code on a page is one picture that a reader without eyes hears as `words`: no words of its own and no handler, and a
+/// drawing for the browser. That a camera reads the text back from it is the gallery's test in a browser.
+#[doc(alias = "code")]
+pub fn code_is_a_named_picture<M>(view: &Node<M>, words: &str) {
+    let mut all = Vec::new();
+    elements(view, &mut all);
+    let [e] = all.as_slice() else {
+        panic!("a code is one element, not {}", all.len());
+    };
+    assert_eq!((e.text.as_str(), e.label.as_deref()), ("", Some(words)));
+    assert!(e.touch.is_none(), "a code takes a touch");
+    assert!(
+        e.attrs.iter().any(|(a, _)| *a == Attr::Data("code")),
+        "no drawing"
+    );
+}
+
 /// An option of a chip row is pressed exactly when `lit` holds it.
 ///
 /// `lit_in_order` says which are held, for each option in order.
