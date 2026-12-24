@@ -16,6 +16,10 @@ A look is a handful of chosen things. Its meaning is a total function: for each 
 part names a role and never a colour, a size or a distance. So two looks are two arguments to one function, and there is
 one `components.css`.
 
+The application picks the look, once, where it mounts. No part asks which look it is drawn in. Where two looks draw
+different things (the marks between facts, the card round a group), the difference is a role with a value, and a value can
+be "nothing".
+
 The value of a role is **derived**, so nobody has to check it. These cannot come out: words that do not read on their
 ground, a title smaller than its text, a gap inside a group wider than the gap between groups.
 
@@ -160,6 +164,9 @@ Send, a tick and Save take at once. "On its way" and "done" look the same on pur
 | refused | a sign and the reason under the bubble ("Too many messages at once. Wait a minute."), and "Try again" | a sign and the reason where the facts stand ("Only the people of this box may change it."); Edit opens the form as the person left it, with the reason above Save | does not happen |
 | done | as on its way | as on its way | as on its way |
 | undone | not here: a message that was sent stays | Edit again | the same tap |
+
+The offline line asks nothing of the reader, so it is as quiet as "Not saved yet": the note tone on the page's own ground.
+Only a refusal is loud. The way back is the quietest act of its page: words in the note tone, no fill, 44 px to the thumb.
 
 The offline line stands at the foot of a page, which ends with room for it. Where the main act is at the foot, in a talk and
 in a sheet, it stands at the top instead, so it never covers that act and never moves it.
