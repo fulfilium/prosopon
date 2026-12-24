@@ -4,13 +4,20 @@ import type { Program } from "../prosopon/program"
 
 export default function init(input: { readonly module_or_path: URL | string }): Promise<unknown>
 
-/** The store of record, kept in the page: a tab's flags out, and a send's objects in and the objects held out. */
+/** The store of record of a tab. The arguments and answers are the JSON of the types of `crates/prosopon-recipes`. */
 export class RecipesOffice {
-  constructor()
-  /** The box, which refuses to remove a recipe. */
-  static keeping(): RecipesOffice
-  flags(actor: string, epoch: number): string
+  /** The box over what the device held when the page opened. */
+  constructor(device: string)
+  /** The box, which refuses to remove a recipe. It takes this one's place. */
+  keeping(): RecipesOffice
+  flags(actor: string, opening: string, epoch: bigint): string
+  /** What to keep of a send. */
+  things(body: string): string
+  /** Takes what the device keeps. */
+  receive(things: string): void
   send(body: string): string
+  /** Answers a send that was not kept. */
+  refuse(body: string, words: string): string
   free(): void
 }
 

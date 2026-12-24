@@ -274,14 +274,16 @@ impl<S: Store, P: Part<Event = S::Event>> Computes<S, P> {
                 Some(answer.heads.clone()),
             ),
         };
-        let open = writes
-            .own
-            .iter()
-            .filter(|own| !writes.settled.contains(&own.key));
-        let (own, refused) = open.fold(
+        let (own, refused) = writes.own.iter().fold(
             (BTreeMap::new(), BTreeMap::new()),
             |(mut own, mut refused), write| {
-                own.insert(write.key.clone(), (P::key(&write.event), write.at));
+                let row = P::key(&write.event);
+                if writes.settled.contains(&write.key) {
+                    // The person tried again and the store took it, so what it refused before no longer speaks.
+                    own.retain(|key, (of, _)| *of != row || !refused.contains_key(key));
+                    return (own, refused);
+                }
+                own.insert(write.key.clone(), (row, write.at));
                 if let Stands::Refused { words } = &write.stands {
                     refused.insert(write.key.clone(), words.clone());
                 }

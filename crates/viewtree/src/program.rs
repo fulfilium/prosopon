@@ -98,7 +98,7 @@ pub struct Runtime<P: Program> {
     active: Subs<P::Slot, P::Sub>,
     /// The view the painter last drew.
     shown: Node<P::Msg>,
-    /// The keyed rows in view, as the host last reported them.
+    /// The rows in view, as the host last reported them.
     window: Window,
     /// The person's writes the tab has named, oldest first, at most [`KEPT`].
     writes: VecDeque<Write<P::Slot>>,
@@ -131,7 +131,7 @@ pub struct Covered {
 pub enum Hearing {
     /// Neither of the others: a reading.
     Reading,
-    /// The answer to an ask the person's own step made.
+    /// The answer to an ask the person's own step made, or a state only the person's own writes made.
     Asked,
     /// The first message of a source: the page's load.
     Load,
@@ -139,6 +139,7 @@ pub enum Hearing {
 
 /// Whose the frame of a message from outside is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "host", derive(prodrome_json::FromJson))]
 pub enum Whose {
     /// The answer to an ask of the person's step or to a write of theirs, or a message read at a state that includes or
     /// ends a pending write: the asks of the frame are the person's too.
@@ -197,7 +198,7 @@ impl<P: Program> Runtime<P> {
         }
     }
 
-    /// The keyed rows in view, as last reported.
+    /// The rows in view, as last reported.
     pub fn window(&self) -> &Window {
         &self.window
     }

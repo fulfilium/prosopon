@@ -3,7 +3,8 @@
 //!
 //! G. The gap of each shared part is one entry for each of the person's own writes the store of record's frontier
 //!    does not cover: `Refused` with the store's words when it refused it, else `Going` while the store is reachable
-//!    and `KeptHere` while it is not. There is one frontier for the store, and an answer of either kind raises it: the
+//!    and `KeptHere` while it is not. A refused write that the frontier covers a later own write of the same row for
+//!    has no entry: the person tried again, and it was taken. There is one frontier for the store, and an answer of either kind raises it: the
 //!    chain the store sends, and the heads of a value it computed. A view part has no gap.
 //! O. A part the server computes ends at the newest answer, whatever order the answers arrive in.
 //! H. What the page reads right after an act is the act's events applied to what it read before, for a part of
@@ -82,7 +83,7 @@ impl Page for Board {
 
     fn view(known: &Known<Board>) -> Node<Act> {
         let row = text(format!("{:?} {}", known.marks.value, known.tally.value));
-        el(Tag::Ul).keyed([("board".to_owned(), row)]).node()
+        el(Tag::Ul).rows([("board".to_owned(), row)]).node()
     }
 }
 
@@ -167,11 +168,21 @@ impl Account {
             .filter(|(key, ..)| !self.refused.contains_key(&key.0))
     }
 
-    fn gap<K: Clone>(&self, row: impl Fn(u8) -> K) -> BTreeMap<ObjectKey, Unsettled<K>> {
+    fn gap<K: PartialEq>(&self, row: impl Fn(u8) -> K) -> BTreeMap<ObjectKey, Unsettled<K>> {
+        let taken = |key: &ObjectKey| self.frontier.contains(&key.0);
+        let retaken = |i: usize, written: u8| {
+            let (refused, _, when) = &self.writes[i];
+            let mut others = self.writes.iter().enumerate();
+            self.refused.contains_key(&refused.0)
+                && others.any(|(j, (key, other, at))| {
+                    (at, j) > (when, i) && taken(key) && row(*other) == row(written)
+                })
+        };
         self.writes
             .iter()
-            .filter(|(key, ..)| !self.frontier.contains(&key.0))
-            .map(|(key, written, at)| {
+            .enumerate()
+            .filter(|(i, (key, written, _))| !taken(key) && !retaken(*i, *written))
+            .map(|(_, (key, written, at))| {
                 let gap = match (self.refused.get(&key.0), self.online) {
                     (Some(words), _) => Gap::Refused {
                         words: words.clone(),

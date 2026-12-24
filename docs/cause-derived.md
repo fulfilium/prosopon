@@ -78,8 +78,8 @@ view(fold(s + a)) = act(a)(view(fold(s)))
 That is, drawing the act at once and later reading the state that includes it give the same view.
 This is a homomorphism from the free monoid of acts on states to the monoid of view endomaps.
 
-`still(shown, newest, window)` returns `Taken` exactly when, through the window's run of keyed
-rows, the newest view equals the shown one, where equality is "same keys in the same order, each
+`still(shown, newest, window)` returns `Taken` exactly when, through the window's run of
+rows (the items of lists), the newest view equals the shown one, where equality is "same keys in the same order, each
 `drawn_alike` by the painter". Write `π_w` for that projection. Then
 
 ```

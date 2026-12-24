@@ -294,12 +294,15 @@ fn typeset_answered(count: i64, answer: Answer<Text>) -> Vec<Effect> {
     }
 }
 
-/// An input says nothing to this page but an answer: it has no other ask, and no surroundings.
-fn heard(input: prosopon::Input<Never, Never, Ask, Never>) -> Act {
+/// An input says nothing to this page but an answer: it keeps nothing, and has no other ask and no
+/// surroundings.
+fn heard(input: prosopon::Input<Never, Never, Ask, Never>) -> Option<Act> {
     match input {
-        prosopon::Input::Answered { ask, answer } => Act::Answered(ask, answer),
+        prosopon::Input::Answered { ask, answer } => Some(Act::Answered(ask, answer)),
+        prosopon::Input::Kept { .. } => None,
         prosopon::Input::Context(never)
         | prosopon::Input::Held { ask: never, .. }
+        | prosopon::Input::Added { ask: never, .. }
         | prosopon::Input::Heard { ask: never, .. }
         | prosopon::Input::Opened { ask: never }
         | prosopon::Input::Lost { ask: never } => match never {},
@@ -316,7 +319,7 @@ impl HostedPage for Example {
     fn input(input: Wire, ask: impl FnOnce(Handle) -> Option<Ask>) -> Option<Act> {
         input
             .resolve(|h| ask(h).map(prosopon::Slot::<Never, Ask, Never>::Asked))
-            .map(|i| heard(i.bare()))
+            .and_then(|i| heard(i.bare()))
     }
 
     type Reply = Reply<Handle, Handle>;
@@ -327,6 +330,6 @@ impl HostedPage for Example {
     ) -> Option<Act> {
         reply
             .resolve(|h| ask(h).map(prosopon::Slot::<Never, Ask, Never>::Asked))
-            .map(|r| heard(r.with(text)))
+            .and_then(|r| heard(r.with(text)))
     }
 }

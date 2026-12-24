@@ -332,6 +332,19 @@ export class Page {
     await this.command("Page.close");
   }
 
+  /** Kills the tab's process where it is, as the system does when it runs short: the page runs no more code. */
+  async kill(): Promise<void> {
+    const died = new Promise<void>((resolve) => {
+      this.connection.on("Inspector.targetCrashed", (_, from) => {
+        if (from === this.session) resolve();
+      });
+    });
+    await this.command("Inspector.enable");
+    // The dead page cannot answer this command.
+    void this.connection.send("Page.crash", {}, this.session).catch(() => {});
+    await within(died, ANSWER_MS, "the tab's end");
+  }
+
   /** CSS pixels the page believes it has; the app resolves its route against `window.innerWidth`. */
   async viewport(width: number, height: number): Promise<void> {
     await this.command("Emulation.setDeviceMetricsOverride", {

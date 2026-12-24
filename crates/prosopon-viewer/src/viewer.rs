@@ -34,14 +34,16 @@ impl Program for Viewer {
     }
 }
 
-/// An input says an answer, or that the address moved.
-fn heard(input: Input) -> Msg {
+/// An input says an answer, or that the address moved; the viewer keeps nothing on the device.
+fn heard(input: Input) -> Option<Msg> {
     match input {
-        Input::Answered { ask, answer } => Msg::Answered(ask, answer),
+        Input::Answered { ask, answer } => Some(Msg::Answered(ask, answer)),
         Input::Context(Location { base, hash }) => {
-            Msg::Moved(Fragment::read(&base, &hash).map(Box::new))
+            Some(Msg::Moved(Fragment::read(&base, &hash).map(Box::new)))
         }
+        Input::Kept { .. } => None,
         Input::Held { ask, .. }
+        | Input::Added { ask, .. }
         | Input::Heard { ask, .. }
         | Input::Opened { ask }
         | Input::Lost { ask } => match ask {},
@@ -56,7 +58,7 @@ impl Hosted for Viewer {
 
     type Input = Wire;
     fn input(input: Wire, ask: impl FnOnce(Handle) -> Option<Slot>) -> Option<Msg> {
-        input.resolve(ask).map(|i| heard(i.bare()))
+        input.resolve(ask).and_then(|i| heard(i.bare()))
     }
 
     type Reply = Reply<Handle, Handle>;
@@ -65,6 +67,6 @@ impl Hosted for Viewer {
         text: Vec<u8>,
         ask: impl FnOnce(Handle) -> Option<Slot>,
     ) -> Option<Msg> {
-        reply.resolve(ask).map(|r| heard(r.with(text)))
+        reply.resolve(ask).and_then(|r| heard(r.with(text)))
     }
 }

@@ -810,19 +810,29 @@ pub struct Element<M, I = (), L = Lazy<M>> {
     pub kids: Kids<M, I, L>,
 }
 
-/// By key, a list keeps each row's node (and its focus and scroll) when rows move.
+/// By key, a node (and its focus and scroll) is kept when its siblings come, go or move.
 #[derive(Debug, Clone)]
 pub enum Kids<M, I = (), L = Lazy<M>> {
     Plain(Vec<Node<M, I, L>>),
-    Keyed(Rows<Node<M, I, L>>),
+    Keyed(Keying, Run<Node<M, I, L>>),
+}
+
+/// What keyed kids are to the element that holds them. The diff keeps nodes by key whichever it is; only rows are
+/// asked about before news may show ([`crate::still`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Keying {
+    /// The items of a list.
+    Rows,
+    /// The parts of a layout, each with a name, as a box to write in under a list.
+    Named,
 }
 
 impl<M, I, L> Kids<M, I, L> {
-    /// Each node mapped, every row keeping its key.
+    /// Each node mapped, every keyed node keeping its key.
     pub fn map<N, J, K>(self, f: impl FnMut(Node<M, I, L>) -> Node<N, J, K>) -> Kids<N, J, K> {
         match self {
             Kids::Plain(xs) => Kids::Plain(xs.into_iter().map(f).collect()),
-            Kids::Keyed(rows) => Kids::Keyed(rows.map(f)),
+            Kids::Keyed(keying, run) => Kids::Keyed(keying, run.map(f)),
         }
     }
 
@@ -830,39 +840,38 @@ impl<M, I, L> Kids<M, I, L> {
     pub fn nodes(&self) -> impl Iterator<Item = &Node<M, I, L>> {
         let (plain, keyed) = match self {
             Kids::Plain(xs) => (xs.as_slice(), None),
-            Kids::Keyed(rows) => (&[][..], Some(rows)),
+            Kids::Keyed(_, run) => (&[][..], Some(run)),
         };
         plain.iter().chain(
             keyed
                 .into_iter()
-                .flat_map(|rows| rows.0.iter().map(|(_, n)| n)),
+                .flat_map(|run| run.0.iter().map(|(_, n)| n)),
         )
     }
 }
 
-/// A keyed list's rows, each key once ([`Rows::new`] keeps the first), as the painter's diff
-/// matches rows by key.
+/// Keyed nodes in order, each key once ([`Run::new`] keeps the first), as the painter's diff
+/// matches them by key.
 #[derive(Debug, Clone)]
-pub struct Rows<N>(pub(crate) Vec<(String, N)>);
+pub struct Run<N>(pub(crate) Vec<(String, N)>);
 
-impl<N> Rows<N> {
-    /// The keys, in the rows' order.
+impl<N> Run<N> {
+    /// The keys, in order.
     pub fn keys(&self) -> impl Iterator<Item = &str> {
         self.0.iter().map(|(k, _)| k.as_str())
     }
 
-    pub fn new(rows: impl IntoIterator<Item = (String, N)>) -> Self {
+    pub fn new(nodes: impl IntoIterator<Item = (String, N)>) -> Self {
         let mut seen = BTreeSet::new();
-        Rows(
-            rows.into_iter()
-                .filter(|(k, _)| seen.insert(k.clone()))
-                .collect(),
-        )
+        Run(nodes
+            .into_iter()
+            .filter(|(k, _)| seen.insert(k.clone()))
+            .collect())
     }
 
     #[must_use]
-    pub fn map<O>(self, mut f: impl FnMut(N) -> O) -> Rows<O> {
-        Rows(self.0.into_iter().map(|(k, n)| (k, f(n))).collect())
+    pub fn map<O>(self, mut f: impl FnMut(N) -> O) -> Run<O> {
+        Run(self.0.into_iter().map(|(k, n)| (k, f(n))).collect())
     }
 }
 
@@ -1075,17 +1084,27 @@ impl<M> El<M> {
     pub fn child(mut self, c: impl Child<M>) -> Self {
         let mut had = match self.0.kids {
             Kids::Plain(had) => had,
-            Kids::Keyed(_) => Vec::new(),
+            Kids::Keyed(..) => Vec::new(),
         };
         c.add_to(&mut had);
         self.0.kids = Kids::Plain(had);
         self
     }
 
-    /// A key given twice keeps its first node.
+    /// The items of a list. A key given twice keeps its first node.
     #[must_use]
-    pub fn keyed(mut self, xs: impl IntoIterator<Item = (String, Node<M>)>) -> Self {
-        self.0.kids = Kids::Keyed(Rows::new(xs));
+    pub fn rows(self, xs: impl IntoIterator<Item = (String, Node<M>)>) -> Self {
+        self.keyed(Keying::Rows, xs)
+    }
+
+    /// The parts of a layout by name, which are not rows. A key given twice keeps its first node.
+    #[must_use]
+    pub fn named(self, xs: impl IntoIterator<Item = (String, Node<M>)>) -> Self {
+        self.keyed(Keying::Named, xs)
+    }
+
+    fn keyed(mut self, keying: Keying, xs: impl IntoIterator<Item = (String, Node<M>)>) -> Self {
+        self.0.kids = Kids::Keyed(keying, Run::new(xs));
         self
     }
 
@@ -1103,9 +1122,9 @@ impl<M> El<M> {
 /// ```
 #[macro_export]
 macro_rules! view {
-    ($tag:ident $($class:literal)? $({ $($a:expr => $v:expr),* $(,)? })? $(@ $ev:ident ($l:expr))* => $keyed:expr) => {
+    ($tag:ident $($class:literal)? $({ $($a:expr => $v:expr),* $(,)? })? $(@ $ev:ident ($l:expr))* => $rows:expr) => {
         $crate::node::el($crate::Tag::$tag)
-            $(.set($crate::Attr::Class, $class))? $($(.set($a, $v))*)? $(.$ev($l))* .keyed($keyed) .node()
+            $(.set($crate::Attr::Class, $class))? $($(.set($a, $v))*)? $(.$ev($l))* .rows($rows) .node()
     };
     ($tag:ident $($class:literal)? $({ $($a:expr => $v:expr),* $(,)? })? $(@ $ev:ident ($l:expr))* $([ $($kid:expr),* $(,)? ])?) => {
         $crate::node::el($crate::Tag::$tag)

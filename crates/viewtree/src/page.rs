@@ -441,8 +441,8 @@ impl<G: Writes> Program for Paged<G> {
 pub use hosted::{HostedPage, Input, Pressed, Reply};
 
 /// A page a host drives over JSON. The store's source talks in three inputs of its own, named by the handle of the
-/// `Store` slot: `{"type": "Stored", "ask", "at"}` (the instant it was heard, in milliseconds since the epoch) with the
-/// store's answer as its text, `{"type": "Unreached", "ask"}`, `{"type": "Refused", "ask", "words"}` (the server answered
+/// `Store` slot: `{"type": "Stored", "ask", "at", "whose"}` (the instant it was heard, in milliseconds since the
+/// epoch, and `"Person"` when only the person writes to that store, else `"Outside"`) with the store's answer as its text, `{"type": "Unreached", "ask"}`, `{"type": "Refused", "ask", "words"}` (the server answered
 /// that it will not, in its own words) and `{"type": "Online", "ask"}`. A press on Undo is `{"type": "Undo", "ask"}`, with
 /// the handle of the `Undo` slot. A page's own inputs must not use those five names.
 #[cfg(feature = "host")]
@@ -452,6 +452,7 @@ mod hosted {
 
     use super::{Ask, Asking, Heard, Msg, Paged, Slot, Writes};
     use crate::host::Hosted;
+    use crate::program::Whose;
     use crate::replica::Store;
     use crate::state::Shared;
     use crate::{Frontier, Handle, Kinded, ReadAt};
@@ -499,7 +500,7 @@ mod hosted {
     #[derive(FromJson)]
     #[serde(tag = "type")]
     enum Stored {
-        Stored { ask: Handle, at: i64 },
+        Stored { ask: Handle, at: i64, whose: Whose },
     }
 
     /// An input of the store's source, or of the page's.
@@ -541,7 +542,7 @@ mod hosted {
 
     /// The store's answer, or a reply of the page's.
     pub enum Reply<R> {
-        Store(Handle, i64),
+        Store(Handle, i64, Whose),
         Page(R),
     }
 
@@ -560,7 +561,7 @@ mod hosted {
     impl<R: FromJson> FromJson for Reply<R> {
         fn read(at: Json<'_>) -> Result<Self, Refused> {
             at.read::<Stored>()
-                .map(|Stored::Stored { ask, at }| Self::Store(ask, at))
+                .map(|Stored::Stored { ask, at, whose }| Self::Store(ask, at, whose))
                 .or_else(|_| at.read().map(Self::Page))
         }
     }
@@ -577,7 +578,8 @@ mod hosted {
     impl<R: Frontier> Frontier for Reply<R> {
         fn at(&self) -> ReadAt {
             match self {
-                Self::Store(..) => ReadAt::Unsaid,
+                Self::Store(_, _, Whose::Person) => ReadAt::Own,
+                Self::Store(_, _, Whose::Outside) => ReadAt::Unsaid,
                 Self::Page(reply) => reply.at(),
             }
         }
@@ -599,7 +601,7 @@ mod hosted {
         /// The handle of the store's slot, which its answer came through, and when it was heard, or the page's own reply.
         pub(crate) fn stored(self) -> Result<(Handle, i64), R> {
             match self {
-                Self::Store(handle, at) => Ok((handle, at)),
+                Self::Store(handle, at, _) => Ok((handle, at)),
                 Self::Page(reply) => Err(reply),
             }
         }

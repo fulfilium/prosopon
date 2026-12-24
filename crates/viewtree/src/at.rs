@@ -53,6 +53,8 @@ pub enum ReadAt {
     #[default]
     Unsaid,
     State(At),
+    /// A state that only the person's own writes made, on this page or another of theirs, so the message is the person's.
+    Own,
 }
 
 impl From<Option<At>> for ReadAt {

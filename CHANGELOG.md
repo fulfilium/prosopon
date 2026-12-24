@@ -1,5 +1,7 @@
 # Changelog
 
+This file takes no new entries: newer ones are the files in `changelog.d/`, and `git log --reverse --first-parent --diff-filter=AM -p --format= OLD..NEW -- changelog.d` prints what is new from revision `OLD` to revision `NEW`, in the order of the merges.
+
 - `prosopon::Never` reads as a context: `Input<Never, …>` is what a program with no surroundings is told, where `Input<Nothing, …>` accepted a context and dropped it. `prosopon-example` says so.
 - A notice of two lines has room above and below it (`.toast` in `components.css`). A notice of one line keeps its height.
 - `components::pinned(lines)` and `components::line(words, acts)` draw a line at the foot with a page's own words, such as "No connection." beside "Try now", as the runtime draws the one for writes kept on this device; `components.css` styles `.line`, and an empty `.pinned` is not drawn. An application that wrote these by hand deletes its own rules.

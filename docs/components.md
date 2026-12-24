@@ -154,7 +154,7 @@ fn over<O: Optic<T, S>>(optic: O, part: Part<S, A>) -> Part<T, O::Acts<A>>;
 |---|---|---|---|
 | lens | **focus**: a part used inside a larger state | `Field<S>` (`get` gives the `KnownPart`, `put`), `Update::over`, one per field from the `Parts` derive | the act injection beside it, as part of `over` |
 | prism | **choice**: one of several parts is present | the sum arm of `#[derive(Part)]` (machines only) | a prism on page state: `preview` (the case, if present) and `review` (build that case) |
-| traversal | **each**: one part per keyed item | `clocked::Keyed`, `Kids::Keyed`, `gap_of(key)` | a traversal joining the three, keyed so rows are still |
+| traversal | **each**: one part per keyed item | `clocked::Keyed`, `Kids::Keyed`, `gap_of(key)` | a traversal joining the three, whose items are rows (`El::rows`), so the page stays still |
 
 **Focus** replaces, in an application:
 
@@ -178,7 +178,8 @@ page author writes a name, not a lens.
 - **Product and layout.** Two parts side by side have the product state (the `Parts` derive), the
   sum of acts, and a layout of the views. A run of keyed views is a monoid (`Layout`, with `empty`
   as the unit, and an absent view as nothing). `column`, `row`, `stack` and `tiles` each take a run
-  and give one view, spaced by tokens. So empty, absent and nesting need no cases. Missing: the
+  and give one view, spaced by tokens. Its parts have names and are not rows (`El::named`), so a box
+  under a list never makes the list's news wait. So empty, absent and nesting need no cases. Missing: the
   named layouts.
 - **Layers.** A sheet, an action sheet, a confirm and a toast sit over the page. `layers` is a
   monoid: `[]` is the unit, and `a ++ b` puts `b` over `a`. Escape and the scrim close the top
@@ -664,6 +665,7 @@ in its README until a stage adds it.
 1. *Recipes.* A search field, tag chips (Breakfast, Dinner, Quick) with any number lit, and the
    recipes as cards with title, time and tags. The pile shows loading; "No recipes yet" with an
    Add press; or "Nothing matches Quick and Breakfast" with a Clear press. A floating Add press.
+   "More" at the end says how the device keeps the box and offers "Forget everything", which asks once.
 2. *Recipe.* The title, and "More" opening an action sheet: Edit, Share, Delete (destructive). The
    ingredients as a checklist kept on the device, and the steps as numbered rows. Delete asks once
    ("Delete this recipe? It goes for everyone who shares the box."), then leaves with "Removed.

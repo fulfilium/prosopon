@@ -15,9 +15,17 @@ type Reading<R> = fn(&Replica<<R as Recorded>::Kind>) -> Result<serde_json::Valu
 
 /// What a page sends: its writes, and the readings it asks for.
 #[derive(Deserialize)]
-struct Sent {
-    objects: Vec<Object>,
+pub struct Sent {
+    pub objects: Vec<Object>,
     readings: Vec<String>,
+}
+
+impl Sent {
+    /// # Errors
+    /// The body is not a send.
+    pub fn read(body: &str) -> Result<Self, String> {
+        serde_json::from_str(body).map_err(|error| error.to_string())
+    }
 }
 
 /// A store of record a page hosts: a set of objects, a refusal and readings.
@@ -120,6 +128,22 @@ impl<R: Recorded> Office<R> {
         })
     }
 
+    /// Answers a send of which it takes nothing: each object it sent is refused in `words`.
+    ///
+    /// # Errors
+    /// The body is not a send, or what is held has no honest reading.
+    pub fn refuse(&self, body: &str, words: &str) -> Result<String, String> {
+        let sent = Sent::read(body)?;
+        let mut answer = self.frame(&sent.readings)?;
+        answer
+            .objects
+            .extend(sent.objects.into_iter().map(|object| Object {
+                refused: Some(words.to_owned()),
+                ..object
+            }));
+        serde_json::to_string(&answer).map_err(|error| error.to_string())
+    }
+
     /// The objects taken, each refused one marked with the words.
     fn judged(&self) -> Result<Shelf<R>, String> {
         let mut judged = self.taken.clone();
@@ -174,7 +198,7 @@ impl<R: Recorded> Office<R> {
     /// # Errors
     /// The body is not a send, or its objects have no honest reading.
     pub fn send(&mut self, body: &str) -> Result<String, String> {
-        let sent: Sent = serde_json::from_str(body).map_err(|error| error.to_string())?;
+        let sent = Sent::read(body)?;
         self.receive(sent.objects)?;
         serde_json::to_string(&self.frame(&sent.readings)?).map_err(|error| error.to_string())
     }
