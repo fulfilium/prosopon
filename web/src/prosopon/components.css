@@ -66,6 +66,22 @@
   color: var(--note);
 }
 
+/* The options are sentences (`choice_of_lines`): each has the whole width, and its words begin where the track does. */
+.choice.lines {
+  flex-direction: column;
+}
+
+.choice.lines > * {
+  flex: none;
+  min-width: 0;
+  min-height: var(--tap);
+  justify-content: flex-start;
+  padding: var(--s-with) var(--s-apart);
+  font: var(--t-body);
+  text-align: start;
+  white-space: normal;
+}
+
 /* Light any number of a few (`chips`): they belong together, so they stand near. */
 .chips {
   display: flex;

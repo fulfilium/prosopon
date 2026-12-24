@@ -20,7 +20,8 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   says why to a screen reader (`aria-disabled`, and the words). A press that is on its way is the host's `aria-busy`.
 - `choice(said, &chosen, options, go)` picks one of a few options; `go` gives each option's act or link. `Chosen::Required`
   always has its value among the options, and its lit option takes no touch when it is an act; `Chosen::Optional` may hold none,
-  and the lit one sends whatever `go` gives it, which the caller makes the act that clears.
+  and the lit one sends whatever `go` gives it, which the caller makes the act that clears. `choice_of_lines` is the same
+  for options that are sentences: they stand under each other.
 - What is chosen, lit, ticked or on has one ground, `--chosen`, and its words are ink, or a note's tone in a
   list's finished row; the chosen option has the edge of a control as well. While a press on an option, a toggle or a
   checkbox waits, its state stays drawn and it dims; a button shows a ring instead.

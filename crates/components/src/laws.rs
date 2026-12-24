@@ -113,6 +113,7 @@ pub fn thumb_size<M>(node: &Node<M>) {
 ///
 /// A pick of the lit option changes nothing, so it has no handler.
 #[doc(alias = "choice")]
+#[doc(alias = "choice_of_lines")]
 pub fn required_is_lit_once<M>(view: &Node<M>, options: usize) {
     let mut all = Vec::new();
     elements(view, &mut all);
