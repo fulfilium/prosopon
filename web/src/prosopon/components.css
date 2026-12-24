@@ -226,6 +226,7 @@
   background: var(--primary);
   color: var(--on-primary);
   font: 600 var(--t-body) / 1 var(--f-sans);
+  text-decoration: none; /* one that goes somewhere is a link */
   white-space: nowrap;
   cursor: pointer;
   touch-action: manipulation;
