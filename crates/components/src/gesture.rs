@@ -80,8 +80,10 @@ enum State {
         pointer: PointerId,
         origin: Point,
     },
-    /// Nothing is a press until a pointer lifts.
-    Cancelled,
+    /// No pointer presses until this one, which went down first, has lifted or is cancelled.
+    Cancelled {
+        pointer: PointerId,
+    },
 }
 
 /// The machine. `N` is what a region of the scene names, `C` what a layer of it is drawn from.
@@ -114,7 +116,7 @@ impl<N: Copy + PartialEq, C> Recogniser<N, C> {
     pub fn target(&self, scene: &Scene<N, C>) -> Option<N> {
         match self.state {
             State::Down { origin, .. } => scene.hit(origin),
-            State::Idle | State::Cancelled => None,
+            State::Idle | State::Cancelled { .. } => None,
         }
     }
 
@@ -144,13 +146,13 @@ impl<N: Copy + PartialEq, C> Recogniser<N, C> {
         match ev {
             PointerEvent::Key { held, .. } => key(held),
             PointerEvent::Down { .. } | PointerEvent::Scroll => {
-                self.state = State::Cancelled;
+                self.state = State::Cancelled { pointer: mine };
                 None
             }
             PointerEvent::Move { pointer, x, y } if pointer == mine => {
                 let at = Point { x, y };
                 if apart(origin, at) > SLOP || scene.hit(at) != scene.hit(origin) {
-                    self.state = State::Cancelled;
+                    self.state = State::Cancelled { pointer: mine };
                 }
                 None
             }
@@ -170,11 +172,13 @@ impl<N: Copy + PartialEq, C> Recogniser<N, C> {
         }
     }
 
-    fn cancelled(&mut self, ev: PointerEvent) -> Option<Pressed> {
+    fn cancelled(&mut self, ev: PointerEvent, mine: PointerId) -> Option<Pressed> {
         match ev {
             PointerEvent::Key { held, .. } => key(held),
-            PointerEvent::Up { .. } | PointerEvent::Cancel { .. } => {
-                self.state = State::Idle;
+            PointerEvent::Up { pointer, .. } | PointerEvent::Cancel { pointer } => {
+                if pointer == mine {
+                    self.state = State::Idle;
+                }
                 None
             }
             PointerEvent::Down { .. } | PointerEvent::Move { .. } | PointerEvent::Scroll => None,
@@ -195,7 +199,7 @@ impl<N: Copy + PartialEq + 'static, C: 'static> Machine for Recogniser<N, C> {
         match self.state {
             State::Idle => self.idle(scene, ev),
             State::Down { pointer, origin } => self.down(scene, ev, (pointer, origin)),
-            State::Cancelled => self.cancelled(ev),
+            State::Cancelled { pointer } => self.cancelled(ev, pointer),
         }
     }
 }

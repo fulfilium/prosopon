@@ -1,4 +1,4 @@
-//! The laws of a press. Each law over sequences is a property; the last test replays a recorded tape.
+//! The laws of a press. The last test replays a recorded tape.
 
 use clocked::Runner;
 use components::gesture::{
@@ -67,6 +67,24 @@ proptest! {
         let out = run(&events);
         prop_assert_eq!(presses(&out), 1);
         prop_assert_eq!(out.last().copied().flatten(), Some(Pressed));
+    }
+
+    // While the first pointer is down after a pull or a scroll, another one that goes down and lifts presses nothing.
+    #[test]
+    fn another_pointer_does_not_end_what_was_interrupted(
+        x in 50.0f32..150.0, y in 50.0f32..150.0, scrolled in any::<bool>(), others in 1usize..4,
+    ) {
+        let second = PointerId(2);
+        let interrupt = if scrolled { PointerEvent::Scroll } else { mv(x + SLOP * 2.0, y) };
+        let mut events = vec![down(x, y), interrupt];
+        for _ in 0..others {
+            events.push(PointerEvent::Up { pointer: second, x, y });
+            events.push(PointerEvent::Down { pointer: second, x, y });
+        }
+        events.push(PointerEvent::Up { pointer: second, x, y });
+        prop_assert_eq!(presses(&run(&events)), 0);
+        events.extend([up(x, y), down(x, y), up(x, y)]);
+        prop_assert_eq!(presses(&run(&events)), 1);
     }
 
     // Whatever interrupts, and whatever follows it, there is no press.
