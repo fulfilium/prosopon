@@ -527,8 +527,34 @@
   }
 }
 
+/* On a wide screen nothing is near a thumb: the panel stands in the middle, narrower than the page, and fades. */
+@media (min-width: 56rem) {
+  .sheet {
+    top: 0;
+    height: fit-content;
+    max-width: 34rem;
+    margin-block: auto;
+    padding-top: var(--gutter);
+    border-radius: var(--r-sheet);
+    transition: opacity var(--m-enter) var(--c-enter);
+  }
+
+  @starting-style {
+    .sheet-layer > .sheet {
+      opacity: 0;
+      transform: none;
+    }
+  }
+
+  .sheet-layer.leaving > .sheet {
+    opacity: 0;
+    transform: none;
+    transition: opacity var(--m-leave) var(--c-leave);
+  }
+}
+
 /* The grabber is a bar over a strip a thumb can take hold of. */
-.sheet .grabber {
+.sheet > .grabber {
   display: flex;
   justify-content: center;
   align-items: center;
@@ -537,12 +563,18 @@
   cursor: grab;
 }
 
-.sheet .grabber::before {
+.sheet > .grabber::before {
   content: "";
   width: 2.5rem;
   height: 0.25rem;
   border-radius: var(--r-round);
   background: var(--edge);
+}
+
+@media (min-width: 56rem) {
+  .sheet > .grabber {
+    display: none;
+  }
 }
 
 /* A sheet's header is its title, and the cross at its end says that the press on it closes the sheet. */
