@@ -7,25 +7,18 @@
 <link rel="stylesheet" href="components.css">
 <title>Prosopon tiles</title>
 <style>
-  :root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif; }
-  :root {
-    --paper: #fff;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --paper: #15171a; }
-  }
-  body { margin: 0; background: var(--paper); }
-  .page { padding: var(--s-3); }
-  .page h1 { margin: 0 0 var(--s-3); font-size: 1.25rem; }
+  body { margin: 0; }
+  .page { padding: var(--s-apart); }
+  .page h1 { margin: 0 0 var(--s-apart); font-size: 1.25rem; }
   .page a, .page button { min-height: var(--tap); }
   .page ul { list-style: none; margin: 0; padding: 0; }
   .page li a { display: flex; align-items: center; }
-  .crumbs { display: flex; gap: var(--s-3); align-items: center; padding: 0 var(--s-3); }
+  .crumbs { display: flex; gap: var(--s-apart); align-items: center; padding: 0 var(--s-apart); }
   .crumbs a { display: inline-flex; align-items: center; min-height: var(--tap); }
-  .tabbar { display: flex; justify-content: space-around; background: var(--surface); border-top: 1px solid var(--rule); }
-  .tabbar a { display: flex; align-items: center; min-height: var(--tap); padding: 0 var(--s-3); }
-  .handle { min-height: var(--tap); border: 0; border-top: 1px solid var(--rule); background: var(--surface); color: var(--primary); font: inherit; }
-  .composer { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3) var(--s-3) max(var(--s-3), env(safe-area-inset-bottom)); }
+  .tabbar { display: flex; justify-content: space-around; background: var(--sheet); border-top: 1px solid var(--rule); }
+  .tabbar a { display: flex; align-items: center; min-height: var(--tap); padding: 0 var(--s-apart); }
+  .handle { min-height: var(--tap); border: 0; border-top: 1px solid var(--rule); background: var(--sheet); color: var(--act); font: inherit; }
+  .composer { display: flex; flex-direction: column; gap: var(--s-with); padding: var(--s-apart) var(--s-apart) max(var(--s-apart), env(safe-area-inset-bottom)); }
   .composer button { min-height: var(--tap); }
   .composer textarea,
   .page textarea { width: 100%; box-sizing: border-box; min-height: 6rem; font: inherit; }

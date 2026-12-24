@@ -1,7 +1,18 @@
-/* The look of the parts in `crates/components`: structure only, over the custom properties of `tokens.css`, which a page
-   links first and may override on :root. This file holds no colour, no duration and no size that a token names. The
-   pieces of a page that no token names (`--paper`, `--problem`, `--offline`, `--on-offline`, `--tag-*`, `--inset`,
-   `--shown`) are the page's own. */
+/* The look of the parts in `crates/components`: structure only, over the custom properties of `tokens.css`, which is
+   written from `components::look` and which a page links first. This file holds no colour, no duration and no size that a
+   token names. The pieces of a page that no token names (`--paper`, `--problem`, `--offline`, `--on-offline`, `--tag-*`,
+   `--inset`, `--shown`) are the page's own. */
+
+/* The page itself. The type stands on `body`, because `rem` counts from the root's own size, which is the reader's choice. */
+:where(:root) {
+  color-scheme: light dark;
+  background: var(--ground);
+  color: var(--ink);
+}
+
+:where(body) {
+  font: var(--t-read);
+}
 
 .tap {
   min-height: var(--tap);
@@ -15,9 +26,9 @@
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
-  border: 2px solid var(--rule);
-  border-radius: var(--r-pill);
-  background: var(--surface);
+  border: 2px solid var(--edge);
+  border-radius: var(--r-round);
+  background: var(--raised);
 }
 
 .choice::-webkit-scrollbar {
@@ -30,12 +41,12 @@
   align-items: center;
   justify-content: center;
   gap: 0.35em; /* em: beside a glyph */
-  padding: 0 var(--s-3);
+  padding: 0 var(--s-apart);
   border: 0;
   border-radius: 0;
   background: none;
-  color: var(--primary);
-  font: 400 var(--t-body) / 1 var(--f-sans);
+  color: var(--act);
+  font: var(--t-control);
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
@@ -53,19 +64,19 @@
 .choice > [aria-selected="true"],
 .choice > [aria-checked="true"],
 .choice > [aria-current="true"] {
-  background: var(--primary);
-  color: var(--on-primary);
+  background: var(--main);
+  color: var(--on-main);
   font-weight: 600;
 }
 
 .label .count {
   margin-inline-start: 0.4em;
-  font-size: var(--t-tiny);
+  font: var(--t-note);
   opacity: 0.75;
 }
 
 .choice .count {
-  font-size: var(--t-tiny);
+  font: var(--t-note);
   font-variant-numeric: tabular-nums;
   opacity: 0.75;
 }
@@ -76,12 +87,12 @@
   display: inline-flex;
   align-items: center;
   gap: 0.35em; /* em: beside a glyph */
-  padding: 0 var(--s-3);
-  border: 2px solid var(--rule);
-  border-radius: var(--r-pill);
+  padding: 0 var(--s-apart);
+  border: 2px solid var(--edge);
+  border-radius: var(--r-round);
   background: none;
-  color: var(--primary);
-  font: 400 var(--t-small) / 1 var(--f-sans);
+  color: var(--act);
+  font: var(--t-note);
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
@@ -94,8 +105,8 @@
 }
 
 .toggle[aria-pressed="true"] {
-  border-color: var(--primary);
-  background: var(--tint);
+  border-color: var(--act);
+  background: var(--chosen);
 }
 
 .toggle[aria-pressed="true"]::before {
@@ -105,9 +116,9 @@
 }
 
 .toggle .count {
-  font-size: var(--t-tiny);
+  font: var(--t-note);
   font-variant-numeric: tabular-nums;
-  color: var(--ink-muted);
+  color: var(--note);
 }
 
 /* The same parts with `Role::Switch`: the label, then a track (`::after`) with a thumb (`::before`) over it. The
@@ -116,8 +127,8 @@
 .toggle[role="switch"] {
   position: relative;
   gap: 0.75em; /* em: beside a track */
-  padding: 0 var(--s-3);
-  font-size: var(--t-body);
+  padding: 0 var(--s-apart);
+  font: var(--t-control);
 }
 
 .toggle[role="switch"]::after {
@@ -126,30 +137,30 @@
   box-sizing: border-box;
   width: 2.5em;
   height: 1.5em;
-  border-radius: var(--r-pill);
-  background-color: var(--rule);
+  border-radius: var(--r-round);
+  background-color: var(--edge);
 }
 
 .toggle[role="switch"]::before {
   content: "";
   position: absolute;
   top: calc(50% - 0.55em);
-  right: calc(var(--s-3) + 0.2em);
+  right: calc(var(--s-apart) + 0.2em);
   width: 1.1em;
   height: 1.1em;
-  border-radius: var(--r-pill);
-  background-color: var(--surface);
+  border-radius: var(--r-round);
+  background-color: var(--raised);
   z-index: 1;
   transform: translateX(-1em); /* 2.5em track - 2 * 0.2em inset - 1.1em thumb */
   transition: transform var(--m-quick);
 }
 
 .toggle[role="switch"][aria-checked="true"]::after {
-  background-color: var(--primary);
+  background-color: var(--main);
 }
 
 .toggle[role="switch"][aria-checked="true"]::before {
-  background-color: var(--on-primary);
+  background-color: var(--on-main);
   transform: none;
 }
 
@@ -165,11 +176,11 @@
   display: inline-flex;
   align-items: center;
   gap: 0.6em; /* em: beside a box */
-  padding: 0 var(--s-3);
+  padding: 0 var(--s-apart);
   border: 0;
   background: none;
-  color: var(--primary);
-  font: 400 var(--t-body) / 1 var(--f-sans);
+  color: var(--act);
+  font: var(--t-control);
   text-align: start;
   cursor: pointer;
 }
@@ -183,18 +194,18 @@
   justify-content: center;
   width: 1.4em;
   height: 1.4em;
-  border: 2px solid var(--rule);
+  border: 2px solid var(--edge);
   border-radius: 0.3em;
-  background: var(--surface);
-  color: var(--on-primary);
+  background: var(--raised);
+  color: var(--on-main);
   font-size: 0.9em;
   font-weight: 700;
 }
 
 .checkbox[aria-checked="true"]::before,
 .checkbox[aria-checked="mixed"]::before {
-  border-color: var(--primary);
-  background: var(--primary);
+  border-color: var(--main);
+  background: var(--main);
 }
 
 .checkbox[aria-checked="true"]::before {
@@ -206,12 +217,12 @@
 }
 
 .checkbox .count {
-  font-size: var(--t-tiny);
+  font: var(--t-note);
   font-variant-numeric: tabular-nums;
-  color: var(--ink-muted);
+  color: var(--note);
 }
 
-/* Do one thing (`Button`): filled, and by its tone quiet (words alone) or destructive (filled in `--destructive`). A gesture drives it, so the browser leaves it its pan and zoom, and its own click and
+/* Do one thing (`Button`): filled, and by its tone quiet (words alone) or destructive (filled in `--danger`). A gesture drives it, so the browser leaves it its pan and zoom, and its own click and
    long-press menu do nothing. One that is waiting or cannot be pressed is pale, and says why in `.why`, on a line of
    its own under the label. */
 .button {
@@ -220,12 +231,12 @@
   align-items: center;
   justify-content: center;
   gap: 0.35em; /* em: beside a glyph */
-  padding: 0 var(--s-3);
-  border: 2px solid var(--primary);
-  border-radius: var(--r-pill);
-  background: var(--primary);
-  color: var(--on-primary);
-  font: 600 var(--t-body) / 1 var(--f-sans);
+  padding: 0 var(--s-apart);
+  border: 2px solid var(--main);
+  border-radius: var(--r-round);
+  background: var(--main);
+  color: var(--on-main);
+  font: var(--t-strong);
   text-decoration: none; /* one that goes somewhere is a link */
   white-space: nowrap;
   cursor: pointer;
@@ -237,30 +248,31 @@
 .button.quiet {
   border-color: transparent;
   background: none;
-  color: var(--primary);
+  color: var(--act);
 }
 
 .button.destructive {
-  border-color: var(--destructive);
-  background: var(--destructive);
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--ground);
 }
 
 .button[aria-disabled="true"] {
-  border-color: var(--tint);
-  background: var(--tint);
-  color: var(--ink-muted);
+  border-color: var(--fill);
+  background: var(--fill);
+  color: var(--note);
   cursor: default;
 }
 
 .button:has(> .why) {
   flex-wrap: wrap;
-  row-gap: var(--s-1);
-  padding-block: var(--s-2);
+  row-gap: var(--s-near);
+  padding-block: var(--s-with);
 }
 
 .button .why {
   flex-basis: 100%;
-  font: 400 var(--t-small) / 1.3 var(--f-sans);
+  font: var(--t-note);
   white-space: normal;
 }
 
@@ -272,11 +284,11 @@
   justify-content: space-between;
   gap: 0.6em; /* em: beside a glyph */
   width: 100%;
-  padding: 0 var(--s-3);
+  padding: 0 var(--s-apart);
   border: 0;
   background: none;
-  color: var(--primary);
-  font: 600 var(--t-body) / 1 var(--f-sans);
+  color: var(--act);
+  font: var(--t-strong);
   text-align: start;
   cursor: pointer;
 }
@@ -298,9 +310,9 @@
 }
 
 .fold .count {
-  font-size: var(--t-tiny);
+  font: var(--t-note);
   font-variant-numeric: tabular-nums;
-  color: var(--ink-muted);
+  color: var(--note);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -333,10 +345,10 @@
   inset-inline: 0;
   bottom: var(--inset, 0px);
   box-sizing: border-box;
-  max-height: calc(100% - var(--inset, 0px) - var(--s-4) - 2 * var(--tap));
+  max-height: calc(100% - var(--inset, 0px) - var(--s-section) - 2 * var(--tap));
   overflow-y: auto;
   overscroll-behavior: contain;
-  background: var(--surface);
+  background: var(--sheet);
   transform: translateY(calc((1 - var(--shown, 0)) * 100%));
   pointer-events: auto;
 }
@@ -353,14 +365,16 @@
   content: "";
   width: 2.5rem;
   height: 0.25rem;
-  border-radius: var(--r-pill);
-  background: var(--rule);
+  border-radius: var(--r-round);
+  background: var(--edge);
 }
 
 /* A sheet's header is its title, and the cross at its end says that the press on it closes the sheet. */
 .sheet > .disclosure > .fold {
-  color: var(--ink);
-  font-weight: 700;
+  color: var(--title);
+  font: var(--t-layer);
+  letter-spacing: var(--t-layer-tracking);
+  text-transform: var(--t-layer-case);
 }
 
 .sheet > .disclosure > .fold .chevron {
@@ -368,7 +382,7 @@
   height: auto;
   border: 0;
   transform: none;
-  color: var(--ink-muted);
+  color: var(--note);
   font-size: 1.75em; /* em: a glyph beside the title */
   font-weight: 400;
 }
@@ -379,7 +393,7 @@
 
 /* The body keeps clear of the sheet's sides and of the screen's foot. */
 .sheet > .disclosure > .fold-body {
-  padding: 0 var(--s-3) max(var(--s-3), env(safe-area-inset-bottom));
+  padding: 0 var(--s-apart) max(var(--s-apart), env(safe-area-inset-bottom));
 }
 
 /* An action sheet's actions: a column of full-width buttons. */
@@ -390,62 +404,63 @@
 
 .actions .action {
   width: 100%;
-  padding: 0 var(--s-3);
+  padding: 0 var(--s-apart);
   border: 0;
   background: none;
-  color: var(--primary);
-  font: var(--t-body) / 1 var(--f-sans);
+  color: var(--act);
+  font: var(--t-control);
   text-align: center;
   cursor: pointer;
 }
 
 .actions .action.quiet {
-  color: var(--ink-muted);
+  color: var(--note);
 }
 
 .actions .action.destructive {
-  color: var(--destructive);
+  color: var(--danger);
 }
 
 /* Type words or a day (`Field`): the label, a hint, the control at the thumb's height, and a refusal under it. A field
    of lines is one line high until the host grows it (`grow.ts`), so its line height is a number the host can read.
-   A refusal is drawn in `--destructive`. */
+   A refusal is drawn in `--danger`. */
 .field {
   display: flex;
   flex-direction: column;
-  gap: var(--s-1);
+  gap: var(--s-near);
   min-width: 0;
 }
 
 .field-label {
-  font: 600 var(--t-small) / 1.3 var(--f-sans);
+  font: var(--t-note);
+  font-weight: 600;
 }
 
 .field-hint {
   margin: 0;
-  font: 400 var(--t-small) / 1.3 var(--f-sans);
-  color: var(--ink-muted);
+  font: var(--t-note);
+  color: var(--note);
 }
 
 .field-input {
   box-sizing: border-box;
   width: 100%;
-  padding: var(--s-2) var(--s-3);
-  border: 2px solid var(--edge);
-  border-radius: var(--r-card);
-  background: var(--surface);
+  padding: var(--s-with) var(--s-apart);
+  border: 2px solid var(--field-edge);
+  border-radius: var(--r-control);
+  background: var(--raised);
   color: inherit;
-  font: 400 var(--t-body) / var(--line) var(--f-sans);
-  --edge: var(--rule);
+  font: var(--t-control);
+  --field-edge: var(--edge);
 }
 
 /* A search field's clear cross, drawn here so that its target is a finger's size. A press on a border goes to the
    field, so the field's edge is a shadow and the cross can take the whole height, without the field growing. Forced
    colours drop shadows, so there the edge is an outline, which takes no press either; a thicker one marks the focus. */
 .field-input[type="search"] {
-  padding: calc(var(--s-2) + 2px) calc(var(--s-3) + 2px);
+  padding: calc(var(--s-with) + 2px) calc(var(--s-apart) + 2px);
   border: 0;
-  box-shadow: inset 0 0 0 2px var(--edge);
+  box-shadow: inset 0 0 0 2px var(--field-edge);
 }
 
 @media (forced-colors: active) {
@@ -465,10 +480,10 @@
   box-sizing: border-box;
   width: var(--tap);
   height: var(--tap);
-  margin: calc(-1 * var(--s-2) - 2px) calc(-1 * var(--s-3) - 2px);
+  margin: calc(-1 * var(--s-with) - 2px) calc(-1 * var(--s-apart) - 2px);
   margin-inline-start: 0;
   cursor: pointer;
-  background: var(--ink-muted);
+  background: var(--note);
   --cross:
     linear-gradient(45deg, transparent calc(50% - 1px), currentColor 0 calc(50% + 1px), transparent 0) center / 0.75rem 0.75rem no-repeat,
     linear-gradient(-45deg, transparent calc(50% - 1px), currentColor 0 calc(50% + 1px), transparent 0) center / 0.75rem 0.75rem no-repeat;
@@ -491,13 +506,13 @@ textarea.field-input {
 }
 
 .field-input[aria-invalid="true"] {
-  --edge: var(--destructive);
+  --field-edge: var(--danger);
 }
 
 .field-said {
   margin: 0;
-  font: 400 var(--t-small) / 1.3 var(--f-sans);
-  color: var(--destructive);
+  font: var(--t-note);
+  color: var(--danger);
 }
 
 /* A control whose press waits for its answer (the host sets `aria-busy`). It takes no press. A wait that
@@ -571,18 +586,18 @@ textarea.field-input {
    (`--paper`, `--tag-key`, `--tag-str`, `--tag-comment`, `--tag-num`, `--tag-func`, `--problem`); an unset one leaves the text's own. */
 .sourcefield-editor {
   position: relative;
-  border: 2px solid var(--rule);
-  border-radius: var(--r-card);
-  background: var(--surface);
+  border: 2px solid var(--edge);
+  border-radius: var(--r-control);
+  background: var(--raised);
 }
 
 .sourcefield-shade,
 .sourcefield-text {
   box-sizing: border-box;
   margin: 0;
-  padding: var(--s-3);
+  padding: var(--s-apart);
   border: 0;
-  font: 400 var(--t-small) / 1.5 ui-monospace, monospace;
+  font: var(--t-code);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   tab-size: 2;
@@ -607,7 +622,7 @@ textarea.field-input {
 }
 
 .sourcefield-editor:focus-within {
-  border-color: var(--primary);
+  border-color: var(--act);
 }
 
 .sourcefield-shade [data-tag="typ-key"] { color: var(--tag-key); font-weight: 600; }
@@ -635,23 +650,23 @@ textarea.field-input {
   overflow-y: auto;
   list-style: none;
   border: 2px solid var(--rule);
-  border-radius: var(--r-card);
-  background: var(--surface);
+  border-radius: var(--r-control);
+  background: var(--raised);
 }
 
 .sourcefield-item {
   display: flex;
   justify-content: space-between;
-  gap: var(--s-3);
+  gap: var(--s-apart);
   min-height: var(--tap);
   align-items: center;
-  padding: 0 var(--s-3);
-  font: 400 var(--t-small) / 1.2 ui-monospace, monospace;
+  padding: 0 var(--s-apart);
+  font: var(--t-code);
 }
 
 .sourcefield-item[aria-selected="true"] {
-  background: var(--tint);
-  color: var(--primary);
+  background: var(--chosen);
+  color: var(--act);
 }
 
 .sourcefield-detail {
@@ -659,14 +674,14 @@ textarea.field-input {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--ink-muted);
+  color: var(--note);
 }
 
 .sourcefield-hover,
 .sourcefield-problems,
 .sourcefield-dropped {
   margin: 0.5rem 0;
-  font: 400 var(--t-small) / 1.4 var(--f-sans);
+  font: var(--t-note);
 }
 
 .sourcefield-problems,
@@ -675,15 +690,15 @@ textarea.field-input {
 }
 
 .sourcefield-problems { color: var(--problem); }
-.sourcefield-dropped { color: var(--ink-muted); }
+.sourcefield-dropped { color: var(--note); }
 
 /* The last page that compiled. While the text does not compile it stays, dimmed, so the page the reader had is still there. */
 .sourcefield-preview {
   margin-top: 0.5rem;
   border: 2px solid var(--rule);
-  border-radius: var(--r-card);
+  border-radius: var(--r-control);
   overflow: hidden;
-  padding: var(--s-3);
+  padding: var(--s-apart);
 }
 
 /* The padding round the framed page is the page's paper. */
@@ -707,12 +722,12 @@ textarea.field-input {
    The host (`web/src/prosopon/tiles.ts`) places each tile, crumb row and divider by its rectangle. A tile is a
    query container: a page asks its tile's width, never the window's. One tile alone flows and the document
    scrolls; tiles drawn together stand in what the window's chrome leaves of it, each scrolling itself. It reads
-   --rule, --primary, --tap, --s-1 and --s-6 from the page, besides the properties above. */
+   --rule, --edge, --act, --tap and --s-near from the page, besides the properties above. */
 
 .tile {
   container: tile / inline-size;
   /* Room for a focus ring against the scroller, the same alone as beside another, so the text stays still. */
-  padding: 0 var(--s-1);
+  padding: 0 var(--s-near);
 }
 
 body:has(#view.tiled) {
@@ -800,21 +815,21 @@ body:has(#view.tiled) {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: var(--s-1);
-  height: var(--s-6);
+  width: var(--s-near);
+  height: var(--tap);
   transform: translate(-50%, -50%);
-  background-color: var(--rule);
+  background-color: var(--edge);
 }
 
 .tileline[data-axis="Down"]::after {
-  width: var(--s-6);
-  height: var(--s-1);
+  width: var(--tap);
+  height: var(--s-near);
 }
 
 .tileline:hover::after,
 .tileline.dragged::after,
 .tileline:focus-visible::after {
-  background-color: var(--primary);
+  background-color: var(--act);
 }
 
 .crumbs {
@@ -871,37 +886,37 @@ body:has(#view.tiled) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--s-3);
+  gap: var(--s-apart);
   box-sizing: border-box;
   max-width: 40rem;
   min-height: var(--tap);
-  margin: 0 auto calc(var(--s-4) + max(0px, env(safe-area-inset-bottom) - var(--stand, 0px)));
-  padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4);
-  border-radius: var(--r-card);
+  margin: 0 auto calc(var(--s-apart) + max(0px, env(safe-area-inset-bottom) - var(--stand, 0px)));
+  padding: var(--s-with) var(--s-with) var(--s-with) var(--s-apart);
+  border-radius: var(--r-control);
   background: var(--ink);
-  color: var(--surface);
-  font: 400 var(--t-body) / 1.3 var(--f-sans);
+  color: var(--ground);
+  font: var(--t-control);
 }
 
 .toast[data-foot] {
-  inset-inline: calc(var(--foot-left, 0px) + var(--s-3)) calc(var(--foot-right, 0px) + var(--s-3));
+  inset-inline: calc(var(--foot-left, 0px) + var(--s-apart)) calc(var(--foot-right, 0px) + var(--s-apart));
 }
 
 /* The press is a thumb's height and takes the box's room above and below, so a notice of one line keeps its height. */
 .toast button {
   flex: none;
-  margin-block: calc(-1 * var(--s-2));
+  margin-block: calc(-1 * var(--s-with));
   min-height: var(--tap);
   min-width: var(--tap);
-  padding: 0 var(--s-3);
+  padding: 0 var(--s-apart);
   border: 0;
   background: none;
-  font: 600 var(--t-body) / 1 var(--f-sans);
+  font: var(--t-strong);
   cursor: pointer;
 }
 
 /* A press on a bar whose colours are its own, a notice's or a quiet one in a line at the foot: the bar's ink, underlined.
-   `--primary` cannot be read on it. */
+   `--act` cannot be read on it. */
 .toast button,
 .pinned .button.quiet {
   color: inherit;
@@ -913,7 +928,7 @@ body:has(#view.tiled) {
    colours, `--offline` under the words and `--on-offline` for them; unset, they are a notice's. */
 :where(:root) {
   --offline: var(--ink);
-  --on-offline: var(--surface);
+  --on-offline: var(--ground);
 }
 
 .pinned {
@@ -926,16 +941,16 @@ body:has(#view.tiled) {
 
 .pinned > * {
   margin: 0;
-  padding: 0.5rem 1rem;
+  padding: var(--s-with) var(--s-apart);
   color: var(--on-offline);
-  font-size: 0.85rem;
+  font: var(--t-note);
 }
 
 .line {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--s-3);
+  gap: var(--s-apart);
   min-height: var(--tap);
   max-width: 40rem;
   margin: 0 auto;
@@ -949,14 +964,14 @@ body:has(#view.tiled) {
 .layout-column {
   display: flex;
   flex-direction: column;
-  gap: var(--s-3);
+  gap: var(--s-apart);
 }
 
 .layout-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--s-3);
+  gap: var(--s-apart);
 }
 
 /* A field in a row takes the room that is left, and what stands beside it is level with its foot, where its control
@@ -978,20 +993,20 @@ body:has(#view.tiled) {
 }
 
 .layout-stack > .stack-box {
-  padding: var(--s-4) var(--s-5);
+  padding: var(--s-apart) var(--s-section);
   border: 1px solid var(--rule);
 }
 
 .layout-stack > .stack-badge {
   justify-self: end;
   align-self: start;
-  margin: var(--s-1);
+  margin: var(--s-near);
 }
 
 .layout-tiles {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(8em, 1fr));
-  gap: var(--s-3);
+  gap: var(--s-apart);
 }
 
 /* One item of a list (`item`): a card of a title, its facts and at most one press. An item that opens draws its title as
@@ -1004,36 +1019,36 @@ body:has(#view.tiled) {
   grid-template-areas: "title press" "facts press";
   align-content: center;
   align-items: center;
-  column-gap: var(--s-3);
+  column-gap: var(--s-apart);
   min-height: var(--tap);
-  margin: var(--s-2) 0;
-  padding: var(--s-2) var(--s-3);
+  margin: var(--s-with) 0;
+  padding: var(--s-with) var(--s-apart);
   border: 1px solid var(--rule);
-  border-radius: var(--r-card);
-  background: var(--surface);
+  border-radius: var(--r-control);
+  background: var(--raised);
   color: var(--ink);
   overflow-wrap: anywhere;
 }
 
 /* The chevron that says a tap on the card goes somewhere: a shut fold's, at the card's end. */
 .item:has(> .item-open) {
-  padding-right: calc(var(--s-3) + 1.25em); /* em: room for the glyph */
+  padding-right: calc(var(--s-apart) + 1.25em); /* em: room for the glyph */
 }
 
 .item:has(> .item-open)::before {
   content: "";
   position: absolute;
   /* Level with the press on a tall card, and in the middle of a low one. */
-  top: calc(min(50%, var(--s-2) + var(--tap) / 2) - 0.3em);
-  right: calc(var(--s-3) + 0.2em);
-  color: var(--ink-muted);
+  top: calc(min(50%, var(--s-with) + var(--tap) / 2) - 0.3em);
+  right: calc(var(--s-apart) + 0.2em);
+  color: var(--note);
   pointer-events: none;
 }
 
 .item-title {
   grid-area: title;
   margin: 0;
-  font: 600 var(--t-body) / 1.3 var(--f-sans);
+  font: var(--t-item);
 }
 
 /* The `::after` is the target, so the title's own box keeps the height of its words. */
@@ -1066,7 +1081,7 @@ body:has(#view.tiled) {
 
 .item:has(> .item-open:active),
 .unfolds-head:has(> .unfolds-title:active) {
-  background: var(--tint);
+  background: var(--fill);
 }
 
 .item-open:focus-visible,
@@ -1076,7 +1091,7 @@ body:has(#view.tiled) {
 
 .item-open:focus-visible::after,
 .unfolds-title:focus-visible::after {
-  outline: 2px solid var(--primary);
+  outline: 2px solid var(--act);
   outline-offset: -3px;
 }
 
@@ -1084,8 +1099,8 @@ body:has(#view.tiled) {
   grid-area: facts;
   margin: 0;
   min-width: 0;
-  font: 400 var(--t-small) / 1.3 var(--f-sans);
-  color: var(--ink-muted);
+  font: var(--t-note);
+  color: var(--note);
 }
 
 .item-facts:empty {
@@ -1097,30 +1112,31 @@ body:has(#view.tiled) {
 }
 
 .item.refused {
-  border-color: var(--destructive);
+  border-color: var(--danger);
 }
 
 .item.refused .item-facts {
-  color: var(--destructive);
+  color: var(--danger);
 }
 
 .item-press {
   grid-area: press;
   align-self: start; /* so that the press stays under the thumb when a refusal wraps */
   position: relative;
-  padding: 0 var(--s-3);
-  border: 2px solid var(--rule);
-  border-radius: var(--r-pill);
+  padding: 0 var(--s-apart);
+  border: 2px solid var(--edge);
+  border-radius: var(--r-round);
   background: none;
-  color: var(--primary);
-  font: 600 var(--t-small) / 1 var(--f-sans);
+  color: var(--act);
+  font: var(--t-note);
+  font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
   touch-action: manipulation;
 }
 
 .item-press:active {
-  background: var(--tint);
+  background: var(--fill);
 }
 
 /* An item that opens in place (`unfolds`): a control at the leading edge, a title over its facts, and the body under
@@ -1129,8 +1145,8 @@ body:has(#view.tiled) {
 .unfolding {
   margin: 0;
   padding: 0;
-  border-radius: var(--r-card);
-  background: var(--surface);
+  border-radius: var(--r-control);
+  background: var(--raised);
   list-style: none;
   overflow: clip;
 }
@@ -1158,7 +1174,7 @@ body:has(#view.tiled) {
   align-items: flex-start;
   width: var(--tap);
   height: 100%;
-  padding: var(--s-3) 0 0;
+  padding: var(--s-with) 0 0;
 }
 
 .unfolds-lead > .checkbox,
@@ -1167,7 +1183,7 @@ body:has(#view.tiled) {
 }
 
 .unfolds-lead > .checkbox::before {
-  font-size: var(--t-body);
+  font: var(--t-strong);
 }
 
 .unfolds-head {
@@ -1175,19 +1191,19 @@ body:has(#view.tiled) {
   position: relative;
   box-sizing: border-box;
   min-height: var(--tap);
-  padding: var(--s-3);
-  padding-inline-start: var(--s-2); /* the title clears its own focus ring */
+  padding: var(--s-with) var(--s-apart);
+  padding-inline-start: var(--s-with); /* the title clears its own focus ring */
 }
 
 .unfolds:not(:has(> .unfolds-lead)) > .unfolds-head {
   grid-column: 1 / -1;
-  padding-inline-start: var(--s-3);
+  padding-inline-start: var(--s-apart);
 }
 
 .unfolds-title {
   display: block;
   width: 100%;
-  font: 600 var(--t-body) / 1.3 var(--f-sans);
+  font: var(--t-item);
 }
 
 .unfolds-title[aria-expanded="false"] > .unfolds-words {
@@ -1198,20 +1214,20 @@ body:has(#view.tiled) {
 }
 
 .unfolds-fact {
-  margin-top: var(--s-1);
-  font: 400 var(--t-small) / 1.3 var(--f-sans);
-  color: var(--ink-muted);
+  margin-top: var(--s-near);
+  font: var(--t-note);
+  color: var(--note);
 }
 
 .unfolds-foot {
   grid-area: foot;
-  padding: 0 var(--s-3) var(--s-3);
+  padding: 0 var(--s-apart) var(--s-apart);
 }
 
 .unfolds-body {
   grid-area: body;
   min-width: 0;
-  padding: 0 var(--s-3) var(--s-3);
+  padding: 0 var(--s-apart) var(--s-apart);
 }
 
 /* The padding is the space around the body, so its first and last node keep none there. */
@@ -1224,7 +1240,7 @@ body:has(#view.tiled) {
 }
 
 .unfolds:has(> .unfolds-lead) > :is(.unfolds-foot, .unfolds-body) {
-  padding-inline-start: calc(var(--tap) + var(--s-2));
+  padding-inline-start: calc(var(--tap) + var(--s-with));
 }
 
 /* Every list of `components::lists`: each row a block of its own, without the browser's list marks. */
@@ -1246,20 +1262,27 @@ body:has(#view.tiled) {
 }
 
 .group-heading {
-  margin: var(--s-3) 0 var(--s-2);
+  margin: var(--s-apart) 0 var(--s-with);
+  color: var(--heading);
+  font: var(--t-heading);
+  letter-spacing: var(--t-heading-tracking);
+  text-transform: var(--t-heading-case);
 }
 
 /* The frame of a page (`shell::page`): the way back and the title in a row above the body. */
 .shell > .masthead {
   display: flex;
   align-items: center;
-  gap: var(--s-3);
-  padding: var(--s-3) 0;
+  gap: var(--s-apart);
+  padding: var(--s-apart) 0;
 }
 
 .shell .title {
   margin: 0;
-  font: 700 var(--t-body) / 1.2 var(--f-sans);
+  font: var(--t-title);
+  letter-spacing: var(--t-title-tracking);
+  text-transform: var(--t-title-case);
+  color: var(--title);
 }
 
 /* A page's main act (`shell::Body::Acting`): at the end of the viewport's foot while the body scrolls above it, and
@@ -1270,27 +1293,27 @@ body:has(#view.tiled) {
   bottom: var(--floor, 0px);
   display: flex;
   justify-content: flex-end;
-  padding: var(--s-3) 0;
+  padding: var(--s-apart) 0;
   pointer-events: none; /* beside the button, a tap reaches the row under the strip */
 }
 
 .shell-act > * {
   pointer-events: auto;
-  box-shadow: 0 0 0 var(--s-1) var(--surface);
+  box-shadow: 0 0 0 var(--s-near) var(--ground);
 }
 
 /* A control that takes the focus scrolls clear of the act. */
 .shell:has(> .shell-act) :is(a, button, input, textarea) {
-  scroll-margin-bottom: calc(var(--tap) + var(--s-5) + var(--floor, 0px));
+  scroll-margin-bottom: calc(var(--tap) + var(--s-section) + var(--floor, 0px));
 }
 
 /* Steps in order (`layout::numbered`): a column that keeps the browser's numbers, which hang beside each part. */
 .layout-numbered {
   display: flex;
   flex-direction: column;
-  gap: var(--s-3);
+  gap: var(--s-apart);
   margin: 0;
-  padding-inline-start: var(--s-5);
+  padding-inline-start: var(--s-section);
 }
 
 /* A list with no rows (`lists::Empty`): the words, and under them the act that mends it. */
@@ -1298,7 +1321,7 @@ body:has(#view.tiled) {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--s-3);
+  gap: var(--s-apart);
 }
 
 .pile-without > * {
