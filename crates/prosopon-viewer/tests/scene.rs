@@ -19,9 +19,9 @@ use prodrome::policy::Untrusted;
 use prodrome::reference::Todo;
 use prodrome::registers::Node;
 use prodrome::view::{self, Entry};
-use prodrome_wasm_exports::{Replica, Sender, SideReplica};
+use prodrome_wasm_exports::{Opening, Replica, SideReplica};
 use prosopon_store::address::{Fragment, Key, Objective, Route};
-use prosopon_store::list::{Notice, Object, Unpriced};
+use prosopon_store::list::{Notice, Unpriced};
 use prosopon_viewer::Viewer;
 use serde_json::{Value, json};
 use support::fixture;
@@ -414,24 +414,19 @@ struct Library {
     history: Vec<String>,
 }
 
-/// The objects of the stores at `stores`, as the hosts serve them.
-fn objects(stores: &[&Path]) -> String {
-    let objects: Vec<Object> = stores
+/// The objects of the stores at `stores`, as the page opens a replica on what hosts serve.
+fn objects(stores: &[&Path]) -> Opening {
+    let texts: Vec<String> = stores
         .iter()
         .flat_map(|store| std::fs::read_dir(store.join("objects")).expect("the objects"))
-        .map(|file| {
-            let path = file.expect("a file").path();
-            let name = path.file_stem().and_then(|n| n.to_str()).expect("a name");
-            let text = std::fs::read_to_string(&path).expect("a print");
-            Object::new(&Hash::new(name.to_owned()).expect("a hash"), text)
-        })
+        .map(|file| std::fs::read_to_string(file.expect("a file").path()).expect("a print"))
         .collect();
-    serde_json::to_string(&objects).expect("objects print")
+    let sent = serde_json::to_string(&texts).expect("texts print");
+    Opening::stranger(&sent).expect("a list of texts")
 }
 
 fn library(store: &Path, id: &str) -> Library {
-    let sent = objects(&[store]);
-    let replica = Replica::<Composed<Todo>>::composed(&sent, Sender::Stranger)
+    let replica = Replica::<Composed<Todo>>::composed(objects(&[store]))
         .map(SideReplica::of)
         .expect("the store reads");
     let (_, (nodes, definitions)) = replica.read().expect("the store holds a DAG");
@@ -490,7 +485,7 @@ fn library(store: &Path, id: &str) -> Library {
 /// The price `Plan::read_with` gives each open todo of the stores at `stores`, read together at `NOW` under the group
 /// `objective` of the store whose genesis is `genesis`.
 fn priced_under(stores: &[&Path], genesis: Hash, objective: &str) -> BTreeMap<String, Option<f64>> {
-    let replica = Replica::<Composed<Todo>>::composed(&objects(stores), Sender::Stranger)
+    let replica = Replica::<Composed<Todo>>::composed(objects(stores))
         .map(SideReplica::of)
         .expect("the stores read");
     let (_, (nodes, definitions)) = replica.read().expect("the stores hold a DAG");
@@ -654,11 +649,9 @@ fn joined(names: &[&str]) -> Vec<Joined> {
     let addresses = names
         .iter()
         .map(|name| {
-            let replica = Replica::<Composed<Todo>>::composed(
-                &objects(&[&library_stores().join(name)]),
-                Sender::Stranger,
-            )
-            .expect("the store reads");
+            let replica =
+                Replica::<Composed<Todo>>::composed(objects(&[&library_stores().join(name)]))
+                    .expect("the store reads");
             join::Address {
                 dag: replica.read().expect("a DAG").dag.clone(),
                 pin: join::Pin::Any,
