@@ -142,7 +142,10 @@ pub enum Hearing {
 
 /// Whose the frame of a message from outside is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "host", derive(prodrome_json::FromJson))]
+#[cfg_attr(
+    feature = "host",
+    derive(prodrome_json::FromJson, serde::Serialize, ts_rs::TS)
+)]
 pub enum Whose {
     /// The answer to an ask of the person's step or to a write of theirs, or a message read at a state that includes or
     /// ends a pending write: the asks of the frame are the person's too.
