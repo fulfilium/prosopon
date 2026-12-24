@@ -77,7 +77,7 @@ const about = new URLSearchParams(location.search).get("page") === "about"
 
 plain.mount<sources.Stored | sources.Undone, Source<string> | Fetching>({
   page: about ? "about" : "example",
-  flags: () => (about ? JSON.stringify(-new Date().getTimezoneOffset()) : JSON.stringify({ actor: "ada", epoch: Date.now(), objects: JSON.parse(office.frame()).objects })),
+  flags: () => (about ? JSON.stringify(-new Date().getTimezoneOffset()) : JSON.stringify({ actor: "ada", epoch: Date.now(), store: JSON.parse(office.frame()) })),
   make: flags => (about ? new AboutPage(flags) : new ExamplePage(flags)),
   door,
   // The page asks no write of the host: the runtime sends the tasks itself.

@@ -1,0 +1,3 @@
+/* The style of web/recipes/index.html. */
+:root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif; }
+body { margin: 0 auto; max-width: 40rem; padding: 1rem; }

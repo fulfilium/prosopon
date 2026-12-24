@@ -218,17 +218,20 @@ impl<R: Kept> Recorded for Records<R> {
         let Ok(event) = Event::new(change.id.clone(), at, actor, change.entry.clone());
         Ok(canonical(&event))
     }
+
+    fn event(recorded: &Self::Kind) -> Option<Change<R>> {
+        Some(Change {
+            id: recorded.key().clone(),
+            entry: recorded.body().clone(),
+        })
+    }
 }
 
 impl<R: Kept> Folded<Self> for Records<R> {
     fn read(replica: &Replica<Event<Entry<R>>>) -> Result<Self::Value, String> {
         let read = replica.read().map_err(|refusal| refusal.clone())?;
         let mut value = BTreeMap::new();
-        for event in read.events() {
-            let change = Change {
-                id: event.key().clone(),
-                entry: event.body().clone(),
-            };
+        for change in read.events().filter_map(Self::event) {
             Self::apply(&mut value, &change);
         }
         Ok(value)
@@ -239,8 +242,10 @@ impl<R: Kept> Folded<Self> for Records<R> {
 mod tests {
     use prodrome::literal::codec::Literal;
     use proptest::prelude::*;
+    use viewtree::replica::Store;
 
     use super::*;
+    use crate::shelf::{Shelf, genesis};
 
     #[derive(Clone, Debug, PartialEq, Literal)]
     struct Count {
@@ -275,6 +280,25 @@ mod tests {
                 None => Records::apply(&mut after, &write),
             }
             prop_assert_eq!(after, value);
+        }
+
+        #[test]
+        fn a_sealed_write_is_read_back_from_its_text(
+            id in "[abc]",
+            record in prop::option::of(count()),
+            at in 0..1000_u64,
+        ) {
+            let genesis = genesis::<Records<Count>>("example.test").expect("prints");
+            let mut shelf = Shelf::<Records<Count>>::new("ada", 7, &genesis).expect("reads");
+            let write = Change { id, entry: record.map_or(Entry::Remove, Entry::Put) };
+            let key = shelf.seal(&write, at).expect("seals");
+            let read: Vec<_> = shelf
+                .own()
+                .expect("reads")
+                .into_iter()
+                .map(|own| (own.key, own.at, own.event))
+                .collect();
+            prop_assert_eq!(read, vec![(key, at, write)]);
         }
     }
 }

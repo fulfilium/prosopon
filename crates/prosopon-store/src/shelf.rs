@@ -1,25 +1,27 @@
-//! A Prodrome store as a page's tab holds it: every object the device holds, which of them the person wrote, and the
-//! heads the store of record has said its history reaches.
+//! A Prodrome store as a page's tab holds it: every text the device holds, the words of the ones the store of record
+//! refused, and what the store of record has said that it holds.
 //!
-//! Two shelves that have heard the same objects and the same heads hold the same, in any order of arrival: both are
-//! unions. A write is held at once, and it is settled once it is under the heads.
+//! Two shelves that have heard the same texts hold the same, in any order of arrival: a text is named by its bytes, and
+//! taking is union. A write is held at once, and it is settled once a report of the store of record is over it.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::marker::PhantomData;
 
 use chrono::DateTime;
+use prodrome::dag::Dag;
 use prodrome::event::{Envelope, Hash, canonical_envelope, seal_hash};
+use prodrome::exchange::{Letter, Peer, Report};
 use prodrome::genesis::mk_genesis;
 use prodrome::literal::Datetime;
-use prodrome::registers::Node;
 use prodrome::schema::Schema;
 use prodrome_json::FromJson;
 use prodrome_json::{At as Json, Refused};
 use prodrome_wasm_exports::{Opening, Replica, append};
 use serde::de::DeserializeOwned;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::json;
 use viewtree::At;
-use viewtree::replica::{Answered, Answers, Folds, Own, Stands, Store};
+use viewtree::replica::{Answers, Folds, Own, Stands, Store};
 use viewtree::state::{ObjectKey, Part};
 
 use crate::covers::{covers, refusals};
@@ -35,6 +37,9 @@ pub trait Recorded: Part {
     /// # Errors
     /// The event has no honest print.
     fn print(event: &Self::Event, at: Datetime, actor: &str) -> Result<String, String>;
+    /// The event that `recorded` is the print of: `event(print(e))` is `e`. It is `None` for a record of the schema
+    /// that no event of this part prints.
+    fn event(recorded: &Self::Kind) -> Option<Self::Event>;
 }
 
 /// A part the tab computes from a store of `R`'s schema: `f` over the replica.
@@ -44,31 +49,41 @@ pub trait Folded<R: Recorded>: Part<Event = R::Event> {
     fn read(replica: &Replica<R::Kind>) -> Result<Self::Value, String>;
 }
 
-/// One object of the store as it travels: its name, its print, and, once the store of record has refused it,
-/// the store's words.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson)]
-pub struct Object {
-    pub hash: String,
-    pub text: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub refused: Option<String>,
+/// A letter of the exchange as it travels: its print, in a JSON string.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Posted(pub Letter);
+
+impl Serialize for Posted {
+    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        to.serialize_str(&self.0.print())
+    }
 }
 
-/// What the store of record sends: objects, the heads its history now reaches, and the value of each reading it was
-/// asked for.
+impl<'de> Deserialize<'de> for Posted {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        Letter::parse(&String::deserialize(from)?)
+            .map(Self)
+            .map_err(serde::de::Error::custom)
+    }
+}
+
+impl FromJson for Posted {
+    fn read(at: Json<'_>) -> Result<Self, Refused> {
+        Letter::parse(&at.read::<String>()?)
+            .map(Self)
+            .map_err(|e| Refused::message(&e))
+    }
+}
+
+/// What the store of record sends: its letter, its words for each write it was offered and refused, by the write's
+/// name, and the value of each reading it was asked for, at the history the letter reports.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson)]
 pub struct Stored {
-    pub objects: Vec<Object>,
-    pub heads: Vec<String>,
+    pub letter: Posted,
     #[serde(default)]
-    pub values: BTreeMap<String, Valued>,
-}
-
-/// A value the server computed, and the heads of the store it computed it at.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson)]
-pub struct Valued {
-    pub heads: Vec<String>,
-    pub value: Value,
+    pub refused: BTreeMap<String, String>,
+    #[serde(default)]
+    pub values: BTreeMap<String, Value>,
 }
 
 /// A JSON value, read whole: which part's value it is, only the part that asked for it knows.
@@ -112,15 +127,93 @@ impl FromJson for Value {
     }
 }
 
-/// The replica is rebuilt from the objects held whenever it is read, so a shelf is a plain value that clones.
+/// Texts under the names their bytes give them, the refusals among them, and what they read as. [`Texts::of`] alone
+/// makes one, so the replicas are always those of the texts and the refusals beside them.
+#[derive(Clone)]
+struct Texts<K: Schema> {
+    held: BTreeMap<Hash, String>,
+    /// The first words the store of record refused each text in.
+    refused: BTreeMap<Hash, String>,
+    /// Every text held, refused ones too.
+    all: Replica<K>,
+    /// What the store of record did not refuse.
+    history: Replica<K>,
+}
+
+impl<K: Schema> Texts<K> {
+    /// # Errors
+    /// The texts have no honest reading.
+    fn of(
+        schema: &K::Vocabulary,
+        held: BTreeMap<Hash, String>,
+        refused: BTreeMap<Hash, String>,
+    ) -> Result<Self, String> {
+        let all = replica(schema, &held, &BTreeMap::new())?;
+        let history = if refused.is_empty() {
+            all.clone()
+        } else {
+            replica(schema, &held, &refused)?
+        };
+        Ok(Self {
+            held,
+            refused,
+            all,
+            history,
+        })
+    }
+
+    /// Adds texts, and words of refusal where there are none yet. On an error nothing is added.
+    ///
+    /// # Errors
+    /// The texts have no honest reading.
+    fn take(
+        &mut self,
+        prints: impl IntoIterator<Item = String>,
+        words: BTreeMap<Hash, String>,
+    ) -> Result<(), String> {
+        let (mut held, mut refused) = (self.held.clone(), self.refused.clone());
+        held.extend(
+            prints
+                .into_iter()
+                .map(|print| (Hash::of_bytes(print.as_bytes()), print)),
+        );
+        for (name, words) in words {
+            refused.entry(name).or_insert(words);
+        }
+        if (held.len(), refused.len()) != (self.held.len(), self.refused.len()) {
+            *self = Self::of(self.all.schema(), held, refused)?;
+        }
+        Ok(())
+    }
+}
+
+/// The replica of `held`, without the texts that `refused` names and what rests on them.
+///
+/// # Errors
+/// The texts have no honest reading.
+fn replica<K: Schema>(
+    schema: &K::Vocabulary,
+    held: &BTreeMap<Hash, String>,
+    refused: &BTreeMap<Hash, String>,
+) -> Result<Replica<K>, String> {
+    let rows: Vec<serde_json::Value> = held
+        .iter()
+        .map(|(name, text)| json!({ "hash": name.to_hex(), "text": text, "refused": refused.get(name) }))
+        .collect();
+    let replica = Replica::at(schema.clone(), Opening::keeper(&json!(rows).to_string())?);
+    replica.read()?;
+    Ok(replica)
+}
+
+/// A store in a tab: the texts it holds, and what its store of record has reported.
 pub struct Shelf<R: Recorded> {
     /// Whose writes these are.
     actor: String,
     /// The wall clock, in ms since 1970, when the page's clock read zero.
     epoch: u64,
-    pub(crate) held: BTreeMap<String, Object>,
-    own: BTreeMap<String, (R::Event, u64)>,
-    frontier: BTreeSet<String>,
+    texts: Texts<R::Kind>,
+    server: Peer,
+    part: PhantomData<fn() -> R>,
 }
 
 impl<R: Recorded> Clone for Shelf<R> {
@@ -128,24 +221,30 @@ impl<R: Recorded> Clone for Shelf<R> {
         Self {
             actor: self.actor.clone(),
             epoch: self.epoch,
-            held: self.held.clone(),
-            own: self.own.clone(),
-            frontier: self.frontier.clone(),
+            texts: self.texts.clone(),
+            server: self.server.clone(),
+            part: PhantomData,
         }
     }
 }
 
-/// The first object of the store named `store`, in `R`'s schema: every history of the part is written over it.
+/// The store named `store` before any write, in `R`'s schema: every history of the part is written over it.
 ///
 /// # Errors
 /// The name has no honest genesis.
-pub fn genesis<R: Recorded>(store: &str) -> Result<Object, String> {
+pub fn genesis<R: Recorded>(store: &str) -> Result<Stored, String> {
     let genesis: Envelope<R::Kind> =
         Envelope::Genesis(mk_genesis(store, &"0".repeat(32)).map_err(|e| e.to_string())?);
-    Ok(Object {
-        hash: seal_hash(&genesis).to_hex(),
-        text: canonical_envelope(&genesis),
-        refused: None,
+    Ok(Stored {
+        letter: Posted(Letter {
+            report: Report {
+                both: BTreeSet::new(),
+                more: BTreeSet::from([seal_hash(&genesis)]),
+            },
+            prints: vec![canonical_envelope(&genesis)],
+        }),
+        refused: BTreeMap::new(),
+        values: BTreeMap::new(),
     })
 }
 
@@ -159,41 +258,80 @@ fn instant(ms: u64) -> Result<Datetime, String> {
 }
 
 impl<R: Recorded> Shelf<R> {
-    /// A shelf that holds `objects`, such as the store's genesis. Its writes are `actor`'s, and the page's clock
-    /// read zero at `epoch` ms since 1970.
+    /// A shelf that has heard `opening`. Its writes are `actor`'s, and the page's clock read zero at `epoch` ms
+    /// since 1970.
     ///
     /// # Errors
-    /// The objects have no honest reading.
-    pub fn new(actor: &str, epoch: u64, objects: Vec<Object>) -> Result<Self, String> {
+    /// The texts have no honest reading.
+    pub fn new(actor: &str, epoch: u64, opening: &Stored) -> Result<Self, String> {
         let mut shelf = Self {
             actor: actor.to_owned(),
             epoch,
-            held: BTreeMap::new(),
-            own: BTreeMap::new(),
-            frontier: BTreeSet::new(),
+            texts: Texts::of(&R::vocabulary()?, BTreeMap::new(), BTreeMap::new())?,
+            server: Peer::new([]),
+            part: PhantomData,
         };
-        Store::join(
-            &mut shelf,
-            &Stored {
-                objects,
-                heads: Vec::new(),
-                values: BTreeMap::new(),
-            },
-        )?;
+        shelf.join(opening)?;
         Ok(shelf)
     }
 
-    /// The replica of `held`: the rows of the store of record, with what it refused, and this page's writes.
+    /// The replica of every text held, refused ones too.
+    pub(crate) fn all(&self) -> &Replica<R::Kind> {
+        &self.texts.all
+    }
+
+    /// The replica of the texts held, without those that `refused` names and what rests on them.
     ///
     /// # Errors
-    /// The objects have no honest reading.
-    pub fn replica(held: &BTreeMap<String, Object>) -> Result<Replica<R::Kind>, String> {
-        let objects: Vec<&Object> = held.values().collect();
-        Ok(Replica::at(
-            R::vocabulary()?,
-            Opening::keeper(&json!(objects).to_string())?,
-        ))
+    /// The texts have no honest reading.
+    pub(crate) fn without(
+        &self,
+        refused: &BTreeMap<Hash, String>,
+    ) -> Result<Replica<R::Kind>, String> {
+        replica(self.texts.all.schema(), &self.texts.held, refused)
     }
+
+    /// Takes texts in, each under the name its bytes give it. On an error it takes none.
+    ///
+    /// # Errors
+    /// The texts have no honest reading.
+    pub(crate) fn take(&mut self, prints: impl IntoIterator<Item = String>) -> Result<(), String> {
+        self.texts.take(prints, BTreeMap::new())
+    }
+
+    pub(crate) fn holds(&self, name: &Hash) -> bool {
+        self.texts.held.contains_key(name)
+    }
+
+    /// The person's writes among the texts held, refused ones too: every event of `actor`, with the reading of
+    /// the page's clock at its instant. It is read from the texts, so a write is still theirs after a reload.
+    fn written(&self) -> Result<Vec<(Hash, u64, R::Event)>, String> {
+        Ok(self
+            .all()
+            .read()?
+            .nodes
+            .iter()
+            .filter_map(|node| {
+                let record = node.event()?;
+                let event = (record.actor().as_str() == self.actor)
+                    .then(|| R::event(record))
+                    .flatten()?;
+                Some((*node.name(), self.clock(record.at()), event))
+            })
+            .collect())
+    }
+
+    /// What the page's clock read at `at`, and zero for an instant before the page opened.
+    fn clock(&self, at: Datetime) -> u64 {
+        let ms = prodrome::fpl::instant_of(at).and_utc().timestamp_millis();
+        u64::try_from(ms).map_or(0, |ms| ms.saturating_sub(self.epoch))
+    }
+}
+
+/// The heads as a page names them: a shelf is one store.
+fn named(names: impl IntoIterator<Item = Hash>) -> BTreeMap<String, Vec<String>> {
+    let names = names.into_iter().map(Hash::to_hex).collect();
+    BTreeMap::from([("store".to_owned(), names)])
 }
 
 /// The names of `heads` that are hashes, which are all the shelf ever writes.
@@ -206,72 +344,61 @@ fn hashes(heads: &BTreeMap<String, Vec<String>>) -> impl Iterator<Item = Hash> +
 
 impl<R: Recorded> Store for Shelf<R> {
     type Event = R::Event;
-    type Object = Object;
+    type Letter = Posted;
     type Answer = Stored;
 
     fn seal(&mut self, event: &R::Event, at: u64) -> Result<ObjectKey, String> {
         // The store names an event by what it says, so two taps that say the same thing in the same instant would
         // be one event. Each write is stamped a millisecond after the person's last, at the least.
         let at = self
-            .own
-            .values()
-            .map(|(_, at)| *at)
+            .written()?
+            .iter()
+            .map(|(_, at, _)| *at)
             .max()
             .map_or(at, |last| at.max(last + 1));
         let print = R::print(event, instant(self.epoch.saturating_add(at))?, &self.actor)?;
-        let mut replica = Self::replica(&self.held)?;
+        let mut replica = self.texts.history.clone();
         let answer: serde_json::Value = serde_json::from_str(&append(&mut replica, &print, None)?)
             .map_err(|e| e.to_string())?;
         let hash = answer["hash"].as_str().ok_or("the store named no object")?;
-        for object in answer["objects"].as_array().into_iter().flatten() {
-            let object: Object =
-                serde_json::from_value(object.clone()).map_err(|e| e.to_string())?;
-            self.held.insert(object.hash.clone(), object);
-        }
-        self.own
-            .entry(hash.to_owned())
-            .or_insert_with(|| (event.clone(), at));
+        let objects = answer["objects"].as_array().into_iter().flatten();
+        self.take(objects.filter_map(|object| Some(object["text"].as_str()?.to_owned())))?;
         Ok(ObjectKey(hash.to_owned()))
     }
 
-    fn object(&self, key: &ObjectKey) -> Result<Object, String> {
-        self.held
-            .get(&key.0)
-            .cloned()
-            .ok_or_else(|| format!("no object {} is held", key.0))
+    fn letter(&self) -> Result<Posted, String> {
+        let mine = self.texts.history.read()?.dag;
+        let letter = self
+            .server
+            .letter(mine, |name| Dag::print(mine, name), usize::MAX);
+        letter.map(Posted).map_err(|e| e.to_string())
     }
 
     fn join(&mut self, answer: &Stored) -> Result<(), String> {
-        let mut held = self.held.clone();
-        for object in &answer.objects {
-            let there = held.entry(object.hash.clone()).or_insert_with(|| Object {
-                refused: None,
-                ..object.clone()
-            });
-            there.refused = there.refused.take().or_else(|| object.refused.clone());
-        }
-        Self::replica(&held)?.read()?;
-        self.held = held;
-        self.frontier.extend(answer.heads.iter().cloned());
-        for valued in answer.values.values() {
-            self.frontier.extend(valued.heads.iter().cloned());
-        }
+        let Posted(Letter { report, prints }) = &answer.letter;
+        let refused = answer
+            .refused
+            .iter()
+            .map(|(name, words)| {
+                let name = Hash::new(name.as_str()).map_err(|e| e.to_string())?;
+                Ok((name, words.clone()))
+            })
+            .collect::<Result<_, String>>()?;
+        self.texts.take(prints.iter().cloned(), refused)?;
+        self.server.hear(report.clone());
         Ok(())
     }
 
     fn own(&self) -> Result<Vec<Own<R::Event>>, String> {
-        let refused = refusals(&Self::replica(&self.held)?)?;
+        let refused = refusals(&self.texts.history)?;
         Ok(self
-            .own
-            .iter()
-            .map(|(name, (event, at))| Own {
-                key: ObjectKey(name.clone()),
-                at: *at,
-                event: event.clone(),
-                stands: match Hash::new(name.as_str())
-                    .ok()
-                    .and_then(|hash| refused.get(&hash))
-                {
+            .written()?
+            .into_iter()
+            .map(|(name, at, event)| Own {
+                key: ObjectKey(name.to_hex()),
+                at,
+                event,
+                stands: match refused.get(&name) {
                     Some(words) => Stands::Refused {
                         words: words.clone(),
                     },
@@ -282,32 +409,40 @@ impl<R: Recorded> Store for Shelf<R> {
     }
 
     fn heads(&self) -> Result<BTreeMap<String, Vec<String>>, String> {
-        let replica = Self::replica(&self.held)?;
-        let read = replica.read()?;
-        let rested: BTreeSet<&Hash> = read.nodes.iter().flat_map(Node::parents).collect();
-        let tips = read
-            .nodes
-            .iter()
-            .map(Node::name)
-            .filter(|name| !rested.contains(name))
-            .map(|name| name.to_hex())
-            .collect();
-        Ok(BTreeMap::from([("store".to_owned(), tips)]))
+        Ok(named(self.texts.history.read()?.dag.tips()))
     }
 
-    fn frontier(&self) -> BTreeMap<String, Vec<String>> {
-        BTreeMap::from([("store".to_owned(), self.frontier.iter().cloned().collect())])
+    fn taken(&self) -> Result<BTreeSet<ObjectKey>, String> {
+        // A refusal takes a write out of the history, and not out of what the store has said.
+        let reached = self
+            .server
+            .reached(self.all().read()?.dag)
+            .map_err(|e| e.to_string())?;
+        Ok(self
+            .written()?
+            .iter()
+            .filter(|(name, ..)| reached.contains(name))
+            .map(|(name, ..)| ObjectKey(name.to_hex()))
+            .collect())
+    }
+
+    fn said(answer: &Stored) -> BTreeMap<String, Vec<String>> {
+        let Report { both, more } = &answer.letter.0.report;
+        named(both | more)
     }
 
     fn under(&self, heads: &BTreeMap<String, Vec<String>>) -> Result<BTreeSet<ObjectKey>, String> {
-        let replica = Self::replica(&self.held)?;
         let at = At {
             read: heads.clone(),
             waiting: Vec::new(),
             refused: Vec::new(),
         };
-        let own = self.own.keys().cloned().map(ObjectKey).collect();
-        Ok(covers(&replica, Some(&at), &own)?.includes)
+        let own = self
+            .written()?
+            .iter()
+            .map(|(name, ..)| ObjectKey(name.to_hex()))
+            .collect();
+        Ok(covers(&self.texts.history, Some(&at), &own)?.includes)
     }
 
     fn descends(
@@ -315,30 +450,24 @@ impl<R: Recorded> Store for Shelf<R> {
         new: &BTreeMap<String, Vec<String>>,
         old: &BTreeMap<String, Vec<String>>,
     ) -> Result<bool, String> {
-        let replica = Self::replica(&self.held)?;
-        let seen = replica.read()?.dag.closure(hashes(new));
+        let seen = self.texts.history.read()?.dag.closure(hashes(new));
         Ok(hashes(old).all(|head| seen.contains(&head)))
     }
 }
 
 impl<R: Recorded, P: Folded<R>> Folds<P> for Shelf<R> {
     fn fold(&self) -> Result<P::Value, String> {
-        P::read(&Self::replica(&self.held)?)
+        P::read(&self.texts.history)
     }
 }
 
 impl<R: Recorded, P: Part<Event = R::Event, Value: DeserializeOwned>> Answers<P> for Shelf<R> {
-    fn answered(answer: &Stored, reading: &str) -> Result<Option<Answered<P::Value>>, String> {
+    fn answered(answer: &Stored, reading: &str) -> Result<Option<P::Value>, String> {
         answer
             .values
             .get(reading)
-            .map(|valued| {
-                let value = serde_json::from_value(valued.value.0.clone())
-                    .map_err(|e| format!("{reading}: {e}"))?;
-                Ok(Answered::new(
-                    BTreeMap::from([("store".to_owned(), valued.heads.clone())]),
-                    value,
-                ))
+            .map(|value| {
+                serde_json::from_value(value.0.clone()).map_err(|e| format!("{reading}: {e}"))
             })
             .transpose()
     }

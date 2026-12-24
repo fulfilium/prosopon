@@ -194,19 +194,19 @@ app.scene("a write the store has not taken in ten seconds says it is still tryin
   await app.page.screenshot(join(SHOTS, "tasks-3-still-trying.png"));
 });
 
-app.scene("a write kept on the device for want of the connection is one line for the page", async () => {
+app.scene("a write that waits for the connection is one line for the page, which says to keep it open", async () => {
   await app.page.navigate(`${BASE}?answer=offline`);
   await app.page.waitFor(`${states}.length === 2`);
   const before = await app.page.evaluate(heights);
   await app.page.clickNode(`document.querySelectorAll(".item-press")[0]`);
   await app.page.waitFor(`${states}[0] === "Done"`);
-  await app.page.waitFor(`document.querySelector(".pinned")?.textContent?.startsWith("Offline.") === true`);
+  await app.page.waitFor(`document.querySelector(".pinned")?.textContent?.startsWith("Offline. Your changes go when the connection is back. Keep this page open until then.") === true`);
   assert.deepEqual(await app.page.evaluate(heights), before, "no row changed its height");
-  await app.page.screenshot(join(SHOTS, "tasks-4-kept-here.png"));
+  await app.page.screenshot(join(SHOTS, "tasks-4-offline.png"));
 });
 
 // The count of tasks added is the server's: the page shows its newest answer, plus one for each of the person's own adds
-// it does not cover yet, so a tap counts at once, and a tap with the server out of reach counts and is kept here.
+// it does not cover yet, so a tap counts at once, and a tap with the server out of reach counts too.
 const added = `document.querySelector(".added")?.textContent`;
 
 app.scene("a task added counts at once, and the server's next answer agrees", async () => {
@@ -224,14 +224,14 @@ app.scene("a task added counts at once, and the server's next answer agrees", as
   await app.page.screenshot(join(SHOTS, "added-4-done.png"));
 });
 
-app.scene("a task added while the server is out of reach counts at once and is kept here", async () => {
+app.scene("a task added while the server is out of reach counts at once and goes on counting", async () => {
   await app.page.navigate(`${BASE}?answer=drops`);
   await app.page.waitFor(`${added} === "Tasks added: 2"`);
   await app.page.click(".addtask");
   assert.equal(await app.page.evaluate(added), "Tasks added: 3", "the tap counts in the same frame");
   await app.page.waitFor(`document.querySelector(".pinned")?.textContent?.startsWith("Offline.") === true`);
-  assert.equal(await app.page.evaluate(added), "Tasks added: 3", "the count keeps the add while it is kept here");
-  await app.page.screenshot(join(SHOTS, "added-3-kept-here.png"));
+  assert.equal(await app.page.evaluate(added), "Tasks added: 3", "the count keeps the add while it waits");
+  await app.page.screenshot(join(SHOTS, "added-3-offline.png"));
   await app.page.evaluate(`window.scrollTo(0, document.documentElement.scrollHeight)`);
   assert.equal(
     await app.page.evaluate(
@@ -240,7 +240,7 @@ app.scene("a task added while the server is out of reach counts at once and is k
     true,
     "at the page's end the offline line is under the last row and covers nothing",
   );
-  await app.page.screenshot(join(SHOTS, "added-3b-kept-here-end.png"));
+  await app.page.screenshot(join(SHOTS, "added-3b-offline-end.png"));
 });
 
 // The About page only reads: two answers of the office, and no store of its own. Its three standings are photographed at

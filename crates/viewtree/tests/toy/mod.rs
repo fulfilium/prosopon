@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_json::FromJson;
 use serde::Serialize;
-use viewtree::replica::{Answered, Answers, Folds, Own, Stands, Store};
+use viewtree::replica::{Answers, Folds, Own, Stands, Store};
 use viewtree::state::{ObjectKey, Part, Writers};
 
 /// The name of the toy store in a set of heads.
@@ -54,39 +54,36 @@ pub struct Entry {
     pub row: u8,
 }
 
-/// The tally the store of record computed, at the writes it names.
-#[derive(Debug, Clone, PartialEq, Eq, FromJson)]
-pub struct Valued {
-    pub heads: Vec<String>,
-    pub value: u64,
-}
-
 /// What the store of record sends: its chain as it held it, the writes it refused in its words, and the readings
-/// asked for.
+/// asked for, computed over that chain.
 #[derive(Debug, Clone, PartialEq, Eq, FromJson)]
 pub struct Answer {
     pub log: Vec<Entry>,
     pub refused: BTreeMap<String, String>,
-    pub values: BTreeMap<String, Valued>,
+    pub values: BTreeMap<String, u64>,
 }
 
-/// What the tab holds: its own writes in the order sealed, the longest chain heard, the refusals heard, and the
-/// writes the store of record's frontier covers.
+/// What the tab holds: its own writes in the order sealed, the longest chain heard, and the refusals heard.
 #[derive(Debug, Clone, Default)]
 pub struct Held {
     own: Vec<(ObjectKey, u8, u64)>,
     log: Vec<Entry>,
     refused: BTreeMap<String, String>,
-    frontier: BTreeSet<String>,
 }
 
 fn keys(heads: &BTreeMap<String, Vec<String>>) -> BTreeSet<String> {
     heads.get(LOG).into_iter().flatten().cloned().collect()
 }
 
+/// The heads that name a chain.
+fn chain(log: &[Entry]) -> BTreeMap<String, Vec<String>> {
+    let names = log.iter().map(|entry| entry.key.clone()).collect();
+    BTreeMap::from([(LOG.to_owned(), names)])
+}
+
 impl Store for Held {
     type Event = u8;
-    type Object = Entry;
+    type Letter = Vec<Entry>;
     type Answer = Answer;
 
     fn seal(&mut self, row: &u8, at: u64) -> Result<ObjectKey, String> {
@@ -95,15 +92,17 @@ impl Store for Held {
         Ok(key)
     }
 
-    fn object(&self, key: &ObjectKey) -> Result<Entry, String> {
-        self.own
+    fn letter(&self) -> Result<Vec<Entry>, String> {
+        let taken = self.taken()?;
+        Ok(self
+            .own
             .iter()
-            .find(|(k, ..)| k == key)
-            .map(|(k, row, _)| Entry {
-                key: k.0.clone(),
+            .filter(|(key, ..)| !taken.contains(key) && !self.refused.contains_key(&key.0))
+            .map(|(key, row, _)| Entry {
+                key: key.0.clone(),
                 row: *row,
             })
-            .ok_or_else(|| format!("no write {}", key.0))
+            .collect())
     }
 
     fn join(&mut self, answer: &Answer) -> Result<(), String> {
@@ -111,11 +110,6 @@ impl Store for Held {
             self.log.clone_from(&answer.log);
         }
         self.refused.extend(answer.refused.clone());
-        self.frontier
-            .extend(answer.log.iter().map(|entry| entry.key.clone()));
-        for valued in answer.values.values() {
-            self.frontier.extend(valued.heads.iter().cloned());
-        }
         Ok(())
     }
 
@@ -150,8 +144,12 @@ impl Store for Held {
         )]))
     }
 
-    fn frontier(&self) -> BTreeMap<String, Vec<String>> {
-        BTreeMap::from([(LOG.to_owned(), self.frontier.iter().cloned().collect())])
+    fn taken(&self) -> Result<BTreeSet<ObjectKey>, String> {
+        self.under(&chain(&self.log))
+    }
+
+    fn said(answer: &Answer) -> BTreeMap<String, Vec<String>> {
+        chain(&answer.log)
     }
 
     fn under(&self, heads: &BTreeMap<String, Vec<String>>) -> Result<BTreeSet<ObjectKey>, String> {
@@ -186,13 +184,8 @@ impl Folds<Marks> for Held {
 }
 
 impl Answers<Tally> for Held {
-    fn answered(answer: &Answer, reading: &str) -> Result<Option<Answered<u64>>, String> {
-        Ok(answer.values.get(reading).map(|valued| {
-            Answered::new(
-                BTreeMap::from([(LOG.to_owned(), valued.heads.clone())]),
-                valued.value,
-            )
-        }))
+    fn answered(answer: &Answer, reading: &str) -> Result<Option<u64>, String> {
+        Ok(answer.values.get(reading).copied())
     }
 }
 
@@ -216,8 +209,8 @@ pub const NO: &str = "No such row.";
 
 impl Record {
     /// Takes what is sent, but a mark past the board.
-    pub fn take(&mut self, objects: &[Entry]) {
-        for entry in objects {
+    pub fn take(&mut self, sent: &[Entry]) {
+        for entry in sent {
             if entry.row >= REFUSED_FROM {
                 self.refused.insert(entry.key.clone(), NO.to_owned());
             } else if !self.log.contains(entry) {
@@ -226,24 +219,21 @@ impl Record {
         }
     }
 
-    /// The tally over the first `n` writes of the chain, at those writes.
-    pub fn tally(&self, n: usize) -> Valued {
-        let at = &self.log[..n.min(self.log.len())];
-        Valued {
-            heads: at.iter().map(|entry| entry.key.clone()).collect(),
-            value: at.len() as u64,
-        }
+    /// The answer: the chain and the refusals, and the tally over the chain when it is asked for.
+    pub fn answer(&self, readings: &[String]) -> Answer {
+        self.answer_at(self.log.len(), readings)
     }
 
-    /// The answer: the chain and the refusals, and the tally over the whole chain when it is asked for.
-    pub fn answer(&self, readings: &[String]) -> Answer {
+    /// The answer the store gave when it held the first `n` writes of its chain.
+    pub fn answer_at(&self, n: usize, readings: &[String]) -> Answer {
+        let log = self.log[..n.min(self.log.len())].to_vec();
         let values = readings
             .iter()
             .filter(|reading| reading.as_str() == TALLY)
-            .map(|reading| (reading.clone(), self.tally(self.log.len())))
+            .map(|reading| (reading.clone(), log.len() as u64))
             .collect();
         Answer {
-            log: self.log.clone(),
+            log,
             refused: self.refused.clone(),
             values,
         }
