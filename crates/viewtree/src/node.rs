@@ -355,7 +355,7 @@ pub enum When {
     /// At the click, as any button: a finger that slides off takes it back.
     Release,
     /// As the finger comes down, for a control that is played: nothing takes it back, and a scroll that starts on it
-    /// presses it.
+    /// presses it. Each finger that lands presses.
     Down,
 }
 

@@ -535,8 +535,9 @@ export class Page {
           if (aim.down === null) { aim.down = inside(e); aim.at = name(e.target); }
           if (!aim.down) swallow(e);
         } else if (e.type === "prosopon:taken" || (e.type === "click" && !e.isTrusted)) {
+          // What the page did before the press went down says nothing of the press.
           if (aim.down === false) swallow(e);
-          else if (inside(e)) aim.taken = true;
+          else if (aim.down === true && inside(e)) aim.taken = true;
         } else if (aim.taken) {
           return;
         } else if (e.type === "click") {
@@ -632,6 +633,12 @@ export class Page {
   }
 
   async press(key: string, modifiers: KeyModifiers = {}): Promise<void> {
+    await this.key("Down", key, modifiers);
+    await this.key("Up", key, modifiers);
+  }
+
+  /** One step of a key: going down, repeating because it is held, or coming up. */
+  async key(step: "Down" | "Repeat" | "Up", key: string, modifiers: KeyModifiers = {}): Promise<void> {
     const spec = keySpec(key);
     const bits =
       (modifiers.alt === true ? ALT : 0) |
@@ -641,12 +648,14 @@ export class Page {
     // A modified key produces no character; sending one would type a letter into the field.
     const text = bits === 0 || bits === SHIFT ? spec.text : undefined;
     const base = { key: spec.key, code: spec.code, windowsVirtualKeyCode: spec.keyCode, modifiers: bits };
-    await this.command("Input.dispatchKeyEvent", {
-      ...base,
-      type: text === undefined ? "rawKeyDown" : "keyDown",
-      ...(text === undefined ? {} : { text }),
-    });
-    await this.command("Input.dispatchKeyEvent", { ...base, type: "keyUp" });
+    if (step === "Up") await this.command("Input.dispatchKeyEvent", { ...base, type: "keyUp" });
+    else
+      await this.command("Input.dispatchKeyEvent", {
+        ...base,
+        type: text === undefined ? "rawKeyDown" : "keyDown",
+        autoRepeat: step === "Repeat",
+        ...(text === undefined ? {} : { text }),
+      });
   }
 
   /** Intercept what `fragments` name with `verdict`; holding a POST is the only race-free check of optimism. */
