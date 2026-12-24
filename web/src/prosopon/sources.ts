@@ -37,12 +37,15 @@ export namespace sources {
   }
 
   // The address of a page that keeps its place in the fragment, for its host's `address`; it is not a source of a program's
-  // `Sub`. A move is told as the input `Moved`, which is the person's, so the page shows the place at once.
+  // `Sub`. A move is told as the input `Moved`, which is the person's, so the page shows the place at once. The browser is
+  // told that the page draws the place itself, so it scrolls after the drawing: a new place stands at its top, and one the
+  // person goes back to stands where they left it.
   export const address: host.Address<Extract<Input<never, never, never>, { readonly type: "Moved" }>> = {
     input: () => ({ type: "Moved", hash: location.hash }),
     hear: moved => {
-      addEventListener("hashchange", moved)
-      return () => removeEventListener("hashchange", moved)
+      const moves = (e: NavigateEvent): void => (e.hashChange ? e.intercept({ handler: async () => moved() }) : undefined)
+      navigation.addEventListener("navigate", moves)
+      return () => navigation.removeEventListener("navigate", moves)
     },
   }
 
