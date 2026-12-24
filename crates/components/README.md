@@ -79,10 +79,13 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
 - A `Label` is words, and perhaps a count a screen reader names.
 - `laws` holds the checks every part must pass: the draw is idempotent, and everything a tap lands on, a node a gesture drives included, carries the class `tap`; a field has one label that names its
   one control, and a refusal is marked on the control, named by it and drawn once.
-- `web/src/prosopon/tokens.css` is the look as custom properties, each with a default (colour, space, type, shape, layer, motion). Its motion block is written from
-  `components::motion` by `tests/contract.rs`, which fails when the file is stale. A page links it first and overrides a token on `:root`.
+- `look` is the look as a function: `tokens_css(&Look)` writes every custom property that the parts read, light and dark,
+  from a colour, two papers, the voices, the body size, a ratio, a unit and a corner. Its laws run over random looks: words
+  read on every ground where they may stand. `PLAIN` is the default and `WARM` is the maintainer's (`docs/look.md`).
+- `web/src/prosopon/tokens.css` is `tokens_css(&PLAIN)`, written by `tests/contract.rs`, which fails when the file is stale.
+  A page links it first. An application with a look of its own links the file it wrote from its own `Look` instead.
 - `web/src/prosopon/components.css` gives `.tap` its thumb height, `.choice` its look, `.toggle` (and, as a switch, its track), `.checkbox`, `.button`, `.fold`, `.unfolds`, `.field`, `.sheet` and `.actions` their looks,
-  over the tokens, with no colour, duration or size of its own that a token names.
+  over the tokens, with no colour and no duration of its own.
 - `components.ts`, written by `scripts/wire.sh`, holds the wire types of `Settle`, `Share`, `PointerEvent`, `Inset` and `Key`.
 - A view hands the CSS a number as `data-prop-x`, which the painter also sets as the custom property `--x`: a sheet's
   `--shown` and `--inset`.

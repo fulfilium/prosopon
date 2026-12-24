@@ -1,67 +1,77 @@
-/* The look of the components as custom properties, each with a default (docs/components.md §5). A page links this
-   file before `components.css` and changes a token by setting it on :root after. `components.css` holds no
-   colour, no duration and no size of its own: it reads these. */
+/* Written from `components::look`; do not edit. A page links this file before `components.css`. */
 
 :root {
-  /* colour */
-  --ink: #1b1d21;
-  --ink-muted: #5d636d;
-  --surface: #fff;
-  --rule: #8a8f98;
-  --primary: #1f4fd8;
-  --on-primary: #fff;
-  --tint: #e3ecff;
-  --destructive: #b3261e;
-  --scrim: rgb(0 0 0 / 40%);
-
-  /* space */
-  --s-1: 4px;
-  --s-2: 8px;
-  --s-3: 12px;
-  --s-4: 24px;
-  --s-5: 32px;
-  --s-6: 48px;
+  --ground: #f2f3f5;
+  --raised: #ffffff;
+  --sheet: #f2f3f5;
+  --fill: #dde0e5;
+  --chosen: #c8d6f4;
+  --ink: #1f2227;
+  --note: #4d5055;
+  --title: #1f2227;
+  --heading: #1f2227;
+  --act: #0055ac;
+  --main: #0064d0;
+  --on-main: #fbfcfe;
+  --rule: #cfd3d9;
+  --edge: #74777d;
+  --danger: #a7080f;
+  --scrim: #14161b99;
+  --t-title: 700 1.7280rem / 1.289 system-ui, sans-serif;
+  --t-title-tracking: -0.02em;
+  --t-title-case: none;
+  --t-layer: 700 1.2000rem / 1.417 system-ui, sans-serif;
+  --t-layer-tracking: -0.02em;
+  --t-layer-case: none;
+  --t-heading: 600 1.0000rem / 1.500 system-ui, sans-serif;
+  --t-heading-tracking: 0em;
+  --t-heading-case: none;
+  --t-item: 600 1.0954rem / 1.456 system-ui, sans-serif;
+  --t-read: 400 1.0000rem / 1.500 system-ui, sans-serif;
+  --t-control: 400 1.0000rem / 1.500 system-ui, sans-serif;
+  --t-strong: 600 1.0000rem / 1.500 system-ui, sans-serif;
+  --t-note: 400 0.8333rem / 1.600 system-ui, sans-serif;
+  --t-code: 400 0.8333rem / 1.600 ui-monospace, monospace;
+  --s-near: 4px;
+  --s-with: 8px;
+  --s-apart: 16px;
+  --s-section: 32px;
+  --r-control: 12px;
+  --r-round: 999px;
   --tap: 44px;
-  --line: 1.4; /* the height of a line of running text, as a multiple of its size */
-
-  /* type */
-  --f-sans: system-ui, sans-serif;
-  --t-body: 16px;
-  --t-small: 14px;
-  --t-tiny: 12px;
-
-  /* shape, layer */
-  --r-pill: 999px;
-  --r-card: 8px;
   --z-foot: 90;
   --z-sheet: 100;
   --z-toast: 110;
+  --m-quick: 120ms;
+  --m-sheet: 280ms;
+  --m-toast: 5000ms;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --ink: #e8eaed;
-    --ink-muted: #a0a6b0;
-    --surface: #15171a;
-    --rule: #5d636d;
-    --primary: #8fb0ff;
-    --on-primary: #101820;
-    --tint: #22304f;
-    --destructive: #ff8a80;
+    --ground: #0c0d0f;
+    --raised: #1c1d1f;
+    --sheet: #141517;
+    --fill: #282b31;
+    --chosen: #204067;
+    --ink: #e4e8ef;
+    --note: #ced1d8;
+    --title: #e4e8ef;
+    --heading: #e4e8ef;
+    --act: #a8c4fb;
+    --main: #0065d3;
+    --on-main: #fbfcfe;
+    --rule: #30333a;
+    --edge: #a5a8ae;
+    --danger: #fec0af;
+    --scrim: #0000008c;
   }
-}
-
-/* BEGIN motion: written by `cargo test -p components --test contract` from `components::motion`; do not edit. */
-:root {
-  --m-quick: 120ms;
-  --m-sheet: 280ms;
-  --m-toast: 5000ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
   :root {
     --m-quick: 0ms;
     --m-sheet: 0ms;
+    --m-toast: 5000ms;
   }
 }
-/* END motion */

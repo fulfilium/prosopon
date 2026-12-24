@@ -33,30 +33,3 @@ pub fn typescript() -> String {
         ],
     )
 }
-
-const BEGIN: &str = "/* BEGIN motion: written by `cargo test -p components --test contract` from `components::motion`; do not edit. */";
-const END: &str = "/* END motion */";
-
-/// `tokens.css` with the block between its two markers replaced by the durations of [`crate::motion::ALL`].
-///
-/// # Panics
-/// When `css` lacks either marker, which is a hand edit of the file.
-#[must_use]
-pub fn tokens_css(css: &str) -> String {
-    use crate::motion::ALL;
-    use std::fmt::Write;
-    let (head, rest) = css
-        .split_once(BEGIN)
-        .expect("tokens.css has its BEGIN marker");
-    let (_, tail) = rest.split_once(END).expect("tokens.css has its END marker");
-    let mut out = format!("{head}{BEGIN}\n:root {{\n");
-    for t in ALL {
-        writeln!(out, "  {}: {}ms;", t.name, t.ms).expect("a String takes writes");
-    }
-    out.push_str("}\n\n@media (prefers-reduced-motion: reduce) {\n  :root {\n");
-    for t in ALL.iter().filter(|t| t.reduced_ms() != t.ms) {
-        writeln!(out, "    {}: {}ms;", t.name, t.reduced_ms()).expect("a String takes writes");
-    }
-    write!(out, "  }}\n}}\n{END}{tail}").expect("a String takes writes");
-    out
-}
