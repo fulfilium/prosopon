@@ -1,5 +1,5 @@
 //! The example's store of record, kept in the browser page: no server runs behind it. It holds two tasks, takes the
-//! objects a page sends and answers with everything it holds, and with the count of tasks added when the page asks
+//! texts a page sends and answers with those the page lacks, and with the count of tasks added when the page asks
 //! for the reading `added`, and answers a GET of the paths `ADDED_AT` and `HELD_AT` with a count. It refuses every lifecycle write about the second task in its
 //! words, which is how the page shows a refusal.
 
@@ -68,7 +68,7 @@ fn closed(event: &Composed<Todo>) -> Option<String> {
 pub fn get(office: &Office<Tasks>, path: &str) -> Result<String, String> {
     let count = match path {
         ADDED_AT => office.read::<Added>()?,
-        HELD_AT => office.frame(&[])?.objects.len() as u64,
+        HELD_AT => office.frame(&[])?.letter.0.prints.len() as u64,
         other => return Err(format!("no answer at {other}")),
     };
     Ok(count.to_string())
@@ -104,7 +104,7 @@ mod browser {
             super::get(&self.0, path).map_err(|e| JsError::new(&e))
         }
 
-        /// Takes a page's send and answers with the frame.
+        /// Takes a page's send and answers it.
         pub fn send(&mut self, body: &str) -> Result<String, JsError> {
             self.0.send(body).map_err(|e| JsError::new(&e))
         }

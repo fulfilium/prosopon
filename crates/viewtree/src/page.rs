@@ -26,11 +26,11 @@
 //! ```compile_fail,E0616
 //! use viewtree::page::{Model, Writes};
 //! use viewtree::replica::Store;
-//! use viewtree::state::{ObjectKey, Shared};
+//! use viewtree::state::Shared;
 //!
-//! // A host, or a page, that tried to post a write itself would need the store's object for it.
-//! fn post<G: Writes>(model: &Model<G>, key: &ObjectKey) -> <<G::State as Shared>::Store as Store>::Object {
-//!     G::State::store(&model.0.replica).object(key).unwrap()
+//! // A host, or a page, that tried to post a write itself would need the store's letter that carries it.
+//! fn post<G: Writes>(model: &Model<G>) -> <<G::State as Shared>::Store as Store>::Letter {
+//!     G::State::store(&model.0.replica).letter().unwrap()
 //! }
 //! ```
 
@@ -38,7 +38,7 @@ use std::collections::BTreeSet;
 use std::convert::Infallible;
 use std::marker::PhantomData;
 
-use crate::gap::kept_line;
+use crate::gap::offline_line;
 use crate::node::{Node, Tag, el, text};
 use crate::program::Program;
 use crate::replica::{self, Reach, Store};
@@ -131,17 +131,14 @@ impl Asking for () {
     type Ask = Infallible;
 }
 
-/// The runtime's source: the writes to send and the readings to ask for, each answered with what the store holds,
-/// or, while the store is out of reach, a wait for the network. With no writes to send, `Send` is a read of the store
-/// of record. A host serves it again after a pause, so that what other devices write is heard.
+/// The runtime's source: the letter to send and the readings to ask for, answered with what the page lacks, or, while
+/// the store is out of reach, a wait for the network. A letter with no write in it is a read of the store of record. A
+/// host serves it again after a pause, so that what other devices write is heard.
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "host", derive(serde::Serialize, ts_rs::TS))]
 #[cfg_attr(feature = "host", serde(tag = "type"))]
-pub enum Syncing<O> {
-    Send {
-        objects: Vec<O>,
-        readings: Vec<String>,
-    },
+pub enum Syncing<L> {
+    Send { letter: L, readings: Vec<String> },
     Wait,
 }
 
@@ -157,8 +154,8 @@ pub struct Undo {
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "host", derive(serde::Serialize, ts_rs::TS))]
 #[cfg_attr(feature = "host", serde(untagged))]
-pub enum Source<O> {
-    Store(Syncing<O>),
+pub enum Source<L> {
+    Store(Syncing<L>),
     Undo(Undo),
 }
 
@@ -219,7 +216,7 @@ pub struct Running<G: Writes> {
     /// The person's writes the store has neither taken nor refused.
     unanswered: BTreeSet<ObjectKey>,
     /// What the source sends, kept with the reading it was made with.
-    syncing: Syncing<<Of<G> as Store>::Object>,
+    syncing: Syncing<<Of<G> as Store>::Letter>,
     /// What the person can undo; `None` once it no longer stands.
     offered: Option<Offered<<G::State as Parts>::Write>>,
 }
@@ -284,8 +281,8 @@ impl<G: Writes> Running<G> {
         self.unanswered = writes.unanswered().cloned().collect();
         self.syncing = match self.reach {
             Reach::Online => Syncing::Send {
-                objects: writes.outbox(store)?,
-                readings: <G::State as Shared>::readings(&self.replica)?,
+                letter: store.letter()?,
+                readings: <G::State as Shared>::readings(&self.replica),
             },
             Reach::Offline => Syncing::Wait,
         };
@@ -364,7 +361,7 @@ impl<G: Writes> Program for Paged<G> {
     type Effect = G::Effect;
     type Flags = G::Flags;
     type Slot = Slot<Ask<G>>;
-    type Sub = Source<<Of<G> as Store>::Object>;
+    type Sub = Source<<Of<G> as Store>::Letter>;
 
     fn init(flags: G::Flags) -> (Model<G>, Vec<G::Effect>) {
         let mut running = Running {
@@ -406,7 +403,7 @@ impl<G: Writes> Program for Paged<G> {
         match &model.0 {
             Life::Running(running) => view! { Div "root" [
                 G::view(&running.known).map(Msg::Act),
-                kept_line(<G::State as Shared>::kept_here(&running.known)),
+                offline_line(&running.unanswered, running.reach),
             ] },
             Life::Broke { words } => el(Tag::P).child(text(words.clone())).node(),
         }
@@ -461,7 +458,7 @@ mod hosted {
         Writes<
             Flags: FromJson,
             Effect: Asking<Ask: Kinded>,
-            State: Shared<Store: Store<Object: Serialize, Answer: FromJson>>,
+            State: Shared<Store: Store<Letter: Serialize, Answer: FromJson>>,
         >
     {
         type Told: Serialize;

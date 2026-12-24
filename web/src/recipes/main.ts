@@ -8,7 +8,7 @@ import type { Keeping } from "../wire/generated/prosopon"
 import type { Source } from "../wire/generated/viewtree"
 import init, { RecipesOffice, RecipesPage } from "./recipes.js"
 
-const [kept] = await Promise.all([device.open("recipes"), init({ module_or_path: new URL("./recipes_bg.wasm", import.meta.url) })])
+const [kept] = await Promise.all([device.open("recipe-box"), init({ module_or_path: new URL("./recipes_bg.wasm", import.meta.url) })])
 
 // The scene photographs three more stores of record: `?answer=held` never answers, `?answer=offline` cannot be reached, and
 // `?answer=refused` refuses to remove a recipe, after a moment in which the page shows the removal.
@@ -27,7 +27,7 @@ plain.serve("/office", async body => {
     case "refused": await new Promise(answered => setTimeout(answered, 800))
   }
   // A write is in the box once the device keeps it.
-  const keeping = await kept.keep(JSON.parse(office.things(body)))
+  const keeping = await kept.keep(JSON.parse(office.things(body)), "Person")
   return keeping === "Kept" ? office.send(body) : office.refuse(body, NOT_KEPT[keeping])
 })
 

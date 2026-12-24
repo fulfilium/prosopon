@@ -134,7 +134,7 @@ fn the_store_is_one_source_a_write_starts_and_an_answer_or_the_reach_moves() {
     dom.apply(&patch::decode(&first).expect("patches read back"));
     assert_eq!(
         subs(&mut host)[0]["source"],
-        json!({"type": "Send", "objects": [], "readings": ["tally"]}),
+        json!({"type": "Send", "letter": [], "readings": ["tally"]}),
         "nothing to send is a read, and the tally is asked for"
     );
     let button = button(&dom);
@@ -147,7 +147,7 @@ fn the_store_is_one_source_a_write_starts_and_an_answer_or_the_reach_moves() {
     let started = subs(&mut host);
     assert_eq!(
         started[0]["source"],
-        json!({"type": "Send", "objects": [{"key": "w0000", "row": 7}], "readings": ["tally"]})
+        json!({"type": "Send", "letter": [{"key": "w0000", "row": 7}], "readings": ["tally"]})
     );
     let store = started[0]["slot"].clone();
     assert_eq!(
@@ -163,7 +163,7 @@ fn the_store_is_one_source_a_write_starts_and_an_answer_or_the_reach_moves() {
     let resent = subs(&mut host);
     assert_eq!(
         resent[0]["source"],
-        json!({"type": "Send", "objects": [{"key": "w0000", "row": 7}], "readings": ["tally"]})
+        json!({"type": "Send", "letter": [{"key": "w0000", "row": 7}], "readings": ["tally"]})
     );
     let store = resent[0]["slot"].clone();
 
@@ -186,14 +186,14 @@ fn the_store_is_one_source_a_write_starts_and_an_answer_or_the_reach_moves() {
     let answer = json!({
         "log": [{"key": "w0000", "row": 7}],
         "refused": {},
-        "values": {"tally": {"heads": ["w0000"], "value": 1}}
+        "values": {"tally": 1}
     })
     .to_string()
     .into_bytes();
     assert!(host.reply(&stored, answer).expect("reads").is_some());
     assert_eq!(
         subs(&mut host)[0]["source"],
-        json!({"type": "Send", "objects": [], "readings": []}),
+        json!({"type": "Send", "letter": [], "readings": []}),
         "what is taken and answered, the source neither sends nor asks"
     );
 }

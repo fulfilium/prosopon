@@ -1,8 +1,11 @@
-//! Things cross the bridge as they are, and what does not say bytes is refused.
+//! Things cross the bridge as they are, and what does not say bytes is refused. Whose a kept thing
+//! is says whether it moves a page that is scrolled up.
 
 use proptest::prelude::*;
 use prosopon::{Device, Effect, Input, Keeping, Never, Nothing, Thing};
-use viewtree::Beside;
+use viewtree::host::{Host, Hosted};
+use viewtree::node::{el, text};
+use viewtree::{Beside, Handle, Node, Program, Source, Subs, Tag, Whose};
 
 type In = Input<Nothing, Never, u32, u32, Beside>;
 
@@ -14,8 +17,8 @@ proptest! {
     #[test]
     fn a_thing_is_read_as_it_was_written(bytes: Vec<u8>) {
         let thing = Thing::from(bytes);
-        let told = serde_json::json!({ "type": "Added", "ask": 3, "things": [thing] });
-        let Some(Input::Added { ask: 3, things }) = read::<In>(&told) else {
+        let told = serde_json::json!({ "type": "Added", "ask": 3, "whose": "Outside", "things": [thing] });
+        let Some(Input::Added { ask: 3, whose: Whose::Outside, things }) = read::<In>(&told) else {
             return Err(TestCaseError::fail("read as another input"));
         };
         prop_assert_eq!(things, [thing]);
@@ -55,10 +58,130 @@ fn a_thing_goes_to_the_host_under_its_sha_256() {
     assert_eq!(
         serde_json::json!(Effect::<u32, serde_json::Value, Never>::Keep {
             ask: 7,
+            whose: Whose::Person,
             things: vec![Thing::from("abc".to_owned())]
         }),
-        serde_json::json!({ "type": "Keep", "ask": 7, "things": [
+        serde_json::json!({ "type": "Keep", "ask": 7, "whose": "Person", "things": [
             { "name": "ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0=", "thing": "YWJj" }
         ] })
     );
+}
+
+/// A page that lists what its device keeps.
+struct Shelf;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Slot {
+    Kept,
+}
+
+viewtree::kinded!(Slot: Kept);
+
+#[derive(Clone)]
+struct Added(Vec<Thing>);
+
+impl Program for Shelf {
+    type Model = Vec<Thing>;
+    type Msg = Added;
+    type Effect = Never;
+    type Flags = ();
+    type Slot = Slot;
+    type Sub = ();
+
+    fn init((): ()) -> (Vec<Thing>, Vec<Never>) {
+        (Vec::new(), Vec::new())
+    }
+
+    fn update(things: &mut Vec<Thing>, Added(more): Added) -> Vec<Never> {
+        things.extend(more);
+        Vec::new()
+    }
+
+    fn view(things: &Vec<Thing>) -> Node<Added> {
+        // A row stands above the things and one below, so that whatever comes moves a row in view.
+        let row = |key: String| (key.clone(), el(Tag::Li).child(text(key)).node());
+        let [top, end] = ["top", "end"].map(|key| row(key.to_owned()));
+        let things = things
+            .iter()
+            .map(|thing| row(serde_json::json!(thing).to_string()));
+        el(Tag::Ul)
+            .rows([top].into_iter().chain(things).chain([end]))
+            .node()
+    }
+
+    fn holds(_: &Added) -> Option<Source<Slot>> {
+        Some(Source::Slot(Slot::Kept))
+    }
+
+    fn subscriptions(_: &Vec<Thing>) -> Subs<Slot, ()> {
+        Subs::new().with(Slot::Kept, ())
+    }
+}
+
+type Told = prosopon::Input<Never, Handle, Handle, Handle, Beside>;
+
+impl Hosted for Shelf {
+    type Told = Never;
+    fn told(never: Never, _: impl FnMut(Slot) -> Handle) -> Never {
+        match never {}
+    }
+    type Input = Told;
+    fn input(input: Told, ask: impl FnOnce(Handle) -> Option<Slot>) -> Option<Added> {
+        match input {
+            Told::Added {
+                ask: handle,
+                things,
+                ..
+            } => ask(handle).map(|Slot::Kept| Added(things)),
+            Told::Context(never) => match never {},
+            Told::Held { .. }
+            | Told::Answered { .. }
+            | Told::Kept { .. }
+            | Told::Heard { .. }
+            | Told::Opened { .. }
+            | Told::Lost { .. } => None,
+        }
+    }
+    type Reply = Told;
+    fn reply(reply: Told, _: Vec<u8>, ask: impl FnOnce(Handle) -> Option<Slot>) -> Option<Added> {
+        Self::input(reply, ask)
+    }
+}
+
+/// A page that is scrolled up, so that what waits for its reader does not move it.
+fn scrolled_up() -> Host<Shelf> {
+    let (mut host, _) = Host::<Shelf>::start("null").expect("it starts");
+    host.look(&(0..100).collect::<Vec<_>>());
+    host
+}
+
+fn keeps(host: &mut Host<Shelf>, whose: Whose, thing: &str) {
+    let thing = Thing::from(thing.to_owned());
+    let told = serde_json::json!({ "type": "Added", "ask": 0, "whose": whose, "things": [thing] });
+    host.input(&told.to_string())
+        .expect("an input")
+        .expect("a live ask");
+}
+
+/// The same when the thing is the first word of its source, as when a page keeps what it was sent.
+#[test]
+fn a_page_that_is_scrolled_up_keeps_a_thing_from_outside_and_nothing_moves() {
+    let mut host = scrolled_up();
+    keeps(&mut host, Whose::Outside, "a letter");
+    assert_eq!(host.waiting(), 1);
+}
+
+proptest! {
+    /// A thing of the person's is shown as it comes, and lets in nothing else.
+    #[test]
+    fn what_waits_is_what_came_from_outside(theirs: Vec<bool>) {
+        let mut host = scrolled_up();
+        let mut outside = 0;
+        for (n, theirs) in theirs.into_iter().take(8).enumerate() {
+            let whose = if theirs { Whose::Person } else { Whose::Outside };
+            outside += u32::from(!theirs);
+            keeps(&mut host, whose, &n.to_string());
+            prop_assert_eq!(host.waiting(), outside);
+        }
+    }
 }

@@ -1,22 +1,29 @@
 //! The one drawing of a gap, over keyed rows.
 //!
 //! A tap takes at once, so a row says nothing while its write is on its way. Only a write that has gone on past
-//! ten seconds, or that the store refused, speaks, and it speaks where the row's facts are. A write kept on this
-//! device for want of the connection is one line for the page, and never a mark on a row. The runtime draws it: it is
+//! ten seconds, or that the store refused, speaks, and it speaks where the row's facts are. Writes that wait for the
+//! connection are one line for the page, and never a mark on a row. The runtime draws it: it is
 //! the root's last child and says it stands at the foot in the `line` layer (`web/src/prosopon/floor.ts`), which places it
 //! and ends the page with room for it, so the line covers nothing once the page is scrolled to its end.
+
+use std::collections::BTreeSet;
 
 use crate::Attr::Data;
 use crate::kit::para;
 use crate::node::{Child, Node};
-use crate::state::{Gap, Unsettled};
+use crate::replica::Reach;
+use crate::state::{Gap, ObjectKey, Unsettled};
 use crate::view;
 
 /// How long a write may be on its way before its row says so (ms).
 pub const STILL_TRYING_AFTER: u64 = 10_000;
 pub const STILL_TRYING: &str = "Not saved yet. Still trying.";
-pub const OFFLINE: &str =
+/// Writes wait for the connection, and the device has said that it holds them.
+pub const OFFLINE_KEPT: &str =
     "Offline. Your changes are kept on this device and go when the connection is back.";
+/// Writes wait for the connection, and only the page holds some of them.
+pub const OFFLINE_UNKEPT: &str =
+    "Offline. Your changes go when the connection is back. Keep this page open until then.";
 /// The press that asks a refused question again, where asking is all it does.
 pub const TRY_AGAIN: &str = "Try again";
 
@@ -31,28 +38,17 @@ pub enum Mark<'a> {
 impl<'a> Mark<'a> {
     /// The mark of a row whose latest unsettled write is `gap`, at `now` on the page's clock.
     #[must_use]
-    pub fn of<K>(gap: Option<&'a Unsettled<K>>, now: u64) -> Self {
-        match gap {
-            // Kept on this device speaks once, in the page's line, and not on the row.
-            None
-            | Some(Unsettled {
-                gap: Gap::KeptHere, ..
-            }) => Mark::Quiet,
-            Some(Unsettled {
-                gap: Gap::Refused { words },
-                ..
-            }) => Mark::Refused { words },
-            Some(Unsettled {
-                gap: Gap::Going,
-                at,
-                ..
-            }) => {
-                if now.saturating_sub(*at) > STILL_TRYING_AFTER {
-                    Mark::StillTrying
-                } else {
-                    Mark::Quiet
-                }
+    pub fn of<K>(gap: Option<&'a Unsettled<K>>, reach: Reach, now: u64) -> Self {
+        let Some(Unsettled { at, gap, .. }) = gap else {
+            return Mark::Quiet;
+        };
+        match (gap, reach) {
+            (Gap::Refused { words }, _) => Mark::Refused { words },
+            (Gap::Going, Reach::Online) if now.saturating_sub(*at) > STILL_TRYING_AFTER => {
+                Mark::StillTrying
             }
+            // Out of reach, the page's line speaks for every row.
+            (Gap::Going, Reach::Online | Reach::Offline) => Mark::Quiet,
         }
     }
 }
@@ -101,7 +97,40 @@ pub fn line<M>(words: &str, acts: impl IntoIterator<Item = Node<M>>) -> Node<M> 
     view! { Div "line" [para("said", words), acts] }
 }
 
-/// The one line for writes kept on this device, or nothing at all. The runtime draws it as the last child of the root.
-pub(crate) fn kept_line<M>(kept_here: bool) -> Node<M> {
-    pinned(kept_here.then(|| para("offline", OFFLINE)))
+/// What a page says while the store is out of reach: nothing when no write waits, and that the writes are kept only when
+/// the device has reported each write that waits.
+#[must_use]
+pub fn offline<K: Ord>(waiting: &BTreeSet<K>, device: &BTreeSet<K>) -> Option<&'static str> {
+    if waiting.is_empty() {
+        None
+    } else if waiting.is_subset(device) {
+        Some(OFFLINE_KEPT)
+    } else {
+        Some(OFFLINE_UNKEPT)
+    }
+}
+
+/// The page's line about its writes, which the runtime draws as the last child of the root.
+pub(crate) fn offline_line<M>(waiting: &BTreeSet<ObjectKey>, reach: Reach) -> Node<M> {
+    let words = match reach {
+        Reach::Online => None,
+        // No device reports to a page, so none of its waiting writes is known to be kept.
+        Reach::Offline => offline(waiting, &BTreeSet::new()),
+    };
+    pinned(words.map(|words| para("offline", words)))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::{OFFLINE_KEPT, OFFLINE_UNKEPT, offline};
+
+    #[test]
+    fn writes_are_called_kept_only_when_the_device_reported_each_of_them() {
+        let set = |names: &[u8]| names.iter().copied().collect::<BTreeSet<_>>();
+        assert_eq!(offline(&set(&[]), &set(&[1])), None);
+        assert_eq!(offline(&set(&[1, 2]), &set(&[1, 2, 3])), Some(OFFLINE_KEPT));
+        assert_eq!(offline(&set(&[1, 2]), &set(&[1])), Some(OFFLINE_UNKEPT));
+    }
 }

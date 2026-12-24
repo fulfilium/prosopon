@@ -50,10 +50,12 @@ pub enum Tag {
     Progress,
     Meter,
     Time,
+    /// A film from a path the page serves (`src`). A browser starts one by itself only when it is `muted`.
+    Video,
 }
 
 impl Tag {
-    pub const ALL: [Tag; 37] = [
+    pub const ALL: [Tag; 38] = [
         Tag::Div,
         Tag::Section,
         Tag::H2,
@@ -91,6 +93,7 @@ impl Tag {
         Tag::Progress,
         Tag::Meter,
         Tag::Time,
+        Tag::Video,
     ];
 
     #[must_use]
@@ -143,6 +146,7 @@ impl Tag {
             Tag::Progress => "progress",
             Tag::Meter => "meter",
             Tag::Time => "time",
+            Tag::Video => "video",
         }
     }
 }
@@ -211,6 +215,16 @@ pub enum Attr {
     /// `true` on a control whose press is waiting for its answer. The host sets it, so a program
     /// draws it only for a wait of its own.
     AriaBusy,
+    /// The browser's own controls on a film: play, seek, the whole screen.
+    Controls,
+    Autoplay,
+    /// Set as the property, so a film the page made is silent and may start by itself.
+    Muted,
+    Loop,
+    /// Plays where it stands on a phone, which else opens it over the whole screen.
+    Playsinline,
+    /// The picture a film shows before it starts: a path the page serves, or the painter drops it.
+    Poster,
     Data(&'static str),
 }
 
@@ -262,6 +276,12 @@ impl Attr {
             Attr::Pattern => "pattern".to_owned(),
             Attr::AriaDisabled => "aria-disabled".to_owned(),
             Attr::AriaBusy => "aria-busy".to_owned(),
+            Attr::Controls => "controls".to_owned(),
+            Attr::Autoplay => "autoplay".to_owned(),
+            Attr::Muted => "muted".to_owned(),
+            Attr::Loop => "loop".to_owned(),
+            Attr::Playsinline => "playsinline".to_owned(),
+            Attr::Poster => "poster".to_owned(),
             Attr::Data(suffix) => format!("data-{suffix}"),
         }
     }
