@@ -1,7 +1,8 @@
 # The look: a function from a few chosen things to every value the parts read
 
-Status: design, with drawings. No part has changed yet. §9 says what each step after this one builds. The drawings' markup is
-written by hand, with some classes that no part emits yet.
+Status: the functions and their laws are in `components::look`, and `tokens.css` is written from them (step 1 of §9). The parts
+read the new names and have not changed their shape yet. The drawings' markup is written by hand, with some classes that no
+part emits yet.
 
 ## 1. What a look means
 
@@ -23,8 +24,9 @@ be "nothing".
 The value of a role is **derived**, so nobody has to check it. These cannot come out: words that do not read on their
 ground, a title smaller than its text, a gap inside a group wider than the gap between groups.
 
-`docs/look/look.rs` is this function as it was tried for the drawings. It runs the laws marked **tried** on random
-arguments and stops when one fails, before it writes a file. A law marked with a step of §9 has no test yet.
+`crates/components/src/look.rs` is this function, and its tests hold the laws marked **tried** over random looks.
+`docs/look/look.rs` is the same function as it was tried for the drawings, with look c. A law marked with a step of §9 has no
+test yet.
 
 ## 2. Two pieces, and everything else is made of them
 
@@ -223,9 +225,9 @@ Sans and Prosopon Marker.
 
 ## 9. The order of the work
 
-1. **Functions.** `crates/components/src/look.rs`: the ramp, the scale, `Day`, `Night`, `Look`, the laws, and the two looks that
-   were chosen. The contract test writes `tokens.css` from the default look, as it writes the motion block today. The old
-   names go in the same change, and `components.css` reads the new ones.
+1. **Functions (done).** `crates/components/src/look.rs`: the ramp, the scale, `Day`, `Night`, `Look`, the laws, and two looks:
+   `PLAIN` is b, the default, and `WARM` is a. The contract test writes `tokens.css` from `PLAIN`. The old names went in the
+   same change, and `components.css` reads the new ones.
 2. **The parts in roles**, group by group: button, page and sheet; item, list and facts; field, choice and checkbox; the talk.
 3. **Motion**: what answers, enters and leaves, with its frames.
 4. **The recipe box** in look a and **the gallery** in the default look, each also in the dark.

@@ -330,21 +330,22 @@ read. Each case's cost is held down by the diagnostic of §3.6.
 - **Tokens for the look, not classes chosen by the caller.** The caller says what a piece says and
   what it is for (`Tone::Destructive`), never a class. Today `kit::{para, button, disclosure}` and
   `Mark::{row_class, secondary, press}` take a class, which leaks one page's look into the next.
-  The look is one set of custom properties, each with a default, in `web/src/prosopon/tokens.css`,
-  read by `components.css`:
+  The look is one value, `components::look::Look`, and `look::tokens_css` writes the custom properties that
+  `components.css` reads from it (`docs/look.md`). `web/src/prosopon/tokens.css` is the default look, `look::PLAIN`:
 
 | Kind | Tokens |
 |---|---|
-| colour | `--ink`, `--ink-muted`, `--surface`, `--rule`, `--primary`, `--on-primary`, `--tint`, `--destructive`, `--scrim` |
-| space | `--s-1` to `--s-6`, `--tap` (44 px), `--line` |
-| type | `--f-sans`, `--t-body`, `--t-small`, `--t-tiny` |
-| shape, layer | `--r-pill`, `--r-card`, `--z-foot`, `--z-sheet`, `--z-toast` |
+| grounds | `--ground`, `--raised`, `--sheet`, `--fill`, `--chosen`, `--scrim` |
+| words | `--ink`, `--note`, `--title`, `--heading`, `--act`, `--on-main`, `--danger` |
+| the main act, lines | `--main`; `--rule`, `--edge` |
+| type, each a whole `font` | `--t-title`, `--t-layer`, `--t-heading` (each with a `-tracking` and a `-case`), `--t-item`, `--t-read`, `--t-control`, `--t-strong`, `--t-note`, `--t-code` |
+| space | `--s-near`, `--s-with`, `--s-apart`, `--s-section`, `--tap` (44 px) |
+| shape, layer | `--r-control`, `--r-round`, `--z-foot`, `--z-sheet`, `--z-toast` |
 | motion | `--m-quick` (120 ms), `--m-sheet` (280 ms), `--m-toast` (5 s) |
 
-  `components.css` reads these names today but has no defaults, so each application must set all
-  of them before anything draws right. With defaults, a new application draws correctly with no
-  stylesheet of its own. Durations are Rust constants in `components::motion`, and the contract
-  test writes them into `tokens.css`, as `contract.rs` writes the wire types.
+  A new application links the two files and draws correctly with no stylesheet of its own. One that wants its own look
+  writes its `tokens.css` from its own `Look`. Durations are Rust constants in `components::motion`. The contract test
+  writes the whole file, as `contract.rs` writes the wire types.
 
 - **A catalogue: the README and a gallery.** The README gives each piece one line in the person's
   words. The gallery (`crates/prosopon-gallery`, `web/src/gallery`) draws every piece in every
@@ -775,8 +776,8 @@ Stages in the same wave need nothing from each other and can run at the same tim
    Deletes `component.rs` and its `new`, `Ev` and `Out`, `PlacedChoice` and `PlacedToggle`,
    and the example's hand-drawn `toward` button. `kit::{para, button, disclosure}` stay until a
    stage moves every application caller. Needs nothing.
-3. **Token defaults and motion.** Adds the defaults in `tokens.css`, `components::motion`, and the
-   contract test that writes the durations. Deletes `sheet::OVER_MS`. Needs nothing.
+3. **Token defaults and motion (done).** Adds the defaults in `tokens.css`, `components::motion`, and the
+   contract test that writes the file from `components::look`. Deletes `sheet::OVER_MS`. Needs nothing.
 
 **Wave 2.**
 
