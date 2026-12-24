@@ -60,6 +60,15 @@ const pathOf = url => {
   }
 }
 
+// The part of a file of `size` bytes that a request asks for, from `start` up to `end`: all of it where it names none. A
+// browser seeks only in a film that is served in parts.
+const partOf = (range, size) => {
+  const [, first = "", last = ""] = /^bytes=(\d*)-(\d*)$/.exec(range ?? "") ?? []
+  if (first === "" && last === "") return { start: 0, end: size, whole: true }
+  if (first === "") return { start: Math.max(0, size - Number(last)), end: size, whole: false }
+  return { start: Number(first), end: last === "" ? size : Math.min(size, Number(last) + 1), whole: false }
+}
+
 createServer(async (request, response) => {
   const path = pathOf(request.url ?? "/")
   if (path === undefined) return void response.writeHead(400).end("not an address")
@@ -69,7 +78,11 @@ createServer(async (request, response) => {
   if (!file.startsWith(base + sep)) return void response.writeHead(403).end()
   try {
     const body = await readFile(file)
-    response.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream" }).end(body)
+    const { start, end, whole } = partOf(request.headers.range, body.length)
+    const headers = { "content-type": TYPES[extname(file)] ?? "application/octet-stream", "accept-ranges": "bytes" }
+    if (whole) return void response.writeHead(200, headers).end(body)
+    if (start >= end) return void response.writeHead(416, { "content-range": `bytes */${body.length}` }).end()
+    response.writeHead(206, { ...headers, "content-range": `bytes ${start}-${end - 1}/${body.length}` }).end(body.subarray(start, end))
   } catch {
     response.writeHead(404).end("not found")
   }

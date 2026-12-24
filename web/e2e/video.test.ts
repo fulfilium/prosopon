@@ -1,4 +1,5 @@
-// The painter's film: one that a view makes is silent, so a browser may start it, and it loads only the page's own paths.
+// The painter's film: one that a view mutes is silent, so a browser may start it, it loads only the page's own paths, and it
+// stops when its path goes. The file server gives a film in parts, so that a person can seek in it.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -28,6 +29,8 @@ writeFileSync(
 </script>`,
 );
 
+writeFileSync(join(site, "ten.mp4"), "0123456789");
+
 const address = await serveSite(site);
 const { page, scene } = await suite("video");
 
@@ -55,4 +58,27 @@ scene("a film and its picture load from the page's own paths and from nowhere el
     await page.evaluate(`set("${name}", "https://example.org/a")`);
     assert.equal(await read(`e.getAttribute("${name}")`), null);
   }
+});
+
+scene("a film stops when the view takes its path away, or gives one that is not the page's", async () => {
+  for (const gone of [`unset("src")`, `set("src", "https://example.org/a")`]) {
+    await open();
+    await page.evaluate(`set("src", "media/a")`);
+    assert.notEqual(await read(`e.networkState`), 0);
+    await page.evaluate(gone);
+    assert.equal(await read(`e.networkState`), 0, gone);
+  }
+});
+
+scene("the file server gives the part of a film that is asked for", async () => {
+  const part = async (range: string): Promise<readonly [number, string | null, string]> => {
+    const answer = await fetch(new URL("ten.mp4", address), { headers: { range } });
+    return [answer.status, answer.headers.get("content-range"), await answer.text()];
+  };
+  assert.deepEqual(await part("bytes=2-4"), [206, "bytes 2-4/10", "234"]);
+  assert.deepEqual(await part("bytes=7-"), [206, "bytes 7-9/10", "789"]);
+  assert.deepEqual(await part("bytes=-2"), [206, "bytes 8-9/10", "89"]);
+  assert.deepEqual(await part("bytes=0-99"), [206, "bytes 0-9/10", "0123456789"]);
+  assert.deepEqual(await part("bytes=10-"), [416, "bytes */10", ""]);
+  assert.equal((await fetch(new URL("ten.mp4", address))).status, 200);
 });
