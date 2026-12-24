@@ -49,7 +49,7 @@ pub trait Folded<R: Recorded>: Part<Event = R::Event> {
     fn read(replica: &Replica<R::Kind>) -> Result<Self::Value, String>;
 }
 
-/// A letter of the exchange as it travels: its print, in a JSON string.
+/// A letter as it travels. It is a print, in a JSON string.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Posted(pub Letter);
 
@@ -75,8 +75,8 @@ impl FromJson for Posted {
     }
 }
 
-/// What the store of record sends: its letter, its words for each write it was offered and refused, by the write's
-/// name, and the value of each reading it was asked for, at the history the letter reports.
+/// What the store of record sends. These are its letter, its words for each write it was offered and refused, by the
+/// write's name, and the value of each reading it was asked for, at the history the letter reports.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson)]
 pub struct Stored {
     pub letter: Posted,
@@ -86,7 +86,7 @@ pub struct Stored {
     pub values: BTreeMap<String, Value>,
 }
 
-/// A JSON value, read whole: which part's value it is, only the part that asked for it knows.
+/// A JSON value, read whole. Which part's value it is, only the part that asked for it knows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Value(pub serde_json::Value);
@@ -205,7 +205,7 @@ fn replica<K: Schema>(
     Ok(replica)
 }
 
-/// A store in a tab: the texts it holds, and what its store of record has reported.
+/// A store in a tab. It is the texts it holds, and what its store of record has reported.
 pub struct Shelf<R: Recorded> {
     /// Whose writes these are.
     actor: String,

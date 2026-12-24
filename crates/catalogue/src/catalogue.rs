@@ -579,20 +579,22 @@ fn without_value(text: &str) -> String {
     text.trim_end_matches(" = _;").to_string()
 }
 
+/// The first sentence of an item's doc, and none where the doc starts with a heading, as `# Errors` does.
 fn doc(attrs: &[Attribute]) -> Option<String> {
-    attrs.iter().find_map(|a| match &a.meta {
+    let line = attrs.iter().find_map(|a| match &a.meta {
         syn::Meta::NameValue(nv) if nv.path.is_ident("doc") => match &nv.value {
             Expr::Lit(syn::ExprLit {
                 lit: syn::Lit::Str(s),
                 ..
             }) => {
                 let line = s.value().trim().to_string();
-                (!line.is_empty()).then(|| first_sentence(&line, DOC_WIDTH))
+                (!line.is_empty()).then_some(line)
             }
             _ => None,
         },
         _ => None,
-    })
+    })?;
+    (!line.starts_with("# ")).then(|| first_sentence(&line, DOC_WIDTH))
 }
 
 fn fn_text(f: &syn::ItemFn) -> String {

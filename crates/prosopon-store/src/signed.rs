@@ -34,8 +34,7 @@ pub enum Holder {
     Key(PublicKey),
 }
 
-/// An event that a trusted key proves, and for whom it is proved: a holder is in `with` when what it has proves the
-/// event too.
+/// An event that a trusted key proves. A holder is in `with` when what it has proves the event too.
 #[derive(Debug)]
 pub struct Write<'a, E> {
     pub name: Hash,
@@ -43,7 +42,7 @@ pub struct Write<'a, E> {
     pub with: BTreeSet<Holder>,
 }
 
-/// Letters, by the key of the program that each is for.
+/// Letters by the key that each is for.
 pub type Letters = BTreeMap<PublicKey, Letter<SignedReport>>;
 
 /// What a device keeps for a shelf is a set of texts. An object is its print, and `has` begins the names that another
@@ -112,7 +111,7 @@ fn carry<E: Schema>(held: &Dag<E>, letter: Letter, limit: usize) -> Letter {
     }
 }
 
-/// The store that one genesis begins, as the holder of one key has it.
+/// A store whose writers sign. It is the store that one genesis begins, as the holder of one key has it.
 #[derive(Clone)]
 pub struct Shelf<E: Schema> {
     vocabulary: E::Vocabulary,
@@ -141,8 +140,8 @@ impl<E: Schema> Policy<E> for Under {
 }
 
 impl<E: Schema> Shelf<E> {
-    /// The shelf of the store that `genesis` begins, with the objects that every program of this person makes again, and
-    /// the keys whose reports are believed.
+    /// The store that `genesis` begins. `first` has the objects that every program of this person makes again, and
+    /// `others` the keys whose reports are believed.
     #[must_use]
     pub fn new(
         vocabulary: E::Vocabulary,
@@ -189,8 +188,9 @@ impl<E: Schema> Shelf<E> {
         self.held.grow(arrived.objects().clone());
     }
 
-    /// Writes `event` over the writes that it replaces, and signs it. The write is the two objects that are answered:
-    /// the change, and its signature. Where the store has more than `TIPS` tips then, a snapshot covers them.
+    /// Writes and signs `event`. It stands over the writes that it replaces. The two objects of the write are
+    /// answered: the change, and its signature. Where the store has more than `TIPS` tips then, a snapshot covers
+    /// them.
     ///
     /// # Errors
     /// `event` does not stand on the reading that it supersedes.
@@ -208,7 +208,8 @@ impl<E: Schema> Shelf<E> {
         Ok(written)
     }
 
-    /// Joins what the device has, from another run or another page. A thing that is not of this shelf changes nothing.
+    /// Joins what the device has. Another run or another page kept it there. A thing that is not of this shelf changes
+    /// nothing.
     pub fn join(&mut self, things: &[Thing]) {
         self.take(things.iter().map(Thing::bytes));
         for (key, names) in things.iter().filter_map(reported) {
@@ -219,7 +220,7 @@ impl<E: Schema> Shelf<E> {
         self.kept(things);
     }
 
-    /// The device said that it has `things`.
+    /// The device has `things`.
     pub fn kept(&mut self, things: &[Thing]) {
         for thing in things {
             match reported(thing) {
@@ -235,7 +236,7 @@ impl<E: Schema> Shelf<E> {
         }
     }
 
-    /// What the device has not said that it has: the texts of the objects, and what each other program reported.
+    /// What the device has not reported. These are the texts of the objects, and what each other program reported.
     #[must_use]
     pub fn unkept(&self) -> Vec<Thing> {
         let names = self.held.objects().keys();
@@ -264,8 +265,8 @@ impl<E: Schema> Shelf<E> {
         [Ok(device)].into_iter().chain(others).collect()
     }
 
-    /// The events that `root` proves, a write after those that it rests on. One root at a time: with two in one list,
-    /// each could speak for the other.
+    /// The events that `root` proves. A write comes after those that it rests on. One root at a time: with two in one
+    /// list, each could speak for the other.
     ///
     /// # Errors
     /// None on objects that were read from their texts: no object rests on itself.
@@ -299,7 +300,7 @@ impl<E: Schema> Shelf<E> {
         Ok(proved.filter_map(event).map(write).collect())
     }
 
-    /// Those of [`Shelf::by`] that a register still reads: no later write that `root` proves replaced them. There are two
+    /// Those of [`Shelf::by`] that stand. No later write that `root` proves replaced them. There are two
     /// where two people wrote apart.
     ///
     /// # Errors
@@ -334,7 +335,7 @@ impl<E: Schema> Shelf<E> {
         Ok(sent)
     }
 
-    /// The letter to each other program, owed or not, with the prints that fit `limit`: what a program sends when its
+    /// A letter to each program, owed or not. It has the prints that fit `limit`. A program sends it when its
     /// connection opens, because the letters before it may be lost.
     ///
     /// # Errors
@@ -348,8 +349,8 @@ impl<E: Schema> Shelf<E> {
         })
     }
 
-    /// The letter to each other program with the prints of `written` alone, so that what waits for a program that is
-    /// away does not go again with each write. Its next report says whether something else is missing.
+    /// A letter to each program with `written` alone. What waits for a program that is away does not go again with
+    /// each write. Its next report says whether something else is missing.
     ///
     /// # Errors
     /// Those of [`Shelf::by`].
@@ -366,7 +367,7 @@ impl<E: Schema> Shelf<E> {
         })
     }
 
-    /// The letters that are owed when the program's clock ticks, also those that an answer held back.
+    /// The letters owed at a tick of the clock, also those that an answer held back.
     ///
     /// # Errors
     /// Those of [`Shelf::by`].
@@ -379,10 +380,10 @@ impl<E: Schema> Shelf<E> {
         })
     }
 
-    /// Joins the prints of `letters`, and answers whoever wrote one or lacks what they brought. An answer equal to the
-    /// last letter tells nothing new, so it waits for the clock ([`Shelf::due`]): two programs that refuse an object of
-    /// each other would answer without end. A writer that is not believed here is answered and forgotten, and a report
-    /// that is signed for another reader says nothing.
+    /// Joins `letters` and answers them. An answer goes to whoever wrote one or lacks what they brought. An answer
+    /// equal to the last letter tells nothing new, so it waits for the clock ([`Shelf::due`]): two programs that
+    /// refuse an object of each other would answer without end. A writer that is not believed here is answered and
+    /// forgotten, and a report that is signed for another reader says nothing.
     ///
     /// # Errors
     /// Those of [`Shelf::by`].
