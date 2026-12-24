@@ -391,9 +391,11 @@ app.scene("a press on a link to another address of the page shows that place at 
   await app.page.screenshot(join(SHOTS, "lines-3-back.png"));
   assert.notEqual(await app.page.evaluate(`${rowKeys}[0]`), "Line 1", "what waited is in the list the person came back to");
 
-  // Scrolled past the title, the clock's next turn comes in at once over what is in view, and moves none of it.
-  await app.page.evaluate(`scrollTo(0, 300)`);
-  await app.page.waitFor(`${lineTop} < 844`);
+  // Scrolled past the title, the clock's next turn comes in at once over what is in view, and moves none of it. The
+  // screen is low, because a turn waits when the last line, which it takes away, is in view.
+  await app.page.viewport(PHONE[0], 600);
+  await app.page.evaluate(`scrollTo(0, 200)`);
+  await app.page.waitFor(`${lineTop} < 600`);
   const [first, place] = [await app.page.evaluate(`${rowKeys}[0]`), await app.page.evaluate(lineTop)];
   await app.page.waitFor(`${rowKeys}[0] !== ${JSON.stringify(first)}`);
   const by = Math.abs(((await app.page.evaluate(lineTop)) as number) - (place as number));
@@ -401,6 +403,7 @@ app.scene("a press on a link to another address of the page shows that place at 
   await app.page.screenshot(join(SHOTS, "lines-5-scrolled.png"));
 
   // Back at the start of the page the clock's next turn waits as before, and a typed address is the person's too.
+  await app.page.viewport(...PHONE);
   await app.page.evaluate(`scrollTo(0, 0)`);
   const top = await app.page.evaluate(`${rowKeys}[0]`);
   await app.page.waitFor(`document.querySelector(".standing") !== null`);
