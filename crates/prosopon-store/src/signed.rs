@@ -75,8 +75,8 @@ struct Other {
 
 /// The print of an object while a letter is being made: its name, because the letter is asked for whole, and `carry`
 /// chooses what goes.
-fn by_name(name: &Hash) -> Option<Vec<u8>> {
-    Some(name.to_hex().into_bytes())
+fn by_name(name: &Hash) -> Vec<u8> {
+    name.to_hex().into_bytes()
 }
 
 /// The letter that has names for prints, with the prints of those names up to `limit` bytes in total, and one at least.
@@ -333,7 +333,9 @@ impl<E: Schema> Shelf<E> {
     /// Those of [`Shelf::by`].
     pub fn greet(&mut self, limit: usize) -> Result<Letters, ProdromeError> {
         self.send(|other, held| {
-            let letter = other.peer.letter(held, by_name, usize::MAX)?;
+            let letter = other
+                .peer
+                .letter(held, |name| Some(by_name(name)), usize::MAX)?;
             Ok(Some(carry(held, letter, limit)))
         })
     }
@@ -345,7 +347,9 @@ impl<E: Schema> Shelf<E> {
     /// Those of [`Shelf::by`].
     pub fn tell(&mut self, written: &[Hash]) -> Result<Letters, ProdromeError> {
         self.send(|other, held| {
-            let mut letter = other.peer.letter(held, by_name, usize::MAX)?;
+            let mut letter = other
+                .peer
+                .letter(held, |name| Some(by_name(name)), usize::MAX)?;
             let prints = written.iter().filter_map(|name| held.print(name));
             letter.prints = prints
                 .filter_map(|print| String::from_utf8(print).ok())
@@ -360,7 +364,9 @@ impl<E: Schema> Shelf<E> {
     /// Those of [`Shelf::by`].
     pub fn due(&mut self, limit: usize) -> Result<Letters, ProdromeError> {
         self.send(|other, held| {
-            let owed = other.peer.tell(held, by_name, usize::MAX)?;
+            let owed = other
+                .peer
+                .tell(held, |name| Some(by_name(name)), usize::MAX)?;
             Ok(owed.map(|letter| carry(held, letter, limit)))
         })
     }
@@ -390,12 +396,14 @@ impl<E: Schema> Shelf<E> {
             }
         }
         let mut sent = self.send(|other, held| {
-            let owed = other.peer.tell(held, by_name, usize::MAX)?;
+            let owed = other
+                .peer
+                .tell(held, |name| Some(by_name(name)), usize::MAX)?;
             let owed = owed.map(|letter| carry(held, letter, limit));
             Ok(owed.filter(|letter| Some(letter) != other.sent.as_ref()))
         })?;
         for (key, peer) in strangers {
-            if let Some(letter) = peer.tell(&self.held, by_name, usize::MAX)? {
+            if let Some(letter) = peer.tell(&self.held, |name| Some(by_name(name)), usize::MAX)? {
                 let letter = carry(&self.held, letter, limit).sign(&self.secret, &key);
                 sent.insert(key, letter);
             }
