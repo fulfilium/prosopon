@@ -82,9 +82,10 @@ A move of the address is not a reading. The person followed a link, went back or
 answered a step of theirs with `Go`, so the move is the person's (`Input::Moved`, which a page hears with
 `address: sources.address`) and goes to both models, as a press does. The page shows the place at once and
 what waits still waits, unless the new place holds none of the rows in view: then the page is the view of the
-model now, nothing waits, and what had waited is drawn when the person comes back. A program asks for `Go`
-only in answer to a step of the person's: asked for by a timer, it would move the page under them. What is
-around the page and is not the person's doing, such as the size of the viewport, is an `Input::Context`, and a
+model now, nothing waits, and what had waited is drawn when the person comes back. The browser scrolls once
+the place is drawn: a new place stands at its top, and one the person goes back to stands where they left it.
+A program asks for `Go` only in answer to a step of the person's: asked for by a timer, it would move the page
+under them. What is around the page and is not the person's doing, such as the size of the viewport, is an `Input::Context`, and a
 context is a reading.
 
 A handler belongs to the page, so a press on a page that is behind is said of the older model. Both

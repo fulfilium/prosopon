@@ -71,7 +71,8 @@ export namespace host {
   }
 
   // The page's address: `hear` listens for its moves, and `input` reads it as it is now. A move is the person's, so the
-  // program is told at a move and at nothing else, where the surroundings are read again when the page is shown.
+  // program is told at a move and at nothing else, where the surroundings are read again when the page is shown. The place
+  // is drawn before the task that calls `moved` ends, so what runs after the task can scroll it.
   export type Address<I> = { readonly input: () => I; readonly hear: (moved: () => void) => () => void }
 
   export type Listening<X> = { readonly root: HTMLElement; readonly around: X; readonly drawn: () => boolean }
@@ -160,7 +161,7 @@ export namespace host {
     const told = (): void => (surroundings === undefined ? undefined : running.send(surroundings.input()))
     const unheard = [
       ...(surroundings === undefined ? [] : surroundings.hear.map(listen => heard(told, listen))),
-      ...(address === undefined ? [] : [heard(() => running.send(address.input()), address.hear)]),
+      ...(address === undefined ? [] : [address.hear(() => running.send(address.input()))]),
     ]
     const shown = (): void => {
       const now = spec.standing.shown()
