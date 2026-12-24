@@ -2,8 +2,8 @@
 :root {
   --ground: #faf6f1;
   --raised: #ffffff;
-  --sheet: #f8f6f4;
-  --fill: #ece5db;
+  --sheet: #faf6f1;
+  --fill: #e9e2d8;
   --ink: #24211c;
   --note: #5e5a55;
   --title: #6b0021;
@@ -18,11 +18,15 @@
   --rule: #ecc5c2;
   --edge: #ac6669;
   --danger: #65010f;
-  --scrim: #19151180;
+  --scrim: #19151199;
   --t-title: 600 2.2032rem / 1.248 "Crimson Pro", Georgia, serif;
   --t-title-tracking: -0.005em;
   --t-title-case: none;
   --t-title-stretch: normal;
+  --t-layer: 600 1.5300rem / 1.348 "Crimson Pro", Georgia, serif;
+  --t-layer-tracking: -0.005em;
+  --t-layer-case: none;
+  --t-layer-stretch: normal;
   --t-item: 500 1.1639rem / 1.450 "Source Serif 4", Georgia, serif;
   --t-item-tracking: 0em;
   --t-item-case: none;
@@ -61,8 +65,8 @@
   --between-fill: var(--diamond);
   --between-line: 1px solid var(--diamond-line);
   --between-round: 0.08em;
-  --field-line: inset 0 -1.5px var(--edge);
-  --field-round: 4px 4px 0 0;
+  --field-line: inset 0 -1.5px var(--edge), inset 0 0 0 1px var(--rule);
+  --field-round: var(--r-control);
   --field-inset: 12px;
   --gutter: 20px;
   --r-chip: 999px;
@@ -75,7 +79,6 @@
   --head-gap: 24px;
   --rule-over: -2px;
   --rule-height: 2px;
-  --f-title: "Crimson Pro", Georgia, serif;
   --rule-image: linear-gradient(90deg, transparent 2px, var(--rule) 2px 6px, transparent 6px);
   --rule-size: 8px 100%;
   --group-ground: none;
@@ -90,19 +93,19 @@
     --sheet: #241f1f;
     --fill: #403434;
     --ink: #eee5e5;
-    --note: #cac2c1;
-    --title: #e4b8b6;
-    --heading: #e4b8b6;
-    --act: #e4b8b6;
+    --note: #d1c8c8;
+    --title: #e8bfbd;
+    --heading: #e8bfbd;
+    --act: #e8bfbd;
     --main: #914048;
     --on-main: #fefbfb;
-    --chosen: #603237;
+    --chosen: #71393e;
     --on-chosen: #eee5e5;
     --diamond: #3b2426;
     --diamond-line: #9d5256;
     --rule: #6a363b;
-    --edge: #d19b9a;
-    --danger: #ffd2c6;
+    --edge: #d5a2a1;
+    --danger: #ffe0d7;
     --scrim: #0000008c;
   }
 }

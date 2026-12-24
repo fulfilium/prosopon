@@ -40,14 +40,15 @@ button, input, textarea { font: inherit; color: inherit; }
 .button.wide { width: 100%; }
 .button[aria-disabled="true"] { background: var(--fill); color: var(--note); }
 .back::before { content: ""; width: 0.55em; height: 0.55em; border: solid currentcolor; border-width: 0 0 2px 2px; transform: rotate(45deg); margin-inline: 0.15em 0.1em; }
-.cross, .less { width: 44px; flex: none; padding: 0; color: var(--ink); background: radial-gradient(circle, var(--fill) 14px, transparent 14.5px); }
+.cross, .less { width: 44px; flex: none; padding: 0; color: var(--ink); position: relative; isolation: isolate; }
+.cross::after, .less::after { content: ""; position: absolute; z-index: -1; inset: 8px; border-radius: var(--r-chip); background: var(--fill); }
 .less::before { content: ""; width: 12px; height: 2px; background: currentcolor; }
 .more::before { content: ""; width: 14px; height: 14px; background: linear-gradient(currentcolor, currentcolor) 50% / 100% 2px no-repeat, linear-gradient(currentcolor, currentcolor) 50% / 2px 100% no-repeat; }
 .cross::before { content: ""; width: 12px; height: 12px; background: linear-gradient(45deg, transparent 43%, currentcolor 43% 57%, transparent 57%), linear-gradient(-45deg, transparent 43%, currentcolor 43% 57%, transparent 57%); }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 /* A field: its label, and a control on the look's own ground. */
-.field { display: flex; flex-direction: column; gap: var(--s-near); min-width: 0; flex: 1; }
+.field { display: flex; flex-direction: column; gap: var(--s-with); min-width: 0; flex: 1; }
 .field-label { font: var(--t-note); font-weight: 600; color: var(--ink); }
 .field-input { width: 100%; border: 0; border-radius: var(--field-round); background: var(--raised); box-shadow: var(--field-line); padding: 0 var(--field-inset); font: var(--t-read); font-stretch: var(--t-read-stretch); appearance: none; }
 .field-input::placeholder { color: var(--note); opacity: 1; }
@@ -59,7 +60,7 @@ button, input, textarea { font: inherit; color: inherit; }
 /* Chosen or not: a toggle alone, a choice of one in its track. */
 .toggle { border: 0; border-radius: var(--r-chip); background: var(--fill); color: var(--ink); font: var(--t-control); font-stretch: var(--t-control-stretch); padding: 0 24px; cursor: pointer; position: relative; }
 .toggle[aria-pressed="true"] { background: var(--chosen); color: var(--on-chosen); }
-.toggle[aria-pressed="true"]::before { content: ""; position: absolute; left: 11px; top: calc(50% - 6px); width: 5px; height: 9px; border: solid; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.toggle[aria-pressed="true"]::before { content: ""; position: absolute; left: 9px; top: calc(50% - 5px); width: 4px; height: 7px; border: solid; border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .choice { display: flex; background: var(--fill); border-radius: calc(var(--r-control) + 3px); padding: 3px; }
 .choice > * { flex: 1; border: 0; border-radius: var(--r-control); background: none; font: var(--t-control); font-stretch: var(--t-control-stretch); cursor: pointer; }
 .choice > [aria-selected="true"] { background: var(--chosen); color: var(--on-chosen); font-weight: 600; }
@@ -92,7 +93,7 @@ button, input, textarea { font: inherit; color: inherit; }
 .scrim { position: absolute; inset: 0; background: var(--scrim); }
 .sheet { position: absolute; inset-inline: 0; bottom: 0; top: 60px; display: flex; flex-direction: column; background: var(--sheet); border-radius: var(--r-sheet) var(--r-sheet) 0 0; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; padding: var(--s-with) calc(var(--gutter) - var(--s-with)) 0 var(--gutter); }
-.sheet-title { font: var(--t-item); font-weight: 700; font-family: var(--f-title); font-size: 1.4em; color: var(--title); }
+.sheet-title { font: var(--t-layer); font-stretch: var(--t-layer-stretch); letter-spacing: var(--t-layer-tracking); color: var(--title); }
 .sheet-body { flex: 1; overflow-y: auto; padding: var(--s-with) var(--gutter) var(--s-apart); display: flex; flex-direction: column; gap: 24px; }
 .sheet-foot { padding: var(--s-with) var(--gutter) var(--s-apart); }
 .pair { display: flex; flex-direction: column; gap: 24px; }
@@ -100,7 +101,7 @@ button, input, textarea { font: inherit; color: inherit; }
 
 /* A talk. */
 .talk { display: flex; flex-direction: column; min-height: 100dvh; padding-bottom: 0; }
-.talk .title { font: var(--t-item); font-weight: 700; font-family: var(--f-title); font-size: 1.4em; font-stretch: normal; letter-spacing: 0; }
+.talk .title { font: var(--t-layer); font-stretch: var(--t-layer-stretch); }
 .talk-bar { position: sticky; top: 0; z-index: 1; background: var(--ground); padding-block: var(--s-with); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; margin-inline: calc(-1 * var(--s-with)); }
 .talk-bar .button { justify-self: start; }
 .said { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; padding-block: 0 var(--s-apart); }
@@ -121,7 +122,7 @@ button, input, textarea { font: inherit; color: inherit; }
   .shell.talk { padding-top: 0; }
   .pair { flex-direction: row; gap: var(--s-apart); }
   .sheet { inset: auto; left: 50%; top: 50%; width: 34rem; translate: -50% -50%; border-radius: var(--r-sheet); max-height: calc(100% - 64px); }
-  .bubble { max-width: 60%; }
+  .bubble { max-width: 70%; }
 }
 @media (prefers-reduced-motion: reduce) { .button:active { transform: none; } }
 .ingredient { display: flex; align-items: center; margin-inline-end: calc(-1 * var(--s-with)); }

@@ -2,8 +2,8 @@
 :root {
   --ground: #f2f3f5;
   --raised: #ffffff;
-  --sheet: #f3f3f4;
-  --fill: #e0e3e8;
+  --sheet: #f2f3f5;
+  --fill: #dde0e5;
   --ink: #1f2227;
   --note: #55585e;
   --title: #1f2227;
@@ -18,11 +18,15 @@
   --rule: #cfd3d9;
   --edge: #74777d;
   --danger: #5c010e;
-  --scrim: #14161b80;
+  --scrim: #14161b99;
   --t-title: 700 1.7280rem / 1.302 system-ui, sans-serif;
   --t-title-tracking: -0.02em;
   --t-title-case: none;
   --t-title-stretch: normal;
+  --t-layer: 700 1.2000rem / 1.406 system-ui, sans-serif;
+  --t-layer-tracking: -0.02em;
+  --t-layer-case: none;
+  --t-layer-stretch: normal;
   --t-item: 600 1.0954rem / 1.483 system-ui, sans-serif;
   --t-item-tracking: 0em;
   --t-item-case: none;
@@ -75,7 +79,6 @@
   --head-gap: 32px;
   --rule-over: 0px;
   --rule-height: 1px;
-  --f-title: system-ui, sans-serif;
   --rule-image: linear-gradient(var(--rule), var(--rule));
   --rule-size: 100% 1px;
   --group-ground: var(--raised);
@@ -90,19 +93,19 @@
     --sheet: #141517;
     --fill: #282b31;
     --ink: #e4e8ef;
-    --note: #babec4;
+    --note: #c1c4cb;
     --title: #e4e8ef;
     --heading: #e4e8ef;
-    --act: #9fbef9;
+    --act: #a8c4fb;
     --main: #0064d0;
     --on-main: #fbfcfe;
-    --chosen: #1c3654;
+    --chosen: #204067;
     --on-chosen: #e4e8ef;
     --diamond: #14202e;
     --diamond-line: #2d5e9e;
     --rule: #30333a;
-    --edge: #a1a5ab;
-    --danger: #fecec1;
+    --edge: #a5a8ae;
+    --danger: #ffd2c6;
     --scrim: #0000008c;
   }
 }

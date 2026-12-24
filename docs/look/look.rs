@@ -271,7 +271,10 @@ fn colours(look: &Look, theme: Theme) -> Vec<(&'static str, String)> {
     let ground = paper.shown();
     let raised = lift(if theme == Theme::Light { 0.035 } else { 0.045 }).shown();
     // What stands over the page: the light paper itself, or a dark one a little nearer.
-    let sheet = lift(if theme == Theme::Light { 0.0 } else { 0.02 }).shown();
+    let sheet = match theme {
+        Theme::Light => ground,
+        Theme::Dark => lift(0.02).shown(),
+    };
     // A quiet tone `d` away from the paper.
     let toned = |d: f64| match theme {
         Theme::Light => ramp.tone(paper.l - d).quiet(),
@@ -285,7 +288,7 @@ fn colours(look: &Look, theme: Theme) -> Vec<(&'static str, String)> {
         }
     };
     let fill = {
-        let t = toned(if theme == Theme::Light { 0.05 } else { 0.08 });
+        let t = toned(if theme == Theme::Light { 0.06 } else { 0.08 });
         Oklch { c: t.c * 0.12 + 1.5 * paper.c, h: paper.h, ..t }.shown()
     };
     // What the person did: what they chose, ticked and said.
@@ -293,14 +296,14 @@ fn colours(look: &Look, theme: Theme) -> Vec<(&'static str, String)> {
     let dark_ink = oklch(0.20, 0.012, look.colour.h).shown();
     match look.colour_is {
         Colour::Speaks => {
-            chosen = toned(if theme == Theme::Light { 0.09 } else { 0.105 }).shown();
+            chosen = toned(if theme == Theme::Light { 0.09 } else { 0.13 }).shown();
             on_chosen = None;
         }
         // A marker is the same marker on both papers, a little quieter at night. It moves lighter until dark ink reads
         // on it.
         Colour::Marks => {
-            let mut l = if theme == Theme::Light { look.colour.l } else { look.colour.l - 0.06 };
-            let c = look.colour.c * if theme == Theme::Light { 0.75 } else { 0.8 };
+            let mut l = if theme == Theme::Light { look.colour.l } else { look.colour.l - 0.12 };
+            let c = look.colour.c * if theme == Theme::Light { 0.75 } else { 0.68 };
             chosen = loop {
                 let shown = Oklch { l: l.min(1.0), c, h: look.colour.h }.shown();
                 if READ.met(dark_ink, &[shown]) || l >= 1.0 {
@@ -379,7 +382,7 @@ fn colours(look: &Look, theme: Theme) -> Vec<(&'static str, String)> {
         ("rule", rule.hex()),
         ("edge", edge.hex()),
         ("danger", danger_words.hex()),
-        ("scrim", if theme == Theme::Light { format!("{}80", oklch(0.2, 0.01, paper.h).shown().hex()) } else { "#0000008c".into() }),
+        ("scrim", if theme == Theme::Light { format!("{}99", oklch(0.2, 0.01, paper.h).shown().hex()) } else { "#0000008c".into() }),
     ]
 }
 
@@ -398,6 +401,8 @@ fn sizes(look: &Look) -> Vec<(String, String)> {
         out.push((format!("t-{name}-stretch"), voice.stretch.into()));
     };
     role("title", &look.title, look.title_step);
+    // The title of a layer over the page, or of a talk, stands two steps below a page's own.
+    role("layer", &look.title, look.title_step - 2.0);
     role("item", &Voice { weight: if look.read.family == SERIF { 500 } else { 600 }, ..look.read }, 0.5);
     role("heading", &look.heading, if look.heading.capitals { -1.0 } else { 0.0 });
     role("read", &look.read, 0.0);
@@ -423,7 +428,7 @@ fn sizes(look: &Look) -> Vec<(String, String)> {
     for (k, v) in match (look.between, look.colour_is) {
         (Between::Dashes, _) => [
             ("between-size", "0.4em"), ("between-fill", "var(--diamond)"), ("between-line", "1px solid var(--diamond-line)"), ("between-round", "0.08em"),
-            ("field-line", "inset 0 -1.5px var(--edge)"), ("field-round", "4px 4px 0 0"), ("field-inset", "12px"),
+            ("field-line", "inset 0 -1.5px var(--edge), inset 0 0 0 1px var(--rule)"), ("field-round", "var(--r-control)"), ("field-inset", "12px"),
         ],
         (Between::Hairline, Colour::Speaks) => [
             ("between-size", "3px"), ("between-fill", "currentcolor"), ("between-line", "0"), ("between-round", "50%"),
@@ -449,7 +454,6 @@ fn sizes(look: &Look) -> Vec<(String, String)> {
     ] {
         out.push((k.into(), v.into()));
     }
-    out.push(("f-title".into(), look.title.family.into()));
     out.push(("rule-image".into(), image.into()));
     out.push(("rule-size".into(), if look.between == Between::Dashes { "8px 100%" } else { "100% 1px" }.into()));
     out.push(("group-ground".into(), if carded { "var(--raised)" } else { "none" }.into()));
