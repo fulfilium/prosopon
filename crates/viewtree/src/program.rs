@@ -7,7 +7,7 @@ use crate::node::{Node, On};
 use crate::paint::Painter;
 use crate::patch::{self, Patch};
 use crate::state::ObjectKey;
-use crate::still::{Still, Window, still};
+use crate::still::{News, Path, Still, Window, added, count, still};
 use crate::subpatch::SubPatch;
 use crate::subs::Subs;
 
@@ -85,8 +85,9 @@ pub enum Source<S> {
 enum Picture<M> {
     /// The model now.
     Now,
-    /// An older one: the view of the model now would change `rows` rows and move one that is in view.
-    Behind { model: M, rows: u32 },
+    /// An older one: the view of the model now would change `rows` rows and move one that is in view. The page lacks
+    /// `new` of them.
+    Behind { model: M, rows: u32, new: u32 },
 }
 
 pub struct Runtime<P: Program> {
@@ -100,6 +101,8 @@ pub struct Runtime<P: Program> {
     shown: Node<P::Msg>,
     /// The rows in view, as the host last reported them.
     window: Window,
+    /// The rows of the page that a message of nobody's asking drew, and that have not been in view since.
+    unseen: BTreeSet<Path>,
     /// The person's writes the tab has named, oldest first, at most [`KEPT`].
     writes: VecDeque<Write<P::Slot>>,
 }
@@ -174,6 +177,7 @@ impl<P: Program> Runtime<P> {
                 active: next,
                 shown,
                 window: Window::default(),
+                unseen: BTreeSet::new(),
                 writes: VecDeque::new(),
             },
             frame,
@@ -199,6 +203,29 @@ impl<P: Program> Runtime<P> {
             Picture::Now => 0,
             Picture::Behind { rows, .. } => rows,
         }
+    }
+
+    /// What the reader is told of what they cannot see.
+    #[must_use]
+    pub fn news(&self) -> News {
+        let unseen = count(self.unseen.len());
+        match self.picture {
+            Picture::Behind { rows, new: 0, .. } if unseen == 0 => News::Changed { rows },
+            Picture::Now if unseen == 0 => News::None,
+            Picture::Now => News::New { rows: unseen },
+            Picture::Behind { new, .. } => News::New {
+                rows: unseen.saturating_add(new),
+            },
+        }
+    }
+
+    /// The element of the first new row the page draws out of view, for the host to take the reader to. It is told from
+    /// then on, so a row that can never come into view does not hold the ones after it back.
+    pub fn next_new(&mut self) -> Option<u32> {
+        let mut rows = self.painter.rows().into_iter();
+        let (id, path) = rows.find(|(_, path)| self.unseen.contains(path))?;
+        self.unseen.remove(&path);
+        Some(id)
     }
 
     /// The rows in view, as last reported.
@@ -237,7 +264,25 @@ impl<P: Program> Runtime<P> {
 
     fn paint(&mut self, view: Node<P::Msg>) -> Vec<Patch> {
         self.shown = view;
-        self.painter.paint(self.shown.clone())
+        let patches = self.painter.paint(self.shown.clone());
+        if !self.unseen.is_empty() {
+            let drawn: BTreeSet<Path> = self.painter.rows().into_iter().map(|row| row.1).collect();
+            self.unseen.retain(|path| drawn.contains(path));
+        }
+        patches
+    }
+
+    /// The rows that the page draws and `before`, the view it was of, lacks are new to the reader.
+    fn tell(&mut self, before: &Node<P::Msg>) {
+        self.unseen.extend(added(before, &self.shown));
+    }
+
+    /// Draws the model now, and the reader is told of what that adds.
+    fn let_in(&mut self) -> Vec<Patch> {
+        let before = self.shown.clone();
+        let patches = self.now();
+        self.tell(&before);
+        patches
     }
 
     /// The step that drew `patches` and asked `effects`, with what takes the listeners to the model's.
@@ -297,10 +342,17 @@ impl<P: Program<Model: Clone>> Runtime<P> {
         match still(&shown, &now, &self.window) {
             Still::Taken => {
                 self.picture = Picture::Now;
-                self.paint(now)
+                let patches = self.paint(now);
+                self.tell(&shown);
+                patches
             }
             Still::Waiting { rows } => {
-                self.picture = Picture::Behind { model: seen, rows };
+                let new = count(added(&shown, &now).len());
+                self.picture = Picture::Behind {
+                    model: seen,
+                    rows,
+                    new,
+                };
                 self.paint(shown)
             }
         }
@@ -338,9 +390,16 @@ impl<P: Program<Model: Clone>> Runtime<P> {
         let answers = !before.is_subset(&unanswered(&self.model));
         let (patches, whose) = match hearing {
             Hearing::Asked | Hearing::Reading | Hearing::Load if speaks => {
-                (self.now(), Whose::Person)
+                (self.let_in(), Whose::Person)
             }
-            Hearing::Reading | Hearing::Load if answers => (self.both(msg), Whose::Person),
+            // It may bring rows of somebody else's with its answer.
+            Hearing::Reading if answers => {
+                let before = self.shown.clone();
+                let patches = self.both(msg);
+                self.tell(&before);
+                (patches, Whose::Person)
+            }
+            Hearing::Load if answers => (self.both(msg), Whose::Person),
             Hearing::Asked => (self.both(msg), Whose::Person),
             Hearing::Load => (self.both(msg), Whose::Outside),
             Hearing::Reading => (self.weigh(seen, self.shown.clone()), Whose::Outside),
@@ -425,13 +484,16 @@ impl<P: Program<Model: Clone>> Runtime<P> {
     pub fn apply(&mut self) -> Vec<u8> {
         match self.picture {
             Picture::Now => Vec::new(),
-            Picture::Behind { .. } => patch::encode(&self.now()),
+            Picture::Behind { .. } => patch::encode(&self.let_in()),
         }
     }
 
     /// The rows in view are those the painted elements `ids` name; the patches of what this lets the page show.
     pub fn look(&mut self, ids: &[u32]) -> Vec<u8> {
         self.window = self.painter.window(ids);
+        for path in self.window.paths() {
+            self.unseen.remove(path);
+        }
         match std::mem::replace(&mut self.picture, Picture::Now) {
             Picture::Now => Vec::new(),
             Picture::Behind { model, .. } => {

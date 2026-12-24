@@ -10,7 +10,7 @@ use viewtree::node::{el, text};
 use viewtree::patch::decode;
 use viewtree::program::{Hearing, Whose};
 use viewtree::state::ObjectKey;
-use viewtree::still::{Still, still};
+use viewtree::still::{News, Still, still};
 use viewtree::{Covered, Node, Program, Runtime, Subs, Tag};
 
 #[derive(Clone, Debug)]
@@ -253,6 +253,78 @@ proptest! {
         page.take(&Step::Show);
         prop_assert_eq!(page.dom.page(), fresh(&Rows::view(page.runtime.model())));
         prop_assert_eq!(page.runtime.waiting(), 0);
+    }
+}
+
+/// What the reader knows of, kept by the reader: the rows the page opened with, those that their own steps, the answers to
+/// their asks and a load drew, and each that was in view while the page drew it.
+struct Book(BTreeSet<u8>);
+
+impl Book {
+    fn drawn(model: &BTreeMap<u8, u8>) -> BTreeSet<u8> {
+        model.keys().copied().collect()
+    }
+
+    /// `before` is the model of the page before `step`.
+    fn note(&mut self, before: &BTreeMap<u8, u8>, step: &Step, page: &Page) {
+        let mut with = before.clone();
+        match step {
+            Step::Press(key) => drop(Rows::update(&mut with, Msg::Press(*key))),
+            Step::Hear(msg, Hearing::Asked | Hearing::Load) => {
+                drop(Rows::update(&mut with, msg.clone()));
+            }
+            Step::Look(_) => {
+                let window = page.runtime.window().paths();
+                self.0.extend(
+                    window
+                        .iter()
+                        .map(|path| path[0].parse::<u8>().expect("a key")),
+                );
+            }
+            Step::Hear(_, Hearing::Reading) | Step::Show => {}
+        }
+        self.0
+            .extend(Self::drawn(&with).difference(&Self::drawn(before)));
+        let page = Self::drawn(page.runtime.seen());
+        self.0.retain(|key| page.contains(key));
+    }
+
+    fn lacks(&self, page: &Page) -> BTreeSet<u8> {
+        let runtime = &page.runtime;
+        let there = &Self::drawn(runtime.seen()) | &Self::drawn(runtime.model());
+        &there - &self.0
+    }
+}
+
+proptest! {
+    /// The reader is told of each row that they do not know of, wherever it fell, and of no other.
+    #[test]
+    fn news_is_what_the_reader_does_not_know(steps in steps()) {
+        let mut page = Page::open();
+        let mut book = Book(Book::drawn(page.runtime.seen()));
+        for step in &steps {
+            let before = page.runtime.seen().clone();
+            page.take(step);
+            book.note(&before, step, &page);
+            let told = match page.runtime.news() {
+                News::New { rows } => rows,
+                News::None => 0,
+                News::Changed { rows } => {
+                    prop_assert_eq!(rows, page.runtime.waiting());
+                    0
+                }
+            };
+            prop_assert_eq!(told as usize, book.lacks(&page).len());
+        }
+        // "Show" goes to each of them in turn, first row first.
+        page.take(&Step::Show);
+        let mut left = book.lacks(&page).len();
+        while page.runtime.next_new().is_some() {
+            left -= 1;
+            let told = if left == 0 { News::None } else { News::New { rows: u32::try_from(left).expect("few") } };
+            prop_assert_eq!(page.runtime.news(), told);
+        }
+        prop_assert_eq!(left, 0);
     }
 }
 

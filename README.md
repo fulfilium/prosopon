@@ -37,7 +37,7 @@ Its functions are:
 - `view(&Model) -> Node<Msg>`: a function of the model alone.
 - `subscriptions(&Model) -> Subs<Slot, Sub>`: what the program listens to. It listens to nothing unless you write it.
 
-A program has no cause, and no `owes` or `settles`. The runtime works out which readings answer the person from the state each reading was read at, and the program answers every message at once. When the news would move the rows in view, only the picture waits, behind "N updates" ([docs/cause-derived.md](docs/cause-derived.md)).
+A program has no cause, and no `owes` or `settles`. The runtime works out which readings answer the person from the state each reading was read at, and the program answers every message at once. When the news would move the rows in view, only the picture waits, behind a line that says what is new ([docs/cause-derived.md](docs/cause-derived.md)).
 
 [The counter](crates/prosopon-counter/src/lib.rs) is the smallest one. To go on a page a program also says, as `viewtree::host::Hosted`, how its effects and answers cross to the host; one that asks its host nothing says only `impl Silent`. [web/src/counter/main.ts](web/src/counter/main.ts) mounts it.
 

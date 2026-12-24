@@ -13,7 +13,8 @@ export class ViewerPage implements run.Module {
   reply(json: string, text: Uint8Array): Uint8Array | undefined
   look(ids: Uint32Array): Uint8Array | undefined
   show(): Uint8Array | undefined
-  waiting(): number
+  news(): string
+  next_new(): number | undefined
   event(id: number, on: number, words: string, at: number | undefined): Uint8Array | undefined
   effects(): string
   wrote(object: string): Uint8Array | undefined

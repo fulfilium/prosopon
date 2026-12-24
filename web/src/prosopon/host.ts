@@ -2,7 +2,7 @@
 // subscriptions and performs each effect by name through the handlers the application registers. It holds no page, no
 // route and no store: the program, its effects, its verdicts and its handlers are the application's.
 
-import type { Handle, SubPatch } from "../wire/generated/viewtree"
+import type { Handle, News, SubPatch } from "../wire/generated/viewtree"
 import type painter from "./painter"
 import grow from "./grow"
 import run from "./run"
@@ -66,8 +66,8 @@ export namespace host {
     readonly showed: (x: X) => void
     // Told after each step is painted, with the input it delivered and the subscription patches it sent.
     readonly painted: (input: I | null, patched: readonly SubPatch<K, V>[]) => void
-    // The standing line of a page that is behind its model: how many rows the news would change (0 takes the line away), and the way to show it.
-    readonly updates: (rows: number, show: () => void, within: HTMLElement) => void
+    // The standing line for news out of view, none for `None`, and the way to show it.
+    readonly news: (news: News, show: () => void, within: HTMLElement) => void
   }
 
   // The page's address: `hear` listens for its moves, and `input` reads it as it is now. A move is the person's, so the
@@ -152,7 +152,7 @@ export namespace host {
     const t1 = performance.now()
     const program = spec.make(flags)
     const t2 = performance.now()
-    const running = run.start<I, E, K, V>(root, program, spec.parts.draw, spec.door, handle, listeners.apply, spec.keeps, spec.parts.gone, spec.box, spec.parts.refresh, spec.layer, drawn, spec.painted, rows => spec.updates(rows, () => running.show(), root))
+    const running = run.start<I, E, K, V>(root, program, spec.parts.draw, spec.door, handle, listeners.apply, spec.keeps, spec.parts.gone, spec.box, spec.parts.refresh, spec.layer, drawn, spec.painted, news => spec.news(news, () => running.show(), root))
     const t3 = performance.now()
     measure("page:draw", t0, { page: spec.page, read: "Program", flags: Math.round(t1 - t0), made: Math.round(t2 - t1), first: Math.round(t3 - t2) })
     // Each program hears a change of its surroundings in a task of its own, so the tiles a tab keeps never step together.

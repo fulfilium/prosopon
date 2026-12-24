@@ -185,10 +185,14 @@ impl<P: Hosted> Host<P> {
         self.settled((!patches.is_empty()).then_some(patches))
     }
 
-    /// How many rows the view of the model now would change; none when that is the view on the page.
-    #[must_use]
-    pub fn waiting(&self) -> u32 {
-        self.runtime.waiting()
+    /// What the reader is told of what they cannot see, as JSON.
+    pub fn news(&self) -> Result<String, String> {
+        serde_json::to_string(&self.runtime.news()).map_err(|e| format!("news: {e}"))
+    }
+
+    /// As [`Runtime::next_new`].
+    pub fn next_new(&mut self) -> Option<u32> {
+        self.runtime.next_new()
     }
 
     /// An event the handler of element `id` took. `at` is what the person touched, as the host
@@ -420,7 +424,7 @@ macro_rules! export_application {
 }
 
 /// A wasm-bindgen class `$class` over the element `$program`: `new(flags)`, `first()` (the first
-/// paint), `input(json)`, `reply(json, text)`, `event(id, on, words, at)`, `look(ids)`, `show()`, `waiting()`, `fresh()`, `effects()`,
+/// paint), `input(json)`, `reply(json, text)`, `event(id, on, words, at)`, `look(ids)`, `show()`, `news()`, `next_new()`, `fresh()`, `effects()`,
 /// `subs()`, `asked(handle)`, `let_go(handle)`, and the static `rehearsal()`. Needs `wasm-bindgen`.
 #[macro_export]
 macro_rules! export_element {
@@ -485,9 +489,14 @@ macro_rules! export_element {
                 self.host.show()
             }
 
-            /// How many rows the view of the model now would change; 0 when that is the view on the page.
-            pub fn waiting(&self) -> u32 {
-                self.host.waiting()
+            /// What the reader is told of what they cannot see, as JSON.
+            pub fn news(&self) -> Result<String, wasm_bindgen::JsError> {
+                self.host.news().map_err(|e| wasm_bindgen::JsError::new(&e))
+            }
+
+            /// The element of the first new row out of view, told from then on.
+            pub fn next_new(&mut self) -> Option<u32> {
+                self.host.next_new()
             }
 
             pub fn effects(&mut self) -> Result<String, wasm_bindgen::JsError> {
