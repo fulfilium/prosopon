@@ -53,7 +53,7 @@ Write a `Program`, and write a `viewtree::page::Page` only for a page that write
 - `crates/prosopon-counter`, `web/src/counter`: the counter, the smallest page
 - `crates/prosopon-board`, `web/src/board`: one board held twice, a signed event of its own joined by the Prodrome's exchange
 - `crates/wire`: writes the TypeScript of the contract (`scripts/wire.sh`)
-- `crates/prosopon-example`, `web/src/example`: a counter, a feed a clock adds to, a keyed list and a block, and tasks kept in a store
+- `crates/prosopon-example`, `web/src/example`: a counter, a feed a clock adds to, a keyed list and a block, and tasks kept in a store; `?page=about` is a page that only reads, and `?page=lines` a list whose place is in the address
 - `crates/prosopon-slides`, `web/src/slides`, `web/slides/deck.typ`: a slide deck you present from, each slide a page of
   a Typst document
 - `crates/prosopon-store`: a Prodrome store read in a page: the address that names stores, the fetches of their objects and the

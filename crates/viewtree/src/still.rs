@@ -1,5 +1,6 @@
 //! The law "a reading never moves the page": a reading is taken at once only when it leaves the window, the
-//! rows the person can see, as it was. Otherwise it waits, and is counted in rows.
+//! rows the person can see, as it was. Otherwise it waits, and is counted in rows. A move of the address is no reading:
+//! the person followed a link, went back or typed, so it is theirs ([`ReadAt::Own`](crate::ReadAt::Own)) and never waits.
 //!
 //! A row is an item of a list ([`Keying::Rows`]) and its subtree, named by the keys from the root down to it, so a
 //! row of one list is not the row of another that happens to use the same key. A row inside a row is part of what

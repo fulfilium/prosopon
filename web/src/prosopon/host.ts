@@ -59,6 +59,8 @@ export namespace host {
     // What the program is told when its surroundings move: `input` reads them now, and each `hear` listens to one of
     // the places they change. A program that asks nothing of its surroundings, as a page of reads does, has none.
     readonly surroundings?: { readonly input: () => I; readonly hear: readonly ((moved: () => void) => () => void)[] }
+    // The address, of a program that keeps its place there (`sources.address`).
+    readonly address?: Address<I>
     // The page was hidden or drawn again.
     readonly hid: (x: X) => void
     readonly showed: (x: X) => void
@@ -67,6 +69,10 @@ export namespace host {
     // The standing line for news out of view, none for `None`, and the way to show it.
     readonly news: (news: News, show: () => void, within: HTMLElement) => void
   }
+
+  // The page's address: `hear` listens for its moves, and `input` reads it as it is now. A move is the person's, so the
+  // program is told at a move and at nothing else, where the surroundings are read again when the page is shown.
+  export type Address<I> = { readonly input: () => I; readonly hear: (moved: () => void) => () => void }
 
   export type Listening<X> = { readonly root: HTMLElement; readonly around: X; readonly drawn: () => boolean }
 
@@ -150,9 +156,12 @@ export namespace host {
     const t3 = performance.now()
     measure("page:draw", t0, { page: spec.page, read: "Program", flags: Math.round(t1 - t0), made: Math.round(t2 - t1), first: Math.round(t3 - t2) })
     // Each program hears a change of its surroundings in a task of its own, so the tiles a tab keeps never step together.
-    const { surroundings } = spec
+    const { surroundings, address } = spec
     const told = (): void => (surroundings === undefined ? undefined : running.send(surroundings.input()))
-    const unheard = surroundings === undefined ? [] : surroundings.hear.map(listen => heard(told, listen))
+    const unheard = [
+      ...(surroundings === undefined ? [] : surroundings.hear.map(listen => heard(told, listen))),
+      ...(address === undefined ? [] : [heard(() => running.send(address.input()), address.hear)]),
+    ]
     const shown = (): void => {
       const now = spec.standing.shown()
       if (now === "Hidden" && life.type === "Drawn") {

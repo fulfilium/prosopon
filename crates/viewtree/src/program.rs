@@ -134,7 +134,7 @@ pub struct Covered {
 pub enum Hearing {
     /// Neither of the others: a reading.
     Reading,
-    /// The answer to an ask the person's own step made, or a state only the person's own writes made.
+    /// The answer to an ask the person's own step made, or a state only the person's own steps made.
     Asked,
     /// The first message of a source: the page's load.
     Load,
@@ -147,7 +147,7 @@ pub enum Hearing {
     derive(prodrome_json::FromJson, serde::Serialize, ts_rs::TS)
 )]
 pub enum Whose {
-    /// The answer to an ask of the person's step or to a write of theirs, or a message read at a state that includes or
+    /// The answer to an ask of the person's step or to a write of theirs, a move of the address, or a message read at a state that includes or
     /// ends a pending write: the asks of the frame are the person's too.
     Person,
     /// Not the person's: a reading, an answer, or a load.
@@ -367,9 +367,9 @@ impl<P: Program<Model: Clone>> Runtime<P> {
     }
 
     /// A message from outside, as the host heard it. An answer to what the person asked, or to a write the model sealed,
-    /// and a source's first message are shown at once and let in nothing else, as a step of the person's own does. A state
-    /// that includes or ends a write of theirs pending for its source shows the model now, with all that waited. Any other
-    /// is a reading.
+    /// a move of the address, and a source's first message are shown at once and let in nothing else, as a step of the
+    /// person's own does. A state that includes or ends a write of theirs pending for its source shows the model now, with
+    /// all that waited. Any other is a reading.
     pub fn hear(&mut self, msg: P::Msg, hearing: Hearing, covered: &Covered) -> (Sent<P>, Whose) {
         let source = P::holds(&msg);
         let speaks = self

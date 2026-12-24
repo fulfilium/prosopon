@@ -11,11 +11,18 @@ use crate::never::Never;
 use crate::slot::Slot;
 use viewtree::{At, Frontier, ReadAt};
 
-/// What the host tells a page: its context `C`, a held reading, an answer, or a stream's frame.
+/// What the host tells a page: its context `C`, a move of its address, a held reading, an answer, or a stream's frame.
 #[derive(Debug, Clone, TS)]
 #[ts(tag = "type", concrete(B = Text))]
 pub enum Input<C, H, A, S = Never, B = Text> {
+    /// What is around the page and is not the person's doing, such as the viewport or the colour scheme.
     Context(C),
+    /// The address of the page moved to the fragment `hash`, `#` included and empty where there is none: the person
+    /// pressed a link, went back or typed, or the program asked for it with an effect such as `Effect::Go`. It is the
+    /// person's in each case, so a program asks for a move only in answer to a step of theirs.
+    Moved {
+        hash: String,
+    },
     Held {
         ask: H,
         reading: Reading<Answer<B>>,
@@ -65,6 +72,12 @@ impl<C: FromMembers, H: FromJson, A: FromJson, S: FromJson, B: FromJson> FromJso
             "Context" => {
                 let claimed = Claimed::Also(&["type"], &Claimed::Empty);
                 C::read_in(object, View::Whole(claimed)).map(Input::Context)
+            }
+            "Moved" => {
+                let [hash] = members(object, &["hash"])?;
+                Ok(Input::Moved {
+                    hash: object.get(hash, "hash")?,
+                })
             }
             "Held" => {
                 let [ask, reading, behind, at] =
@@ -123,7 +136,8 @@ impl<C: FromMembers, H: FromJson, A: FromJson, S: FromJson, B: FromJson> FromJso
                 "type",
                 other,
                 &[
-                    "Context", "Held", "Answered", "Kept", "Added", "Heard", "Opened", "Lost",
+                    "Context", "Moved", "Held", "Answered", "Kept", "Added", "Heard", "Opened",
+                    "Lost",
                 ],
             )),
         }
@@ -137,7 +151,8 @@ impl<C, H: Clone, A, S, B> Input<C, H, A, S, B> {
         match self {
             Input::Context(_) => Some(Source::Context),
             Input::Held { ask, .. } => Some(Source::Slot(Slot::Held(ask.clone()))),
-            Input::Answered { .. }
+            Input::Moved { .. }
+            | Input::Answered { .. }
             | Input::Kept { .. }
             | Input::Added { .. }
             | Input::Heard { .. }
@@ -156,6 +171,7 @@ impl<C, B> Input<C, Handle, Handle, Handle, B> {
     ) -> Option<Input<C, H, A, S, B>> {
         Some(match self {
             Input::Context(context) => Input::Context(context),
+            Input::Moved { hash } => Input::Moved { hash },
             Input::Held {
                 ask: handle,
                 reading,
@@ -224,6 +240,7 @@ impl<C, H, A, S> Input<C, H, A, S, Beside> {
         }
         match self {
             Input::Context(c) => Input::Context(c),
+            Input::Moved { hash } => Input::Moved { hash },
             Input::Held {
                 ask,
                 reading,
@@ -261,7 +278,9 @@ impl<C, H, A, S, B> Frontier for Input<C, H, A, S, B> {
             | Input::Kept { .. }
             | Input::Opened { .. }
             | Input::Lost { .. } => ReadAt::Unsaid,
-            Input::Added {
+            // A move of the address is the person's.
+            Input::Moved { .. }
+            | Input::Added {
                 whose: Whose::Person,
                 ..
             } => ReadAt::Own,

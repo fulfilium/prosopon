@@ -81,7 +81,8 @@ struct Named {
 }
 
 impl Named {
-    /// A message that came through no handle is a reading.
+    /// A message that came through no handle is a reading, unless the state it was read at says that it is the
+    /// person's ([`ReadAt::Own`]).
     const fn outside() -> Self {
         Self {
             handle: None,
@@ -274,9 +275,10 @@ impl<P: Hosted> Host<P> {
     }
 
     /// A message from outside: the answer to the person's own ask, a source's first message and a
-    /// state that only the person's writes made are shown at once, what was read at a state that
-    /// includes a pending write is shown with all that waited, and
-    /// any other is a reading, as is news even when it is a source's first. The asks a message of the person's makes are the person's too.
+    /// state that only the person's own steps made, such as a move of the address, are shown at once,
+    /// what was read at a state that includes a pending write is shown with all that waited, and
+    /// any other is a reading, as is news even when it is a source's first. The asks a message of the
+    /// person's makes are the person's too.
     fn heard(&mut self, msg: P::Msg, named: &Named, read: ReadAt) -> Vec<u8> {
         // A source that has read nothing has not loaded, so its next message is still its first.
         if let Some(handle) = named.handle

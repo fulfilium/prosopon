@@ -19,3 +19,6 @@ export class ExamplePage extends Program {}
 
 /** The About page, which only reads what the office answers. */
 export class AboutPage extends Program {}
+
+/** The Lines page, a list that keeps its place in the address. */
+export class LinesPage extends Program {}

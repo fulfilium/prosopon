@@ -14,7 +14,7 @@ export namespace painter {
   // addresses a view may name. A block shows `plain` of its fallback text at first. `held` answers how to draw the
   // content the host holds for its key, or null, and the block shows that drawing if it still shows that key then, so a
   // block given up costs nothing. `owns` says whether a path is the application's own: only such a path loads as an
-  // `src`, and one opens in a new tab as a link.
+  // `src` or a `poster`, and one opens in a new tab as a link.
   export type Door = {
     readonly plain: (text: string) => HTMLElement
     readonly held: (key: string) => Promise<Drawing | null>
@@ -173,15 +173,24 @@ export namespace painter {
     // `data-prop-x` is also the custom property `--x` of the element, the one way a view hands a number to the CSS (a
     // sheet's offset and the keyboard's height). Nothing else of the element's style is the view's.
     const PROP = "data-prop-"
+    // A film plays on when its `src` goes, until it is told to load again, which leaves it empty.
+    const drop = (e: Element, name: string): void => {
+      e.removeAttribute(name)
+      if (name === "src" && e instanceof HTMLMediaElement) e.load()
+    }
     const set = (e: Element, name: string, value: string): void => {
       if (name.startsWith(PROP) && e instanceof HTMLElement) e.style.setProperty(`--${name.slice(PROP.length)}`, value)
       if (name === "value" && field(e)) {
         if (e.value !== value) e.value = value
       } else if (name === "checked" && e instanceof HTMLInputElement) {
         e.checked = true
-      } else if (name === "src") {
+      } else if (name === "muted" && e instanceof HTMLMediaElement) {
+        // The attribute mutes only what a page's own markup made: a film made here keeps its sound until the property says.
+        e.muted = true
+        e.setAttribute(name, value)
+      } else if (name === "src" || name === "poster") {
         if (door.owns(value)) e.setAttribute(name, value)
-        else e.removeAttribute(name)
+        else drop(e, name)
       } else if (name === "data-instant" && e instanceof HTMLTimeElement) {
         e.setAttribute(name, value)
         instant(e, value)
@@ -235,10 +244,11 @@ export namespace painter {
             if (name === "data-layer") lower(e)
             if (name === "value" && field(e)) e.value = ""
             if (name === "checked" && e instanceof HTMLInputElement) e.checked = false
+            if (name === "muted" && e instanceof HTMLMediaElement) e.muted = false
             if (name === "data-code") e.replaceChildren()
             if (name === "href") (e.removeAttribute("target"), e.removeAttribute("rel"))
             if (name.startsWith(PROP) && e instanceof HTMLElement) e.style.removeProperty(`--${name.slice(PROP.length)}`)
-            e.removeAttribute(name)
+            drop(e, name)
             break
           }
           case OP.Retext: {

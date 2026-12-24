@@ -329,3 +329,49 @@ app.scene("the About page shows the other answer beside a refused one, and stays
   await app.page.screenshot(join(SHOTS, "about-6-one-refused-wide.png"));
   await app.page.viewport(...PHONE);
 });
+
+const LINES = `${BASE}?page=lines`;
+// The title, when it is in view.
+const heading = `[...document.querySelectorAll(".shell .title")].filter((n) => n.getBoundingClientRect().top >= 0).map((n) => n.textContent)[0]`;
+const standing = `document.querySelector(".standing span")?.textContent ?? null`;
+const rowKeys = `[...document.querySelectorAll(".lines .item-title")].map((n) => n.textContent)`;
+// Does `act` and answers what the page says two frames after the address has moved, so a page that waits for anything else fails.
+const moves = (act: string): string => `new Promise((said) => {
+  addEventListener("hashchange", () => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => said(
+    { heading: ${heading}, standing: ${standing}, hash: location.hash })))), { once: true });
+  ${act};
+})`;
+
+app.scene("a press on a link to another address of the page shows that place at once, and so does the way back", async () => {
+  await app.page.navigate(LINES);
+  await app.page.waitFor(`document.querySelectorAll(".lines .item").length === 16`);
+  assert.equal(await app.page.evaluate(`document.scrollingElement.scrollHeight > innerHeight`), true, "the list is taller than the screen");
+
+  // The clock is a reading from outside: it sends the first line to the end, which would move the rows in view, so it waits.
+  await app.page.waitFor(`document.querySelector(".standing") !== null`);
+  assert.equal(await app.page.evaluate(`${rowKeys}[0]`), "Line 1", "the first line is where it was");
+  await app.page.screenshot(join(SHOTS, "lines-1-list.png"));
+
+  assert.deepEqual(await app.page.evaluate(moves(`document.querySelector(".lines a[href='#line-3']").click()`)), {
+    heading: "Line 3",
+    standing: null,
+    hash: "#line-3",
+  });
+  await app.page.screenshot(join(SHOTS, "lines-2-line.png"));
+
+  assert.deepEqual(await app.page.evaluate(moves(`history.back()`)), { heading: "Lines", standing: null, hash: "" });
+  await app.page.screenshot(join(SHOTS, "lines-3-back.png"));
+  assert.notEqual(await app.page.evaluate(`${rowKeys}[0]`), "Line 1", "what waited is in the list the person came back to");
+
+  // Back on the list, scrolled, the clock's next turn waits as before, and a typed address is the person's too.
+  await app.page.evaluate(`scrollTo(0, 100)`);
+  const top = await app.page.evaluate(`${rowKeys}[0]`);
+  await app.page.waitFor(`document.querySelector(".standing") !== null`);
+  assert.equal(await app.page.evaluate(`${rowKeys}[0]`), top, "the list is still");
+  assert.deepEqual(await app.page.evaluate(moves(`location.hash = "#line-2"`)), { heading: "Line 2", standing: null, hash: "#line-2" });
+
+  await app.page.evaluate(moves(`history.back()`));
+  await app.page.viewport(...WIDE);
+  await app.page.screenshot(join(SHOTS, "lines-4-wide.png"));
+  await app.page.viewport(...PHONE);
+});
