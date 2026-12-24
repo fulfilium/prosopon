@@ -378,7 +378,7 @@ app.scene("a press on a link to another address of the page shows that place at 
   await app.page.viewport(...PHONE);
 });
 
-app.scene("a new place stands at its top, and the way back stands where the person left the list", async () => {
+app.scene("a new place stands at its top, and each way back stands where the person left the list", async () => {
   const scrolled = `document.scrollingElement.scrollTop`;
   const room = `document.scrollingElement.scrollHeight - innerHeight`;
   // A low screen, so that a line's page scrolls too, though less far than the list.
@@ -396,5 +396,24 @@ app.scene("a new place stands at its top, and the way back stands where the pers
 
   await app.page.evaluate(moves(`history.back()`));
   assert.equal(await app.page.evaluate(scrolled), left, "the list stands where it was left");
+
+  // From the end of the list, which is further than the line's page scrolls, back to that page.
+  await app.page.evaluate(moves(`location.hash = "#line-9"`));
+  await app.page.evaluate(`scrollTo(0, 10)`);
+  await app.page.scrollSettled();
+  await app.page.evaluate(moves(`location.hash = "#all"`));
+  await app.page.evaluate(`scrollTo(0, ${room})`);
+  await app.page.scrollSettled();
+  await app.page.evaluate(moves(`history.back()`));
+  assert.deepEqual(await app.page.evaluate(`[location.hash, ${scrolled}]`), ["#line-9", 10], "the line's page stands where it was left");
+  await app.page.evaluate(moves(`history.back()`));
+
+  // The page's own way back is the way back too, and the history does not grow by it. A second press goes no further.
+  await app.page.evaluate(`scrollTo(0, 300)`);
+  await app.page.scrollSettled();
+  await app.page.evaluate(moves(`document.querySelector(".lines a[href='#line-9']").click()`));
+  const steps = await app.page.evaluate<number>(`history.length`);
+  await app.page.evaluate(moves(`document.querySelector(".shell a[href='#']").click(), document.querySelector(".shell a[href='#']").click()`));
+  assert.deepEqual(await app.page.evaluate(`[location.hash, ${scrolled}, history.length]`), ["", 300, steps], "the list stands where it was left");
   await app.page.viewport(...PHONE);
 });
