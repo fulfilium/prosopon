@@ -72,13 +72,11 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   and hears no key). A modal layer that goes answers `Told::Focus(opener)`, so a push and its pop leave focus where it
   was. `compose` draws the layers into one scene: a layer below the head claims no region, and a floating layer's regions
   lie under the head's, so a toast covers none of its targets. `reset` empties the stack, leaving focus on the page.
-- `Sheet` is a `Disclosure` in a layer: it is lent its `Fold`, its share of openness (a `Settle`'s `shown`), the keyboard's
-  `Inset` and the opener, and draws a scrim, a grabber and the panel while the fold is open or the share is more than
-  nothing, so a closing sheet stays until it has gone. `claim` adds the scrim's region (a tap is `Dismiss`) and the
-  grabber's to the page's scene. `Grab` is the pull on the grabber: past `0.4` of the panel's height, letting go is
-  `Dismiss`; less, and the page's `Settle` carries the sheet back open. `Seat` is its place in `Layers`: Escape is
-  `Dismiss`. Its answers are `Became(Fold)`, and on shutting `Focus(opener)`. The page starts the sheet's `Settle`
-  with `Sheet::motion` when its layer is first shown (`sources.painted`), not at the flip.
+- `Sheet` is a `Disclosure` in a layer: it is lent its `Fold`, the keyboard's `Inset` and the opener, and draws a scrim, a
+  grabber and the panel exactly while the fold is open. How it moves is the browser's: it enters when it is drawn, follows
+  a pull on the grabber (`pull.ts`: let go past `0.4` of its height, or flicked down, it is asked to shut), and leaves as a
+  picture when it is gone (`leaving.ts`). `Seat` is its place in `Layers`: Escape is `Dismiss`. Its answers are
+  `Became(Fold)`, and on shutting `Focus(opener)`.
 - `page(title, bar, body)` is the frame of a page. `Back::To(label, go)` is its way back, and `.beside(label, go)` puts one act at
   the other end of the same line. `Body::Acting(node, label, act)` gives the page its one main act: `Ok(go)` when it can be
   done, `Err(why)` when it cannot be done yet, and the act then says why. `Sheet::drawn` takes the same `Body`. A page draws
@@ -110,7 +108,7 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   over the tokens, with no colour and no duration of its own.
 - `components.ts`, written by `scripts/wire.sh`, holds the wire types of `Settle`, `Share`, `PointerEvent`, `Inset` and `Key`.
 - A view hands the CSS a number as `data-prop-x`, which the painter also sets as the custom property `--x`: a sheet's
-  `--shown` and `--inset`.
+  `--inset`.
 
 ## Depends on
 

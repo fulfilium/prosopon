@@ -3,16 +3,18 @@
 //! A box of recipes that the people who share it keep together.
 
 mod book;
+mod lifted;
 pub mod office;
 mod recipe;
 mod seeds;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use components::stack::Named as _;
 use components::{
     Action, Actions, Answered, Back, Body, Chosen, Disclosure, Empty, Field, Fold, Go, Heard,
-    Inset, Keyed, LayerId, Layout, Opener, Share, Sheet, Tick, Tone, Typed, action_sheet, button,
-    checkbox, chips, choice, column, field, item, label, list, numbered, page, row, rows, section,
+    Inset, Keyed, Layout, Opener, Sheet, Tick, Tone, Typed, action_sheet, button, checkbox, chips,
+    choice, column, field, item, label, list, numbered, page, row, rows, section,
 };
 use prodrome_json::FromJson;
 use prosopon::never::Never;
@@ -27,6 +29,7 @@ use viewtree::state::{Known, Set, Shared, Update};
 use viewtree::{Node, Parts, view};
 
 use crate::book::{Book, Change, Entry};
+use crate::lifted::Lifted;
 use crate::recipe::{Course, Draft, Line, Named, Recipe, Tag};
 
 /// What lies over an open recipe.
@@ -231,7 +234,7 @@ fn forgetting() -> Option<Node<Act>> {
     let forget = Action::new("Forget everything", Tone::Destructive, Act::Forget);
     Actions::new(forget, Vec::new()).ok().map(|actions| {
         action_sheet(
-            &sheet("Forget everything on this device?", "forgetting"),
+            &sheet("Forget everything on this device?", Lifted::Forgetting),
             &actions.asked(
                 "The box goes back to the recipes it came with. This cannot be undone.",
                 "Keep everything",
@@ -328,14 +331,13 @@ fn tag_chips<A: Clone + 'static>(lit: &BTreeSet<Tag>, press: impl Fn(Tag) -> A) 
     chips("Tags", lit, options, |&tag| Go::Act(press(tag)))
 }
 
-fn sheet(open: &str, over: &'static str) -> Sheet {
+fn sheet(open: &str, over: Lifted) -> Sheet {
     let fold = Fold::Open;
     Sheet::new(
-        LayerId(over),
+        over.id(),
         open,
         fold,
-        over,
-        Share::FULL,
+        over.id().0,
         Inset::NONE,
         Opener::Page,
     )
@@ -413,7 +415,7 @@ fn form(heading: &str, draft: &Draft, shut: Screen) -> Option<Node<Act>> {
         Ok(_) => Ok(Go::Act(Act::Save)),
         Err(why) => Err(why.words().to_owned()),
     };
-    sheet(heading, "form").drawn(Act::Show(shut), || {
+    sheet(heading, Lifted::Form).drawn(Act::Show(shut), || {
         let add = button("Add ingredient", Go::Act(Act::Write(longer)));
         let body = column([
             (
@@ -478,7 +480,7 @@ fn one(known: &Known<Recipes>, id: &str, recipe: &Recipe, over: &Over) -> Node<A
                     More::Delete => Act::Show(show(Over::Confirm)),
                 };
                 action_sheet(
-                    &sheet(recipe.title.words(), "more"),
+                    &sheet(recipe.title.words(), Lifted::More),
                     &actions,
                     pick,
                     Act::Show(show(Over::Nothing)),
@@ -489,7 +491,7 @@ fn one(known: &Known<Recipes>, id: &str, recipe: &Recipe, over: &Over) -> Node<A
             .ok()
             .map(|actions| {
                 action_sheet(
-                    &sheet("Delete this recipe?", "confirm"),
+                    &sheet("Delete this recipe?", Lifted::Confirm),
                     &actions.asked("It goes for everyone who shares the box.", "Keep it"),
                     |()| Act::Delete,
                     Act::Show(show(Over::Nothing)),

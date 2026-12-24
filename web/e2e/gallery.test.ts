@@ -25,6 +25,8 @@ const photograph = async (name: string, size: readonly [number, number], scheme:
   await phone.page.viewport(size[0], size[1]);
   await phone.page.navigate(BASE);
   await phone.page.waitFor(`document.querySelectorAll(".entry").length > 0`);
+  // What enters has come to rest; what turns while it waits goes on for ever.
+  await phone.page.waitFor(`document.getAnimations().every((a) => a.effect.getComputedTiming().iterations === Infinity)`);
   const height = await phone.page.evaluate<number>(`document.documentElement.scrollHeight`);
   await phone.page.viewport(size[0], Math.max(size[1], height));
   await phone.page.screenshot(join(PICTURES, `${name}.png`));

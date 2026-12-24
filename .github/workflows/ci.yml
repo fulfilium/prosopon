@@ -57,7 +57,7 @@ jobs:
               mkdir -p web/src/wire/generated
               cp --no-preserve=mode "$types"/*.ts web/src/wire/generated/
               tsc -p web
-              scripts/web-test.sh web/test/framework.test.ts web/test/pointer.test.ts web/test/announce.test.ts web/test/floor.test.ts web/test/hosts.test.ts web/test/writes.test.ts web/test/stream.test.ts web/e2e/video.test.ts
+              scripts/web-test.sh web/test/framework.test.ts web/test/pointer.test.ts web/test/announce.test.ts web/test/floor.test.ts web/test/hosts.test.ts web/test/writes.test.ts web/test/stream.test.ts web/test/pull.test.ts web/e2e/video.test.ts
           - name: scenes of example
             keep: .#prosopon-ts .#prosopon-example-wasm .#prosopon-example-wasm.cargoArtifacts
             run: scripts/web-test.sh web/e2e/example.test.ts

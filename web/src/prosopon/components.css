@@ -1,7 +1,7 @@
 /* The look of the parts in `crates/components`: structure only, over the custom properties of `tokens.css`, which is
    written from `components::look` and which a page links first. This file holds no colour and no
    duration. The pieces of a page that no token names (`--paper`, `--problem`, `--offline`, `--on-offline`, `--tag-*`,
-   `--inset`, `--shown`) are the page's own. */
+   `--inset`, `--pulled`) are the page's own. */
 
 /* The page itself. The type stands on `body`, because `rem` counts from the root's own size, which is the reader's choice. */
 :where(:root) {
@@ -113,7 +113,7 @@
 
 /* The signs of a chosen thing are cut out of a square of the words' own colour. */
 .toggle[aria-pressed="true"]::before,
-.checkbox:not([aria-checked="false"])::after {
+.checkbox::after {
   content: "";
   flex: none;
   width: var(--box);
@@ -135,7 +135,7 @@
 
 /* The same with `Role::Switch`: the words, then a track (`::after`) with a thumb (`::before`) over it: a tick's box, drawn
    long. `aria-checked` changes how far the thumb stands from the track's end, and it slides between the two places over
-   `--m-quick`, which is 0 under reduced motion. */
+   `--m-answer`, which is 0 under reduced motion. */
 .toggle[role="switch"] {
   gap: 0.75em; /* em: beside a track */
   padding: 0;
@@ -163,7 +163,7 @@
   border-radius: var(--r-round);
   background: var(--edge);
   z-index: 1;
-  transition: inset-inline-end var(--m-quick);
+  transition: inset-inline-end var(--m-answer) var(--c-enter);
 }
 
 .toggle[role="switch"][aria-checked="true"]::before {
@@ -175,12 +175,6 @@
   .toggle[role="switch"]::before {
     forced-color-adjust: none;
     background: currentColor;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .toggle[role="switch"]::before {
-    transition: none;
   }
 }
 
@@ -221,6 +215,11 @@
 .checkbox::after {
   order: -1;
   margin-inline-start: calc(-1 * (var(--box) + var(--beside)));
+  transition: transform var(--m-answer) var(--c-enter);
+}
+
+.checkbox[aria-checked="false"]::after {
+  transform: scale(0);
 }
 
 /* As a row of a list, a tick has the whole row for its target, and the words of what is done step back. */
@@ -247,6 +246,23 @@
 .choice > [aria-selected="true"],
 .choice > [aria-current="true"] {
   box-shadow: inset 0 0 0 1px var(--edge);
+}
+
+/* Under the finger an option or a chip has the ground that the press gives it. */
+.choice > :active,
+.toggle[aria-pressed="false"]:active {
+  background-color: var(--chosen);
+}
+
+.toggle[aria-pressed="true"]:active {
+  background-color: var(--fill);
+}
+
+.choice > *,
+.toggle[aria-pressed],
+.actions .action,
+.toast button {
+  -webkit-tap-highlight-color: transparent;
 }
 
 .toggle[aria-checked="true"]::after,
@@ -295,11 +311,30 @@
   cursor: pointer;
   touch-action: manipulation;
   -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent; /* its own answer to the finger is below */
   user-select: none;
+  transition:
+    transform var(--m-answer) var(--c-enter),
+    background-color var(--m-answer);
 }
 
+/* It answers the finger at once and takes its time when it is let go. */
 .button:active {
   background: var(--fill);
+  transition-duration: 0ms;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .button:active:not([aria-disabled="true"]) {
+    transform: scale(0.97);
+  }
+
+  /* What it draws in from is still its target. */
+  .button:active:not([aria-disabled="true"], [aria-busy="true"])::after {
+    content: "";
+    position: absolute;
+    inset: -2%;
+  }
 }
 
 @media (hover: hover) {
@@ -377,7 +412,7 @@
 }
 
 /* Open and shut a body (`Disclosure`): a full-width header with a chevron at its end. `aria-expanded` turns the
-   chevron a quarter turn over `--m-quick`, which is 0 under reduced motion. */
+   chevron a quarter turn over `--m-answer`, which is 0 under reduced motion. */
 .fold {
   display: flex;
   align-items: center;
@@ -403,7 +438,7 @@
   border-right: 2px solid currentcolor;
   border-bottom: 2px solid currentcolor;
   transform: rotate(-45deg) translate(-0.15em, -0.15em); /* points right when shut, about the middle of what shows */
-  transition: transform var(--m-quick);
+  transition: transform var(--m-answer) var(--c-enter);
 }
 
 .fold:dir(rtl) .chevron,
@@ -417,16 +452,9 @@
   transform: rotate(45deg) translate(-0.15em, -0.15em); /* points down when open */
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .fold .chevron,
-  .unfolds-head::before {
-    transition: none;
-  }
-}
-
 /* A sheet (`Sheet`, `ActionSheet`): a scrim over the page and a panel that stands above the keyboard. The view hands
-   the CSS `--shown`, the share of openness the page's `Settle` gives, and `--inset`, the keyboard's height. The layer
-   covers what stands at the foot (`floor.ts`). The panel stands above the keyboard, and it leaves over it the room of
+   the CSS `--inset`, the keyboard's height. A sheet that is drawn enters, one that is pulled is `--pulled` of its height
+   down (`pull.ts`), and one that the page took away leaves from where it is (`leaving.ts`). The layer covers what stands at the foot (`floor.ts`). The panel stands above the keyboard, and it leaves over it the room of
    a notice, which stands on the sheet: a body that grows scrolls in the panel. */
 .sheet-layer {
   position: fixed;
@@ -439,8 +467,9 @@
   position: absolute;
   inset: 0;
   background: var(--scrim);
-  opacity: var(--shown, 0);
+  opacity: calc(1 - var(--pulled, 0));
   pointer-events: auto;
+  transition: opacity var(--m-enter) var(--c-enter);
 }
 
 .sheet {
@@ -455,8 +484,47 @@
   margin-inline: auto;
   border-radius: var(--r-sheet) var(--r-sheet) 0 0;
   background: var(--sheet);
-  transform: translateY(calc((1 - var(--shown, 0)) * 100%));
+  transform: translateY(calc(var(--pulled, 0) * 100%));
   pointer-events: auto;
+  transition: transform var(--m-enter) var(--c-enter);
+}
+
+@starting-style {
+  .sheet-layer > .scrim {
+    opacity: 0;
+  }
+
+  .sheet-layer > .sheet {
+    transform: translateY(100%);
+  }
+}
+
+.sheet-layer.pulled > * {
+  transition-duration: 0ms;
+}
+
+.sheet-layer.leaving > .scrim {
+  opacity: 0;
+  transition: opacity var(--m-leave) var(--c-leave);
+}
+
+.sheet-layer.leaving > .sheet {
+  transform: translateY(100%);
+  transition: transform var(--m-leave) var(--c-leave);
+}
+
+/* A row, a message or an opened body that comes into a page that stands (`data-came`, `painter.ts`) is in its place at
+   once and fades in, so it moves nothing. */
+:is(.pile, .said) > [data-came],
+.fold-body[data-came],
+.unfolds-body[data-came] {
+  animation: enter-here var(--m-enter) var(--c-enter);
+}
+
+@keyframes enter-here {
+  from {
+    opacity: 0;
+  }
 }
 
 /* The grabber is a bar over a strip a thumb can take hold of. */
@@ -465,6 +533,8 @@
   justify-content: center;
   align-items: center;
   height: var(--tap);
+  touch-action: none; /* a finger on it pulls the sheet, and scrolls nothing */
+  cursor: grab;
 }
 
 .sheet .grabber::before {
@@ -485,7 +555,15 @@
   text-transform: var(--t-layer-case);
 }
 
+/* It reaches the sheet's sides, where a ring round it would be cut. */
+.sheet > .disclosure > .fold:focus-visible {
+  outline: 2px solid var(--act);
+  outline-offset: -3px;
+  border-radius: var(--r-control);
+}
+
 .sheet > .disclosure > .fold .chevron {
+  overflow: clip; /* a glyph taller than its line would push the ring out */
   width: auto;
   height: auto;
   border: 0;
@@ -1098,6 +1176,25 @@ body:has(#view.tiled) {
   background: var(--ink);
   color: var(--ground);
   font: var(--t-control);
+  transition:
+    opacity var(--m-enter) var(--c-enter),
+    transform var(--m-enter) var(--c-enter);
+}
+
+@starting-style {
+  .toast:not([hidden]) {
+    opacity: 0;
+    transform: translateY(var(--s-with));
+  }
+}
+
+/* One that is over fades where it stands, and takes no press. */
+.toast[hidden] {
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--m-leave) var(--c-leave),
+    display var(--m-leave) allow-discrete;
 }
 
 .toast[data-foot] {
@@ -1115,6 +1212,10 @@ body:has(#view.tiled) {
   background: none;
   font: var(--t-strong);
   cursor: pointer;
+}
+
+.toast button:active {
+  opacity: 0.6;
 }
 
 /* A press on a bar whose colours are its own, a notice's or a line's at the foot: the bar's ink, underlined.
@@ -1455,11 +1556,16 @@ body:has(#view.tiled) {
 /* Where the words stand at the edge of the row, what lights up reaches past them. */
 .pile > * > .checkbox:active,
 .item:has(> .item-open:active),
-.unfolds-head:has(> .unfolds-title:active) {
+.unfolds-head:has(> .unfolds-title:active),
+.actions .action:active {
   --reach: calc(var(--s-with) - var(--group-inset) / 2);
   background: var(--fill);
   box-shadow: 0 0 0 var(--reach) var(--fill);
   clip-path: inset(0 calc(-1 * var(--reach)) round var(--reach));
+}
+
+.actions .action:active {
+  --reach: var(--s-with);
 }
 
 /* What lights up has its own edges, so the rules that touch it go. */

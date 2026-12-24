@@ -133,12 +133,14 @@ a choice has the outer corner less the distance between them, so the two are con
 | enters | 270 ms | fast, then slow | it is there |
 | leaves | 180 ms | slow, then fast | it is gone |
 
-Laws: leaving is shorter than entering (step 3); every movement is 0 under reduced motion, and nothing that enters moves
-what the finger is on (step 3). These three beats replace `QUICK` and `SHEET` of `components::motion`. The time that a
-notice stays (5 s) is a dwell and not a movement, and reduced motion leaves it alone, as today.
+The times are one beat, 120 ms, and two steps of one and a half from it (`components::motion`), so leaving is shorter
+than entering for any beat. Every movement is 0 under reduced motion. What enters among other things only grows clear
+in its place, so it moves nothing that a finger is on. The time that a notice stays (5 s) is a dwell and not a movement,
+and reduced motion leaves it alone.
 
-The drawings are still, so they show a press but not a sheet that enters. The parts
-still read the old times. The motion step changes that and shows it as a strip of frames.
+A view says only what is there. A sheet that is drawn enters, one that is gone leaves from where it is, and while a finger
+holds its grabber it stands where the finger puts it. A row, a message or an opened body that comes into a page fades in
+where it stands; a page that opens does not, and what a person removed is gone at once.
 
 ## 7. The parts name roles
 
@@ -186,7 +188,7 @@ Send, a tick and Save take at once. "On its way" and "done" look the same on pur
 | undone | not here: a message that was sent stays | Edit again | the same tap |
 
 The offline line asks nothing of the reader, so it is as quiet as "Not saved yet": the note tone on the page's own ground.
-Only a refusal is loud. A main act darkens under the finger today; that it sinks as well comes with motion (step 3). The way back is the quietest act of its page: words in the note tone, no fill, 44 px to the thumb.
+Only a refusal is loud. A main act sinks and darkens under the finger. The way back is the quietest act of its page: words in the note tone, no fill, 44 px to the thumb.
 
 The offline line stands at the foot of a page, which ends with room for it. A sheet covers it until the sheet leaves.
 In a talk it stands on the field, so it never covers Send and never moves it.
@@ -251,7 +253,7 @@ Sans and Prosopon Marker.
    `PLAIN` is b, the default, and `WARM` is a. The contract test writes `tokens.css` from `PLAIN`. The old names went in the
    same change, and `components.css` reads the new ones.
 2. **The parts in roles**, group by group: button, page and sheet (done); item, list and facts (done); field, choice, chips and checkbox (done); the talk (done).
-3. **Motion**: what answers, enters and leaves, with its frames.
+3. **Motion (done)**: what answers, enters and leaves.
 4. **The recipe box** in look a and **the gallery** in the default look, each also in the dark.
 
 No old token stays beside a new one: each step moves every use.

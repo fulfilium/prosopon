@@ -108,6 +108,8 @@ export namespace toast {
       const box = spec.box()
       if (now !== was && now !== null && state.type !== "Hidden") (floor.answer(box, now.type === "Act" ? now.within : undefined), box.replaceChildren(...drawn(now, state.until)))
       box.hidden = now === null
+      // It fades for a moment yet, and its button hears no key in that moment.
+      box.inert = now === null
       if (now !== was) spec.changed()
       window.clearTimeout(clearing)
       if (state.type !== "Hidden") clearing = window.setTimeout(() => settle({ type: "Ended", at: spec.now() }), Math.max(0, state.until - spec.now()))

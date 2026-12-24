@@ -15,14 +15,13 @@ use components::{
     Chosen, Disclosure, Fold, Folds, Go, Header, Press, Role, Switch, Tick, button,
     button_unavailable, checkbox, chips, choice, label, toggle, unfolds,
 };
-use components::{Inset, LayerId, Opener, Share, Sheet};
 use proptest::prelude::*;
 use proptest::test_runner::TestCaseError;
 use std::collections::BTreeMap;
 use std::num::{NonZeroU8, NonZeroU16};
 use viewtree::Attr::{AriaControls, AriaExpanded, AriaLabel, Class, Data, Type};
 use viewtree::gap::Mark;
-use viewtree::node::{Never, el, slot};
+use viewtree::node::{Never, el};
 use viewtree::optic::{All, Optic};
 use viewtree::still::{Still, still};
 use viewtree::{Key, Node, Painter, Tag};
@@ -357,11 +356,6 @@ proptest! {
         expanded_is_the_fold(|fold, body| opening(fold).drawn("", Press, body), head.name(), kept);
         let item = |fold| unfolds(opening(fold)).fact("due", "Due Friday");
         expanded_is_the_fold(|fold, body| item(fold).draw(Press, body), head.name(), kept);
-        // A sheet lends its button no attributes. A shut one is drawn while it is closing.
-        let sheet = |fold| Sheet::new(
-            LayerId("sheet"), head.header(), fold, "body", Share::FULL, Inset::NONE, Opener::Page,
-        );
-        expanded_is_the_fold(|fold, body| slot(sheet(fold).drawn(Press, || el(Tag::Div).child(body()).node())), head.name(), &[]);
     }
 
     #[test]

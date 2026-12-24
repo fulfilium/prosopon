@@ -5,6 +5,7 @@
 import device from "../prosopon/device"
 import floor from "../prosopon/floor"
 import layers from "../prosopon/layers"
+import leaving from "../prosopon/leaving"
 import settled from "../prosopon/settled"
 import stay from "../prosopon/stay"
 import toast from "../prosopon/toast"
@@ -125,7 +126,6 @@ const sheet = (): HTMLElement => {
   )
   layer.dataset["layer"] = "sheet"
   layer.dataset["opener"] = "note"
-  layer.style.setProperty("--shown", "1")
   return layer
 }
 
@@ -140,7 +140,10 @@ const detail = (): HTMLElement => {
 const open = (name: string, make: () => HTMLElement): void => {
   if (layered.querySelector(`[data-layer="${name}"]`) === null) layered.append(make())
 }
-const shut = (name: string): void => layered.querySelector(`[data-layer="${name}"]`)?.remove()
+const shut = (name: string): void => {
+  const layer = layered.querySelector(`[data-layer="${name}"]`)
+  if (layer !== null) leaving.leave(layer)
+}
 
 const addNote = el("button", { type: "button", textContent: "Add a row" })
 addNote.addEventListener("click", () => (note.focus(), open("sheet", sheet)))

@@ -1,4 +1,4 @@
-// The host of `components::Settle`: a mark on screen whose share changes settles to the new one over `--m-sheet`,
+// The host of `components::Settle`: a mark on screen whose share changes settles to the new one over `--m-enter`,
 // asking a frame only while it moves. A mark drawn for the first time rests.
 
 import tokens from "./tokens"
@@ -63,7 +63,7 @@ export namespace settled {
     if (motion.type === "Follows") return (h.mark.paint(el, share), true)
     const was = h.moving
     const machine = was?.machine ?? rested(motion.make, from)
-    const next = send(machine, { type: "Set", to: share, at: Math.round(performance.now()), over: tokens.ms("--m-sheet") })
+    const next = send(machine, { type: "Set", to: share, at: Math.round(performance.now()), over: tokens.ms("--m-enter") })
     if (next === undefined ? was === null : next.type === "Resting") end(el, h, machine)
     else if (was === null) run(el, h, machine)
     return true

@@ -818,8 +818,10 @@ fn group(group: Group) -> [(&'static str, &'static str); 3] {
     }
 }
 
-/// What no look chooses: the room between the screen's edge and the words, a round end, the height of a thumb, and the order of the layers.
-const FIXED: [(&str, &str); 7] = [
+/// What no look chooses: the room between the screen's edge and the words, a round end, the height of a thumb, the order of the layers, and how what comes slows down and what goes speeds up.
+const FIXED: [(&str, &str); 9] = [
+    ("c-enter", "cubic-bezier(0.2, 0.8, 0.2, 1)"),
+    ("c-leave", "cubic-bezier(0.4, 0, 1, 1)"),
     ("gutter", "20px"),
     ("r-bubble", "18px"),
     ("r-round", "999px"),
