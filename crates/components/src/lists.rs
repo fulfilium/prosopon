@@ -6,10 +6,10 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Debug;
+use std::hash::Hash;
 
-use viewtree::gap::Mark;
-use viewtree::node::el;
-use viewtree::optic::{All, Optic, over};
+use viewtree::node::{el, lazy};
+use viewtree::optic::{All, Draw, Optic, Rows, over};
 use viewtree::state::{KnownPart, Part};
 use viewtree::{Attr, Node, Tag, view};
 
@@ -88,13 +88,9 @@ fn without_rows<M: Clone + 'static>(words: &str, press: Vec<Node<M>>) -> Node<M>
     view! { Div "pile-without" [status(words), press] }
 }
 
-impl<M: Clone + 'static> Pile<Vec<(String, Node<M>)>> {
+impl<R> Pile<R> {
     /// `full` draws the rows when there are any.
-    fn draw(
-        self,
-        empty: Empty<M>,
-        full: impl FnOnce(Vec<(String, Node<M>)>) -> Node<M>,
-    ) -> Node<M> {
+    fn draw<M: Clone + 'static>(self, empty: Empty<M>, full: impl FnOnce(R) -> Node<M>) -> Node<M> {
         match self {
             Pile::Loading => without_rows(LOADING, Vec::new()),
             Pile::Empty => match empty {
@@ -106,8 +102,24 @@ impl<M: Clone + 'static> Pile<Vec<(String, Node<M>)>> {
     }
 }
 
+/// The rows as one lazy part, and each of them a lazy part in it.
+fn pile<K, F, W, C, M>(class: &'static str, rows: Rows<K, F, W, C, M>) -> Node<M>
+where
+    K: Clone + Hash + 'static,
+    F: Hash + 'static,
+    W: Clone + Hash + 'static,
+    C: 'static,
+    M: 'static,
+{
+    lazy(
+        |(class, rows)| view! { Ul {Attr::Class => format!("{PILE} {class}")} => rows.draw() },
+        (class, rows),
+    )
+}
+
 /// The foci of `optic` in `a`, one row each, as a list of `class`: the rows when there are any, otherwise one
-/// status line, `empty` once the answer is in and a wait before it. `part` draws a focus under its mark.
+/// status line, `empty` once the answer is in and a wait before it. `part` draws a focus under its mark, and reads
+/// nothing but these and `with`. The list is drawn again only when one of its rows changed, and then only those rows.
 /// `empty` is the words, or an [`Empty::Press`] with the act that mends it.
 ///
 /// ```
@@ -117,7 +129,7 @@ impl<M: Clone + 'static> Pile<Vec<(String, Node<M>)>> {
 /// let people = BTreeMap::from([(1, "Ada"), (2, "Grace")]);
 /// let rows = list(
 ///     &All::<BTreeMap<u8, &str>>::new(), &people, Answered::In, 0, "people", "No people yet.",
-///     |_, name, _| label(*name),
+///     &(), |_, name, _, ()| label(*name),
 ///     |key| format!("person-{key}"),
 ///     |_, act: ()| act,
 /// );
@@ -132,37 +144,34 @@ impl<M: Clone + 'static> Pile<Vec<(String, Node<M>)>> {
 /// let none = Empty::Press("Nothing matches.".into(), "Clear".into(), Go::Act(()));
 /// let rows = list(
 ///     &All::<BTreeMap<u8, &str>>::new(), &BTreeMap::new(), Answered::In, 0, "people", none,
-///     |_, name, _| label(*name),
+///     &(), |_, name, _, ()| label(*name),
 ///     |key| format!("person-{key}"),
 ///     |_, act: ()| act,
 /// );
 /// ```
 #[allow(clippy::too_many_arguments)]
-pub fn list<A, O, C, M>(
+pub fn list<A, O, W, C, M>(
     optic: &O,
     a: &A,
     answered: Answered,
     now: u64,
     class: &'static str,
     empty: impl Into<Empty<M>>,
-    part: impl for<'a> Fn(&'a O::Key, &'a O::Focus, Mark<'a>) -> Node<C>,
-    name: impl Fn(&O::Key) -> String,
-    lift: impl Fn(&O::Key, C) -> M + Clone + 'static,
+    with: &W,
+    part: Draw<O::Key, O::Focus, W, C>,
+    name: fn(&O::Key) -> String,
+    lift: fn(&O::Key, C) -> M,
 ) -> Node<M>
 where
     O: Optic<A>,
-    O::Key: 'static,
+    O::Key: Hash + 'static,
+    O::Focus: Clone + Hash,
+    W: Clone + Hash + 'static,
     C: 'static,
     M: Clone + 'static,
 {
-    let rows = match answered {
-        Answered::Waiting => Vec::new(),
-        Answered::In => over(optic, a, now, part, name, lift),
-    };
-    Pile::of(answered, rows, Vec::is_empty).draw(
-        empty.into(),
-        |rows| view! { Ul {Attr::Class => format!("{PILE} {class}")} => rows },
-    )
+    let rows = over(optic, a, now, with, part, name, lift);
+    Pile::of(answered, rows, Rows::is_empty).draw(empty.into(), |rows| pile(class, rows))
 }
 
 /// Rows in groups: the foci of `optic` in `a` are split by `group_of` into one section each, in the groups' order,
@@ -178,13 +187,13 @@ where
 ///     &All::<BTreeMap<u8, (&str, &str)>>::new(), &people, Answered::In, 0, "No people yet.",
 ///     |_, (_, group)| *group,
 ///     |group| group.to_string(),
-///     |_, (name, _), _| label(*name),
+///     &(), |_, (name, _), _, ()| label(*name),
 ///     |key| format!("person-{key}"),
 ///     |_, act: ()| act,
 /// );
 /// ```
 #[allow(clippy::too_many_arguments)]
-pub fn grouped<A, O, G, C, M>(
+pub fn grouped<A, O, G, W, C, M>(
     optic: &O,
     a: &A,
     answered: Answered,
@@ -192,32 +201,28 @@ pub fn grouped<A, O, G, C, M>(
     empty: impl Into<Empty<M>>,
     group_of: impl Fn(&O::Key, &O::Focus) -> G,
     heading: impl Fn(&G) -> String,
-    part: impl for<'a> Fn(&'a O::Key, &'a O::Focus, Mark<'a>) -> Node<C>,
-    name: impl Fn(&O::Key) -> String,
-    lift: impl Fn(&O::Key, C) -> M + Clone + 'static,
+    with: &W,
+    part: Draw<O::Key, O::Focus, W, C>,
+    name: fn(&O::Key) -> String,
+    lift: fn(&O::Key, C) -> M,
 ) -> Node<M>
 where
     O: Optic<A>,
-    O::Key: 'static,
+    O::Key: Hash + 'static,
+    O::Focus: Clone + Hash,
+    W: Clone + Hash + 'static,
     G: Ord + Debug,
     C: 'static,
     M: Clone + 'static,
 {
-    let mut groups: BTreeMap<G, Vec<(String, Node<M>)>> = BTreeMap::new();
-    if answered == Answered::In {
-        let keys = optic.keys(a).into_iter();
-        let group = keys.filter_map(|key| optic.at(a, &key).map(|focus| group_of(&key, focus)));
-        // `over` draws one row for each key with a focus, in the keys' order.
-        for (group, row) in group.zip(over(optic, a, now, part, name, lift)) {
-            groups.entry(group).or_default().push(row);
-        }
-    }
-    let sections: Vec<(String, Node<M>)> = groups
+    let rows = over(optic, a, now, with, part, name, lift);
+    let sections: Vec<(String, Node<M>)> = rows
+        .grouped(group_of)
         .into_iter()
         .map(|(g, rows)| {
             let section = view! { Section "group" [
                 view! { H3 "group-heading" [heading(&g)] },
-                view! { Ul "pile grouped" => rows },
+                pile("grouped", rows),
             ] };
             (format!("{g:?}"), section)
         })
@@ -239,9 +244,8 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
         (2, ("Grace", "Compilers")),
         (3, ("Edsger", "Compilers")),
     ]);
-    let person = |_: &u8, (name, _): &(&'static str, &'static str), _: Mark<'_>| {
-        view! { Li "person" [crate::label(*name)] }
-    };
+    let person: Draw<u8, (&'static str, &'static str), (), ()> =
+        |_, (name, _), _, ()| view! { Li "person" [crate::label(*name)] };
     let plain = |answered, items: &People| {
         list(
             &All::<People>::new(),
@@ -250,6 +254,7 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
             0,
             "people",
             "No people yet.",
+            &(),
             person,
             |k| format!("person-{k}"),
             |_, m: ()| m,
@@ -264,6 +269,7 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
             "No people yet.",
             |_, (_, group)| *group,
             |g| (*g).to_owned(),
+            &(),
             person,
             |k| format!("person-{k}"),
             |_, m: ()| m,
@@ -288,6 +294,7 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
                         "Clear".into(),
                         Go::Link("#/".into()),
                     ),
+                    &(),
                     person,
                     |k| format!("person-{k}"),
                     |_, m: ()| m,

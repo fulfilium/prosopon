@@ -8,10 +8,12 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Debug;
+use std::hash::{Hash, Hasher};
 use std::marker::PhantomData;
+use std::rc::Rc;
 
-use crate::gap::Mark;
-use crate::node::Node;
+use crate::gap::{Held, Mark};
+use crate::node::{Node, lazy};
 use crate::state::{Field, KnownPart, Part, Parts};
 
 /// Where in an `A` there are foci, and what is known of each.
@@ -254,32 +256,113 @@ where
     }
 }
 
-/// Draws `part` at every key of `optic` in `a`, each under its own mark, named by `name`, its acts lifted by `lift`.
-/// The drawing of a key does not depend on any other key's focus or mark, and a key keeps its name, so a keyed list of
-/// these rows stays still when other keys come and go.
-pub fn over<A, O, C, M>(
-    optic: &O,
-    a: &A,
-    now: u64,
-    part: impl for<'a> Fn(&'a O::Key, &'a O::Focus, Mark<'a>) -> Node<C>,
-    name: impl Fn(&O::Key) -> String,
-    lift: impl Fn(&O::Key, C) -> M + Clone + 'static,
-) -> Vec<(String, Node<M>)>
+/// Draws a focus at its key, under its mark, with whatever else the row reads.
+pub type Draw<K, F, W, C> = for<'a> fn(&'a K, &'a F, Mark<'a>, &'a W) -> Node<C>;
+
+/// A focus at its key, under its mark.
+type Seat<K, F> = Rc<(K, F, Held)>;
+
+/// Everything one row's drawing depends on.
+type Row<K, F, W, C, M> = (Draw<K, F, W, C>, fn(&K, C) -> M, Seat<K, F>, W);
+
+/// The rows of a list before any of them is drawn, in order: a value, so a list of these rows can be a [`lazy`] part.
+pub struct Rows<K, F, W, C, M> {
+    part: Draw<K, F, W, C>,
+    name: fn(&K) -> String,
+    lift: fn(&K, C) -> M,
+    with: W,
+    seats: Vec<Seat<K, F>>,
+}
+
+impl<K: Hash, F: Hash, W: Hash, C, M> Hash for Rows<K, F, W, C, M> {
+    fn hash<H: Hasher>(&self, h: &mut H) {
+        (self.part, self.name, self.lift, &self.with, &self.seats).hash(h);
+    }
+}
+
+impl<K, F, W, C, M> Rows<K, F, W, C, M>
 where
-    O: Optic<A>,
-    O::Key: 'static,
+    K: Clone + Hash + 'static,
+    F: Hash + 'static,
+    W: Clone + Hash + 'static,
     C: 'static,
     M: 'static,
 {
-    optic
-        .keys(a)
-        .into_iter()
-        .filter_map(|key| {
-            let focus = optic.at(a, &key)?;
-            let row = part(&key, focus, optic.mark(a, &key, now));
-            let name = name(&key);
-            let lift = lift.clone();
-            Some((name, row.map(move |c| lift(&key, c))))
-        })
-        .collect()
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.seats.is_empty()
+    }
+
+    /// The rows of each group, in their order here.
+    pub fn grouped<G: Ord>(self, group_of: impl Fn(&K, &F) -> G) -> BTreeMap<G, Self> {
+        let mut groups = BTreeMap::new();
+        for seat in self.seats {
+            let rows = groups
+                .entry(group_of(&seat.0, &seat.1))
+                .or_insert_with(|| Self {
+                    part: self.part,
+                    name: self.name,
+                    lift: self.lift,
+                    with: self.with.clone(),
+                    seats: Vec::new(),
+                });
+            rows.seats.push(seat);
+        }
+        groups
+    }
+
+    /// Each row under its name, a [`lazy`] part: drawn again only when its key, its focus, its mark or `with` changed.
+    #[must_use]
+    pub fn draw(&self) -> Vec<(String, Node<M>)> {
+        let row = |seat: &Seat<K, F>| {
+            let row = (self.part, self.lift, Rc::clone(seat), self.with.clone());
+            ((self.name)(&seat.0), lazy(draw_row, row))
+        };
+        self.seats.iter().map(row).collect()
+    }
+}
+
+fn draw_row<K, F, W, C, M>((part, lift, seat, with): &Row<K, F, W, C, M>) -> Node<M>
+where
+    K: Clone + 'static,
+    C: 'static,
+    M: 'static,
+{
+    let (key, focus, held) = &**seat;
+    let (lift, at) = (*lift, key.clone());
+    part(key, focus, held.mark(), with).map(move |c| lift(&at, c))
+}
+
+/// Every key of `optic` that has a focus in `a`, in the optic's order, each to be drawn by `part` under its own mark,
+/// named by `name`, its acts lifted by `lift`. The drawing of a key does not depend on any other key's focus or mark,
+/// and a key keeps its name, so a keyed list of these rows stays still when other keys come and go.
+///
+/// `part`, `name` and `lift` are plain `fn`s, so a row can read nothing but its focus, its mark and `with`, which is
+/// `&()` for nothing.
+pub fn over<A, O, W, C, M>(
+    optic: &O,
+    a: &A,
+    now: u64,
+    with: &W,
+    part: Draw<O::Key, O::Focus, W, C>,
+    name: fn(&O::Key) -> String,
+    lift: fn(&O::Key, C) -> M,
+) -> Rows<O::Key, O::Focus, W, C, M>
+where
+    O: Optic<A>,
+    O::Focus: Clone,
+    W: Clone,
+{
+    let seat = |key: O::Key| {
+        let focus = optic.at(a, &key)?.clone();
+        let held = Held::from(optic.mark(a, &key, now));
+        Some(Rc::new((key, focus, held)))
+    };
+    Rows {
+        part,
+        name,
+        lift,
+        with: with.clone(),
+        seats: optic.keys(a).into_iter().filter_map(seat).collect(),
+    }
 }

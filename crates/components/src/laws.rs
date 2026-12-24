@@ -1,15 +1,16 @@
 //! The laws every part obeys, as checks a part's standing test runs over its own views.
 
 use std::fmt::Debug;
+use std::hash::Hash;
+
 use viewtree::gap::Mark;
-use viewtree::node::{Element, Kids};
-use viewtree::optic::{Optic, Prism, Put, Then, over};
-use viewtree::{Attr, Node, Painter};
+use viewtree::node::{Element, Kids, On};
+use viewtree::optic::{Draw, Optic, Prism, Put, Then, over};
+use viewtree::{Attr, Node, Painter, view};
 
 use crate::disclosure::Fold;
 use crate::field::{AnyKind, Case, Keyed, Said};
 use crate::gesture::DRIVEN;
-use crate::item::Item;
 use crate::layout::{Layout, numbered};
 
 fn elements<M>(node: &Node<M>, into: &mut Vec<ElementInfo>) {
@@ -442,38 +443,81 @@ where
 }
 
 /// The stillness and gap law of `over` for one key: after `scramble` writes anything about the other keys, the
-/// row of `key` is the same node under the same name and the same mark, so its draw patches nothing.
+/// row of `key` draws the same node under the same name and the same mark, so its draw patches nothing.
 pub fn over_is_still<A, O, C>(
     optic: &O,
     a: &A,
     key: &O::Key,
     now: u64,
-    part: impl for<'a> Fn(&'a O::Key, &'a O::Focus) -> Item<C> + Copy,
+    part: Draw<O::Key, O::Focus, (), C>,
     scramble: impl Fn(&mut A, &O::Key),
 ) where
     A: Clone,
     O: Optic<A>,
-    O::Key: 'static,
+    O::Key: Hash + 'static,
+    O::Focus: Clone + Hash,
     C: Debug + Clone + 'static,
 {
     let name = |k: &O::Key| format!("{k:?}");
     let row = |a: &A| {
-        over(
-            optic,
-            a,
-            now,
-            |k, f, mark| part(k, f).draw(mark),
-            name,
-            |_, c| c,
-        )
-        .into_iter()
-        .find(|(n, _)| *n == name(key))
-        .map(|(n, node)| (n, format!("{node:?}")))
+        over(optic, a, now, &(), part, name, |_, c| c)
+            .draw()
+            .into_iter()
+            .find(|(n, _)| *n == name(key))
+            .map(|(n, node)| (n, format!("{:?}", Painter::start(node))))
     };
     let mut scrambled = a.clone();
     scramble(&mut scrambled, key);
     assert_eq!(row(a), row(&scrambled));
     assert_eq!(optic.mark(a, key, now), optic.mark(&scrambled, key, now));
+}
+
+/// A lazy list draws what a plain one draws. `lists` are drawn one after another, each in the place of the one before,
+/// so a row is drawn or left as it was. In the place of the last, the same rows drawn at once, by calling `part`,
+/// patch nothing, and a press on any element says the same before and after.
+pub fn a_lazy_list_draws_what_a_plain_one_draws<A, O, W, C, M>(
+    optic: &O,
+    lists: &[(A, u64, W)],
+    part: Draw<O::Key, O::Focus, W, C>,
+    lift: fn(&O::Key, C) -> M,
+) where
+    O: Optic<A>,
+    O::Key: Hash + 'static,
+    O::Focus: Clone + Hash,
+    W: Clone + Hash + 'static,
+    C: 'static,
+    M: Debug + Clone + PartialEq + 'static,
+{
+    let name = |key: &O::Key| format!("{key:?}");
+    let ul = |rows: Vec<(String, Node<M>)>| view! { Ul "rows" => rows };
+    let lazy =
+        |(a, now, with): &(A, u64, W)| ul(over(optic, a, *now, with, part, name, lift).draw());
+    let plain = |(a, now, with): &(A, u64, W)| {
+        let keys = optic.keys(a).into_iter();
+        ul(keys
+            .filter_map(|key| {
+                let row = part(&key, optic.at(a, &key)?, optic.mark(a, &key, *now), with);
+                Some((name(&key), row.map(move |c| lift(&key, c))))
+            })
+            .collect())
+    };
+    let Some((last, before)) = lists.split_last() else {
+        return;
+    };
+    let mut painter = Painter::start(ul(Vec::new())).0;
+    let mut elements = 1;
+    for list in before.iter().chain([last]) {
+        elements += painter.paint(lazy(list)).len();
+    }
+    let ids = 0..=u32::try_from(elements).expect("fewer patches than ids");
+    let said = |painter: &Painter<M>| -> Vec<Option<M>> {
+        let press = |id| painter.message(id, On::Click, String::new());
+        ids.clone().map(press).collect()
+    };
+    let lazily = said(&painter);
+    let patches = painter.paint(plain(last));
+    assert!(patches.is_empty(), "{patches:?}");
+    assert_eq!(said(&painter), lazily);
 }
 
 /// Composition: the foci of `Then(outer, inner)` are the foci of `inner` in each focus of `outer`, and the mark of

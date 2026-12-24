@@ -60,6 +60,9 @@ view would move a row in the window, of the last model it was allowed to show (`
 line "N updates" says how many rows differ (`still` in `viewtree`). A row is an item of a list and nothing
 else: the parts of a `row`, a `column` or an `item`, and the groups of a grouped list, have names for the
 diff and are not rows, so a message under the last row in view shows at once above the box to write in.
+A list is one lazy part and each of its rows is a lazy part in it (`Rows` in `viewtree::optic`), so a letter typed
+beside a list of 1,000 rows draws none of them, and one more message draws one. A row is a function of its key, its
+focus, its mark and the list's `with`, and the compiler refuses one that reads anything else.
 "Show" draws the model now, and so
 does a state that holds or refuses a write of the person's, since it is read whole. A source's first
 message goes to both models, so it shows at once and lets in nothing of another source: a source may

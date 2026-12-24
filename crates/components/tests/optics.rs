@@ -4,22 +4,22 @@
 use std::collections::BTreeMap;
 
 use components::laws::{
-    get_put, keys_have_foci, over_is_still, preview_of_review, put_get, put_leaves_other_keys,
-    put_put, review_of_preview, then_is_nested,
+    a_lazy_list_draws_what_a_plain_one_draws, get_put, keys_have_foci, over_is_still,
+    preview_of_review, put_get, put_leaves_other_keys, put_put, review_of_preview, then_is_nested,
 };
 use proptest::prelude::*;
-use viewtree::Parts;
 use viewtree::gap::Mark;
 use viewtree::optic::{Each, Only, Optic, Prism, Put, Then, Via};
 use viewtree::state::{Gap, KnownPart, ObjectKey, Part, Set, Unsettled, Writers};
+use viewtree::{Node, Parts};
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Hash)]
 struct Item {
     n: i32,
     pending: Option<Unsettled<()>>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Hash)]
 enum Tree {
     Leaf(Item),
     Prod(Vec<Tree>),
@@ -213,9 +213,12 @@ fn chains_and_tree() -> impl Strategy<Value = (Vec<Step>, Vec<Step>, Tree)> {
         })
 }
 
-fn row<K>(_: &K, t: &Tree) -> components::Item<i32> {
+/// A row that reads its focus, its mark and one more thing.
+fn row<K>(_: &K, t: &Tree, mark: Mark<'_>, with: i32) -> Node<i32> {
     let n = if let Tree::Leaf(item) = t { item.n } else { 0 };
-    components::item("t", if n < 0 { "neg" } else { "pos" }).press("p", n)
+    components::item("t", if n < with { "low" } else { "high" })
+        .press("p", n + with)
+        .draw(mark)
 }
 
 fn the_other_rows_change(chain: &Chain) -> impl Fn(&mut Tree, &Vec<u8>) + '_ {
@@ -291,13 +294,24 @@ proptest! {
         }
     }
 
+    /// A row is drawn again when its focus, its mark or what else it reads changed, and else left as it was: the
+    /// page is the plain list's either way.
+    #[test]
+    fn a_lazy_list_is_the_plain_one(
+        trees in proptest::collection::vec((tree_for(&[Step::Each]), 0u64..40_000, -1i32..2), 1..5),
+    ) {
+        a_lazy_list_draws_what_a_plain_one_draws(
+            &Chain(vec![Step::Each]), &trees, |k, t, mark, with| row(k, t, mark, *with), |key, n| (key.clone(), n),
+        );
+    }
+
     /// Stillness and the mark of a key, through a chain and through two composed.
     #[test]
     fn a_row_ignores_the_other_rows((outer, inner, tree) in chains_and_tree(), now in 0u64..40_000) {
         let both = Then(Chain(outer.clone()), Chain(inner.clone()));
         let chain = Chain(outer.into_iter().chain(inner).collect());
         for key in chain.keys(&tree) {
-            over_is_still(&chain, &tree, &key, now, row, the_other_rows_change(&chain));
+            over_is_still(&chain, &tree, &key, now, |k, t, mark, ()| row(k, t, mark, 0), the_other_rows_change(&chain));
         }
         for key in both.keys(&tree) {
             let scramble = |a: &mut Tree, key: &(Vec<u8>, Vec<u8>)| {
@@ -307,7 +321,7 @@ proptest! {
                     }
                 }
             };
-            over_is_still(&both, &tree, &key, now, row, scramble);
+            over_is_still(&both, &tree, &key, now, |k, t, mark, ()| row(k, t, mark, 0), scramble);
         }
     }
 }

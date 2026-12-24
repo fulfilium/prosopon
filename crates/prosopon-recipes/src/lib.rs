@@ -282,7 +282,8 @@ fn shelf(known: &Known<Recipes>) -> Node<Act> {
         0,
         "recipes",
         empty,
-        |_, recipe, mark| {
+        &(),
+        |_, recipe, mark, ()| {
             item(recipe.title.words(), recipe.summary())
                 .opens(Go::Act(()))
                 .draw(mark)

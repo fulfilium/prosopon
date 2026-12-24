@@ -13,7 +13,7 @@ use viewtree::page::Page;
 use viewtree::state::{Known, Set, Update};
 use viewtree::{Node, Parts, view};
 
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Hash)]
 struct Item {
     name: String,
     done: bool,
@@ -96,7 +96,8 @@ impl Page for Todo {
             0,
             "items",
             "Nothing to do yet.",
-            |_, item, _| {
+            &(),
+            |_, item, _, ()| {
                 let tick = if item.done { Tick::On } else { Tick::Off };
                 checkbox(item.name.as_str(), tick, ())
             },
