@@ -36,14 +36,33 @@ export namespace sources {
     return () => document.removeEventListener("keydown", press)
   }
 
+  // `…/` and `…/#` name one place.
+  const place = (url: string): string => url.replace(/#$/, "")
+
   // The address of a page that keeps its place in the fragment, for its host's `address`; it is not a source of a program's
   // `Sub`. A move is told as the input `Moved`, which is the person's, so the page shows the place at once. The browser is
-  // told that the page draws the place itself, so it scrolls after the drawing: a new place stands at its top, and one the
-  // person goes back to stands where they left it.
+  // told that the page draws the place itself, so it scrolls after the drawing, and a new place stands at its top.
+  // Where a place stood is kept with its entry in the history, and one the person goes back to stands there. The browser
+  // keeps that too, but a page that measures as it draws makes Chromium keep where the page before it stood.
+  // A press that leads to the place before this one is the way back, so it stands where it was left and the history does
+  // not grow.
   export const address: host.Address<Extract<Input<never, never, never>, { readonly type: "Moved" }>> = {
     input: () => ({ type: "Moved", hash: location.hash }),
     hear: moved => {
-      const moves = (e: NavigateEvent): void => (e.hashChange ? e.intercept({ handler: async () => moved() }) : undefined)
+      const moves = (e: NavigateEvent): void => {
+        if (!e.hashChange) return
+        const before = navigation.entries()[(navigation.currentEntry?.index ?? 0) - 1]
+        if (e.navigationType === "push" && before?.sameDocument && place(before.url ?? "") === place(e.destination.url)) {
+          e.preventDefault()
+          // Names the entry, so a second press before the first is done goes no further back.
+          navigation.traverseTo(before.key)
+          return
+        }
+        navigation.updateCurrentEntry({ state: window.scrollY })
+        const left: unknown = e.destination.getState()
+        if (typeof left !== "number") return e.intercept({ handler: async () => moved() })
+        e.intercept({ scroll: "manual", handler: async () => (moved(), window.scrollTo({ top: left, behavior: "instant" })) })
+      }
       navigation.addEventListener("navigate", moves)
       return () => navigation.removeEventListener("navigate", moves)
     },
