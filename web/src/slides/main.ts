@@ -2,7 +2,7 @@
 // gives it. The deck is `deck.typ`, which `typeset` compiles in the page: each slide's block is a page of it, and the
 // program's ask for its pages is answered with their count and notes. The program names the keys it listens to, and
 // `sources.keys` hears them. It asks the address to hold the slide (`Replace`), which is `history.replaceState`, and is
-// told when the address moves (`hashchange`). A deck the address names has its place in the server that served the page
+// told when the address moves (`sources.address`). A deck the address names has its place in the server that served the page
 // (`serve.mjs`): the program writes it with a POST and hears it as a stream, which `sources.open` keeps open. It reaches
 // the framework alone (`test/framework.test.ts`).
 
@@ -14,9 +14,8 @@ import type { Input, Sub } from "../wire/generated/prosopon"
 import type { Answer, Handle } from "../wire/generated/viewtree"
 import init, { SlidesPage } from "./slides.js"
 
-// What the host tells the program of the address, and the keys it names (as `KeyboardEvent.key` spells them).
-type Context = { readonly hash: string; readonly search: string }
-type In = Input<Context, Handle, Handle, Handle>
+// What the host tells the program, and the keys it names (as `KeyboardEvent.key` spells them).
+type In = Input<never, Handle, Handle, Handle>
 type Source = Sub<never, string>
 
 // The typesetter and the fonts the deck names, which the build puts in `typst/` beside the page.
@@ -44,7 +43,7 @@ const listen = (slot: Handle, source: Source, send: (input: In) => void): (() =>
 
 await init({ module_or_path: new URL("./slides_bg.wasm", import.meta.url) })
 
-plain.mount<never, Source, Context>({
+plain.mount<never, Source>({
   page: "slides",
   flags: () => JSON.stringify({ hash: location.hash, search: location.search }),
   make: flags => new SlidesPage(flags),
@@ -58,5 +57,5 @@ plain.mount<never, Source, Context>({
   },
   handlers: { Replace: e => history.replaceState(null, "", e.href) },
   listen,
-  surroundings: { input: () => ({ type: "Context", hash: location.hash, search: location.search }), hear: [sources.hashchange] },
+  address: sources.address,
 })

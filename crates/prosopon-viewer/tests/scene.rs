@@ -42,7 +42,6 @@ const LATER: &str = "2026-11-10T09:00:00";
 const SITE: &str = "https://page.example.test/";
 
 struct Browser {
-    base: String,
     host: Host<Viewer>,
     dom: Dom,
 }
@@ -61,7 +60,6 @@ impl Browser {
         let flags = json!({"base": base, "hash": hash, "now": now}).to_string();
         let (host, first) = Host::<Viewer>::start(&flags).expect("flags");
         let mut browser = Self {
-            base: base.to_owned(),
             host,
             dom: Dom::default(),
         };
@@ -145,9 +143,9 @@ impl Browser {
 
     /// The address moves to `hash`, as the host tells the page when the fragment changes.
     fn moved(&mut self, hash: &str) {
-        let told = json!({"type": "Context", "base": self.base, "hash": hash}).to_string();
+        let told = json!({"type": "Moved", "hash": hash}).to_string();
         let patches = self.host.input(&told).expect("an input");
-        self.paint(&patches.expect("a context the host holds"));
+        self.paint(&patches.expect("a move asks nothing"));
     }
 
     /// The words of each text node under the elements with this class, in page order.
