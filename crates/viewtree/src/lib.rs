@@ -48,7 +48,9 @@ pub use application::{Application, Navigate, Requested};
 pub use asks::{Asks, Handle, Kinded};
 #[cfg(feature = "host")]
 pub use at::{At, Frontier, ReadAt};
-pub use node::{Attr, Key, Keying, Kids, Listener, Node, On, Picked, Printed, Run, Tag};
+pub use node::{
+    Attr, Key, Keying, Kids, Listener, Moment, Node, On, Picked, Printed, Run, Tag, When,
+};
 pub use paint::{Painter, stays};
 pub use parts::View;
 pub use patch::Patch;

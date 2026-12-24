@@ -49,10 +49,11 @@ pub enum Tag {
     /// browser draws each.
     Progress,
     Meter,
+    Time,
 }
 
 impl Tag {
-    pub const ALL: [Tag; 36] = [
+    pub const ALL: [Tag; 37] = [
         Tag::Div,
         Tag::Section,
         Tag::H2,
@@ -89,6 +90,7 @@ impl Tag {
         Tag::Td,
         Tag::Progress,
         Tag::Meter,
+        Tag::Time,
     ];
 
     #[must_use]
@@ -140,6 +142,7 @@ impl Tag {
             Tag::Td => "td",
             Tag::Progress => "progress",
             Tag::Meter => "meter",
+            Tag::Time => "time",
         }
     }
 }
@@ -279,11 +282,15 @@ pub enum On {
     Files,
     /// A click inside on an element carrying `data-intent`, reported as that intent's words.
     Intent,
+    /// A click, reported as the [`Moment`] the finger or the key went down.
+    Press,
+    /// The finger or the key going down, reported as that [`Moment`].
+    Down,
 }
 
 impl On {
     /// In the order of their codes.
-    pub const ALL: [On; 7] = [
+    pub const ALL: [On; 9] = [
         On::Click,
         On::Input,
         On::Submit,
@@ -291,6 +298,8 @@ impl On {
         On::Toggle,
         On::Files,
         On::Intent,
+        On::Press,
+        On::Down,
     ];
 
     #[must_use]
@@ -303,6 +312,8 @@ impl On {
             On::Toggle => "toggle",
             On::Files => "change",
             On::Intent => "intent",
+            On::Press => "press",
+            On::Down => "down",
         }
     }
 
@@ -316,6 +327,8 @@ impl On {
             On::Toggle => 4,
             On::Files => 5,
             On::Intent => 6,
+            On::Press => 7,
+            On::Down => 8,
         }
     }
 
@@ -329,8 +342,36 @@ impl On {
             4 => Some(On::Toggle),
             5 => Some(On::Files),
             6 => Some(On::Intent),
+            7 => Some(On::Press),
+            8 => Some(On::Down),
             _ => None,
         }
+    }
+}
+
+/// When a press with a time acts. The time is that of the finger or the key going down in both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum When {
+    /// At the click, as any button: a finger that slides off takes it back.
+    Release,
+    /// As the finger comes down, for a control that is played: nothing takes it back, and a scroll that starts on it
+    /// presses it. Each finger that lands presses.
+    Down,
+}
+
+/// An instant: milliseconds since 1970 in UTC, as the browser's clock tells it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Moment(pub i64);
+
+impl Moment {
+    #[must_use]
+    pub fn print(self) -> String {
+        self.0.to_string()
+    }
+
+    #[must_use]
+    pub fn read(words: &str) -> Option<Moment> {
+        words.parse().ok().map(Moment)
     }
 }
 
@@ -346,6 +387,8 @@ pub enum Listener<M> {
     Files(Handler<Vec<Picked>, M>),
     /// The intent a click inside it named makes this message.
     Intent(Handler<String, M>),
+    /// A button's act with the instant it was pressed.
+    Press(When, Handler<Moment, M>),
 }
 
 pub struct Handler<A, B>(Rc<dyn Fn(A) -> B>);
@@ -381,8 +424,8 @@ impl<A, B> std::fmt::Debug for Handler<A, B> {
 
 impl<M: Clone> Listener<M> {
     /// The message this listener answers when its event comes with the host's `words`: a key's name for a key, a
-    /// file list's print for files, and anything not empty for a box that is now ticked. `None` when the handler
-    /// answers none, or `words` read as no key.
+    /// file list's print for files, a moment's print for a press with a time, and anything not empty for a box that is
+    /// now ticked. `None` when the handler answers none, or `words` read as no key or no moment.
     pub fn answer(&self, words: String) -> Option<M> {
         match self {
             Listener::Click(m) | Listener::Submit(m) => Some(m.clone()),
@@ -390,6 +433,7 @@ impl<M: Clone> Listener<M> {
             Listener::Keydown(f) => Key::read(&words).and_then(|k| f.call(k)),
             Listener::Toggle(f) => Some(f.call(!words.is_empty())),
             Listener::Files(f) => Some(f.call(Picked::read(&words))),
+            Listener::Press(_, f) => Moment::read(&words).map(|m| f.call(m)),
         }
     }
 }
@@ -407,6 +451,7 @@ impl<M: 'static> Listener<M> {
             Listener::Toggle(h) => Listener::Toggle(h.then(g)),
             Listener::Files(h) => Listener::Files(h.then(g)),
             Listener::Intent(h) => Listener::Intent(h.then(g)),
+            Listener::Press(when, h) => Listener::Press(when, h.then(g)),
         }
     }
 }
@@ -616,7 +661,14 @@ impl<M> Listener<M> {
             Listener::Toggle(_) => On::Toggle,
             Listener::Files(_) => On::Files,
             Listener::Intent(_) => On::Intent,
+            Listener::Press(When::Release, _) => On::Press,
+            Listener::Press(When::Down, _) => On::Down,
         }
+    }
+
+    /// Whether this is what a button does, of which an element has one.
+    const fn is_act(&self) -> bool {
+        matches!(self.on(), On::Click | On::Press | On::Down)
     }
 }
 
@@ -1002,9 +1054,20 @@ impl<M> El<M> {
 
     #[must_use]
     pub fn on(mut self, l: Listener<M>) -> Self {
-        self.0.on.retain(|m| m.on() != l.on());
+        self.0
+            .on
+            .retain(|m| m.on() != l.on() && !(m.is_act() && l.is_act()));
         self.0.on.push(l);
         self
+    }
+
+    /// The element's act, told the instant it was pressed. It takes the place of a `click`.
+    #[must_use]
+    pub fn press(self, when: When, f: fn(Moment) -> M) -> Self
+    where
+        M: 'static,
+    {
+        self.on(Listener::Press(when, Handler::of(f)))
     }
 
     #[must_use]
