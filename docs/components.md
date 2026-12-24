@@ -272,7 +272,7 @@ button_unavailable("Add", "Name the book first") -> Node<A>       // says why, n
 toggle("Read", book.read, Act::Flip(id)) -> Node<A>
 choice(&COURSES, chosen, Act::Course) -> Node<A>
 field(Line, "Title", &draft.title, Act::Title) -> Node<A>
-item(&book.title, book.standing.words()).press("Read", Act::Flip(id)) -> Item<A>
+item(Title::new(&book.title).facts([book.standing.words()])).press("Read", Act::Flip(id)) -> Item<A>
 ```
 
 Each is defined inside as a node with tokens and no state: the identity structure over a leaf. So
@@ -473,7 +473,8 @@ fn books() -> Page {
     shell::page("Reading", Back::None, column([
         forms::line("Add a book", |k| &k.draft.value, Act::Draft, Act::Add),
         lists::list(|k| &k.books, "No books yet. Add one above.", |book, id| {
-            item(&book.title, book.standing.words()).press(book.standing.press(), Act::Flip(id))
+            item(Title::new(&book.title).facts([book.standing.words()]))
+                .press(book.standing.press(), Act::Flip(id))
                 .remove(Act::Remove(id, book.clone()))
         }),
     ]))
@@ -586,15 +587,15 @@ surface function defined on a structure of §3.
 
 | # | Piece (files; lines drawn by hand) | Surface call | Defined on | Today |
 |---|---|---|---|---|
-| 1 | legend or meta line (19; 70) | `meta([words, ..])` | a row layout of small words | none |
+| 1 | legend or meta line (19; 70) | `Title::new(words).facts([fact, ..])` | a run of words under a title | **done**, as part of a title |
 | 2 | list or pile with groups (14; 110) | `lists::list(items, empty, row)`; `lists::grouped(items, group_of, row)` | a traversal under the pile's prism; groups are a traversal of traversals | none |
 | 3 | refused, waiting and empty marks (14; 54) | none on a row: the traversal and `over` draw them; alone: `notice(words, retry)` | the gap lifted through `Known` (§3.4); the pile's cases | `Mark`, by hand |
 | 4 | page frame (13) | `shell::page(title, back, body)` | the layout monoid | none |
 | 5 | button with busy state, tone and children (13; 58) | `button(words, act)`; `button(words, act).tone(Tone::Destructive)`; `button_with(nodes, act)` | a leaf; busy is the press's gap, drawn by `over`, never an argument | `Button`, no busy, tone or children |
-| 6 | list row (12; 133) | `item(title, facts).press(label, act)`; slots for a lead and a trail are left | a leaf, made a part by the traversal | **done**, with row 9 |
-| 7 | section heading with a count (12; 88) | `section(words, count, body)` | layout; the heading level is the nesting depth, so it is never passed and never wrong | none |
+| 6 | list row (12; 133) | `item(title).press(label, act)`; slots for a lead and a trail are left | a leaf, made a part by the traversal | **done**, with row 9 |
+| 7 | section heading with a count (12; 88) | `section(words, body)` | layout; the heading level is always 2, under the page's title | **done**, without a count |
 | 8 | reference link (12; 57) | `link(words, Route::Book(id))` | a route prism's `review`, so a link cannot name a route that does not parse | none |
-| 9 | card (9; 66) | `item(title, facts).opens(go)`: the row and the card are one piece | a leaf, made a part by the traversal | **done**, with row 6 |
+| 9 | card (9; 66) | `item(title).opens(go)`: the row and the card are one piece | a leaf, made a part by the traversal | **done**, with row 6 |
 | 10 | chip row, many lit (8) | `chips(said, &lit, options, go)`, done | a leaf over a set | none |
 
 **Needs the components cannot meet now**, and where each lands:
@@ -602,7 +603,6 @@ surface function defined on a structure of §3.
 - busy state, tone and children on a button: row 5;
 - a prompt on a choice: `choice` takes `Option<Chosen>`, and `None` shows the prompt;
 - a number field: a `Number` case of the field's `Kind`;
-- a heading level: row 7, from depth;
 - a row with slots: row 6;
 - a list with groups: row 2;
 - wait, refused and empty marks: row 3;
