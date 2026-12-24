@@ -203,6 +203,38 @@ pub fn replay_is_exact<'a, M, R>(
     }
 }
 
+/// A block may be cut anywhere: running the parts one after another is running the whole, in the outputs and in what is
+/// observed afterwards. `parts` are the lengths of the parts from the start of `input`, and what they leave is the last
+/// part. A machine that does not override [`Machine::run`] keeps this; an override must not show where a block ends.
+pub fn blocks_join<'a, M, R>(
+    make: impl Fn() -> M,
+    observe: impl Fn(&M) -> R,
+    input: &[M::In<'a>],
+    parts: &[usize],
+) where
+    M: Machine,
+    M::In<'a>: Copy,
+    M::Out: Default + Clone + PartialEq + Debug,
+    R: PartialEq + Debug,
+{
+    let blank = vec![M::Out::default(); input.len()];
+    let (mut whole, mut wanted) = (make(), blank.clone());
+    whole.run(Mint::new().block(input.len()), input, &mut wanted);
+
+    let (mut cut, mut got) = (make(), blank);
+    let mut rest = Mint::new().block(input.len());
+    let mut at = 0;
+    for &len in parts {
+        let (part, left) = rest.split_at(len);
+        cut.run(part, &input[at..at + len], &mut got[at..at + len]);
+        (rest, at) = (left, at + len);
+    }
+    cut.run(rest, &input[at..], &mut got[at..]);
+
+    assert_eq!(got, wanted, "outputs of the parts and of the whole");
+    assert_eq!(observe(&cut), observe(&whole), "observed after the parts");
+}
+
 /// The fixed step's count depends on the elapsed time alone, not on how it is split into advances: after the
 /// advances in `elapsed_ns`, the ticks stepped and dropped are `⌊E·RATE/10⁹⌋` for their sum `E`, and the alpha is
 /// what is left of a tick.

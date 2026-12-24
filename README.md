@@ -60,10 +60,9 @@ Write a `Program`, and write a `viewtree::page::Page` only for a page that write
 - `crates/tileshost`, `crates/prosopon-tiles`, `web/src/prosopon/tiles.ts`, `web/src/tiles`: the browser host of `tiles` (what the page draws for an arrangement, and the DOM that equals it), and a notes reader that uses it
 - `crates/prosopon-viewer`, `web/src/viewer`, `web/viewer/list.typ`: the open todos of one or several stores in the order of
   their price under their groups, read from the address's stores with the Prodrome library and typeset from the rows ([plan](docs/viewer-plan.md))
-- `crates/clocked`, `crates/scene`: machines on clocks, and what a frame draws ([docs/design-machines.md](docs/design-machines.md))
+- `crates/clocked`, `crates/scene`: machines on clocks, and what a frame draws ([docs/design-machines.md](docs/design-machines.md)); an audio looper built on them is in [fulfilium/flooper](https://github.com/fulfilium/flooper)
 - `crates/clocked-derive`: `#[derive(Part, Views)]`, a struct of parts as one part routed by field, an enum of parts as their sum
 - `crates/components`: parts of a page that name no application: a choice of a few, a toggle or switch, a checkbox, a share that settles, and `components::stack`, a stack of named layers the page drives
-- `crates/flooper`: an audio looper for Linux on `clocked` and `scene`, with a window and a sound card and no browser
 - `crates/prosopon-gallery`, `web/src/gallery`: every piece of `components` in every state on one page
 - `crates/prosopon-hosts`, `web/src/hosts`: the page of the browser hosts: a sheet, a layer with Back, a settled mark, a toast with Undo, and the stay law
 - `crates/prosopon-recipes`, `web/src/recipes`: a recipe box the device keeps, the same in every tab, written from the catalogue alone to find what the library lacks ([the list](crates/prosopon-recipes/README.md))
@@ -98,12 +97,6 @@ open `http://<host>:8788/#prosopon/1` on the computer that shows it and `http://
 phone. Pages with the same name in the address (`prosopon`) share one place, which the server holds in memory: a press or a
 tap on either writes it, and both move when the server sends it. The remote shows a big Back and Next, the slide's notes and
 "n of N". The server asks nobody who they are, so name an address only a network you trust can reach.
-
-flooper is a Linux program, not a page: `nix run .#flooper` opens its window and takes the default sound card, which must
-give 32-bit floats at 48 kHz in and out. `r` records, `s` stops, `o` overdubs, `p` plays; the up and down arrows set the gain;
-escape quits; a click on a button presses it. It prints its log's loops and the blocks that missed their deadline when it
-closes. `cargo run --release -p flooper --example measure` runs a minute of play on a driver with no device and prints the
-same counts, the delay from a press to its sound and the allocations inside the audio blocks.
 
 ## Test
 
