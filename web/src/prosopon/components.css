@@ -1135,6 +1135,7 @@ body:has(#view.tiled) {
   grid-template-columns: auto minmax(0, 1fr);
   grid-template-areas: "lead head" "foot foot" "body body";
   color: var(--ink);
+  text-align: start;
   overflow-wrap: anywhere;
 }
 
@@ -1169,7 +1170,8 @@ body:has(#view.tiled) {
   position: relative;
   box-sizing: border-box;
   min-height: var(--tap);
-  padding: var(--s-3) var(--s-3) var(--s-3) 0;
+  padding: var(--s-3);
+  padding-inline-start: var(--s-2); /* the title clears its own focus ring */
 }
 
 .unfolds:not(:has(> .unfolds-lead)) > .unfolds-head {
@@ -1217,7 +1219,7 @@ body:has(#view.tiled) {
 }
 
 .unfolds:has(> .unfolds-lead) > :is(.unfolds-foot, .unfolds-body) {
-  padding-inline-start: var(--tap);
+  padding-inline-start: calc(var(--tap) + var(--s-2));
 }
 
 /* Every list of `components::lists`: each row a block of its own, without the browser's list marks. */
