@@ -107,6 +107,18 @@ export namespace painter {
     const keys = new Map<number, string>()
     const heard = new Map<string, () => void>() // how to stop hearing
 
+    // What this step made, and of that what came: a thing put into one that stood before the step. The parts of a new
+    // thing come with it.
+    const made = new Set<Node>()
+    const came = new Set<HTMLElement>()
+    // `data-came` says it to the CSS until the animation that the CSS gives it is over, at once where it gives none.
+    const enter = (): void => {
+      for (const e of came) e.dataset["came"] = ""
+      for (const e of came) void Promise.allSettled(e.getAnimations().map(a => a.finished)).then(() => e.removeAttribute("data-came"))
+      made.clear()
+      came.clear()
+    }
+
     const node = (id: number): Node => {
       const n = nodes.get(id)
       if (n === undefined) throw new Error(`no node ${id}`)
@@ -120,7 +132,10 @@ export namespace painter {
     const placed = (id: number, n: Node, parent: number, before: number): void => {
       nodes.set(id, n)
       ids.set(n, id)
-      node(parent).insertBefore(n, before === 0 ? null : spot(node(before - 1)))
+      const into = node(parent)
+      into.insertBefore(n, before === 0 ? null : spot(node(before - 1)))
+      if (n instanceof HTMLElement && parent !== 0 && !made.has(into)) came.add(n)
+      made.add(n)
     }
     const lift = (e: Element): void => {
       if (layer === null || places.has(e)) return
@@ -340,6 +355,7 @@ export namespace painter {
             throw new Error(`no patch ${op} at byte ${r.at - 1}`)
         }
       }
+      enter()
     }
 
     return { apply, id: n => ids.get(n), node: id => nodes.get(id), destroy: () => (foreigns.forEach((_, id) => gone(node(id))), held.forEach(e => e.remove()), root.replaceChildren()) }

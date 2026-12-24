@@ -496,6 +496,20 @@
   }
 }
 
+/* A row, a message or an opened body that comes into a page that stands (`data-came`, `painter.ts`) is in its place at
+   once and fades in, so it moves nothing. */
+:is(.pile, .said) > [data-came],
+.fold-body[data-came],
+.unfolds-body[data-came] {
+  animation: enter-here var(--m-enter) var(--c-enter);
+}
+
+@keyframes enter-here {
+  from {
+    opacity: 0;
+  }
+}
+
 /* The grabber is a bar over a strip a thumb can take hold of. */
 .sheet .grabber {
   display: flex;

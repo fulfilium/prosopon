@@ -139,7 +139,8 @@ in its place, so it moves nothing that a finger is on. The time that a notice st
 and reduced motion leaves it alone.
 
 A view says only what is there. A sheet that is drawn enters, one that is gone leaves from where it is, and while a finger
-holds its grabber it stands where the finger puts it.
+holds its grabber it stands where the finger puts it. A row, a message or an opened body that comes into a page fades in
+where it stands; a page that opens does not, and what a person removed is gone at once.
 
 ## 7. The parts name roles
 

@@ -19,8 +19,7 @@ const page = phone.page;
 
 const says = (words: string, tab: Page = page): Promise<void> => tab.waitFor(`document.body.innerText.includes(${JSON.stringify(words)})`);
 /** What moves is photographed once it has stopped. */
-const still = (): Promise<void> =>
-  page.waitFor(`document.getAnimations().length === 0`);
+const still = (tab: Page = page): Promise<void> => tab.waitFor(`document.getAnimations().length === 0`);
 const shot = async (name: string): Promise<void> => {
   await still();
   await page.screenshot(join(PICTURES, `${name}.png`));
@@ -282,6 +281,7 @@ phone.scene("a second tab shows an add, an edit and a removal without a press, a
   await visit(other);
   await add(page, "Ada's flatbread");
   await says("Ada's flatbread", other);
+  await still(other);
   await other.screenshot(join(PICTURES, "second-tab.png"));
   await add(other, "Bread soup");
   await says("Bread soup");
