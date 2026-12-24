@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use std::fmt::Debug;
 use std::marker::PhantomData;
 
+use crate::gap::Mark;
 use crate::replica::{Reach, Store};
 
 /// Where a part lives.
@@ -66,10 +67,8 @@ pub struct ObjectKey(pub String);
 /// A write that has settled has no entry, and no case here.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Gap {
-    /// Sent, and the store is reachable.
+    /// The store has said nothing of it yet.
     Going,
-    /// Kept on this device, and the store is not reachable.
-    KeptHere,
     /// The store refused it, in these words.
     Refused { words: String },
 }
@@ -91,6 +90,8 @@ pub struct KnownPart<P: Part> {
     pub at: Option<BTreeMap<String, Vec<String>>>,
     /// The person's own writes the store of record's frontier does not cover, or that it refused.
     pub gap: BTreeMap<ObjectKey, Unsettled<P::Key>>,
+    /// Whether the store answered the last send; `Online` for a view or device part.
+    pub reach: Reach,
 }
 
 // By hand: a derive would ask the marker type `P` itself to be `Clone`, `Debug` and `PartialEq`.
@@ -100,6 +101,7 @@ impl<P: Part> Clone for KnownPart<P> {
             value: self.value.clone(),
             at: self.at.clone(),
             gap: self.gap.clone(),
+            reach: self.reach,
         }
     }
 }
@@ -110,31 +112,27 @@ impl<P: Part> Debug for KnownPart<P> {
             .field("value", &self.value)
             .field("at", &self.at)
             .field("gap", &self.gap)
+            .field("reach", &self.reach)
             .finish()
     }
 }
 
 impl<P: Part> PartialEq for KnownPart<P> {
     fn eq(&self, other: &Self) -> bool {
-        self.value == other.value && self.at == other.at && self.gap == other.gap
+        self.value == other.value
+            && self.at == other.at
+            && self.gap == other.gap
+            && self.reach == other.reach
     }
 }
 
 impl<P: Part> KnownPart<P> {
-    /// What a row shows of its writes that have not settled: where the latest of them stands, so a refused write
-    /// that the person has tried again no longer speaks.
+    /// What a row says at `now` of its writes that have not settled: where the latest of them stands, so a refused
+    /// write that the person has tried again no longer speaks.
     #[must_use]
-    pub fn gap_of(&self, row: &P::Key) -> Option<&Unsettled<P::Key>> {
-        self.gap
-            .values()
-            .filter(|u| &u.row == row)
-            .max_by_key(|u| u.at)
-    }
-
-    /// Whether any write is kept on this device for want of the store.
-    #[must_use]
-    pub fn kept_here(&self) -> bool {
-        self.gap.values().any(|u| u.gap == Gap::KeptHere)
+    pub fn mark(&self, row: &P::Key, now: u64) -> Mark<'_> {
+        let latest = self.gap.values().filter(|u| &u.row == row);
+        Mark::of(latest.max_by_key(|u| u.at), self.reach, now)
     }
 }
 
@@ -144,6 +142,7 @@ impl<P: Part> Default for KnownPart<P> {
             value: P::Value::default(),
             at: None,
             gap: BTreeMap::new(),
+            reach: Reach::Online,
         }
     }
 }
@@ -186,12 +185,7 @@ pub trait Shared: Parts {
         answer: &<Self::Store as Store>::Answer,
     ) -> Result<(), String>;
     /// The readings to ask the server for.
-    ///
-    /// # Errors
-    /// What the store holds has no honest reading.
-    fn readings(replica: &Self::Replica) -> Result<Vec<String>, String>;
-    /// Whether any shared part holds a write kept on this device for want of the store.
-    fn kept_here(known: &Self::Known) -> bool;
+    fn readings(replica: &Self::Replica) -> Vec<String>;
 }
 
 pub type Known<S> = <S as Parts>::Known;

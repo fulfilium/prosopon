@@ -17,7 +17,7 @@ use components::{
 };
 use prodrome_json::FromJson;
 use prosopon::never::Never;
-use prosopon_store::shelf::{Object, Shelf};
+use prosopon_store::shelf::{Shelf, Stored};
 use serde::Serialize;
 use viewtree::Handle;
 use viewtree::gap::Mark;
@@ -118,7 +118,8 @@ pub struct Flags {
     pub epoch: u64,
     /// What the person is told of how the device keeps the box.
     pub standing: String,
-    pub objects: Vec<Object>,
+    /// What the box holds as it opened.
+    pub store: Stored,
 }
 
 type Effect = prosopon::Effect<Never, (), Never>;
@@ -246,7 +247,7 @@ fn unkept(known: &Known<Recipes>) -> Vec<(String, Node<Act>)> {
     let forms = known.wrote.value.forms.iter();
     forms
         .filter(|(id, _)| !known.book.value.contains_key(*id))
-        .filter_map(|(id, form)| match Mark::of(known.book.gap_of(id), 0) {
+        .filter_map(|(id, form)| match known.book.mark(id, 0) {
             mark @ Mark::Refused { .. } => {
                 let again = Act::Show(Screen::Adding(id.clone(), form.clone()));
                 let row = item(form.title.as_str(), "").opens(Go::Act(again));
@@ -445,7 +446,7 @@ enum More {
 
 fn one(known: &Known<Recipes>, id: &str, recipe: &Recipe, over: &Over) -> Node<Act> {
     let show = |over| Screen::Recipe(id.to_owned(), over);
-    let mark = Mark::of(known.book.gap_of(&id.to_owned()), 0);
+    let mark = known.book.mark(&id.to_owned(), 0);
     // What the person wrote, also where it was not kept.
     let form_of = || match mark {
         Mark::Refused { .. } => known.wrote.value.forms.get(id).cloned(),
@@ -521,7 +522,7 @@ fn one(known: &Known<Recipes>, id: &str, recipe: &Recipe, over: &Over) -> Node<A
 
 impl Writes for Recipes {
     fn replica(flags: &Flags) -> <Self as Shared>::Replica {
-        let shelf = Shelf::new(&flags.actor, flags.epoch, flags.objects.clone());
+        let shelf = Shelf::new(&flags.actor, flags.epoch, &flags.store);
         RecipesReplica {
             store: shelf.expect("the page's own objects"),
             book: Computes::tab(),
@@ -608,20 +609,21 @@ impl RecipesOffice {
             opening,
             epoch,
             standing: self.standing.to_owned(),
-            objects: self.office.frame(&[])?.objects,
+            store: self.office.frame(&[])?,
         })
     }
 
     /// What to keep of a send.
     pub fn things(&self, body: &str) -> Result<String, String> {
-        let things = office::things(&prosopon_store::office::Sent::read(body)?.objects)?;
+        let sent = prosopon_store::office::Sent::read(body)?;
+        let things = office::things(sent.prints());
         json(&things.iter().map(prosopon::Named::from).collect::<Vec<_>>())
     }
 
     /// Takes what the device keeps.
     pub fn receive(&mut self, things: &str) -> Result<(), String> {
         self.office
-            .receive(office::objects(&told::<Vec<prosopon::Thing>>(things)?)?)
+            .receive(office::texts(&told::<Vec<prosopon::Thing>>(things)?)?)
     }
 
     pub fn send(&mut self, body: &str) -> Result<String, String> {

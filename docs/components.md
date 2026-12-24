@@ -76,8 +76,8 @@ Three facts from `docs/one-machine.md` carry through:
 ### Its states, decided once
 
 A part that writes something the person cares about does not decide, page by page, what each
-standing of that write looks like. Its standing is the gap of its field in `Known` (`gap_of`, read
-as a `gap::Mark`). The structure that embeds the part draws it (§3.4), so no leaf and no page
+standing of that write looks like. Its standing is the gap of its field in `Known` (`mark`, a
+`gap::Mark`). The structure that embeds the part draws it (§3.4), so no leaf and no page
 handles it. At phone width (390 pt) the person sees:
 
 | State | What the person sees | Shown or hidden |
@@ -85,7 +85,7 @@ handles it. At phone width (390 pt) the person sees:
 | before | the row, its title, its secondary line, its one press | shown |
 | just tapped (under 100 ms) | the row in its new standing ("Done" for "Open"); the press reads "Undo" | shown, the same picture as done |
 | on its way | nothing new; the row in place is the answer | hidden for 10 s, then the secondary line reads "Not saved yet. Still trying." in its own height |
-| kept here | nothing on the row; one line pinned to the foot of the page: "Offline. Your changes are kept on this device and go when the connection is back." | hidden on the row, one line per page |
+| the store out of reach | nothing on the row; one line pinned to the foot of the page: "Offline. Your changes are kept on this device and go when the connection is back.", or "Offline. Your changes go when the connection is back. Keep this page open until then." when the device has not reported every write | hidden on the row, one line per page |
 | refused | the store's words in place of the secondary line, whole, wrapping if long, so the row grows downward and its title and press stay; the press keeps its label and sends the same act | shown |
 | done | the same as just tapped | shown |
 | undone | an act that removes a row is followed by a toast at the foot, "Removed. Undo", for 5 s; a change in place has its own press as its undo | shown only where the act removes |
@@ -154,7 +154,7 @@ fn over<O: Optic<T, S>>(optic: O, part: Part<S, A>) -> Part<T, O::Acts<A>>;
 |---|---|---|---|
 | lens | **focus**: a part used inside a larger state | `Field<S>` (`get` gives the `KnownPart`, `put`), `Update::over`, one per field from the `Parts` derive | the act injection beside it, as part of `over` |
 | prism | **choice**: one of several parts is present | the sum arm of `#[derive(Part)]` (machines only) | a prism on page state: `preview` (the case, if present) and `review` (build that case) |
-| traversal | **each**: one part per keyed item | `clocked::Keyed`, `Kids::Keyed`, `gap_of(key)` | a traversal joining the three, whose items are rows (`El::rows`), so the page stays still |
+| traversal | **each**: one part per keyed item | `clocked::Keyed`, `Kids::Keyed`, `mark(key, now)` | a traversal joining the three, whose items are rows (`El::rows`), so the page stays still |
 
 **Focus** replaces, in an application:
 
@@ -990,7 +990,7 @@ A page with writes uses this axis only after the About test of §13 wins.
 1. **Meaning.** An own write is its event, its name once known, and its standing. It is settled
    when some reading's heads descend from its name. The author decides who gives the name: the tab
    at `seal`, or the door in its answer.
-2. **Already there.** `Store::{seal, own, frontier}`, `Stands::Held`, `Computes` as the pattern,
+2. **Already there.** `Store::{seal, own, taken}`, `Stands::Held`, `Computes` as the pattern,
    `Asking` for the door's ask, and `Gap`.
 3. **Laws.** Given the same events and door answers, `Tab` and `Door` give the same `Known` once
    every name is known. A write is the person's own from the tap under both, with no flicker.
@@ -1011,7 +1011,7 @@ A page with writes uses this axis only after the About test of §13 wins.
    - On the surface, a leaf is a function of data, and a library is functions defined on one
      structure.
 2. **Already there.** The lens (`Field<S>`, `Update::over`), pieces of the traversal (`Keyed`,
-   `Kids::Keyed`, `gap_of`), the applicative (`kit::Reading::{map, both}`), the layers monoid
+   `Kids::Keyed`, `mark`), the applicative (`kit::Reading::{map, both}`), the layers monoid
    (`Layers`/`Stack`) and map (`Node::map`). Missing: the prism, the traversal as one piece,
    `over`, the named layouts, the diagnostics, `catalogue()`, the surface extension of #71's
    catalogue, the token defaults, and the libraries (each clears three uses, §9).

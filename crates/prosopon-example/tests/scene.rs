@@ -17,12 +17,11 @@ struct Browser {
 
 impl Browser {
     fn open() -> Self {
-        let objects = office::open()
+        let store = office::open()
             .expect("a store")
             .frame(&[])
-            .expect("a frame")
-            .objects;
-        let flags = json!({"actor": "ada", "epoch": 1_800_000_000_000_u64, "objects": objects});
+            .expect("a frame");
+        let flags = json!({"actor": "ada", "epoch": 1_800_000_000_000_u64, "store": store});
         let (host, first) = Host::<ExampleProgram>::start(&flags.to_string()).expect("flags");
         let mut browser = Self {
             host,

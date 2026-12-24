@@ -30,20 +30,20 @@ proptest! {
     #[test]
     fn law_h_for_added(log in prop::collection::vec(event(), 0..6), id in "[a-z]{1,4}") {
         let mut office = office::open().expect("an office");
-        let mut other = Shelf::<Tasks>::new("bea", EPOCH, office.frame(&[]).expect("a frame").objects)
+        let mut other = Shelf::<Tasks>::new("bea", EPOCH, &office.frame(&[]).expect("a frame"))
             .expect("a shelf");
         for (at, event) in log.iter().enumerate() {
             other.seal(event, at as u64).expect("a write seals");
         }
-        let written = other
-            .own()
-            .expect("own writes")
-            .iter()
-            .map(|own| other.object(&own.key))
-            .collect::<Result<Vec<_>, _>>()
-            .expect("objects");
+        let mut own = other.own().expect("own writes");
+        own.sort_by_key(|own| own.at);
+        prop_assert_eq!(
+            own.iter().map(|own| own.event.clone()).collect::<Vec<_>>(),
+            log
+        );
+        let written = other.letter().expect("a letter").0.prints;
         office.receive(written).expect("the office takes them");
-        let page = Shelf::<Tasks>::new("ada", EPOCH, office.frame(&[]).expect("a frame").objects)
+        let page = Shelf::<Tasks>::new("ada", EPOCH, &office.frame(&[]).expect("a frame"))
             .expect("a shelf");
         let add = Event::Add { title: format!("Task {id}"), id };
         prop_assert_eq!(

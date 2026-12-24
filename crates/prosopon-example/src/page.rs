@@ -1,7 +1,7 @@
 use components::lists::{Answered, list};
 use prodrome_json::FromJson;
 use prosopon::{Never, Reply, ToastKind, answered};
-use prosopon_store::shelf::{Object, Shelf};
+use prosopon_store::shelf::{Shelf, Stored};
 use viewtree::kit::{button, para};
 use viewtree::node::block;
 use viewtree::optic::{All, Each, Then, Via};
@@ -67,7 +67,7 @@ struct Seed {
     /// The wall clock, in ms since 1970, when the page's clock read zero.
     epoch: u64,
     /// What the store holds as the page opens.
-    objects: Vec<Object>,
+    store: Stored,
 }
 
 /// How the host opens the page: the replica of the tasks, read from what the store held.
@@ -81,10 +81,10 @@ impl TryFrom<Seed> for Flags {
         Seed {
             actor,
             epoch,
-            objects,
+            store,
         }: Seed,
     ) -> Result<Self, String> {
-        Shelf::new(&actor, epoch, objects).map(Self)
+        Shelf::new(&actor, epoch, &store).map(Self)
     }
 }
 
