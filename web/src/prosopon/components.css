@@ -178,12 +178,6 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .toggle[role="switch"]::before {
-    transition: none;
-  }
-}
-
 /* Tick one thing (`checkbox`): a box before the words, with a check when on and a dash when mixed. The sign follows the
    box in the row and is drawn back over it, so the words stand in one place whether it is there or not. */
 .checkbox,
@@ -254,6 +248,23 @@
   box-shadow: inset 0 0 0 1px var(--edge);
 }
 
+/* Under the finger an option or a chip has the ground that the press gives it. */
+.choice > :active,
+.toggle[aria-pressed="false"]:active {
+  background-color: var(--chosen);
+}
+
+.toggle[aria-pressed="true"]:active {
+  background-color: var(--fill);
+}
+
+.choice > *,
+.toggle[aria-pressed],
+.actions .action,
+.toast button {
+  -webkit-tap-highlight-color: transparent;
+}
+
 .toggle[aria-checked="true"]::after,
 .checkbox:not([aria-checked="false"])::before {
   border-color: currentColor;
@@ -315,7 +326,6 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .button:active:not([aria-disabled="true"]) {
-    position: relative;
     transform: scale(0.97);
   }
 
@@ -1204,6 +1214,10 @@ body:has(#view.tiled) {
   cursor: pointer;
 }
 
+.toast button:active {
+  opacity: 0.6;
+}
+
 /* A press on a bar whose colours are its own, a notice's or a line's at the foot: the bar's ink, underlined.
    `--act` cannot be read on it. */
 .toast button,
@@ -1542,11 +1556,16 @@ body:has(#view.tiled) {
 /* Where the words stand at the edge of the row, what lights up reaches past them. */
 .pile > * > .checkbox:active,
 .item:has(> .item-open:active),
-.unfolds-head:has(> .unfolds-title:active) {
+.unfolds-head:has(> .unfolds-title:active),
+.actions .action:active {
   --reach: calc(var(--s-with) - var(--group-inset) / 2);
   background: var(--fill);
   box-shadow: 0 0 0 var(--reach) var(--fill);
   clip-path: inset(0 calc(-1 * var(--reach)) round var(--reach));
+}
+
+.actions .action:active {
+  --reach: var(--s-with);
 }
 
 /* What lights up has its own edges, so the rules that touch it go. */
