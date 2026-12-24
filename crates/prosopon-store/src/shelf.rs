@@ -12,10 +12,9 @@ use prodrome::genesis::mk_genesis;
 use prodrome::literal::Datetime;
 use prodrome::registers::Node;
 use prodrome::schema::Schema;
-use prodrome::store::Sender;
 use prodrome_json::FromJson;
 use prodrome_json::{At as Json, Refused};
-use prodrome_wasm_exports::{Replica, append};
+use prodrome_wasm_exports::{Opening, Replica, append};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -184,17 +183,16 @@ impl<R: Recorded> Shelf<R> {
         Ok(shelf)
     }
 
-    /// The replica of `held`, read as a stranger's objects.
+    /// The replica of `held`: the rows of the store of record, with what it refused, and this page's writes.
     ///
     /// # Errors
     /// The objects have no honest reading.
     pub fn replica(held: &BTreeMap<String, Object>) -> Result<Replica<R::Kind>, String> {
         let objects: Vec<&Object> = held.values().collect();
-        Replica::at(
+        Ok(Replica::at(
             R::vocabulary()?,
-            &json!(objects).to_string(),
-            Sender::Stranger,
-        )
+            Opening::keeper(&json!(objects).to_string())?,
+        ))
     }
 }
 

@@ -1,0 +1,3 @@
+# Changelog
+
+- Breaking, the Prodrome is pinned at `861b2f4500f94c8db28c7e2a30dcc3961c056a2c` (entries 12 to 18 of its `docs/UPGRADING.md`). No type of this library changes. `prosopon-viewer` now reads a host's objects as texts and computes their names itself, and still names an object that the host served under another name. To upgrade, ONE way: (1) pin the same revision; (2) `Replica::composed(rows, Sender::Stranger)` becomes `Replica::composed(Opening::stranger(texts)?)`, where `texts` is a JSON list of the prints; (3) rows that carry what your keeper of record refused go to `Opening::keeper(rows)?`.
