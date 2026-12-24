@@ -4,7 +4,7 @@ use std::cell::Cell;
 use std::fmt::Debug;
 use std::hash::Hash;
 
-use viewtree::gap::Mark;
+use viewtree::gap::{Mark, STILL_TRYING, TRY_AGAIN};
 use viewtree::node::{Element, Kids, On, Place};
 use viewtree::optic::{Draw, Optic, Prism, Put, Then, over};
 use viewtree::{Attr, Moment, Node, Painter, view};
@@ -732,6 +732,27 @@ pub fn pile_says_why<M>(loading: &Node<M>, empty: &Node<M>, rows: &Node<M>) {
     }
     assert_ne!(statuses(loading), statuses(empty));
     assert!(statuses(rows).is_empty());
+}
+
+/// A talk is its messages: a bubble for each, with its words, in their order; "Try again" as often as a message is refused;
+/// and one line for all that are late.
+#[doc(alias = "talk")]
+pub fn talk_is_its_messages<M>(view: &Node<M>, messages: &[(&str, Mark<'_>)]) {
+    let count = |of: fn(&Mark<'_>) -> bool| messages.iter().filter(|(_, mark)| of(mark)).count();
+    let mut bubbles = Vec::new();
+    let (mut again, mut late) = (0, 0);
+    view.elements(&mut |_, e| {
+        let words = || e.kids.nodes().map(Node::words).collect::<String>();
+        if e.attrs.contains(&(Attr::Class, "bubble".to_owned())) {
+            bubbles.push(words());
+        }
+        again += usize::from(e.tag == viewtree::Tag::Button && words() == TRY_AGAIN);
+        late += usize::from(e.tag == viewtree::Tag::P && words() == STILL_TRYING);
+    });
+    let words: Vec<&str> = messages.iter().map(|(words, _)| *words).collect();
+    assert_eq!(bubbles, words);
+    assert_eq!(again, count(|mark| matches!(mark, Mark::Refused { .. })));
+    assert_eq!(late, count(|mark| *mark == Mark::StillTrying).min(1));
 }
 
 /// Every element's tag and the keys it holds its children under, in the order the elements stand.

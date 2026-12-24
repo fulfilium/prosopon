@@ -164,7 +164,9 @@ pub fn example(item: &Item) -> Option<String> {
             (Some(true), None)
                 if text != "#"
                     && !text.starts_with("# ")
-                    && !text.starts_with(&format!("use {SURFACE_CRATE}::")) =>
+                    && ![SURFACE_CRATE, "std"]
+                        .iter()
+                        .any(|known| text.starts_with(&format!("use {known}::"))) =>
             {
                 lines.push(text.to_string());
             }
@@ -317,6 +319,7 @@ mod tests {
             /// ```
             /// # use hidden::away;
             /// use components::thing;
+            /// use std::fmt;
             /// let a = 1;
             /// let b = 2;
             /// ```

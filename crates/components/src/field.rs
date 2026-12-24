@@ -294,6 +294,13 @@ impl<K: Kind> Field<K> {
     }
 }
 
+/// Where a field says its label: over its box, or in it while it is empty, which leaves the label to a screen reader.
+#[derive(Clone, Copy)]
+enum Named {
+    Over,
+    Within,
+}
+
 /// A field, with the act the page makes of each thing heard in it.
 ///
 /// ```
@@ -304,6 +311,33 @@ impl<K: Kind> Field<K> {
 #[must_use]
 pub fn field<K: Kind, A: 'static>(
     lent: &Field<K>,
+    act: impl Fn(K::Heard) -> A + 'static,
+) -> Node<A> {
+    // A search has no room for a label over it.
+    let named = match lent.kind.into() {
+        AnyKind::Keyed(Keyed::Search { .. }) => Named::Within,
+        AnyKind::Keyed(Keyed::Line { .. } | Keyed::Verbatim { .. } | Keyed::Digits { .. })
+        | AnyKind::Unkeyed(_) => Named::Over,
+    };
+    named_field(lent, named, act)
+}
+
+/// The field beside the act that sends it, which has no room for a label over it either.
+pub(crate) fn field_within<K: Kind, A: 'static>(
+    lent: &Field<K>,
+    act: impl Fn(K::Heard) -> A + 'static,
+) -> Node<A> {
+    let named = match lent.kind.into() {
+        // A date input shows no words of ours in its box.
+        AnyKind::Unkeyed(Unkeyed::Day(_)) => Named::Over,
+        AnyKind::Unkeyed(Unkeyed::Lines { .. }) | AnyKind::Keyed(_) => Named::Within,
+    };
+    named_field(lent, named, act)
+}
+
+fn named_field<K: Kind, A: 'static>(
+    lent: &Field<K>,
+    named: Named,
     act: impl Fn(K::Heard) -> A + 'static,
 ) -> Node<A> {
     let described = [
@@ -318,11 +352,9 @@ pub fn field<K: Kind, A: 'static>(
         AnyKind::Unkeyed(Unkeyed::Lines { .. }) => Tag::Textarea,
         AnyKind::Keyed(_) | AnyKind::Unkeyed(Unkeyed::Day(_)) => Tag::Input,
     };
-    // A search has no room for a label above it, so it says its name inside.
-    let within = match kind {
-        AnyKind::Keyed(Keyed::Search { .. }) => Some(lent.label.words()),
-        AnyKind::Keyed(Keyed::Line { .. } | Keyed::Verbatim { .. } | Keyed::Digits { .. })
-        | AnyKind::Unkeyed(_) => None,
+    let (class, within) = match named {
+        Named::Over => ("field", None),
+        Named::Within => ("field within", Some(lent.label.words())),
     };
     let typed = el(tag)
         .set(Id, lent.id.as_str())
@@ -372,7 +404,7 @@ pub fn field<K: Kind, A: 'static>(
             .set(Max, days.last.map(|day| day.to_string())),
     };
     el(Tag::Div)
-        .set(Class, "field")
+        .set(Class, class)
         .child(
             el(Tag::Label)
                 .set(For, lent.id.as_str())
