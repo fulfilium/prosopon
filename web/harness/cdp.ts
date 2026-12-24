@@ -72,7 +72,7 @@ function cpuCap(): string | null {
  * suites hide them; a scene about the room a scrollbar leaves launches a browser of its own that shows them. */
 export type Scrollbars = "Hidden" | "Shown";
 
-function flags(profile: string, scrollbars: Scrollbars = "Hidden"): string[] {
+function flags(profile: string, scrollbars: Scrollbars, more: readonly string[]): string[] {
   return [
     "--headless=new",
     "--no-sandbox",
@@ -102,6 +102,7 @@ function flags(profile: string, scrollbars: Scrollbars = "Hidden"): string[] {
     ...((process.env["PROSOPON_E2E_SPKI"] ?? "") === "" ? [] : [`--ignore-certificate-errors-spki-list=${process.env["PROSOPON_E2E_SPKI"]}`]),
     // V8's own switches for a measurement (`--no-wasm-lazy-compilation`, say); no scene sets it.
     ...((process.env["PROSOPON_E2E_JS_FLAGS"] ?? "") === "" ? [] : [`--js-flags=${process.env["PROSOPON_E2E_JS_FLAGS"]}`]),
+    ...more,
     "about:blank",
   ];
 }
@@ -1339,14 +1340,15 @@ async function devtoolsUrl(profile: string, child: ChildProcess, stderr: () => s
   }
 }
 
-export async function launch(scrollbars: Scrollbars = "Hidden"): Promise<Browser> {
+/** `more` are flags for Chromium beside the harness's own. It keeps the last of a flag given twice. */
+export async function launch(scrollbars: Scrollbars = "Hidden", more: readonly string[] = []): Promise<Browser> {
   const profile = mkdtempSync(join(tmpdir(), "prosopon-e2e-profile-"));
   const group = cpuCap();
   // In the group before it execs, so every process it starts is born in it.
   const child =
     group === null
-      ? spawn(chromiumBinary(), flags(profile, scrollbars), { stdio: ["ignore", "pipe", "pipe"] })
-      : spawn("sh", ["-c", 'echo $$ > "$0/cgroup.procs" && exec "$@"', group, chromiumBinary(), ...flags(profile, scrollbars)], { stdio: ["ignore", "pipe", "pipe"] });
+      ? spawn(chromiumBinary(), flags(profile, scrollbars, more), { stdio: ["ignore", "pipe", "pipe"] })
+      : spawn("sh", ["-c", 'echo $$ > "$0/cgroup.procs" && exec "$@"', group, chromiumBinary(), ...flags(profile, scrollbars, more)], { stdio: ["ignore", "pipe", "pipe"] });
   let said = "";
   child.stderr?.on("data", (chunk) => {
     said += chunk.toString();
