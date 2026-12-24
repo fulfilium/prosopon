@@ -124,7 +124,11 @@ fn kind() -> impl Strategy<Value = AnyKind> {
 }
 
 fn said() -> impl Strategy<Value = Said> {
-    prop_oneof![Just(Said::Quiet), "[a-z ]{1,20}".prop_map(Said::Refused)]
+    prop_oneof![
+        Just(Said::Quiet),
+        "[a-z ]{1,20}".prop_map(Said::Unfit),
+        "[a-z ]{1,20}".prop_map(Said::Refused),
+    ]
 }
 
 fn tick() -> impl Strategy<Value = Tick> {

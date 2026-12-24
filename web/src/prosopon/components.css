@@ -782,7 +782,18 @@ textarea.field-input {
 .field-said {
   margin: 0;
   font: var(--t-note);
-  color: var(--danger);
+}
+
+/* Words that do not fit yet are said once the field is left. The line keeps its room while the person types, so leaving
+   the field moves nothing. */
+.field:focus-within > .field-said.once-left {
+  visibility: hidden;
+}
+
+.field:has(> .once-left) > .field-input:focus {
+  --field-line: 1px;
+  --field-edge: var(--edge);
+  outline-offset: -2px;
 }
 
 /* A control whose press waits for its answer (the host sets `aria-busy`). It takes no press. A wait that
@@ -1379,13 +1390,15 @@ body:has(#view.tiled) {
 }
 
 /* The words of a refusal that wraps stand under its words, and the sign alone before them. */
-.facts.refused {
+.facts.refused,
+.field-said {
   --sign: 1.65em;
   padding-inline-start: var(--sign);
   color: var(--danger);
 }
 
-.facts.refused::before {
+.facts.refused::before,
+.field-said::before {
   content: "!";
   content: "!" / "";
   display: inline-block;

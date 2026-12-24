@@ -184,11 +184,23 @@ impl Kind for Unkeyed {
     }
 }
 
-/// Whether the page refuses what the field holds, and says why.
+/// What the page says of what the field holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Said {
     Quiet,
+    /// It does not fit yet. The words keep their room while the person types, and show once the field is left.
+    Unfit(String),
     Refused(String),
+}
+
+impl Said {
+    /// Why the field cannot be taken as it stands.
+    fn against(&self) -> Option<&str> {
+        match self {
+            Said::Quiet => None,
+            Said::Unfit(words) | Said::Refused(words) => Some(words),
+        }
+    }
 }
 
 /// The words as they stand in the field, after each change a person makes.
@@ -342,7 +354,7 @@ fn named_field<K: Kind, A: 'static>(
 ) -> Node<A> {
     let described = [
         lent.hint.as_ref().map(|_| lent.hint_id()),
-        matches!(lent.said, Said::Refused(_)).then(|| lent.said_id()),
+        lent.said.against().map(|_| lent.said_id()),
     ]
     .into_iter()
     .flatten()
@@ -356,16 +368,17 @@ fn named_field<K: Kind, A: 'static>(
         Named::Over => ("field", None),
         Named::Within => ("field within", Some(lent.label.words())),
     };
+    let said = match lent.said {
+        Said::Unfit(_) => "field-said once-left",
+        Said::Quiet | Said::Refused(_) => "field-said",
+    };
     let typed = el(tag)
         .set(Id, lent.id.as_str())
         .set(Attr::Data("field"), lent.id.as_str())
         .set(Class, "tap field-input")
         .set(Value, lent.text.as_str())
         .set(Placeholder, lent.prompt.as_deref().or(within))
-        .set(
-            AriaInvalid,
-            matches!(lent.said, Said::Refused(_)).then_some("true"),
-        )
+        .set(AriaInvalid, lent.said.against().map(|_| "true"))
         .set(
             AriaDescribedby,
             (!described.is_empty()).then(|| described.join(" ")),
@@ -420,16 +433,13 @@ fn named_field<K: Kind, A: 'static>(
                 .node()
         }))
         .child(K::listening(typed).node())
-        .child(match &lent.said {
-            Said::Quiet => None,
-            Said::Refused(words) => Some(
-                el(Tag::P)
-                    .set(Id, lent.said_id())
-                    .set(Class, "field-said")
-                    .child(text(words.as_str()))
-                    .node(),
-            ),
-        })
+        .child(lent.said.against().map(|words| {
+            el(Tag::P)
+                .set(Id, lent.said_id())
+                .set(Class, said)
+                .child(text(words))
+                .node()
+        }))
         .node()
         .map(act)
 }
@@ -460,6 +470,13 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
                 drawn(
                     &Field::new("mail", "Address", line(), "ada@example.test")
                         .said(Said::Refused("That address is taken".into())),
+                ),
+            ),
+            (
+                "digits that do not fit, once the field is left",
+                drawn(
+                    &Field::new("time", "Time", Keyed::Digits { most: None }, "4x")
+                        .said(Said::Unfit("Time is a whole number of minutes".into())),
                 ),
             ),
             (

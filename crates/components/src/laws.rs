@@ -405,7 +405,7 @@ pub fn field_is_named_and_said<M>(
             control.invalid, None,
             "a field that is not refused is marked"
         ),
-        Said::Refused(refusal) => {
+        Said::Unfit(refusal) | Said::Refused(refusal) => {
             assert_eq!(control.invalid.as_deref(), Some("true"));
             let named = described
                 .iter()

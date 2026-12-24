@@ -4,7 +4,7 @@
 
 use chrono::DateTime;
 use components::{
-    Back, Field, Go, Heard, Keyed, Said, Typed, button, button_unavailable, column, field, instant,
+    Back, Field, Go, Heard, Keyed, Typed, button, button_unavailable, column, field, instant,
     label, page,
 };
 use prodrome::declared::{Datum, Declaration, Declared};
@@ -48,7 +48,7 @@ pub struct Board {
     /// The one key each copy trusts to say whose a key is.
     root: PublicKey,
     copies: [Side; 2],
-    refused: Said,
+    refused: Option<String>,
 }
 
 impl Board {
@@ -86,7 +86,7 @@ impl Board {
             root: root.public(),
             copies: [copy("ada", &ada, &bo), copy("bo", &bo, &ada)],
             schema,
-            refused: Said::Quiet,
+            refused: None,
         })
     }
 
@@ -215,8 +215,7 @@ impl Program for OneBoard {
             Msg::Write(who, at) => board.write(who, at),
             Msg::Join => board.join(),
         };
-        board.refused =
-            done.map_or_else(|error| Said::Refused(error.to_string()), |()| Said::Quiet);
+        board.refused = done.err().map(|error| error.to_string());
         Vec::new()
     }
 
@@ -225,10 +224,7 @@ impl Program for OneBoard {
             Ok(board) => board,
             Err(error) => return label(error.to_string()),
         };
-        let refused = match &board.refused {
-            Said::Refused(words) => Some(label(words.clone())),
-            Said::Quiet => None,
-        };
+        let refused = board.refused.clone().map(label);
         let body = column(
             [
                 ("ada", board.section(Who::Ada)),
