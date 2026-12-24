@@ -26,10 +26,14 @@ const opens = async (tab: Page, name: string): Promise<void> => {
       const hash = await crypto.subtle.digest("SHA-256", Uint8Array.from(t, (c) => c.charCodeAt(0)));
       return { name: btoa(String.fromCharCode(...new Uint8Array(hash))), thing: btoa(t) };
     }));
-    window.keep = async (texts) => kept.keep(await named(texts));
+    window.keep = async (texts, whose = "Person") => kept.keep(await named(texts), whose);
     // Bytes that do not compress, as a recording's do not.
     window.noise = (length) => Array.from({ length }, () => String.fromCharCode(Math.random() * 256)).join("");
-    kept.hear((things) => things.map(atob).forEach((t) => { shown.add(t); told.push(t); }));
+    window.said = [];
+    kept.hear((things, whose) => {
+      things.map(atob).forEach((t) => { shown.add(t); told.push(t); });
+      said.push([whose, ...things.map(atob)]);
+    });
   })()`);
 };
 const keep = (tab: Page, things: readonly string[]): Promise<string> => tab.evaluate(`keep(${JSON.stringify(things)})`);
@@ -108,7 +112,7 @@ browser.scene("an add is there after its tab is closed at once", async () => {
       await opens(tab, "closed");
       await tab.evaluate(`named([${JSON.stringify(name)} + noise(${length})]).then((things) => { window.things = things; })`);
       // Closed as soon as the task that asks has ended.
-      await tab.evaluate(`new Promise((done) => { void kept.keep(things); setTimeout(done); })`);
+      await tab.evaluate(`new Promise((done) => { void kept.keep(things, "Person"); setTimeout(done); })`);
       await tab.close();
     }
     await opens(browser.page, "closed");
@@ -133,6 +137,26 @@ browser.scene("what was forgotten is gone after its tab is closed at once", asyn
     // So it does not read what the next try keeps.
     await browser.page.navigate("about:blank");
   }
+});
+
+// The stored format: a thing kept as the person's stays theirs, whichever keep came first.
+browser.scene("a thing from outside that is then kept as the person's is told again as theirs, and never goes back", async () => {
+  const other = await browser.tab();
+  await opens(browser.page, "whose");
+  await opens(other, "whose");
+  const keeps = async (thing: string, whose: string): Promise<void> => {
+    await browser.page.evaluate(`keep([${JSON.stringify(thing)}], ${JSON.stringify(whose)})`);
+  };
+  await keeps("x", "Outside");
+  await other.waitFor("said.length === 1");
+  await keeps("x", "Person");
+  await other.waitFor("said.length === 2");
+  await keeps("x", "Outside");
+  // A later add is told after all that came before it.
+  await keeps("y", "Outside");
+  await other.waitFor("shown.size === 2");
+  assert.deepEqual(await other.evaluate("said"), [["Outside", "x"], ["Person", "x"], ["Outside", "y"]]);
+  await other.close();
 });
 
 browser.scene("forgetting reaches the other tab, and a tab that has not heard writes nothing", async () => {

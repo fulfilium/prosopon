@@ -2,7 +2,7 @@
 
 use proptest::prelude::*;
 use prosopon::{Device, Effect, Input, Keeping, Never, Nothing, Thing};
-use viewtree::Beside;
+use viewtree::{Beside, Whose};
 
 type In = Input<Nothing, Never, u32, u32, Beside>;
 
@@ -14,8 +14,8 @@ proptest! {
     #[test]
     fn a_thing_is_read_as_it_was_written(bytes: Vec<u8>) {
         let thing = Thing::from(bytes);
-        let told = serde_json::json!({ "type": "Added", "ask": 3, "things": [thing] });
-        let Some(Input::Added { ask: 3, things }) = read::<In>(&told) else {
+        let told = serde_json::json!({ "type": "Added", "ask": 3, "whose": "Outside", "things": [thing] });
+        let Some(Input::Added { ask: 3, whose: Whose::Outside, things }) = read::<In>(&told) else {
             return Err(TestCaseError::fail("read as another input"));
         };
         prop_assert_eq!(things, [thing]);
@@ -55,9 +55,10 @@ fn a_thing_goes_to_the_host_under_its_sha_256() {
     assert_eq!(
         serde_json::json!(Effect::<u32, serde_json::Value, Never>::Keep {
             ask: 7,
+            whose: Whose::Person,
             things: vec![Thing::from("abc".to_owned())]
         }),
-        serde_json::json!({ "type": "Keep", "ask": 7, "things": [
+        serde_json::json!({ "type": "Keep", "ask": 7, "whose": "Person", "things": [
             { "name": "ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0=", "thing": "YWJj" }
         ] })
     );
