@@ -1,0 +1,4 @@
+# Changelog
+
+- Breaking, `scene`: a fill has a place and round corners. `Item::Fill` is `{ to: Affine, rect, round: f32, rgba }`, and `Canvas::fill` and `laws::Stroke::Fill` take `round` after the rectangle; the look that a canvas is told has the fill's place in it. `Affine::turn(turns)` turns as a clock's hand does, and `Look::placed(to)` is the look of what `to` places. A fill at an angle is no longer a group, which is a box and a scene of its own in each frame. To upgrade, ONE way: write `to: Affine::IDENTITY` and `round: 0.0` in each fill, and draw `round` in each canvas.
+- `typeset`, feature `pixels`: `Typesetter::draw(main, per_point)` compiles as `compile` does and gives each page as `Pixels`, for a program that has a window and no browser. It is what a `scene::Typeset` over Typst is made of.

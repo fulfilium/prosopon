@@ -43,6 +43,19 @@ impl Affine {
         }
     }
 
+    /// A turn about the origin, by `turns` of a whole one, the way a clock's hand goes.
+    #[must_use]
+    pub fn turn(turns: f32) -> Affine {
+        let (sin, cos) = (turns * std::f32::consts::TAU).sin_cos();
+        Affine {
+            a: cos,
+            b: sin,
+            c: -sin,
+            d: cos,
+            ..Affine::IDENTITY
+        }
+    }
+
     /// `self` first, then `next`.
     #[must_use]
     pub fn then(self, next: Affine) -> Affine {
@@ -133,12 +146,21 @@ impl Look {
         opacity: Opacity::FULL,
     };
 
+    /// The look of what `to` places, itself seen with this look.
+    #[must_use]
+    pub fn placed(self, to: Affine) -> Look {
+        Look {
+            to: to.then(self.to),
+            ..self
+        }
+    }
+
     /// The look of what is inside `frame` at `opacity`, itself seen with this look.
     #[must_use]
     pub fn within(self, frame: Frame, opacity: Opacity) -> Look {
         Look {
-            to: frame.forward().then(self.to),
             opacity: opacity.of(self.opacity),
+            ..self.placed(frame.forward())
         }
     }
 }

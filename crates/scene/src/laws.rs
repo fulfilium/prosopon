@@ -54,13 +54,13 @@ pub fn sampling_commutes<C, A, B, O, F, G>(
 /// What a canvas was asked to draw, in order, so that two paints can be compared.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Stroke<L> {
-    Fill(Look, Rect, u32),
+    Fill(Look, Rect, f32, u32),
     Layer(Look, Point, L),
 }
 
 impl<L: Clone> Canvas<L> for Vec<Stroke<L>> {
-    fn fill(&mut self, look: Look, rect: Rect, rgba: u32) {
-        self.push(Stroke::Fill(look, rect, rgba));
+    fn fill(&mut self, look: Look, rect: Rect, round: f32, rgba: u32) {
+        self.push(Stroke::Fill(look, rect, round, rgba));
     }
     fn layer(&mut self, look: Look, at: Point, layer: &L) {
         self.push(Stroke::Layer(look, at, layer.clone()));
@@ -74,7 +74,9 @@ fn fresh<R, T: Typeset>(
 ) -> Vec<Stroke<T::Layer>> {
     let mut strokes = Vec::new();
     scene.each_drawn(Look::PLAIN, &mut |look, item| match *item {
-        Item::Fill { rect, rgba } => strokes.push(Stroke::Fill(look, rect, rgba)),
+        Item::Fill {
+            rect, round, rgba, ..
+        } => strokes.push(Stroke::Fill(look, rect, round, rgba)),
         Item::Layer { at, content, .. } => {
             strokes.push(Stroke::Layer(look, at, make().typeset(content)));
         }
