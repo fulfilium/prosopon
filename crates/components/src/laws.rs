@@ -422,6 +422,18 @@ pub fn field_is_named_and_said<M>(
     }
 }
 
+/// An entry is its field, and beside it one button that a reader hears as "Remove" and what the field holds.
+#[doc(alias = "entry")]
+pub fn entry_names_what_it_removes<M: Clone + PartialEq + Debug>(view: &Node<M>, holds: &str) {
+    let mut buttons = Vec::new();
+    view.elements(&mut |_, e| {
+        if e.tag == viewtree::Tag::Button {
+            buttons.push(e.kids.nodes().map(Node::words).collect::<String>());
+        }
+    });
+    assert_eq!(buttons, [format!("Remove {holds}")]);
+}
+
 /// Optic law: every key an optic names has a focus, and no key is named twice.
 pub fn keys_have_foci<A, O: Optic<A>>(optic: &O, a: &A) {
     let keys = optic.keys(a);

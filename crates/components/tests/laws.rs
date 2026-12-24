@@ -2,9 +2,10 @@
 
 use components::laws::{
     a_list_keeps_the_run, chips_press_what_is_lit, code_is_a_named_picture, draw_is_idempotent,
-    expanded_is_the_fold, field_is_named_and_said, instant_is_its_moment,
-    item_keeps_its_title_and_taps, layout_absent_is_nothing, layout_associates, layout_unit,
-    pile_says_why, required_is_lit_once, section_names_its_body, talk_is_its_messages, thumb_size,
+    entry_names_what_it_removes, expanded_is_the_fold, field_is_named_and_said,
+    instant_is_its_moment, item_keeps_its_title_and_taps, layout_absent_is_nothing,
+    layout_associates, layout_unit, pile_says_why, required_is_lit_once, section_names_its_body,
+    talk_is_its_messages, thumb_size,
 };
 use components::{Answered, column, grouped, list, row};
 use components::{
@@ -13,7 +14,7 @@ use components::{
 use components::{By, Message, talk};
 use components::{
     Chosen, Disclosure, Fold, Folds, Go, Header, Press, Role, Switch, Tick, button,
-    button_unavailable, checkbox, chips, choice, label, toggle, unfolds,
+    button_unavailable, checkbox, chips, choice, entry, label, toggle, unfolds,
 };
 use proptest::prelude::*;
 use proptest::test_runner::TestCaseError;
@@ -266,6 +267,16 @@ proptest! {
             }
             AnyKind::Unkeyed(k) => field_obeys(k, shown, Typed, [None, None])?,
         }
+    }
+
+    #[test]
+    fn an_entry_is_a_field_and_what_removes_it(kind in proptest::option::of(1u16..80), said in said(), text in "[a-z ]{0,20}") {
+        let lent = Field::new("line", "Ingredient", Keyed::Line { most: kind.and_then(std::num::NonZeroU16::new) }, text.clone()).said(said);
+        let view = entry(&lent, |_| "typed", Go::Act("removed"));
+        thumb_size(&view);
+        let holds = if text.trim().is_empty() { "Ingredient" } else { text.trim() };
+        entry_names_what_it_removes(&view, holds);
+        prop_assert_eq!(view.answers(""), vec!["typed", "removed"]);
     }
 
     /// A day is read once: what reads prints as it was written, and a day of the calendar always reads.

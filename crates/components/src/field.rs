@@ -8,8 +8,9 @@ use viewtree::Attr::{
     Value,
 };
 use viewtree::node::{El, el, text};
-use viewtree::{Key, Node, Tag};
+use viewtree::{Key, Node, Tag, view};
 
+use crate::go::Go;
 use crate::label::Label;
 
 /// A calendar day, read once from the `YYYY-MM-DD` that a date input uses.
@@ -444,6 +445,29 @@ fn named_field<K: Kind, A: 'static>(
         .map(act)
 }
 
+/// A field that a person can take away: one of several of a kind, such as the lines of a list, under a heading that says
+/// what they are. It says its label within, and the button beside it is named by what the field holds.
+///
+/// ```
+/// use components::{Field, Go, Heard, Keyed, entry};
+/// let oats = Field::new("line-1", "Ingredient", Keyed::Line { most: None }, "80 g oats");
+/// let line = entry(&oats, |_: Heard| "typed", Go::Act("removed"));
+/// ```
+#[must_use]
+pub fn entry<K: Kind, A: Clone + 'static>(
+    lent: &Field<K>,
+    act: impl Fn(K::Heard) -> A + 'static,
+    remove: Go<A>,
+) -> Node<A> {
+    let named = match lent.text.trim() {
+        "" => lent.label.words(),
+        words => words,
+    };
+    let words = vec![view! { Span "unseen" [format!("Remove {named}")] }];
+    let remove = Go::tap(Some(remove), "tap entry-remove", words, |e, _| e);
+    view! { Div "entry" [field_within(lent, act), remove] }
+}
+
 fn drawn<K: Kind>(field: &Field<K>) -> Node<()> {
     crate::field(field, |_| ())
 }
@@ -546,6 +570,26 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
                     Unkeyed::Day(Days::until(day)),
                     "2026-02-27",
                 )),
+            ),
+        ],
+    )
+}
+
+/// A field that its form can be without, filled and empty.
+#[must_use]
+pub(crate) fn entries() -> Vec<Catalogued> {
+    let line = || Keyed::Line { most: None };
+    let drawn = |field: &Field<Keyed>| entry(field, |_| (), Go::Act(()));
+    crate::catalogue::states(
+        "entry",
+        [
+            (
+                "filled",
+                drawn(&Field::new("oats", "Ingredient", line(), "80 g oats")),
+            ),
+            (
+                "empty",
+                drawn(&Field::new("more", "Ingredient", line(), "")),
             ),
         ],
     )

@@ -12,7 +12,7 @@ pub struct Gallery;
 /// One entry: its piece and state as a heading, then the piece drawn.
 fn entry(piece: &str, state: &str, drawn: Node<()>) -> Node<()> {
     el(Tag::Section)
-        .set(Attr::Class, "entry")
+        .set(Attr::Class, "example")
         .child(el(Tag::H2).child(text(format!("{piece}: {state}"))).node())
         .child(el(Tag::Div).set(Attr::Class, "frame").child(drawn).node())
         .node()

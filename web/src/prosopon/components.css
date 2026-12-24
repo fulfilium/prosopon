@@ -563,22 +563,35 @@
 }
 
 .sheet > .disclosure > .fold .chevron {
-  overflow: clip; /* a glyph taller than its line would push the ring out */
   width: auto;
-  height: auto;
+  height: 1lh; /* the title's */
+  display: grid;
+  align-items: center;
   border: 0;
   transform: none;
-  color: var(--note);
-  margin-inline-end: -0.1em; /* em: the glyph's own room, so the cross ends at the edge */
-  font-size: 1.75em; /* em: a glyph beside the title */
-  line-height: 1lh; /* the title's */
-  font-weight: 400;
+}
+
+/* What puts a thing away: a small round ground with its sign, at the edge that the fields end at. */
+.sheet > .disclosure > .fold .chevron::after,
+.entry-remove::before {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: var(--r-round);
+  background: var(--fill);
+  color: var(--ink);
+  font: var(--t-strong);
+  font-size: 1.25rem;
+  line-height: 1;
 }
 
 .sheet > .disclosure > .fold .chevron::after {
   content: "\00d7" / "";
-  display: block;
-  transform: translateY(-0.08em); /* em: the glyph hangs below the middle of its line */
+}
+
+.entry-remove::before {
+  content: "\2212" / "";
 }
 
 /* The body keeps clear of the sheet's sides and of the screen's foot. */
@@ -794,6 +807,36 @@ textarea.field-input {
   --field-line: 1px;
   --field-edge: var(--edge);
   outline-offset: -2px;
+}
+
+/* A field and the button that takes it away (`entry`). */
+.entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--tap);
+  align-items: start;
+}
+
+/* One list of entries, so they stand nearer than the fields of a form do. */
+.layout-column:has(> .entry) {
+  gap: var(--s-with);
+}
+
+.entry-remove {
+  display: grid;
+  align-items: center;
+  justify-items: end;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.entry-remove:focus-visible {
+  outline: 2px solid var(--act);
+  outline-offset: -2px;
+  border-radius: var(--r-control);
 }
 
 /* A control whose press waits for its answer (the host sets `aria-busy`). It takes no press. A wait that
