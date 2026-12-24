@@ -1,0 +1,121 @@
+/* The parts as they would be drawn over the roles that `look.rs` writes: one file for every look. */
+* { box-sizing: border-box; }
+:root { color-scheme: light dark; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: var(--t-read); font-stretch: var(--t-read-stretch); -webkit-font-smoothing: antialiased; }
+h1, h2, p, ul, ol { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+button, input, textarea { font: inherit; color: inherit; }
+.tap { min-height: 44px; }
+
+/* The page: its bar, its title, its body. */
+.shell { max-width: 40rem; margin: 0 auto; padding: var(--s-with) var(--gutter) var(--s-section); }
+.shell.talk { padding-top: 0; }
+.bar { display: flex; justify-content: space-between; min-height: 44px; margin-inline: calc(-1 * var(--s-with)); }
+.masthead { display: flex; align-items: center; justify-content: space-between; gap: var(--s-apart); }
+.title { font: var(--t-title); letter-spacing: var(--t-title-tracking); font-stretch: var(--t-title-stretch); color: var(--title); text-wrap: balance; }
+.heading { font: var(--t-heading); letter-spacing: var(--t-heading-tracking); font-stretch: var(--t-heading-stretch); text-transform: var(--t-heading-case); color: var(--heading); }
+.masthead + .facts { margin-top: var(--s-near); }
+
+/* What belongs together stands `with`; what does not stands `apart`; a section has a section's room. */
+.with { display: flex; flex-direction: column; gap: var(--s-with); }
+.apart { display: flex; flex-direction: column; gap: var(--s-apart); }
+.row { display: flex; flex-wrap: wrap; gap: var(--s-with); }
+
+/* A run of facts. The look draws what stands between two of them. */
+.facts { display: flex; flex-wrap: wrap; align-items: center; font: var(--t-note); color: var(--note); }
+.facts > * + *::before { content: ""; display: inline-block; vertical-align: middle; margin: -0.15em 0.55em 0; width: var(--between-size); height: var(--between-size); background: var(--between-fill); border: var(--between-line); border-radius: var(--between-round); transform: rotate(45deg); }
+
+/* What a look draws under the head of a page: a rule, or nothing. */
+.head::after { content: ""; display: block; height: var(--head-rule); margin-top: var(--s-apart); background: var(--rule-image); background-size: var(--rule-size); background-repeat: repeat-x; }
+.halves { display: flex; flex-direction: column; gap: 24px; }
+.halves.sections { gap: var(--s-section); margin-top: var(--head-gap); }
+
+/* An act. The quiet look is what a button has when nothing is said; `main` is the one act of its layer. */
+.button { display: inline-flex; align-items: center; justify-content: center; gap: 0.35em; border: 0; border-radius: var(--r-control); background: none; color: var(--act); font: var(--t-strong); font-stretch: var(--t-control-stretch); padding: 0 var(--s-with); cursor: pointer; white-space: nowrap; transition: transform var(--m-leave) var(--c-leave), background-color var(--m-leave); }
+.button:hover { background: var(--fill); }
+.button:active { background: var(--fill); transform: scale(0.97); transition-duration: 0ms; }
+.button.main { background: var(--main); color: var(--on-main); padding: 0 calc(1.5 * var(--s-apart)); }
+.button.main:active { opacity: 0.85; }
+.button.wide { width: 100%; }
+.button[aria-disabled="true"] { background: var(--fill); color: var(--note); }
+.back::before { content: ""; width: 0.55em; height: 0.55em; border: solid currentcolor; border-width: 0 0 2px 2px; transform: rotate(45deg); margin-inline: 0.15em 0.1em; }
+.cross { width: 44px; flex: none; padding: 0; color: var(--note); }
+.cross::before { content: ""; width: 14px; height: 14px; background: linear-gradient(45deg, transparent 46%, currentcolor 46% 54%, transparent 54%), linear-gradient(-45deg, transparent 46%, currentcolor 46% 54%, transparent 54%); }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+/* A field: its label, and a control on the look's own ground. */
+.field { display: flex; flex-direction: column; gap: var(--s-near); min-width: 0; flex: 1; }
+.field-label { font: var(--t-note); color: var(--note); }
+.field-input { width: 100%; border: 0; border-radius: var(--field-round); background: var(--field-ground); box-shadow: var(--field-line); padding: 0 var(--field-inset); font: var(--t-read); font-stretch: var(--t-read-stretch); appearance: none; }
+.field-input::placeholder { color: var(--note); opacity: 1; }
+.field-input:focus { outline: 0; box-shadow: inset 0 0 0 2px var(--focus); }
+.search { position: relative; }
+.search::before { content: ""; position: absolute; left: var(--field-inset); top: 13px; width: 18px; height: 18px; background: var(--note); mask: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18" fill="none" stroke="black" stroke-width="2" stroke-linecap="round"><circle cx="7.5" cy="7.5" r="5.5"/><path d="m12 12 4 4"/></svg>'); }
+.search .field-input { padding-inline-start: calc(var(--field-inset) + 26px); }
+
+/* Chosen or not: a toggle alone, a choice of one in its track. */
+.toggle { border: 0; border-radius: var(--r-chip); background: var(--fill); color: var(--ink); font: var(--t-control); font-stretch: var(--t-control-stretch); padding: 0 var(--s-apart); cursor: pointer; }
+.toggle[aria-pressed="true"] { background: var(--chosen); color: var(--on-chosen); font-weight: 600; }
+.choice { display: flex; background: var(--fill); border-radius: var(--r-control); }
+.choice > * { flex: 1; border: 0; border-radius: var(--r-control); background: none; font: var(--t-control); font-stretch: var(--t-control-stretch); cursor: pointer; }
+.choice > [aria-selected="true"] { background: var(--chosen); color: var(--on-chosen); font-weight: 600; }
+
+/* A pile of rows: the look draws what stands between them, and whether they stand on a raised ground. */
+.pile { background: var(--group-ground); border-radius: var(--r-group); }
+.pile > * { position: relative; padding-inline: var(--group-inset); }
+.item + .item::before { content: ""; position: absolute; top: 0; inset-inline: var(--group-inset) 0; height: var(--rule-height); background: var(--rule-image); background-size: var(--rule-size); background-repeat: repeat-x; }
+.item { padding-block: 12px; min-height: 60px; display: flex; flex-direction: column; justify-content: center; }
+.item-open { border: 0; background: none; padding: 0; text-align: start; font: var(--t-item); font-stretch: var(--t-read-stretch); color: var(--ink); cursor: pointer; padding-inline-end: var(--go-room); }
+.item-open::after { content: ""; position: absolute; inset: 0; }
+.item-open::before { content: ""; display: var(--go); position: absolute; right: var(--group-inset); top: calc(50% - 4px); width: 8px; height: 8px; border: solid var(--edge); border-width: 2px 2px 0 0; transform: rotate(45deg); }
+.item:active { background: var(--fill); }
+
+/* A thing to tick. Its words are words; ticked, they are done with. */
+.checkbox { display: flex; align-items: center; gap: 0.75em; width: 100%; border: 0; background: none; padding-block: 0; font: var(--t-read); font-stretch: var(--t-read-stretch); color: var(--ink); text-align: start; cursor: pointer; }
+.checkbox::before { content: ""; flex: none; width: 22px; height: 22px; border: 1.5px solid var(--edge); border-radius: var(--r-tick); }
+.checkbox[aria-checked="true"] { color: var(--note); }
+.checkbox[aria-checked="true"]::before { border-color: var(--mark); background: var(--mark); }
+.checkbox[aria-checked="true"]::after { content: ""; position: absolute; left: calc(var(--group-inset) + 8px); top: calc(50% - 7px); width: 6px; height: 11px; border: solid var(--on-mark); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+
+.steps { counter-reset: step; display: flex; flex-direction: column; gap: var(--s-apart); }
+.steps > li { counter-increment: step; display: grid; grid-template-columns: 2.1rem 1fr; align-items: baseline; }
+.steps > li::before { content: counter(step); font: var(--t-item); font-weight: 600; font-stretch: var(--t-title-stretch); color: var(--heading); }
+
+/* The sheet. */
+.sheet-layer { position: fixed; inset: 0; }
+.scrim { position: absolute; inset: 0; background: var(--scrim); }
+.sheet { position: absolute; inset-inline: 0; bottom: 0; max-height: calc(100% - 48px); display: flex; flex-direction: column; background: var(--sheet); border-radius: var(--r-sheet) var(--r-sheet) 0 0; }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; padding: var(--s-with) var(--s-with) 0 var(--gutter); }
+.sheet-title { font: var(--t-item); font-weight: 700; font-family: var(--f-title); font-stretch: var(--t-title-stretch); font-size: 1.4em; color: var(--title); }
+.sheet-body { overflow-y: auto; padding: var(--s-with) var(--gutter) var(--s-apart); display: flex; flex-direction: column; gap: 24px; }
+.sheet-foot { padding: var(--s-with) var(--gutter) var(--s-apart); }
+.pair { display: flex; flex-direction: column; gap: 24px; }
+.short { max-width: 9rem; }
+
+/* A talk. */
+.talk { display: flex; flex-direction: column; min-height: 100dvh; padding-bottom: 0; }
+.talk .title { font: var(--t-item); font-weight: 700; font-family: var(--f-title); font-size: 1.4em; font-stretch: var(--t-title-stretch); }
+.talk-bar { position: sticky; top: 0; z-index: 1; background: var(--ground); padding-block: var(--s-with); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; margin-inline: calc(-1 * var(--s-with)); }
+.talk-bar .button { justify-self: start; }
+.said { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; padding-block: var(--s-apart); }
+.when { align-self: center; font: var(--t-note); color: var(--note); margin-block: var(--s-apart) var(--s-with); }
+.bubble { max-width: 78%; padding: 9px 14px; border-radius: var(--r-bubble); align-self: flex-start; background: var(--theirs); color: var(--ink); margin-top: var(--s-near); }
+.bubble.mine { align-self: flex-end; background: var(--mine); color: var(--on-mine); }
+.turn { margin-top: var(--s-apart); }
+.last { border-end-start-radius: var(--s-near); }
+.mine.last { border-end-start-radius: var(--r-bubble); border-end-end-radius: var(--s-near); }
+.told { align-self: flex-end; font: var(--t-note); color: var(--note); margin-top: var(--s-near); }
+.write { position: sticky; bottom: 0; display: flex; align-items: center; gap: var(--s-with); background: var(--ground); padding-block: var(--s-with) var(--s-apart); }
+
+@media (min-width: 60rem) {
+  .shell { padding-top: var(--s-section); }
+  .shell.beside { max-width: 64rem; }
+  .beside .halves { display: grid; grid-template-columns: 20rem 1fr; gap: 64px; align-items: start; }
+  .shell.talk { padding-top: 0; }
+  .pair { flex-direction: row; gap: var(--s-apart); }
+  .sheet { inset: auto; left: 50%; top: 50%; width: 34rem; transform: translate(-50%, -50%); border-radius: var(--r-sheet); max-height: calc(100% - 64px); }
+  .bubble { max-width: 60%; }
+}
+@media (prefers-reduced-motion: reduce) { .button:active { transform: none; } }
+.ingredient { display: flex; align-items: center; margin-inline-end: calc(-1 * var(--s-with)); }
+.start { align-self: flex-start; margin-inline-start: calc(-1 * var(--s-with)); }
