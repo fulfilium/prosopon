@@ -33,7 +33,7 @@ const photograph = async (name: string, size: readonly [number, number], scheme:
 phone.scene("every entry is headed by its piece and its state", async () => {
   await phone.page.navigate(BASE);
   await phone.page.waitFor(`document.querySelectorAll(".entry").length > 0`);
-  const heads = await phone.page.evaluate<string[]>(`[...document.querySelectorAll(".entry h2")].map(h => h.textContent)`);
+  const heads = await phone.page.evaluate<string[]>(`[...document.querySelectorAll(".entry > h2")].map(h => h.textContent)`);
   assert.equal(new Set(heads).size, heads.length, "each piece and state is listed once");
   assert.ok(heads.every((head) => head.includes(": ")));
 });

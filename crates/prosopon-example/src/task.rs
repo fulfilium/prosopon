@@ -1,4 +1,4 @@
-use components::{Item, item};
+use components::{Item, Title, item};
 
 use crate::page::Act;
 use crate::tasks::{Standing, Task};
@@ -16,6 +16,6 @@ impl Task {
                 Act::Take(id.to_owned()),
             ),
         };
-        item(&*self.title, state).press(label, act)
+        item(Title::new(&*self.title).facts([state])).press(label, act)
     }
 }

@@ -74,7 +74,38 @@ pub fn column<K: Into<String>, M>(parts: impl IntoIterator<Item = (K, Node<M>)>)
     holding("layout-column", parts)
 }
 
-/// Steps in order: `column` as an ordered list, so each part has its number.
+/// The list of `class` that holds the run, each part in a row of its own.
+pub(crate) fn pile<K: Into<String>, M>(
+    tag: Tag,
+    class: String,
+    parts: impl IntoIterator<Item = (K, Node<M>)>,
+) -> Node<M> {
+    let rows = parts
+        .into_iter()
+        .map(|(key, part)| (key.into(), view! { Li "" [part] }));
+    // Safari takes a list that draws no markers for no list, unless it is told.
+    el(tag)
+        .set(Attr::Class, class)
+        .set(Attr::Role, "list")
+        .rows(rows)
+        .node()
+}
+
+/// Things of one kind, one under another: a list with a row for each part. The look draws what parts two rows.
+///
+/// A row is news: what another person changes in a row that is in view waits until the reader asks for it. The parts of
+/// a [`column`] are the page's own.
+///
+/// ```
+/// use components::{Tick, checkbox, rows};
+/// let shopping = rows([("oats", checkbox("80 g oats", Tick::Off, "oats")), ("milk", checkbox("250 ml milk", Tick::On, "milk"))]);
+/// ```
+#[must_use]
+pub fn rows<K: Into<String>, M>(parts: impl IntoIterator<Item = (K, Node<M>)>) -> Node<M> {
+    pile(Tag::Ul, "pile".to_owned(), parts)
+}
+
+/// Steps in order: [`rows`] with a number before each.
 ///
 /// ```
 /// use components::{label, numbered};
@@ -82,11 +113,18 @@ pub fn column<K: Into<String>, M>(parts: impl IntoIterator<Item = (K, Node<M>)>)
 /// ```
 #[must_use]
 pub fn numbered<K: Into<String>, M>(parts: impl IntoIterator<Item = (K, Node<M>)>) -> Node<M> {
-    let items: Vec<_> = parts
-        .into_iter()
-        .map(|(key, part)| (key.into(), view! { Li "" [part] }))
-        .collect();
-    view! { Ol {Attr::Class => "layout-numbered"} => items }
+    pile(Tag::Ol, "pile numbered".to_owned(), parts)
+}
+
+/// A group of a page: a heading, and what stands under it.
+///
+/// ```
+/// use components::{label, numbered, section};
+/// let method = section::<()>("Method", numbered([("boil", label("Boil the water"))]));
+/// ```
+#[must_use]
+pub fn section<M>(heading: impl Into<String>, body: Node<M>) -> Node<M> {
+    view! { Section "group" [view! { H2 "heading" [heading.into()] }, body] }
 }
 
 /// `parts`, one beside another.
@@ -156,9 +194,17 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
             ("row", framed(row(names()))),
             ("stack", framed(stack(badged()))),
             ("tiles", framed(tiles(names()))),
+            ("rows", framed(rows(names()))),
             ("numbered: one step", framed(numbered(steps(1)))),
             ("numbered: three, one long", framed(numbered(steps(3)))),
             ("numbered: twelve", framed(numbered(steps(12)))),
+            (
+                "two sections",
+                framed(column([
+                    ("who", section("Ingredients", rows(names()))),
+                    ("how", section("Method", numbered(steps(3)))),
+                ])),
+            ),
             ("empty", framed(column(Layout::empty()))),
         ],
     )

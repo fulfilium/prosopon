@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 3d3bded0d91b28278d173a4e3483c272cc37904c1e5e4ffd878933c336a39248 # shrinks to availability = Ready
+cc 92dcb7aa6fede9184be659d47177fd723d053537bdbacf05996ad4ecfd6aa733 # shrinks to shown = {0: ("a", 0)}

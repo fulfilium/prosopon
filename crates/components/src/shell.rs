@@ -2,6 +2,8 @@ use crate::button::{button, main_act, way_back};
 use crate::catalogue::Catalogued;
 use crate::go::Go;
 use crate::label::Label;
+use crate::title::Title;
+use viewtree::gap::Mark;
 use viewtree::{Node, view};
 
 /// Where the way back from a page leads, if anywhere.
@@ -82,7 +84,7 @@ impl<A: Clone + 'static> Body<A> {
 /// ```
 #[must_use]
 pub fn page<A: Clone + 'static>(
-    title: impl Into<String>,
+    title: impl Into<Title>,
     bar: impl Into<Bar<A>>,
     body: impl Into<Body<A>>,
 ) -> Node<A> {
@@ -97,10 +99,13 @@ pub fn page<A: Clone + 'static>(
         .collect();
     let bar = (!ends.is_empty()).then(|| view! { Div "shell-bar" [ends] });
     let (body, act) = body.into().drawn();
+    let title = title.into();
+    let facts = title.line();
+    let title = view! { Div "titled" [view! { H1 "title" [title.words] }, facts] };
     view! {
         Section "shell" [
             bar,
-            view! { Div "masthead" [view! { H1 "title" [title.into()] }, act] },
+            view! { Div "masthead" [title, act] },
             body,
         ]
     }
@@ -125,11 +130,29 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
                 ),
             ),
             (
-                "with a way back and an act beside it",
+                "with a way back and an act beside it, and facts",
                 page(
-                    "Pancakes",
+                    Title::new("Pancakes").facts(["20 min", "Breakfast"]),
                     Back::To("Recipes".into(), Go::Link("#/".into()))
                         .beside("More", Go::Link("#/more".into())),
+                    body(),
+                ),
+            ),
+            (
+                "not saved yet",
+                page(
+                    Title::new("Pancakes").under(Mark::StillTrying),
+                    Back::Nowhere,
+                    body(),
+                ),
+            ),
+            (
+                "refused",
+                page(
+                    Title::new("Pancakes").under(Mark::Refused {
+                        words: "Only the people of this box may change it.",
+                    }),
+                    Back::Nowhere,
                     body(),
                 ),
             ),
