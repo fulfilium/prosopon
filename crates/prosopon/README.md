@@ -13,7 +13,8 @@ A page's `update` returns `Effect`s, which are data the host performs, and the h
 - `Effect<A, P, X>`: the verbs every host performs (`Get`, `Post`, `Go`, `Back`, `Toast` (of a `ToastKind`), `Announce` (words for a screen reader, `Polite` or `Assertive`), `Timer`,
   `Focus`, `Scroll`, `Copy`, …). `P` is what a POST carries. `X` holds the effects of one
   application, as `Effect::Other(x)`; it implements `Asks` so that `Effect::map` maps its asks too.
-- `Input<C, H, A, S, B>`: the host's context `C`, a held reading, an answer, or a stream's frame.
+- `Input<C, H, A, S, B>`: the host's context `C`, a move of the address (`Moved`, which is the person's
+  and never waits), a held reading, an answer, or a stream's frame.
   `C` is the application's context and reads as flattened members of the JSON object.
 - `Reply<H, A>`: an input whose answer text the host hands over beside it.
 - `Sub<L, K>` and `Listening`: the sources a page listens to at a model. `L` names the readings

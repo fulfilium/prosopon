@@ -68,6 +68,13 @@ does a state that holds or refuses a write of the person's, since it is read who
 message goes to both models, so it shows at once and lets in nothing of another source: a source may
 speak first long after the page opened, as one that reports a scroll does.
 
+A move of the address is not a reading. The person followed a link, went back or typed, or a step of theirs asked
+for it with `Go`, so the move is the person's (`Input::Moved`) and
+goes to both models, as a press does. The page shows the place at once and what waits still waits, unless the new place
+holds none of the rows in view: then the page is the view of the model now, nothing waits, and what had waited is
+drawn when the person comes back. What is around the page and is not the person's doing, such as the size of the
+viewport, is an `Input::Context`, and a context is a reading.
+
 A handler belongs to the page, so a press on a page that is behind is said of the older model. Both
 models take the message: the model now decides what it means and asks its effects, and the older one
 is what the person sees answer. When the model has lost the row, `update` finds no such key, as when

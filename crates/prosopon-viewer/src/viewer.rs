@@ -41,7 +41,7 @@ fn heard(input: Input) -> Option<Msg> {
         Input::Context(Location { base, hash }) => {
             Some(Msg::Moved(Fragment::read(&base, &hash).map(Box::new)))
         }
-        Input::Kept { .. } => None,
+        Input::Kept { .. } | Input::Moved { .. } => None,
         Input::Held { ask, .. }
         | Input::Added { ask, .. }
         | Input::Heard { ask, .. }
