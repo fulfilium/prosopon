@@ -1,10 +1,9 @@
-//! The box's store of record. Each tab holds one, over the objects the device
+//! The box's store of record. Each tab holds one, over the texts the device
 //! keeps, so every tab of the device has the same box.
 
 use prodrome::schema::headed::Event;
 use prosopon::{Device, Thing};
 use prosopon_store::office::Office;
-use prosopon_store::shelf::Object;
 
 use crate::book::{Book, Entry};
 use crate::seeds::seeds;
@@ -12,23 +11,21 @@ use crate::seeds::seeds;
 /// A box that holds the invented recipes and what the device keeps.
 pub fn open(kept: &[Thing]) -> Result<Office<Book>, String> {
     let mut office = Office::open("recipes", "office", 0, seeds())?;
-    office.receive(objects(kept)?)?;
+    office.receive(texts(kept)?)?;
     Ok(office)
 }
 
-/// What to keep of a send, one thing for each object.
-pub fn things(sent: &[Object]) -> Result<Vec<Thing>, String> {
-    let thing = |object| serde_json::to_string(object).map(Thing::from);
-    sent.iter()
-        .map(|object| thing(object).map_err(|error| error.to_string()))
-        .collect()
+/// What to keep of a send, one thing for each text.
+#[must_use]
+pub fn things(texts: &[String]) -> Vec<Thing> {
+    texts.iter().map(|text| Thing::from(text.clone())).collect()
 }
 
-/// The objects that `things` made.
-pub fn objects(kept: &[Thing]) -> Result<Vec<Object>, String> {
-    let object = |thing: &Thing| serde_json::from_slice(thing.bytes());
+/// The texts that `things` made.
+pub fn texts(kept: &[Thing]) -> Result<Vec<String>, String> {
+    let text = |thing: &Thing| String::from_utf8(thing.bytes().to_vec());
     kept.iter()
-        .map(|thing| object(thing).map_err(|error| error.to_string()))
+        .map(|thing| text(thing).map_err(|error| error.to_string()))
         .collect()
 }
 
@@ -67,7 +64,7 @@ mod tests {
 
     /// The stored form of a write reads back as the write: every field, a time left out, and a removal.
     #[test]
-    fn the_box_read_from_its_objects_is_the_writes_folded() -> Result<(), String> {
+    fn the_box_read_from_its_texts_is_the_writes_folded() -> Result<(), String> {
         let mut office = open(&[])?;
         let removal = Change {
             id: "porridge".to_owned(),
@@ -75,11 +72,8 @@ mod tests {
         };
         let mut tab = Shelf::<Book>::new("ada", 0, &office.frame(&[])?)?;
         tab.seal(&removal, 1)?;
-        let mut sent = Vec::new();
-        for own in tab.own()? {
-            sent.push(tab.object(&own.key)?);
-        }
-        office.send(&serde_json::json!({ "objects": sent, "readings": [] }).to_string())?;
+        let sent = tab.letter()?;
+        office.send(&serde_json::json!({ "letter": sent, "readings": [] }).to_string())?;
 
         let mut written = BTreeMap::new();
         for change in seeds().iter().chain([&removal]) {
@@ -88,7 +82,7 @@ mod tests {
         let read = office.read::<Book>()?;
         assert_eq!(read, written);
         assert_eq!(read.len(), 2);
-        assert_eq!(open(&things(&sent)?)?.read::<Book>()?, read);
+        assert_eq!(open(&things(&sent.0.prints))?.read::<Book>()?, read);
         Ok(())
     }
 }

@@ -619,14 +619,15 @@ impl RecipesOffice {
 
     /// What to keep of a send.
     pub fn things(&self, body: &str) -> Result<String, String> {
-        let things = office::things(&prosopon_store::office::Sent::read(body)?.objects)?;
+        let sent = prosopon_store::office::Sent::read(body)?;
+        let things = office::things(sent.prints());
         json(&things.iter().map(prosopon::Named::from).collect::<Vec<_>>())
     }
 
     /// Takes what the device keeps.
     pub fn receive(&mut self, things: &str) -> Result<(), String> {
         self.office
-            .receive(office::objects(&told::<Vec<prosopon::Thing>>(things)?)?)
+            .receive(office::texts(&told::<Vec<prosopon::Thing>>(things)?)?)
     }
 
     pub fn send(&mut self, body: &str) -> Result<String, String> {

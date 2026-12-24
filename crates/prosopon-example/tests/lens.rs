@@ -41,11 +41,7 @@ proptest! {
             own.iter().map(|own| own.event.clone()).collect::<Vec<_>>(),
             log
         );
-        let written = own
-            .iter()
-            .map(|own| other.object(&own.key))
-            .collect::<Result<Vec<_>, _>>()
-            .expect("objects");
+        let written = other.letter().expect("a letter").0.prints;
         office.receive(written).expect("the office takes them");
         let page = Shelf::<Tasks>::new("ada", EPOCH, &office.frame(&[]).expect("a frame"))
             .expect("a shelf");

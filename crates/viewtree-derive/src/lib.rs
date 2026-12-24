@@ -342,12 +342,12 @@ fn shared_impl(of: &Sharing) -> proc_macro2::TokenStream {
                 #(replica.#shared_names.heard(&replica.store, answer)?;)*
                 Ok(())
             }
-            fn readings(replica: &#replica) -> Result<Vec<String>, String> {
-                Ok([#(replica.#shared_names.asks(&replica.store)?,)*]
+            fn readings(replica: &#replica) -> Vec<String> {
+                [#(replica.#shared_names.asks(),)*]
                     .into_iter()
                     .flatten()
                     .map(str::to_owned)
-                    .collect())
+                    .collect()
             }
             fn kept_here(known: &#known) -> bool {
                 false #(|| known.#shared_names.kept_here())*

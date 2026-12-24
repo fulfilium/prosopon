@@ -1,18 +1,17 @@
 //! Laws G, O and H of `docs/one-machine.md`, against the page runtime with a store kept as data. The page has two
 //! shared parts on one store: the marks, which the tab folds, and the tally, which the server computes.
 //!
-//! G. The gap of each shared part is one entry for each of the person's own writes the store of record's frontier
-//!    does not cover: `Refused` with the store's words when it refused it, else `Going` while the store is reachable
-//!    and `KeptHere` while it is not. A refused write that the frontier covers a later own write of the same row for
-//!    has no entry: the person tried again, and it was taken. There is one frontier for the store, and an answer of either kind raises it: the
-//!    chain the store sends, and the heads of a value it computed. A view part has no gap.
+//! G. The gap of each shared part is one entry for each of the person's own writes the store of record has not said
+//!    that it holds: `Refused` with the store's words when it refused it, else `Going` while the store is reachable
+//!    and `KeptHere` while it is not. When the store holds a later own write of the row of a refused one,
+//!    the refused one has no entry: the person tried again, and it was taken. A view part has no gap.
 //! O. A part the server computes ends at the newest answer, whatever order the answers arrive in.
 //! H. What the page reads right after an act is the act's events applied to what it read before, for a part of
 //!    either kind. For the tally, `viewtree::laws::lens` checks `apply(e, f(S)) = f(S with e)`: once the store takes
 //!    the writes, its answer is what the page already read.
 //!
 //! Beside them, the runtime's `Store` source is what it sends while the store is reachable: the writes neither taken
-//! nor refused, oldest first, and the tally while no answer has come or the frontier is newer than the answer kept.
+//! nor refused, and the tally while none has come or an answer without it has come since, at more writes.
 //! While the store is out of reach it is a wait. A tick or a view part's event never moves it.
 
 mod toy;
@@ -30,7 +29,7 @@ use viewtree::replica::{Computes, Store as _};
 use viewtree::state::{Gap, Known, ObjectKey, Set, Unsettled, Update};
 use viewtree::{Node, Parts, Runtime, SubPatch, Tag};
 
-use toy::{Answer, Entry, Held, LOG, Marks, REFUSED_FROM, Record, TALLY, Tally, Valued};
+use toy::{Answer, Entry, Held, LOG, Marks, REFUSED_FROM, Record, TALLY, Tally};
 
 #[derive(Parts)]
 #[store(Held)]
@@ -105,11 +104,11 @@ impl Writes for Board {
 #[derive(Debug, Clone)]
 enum Step {
     Act(Act),
-    /// The store takes the first `n` objects of the send now going, and answers it.
+    /// The store takes the first `n` writes of the send now going, and answers it.
     Answer(usize),
     /// An answer sent before arrives again, late.
     Late(usize),
-    /// The store sends only the tally, over the first `n` writes of its chain.
+    /// The store sends the tally as it was over the first `n` writes of its chain.
     Value(usize),
     Unreached,
     Online,
@@ -135,9 +134,10 @@ struct Account {
     /// The longest chain heard.
     log: Vec<Entry>,
     refused: BTreeMap<String, String>,
-    frontier: BTreeSet<String>,
-    /// The tally over the longest chain heard of.
-    newest: Option<Valued>,
+    /// The longest chain that a tally came with.
+    newest: Option<Vec<String>>,
+    /// Whether a longer chain came without a tally after that one.
+    behind: bool,
     online: bool,
 }
 
@@ -147,19 +147,18 @@ impl Account {
             self.log.clone_from(&answer.log);
         }
         self.refused.extend(answer.refused.clone());
-        self.frontier
-            .extend(answer.log.iter().map(|entry| entry.key.clone()));
-        if let Some(valued) = answer.values.get(TALLY) {
-            self.frontier.extend(valued.heads.iter().cloned());
-            if self
-                .newest
-                .as_ref()
-                .is_none_or(|old| valued.heads.len() > old.heads.len())
-            {
-                self.newest = Some(valued.clone());
-            }
+        let kept = self.newest.as_ref().map_or(0, Vec::len);
+        if !answer.values.contains_key(TALLY) {
+            self.behind |= answer.log.len() > kept;
+        } else if self.newest.is_none() || answer.log.len() >= kept {
+            self.newest = Some(names(&answer.log));
+            self.behind = false;
         }
         self.online = true;
+    }
+
+    fn taken(&self, key: &ObjectKey) -> bool {
+        self.log.iter().any(|entry| entry.key == key.0)
     }
 
     fn held(&self) -> impl Iterator<Item = &(ObjectKey, u8, u64)> {
@@ -169,19 +168,18 @@ impl Account {
     }
 
     fn gap<K: PartialEq>(&self, row: impl Fn(u8) -> K) -> BTreeMap<ObjectKey, Unsettled<K>> {
-        let taken = |key: &ObjectKey| self.frontier.contains(&key.0);
         let retaken = |i: usize, written: u8| {
             let (refused, _, when) = &self.writes[i];
             let mut others = self.writes.iter().enumerate();
             self.refused.contains_key(&refused.0)
                 && others.any(|(j, (key, other, at))| {
-                    (at, j) > (when, i) && taken(key) && row(*other) == row(written)
+                    (at, j) > (when, i) && self.taken(key) && row(*other) == row(written)
                 })
         };
         self.writes
             .iter()
             .enumerate()
-            .filter(|(i, (key, written, _))| !taken(key) && !retaken(*i, *written))
+            .filter(|(i, (key, written, _))| !self.taken(key) && !retaken(*i, *written))
             .map(|(_, (key, written, at))| {
                 let gap = match (self.refused.get(&key.0), self.online) {
                     (Some(words), _) => Gap::Refused {
@@ -208,34 +206,20 @@ impl Account {
     }
 
     fn tally(&self) -> (u64, Option<Vec<String>>) {
-        let (base, under) = match &self.newest {
-            Some(valued) => (valued.value, valued.heads.clone()),
-            None => (0, Vec::new()),
-        };
+        let under = self.newest.clone().unwrap_or_default();
         let open = self.held().filter(|(key, ..)| !under.contains(&key.0));
         (
-            base + open.count() as u64,
-            self.newest.as_ref().map(|valued| valued.heads.clone()),
+            under.len() as u64 + open.count() as u64,
+            self.newest.clone(),
         )
     }
 
-    fn syncing(&self) -> Syncing<Entry> {
-        let mut open: Vec<_> = self
-            .writes
-            .iter()
-            .filter(|(key, ..)| {
-                !self.frontier.contains(&key.0) && !self.refused.contains_key(&key.0)
-            })
-            .collect();
-        open.sort_by_key(|(_, _, at)| *at);
-        let asks = match &self.newest {
-            None => true,
-            Some(valued) => self.frontier.len() > valued.heads.len(),
-        };
+    fn syncing(&self) -> Syncing<Vec<Entry>> {
+        let open = self.held().filter(|(key, ..)| !self.taken(key));
+        let asks = self.newest.is_none() || self.behind;
         if self.online {
             Syncing::Send {
-                objects: open
-                    .into_iter()
+                letter: open
                     .map(|(key, row, _)| Entry {
                         key: key.0.clone(),
                         row: *row,
@@ -259,7 +243,7 @@ fn known(runtime: &Running) -> Known<Board> {
         .clone()
 }
 
-fn syncing(runtime: &Running) -> Option<Syncing<Entry>> {
+fn syncing(runtime: &Running) -> Option<Syncing<Vec<Entry>>> {
     match runtime.active().get(&Slot::<Infallible>::Store)? {
         Source::Store(syncing) => Some(syncing.clone()),
         Source::Undo(_) => None,
@@ -275,6 +259,10 @@ fn offered(runtime: &Running) -> Option<(Vec<ObjectKey>, Undo)> {
             (Slot::Undo(keys), Source::Undo(undo)) => Some((keys.clone(), undo.clone())),
             (Slot::Undo(_) | Slot::Store | Slot::Asked(_), _) => None,
         })
+}
+
+fn names(log: &[Entry]) -> Vec<String> {
+    log.iter().map(|entry| entry.key.clone()).collect()
 }
 
 fn heads(keys: Vec<String>) -> BTreeMap<String, Vec<String>> {
@@ -293,8 +281,8 @@ proptest! {
             let msg = match &step {
                 Step::Act(act) => Msg::Act(act.clone()),
                 Step::Answer(n) => {
-                    let Some(Syncing::Send { objects, readings }) = syncing(&runtime) else { continue };
-                    record.take(&objects[..(*n).min(objects.len())]);
+                    let Some(Syncing::Send { letter, readings }) = syncing(&runtime) else { continue };
+                    record.take(&letter[..(*n).min(letter.len())]);
                     let answer = record.answer(&readings);
                     sent.push(answer.clone());
                     account.heard(&answer);
@@ -306,11 +294,7 @@ proptest! {
                     Msg::Store(Heard::Took(answer))
                 }
                 Step::Value(n) => {
-                    let answer = Answer {
-                        log: Vec::new(),
-                        refused: BTreeMap::new(),
-                        values: BTreeMap::from([(TALLY.to_owned(), record.tally(*n))]),
-                    };
+                    let answer = record.answer_at(*n, &[TALLY.to_owned()]);
                     account.heard(&answer);
                     Msg::Store(Heard::Took(answer))
                 }
@@ -349,7 +333,7 @@ proptest! {
             prop_assert_eq!(after.tally.value, tally);
             prop_assert_eq!(&after.tally.at, &at.map(heads));
 
-            // G, over both kinds, with one frontier.
+            // G, over both kinds.
             prop_assert_eq!(&after.marks.gap, &account.gap(|row| row));
             prop_assert_eq!(&after.tally.gap, &account.gap(|_| ()));
             prop_assert!(after.now.gap.is_empty() && after.draft.gap.is_empty());
@@ -386,17 +370,12 @@ proptest! {
         record.take(&entries);
         let (mut runtime, _) = Running::start(());
         for &cut in &order {
-            let answer = Answer {
-                log: record.log[..cut].to_vec(),
-                refused: BTreeMap::new(),
-                values: BTreeMap::from([(TALLY.to_owned(), record.tally(cut))]),
-            };
+            let answer = record.answer_at(cut, &[TALLY.to_owned()]);
             runtime.send(Msg::Store(Heard::Took(answer)));
         }
-        let newest = record.tally(rows.len());
         let tally = known(&runtime).tally;
-        prop_assert_eq!(tally.value, newest.value);
-        prop_assert_eq!(tally.at, Some(heads(newest.heads)));
+        prop_assert_eq!(tally.value, rows.len() as u64);
+        prop_assert_eq!(tally.at, Some(heads(names(&record.log))));
     }
 
     /// H for the tally, by `lens`: the store holds a chain from others, the person's own marks, and the store's
@@ -419,14 +398,8 @@ proptest! {
         for (at, row) in own.iter().enumerate() {
             held.seal(row, at as u64).expect("a toy write seals");
         }
-        let sent: Vec<Entry> = held
-            .own()
-            .expect("own writes")
-            .iter()
-            .take(taken)
-            .map(|own| held.object(&own.key).expect("held"))
-            .collect();
-        record.take(&sent);
+        let sent = held.letter().expect("a toy letter");
+        record.take(&sent[..taken.min(sent.len())]);
         held.join(&record.answer(&[])).expect("a toy answer joins");
         prop_assert_eq!(lens::<_, Tally>(&held, toy::tally, &mark), Ok(()));
     }
@@ -487,11 +460,11 @@ proptest! {
                     Msg::Undo
                 }
                 Around::Answer => {
-                    let Some(Syncing::Send { objects, readings }) = syncing(&runtime) else {
+                    let Some(Syncing::Send { letter, readings }) = syncing(&runtime) else {
                         runtime.send(Msg::Store(Heard::Online));
                         continue;
                     };
-                    record.take(&objects);
+                    record.take(&letter);
                     refused = (0..rows.len()).filter(|i| rows[*i] >= REFUSED_FROM).collect();
                     Msg::Store(Heard::Took(record.answer(&readings)))
                 }
@@ -549,13 +522,13 @@ fn an_answer_to_the_persons_write_does_not_wait() {
         let (mut runtime, _) = Running::start(());
         runtime.look(&(1..=40).collect::<Vec<u32>>());
         runtime.send(Msg::Act(Act::Mark(own)));
-        let Some(Syncing::Send { objects, .. }) = syncing(&runtime) else {
+        let Some(Syncing::Send { letter, .. }) = syncing(&runtime) else {
             panic!("the write is on its way");
         };
         let mut record = Record::default();
         for (sent, heard) in [
             (vec![theirs.clone()], (Whose::Outside, 1)),
-            (objects, (Whose::Person, 0)),
+            (letter, (Whose::Person, 0)),
         ] {
             record.take(&sent);
             let answer = Msg::Store(Heard::Took(record.answer(&[])));

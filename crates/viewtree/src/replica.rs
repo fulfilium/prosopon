@@ -4,7 +4,7 @@
 //! objects and the person's own writes once, in a [`Store`]. Each shared part holds who computes its `f`
 //! ([`Computes`]): the tab, by folding what it holds at its own heads, or the server, whose newest [`Answered`] the tab
 //! keeps. Either way the part reads the value at its heads, with [`Part::apply`] of each own write those heads do not
-//! cover, and a gap for each own write the store of record's frontier does not cover.
+//! cover, and a gap for each own write the store of record has not said that it holds.
 //!
 //! Heads are `At.read`: a map from a store's name to its head hashes.
 
@@ -20,13 +20,13 @@ pub enum Reach {
     Offline,
 }
 
-/// The store's objects as the tab holds them, the person's own writes among them, and the store of record's frontier
-/// as the tab has heard it.
+/// The store's objects as the tab holds them, the person's own writes among them, and what the store of record has said
+/// that it holds.
 pub trait Store: Clone {
     /// A write as the page makes it.
     type Event: Clone + PartialEq + Debug;
-    /// A write as the store takes it.
-    type Object: Clone + PartialEq;
+    /// What the tab says to the store of record.
+    type Letter: Clone + PartialEq;
     /// What the store sends back.
     type Answer: Clone;
     /// Writes `event` over everything held, at `at` ms on the page's clock, and names the write.
@@ -34,10 +34,12 @@ pub trait Store: Clone {
     /// # Errors
     /// The event has no write the store could take.
     fn seal(&mut self, event: &Self::Event, at: u64) -> Result<ObjectKey, String>;
+    /// What the tab holds and the store of record lacks, by the store's last word on what it holds.
+    ///
     /// # Errors
-    /// No write of that name is held.
-    fn object(&self, key: &ObjectKey) -> Result<Self::Object, String>;
-    /// Takes in what the store sent, and raises the frontier by its heads and by the heads of each value in it.
+    /// What is held has no honest reading.
+    fn letter(&self) -> Result<Self::Letter, String>;
+    /// Takes in what the store sent, and what it says that it holds.
     ///
     /// # Errors
     /// The answer is not one this store can take.
@@ -52,8 +54,14 @@ pub trait Store: Clone {
     /// # Errors
     /// What is held has no honest reading.
     fn heads(&self) -> Result<BTreeMap<String, Vec<String>>, String>;
-    /// The store of record's frontier, as the tab has heard it.
-    fn frontier(&self) -> BTreeMap<String, Vec<String>>;
+    /// The own writes the store of record has ever said that it holds. A write never leaves this set, although the
+    /// store can lose it.
+    ///
+    /// # Errors
+    /// What is held has no honest reading.
+    fn taken(&self) -> Result<BTreeSet<ObjectKey>, String>;
+    /// The heads the store of record computed `answer` at.
+    fn said(answer: &Self::Answer) -> BTreeMap<String, Vec<String>>;
     /// The own writes in the history `heads` names.
     ///
     /// # Errors
@@ -100,39 +108,33 @@ pub trait Folds<P: Part<Event = Self::Event>>: Store {
 
 /// A store whose answers carry values of `P` that the server computes.
 pub trait Answers<P: Part<Event = Self::Event>>: Store {
-    /// The answer to `reading` that `answer` holds, if it holds one.
+    /// The value of `reading` that `answer` holds, if it holds one.
     ///
     /// # Errors
     /// The answer holds a value for `reading` that is not one of `P`.
-    fn answered(answer: &Self::Answer, reading: &str)
-    -> Result<Option<Answered<P::Value>>, String>;
+    fn answered(answer: &Self::Answer, reading: &str) -> Result<Option<P::Value>, String>;
 }
 
-/// A value the server computed, and the heads it computed it at. Its only constructor takes both.
+/// A value the server computed, and the heads it computed it at.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Answered<V> {
     heads: BTreeMap<String, Vec<String>>,
     value: V,
 }
 
-impl<V> Answered<V> {
-    pub fn new(heads: BTreeMap<String, Vec<String>>, value: V) -> Self {
-        Self { heads, value }
-    }
-
-    #[must_use]
-    pub fn heads(&self) -> &BTreeMap<String, Vec<String>> {
-        &self.heads
-    }
-
-    #[must_use]
-    pub fn value(&self) -> &V {
-        &self.value
-    }
+/// The newest value the server computed for a part.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Newest<V> {
+    /// None has come.
+    Unheard,
+    /// No answer has come since that stands at anything more.
+    Current(Answered<V>),
+    /// An answer without this value has come since, at heads that this one's do not cover.
+    Behind(Answered<V>),
 }
 
 /// How a store finds the answer to one reading in what the store of record sent.
-type Answering<S, V> = fn(&<S as Store>::Answer, &str) -> Result<Option<Answered<V>>, String>;
+type Answering<S, V> = fn(&<S as Store>::Answer, &str) -> Result<Option<V>, String>;
 
 /// Who computes a shared part's `f`, chosen once when the page starts.
 pub enum Computes<S: Store, P: Part<Event = S::Event>> {
@@ -140,11 +142,11 @@ pub enum Computes<S: Store, P: Part<Event = S::Event>> {
     Tab {
         fold: fn(&S) -> Result<P::Value, String>,
     },
-    /// The server answers the reading of this name. The tab keeps the newest answer: `None` while none has come.
+    /// The server answers the reading of this name, and the tab keeps the newest answer.
     Server {
         reading: &'static str,
         answered: Answering<S, P::Value>,
-        newest: Option<Answered<P::Value>>,
+        newest: Newest<P::Value>,
     },
 }
 
@@ -167,18 +169,18 @@ impl<S: Store, P: Part<Event = S::Event>> Clone for Computes<S, P> {
 }
 
 /// What a part reads: the value at `at`, with the person's own writes `at` does not cover applied, and the own
-/// writes the store of record's frontier does not cover.
+/// writes the store of record has not said that it holds.
 pub struct Reading<P: Part> {
     pub value: P::Value,
     /// The heads the value stands at; `None` while no answer has come.
     pub at: Option<BTreeMap<String, Vec<String>>>,
-    /// The own writes the frontier does not cover: the row each is about, and when it was sealed on the page's clock.
+    /// The own writes the store has not said that it holds: the row each is about, and when it was sealed on the page's clock.
     pub own: BTreeMap<ObjectKey, (P::Key, u64)>,
     /// Those of them the store refused, or that rest on one it refused, in its words.
     pub refused: BTreeMap<ObjectKey, String>,
 }
 
-/// The person's own writes, oldest first, and those of them the store of record's frontier covers.
+/// The person's own writes, oldest first, and those of them the store of record has said that it holds.
 pub struct Writes<E> {
     own: Vec<Own<E>>,
     settled: BTreeSet<ObjectKey>,
@@ -192,7 +194,7 @@ impl<E> Writes<E> {
         own.sort_by_key(|own| own.at);
         Ok(Self {
             own,
-            settled: store.under(&store.frontier())?,
+            settled: store.taken()?,
         })
     }
 
@@ -202,14 +204,6 @@ impl<E> Writes<E> {
             .iter()
             .filter(|own| own.stands == Stands::Held && !self.settled.contains(&own.key))
             .map(|own| &own.key)
-    }
-
-    /// The writes to send: those the store has not answered, as objects.
-    ///
-    /// # Errors
-    /// The store does not hold one of them.
-    pub fn outbox<S: Store<Event = E>>(&self, store: &S) -> Result<Vec<S::Object>, String> {
-        self.unanswered().map(|key| store.object(key)).collect()
     }
 
     /// Whether the writes named `keys` stand: the store refused none of them, and no later write satisfies `over`.
@@ -246,7 +240,7 @@ impl<S: Store, P: Part<Event = S::Event>> Computes<S, P> {
         Self::Server {
             reading,
             answered: S::answered,
-            newest: None,
+            newest: Newest::Unheard,
         }
     }
 
@@ -258,12 +252,15 @@ impl<S: Store, P: Part<Event = S::Event>> Computes<S, P> {
         let (value, at) = match self {
             // The tab's own heads descend from every own write, so nothing is left to apply.
             Self::Tab { fold } => (fold(store)?, Some(store.heads()?)),
-            Self::Server { newest: None, .. } => (
+            Self::Server {
+                newest: Newest::Unheard,
+                ..
+            } => (
                 over::<P>(P::Value::default(), &writes.own, &BTreeSet::new()),
                 None,
             ),
             Self::Server {
-                newest: Some(answer),
+                newest: Newest::Current(answer) | Newest::Behind(answer),
                 ..
             } => (
                 over::<P>(
@@ -298,10 +295,12 @@ impl<S: Store, P: Part<Event = S::Event>> Computes<S, P> {
         })
     }
 
-    /// Keeps the answer `answer` holds for this part when its heads strictly descend from those of the answer kept.
+    /// Keeps the value `answer` holds for this part, unless the value kept strictly descends from it. A tab that holds
+    /// a part of the store cannot always tell which of two is later; then it is the one that arrives. An answer
+    /// without this value, at heads the value kept does not cover, puts the value kept behind.
     ///
     /// # Errors
-    /// The answer holds a value for this part that is not one.
+    /// The answer holds a value for this part that is not one, or what the store holds has no honest reading.
     pub fn heard(&mut self, store: &S, answer: &S::Answer) -> Result<(), String> {
         let Self::Server {
             reading,
@@ -311,48 +310,45 @@ impl<S: Store, P: Part<Event = S::Event>> Computes<S, P> {
         else {
             return Ok(());
         };
-        let Some(new) = answered(answer, reading)? else {
-            return Ok(());
+        let heads = S::said(answer);
+        let covers = |old: &Answered<P::Value>| store.descends(&old.heads, &heads);
+        let next = match (&*newest, answered(answer, reading)?) {
+            (Newest::Unheard, None) => return Ok(()),
+            (Newest::Current(old) | Newest::Behind(old), None) => {
+                if covers(old)? {
+                    return Ok(());
+                }
+                Newest::Behind(old.clone())
+            }
+            (Newest::Current(old) | Newest::Behind(old), Some(_))
+                if covers(old)? && !store.descends(&heads, &old.heads)? =>
+            {
+                return Ok(());
+            }
+            (Newest::Unheard | Newest::Current(_) | Newest::Behind(_), Some(value)) => {
+                Newest::Current(Answered { heads, value })
+            }
         };
-        let newer = match newest {
-            None => true,
-            Some(old) => newer(store, &new.heads, &old.heads)?,
-        };
-        if newer {
-            *newest = Some(new);
-        }
+        *newest = next;
         Ok(())
     }
 
-    /// The name of the reading to ask the server for: while no answer has come, or while the frontier is newer than
-    /// the answer kept.
-    ///
-    /// # Errors
-    /// What the store holds has no honest reading.
-    pub fn asks(&self, store: &S) -> Result<Option<&'static str>, String> {
-        Ok(match self {
-            Self::Tab { .. } => None,
+    /// The name of the reading to ask the server for: while no answer has come, or while the answer kept is behind.
+    #[must_use]
+    pub fn asks(&self) -> Option<&'static str> {
+        match self {
+            Self::Tab { .. }
+            | Self::Server {
+                newest: Newest::Current(_),
+                ..
+            } => None,
             Self::Server {
                 reading,
-                newest: None,
+                newest: Newest::Unheard | Newest::Behind(_),
                 ..
             } => Some(*reading),
-            Self::Server {
-                reading,
-                newest: Some(answer),
-                ..
-            } => newer(store, &store.frontier(), &answer.heads)?.then_some(*reading),
-        })
+        }
     }
-}
-
-/// Whether `new` strictly descends from `old`.
-fn newer<S: Store>(
-    store: &S,
-    new: &BTreeMap<String, Vec<String>>,
-    old: &BTreeMap<String, Vec<String>>,
-) -> Result<bool, String> {
-    Ok(store.descends(new, old)? && !store.descends(old, new)?)
 }
 
 /// `value` with `apply` of each own write that is neither refused nor in `under`, oldest first.

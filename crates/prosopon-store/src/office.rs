@@ -1,22 +1,27 @@
 //! A store of record that a page hosts, with no server behind it.
 //!
-//! It is a set of objects, and taking is union. Which objects are refused is not stored: it is the judgment of each
-//! event in the set, so the answer does not depend on the order or the batches the objects came in.
+//! It is a set of texts, and taking is union. Which writes are refused is not stored: it is the judgment of each
+//! event in the set, so the answer does not depend on the order or the batches the texts came in. It holds nothing
+//! about a page: each letter says what the page that sent it holds.
 
 use std::collections::BTreeMap;
 
+use prodrome::dag::Dag;
+use prodrome::event::Hash;
+use prodrome::exchange::Peer;
 use prodrome_wasm_exports::Replica;
 use serde::{Deserialize, Serialize};
 use viewtree::replica::Store as _;
 
-use crate::shelf::{Folded, Object, Recorded, Shelf, Stored, Value, Valued, genesis};
+use crate::covers::refusals;
+use crate::shelf::{Folded, Posted, Recorded, Shelf, Stored, Value, genesis};
 
 type Reading<R> = fn(&Replica<<R as Recorded>::Kind>) -> Result<serde_json::Value, String>;
 
-/// What a page sends: its writes, and the readings it asks for.
+/// What a page sends: its letter, and the readings it asks for.
 #[derive(Deserialize)]
 pub struct Sent {
-    pub objects: Vec<Object>,
+    letter: Posted,
     readings: Vec<String>,
 }
 
@@ -26,9 +31,24 @@ impl Sent {
     pub fn read(body: &str) -> Result<Self, String> {
         serde_json::from_str(body).map_err(|error| error.to_string())
     }
+
+    /// The writes sent, each as its text.
+    #[must_use]
+    pub fn prints(&self) -> &[String] {
+        &self.letter.0.prints
+    }
 }
 
-/// A store of record a page hosts: a set of objects, a refusal and readings.
+/// Which texts an office puts in a letter. What the letter reports is the same.
+#[derive(Clone, Copy)]
+enum Sends {
+    /// Every text the page lacks.
+    History,
+    /// Of those, the genesis, which a page needs to write over.
+    Genesis,
+}
+
+/// A store of record a page hosts: a set of texts, a refusal and readings.
 ///
 /// ```
 /// # use prodrome::composed::{self, Composed};
@@ -65,15 +85,17 @@ impl Sent {
 ///     }
 /// }
 /// let mut office = Office::<Titles>::open("shop", "ada", 0, ["milk".to_owned()])?;
-/// let answer = office.send(r#"{"objects":[],"readings":[]}"#)?;
+/// let empty = "Letter(report=Report(both=(), more=()), prints=())";
+/// let answer = office.send(&format!(r#"{{"letter":"{empty}","readings":[]}}"#))?;
 /// # assert!(answer.contains("milk"));
 /// # Ok::<(), String>(())
 /// ```
 pub struct Office<R: Recorded> {
-    /// The objects taken, none of them marked refused.
+    /// The texts taken, none of them marked refused.
     taken: Shelf<R>,
     judge: fn(&R::Kind) -> Option<String>,
     readings: BTreeMap<&'static str, Reading<R>>,
+    sends: Sends,
 }
 
 impl<R: Recorded> Office<R> {
@@ -96,6 +118,7 @@ impl<R: Recorded> Office<R> {
             taken,
             judge: |_| None,
             readings: BTreeMap::new(),
+            sends: Sends::History,
         })
     }
 
@@ -115,97 +138,128 @@ impl<R: Recorded> Office<R> {
         self
     }
 
-    /// Takes objects.
-    /// A refusal they claim is dropped: only this store's judgment refuses.
-    ///
-    /// # Errors
-    /// The objects held and sent have no honest reading.
-    pub fn receive(&mut self, objects: Vec<Object>) -> Result<(), String> {
-        self.taken.join(&Stored {
-            objects: objects
-                .into_iter()
-                .map(|object| Object {
-                    refused: None,
-                    ..object
-                })
-                .collect(),
-            heads: Vec::new(),
-            values: BTreeMap::new(),
-        })
+    /// Sends pages the values they ask for, and not the texts those are read from.
+    #[must_use]
+    pub fn values_only(mut self) -> Self {
+        self.sends = Sends::Genesis;
+        self
     }
 
-    /// Answers a send of which it takes nothing: each object it sent is refused in `words`.
+    /// Takes texts.
+    ///
+    /// # Errors
+    /// The texts held and sent have no honest reading.
+    pub fn receive(&mut self, prints: impl IntoIterator<Item = String>) -> Result<(), String> {
+        let mut taken = self.taken.clone();
+        taken.take(prints);
+        taken.without(&BTreeMap::new())?.read()?;
+        self.taken = taken;
+        Ok(())
+    }
+
+    /// Answers a send of which it takes nothing: each text it sent that is not here already is refused in `words`.
     ///
     /// # Errors
     /// The body is not a send, or what is held has no honest reading.
     pub fn refuse(&self, body: &str, words: &str) -> Result<String, String> {
         let sent = Sent::read(body)?;
-        let mut answer = self.frame(&sent.readings)?;
-        answer
-            .objects
-            .extend(sent.objects.into_iter().map(|object| Object {
-                refused: Some(words.to_owned()),
-                ..object
-            }));
+        let mut answer = self.answer(&sent)?;
+        for name in names(&sent) {
+            if !self.taken.holds(&name) {
+                answer.refused.insert(name.to_hex(), words.to_owned());
+            }
+        }
         serde_json::to_string(&answer).map_err(|error| error.to_string())
     }
 
-    /// The objects taken, each refused one marked with the words.
-    fn judged(&self) -> Result<Shelf<R>, String> {
-        let mut judged = self.taken.clone();
-        for node in Shelf::<R>::replica(&self.taken.held)?.read()?.nodes {
-            if let Some(words) = node.event().and_then(self.judge)
-                && let Some(object) = judged.held.get_mut(&node.name().to_hex())
-            {
-                object.refused = Some(words);
-            }
-        }
-        Ok(judged)
+    /// The history: the texts taken, without the refused ones and what rests on them.
+    fn judged(&self) -> Result<Replica<R::Kind>, String> {
+        let refused = self
+            .taken
+            .without(&BTreeMap::new())?
+            .read()?
+            .nodes
+            .iter()
+            .filter_map(|node| Some((*node.name(), (self.judge)(node.event()?)?)))
+            .collect();
+        self.taken.without(&refused)
     }
 
-    /// `F` of what was not refused.
+    /// `F` of the history.
     ///
     /// # Errors
     /// What is held has no honest reading.
     pub fn read<F: Folded<R>>(&self) -> Result<F::Value, String> {
-        F::read(&Shelf::<R>::replica(&self.judged()?.held)?)
+        F::read(&self.judged()?)
     }
 
-    /// All it holds, its heads and readings.
-    ///
-    /// The heads are those of what was not refused. A reading this store does not compute has no value.
+    /// What it tells a page that has said nothing yet: its history and `readings`.
     ///
     /// # Errors
     /// What is held has no honest reading.
     pub fn frame(&self, readings: &[String]) -> Result<Stored, String> {
+        self.tell(&Peer::new([]), &self.judged()?, readings)
+    }
+
+    /// The answer to `sent`, once what it takes of it is taken.
+    fn answer(&self, sent: &Sent) -> Result<Stored, String> {
+        let mut page = Peer::new([]);
+        page.hear(sent.letter.0.report.clone());
         let judged = self.judged()?;
-        let heads: Vec<String> = judged.heads()?.into_values().flatten().collect();
-        let replica = Shelf::<R>::replica(&judged.held)?;
+        let mut answer = self.tell(&page, &judged, &sent.readings)?;
+        let refused = refusals(&judged)?;
+        answer.refused = names(sent)
+            .filter_map(|name| Some((name.to_hex(), refused.get(&name)?.clone())))
+            .collect();
+        Ok(answer)
+    }
+
+    /// The letter for `page` and the values of `readings`. A reading this store does not compute has no value.
+    fn tell(
+        &self,
+        page: &Peer,
+        judged: &Replica<R::Kind>,
+        readings: &[String],
+    ) -> Result<Stored, String> {
+        let history = judged.read()?.dag;
+        let mut letter = page
+            .letter(history, |name| Dag::print(history, name), usize::MAX)
+            .map_err(|error| error.to_string())?;
+        match self.sends {
+            Sends::History => {}
+            Sends::Genesis => {
+                let geneses = history.geneses();
+                letter
+                    .prints
+                    .retain(|print| geneses.contains(&Hash::of_bytes(print.as_bytes())));
+            }
+        }
         let values = readings
             .iter()
             .filter_map(|name| self.readings.get_key_value(name.as_str()))
-            .map(|(name, read)| {
-                let valued = Valued {
-                    heads: heads.clone(),
-                    value: Value(read(&replica)?),
-                };
-                Ok(((*name).to_owned(), valued))
-            })
+            .map(|(name, read)| Ok(((*name).to_owned(), Value(read(judged)?))))
             .collect::<Result<_, String>>()?;
         Ok(Stored {
-            objects: judged.held.into_values().collect(),
-            heads,
+            letter: Posted(letter),
+            refused: BTreeMap::new(),
             values,
         })
     }
 
-    /// Takes `{objects, readings}`; answers in JSON.
+    /// Takes `{letter, readings}`; answers in JSON.
     ///
     /// # Errors
-    /// The body is not a send, or its objects have no honest reading.
+    /// The body is not a send, or its texts have no honest reading.
     pub fn send(&mut self, body: &str) -> Result<String, String> {
         let sent = Sent::read(body)?;
-        self.receive(sent.objects)?;
-        serde_json::to_string(&self.frame(&sent.readings)?).map_err(|error| error.to_string())
+        self.receive(sent.prints().iter().cloned())?;
+        serde_json::to_string(&self.answer(&sent)?).map_err(|error| error.to_string())
     }
+}
+
+/// The names of the writes sent.
+fn names(sent: &Sent) -> impl Iterator<Item = Hash> + '_ {
+    sent.prints()
+        .iter()
+        .map(|print| Hash::of_bytes(print.as_bytes()))
 }

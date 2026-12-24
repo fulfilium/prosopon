@@ -186,10 +186,7 @@ pub trait Shared: Parts {
         answer: &<Self::Store as Store>::Answer,
     ) -> Result<(), String>;
     /// The readings to ask the server for.
-    ///
-    /// # Errors
-    /// What the store holds has no honest reading.
-    fn readings(replica: &Self::Replica) -> Result<Vec<String>, String>;
+    fn readings(replica: &Self::Replica) -> Vec<String>;
     /// Whether any shared part holds a write kept on this device for want of the store.
     fn kept_here(known: &Self::Known) -> bool;
 }
