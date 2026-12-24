@@ -25,6 +25,7 @@ pub mod sheet;
 pub mod shell;
 pub mod stack;
 pub mod toggle;
+pub mod unfolds;
 
 pub use action_sheet::{Action, Actions, action_sheet};
 pub use button::{Tone, button, button_unavailable};
@@ -47,4 +48,5 @@ pub use settle::Settle;
 pub use sheet::{Grab, Seat, Sheet};
 pub use shell::{Back, Body, page};
 pub use toggle::{Role, Switch, toggle};
+pub use unfolds::{Unfolds, unfolds};
 pub use viewtree::gap::{line, pinned};

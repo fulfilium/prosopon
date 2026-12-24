@@ -151,6 +151,10 @@ impl Disclosure {
         self.fold
     }
 
+    pub(crate) fn header(&self) -> &Header {
+        &self.header
+    }
+
     /// The button that names the region it opens. A layout puts the header's nodes in it, where it wants them.
     pub(crate) fn button<M: 'static>(&self, class: &'static str, flip: M) -> El<M> {
         self.button

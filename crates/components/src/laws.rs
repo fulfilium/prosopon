@@ -156,6 +156,7 @@ pub fn chips_press_what_is_lit<M>(view: &Node<M>, lit_in_order: &[bool]) {
 /// none for words, which name themselves. The button holds each of `kept`, the caller's attributes that the opening does
 /// not set itself.
 #[doc(alias = "Disclosure")]
+#[doc(alias = "unfolds")]
 pub fn expanded_is_the_fold<M>(
     draw: impl Fn(Fold, &dyn Fn() -> Vec<Node<M>>) -> Node<M>,
     name: Option<&str>,

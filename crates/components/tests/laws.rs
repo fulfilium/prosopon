@@ -9,7 +9,7 @@ use components::{Answered, column, grouped, list, row};
 use components::{AnyKind, Case, Date, Field, Heard, Keyed, Kind, Layout, Said, Typed, Unkeyed};
 use components::{
     Chosen, Disclosure, Fold, Folds, Go, Header, Press, Role, Switch, Tick, button,
-    button_unavailable, checkbox, chips, choice, label, toggle,
+    button_unavailable, checkbox, chips, choice, label, toggle, unfolds,
 };
 use components::{Inset, LayerId, Opener, Share, Sheet};
 use proptest::prelude::*;
@@ -305,6 +305,24 @@ proptest! {
         prop_assert_eq!(view().answers(""), vec![Press]);
     }
 
+    #[test]
+    fn an_item_that_unfolds_obeys_the_laws(fold in fold(), led in any::<bool>(), facts in words(), foot in any::<bool>()) {
+        let tick = || checkbox("Done: Water the plants", Tick::Off, "tick");
+        let later = || button("Not today", Go::Act("later"));
+        let view = || {
+            let item = unfolds(Disclosure::new("Water the plants", fold, "plants-body"));
+            let item = if led { item.lead(tick()) } else { item };
+            let item = facts.iter().fold(item, |item, fact| item.fact(fact, fact.as_str()));
+            let item = if foot { item.foot(vec![later()]) } else { item };
+            item.draw("flip", || vec![label("Two cans")])
+        };
+        draw_is_idempotent(view);
+        thumb_size(&view());
+        let said = [(led, "tick"), (true, "flip"), (foot, "later")];
+        let said: Vec<_> = said.into_iter().filter_map(|(there, said)| there.then_some(said)).collect();
+        prop_assert_eq!(view().answers(""), said);
+    }
+
     /// The opening is one thing in each layout around it.
     #[test]
     fn every_layout_opens_by_the_same_law(head in head(), attributed in any::<bool>()) {
@@ -323,6 +341,8 @@ proptest! {
                 .with_button(given.iter().map(|&(a, v)| (a, v.to_owned())))
         };
         expanded_is_the_fold(|fold, body| opening(fold).drawn("", Press, body), head.name(), kept);
+        let item = |fold| unfolds(opening(fold)).fact("due", "Due Friday");
+        expanded_is_the_fold(|fold, body| item(fold).draw(Press, body), head.name(), kept);
         // A sheet lends its button no attributes. A shut one is drawn while it is closing.
         let sheet = |fold| Sheet::new(
             LayerId("sheet"), head.header(), fold, "body", Share::FULL, Inset::NONE, Opener::Page,
