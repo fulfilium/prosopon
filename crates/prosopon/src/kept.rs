@@ -5,6 +5,9 @@
 //! [`Effect::Forget`](crate::Effect::Forget), by any tab. Union has no order and a repeat adds
 //! nothing, so a program joins what it reads and needs no lock, no version and no name for a thing.
 //! A fact that changes is kept as each state it had, and the reader takes the greatest.
+//!
+//! Each keep says whose its things are ([`Whose`](viewtree::Whose)). A thing that any keep said is
+//! the person's stays theirs: that joins in any order, as the set does.
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;

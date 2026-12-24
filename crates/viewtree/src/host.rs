@@ -272,7 +272,7 @@ impl<P: Hosted> Host<P> {
     /// A message from outside: the answer to the person's own ask, a source's first message and a
     /// state that only the person's writes made are shown at once, what was read at a state that
     /// includes a pending write is shown with all that waited, and
-    /// any other is a reading. The asks a message of the person's makes are the person's too.
+    /// any other is a reading, as is news even when it is a source's first. The asks a message of the person's makes are the person's too.
     fn heard(&mut self, msg: P::Msg, named: &Named, read: ReadAt) -> Vec<u8> {
         // A source that has read nothing has not loaded, so its next message is still its first.
         if let Some(handle) = named.handle
@@ -288,6 +288,7 @@ impl<P: Hosted> Host<P> {
             }
             ReadAt::Unread | ReadAt::Unsaid => (named.hearing, Covered::default()),
             ReadAt::Own => (Hearing::Asked, Covered::default()),
+            ReadAt::News => (Hearing::Reading, Covered::default()),
         };
         let (frame, whose) = self.runtime.hear(msg, hearing, &covered);
         self.took(frame, whose).0
