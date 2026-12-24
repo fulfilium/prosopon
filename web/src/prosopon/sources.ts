@@ -2,6 +2,7 @@
 // application turns each other source into its listener itself, since those name its readings and its locals.
 
 import type { Input } from "../wire/generated/prosopon"
+import type host from "./host"
 import type { Fetching, Handle, Source, Syncing } from "../wire/generated/viewtree"
 import effects from "./effects"
 import stream from "./stream"
@@ -42,6 +43,16 @@ export namespace sources {
     return () => removeEventListener("hashchange", moved)
   }
 
+  // The address of a page that keeps its place in the fragment, for its host's `address`; it is not a source of a program's
+  // `Sub`. A move is told as the input `Moved`, which is the person's, so the page shows the place at once.
+  export const address: host.Address<Extract<Input<never, never, never>, { readonly type: "Moved" }>> = {
+    input: () => ({ type: "Moved", hash: location.hash }),
+    hear: moved => {
+      addEventListener("hashchange", moved)
+      return () => removeEventListener("hashchange", moved)
+    },
+  }
+
   // How much of the layout viewport's foot the on-screen keyboard covers, in CSS pixels, as the visual viewport leaves it:
   // what a page puts in its surroundings' input as the sheet's `Inset`. The page's edge sends it as it is; the program makes
   // it once (`Inset`), so a viewport that is taller than the window counts as none.
@@ -51,7 +62,7 @@ export namespace sources {
   }
 
   // The visual viewport moved or changed size, as it does when the keyboard opens or the page is pinched: `moved` is called
-  // at each, and the returned function stops it. Like `hashchange`, a source of a page's surroundings.
+  // at each, and the returned function stops it. A source of a page's surroundings.
   export const viewport = (moved: () => void): (() => void) => {
     const v = window.visualViewport
     if (v === null) return () => {}
