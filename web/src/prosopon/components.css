@@ -527,45 +527,91 @@
   color: var(--note);
 }
 
+/* The edge is a shadow, which takes no press, so a sign inside the field can have the whole height for its target.
+   Forced colours drop shadows, so there the edge is an outline, and a thicker one marks the focus. */
 .field-input {
+  --field-line: 1px;
+  --field-edge: var(--edge);
   box-sizing: border-box;
   width: 100%;
-  padding: var(--s-with) var(--s-apart);
-  border: 2px solid var(--field-edge);
+  padding: 0.625rem var(--s-apart);
+  border: 0;
   border-radius: var(--r-control);
+  box-shadow: inset 0 0 0 var(--field-line) var(--field-edge);
   background: var(--raised);
   color: inherit;
-  font: var(--t-control);
-  --field-edge: var(--edge);
+  font: var(--t-read);
 }
 
-/* A search field's clear cross, drawn here so that its target is a finger's size. A press on a border goes to the
-   field, so the field's edge is a shadow and the cross can take the whole height, without the field growing. Forced
-   colours drop shadows, so there the edge is an outline, which takes no press either; a thicker one marks the focus. */
-.field-input[type="search"] {
-  padding: calc(var(--s-with) + 2px) calc(var(--s-apart) + 2px);
-  border: 0;
-  box-shadow: inset 0 0 0 2px var(--field-edge);
+.field-input::placeholder {
+  color: var(--note);
+  opacity: 1;
+}
+
+.field-input:focus-visible {
+  outline: 2px solid var(--act);
+  outline-offset: -2px;
+}
+
+/* The refusal's edge stays in sight. */
+.field-input[aria-invalid="true"]:focus-visible {
+  outline-offset: 1px;
 }
 
 @media (forced-colors: active) {
-  .field-input[type="search"] {
-    outline: 2px solid;
-    outline-offset: -2px;
+  .field-input {
+    outline: 1px solid;
+    outline-offset: -1px;
   }
 
-  .field-input[type="search"]:focus-visible {
+  .field-input:focus-visible {
     outline-width: 4px;
     outline-offset: -4px;
   }
 }
 
+/* A search says its name inside the field, after a magnifier; the label is there for a screen reader. */
+.field:has(> .field-input[type="search"]) {
+  position: relative;
+}
+
+.field:has(> .field-input[type="search"]) > .field-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.field-input[type="search"] {
+  padding-inline-start: calc(var(--s-apart) + 1.625rem);
+  background-image:
+    radial-gradient(circle at 0.4375rem 0.4375rem, transparent 0.28rem, var(--note) 0.32rem 0.41rem, transparent 0.45rem),
+    linear-gradient(45deg, transparent calc(50% - 1px), var(--note) 0 calc(50% + 1px), transparent 0);
+  background-repeat: no-repeat;
+  background-position:
+    var(--s-apart) 50%,
+    calc(var(--s-apart) + 0.7rem) calc(50% + 0.35rem);
+  background-size:
+    1.125rem 1.125rem,
+    0.375rem 0.375rem;
+}
+
+.field-input[type="search"]:dir(rtl) {
+  background-position:
+    calc(100% - var(--s-apart)) 50%,
+    calc(100% - var(--s-apart) - 0.05rem) calc(50% + 0.35rem);
+}
+
 .field-input[type="search"]::-webkit-search-cancel-button {
   -webkit-appearance: none;
+  opacity: 1; /* also while the field has no focus */
+  pointer-events: auto;
   box-sizing: border-box;
   width: var(--tap);
   height: var(--tap);
-  margin: calc(-1 * var(--s-with) - 2px) calc(-1 * var(--s-apart) - 2px);
+  margin: -0.625rem calc(-1 * var(--s-apart));
   margin-inline-start: 0;
   cursor: pointer;
   background: var(--note);
@@ -576,8 +622,13 @@
   mask: var(--cross);
 }
 
-/* Forced colours replace a background, which is all the cross is, so it keeps the field's own text colour. */
+/* Forced colours take away what a background draws: the magnifier goes, and its room with it. The cross keeps the field's own text colour. */
 @media (forced-colors: active) {
+  .field-input[type="search"] {
+    padding-inline-start: var(--s-apart);
+    background-image: none;
+  }
+
   .field-input[type="search"]::-webkit-search-cancel-button {
     forced-color-adjust: none;
     background: currentColor;
@@ -591,6 +642,7 @@ textarea.field-input {
 }
 
 .field-input[aria-invalid="true"] {
+  --field-line: 2px;
   --field-edge: var(--danger);
 }
 
@@ -610,9 +662,20 @@ textarea.field-input {
   animation: busy-dim 1ms linear 300ms forwards;
 }
 
+/* What shows a state goes on showing it while it waits, and only steps back. */
+:is(.choice > *, .toggle, .checkbox)[aria-busy="true"] {
+  animation-name: busy-wait;
+}
+
+@keyframes busy-wait {
+  to {
+    opacity: 0.6;
+  }
+}
+
 /* The control and its label are hidden when the wait passes 300 ms; this draws its background again, and the ring
    stands on it. */
-[aria-busy="true"]::before {
+[aria-busy="true"]:not(.choice > *, .toggle, .checkbox)::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -623,7 +686,7 @@ textarea.field-input {
   animation: busy-show 1ms linear 300ms forwards;
 }
 
-[aria-busy="true"]::after {
+[aria-busy="true"]:not(.choice > *, .toggle, .checkbox)::after {
   content: "";
   position: absolute;
   inset: 0;
