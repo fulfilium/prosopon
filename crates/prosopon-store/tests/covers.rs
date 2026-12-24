@@ -12,7 +12,7 @@ use prodrome::reference::Todo;
 use prodrome::schema::both::Both;
 use prodrome::schema::side::Side;
 use prodrome::store::{MemoryStore, Replica as _, Sender};
-use prodrome_wasm_exports::{Replica, append};
+use prodrome_wasm_exports::{Opening, Replica, append};
 use proptest::prelude::*;
 use prosopon_store::covers::covers;
 use serde_json::{Value, json};
@@ -35,7 +35,8 @@ fn genesis() -> Vec<Value> {
 }
 
 fn replica(objects: &[Value]) -> Replica<Kind> {
-    Replica::<Kind>::composed(&json!(objects).to_string(), Sender::Stranger).expect("a replica")
+    let rows = Opening::keeper(&json!(objects).to_string()).expect("rows");
+    Replica::<Kind>::composed(rows).expect("a replica")
 }
 
 /// A device that writes `count` todos, each its own chain, named `{who}{n}` over what it holds: the objects it sent, and the name of
