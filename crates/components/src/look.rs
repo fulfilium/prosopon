@@ -852,18 +852,21 @@ fn between(between: Between) -> [(&'static str, &'static str); 6] {
     }
 }
 
-/// The ground of a list, and how far its words stand in from its edge.
-fn group(group: Group) -> [(&'static str, &'static str); 3] {
+/// The ground of a list, how far its words stand in from its edge, and the rule that parts a head from lists that have no
+/// ground of their own.
+fn group(group: Group) -> [(&'static str, &'static str); 4] {
     match group {
         Group::Open => [
             ("group", "none"),
             ("group-inset", "0px"),
-            ("group-gap", "0px"),
+            ("head-rule", "2px"),
+            ("head-gap", "var(--s-apart)"),
         ],
         Group::Raised => [
             ("group", "var(--raised)"),
             ("group-inset", "var(--s-apart)"),
-            ("group-gap", "var(--s-with)"),
+            ("head-rule", "0px"),
+            ("head-gap", "0px"),
         ],
     }
 }

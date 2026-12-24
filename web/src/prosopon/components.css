@@ -1508,17 +1508,21 @@ body:has(#view.tiled) {
   align-content: center;
 }
 
-.pile:not(.numbered) > * + *::before {
+.pile:not(.numbered) > * + *::before,
+.shell > .masthead:has(+ .layout-column > .group:first-child)::after {
   content: "";
+  background-image: var(--rule-drawn);
+  background-repeat: round no-repeat;
+  background-size: var(--rule-repeat);
+  pointer-events: none;
+}
+
+.pile:not(.numbered) > * + *::before {
   position: absolute;
   z-index: 1;
   top: 0;
   inset-inline: calc(var(--group-inset) - var(--rule-past)) calc(-1 * var(--rule-past));
   height: var(--rule-height);
-  background-image: var(--rule-drawn);
-  background-repeat: round no-repeat;
-  background-size: var(--rule-repeat);
-  pointer-events: none;
 }
 
 .numbered {
@@ -1762,7 +1766,7 @@ body:has(#view.tiled) {
 .group {
   display: flex;
   flex-direction: column;
-  gap: var(--group-gap);
+  gap: var(--s-with);
 }
 
 .group > .heading {
@@ -1777,8 +1781,18 @@ body:has(#view.tiled) {
   gap: var(--s-section);
 }
 
-.shell > .masthead:has(+ * > .layout-column > .group:first-child) {
+/* A head over groups. A look whose groups have no ground draws a rule between. */
+.shell > .masthead:has(+ .layout-column > .group:first-child) {
   margin-bottom: var(--s-section);
+  padding-bottom: var(--head-gap);
+  position: relative;
+}
+
+.shell > .masthead:has(+ .layout-column > .group:first-child)::after {
+  position: absolute;
+  bottom: 0;
+  inset-inline: calc(-1 * var(--rule-past));
+  height: var(--head-rule);
 }
 
 /* The frame of a page (`shell::page`): the line with the way back, the title with the main act beside it, and the body.

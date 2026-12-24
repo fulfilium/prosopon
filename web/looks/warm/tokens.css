@@ -70,7 +70,8 @@
   --rule-past: 2px;
   --group: none;
   --group-inset: 0px;
-  --group-gap: 0px;
+  --head-rule: 2px;
+  --head-gap: var(--s-apart);
   --c-enter: cubic-bezier(0.2, 0.8, 0.2, 1);
   --c-leave: cubic-bezier(0.4, 0, 1, 1);
   --gutter: 20px;
