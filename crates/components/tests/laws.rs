@@ -1,10 +1,10 @@
 //! The laws of `components::laws`, run over the seven functions and the disclosure.
 
 use components::laws::{
-    chips_press_what_is_lit, draw_is_idempotent, expanded_is_the_fold, field_is_named_and_said,
-    instant_is_its_moment, item_keeps_its_title_and_taps, layout_absent_is_nothing,
-    layout_associates, layout_unit, numbered_keeps_the_run, pile_says_why, required_is_lit_once,
-    thumb_size,
+    chips_press_what_is_lit, code_is_a_named_picture, draw_is_idempotent, expanded_is_the_fold,
+    field_is_named_and_said, instant_is_its_moment, item_keeps_its_title_and_taps,
+    layout_absent_is_nothing, layout_associates, layout_unit, numbered_keeps_the_run,
+    pile_says_why, required_is_lit_once, thumb_size,
 };
 use components::{Answered, column, grouped, list, row};
 use components::{AnyKind, Case, Date, Field, Heard, Keyed, Kind, Layout, Said, Typed, Unkeyed};
@@ -494,6 +494,16 @@ proptest! {
     fn an_instant_is_its_moment(millis in any::<i64>()) {
         let view = || components::instant::<()>(viewtree::Moment(millis));
         instant_is_its_moment(&view(), viewtree::Moment(millis));
+        draw_is_idempotent(view);
+    }
+}
+
+proptest! {
+    #[test]
+    fn a_code_is_a_named_picture(text in "\\PC{0,300}", words in "[a-z ]{1,20}") {
+        let held = components::Code::of(&text).map_err(|_| TestCaseError::fail("a short text fits"))?;
+        let view = || components::code::<()>(&held, &words);
+        code_is_a_named_picture(&view(), &words);
         draw_is_idempotent(view);
     }
 }

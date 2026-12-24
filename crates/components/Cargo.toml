@@ -13,6 +13,7 @@ path = "src/lib.rs"
 
 [dependencies]
 clocked = { path = "../clocked" }
+qrcodegen.workspace = true
 scene = { path = "../scene" }
 serde.workspace = true
 ts-rs.workspace = true

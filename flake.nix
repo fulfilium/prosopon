@@ -209,7 +209,7 @@
 
         # `nodejs_24` by name, not the alias, which moves with nixpkgs.
         devShells.default = pkgs.mkShell {
-          packages = with pkgs; [ cargo rustc rustfmt clippy lld wasm-bindgen-cli_0_2_127 esbuild typescript nodejs_24 chromium ];
+          packages = with pkgs; [ cargo rustc rustfmt clippy lld wasm-bindgen-cli_0_2_127 esbuild typescript nodejs_24 chromium zbar ];
           RUST_BACKTRACE = "1";
           # The browser's fonts are the shell's: a runner has none, and chromium dies in Skia's font manager with
           # nothing to fall back to.

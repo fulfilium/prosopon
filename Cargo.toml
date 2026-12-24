@@ -15,6 +15,7 @@ prodrome_json = { package = "prodrome-json", git = "https://github.com/fulfilium
 prodrome = { package = "prodrome-core", git = "https://github.com/fulfilium/prodrome", rev = "05eb80fc7621627f0394fd5d80f5120280d744c5", default-features = false }
 prodrome_wasm_exports = { package = "prodrome-wasm-exports", git = "https://github.com/fulfilium/prodrome", rev = "05eb80fc7621627f0394fd5d80f5120280d744c5" }
 proptest = "1"
+qrcodegen = "1"
 base64 = "0.22"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
