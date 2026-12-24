@@ -17,6 +17,7 @@ crate-type = ["cdylib", "rlib"]
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 components = { path = "../components" }
 prodrome = { workspace = true }
+prosopon-store = { path = "../prosopon-store" }
 viewtree = { path = "../viewtree", features = ["host"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]

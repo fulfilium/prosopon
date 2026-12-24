@@ -166,13 +166,13 @@ impl Account {
             .filter(|(key, ..)| !self.refused.contains_key(&key.0))
     }
 
-    fn gap<K: PartialEq>(&self, row: impl Fn(u8) -> K) -> BTreeMap<ObjectKey, Unsettled<K>> {
+    fn gap<K: PartialEq>(&self, row: impl Fn(u8) -> K) -> Vec<(ObjectKey, Unsettled<K>)> {
         let retaken = |i: usize, written: u8| {
-            let (refused, _, when) = &self.writes[i];
+            let (refused, ..) = &self.writes[i];
             let mut others = self.writes.iter().enumerate();
             self.refused.contains_key(&refused.0)
-                && others.any(|(j, (key, other, at))| {
-                    (at, j) > (when, i) && self.taken(key) && row(*other) == row(written)
+                && others.any(|(j, (key, other, _))| {
+                    j > i && self.taken(key) && row(*other) == row(written)
                 })
         };
         self.writes

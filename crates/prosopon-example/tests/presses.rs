@@ -60,7 +60,11 @@ fn a_task_added_out_of_reach_counts_at_once_and_waits() {
     let after = &model.known().expect("running").added;
     assert_eq!(after.value, 3);
     assert_eq!(after.at, before.at, "no answer came");
-    let gaps: Vec<&Gap> = after.gap.values().map(|unsettled| &unsettled.gap).collect();
+    let gaps: Vec<&Gap> = after
+        .gap
+        .iter()
+        .map(|(_, unsettled)| &unsettled.gap)
+        .collect();
     assert_eq!(gaps, [&Gap::Going]);
     assert!(
         ExampleProgram::view(&model)

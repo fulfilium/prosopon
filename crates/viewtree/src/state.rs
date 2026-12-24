@@ -88,8 +88,9 @@ pub struct KnownPart<P: Part> {
     pub value: P::Value,
     /// The heads the value was computed at; `None` while no answer has come, and for a view or device part.
     pub at: Option<BTreeMap<String, Vec<String>>>,
-    /// The person's own writes the store of record's frontier does not cover, or that it refused.
-    pub gap: BTreeMap<ObjectKey, Unsettled<P::Key>>,
+    /// The person's own writes the store of record's frontier does not cover, or that it refused, in the
+    /// order they were made in.
+    pub gap: Vec<(ObjectKey, Unsettled<P::Key>)>,
     /// Whether the store answered the last send; `Online` for a view or device part.
     pub reach: Reach,
 }
@@ -131,8 +132,8 @@ impl<P: Part> KnownPart<P> {
     /// write that the person has tried again no longer speaks.
     #[must_use]
     pub fn mark(&self, row: &P::Key, now: u64) -> Mark<'_> {
-        let latest = self.gap.values().filter(|u| &u.row == row);
-        Mark::of(latest.max_by_key(|u| u.at), self.reach, now)
+        let mut own = self.gap.iter().rev().map(|(_, write)| write);
+        Mark::of(own.find(|write| &write.row == row), self.reach, now)
     }
 }
 
@@ -141,7 +142,7 @@ impl<P: Part> Default for KnownPart<P> {
         Self {
             value: P::Value::default(),
             at: None,
-            gap: BTreeMap::new(),
+            gap: Vec::new(),
             reach: Reach::Online,
         }
     }

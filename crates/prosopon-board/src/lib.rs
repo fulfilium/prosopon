@@ -7,19 +7,15 @@ use components::{
     Back, Field, Go, Heard, Keyed, Said, Typed, button, button_unavailable, column, field, instant,
     label, page,
 };
-use prodrome::change::mk_change;
-use prodrome::dag::Dag;
 use prodrome::declared::{Datum, Declaration, Declared};
-use prodrome::event::{Actor, Envelope, Hash, canonical_envelope, parse_event, seal_hash};
-use prodrome::exchange::{Letter, Peer, SignedReport};
-use prodrome::fold::{Product, read};
+use prodrome::event::{Actor, Envelope, parse_event, seal_hash};
+use prodrome::exchange::Letter;
 use prodrome::fpl::{datetime_of, instant_of};
 use prodrome::genesis::mk_genesis;
 use prodrome::literal::{ProdromeError, Value, print_literal};
-use prodrome::policy::{Proven, Untrusted};
-use prodrome::registers::{deps_for, fold};
 use prodrome::schema::Schema;
 use prodrome::sign::{KeyAdded, PublicKey, Secret};
+use prosopon_store::signed::Shelf;
 use viewtree::node::{Never, Tag, el};
 use viewtree::{Moment, Node, Program, When};
 
@@ -37,32 +33,21 @@ pub enum Who {
     Bo,
 }
 
-/// One person's copy: the objects it holds, the key it signs with, and what it knows of the other copy.
+/// One person's copy, and what they are writing in it.
 #[derive(Clone)]
-pub struct Holder {
+pub struct Side {
     actor: &'static str,
-    secret: Secret,
-    held: Dag<Declared>,
-    peer: Peer,
-    sent: String,
+    shelf: Shelf<Declared>,
     draft: String,
-}
-
-/// Holds `object` under its name, the hash of its print.
-fn hold(held: &mut Dag<Declared>, object: Envelope<Declared>) -> Hash {
-    let name = seal_hash(&object);
-    held.grow([(name, object)].into());
-    name
 }
 
 /// The two copies, and what each of them trusts.
 #[derive(Clone)]
 pub struct Board {
     schema: Declaration,
-    genesis: Hash,
     /// The one key each copy trusts to say whose a key is.
     root: PublicKey,
-    copies: [Holder; 2],
+    copies: [Side; 2],
     refused: Said,
 }
 
@@ -73,33 +58,34 @@ impl Board {
         let (root, ada, bo) = (Secret::new(root)?, Secret::new(ada)?, Secret::new(bo)?);
         let schema =
             Declaration::admit(SCHEMA).map_err(|refusal| ProdromeError::invalid(refusal.detail))?;
-        let start: Envelope<Declared> =
-            Envelope::Genesis(mk_genesis("board", &root.public().as_str()[..32])?);
-        let genesis = seal_hash(&start);
-        let mut shared = Dag::from_texts(&schema, [canonical_envelope(&start)]);
+        let start = mk_genesis("board", &root.public().as_str()[..32])?;
+        let genesis = seal_hash(&Envelope::<Declared>::Genesis(start.clone()));
+        let mut first = Vec::new();
         for (actor, key) in [("ada", ada.public()), ("bo", bo.public())] {
-            let added = KeyAdded {
+            let actor = Actor::new(actor)?;
+            let added = Envelope::KeyAdded(KeyAdded {
                 genesis,
-                actor: Actor::new(actor)?,
+                actor,
                 key,
-            };
-            let added = hold(&mut shared, Envelope::KeyAdded(added));
-            let signed = root.sign_whole(&shared, &added)?;
-            hold(&mut shared, Envelope::Signed(signed));
+            });
+            let signed = Envelope::Signed(root.sign(&seal_hash(&added)));
+            first.extend([added, signed]);
         }
-        let copy = |actor, secret| Holder {
+        let copy = |actor, mine: &Secret, other: &Secret| Side {
             actor,
-            secret,
-            held: shared.clone(),
-            peer: Peer::new([]),
-            sent: String::new(),
+            shelf: Shelf::new(
+                schema.clone(),
+                start.clone(),
+                mine.clone(),
+                first.clone(),
+                [other.public()],
+            ),
             draft: String::new(),
         };
         Ok(Board {
             root: root.public(),
-            copies: [copy("ada", ada), copy("bo", bo)],
+            copies: [copy("ada", &ada, &bo), copy("bo", &bo, &ada)],
             schema,
-            genesis,
             refused: Said::Quiet,
         })
     }
@@ -117,36 +103,20 @@ impl Board {
             copy.actor
         );
         let event = parse_event::<Declared>(&self.schema, &event)?;
-        let replaced = deps_for(
-            &fold(&copy.held.nodes()?),
-            &copy.held.key(&self.genesis),
-            &event,
-        )?;
-        let change = hold(
-            &mut copy.held,
-            Envelope::Change(mk_change(self.genesis, replaced, event)?),
-        );
-        let signed = copy.secret.sign_whole(&copy.held, &change)?;
-        hold(&mut copy.held, Envelope::Signed(signed));
+        copy.shelf.seal(event)?;
         copy.draft.clear();
         Ok(())
     }
 
     /// What a copy shows: each write that no later write replaced, and when. Two where two people wrote apart.
     /// A write counts only where its writer's key, as the root gave it, signed it.
-    fn read(&self, copy: &Holder) -> Result<Vec<(String, Moment)>, ProdromeError> {
-        let policy = Proven::new(Untrusted::none(), [self.root.clone()], &copy.held);
-        let nodes = copy.held.nodes()?;
-        let state = fold(&nodes);
+    fn read(&self, copy: &Side) -> Result<Vec<(String, Moment)>, ProdromeError> {
         let mut words = Vec::new();
-        for (_, writes) in state.entities() {
-            let registers = read(writes, None, &policy);
+        for write in copy.shelf.latest(&self.root)? {
             for slot in self.schema.registers() {
-                for write in registers.reading(slot) {
-                    if let Some(Datum::Text(said)) = write.event.written(slot) {
-                        let at = instant_of(write.event.at()).and_utc();
-                        words.push((said.clone(), Moment(at.timestamp_millis())));
-                    }
+                if let Some(Datum::Text(said)) = write.event.written(slot) {
+                    let at = instant_of(write.event.at()).and_utc();
+                    words.push((said.clone(), Moment(at.timestamp_millis())));
                 }
             }
         }
@@ -157,27 +127,11 @@ impl Board {
     fn join(&mut self) -> Result<(), ProdromeError> {
         const LIMIT: usize = 64 << 10;
         let [mut from, mut to] = self.copies.each_mut();
-        let first = from
-            .peer
-            .letter(&from.held, |name| from.held.print(name), LIMIT)?;
-        from.sent = first.sign(&from.secret, &to.secret.public()).print();
-        let mut carried = Some(from.sent.clone());
-        while let Some(text) = carried {
-            // A real connection to another person would start here: `text` is all that it carries.
-            let letter = Letter::<SignedReport>::parse(&text)?;
-            // A stranger's text has no name until it is read: this call reads each one and computes its name.
-            let arrived = Dag::<Declared>::from_texts(&self.schema, letter.prints);
-            to.held.grow(arrived.objects().clone());
-            let (writer, report) = letter.report.open(&to.secret.public())?;
-            if writer == from.secret.public() {
-                to.peer.hear(report);
-            }
-            let owed = to.peer.tell(&to.held, |name| to.held.print(name), LIMIT)?;
-            let owed = owed.map(|letter| letter.sign(&to.secret, &from.secret.public()).print());
-            carried = owed.filter(|text| *text != to.sent);
-            if let Some(text) = &carried {
-                to.sent.clone_from(text);
-            }
+        let mut carried = from.shelf.greet(LIMIT)?;
+        while let Some(letter) = carried.into_values().next() {
+            // A real connection to another person would start here: the text is all that it carries.
+            let letter = Letter::parse(&letter.print())?;
+            carried = to.shelf.exchange([letter], LIMIT)?;
             std::mem::swap(&mut from, &mut to);
         }
         Ok(())

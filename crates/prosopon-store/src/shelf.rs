@@ -49,7 +49,7 @@ pub trait Folded<R: Recorded>: Part<Event = R::Event> {
     fn read(replica: &Replica<R::Kind>) -> Result<Self::Value, String>;
 }
 
-/// A letter of the exchange as it travels: its print, in a JSON string.
+/// A letter as it travels. It is a print, in a JSON string.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Posted(pub Letter);
 
@@ -75,8 +75,8 @@ impl FromJson for Posted {
     }
 }
 
-/// What the store of record sends: its letter, its words for each write it was offered and refused, by the write's
-/// name, and the value of each reading it was asked for, at the history the letter reports.
+/// What the store of record sends. These are its letter, its words for each write it was offered and refused, by the
+/// write's name, and the value of each reading it was asked for, at the history the letter reports.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson)]
 pub struct Stored {
     pub letter: Posted,
@@ -86,7 +86,7 @@ pub struct Stored {
     pub values: BTreeMap<String, Value>,
 }
 
-/// A JSON value, read whole: which part's value it is, only the part that asked for it knows.
+/// A JSON value, read whole. Which part's value it is, only the part that asked for it knows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Value(pub serde_json::Value);
@@ -205,7 +205,7 @@ fn replica<K: Schema>(
     Ok(replica)
 }
 
-/// A store in a tab: the texts it holds, and what its store of record has reported.
+/// A store in a tab. It is the texts it holds, and what its store of record has reported.
 pub struct Shelf<R: Recorded> {
     /// Whose writes these are.
     actor: String,
@@ -303,29 +303,46 @@ impl<R: Recorded> Shelf<R> {
         self.texts.held.contains_key(name)
     }
 
-    /// The person's writes among the texts held, refused ones too: every event of `actor`, with the reading of
-    /// the page's clock at its instant. It is read from the texts, so a write is still theirs after a reload.
-    fn written(&self) -> Result<Vec<(Hash, u64, R::Event)>, String> {
-        Ok(self
-            .all()
-            .read()?
-            .nodes
-            .iter()
-            .filter_map(|node| {
-                let record = node.event()?;
-                let event = (record.actor().as_str() == self.actor)
-                    .then(|| R::event(record))
-                    .flatten()?;
-                Some((*node.name(), self.clock(record.at()), event))
-            })
-            .collect())
+    /// The person's writes among the texts held, refused ones too: every event of `actor`. It is read from the texts,
+    /// so a write is still theirs after a reload.
+    ///
+    /// Each comes after the writes it was made over, and two that neither was made over come in the order of their
+    /// instants: a second try does not rest on the write that the store refused.
+    fn written(&self) -> Result<Vec<Written<R::Event>>, String> {
+        let nodes = self.all().read()?.nodes;
+        // The latest instant of a write of the person at or under each object.
+        let mut latest: BTreeMap<&Hash, u64> = BTreeMap::new();
+        let mut written = Vec::new();
+        for node in nodes {
+            let under = node.parents().iter().filter_map(|name| latest.get(name));
+            let under = under.max().copied().unwrap_or(0);
+            let own = node
+                .event()
+                .filter(|record| record.actor().as_str() == self.actor);
+            let ms = own.map_or(under, |record| under.max(milliseconds(record.at())));
+            latest.insert(node.name(), ms);
+            written.extend(own.and_then(R::event).map(|event| Written {
+                name: *node.name(),
+                ms,
+                event,
+            }));
+        }
+        written.sort_by_key(|write| write.ms);
+        Ok(written)
     }
+}
 
-    /// What the page's clock read at `at`, and zero for an instant before the page opened.
-    fn clock(&self, at: Datetime) -> u64 {
-        let ms = prodrome::fpl::instant_of(at).and_utc().timestamp_millis();
-        u64::try_from(ms).map_or(0, |ms| ms.saturating_sub(self.epoch))
-    }
+/// A write of the person: its name, its instant in ms since 1970, and what it says.
+struct Written<E> {
+    name: Hash,
+    ms: u64,
+    event: E,
+}
+
+/// The ms since 1970 at `at`, and zero for an instant before it.
+fn milliseconds(at: Datetime) -> u64 {
+    let ms = prodrome::fpl::instant_of(at).and_utc().timestamp_millis();
+    u64::try_from(ms).unwrap_or(0)
 }
 
 /// The heads as a page names them: a shelf is one store.
@@ -350,13 +367,12 @@ impl<R: Recorded> Store for Shelf<R> {
     fn seal(&mut self, event: &R::Event, at: u64) -> Result<ObjectKey, String> {
         // The store names an event by what it says, so two taps that say the same thing in the same instant would
         // be one event. Each write is stamped a millisecond after the person's last, at the least.
-        let at = self
-            .written()?
-            .iter()
-            .map(|(_, at, _)| *at)
-            .max()
-            .map_or(at, |last| at.max(last + 1));
-        let print = R::print(event, instant(self.epoch.saturating_add(at))?, &self.actor)?;
+        let ms = self.epoch.saturating_add(at);
+        let ms = match self.written()?.last() {
+            Some(last) => ms.max(last.ms + 1),
+            None => ms,
+        };
+        let print = R::print(event, instant(ms)?, &self.actor)?;
         let mut replica = self.texts.history.clone();
         let answer: serde_json::Value = serde_json::from_str(&append(&mut replica, &print, None)?)
             .map_err(|e| e.to_string())?;
@@ -394,9 +410,9 @@ impl<R: Recorded> Store for Shelf<R> {
         Ok(self
             .written()?
             .into_iter()
-            .map(|(name, at, event)| Own {
+            .map(|Written { name, ms, event }| Own {
                 key: ObjectKey(name.to_hex()),
-                at,
+                at: ms.saturating_sub(self.epoch),
                 event,
                 stands: match refused.get(&name) {
                     Some(words) => Stands::Refused {
@@ -421,8 +437,8 @@ impl<R: Recorded> Store for Shelf<R> {
         Ok(self
             .written()?
             .iter()
-            .filter(|(name, ..)| reached.contains(name))
-            .map(|(name, ..)| ObjectKey(name.to_hex()))
+            .filter(|write| reached.contains(&write.name))
+            .map(|write| ObjectKey(write.name.to_hex()))
             .collect())
     }
 
@@ -440,7 +456,7 @@ impl<R: Recorded> Store for Shelf<R> {
         let own = self
             .written()?
             .iter()
-            .map(|(name, ..)| ObjectKey(name.to_hex()))
+            .map(|write| ObjectKey(write.name.to_hex()))
             .collect();
         Ok(covers(&self.texts.history, Some(&at), &own)?.includes)
     }
