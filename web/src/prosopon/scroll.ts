@@ -194,6 +194,16 @@ export namespace scroll {
     p.box.scrollTop = p.box.scrollHeight - p.fromEnd
   }
 
+  // Puts a node in view for a press that asked for it; one that is wholly in view moves nothing.
+  export const reach = (box: Element, node: Element): void => {
+    const [seen, at] = [open(box), node.getBoundingClientRect()]
+    if (at.top >= seen.top && at.bottom <= seen.bottom) return
+    const b = of_(box)
+    forgotten(b)
+    elsewhere(b)
+    node.scrollIntoView({ block: "center" })
+  }
+
   // Next frame, and only if the reader has not moved the box since: the compositor may be scrolling for a wheel the page
   // has not heard yet. `Keep` is `run.start`'s.
   export const move = (box: Element, root: Element, to: Exclude<Scroll, { readonly type: "Keep" }>): void => {

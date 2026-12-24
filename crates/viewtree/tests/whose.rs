@@ -181,12 +181,16 @@ fn read(host: &mut Host<List>, rows: &[u8], held: &[&str], refused: &[&str]) {
     answer(host, 0, rows, held, refused);
 }
 
+fn nothing_new() -> String {
+    json!({"type": "None"}).to_string()
+}
+
 /// A host whose list is loaded and in view.
 fn loaded() -> Host<List> {
     let (mut host, _) = Host::<List>::start("null").expect("it starts");
     input(&mut host, &json!({"type": "Loading", "ask": 0}));
     read(&mut host, &[1, 9], &[], &[]);
-    assert_eq!(host.waiting(), 0);
+    assert_eq!(host.show(), None);
     host.look(&(0..20).collect::<Vec<_>>());
     host
 }
@@ -197,7 +201,7 @@ fn a_source_that_has_read_nothing_has_not_loaded() {
     host.look(&(0..20).collect::<Vec<_>>());
     input(&mut host, &json!({"type": "Loading", "ask": 0}));
     read(&mut host, &[1, 9], &[], &[]);
-    assert_eq!(host.waiting(), 0);
+    assert_eq!(host.show(), None);
 }
 
 #[test]
@@ -205,14 +209,14 @@ fn a_reading_of_their_write_is_let_in_whenever_the_write_is_named() {
     for (held, refused) in [(&["w"][..], &[][..]), (&[][..], &["w"][..])] {
         let mut host = loaded();
         read(&mut host, &[1, 2, 9], held, refused);
-        assert_ne!(host.waiting(), 0);
+        assert_ne!(host.news(), Ok(nothing_new()));
         host.wrote("w".to_owned());
-        assert_eq!(host.waiting(), 0);
+        assert_eq!(host.show(), None);
 
         let mut host = loaded();
         host.wrote("w".to_owned());
         read(&mut host, &[1, 2, 9], held, refused);
-        assert_eq!(host.waiting(), 0);
+        assert_eq!(host.show(), None);
     }
 }
 
@@ -221,12 +225,12 @@ fn a_reading_of_their_write_is_let_in_whenever_the_write_is_named() {
 fn what_only_the_person_wrote_never_waits() {
     let mut host = loaded();
     read(&mut host, &[1, 2, 9], &[], &[]);
-    assert_ne!(host.waiting(), 0);
+    assert_ne!(host.news(), Ok(nothing_new()));
     input(
         &mut host,
         &json!({"type": "Own", "ask": 0, "rows": [1, 2, 3, 9]}),
     );
-    assert_eq!(host.waiting(), 0);
+    assert_eq!(host.show(), None);
 }
 
 #[test]
@@ -241,6 +245,6 @@ fn an_ask_of_the_persons_made_again_is_the_persons() {
         let asks: Value = serde_json::from_str(&host.effects().expect("effects")).expect("JSON");
         let ask = asks[answered]["ask"].as_u64().expect("a handle");
         answer(&mut host, ask, &[1, 2, 9], &[], &[]);
-        assert_eq!(host.waiting(), 0, "the answer to ask {answered}");
+        assert_eq!(host.show(), None, "the answer to ask {answered}");
     }
 }

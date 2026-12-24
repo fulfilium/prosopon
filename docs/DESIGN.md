@@ -56,17 +56,25 @@ supplies.
 
 The model is the fold of every message, and each message's effects and listeners reach the host at
 once, whether or not somebody reads. The page is the view of a model: of the model now or, while that
-view would move a row in the window, of the last model it was allowed to show (`Runtime::seen`). The
-line "N updates" says how many rows differ (`still` in `viewtree`). A row is an item of a list and nothing
-else: the parts of a `row`, a `column` or an `item`, and the groups of a grouped list, have names for the
+view would move a row in the window, of the last model it was allowed to show (`Runtime::seen`).
+A row is an item of a list and nothing else: the parts of a `row`, a `column` or an `item`, and the groups of a grouped list, have names for the
 diff and are not rows, so a message under the last row in view shows at once above the box to write in.
 A list is one lazy part and each of its rows is a lazy part in it (`Rows` in `viewtree::optic`), so a letter typed
 beside a list of 1,000 rows draws none of them, and one more message draws one. A row is a function of its key, its
 focus, its mark and the list's `with`, and the compiler refuses one that reads anything else.
-"Show" draws the model now, and so
-does a state that holds or refuses a write of the person's, since it is read whole. A source's first
-message goes to both models, so it shows at once and lets in nothing of another source: a source may
-speak first long after the page opened, as one that reports a scroll does.
+
+A reading also adds rows above or below what is in view, where they move nothing and nobody sees them. The line on
+the page tells the reader of both kinds (`Runtime::news`): "2 new" counts the rows that readings brought and that
+have not been in view since, whether the page draws them or waits with them. A row that the person's own step, an
+answer to them or a source's first message brought is not news. Where nothing is new and the page waits, the line
+says "2 updates": how many rows would change. A row that only changes out of view is not told, since a counter
+there would hold the line for ever. "Show" draws the model now and puts the first new row in view. A row that the
+header, or what stands at the foot, covers whole is not in view. A row that comes into view is no longer new, and
+neither is one that "Show" went to, so each press goes on to the next.
+
+A picture that waits is also let in by a state that holds or refuses a write of the person's, since it is read
+whole. A source's first message goes to both models, so it shows at once and lets in nothing of another source: a
+source may speak first long after the page opened, as one that reports a scroll does.
 
 A handler belongs to the page, so a press on a page that is behind is said of the older model. Both
 models take the message: the model now decides what it means and asks its effects, and the older one
