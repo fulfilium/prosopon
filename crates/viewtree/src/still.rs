@@ -14,10 +14,12 @@
 //! the window begins: the browser's scroll anchoring makes up for them, because its anchor is the first thing in view.
 //! That is a heading while one is in view above the rows, and a page that stands at its start has no anchor, so there a
 //! row that comes in front of the rows in view would move them, and waits.
+//!
+//! What waits is lists. The rest of the page, such as a line at its foot, is of the model now in any case ([`hold`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::node::{Keying, Kids, Node};
+use crate::node::{Keying, Kids, Node, Run};
 use crate::paint::{Painter, stays};
 
 /// The keys from the root down to a row that is in no other row.
@@ -85,7 +87,7 @@ pub fn still<M: Clone>(shown: &Node<M>, newest: &Node<M>, window: &Window) -> St
         .iter()
         .filter(|p| old.iter().any(|(q, _)| q == *p))
         .collect();
-    // A step of the person's own may have taken the first thing away since the browser reported it.
+    // The first thing may be gone since the browser reported it: by a step of the person's own, or because it is in no list.
     let from: &[Turn] = match rows_before(shown, &window.from) {
         Some(_) => &window.from,
         None => &[],
@@ -108,6 +110,71 @@ pub fn still<M: Clone>(shown: &Node<M>, newest: &Node<M>, window: &Window) -> St
     }
     Still::Waiting {
         rows: count(differing.len()).max(1),
+    }
+}
+
+/// `newest` with the lists of `older` in the place of its own: what a page shows whose rows wait. A list stands for
+/// another where the same way leads to it, as for the painter. Where the two views do not have the same lists in an
+/// element, that element is the older one whole, so the rows are the older view's in any case.
+pub(crate) fn hold<M: Clone>(older: &Node<M>, newest: &Node<M>) -> Node<M> {
+    if !has_list(older) && !has_list(newest) {
+        return newest.clone();
+    }
+    if is_list(older) {
+        return older.clone();
+    }
+    let (was, now) = match (older, newest) {
+        (Node::Lazy(lazy), _) => return hold(lazy.drawn(), newest),
+        (_, Node::Lazy(lazy)) => return hold(older, lazy.drawn()),
+        (Node::Element(was), Node::Element(now))
+            if was.tag == now.tag && same_lists(&was.kids, &now.kids) =>
+        {
+            (was, now)
+        }
+        (Node::Text(..) | Node::Element(_) | Node::Foreign(..) | Node::Block(..), _) => {
+            return older.clone();
+        }
+    };
+    let mut held = was.kids.nodes().filter(|kid| has_list(kid));
+    let mut element = now.clone();
+    element.kids = element.kids.map(|kid| {
+        let was = if has_list(&kid) { held.next() } else { None };
+        match was {
+            Some(was) => hold(was, &kid),
+            None => kid,
+        }
+    });
+    Node::Element(element)
+}
+
+fn is_list<M>(node: &Node<M>) -> bool {
+    match node {
+        Node::Lazy(lazy) => is_list(lazy.drawn()),
+        Node::Element(element) => matches!(element.kids, Kids::Keyed(Keying::Rows, _)),
+        Node::Text(..) | Node::Foreign(..) | Node::Block(..) => false,
+    }
+}
+
+/// Whether a list is in `node`, also one with no row.
+fn has_list<M>(node: &Node<M>) -> bool {
+    match node {
+        Node::Lazy(lazy) => has_list(lazy.drawn()),
+        Node::Element(element) => is_list(node) || element.kids.nodes().any(has_list),
+        Node::Text(..) | Node::Foreign(..) | Node::Block(..) => false,
+    }
+}
+
+/// Whether the parts of two layouts that hold lists are the same ones, in the same order.
+fn same_lists<M>(older: &Kids<M>, newest: &Kids<M>) -> bool {
+    fn names<M>(run: &Run<Node<M>>) -> Vec<&str> {
+        let held = run.0.iter().filter(|(_, kid)| has_list(kid));
+        held.map(|(name, _)| name.as_str()).collect()
+    }
+    let count = |kids: &[Node<M>]| kids.iter().filter(|kid| has_list(kid)).count();
+    match (older, newest) {
+        (Kids::Plain(a), Kids::Plain(b)) => count(a) == count(b),
+        (Kids::Keyed(Keying::Named, a), Kids::Keyed(Keying::Named, b)) => names(a) == names(b),
+        (Kids::Keyed(..), _) | (_, Kids::Keyed(..)) => false,
     }
 }
 

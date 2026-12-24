@@ -57,8 +57,12 @@ supplies.
 ## The page stays still, and whose reading it is
 
 The model is the fold of every message, and each message's effects and listeners reach the host at
-once, whether or not somebody reads. The page is the view of a model: of the model now or, while that
-view would move a row in the window, of the last model it was allowed to show (`Runtime::seen`).
+once, whether or not somebody reads. The page is the view of the model now. While that view would move a row in the
+window, the lists in it are those of the view of the last model whose rows it was allowed to show (`Runtime::seen`).
+So what waits is lists: a line at the foot, a heading or a button outside a list is of the model now in any case, and an
+application writes nothing for that. A heading that counts the rows may then count one that waits; the line with "Show"
+says how many do. Where the view now has no such list, as when it says "Nothing here" in the place of one with rows in
+view, the part of the page that held the list waits whole.
 The window begins at the first thing in view, also a heading: that is what the browser keeps in its place, and only while the
 page is scrolled. So a row that comes over the rows in view shows at once when they are first in view, and waits when the page
 stands at its start.
@@ -92,14 +96,15 @@ A program asks for `Go` only in answer to a step of the person's: asked for by a
 under them. What is around the page and is not the person's doing, such as the size of the viewport, is an `Input::Context`, and a
 context is a reading.
 
-A handler belongs to the page, so a press on a page that is behind is said of the older model. Both
-models take the message: the model now decides what it means and asks its effects, and the older one
-is what the person sees answer. When the model has lost the row, `update` finds no such key, as when
+A handler belongs to the page. While a list waits, a press on one of its rows is said of the older model, and a press
+outside the lists of the model now. Both models take either message, so the older one may hear a message that its own
+view did not offer: the model now decides what it means and asks its effects, and the rows the
+person sees answer from the older one. When the model has lost the row, `update` finds no such key, as when
 a press crosses a reading on its way. The answer to an ask that a press made, or to a write that the
 model sealed, goes to both models in the same way, so it shows at once and what waits for another
 reason still waits. A message that says what a row becomes means the same to both models. One that
 says "the other way round" does not, once the model has turned the row, so write the first kind.
-`Effect::Focus` and `Effect::Scroll` act on the page as it stands, which may be the older picture.
+`Effect::Focus` and `Effect::Scroll` act on the page as it stands, which may hold older lists.
 
 A write of the person's is known by the object it became. The tab keeps those
 names (`web/src/prosopon/writes.ts`) and tells every page that is open each of them

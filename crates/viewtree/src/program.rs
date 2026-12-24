@@ -7,7 +7,7 @@ use crate::node::{Node, On};
 use crate::paint::Painter;
 use crate::patch::{self, Patch};
 use crate::state::ObjectKey;
-use crate::still::{News, Path, Still, Window, added, count, still};
+use crate::still::{News, Path, Still, Window, added, count, hold, still};
 use crate::subpatch::SubPatch;
 use crate::subs::Subs;
 
@@ -81,7 +81,7 @@ pub enum Source<S> {
     Slot(S),
 }
 
-/// Which model the page is a view of.
+/// Which model the lists of the page are a view of. The rest of the page is always of the model now.
 enum Picture<M> {
     /// The model now.
     Now,
@@ -188,7 +188,7 @@ impl<P: Program> Runtime<P> {
         &self.model
     }
 
-    /// The model the page is a view of.
+    /// The model the lists of the page are a view of.
     pub fn seen(&self) -> &P::Model {
         match &self.picture {
             Picture::Now => &self.model,
@@ -301,7 +301,16 @@ impl<P: Program> Runtime<P> {
     /// busy mark belongs to the host, not to the view.
     #[must_use]
     pub fn fresh(&self) -> Vec<u8> {
-        patch::encode(&Painter::start(P::view(self.seen())).1)
+        patch::encode(&Painter::start(self.page()).1)
+    }
+
+    /// What the page shows, a function of the two models.
+    fn page(&self) -> Node<P::Msg> {
+        let now = P::view(&self.model);
+        match &self.picture {
+            Picture::Now => now,
+            Picture::Behind { model, .. } => hold(&P::view(model), &now),
+        }
     }
 
     #[must_use]
@@ -330,15 +339,21 @@ impl<P: Program> Runtime<P> {
 }
 
 impl<P: Program<Model: Clone>> Runtime<P> {
-    /// The model takes `msg`; its effects, and the model the page is a view of.
+    /// The model takes `msg`; its effects, and the model the lists of the page are a view of.
     fn heard(&mut self, msg: P::Msg) -> (Vec<P::Effect>, P::Model) {
         let seen = self.seen().clone();
         (P::update(&mut self.model, msg), seen)
     }
 
-    /// Draws the model now if that leaves the rows in view as `shown`, the view of `seen`, has them; else `shown`.
-    fn weigh(&mut self, seen: P::Model, shown: Node<P::Msg>) -> Vec<Patch> {
+    /// Draws the model now if that leaves the rows in view as the view of `seen` has them; else the lists stay
+    /// those of `seen`. The rest of the page is of the model now either way, so it is there when the rows are weighed.
+    fn weigh(&mut self, seen: P::Model) -> Vec<Patch> {
         let now = P::view(&self.model);
+        let shown = match self.picture {
+            // The view of `seen` is on the page already.
+            Picture::Now => hold(&self.shown, &now),
+            Picture::Behind { .. } => hold(&P::view(&seen), &now),
+        };
         match still(&shown, &now, &self.window) {
             Still::Taken => {
                 self.picture = Picture::Now;
@@ -362,7 +377,7 @@ impl<P: Program<Model: Clone>> Runtime<P> {
     /// rows in view as they were.
     pub fn reading(&mut self, msg: P::Msg) -> Sent<P> {
         let (effects, seen) = self.heard(msg);
-        let patches = self.weigh(seen, self.shown.clone());
+        let patches = self.weigh(seen);
         self.stepped(patches, effects).printed()
     }
 
@@ -402,7 +417,7 @@ impl<P: Program<Model: Clone>> Runtime<P> {
             Hearing::Load if answers => (self.both(msg), Whose::Person),
             Hearing::Asked => (self.both(msg), Whose::Person),
             Hearing::Load => (self.both(msg), Whose::Outside),
-            Hearing::Reading => (self.weigh(seen, self.shown.clone()), Whose::Outside),
+            Hearing::Reading => (self.weigh(seen), Whose::Outside),
         };
         (self.stepped(patches, effects).printed(), whose)
     }
@@ -470,12 +485,12 @@ impl<P: Program<Model: Clone>> Runtime<P> {
     /// Shows what `msg`, which the model has taken, does to the page the person looks at. Its effects are the model's
     /// to ask.
     fn both(&mut self, msg: P::Msg) -> Vec<Patch> {
-        match std::mem::replace(&mut self.picture, Picture::Now) {
+        match &self.picture {
             Picture::Now => self.now(),
-            Picture::Behind { mut model, .. } => {
-                drop(P::update(&mut model, msg));
-                let shown = P::view(&model);
-                self.weigh(model, shown)
+            Picture::Behind { model, .. } => {
+                let mut seen = model.clone();
+                drop(P::update(&mut seen, msg));
+                self.weigh(seen)
             }
         }
     }
@@ -495,10 +510,10 @@ impl<P: Program<Model: Clone>> Runtime<P> {
         for path in self.window.paths() {
             self.unseen.remove(path);
         }
-        match std::mem::replace(&mut self.picture, Picture::Now) {
+        match &self.picture {
             Picture::Now => Vec::new(),
             Picture::Behind { model, .. } => {
-                let patches = self.weigh(model, self.shown.clone());
+                let patches = self.weigh(model.clone());
                 patch::encode(&patches)
             }
         }

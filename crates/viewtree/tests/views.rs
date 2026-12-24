@@ -1,4 +1,5 @@
-//! A step builds one view, the one it draws; a reading builds one too, whether the Still gate takes it or holds it.
+//! A step builds one view, the one it draws, and a reading builds one too, whether the Still gate takes it or holds it. A
+//! reading that finds the page behind builds a second one, for the lists that wait.
 
 use std::cell::Cell;
 use viewtree::node::{el, text};
