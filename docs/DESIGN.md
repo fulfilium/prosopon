@@ -168,7 +168,9 @@ node they call. An application in another repository takes that directory from i
 (`${prosopon}/web/harness/`) and bundles its scenes with `esbuild` as `scripts/web-test.sh` does. It serves its own built
 page, which holds `serve.mjs` beside it, with `serveSite(site)`. Another server of its own, a second process a scene talks
 to, it starts with `served(command, args)`, which answers the address the command prints and a `stop` that answers once the
-process is gone; a scene that stops it and starts it again on the same port has a server that went away and came back.
+process is gone; a scene that stops it and starts it again on the same port has a server that went away and came back. A scene that needs
+more of the browser, a fake microphone say, gives `suite` the flags of Chromium that say so. The time zone and the
+language of dates need no flag, since `TZ` and `LANGUAGE` set them.
 
 ## A Typst document in the page
 

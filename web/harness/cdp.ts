@@ -72,7 +72,7 @@ function cpuCap(): string | null {
  * suites hide them; a scene about the room a scrollbar leaves launches a browser of its own that shows them. */
 export type Scrollbars = "Hidden" | "Shown";
 
-function flags(profile: string, scrollbars: Scrollbars = "Hidden"): string[] {
+function flags(profile: string, scrollbars: Scrollbars, more: readonly string[]): string[] {
   return [
     "--headless=new",
     "--no-sandbox",
@@ -102,6 +102,7 @@ function flags(profile: string, scrollbars: Scrollbars = "Hidden"): string[] {
     ...((process.env["PROSOPON_E2E_SPKI"] ?? "") === "" ? [] : [`--ignore-certificate-errors-spki-list=${process.env["PROSOPON_E2E_SPKI"]}`]),
     // V8's own switches for a measurement (`--no-wasm-lazy-compilation`, say); no scene sets it.
     ...((process.env["PROSOPON_E2E_JS_FLAGS"] ?? "") === "" ? [] : [`--js-flags=${process.env["PROSOPON_E2E_JS_FLAGS"]}`]),
+    ...more,
     "about:blank",
   ];
 }
@@ -531,13 +532,14 @@ export class Page {
   /**
    * One press at a point, which counts only if it lands on what `finder` yields, down and click alike: null when it
    * did, else what it met. A capture-phase guard swallows every event of a missed press, so it does nothing and is
-   * aimed again; a press that landed is never repeated, and one that went down on a node the press itself took away
-   * (nothing is found where it was) counts as landed.
+   * aimed again; a press that landed is never repeated. One that went down on the node has also landed where the page
+   * took it at that moment (it says `prosopon:taken` or clicks the node itself), or took the node away (nothing is
+   * found where it was).
    */
   private async pressAt(finder: string, x: number, y: number): Promise<string | null> {
     await this.evaluate(`(() => {
       const node = (${finder});
-      const aim = { down: null, judged: false, clicked: false, at: "nothing" };
+      const aim = { down: null, judged: false, clicked: false, taken: false, at: "nothing" };
       const name = (t) => (t instanceof Element ? t.tagName.toLowerCase() + [...t.classList].map((c) => "." + c).join("") : String(t));
       const inside = (e) => node !== null && node !== undefined && node.contains(e.target);
       const swallow = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
@@ -545,17 +547,22 @@ export class Page {
         if (e.type === "pointerdown" || e.type === "mousedown") {
           if (aim.down === null) { aim.down = inside(e); aim.at = name(e.target); }
           if (!aim.down) swallow(e);
+        } else if (e.type === "prosopon:taken" || (e.type === "click" && !e.isTrusted)) {
+          // What the page did before the press went down says nothing of the press.
+          if (aim.down === false) swallow(e);
+          else if (aim.down === true && inside(e)) aim.taken = true;
+        } else if (aim.taken) {
+          return;
         } else if (e.type === "click") {
-          // The press's own click is judged, once; a click the page makes of it (a label's for, a picker's
-          // click()) is the page's, and passes whenever the press went down on the node.
-          if (e.isTrusted && !aim.judged) {
+          // The press's own click is judged, once.
+          if (!aim.judged) {
             aim.judged = true;
             aim.clicked = aim.down === true && inside(e);
             if (!aim.clicked) { aim.at = "a click on " + name(e.target); swallow(e); }
           } else if (aim.down !== true) swallow(e);
         } else if (aim.down !== true) swallow(e);
       };
-      const kinds = ["pointerdown", "mousedown", "pointerup", "mouseup", "click"];
+      const kinds = ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "prosopon:taken"];
       kinds.forEach((k) => window.addEventListener(k, guard, true));
       aim.off = () => kinds.forEach((k) => window.removeEventListener(k, guard, true));
       window.__e2eAim = aim;
@@ -571,7 +578,7 @@ export class Page {
       if (aim === undefined) return null;
       aim.off();
       delete window.__e2eAim;
-      if (aim.clicked) return null;
+      if (aim.clicked || aim.taken) return null;
       // Down on the node and no click heard: the press itself took the node away (a completion taken on
       // pointerdown) only if nothing is found where it was; a node found is the page's redraw, so the press missed.
       const now = (${finder});
@@ -639,6 +646,12 @@ export class Page {
   }
 
   async press(key: string, modifiers: KeyModifiers = {}): Promise<void> {
+    await this.key("Down", key, modifiers);
+    await this.key("Up", key, modifiers);
+  }
+
+  /** One step of a key: going down, repeating because it is held, or coming up. */
+  async key(step: "Down" | "Repeat" | "Up", key: string, modifiers: KeyModifiers = {}): Promise<void> {
     const spec = keySpec(key);
     const bits =
       (modifiers.alt === true ? ALT : 0) |
@@ -648,12 +661,14 @@ export class Page {
     // A modified key produces no character; sending one would type a letter into the field.
     const text = bits === 0 || bits === SHIFT ? spec.text : undefined;
     const base = { key: spec.key, code: spec.code, windowsVirtualKeyCode: spec.keyCode, modifiers: bits };
-    await this.command("Input.dispatchKeyEvent", {
-      ...base,
-      type: text === undefined ? "rawKeyDown" : "keyDown",
-      ...(text === undefined ? {} : { text }),
-    });
-    await this.command("Input.dispatchKeyEvent", { ...base, type: "keyUp" });
+    if (step === "Up") await this.command("Input.dispatchKeyEvent", { ...base, type: "keyUp" });
+    else
+      await this.command("Input.dispatchKeyEvent", {
+        ...base,
+        type: text === undefined ? "rawKeyDown" : "keyDown",
+        autoRepeat: step === "Repeat",
+        ...(text === undefined ? {} : { text }),
+      });
   }
 
   /** Intercept what `fragments` name with `verdict`; holding a POST is the only race-free check of optimism. */
@@ -1352,14 +1367,15 @@ async function devtoolsUrl(profile: string, child: ChildProcess, stderr: () => s
   }
 }
 
-export async function launch(scrollbars: Scrollbars = "Hidden"): Promise<Browser> {
+/** `more` are flags for Chromium beside the harness's own. It keeps the last of a flag given twice. */
+export async function launch(scrollbars: Scrollbars = "Hidden", more: readonly string[] = []): Promise<Browser> {
   const profile = mkdtempSync(join(tmpdir(), "prosopon-e2e-profile-"));
   const group = cpuCap();
   // In the group before it execs, so every process it starts is born in it.
   const child =
     group === null
-      ? spawn(chromiumBinary(), flags(profile, scrollbars), { stdio: ["ignore", "pipe", "pipe"] })
-      : spawn("sh", ["-c", 'echo $$ > "$0/cgroup.procs" && exec "$@"', group, chromiumBinary(), ...flags(profile, scrollbars)], { stdio: ["ignore", "pipe", "pipe"] });
+      ? spawn(chromiumBinary(), flags(profile, scrollbars, more), { stdio: ["ignore", "pipe", "pipe"] })
+      : spawn("sh", ["-c", 'echo $$ > "$0/cgroup.procs" && exec "$@"', group, chromiumBinary(), ...flags(profile, scrollbars, more)], { stdio: ["ignore", "pipe", "pipe"] });
   let said = "";
   child.stderr?.on("data", (chunk) => {
     said += chunk.toString();

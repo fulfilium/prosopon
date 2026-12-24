@@ -118,6 +118,7 @@ fn samples<M>(on: On, e: &Element<M>) -> Vec<String> {
     let words = |ws: &[&str]| ws.iter().map(|w| (*w).to_owned()).collect();
     match on {
         On::Click | On::Submit => words(&[""]),
+        On::Press | On::Down => words(&["0"]),
         On::Input => words(&["x", "y"]),
         On::Toggle => words(&["1", ""]),
         On::Keydown => ["Enter", "Escape", "ArrowUp", "ArrowDown"]
