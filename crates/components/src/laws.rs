@@ -636,6 +636,7 @@ fn drawn<M: Debug>(layout: Layout<M>) -> Vec<(String, String)> {
 
 /// Unit: `empty` before or after a run leaves it as it was, the same views under the same keys in the same order.
 #[doc(alias = "column")]
+#[doc(alias = "halves")]
 #[doc(alias = "row")]
 #[doc(alias = "stack")]
 #[doc(alias = "tiles")]
@@ -646,6 +647,7 @@ pub fn layout_unit<M: Clone + Debug>(a: &Layout<M>) {
 
 /// Associativity: three runs joined give the same views however the joins are bracketed.
 #[doc(alias = "column")]
+#[doc(alias = "halves")]
 #[doc(alias = "row")]
 #[doc(alias = "stack")]
 #[doc(alias = "tiles")]
@@ -658,6 +660,7 @@ pub fn layout_associates<M: Clone + Debug>(a: &Layout<M>, b: &Layout<M>, c: &Lay
 /// An absent view is the unit too: a run with one part absent is the run without that part, so a part that
 /// comes or goes renames no other.
 #[doc(alias = "column")]
+#[doc(alias = "halves")]
 #[doc(alias = "row")]
 #[doc(alias = "stack")]
 #[doc(alias = "tiles")]

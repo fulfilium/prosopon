@@ -1322,6 +1322,15 @@ body:has(#view.tiled) {
   margin-inline-end: calc(-1 * var(--s-with));
 }
 
+/* A wide page may be wider than the line's column, so words alone stand in the middle of both. */
+@media (min-width: 56rem) {
+  .pinned > p,
+  .line > p:only-child {
+    flex: 1;
+    text-align: center;
+  }
+}
+
 /* The named layouts of `components::layout`: how the views of one run sit inside the view that holds them. */
 .layout-column {
   display: flex;
@@ -1779,6 +1788,40 @@ body:has(#view.tiled) {
   max-width: 40rem;
   margin-inline: auto;
   padding: var(--s-apart) var(--gutter) var(--s-section);
+}
+
+/* What a page is read by stands beside what it leads to, once there is room for both (`halves`). */
+@media (min-width: 56rem) {
+  .shell:has(> .layout-halves) {
+    display: grid;
+    grid-template-columns: 22rem minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    column-gap: 4rem;
+    max-width: 64rem;
+  }
+
+  .shell > .layout-halves {
+    display: contents;
+  }
+
+  .shell:has(> .layout-halves) > :is(.shell-bar, .shell-bar + .masthead),
+  .shell > .layout-halves > :only-child {
+    grid-column: 1 / -1;
+  }
+
+  .shell > .layout-halves > * {
+    align-self: start;
+  }
+
+  /* With no way back the title stands over the first half, on the first line of the second. */
+  .shell > .masthead:first-child:has(+ .layout-halves),
+  .shell > .masthead:first-child + .layout-halves > :nth-child(2) {
+    align-self: first baseline;
+  }
+
+  .shell > .masthead:first-child + .layout-halves > :nth-child(2) {
+    grid-area: 1 / 2 / span 2;
+  }
 }
 
 .shell-bar {
