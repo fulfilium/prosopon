@@ -128,10 +128,8 @@ export namespace sourcefield {
       send({ type: "Key", key, caret: caret() })
     }
 
-    text.addEventListener("input", () => {
-      grow.fit(text)
-      send({ type: "Input", source: text.value, caret: caret() })
-    })
+    const unwatched = grow.watch(root)
+    text.addEventListener("input", () => send({ type: "Input", source: text.value, caret: caret() }))
     text.addEventListener("keydown", e => {
       if (e.ctrlKey && e.key === " ") return keyed("Complete", e)
       const key = KEYS[e.key]
@@ -156,6 +154,7 @@ export namespace sourcefield {
     grow.fit(text)
     return () => {
       live = false
+      unwatched()
       machine.free()
     }
   }

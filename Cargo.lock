@@ -2019,6 +2019,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "prosopon-board"
+version = "0.0.0"
+dependencies = [
+ "chrono",
+ "components",
+ "prodrome-core",
+ "viewtree",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "prosopon-counter"
 version = "0.0.0"
 dependencies = [
