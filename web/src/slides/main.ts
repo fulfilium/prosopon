@@ -38,7 +38,7 @@ const write = (path: string, body: unknown): Promise<Answer> =>
 // The deck listens to keys, and to the stream of its place.
 const listen = (slot: Handle, source: Source, send: (input: In) => void): (() => void) =>
   source.type === "Keys" ? sources.keys(source.keys, slot, send)
-  : source.type === "Stream" ? sources.open(source.path, slot, send)
+  : source.type === "Stream" ? sources.open(source.from, slot, send)
   : () => {}
 
 await init({ module_or_path: new URL("./slides_bg.wasm", import.meta.url) })

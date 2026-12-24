@@ -17,8 +17,9 @@ A page's `update` returns `Effect`s, which are data the host performs, and the h
   and never waits), a held reading, an answer, or a stream's frame.
   `C` is the application's context and reads as flattened members of the JSON object.
 - `Reply<H, A>`: an input whose answer text the host hands over beside it.
-- `Sub<L, K>` and `Listening`: the sources a page listens to at a model. `L` names the readings
-  the host keeps of its own, and `K` the keys it hands over.
+- `Sub<L, K, W>` and `Listening`: the sources a page listens to at a model. `L` names the readings
+  the host keeps of its own, `K` the keys it hands over, and `W` what a stream comes from (a path
+  unless the application says otherwise), of which the page makes the address.
 - `Opened<C, A>` and `Nothing`: a page's flags.
 - `answered`, `read` and `Held`: the default reading of an answer, which fails in words.
 - `component` and `search`: a query string as `encodeURIComponent` spells it.

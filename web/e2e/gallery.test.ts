@@ -2,10 +2,11 @@
  * The gallery (`web/run.sh gallery`): every piece in every state it has, photographed at a phone's width, in both themes,
  * and at a desk's.
  * The pictures are checked in under `web/e2e/gallery/`; the scene writes them there, so a change to a piece shows as a
- * change to a picture.
+ * change to a picture. `zbarimg` reads the codes back from the pictures, as a camera would.
  */
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { PHONE, suite } from "../harness/harness";
@@ -41,4 +42,14 @@ phone.scene("the gallery at a phone's width, in both themes, and at a desk's", a
   await photograph("phone", PHONE, "light");
   await photograph("phone-dark", PHONE, "dark");
   await photograph("desk", DESK, "light");
+});
+
+// The texts of the gallery's codes, as `components::code` states them.
+const CODES = ["https://example.test/#join", `https://example.test/#join.${"0123456789abcdef".repeat(8)}`];
+
+phone.scene("a camera reads each code from the drawn picture, in both themes", async () => {
+  for (const name of ["phone", "phone-dark"]) {
+    const read = execFileSync("zbarimg", ["--raw", "-q", join(PICTURES, `${name}.png`)], { encoding: "utf8" });
+    assert.deepEqual(read.trim().split("\n").sort(), [...CODES].sort(), name);
+  }
 });
