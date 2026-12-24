@@ -131,7 +131,7 @@ pub struct Covered {
 pub enum Hearing {
     /// Neither of the others: a reading.
     Reading,
-    /// The answer to an ask the person's own step made.
+    /// The answer to an ask the person's own step made, or a state only the person's own writes made.
     Asked,
     /// The first message of a source: the page's load.
     Load,
@@ -139,6 +139,7 @@ pub enum Hearing {
 
 /// Whose the frame of a message from outside is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "host", derive(prodrome_json::FromJson))]
 pub enum Whose {
     /// The answer to an ask of the person's step or to a write of theirs, or a message read at a state that includes or
     /// ends a pending write: the asks of the frame are the person's too.

@@ -6,6 +6,7 @@ use viewtree::wire::{members, tagged};
 use viewtree::{Answer, Beside, Source, Text};
 
 use crate::behind::Behind;
+use crate::kept::{Keeping, Thing};
 use crate::never::Never;
 use crate::slot::Slot;
 use viewtree::{At, Frontier, ReadAt};
@@ -25,6 +26,16 @@ pub enum Input<C, H, A, S = Never, B = Text> {
     Answered {
         ask: A,
         answer: Answer<B>,
+    },
+    /// What came of an `Effect::Keep`.
+    Kept {
+        ask: A,
+        keeping: Keeping,
+    },
+    /// More that this device keeps, a thing the page added itself included.
+    Added {
+        ask: S,
+        things: Vec<Thing>,
     },
     Heard {
         ask: S,
@@ -68,6 +79,20 @@ impl<C: FromMembers, H: FromJson, A: FromJson, S: FromJson, B: FromJson> FromJso
                     answer: object.get(answer, "answer")?,
                 })
             }
+            "Kept" => {
+                let [ask, keeping] = members(object, &["ask", "keeping"])?;
+                Ok(Input::Kept {
+                    ask: object.get(ask, "ask")?,
+                    keeping: object.get(keeping, "keeping")?,
+                })
+            }
+            "Added" => {
+                let [ask, things] = members(object, &["ask", "things"])?;
+                Ok(Input::Added {
+                    ask: object.get(ask, "ask")?,
+                    things: object.get(things, "things")?,
+                })
+            }
             "Heard" => {
                 let [ask, frame, at] = members(object, &["ask", "frame", "at"])?;
                 Ok(Input::Heard {
@@ -91,7 +116,9 @@ impl<C: FromMembers, H: FromJson, A: FromJson, S: FromJson, B: FromJson> FromJso
             other => Err(Obj::unknown_tag(
                 "type",
                 other,
-                &["Context", "Held", "Answered", "Heard", "Opened", "Lost"],
+                &[
+                    "Context", "Held", "Answered", "Kept", "Added", "Heard", "Opened", "Lost",
+                ],
             )),
         }
     }
@@ -105,6 +132,8 @@ impl<C, H: Clone, A, S, B> Input<C, H, A, S, B> {
             Input::Context(_) => Some(Source::Context),
             Input::Held { ask, .. } => Some(Source::Slot(Slot::Held(ask.clone()))),
             Input::Answered { .. }
+            | Input::Kept { .. }
+            | Input::Added { .. }
             | Input::Heard { .. }
             | Input::Opened { .. }
             | Input::Lost { .. } => None,
@@ -138,6 +167,20 @@ impl<C, B> Input<C, Handle, Handle, Handle, B> {
             } => Input::Answered {
                 ask: ask(handle)?.asked()?,
                 answer,
+            },
+            Input::Kept {
+                ask: handle,
+                keeping,
+            } => Input::Kept {
+                ask: ask(handle)?.asked()?,
+                keeping,
+            },
+            Input::Added {
+                ask: handle,
+                things,
+            } => Input::Added {
+                ask: ask(handle)?.streamed()?,
+                things,
             },
             Input::Heard {
                 ask: handle,
@@ -186,6 +229,8 @@ impl<C, H, A, S> Input<C, H, A, S, Beside> {
                 ask,
                 answer: refused(answer),
             },
+            Input::Kept { ask, keeping } => Input::Kept { ask, keeping },
+            Input::Added { ask, things } => Input::Added { ask, things },
             Input::Heard { ask, frame, at } => Input::Heard { ask, frame, at },
             Input::Opened { ask } => Input::Opened { ask },
             Input::Lost { ask } => Input::Lost { ask },
@@ -203,8 +248,11 @@ impl<C, H, A, S, B> Frontier for Input<C, H, A, S, B> {
             Input::Held { at, .. } | Input::Heard { at, .. } => at.clone().into(),
             Input::Context(_)
             | Input::Answered { .. }
+            | Input::Kept { .. }
             | Input::Opened { .. }
             | Input::Lost { .. } => ReadAt::Unsaid,
+            // Only this person's tabs keep things on their device.
+            Input::Added { .. } => ReadAt::Own,
         }
     }
 }

@@ -2008,9 +2008,12 @@ dependencies = [
 name = "prosopon"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
  "prodrome-json",
+ "proptest",
  "serde",
  "serde_json",
+ "sha2",
  "ts-rs",
  "viewtree",
 ]
@@ -2069,6 +2072,7 @@ version = "0.0.0"
 dependencies = [
  "components",
  "prodrome-core",
+ "prodrome-json",
  "prosopon",
  "prosopon-store",
  "serde",

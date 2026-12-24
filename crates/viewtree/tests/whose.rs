@@ -21,8 +21,19 @@ viewtree::kinded!(Slot: Rows, Sorted);
 #[derive(Debug, Clone, FromJson)]
 #[serde(tag = "type")]
 enum Wired {
-    Loading { ask: Handle },
-    Rows { ask: Handle, rows: Vec<u8>, at: At },
+    Loading {
+        ask: Handle,
+    },
+    Rows {
+        ask: Handle,
+        rows: Vec<u8>,
+        at: At,
+    },
+    /// The rows of a source that only the person writes to.
+    Own {
+        ask: Handle,
+        rows: Vec<u8>,
+    },
 }
 
 impl Frontier for Wired {
@@ -30,6 +41,7 @@ impl Frontier for Wired {
         match self {
             Wired::Loading { .. } => ReadAt::Unread,
             Wired::Rows { at, .. } => ReadAt::State(at.clone()),
+            Wired::Own { .. } => ReadAt::Own,
         }
     }
 }
@@ -138,7 +150,10 @@ impl Hosted for List {
             Wired::Loading { ask: handle } => ask(handle).map(|slot| Msg::Read(slot, None)),
             Wired::Rows {
                 ask: handle, rows, ..
-            } => ask(handle).map(|slot| Msg::Read(slot, Some(rows))),
+            }
+            | Wired::Own { ask: handle, rows } => {
+                ask(handle).map(|slot| Msg::Read(slot, Some(rows)))
+            }
         }
     }
     type Reply = Wired;
@@ -199,6 +214,19 @@ fn a_reading_of_their_write_is_let_in_whenever_the_write_is_named() {
         read(&mut host, &[1, 2, 9], held, refused);
         assert_eq!(host.waiting(), 0);
     }
+}
+
+/// Both models take it, as they take an answer to the person.
+#[test]
+fn what_only_the_person_wrote_never_waits() {
+    let mut host = loaded();
+    read(&mut host, &[1, 2, 9], &[], &[]);
+    assert_ne!(host.waiting(), 0);
+    input(
+        &mut host,
+        &json!({"type": "Own", "ask": 0, "rows": [1, 2, 3, 9]}),
+    );
+    assert_eq!(host.waiting(), 0);
 }
 
 #[test]

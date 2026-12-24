@@ -19,7 +19,8 @@ supplies.
   nothing else here.
 - **`prosopon`**: the vocabulary between a page and its host: `Effect`, `Input`, `Reply`, `Sub`
   and `Slot`, each generic over what an application adds (its context, its own effects, the
-  readings and keys its host keeps), and the pure parts of reading an answer.
+  readings and keys its host keeps), the pure parts of reading an answer, and what a device keeps for a page
+  (`Device`, `Thing`, `Keeping`).
 - **`prosopon-counter`**: a counter, the smallest page and the README's first command.
 - **`prosopon-example`**: a counter, a feed a clock adds to, a keyed list with a field per row, a Typst block, and tasks kept in a store.
   It depends on `viewtree`, `prosopon` and the Prodrome's JSON crate alone. Its scene test
@@ -30,7 +31,9 @@ supplies.
   effects that need nothing of an application (`effects.ts`: `Get`, `Post`, `Timer`, `Focus`,
   `Scroll`, `Copy`, `Toast`, `Mark`). Sources are listened to in `sources.ts`: `At`
   (through a clock port), `Frames`, `Stream` and `Keys`, and for a page that writes, its store and
-  the notice of its newest undoable write (`sources.page`). `typeset.ts` is a door for blocks that
+  the notice of its newest undoable write (`sources.page`). `device.ts` keeps a set of things on the
+  device, which only grows until the person forgets it: the effects `Keep` and `Forget`, and the source
+  `Device`, which tells what this tab or another added. `typeset.ts` is a door for blocks that
   are pages of one Typst document (below).
 - **`prosopon-slides`**: a slide deck to present from: the deck's pages and their notes, the
   place in it, next and back as steps, a presenter's view, the keys, and the place in the address.
@@ -86,8 +89,11 @@ named before the reading or after it (`Host::wrote` then shows the model now). A
 before its first answer, of the same kind, stays the person's. A source that says it has read
 nothing yet has not loaded. A page that seals its own writes (`page::Paged`) needs no host for
 this: its model knows which of them the store has not answered (`Program::unanswered`), and a
-message that answers one, taken or refused, is the person's. Any other reading, including another
-device's fold that lacks the person's write, leaves the page as it was when it would move the window. A program has
+message that answers one, taken or refused, is the person's. A source that only the person writes
+to, on this page or another tab, says so in place of a state (`ReadAt::Own`). What it reads goes to
+both models, so it shows at once and lets in nothing of another source. Any other reading, including
+another device's fold that lacks the person's write, leaves the page as it was when it would move the
+window. A program has
 no cause code to write. The laws are in `docs/cause-derived.md`.
 
 ## Dependencies point one way

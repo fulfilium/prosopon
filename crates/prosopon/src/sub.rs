@@ -23,6 +23,9 @@ pub enum Sub<L, K> {
     Stream {
         path: String,
     },
+    /// `Input::Added` whenever this device keeps more, by this tab or another, from what it held
+    /// when the page opened.
+    Device,
     /// `Input::Heard` with a `Keyed` for each key pressed.
     Keys {
         keys: BTreeSet<K>,
@@ -55,6 +58,11 @@ pub fn watch<H, A, L, K, S>(ask: H, local: L) -> Listens<H, A, L, K, S> {
 #[must_use]
 pub fn stream<H, A, L, K, S>(ask: S, path: String) -> Listens<H, A, L, K, S> {
     (Slot::Streamed(ask), Sub::Stream { path })
+}
+
+#[must_use]
+pub fn device<H, A, L, K, S>(ask: S) -> Listens<H, A, L, K, S> {
+    (Slot::Streamed(ask), Sub::Device)
 }
 
 #[must_use]
