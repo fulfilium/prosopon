@@ -49,10 +49,11 @@ pub enum Tag {
     /// browser draws each.
     Progress,
     Meter,
+    Time,
 }
 
 impl Tag {
-    pub const ALL: [Tag; 36] = [
+    pub const ALL: [Tag; 37] = [
         Tag::Div,
         Tag::Section,
         Tag::H2,
@@ -89,6 +90,7 @@ impl Tag {
         Tag::Td,
         Tag::Progress,
         Tag::Meter,
+        Tag::Time,
     ];
 
     #[must_use]
@@ -140,6 +142,7 @@ impl Tag {
             Tag::Td => "td",
             Tag::Progress => "progress",
             Tag::Meter => "meter",
+            Tag::Time => "time",
         }
     }
 }

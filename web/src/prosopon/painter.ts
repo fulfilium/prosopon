@@ -2,6 +2,7 @@
 
 import { EVENTS, OP, TAGS } from "../wire/generated/viewtree"
 import files from "./files"
+import { instant } from "./instant"
 import { pressed } from "./press"
 
 export namespace painter {
@@ -180,6 +181,9 @@ export namespace painter {
       } else if (name === "src") {
         if (door.owns(value)) e.setAttribute(name, value)
         else e.removeAttribute(name)
+      } else if (name === "data-instant" && e instanceof HTMLTimeElement) {
+        e.setAttribute(name, value)
+        instant(e, value)
       } else if (name !== "href") e.setAttribute(name, value)
       else {
         const h = hrefOf(value, door.owns)

@@ -4,7 +4,7 @@ use std::fmt::Debug;
 use viewtree::gap::Mark;
 use viewtree::node::{Element, Kids};
 use viewtree::optic::{Optic, Prism, Put, Then, over};
-use viewtree::{Attr, Node, Painter};
+use viewtree::{Attr, Moment, Node, Painter};
 
 use crate::disclosure::Fold;
 use crate::field::{AnyKind, Case, Keyed, Said};
@@ -129,6 +129,21 @@ pub fn required_is_lit_once<M>(view: &Node<M>, options: usize) {
         .filter(|e| e.selected.is_some() && e.touch.is_some())
         .count();
     assert_eq!(handled, options - 1, "{handled} options take a touch");
+}
+
+/// An instant on a page is its moment and nothing else: one element with no words and no handler, whose moment reads
+/// back. The browser writes the words, so no zone or language reaches the view.
+#[doc(alias = "instant")]
+pub fn instant_is_its_moment<M>(view: &Node<M>, moment: Moment) {
+    let mut all = Vec::new();
+    elements(view, &mut all);
+    let [e] = all.as_slice() else {
+        panic!("an instant is one element, not {}", all.len());
+    };
+    assert_eq!((e.tag, e.text.as_str()), (viewtree::Tag::Time, ""));
+    assert!(e.touch.is_none(), "an instant takes a touch");
+    let said = e.attrs.iter().find(|(a, _)| *a == Attr::Data("instant"));
+    assert_eq!(said.and_then(|(_, v)| Moment::read(v)), Some(moment));
 }
 
 /// An option of a chip row is pressed exactly when `lit` holds it.
