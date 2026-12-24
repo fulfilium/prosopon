@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use components::{
     Action, Actions, Answered, Back, Body, Chosen, Disclosure, Empty, Field, Fold, Go, Heard,
-    Inset, Kind, LayerId, Layout, Opener, Share, Sheet, Tick, Tone, Typed, action_sheet, button,
+    Inset, Keyed, LayerId, Layout, Opener, Share, Sheet, Tick, Tone, Typed, action_sheet, button,
     button_unavailable, checkbox, chips, choice, column, field, item, label, list, numbered, page,
     row,
 };
@@ -298,7 +298,7 @@ fn shelf(known: &Known<Recipes>) -> Node<Act> {
     let searching = Field::new(
         "search",
         "Search",
-        Kind::Search { most: None },
+        Keyed::Search { most: None },
         search.as_str(),
     );
     let add = Go::Act(Act::Show(Screen::Adding(
@@ -364,13 +364,13 @@ fn form(heading: &str, draft: &Draft, shut: Screen) -> Option<Node<Act>> {
     let title = Field::new(
         "title",
         "Title",
-        Kind::Line { most: None },
+        Keyed::Line { most: None },
         draft.title.as_str(),
     );
     let time = Field::new(
         "time",
         "Time in minutes",
-        Kind::Line { most: None },
+        Keyed::Line { most: None },
         draft.time.as_str(),
     );
     let courses = choice(
@@ -397,7 +397,7 @@ fn form(heading: &str, draft: &Draft, shut: Screen) -> Option<Node<Act>> {
         .iter()
         .map(|(&n, words)| {
             let id = format!("ingredient-{n}");
-            let line = Field::new(id, "Ingredient", Kind::Line { most: None }, words.as_str());
+            let line = Field::new(id, "Ingredient", Keyed::Line { most: None }, words.as_str());
             let typed = draft.clone();
             let mut without = draft.clone();
             without.ingredients.remove(&n);

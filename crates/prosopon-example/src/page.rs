@@ -1,6 +1,6 @@
 use components::lists::{Answered, list};
 use prodrome_json::FromJson;
-use prosopon::{Never, Nothing, Reply, ToastKind, answered};
+use prosopon::{Never, Reply, ToastKind, answered};
 use prosopon_store::shelf::{Object, Shelf};
 use viewtree::kit::{button, para};
 use viewtree::node::block;
@@ -294,12 +294,14 @@ fn typeset_answered(count: i64, answer: Answer<Text>) -> Vec<Effect> {
     }
 }
 
-/// An input says nothing to this page but an answer.
-fn heard(input: prosopon::Input<Nothing, Never, Ask, Never>) -> Option<Act> {
+/// An input says nothing to this page but an answer: it keeps nothing, and has no other ask and no
+/// surroundings.
+fn heard(input: prosopon::Input<Never, Never, Ask, Never>) -> Option<Act> {
     match input {
         prosopon::Input::Answered { ask, answer } => Some(Act::Answered(ask, answer)),
-        prosopon::Input::Context(Nothing {}) | prosopon::Input::Kept { .. } => None,
-        prosopon::Input::Held { ask: never, .. }
+        prosopon::Input::Kept { .. } => None,
+        prosopon::Input::Context(never)
+        | prosopon::Input::Held { ask: never, .. }
         | prosopon::Input::Added { ask: never, .. }
         | prosopon::Input::Heard { ask: never, .. }
         | prosopon::Input::Opened { ask: never }
