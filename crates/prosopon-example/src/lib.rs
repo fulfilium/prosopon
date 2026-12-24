@@ -13,7 +13,7 @@ pub mod row;
 pub mod task;
 pub mod tasks;
 
-use prosopon::{Never, Nothing};
+use prosopon::Never;
 use viewtree::page::Paged;
 use viewtree::reads::Reads;
 use viewtree::{Beside, Handle};
@@ -26,7 +26,7 @@ pub use row::{Row, RowId, Rows};
 pub type Effect = prosopon::Effect<Ask, Never, Never>;
 
 /// What the host tells this program, as it prints it: each ask a handle, and an answer's body beside it.
-pub type Wire = prosopon::Input<Nothing, Handle, Handle, Handle, Beside>;
+pub type Wire = prosopon::Input<Never, Handle, Handle, Handle, Beside>;
 
 /// The page under its runtime, as the host drives it.
 pub type ExampleProgram = Paged<Example>;

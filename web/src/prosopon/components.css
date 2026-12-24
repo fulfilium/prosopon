@@ -211,7 +211,7 @@
   color: var(--ink-muted);
 }
 
-/* Do one thing (`Button`): filled. A gesture drives it, so the browser leaves it its pan and zoom, and its own click and
+/* Do one thing (`Button`): filled, and by its tone quiet (words alone) or destructive (filled in `--destructive`). A gesture drives it, so the browser leaves it its pan and zoom, and its own click and
    long-press menu do nothing. One that is waiting or cannot be pressed is pale, and says why in `.why`, on a line of
    its own under the label. */
 .button {
@@ -231,6 +231,17 @@
   touch-action: manipulation;
   -webkit-touch-callout: none;
   user-select: none;
+}
+
+.button.quiet {
+  border-color: transparent;
+  background: none;
+  color: var(--primary);
+}
+
+.button.destructive {
+  border-color: var(--destructive);
+  background: var(--destructive);
 }
 
 .button[aria-disabled="true"] {
@@ -385,6 +396,10 @@
   font: var(--t-body) / 1 var(--f-sans);
   text-align: center;
   cursor: pointer;
+}
+
+.actions .action.quiet {
+  color: var(--ink-muted);
 }
 
 .actions .action.destructive {
@@ -850,10 +865,11 @@ body:has(#view.tiled) {
   align-items: center;
   justify-content: space-between;
   gap: var(--s-3);
+  box-sizing: border-box;
   max-width: 40rem;
   min-height: var(--tap);
   margin: 0 auto calc(var(--s-4) + max(0px, env(safe-area-inset-bottom) - var(--stand, 0px)));
-  padding: 0 var(--s-2) 0 var(--s-4);
+  padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4);
   border-radius: var(--r-card);
   background: var(--ink);
   color: var(--surface);
@@ -864,20 +880,29 @@ body:has(#view.tiled) {
   inset-inline: calc(var(--foot-left, 0px) + var(--s-3)) calc(var(--foot-right, 0px) + var(--s-3));
 }
 
+/* The press is a thumb's height and takes the box's room above and below, so a notice of one line keeps its height. */
 .toast button {
   flex: none;
+  margin-block: calc(-1 * var(--s-2));
   min-height: var(--tap);
   min-width: var(--tap);
   padding: 0 var(--s-3);
   border: 0;
   background: none;
-  color: inherit;
   font: 600 var(--t-body) / 1 var(--f-sans);
-  text-decoration: underline;
   cursor: pointer;
 }
 
-/* The one line for writes kept on this device, the root's last child, drawn by the runtime. The page may set its
+/* A press on a bar whose colours are its own, a notice's or a quiet one in a line at the foot: the bar's ink, underlined.
+   `--primary` cannot be read on it. */
+.toast button,
+.pinned .button.quiet {
+  color: inherit;
+  text-decoration: underline;
+}
+
+/* The lines at the foot (`viewtree::gap::pinned`): the one for writes kept on this device, which the runtime draws as
+   the root's last child, and a page's own, each words with the things to do about them after them. The page may set their
    colours, `--offline` under the words and `--on-offline` for them; unset, they are a notice's. */
 :where(:root) {
   --offline: var(--ink);
@@ -888,11 +913,29 @@ body:has(#view.tiled) {
   background: var(--offline);
 }
 
+.pinned:empty {
+  display: none;
+}
+
 .pinned > * {
   margin: 0;
   padding: 0.5rem 1rem;
   color: var(--on-offline);
   font-size: 0.85rem;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-height: var(--tap);
+  max-width: 40rem;
+  margin: 0 auto;
+}
+
+.line p {
+  margin: 0;
 }
 
 /* The named layouts of `components::layout`: how the views of one run sit inside the view that holds them. */
