@@ -126,10 +126,24 @@ fn differing<'a, M: Clone>(
         .collect()
 }
 
-/// Painting `b` over `a` patches nothing: they draw the same.
+/// Painting `b` over `a` patches nothing: they draw the same. A lazy part that kept its hash is not drawn to see it, also
+/// where an element that only holds it stands around it, as a list's `li` does.
 fn drawn_alike<M: Clone>(a: &Node<M>, b: &Node<M>) -> bool {
-    matches!((a, b), (Node::Lazy(a), Node::Lazy(b)) if a.hash == b.hash)
-        || Painter::start(a.clone()).0.paint(b.clone()).is_empty()
+    let kept = match (a, b) {
+        (Node::Lazy(a), Node::Lazy(b)) => a.hash == b.hash,
+        (Node::Element(a), Node::Element(b)) => match (&a.kids, &b.kids) {
+            (Kids::Plain(x), Kids::Plain(y)) => {
+                (a.tag, &a.attrs) == (b.tag, &b.attrs)
+                    && a.on.is_empty()
+                    && b.on.is_empty()
+                    && x.len() == y.len()
+                    && x.iter().zip(y).all(|(x, y)| drawn_alike(x, y))
+            }
+            _ => false,
+        },
+        _ => false,
+    };
+    kept || Painter::start(a.clone()).0.paint(b.clone()).is_empty()
 }
 
 /// Every row of a view that is in no other row, in document order.
