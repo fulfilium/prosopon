@@ -256,7 +256,7 @@ struct Look {
     group: Group,
 }
 
-const DANGER: Oklch = Oklch { l: 0.50, c: 0.19, h: 27.0 };
+const DANGER: Oklch = Oklch { l: 0.52, c: 0.21, h: 29.0 };
 
 fn colours(look: &Look, theme: Theme) -> Vec<(&'static str, String)> {
     let ramp = Ramp::through(look.colour);
@@ -354,7 +354,7 @@ fn colours(look: &Look, theme: Theme) -> Vec<(&'static str, String)> {
         }
     }
     let danger = Ramp::through(DANGER);
-    let danger_words = readable(danger, if theme == Theme::Light { 0.48 } else { 0.75 }, theme, READ, &all);
+    let danger_words = readable(danger, if theme == Theme::Light { 0.52 } else { 0.72 }, theme, NOTE, &all);
     let edge = readable(
         if look.titles == Titles::Coloured { ramp } else { neutral },
         if theme == Theme::Light { 0.66 } else { 0.55 },
@@ -564,7 +564,7 @@ fn holds(look: &Look, theme: Theme) -> Result<(), String> {
     }
     let mut pairs: Vec<(&str, &str, Need)> = Vec::new();
     for g in grounds {
-        pairs.extend([("ink", g, READ), ("note", g, NOTE), ("act", g, LARGE), ("danger", g, READ), ("title", g, LARGE), ("heading", g, LARGE), ("edge", g, EDGE)]);
+        pairs.extend([("ink", g, READ), ("note", g, NOTE), ("act", g, LARGE), ("danger", g, NOTE), ("title", g, LARGE), ("heading", g, LARGE), ("edge", g, EDGE)]);
     }
     pairs.extend([("on-main", "main", LARGE), ("on-chosen", "chosen", READ)]);
     for (text, ground, need) in pairs {

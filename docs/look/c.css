@@ -17,7 +17,7 @@
   --diamond-line: #bebd84;
   --rule: #d9dad4;
   --edge: #83847d;
-  --danger: #8e0414;
+  --danger: #c50807;
   --scrim: #16161199;
   --t-title: 800 3.0518rem / 1.167 "Mona Sans", system-ui, sans-serif;
   --t-title-tracking: -0.02em;
@@ -105,7 +105,7 @@
     --diamond-line: #6a6700;
     --rule: #383931;
     --edge: #a2a29b;
-    --danger: #fdcabd;
+    --danger: #f6a792;
     --scrim: #0000008c;
   }
 }

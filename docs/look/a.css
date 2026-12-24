@@ -17,7 +17,7 @@
   --diamond-line: #d9a8a6;
   --rule: #ecc5c2;
   --edge: #ac6669;
-  --danger: #65010f;
+  --danger: #ad0009;
   --scrim: #19151199;
   --t-title: 600 2.2032rem / 1.248 "Crimson Pro", Georgia, serif;
   --t-title-tracking: -0.005em;
@@ -105,7 +105,7 @@
     --diamond-line: #9d5256;
     --rule: #6a363b;
     --edge: #d5a2a1;
-    --danger: #ffe0d7;
+    --danger: #fdbcaa;
     --scrim: #0000008c;
   }
 }

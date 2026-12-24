@@ -17,7 +17,7 @@
   --diamond-line: #97b3e8;
   --rule: #cfd3d9;
   --edge: #74777d;
-  --danger: #5c010e;
+  --danger: #a8000a;
   --scrim: #14161b99;
   --t-title: 700 1.7280rem / 1.302 system-ui, sans-serif;
   --t-title-tracking: -0.02em;
@@ -105,7 +105,7 @@
     --diamond-line: #2d5e9e;
     --rule: #30333a;
     --edge: #a5a8ae;
-    --danger: #ffd2c6;
+    --danger: #fab4a0;
     --scrim: #0000008c;
   }
 }
