@@ -28,7 +28,7 @@ export namespace stream {
   }
   const CLOSED = 2
 
-  // `id` is the last one the server has given this stream, as `EventSource` counts it; empty when it gave none.
+  // `id` is the last one the server has given this stream, kept over a socket made anew; empty when it has given none.
   export type Ends = { readonly frame: (data: string, id: string) => void; readonly opened?: () => void; readonly gaveUp?: () => void }
 
   // The slow tick is for a tab that stays shown and online while the box restarts; `back` opens nothing unless the
@@ -71,7 +71,7 @@ export namespace stream {
       // A socket that was replaced is heard no more.
       const heard = (k: () => void): void => void (at === s && k())
       at.addEventListener("open", () => heard(() => ((h = step(h, { type: "Opened" })), ends.opened?.())))
-      at.addEventListener("message", e => heard(() => ((after = e.lastEventId), ends.frame(e.data, after))))
+      at.addEventListener("message", e => heard(() => ((after = e.lastEventId || after), ends.frame(e.data, after))))
       at.addEventListener("error", () => heard(() => give(at, { type: "Failed", closed: at.readyState === CLOSED })))
       return at
     }
