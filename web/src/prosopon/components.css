@@ -683,6 +683,7 @@ textarea.field-input {
   border: 2px solid var(--rule);
   border-radius: var(--r-card);
   overflow: hidden;
+  padding: var(--s-3);
 }
 
 .sourcefield-preview[data-preview="Stale"] {
