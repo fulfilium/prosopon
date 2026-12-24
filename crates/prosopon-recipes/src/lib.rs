@@ -12,8 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use components::{
     Action, Actions, Answered, Back, Body, Chosen, Disclosure, Empty, Field, Fold, Go, Heard,
     Inset, Keyed, LayerId, Layout, Opener, Share, Sheet, Tick, Tone, Typed, action_sheet, button,
-    button_unavailable, checkbox, chips, choice, column, field, item, label, list, numbered, page,
-    row,
+    checkbox, chips, choice, column, field, item, label, list, numbered, page, row,
 };
 use prodrome_json::FromJson;
 use prosopon::never::Never;
@@ -229,13 +228,14 @@ impl Page for Recipes {
 }
 
 fn forgetting() -> Option<Node<Act>> {
-    let asked = "Forget everything on this device? The box goes back to the recipes it came with. \
-                 This cannot be undone.";
     let forget = Action::new("Forget everything", Tone::Destructive, Act::Forget);
     Actions::new(forget, Vec::new()).ok().map(|actions| {
         action_sheet(
-            &sheet(asked, "forgetting"),
-            &actions,
+            &sheet("Forget everything on this device?", "forgetting"),
+            &actions.asked(
+                "The box goes back to the recipes it came with. This cannot be undone.",
+                "Keep everything",
+            ),
             Clone::clone,
             Act::Show(Screen::Box),
         )
@@ -323,7 +323,7 @@ fn shelf(known: &Known<Recipes>) -> Node<Act> {
         .with("unkept", column(unkept(known)))
         .with("cards", cards)
         .with("more", more);
-    let body = Body::Acting(column(body), "Add".into(), add);
+    let body = Body::Acting(column(body), "Add".into(), Ok(add));
     page("Recipes", Back::Nowhere, body)
 }
 
@@ -413,13 +413,13 @@ fn form(heading: &str, draft: &Draft, shut: Screen) -> Option<Node<Act>> {
         .collect();
     let mut longer = draft.clone();
     longer.another_row();
-    let save = match draft.recipe().err() {
-        None => button("Save", Go::Act(Act::Save)),
-        Some(why) => button_unavailable("Save", why.words()),
+    let save = match draft.recipe() {
+        Ok(_) => Ok(Go::Act(Act::Save)),
+        Err(why) => Err(why.words().to_owned()),
     };
     sheet(heading, "form").drawn(Act::Show(shut), || {
         let add = button("Add ingredient", Go::Act(Act::Write(longer)));
-        vec![column([
+        let body = column([
             (
                 "title",
                 field(&title, write(|draft, words| draft.title = words)),
@@ -432,8 +432,8 @@ fn form(heading: &str, draft: &Draft, shut: Screen) -> Option<Node<Act>> {
             ("tags", tags),
             ("ingredients", column(rows)),
             ("longer", add),
-            ("save", save),
-        ])]
+        ]);
+        Body::Acting(body, "Save".into(), save)
     })
 }
 
@@ -468,9 +468,9 @@ fn one(known: &Known<Recipes>, id: &str, recipe: &Recipe, over: &Over) -> Node<A
     let lying = match over {
         Over::Nothing => None,
         Over::Menu => {
-            let edit = Action::new("Edit", Tone::Plain, More::Edit);
+            let edit = Action::new("Edit", Tone::Quiet, More::Edit);
             let rest = vec![
-                Action::new("Share", Tone::Plain, More::Share),
+                Action::new("Share", Tone::Quiet, More::Share),
                 Action::new("Delete", Tone::Destructive, More::Delete),
             ];
             Actions::new(edit, rest).ok().map(|actions| {
@@ -492,10 +492,9 @@ fn one(known: &Known<Recipes>, id: &str, recipe: &Recipe, over: &Over) -> Node<A
         Over::Confirm => Actions::new(Action::new("Delete", Tone::Destructive, ()), Vec::new())
             .ok()
             .map(|actions| {
-                let asked = "Delete this recipe? It goes for everyone who shares the box.";
                 action_sheet(
-                    &sheet(asked, "confirm"),
-                    &actions,
+                    &sheet("Delete this recipe?", "confirm"),
+                    &actions.asked("It goes for everyone who shares the box.", "Keep it"),
                     |()| Act::Delete,
                     Act::Show(show(Over::Nothing)),
                 )
@@ -508,14 +507,14 @@ fn one(known: &Known<Recipes>, id: &str, recipe: &Recipe, over: &Over) -> Node<A
     };
     let read = column([
         ("summary", label(summary.as_str())),
-        ("more", button("More", Go::Act(Act::Show(show(Over::Menu))))),
         ("ingredients", column(ingredients)),
         ("steps", numbered(steps)),
     ]);
     let body = view! { Div "" [ read, lying, ] };
     page(
         recipe.title.words(),
-        Back::To("Recipes".into(), Go::Act(Act::Show(Screen::Box))),
+        Back::To("Recipes".into(), Go::Act(Act::Show(Screen::Box)))
+            .beside("More", Go::Act(Act::Show(show(Over::Menu)))),
         body,
     )
 }

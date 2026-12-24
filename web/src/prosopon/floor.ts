@@ -3,9 +3,8 @@
 // from the bottom up. A thing stands on the layers under its own; a sheet covers them instead, so nothing that stands
 // under it lifts it, and a notice stands on the sheet or on what it covers, whichever reaches higher.
 //
-// `watch` publishes three readings. `--stand`, on each thing, is where its bottom edge is. `--floor`, on the root and on
-// each tile that scrolls itself, is the top of what stands there, which a page's main act stands on. `--room` is the
-// room the page ends in, so that its last row scrolls clear of the foot.
+// `watch` publishes two readings. `--stand`, on each thing, is where its bottom edge is. `--room`, on the root and on
+// each tile that scrolls itself, is the room the page ends in, so that its last row scrolls clear of the foot.
 //
 // On a tiled page each tile scrolls itself and has its own foot: the things drawn in it, the things outside every tile
 // where the tile reaches the window's bottom, and the sheets. The window's foot is every thing, so that what stands
@@ -143,7 +142,7 @@ export namespace floor {
       })
       // A tile that no longer scrolls itself reads the window's foot again.
       for (const alone of document.querySelectorAll<HTMLElement>(":not(.tiled) > .tile"))
-        for (const name of ["--floor", "--room"]) alone.style.removeProperty(name)
+        alone.style.removeProperty("--room")
 
       const tiles = [...document.querySelectorAll<HTMLElement>(TILE)]
       const outside = things.filter(t => t.tile === null || STANDS[t.layer] === "Over")
@@ -163,7 +162,6 @@ export namespace floor {
         const scroller = at ?? root
         const place = placeOf(scroller)
         place.held = held(place.held, now)
-        set(scroller, "--floor", top(place.held))
         room(scroller, top(now))
       }
     }
