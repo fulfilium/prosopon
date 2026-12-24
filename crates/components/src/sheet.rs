@@ -56,7 +56,6 @@ pub enum Out {
 pub struct Sheet {
     layer: LayerId,
     disclosure: Disclosure,
-    fold: Fold,
     shown: Share,
     inset: Inset,
     opener: Opener,
@@ -76,7 +75,6 @@ impl Sheet {
         Self {
             layer,
             disclosure: Disclosure::new(header, fold, body_id),
-            fold,
             shown,
             inset,
             opener,
@@ -98,7 +96,7 @@ impl Sheet {
 
     #[must_use]
     pub fn is_drawn(&self) -> bool {
-        self.fold == Fold::Open || self.shown != Share::EMPTY
+        self.disclosure.fold() == Fold::Open || self.shown != Share::EMPTY
     }
 
     /// The scrim over the page, the grabber, and the sheet, in that order, none of it when the sheet is not drawn. A
@@ -137,7 +135,7 @@ impl Sheet {
     /// say of a shut one.
     #[must_use]
     pub fn step(&self, ev: Ev) -> Vec<Out> {
-        match (self.fold, ev) {
+        match (self.disclosure.fold(), ev) {
             (Fold::Shut, Ev::Flip) => vec![Out::Became(Fold::Open)],
             (Fold::Shut, Ev::Dismiss) => vec![],
             (Fold::Open, Ev::Flip | Ev::Dismiss) => {

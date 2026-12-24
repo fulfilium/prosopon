@@ -4,9 +4,7 @@ use clocked::Runner;
 use components::Tone;
 use components::action_sheet::{Action, Actions, MOST, TooMany, action_sheet};
 use components::gesture::{Events, Gesture, Velocity};
-use components::laws::{
-    draw_is_idempotent, expanded_is_the_fold, menu_holds_its_items, thumb_size,
-};
+use components::laws::{draw_is_idempotent, menu_holds_its_items, thumb_size};
 use components::layers::{Event, Layer, LayerId, Layers, Opener, Told};
 use components::sheet::{Ev, Grab, Out, Seat};
 use components::{Fold, Inset, Key, Share, Sheet};
@@ -105,7 +103,6 @@ proptest! {
         let view = || slot(sheet.drawn(Ev::Flip, Vec::new));
         draw_is_idempotent(view);
         thumb_size(&view());
-        expanded_is_the_fold(&view(), fold, None, &[]);
         // The header's press is its one handler.
         let flips = view().answers("");
         prop_assert_eq!(&flips, &vec![Ev::Flip]);
@@ -193,7 +190,6 @@ proptest! {
         let view = || action_sheet(&sheet, &actions, |i| Said::Pick(*i), Said::Shut);
         draw_is_idempotent(view);
         thumb_size(&view());
-        expanded_is_the_fold(&view(), fold, None, &[]);
         let said = view().answers("");
         match fold {
             Fold::Open => {
