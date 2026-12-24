@@ -8,3 +8,5 @@
 - Breaking: `prosopon::Input::Heard` has `id`, the last id the stream's server gave (empty for a key), and `stream.ts` hands it beside the data to `Ends.frame`. A pattern that names every field of `Heard` needs `id` or `..`.
 - Breaking: `stream.open` of `web/src/prosopon/stream.ts` returns `{ close, look }`, gives up at once when the browser goes offline, and calls `make` with the last id heard. Call `.close` where the returned function was called; a `Wake` takes `(back, gone)`.
 - Breaking: `prosopon::Sub::Stream` holds `from`, of a type the application chooses (`Sub<L, K, W = String>`), where it held `path`. A page reads `source.from`.
+- A page with many instants opens sooner: their words come from two formatters made once. A zone that the device changes while the page is open shows after the next load.
+- A stream no longer forgets the last id when a socket made anew hears a frame without one, so the next `look` or reconnect asks from there and not from the start.
