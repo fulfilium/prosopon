@@ -1196,7 +1196,6 @@ body:has(#view.tiled) {
   max-width: 22rem;
   margin-inline: auto;
   aspect-ratio: 1;
-  background: #fff;
 }
 
 .camera-code svg {

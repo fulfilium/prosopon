@@ -39,6 +39,8 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   `YYYY-MM-DD`). The `most` of a `Keyed` kind is an optional limit in characters (`maxlength`). A `Said::Refused(words)` is
   drawn once, under the field, which is `aria-invalid` and `aria-describedby` it. The page's `id` for it is also the
   `data-field` that `Focus` names.
+- `code(&code, words)` draws a `Code`, a text as a square of dark and light modules that a phone's camera reads, as a
+  picture that `words` names. `Code::of(text)` refuses a text too long for one. It is dark on white in both themes.
 - `field(&field, act)` draws a `Field` and turns what the control hears, `Heard` or `Typed` by its kind, into the caller's
   message with `act`.
 - `gesture::Recogniser` is the one pointer machine, on the clock `Events`: the host's edge parses the browser into
