@@ -57,7 +57,7 @@ jobs:
               mkdir -p web/src/wire/generated
               cp --no-preserve=mode "$types"/*.ts web/src/wire/generated/
               tsc -p web
-              scripts/web-test.sh web/test/framework.test.ts web/test/pointer.test.ts web/test/announce.test.ts web/test/floor.test.ts web/test/hosts.test.ts web/test/writes.test.ts
+              scripts/web-test.sh web/test/framework.test.ts web/test/pointer.test.ts web/test/announce.test.ts web/test/floor.test.ts web/test/hosts.test.ts web/test/writes.test.ts web/e2e/video.test.ts
           - name: scenes of example
             keep: .#prosopon-ts .#prosopon-example-wasm .#prosopon-example-wasm.cargoArtifacts
             run: scripts/web-test.sh web/e2e/example.test.ts
@@ -86,7 +86,7 @@ jobs:
               .#prosopon-hosts-wasm .#prosopon-hosts-wasm.cargoArtifacts
               .#prosopon-gallery-wasm .#prosopon-gallery-wasm.cargoArtifacts
               .#prosopon-recipes-wasm .#prosopon-recipes-wasm.cargoArtifacts
-            run: scripts/web-test.sh web/e2e/counter.test.ts web/e2e/board.test.ts web/e2e/harness.test.ts web/e2e/press.test.ts web/e2e/video.test.ts web/e2e/field.test.ts web/e2e/hosts.test.ts web/e2e/device.test.ts web/e2e/gallery.test.ts web/e2e/recipes.test.ts
+            run: scripts/web-test.sh web/e2e/counter.test.ts web/e2e/board.test.ts web/e2e/harness.test.ts web/e2e/press.test.ts web/e2e/field.test.ts web/e2e/hosts.test.ts web/e2e/device.test.ts web/e2e/gallery.test.ts web/e2e/recipes.test.ts
           # No scene opens the source field's page, so it is built, served by its one command and fetched here.
           - name: source is served
             keep: >-
