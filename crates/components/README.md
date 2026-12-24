@@ -14,8 +14,9 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   presses it). A screen reader's press has only its click's instant. `Go::Act` carries no time.
 - `instant(moment)` writes an instant as the reader's browser does, in their zone and language, right across a change of
   the clocks. A page drawn without a browser shows nothing there.
-- `label(words)` is a label's words. `button(label, go)` does one thing, and is the main act; a `Tone` draws another one: `Tone::Quiet.button(label, go)` waits beside it, and
-  `Tone::Destructive.button(label, go)` takes something away. An action of a sheet takes the same `Tone`. `button_unavailable(label, why)` has no handler and
+- `label(words)` is a label's words. `button(label, go)` does one thing, in words with no box, and
+  `Tone::Destructive.button(label, go)` takes something away. An action of a sheet takes the same `Tone`. No button here is
+  filled: that is the main act, which `Body` alone draws. `button_unavailable(label, why)` has no handler and
   says why to a screen reader (`aria-disabled`, and the words). A press that is on its way is the host's `aria-busy`.
 - `choice(said, &chosen, options, go)` picks one of a few options; `go` gives each option's act or link. `Chosen::Required`
   always has its value among the options, and its lit option takes no touch when it is an act; `Chosen::Optional` may hold none,
@@ -68,11 +69,16 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   `Dismiss`; less, and the page's `Settle` carries the sheet back open. `Seat` is its place in `Layers`: Escape is
   `Dismiss`. Its answers are `Became(Fold)`, and on shutting `Focus(opener)`. The page starts the sheet's `Settle`
   with `Sheet::motion` when its layer is first shown (`sources.painted`), not at the flip.
+- `page(title, bar, body)` is the frame of a page. `Back::To(label, go)` is its way back, and `.beside(label, go)` puts one act at
+  the other end of the same line. `Body::Acting(node, label, act)` gives the page its one main act: `Ok(go)` when it can be
+  done, `Err(why)` when it cannot be done yet, and the act then says why. `Sheet::drawn` takes the same `Body`. A page draws
+  the act beside its title and a sheet at its foot. `laws::one_main_act` checks that no layer has two.
 - `pinned(lines)` draws the lines at the foot of the window, over the end of the page, and nothing with no line;
   `line(words, acts)` is one of them: what there is to say, and the things to do about it ("No connection." beside "Try now").
   The words are the caller's. Both are `viewtree::gap`'s, which draws the line for writes that wait for the connection with them.
 - `action_sheet(&sheet, &actions, pick, dismiss)` is a sheet over one to five `Action`s (a label, a `Tone` and the caller's
-  value), a `menu` of `menuitem`s. A press on an action sends `pick(value)`; the header sends `dismiss`. The page shuts the
+  value), a `menu` of `menuitem`s. For a question, `Actions::asked(words, keep)`
+  says what follows under it, and puts the answer that changes nothing last, where the press that asked often was. A press on an action sends `pick(value)`; the header sends `dismiss`. The page shuts the
   sheet with `Sheet::step`.
 - `Inset` is the keyboard's height, never negative: the host reads it from `visualViewport` (`sources.inset`, and
   `sources.viewport` to hear it move).

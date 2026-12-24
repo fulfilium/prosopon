@@ -4,8 +4,8 @@
 
 use chrono::DateTime;
 use components::{
-    Back, Field, Go, Heard, Keyed, Said, Typed, button, button_unavailable, field, instant, label,
-    page,
+    Back, Field, Go, Heard, Keyed, Said, Typed, button, button_unavailable, column, field, instant,
+    label, page,
 };
 use prodrome::declared::{Datum, Declaration, Declared};
 use prodrome::event::{Actor, Envelope, parse_event, seal_hash};
@@ -170,8 +170,10 @@ impl Board {
         el(Tag::Section)
             .child(el(Tag::H2).child(label(title)).node())
             .child(said)
-            .child(field(&draft, move |heard| Msg::Field(who, heard)))
-            .child(write)
+            .child(column([
+                ("draft", field(&draft, move |heard| Msg::Field(who, heard))),
+                ("write", write),
+            ]))
             .node()
     }
 }
@@ -227,12 +229,15 @@ impl Program for OneBoard {
             Said::Refused(words) => Some(label(words.clone())),
             Said::Quiet => None,
         };
-        let body = el(Tag::Div)
-            .child(board.section(Who::Ada))
-            .child(board.section(Who::Bo))
-            .child(button("Join the two copies", Go::Act(Msg::Join)))
-            .child(refused)
-            .node();
+        let body = column(
+            [
+                ("ada", board.section(Who::Ada)),
+                ("bo", board.section(Who::Bo)),
+                ("join", button("Join the two copies", Go::Act(Msg::Join))),
+            ]
+            .into_iter()
+            .chain(refused.map(|words| ("refused", words))),
+        );
         page("One board, two copies", Back::Nowhere, body)
     }
 }
