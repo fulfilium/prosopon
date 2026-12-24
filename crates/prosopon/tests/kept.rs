@@ -133,7 +133,13 @@ impl Hosted for Shelf {
                 things,
                 ..
             } => ask(handle).map(|Slot::Kept| Added(things)),
-            _ => None,
+            Told::Context(never) => match never {},
+            Told::Held { .. }
+            | Told::Answered { .. }
+            | Told::Kept { .. }
+            | Told::Heard { .. }
+            | Told::Opened { .. }
+            | Told::Lost { .. } => None,
         }
     }
     type Reply = Told;
