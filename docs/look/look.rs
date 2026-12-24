@@ -1,5 +1,5 @@
 //! The functions of docs/look.md, as the drawings use them. `rustc -O look.rs && ./look <directory>` writes one file of
-//! custom properties for each look, and first tries the laws over many colours.
+//! custom properties for each look, and first tries the laws over random colours and papers; a law that fails stops it.
 
 use std::fmt::Write as _;
 
@@ -15,13 +15,16 @@ struct Oklch {
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Srgb([f64; 3]);
 
-fn oklch(l: f64, c: f64, h: f64) -> Oklch {
+const fn oklch(l: f64, c: f64, h: f64) -> Oklch {
     Oklch { l, c, h }
 }
 
 impl Oklch {
     fn linear(self) -> [f64; 3] {
-        let (a, b) = (self.c * self.h.to_radians().cos(), self.c * self.h.to_radians().sin());
+        let (a, b) = (
+            self.c * self.h.to_radians().cos(),
+            self.c * self.h.to_radians().sin(),
+        );
         let l = (self.l + 0.396_337_777_4 * a + 0.215_803_757_3 * b).powi(3);
         let m = (self.l - 0.105_561_345_8 * a - 0.063_854_172_8 * b).powi(3);
         let s = (self.l - 0.089_484_177_5 * a - 1.291_485_548_0 * b).powi(3);
@@ -34,7 +37,12 @@ impl Oklch {
 
     /// The colour a screen shows: the chroma comes down until the colour is in sRGB, and each channel is a whole byte.
     fn shown(self) -> Srgb {
-        let fits = |c: f64| Oklch { c, ..self }.linear().iter().all(|x| (-0.0005..=1.0005).contains(x));
+        let fits = |c: f64| {
+            Oklch { c, ..self }
+                .linear()
+                .iter()
+                .all(|x| (-0.0005..=1.0005).contains(x))
+        };
         let mut c = self.c;
         if !fits(c) {
             let (mut low, mut high) = (0.0, c);
@@ -46,22 +54,35 @@ impl Oklch {
         }
         Srgb(Oklch { c, ..self }.linear().map(|x| {
             let x = x.clamp(0.0, 1.0);
-            let v = if x <= 0.003_130_8 { 12.92 * x } else { 1.055 * x.powf(1.0 / 2.4) - 0.055 };
+            let v = if x <= 0.003_130_8 {
+                12.92 * x
+            } else {
+                1.055 * x.powf(1.0 / 2.4) - 0.055
+            };
             (v * 255.0).round() / 255.0
         }))
     }
 
     fn quiet(self) -> Oklch {
-        Oklch { c: self.c.min(0.35 * (1.0 - self.l)), ..self }
+        Oklch {
+            c: self.c.min(0.35 * (1.0 - self.l)),
+            ..self
+        }
     }
 
     /// The same on a dark ground: chroma in proportion to the distance from it.
     fn quiet_dark(self, paper: Oklch) -> Oklch {
-        Oklch { c: self.c.min(0.35 * (self.l - paper.l).max(0.0) + paper.c), ..self }
+        Oklch {
+            c: self.c.min(0.35 * (self.l - paper.l).max(0.0) + paper.c),
+            ..self
+        }
     }
 
     fn as_text(self) -> Oklch {
-        Oklch { c: self.c.min(0.4 * self.l), ..self }
+        Oklch {
+            c: self.c.min(0.4 * self.l),
+            ..self
+        }
     }
 }
 
@@ -73,7 +94,13 @@ impl Srgb {
 
     fn wcag(self, on: Srgb) -> f64 {
         let y = |c: Srgb| {
-            let [r, g, b] = c.0.map(|x| if x <= 0.040_45 { x / 12.92 } else { ((x + 0.055) / 1.055).powf(2.4) });
+            let [r, g, b] = c.0.map(|x| {
+                if x <= 0.040_45 {
+                    x / 12.92
+                } else {
+                    ((x + 0.055) / 1.055).powf(2.4)
+                }
+            });
             0.2126 * r + 0.7152 * g + 0.0722 * b
         };
         let (a, b) = (y(self) + 0.05, y(on) + 0.05);
@@ -85,7 +112,11 @@ impl Srgb {
         let y = |c: Srgb| {
             let [r, g, b] = c.0.map(|x| x.powf(2.4));
             let y = 0.212_672_9 * r + 0.715_152_2 * g + 0.072_175_0 * b;
-            if y < 0.022 { y + (0.022 - y).powf(1.414) } else { y }
+            if y < 0.022 {
+                y + (0.022 - y).powf(1.414)
+            } else {
+                y
+            }
         };
         let (text, ground) = (y(self), y(on));
         if (text - ground).abs() < 0.0005 {
@@ -113,17 +144,29 @@ impl Ramp {
     /// The ramp whose value at `STRONG` is `colour`.
     fn through(colour: Oklch) -> Ramp {
         let t = STRONG;
-        let (l0, l1) = if colour.l >= t { ((colour.l - t) / (1.0 - t), 1.0) } else { (0.0, colour.l / t) };
+        let (l0, l1) = if colour.l >= t {
+            ((colour.l - t) / (1.0 - t), 1.0)
+        } else {
+            (0.0, colour.l / t)
+        };
         let c1 = 0.02_f64.min(colour.c);
         Ramp {
-            from: oklch(l0, ((colour.c - t * c1) / (1.0 - t)).max(0.0), colour.h - t * SHIFT),
+            from: oklch(
+                l0,
+                ((colour.c - t * c1) / (1.0 - t)).max(0.0),
+                colour.h - t * SHIFT,
+            ),
             to: oklch(l1, c1, colour.h - t * SHIFT + SHIFT),
         }
     }
 
     fn at(self, t: f64) -> Oklch {
         let mix = |a: f64, b: f64| a + (b - a) * t;
-        oklch(mix(self.from.l, self.to.l), mix(self.from.c, self.to.c), mix(self.from.h, self.to.h))
+        oklch(
+            mix(self.from.l, self.to.l),
+            mix(self.from.c, self.to.c),
+            mix(self.from.h, self.to.h),
+        )
     }
 
     /// The tone of the ramp at lightness `l`. Beyond its ends the ramp goes on to black and to white.
@@ -141,43 +184,98 @@ struct Need {
     ratio: f64,
 }
 
-/// Words that are read: a sentence, a note, the words of an act.
-const READ: Need = Need { lc: 75.0, ratio: 7.0 };
-/// A note beside what is read.
-const NOTE: Need = Need { lc: 60.0, ratio: 4.5 };
-/// Large or heavy words: a title, a heading, the words on a filled act.
-const LARGE: Need = Need { lc: 60.0, ratio: 4.5 };
-/// The edge of a control, and its marks.
-const EDGE: Need = Need { lc: 45.0, ratio: 3.0 };
+/// The four needs of typst-design, by the size of the words.
+const SMALL: Need = Need {
+    lc: 90.0,
+    ratio: 7.0,
+};
+const BODY: Need = Need {
+    lc: 75.0,
+    ratio: 7.0,
+};
+const SUBHEAD: Need = Need {
+    lc: 60.0,
+    ratio: 4.5,
+};
+const HEADLINE: Need = Need {
+    lc: 45.0,
+    ratio: 3.0,
+};
 
 impl Need {
-    fn met(self, text: Srgb, on: &[Srgb]) -> bool {
-        on.iter().all(|&g| text.apca(g) >= self.lc && text.wcag(g) >= self.ratio)
+    fn met(self, text: Srgb, on: Srgb) -> bool {
+        text.apca(on) >= self.lc && text.wcag(on) >= self.ratio
     }
 }
 
-#[derive(Clone, Copy, PartialEq)]
+/// What a role needs on the papers, and on a tone that stands on them.
+#[derive(Clone, Copy)]
+struct Reads {
+    paper: Need,
+    tone: Need,
+}
+
+const INK: Reads = Reads {
+    paper: SMALL,
+    tone: BODY,
+};
+const NOTE: Reads = Reads {
+    paper: BODY,
+    tone: SUBHEAD,
+};
+const ACT: Reads = Reads {
+    paper: SUBHEAD,
+    tone: SUBHEAD,
+};
+const EDGE: Reads = Reads {
+    paper: HEADLINE,
+    tone: HEADLINE,
+};
+
+/// Every ground on which words of any role may stand.
+struct Grounds {
+    papers: [Srgb; 3],
+    tones: Vec<Srgb>,
+}
+
+impl Reads {
+    fn met(self, text: Srgb, on: &Grounds) -> bool {
+        on.papers.iter().all(|&g| self.paper.met(text, g))
+            && on.tones.iter().all(|&g| self.tone.met(text, g))
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
 enum Theme {
     Light,
     Dark,
 }
 
 impl Theme {
-    fn away(self, l: f64) -> f64 {
+    fn pick<T>(self, light: T, dark: T) -> T {
         match self {
-            Theme::Light => l - 0.01,
-            Theme::Dark => l + 0.01,
+            Theme::Light => light,
+            Theme::Dark => dark,
         }
+    }
+
+    fn away(self, l: f64) -> f64 {
+        self.pick(l - 0.01, l + 0.01)
     }
 }
 
-/// The first tone, from `start` away from the grounds, that meets `need` on every one of them.
-fn readable(ramp: Ramp, start: f64, theme: Theme, need: Need, on: &[Srgb]) -> Srgb {
+/// The first tone, from `start` away from the grounds, that reads on every one of them.
+fn readable(ramp: Ramp, start: f64, theme: Theme, reads: Reads, on: &Grounds) -> Srgb {
     let mut l = start;
     loop {
         let tone = ramp.tone(l.clamp(0.0, 1.0));
-        let shown = if need.lc >= READ.lc { tone.as_text() } else { tone }.shown();
-        if need.met(shown, on) || !(0.0..=1.0).contains(&l) {
+        let shown = if reads.paper.lc >= BODY.lc {
+            tone.as_text()
+        } else {
+            tone
+        }
+        .shown();
+        if reads.met(shown, on) || !(0.0..=1.0).contains(&l) {
             return shown;
         }
         l = theme.away(l);
@@ -198,284 +296,502 @@ impl Scale {
     }
 }
 
+/// A light ground that leaves room for ink. One that does not is refused where the look is written.
+#[derive(Clone, Copy)]
+struct Day(Oklch);
+
+/// A dark ground that leaves room for light words.
+#[derive(Clone, Copy)]
+struct Night(Oklch);
+
+impl Day {
+    const DARKEST: f64 = 0.955;
+
+    const fn paper(l: f64, c: f64, h: f64) -> Day {
+        assert!(l >= Day::DARKEST && l <= 1.0 && c >= 0.0 && c <= 0.02);
+        Day(oklch(l, c, h))
+    }
+}
+
+impl Night {
+    const LIGHTEST: f64 = 0.22;
+
+    const fn paper(l: f64, c: f64, h: f64) -> Night {
+        assert!(l >= 0.0 && l <= Night::LIGHTEST && c >= 0.0 && c <= 0.02);
+        Night(oklch(l, c, h))
+    }
+}
+
 /// What the one colour is for.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy)]
 enum Colour {
-    /// It is the words of an act, a heading and the main act's ground.
-    Speaks,
+    /// It is the words of an act and the main act's ground.
+    Speaks(Titles),
     /// It is the ground under what the person did, and nothing else.
     Marks,
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy)]
 enum Titles {
     Coloured,
     Ink,
 }
 
-/// What parts one item from the next.
-#[derive(Clone, Copy, PartialEq)]
+/// What parts one item from the next, and one fact from the next.
+#[derive(Clone, Copy)]
 enum Between {
-    Dashes,
-    Hairline,
+    DashesAndDiamonds,
+    HairlinesAndDots,
 }
 
 /// How a group of items stands on the page.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy)]
 enum Group {
     Open,
     Carded,
 }
 
+#[derive(Clone, Copy)]
+enum Corners {
+    Square,
+    /// The corner of a control, in px.
+    Round(f64),
+}
+
+#[derive(Clone, Copy)]
+enum Case {
+    AsWritten,
+    /// Capitals are taller than small letters, so they stand one step lower on the scale.
+    Capitals,
+}
+
+#[derive(Clone, Copy)]
 struct Voice {
     family: &'static str,
     weight: u16,
     tracking: f64,
     stretch: &'static str,
-    capitals: bool,
+    case: Case,
 }
 
+#[derive(Clone, Copy)]
 struct Look {
     name: &'static str,
     colour: Oklch,
     colour_is: Colour,
-    titles: Titles,
-    /// The light paper and the dark one, lightness and chroma; the hue is the paper's own.
-    paper: Oklch,
-    night: Oklch,
+    day: Day,
+    night: Night,
     title: Voice,
     heading: Voice,
+    item: Voice,
     read: Voice,
     control: Voice,
     body: f64,
     ratio: f64,
     title_step: f64,
     unit: f64,
-    corner: f64,
+    corners: Corners,
     between: Between,
     group: Group,
 }
 
-const DANGER: Oklch = Oklch { l: 0.52, c: 0.21, h: 29.0 };
+const DANGER: Oklch = Oklch {
+    l: 0.52,
+    c: 0.21,
+    h: 29.0,
+};
 
-fn colours(look: &Look, theme: Theme) -> Vec<(&'static str, String)> {
+/// Every role that is a colour.
+struct Palette {
+    ground: Srgb,
+    raised: Srgb,
+    sheet: Srgb,
+    fill: Srgb,
+    ink: Srgb,
+    note: Srgb,
+    title: Srgb,
+    heading: Srgb,
+    act: Srgb,
+    main: Srgb,
+    main_held: Srgb,
+    on_main: Srgb,
+    chosen: Srgb,
+    on_chosen: Srgb,
+    diamond: Srgb,
+    diamond_line: Srgb,
+    rule: Srgb,
+    edge: Srgb,
+    danger: Srgb,
+    scrim: Srgb,
+}
+
+impl Palette {
+    fn css(&self, theme: Theme) -> [(&'static str, String); 20] {
+        [
+            ("ground", self.ground.hex()),
+            ("raised", self.raised.hex()),
+            ("sheet", self.sheet.hex()),
+            ("fill", self.fill.hex()),
+            ("ink", self.ink.hex()),
+            ("note", self.note.hex()),
+            ("title", self.title.hex()),
+            ("heading", self.heading.hex()),
+            ("act", self.act.hex()),
+            ("main", self.main.hex()),
+            ("main-held", self.main_held.hex()),
+            ("on-main", self.on_main.hex()),
+            ("chosen", self.chosen.hex()),
+            ("on-chosen", self.on_chosen.hex()),
+            ("diamond", self.diamond.hex()),
+            ("diamond-line", self.diamond_line.hex()),
+            ("rule", self.rule.hex()),
+            ("edge", self.edge.hex()),
+            ("danger", self.danger.hex()),
+            (
+                "scrim",
+                format!("{}{}", self.scrim.hex(), theme.pick("99", "8c")),
+            ),
+        ]
+    }
+}
+
+/// How far the main act stands off its page: WCAG 2 asks 3:1 of a thing that is not words.
+const STANDS: f64 = 3.0;
+
+fn palette(look: &Look, theme: Theme) -> Palette {
     let ramp = Ramp::through(look.colour);
-    let paper = match theme {
-        Theme::Light => look.paper,
-        Theme::Dark => look.night,
-    };
-    let lift = |d: f64| match theme {
-        Theme::Light => Oklch { l: (paper.l + d).min(1.0), c: paper.c * 0.4, ..paper },
-        Theme::Dark => Oklch { l: paper.l + 1.8 * d, ..paper },
+    let paper = theme.pick(look.day.0, look.night.0);
+    let neutral = Ramp {
+        from: oklch(0.0, 0.010, paper.h),
+        to: oklch(1.0, 0.010, paper.h),
     };
     let ground = paper.shown();
-    let raised = lift(if theme == Theme::Light { 0.035 } else { 0.045 }).shown();
-    // What stands over the page: the light paper itself, or a dark one a little nearer.
-    let sheet = match theme {
-        Theme::Light => ground,
-        Theme::Dark => lift(0.02).shown(),
-    };
-    // A quiet tone `d` away from the paper.
+    // What stands over the page: the light paper itself, which the scrim parts from its page, or a dark one a little nearer.
+    let sheet = theme
+        .pick(
+            paper,
+            Oklch {
+                l: paper.l + 0.036,
+                ..paper
+            },
+        )
+        .shown();
+    let raised = theme
+        .pick(
+            Oklch {
+                l: (paper.l + 0.035).min(1.0),
+                c: paper.c * 0.4,
+                ..paper
+            },
+            Oklch {
+                l: paper.l + 0.081,
+                ..paper
+            },
+        )
+        .shown();
+    // A quiet tone `d` away from the paper, and the same tone almost grey.
     let toned = |d: f64| match theme {
         Theme::Light => ramp.tone(paper.l - d).quiet(),
         Theme::Dark => ramp.tone(paper.l + 1.6 * d).quiet_dark(paper),
     };
-    let grey = |d: f64| {
+    let grey = |d: f64, colour: f64, own: f64| {
         let t = toned(d);
-        match look.colour_is {
-            Colour::Speaks if look.titles == Titles::Coloured => t,
-            _ => Oklch { c: t.c * 0.15 + paper.c, h: paper.h, ..t },
+        Oklch {
+            c: t.c * colour + paper.c * own,
+            h: paper.h,
+            ..t
         }
+        .shown()
     };
-    let fill = {
-        let t = toned(if theme == Theme::Light { 0.06 } else { 0.08 });
-        Oklch { c: t.c * 0.12 + 1.5 * paper.c, h: paper.h, ..t }.shown()
+    let fill = grey(theme.pick(0.06, 0.08), 0.12, 1.5);
+
+    // What the person did: what they chose, ticked and said. A marker carries its own dark ink, so no other words stand on it.
+    let marker_ink = oklch(0.20, 0.012, look.colour.h).shown();
+    let (chosen, tones) = match look.colour_is {
+        Colour::Speaks(_) => {
+            let chosen = toned(theme.pick(0.09, 0.13)).shown();
+            (chosen, vec![fill, chosen])
+        }
+        Colour::Marks => (marker(look.colour, theme, marker_ink), vec![fill]),
     };
-    // What the person did: what they chose, ticked and said.
-    let (chosen, on_chosen);
-    let dark_ink = oklch(0.20, 0.012, look.colour.h).shown();
-    match look.colour_is {
-        Colour::Speaks => {
-            chosen = toned(if theme == Theme::Light { 0.09 } else { 0.13 }).shown();
-            on_chosen = None;
-        }
-        // A marker is the same marker on both papers, a little quieter at night. It moves lighter until dark ink reads
-        // on it.
-        Colour::Marks => {
-            let mut l = if theme == Theme::Light { look.colour.l } else { look.colour.l - 0.12 };
-            let c = look.colour.c * if theme == Theme::Light { 0.75 } else { 0.68 };
-            chosen = loop {
-                let shown = Oklch { l: l.min(1.0), c, h: look.colour.h }.shown();
-                if READ.met(dark_ink, &[shown]) || l >= 1.0 {
-                    break shown;
-                }
-                l += 0.01;
-            };
-            on_chosen = Some(dark_ink);
-        }
-    }
-    // Where words of every role may stand. A marker carries dark ink alone.
-    let mut all = vec![ground, sheet, raised, fill];
-    if on_chosen.is_none() {
-        all.push(chosen);
-    }
-    let neutral = Ramp { from: oklch(0.0, 0.010, paper.h), to: oklch(1.0, 0.010, paper.h) };
-    let ink = readable(neutral, if theme == Theme::Light { 0.25 } else { 0.93 }, theme, READ, &all);
-    let note = readable(neutral, if theme == Theme::Light { 0.52 } else { 0.68 }, theme, NOTE, &all);
-    // The colour as words, from its strong tone.
-    let strong = look.colour.l;
-    let mirrored = match theme {
-        Theme::Light => strong,
-        Theme::Dark => 0.78,
+    let on = Grounds {
+        papers: [ground, sheet, raised],
+        tones,
     };
-    let on_chosen = on_chosen.unwrap_or(ink);
-    let (act, title, heading, main, on_main);
-    match look.colour_is {
-        Colour::Speaks => {
-            act = readable(ramp, mirrored, theme, LARGE, &all);
-            // The main act keeps its colour in both themes. It stands off a dark paper, and it goes darker until the
-            // lightest words read on it.
-            on_main = Ramp::through(look.colour).tone(0.99).quiet().shown();
-            main = readable(ramp, if theme == Theme::Light { strong } else { strong.max(0.48) }, Theme::Light, LARGE, &[on_main]);
-            (title, heading) = match look.titles {
-                Titles::Coloured => (
-                    readable(ramp, mirrored, theme, LARGE, &all),
-                    readable(ramp, if theme == Theme::Light { 0.48 } else { 0.74 }, theme, LARGE, &all),
-                ),
-                Titles::Ink => (ink, ink),
-            };
+
+    let ink = readable(neutral, theme.pick(0.25, 0.93), theme, INK, &on);
+    let words = |start: f64| readable(ramp, start, theme, ACT, &on);
+    let strong = theme.pick(look.colour.l, 0.78);
+    let (act, title, heading, edge, rule) = match look.colour_is {
+        Colour::Speaks(Titles::Coloured) => (
+            words(strong),
+            words(strong),
+            readable(ramp, theme.pick(0.48, 0.74), theme, NOTE, &on),
+            readable(ramp, theme.pick(0.66, 0.55), theme, EDGE, &on),
+            toned(0.12).shown(),
+        ),
+        Colour::Speaks(Titles::Ink) => (
+            words(strong),
+            ink,
+            ink,
+            readable(neutral, theme.pick(0.66, 0.55), theme, EDGE, &on),
+            grey(0.10, 0.15, 1.0),
+        ),
+        Colour::Marks => (
+            ink,
+            ink,
+            ink,
+            readable(neutral, theme.pick(0.66, 0.55), theme, EDGE, &on),
+            grey(0.10, 0.15, 1.0),
+        ),
+    };
+    let (main, main_held, on_main, on_chosen) = match look.colour_is {
+        Colour::Speaks(_) => {
+            let on_main = ramp.tone(0.99).quiet().shown();
+            let main = stands(ramp, look.colour.l, on_main, [ground, sheet]);
+            (
+                ramp.tone(main).shown(),
+                ramp.tone((main - 0.07).max(0.0)).shown(),
+                on_main,
+                ink,
+            )
         }
-        Colour::Marks => {
-            act = ink;
-            title = ink;
-            heading = ink;
-            main = ink;
-            on_main = ground;
-        }
+        Colour::Marks => (
+            ink,
+            neutral.tone(theme.pick(0.38, 0.80)).shown(),
+            ground,
+            marker_ink,
+        ),
+    };
+    Palette {
+        ground,
+        raised,
+        sheet,
+        fill,
+        ink,
+        note: readable(neutral, theme.pick(0.52, 0.68), theme, NOTE, &on),
+        title,
+        heading,
+        act,
+        main,
+        main_held,
+        on_main,
+        chosen,
+        on_chosen,
+        diamond: toned(0.05).shown(),
+        diamond_line: toned(0.20).shown(),
+        rule,
+        edge,
+        danger: readable(
+            Ramp::through(DANGER),
+            theme.pick(0.52, 0.72),
+            theme,
+            NOTE,
+            &on,
+        ),
+        scrim: theme
+            .pick(oklch(0.2, 0.01, paper.h), oklch(0.0, 0.0, 0.0))
+            .shown(),
     }
-    let danger = Ramp::through(DANGER);
-    let danger_words = readable(danger, if theme == Theme::Light { 0.52 } else { 0.72 }, theme, NOTE, &all);
-    let edge = readable(
-        if look.titles == Titles::Coloured { ramp } else { neutral },
-        if theme == Theme::Light { 0.66 } else { 0.55 },
-        theme,
-        EDGE,
-        &all,
-    );
-    let rule = grey(if look.titles == Titles::Coloured { 0.12 } else { 0.10 }).shown();
-    vec![
-        ("ground", ground.hex()),
-        ("raised", raised.hex()),
-        ("sheet", sheet.hex()),
-        ("fill", fill.hex()),
-        ("ink", ink.hex()),
-        ("note", note.hex()),
-        ("title", title.hex()),
-        ("heading", heading.hex()),
-        ("act", act.hex()),
-        ("main", main.hex()),
-        ("on-main", on_main.hex()),
-        ("chosen", chosen.hex()),
-        ("on-chosen", on_chosen.hex()),
-        ("diamond", toned(0.05).shown().hex()),
-        ("diamond-line", toned(0.20).shown().hex()),
-        ("rule", rule.hex()),
-        ("edge", edge.hex()),
-        ("danger", danger_words.hex()),
-        ("scrim", if theme == Theme::Light { format!("{}99", oklch(0.2, 0.01, paper.h).shown().hex()) } else { "#0000008c".into() }),
-    ]
+}
+
+/// The lightness of the main act. From the chosen colour it goes darker until the lightest words read on it, and then
+/// lighter until it stands off its page.
+fn stands(ramp: Ramp, start: f64, words: Srgb, page: [Srgb; 2]) -> f64 {
+    let mut l = start;
+    while l > 0.0 && !SUBHEAD.met(words, ramp.tone(l).shown()) {
+        l -= 0.01;
+    }
+    while l < 1.0 && !page.iter().all(|&g| ramp.tone(l).shown().wcag(g) >= STANDS) {
+        l += 0.005;
+    }
+    l
+}
+
+/// A marker is the same marker on both papers, a little quieter at night. It goes lighter until dark ink reads on it.
+fn marker(colour: Oklch, theme: Theme, ink: Srgb) -> Srgb {
+    let mut l = theme.pick(colour.l, colour.l - 0.12).clamp(0.0, 1.0);
+    loop {
+        let shown = Oklch {
+            l,
+            c: colour.c * theme.pick(0.75, 0.68),
+            h: colour.h,
+        }
+        .shown();
+        if BODY.met(ink, shown) || l >= 1.0 {
+            return shown;
+        }
+        l = (l + 0.01).min(1.0);
+    }
+}
+
+/// The room of one line: the words, and half of the body size between them and the next, whatever the size of the words.
+fn leading(look: &Look, size: f64) -> f64 {
+    size + 0.5 * look.body
 }
 
 fn sizes(look: &Look) -> Vec<(String, String)> {
-    let kind = Scale { base: look.body, ratio: look.ratio };
-    let space = Scale { base: look.unit, ratio: 2.0 };
-    let beat = Scale { base: 120.0, ratio: 1.5 };
-    let mut out = Vec::new();
-    let mut role = |name: &str, voice: &Voice, step: f64| {
-        let size = kind.at(step);
-        // The room between two lines grows by half of what the words grow by, so large words stand closer.
-        let line = (size * (1.0 + 0.5 / look.ratio.powf(step))).round();
-        out.push((format!("t-{name}"), format!("{} {:.4}rem / {:.3} {}", voice.weight, size / 16.0, line / size, voice.family)));
-        out.push((format!("t-{name}-tracking"), format!("{}em", voice.tracking)));
-        out.push((format!("t-{name}-case"), if voice.capitals { "uppercase" } else { "none" }.into()));
+    let kind = type_scale(look);
+    let mut out: Vec<(String, String)> = Vec::new();
+    let mut role = |name: &str, voice: Voice, step: f64| {
+        let (size, case) = match voice.case {
+            Case::AsWritten => (kind.at(step), "none"),
+            Case::Capitals => (kind.at(step - 1.0), "uppercase"),
+        };
+        let line = leading(look, size) / size;
+        out.push((
+            format!("t-{name}"),
+            format!(
+                "{} {:.4}rem / {line:.3} {}",
+                voice.weight,
+                size / 16.0,
+                voice.family
+            ),
+        ));
+        out.push((
+            format!("t-{name}-tracking"),
+            format!("{}em", voice.tracking),
+        ));
+        out.push((format!("t-{name}-case"), case.into()));
         out.push((format!("t-{name}-stretch"), voice.stretch.into()));
     };
-    role("title", &look.title, look.title_step);
+    role("title", look.title, look.title_step);
     // The title of a layer over the page, or of a talk, stands two steps below a page's own.
-    role("layer", &look.title, look.title_step - 2.0);
-    role("item", &Voice { weight: if look.read.family == SERIF { 500 } else { 600 }, ..look.read }, 0.5);
-    role("heading", &look.heading, if look.heading.capitals { -1.0 } else { 0.0 });
-    role("read", &look.read, 0.0);
-    role("control", &look.control, 0.0);
-    role("strong", &Voice { weight: 600, ..look.control }, 0.0);
-    role("note", &look.control, -1.0);
-    for (n, name) in ["near", "with", "apart", "section"].iter().enumerate() {
-        out.push((format!("s-{name}"), format!("{}px", space.at(n as f64))));
-    }
-    for (n, name) in ["answer", "leave", "enter"].iter().enumerate() {
-        out.push((format!("m-{name}"), format!("{:.0}ms", beat.at(n as f64))));
-    }
-    out.push(("r-control".into(), format!("{}px", look.corner)));
-    out.push(("r-group".into(), format!("{}px", look.corner.min(14.0))));
-    out.push(("r-sheet".into(), format!("{}px", (look.corner * 1.5).min(22.0))));
-    let (image, carded) = (
-        match look.between {
-            Between::Dashes => "linear-gradient(90deg, transparent 2px, var(--rule) 2px 6px, transparent 6px)",
-            Between::Hairline => "linear-gradient(var(--rule), var(--rule))",
+    role("layer", look.title, look.title_step - 2.0);
+    role("item", look.item, 0.5);
+    role("heading", look.heading, 0.0);
+    role("read", look.read, 0.0);
+    role("control", look.control, 0.0);
+    role(
+        "strong",
+        Voice {
+            weight: 600,
+            ..look.control
         },
-        look.group == Group::Carded,
+        0.0,
     );
-    for (k, v) in match (look.between, look.colour_is) {
-        (Between::Dashes, _) => [
-            ("between-size", "0.4em"), ("between-fill", "var(--diamond)"), ("between-line", "1px solid var(--diamond-line)"), ("between-round", "0.08em"),
-            ("field-line", "inset 0 -1.5px var(--edge), inset 0 0 0 1px var(--rule)"), ("field-round", "var(--r-control)"), ("field-inset", "12px"),
-        ],
-        (Between::Hairline, Colour::Speaks) => [
-            ("between-size", "3px"), ("between-fill", "currentcolor"), ("between-line", "0"), ("between-round", "50%"),
-            ("field-line", "inset 0 0 0 1px var(--edge)"), ("field-round", "var(--r-control)"), ("field-inset", "14px"),
-        ],
-        (Between::Hairline, Colour::Marks) => [
-            ("between-size", "3px"), ("between-fill", "currentcolor"), ("between-line", "0"), ("between-round", "0"),
-            ("field-line", "inset 0 0 0 1.5px var(--edge)"), ("field-round", "var(--r-control)"), ("field-inset", "12px"),
-        ],
-    } {
-        out.push((k.into(), v.into()));
+    role("note", look.control, -1.0);
+    for (name, n) in SPACES {
+        out.push((
+            format!("s-{name}"),
+            format!("{}px", space_scale(look).at(n)),
+        ));
     }
-    for (k, v) in [
+    for (name, n) in TIMES {
+        out.push((format!("m-{name}"), format!("{:.0}ms", BEAT.at(n))));
+    }
+    let mut put =
+        |pairs: &[(&str, &str)]| out.extend(pairs.iter().map(|&(k, v)| (k.into(), v.into())));
+    put(&[
         ("gutter", "20px"),
-        ("r-chip", if look.corner < 4.0 { "2px" } else { "999px" }), ("r-tick", if look.corner < 4.0 { "1px" } else { "6px" }),
-        ("r-bubble", if look.corner < 4.0 { "4px" } else { "18px" }),
         ("focus", "var(--act)"),
-        ("c-enter", "cubic-bezier(0.2, 0.9, 0.3, 1)"), ("c-leave", "cubic-bezier(0.4, 0, 1, 1)"),
-        ("head-rule", if look.between == Between::Dashes { "2px" } else { "0px" }),
-        ("head-gap", if look.between == Between::Dashes { "24px" } else { "32px" }),
-        ("rule-over", if look.between == Between::Dashes { "-2px" } else { "0px" }),
-        ("rule-height", if look.between == Between::Dashes { "2px" } else { "1px" }),
-    ] {
-        out.push((k.into(), v.into()));
-    }
-    out.push(("rule-image".into(), image.into()));
-    out.push(("rule-size".into(), if look.between == Between::Dashes { "8px 100%" } else { "100% 1px" }.into()));
-    out.push(("group-ground".into(), if carded { "var(--raised)" } else { "none" }.into()));
-    out.push(("group-inset".into(), if carded { "16px" } else { "0px" }.into()));
-    out.push(("group-pad".into(), if carded { "5px" } else { "0px" }.into()));
+        ("c-enter", "cubic-bezier(0.2, 0.9, 0.3, 1)"),
+        ("c-leave", "cubic-bezier(0.4, 0, 1, 1)"),
+    ]);
+    put(match look.between {
+        Between::DashesAndDiamonds => &[
+            ("between-size", "0.4em"),
+            ("between-fill", "var(--diamond)"),
+            ("between-line", "1px solid var(--diamond-line)"),
+            ("between-round", "0.15em"),
+            (
+                "rule-image",
+                "linear-gradient(90deg, transparent 2px, var(--rule) 2px 6px, transparent 6px)",
+            ),
+            ("rule-size", "8px 100%"),
+            ("rule-height", "2px"),
+            ("rule-over", "-2px"),
+            ("head-rule", "2px"),
+            ("head-gap", "24px"),
+            (
+                "field-line",
+                "inset 0 -1.5px var(--edge), inset 0 0 0 1px var(--rule)",
+            ),
+        ],
+        Between::HairlinesAndDots => &[
+            ("between-size", "3px"),
+            ("between-fill", "currentcolor"),
+            ("between-line", "0"),
+            ("between-round", "50%"),
+            ("rule-image", "linear-gradient(var(--rule), var(--rule))"),
+            ("rule-size", "100% 1px"),
+            ("rule-height", "1px"),
+            ("rule-over", "0px"),
+            ("head-rule", "0px"),
+            ("head-gap", "32px"),
+            ("field-line", "inset 0 0 0 1px var(--edge)"),
+        ],
+    });
+    put(match look.group {
+        Group::Open => &[
+            ("group-ground", "none"),
+            ("group-inset", "0px"),
+            ("group-pad", "0px"),
+        ],
+        Group::Carded => &[
+            ("group-ground", "var(--raised)"),
+            ("group-inset", "16px"),
+            ("group-pad", "5px"),
+        ],
+    });
+    let control = match look.corners {
+        Corners::Square => {
+            put(&[("r-chip", "2px"), ("r-tick", "1px"), ("r-bubble", "4px")]);
+            2.0
+        }
+        Corners::Round(control) => {
+            put(&[("r-chip", "999px"), ("r-tick", "6px"), ("r-bubble", "18px")]);
+            control
+        }
+    };
+    out.push(("r-control".into(), format!("{control}px")));
+    out.push(("r-sheet".into(), format!("{}px", control * 1.5)));
     out
+}
+
+const SPACES: [(&str, f64); 4] = [
+    ("near", 0.0),
+    ("with", 1.0),
+    ("apart", 2.0),
+    ("section", 3.0),
+];
+const TIMES: [(&str, f64); 3] = [("answer", 0.0), ("leave", 1.0), ("enter", 2.0)];
+const BEAT: Scale = Scale {
+    base: 120.0,
+    ratio: 1.5,
+};
+
+fn type_scale(look: &Look) -> Scale {
+    Scale {
+        base: look.body,
+        ratio: look.ratio,
+    }
+}
+
+fn space_scale(look: &Look) -> Scale {
+    Scale {
+        base: look.unit,
+        ratio: 2.0,
+    }
 }
 
 fn css(look: &Look) -> String {
     let mut out = format!("/* Written by look.rs: {}. */\n:root {{\n", look.name);
-    let line = |out: &mut String, k: &str, v: &str| writeln!(out, "  --{k}: {v};").unwrap();
-    for (k, v) in colours(look, Theme::Light) {
-        line(&mut out, k, &v);
+    for (k, v) in palette(look, Theme::Light).css(Theme::Light) {
+        let _ = writeln!(out, "  --{k}: {v};");
     }
     for (k, v) in sizes(look) {
-        line(&mut out, &k, &v);
+        let _ = writeln!(out, "  --{k}: {v};");
     }
     out.push_str("}\n\n@media (prefers-color-scheme: dark) {\n  :root {\n");
-    for (k, v) in colours(look, Theme::Dark) {
-        writeln!(out, "    --{k}: {v};").unwrap();
+    for (k, v) in palette(look, Theme::Dark).css(Theme::Dark) {
+        let _ = writeln!(out, "    --{k}: {v};");
     }
-    out.push_str("  }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  :root {\n    --m-answer: 0ms;\n    --m-leave: 0ms;\n    --m-enter: 0ms;\n  }\n}\n");
+    out.push_str("  }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  :root {\n");
+    for (name, _) in TIMES {
+        let _ = writeln!(out, "    --m-{name}: 0ms;");
+    }
+    out.push_str("  }\n}\n");
     out
 }
 
@@ -486,128 +802,220 @@ const SYSTEM: &str = "system-ui, sans-serif";
 const MONA: &str = "\"Prosopon Marker\", system-ui, sans-serif";
 
 const fn voice(family: &'static str, weight: u16, tracking: f64) -> Voice {
-    Voice { family, weight, tracking, stretch: "normal", capitals: false }
+    Voice {
+        family,
+        weight,
+        tracking,
+        stretch: "normal",
+        case: Case::AsWritten,
+    }
 }
 
-fn looks() -> [Look; 3] {
-    [
-        Look {
-            name: "a",
-            colour: oklch(0.335, 0.134, 14.0),
-            colour_is: Colour::Speaks,
-            titles: Titles::Coloured,
-            paper: oklch(0.975, 0.008, 75.0),
-            night: oklch(0.21, 0.007, 20.0),
-            title: voice(TITLES, 600, -0.005),
-            heading: Voice { capitals: true, ..voice(SANS, 600, 0.12) },
-            read: voice(SERIF, 400, 0.0),
-            control: voice(SANS, 400, 0.0),
-            body: 17.0,
-            ratio: 1.2,
-            title_step: 4.0,
-            unit: 4.0,
-            corner: 6.0,
-            between: Between::Dashes,
-            group: Group::Open,
+const LOOKS: [Look; 3] = [
+    Look {
+        name: "a",
+        colour: oklch(0.335, 0.134, 14.0),
+        colour_is: Colour::Speaks(Titles::Coloured),
+        day: Day::paper(0.975, 0.008, 75.0),
+        night: Night::paper(0.21, 0.007, 20.0),
+        title: voice(TITLES, 600, -0.005),
+        heading: Voice {
+            case: Case::Capitals,
+            ..voice(SANS, 600, 0.12)
         },
-        Look {
-            name: "b",
-            colour: oklch(0.52, 0.19, 257.0),
-            colour_is: Colour::Speaks,
-            titles: Titles::Ink,
-            paper: oklch(0.965, 0.003, 265.0),
-            night: oklch(0.16, 0.004, 265.0),
-            title: voice(SYSTEM, 700, -0.02),
-            heading: voice(SYSTEM, 600, 0.0),
-            read: voice(SYSTEM, 400, 0.0),
-            control: voice(SYSTEM, 400, 0.0),
-            body: 16.0,
-            ratio: 1.2,
-            title_step: 3.0,
-            unit: 4.0,
-            corner: 12.0,
-            between: Between::Hairline,
-            group: Group::Carded,
+        item: voice(SERIF, 500, 0.0),
+        read: voice(SERIF, 400, 0.0),
+        control: voice(SANS, 400, 0.0),
+        body: 17.0,
+        ratio: 1.2,
+        title_step: 4.0,
+        unit: 4.0,
+        corners: Corners::Round(6.0),
+        between: Between::DashesAndDiamonds,
+        group: Group::Open,
+    },
+    Look {
+        name: "b",
+        colour: oklch(0.52, 0.19, 257.0),
+        colour_is: Colour::Speaks(Titles::Ink),
+        day: Day::paper(0.965, 0.003, 265.0),
+        night: Night::paper(0.16, 0.004, 265.0),
+        title: voice(SYSTEM, 700, -0.02),
+        heading: voice(SYSTEM, 600, 0.0),
+        item: voice(SYSTEM, 600, 0.0),
+        read: voice(SYSTEM, 400, 0.0),
+        control: voice(SYSTEM, 400, 0.0),
+        body: 16.0,
+        ratio: 1.2,
+        title_step: 3.0,
+        unit: 4.0,
+        corners: Corners::Round(12.0),
+        between: Between::HairlinesAndDots,
+        group: Group::Carded,
+    },
+    Look {
+        name: "c",
+        colour: oklch(0.90, 0.18, 112.0),
+        colour_is: Colour::Marks,
+        day: Day::paper(0.985, 0.002, 110.0),
+        night: Night::paper(0.18, 0.004, 110.0),
+        title: Voice {
+            stretch: "75%",
+            ..voice(MONA, 800, -0.02)
         },
-        Look {
-            name: "c",
-            colour: oklch(0.90, 0.18, 112.0),
-            colour_is: Colour::Marks,
-            titles: Titles::Ink,
-            paper: oklch(0.985, 0.002, 110.0),
-            night: oklch(0.18, 0.004, 110.0),
-            title: Voice { stretch: "75%", ..voice(MONA, 800, -0.02) },
-            heading: voice(MONA, 700, 0.0),
-            read: voice(MONA, 400, 0.0),
-            control: voice(MONA, 450, 0.0),
-            body: 16.0,
-            ratio: 1.25,
-            title_step: 5.0,
-            unit: 4.0,
-            corner: 2.0,
-            between: Between::Hairline,
-            group: Group::Open,
-        },
-    ]
-}
+        heading: voice(MONA, 700, 0.0),
+        item: voice(MONA, 600, 0.0),
+        read: voice(MONA, 400, 0.0),
+        control: voice(MONA, 450, 0.0),
+        body: 16.0,
+        ratio: 1.25,
+        title_step: 5.0,
+        unit: 4.0,
+        corners: Corners::Square,
+        between: Between::HairlinesAndDots,
+        group: Group::Open,
+    },
+];
 
-/// Every text role on every ground it may stand on.
-fn holds(look: &Look, theme: Theme) -> Result<(), String> {
-    let all = colours(look, theme);
-    let of = |name: &str| {
-        let hex = &all.iter().find(|(k, _)| *k == name).unwrap().1;
-        Srgb([1, 3, 5].map(|i| f64::from(u8::from_str_radix(&hex[i..i + 2], 16).unwrap()) / 255.0))
+// ---------------------------------------------------------------- the laws
+
+/// Words of every role read on every ground where they may stand, and the main act stands off its page.
+fn reads(look: &Look, theme: Theme) {
+    let p = palette(look, theme);
+    let on = Grounds {
+        papers: [p.ground, p.sheet, p.raised],
+        tones: match look.colour_is {
+            Colour::Speaks(_) => vec![p.fill, p.chosen],
+            Colour::Marks => vec![p.fill],
+        },
     };
-    let mut grounds = vec!["ground", "sheet", "raised", "fill"];
-    if look.colour_is == Colour::Speaks {
-        grounds.push("chosen");
+    let roles = [
+        ("ink", p.ink, INK),
+        ("note", p.note, NOTE),
+        ("danger", p.danger, NOTE),
+        ("heading", p.heading, NOTE),
+        ("title", p.title, ACT),
+        ("act", p.act, ACT),
+        ("edge", p.edge, EDGE),
+    ];
+    let told = format!(
+        "{} {theme:?} {:?} on {:?}",
+        look.name,
+        look.colour,
+        theme.pick(look.day.0, look.night.0)
+    );
+    for (role, words, need) in roles {
+        assert!(
+            need.met(words, &on),
+            "{role} {} does not read: {told}",
+            words.hex()
+        );
     }
-    let mut pairs: Vec<(&str, &str, Need)> = Vec::new();
-    for g in grounds {
-        pairs.extend([("ink", g, READ), ("note", g, NOTE), ("act", g, LARGE), ("danger", g, NOTE), ("title", g, LARGE), ("heading", g, LARGE), ("edge", g, EDGE)]);
+    for (role, words, ground, need) in [
+        ("on-main", p.on_main, p.main, SUBHEAD),
+        ("on-main, held", p.on_main, p.main_held, SUBHEAD),
+        ("on-chosen", p.on_chosen, p.chosen, BODY),
+    ] {
+        assert!(
+            need.met(words, ground),
+            "{role} {} on {} does not read: {told}",
+            words.hex(),
+            ground.hex()
+        );
     }
-    pairs.extend([("on-main", "main", LARGE), ("on-chosen", "chosen", READ)]);
-    for (text, ground, need) in pairs {
-        let (t, g) = (of(text), of(ground));
-        if !need.met(t, &[g]) {
-            return Err(format!("{text} {} on {ground} {}: Lc {:.1}, {:.2}:1", t.hex(), g.hex(), t.apca(g), t.wcag(g)));
-        }
+    for page in [p.ground, p.sheet] {
+        assert!(
+            p.main.wcag(page) >= STANDS,
+            "main {} does not stand off {}: {told}",
+            p.main.hex(),
+            page.hex()
+        );
     }
-    Ok(())
 }
+
+/// The ramp through a colour gives that colour back, and its lightness rises.
+fn ramp_goes_through(colour: Oklch) {
+    let ramp = Ramp::through(colour);
+    let there = ramp.at(STRONG);
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+    assert!(
+        near(there.l, colour.l) && near(there.c, colour.c) && near(there.h, colour.h),
+        "{colour:?} came back as {there:?}"
+    );
+    assert!(ramp.from.l < ramp.to.l, "{colour:?}");
+}
+
+/// Two steps are one step of their sum. Sizes rise, a line is longer than its words, and larger words stand closer.
+fn type_scales(look: &Look, m: f64, n: f64) {
+    let scale = type_scale(look);
+    assert!((scale.at(m + n) * scale.base / (scale.at(m) * scale.at(n)) - 1.0).abs() < 1e-9);
+    let (small, large) = (scale.at(m.min(n)), scale.at(m.max(n) + 0.5));
+    assert!(small < large && leading(look, small) > small);
+    assert!(leading(look, large) / large < leading(look, small) / small);
+}
+
+/// What belongs together stands nearer, and what leaves is sooner gone than what enters is there.
+fn spaces_and_times_rise(look: &Look) {
+    let rise = |steps: &[(&str, f64)], scale: Scale| {
+        steps
+            .windows(2)
+            .all(|w| scale.at(w[0].1) < scale.at(w[1].1))
+    };
+    assert!(rise(&SPACES, space_scale(look)) && rise(&TIMES, BEAT));
+}
+
+const COLOURS: usize = 4000;
 
 fn main() {
     let out = std::env::args().nth(1).expect("a directory");
     let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
-    let mut random = || {
+    let mut random = |low: f64, high: f64| {
         seed ^= seed << 13;
         seed ^= seed >> 7;
         seed ^= seed << 17;
-        (seed >> 11) as f64 / (1_u64 << 53) as f64
+        low + (high - low) * (seed >> 11) as f64 / (1_u64 << 53) as f64
     };
-    let (mut tried, mut failed) = (0, 0);
-    for _ in 0..4000 {
-        let colour = oklch(random(), random() * 0.3, random() * 360.0);
-        let there = Ramp::through(colour).at(STRONG);
-        assert!((there.l - colour.l).abs() < 1e-9 && (there.h - colour.h).abs() < 1e-9);
-        for look in looks() {
-            let look = Look { colour, ..look };
+    for _ in 0..COLOURS {
+        let colour = oklch(random(0.0, 1.0), random(0.0, 0.3), random(0.0, 360.0));
+        ramp_goes_through(colour);
+        let day = Day::paper(
+            random(Day::DARKEST, 1.0),
+            random(0.0, 0.02),
+            random(0.0, 360.0),
+        );
+        let night = Night::paper(
+            random(0.0, Night::LIGHTEST),
+            random(0.0, 0.02),
+            random(0.0, 360.0),
+        );
+        let (body, ratio, unit) = (random(14.0, 22.0), random(1.1, 1.5), random(2.0, 8.0));
+        for look in LOOKS {
+            let any = Look {
+                colour,
+                day,
+                night,
+                body,
+                ratio,
+                unit,
+                ..look
+            };
             for theme in [Theme::Light, Theme::Dark] {
-                tried += 1;
-                if let Err(why) = holds(&look, theme) {
-                    failed += 1;
-                    if failed < 12 {
-                        println!("{} {colour:?}: {why}", look.name);
-                    }
-                }
+                reads(&Look { colour, ..look }, theme);
+                reads(&any, theme);
             }
+            type_scales(&any, random(-2.0, 6.0), random(-2.0, 6.0));
+            spaces_and_times_rise(&any);
         }
     }
-    println!("{tried} palettes from 4000 random colours, {failed} with words that do not read");
-    for look in looks() {
+    for look in LOOKS {
         for theme in [Theme::Light, Theme::Dark] {
-            holds(&look, theme).unwrap();
+            reads(&look, theme);
         }
-        std::fs::write(format!("{out}/{}.css", look.name), css(&look)).unwrap();
+        std::fs::write(format!("{out}/{}.css", look.name), css(&look))
+            .expect("the directory can be written");
     }
+    println!(
+        "{} palettes read: {COLOURS} colours, 3 looks, 2 themes, on the look's paper and on any",
+        COLOURS * 12
+    );
 }
