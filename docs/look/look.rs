@@ -288,37 +288,52 @@ fn colours(look: &Look, theme: Theme) -> Vec<(&'static str, String)> {
         let t = toned(if theme == Theme::Light { 0.05 } else { 0.08 });
         Oklch { c: t.c * 0.12 + 1.5 * paper.c, h: paper.h, ..t }.shown()
     };
-    // What is mine, and what is done: the quietest tone that is still the colour.
-    let mine = match look.colour_is {
-        Colour::Speaks => toned(if theme == Theme::Light { 0.09 } else { 0.12 }),
-        // A marker is pale and loud, so its quiet tone keeps half of its colour.
+    // What the person did: what they chose, ticked and said.
+    let (chosen, on_chosen);
+    let dark_ink = oklch(0.20, 0.012, look.colour.h).shown();
+    match look.colour_is {
+        Colour::Speaks => {
+            chosen = toned(if theme == Theme::Light { 0.09 } else { 0.105 }).shown();
+            on_chosen = None;
+        }
+        // A marker is the same marker on both papers, a little quieter at night. It moves lighter until dark ink reads
+        // on it.
         Colour::Marks => {
-            let t = toned(if theme == Theme::Light { 0.03 } else { 0.14 });
-            Oklch { c: look.colour.c * if theme == Theme::Light { 0.5 } else { 0.35 }, h: look.colour.h - 6.0, ..t }
+            let mut l = if theme == Theme::Light { look.colour.l } else { look.colour.l - 0.06 };
+            let c = look.colour.c * if theme == Theme::Light { 0.75 } else { 0.8 };
+            chosen = loop {
+                let shown = Oklch { l: l.min(1.0), c, h: look.colour.h }.shown();
+                if READ.met(dark_ink, &[shown]) || l >= 1.0 {
+                    break shown;
+                }
+                l += 0.01;
+            };
+            on_chosen = Some(dark_ink);
         }
     }
-    .shown();
-    let all = [ground, sheet, raised, fill, mine];
+    // Where words of every role may stand. A marker carries dark ink alone.
+    let mut all = vec![ground, sheet, raised, fill];
+    if on_chosen.is_none() {
+        all.push(chosen);
+    }
     let neutral = Ramp { from: oklch(0.0, 0.010, paper.h), to: oklch(1.0, 0.010, paper.h) };
     let ink = readable(neutral, if theme == Theme::Light { 0.25 } else { 0.93 }, theme, READ, &all);
     let note = readable(neutral, if theme == Theme::Light { 0.52 } else { 0.68 }, theme, NOTE, &all);
-    let dark_ink = oklch(0.20, 0.012, look.colour.h);
     // The colour as words, from its strong tone.
     let strong = look.colour.l;
     let mirrored = match theme {
         Theme::Light => strong,
         Theme::Dark => 0.78,
     };
-    let (act, title, heading, main, on_main, chosen, on_chosen);
+    let on_chosen = on_chosen.unwrap_or(ink);
+    let (act, title, heading, main, on_main);
     match look.colour_is {
         Colour::Speaks => {
-            chosen = mine;
             act = readable(ramp, mirrored, theme, LARGE, &all);
             // The main act keeps its colour in both themes. It stands off a dark paper, and it goes darker until the
             // lightest words read on it.
             on_main = Ramp::through(look.colour).tone(0.99).quiet().shown();
-            main = readable(ramp, if theme == Theme::Light { strong } else { strong.max(0.44) }, Theme::Light, LARGE, &[on_main]);
-            on_chosen = readable(ramp, mirrored, theme, READ, &[chosen]);
+            main = readable(ramp, if theme == Theme::Light { strong } else { strong.max(0.48) }, Theme::Light, LARGE, &[on_main]);
             (title, heading) = match look.titles {
                 Titles::Coloured => (
                     readable(ramp, mirrored, theme, LARGE, &all),
@@ -328,24 +343,11 @@ fn colours(look: &Look, theme: Theme) -> Vec<(&'static str, String)> {
             };
         }
         Colour::Marks => {
-            // The marker moves lighter until dark ink reads on it; it is the same marker on both papers.
-            let marker = {
-                let mut l = strong;
-                loop {
-                    let shown = ramp.tone(l).shown();
-                    if READ.met(dark_ink.shown(), &[shown]) || l >= 1.0 {
-                        break shown;
-                    }
-                    l += 0.01;
-                }
-            };
             act = ink;
             title = ink;
             heading = ink;
             main = ink;
             on_main = ground;
-            chosen = marker;
-            on_chosen = dark_ink.shown();
         }
     }
     let danger = Ramp::through(DANGER);
@@ -372,13 +374,12 @@ fn colours(look: &Look, theme: Theme) -> Vec<(&'static str, String)> {
         ("on-main", on_main.hex()),
         ("chosen", chosen.hex()),
         ("on-chosen", on_chosen.hex()),
-        ("mine", mine.hex()),
         ("diamond", toned(0.05).shown().hex()),
         ("diamond-line", toned(0.20).shown().hex()),
         ("rule", rule.hex()),
         ("edge", edge.hex()),
         ("danger", danger_words.hex()),
-        ("scrim", if theme == Theme::Light { format!("{}59", oklch(0.2, 0.01, paper.h).shown().hex()) } else { "#0000008c".into() }),
+        ("scrim", if theme == Theme::Light { format!("{}80", oklch(0.2, 0.01, paper.h).shown().hex()) } else { "#0000008c".into() }),
     ]
 }
 
@@ -397,7 +398,7 @@ fn sizes(look: &Look) -> Vec<(String, String)> {
         out.push((format!("t-{name}-stretch"), voice.stretch.into()));
     };
     role("title", &look.title, look.title_step);
-    role("item", &Voice { weight: look.read.weight.max(500), ..look.read }, 0.5);
+    role("item", &Voice { weight: if look.read.family == SERIF { 500 } else { 600 }, ..look.read }, 0.5);
     role("heading", &look.heading, if look.heading.capitals { -1.0 } else { 0.0 });
     role("read", &look.read, 0.0);
     role("control", &look.control, 0.0);
@@ -414,7 +415,7 @@ fn sizes(look: &Look) -> Vec<(String, String)> {
     out.push(("r-sheet".into(), format!("{}px", (look.corner * 1.5).min(22.0))));
     let (image, carded) = (
         match look.between {
-            Between::Dashes => "linear-gradient(90deg, var(--rule) 4px, transparent 4px)",
+            Between::Dashes => "linear-gradient(90deg, transparent 2px, var(--rule) 2px 6px, transparent 6px)",
             Between::Hairline => "linear-gradient(var(--rule), var(--rule))",
         },
         look.group == Group::Carded,
@@ -426,7 +427,7 @@ fn sizes(look: &Look) -> Vec<(String, String)> {
         ],
         (Between::Hairline, Colour::Speaks) => [
             ("between-size", "3px"), ("between-fill", "currentcolor"), ("between-line", "0"), ("between-round", "50%"),
-            ("field-line", "none"), ("field-round", "var(--r-control)"), ("field-inset", "14px"),
+            ("field-line", "inset 0 0 0 1px var(--edge)"), ("field-round", "var(--r-control)"), ("field-inset", "14px"),
         ],
         (Between::Hairline, Colour::Marks) => [
             ("between-size", "3px"), ("between-fill", "currentcolor"), ("between-line", "0"), ("between-round", "0"),
@@ -437,22 +438,23 @@ fn sizes(look: &Look) -> Vec<(String, String)> {
     }
     for (k, v) in [
         ("gutter", "20px"),
-        ("theirs", if look.colour_is == Colour::Marks { "var(--fill)" } else { "var(--raised)" }),
         ("r-chip", if look.corner < 4.0 { "2px" } else { "999px" }), ("r-tick", if look.corner < 4.0 { "1px" } else { "6px" }),
         ("r-bubble", if look.corner < 4.0 { "4px" } else { "18px" }),
         ("focus", "var(--act)"),
         ("c-enter", "cubic-bezier(0.2, 0.9, 0.3, 1)"), ("c-leave", "cubic-bezier(0.4, 0, 1, 1)"),
         ("head-rule", if look.between == Between::Dashes { "2px" } else { "0px" }),
-        ("head-gap", if look.between == Between::Dashes { "24px" } else { "28px" }),
+        ("head-gap", if look.between == Between::Dashes { "24px" } else { "32px" }),
+        ("rule-over", if look.between == Between::Dashes { "-2px" } else { "0px" }),
         ("rule-height", if look.between == Between::Dashes { "2px" } else { "1px" }),
     ] {
         out.push((k.into(), v.into()));
     }
     out.push(("f-title".into(), look.title.family.into()));
     out.push(("rule-image".into(), image.into()));
-    out.push(("rule-size".into(), if look.between == Between::Dashes { "8px 100%" } else { "auto 1px" }.into()));
+    out.push(("rule-size".into(), if look.between == Between::Dashes { "8px 100%" } else { "100% 1px" }.into()));
     out.push(("group-ground".into(), if carded { "var(--raised)" } else { "none" }.into()));
     out.push(("group-inset".into(), if carded { "16px" } else { "0px" }.into()));
+    out.push(("group-pad".into(), if carded { "5px" } else { "0px" }.into()));
     out
 }
 
@@ -552,7 +554,10 @@ fn holds(look: &Look, theme: Theme) -> Result<(), String> {
         let hex = &all.iter().find(|(k, _)| *k == name).unwrap().1;
         Srgb([1, 3, 5].map(|i| f64::from(u8::from_str_radix(&hex[i..i + 2], 16).unwrap()) / 255.0))
     };
-    let grounds = ["ground", "sheet", "raised", "fill", "mine"];
+    let mut grounds = vec!["ground", "sheet", "raised", "fill"];
+    if look.colour_is == Colour::Speaks {
+        grounds.push("chosen");
+    }
     let mut pairs: Vec<(&str, &str, Need)> = Vec::new();
     for g in grounds {
         pairs.extend([("ink", g, READ), ("note", g, NOTE), ("act", g, LARGE), ("danger", g, READ), ("title", g, LARGE), ("heading", g, LARGE), ("edge", g, EDGE)]);

@@ -8,9 +8,9 @@ button, input, textarea { font: inherit; color: inherit; }
 .tap { min-height: 44px; }
 
 /* The page: its bar, its title, its body. */
-.shell { max-width: 40rem; margin: 0 auto; padding: var(--s-with) var(--gutter) var(--s-section); }
+.shell { max-width: 40rem; margin: 0 auto; padding: var(--s-apart) var(--gutter) var(--s-section); }
 .shell.talk { padding-top: 0; }
-.bar { display: flex; justify-content: space-between; min-height: 44px; margin-inline: calc(-1 * var(--s-with)); }
+.bar { display: flex; justify-content: space-between; min-height: 44px; margin-inline: calc(-1 * var(--s-with)); margin-top: calc(-1 * var(--s-with)); }
 .masthead { display: flex; align-items: center; justify-content: space-between; gap: var(--s-apart); }
 .title { font: var(--t-title); letter-spacing: var(--t-title-tracking); font-stretch: var(--t-title-stretch); color: var(--title); text-wrap: balance; }
 .heading { font: var(--t-heading); letter-spacing: var(--t-heading-tracking); font-stretch: var(--t-heading-stretch); text-transform: var(--t-heading-case); color: var(--heading); }
@@ -27,7 +27,7 @@ button, input, textarea { font: inherit; color: inherit; }
 .facts > * + *::before { content: ""; display: inline-block; vertical-align: middle; margin: -0.15em 0.55em 0; width: var(--between-size); height: var(--between-size); background: var(--between-fill); border: var(--between-line); border-radius: var(--between-round); transform: rotate(45deg); }
 
 /* What a look draws under the head of a page: a rule, or nothing. */
-.head::after { content: ""; display: block; height: var(--head-rule); margin-top: var(--s-apart); background: var(--rule-image); background-size: var(--rule-size); background-repeat: repeat-x; }
+.head::after { content: ""; display: block; margin-inline: var(--rule-over); height: var(--head-rule); margin-top: var(--s-apart); background: var(--rule-image); background-size: var(--rule-size); background-repeat: round no-repeat; }
 .halves { display: flex; flex-direction: column; gap: 24px; }
 .halves.sections { gap: var(--s-section); margin-top: var(--head-gap); }
 
@@ -40,10 +40,10 @@ button, input, textarea { font: inherit; color: inherit; }
 .button.wide { width: 100%; }
 .button[aria-disabled="true"] { background: var(--fill); color: var(--note); }
 .back::before { content: ""; width: 0.55em; height: 0.55em; border: solid currentcolor; border-width: 0 0 2px 2px; transform: rotate(45deg); margin-inline: 0.15em 0.1em; }
-.cross, .less { width: 44px; flex: none; padding: 0; color: var(--note); }
-.less::before { content: ""; width: 14px; height: 2px; background: currentcolor; }
+.cross, .less { width: 44px; flex: none; padding: 0; color: var(--ink); background: radial-gradient(circle, var(--fill) 14px, transparent 14.5px); }
+.less::before { content: ""; width: 12px; height: 2px; background: currentcolor; }
 .more::before { content: ""; width: 14px; height: 14px; background: linear-gradient(currentcolor, currentcolor) 50% / 100% 2px no-repeat, linear-gradient(currentcolor, currentcolor) 50% / 2px 100% no-repeat; }
-.cross::before { content: ""; width: 14px; height: 14px; background: linear-gradient(45deg, transparent 46%, currentcolor 46% 54%, transparent 54%), linear-gradient(-45deg, transparent 46%, currentcolor 46% 54%, transparent 54%); }
+.cross::before { content: ""; width: 12px; height: 12px; background: linear-gradient(45deg, transparent 43%, currentcolor 43% 57%, transparent 57%), linear-gradient(-45deg, transparent 43%, currentcolor 43% 57%, transparent 57%); }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 /* A field: its label, and a control on the look's own ground. */
@@ -57,16 +57,18 @@ button, input, textarea { font: inherit; color: inherit; }
 .search .field-input { padding-inline-start: calc(var(--field-inset) + 26px); }
 
 /* Chosen or not: a toggle alone, a choice of one in its track. */
-.toggle { border: 0; border-radius: var(--r-chip); background: var(--fill); color: var(--ink); font: var(--t-control); font-stretch: var(--t-control-stretch); padding: 0 var(--s-apart); cursor: pointer; }
-.toggle[aria-pressed="true"] { background: var(--chosen); color: var(--on-chosen); font-weight: 600; }
-.choice { display: flex; background: var(--fill); border-radius: var(--r-control); }
+.toggle { border: 0; border-radius: var(--r-chip); background: var(--fill); color: var(--ink); font: var(--t-control); font-stretch: var(--t-control-stretch); padding: 0 24px; cursor: pointer; position: relative; }
+.toggle[aria-pressed="true"] { background: var(--chosen); color: var(--on-chosen); }
+.toggle[aria-pressed="true"]::before { content: ""; position: absolute; left: 11px; top: calc(50% - 6px); width: 5px; height: 9px; border: solid; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.choice { display: flex; background: var(--fill); border-radius: calc(var(--r-control) + 3px); padding: 3px; }
 .choice > * { flex: 1; border: 0; border-radius: var(--r-control); background: none; font: var(--t-control); font-stretch: var(--t-control-stretch); cursor: pointer; }
 .choice > [aria-selected="true"] { background: var(--chosen); color: var(--on-chosen); font-weight: 600; }
 
 /* A pile of rows: the look draws what stands between them, and whether they stand on a raised ground. */
 .pile { background: var(--group-ground); border-radius: var(--r-group); }
+.pile:not(:has(> .item)) { padding-block: var(--group-pad); }
 .pile > * { position: relative; padding-inline: var(--group-inset); }
-.item + .item::before { content: ""; position: absolute; top: 0; inset-inline: var(--group-inset) 0; height: var(--rule-height); background: var(--rule-image); background-size: var(--rule-size); background-repeat: repeat-x; }
+.item + .item::before { content: ""; position: absolute; top: 0; inset-inline: calc(var(--group-inset) + var(--rule-over)) var(--rule-over); height: var(--rule-height); background: var(--rule-image); background-size: var(--rule-size); background-repeat: round no-repeat; }
 .item { padding-block: 12px; min-height: 60px; display: flex; flex-direction: column; justify-content: center; }
 .item-open { border: 0; background: none; padding: 0; text-align: start; font: var(--t-item); font-stretch: var(--t-read-stretch); color: var(--ink); cursor: pointer; padding-inline-end: 24px; }
 .item-open::after { content: ""; position: absolute; inset: 0; }
@@ -77,20 +79,20 @@ button, input, textarea { font: inherit; color: inherit; }
 .checkbox { display: flex; align-items: center; gap: 0.75em; width: 100%; border: 0; background: none; padding-block: 0; font: var(--t-read); font-stretch: var(--t-read-stretch); color: var(--ink); text-align: start; cursor: pointer; }
 .checkbox::before { content: ""; flex: none; width: 22px; height: 22px; border: 1.5px solid var(--edge); border-radius: var(--r-tick); }
 .checkbox[aria-checked="true"] { color: var(--note); }
-.checkbox[aria-checked="true"]::before { border-color: transparent; background: var(--mine); }
-.checkbox[aria-checked="true"]::after { content: ""; position: absolute; left: calc(var(--group-inset) + 8px); top: calc(50% - 7px); width: 6px; height: 11px; border: solid var(--act); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.checkbox[aria-checked="true"]::before { border-color: transparent; background: var(--chosen); }
+.checkbox[aria-checked="true"]::after { content: ""; position: absolute; left: calc(var(--group-inset) + 8px); top: calc(50% - 7px); width: 6px; height: 11px; border: solid var(--on-chosen); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 
 .steps > li { padding-block: 8px; }
 .steps { counter-reset: step; display: flex; flex-direction: column; }
-.steps > li { text-wrap: pretty; counter-increment: step; display: grid; grid-template-columns: 2.1rem 1fr; align-items: baseline; }
+.steps > li { text-wrap: pretty; counter-increment: step; display: grid; grid-template-columns: calc(22px + 0.75em) 1fr; align-items: baseline; }
 .steps > li::before { content: counter(step); font-weight: 600; color: var(--heading); }
 
 /* The sheet. */
 .sheet-layer { position: fixed; inset: 0; }
 .scrim { position: absolute; inset: 0; background: var(--scrim); }
 .sheet { position: absolute; inset-inline: 0; bottom: 0; top: 60px; display: flex; flex-direction: column; background: var(--sheet); border-radius: var(--r-sheet) var(--r-sheet) 0 0; }
-.sheet-head { display: flex; align-items: center; justify-content: space-between; padding: var(--s-with) var(--s-with) 0 var(--gutter); }
-.sheet-title { font: var(--t-item); font-weight: 700; font-family: var(--f-title); font-stretch: var(--t-title-stretch); font-size: 1.4em; color: var(--title); }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; padding: var(--s-with) calc(var(--gutter) - var(--s-with)) 0 var(--gutter); }
+.sheet-title { font: var(--t-item); font-weight: 700; font-family: var(--f-title); font-size: 1.4em; color: var(--title); }
 .sheet-body { flex: 1; overflow-y: auto; padding: var(--s-with) var(--gutter) var(--s-apart); display: flex; flex-direction: column; gap: 24px; }
 .sheet-foot { padding: var(--s-with) var(--gutter) var(--s-apart); }
 .pair { display: flex; flex-direction: column; gap: 24px; }
@@ -98,23 +100,24 @@ button, input, textarea { font: inherit; color: inherit; }
 
 /* A talk. */
 .talk { display: flex; flex-direction: column; min-height: 100dvh; padding-bottom: 0; }
-.talk .title { font: var(--t-item); font-weight: 700; font-family: var(--f-title); font-size: 1.4em; font-stretch: var(--t-title-stretch); }
+.talk .title { font: var(--t-item); font-weight: 700; font-family: var(--f-title); font-size: 1.4em; font-stretch: normal; letter-spacing: 0; }
 .talk-bar { position: sticky; top: 0; z-index: 1; background: var(--ground); padding-block: var(--s-with); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; margin-inline: calc(-1 * var(--s-with)); }
 .talk-bar .button { justify-self: start; }
-.said { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; padding-block: 0 var(--s-with); }
+.said { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; padding-block: 0 var(--s-apart); }
 .when { align-self: center; font: var(--t-note); color: var(--note); margin-block: var(--s-apart) var(--s-with); }
-.bubble { max-width: 78%; padding: 9px 14px; border-radius: var(--r-bubble); align-self: flex-start; background: var(--theirs); color: var(--ink); margin-top: var(--s-near); }
-.bubble.mine { align-self: flex-end; background: var(--mine); color: var(--ink); }
+.bubble { max-width: 78%; padding: 9px 14px; border-radius: var(--r-bubble); align-self: flex-start; background: var(--fill); color: var(--ink); margin-top: var(--s-near); }
+.bubble.mine { align-self: flex-end; background: var(--chosen); color: var(--on-chosen); }
 .turn { margin-top: var(--s-apart); }
 .last { border-end-start-radius: var(--s-near); }
 .mine.last { border-end-start-radius: var(--r-bubble); border-end-end-radius: var(--s-near); }
 .told { align-self: flex-end; font: var(--t-note); color: var(--note); margin-top: var(--s-near); }
-.write { position: sticky; bottom: 0; display: flex; align-items: center; gap: var(--s-with); background: var(--ground); padding-block: var(--s-with) var(--s-apart); }
+.write { position: sticky; bottom: 0; display: flex; align-items: center; gap: var(--s-with); background: var(--ground); padding-block: 12px var(--s-apart); }
+.write::before { content: ""; position: absolute; top: 0; inset-inline: var(--rule-over); height: var(--rule-height); background: var(--rule-image); background-size: var(--rule-size); background-repeat: round no-repeat; }
 
 @media (min-width: 60rem) {
   .shell { padding-top: var(--s-section); }
   .shell.beside { max-width: 64rem; }
-  .beside .halves { display: grid; grid-template-columns: 20rem 1fr; gap: 64px; align-items: start; }
+  .beside .halves { display: grid; grid-template-columns: 22rem 1fr; gap: 64px; align-items: start; }
   .shell.talk { padding-top: 0; }
   .pair { flex-direction: row; gap: var(--s-apart); }
   .sheet { inset: auto; left: 50%; top: 50%; width: 34rem; translate: -50% -50%; border-radius: var(--r-sheet); max-height: calc(100% - 64px); }
@@ -123,4 +126,5 @@ button, input, textarea { font: inherit; color: inherit; }
 @media (prefers-reduced-motion: reduce) { .button:active { transform: none; } }
 .ingredient { display: flex; align-items: center; margin-inline-end: calc(-1 * var(--s-with)); }
 .start { align-self: flex-start; margin-inline-start: calc(-1 * var(--s-with)); }
-.fold { margin-top: var(--s-apart); }
+.fold { font: var(--t-strong); color: var(--act); }
+.item-open.fold::before { transform: rotate(135deg); top: calc(50% - 7px); }

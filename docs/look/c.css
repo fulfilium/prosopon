@@ -11,20 +11,19 @@
   --act: #22221d;
   --main: #22221d;
   --on-main: #fafaf9;
-  --chosen: #e2e941;
+  --chosen: #e0e778;
   --on-chosen: #161710;
-  --mine: #f8f5ae;
   --diamond: #e8ecdb;
   --diamond-line: #bebd84;
   --rule: #d9dad4;
   --edge: #868780;
   --danger: #980515;
-  --scrim: #16161159;
+  --scrim: #16161180;
   --t-title: 800 3.0518rem / 1.167 "Mona Sans", system-ui, sans-serif;
   --t-title-tracking: -0.02em;
   --t-title-case: none;
   --t-title-stretch: 75%;
-  --t-item: 500 1.1180rem / 1.453 "Mona Sans", system-ui, sans-serif;
+  --t-item: 600 1.1180rem / 1.453 "Mona Sans", system-ui, sans-serif;
   --t-item-tracking: 0em;
   --t-item-case: none;
   --t-item-stretch: normal;
@@ -66,7 +65,6 @@
   --field-round: var(--r-control);
   --field-inset: 12px;
   --gutter: 20px;
-  --theirs: var(--fill);
   --r-chip: 2px;
   --r-tick: 1px;
   --r-bubble: 4px;
@@ -74,13 +72,15 @@
   --c-enter: cubic-bezier(0.2, 0.9, 0.3, 1);
   --c-leave: cubic-bezier(0.4, 0, 1, 1);
   --head-rule: 0px;
-  --head-gap: 28px;
+  --head-gap: 32px;
+  --rule-over: 0px;
   --rule-height: 1px;
   --f-title: "Mona Sans", system-ui, sans-serif;
   --rule-image: linear-gradient(var(--rule), var(--rule));
-  --rule-size: auto 1px;
+  --rule-size: 100% 1px;
   --group-ground: none;
   --group-inset: 0px;
+  --group-pad: 0px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -90,20 +90,19 @@
     --sheet: #1a1a18;
     --fill: #30302a;
     --ink: #e8e8e1;
-    --note: #cbcbc4;
+    --note: #bbbbb4;
     --title: #e8e8e1;
     --heading: #e8e8e1;
     --act: #e8e8e1;
     --main: #e8e8e1;
     --on-main: #121210;
-    --chosen: #e2e941;
+    --chosen: #cdd45b;
     --on-chosen: #161710;
-    --mine: #4d4b1f;
     --diamond: #262512;
     --diamond-line: #6a6700;
     --rule: #383931;
-    --edge: #aeafa7;
-    --danger: #ffe0d7;
+    --edge: #a2a29b;
+    --danger: #fdcabd;
     --scrim: #0000008c;
   }
 }

@@ -12,14 +12,13 @@
   --main: #6b0021;
   --on-main: #fefbfb;
   --chosen: #f3d0cd;
-  --on-chosen: #62001e;
-  --mine: #f3d0cd;
+  --on-chosen: #24211c;
   --diamond: #f8e0de;
   --diamond-line: #d9a8a6;
   --rule: #ecc5c2;
   --edge: #ac6669;
   --danger: #65010f;
-  --scrim: #19151159;
+  --scrim: #19151180;
   --t-title: 600 2.2032rem / 1.248 "Crimson Pro", Georgia, serif;
   --t-title-tracking: -0.005em;
   --t-title-case: none;
@@ -66,7 +65,6 @@
   --field-round: 4px 4px 0 0;
   --field-inset: 12px;
   --gutter: 20px;
-  --theirs: var(--raised);
   --r-chip: 999px;
   --r-tick: 6px;
   --r-bubble: 18px;
@@ -75,12 +73,14 @@
   --c-leave: cubic-bezier(0.4, 0, 1, 1);
   --head-rule: 2px;
   --head-gap: 24px;
+  --rule-over: -2px;
   --rule-height: 2px;
   --f-title: "Crimson Pro", Georgia, serif;
-  --rule-image: linear-gradient(90deg, var(--rule) 4px, transparent 4px);
+  --rule-image: linear-gradient(90deg, transparent 2px, var(--rule) 2px 6px, transparent 6px);
   --rule-size: 8px 100%;
   --group-ground: none;
   --group-inset: 0px;
+  --group-pad: 0px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -90,20 +90,19 @@
     --sheet: #241f1f;
     --fill: #403434;
     --ink: #eee5e5;
-    --note: #cec5c4;
-    --title: #e8bfbd;
-    --heading: #e8bfbd;
-    --act: #e8bfbd;
-    --main: #86323d;
+    --note: #cac2c1;
+    --title: #e4b8b6;
+    --heading: #e4b8b6;
+    --act: #e4b8b6;
+    --main: #914048;
     --on-main: #fefbfb;
-    --chosen: #6a363b;
-    --on-chosen: #f8d9d6;
-    --mine: #6a363b;
+    --chosen: #603237;
+    --on-chosen: #eee5e5;
     --diamond: #3b2426;
     --diamond-line: #9d5256;
     --rule: #6a363b;
-    --edge: #d39f9d;
-    --danger: #ffd7cc;
+    --edge: #d19b9a;
+    --danger: #ffd2c6;
     --scrim: #0000008c;
   }
 }
