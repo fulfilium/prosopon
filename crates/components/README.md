@@ -107,4 +107,4 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
 
 ## Depends on
 
-`viewtree`, with its `host` feature (the machine door); `clocked` for the machine; `scene` for the hit test.
+`viewtree`, with its `host` feature (the machine door); `clocked` for the machines; `scene` for `Share` and for the scene that `Layers` composes.

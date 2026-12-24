@@ -1,4 +1,4 @@
-//! The clock of the machines that parts keep.
+//! The clock on which the folds, the sheet and the stack step.
 
 use clocked::Clock;
 

@@ -308,7 +308,7 @@ embedding fail to compile.
 
 So seven components carry a state and an event type they do not need, one structure is written
 as a leaf, and there are two layer stacks. The measure agrees: every component an application uses
-has `State = ()`. So every piece can be a plain function from data to nodes.
+has `State = ()`. So every piece whose state the application need not care about can be a plain function from data to nodes.
 
 ### The stated cost, per case
 
