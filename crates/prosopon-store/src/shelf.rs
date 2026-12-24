@@ -127,15 +127,91 @@ impl FromJson for Value {
     }
 }
 
-/// The replica is rebuilt from the texts held whenever it is read, so a shelf is a plain value that clones.
+/// Texts under the names their bytes give them, the refusals among them, and what they read as. [`Texts::of`] alone
+/// makes one, so the replicas are always those of the texts and the refusals beside them.
+#[derive(Clone)]
+struct Texts<K: Schema> {
+    held: BTreeMap<Hash, String>,
+    /// The first words the store of record refused each text in.
+    refused: BTreeMap<Hash, String>,
+    /// Every text held, refused ones too.
+    all: Replica<K>,
+    /// What the store of record did not refuse.
+    history: Replica<K>,
+}
+
+impl<K: Schema> Texts<K> {
+    /// # Errors
+    /// The texts have no honest reading.
+    fn of(
+        schema: &K::Vocabulary,
+        held: BTreeMap<Hash, String>,
+        refused: BTreeMap<Hash, String>,
+    ) -> Result<Self, String> {
+        let all = replica(schema, &held, &BTreeMap::new())?;
+        let history = if refused.is_empty() {
+            all.clone()
+        } else {
+            replica(schema, &held, &refused)?
+        };
+        Ok(Self {
+            held,
+            refused,
+            all,
+            history,
+        })
+    }
+
+    /// Adds texts, and words of refusal where there are none yet. On an error nothing is added.
+    ///
+    /// # Errors
+    /// The texts have no honest reading.
+    fn take(
+        &mut self,
+        prints: impl IntoIterator<Item = String>,
+        words: BTreeMap<Hash, String>,
+    ) -> Result<(), String> {
+        let (mut held, mut refused) = (self.held.clone(), self.refused.clone());
+        held.extend(
+            prints
+                .into_iter()
+                .map(|print| (Hash::of_bytes(print.as_bytes()), print)),
+        );
+        for (name, words) in words {
+            refused.entry(name).or_insert(words);
+        }
+        if (held.len(), refused.len()) != (self.held.len(), self.refused.len()) {
+            *self = Self::of(self.all.schema(), held, refused)?;
+        }
+        Ok(())
+    }
+}
+
+/// The replica of `held`, without the texts that `refused` names and what rests on them.
+///
+/// # Errors
+/// The texts have no honest reading.
+fn replica<K: Schema>(
+    schema: &K::Vocabulary,
+    held: &BTreeMap<Hash, String>,
+    refused: &BTreeMap<Hash, String>,
+) -> Result<Replica<K>, String> {
+    let rows: Vec<serde_json::Value> = held
+        .iter()
+        .map(|(name, text)| json!({ "hash": name.to_hex(), "text": text, "refused": refused.get(name) }))
+        .collect();
+    let replica = Replica::at(schema.clone(), Opening::keeper(&json!(rows).to_string())?);
+    replica.read()?;
+    Ok(replica)
+}
+
+/// A store in a tab: the texts it holds, and what its store of record has reported.
 pub struct Shelf<R: Recorded> {
     /// Whose writes these are.
     actor: String,
     /// The wall clock, in ms since 1970, when the page's clock read zero.
     epoch: u64,
-    held: BTreeMap<Hash, String>,
-    /// The first words the store of record refused each text in.
-    refused: BTreeMap<Hash, String>,
+    texts: Texts<R::Kind>,
     server: Peer,
     part: PhantomData<fn() -> R>,
 }
@@ -145,8 +221,7 @@ impl<R: Recorded> Clone for Shelf<R> {
         Self {
             actor: self.actor.clone(),
             epoch: self.epoch,
-            held: self.held.clone(),
-            refused: self.refused.clone(),
+            texts: self.texts.clone(),
             server: self.server.clone(),
             part: PhantomData,
         }
@@ -192,13 +267,17 @@ impl<R: Recorded> Shelf<R> {
         let mut shelf = Self {
             actor: actor.to_owned(),
             epoch,
-            held: BTreeMap::new(),
-            refused: BTreeMap::new(),
+            texts: Texts::of(&R::vocabulary()?, BTreeMap::new(), BTreeMap::new())?,
             server: Peer::new([]),
             part: PhantomData,
         };
         shelf.join(opening)?;
         Ok(shelf)
+    }
+
+    /// The replica of every text held, refused ones too.
+    pub(crate) fn all(&self) -> &Replica<R::Kind> {
+        &self.texts.all
     }
 
     /// The replica of the texts held, without those that `refused` names and what rests on them.
@@ -209,40 +288,26 @@ impl<R: Recorded> Shelf<R> {
         &self,
         refused: &BTreeMap<Hash, String>,
     ) -> Result<Replica<R::Kind>, String> {
-        let rows: Vec<serde_json::Value> = self
-            .held
-            .iter()
-            .map(|(name, text)| json!({ "hash": name.to_hex(), "text": text, "refused": refused.get(name) }))
-            .collect();
-        Ok(Replica::at(
-            R::vocabulary()?,
-            Opening::keeper(&json!(rows).to_string())?,
-        ))
+        replica(self.texts.all.schema(), &self.texts.held, refused)
     }
 
-    /// The replica of what the store of record did not refuse.
-    fn replica(&self) -> Result<Replica<R::Kind>, String> {
-        self.without(&self.refused)
-    }
-
-    /// Takes texts in, each under the name its bytes give it.
-    pub(crate) fn take(&mut self, prints: impl IntoIterator<Item = String>) {
-        self.held.extend(
-            prints
-                .into_iter()
-                .map(|print| (Hash::of_bytes(print.as_bytes()), print)),
-        );
+    /// Takes texts in, each under the name its bytes give it. On an error it takes none.
+    ///
+    /// # Errors
+    /// The texts have no honest reading.
+    pub(crate) fn take(&mut self, prints: impl IntoIterator<Item = String>) -> Result<(), String> {
+        self.texts.take(prints, BTreeMap::new())
     }
 
     pub(crate) fn holds(&self, name: &Hash) -> bool {
-        self.held.contains_key(name)
+        self.texts.held.contains_key(name)
     }
 
     /// The person's writes among the texts held, refused ones too: every event of `actor`, with the reading of
     /// the page's clock at its instant. It is read from the texts, so a write is still theirs after a reload.
     fn written(&self) -> Result<Vec<(Hash, u64, R::Event)>, String> {
         Ok(self
-            .without(&BTreeMap::new())?
+            .all()
             .read()?
             .nodes
             .iter()
@@ -292,18 +357,17 @@ impl<R: Recorded> Store for Shelf<R> {
             .max()
             .map_or(at, |last| at.max(last + 1));
         let print = R::print(event, instant(self.epoch.saturating_add(at))?, &self.actor)?;
-        let mut replica = self.replica()?;
+        let mut replica = self.texts.history.clone();
         let answer: serde_json::Value = serde_json::from_str(&append(&mut replica, &print, None)?)
             .map_err(|e| e.to_string())?;
         let hash = answer["hash"].as_str().ok_or("the store named no object")?;
         let objects = answer["objects"].as_array().into_iter().flatten();
-        self.take(objects.filter_map(|object| Some(object["text"].as_str()?.to_owned())));
+        self.take(objects.filter_map(|object| Some(object["text"].as_str()?.to_owned())))?;
         Ok(ObjectKey(hash.to_owned()))
     }
 
     fn letter(&self) -> Result<Posted, String> {
-        let replica = self.replica()?;
-        let mine = replica.read()?.dag;
+        let mine = self.texts.history.read()?.dag;
         let letter = self
             .server
             .letter(mine, |name| Dag::print(mine, name), usize::MAX);
@@ -311,21 +375,22 @@ impl<R: Recorded> Store for Shelf<R> {
     }
 
     fn join(&mut self, answer: &Stored) -> Result<(), String> {
-        let mut next = self.clone();
         let Posted(Letter { report, prints }) = &answer.letter;
-        next.take(prints.iter().cloned());
-        for (name, words) in &answer.refused {
-            let name = Hash::new(name.as_str()).map_err(|e| e.to_string())?;
-            next.refused.entry(name).or_insert_with(|| words.clone());
-        }
-        next.replica()?.read()?;
-        next.server.hear(report.clone());
-        *self = next;
+        let refused = answer
+            .refused
+            .iter()
+            .map(|(name, words)| {
+                let name = Hash::new(name.as_str()).map_err(|e| e.to_string())?;
+                Ok((name, words.clone()))
+            })
+            .collect::<Result<_, String>>()?;
+        self.texts.take(prints.iter().cloned(), refused)?;
+        self.server.hear(report.clone());
         Ok(())
     }
 
     fn own(&self) -> Result<Vec<Own<R::Event>>, String> {
-        let refused = refusals(&self.replica()?)?;
+        let refused = refusals(&self.texts.history)?;
         Ok(self
             .written()?
             .into_iter()
@@ -344,15 +409,14 @@ impl<R: Recorded> Store for Shelf<R> {
     }
 
     fn heads(&self) -> Result<BTreeMap<String, Vec<String>>, String> {
-        Ok(named(self.replica()?.read()?.dag.tips()))
+        Ok(named(self.texts.history.read()?.dag.tips()))
     }
 
     fn taken(&self) -> Result<BTreeSet<ObjectKey>, String> {
         // A refusal takes a write out of the history, and not out of what the store has said.
-        let all = self.without(&BTreeMap::new())?;
         let reached = self
             .server
-            .reached(all.read()?.dag)
+            .reached(self.all().read()?.dag)
             .map_err(|e| e.to_string())?;
         Ok(self
             .written()?
@@ -368,7 +432,6 @@ impl<R: Recorded> Store for Shelf<R> {
     }
 
     fn under(&self, heads: &BTreeMap<String, Vec<String>>) -> Result<BTreeSet<ObjectKey>, String> {
-        let replica = self.replica()?;
         let at = At {
             read: heads.clone(),
             waiting: Vec::new(),
@@ -379,7 +442,7 @@ impl<R: Recorded> Store for Shelf<R> {
             .iter()
             .map(|(name, ..)| ObjectKey(name.to_hex()))
             .collect();
-        Ok(covers(&replica, Some(&at), &own)?.includes)
+        Ok(covers(&self.texts.history, Some(&at), &own)?.includes)
     }
 
     fn descends(
@@ -387,15 +450,14 @@ impl<R: Recorded> Store for Shelf<R> {
         new: &BTreeMap<String, Vec<String>>,
         old: &BTreeMap<String, Vec<String>>,
     ) -> Result<bool, String> {
-        let replica = self.replica()?;
-        let seen = replica.read()?.dag.closure(hashes(new));
+        let seen = self.texts.history.read()?.dag.closure(hashes(new));
         Ok(hashes(old).all(|head| seen.contains(&head)))
     }
 }
 
 impl<R: Recorded, P: Folded<R>> Folds<P> for Shelf<R> {
     fn fold(&self) -> Result<P::Value, String> {
-        P::read(&self.replica()?)
+        P::read(&self.texts.history)
     }
 }
 

@@ -150,11 +150,7 @@ impl<R: Recorded> Office<R> {
     /// # Errors
     /// The texts held and sent have no honest reading.
     pub fn receive(&mut self, prints: impl IntoIterator<Item = String>) -> Result<(), String> {
-        let mut taken = self.taken.clone();
-        taken.take(prints);
-        taken.without(&BTreeMap::new())?.read()?;
-        self.taken = taken;
-        Ok(())
+        self.taken.take(prints)
     }
 
     /// Answers a send of which it takes nothing: each text it sent that is not here already is refused in `words`.
@@ -176,7 +172,7 @@ impl<R: Recorded> Office<R> {
     fn judged(&self) -> Result<Replica<R::Kind>, String> {
         let refused = self
             .taken
-            .without(&BTreeMap::new())?
+            .all()
             .read()?
             .nodes
             .iter()
