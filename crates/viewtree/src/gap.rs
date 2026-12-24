@@ -8,7 +8,7 @@
 
 use crate::Attr::Data;
 use crate::kit::para;
-use crate::node::Node;
+use crate::node::{Child, Node};
 use crate::state::{Gap, Unsettled};
 use crate::view;
 
@@ -57,9 +57,21 @@ impl<'a> Mark<'a> {
     }
 }
 
-/// The one line for writes kept on this device, or nothing at all. The runtime draws it as the last child of the
-/// root, a thing of the `line` layer at the foot of the window (`floor.ts`).
+/// The lines that stand at the foot of the window, over the end of the page: a thing of the `line` layer (`floor.ts`).
+/// With no line in it, it is not drawn.
+#[must_use]
+pub fn pinned<M>(lines: impl Child<M>) -> Node<M> {
+    view! { Div "pinned" {Data("foot") => "line"} [lines] }
+}
+
+/// One line at the foot: what there is to say, and after it the things to do about it.
+#[must_use]
+pub fn line<M>(words: &str, acts: impl IntoIterator<Item = Node<M>>) -> Node<M> {
+    let acts: Vec<Node<M>> = acts.into_iter().collect();
+    view! { Div "line" [para("said", words), acts] }
+}
+
+/// The one line for writes kept on this device, or nothing at all. The runtime draws it as the last child of the root.
 pub(crate) fn kept_line<M>(kept_here: bool) -> Node<M> {
-    let line = kept_here.then(|| para("offline", OFFLINE));
-    view! { Div "pinned" {Data("foot") => "line"} [line] }
+    pinned(kept_here.then(|| para("offline", OFFLINE)))
 }

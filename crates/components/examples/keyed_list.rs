@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use components::{
-    Answered, Back, Go, Heard, Kind, Tick, button, button_unavailable, checkbox, field, list,
+    Answered, Back, Go, Heard, Keyed, Tick, button, button_unavailable, checkbox, field, list,
     page as frame,
 };
 use components::{Field, Typed};
@@ -86,7 +86,7 @@ impl Page for Todo {
         let draft = Field::new(
             "draft",
             "Next",
-            Kind::Line { most: None },
+            Keyed::Line { most: None },
             known.draft.value.as_str(),
         );
         let rows = list(

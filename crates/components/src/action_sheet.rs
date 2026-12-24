@@ -3,24 +3,9 @@ use viewtree::Attr::{Class, Role, Type};
 use viewtree::node::{el, slot};
 use viewtree::{Node, Tag};
 
+use crate::button::Tone;
 use crate::label::Label;
 use crate::sheet::Sheet;
-
-/// How an action looks and sounds: a destructive one is named so by its class, for the page's colour to answer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Tone {
-    Plain,
-    Destructive,
-}
-
-impl Tone {
-    fn class(self) -> &'static str {
-        match self {
-            Tone::Plain => "tap action",
-            Tone::Destructive => "tap action destructive",
-        }
-    }
-}
 
 /// One thing a sheet offers: its words, its tone, and the caller's value, which the page is told when it is chosen.
 #[derive(Debug, Clone)]
@@ -94,7 +79,7 @@ pub fn action_sheet<T, A: Clone + 'static>(
             .all()
             .map(|action| {
                 el(Tag::Button)
-                    .set(Class, action.tone.class())
+                    .set(Class, action.tone.class("action"))
                     .set(Type, "button")
                     .set(Role, "menuitem")
                     .click(pick(&action.value))
@@ -126,13 +111,16 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
     );
     let actions = Actions::new(
         Action::new("Rename", Tone::Plain, ()),
-        vec![Action::new("Delete", Tone::Destructive, ())],
+        vec![
+            Action::new("Keep it", Tone::Quiet, ()),
+            Action::new("Delete", Tone::Destructive, ()),
+        ],
     )
-    .expect("two actions are within the most a sheet offers");
+    .expect("three actions are within the most a sheet offers");
     crate::catalogue::states(
         "action_sheet",
         [(
-            "open, plain and destructive",
+            "open, plain, quiet and destructive",
             action_sheet(&sheet, &actions, |()| (), ()),
         )],
     )

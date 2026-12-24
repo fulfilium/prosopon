@@ -6,12 +6,13 @@ use components::laws::{
     numbered_keeps_the_run, pile_says_why, required_is_lit_once, thumb_size,
 };
 use components::{Answered, column, grouped, list, row};
-use components::{Case, Date, Field, Heard, Kind, Layout, Said, Typed};
+use components::{AnyKind, Case, Date, Field, Heard, Keyed, Kind, Layout, Said, Typed, Unkeyed};
 use components::{
     Chosen, Disclosure, Fold, Folds, Go, Header, Press, Role, Switch, Tick, button,
     button_unavailable, checkbox, chips, choice, label, toggle,
 };
 use proptest::prelude::*;
+use proptest::test_runner::TestCaseError;
 use std::collections::BTreeMap;
 use std::num::{NonZeroU8, NonZeroU16};
 use viewtree::Attr::{AriaControls, AriaExpanded, AriaLabel, Class, Data, Type};
@@ -60,19 +61,21 @@ fn most() -> impl Strategy<Value = Option<NonZeroU16>> {
     proptest::option::of((1u16..=400).prop_map(|n| NonZeroU16::new(n).expect("n is at least 1")))
 }
 
-fn kind() -> impl Strategy<Value = Kind> {
+fn kind() -> impl Strategy<Value = AnyKind> {
     prop_oneof![
-        most().prop_map(|most| Kind::Line { most }),
-        (1u8..=9).prop_map(|n| Kind::Lines {
-            most: NonZeroU8::new(n).expect("n is at least 1")
-        }),
-        most().prop_map(|most| Kind::Search { most }),
+        most().prop_map(|most| Keyed::Line { most }.into()),
+        most().prop_map(|most| Keyed::Search { most }.into()),
+        most().prop_map(|most| Keyed::Digits { most }.into()),
         (
             prop_oneof![Just(Case::AsTyped), Just(Case::Capitals)],
             most()
         )
-            .prop_map(|(case, most)| Kind::Verbatim { case, most }),
-        proptest::option::of(day()).prop_map(|min| Kind::Day { min }),
+            .prop_map(|(case, most)| Keyed::Verbatim { case, most }.into()),
+        (1u8..=9).prop_map(|n| Unkeyed::Lines {
+            most: NonZeroU8::new(n).expect("n is at least 1")
+        }
+        .into()),
+        proptest::option::of(day()).prop_map(|min| Unkeyed::Day { min }.into()),
     ]
 }
 
@@ -103,6 +106,59 @@ fn choice_of(words: &[String], at: usize, required: bool) -> (Node<String>, Opti
         choice("which", &state, options, |w| Go::Act(w.clone())),
         chosen,
     )
+}
+
+/// What a field is drawn from, beside its kind.
+struct Shown {
+    said: Said,
+    hint: Option<String>,
+    prompt: Option<String>,
+    text: String,
+}
+
+/// The laws of a field of one kind: `typed` is what typing makes, and `keys` what a plain `Enter` and `Escape` make.
+/// A key with a modifier, or any other key, is heard from no kind.
+fn field_obeys<K: Kind>(
+    kind: K,
+    shown: Shown,
+    typed: fn(String) -> K::Heard,
+    keys: [Option<K::Heard>; 2],
+) -> Result<(), TestCaseError>
+where
+    K::Heard: Clone + PartialEq,
+{
+    let mut field = Field::new("when", "When", kind, shown.text).said(shown.said.clone());
+    if let Some(hint) = shown.hint {
+        field = field.hint(hint);
+    }
+    if let Some(prompt) = &shown.prompt {
+        field = field.prompt(prompt.as_str());
+    }
+    draw_is_idempotent(|| components::field(&field, |h| h));
+    let view = components::field(&field, |h| h);
+    thumb_size(&view);
+    field_is_named_and_said(&view, &shown.said, shown.prompt.as_deref(), kind.into());
+    prop_assert_eq!(view.answers(""), vec![typed(String::new())]);
+    let heard = |name: &str, shift: bool| {
+        let key = Key {
+            name: name.into(),
+            ctrl: false,
+            meta: false,
+            shift,
+            words: String::new(),
+        };
+        let print = key.print();
+        view.answers(&print)
+            .into_iter()
+            .filter(|h| *h != typed(print.clone()))
+            .collect::<Vec<_>>()
+    };
+    let [enter, escape] = keys;
+    prop_assert_eq!(heard("Enter", false), Vec::from_iter(enter));
+    prop_assert_eq!(heard("Escape", false), Vec::from_iter(escape));
+    prop_assert_eq!(heard("Enter", true), vec![]);
+    prop_assert_eq!(heard("a", false), vec![]);
+    Ok(())
 }
 
 proptest! {
@@ -154,36 +210,14 @@ proptest! {
         prompt in proptest::option::of("[A-Z][a-z ]{1,20}"),
         text in "[a-z \n]{0,40}",
     ) {
-        let mut field = Field::new("when", "When", kind, text.clone()).said(said.clone());
-        if let Some(hint) = hint {
-            field = field.hint(hint);
+        let shown = Shown { said, hint, prompt, text };
+        match kind {
+            AnyKind::Keyed(k) => {
+                let keys = [Some(Heard::Enter), Some(Heard::Escape)];
+                field_obeys(k, shown, |words| Heard::Typed(Typed(words)), keys)?;
+            }
+            AnyKind::Unkeyed(k) => field_obeys(k, shown, Typed, [None, None])?,
         }
-        if let Some(prompt) = &prompt {
-            field = field.prompt(prompt.as_str());
-        }
-        draw_is_idempotent(|| components::field(&field, |h| h));
-        let view = components::field(&field, |h| h);
-        thumb_size(&view);
-        field_is_named_and_said(&view, &said, prompt.as_deref(), kind);
-        prop_assert_eq!(view.answers(""), vec![Heard::Typed(Typed(String::new()))]);
-        // Plain Enter and Escape are heard from a one-line kind and from no other; a key with a modifier, or any other
-        // key, is heard from none.
-        let one_line = matches!(
-            kind,
-            Kind::Line { .. } | Kind::Search { .. } | Kind::Verbatim { .. }
-        );
-        let heard = |name: &str, shift: bool| {
-            let key = Key { name: name.into(), ctrl: false, meta: false, shift, words: String::new() };
-            let print = key.print();
-            view.answers(&print)
-                .into_iter()
-                .filter(|h| *h != Heard::Typed(Typed(print.clone())))
-                .collect::<Vec<_>>()
-        };
-        prop_assert_eq!(heard("Enter", false), if one_line { vec![Heard::Enter] } else { vec![] });
-        prop_assert_eq!(heard("Escape", false), if one_line { vec![Heard::Escape] } else { vec![] });
-        prop_assert_eq!(heard("Enter", true), vec![]);
-        prop_assert_eq!(heard("a", false), vec![]);
     }
 
     /// A day is read once: what reads prints as it was written, and a day of the calendar always reads.
