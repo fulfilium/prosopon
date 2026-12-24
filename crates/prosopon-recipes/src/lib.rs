@@ -13,8 +13,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use components::stack::Named as _;
 use components::{
     Action, Actions, Answered, Back, Body, Chosen, Disclosure, Empty, Field, Fold, Go, Heard,
-    Inset, Keyed, Layout, Opener, Share, Sheet, Tick, Tone, Typed, action_sheet, button, checkbox,
-    chips, choice, column, field, item, label, list, numbered, page, row, rows, section,
+    Inset, Keyed, Layout, Opener, Sheet, Tick, Tone, Typed, action_sheet, button, checkbox, chips,
+    choice, column, field, item, label, list, numbered, page, row, rows, section,
 };
 use prodrome_json::FromJson;
 use prosopon::never::Never;
@@ -338,7 +338,6 @@ fn sheet(open: &str, over: Lifted) -> Sheet {
         open,
         fold,
         over.id().0,
-        Share::FULL,
         Inset::NONE,
         Opener::Page,
     )

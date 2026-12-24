@@ -4,6 +4,7 @@ import { EVENTS, OP, TAGS } from "../wire/generated/viewtree"
 import files from "./files"
 import { code } from "./code"
 import { instant } from "./instant"
+import leaving from "./leaving"
 import { pressed } from "./press"
 
 export namespace painter {
@@ -141,8 +142,8 @@ export namespace painter {
       if (lifted !== undefined) {
         held.delete(n)
         places.delete(lifted)
-        lifted.remove()
-        return forget(lifted)
+        forget(lifted)
+        return leaving.leave(lifted)
       }
       const id = ids.get(n)
       if (id === undefined) return

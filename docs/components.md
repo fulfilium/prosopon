@@ -95,9 +95,10 @@ So for nearly every act the person sees one thing: the tap took. Only a refusal 
 reading. A refusal answers the person's own write and is read whole, so it may push the rows
 under it down.
 
-**Motion** runs on the frame clock. A part that moves keeps a `Settle`, a closed form of the instant
-and the last `set` (`design-machines.md` §5), so a late frame or none leaves the same picture.
-Durations are tokens. Under reduced motion they are 0, which `Settle::set` already reads as rest.
+**Motion** is the browser's. A view says what is there, and the CSS says how it comes and goes: a part that is drawn
+enters, and one that is gone leaves as a picture that nothing can press (`leaving.ts`). A mark that a page draws on a canvas
+keeps a `Settle`, a closed form of the instant and the last `set` (`design-machines.md` §5), so a late frame or none leaves
+the same picture. The times are tokens, and under reduced motion a movement takes none.
 
 ## 2. Inside and surface: the admission rule
 
@@ -298,7 +299,7 @@ embedding fail to compile.
 | `Toggle` + `PlacedToggle`, `Choice` + `PlacedChoice` | no | one function each; the target is an act or a link | four `Component`s: **Mealy for nothing** |
 | `ActionSheet` | none beyond its sheet | function giving a sheet's body | `Component`: Mealy for nothing |
 | `Inset`, `Share` | no | values | values |
-| `Settle`, `Grab`, `Seat` | yes: motion, a press in flight, a key | stateful leaves, embedded by `over` | machines: right |
+| `Settle`, `Seat` | yes: motion, a key | stateful leaves, embedded by `over` | machines: right |
 | `Fold`, `Folds` | yes: open or closed | a prism's case, keyed for `Folds` | a `clocked::Part`: close |
 | `Disclosure` | its `Fold` | structure: `disclosure(State::x, header, body: Node<A>)` | a leaf taking `Vec<Node<Never>>`: **wrong kind** |
 | `Sheet` | fold and motion | structure: a layer over a body | a leaf whose `view` has no body, plus `drawn(flip, body)`: **wrong kind** |
@@ -341,7 +342,7 @@ read. Each case's cost is held down by the diagnostic of §3.6.
 | type, each a whole `font` | `--t-title`, `--t-layer`, `--t-heading` (each with a `-tracking` and a `-case`), `--t-item`, `--t-read`, `--t-control`, `--t-strong`, `--t-note`, `--t-code` |
 | space | `--s-near`, `--s-with`, `--s-apart`, `--s-section`, `--gutter` (a page's and a sheet's sides), `--tap` (44 px) |
 | shape, layer | `--r-control`, `--r-sheet`, `--r-bubble`, `--r-round`, `--z-foot`, `--z-sheet`, `--z-toast` |
-| motion | `--m-quick` (120 ms), `--m-sheet` (280 ms), `--m-toast` (5 s) |
+| motion | `--m-answer` (120 ms), `--m-leave` (180 ms), `--m-enter` (270 ms), `--m-toast` (5 s); `--c-enter`, `--c-leave` |
 
   A new application links the two files and draws correctly with no stylesheet of its own. One that wants its own look
   writes its `tokens.css` from its own `Look`. Durations are Rust constants in `components::motion`. The contract test

@@ -133,12 +133,13 @@ a choice has the outer corner less the distance between them, so the two are con
 | enters | 270 ms | fast, then slow | it is there |
 | leaves | 180 ms | slow, then fast | it is gone |
 
-Laws: leaving is shorter than entering (step 3); every movement is 0 under reduced motion, and nothing that enters moves
-what the finger is on (step 3). These three beats replace `QUICK` and `SHEET` of `components::motion`. The time that a
-notice stays (5 s) is a dwell and not a movement, and reduced motion leaves it alone, as today.
+The times are one beat, 120 ms, and two steps of one and a half from it (`components::motion`), so leaving is shorter
+than entering for any beat. Every movement is 0 under reduced motion. What enters among other things only grows clear
+in its place, so it moves nothing that a finger is on. The time that a notice stays (5 s) is a dwell and not a movement,
+and reduced motion leaves it alone.
 
-The drawings are still, so they show a press but not a sheet that enters. The parts
-still read the old times. The motion step changes that and shows it as a strip of frames.
+A view says only what is there. A sheet that is drawn enters, one that is gone leaves from where it is, and while a finger
+holds its grabber it stands where the finger puts it.
 
 ## 7. The parts name roles
 

@@ -54,7 +54,7 @@ pub use layout::{Layout, column, numbered, row, rows, section, stack, tiles};
 pub use lists::{Answered, Empty, Pile, grouped, list};
 pub use scene::Share;
 pub use settle::Settle;
-pub use sheet::{Grab, Seat, Sheet};
+pub use sheet::{Seat, Sheet};
 pub use shell::{Back, Bar, Body, Write, page};
 pub use talk::{By, Message, talk};
 pub use title::Title;

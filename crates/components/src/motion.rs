@@ -1,5 +1,5 @@
 //! How long the page's movements and waits take, named once. The page reads them as the custom
-//! properties `--m-quick`, `--m-sheet` and `--m-toast` of `web/src/prosopon/tokens.css`, which
+//! properties `--m-answer`, `--m-leave`, `--m-enter` and `--m-toast` of `web/src/prosopon/tokens.css`, which
 //! `look::tokens_css` writes from here.
 
 /// What a duration is for, which decides what reduced motion does to it.
@@ -31,25 +31,38 @@ impl Token {
     }
 }
 
-/// How long a press, a fold and a switch take to turn, in ms.
-pub const QUICK_MS: u32 = 120;
+/// How long a thing takes to answer the finger, in ms: a switch, a tick, a fold's arrow, a button let go. It is the beat
+/// that the other movements are made from.
+pub const ANSWER_MS: u32 = 120;
 
-/// How long a sheet takes to go between shut and open, in ms, for the page's `Settle`.
-pub const SHEET_MS: u32 = 280;
+/// How long a thing takes to leave, in ms: a beat and a half.
+pub const LEAVE_MS: u32 = longer(ANSWER_MS);
+
+/// How long a thing takes to enter, in ms: half as long again as to leave.
+pub const ENTER_MS: u32 = longer(LEAVE_MS);
+
+const fn longer(ms: u32) -> u32 {
+    ms * 3 / 2
+}
 
 /// How long a toast stays, in ms.
 pub const TOAST_MS: u32 = 5000;
 
 /// Every duration the page reads, in the order `tokens.css` lists them.
-pub const ALL: [Token; 3] = [
+pub const ALL: [Token; 4] = [
     Token {
-        name: "--m-quick",
-        ms: QUICK_MS,
+        name: "--m-answer",
+        ms: ANSWER_MS,
         kind: Kind::Movement,
     },
     Token {
-        name: "--m-sheet",
-        ms: SHEET_MS,
+        name: "--m-leave",
+        ms: LEAVE_MS,
+        kind: Kind::Movement,
+    },
+    Token {
+        name: "--m-enter",
+        ms: ENTER_MS,
         kind: Kind::Movement,
     },
     Token {

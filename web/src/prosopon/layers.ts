@@ -1,10 +1,12 @@
 // The browser's edge of a stack of layers (`components::stack::Stack`). A layer declares itself in the document with
 // `data-layer` (its name) and `data-opener` (the `data-field` that had the focus before it, none for the page), as
-// `Sheet::drawn` does. The stack orders the layers, and this file does the two things it tells: Escape and a tap on the
-// scrim ask the head to shut itself, and a layer that has gone gives its focus back. Tab stays inside the head.
+// `Sheet::drawn` does. The stack orders the layers, and this file does the two things it tells: Escape, a tap on the
+// scrim and a pull on the grabber (`pull.ts`) ask the head to shut itself, and a layer that has gone gives its focus
+// back. Tab stays inside the head.
 
 import type { Opener, StackEvent, StackReading, StackTold } from "../wire/generated/components"
 import focus from "./focus"
+import pull from "./pull"
 
 export namespace layers {
   // The stack the application's wasm exports through `export_stepper!`, whose layer names are its own.
@@ -103,6 +105,7 @@ export namespace layers {
       },
       true,
     )
+    pull.install(() => step({ type: "Scrim" }))
     document.addEventListener(
       "click",
       event => {

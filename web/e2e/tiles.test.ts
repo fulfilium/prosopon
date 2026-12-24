@@ -101,6 +101,7 @@ for (const size of [[390, 844], [360, 780], [1440, 900]] as const) {
     await app.page.click(".handle");
     await app.page.waitFor(`document.querySelector(".sheet") !== null && !document.querySelector(".toast").hidden`);
     await app.page.waitFor(`${covering}.length === 0`);
+    await app.page.waitFor(`document.getAnimations().length === 0`);
     // The notice is up and the sheet's buttons take the press.
     assert.equal(await app.page.evaluate(`(() => {
       const b = document.querySelector(".sheet button").getBoundingClientRect();

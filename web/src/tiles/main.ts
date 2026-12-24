@@ -2,6 +2,7 @@
 // URL's fragment, so a reload of this static page opens the same tiles. It reaches the framework alone.
 
 import floor from "../prosopon/floor"
+import leaving from "../prosopon/leaving"
 import tiles from "../prosopon/tiles"
 import toast from "../prosopon/toast"
 import type { Drawing } from "../wire/generated/tileshost"
@@ -48,7 +49,7 @@ const foot = (root: HTMLElement): (() => void) => {
   let withdraw = (): void => {}
   let sheet: HTMLElement | null = null
   const close = (): void => {
-    sheet?.remove()
+    if (sheet !== null) leaving.leave(sheet)
     sheet = null
   }
   const open = (draft: string): void => {
@@ -73,7 +74,6 @@ const foot = (root: HTMLElement): (() => void) => {
 const composer = (draft: string, close: () => void, send: (words: string) => void): HTMLElement => {
   const layer = document.createElement("div")
   layer.className = "sheet-layer"
-  layer.style.setProperty("--shown", "1")
   const scrim = Object.assign(document.createElement("div"), { className: "scrim" })
   scrim.addEventListener("click", close)
   const sheet = Object.assign(document.createElement("div"), { className: "sheet", role: "dialog", ariaLabel: "A comment" })

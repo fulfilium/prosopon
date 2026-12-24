@@ -1,7 +1,7 @@
 /* The look of the parts in `crates/components`: structure only, over the custom properties of `tokens.css`, which is
    written from `components::look` and which a page links first. This file holds no colour and no
    duration. The pieces of a page that no token names (`--paper`, `--problem`, `--offline`, `--on-offline`, `--tag-*`,
-   `--inset`, `--shown`) are the page's own. */
+   `--inset`, `--pulled`) are the page's own. */
 
 /* The page itself. The type stands on `body`, because `rem` counts from the root's own size, which is the reader's choice. */
 :where(:root) {
@@ -135,7 +135,7 @@
 
 /* The same with `Role::Switch`: the words, then a track (`::after`) with a thumb (`::before`) over it: a tick's box, drawn
    long. `aria-checked` changes how far the thumb stands from the track's end, and it slides between the two places over
-   `--m-quick`, which is 0 under reduced motion. */
+   `--m-answer`, which is 0 under reduced motion. */
 .toggle[role="switch"] {
   gap: 0.75em; /* em: beside a track */
   padding: 0;
@@ -163,7 +163,7 @@
   border-radius: var(--r-round);
   background: var(--edge);
   z-index: 1;
-  transition: inset-inline-end var(--m-quick);
+  transition: inset-inline-end var(--m-answer) var(--c-enter);
 }
 
 .toggle[role="switch"][aria-checked="true"]::before {
@@ -377,7 +377,7 @@
 }
 
 /* Open and shut a body (`Disclosure`): a full-width header with a chevron at its end. `aria-expanded` turns the
-   chevron a quarter turn over `--m-quick`, which is 0 under reduced motion. */
+   chevron a quarter turn over `--m-answer`, which is 0 under reduced motion. */
 .fold {
   display: flex;
   align-items: center;
@@ -403,7 +403,7 @@
   border-right: 2px solid currentcolor;
   border-bottom: 2px solid currentcolor;
   transform: rotate(-45deg) translate(-0.15em, -0.15em); /* points right when shut, about the middle of what shows */
-  transition: transform var(--m-quick);
+  transition: transform var(--m-answer) var(--c-enter);
 }
 
 .fold:dir(rtl) .chevron,
@@ -417,16 +417,9 @@
   transform: rotate(45deg) translate(-0.15em, -0.15em); /* points down when open */
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .fold .chevron,
-  .unfolds-head::before {
-    transition: none;
-  }
-}
-
 /* A sheet (`Sheet`, `ActionSheet`): a scrim over the page and a panel that stands above the keyboard. The view hands
-   the CSS `--shown`, the share of openness the page's `Settle` gives, and `--inset`, the keyboard's height. The layer
-   covers what stands at the foot (`floor.ts`). The panel stands above the keyboard, and it leaves over it the room of
+   the CSS `--inset`, the keyboard's height. A sheet that is drawn enters, one that is pulled is `--pulled` of its height
+   down (`pull.ts`), and one that the page took away leaves from where it is (`leaving.ts`). The layer covers what stands at the foot (`floor.ts`). The panel stands above the keyboard, and it leaves over it the room of
    a notice, which stands on the sheet: a body that grows scrolls in the panel. */
 .sheet-layer {
   position: fixed;
@@ -439,8 +432,10 @@
   position: absolute;
   inset: 0;
   background: var(--scrim);
-  opacity: var(--shown, 0);
+  opacity: calc(1 - var(--pulled, 0));
   pointer-events: auto;
+  transition: opacity var(--m-enter) var(--c-enter);
+  animation: enter-fade var(--m-enter) var(--c-enter);
 }
 
 .sheet {
@@ -455,8 +450,50 @@
   margin-inline: auto;
   border-radius: var(--r-sheet) var(--r-sheet) 0 0;
   background: var(--sheet);
-  transform: translateY(calc((1 - var(--shown, 0)) * 100%));
+  transform: translateY(calc(var(--pulled, 0) * 100%));
   pointer-events: auto;
+  transition: transform var(--m-enter) var(--c-enter);
+  animation: enter-up var(--m-enter) var(--c-enter);
+}
+
+.sheet-layer.pulled > * {
+  transition-duration: 0ms;
+}
+
+.sheet-layer.leaving > .scrim {
+  animation: leave-fade var(--m-leave) var(--c-leave) forwards;
+}
+
+.sheet-layer.leaving > .sheet {
+  animation: leave-down var(--m-leave) var(--c-leave) forwards;
+}
+
+.sheet-layer.leaving > * {
+  pointer-events: none;
+}
+
+@keyframes enter-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes enter-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes leave-fade {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes leave-down {
+  to {
+    transform: translateY(100%);
+  }
 }
 
 /* The grabber is a bar over a strip a thumb can take hold of. */
@@ -465,6 +502,8 @@
   justify-content: center;
   align-items: center;
   height: var(--tap);
+  touch-action: none; /* a finger on it pulls the sheet, and scrolls nothing */
+  cursor: grab;
 }
 
 .sheet .grabber::before {
@@ -485,7 +524,15 @@
   text-transform: var(--t-layer-case);
 }
 
+/* It reaches the sheet's sides, where a ring round it would be cut. */
+.sheet > .disclosure > .fold:focus-visible {
+  outline: 2px solid var(--act);
+  outline-offset: -3px;
+  border-radius: var(--r-control);
+}
+
 .sheet > .disclosure > .fold .chevron {
+  overflow: clip; /* a glyph taller than its line would push the ring out */
   width: auto;
   height: auto;
   border: 0;

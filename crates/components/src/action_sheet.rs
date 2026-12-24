@@ -90,8 +90,8 @@ impl<T> Actions<T> {
 /// press on the header sends `dismiss`; the page shuts the sheet with `Sheet::step`.
 ///
 /// ```
-/// use components::{Action, Actions, Fold, Inset, LayerId, Opener, Sheet, Share, Tone, action_sheet};
-/// let sheet = Sheet::new(LayerId("actions"), "Ada's list", Fold::Open, "actions-body", Share::FULL, Inset::NONE, Opener::Page);
+/// use components::{Action, Actions, Fold, Inset, LayerId, Opener, Sheet, Tone, action_sheet};
+/// let sheet = Sheet::new(LayerId("actions"), "Ada's list", Fold::Open, "actions-body", Inset::NONE, Opener::Page);
 /// let actions = Actions::new(
 ///     Action::new("Rename", Tone::Quiet, "rename"),
 ///     vec![Action::new("Delete", Tone::Destructive, "delete")],

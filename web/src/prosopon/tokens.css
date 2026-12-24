@@ -50,6 +50,8 @@
   --group: var(--raised);
   --group-inset: var(--s-apart);
   --group-gap: var(--s-with);
+  --c-enter: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --c-leave: cubic-bezier(0.4, 0, 1, 1);
   --gutter: 20px;
   --r-bubble: 18px;
   --r-round: 999px;
@@ -57,8 +59,9 @@
   --z-foot: 90;
   --z-sheet: 100;
   --z-toast: 110;
-  --m-quick: 120ms;
-  --m-sheet: 280ms;
+  --m-answer: 120ms;
+  --m-leave: 180ms;
+  --m-enter: 270ms;
   --m-toast: 5000ms;
 }
 
@@ -88,8 +91,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   :root {
-    --m-quick: 0ms;
-    --m-sheet: 0ms;
+    --m-answer: 0ms;
+    --m-leave: 0ms;
+    --m-enter: 0ms;
     --m-toast: 5000ms;
   }
 }
