@@ -4,7 +4,7 @@
 
 import { VERDICTS } from "../wire/generated/prosopon"
 import type { Effect, Input } from "../wire/generated/prosopon"
-import type { Answer, Handle } from "../wire/generated/viewtree"
+import type { Answer, Handle, News } from "../wire/generated/viewtree"
 import announce from "./announce"
 import type device from "./device"
 import effects from "./effects"
@@ -76,7 +76,7 @@ export namespace plain {
         hid: () => {},
         showed: () => {},
         painted: () => {},
-        updates,
+        news,
       },
       root,
     )
@@ -96,24 +96,33 @@ export namespace plain {
     if (line !== null) line.hidden = within.querySelector(".toast:not(.standing):not([hidden])") !== null
   }
 
-  // "N updates" with a button that shows them, for as long as rows wait; none when 0.
-  export const updates: host.Spec<host.Input, host.Effect, never, never, never>["updates"] = (rows, show, within) => {
+  const words = (news: Exclude<News, { readonly type: "None" }>): string => {
+    switch (news.type) {
+      case "New":
+        return `${news.rows} new`
+      case "Changed":
+        return `${news.rows} ${news.rows === 1 ? "update" : "updates"}`
+    }
+  }
+
+  // "N new", or "N updates" where no row is new, with a button that shows them, for as long as there are any out of view.
+  export const news: host.Spec<host.Input, host.Effect, never, never, never>["news"] = (told, show, within) => {
     const line = within.querySelector<HTMLElement>(".toast.standing")
-    if (rows === 0) return line?.remove()
-    const words = `${rows} ${rows === 1 ? "update" : "updates"}`
+    if (told.type === "None") return line?.remove()
+    const says = words(told)
     const text = line?.querySelector("span")
-    if (text) return void (text.textContent = words)
+    if (text) return void (text.textContent = says)
     const fresh = document.createElement("div")
     fresh.className = "toast standing"
     fresh.dataset["foot"] = "notice"
-    fresh.append(Object.assign(document.createElement("span"), { textContent: words }))
+    fresh.append(Object.assign(document.createElement("span"), { textContent: says }))
     const button = document.createElement("button")
     button.textContent = "Show"
     button.onclick = show
     fresh.append(button)
     within.append(fresh)
     settle(within)
-    announce.shared().say(words, "Polite")
+    announce.shared().say(says, "Polite")
   }
 
   // One notice at a time in the page's root, which goes after `--m-toast`; `action` adds a button that does it and

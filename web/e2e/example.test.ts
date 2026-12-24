@@ -48,7 +48,7 @@ const busy = `document.querySelector(".increment")?.getAttribute("aria-busy")`;
 
 app.scene("the counter's button is busy from its press until its answer, and shows a spinner past 300 ms", async () => {
   await app.page.navigate(`${BASE}?answer=slow`);
-  // The clock's tick comes first: the program hears it, and the page waits behind "1 update".
+  // The clock's tick comes first: the program hears it, and the page waits behind "1 new".
   await app.page.waitFor(`document.querySelector(".standing") !== null`);
   await app.page.screenshot(join(SHOTS, "busy-1-before.png"));
 
@@ -91,12 +91,12 @@ app.scene("the page waits while the program hears on, and Show draws it as it is
   const before = await app.page.evaluate(tops);
   await app.page.screenshot(join(SHOTS, "still-1-before.png"));
 
-  await app.page.waitFor(`document.querySelector(".standing span")?.textContent === "1 update"`);
+  await app.page.waitFor(`document.querySelector(".standing span")?.textContent === "1 new"`);
   assert.equal(await app.page.evaluate(lines), 12, "the reading has not reached the page");
   assert.deepEqual(await app.page.evaluate(tops), before, "nothing moved");
   await app.page.screenshot(join(SHOTS, "still-2-waiting.png"));
   // The clock asks for its next second only when one is heard, so a count that grows is a program that still answers.
-  await app.page.waitFor(`document.querySelector(".standing span")?.textContent === "2 updates"`);
+  await app.page.waitFor(`document.querySelector(".standing span")?.textContent === "2 new"`);
   assert.equal(await app.page.evaluate(lines), 12, "the page waits still");
   assert.deepEqual(await app.page.evaluate(tops), before, "nothing moved");
   await app.page.screenshot(join(SHOTS, "still-2b-hearing.png"));
@@ -108,8 +108,12 @@ app.scene("the page waits while the program hears on, and Show draws it as it is
   assert.deepEqual(await app.page.evaluate(tops), before, "nothing moved");
   await app.page.screenshot(join(SHOTS, "still-2c-pressed.png"));
 
-  // One task, so no second is heard between the press and the look at the page.
-  assert.equal(await app.page.evaluate(`(document.querySelector(".standing button").click(), document.querySelector(".standing"))`), null, "the line goes with the news");
+  // Two frames, so no second is heard between the press and the look at the page.
+  const shown = `new Promise((done) => {
+    document.querySelector(".standing button").click()
+    requestAnimationFrame(() => requestAnimationFrame(() => done(document.querySelector(".standing") === null)))
+  })`;
+  assert.equal(await app.page.evaluate(shown), true, "the line goes with the news, which is in view");
   assert.ok((await app.page.evaluate(lines)) as number >= 14, "both lines came at once");
   assert.deepEqual(await app.page.evaluate(tops), before, "the first row kept its top");
   await app.page.screenshot(join(SHOTS, "still-3-after.png"));

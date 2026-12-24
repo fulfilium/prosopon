@@ -1,6 +1,6 @@
 // A Rust program in the tab: its patches painted, each effect handed to the host, one input at a time.
 
-import { EVENTS, type Handle, type SubPatch } from "../wire/generated/viewtree"
+import { EVENTS, type Handle, type News, type SubPatch } from "../wire/generated/viewtree"
 import announce from "./announce"
 import deliver, { named, type Carrying } from "./deliver"
 import grow from "./grow"
@@ -20,8 +20,10 @@ export namespace run {
     readonly look: (ids: Uint32Array) => Uint8Array | undefined
     // Shows the model now, whatever that moves.
     readonly show: () => Uint8Array | undefined
-    // How many rows the view of the model now would change; 0 when that is the view on the page.
-    readonly waiting: () => number
+    // The JSON of a `News`: what the reader is told of what they cannot see.
+    readonly news: () => string
+    // The element of the first new row out of view, told from then on.
+    readonly next_new: () => number | undefined
     readonly event: (id: number, on: number, words: string, at: number | undefined) => Uint8Array | undefined
     readonly effects: () => string
     // The person wrote `object`, on this page or another: it is pending until a state that holds it is heard. The page
@@ -63,8 +65,8 @@ export namespace run {
     // Told after each step is painted and its listeners changed: the input it delivered (none for the first step or an
     // event), and the subscription patches it sent.
     painted: (input: I | null, patched: readonly Patched<K, V>[]) => void = () => {},
-    // Told after each step with how many rows the view of the model now would change.
-    held: (rows: number) => void = () => {},
+    // Told once a frame after a step or a scroll, when the page knows what is in view.
+    told: (news: News) => void = () => {},
   ): T<I> => {
     let live = true
     const inputs = mailbox.of<I>(input => (live ? void step(named(page, input), () => deliver(page, input), input) : undefined))
@@ -76,7 +78,6 @@ export namespace run {
         const place = holds && drawn() ? still.seen(box(), root, dom.id) : []
         const bytes = patches()
         const wasm = performance.now() - t0
-        held(page.waiting())
         if (bytes === undefined) return false
         const effects = parse<E>(page.effects())
         const measured = drawn()
@@ -106,7 +107,7 @@ export namespace run {
     const letGo = (ask: Handle): void => void inputs.turn(() => (live ? dom.apply(page.let_go(ask)) : undefined))
     // What is in view is told to the page once a frame after it may have changed: a step, a scroll, a resize. Only a change
     // is told, and what it lets through is painted like any step.
-    let told = ""
+    let known = ""
     let due = false
     let last: readonly still.Seen[] = []
     const looked = (): void => {
@@ -114,16 +115,20 @@ export namespace run {
       due = true
       requestAnimationFrame(() => {
         due = false
-        if (!live || !drawn()) return
-        const shown = still.seen(box(), root, dom.id)
-        still.noted(box(), last, shown)
-        last = shown
-        const ids = still.ids(shown, dom.id)
-        const key = ids.join()
-        if (key === told) return
-        told = key
-        step("look", () => page.look(ids))
+        if (!live) return
+        if (drawn()) look()
+        told(JSON.parse(page.news()))
       })
+    }
+    const look = (): void => {
+      const shown = still.seen(box(), root, dom.id)
+      still.noted(box(), last, shown)
+      last = shown
+      const ids = still.ids(shown, dom.id)
+      const key = ids.join()
+      if (key === known) return
+      known = key
+      step("look", () => page.look(ids))
     }
     const unheard = scroll.of(box()).hear(looked)
     window.addEventListener("resize", looked)
@@ -133,7 +138,13 @@ export namespace run {
     return {
       send,
       letGo,
-      show: () => void step("show", () => page.show(), null, true),
+      show: () => {
+        step("show", () => page.show(), null, true)
+        const id = page.next_new()
+        const row = id === undefined ? undefined : dom.node(id)
+        if (row instanceof Element && drawn()) scroll.reach(box(), row)
+        looked()
+      },
       destroy: () => ((live = false), unwritten(), unheard(), window.removeEventListener("resize", looked), unwatched(), dom.destroy(), page.free()),
     }
   }

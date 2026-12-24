@@ -1,5 +1,6 @@
-// What a scroll box shows, as the runtime's Still gate asks to hear it: the painted elements that intersect the viewport,
-// outermost first in document order, and a way to give one of them back its place after patches.
+// What a scroll box shows, as the runtime's Still gate asks to hear it: the painted elements in view, outermost first in
+// document order, less those that what stands at the head or the foot covers whole; and a way to give one of them back
+// its place after patches.
 
 import scroll from "./scroll"
 import stay from "./stay"
@@ -10,17 +11,18 @@ export namespace still {
 
   // Only an element the painter drew has an id; foreign parts and the host's own notices have none.
   export const seen = (box: Element, root: Element, idOf: (n: Node) => number | undefined): Seen[] => {
-    const view = scroll.view(box)
     const out: Seen[] = []
-    const walk = (parent: Element): void => {
+    const walk = (parent: Element, among: scroll.View): void => {
       for (const node of parent.children) {
+        // What stands at the foot covers the rows, and not itself.
+        const view = node.hasAttribute("data-foot") ? scroll.view(box) : among
         const r = node.getBoundingClientRect()
         if (r.bottom <= view.top || r.top >= view.bottom || idOf(node) === undefined) continue
         out.push({ node, top: r.top, offset: r.top + box.scrollTop })
-        walk(node)
+        walk(node, view)
       }
     }
-    walk(root)
+    walk(root, scroll.open(box))
     return out
   }
 
