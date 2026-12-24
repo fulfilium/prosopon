@@ -1,0 +1,118 @@
+/* Written by look.rs: a. */
+:root {
+  --ground: #faf6f1;
+  --raised: #ffffff;
+  --sheet: #faf6f1;
+  --fill: #e9e2d8;
+  --ink: #24211c;
+  --note: #56524d;
+  --title: #6b0021;
+  --heading: #8c3942;
+  --act: #6b0021;
+  --main: #6b0021;
+  --main-held: #4d0016;
+  --on-main: #fefbfb;
+  --chosen: #f3d0cd;
+  --on-chosen: #24211c;
+  --diamond: #f8e0de;
+  --diamond-line: #d9a8a6;
+  --rule: #ecc5c2;
+  --edge: #ac6669;
+  --danger: #a7080f;
+  --scrim: #19151199;
+  --t-title: 600 2.2032rem / 1.241 "Crimson Pro", Georgia, serif;
+  --t-title-tracking: -0.005em;
+  --t-title-case: none;
+  --t-title-stretch: normal;
+  --t-layer: 600 1.5300rem / 1.347 "Crimson Pro", Georgia, serif;
+  --t-layer-tracking: -0.005em;
+  --t-layer-case: none;
+  --t-layer-stretch: normal;
+  --t-item: 500 1.1639rem / 1.456 "Prosopon Serif", Georgia, serif;
+  --t-item-tracking: 0em;
+  --t-item-case: none;
+  --t-item-stretch: normal;
+  --t-heading: 600 0.8854rem / 1.600 "Prosopon Sans", system-ui, sans-serif;
+  --t-heading-tracking: 0.12em;
+  --t-heading-case: uppercase;
+  --t-heading-stretch: normal;
+  --t-read: 400 1.0625rem / 1.500 "Prosopon Serif", Georgia, serif;
+  --t-read-tracking: 0em;
+  --t-read-case: none;
+  --t-read-stretch: normal;
+  --t-control: 400 1.0625rem / 1.500 "Prosopon Sans", system-ui, sans-serif;
+  --t-control-tracking: 0em;
+  --t-control-case: none;
+  --t-control-stretch: normal;
+  --t-strong: 600 1.0625rem / 1.500 "Prosopon Sans", system-ui, sans-serif;
+  --t-strong-tracking: 0em;
+  --t-strong-case: none;
+  --t-strong-stretch: normal;
+  --t-note: 400 0.8854rem / 1.600 "Prosopon Sans", system-ui, sans-serif;
+  --t-note-tracking: 0em;
+  --t-note-case: none;
+  --t-note-stretch: normal;
+  --s-near: 4px;
+  --s-with: 8px;
+  --s-apart: 16px;
+  --s-section: 32px;
+  --m-answer: 120ms;
+  --m-leave: 180ms;
+  --m-enter: 270ms;
+  --gutter: 20px;
+  --focus: var(--act);
+  --c-enter: cubic-bezier(0.2, 0.9, 0.3, 1);
+  --c-leave: cubic-bezier(0.4, 0, 1, 1);
+  --between-size: 0.4em;
+  --between-fill: var(--diamond);
+  --between-line: 1px solid var(--diamond-line);
+  --between-round: 0.15em;
+  --rule-image: linear-gradient(90deg, transparent 2px, var(--rule) 2px 6px, transparent 6px);
+  --rule-size: 8px 100%;
+  --rule-height: 2px;
+  --rule-over: -2px;
+  --head-rule: 2px;
+  --head-gap: 24px;
+  --field-line: inset 0 -1.5px var(--edge), inset 0 0 0 1px var(--rule);
+  --group-ground: none;
+  --group-inset: 0px;
+  --group-pad: 0px;
+  --r-chip: 999px;
+  --r-tick: 6px;
+  --r-bubble: 18px;
+  --r-control: 6px;
+  --r-sheet: 9px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #1b1717;
+    --raised: #2f2a2a;
+    --sheet: #241f1f;
+    --fill: #403434;
+    --ink: #f2e9e8;
+    --note: #dbd2d1;
+    --title: #e8bfbd;
+    --heading: #efcac8;
+    --act: #e8bfbd;
+    --main: #a05559;
+    --main-held: #8e3d45;
+    --on-main: #fefbfb;
+    --chosen: #71393e;
+    --on-chosen: #f2e9e8;
+    --diamond: #3b2426;
+    --diamond-line: #9d5256;
+    --rule: #6a363b;
+    --edge: #d5a2a1;
+    --danger: #ffc5b4;
+    --scrim: #0000008c;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --m-answer: 0ms;
+    --m-leave: 0ms;
+    --m-enter: 0ms;
+  }
+}
