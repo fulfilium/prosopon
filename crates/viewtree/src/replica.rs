@@ -378,16 +378,20 @@ impl<P: Part> Reading<P> {
         let gap = own
             .into_iter()
             .map(|(key, (row, at))| {
-                let gap = match (refused.get(&key), reach) {
-                    (Some(words), _) => Gap::Refused {
+                let gap = match refused.get(&key) {
+                    Some(words) => Gap::Refused {
                         words: words.clone(),
                     },
-                    (None, Reach::Online) => Gap::Going,
-                    (None, Reach::Offline) => Gap::KeptHere,
+                    None => Gap::Going,
                 };
                 (key, Unsettled { row, at, gap })
             })
             .collect();
-        KnownPart { value, at, gap }
+        KnownPart {
+            value,
+            at,
+            gap,
+            reach,
+        }
     }
 }

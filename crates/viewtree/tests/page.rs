@@ -2,9 +2,8 @@
 //! shared parts on one store: the marks, which the tab folds, and the tally, which the server computes.
 //!
 //! G. The gap of each shared part is one entry for each of the person's own writes the store of record has not said
-//!    that it holds: `Refused` with the store's words when it refused it, else `Going` while the store is reachable
-//!    and `KeptHere` while it is not. When the store holds a later own write of the row of a refused one,
-//!    the refused one has no entry: the person tried again, and it was taken. A view part has no gap.
+//!    that it holds: `Refused` with the store's words when it refused it, else `Going`. When the store holds a later own
+//!    write of the row of a refused one, the refused one has no entry: the person tried again, and it was taken. A view part has no gap.
 //! O. A part the server computes ends at the newest answer, whatever order the answers arrive in.
 //! H. What the page reads right after an act is the act's events applied to what it read before, for a part of
 //!    either kind. For the tally, `viewtree::laws::lens` checks `apply(e, f(S)) = f(S with e)`: once the store takes
@@ -20,7 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::convert::Infallible;
 
 use proptest::prelude::*;
-use viewtree::gap::OFFLINE;
+use viewtree::gap::OFFLINE_UNKEPT;
 use viewtree::laws::lens;
 use viewtree::node::{el, text};
 use viewtree::page::{Heard, Msg, Page, Paged, Slot, Source, Syncing, Undo, Writes};
@@ -181,12 +180,11 @@ impl Account {
             .enumerate()
             .filter(|(i, (key, written, _))| !self.taken(key) && !retaken(*i, *written))
             .map(|(_, (key, written, at))| {
-                let gap = match (self.refused.get(&key.0), self.online) {
-                    (Some(words), _) => Gap::Refused {
+                let gap = match self.refused.get(&key.0) {
+                    Some(words) => Gap::Refused {
                         words: words.clone(),
                     },
-                    (None, true) => Gap::Going,
-                    (None, false) => Gap::KeptHere,
+                    None => Gap::Going,
                 };
                 (
                     key.clone(),
@@ -495,17 +493,23 @@ fn drawn(runtime: &Running) -> String {
     Paged::<Board>::view(runtime.model()).words()
 }
 
-/// The root says writes are kept on this device when there is one kept, and says nothing before it and after it.
+/// The root says to keep the page open while a write waits for the connection, and says nothing before it and after it.
 #[test]
-fn the_root_draws_the_offline_line_while_a_write_is_kept_here() {
+fn the_root_draws_the_offline_line_while_a_write_waits() {
     let (mut runtime, _) = Running::start(());
-    assert!(!drawn(&runtime).contains(OFFLINE), "no write: no line");
+    assert!(
+        !drawn(&runtime).contains(OFFLINE_UNKEPT),
+        "no write: no line"
+    );
     runtime.send(Msg::Store(Heard::Unreached));
     runtime.send(Msg::Act(Act::Mark(1)));
-    assert!(drawn(&runtime).contains(OFFLINE), "kept on this device");
+    assert!(
+        drawn(&runtime).contains(OFFLINE_UNKEPT),
+        "no device keeps it"
+    );
     runtime.send(Msg::Store(Heard::Online));
     assert!(
-        !drawn(&runtime).contains(OFFLINE),
+        !drawn(&runtime).contains(OFFLINE_UNKEPT),
         "back online: going, no line"
     );
 }

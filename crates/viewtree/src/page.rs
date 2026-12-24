@@ -38,7 +38,7 @@ use std::collections::BTreeSet;
 use std::convert::Infallible;
 use std::marker::PhantomData;
 
-use crate::gap::kept_line;
+use crate::gap::offline_line;
 use crate::node::{Node, Tag, el, text};
 use crate::program::Program;
 use crate::replica::{self, Reach, Store};
@@ -403,7 +403,7 @@ impl<G: Writes> Program for Paged<G> {
         match &model.0 {
             Life::Running(running) => view! { Div "root" [
                 G::view(&running.known).map(Msg::Act),
-                kept_line(<G::State as Shared>::kept_here(&running.known)),
+                offline_line(&running.unanswered, running.reach),
             ] },
             Life::Broke { words } => el(Tag::P).child(text(words.clone())).node(),
         }

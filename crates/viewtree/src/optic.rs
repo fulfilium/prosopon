@@ -151,7 +151,7 @@ where
         a.value.get(key)
     }
     fn mark<'a>(&self, a: &'a KnownPart<P>, key: &P::Key, now: u64) -> Mark<'a> {
-        Mark::of(a.gap_of(key), now)
+        a.mark(key, now)
     }
 }
 

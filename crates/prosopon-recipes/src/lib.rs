@@ -247,7 +247,7 @@ fn unkept(known: &Known<Recipes>) -> Vec<(String, Node<Act>)> {
     let forms = known.wrote.value.forms.iter();
     forms
         .filter(|(id, _)| !known.book.value.contains_key(*id))
-        .filter_map(|(id, form)| match Mark::of(known.book.gap_of(id), 0) {
+        .filter_map(|(id, form)| match known.book.mark(id, 0) {
             mark @ Mark::Refused { .. } => {
                 let again = Act::Show(Screen::Adding(id.clone(), form.clone()));
                 let row = item(form.title.as_str(), "").opens(Go::Act(again));
@@ -291,7 +291,7 @@ fn shelf(known: &Known<Recipes>) -> Node<Act> {
         |id, recipe, _| {
             item(recipe.title.words(), recipe.summary())
                 .opens(Go::Act(()))
-                .draw(Mark::of(known.book.gap_of(id), 0))
+                .draw(known.book.mark(id, 0))
         },
         |id| format!("recipe-{id}"),
         |id, ()| Act::Show(Screen::Recipe(id.clone(), Over::Nothing)),
@@ -450,7 +450,7 @@ enum More {
 
 fn one(known: &Known<Recipes>, id: &str, recipe: &Recipe, over: &Over) -> Node<Act> {
     let show = |over| Screen::Recipe(id.to_owned(), over);
-    let mark = Mark::of(known.book.gap_of(&id.to_owned()), 0);
+    let mark = known.book.mark(&id.to_owned(), 0);
     // What the person wrote, also where it was not kept.
     let form_of = || match mark {
         Mark::Refused { .. } => known.wrote.value.forms.get(id).cloned(),

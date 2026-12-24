@@ -11,6 +11,7 @@ use proptest::prelude::*;
 use viewtree::Parts;
 use viewtree::gap::Mark;
 use viewtree::optic::{Each, Optic, Prism, Put, Then, Via};
+use viewtree::replica::Reach;
 use viewtree::state::{Gap, KnownPart, ObjectKey, Part, Set, Unsettled, Writers};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -99,7 +100,7 @@ impl Optic<Tree> for Chain {
     }
     fn mark<'a>(&self, a: &'a Tree, key: &Vec<u8>, now: u64) -> Mark<'a> {
         match self.at(a, key) {
-            Some(Tree::Leaf(item)) => Mark::of(item.pending.as_ref(), now),
+            Some(Tree::Leaf(item)) => Mark::of(item.pending.as_ref(), Reach::Online, now),
             _ => Mark::Quiet,
         }
     }
@@ -146,7 +147,6 @@ fn pending() -> impl Strategy<Value = Option<Unsettled<()>>> {
             0u64..30_000,
             prop_oneof![
                 Just(Gap::Going),
-                Just(Gap::KeptHere),
                 "[a-z ]{1,8}".prop_map(|words| Gap::Refused { words }),
             ],
         )

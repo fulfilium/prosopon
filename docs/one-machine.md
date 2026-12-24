@@ -398,13 +398,12 @@ struct KnownPart<P: Part> {
     gap: BTreeMap<ObjectKey, Gap>,      // my unsettled objects; absent means settled or not mine
 }
 enum Gap {
-    Going { since: Instant },           // not under the frontier; the store of record is reachable
-    KeptHere,                           // not under the frontier; it is out of reach
+    Going { since: Instant },           // the store of record has said nothing of it yet
     Refused { words: String },          // the store of record refused it, in these words
 }
 ```
 
-`Gap` is a reading, not a state anyone writes, and it has three kinds and no settled case: a settled
+`Gap` is a reading, not a state anyone writes, and it has two kinds and no settled case: a settled
 object is simply not a key of the map. Another device's object is never a key either. `since` is
 when this replica sealed the object, a local reading used only by the drawing's bound (below). A
 local part has no objects, so its `gap` is always empty.
@@ -472,11 +471,14 @@ rule is the owner's: the tap takes at once, and only a refusal or a loss speaks.
   bound, 10 seconds from `since`, while the store of record is reachable, it has become a loss and
   speaks like one: its row says "Not saved yet. Still trying." The bound is far above an ordinary
   round trip, so a working connection never shows it.
-- **`KeptHere`: one line for the page, not one per row.** While any part's `gap` has a `KeptHere`
-  key, the page shows one line: "Offline. Your changes are kept on this device and go when the
-  connection is back." The cause is one (the connection), so it is said once. It must be said at
-  all because it is a loss the person must act on knowingly: others cannot see these changes yet,
-  and the device must not be wiped. When nothing is kept, nothing is shown, even offline.
+- **Out of reach: one line for the page, not one per row.** While the store of record is out of
+  reach and a write waits for it, the page shows one line, and no row says "Still trying." The line
+  is `gap::offline`. It says "Offline. Your changes are kept on this device and go when the
+  connection is back." only when the device has reported every write that waits, and otherwise
+  "Offline. Your changes go when the connection is back. Keep this page open until then." The cause
+  is one (the connection), so it is said once. It must be said at all because it is a loss the
+  person must act on knowingly: others cannot see these changes yet. When nothing waits, nothing is
+  shown, even offline.
 - **`Refused`: per row**, with the store of record's words. The row's press keeps its label and sends the same act.
 
 A mark that comes and goes must not move its row or the rows below it. The drawing never adds a
@@ -530,9 +532,8 @@ world effects returned beside the update. `owes`, `settles` and `subscriptions` 
 - **G (the gap).** For each part's `gap: BTreeMap<ObjectKey, Gap>`: its keys are a subset of this
   replica's own objects, so another device's object is never a key (cause-derived's law 3). A key
   maps to `Refused { words }` exactly when the store of record wrote a refusal naming it, with those
-  words. Otherwise it maps to `Going` or `KeptHere` exactly while it is not under the store of
-  record's frontier: `Going` while the store of record is reachable, `KeptHere` while it is not. An
-  own object that is under the frontier and not refused is not a key. For a local part the map is
+  words. Otherwise it maps to `Going` exactly while the store of record has not reported it. An own
+  object that the store of record has reported and not refused is not a key. For a local part the map is
   empty.
 
 ## What the person sees, on the experiment page
@@ -549,7 +550,8 @@ line per state:
 - **Kept on the device, the box out of reach**: the rows look ordinary. One line for the page,
   at the foot of the window over the content: "Offline. Your changes are kept on this device and go
   when the connection is back." It is one line because the cause is one. It is shown because the
-  person may otherwise close the page or switch devices believing others can see the change.
+  person may otherwise close the page or switch devices believing others can see the change. A page
+  whose device keeps no writes says "Keep this page open until then." instead.
   Closing and reopening the page shows the same rows and the same line.
 - **Refused**: the row stays, struck through, with the store of record's exact words in place of
   its secondary text, for example "Refused: a task with this name is already in the list", and its
@@ -633,7 +635,7 @@ gap (a state the person must see that `Gap` cannot say).
 | 1. `Part`, `Place`, `Update` in `viewtree` | three types and the lens lifting | high | laws L and M over random states |
 | 2. `#[derive(Parts)]` | one proc macro generating lenses | high | law L for every generated lens; a compile test for a struct of four parts |
 | 3. Write side and `Known` in `prosopon-store` | write to an overlay; read `own ∪ base`; compute `Gap` | medium-high (rests on the overlay's flush reporting reachability, and on the refusal naming the object) | laws H and G over two in-memory replicas |
-| 4. The gap drawing | one piece over keyed rows: nothing for `Going` under 10 seconds, one page line for `KeptHere`, words per row for `Refused` | medium (a write with no row of its own needs a named key) | S holds with marks coming and going: for every gap map, the keyed rows' positions in the window equal those with an empty map; a `Going` object under the bound draws exactly the view with no gap; a test page with a write that has no row |
+| 4. The gap drawing | one piece over keyed rows: nothing for `Going` under 10 seconds, one page line while the store is out of reach, words per row for `Refused` | medium (a write with no row of its own needs a named key) | S holds with marks coming and going: for every gap map, the keyed rows' positions in the window equal those with an empty map; a `Going` object under the bound draws exactly the view with no gap; a test page with a write that has no row |
 | 5. The example as a `Page` | rewrite tasks; delete `Sending`, `acted`, `owes`, `settles`, the act counter | high once rows 1 to 4 land | law O over all arrival orders of a small set; about 70 example lines gone |
 | 6. One application page | adding a todo as a `Page`, pinned by revision | medium (the page's fold and prices readings must become parts; prices are (ii) in answer 3) | the application's own tests for that page, and law H against its store |
 | 7. The report | count lines and gap reads | high | the numbers, posted on the experiment |
@@ -925,7 +927,7 @@ it tests the new part and nothing else.
 server computes from the tasks store, with `apply` that adds one for each added task. Property
 tests for laws G, O and H over (d) run in `crates/viewtree`. A test in `crates/prosopon-example`
 drives a tap while the server is out of reach and checks that the count shows at once and the gap
-shows `KeptHere`.
+shows `Going`.
 
 **Then the page.** `memory.rs` declares its list as a shared part whose replica is the server's.
 The tap writes an event through the part, and its `apply` removes the item. The page reads `Known`
