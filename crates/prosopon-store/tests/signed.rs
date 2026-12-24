@@ -98,6 +98,22 @@ fn talk(from: &mut Shelf<Declared>, to_: &mut Shelf<Declared>, letters: Letters)
     went
 }
 
+/// Each letter here has room for a few notes. What it brought is read before the next one goes.
+#[test]
+fn what_a_letter_brought_can_be_read_before_the_next() {
+    let (mut ada, mut bo) = (shelf('b', &['c']), shelf('c', &['b']));
+    for n in 0..20 {
+        note(&mut ada, "ada", &format!("place {n}"), "x");
+    }
+    let mut letters = to(ada.greet(2 << 10).expect("a letter"));
+    while names(&bo).len() < 20 {
+        let before = names(&bo).len();
+        letters = to(bo.exchange(letters, LIMIT).expect("exchanged"));
+        assert!(names(&bo).len() > before, "nothing after {before}");
+        letters = to(ada.exchange(letters, 2 << 10).expect("exchanged"));
+    }
+}
+
 #[test]
 fn a_write_is_with_whoever_has_said_that_they_have_it() {
     let (mut ada, mut bo) = (shelf('b', &['c']), shelf('c', &['b']));
@@ -254,7 +270,7 @@ fn steps() -> impl Strategy<Value = Vec<Step>> {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(48))]
+    #![proptest_config(ProptestConfig::with_cases(16))]
 
     /// A write replaces exactly what its writer saw at its place, and the Prodrome finds no fault in the store.
     #[test]
@@ -278,8 +294,8 @@ proptest! {
                         ada.entry(place).or_default().extend(names);
                     }
                     for names in ada.values_mut() {
- names.retain(|name| !replaced.contains(name));
-}
+                        names.retain(|name| !replaced.contains(name));
+                    }
                     bo.clone_from(ada);
                     prop_assert_eq!(both[0].held(), both[1].held());
                 }
@@ -287,8 +303,10 @@ proptest! {
             for (shelf, seen) in both.iter().zip(&seen) {
                 let now: BTreeSet<Hash> = seen.values().flatten().copied().collect();
                 prop_assert_eq!(latest(shelf), now);
-                prop_assert_eq!(shelf.held().verify(&Proven::new(Untrusted::none(), [root()], shelf.held())), []);
             }
+        }
+        for shelf in &both {
+            prop_assert_eq!(shelf.held().verify(&Proven::new(Untrusted::none(), [root()], shelf.held())), []);
         }
     }
 

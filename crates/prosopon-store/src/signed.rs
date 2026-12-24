@@ -73,6 +73,37 @@ struct Other {
     kept: BTreeSet<Hash>,
 }
 
+/// The print of an object while a letter is being made: its name, because the letter is asked for whole, and `carry`
+/// chooses what goes.
+fn by_name(name: &Hash) -> Option<Vec<u8>> {
+    Some(name.to_hex().into_bytes())
+}
+
+/// The letter that has names for prints, with the prints of those names up to `limit` bytes in total, and one at least.
+/// A signature goes next to its object, so whoever reads this letter can use each change that it brings.
+fn carry<E: Schema>(held: &Dag<E>, letter: Letter, limit: usize) -> Letter {
+    let names: Vec<Hash> = letter.prints.iter().flat_map(Hash::new).collect();
+    let place: BTreeMap<&Hash, usize> = names.iter().zip(0..).collect();
+    let mut order: Vec<&Hash> = names.iter().collect();
+    // The names come parents first, and the sort is stable: a signature stays after its object. The object of one whose
+    // object went before has no place, and comes first.
+    order.sort_by_key(|name| match held.get(name) {
+        Some(Envelope::Signed(signed)) => place.get(&signed.object),
+        _ => place.get(name),
+    });
+    let prints = order.into_iter().filter_map(|name| held.print(name));
+    let prints = prints.filter_map(|print| String::from_utf8(print).ok());
+    let mut bytes = 0;
+    let fits = prints.enumerate().take_while(|(n, print)| {
+        bytes += print.len();
+        *n == 0 || bytes <= limit
+    });
+    Letter {
+        prints: fits.map(|(_, print)| print).collect(),
+        report: letter.report,
+    }
+}
+
 /// The store that one genesis begins, as the holder of one key has it.
 #[derive(Clone)]
 pub struct Shelf<E: Schema> {
@@ -302,8 +333,8 @@ impl<E: Schema> Shelf<E> {
     /// Those of [`Shelf::by`].
     pub fn greet(&mut self, limit: usize) -> Result<Letters, ProdromeError> {
         self.send(|other, held| {
-            let letter = other.peer.letter(held, |name| held.print(name), limit)?;
-            Ok(Some(letter))
+            let letter = other.peer.letter(held, by_name, usize::MAX)?;
+            Ok(Some(carry(held, letter, limit)))
         })
     }
 
@@ -314,8 +345,7 @@ impl<E: Schema> Shelf<E> {
     /// Those of [`Shelf::by`].
     pub fn tell(&mut self, written: &[Hash]) -> Result<Letters, ProdromeError> {
         self.send(|other, held| {
-            // The report is what is wanted here: with no room, the letter brings one print at most, which goes.
-            let mut letter = other.peer.letter(held, |name| held.print(name), 0)?;
+            let mut letter = other.peer.letter(held, by_name, usize::MAX)?;
             let prints = written.iter().filter_map(|name| held.print(name));
             letter.prints = prints
                 .filter_map(|print| String::from_utf8(print).ok())
@@ -329,7 +359,10 @@ impl<E: Schema> Shelf<E> {
     /// # Errors
     /// Those of [`Shelf::by`].
     pub fn due(&mut self, limit: usize) -> Result<Letters, ProdromeError> {
-        self.send(|other, held| other.peer.tell(held, |name| held.print(name), limit))
+        self.send(|other, held| {
+            let owed = other.peer.tell(held, by_name, usize::MAX)?;
+            Ok(owed.map(|letter| carry(held, letter, limit)))
+        })
     }
 
     /// Joins the prints of `letters`, and answers whoever wrote one or lacks what they brought. An answer equal to the
@@ -357,13 +390,13 @@ impl<E: Schema> Shelf<E> {
             }
         }
         let mut sent = self.send(|other, held| {
-            let owed = other.peer.tell(held, |name| held.print(name), limit)?;
+            let owed = other.peer.tell(held, by_name, usize::MAX)?;
+            let owed = owed.map(|letter| carry(held, letter, limit));
             Ok(owed.filter(|letter| Some(letter) != other.sent.as_ref()))
         })?;
         for (key, peer) in strangers {
-            let owed = peer.tell(&self.held, |name| self.held.print(name), limit)?;
-            if let Some(letter) = owed {
-                let letter = letter.sign(&self.secret, &key);
+            if let Some(letter) = peer.tell(&self.held, by_name, usize::MAX)? {
+                let letter = carry(&self.held, letter, limit).sign(&self.secret, &key);
                 sent.insert(key, letter);
             }
         }
