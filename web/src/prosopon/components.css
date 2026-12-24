@@ -291,8 +291,8 @@
 }
 
 /* Do one thing (`button`): words in `--act`, with no box. `main` is the filled look of the one act of its page or sheet,
-   which only a `Body` draws. A gesture drives it, so the browser leaves it its pan and zoom, and its own click and
-   long-press menu do nothing. One that cannot be pressed is pale, and says why in `.why`, on a line of its own under
+   which only a `Body` draws. The browser keeps its pan and zoom over it, and a long
+   press selects nothing. One that cannot be pressed is pale, and says why in `.why`, on a line of its own under
    the label: the main act keeps its box, and any other has none, as when it can be pressed. */
 .button {
   flex: none;

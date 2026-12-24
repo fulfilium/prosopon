@@ -59,8 +59,8 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
 - `field(&field, act)` draws a `Field` and turns what the control hears, `Heard` or `Typed` by its kind, into the caller's
   message with `act`.
 - `gesture::Recogniser` is the one pointer machine, on the clock `Events`: the host's edge parses the browser into
-  `PointerEvent` (down, move, up, cancel, scroll, key), and each event, with the scene lent for it, gives `Option<Gesture>`:
-  `Press`, `Drag { from, to }` or `Release { velocity }`. A press is a down and an up on the node `Scene::hit` finds at the
+  `PointerEvent` (down, move, up, cancel, scroll, key), and each event, with the scene lent for it, gives `Option<Pressed>`.
+  A press is a down and an up on the node `Scene::hit` finds at the
   origin, with no move past `SLOP`; a scroll, a cancel, a second pointer or a move off the node cancels it; Enter or
   Space presses a focused node once, not on a repeat. `web/src/prosopon/pointer.ts` is the edge.
 - `Settle` moves a `Share` to a new one over a time, as a machine on the host's frame clock. Its reading `shown(at)`

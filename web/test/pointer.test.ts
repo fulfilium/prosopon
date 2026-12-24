@@ -4,12 +4,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import pointer from "../src/prosopon/pointer";
 
-const at = { pointerId: 3, button: 0, clientX: 10.5, clientY: 20, timeStamp: 1234.6 };
+const at = { pointerId: 3, button: 0, clientX: 10.5, clientY: 20 };
 
-test("a pointer's down, move and up are parsed with its id, place and whole milliseconds", () => {
-  assert.deepEqual(pointer.parse({ type: "pointerdown", ...at }), { type: "Down", pointer: 3, x: 10.5, y: 20, ms: 1235 });
-  assert.deepEqual(pointer.parse({ type: "pointermove", ...at, button: -1 }), { type: "Move", pointer: 3, x: 10.5, y: 20, ms: 1235 });
-  assert.deepEqual(pointer.parse({ type: "pointerup", ...at }), { type: "Up", pointer: 3, x: 10.5, y: 20, ms: 1235 });
+test("a pointer's down, move and up are parsed with its id and its place", () => {
+  assert.deepEqual(pointer.parse({ type: "pointerdown", ...at }), { type: "Down", pointer: 3, x: 10.5, y: 20 });
+  assert.deepEqual(pointer.parse({ type: "pointermove", ...at, button: -1 }), { type: "Move", pointer: 3, x: 10.5, y: 20 });
+  assert.deepEqual(pointer.parse({ type: "pointerup", ...at }), { type: "Up", pointer: 3, x: 10.5, y: 20 });
 });
 
 test("a cancel and a scroll are parsed, and another button of the mouse is not a press", () => {

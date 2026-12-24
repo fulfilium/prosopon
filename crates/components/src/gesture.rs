@@ -1,7 +1,6 @@
-//! A press, as one machine for every part: from the stream of pointer events and keys to the stream of gestures.
+//! A press, as one machine for every part: from the stream of pointer events and keys to the stream of presses.
 
 use std::marker::PhantomData;
-use std::time::Duration;
 
 use clocked::{Clock, Machine, Reset, Tick};
 use scene::{Point, Scene};
@@ -36,8 +35,7 @@ pub enum Held {
     Repeating,
 }
 
-/// Everything the machine hears, parsed once by the host's edge. A point is in points from the page's top left and `ms`
-/// is the browser's timestamp of the event.
+/// Everything the machine hears, parsed once by the host's edge. A point is in points from the window's top left.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize, TS)]
 #[serde(tag = "type")]
 #[ts(rename = "PointerEvent")]
@@ -46,22 +44,16 @@ pub enum PointerEvent {
         pointer: PointerId,
         x: f32,
         y: f32,
-        #[ts(type = "number")]
-        ms: u64,
     },
     Move {
         pointer: PointerId,
         x: f32,
         y: f32,
-        #[ts(type = "number")]
-        ms: u64,
     },
     Up {
         pointer: PointerId,
         x: f32,
         y: f32,
-        #[ts(type = "number")]
-        ms: u64,
     },
     Cancel {
         pointer: PointerId,
@@ -75,40 +67,10 @@ pub enum PointerEvent {
     },
 }
 
-/// Points a second.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Velocity {
-    pub x: f32,
-    pub y: f32,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Gesture {
-    Press,
-    Drag { from: Point, to: Point },
-    Release { velocity: Velocity },
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct Sample {
-    at: Point,
-    ms: u64,
-}
-
-impl Sample {
-    /// How fast the pointer went from `self` to `to`; none if no time passed.
-    fn velocity_to(self, to: Sample) -> Velocity {
-        let seconds = Duration::from_millis(to.ms.saturating_sub(self.ms)).as_secs_f32();
-        if seconds > 0.0 {
-            Velocity {
-                x: (to.at.x - self.at.x) / seconds,
-                y: (to.at.y - self.at.y) / seconds,
-            }
-        } else {
-            Velocity { x: 0.0, y: 0.0 }
-        }
-    }
-}
+/// A node was pressed: by a pointer, on [`Recogniser::target`] as it was before the event, or by a key, on the node with the
+/// focus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Pressed;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum State {
@@ -116,17 +78,12 @@ enum State {
     /// A pointer is down on a target and has not yet moved past the slop.
     Down {
         pointer: PointerId,
-        at: Sample,
         origin: Point,
     },
-    Dragging {
+    /// No pointer presses until this one, which went down first, has lifted or is cancelled.
+    Cancelled {
         pointer: PointerId,
-        origin: Point,
-        at: Sample,
-        velocity: Velocity,
     },
-    /// Nothing is a press until a pointer lifts.
-    Cancelled,
 }
 
 /// The machine. `N` is what a region of the scene names, `C` what a layer of it is drawn from.
@@ -149,38 +106,27 @@ fn apart(a: Point, b: Point) -> f32 {
 }
 
 /// A key presses a focused node whatever the pointer is doing; holding it down presses once.
-fn key(held: Held) -> Option<Gesture> {
-    (held == Held::Fresh).then_some(Gesture::Press)
-}
-
-fn sample(x: f32, y: f32, ms: u64) -> Sample {
-    Sample {
-        at: Point { x, y },
-        ms,
-    }
+fn key(held: Held) -> Option<Pressed> {
+    (held == Held::Fresh).then_some(Pressed)
 }
 
 impl<N: Copy + PartialEq, C> Recogniser<N, C> {
-    /// The node the pointer went down on, while it is down.
+    /// The node the pointer went down on, while it can still press it.
     #[must_use]
     pub fn target(&self, scene: &Scene<N, C>) -> Option<N> {
         match self.state {
-            State::Down { origin, .. } | State::Dragging { origin, .. } => scene.hit(origin),
-            State::Idle | State::Cancelled => None,
+            State::Down { origin, .. } => scene.hit(origin),
+            State::Idle | State::Cancelled { .. } => None,
         }
     }
 
-    fn idle(&mut self, scene: &Scene<N, C>, ev: PointerEvent) -> Option<Gesture> {
+    fn idle(&mut self, scene: &Scene<N, C>, ev: PointerEvent) -> Option<Pressed> {
         match ev {
             PointerEvent::Key { held, .. } => key(held),
-            PointerEvent::Down { pointer, x, y, ms } => {
-                let at = sample(x, y, ms);
-                if scene.hit(at.at).is_some() {
-                    self.state = State::Down {
-                        pointer,
-                        at,
-                        origin: at.at,
-                    };
+            PointerEvent::Down { pointer, x, y } => {
+                let origin = Point { x, y };
+                if scene.hit(origin).is_some() {
+                    self.state = State::Down { pointer, origin };
                 }
                 None
             }
@@ -195,43 +141,25 @@ impl<N: Copy + PartialEq, C> Recogniser<N, C> {
         &mut self,
         scene: &Scene<N, C>,
         ev: PointerEvent,
-        (mine, last, origin): (PointerId, Sample, Point),
-    ) -> Option<Gesture> {
+        (mine, origin): (PointerId, Point),
+    ) -> Option<Pressed> {
         match ev {
             PointerEvent::Key { held, .. } => key(held),
             PointerEvent::Down { .. } | PointerEvent::Scroll => {
-                self.state = State::Cancelled;
+                self.state = State::Cancelled { pointer: mine };
                 None
             }
-            PointerEvent::Move { pointer, x, y, ms } if pointer == mine => {
-                let at = sample(x, y, ms);
-                if apart(origin, at.at) > SLOP {
-                    self.state = State::Dragging {
-                        pointer,
-                        origin,
-                        at,
-                        velocity: last.velocity_to(at),
-                    };
-                    Some(Gesture::Drag {
-                        from: origin,
-                        to: at.at,
-                    })
-                } else if scene.hit(at.at) == scene.hit(origin) {
-                    self.state = State::Down {
-                        pointer,
-                        at,
-                        origin,
-                    };
-                    None
-                } else {
-                    self.state = State::Cancelled;
-                    None
+            PointerEvent::Move { pointer, x, y } if pointer == mine => {
+                let at = Point { x, y };
+                if apart(origin, at) > SLOP || scene.hit(at) != scene.hit(origin) {
+                    self.state = State::Cancelled { pointer: mine };
                 }
+                None
             }
-            PointerEvent::Up { pointer, x, y, .. } if pointer == mine => {
+            PointerEvent::Up { pointer, x, y } if pointer == mine => {
                 self.state = State::Idle;
                 let inside = scene.hit(Point { x, y });
-                (inside.is_some() && inside == scene.hit(origin)).then_some(Gesture::Press)
+                (inside.is_some() && inside == scene.hit(origin)).then_some(Pressed)
             }
             PointerEvent::Cancel { pointer } if pointer == mine => {
                 self.state = State::Idle;
@@ -244,50 +172,13 @@ impl<N: Copy + PartialEq, C> Recogniser<N, C> {
         }
     }
 
-    fn dragging(
-        &mut self,
-        ev: PointerEvent,
-        (mine, origin, last, velocity): (PointerId, Point, Sample, Velocity),
-    ) -> Option<Gesture> {
+    fn cancelled(&mut self, ev: PointerEvent, mine: PointerId) -> Option<Pressed> {
         match ev {
             PointerEvent::Key { held, .. } => key(held),
-            PointerEvent::Down { .. } => {
-                self.state = State::Cancelled;
-                None
-            }
-            PointerEvent::Move { pointer, x, y, ms } if pointer == mine => {
-                let at = sample(x, y, ms);
-                self.state = State::Dragging {
-                    pointer,
-                    origin,
-                    at,
-                    velocity: last.velocity_to(at),
-                };
-                Some(Gesture::Drag {
-                    from: origin,
-                    to: at.at,
-                })
-            }
-            PointerEvent::Up { pointer, .. } if pointer == mine => {
-                self.state = State::Idle;
-                Some(Gesture::Release { velocity })
-            }
-            PointerEvent::Cancel { pointer } if pointer == mine => {
-                self.state = State::Idle;
-                None
-            }
-            PointerEvent::Move { .. }
-            | PointerEvent::Up { .. }
-            | PointerEvent::Cancel { .. }
-            | PointerEvent::Scroll => None,
-        }
-    }
-
-    fn cancelled(&mut self, ev: PointerEvent) -> Option<Gesture> {
-        match ev {
-            PointerEvent::Key { held, .. } => key(held),
-            PointerEvent::Up { .. } | PointerEvent::Cancel { .. } => {
-                self.state = State::Idle;
+            PointerEvent::Up { pointer, .. } | PointerEvent::Cancel { pointer } => {
+                if pointer == mine {
+                    self.state = State::Idle;
+                }
                 None
             }
             PointerEvent::Down { .. } | PointerEvent::Move { .. } | PointerEvent::Scroll => None,
@@ -298,27 +189,17 @@ impl<N: Copy + PartialEq, C> Recogniser<N, C> {
 impl<N: Copy + PartialEq + 'static, C: 'static> Machine for Recogniser<N, C> {
     type Clock = Events;
     type In<'t> = (&'t Scene<N, C>, PointerEvent);
-    type Out = Option<Gesture>;
+    type Out = Option<Pressed>;
 
     fn step(
         &mut self,
         _: Tick<Events>,
         (scene, ev): (&Scene<N, C>, PointerEvent),
-    ) -> Option<Gesture> {
+    ) -> Option<Pressed> {
         match self.state {
             State::Idle => self.idle(scene, ev),
-            State::Down {
-                pointer,
-                at,
-                origin,
-            } => self.down(scene, ev, (pointer, at, origin)),
-            State::Dragging {
-                pointer,
-                origin,
-                at,
-                velocity,
-            } => self.dragging(ev, (pointer, origin, at, velocity)),
-            State::Cancelled => self.cancelled(ev),
+            State::Down { pointer, origin } => self.down(scene, ev, (pointer, origin)),
+            State::Cancelled { pointer } => self.cancelled(ev, pointer),
         }
     }
 }
