@@ -1,8 +1,8 @@
 # The look: a function from a few chosen things to every value the parts read
 
-Status: the functions and their laws are in `components::look`, and `tokens.css` is written from them (step 1 of §9). The parts
-read the new names and have not changed their shape yet. The drawings' markup is written by hand, with some classes that no
-part emits yet. `components::look` does not have the marks, the grouping, the width of a voice, `on-chosen` and `main-held` yet: they
+Status: the functions and their laws are in `components::look`, and `tokens.css` is written from them (step 1 of §9). Button,
+page and sheet are in roles (step 2, first group); the other parts read the new names and have not changed their shape yet. The drawings' markup is written by hand, with some classes that no
+part emits yet. `components::look` does not have the marks, the grouping, the width of a voice and `on-chosen` yet: they
 come with the parts that read them (step 2).
 
 ## 1. What a look means
@@ -67,7 +67,7 @@ white`; on a dark paper the distance is `1.6 · d` and is measured from that pap
 | `title`, `heading` | the names of a page and of a group | the ramp, or `ink`: the look chooses |
 | `act` | the words of anything that can be pressed | the ramp, or `ink` |
 | `main`, `on-main` | the one main act | the chosen colour, darker only as far as its words ask, then lighter until it stands 3:1 off its page; `ink` in c |
-| `main-held` | the main act under a finger | the same ramp, 0.07 darker; nearer to the paper in c |
+| `main-held` | the main act under a finger | the same ramp, 0.07 darker; in the drawings of c, nearer to the paper |
 | `rule`, `edge` | a mark between things; the edge of a control | the ramp or grey |
 | `danger` | a refusal | a red ramp of its own, and always with a sign beside it |
 
@@ -113,7 +113,7 @@ around it (step 2): a layout takes the level of its children and gives its own g
 break it. A thing 44 px tall whose words are 20 px tall brings space of its own, so the parts measure from words and not
 from boxes.
 
-In the drawings the page's words, its lists and its fields begin at one gutter (20 px); step 2 gives it to the parts. Words inside a card, a field or a bubble begin at
+In the drawings the page's words, its lists and its fields begin at one gutter (20 px); `page` and the sheet have it. Words inside a card, a field or a bubble begin at
 that thing's own inset. A quiet act has no box, so its words stand on the gutter and its target reaches past it.
 
 `docs/look/parts.css` still holds distances of its own, such as the inset of a bubble and the size of a tick. Step 2 gives
@@ -139,14 +139,14 @@ still read the old times. The motion step changes that and shows it as a strip o
 
 ## 7. The parts name roles
 
-- **The quiet look is what you get when you say nothing.** `button(label, go)` becomes words in the act colour, with no box.
-  `Tone::Plain` goes.
-- **Two main acts do not compile.** The filled look loses its public function. The only way to write it is the act of a
-  `Body`, and a `Body` has room for one: `Body::Acting(node, label, go)` on a page, the same in a sheet, and a new arm
-  `Body::Writing` for a field with its act at the foot (a talk). Each has a form for an act that cannot be done yet, which
-  takes the reason, as `button_unavailable` does today. A page inside a page would still compile. To refuse it,
+- **The quiet look is what you get when you say nothing.** `button(label, go)` is words in the act colour, with no box.
+- **Two main acts do not compile.** The filled look has no public function. The only way to write it is the act of a
+  `Body`, and a `Body` has room for one: `Body::Acting(node, label, act)` on a page and in a sheet, and later
+  `Body::Writing` for a field with its act at the foot (a talk). The act is a `Result`: what it does, or the reason why it
+  cannot be done yet. A page inside a page would still compile. To refuse it,
   `page` would have to return a type other than `Node<A>`, and every place that puts a page into a tree would have to unwrap
-  it. That costs more than it gives, so a law over the drawn tree checks it: at most one main act in each layer.
+  it. That costs more than it gives, so a law over the drawn tree checks it: at most one main act in each layer
+  (`laws::one_main_act`).
 - **The way back** is a quiet act with an arrow, and **More** is a quiet act at the other end of the same line.
 - **Facts are a run**: `item(title, facts)` takes the facts one by one, and the look draws the mark between them (a diamond
   in a, a dot in b and c). Today the caller types the dot into the text.
@@ -171,10 +171,10 @@ Send, a tick and Save take at once. "On its way" and "done" look the same on pur
 | undone | not here: a message that was sent stays | Edit again | the same tap |
 
 The offline line asks nothing of the reader, so it is as quiet as "Not saved yet": the note tone on the page's own ground.
-Only a refusal is loud. The way back is the quietest act of its page: words in the note tone, no fill, 44 px to the thumb.
+Only a refusal is loud. A main act darkens under the finger today; that it sinks as well comes with motion (step 3). The way back is the quietest act of its page: words in the note tone, no fill, 44 px to the thumb.
 
-The offline line stands at the foot of a page, which ends with room for it. Where the main act is at the foot, in a talk and
-in a sheet, it stands at the top instead, so it never covers that act and never moves it.
+The offline line stands at the foot of a page, which ends with room for it. A sheet covers it until the sheet leaves.
+In a talk, whose main act is at the foot, it stands at the top instead, so it never covers that act and never moves it.
 
 ### Orders of events
 
@@ -231,7 +231,7 @@ Sans and Prosopon Marker.
 1. **Functions (done).** `crates/components/src/look.rs`: the ramp, the scale, `Day`, `Night`, `Look`, the laws, and two looks:
    `PLAIN` is b, the default, and `WARM` is a. The contract test writes `tokens.css` from `PLAIN`. The old names went in the
    same change, and `components.css` reads the new ones.
-2. **The parts in roles**, group by group: button, page and sheet; item, list and facts; field, choice and checkbox; the talk.
+2. **The parts in roles**, group by group: button, page and sheet (done); item, list and facts; field, choice and checkbox; the talk.
 3. **Motion**: what answers, enters and leaves, with its frames.
 4. **The recipe box** in look a and **the gallery** in the default look, each also in the dark.
 
