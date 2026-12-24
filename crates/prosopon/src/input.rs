@@ -42,6 +42,8 @@ pub enum Input<C, H, A, S = Never, B = Text> {
     Heard {
         ask: S,
         frame: String,
+        /// The last id the stream's server has given; empty when it gave none, and for a key.
+        id: String,
         /// The state the frame was served at; none means it includes nothing of the person's.
         at: Option<At>,
     },
@@ -97,10 +99,11 @@ impl<C: FromMembers, H: FromJson, A: FromJson, S: FromJson, B: FromJson> FromJso
                 })
             }
             "Heard" => {
-                let [ask, frame, at] = members(object, &["ask", "frame", "at"])?;
+                let [ask, frame, id, at] = members(object, &["ask", "frame", "id", "at"])?;
                 Ok(Input::Heard {
                     ask: object.get(ask, "ask")?,
                     frame: object.get(frame, "frame")?,
+                    id: object.get(id, "id")?,
                     at: object.get(at, "at")?,
                 })
             }
@@ -190,10 +193,12 @@ impl<C, B> Input<C, Handle, Handle, Handle, B> {
             Input::Heard {
                 ask: handle,
                 frame,
+                id,
                 at,
             } => Input::Heard {
                 ask: ask(handle)?.streamed()?,
                 frame,
+                id,
                 at,
             },
             Input::Opened { ask: handle } => Input::Opened {
@@ -236,7 +241,7 @@ impl<C, H, A, S> Input<C, H, A, S, Beside> {
             },
             Input::Kept { ask, keeping } => Input::Kept { ask, keeping },
             Input::Added { ask, whose, things } => Input::Added { ask, whose, things },
-            Input::Heard { ask, frame, at } => Input::Heard { ask, frame, at },
+            Input::Heard { ask, frame, id, at } => Input::Heard { ask, frame, id, at },
             Input::Opened { ask } => Input::Opened { ask },
             Input::Lost { ask } => Input::Lost { ask },
         }
