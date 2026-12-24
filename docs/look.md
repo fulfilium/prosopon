@@ -17,7 +17,7 @@ A look is a handful of chosen things. Its meaning is a total function: for each 
 part names a role and never a colour, a size or a distance. So two looks are two arguments to one function, and there is
 one `components.css`.
 
-The application picks the look, once, where it mounts. No part asks which look it is drawn in. Where two looks draw
+The application picks the look, once, by the `tokens.css` that its page links. No part asks which look it is drawn in. Where two looks draw
 different things (the marks between facts, the card round a group), the difference is a role with a value, and a value can
 be "nothing".
 
@@ -95,7 +95,7 @@ of the words: `line(n) = size(n) + ½ · body`. So large words stand closer in p
 A look has five voices: `title`, `heading`, `item` (the title of a thing in a list), `read` (what the person came to read)
 and `control` (what they press). A voice is a family and a weight; `title` and `heading` also have a tracking and a case. A family
 is what the device has, or a `Face` that the page serves: a file beside `tokens.css`, and the weights that it holds. A look
-that asks a face for a weight its file lacks does not compile. A face that comes late waits for the next visit, so no words
+that is a `const` and asks a face for a weight its file lacks does not compile. A face that comes late waits for the next visit, so no words
 move on an open page. Weight and colour part the roles before size does: an item's title is half
 a step above body and heavier, and a heading is no larger than body.
 
@@ -165,7 +165,8 @@ where it stands; a page that opens does not, and what a person removed is gone a
 - **Chosen, ticked and said are one role**, so the words of a chip, a checkbox and an ingredient are ink and not links.
   The ground is `chosen`, and a second sign stands beside it for an eye that does not part the two tones: a check in a chip
   and a box, the edge of a control round a chosen option, an edge in the colour of the words round a box and a switch. The
-  tone, the weight and the place of the words stay, so choosing moves nothing. While a press waits, the part dims.
+  weight and the place of the words stay, so choosing moves nothing; only what is ticked off in a list goes to the note
+  tone, because it is done with. While a press waits, the part dims.
 - **A field** is a raised ground with an edge at 3:1, the same for every kind and in both looks. The label of a search
   stands inside it. What does not fit yet (`Said::Unfit`) is said once the person has left the field, in room that is kept
   while they type; what was refused (`Said::Refused`) is said at once. Both have a sign. An `entry` is a field with the
@@ -186,9 +187,9 @@ Send, a tick and Save take at once. "On its way" and "done" look the same on pur
 | cannot be done yet | the field is empty and Send is quiet; a screen reader says "Write a message first" | Save is quiet, with the reason under its name: "Give it a title first", "Time is a whole number of minutes"; once the person has left the time, its edge is red and the reason stands under it too | does not happen |
 | just tapped (within 100 ms) | Send sinks a little and darkens | Save sinks a little and darkens | the row takes the fill tone |
 | on its way | the bubble stands at the end of the talk, the field is empty | the sheet leaves, the recipe has its new facts | the box is ticked, the words go to the note tone |
-| not saved after 10 s | "Not saved yet. Still trying." once, at the end of the talk, in room that is always kept | the same words where the facts stand; in a list they would change a row that nobody touched, so they wait behind "1 update" and "Show" | does not happen: a tick stays on this device |
-| kept, no connection | "No connection. What you write is kept here." at the foot, over the field | the same line at the foot of the page | does not happen |
-| refused | a sign and the reason under the bubble ("Too many messages at once. Wait a minute."), and "Try again" | a sign and the reason where the facts stand ("Only the people of this box may change it."); Edit opens the form as the person left it, with the reason above Save | does not happen |
+| not saved after 10 s | "Not saved yet. Still trying." once, at the end of the talk, in room that is always kept | the same words where the facts stand; in a list they would change a row that nobody touched, so they wait behind "1 update" and "Show" | does not happen: a tick is this page's own, and a reload loses it |
+| kept, no connection | "No connection. What you write is kept here." at the foot, over the field | a line at the foot of the page, in the words of the page: "Offline. Your changes go when the connection is back. Keep this page open until then." | does not happen |
+| refused | a sign and the reason under the bubble ("Too many messages at once. Wait a minute."), and "Try again" | a sign and the reason where the facts stand ("Only the people of this box may change it."); Edit opens the form as the person left it | does not happen |
 | done | as on its way | as on its way | as on its way |
 | undone | not here: a message that was sent stays | Edit again | the same tap |
 
@@ -210,8 +211,8 @@ In a talk it stands on the field, so it never covers Send and never moves it.
 - **A reload.** What was kept goes on its way. Refusals are gone, and with them the refused form: that is so today
   (`docs/components.md`, "refusals") and this work does not change it. Unsent text in a sheet is lost as well.
 - **A second tab.** It shows what the store holds. "Not saved yet" and a refusal are seen where the person tapped.
-- **Somebody else changes or deletes the recipe while the sheet is open.** The sheet stays as the person has it. Save sends
-  it, and the store decides; a refusal comes back as in the table.
+- **Somebody else changes or deletes the recipe while the sheet is open.** The sheet stays as the person has it, and over
+  the list where the recipe is gone. Save sends it, which puts a deleted recipe back, and the store decides; a refusal comes back as in the table.
 - **A long list.** Add stands beside the title and scrolls away with it. A person who has scrolled goes back up to add.
 
 ### Two simplicities
@@ -251,7 +252,7 @@ Prosopon Sans.
 | `Title` | a name over one line: facts, "still trying", or a refusal | the recipe held its facts apart and joined them for the page | a mark changes only words | a line is one of three | the list's own facts line, the page's own refusal |
 | `rows`, `numbered`, `section` | a run of parts, each in a row; a heading over a body | `Layout` is the run | one row for each part, in order, under its key | an item is a `div`, and only the list makes the row | four ways to draw a list, two ways to draw a heading |
 | `Between`, `Group` | what parts two things of a run; whether a list stands on a ground | no | every choice gives every token | closed choices | the border and margins of an item |
-| `Face`, `Family` | a typeface's file and the weights in it; what the device has, or a face | a family was text, and the file, its weights and its rule were written by hand | each look's stylesheet names each of its faces once, and the file is beside it | a weight that the file lacks does not compile | `fonts.css` |
+| `Face`, `Family` | a typeface's file and the weights in it; what the device has, or a face | a family was text, and the file, its weights and its rule were written by hand | every file that a look's stylesheet names is beside it | in a `const` look a weight that the file lacks does not compile | `fonts.css` |
 | `Said::Unfit` | words that do not fit yet, against words that were refused | only as Save's reason, far from the field | said and marked as a refusal is | a field says one of three | – |
 | `entry` | one of several fields that can go | `field` beside a button, in the form | its one button is named by what it removes | it has both | the form's row with "Remove" in words |
 | `halves` | a run of two parts, read by and led to | `column` is the run | those of a layout | – | – |
