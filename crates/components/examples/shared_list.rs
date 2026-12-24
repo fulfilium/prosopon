@@ -23,7 +23,7 @@ use viewtree::{Node, Parts, view};
 
 // The record: what the list keeps under each thing's name, and how a store writes it.
 
-#[derive(Clone, Debug, PartialEq, Literal)]
+#[derive(Clone, Debug, PartialEq, Literal, Hash)]
 struct Count {
     #[literal(with = records::not_zero)]
     count: NonZeroU32,
@@ -126,7 +126,8 @@ impl Page for Shop {
             0,
             "items",
             "Nothing to buy.",
-            |name, Count { count }, mark| {
+            &(),
+            |name, Count { count }, mark, ()| {
                 let facts = (count.get() > 1).then(|| format!("{count} of them"));
                 item(name.as_str(), facts.unwrap_or_default())
                     .press("Got it", ())

@@ -179,7 +179,8 @@ fn view(known: &Known<State>) -> Node<Act> {
         now,
         "tasklist",
         "No tasks yet.",
-        |((), id), task, mark| task.row(id).draw(mark),
+        &(),
+        |((), id), task, mark, ()| task.row(id).draw(mark),
         |((), id)| format!("task-{id}"),
         |_, act| act,
     );
@@ -194,7 +195,8 @@ fn view(known: &Known<State>) -> Node<Act> {
         now,
         "rowlist",
         "No rows yet.",
-        |id, row, _| row.view(Some(*id) == ends.0, Some(*id) == ends.1),
+        &ends,
+        |id, row, _, (first, last)| row.view(Some(*id) == *first, Some(*id) == *last),
         |id| id.key(),
         |id, said| Act::Row(*id, said),
     );

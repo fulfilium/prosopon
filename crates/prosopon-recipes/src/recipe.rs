@@ -11,7 +11,7 @@ pub trait Named: Copy + Ord + Sized + 'static {
     fn word(self) -> &'static str;
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Tag {
     Breakfast,
     Dinner,
@@ -29,7 +29,7 @@ impl Named for Tag {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Course {
     Starter,
     Main,
@@ -48,7 +48,7 @@ impl Named for Course {
 }
 
 /// Words with something in them, without the space around them.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Line(String);
 
 impl Line {
@@ -62,7 +62,7 @@ impl Line {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Literal)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Literal)]
 pub struct Recipe {
     pub title: Line,
     #[literal(with = prosopon_store::records::not_zero)]

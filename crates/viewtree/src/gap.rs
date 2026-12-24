@@ -53,6 +53,36 @@ impl<'a> Mark<'a> {
     }
 }
 
+/// A [`Mark`] that owns its words, so that a row drawn later can hold it.
+#[derive(Hash)]
+pub(crate) enum Held {
+    Quiet,
+    StillTrying,
+    Refused { words: String },
+}
+
+impl Held {
+    pub(crate) fn mark(&self) -> Mark<'_> {
+        match self {
+            Held::Quiet => Mark::Quiet,
+            Held::StillTrying => Mark::StillTrying,
+            Held::Refused { words } => Mark::Refused { words },
+        }
+    }
+}
+
+impl From<Mark<'_>> for Held {
+    fn from(mark: Mark<'_>) -> Self {
+        match mark {
+            Mark::Quiet => Held::Quiet,
+            Mark::StillTrying => Held::StillTrying,
+            Mark::Refused { words } => Held::Refused {
+                words: words.to_owned(),
+            },
+        }
+    }
+}
+
 /// The lines that stand at the foot of the window, over the end of the page: a thing of the `line` layer (`floor.ts`).
 /// With no line in it, it is not drawn.
 #[must_use]

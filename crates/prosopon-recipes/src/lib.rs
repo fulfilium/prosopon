@@ -21,7 +21,7 @@ use prosopon_store::shelf::{Shelf, Stored};
 use serde::Serialize;
 use viewtree::Handle;
 use viewtree::gap::Mark;
-use viewtree::optic::All;
+use viewtree::optic::{Each, Only};
 use viewtree::page::{HostedPage, Page, Writes};
 use viewtree::replica::Computes;
 use viewtree::state::{Known, Set, Shared, Update};
@@ -260,13 +260,9 @@ fn unkept(known: &Known<Recipes>) -> Vec<(String, Node<Act>)> {
 
 fn shelf(known: &Known<Recipes>) -> Node<Act> {
     let (search, lit) = (&known.search.value, &known.lit.value);
-    let shown: BTreeMap<String, Recipe> = known
-        .book
-        .value
-        .iter()
-        .filter(|(_, recipe)| recipe.matches(search, lit))
-        .map(|(id, recipe)| (id.clone(), recipe.clone()))
-        .collect();
+    let shown = Only(Each::<Book>::new(), |_: &String, recipe: &Recipe| {
+        recipe.matches(search, lit)
+    });
     let filtered = !search.trim().is_empty() || !lit.is_empty();
     let asked: Vec<_> = lit.iter().map(|tag| tag.word()).collect();
     let empty = if filtered {
@@ -281,17 +277,17 @@ fn shelf(known: &Known<Recipes>) -> Node<Act> {
         "No recipes yet".into()
     };
     let cards = list(
-        &All::<BTreeMap<String, Recipe>>::new(),
         &shown,
+        &known.book,
         Answered::of(&known.book),
         0,
         "recipes",
         empty,
-        // The recipes that match are a copy without the marks, which stay with the part.
-        |id, recipe, _| {
+        &(),
+        |_, recipe, mark, ()| {
             item(recipe.title.words(), recipe.summary())
                 .opens(Go::Act(()))
-                .draw(known.book.mark(id, 0))
+                .draw(mark)
         },
         |id| format!("recipe-{id}"),
         |id, ()| Act::Show(Screen::Recipe(id.clone(), Over::Nothing)),

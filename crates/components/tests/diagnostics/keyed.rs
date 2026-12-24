@@ -3,7 +3,7 @@ use viewtree::optic::{Each, over};
 use viewtree::state::{KnownPart, Part, Writers};
 use viewtree::view;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Hash)]
 struct Book {
     title: String,
 }
@@ -29,7 +29,8 @@ fn main() {
         &Each::<Books>::new(),
         &known,
         0,
-        |_, book, _| view! { P "para" [book.title.clone()] },
+        &(),
+        |_, book, _, ()| view! { P "para" [book.title.clone()] },
         |id| id.to_string(),
         |_, c: ()| c,
     );

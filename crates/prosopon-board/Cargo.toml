@@ -1,0 +1,26 @@
+[package]
+name = "prosopon-board"
+description = "One board held twice: a signed event of its own, read under one root and joined by the exchange"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "prosopon_board"
+path = "src/lib.rs"
+# The browser's module (`web/run.sh board`).
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+components = { path = "../components" }
+prodrome = { workspace = true }
+viewtree = { path = "../viewtree", features = ["host"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.127"
+
+[lints]
+workspace = true
