@@ -52,7 +52,7 @@ fn said(schema: &Declaration, n: usize) -> Result<Declared, ProdromeError> {
     let at = DateTime::from_timestamp(1_800_000_000 + i64::try_from(n).unwrap_or(i64::MAX), 0)
         .ok_or_else(|| ProdromeError::invalid("past the calendar"))?;
     let at = print_literal(&Value::Datetime(datetime_of(at.naive_utc())?));
-    let words = print_literal(&Value::str(&format!(
+    let words = print_literal(&Value::str(format!(
         "Message {n}: shall we meet by the river on Saturday?"
     )));
     let event = format!("Said(id='{n}', at={at}, actor='{actor}', words={words})");
@@ -127,6 +127,7 @@ impl Talk {
                 schema.clone(),
                 start.clone(),
                 mine.clone(),
+                [root.public()],
                 talk.clone(),
                 [other.public()],
             )

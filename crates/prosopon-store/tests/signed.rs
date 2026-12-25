@@ -51,7 +51,14 @@ fn shelf(me: char, them: &[char]) -> Shelf<Declared> {
             [added, signed]
         });
     let others = them.iter().map(|them| secret(*them).public());
-    Shelf::new(schema(), begun(), secret(me), first, others)
+    Shelf::new(
+        schema(),
+        begun(),
+        secret(me),
+        [root.public()],
+        first,
+        others,
+    )
 }
 
 fn note(shelf: &mut Shelf<Declared>, actor: &str, place: &str, words: &str) -> Hash {
@@ -103,7 +110,14 @@ fn talk(from: &mut Shelf<Declared>, to_: &mut Shelf<Declared>, letters: Letters)
 #[test]
 fn what_a_letter_brought_can_be_read_before_the_next() {
     let mut ada = shelf('b', &['c']);
-    let mut bo = Shelf::new(schema(), begun(), secret('c'), [], [secret('b').public()]);
+    let mut bo = Shelf::new(
+        schema(),
+        begun(),
+        secret('c'),
+        [root()],
+        [],
+        [secret('b').public()],
+    );
     for n in 0..60 {
         note(&mut ada, "ada", &format!("place {n}"), &"x".repeat(600));
     }
@@ -237,8 +251,14 @@ fn two_programs_that_share_nothing_end_each_exchange() {
     let other = Declaration::admit(&SCHEMA.replace("Noted", "Seen"))
         .unwrap_or_else(|refusal| panic!("{}", refusal.detail));
     let elsewhere = mk_genesis("elsewhere", &"1".repeat(32)).expect("a genesis");
-    let mut eve: Shelf<Declared> =
-        Shelf::new(other, elsewhere, secret('d'), [], [secret('b').public()]);
+    let mut eve: Shelf<Declared> = Shelf::new(
+        other,
+        elsewhere,
+        secret('d'),
+        [root()],
+        [],
+        [secret('b').public()],
+    );
     let mut ada = shelf('b', &['d']);
     note(&mut ada, "ada", "door", "closed");
     let greeting = ada.greet(LIMIT).expect("a letter");

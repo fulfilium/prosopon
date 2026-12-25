@@ -78,6 +78,7 @@ impl Board {
                 schema.clone(),
                 start.clone(),
                 mine.clone(),
+                [root.public()],
                 first.clone(),
                 [other.public()],
             ),
