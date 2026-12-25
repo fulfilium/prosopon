@@ -164,6 +164,44 @@ pub(crate) fn hold<M: Clone>(older: &Node<M>, newest: &Node<M>) -> Node<M> {
     Node::Element(element)
 }
 
+/// The two views of one model around a message.
+pub(crate) struct Around<'v, M> {
+    pub(crate) before: &'v Node<M>,
+    pub(crate) after: &'v Node<M>,
+}
+
+/// Whether a page of the older model lacks what a message did to the rows of the newest. It does where the message left
+/// the older rows as they were, unless the two views now have the same rows. Where the older model took a part, a row
+/// that the message brought is not on the page, one that it took away still is, or one that it changed is there as before.
+pub(crate) fn withheld<M: Clone>(newest: &Around<M>, older: &Around<M>) -> bool {
+    let views = [newest.before, newest.after, older.before, older.after].map(rows);
+    let [was, now, had, page] = &views;
+    if same_rows(was, now) || same_rows(page, now) {
+        return false;
+    }
+    if same_rows(had, page) {
+        return true;
+    }
+    let [was, now, had, page] = views.each_ref().map(|view| by_path(view));
+    was.keys().chain(now.keys()).any(
+        |path| match (was.get(path), now.get(path), page.get(path)) {
+            (None, Some(_), None) | (Some(_), None, Some(_)) => true,
+            (was, Some(now), Some(page)) => {
+                !was.is_some_and(|was| alike(was, now))
+                    && !alike(now, page)
+                    && had.get(path).is_some_and(|had| alike(had, page))
+            }
+            (Some(_), _, None) | (None, None, _) => false,
+        },
+    )
+}
+
+/// Whether two views have the same rows in the same order, each drawing the same.
+fn same_rows<M: Clone>(a: &[(Path, &Node<M>)], b: &[(Path, &Node<M>)]) -> bool {
+    a.len() == b.len()
+        && std::iter::zip(a, b).all(|((at, row), (to, other))| at == to && alike(row, other))
+}
+
 fn is_list<M>(node: &Node<M>) -> bool {
     match node {
         Node::Lazy(lazy) => is_list(lazy.drawn()),
