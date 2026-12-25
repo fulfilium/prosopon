@@ -41,6 +41,16 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
 - `Title` is a thing's name over a run of facts, which `page` and `item` both take, so a recipe has one head in its list
   and on its page. `.facts(run)` takes the facts one by one and the look draws the mark between them. `.under(mark)` says
   how the thing's last write stands: "Not saved yet. Still trying." or the store's refusal, in the place of the facts.
+- `item(name).measured(words, share)` gives an item its number: the words at its end and a bar on a scale from none to all.
+  A share that is not known (`None`) draws no bar, which is not the bar of none. `Places` puts more on the same scale, one
+  over another: `Places::from(now).with(Sign::Short, goal).with(Sign::Before, then)` is a grey bar, the line that it falls short
+  of and a circle; a line that it reaches is `Sign::Against`. The caller says what falls short. In a narrow box the bar has the whole width of the row, under
+  the name and the words, and in a wide one it stands between them; the scales of a list are always equally long.
+- `steps(&line, bands, ends, said)` draws a share over time as a line that is level between events. The line is a value:
+  `Steps::level(share, held).then(next)`, where neighbours at one share are one stretch and every event is kept, also two at one
+  moment. The caller gives each band's name and where it begins, the value and the time at both ends, and the sentence for a
+  reader who does not see the line. A band's name needs a tenth of the scale. On a phone up to sixty events have 4 px each at
+  least, so two of one hour stand apart; more of them share the width.
 - `rows(parts)` is a list with a row for each part, `numbered(parts)` is the same with a number before each, and
   `section(heading, body)` is a heading over what it names. The part never draws the edge between two rows: the look does.
 - `halves(parts)` is what a page is read by and what it leads to, beside one another on a wide screen.
@@ -103,7 +113,7 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
 - `web/src/prosopon/tokens.css` is `tokens_css(&PLAIN)`, written by `tests/contract.rs`, which fails when the file is stale.
   A page links it first. An application with a look of its own links the file it wrote from its own `Look` instead.
   `web/looks/warm/` holds that of `WARM`, with its three typefaces and their licence.
-- `web/src/prosopon/components.css` gives `.tap` its thumb height, `.choice` its look, `.toggle` (and, as a switch, its track), `.checkbox`, `.button`, `.fold`, `.unfolds`, `.field`, `.sheet` and `.actions` their looks,
+- `web/src/prosopon/components.css` gives `.tap` its thumb height, `.choice` its look, `.toggle` (and, as a switch, its track), `.checkbox`, `.button`, `.fold`, `.unfolds`, `.field`, `.scale`, `.steps`, `.sheet` and `.actions` their looks,
   over the tokens, with no colour and no duration of its own.
 - `components.ts`, written by `scripts/wire.sh`, holds the wire types of `Settle`, `Share`, `Inset` and `Key`.
 - A view hands the CSS a number as `data-prop-x`, which the painter also sets as the custom property `--x`: a sheet's
