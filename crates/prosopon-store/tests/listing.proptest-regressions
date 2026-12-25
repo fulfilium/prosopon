@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc ce1a561aed1f61359331f0aa71618175aa7c999e4f3b2d9dec6b54934e0c7674 # shrinks to world = World { todos: [(Open, Unsaid), (Open, Due { start: 0, passed: true }), (Completed, Due { start: 1, passed: true })], groups: [(Open, [0, 1, 2])] }, under = Some(Index(6021794872926547242))
