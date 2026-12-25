@@ -28,7 +28,9 @@ export const taken: effects.Own<{ readonly type: "Get"; readonly ask: Waits<Hand
 export const untold: effects.Own<{ readonly type: "Open"; readonly ask: Handle }> = { Open }
 
 const page = { page: "own", make: () => { throw new Error("nothing runs this") } }
-export const mounted = (): void => void plain.mount<never, never, never, Wants>({ ...page, own: right })
+export const mounted = (): void => void plain.mount<never, never, never, Wants>({ ...page, own: { Open, Hold: async e => e.late } })
+// @ts-expect-error an answer of another type, written where the page is mounted
+export const mountedWrong = (): void => void plain.mount<never, never, never, Wants>({ ...page, own: { Open, Hold: async () => "late" } })
 // @ts-expect-error a page with effects of its own that does not say who performs them
 export const unmounted = (): void => void plain.mount<never, never, never, Wants>(page)
 // @ts-expect-error a page that performs what its program never asks for

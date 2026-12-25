@@ -31,7 +31,7 @@ export namespace plain {
   // are any. `layers` is the stack of the sheets it lifts over itself, which `layers.install` then
   // drives; a page that leaves it out draws a sheet where the sheet stands in it.
   export type Spec<I extends host.Input, V, X extends effects.Asking = never> = Base<I, V> &
-    ([X] extends [never] ? { readonly own?: never } : { readonly own: effects.Own<X> })
+    ([X] extends [never] ? { readonly own?: never } : { readonly own: NoInfer<effects.Own<X>> })
   type Base<I extends host.Input, V> = {
     readonly page: string
     readonly make: Full<I, V>["make"]
@@ -57,7 +57,7 @@ export namespace plain {
   const noParts: Full<host.Input, never>["parts"] = { draw: () => document.createTextNode(""), gone: () => {}, refresh: () => false }
 
   // Draws the program in the page's `#root`.
-  export const mount = <S extends host.Input = never, V = never, C = never, X extends effects.Asking = never>(spec: Spec<In<C, S>, V, NoInfer<X>>): host.Mounted => {
+  export const mount = <S extends host.Input = never, V = never, C = never, X extends effects.Asking = never>(spec: Spec<In<C, S>, V, X>): host.Mounted => {
     const root = document.getElementById("root")
     if (root === null) throw new Error("the page has no #root")
     const box = (): Element => document.scrollingElement ?? document.documentElement
