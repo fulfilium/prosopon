@@ -10,8 +10,9 @@ const main = (ev: PointerEvent): boolean => ev.isPrimary && ev.button === 0
 // a clock that a sleeping device may stop.
 const moment = (stamp: number): number => Math.round(Date.now() - (performance.now() - stamp))
 
-// What is left of the press that acted as it began, its click or its key coming up. It does nothing, whatever stands there
-// by then, so it is heard here and not on the button, which the act may have redrawn or removed.
+// What is left of the press that acted as it began, its click or its key coming up, or of a key that pressed by its name,
+// its repeats too. It does nothing, whatever stands there by then, so it is heard here and not on the button, which the act
+// may have redrawn or removed.
 const spent: { click: boolean; key: string | null } = { click: false, key: null }
 let listening = false
 
@@ -35,10 +36,11 @@ function spend(): void {
   }, true)
 }
 
-// Whether a key is the focused control's own: what is typed into a field, or Space and Enter on the control the person
-// reached with the keyboard.
+// Whether a key is the focused element's own: what is typed into a field, or Space and Enter on a control that shows the
+// keyboard's focus. A heading that a page focused is no control, and keeps neither.
 const theirs = (ev: KeyboardEvent, at: Element, reached: Element | null): boolean =>
-  at.matches(":read-write, select, input[type=range]") || (at === reached && activates(ev))
+  at.matches(":read-write, select, input[type=range]") ||
+  (at === reached && activates(ev) && at.matches("button, a[href], summary, input, [role=button]"))
 
 const off = (e: Element): boolean => e.matches(':disabled, [aria-disabled="true"]') || e.closest("[inert]") !== null
 
@@ -48,11 +50,14 @@ let shortcutting = false
 export function shortcuts(): void {
   if (shortcutting) return
   shortcutting = true
+  // First, so that what is left of a key it took is dropped before it is read here.
+  spend()
   // A finger's focus and a keyboard's differ only as the focus comes: a key that follows makes either one visible.
   let reached: Element | null = null
   addEventListener("focusin", ev => (reached = ev.target instanceof Element && ev.target.matches(":focus-visible") ? ev.target : null), true)
   // In the capture phase, so that a button the finger left focused does not press itself with another button's key.
   addEventListener("keydown", ev => {
+    if (ev.repeat && ev.key === spent.key) return
     if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) return
     if (document.activeElement !== null && theirs(ev, document.activeElement, reached)) return
     const name = ev.key === " " ? "Space" : ev.key
@@ -61,9 +66,11 @@ export function shortcuts(): void {
     if (named.length === 0) return
     ev.preventDefault()
     ev.stopPropagation()
+    spent.key = ev.key
+    // A key held since before a button named it presses nothing.
     if (ev.repeat) return
-    // The last layer is the one on top.
-    const over = [...document.querySelectorAll("[data-layer]")].at(-1)
+    // The last layer that shows is the one on top: a tile that is behind keeps its sheet, hidden.
+    const over = [...document.querySelectorAll("[data-layer]")].filter(e => e.checkVisibility()).at(-1)
     const button = named.find(e => (over === undefined || over.contains(e)) && !off(e))
     if (button === undefined) return
     // A click no pointer made, with the key's instant: what every press listener reads as a press that says its own.

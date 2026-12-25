@@ -157,9 +157,17 @@ scene("a field keeps the key, and a chord is the browser's", async () => {
   assert.deepEqual(await acts(), []);
 });
 
-scene("a held key presses once", async () => {
+scene("a held key presses once, also when its press takes the button away and focuses another", async () => {
   await openKeys();
   for (const step of ["Down", "Repeat", "Repeat", "Up"] as const) await page.key(step, " ");
+  assert.deepEqual(await acts(), ["play"]);
+  await fresh();
+  // As a button that opens a sheet does: what names the key goes, and another button takes the focus.
+  await page.evaluate(`document.getElementById("play").addEventListener("click", () => {
+    document.getElementById("play").remove();
+    document.getElementById("other").focus({ focusVisible: true });
+  })`);
+  for (const step of ["Down", "Repeat", "Repeat", "Up"] as const) await page.key(step, "Enter");
   assert.deepEqual(await acts(), ["play"]);
 });
 
@@ -190,4 +198,18 @@ scene("under a sheet nothing is pressed, and a button on the sheet that names th
   await set("close", "aria-keyshortcuts", "Space");
   await stroke(" ");
   assert.deepEqual(await acts(), ["close"]);
+  // A sheet of a tile that is behind is in the document and not shown.
+  await fresh();
+  await page.evaluate(`document.body.insertAdjacentHTML("beforeend", '<div data-layer="behind" hidden></div>')`);
+  await stroke(" ");
+  assert.deepEqual(await acts(), ["close"]);
+});
+
+scene("a heading that the page focused keeps no key", async () => {
+  await openKeys();
+  await stroke("Tab");
+  await page.evaluate(`document.body.insertAdjacentHTML("afterbegin", '<h1 tabindex="-1">Takes</h1>')`);
+  await page.evaluate(`document.querySelector("h1").focus({ focusVisible: true })`);
+  await stroke(" ");
+  assert.deepEqual(await acts(), ["play"]);
 });
