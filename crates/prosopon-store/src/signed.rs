@@ -89,18 +89,8 @@ impl<E: Schema> Part<E> {
     /// Adds `arrived`, and continues each proof over what it took.
     fn grow(&mut self, arrived: BTreeMap<Hash, Envelope<E>>, checks: &Checks) {
         let taken = self.dag.grow(arrived);
-        if taken.is_empty() {
-            return;
-        }
-        // `Proof::grow` checks each signature that it reads, and a new proof looks them up in `checks`. So where most
-        // of the objects are new, as at a load, a new proof costs less.
-        let most = taken.len() > self.dag.objects().len() / 2;
-        for (root, proof) in &mut self.proofs {
-            if most {
-                *proof = Proof::through(&self.dag, &under(root), checks);
-            } else {
-                proof.grow(&self.dag, &taken, checks);
-            }
+        for proof in self.proofs.values_mut() {
+            proof.grow(&self.dag, &taken, checks);
         }
     }
 

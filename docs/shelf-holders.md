@@ -173,8 +173,7 @@ the proof of all the objects of its part. That a grown proof is the proof of the
 that the shelf uses it rightly is `a_grown_shelf_reads_as_one_made_from_all_it_has` in
 `crates/prosopon-store/tests/signed.rs`. (4) A proof changes only through its part's `grow`. That each part has the objects it should is
 up to the shelf's `follow`, which each of its methods that adds objects or names calls. (5) The proofs that `by` and
-`latest` made at each call, and the copy of each holder's objects that `by` made with them. `Proof::grow` checks each
-signature itself, so only a part that is mostly new looks them up in the shelf's kept checks.
+`latest` made at each call, and the copy of each holder's objects that `by` made with them.
 
 **No second copy of the reports.** The Prodrome's `Peer` holds `R(h)` and gives it out with `names`. `unkept()` is the
 texts and reports the shelf has, less those the device has reported.
