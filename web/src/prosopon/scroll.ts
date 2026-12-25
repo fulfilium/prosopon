@@ -62,7 +62,12 @@ export namespace scroll {
   const page = (box: Element): boolean => box === document.scrollingElement
   const target = (box: Element): EventTarget => (page(box) ? window : box)
   const within = (box: Element): ParentNode => (page(box) ? document : box)
-  const roomOf = (box: Element): HTMLElement | null => within(box).querySelector<HTMLElement>("[data-room]")
+  export const TILE = names.at(".tiled > .tile")
+  export const tileOf = (e: Element): HTMLElement | null => e.closest<HTMLElement>(TILE)
+  // A box holds what scrolls with it: what stands in a tile is the tile's, and the page's box holds the rest.
+  const own = (box: Element, what: string): readonly HTMLElement[] =>
+    [...within(box).querySelectorAll<HTMLElement>(what)].filter(e => (tileOf(e) ?? document.scrollingElement) === box)
+  const roomOf = (box: Element): HTMLElement | null => own(box, "[data-room]")[0] ?? null
   const top = (box: Element): number => (page(box) ? 0 : box.getBoundingClientRect().top)
   // A part of the screen, in the viewport's points.
   export type View = { readonly top: number; readonly bottom: number }
@@ -139,7 +144,7 @@ export namespace scroll {
   // The talk a box shows. One that shows several, as a page of examples does, has no end of its own; nor has one that
   // reserves a room, since its page says itself what stands where.
   const talkOf = (box: Element): Element | undefined => {
-    const logs = within(box).querySelectorAll('[role="log"]')
+    const logs = own(box, '[role="log"]')
     return logs.length === 1 && roomOf(box)?.dataset["room"] !== "held" ? logs[0] : undefined
   }
 

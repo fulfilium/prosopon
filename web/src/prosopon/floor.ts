@@ -85,8 +85,6 @@ export namespace floor {
   // While a sheet is open no layer gets lower, so a thing that leaves moves nothing under a finger.
   export const held = (before: Foot, now: Foot): Foot => (now.sheet === 0 ? now : foot(LAYERS.flatMap(layer => [before, now].map(f => ({ layer, height: f[layer] })))))
 
-  const TILE = names.at(".tiled > .tile")
-
   const answered = new WeakMap<Element, Element>()
   const ANSWERED = "prosopon:answered"
 
@@ -98,9 +96,10 @@ export namespace floor {
   }
 
   const tileOf = (thing: Element): HTMLElement | null => {
-    const tile = answered.get(thing)?.closest<HTMLElement>(TILE)
+    const by = answered.get(thing)
+    const tile = by === undefined ? null : scroll.tileOf(by)
     // A tile that is not drawn has no foot to stand in.
-    return tile != null && tile.getClientRects().length > 0 ? tile : thing.closest<HTMLElement>(TILE)
+    return tile !== null && tile.getClientRects().length > 0 ? tile : scroll.tileOf(thing)
   }
 
   type Place = { held: Foot; room: number }
@@ -155,7 +154,7 @@ export namespace floor {
       for (const alone of document.querySelectorAll<HTMLElement>(names.at(":not(.tiled) > .tile")))
         for (const name of ["--floor", "--room"]) alone.style.removeProperty(name)
 
-      const tiles = [...document.querySelectorAll<HTMLElement>(TILE)]
+      const tiles = [...document.querySelectorAll<HTMLElement>(scroll.TILE)]
       const outside = [keyboard(), ...things.filter(t => t.tile === null || STANDS[t.layer] === "Over")]
       const tileAt = (at: HTMLElement): Tile => ({ gap: under(at.getBoundingClientRect()), things: things.filter(t => t.tile === at && STANDS[t.layer] === "On") })
       for (const at of [null, ...tiles]) {
