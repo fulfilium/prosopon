@@ -2,7 +2,8 @@
 //!
 //! It is a set of texts, and taking is union. Which writes are refused is not stored: it is the judgment of each
 //! event in the set, so the answer does not depend on the order or the batches the texts came in. It holds nothing
-//! about a page: each letter says what the page that sent it holds.
+//! about a page: each letter says what the page that sent it holds, and the office answers it from a [`Peer`] made for
+//! that one request.
 
 use std::collections::BTreeMap;
 
@@ -85,7 +86,7 @@ enum Sends {
 ///     }
 /// }
 /// let mut office = Office::<Titles>::open("shop", "ada", 0, ["milk".to_owned()])?;
-/// let empty = "Letter(report=Report(both=(), more=()), prints=())";
+/// let empty = "Letter(report=Begin(both=(), more=()), prints=())";
 /// let answer = office.send(&format!(r#"{{"letter":"{empty}","readings":[]}}"#))?;
 /// # assert!(answer.contains("milk"));
 /// # Ok::<(), String>(())
@@ -194,7 +195,7 @@ impl<R: Recorded> Office<R> {
     /// # Errors
     /// What is held has no honest reading.
     pub fn frame(&self, readings: &[String]) -> Result<Stored, String> {
-        self.tell(&Peer::new([]), &self.judged()?, readings)
+        self.tell(Peer::new([]), &self.judged()?, readings)
     }
 
     /// The answer to `sent`, once what it takes of it is taken.
@@ -202,7 +203,7 @@ impl<R: Recorded> Office<R> {
         let mut page = Peer::new([]);
         page.hear(sent.letter.0.report.clone());
         let judged = self.judged()?;
-        let mut answer = self.tell(&page, &judged, &sent.readings)?;
+        let mut answer = self.tell(page, &judged, &sent.readings)?;
         let refused = refusals(&judged)?;
         answer.refused = names(sent)
             .filter_map(|name| Some((name.to_hex(), refused.get(&name)?.clone())))
@@ -213,13 +214,13 @@ impl<R: Recorded> Office<R> {
     /// The letter for `page` and the values of `readings`. A reading this store does not compute has no value.
     fn tell(
         &self,
-        page: &Peer,
+        mut page: Peer,
         judged: &Replica<R::Kind>,
         readings: &[String],
     ) -> Result<Stored, String> {
         let history = judged.read()?.dag;
         let mut letter = page
-            .letter(history, |name| Dag::print(history, name), usize::MAX)
+            .begin(history, |name| Dag::print(history, name), usize::MAX)
             .map_err(|error| error.to_string())?;
         match self.sends {
             Sends::History => {}

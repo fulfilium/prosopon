@@ -66,8 +66,6 @@ fn reported(thing: &Thing) -> Option<(PublicKey, BTreeSet<Hash>)> {
 #[derive(Clone)]
 struct Other {
     peer: Peer,
-    /// The letter that was sent to it last. An answer equal to it waits for the clock ([`Shelf::due`]).
-    sent: Option<Letter>,
     /// The names of `peer` that the device has.
     kept: BTreeSet<Hash>,
 }
@@ -76,6 +74,21 @@ struct Other {
 /// chooses what goes.
 fn by_name(name: &Hash) -> Vec<u8> {
     name.to_hex().into_bytes()
+}
+
+/// A letter that begins, with names for prints.
+fn begin<E: Schema>(peer: &mut Peer, held: &Dag<E>) -> Result<Letter, ProdromeError> {
+    peer.begin(held, |name| Some(by_name(name)), usize::MAX)
+}
+
+/// The answer that `peer` owes to what it heard, if it owes one.
+fn answer<E: Schema>(
+    peer: &mut Peer,
+    held: &Dag<E>,
+    limit: usize,
+) -> Result<Option<Letter>, ProdromeError> {
+    let answer = peer.answer(held, |name| Some(by_name(name)), usize::MAX)?;
+    Ok(answer.map(|letter| carry(held, letter, limit)))
 }
 
 /// The letter that has names for prints, with the prints of those names up to `limit` bytes in total, and one at least.
@@ -153,7 +166,6 @@ impl<E: Schema> Shelf<E> {
         let genesis = Envelope::Genesis(genesis);
         let unheard = || Other {
             peer: Peer::new([]),
-            sent: None,
             kept: BTreeSet::new(),
         };
         let mut shelf = Self {
@@ -323,12 +335,11 @@ impl<E: Schema> Shelf<E> {
     /// Sends each other program the letter that `letter` finds for it, by the key that it is for.
     fn send(
         &mut self,
-        letter: impl Fn(&Other, &Dag<E>) -> Result<Option<Letter>, ProdromeError>,
+        mut letter: impl FnMut(&mut Peer, &Dag<E>) -> Result<Option<Letter>, ProdromeError>,
     ) -> Result<Letters, ProdromeError> {
         let mut sent = Letters::new();
         for (key, other) in &mut self.others {
-            if let Some(letter) = letter(other, &self.held)? {
-                other.sent = Some(letter.clone());
+            if let Some(letter) = letter(&mut other.peer, &self.held)? {
                 sent.insert(key.clone(), letter.sign(&self.secret, key));
             }
         }
@@ -336,29 +347,22 @@ impl<E: Schema> Shelf<E> {
     }
 
     /// A letter to each program, owed or not. It has the prints that fit `limit`. A program sends it when its
-    /// connection opens, because the letters before it may be lost.
+    /// connection opens. Each program answers it, so what was lost before goes again, whichever side lost it.
     ///
     /// # Errors
     /// Those of [`Shelf::by`].
     pub fn greet(&mut self, limit: usize) -> Result<Letters, ProdromeError> {
-        self.send(|other, held| {
-            let letter = other
-                .peer
-                .letter(held, |name| Some(by_name(name)), usize::MAX)?;
-            Ok(Some(carry(held, letter, limit)))
-        })
+        self.send(|peer, held| Ok(Some(carry(held, begin(peer, held)?, limit))))
     }
 
     /// A letter to each program with `written` alone. What waits for a program that is away does not go again with
-    /// each write. Its next report says whether something else is missing.
+    /// each write. Its answer says whether something else is missing.
     ///
     /// # Errors
     /// Those of [`Shelf::by`].
     pub fn tell(&mut self, written: &[Hash]) -> Result<Letters, ProdromeError> {
-        self.send(|other, held| {
-            let mut letter = other
-                .peer
-                .letter(held, |name| Some(by_name(name)), usize::MAX)?;
+        self.send(|peer, held| {
+            let mut letter = begin(peer, held)?;
             let prints = written.iter().filter_map(|name| held.print(name));
             letter.prints = prints
                 .filter_map(|print| String::from_utf8(print).ok())
@@ -367,23 +371,23 @@ impl<E: Schema> Shelf<E> {
         })
     }
 
-    /// The letters owed at a tick of the clock, also those that an answer held back.
+    /// The letters owed at a tick of the clock. A program that owes nothing gets none.
     ///
     /// # Errors
     /// Those of [`Shelf::by`].
     pub fn due(&mut self, limit: usize) -> Result<Letters, ProdromeError> {
-        self.send(|other, held| {
-            let owed = other
-                .peer
-                .tell(held, |name| Some(by_name(name)), usize::MAX)?;
-            Ok(owed.map(|letter| carry(held, letter, limit)))
+        self.send(|peer, held| {
+            Ok(match peer.owes(held)? {
+                true => Some(carry(held, begin(peer, held)?, limit)),
+                false => None,
+            })
         })
     }
 
-    /// Joins `letters` and answers them. An answer goes to whoever wrote one or lacks what they brought. An answer
-    /// equal to the last letter tells nothing new, so it waits for the clock ([`Shelf::due`]): two programs that
-    /// refuse an object of each other would answer without end. A writer that is not believed here is answered and
-    /// forgotten, and a report that is signed for another reader says nothing.
+    /// Joins `letters` and answers them. A letter of [`greet`](Shelf::greet), [`tell`](Shelf::tell) or
+    /// [`due`](Shelf::due) is answered once. Answers to answers end by the rule of
+    /// [`Peer::answer`]. A writer that is not believed here is answered and forgotten, and a report that is signed for
+    /// another reader says nothing.
     ///
     /// # Errors
     /// Those of [`Shelf::by`].
@@ -404,16 +408,10 @@ impl<E: Schema> Shelf<E> {
                 peer.hear(report);
             }
         }
-        let mut sent = self.send(|other, held| {
-            let owed = other
-                .peer
-                .tell(held, |name| Some(by_name(name)), usize::MAX)?;
-            let owed = owed.map(|letter| carry(held, letter, limit));
-            Ok(owed.filter(|letter| Some(letter) != other.sent.as_ref()))
-        })?;
-        for (key, peer) in strangers {
-            if let Some(letter) = peer.tell(&self.held, |name| Some(by_name(name)), usize::MAX)? {
-                let letter = carry(&self.held, letter, limit).sign(&self.secret, &key);
+        let mut sent = self.send(|peer, held| answer(peer, held, limit))?;
+        for (key, mut peer) in strangers {
+            if let Some(letter) = answer(&mut peer, &self.held, limit)? {
+                let letter = letter.sign(&self.secret, &key);
                 sent.insert(key, letter);
             }
         }

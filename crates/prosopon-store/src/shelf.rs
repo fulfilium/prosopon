@@ -3,6 +3,9 @@
 //!
 //! Two shelves that have heard the same texts hold the same, in any order of arrival: a text is named by its bytes, and
 //! taking is union. A write is held at once, and it is settled once a report of the store of record is over it.
+//!
+//! Every letter between a page and its store is a [`Report::Begin`]: neither keeps an exchange, so each letter is read
+//! alone, and replaces what the reader heard before. A page asks, and its store answers that one request.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::marker::PhantomData;
@@ -237,7 +240,7 @@ pub fn genesis<R: Recorded>(store: &str) -> Result<Stored, String> {
         Envelope::Genesis(mk_genesis(store, &"0".repeat(32)).map_err(|e| e.to_string())?);
     Ok(Stored {
         letter: Posted(Letter {
-            report: Report {
+            report: Report::Begin {
                 both: BTreeSet::new(),
                 more: BTreeSet::from([seal_hash(&genesis)]),
             },
@@ -384,9 +387,11 @@ impl<R: Recorded> Store for Shelf<R> {
 
     fn letter(&self) -> Result<Posted, String> {
         let mine = self.texts.history.read()?.dag;
+        // A letter only reads what this shelf heard, and `begin` marks the exchange that neither side keeps.
         let letter = self
             .server
-            .letter(mine, |name| Dag::print(mine, name), usize::MAX);
+            .clone()
+            .begin(mine, |name| Dag::print(mine, name), usize::MAX);
         letter.map(Posted).map_err(|e| e.to_string())
     }
 
@@ -443,7 +448,8 @@ impl<R: Recorded> Store for Shelf<R> {
     }
 
     fn said(answer: &Stored) -> BTreeMap<String, Vec<String>> {
-        let Report { both, more } = &answer.letter.0.report;
+        let (Report::Begin { both, more } | Report::Answer { both, more }) =
+            &answer.letter.0.report;
         named(both | more)
     }
 

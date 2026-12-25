@@ -83,7 +83,7 @@ fn holding(held: &[&ObjectKey]) -> Stored {
     let name = |key: &&ObjectKey| Hash::new(key.0.as_str()).expect("a key is a name");
     Stored {
         letter: Posted(Letter {
-            report: Report {
+            report: Report::Begin {
                 both: held.iter().map(name).collect(),
                 more: BTreeSet::new(),
             },
