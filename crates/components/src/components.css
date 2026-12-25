@@ -510,8 +510,8 @@
   margin-inline: calc(-1 * var(--pull));
 }
 
-/* A ring stands round a control's room: just outside it, or just inside where the control fills its holder (a row of a
-   pile, a sheet's head, a notice's press). */
+/* A ring stands round a control's room: just outside it, or just inside where the control reaches the edge of what
+   holds it (a row of a pile, a sheet's head, a notice's press). */
 .fold:focus-visible,
 .toast button:focus-visible {
   outline-offset: 0;
@@ -969,7 +969,6 @@ textarea.field-input {
 }
 
 .entry-remove:focus-visible {
-  outline-offset: -2px;
   border-radius: var(--r-control);
 }
 
@@ -1930,6 +1929,10 @@ body:has(#view.tiled) {
 .item-open:focus-visible::after,
 .unfolds-title:focus-visible::after {
   outline: 2px solid var(--act);
+}
+
+.pile .item-open:focus-visible::after,
+.pile .unfolds-title:focus-visible::after {
   outline-offset: -3px;
 }
 
