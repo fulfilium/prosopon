@@ -151,10 +151,19 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
         "sentence",
         [
             (
-                "words",
-                sentence(
-                    "The spare key is under the second stone by the door, where the ivy starts.",
-                ),
+                "words, in two paragraphs",
+                crate::column([
+                    (
+                        "key",
+                        sentence(
+                            "The spare key is under the second stone by the door, where the ivy starts.",
+                        ),
+                    ),
+                    (
+                        "lamp",
+                        sentence("The lamp in the hall goes out by itself after a minute."),
+                    ),
+                ]),
             ),
             (
                 "links in it",
