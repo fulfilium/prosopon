@@ -724,7 +724,7 @@ pub fn layout_absent_is_nothing<M: Clone + Debug>(parts: &[(String, Node<M>)], a
 #[doc(alias = "rows")]
 #[doc(alias = "numbered")]
 pub fn a_list_keeps_the_run<M: Clone + Debug>(run: &Layout<M>) {
-    keeps_the_run(partnames::Tag::Ul, &rows(run.clone()), run);
+    keeps_the_run(partnames::Tag::Ul, &rows(run.clone()).into(), run);
     keeps_the_run(partnames::Tag::Ol, &numbered(run.clone()), run);
 }
 

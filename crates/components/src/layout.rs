@@ -6,7 +6,7 @@
 //! its own. [`Layout`] is a monoid: [`Layout::empty`] is the run with no view, [`Layout::then`] puts one run after
 //! another and keeps the order and the keys of both, and a part that comes or goes renames no other.
 
-use partnames::node::el;
+use partnames::node::{Child, el};
 use partnames::part::el_for;
 use partnames::{Attr, Node, Tag, view};
 
@@ -97,13 +97,37 @@ pub(crate) fn pile<K: Into<String>, M>(
 /// A row is news: what another person changes in a row that is in view waits until the reader asks for it. The parts of
 /// a [`column`] are the page's own.
 ///
+/// The answer is the list as a value: it is drawn whole where a node is wanted (`into`, `view!`, [`section`]).
+///
 /// ```
 /// use components::{Tick, checkbox, rows};
 /// let shopping = rows([("oats", checkbox("80 g oats", Tick::Off, "oats")), ("milk", checkbox("250 ml milk", Tick::On, "milk"))]);
 /// ```
 #[must_use]
-pub fn rows<K: Into<String>, M>(parts: impl IntoIterator<Item = (K, Node<M>)>) -> Node<M> {
-    pile(Tag::Ul, "pile", "", parts)
+pub fn rows<K: Into<String>, M>(parts: impl IntoIterator<Item = (K, Node<M>)>) -> Rows<M> {
+    Rows(
+        parts
+            .into_iter()
+            .map(|(key, part)| (key.into(), part))
+            .collect(),
+    )
+}
+
+/// The parts of a list by name, in order: what [`rows`] answers.
+#[derive(Debug, Clone)]
+#[must_use]
+pub struct Rows<M>(Vec<(String, Node<M>)>);
+
+impl<M> From<Rows<M>> for Node<M> {
+    fn from(Rows(parts): Rows<M>) -> Self {
+        pile(Tag::Ul, "pile", "", parts)
+    }
+}
+
+impl<M> Child<M> for Rows<M> {
+    fn add_to(self, to: &mut Vec<Node<M>>) {
+        to.push(self.into());
+    }
 }
 
 /// Steps in order: [`rows`] with a number before each.
@@ -124,8 +148,8 @@ pub fn numbered<K: Into<String>, M>(parts: impl IntoIterator<Item = (K, Node<M>)
 /// let method = section::<()>("Method", numbered([("boil", label("Boil the water"))]));
 /// ```
 #[must_use]
-pub fn section<M>(heading: impl Into<String>, body: Node<M>) -> Node<M> {
-    view! { Section "group" [view! { H2 "heading" [heading.into()] }, body] }
+pub fn section<M>(heading: impl Into<String>, body: impl Into<Node<M>>) -> Node<M> {
+    view! { Section "group" [view! { H2 "heading" [heading.into()] }, body.into()] }
 }
 
 /// What a page is read by, then what it leads to: one under another, and beside one another on a wide screen, where the
@@ -199,7 +223,7 @@ fn steps(n: usize) -> impl Iterator<Item = (String, Node<()>)> {
 /// Each named layout over the same three labels, numbered steps, and the empty one.
 #[must_use]
 pub(crate) fn catalogue() -> Vec<Catalogued> {
-    let framed = |layout| view! { Div "frame" [layout] };
+    let framed = |layout: Node<()>| view! { Div "frame" [layout] };
     crate::catalogue::states(
         "layout",
         [
@@ -207,7 +231,7 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
             ("row", framed(row(names()))),
             ("stack", framed(stack(badged()))),
             ("tiles", framed(tiles(names()))),
-            ("rows", framed(rows(names()))),
+            ("rows", framed(rows(names()).into())),
             ("numbered: one step", framed(numbered(steps(1)))),
             ("numbered: three, one long", framed(numbered(steps(3)))),
             ("numbered: twelve", framed(numbered(steps(12)))),
