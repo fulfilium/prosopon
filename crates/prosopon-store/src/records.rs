@@ -11,7 +11,7 @@ use prodrome::fold::sole::{One, Only, Whole};
 use prodrome::literal::codec::{self, Constructor, Fields, Literal, Record};
 use prodrome::literal::{Datetime, ProdromeError, Value};
 use prodrome::schema::Schema;
-use prodrome::schema::headed::{Body, Event};
+use prodrome::schema::headed::{Body, Event, Stored};
 use prodrome_wasm_exports::Replica;
 use viewtree::state::{Part, Writers};
 
@@ -133,12 +133,14 @@ impl<R: Kept> Body for Entry<R> {
     type Registers<'a> = One<'a, Whole<Event<Entry<R>>>>;
     type Refusal = Infallible;
 
-    const NAME: &'static str = R::KIND;
-    const EVENTS: &'static [Constructor] = Names::<R>::EVENTS;
-
     fn writes(&self) -> impl Iterator<Item = Only> {
         Some(Only).into_iter()
     }
+}
+
+impl<R: Kept> Stored for Entry<R> {
+    const NAME: &'static str = R::KIND;
+    const EVENTS: &'static [Constructor] = Names::<R>::EVENTS;
 
     fn fields(&self) -> (Constructor, Vec<Value>) {
         match self {
@@ -147,19 +149,13 @@ impl<R: Kept> Body for Entry<R> {
         }
     }
 
-    fn parse(fields: &mut Fields) -> Result<Event<Self>, ProdromeError> {
+    fn parse(fields: &mut Fields) -> Result<(<Self as Body>::Key, Self), ProdromeError> {
         let entry = match fields.name() {
             "Put" => Self::Put(R::from_call(fields.call())?),
             "Removed" => Self::Remove,
             other => return Err(codec::no_arm(Self::NAME, other)),
         };
-        let Ok(event) = Event::new(
-            fields.get(R::NAMED)?,
-            fields.get("at")?,
-            fields.get("actor")?,
-            entry,
-        );
-        Ok(event)
+        Ok((fields.get(R::NAMED)?, entry))
     }
 }
 

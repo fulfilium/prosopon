@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome::composed::{self, Composed};
-use prodrome::event::{Hash, TodoEvent, canonical, mk_created};
+use prodrome::event::{EventKind, Hash, TodoEvent, canonical, mk_created};
 use prodrome::exchange::{Letter, Report};
 use prodrome::literal::Datetime;
 use prodrome::reference::Todo;
@@ -51,7 +51,10 @@ impl Recorded for Titles {
     }
     fn event(recorded: &Kind) -> Option<String> {
         match recorded.side() {
-            Side::Left(TodoEvent::Created(made)) => Some(made.text.clone()),
+            Side::Left(TodoEvent {
+                kind: EventKind::Created { text, .. },
+                ..
+            }) => Some(text.clone()),
             Side::Left(_) | Side::Right(_) => None,
         }
     }
@@ -326,9 +329,10 @@ fn a_letter_in_the_old_word_is_refused_whole_and_its_write_is_not() {
 /// A write the office under test refuses, and one it takes.
 fn no_bread(event: &Kind) -> Option<String> {
     match Both::side(event) {
-        Side::Left(TodoEvent::Created(made)) if made.text == "bread" => {
-            Some("No bread.".to_owned())
-        }
+        Side::Left(TodoEvent {
+            kind: EventKind::Created { text, .. },
+            ..
+        }) if text == "bread" => Some("No bread.".to_owned()),
         _ => None,
     }
 }

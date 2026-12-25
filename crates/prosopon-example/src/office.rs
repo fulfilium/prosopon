@@ -4,7 +4,7 @@
 //! words, which is how the page shows a refusal.
 
 use prodrome::composed::Composed;
-use prodrome::event::TodoEvent;
+use prodrome::event::{EventKind, TodoEvent};
 use prodrome::reference::Todo;
 use prodrome::schema::both::Both;
 use prodrome::schema::side::Side;
@@ -54,8 +54,10 @@ pub fn open() -> Result<Office<Tasks>, String> {
 fn closed(event: &Composed<Todo>) -> Option<String> {
     matches!(
         Both::side(event),
-        Side::Left(TodoEvent::Completed(l) | TodoEvent::Reopened(l))
-            if l.todo.to_string() == CLOSED
+        Side::Left(TodoEvent {
+            header,
+            kind: EventKind::Completed { .. } | EventKind::Reopened { .. },
+        }) if header.todo.to_string() == CLOSED
     )
     .then(|| WORDS.to_owned())
 }
