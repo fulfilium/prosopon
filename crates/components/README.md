@@ -25,7 +25,7 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
 - A button shows `Shows`: words, or `Shows::drawn(name, nodes)`, a drawing with the name a screen reader says. A drawing
   has no box of its own, so the button is the drawing: its target, its press, its ring and its corners are the drawing's.
   To make one large round button, draw a round picture and set `--r-control: var(--r-round)` around it. A screen reader
-  says the name and nothing inside the drawing, so a heading or a live region stands outside the button.
+  says the name, and why a refused one is refused, and nothing inside the drawing, so a heading or a live region stands outside the button.
 - `Tone::keyed(keys, label, go)` is a button that `keys` press too, from anywhere on the page: a page turner or a foot
   pedal presses it, and its act is told the key's instant. The keys are `viewtree::Shortcut`'s. A field keeps what is
   typed, and a button or link that shows the keyboard's focus keeps its Space and Enter. Of two buttons with one key the

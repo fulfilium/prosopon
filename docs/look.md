@@ -113,7 +113,7 @@ one, so a caller sets neither. A thing 44 px tall whose words are 20 px tall bri
 from boxes.
 
 The page's words, its lists and its fields begin at one gutter (20 px), which `page` and the sheet have. Words inside a card, a field or a bubble begin at
-that thing's own inset. A quiet act has no box, so its words stand on the gutter and its target reaches past it.
+that thing's own inset. A quiet act's words stand on the gutter; its box, which shows under a finger and as an edge where `--control-edge` asks for one, reaches past it.
 
 The inset of a bubble is two of the distances: 8 px above and below its words, 16 px beside them. The bubbles of one person
 stand the near distance apart, and two people the distance between things. The round of a bubble, 18 px, is the same in

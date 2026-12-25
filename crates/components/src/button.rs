@@ -124,7 +124,7 @@ pub(crate) fn way_back<A: Clone + 'static>(label: &Label, go: Go<A>) -> Node<A> 
 }
 
 /// An edged button, or one that is a drawing, in the states a finger, a key, an answer and a refusal give it. The first
-/// three are drawn alike here: what holds a press, a ring or a wait is the browser, and the gallery's scene makes it so.
+/// four are drawn alike here: what holds a press, a ring or a wait is the browser, and the gallery's scene makes it so.
 fn held(piece: &'static str, shows: &Shows, why: &str) -> Vec<Catalogued> {
     let can = || button(shows.clone(), Go::Act(()));
     crate::catalogue::states(
