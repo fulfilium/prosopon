@@ -12,6 +12,8 @@ mod html;
 mod ide;
 mod library;
 mod offsets;
+#[cfg(feature = "pdf")]
+mod pdf;
 #[cfg(feature = "pixels")]
 mod pixels;
 mod text;
@@ -23,6 +25,8 @@ pub use html::{Html, answer};
 #[cfg(feature = "ide")]
 pub use ide::{Completions, Highlight, Hover, HoverKind, Item, highlight, json};
 pub use library::Library;
+#[cfg(feature = "pdf")]
+pub use pdf::Pdf;
 #[cfg(feature = "pixels")]
 pub use pixels::Pixels;
 
