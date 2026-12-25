@@ -19,6 +19,7 @@ use crate::field::{Field, Unkeyed};
 use crate::go::Go;
 use crate::instant::instant;
 use crate::lists::{Answered, Empty, Pile, pile};
+use crate::senses::heard_only;
 use crate::shell::{Back, Body, Write, page};
 use crate::title::refused;
 
@@ -247,8 +248,8 @@ fn bubble<K>(
     (): &(),
 ) -> Node<()> {
     let who = |names| match (&said.by, names) {
-        (By::Me(_), _) => view! { P "by unseen" ["You"] },
-        (By::Other(name), Names::Unseen) => view! { P "by unseen" [name.as_str()] },
+        (By::Me(_), _) => heard_only("You"),
+        (By::Other(name), Names::Unseen) => heard_only(name.as_str()),
         (By::Other(name), Names::Seen) => view! { P "by" [name.as_str()] },
     };
     let (goes, over) = match *over {

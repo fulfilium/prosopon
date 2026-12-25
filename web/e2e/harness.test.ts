@@ -1,5 +1,5 @@
 // What an application outside this repository takes: a server of its own that it starts and stops, and a built page's
-// server, which answers a request that is no address.
+// server, which answers a request that is no address; and a refusal that a scene makes of another server's.
 
 import assert from "node:assert/strict";
 import { copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -13,6 +13,7 @@ copyFileSync("web/serve.mjs", join(site, "serve.mjs"));
 writeFileSync(join(site, "index.html"), `<!doctype html><meta charset="utf-8"><title>here</title>`);
 
 const address = await serveSite(site);
+const elsewhere = await serveSite(site);
 const { page, scene } = await suite("harness");
 
 scene("a request that is no address is answered, and the server goes on", async () => {
@@ -30,4 +31,12 @@ scene("a server that is stopped leaves its port to the next one", async () => {
   const again = await served("node", command(new URL(first.address).port));
   assert.equal(again.address, first.address);
   await again.stop();
+});
+
+scene("a page reads the words of a refusal from a server at another address", async () => {
+  await page.navigate(address);
+  await page.refuseRequests(["/say"], "not this one");
+  const post = `fetch(${JSON.stringify(`${elsewhere}say`)}, { method: "POST", body: "hi", credentials: "include" })`;
+  assert.deepEqual(await page.evaluate(`${post}.then(async (answer) => [answer.status, await answer.json()])`), [403, { error: "not this one" }]);
+  await page.resumeRequests();
 });

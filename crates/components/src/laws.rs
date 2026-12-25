@@ -181,6 +181,25 @@ pub fn code_is_a_named_picture<M>(view: &Node<M>, words: &str) {
     );
 }
 
+/// `words` are all that `view` says, once to the eye and once to a screen reader. The class `unseen` takes a part from
+/// the eye and `inert` takes it from the reader.
+#[doc(alias = "seen_only")]
+#[doc(alias = "heard_only")]
+#[doc(alias = "heard_news")]
+pub fn seen_once_and_heard_once<M>(view: &Node<M>, words: &str) {
+    fn said<M>(node: &Node<M>, gone: &dyn Fn(&Element<M>) -> bool) -> String {
+        match node {
+            Node::Element(e) if gone(e) => String::new(),
+            Node::Element(e) => e.kids.nodes().map(|kid| said(kid, gone)).collect(),
+            Node::Lazy(l) => said(&l.draw(), gone),
+            other => other.words(),
+        }
+    }
+    let inert = |e: &Element<M>| e.attrs.iter().any(|(a, _)| *a == Attr::Inert);
+    assert_eq!(said(view, &|e| is(e, "unseen")), words, "to the eye");
+    assert_eq!(said(view, &inert), words, "to a screen reader");
+}
+
 /// A film is a box with its shape before anything loads. In it is the one part that draws it, named by its source, with
 /// its label.
 #[doc(alias = "film")]

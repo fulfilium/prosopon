@@ -5,8 +5,8 @@ use components::laws::{
     entry_names_what_it_removes, expanded_is_the_fold, field_is_named_and_said, film_has_its_shape,
     first_shows_a_prefix, instant_is_its_moment, item_keeps_its_title_and_taps,
     layout_absent_is_nothing, layout_associates, layout_unit, pile_says_why, places,
-    required_is_lit_once, section_names_its_body, sentence_reads_in_order,
-    steps_cut_in_two_is_one_line, talk_is_its_messages, thumb_size,
+    required_is_lit_once, section_names_its_body, seen_once_and_heard_once,
+    sentence_reads_in_order, steps_cut_in_two_is_one_line, talk_is_its_messages, thumb_size,
 };
 use components::{Answered, column, grouped, list, row};
 use components::{
@@ -667,14 +667,14 @@ proptest! {
             let far = before.is_none_or(|b| (i128::from(b.at.0) - i128::from(m.at.0)).abs() >= 3_600_000);
             let begins = far || before.is_none_or(|b| voice(b) != voice(m));
             let name = match &m.by {
-                By::Me(_) => (LIBRARY.of("by unseen"), "You".to_owned()),
-                By::Other(name) => (LIBRARY.of(if others.len() > 1 { "by" } else { "by unseen" }), name.clone()),
+                By::Me(_) => (LIBRARY.of("unseen"), "You".to_owned()),
+                By::Other(name) => (LIBRARY.of(if others.len() > 1 { "by" } else { "unseen" }), name.clone()),
             };
             (far, begins.then_some(name))
         });
         let shown = drawn(&spoken(&told)).into_iter().map(|row| (
             row.iter().any(|(class, _)| *class == LIBRARY.of("when")),
-            row.into_iter().find(|(class, _)| class.starts_with(&LIBRARY.of("by"))),
+            row.into_iter().find(|(class, _)| *class == LIBRARY.of("by") || *class == LIBRARY.of("unseen")),
         ));
         prop_assert_eq!(shown.collect::<Vec<_>>(), expected.collect::<Vec<_>>());
     }
@@ -786,6 +786,16 @@ proptest! {
         let view = || components::code::<()>(&held, &words);
         code_is_a_named_picture(&view(), &words);
         draw_is_idempotent(view);
+    }
+}
+
+proptest! {
+    #[test]
+    fn a_word_in_a_picture_is_had_once(word in "[a-z]{1,12}") {
+        let picture = || components::seen_only::<()>(el(Tag::Span).child(word.as_str()));
+        for heard in [components::heard_only(word.as_str()), components::heard_news(word.as_str())] {
+            seen_once_and_heard_once(&el(Tag::Div).child(picture()).child(heard).node(), &word);
+        }
     }
 }
 

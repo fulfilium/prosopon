@@ -171,6 +171,9 @@ pub enum Attr {
     /// Set only when the view's own value moves, since a person opening a `details` does not.
     Open,
     Hidden,
+    /// Takes the element and what is in it from a screen reader, the keyboard and every press at once, and leaves it
+    /// drawn.
+    Inert,
     Type,
     Placeholder,
     AriaLabel,
@@ -263,6 +266,7 @@ impl Attr {
             Attr::Inputmode => "inputmode".to_owned(),
             Attr::Open => "open".to_owned(),
             Attr::Hidden => "hidden".to_owned(),
+            Attr::Inert => "inert".to_owned(),
             Attr::Type => "type".to_owned(),
             Attr::Placeholder => "placeholder".to_owned(),
             Attr::AriaLabel => "aria-label".to_owned(),

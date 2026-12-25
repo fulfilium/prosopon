@@ -103,6 +103,10 @@ const SUPPORT: &[&str] = &["clocked-derive", "viewtree-derive"];
 const HOST_SIDE: &[(&str, &str)] = &[
     ("components", "catalogue"),
     ("components", "events"),
+    ("components", "layers::Event"),
+    ("components", "layers::Focus"),
+    ("components", "layers::Layers"),
+    ("components", "layers::Told"),
     ("components", "motion"),
     ("components", "settle::Event"),
     ("components", "settle::Question"),

@@ -12,6 +12,7 @@ use partnames::{Key, Node, Tag, view};
 
 use crate::go::Go;
 use crate::label::Label;
+use crate::senses::heard_only;
 
 /// A calendar day. It is read once from the `YYYY-MM-DD` that a date input uses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -467,7 +468,7 @@ pub fn entry<K: Kind, A: Clone + 'static>(
         "" => lent.label.words(),
         words => words,
     };
-    let words = vec![view! { Span "unseen" [format!("Remove {named}")] }];
+    let words = vec![heard_only(format!("Remove {named}"))];
     let remove = Go::tap(Some(remove), "tap entry-remove", words, |e, _| e);
     view! { Div "entry" [field_within(lent, act), remove] }
 }

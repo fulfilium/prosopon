@@ -14,6 +14,12 @@
   font: var(--t-read);
 }
 
+/* What has the keyboard. A rule below moves the ring or gives it the colour of the words around it; it draws the ring
+   again only where an `::after` carries it. */
+:where(:focus-visible) {
+  outline: 2px solid var(--act);
+}
+
 .tap {
   min-height: var(--tap);
 }
@@ -498,6 +504,13 @@
   cursor: pointer;
 }
 
+/* It reaches the sides of what holds it, where a ring round it would be cut. So does a notice's press. */
+.fold:focus-visible,
+.toast button:focus-visible {
+  outline-offset: -3px;
+  border-radius: var(--r-control);
+}
+
 .fold .chevron,
 .item:has(> .item-open)::before,
 .unfolds-head::before {
@@ -666,13 +679,6 @@
   text-transform: var(--t-layer-case);
 }
 
-/* It reaches the sheet's sides, where a ring round it would be cut. */
-.sheet > .disclosure > .fold:focus-visible {
-  outline: 2px solid var(--act);
-  outline-offset: -3px;
-  border-radius: var(--r-control);
-}
-
 .sheet > .disclosure > .fold .chevron {
   width: auto;
   height: 1lh; /* the title's */
@@ -803,7 +809,6 @@
 }
 
 .field-input:focus-visible {
-  outline: 2px solid var(--act);
   outline-offset: var(--field-ring);
 }
 
@@ -946,7 +951,6 @@ textarea.field-input {
 }
 
 .entry-remove:focus-visible {
-  outline: 2px solid var(--act);
   outline-offset: -2px;
   border-radius: var(--r-control);
 }
@@ -1399,6 +1403,11 @@ body:has(#view.tiled) {
 .pinned .button {
   color: inherit;
   text-decoration: underline;
+}
+
+.toast button:focus-visible,
+.pinned .button:focus-visible {
+  outline-color: currentColor;
 }
 
 /* The lines at the foot (`viewtree::gap::pinned`): the one for writes that wait for the connection, which the runtime draws as
@@ -2323,7 +2332,7 @@ body:has(#view.tiled) {
   text-align: center;
 }
 
-.by:not(.unseen) {
+.by {
   padding: 0 var(--s-apart) var(--s-near);
 }
 

@@ -440,6 +440,16 @@ export class Page {
     return (result["result"] as { value: T }).value;
   }
 
+  /** The words a screen reader has under the first element that `selector` matches, from the accessibility tree. */
+  async heard(selector: string): Promise<string[]> {
+    const found = await this.command("Runtime.evaluate", { expression: `document.querySelector(${JSON.stringify(selector)})` });
+    const { objectId } = found["result"] as { objectId?: string };
+    if (objectId === undefined) throw new Error(`no element matches ${selector}`);
+    const tree = await this.command("Accessibility.queryAXTree", { objectId, role: "StaticText" });
+    const nodes = tree["nodes"] as readonly { ignored: boolean; name?: { value: string } }[];
+    return nodes.flatMap((node) => (node.ignored || node.name === undefined ? [] : [node.name.value]));
+  }
+
   /**
    * From now on, a wait whose expression is false while `when` is true in the page throws what `error` makes, at its next
    * poll: a page that has said it failed will not draw what the wait is for. `null` takes it away.
@@ -761,14 +771,23 @@ export class Page {
       return;
     }
     const sent = params["request"];
-    const posted = typeof sent === "object" && sent !== null && "method" in sent && sent.method === "POST";
+    const asked = typeof sent === "object" && sent !== null && "method" in sent ? sent.method : undefined;
+    const posted = asked === "POST";
+    // A page at another address reads an answer only where it names the page's own, `*` not being enough for a request
+    // that carries cookies.
+    const headers = typeof sent === "object" && sent !== null && "headers" in sent ? (sent.headers as Record<string, string>) : {};
+    const origin = headers["Origin"];
+    const readable = origin === undefined
+      ? []
+      : [{ name: "access-control-allow-origin", value: origin }, { name: "access-control-allow-credentials", value: "true" }];
     // A lost answer is a gateway's 502 in its place: the box acted, the page hears nothing usable.
-    const refused = { responseCode: 403, responseHeaders: [{ name: "content-type", value: "application/json" }], body: btoa(JSON.stringify({ error: this.refusal })) };
+    const lost = { responseCode: 502, responseHeaders: readable, body: "" };
+    const refused = { responseCode: 403, responseHeaders: [{ name: "content-type", value: "application/json" }, ...readable], body: btoa(JSON.stringify({ error: this.refusal })) };
     const [method, args] =
       verdict === "fail"
         ? ["Fetch.failRequest", { errorReason: "ConnectionRefused" }]
-        : verdict === "lose"
-          ? ["Fetch.fulfillRequest", { responseCode: 502, body: "" }]
+        : verdict === "lose" && asked !== "OPTIONS" // a browser that is not let ask never sends the request
+          ? ["Fetch.fulfillRequest", lost]
           : verdict === "refuse" && posted
             ? ["Fetch.fulfillRequest", refused]
             : ["Fetch.continueRequest", {}];
