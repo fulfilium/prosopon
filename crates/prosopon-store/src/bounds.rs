@@ -11,7 +11,5 @@ pub const STORE_BYTES: usize = 64 << 20;
 /// The most requests to one store's host at once; each store of a link has as many.
 pub const AT_ONCE: usize = 16;
 
-/// The wait for a link's stores, in milliseconds.
-///
-/// It covers their listings and their objects.
+/// The longest the page waits for the stores of a link, their listings and their objects, in milliseconds.
 pub const DEADLINE_MS: u32 = 60_000;

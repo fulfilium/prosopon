@@ -257,9 +257,7 @@ impl Github {
         format!("https://raw.githubusercontent.com/{}/", path.join("/"))
     }
 
-    /// GitHub's listing of the ref's files.
-    ///
-    /// It names the objects of a store with no `index.json`.
+    /// GitHub's listing of every file of the ref, which names the objects of a store with no `index.json`.
     #[must_use]
     pub fn tree_url(&self) -> String {
         let rev = match &self.rev {
@@ -273,9 +271,7 @@ impl Github {
         )
     }
 
-    /// The path of `objects/` in that listing.
-    ///
-    /// It ends with its `/`.
+    /// Where the store's `objects/` lies in that listing, with its `/`.
     #[must_use]
     pub fn objects_path(&self) -> String {
         let dir = self.dir.iter().map(String::as_str);
