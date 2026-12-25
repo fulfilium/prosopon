@@ -1,0 +1,14 @@
+[package]
+name = "prosopon-prodrome-json"
+description = "The Prodrome's JSON reader that this revision of Prosopon is built with, for an application to depend on as `prodrome_json`"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+prodrome_json.workspace = true
+
+[lints]
+workspace = true

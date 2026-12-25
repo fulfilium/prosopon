@@ -2089,6 +2089,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "prosopon-prodrome"
+version = "0.0.0"
+dependencies = [
+ "prodrome-core",
+]
+
+[[package]]
+name = "prosopon-prodrome-json"
+version = "0.0.0"
+dependencies = [
+ "prodrome-json",
+]
+
+[[package]]
 name = "prosopon-recipes"
 version = "0.0.0"
 dependencies = [
