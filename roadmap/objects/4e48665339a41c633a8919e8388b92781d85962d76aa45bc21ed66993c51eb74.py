@@ -1,0 +1,1 @@
+Change(genesis='4124673e15233504743da34e9e998ff944c732eecacb8dbd8e528203b638a444', deps=('4f96b68b0732f213cbf3e89e8727f649edc4196844d2f80e4a5d763ebc18e273',), event=Completed(todo='ringclear', at=datetime(2026, 12, 25, 23, 51, 45, 111272), actor='bmabsout', note='prosopon 186; the pictures of lalia 17 at phone width, light and dark, show both rings clear of the words'))
