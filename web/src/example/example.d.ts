@@ -23,6 +23,9 @@ export class AboutPage extends Program {}
 /** The Lines page, a list that keeps its place in the address. */
 export class LinesPage extends Program {}
 
+/** The Talk page, a chat whose sends a relay is slow to answer. */
+export class TalkPage extends Program {}
+
 /** The Dial page, whose picture `dial` draws. */
 export class DialPage extends Program {}
 

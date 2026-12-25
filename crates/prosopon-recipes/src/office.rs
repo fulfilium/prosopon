@@ -37,7 +37,7 @@ pub fn standing(device: &Device) -> &'static str {
         Device::Clearable { .. } => {
             "Kept on this device. The browser may clear it when space runs low."
         }
-        Device::Barred => "Nothing is kept on this device.",
+        Device::Barred => "This page cannot keep anything on this device.",
     }
 }
 
