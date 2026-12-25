@@ -62,7 +62,9 @@ pub enum ReadAt {
 }
 
 impl ReadAt {
-    /// A reading of what `whose` changed, at the state `at` if its box names one.
+    /// What `whose` changed, as read.
+    ///
+    /// `at` is the state it was read at, if the box that answered names one.
     #[must_use]
     pub fn reading(at: Option<At>, whose: Whose) -> Self {
         match (at, whose) {
