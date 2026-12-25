@@ -6,11 +6,14 @@
 //! its own. [`Layout`] is a monoid: [`Layout::empty`] is the run with no view, [`Layout::then`] puts one run after
 //! another and keeps the order and the keys of both, and a part that comes or goes renames no other.
 
+use std::collections::BTreeSet;
+
 use partnames::node::{Child, el};
 use partnames::part::el_for;
 use partnames::{Attr, Node, Tag, view};
 
 use crate::catalogue::Catalogued;
+use crate::disclosure::{Fold, chevron, folding};
 use crate::label::label;
 
 /// A run of keyed views, in the order they sit. Each key is given once in a run.
@@ -113,10 +116,40 @@ pub fn rows<K: Into<String>, M>(parts: impl IntoIterator<Item = (K, Node<M>)>) -
     )
 }
 
+/// The key of the line a cut list puts between its first rows and the rest, which no part of a page is named.
+const LINE: &str = "\u{1f}first";
+
 /// The parts of a list by name, in order: what [`rows`] answers.
 #[derive(Debug, Clone)]
 #[must_use]
 pub struct Rows<M>(Vec<(String, Node<M>)>);
+
+impl<M> Rows<M> {
+    /// The list with its first `n` rows, and the rest behind a line inside it that says how many they are. `flip` is
+    /// the message the line sends, which flips the `fold` the page holds. The line stays under row `n`, open or shut.
+    /// A list of `n` rows or fewer is the list, with no line.
+    #[must_use]
+    pub fn first(self, n: usize, fold: Fold, flip: M) -> Node<M> {
+        let mut parts = self.0;
+        let mut named = BTreeSet::new();
+        parts.retain(|(key, _)| named.insert(key.clone()));
+        if parts.len() <= n {
+            return Rows(parts).into();
+        }
+        let rest = parts.split_off(n);
+        let (words, shown) = match fold {
+            Fold::Shut => (format!("{} more", rest.len()), Vec::new()),
+            Fold::Open => ("Show fewer".to_owned(), rest),
+        };
+        let line = folding(el(Tag::Button), "tap fold", fold, flip)
+            .child(words.as_str())
+            .child(chevron())
+            .node();
+        parts.push((LINE.to_owned(), line));
+        parts.extend(shown);
+        Rows(parts).into()
+    }
+}
 
 impl<M> From<Rows<M>> for Node<M> {
     fn from(Rows(parts): Rows<M>) -> Self {
@@ -232,6 +265,18 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
             ("stack", framed(stack(badged()))),
             ("tiles", framed(tiles(names()))),
             ("rows", framed(rows(names()).into())),
+            (
+                "rows: the first two, shut",
+                framed(rows(steps(5)).first(2, Fold::Shut, ())),
+            ),
+            (
+                "rows: the first two, open",
+                framed(rows(steps(5)).first(2, Fold::Open, ())),
+            ),
+            (
+                "rows: the first three of three",
+                framed(rows(steps(3)).first(3, Fold::Shut, ())),
+            ),
             ("numbered: one step", framed(numbered(steps(1)))),
             ("numbered: three, one long", framed(numbered(steps(3)))),
             ("numbered: twelve", framed(numbered(steps(12)))),

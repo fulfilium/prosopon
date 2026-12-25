@@ -1731,6 +1731,7 @@ body:has(#view.tiled) {
 
 /* Where the words stand at the edge of the row, what lights up reaches past them. */
 .pile > * > .checkbox:active,
+.pile > * > .fold:active,
 .item:has(> .item-open:active),
 .unfolds-head:has(> .unfolds-title:active),
 .actions .action:active {
@@ -1750,8 +1751,8 @@ body:has(#view.tiled) {
 }
 
 /* What lights up has its own edges, so the rules that touch it go. */
-.pile:not(.numbered) > :has(> .checkbox:active, > .item > .item-open:active, > .unfolds > .unfolds-head > .unfolds-title:active)::before,
-.pile:not(.numbered) > :has(> .checkbox:active, > .item > .item-open:active, > .unfolds > .unfolds-head > .unfolds-title:active) + *::before {
+.pile:not(.numbered) > :has(> .checkbox:active, > .fold:active, > .item > .item-open:active, > .unfolds > .unfolds-head > .unfolds-title:active)::before,
+.pile:not(.numbered) > :has(> .checkbox:active, > .fold:active, > .item > .item-open:active, > .unfolds > .unfolds-head > .unfolds-title:active) + *::before {
   visibility: hidden;
 }
 

@@ -742,6 +742,35 @@ fn keeps_the_run<M: Clone + Debug>(tag: partnames::Tag, list: &Node<M>, run: &La
     assert!(items.iter().eq(parts.iter().map(|(_, part)| part)));
 }
 
+/// A cut list shows a prefix of the list: shut, the first `n` rows and the line; open, those, the line, and the rest.
+/// A list of `n` rows or fewer is the list.
+#[doc(alias = "first")]
+pub fn first_shows_a_prefix<M: Clone + Debug>(run: &[(String, Node<M>)], n: usize, flip: &M) {
+    let list = || rows(run.to_vec());
+    let items = |list: &Node<M>| {
+        let mut items = Vec::new();
+        list.elements(&mut |_, e| {
+            if e.tag == partnames::Tag::Li {
+                items.extend(e.kids.nodes().map(|part| format!("{part:?}")));
+            }
+        });
+        items
+    };
+    let whole = Node::from(list());
+    let all = items(&whole);
+    let [shut, open] = [Fold::Shut, Fold::Open].map(|fold| list().first(n, fold, flip.clone()));
+    if all.len() <= n {
+        assert_eq!(format!("{shut:?}"), format!("{whole:?}"));
+        assert_eq!(format!("{open:?}"), format!("{whole:?}"));
+        return;
+    }
+    let (mut shut, mut open) = (items(&shut), items(&open));
+    shut.remove(n);
+    open.remove(n);
+    assert_eq!(shut, all[..n]);
+    assert_eq!(open, all);
+}
+
 /// A section is its heading and then its body, which it leaves as it was.
 #[doc(alias = "section")]
 pub fn section_names_its_body<M: Clone + Debug>(heading: &str, body: &Node<M>) {
