@@ -51,13 +51,29 @@ impl From<&String> for Sentence {
 
 impl<const N: usize> From<[Piece; N]> for Sentence {
     fn from(pieces: [Piece; N]) -> Self {
-        Self(pieces.into())
+        Vec::from(pieces).into()
     }
 }
 
-/// Where a line may be broken: at a space, and before a letter of a script that puts none between its words.
+/// Words that follow words are one run of them, and no words are no piece.
+impl From<Vec<Piece>> for Sentence {
+    fn from(pieces: Vec<Piece>) -> Self {
+        let mut run: Vec<Piece> = Vec::with_capacity(pieces.len());
+        for piece in pieces {
+            match (run.last_mut(), piece) {
+                (_, Piece::Words(next)) if next.is_empty() => {}
+                (Some(Piece::Words(words)), Piece::Words(next)) => words.push_str(&next),
+                (_, piece) => run.push(piece),
+            }
+        }
+        Self(run)
+    }
+}
+
+/// Where a line may be broken: at a space that allows it, and before a letter of an East Asian script.
 fn breaks(c: char) -> bool {
-    (c.is_whitespace() && c != '\u{a0}') || (c >= '\u{2e80}' && c.is_alphabetic())
+    (c.is_whitespace() && !matches!(c, '\u{a0}' | '\u{2007}' | '\u{202f}'))
+        || (c >= '\u{2e80}' && c.is_alphabetic())
 }
 
 impl Sentence {
