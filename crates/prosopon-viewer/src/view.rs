@@ -127,11 +127,11 @@ fn happened(event: &Event, opened: &Notes) -> Node<Msg> {
 }
 
 /// A note longer than this is cut.
-const LONG_CHARS: usize = 240;
+const LONG_CHARS: usize = 320;
 const LONG_LINES: usize = 3;
 
-/// The note whole, or cut behind a fold when it is long, with its links under the fold where a shut one still shows
-/// them. No note draws nothing.
+/// The note whole, or cut behind a fold when it is long. The fold's title is one button, so a long note's links stand in
+/// its body. No note draws nothing.
 fn said(event: &Event, opened: &Notes) -> Option<Node<Msg>> {
     if event.note.is_empty() {
         return None;
@@ -148,7 +148,7 @@ fn said(event: &Event, opened: &Notes) -> Option<Node<Msg>> {
             .collect();
         return Some(view! { P "note" [runs] });
     }
-    let links = event
+    let links: Vec<Node<Msg>> = event
         .note
         .iter()
         .filter_map(|run| match run {
@@ -158,9 +158,7 @@ fn said(event: &Event, opened: &Notes) -> Option<Node<Msg>> {
         .collect();
     let fold = opened.of(&event.object, Fold::Shut);
     let body = format!("note-{}", event.object.to_hex());
-    let long = unfolds(Disclosure::new(words, fold, body))
-        .foot(links)
-        .draw(Msg::Flip(event.object), Vec::new);
+    let long = unfolds(Disclosure::new(words, fold, body)).draw(Msg::Flip(event.object), || links);
     Some(view! { Div "long-note" [long] })
 }
 

@@ -37,7 +37,7 @@ pub enum Model {
         scope: Box<Scope>,
         route: Route,
         load: Load,
-        notes: Notes,
+        notes: Box<Notes>,
     },
 }
 
@@ -73,7 +73,7 @@ impl Model {
                     scope,
                     route,
                     load,
-                    notes: Notes::new(),
+                    notes: Box::default(),
                 };
                 (open, Vec::new())
             }
@@ -90,7 +90,7 @@ impl Model {
                     scope,
                     route,
                     load,
-                    notes: Notes::new(),
+                    notes: Box::default(),
                 };
                 (open, asked)
             }
@@ -123,8 +123,11 @@ impl Model {
             }
             (Model::Open { notes, .. }, Msg::Flip(event)) => {
                 let want = notes.of(&event, Fold::Shut).flip();
-                // With all 64 folds held, the note stays shut.
+                // With 64 notes open, another stays shut.
                 let _ = notes.set(event, want);
+                // A shut fold reads as one never set, so only the open ones are held.
+                let open = notes.set_ones().into_iter();
+                notes.follow(open.filter_map(|(key, fold)| (fold == Fold::Open).then_some(key)));
             }
             (Model::Refused(_), Msg::Moved(_) | Msg::Answered(..) | Msg::Flip(_)) => {}
         }
