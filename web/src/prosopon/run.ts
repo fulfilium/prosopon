@@ -138,6 +138,14 @@ export namespace run {
     }
     const unheard = scroll.of(box()).hear(looked)
     window.addEventListener("resize", looked)
+    // A page's main act goes under a title that grows, so a finger's press on it is held to the rule of the intents.
+    const HELD = ["pointerdown", "click"] as const
+    const held = (ev: Event): void => {
+      if (!(ev instanceof MouseEvent) || (ev.type === "click" && ev.detail === 0)) return
+      const act = ev.target instanceof Element ? ev.target.closest(".masthead > .button") : null
+      if (act !== null && drawn() && still.guarded(box(), act)) (ev.preventDefault(), ev.stopImmediatePropagation())
+    }
+    HELD.forEach(name => root.addEventListener(name, held, { capture: true }))
     const unwatched = grow.watch(root)
     step("first", () => page.first())
     const unwritten = writes.hear(object => void step("wrote", () => page.wrote(object)))
@@ -151,7 +159,7 @@ export namespace run {
         if (row instanceof Element && drawn()) scroll.reach(box(), row)
         looked()
       },
-      destroy: () => ((live = false), unwritten(), unheard(), window.removeEventListener("resize", looked), unwatched(), dom.destroy(), page.free()),
+      destroy: () => ((live = false), unwritten(), unheard(), window.removeEventListener("resize", looked), HELD.forEach(name => root.removeEventListener(name, held, { capture: true })), unwatched(), dom.destroy(), page.free()),
     }
   }
 }

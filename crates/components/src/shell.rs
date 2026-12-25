@@ -48,8 +48,8 @@ impl<A> From<Back<A>> for Bar<A> {
 #[derive(Debug, Clone)]
 pub enum Body<A> {
     Plain(Node<A>),
-    /// The act's label, and what a press does or why it cannot be done yet. A page has it beside its title, a sheet at
-    /// its foot.
+    /// The act's label, and what a press does or why it cannot be done yet. A page has it beside its title, or under a
+    /// title that would take more than two lines beside it; a sheet at its foot.
     Acting(Node<A>, Label, Result<Go<A>, String>),
     /// The field that the main act sends, both at the foot, where a page keeps them in view over its scroll.
     Writing(Node<A>, Write<A>),
@@ -126,7 +126,9 @@ pub fn page<A: Clone + 'static>(
     let beside = beside.map(|(label, go)| button(label, go));
     let title = title.into();
     let facts = title.line();
-    let title = view! { Div "titled" [view! { H1 "title" [title.words] }, facts] };
+    // The words are an attribute too, so the look can give the title its room beside an act.
+    let words = title.words.clone();
+    let title = view! { Div "titled" {Attr::Data("words") => words} [view! { H1 "title" [title.words] }, facts] };
     let (body, act) = match body.into() {
         Body::Plain(body) => (body, None),
         Body::Acting(body, label, go) => (body, Some(main_act(&label, go))),
@@ -203,6 +205,22 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
                     "Recipes",
                     Back::Nowhere,
                     Body::Acting(body(), "Add".into(), Err("The box is full".to_owned())),
+                ),
+            ),
+            (
+                "a question for its title, with a main act",
+                page(
+                    "What shall we cook when the guests come on Friday?",
+                    Back::Nowhere,
+                    Body::Acting(body(), "New recipe".into(), Ok(Go::Link("#/add".into()))),
+                ),
+            ),
+            (
+                "a short title with a main act",
+                page(
+                    "Recipes",
+                    Back::Nowhere,
+                    Body::Acting(body(), "New recipe".into(), Ok(Go::Link("#/add".into()))),
                 ),
             ),
             (
