@@ -84,7 +84,9 @@ impl Program for Asking {
                 .node()
         });
         let rows = ROWS.iter().fold(
-            el(Tag::Ul).intent(|_| Msg::Ask).keydown(|_| Some(Msg::Ask)),
+            el(Tag::Ul)
+                .intent((), |(), _| Msg::Ask)
+                .keydown((), |(), _| Some(Msg::Ask)),
             |list, row| {
                 list.child(
                     el(Tag::Li)
@@ -100,7 +102,7 @@ impl Program for Asking {
             .child(
                 el(Tag::Input)
                     .set(Attr::Class, "field")
-                    .input(|_| Msg::Ask)
+                    .input((), |(), _| Msg::Ask)
                     .node(),
             )
             .node()
