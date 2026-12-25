@@ -319,6 +319,15 @@ stand round a circle, a hand that turns or a knob is made of fills in each frame
 `Affine` and not a `Frame`, which keeps its inverse for the hit test: a fill holds no point. `round` is the radius of
 its corners, so a hand has a round end and a circle is a square whose corners are half its side.
 
+**On a canvas of the browser.** A scene with no layers, `Scene<N, Infallible>`, is a list of fills, and `Scene::fills`
+gives them as numbers, twelve for each fill, in the order `each_drawn` names them
+(`the_words_are_the_fills_that_are_drawn`). `web/src/prosopon/canvas.ts` draws them. A program places the picture with
+`foreign("dial", key, props)`, and its page names the function that answers with the numbers:
+`plain.mount({ parts: canvas.parts({ dial: ({ props, wide, high, now, ink }) => … }) })`. So a picture is a function of
+its props, its size, the time and the stylesheet's colours, and it holds nothing between frames. For a person who asked
+for less motion the function is called again only when something other than the time has changed. The scene is drawn in
+the page's own units, and the canvas has as many pixels as the screen gives them. `?page=dial` of the example is one.
+
 **Typesetting is a pure function from content to a layer**, memoised outside the frame step:
 
 ```rust
