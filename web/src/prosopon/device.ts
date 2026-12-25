@@ -100,9 +100,11 @@ export namespace device {
     return asked
   }
 
+  const database = (name: string): string => `kept ${name}`
+
   const connected = (name: string): Promise<IDBDatabase> =>
     new Promise((done, failed) => {
-      const request = indexedDB.open(`kept ${name}`)
+      const request = indexedDB.open(database(name))
       request.onupgradeneeded = () => {
         const made = request.result
         made.createObjectStore(THINGS)
@@ -200,19 +202,30 @@ export namespace device {
 
   // A page that can keep nothing: a private window of some browsers, an address that is neither https nor localhost, or a
   // device too full to make the database.
-  const barred = (why: Exclude<Keeping, "Kept">): T => {
+  const barred = (why: Exclude<Keeping, "Kept">, name: string, restart: () => void): T => {
     const keep = (roots: readonly Naming[], whose: Whose): Promise<Exclude<Keeping, "Kept">> => {
       wrote(roots, whose)
       return Promise.resolve(why)
     }
-    const forget: T["forget"] = () => Promise.resolve(why)
+    // Nothing was read, but an earlier visit may have left something, so the database is removed, which needs no room.
+    // A full device that cannot remove it says so. A browser that lets the page keep nothing lets it show nothing
+    // either, so there the page starts again whatever came of the removal.
+    const forget: T["forget"] = async () => {
+      try {
+        await got(indexedDB.deleteDatabase(database(name)))
+      } catch (x) {
+        if (why === "NoRoom") return refused(x)
+      }
+      restart()
+      return "Kept"
+    }
     return { held: { type: "Barred" }, keep, forget, hear: () => () => {}, listen: () => () => {}, performs: performs(keep, forget) }
   }
 
   // Opens what this device keeps under `name`, which is the person's, so two people of one device share nothing.
   // `restart` starts the page again after the set was forgotten.
   export const open = (name: string, restart: () => void = () => location.reload()): Promise<T> =>
-    isSecureContext ? opened(name, restart).catch(x => barred(refused(x))) : Promise.resolve(barred("Barred"))
+    isSecureContext ? opened(name, restart).catch(x => barred(refused(x), name, restart)) : Promise.resolve(barred("Barred", name, restart))
 
   const opened = async (name: string, restart: () => void): Promise<T> => {
     const connect = async (): Promise<IDBDatabase> => {
@@ -221,6 +234,11 @@ export namespace device {
       made.onclose = () => {
         db = connect()
         stirred()
+      }
+      // A tab that could not open it removes it, and waits until no tab has it open.
+      made.onversionchange = () => {
+        made.close()
+        restart()
       }
       return made
     }
@@ -235,6 +253,10 @@ export namespace device {
       await swept(first)
       const { came } = await differs(first, mark, new Map())
       return [old, mark, came] as const
+    }).catch(x => {
+      // A connection left open would hold back the removal that `forget` of the barred device asks for.
+      first.db.close()
+      throw x
     })
     const lasting = await navigator.storage.persisted()
 
@@ -244,7 +266,7 @@ export namespace device {
       if ((await got(markIn(await reading()))) !== mark) return restart()
       await Promise.all([...hearing].map(look => look()))
     }
-    const tabs = new BroadcastChannel(`kept ${name}`)
+    const tabs = new BroadcastChannel(database(name))
     tabs.onmessage = stirred
     document.addEventListener("visibilitychange", stirred)
     if (old) tabs.postMessage(null)
