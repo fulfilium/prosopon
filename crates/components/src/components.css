@@ -2282,7 +2282,7 @@ body:has(#view.tiled) {
    length: a bar fills the box, and what marks a place stands at its end. */
 .item > .scale {
   position: relative;
-  height: 1rem;
+  height: 0.75rem;
 }
 
 .item .place {
@@ -2297,7 +2297,7 @@ body:has(#view.tiled) {
 .item > .scale:has(> .bar)::before,
 .item .place.bar {
   content: "";
-  inset-block: 0.25rem;
+  inset-block: 0.125rem;
   border-radius: 0.125rem;
 }
 
@@ -2340,7 +2340,7 @@ body:has(#view.tiled) {
 }
 
 .item .place.before::after {
-  inset-block: 0.125rem;
+  inset-block: 0;
   inset-inline-end: -0.375rem;
   width: 0.75rem;
   border: 2px solid var(--ink);
@@ -2367,9 +2367,10 @@ body:has(#view.tiled) {
 
 /* On a narrow list the name and the value stand over the scale, which has the whole width of its row. A row whose value
    will not come has no scale, and no room for one. */
-/* A list of measured rows is compared, so its rows stand closer than rows that are each read. */
+/* A list of measured rows is compared, so its rows stand closer than rows that are each read: a bar stands near its
+   name, and the next name further from it. */
 .pile > * > .item:has(> .item-value) {
-  padding-block: var(--s-with);
+  padding-block: var(--s-near) var(--s-with);
 }
 
 .item:has(> .item-value) {
@@ -2429,7 +2430,7 @@ body:has(#view.tiled) {
   /* Level with the first line of the name. */
   .item > .scale {
     align-self: start;
-    margin-block: calc(0.5lh - 0.5rem);
+    margin-block: calc(0.5lh - 0.375rem);
     font: var(--t-read);
   }
 }
