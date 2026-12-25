@@ -227,8 +227,26 @@ pub enum Attr {
     Playsinline,
     /// The picture a film shows before it starts: a path the page serves, or the painter drops it.
     Poster,
+    /// The keys a button names as its own, written by [`El::shortcuts`] alone.
+    AriaKeyshortcuts(Listed),
     Data(&'static str),
 }
+
+/// A key for a button
+///
+/// It presses the button from anywhere on the page: it is what a page turner or a foot pedal sends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shortcut {
+    Space,
+    Enter,
+    PageUp,
+    PageDown,
+}
+
+/// A mark that nothing outside this module can make.
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Listed(());
 
 impl Attr {
     #[must_use]
@@ -284,6 +302,7 @@ impl Attr {
             Attr::Loop => "loop".to_owned(),
             Attr::Playsinline => "playsinline".to_owned(),
             Attr::Poster => "poster".to_owned(),
+            Attr::AriaKeyshortcuts(_) => "aria-keyshortcuts".to_owned(),
             Attr::Data(suffix) => format!("data-{suffix}"),
         }
     }
@@ -1150,6 +1169,15 @@ impl<M> El<M> {
         M: 'static,
     {
         self.on(Listener::Press(when, Handler::new(data, f)))
+    }
+
+    /// The keys that press it.
+    #[must_use]
+    pub fn shortcuts(self, keys: &[Shortcut]) -> Self {
+        // Each variant is spelled as `aria-keyshortcuts` names the key.
+        let said: Vec<String> = keys.iter().map(|k| format!("{k:?}")).collect();
+        let value = (!said.is_empty()).then(|| said.join(" "));
+        self.set(Attr::AriaKeyshortcuts(Listed(())), value)
     }
 
     #[must_use]
