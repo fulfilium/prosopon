@@ -251,6 +251,16 @@ browser.scene("forgetting on a device too full to open what it holds removes it 
   await full();
   await opens(browser.page, "stuck");
   assert.deepEqual(await shown(browser.page), []);
+  // A browser that no longer opens the database, nor removes it, says that nothing was removed.
+  await keep(browser.page, ["a letter"]);
+  const refusing = await browser.page.beforeEveryDocument(
+    `indexedDB.open = () => { throw new DOMException("no", "SecurityError"); };
+    indexedDB.deleteDatabase = () => { throw new DOMException("no", "SecurityError"); };`,
+  );
+  await opens(browser.page, "stuck");
+  assert.equal(await browser.page.evaluate("kept.forget()"), "Barred");
+  assert.equal(await browser.page.evaluate("restarts"), 0);
+  await refusing();
   await other.close();
 });
 

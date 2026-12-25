@@ -47,7 +47,8 @@ export namespace device {
     // What was held when it was opened: a part of the program's flags.
     readonly held: Device
     readonly keep: Keep
-    // Forgets everything and starts every tab again, or says why it cannot, and then every tab goes on.
+    // Forgets everything and starts every tab again, or says why it cannot, and then every tab goes on. A page that could
+    // keep nothing starts again too, unless a database is there and cannot be removed.
     readonly forget: () => Promise<Keeping>
     // Tells how what is held differs from `held`, and then each change, until it is stopped. A thing that became the
     // person's is told again.
@@ -208,13 +209,17 @@ export namespace device {
       return Promise.resolve(why)
     }
     // Nothing was read, but an earlier visit may have left something, so the database is removed, which needs no room.
-    // A full device that cannot remove it says so. A browser that lets the page keep nothing lets it show nothing
-    // either, so there the page starts again whatever came of the removal.
+    // A removal that fails is reported if the database is there. Where the browser does not say which databases there
+    // are, only a full device may have one.
     const forget: T["forget"] = async () => {
       try {
         await got(indexedDB.deleteDatabase(database(name)))
       } catch (x) {
-        if (why === "NoRoom") return refused(x)
+        const there = await indexedDB.databases().then(
+          all => all.some(of => of.name === database(name)),
+          () => why === "NoRoom",
+        )
+        if (there) return refused(x)
       }
       restart()
       return "Kept"

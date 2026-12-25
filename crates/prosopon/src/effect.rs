@@ -59,7 +59,8 @@ pub enum Effect<A, P, X> {
         instead: Vec<Name>,
     },
     /// Forget all this device keeps for the page. Each tab then starts again; where the browser refuses, no tab does, and
-    /// `Input::Kept` answers why through `ask`.
+    /// `Input::Kept` answers why through `ask`. A page that could keep nothing starts again too, unless a database is
+    /// there and cannot be removed.
     Forget {
         ask: A,
     },
