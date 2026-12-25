@@ -1505,18 +1505,17 @@ body:has(#view.tiled) {
   line-height: var(--tap);
 }
 
-/* One box, so it does not break while it fits on a line; a longer one wraps inside itself. */
+/* A link's words run with the sentence; its padding makes each of its lines as high as a thumb needs. */
 .link {
-  display: inline-block;
-  max-width: 100%;
+  padding-block: calc((var(--tap) - 1.15em) / 2); /* em: the height of its letters */
   color: var(--act);
   text-underline-offset: 0.2em; /* em: under its words */
 }
 
-/* A link and the marks that touch it. */
+/* A link and the marks that touch it, as one box: it does not break while it fits on a line, and a longer one wraps
+   inside itself. */
 .joint {
-  display: inline-flex;
-  align-items: last baseline;
+  display: inline-block;
   max-width: 100%;
 }
 

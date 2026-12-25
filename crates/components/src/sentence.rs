@@ -61,8 +61,8 @@ fn breaks(c: char) -> bool {
 }
 
 impl Sentence {
-    /// The pieces as a line holds them. A link is one box, so a line could break on either side of it: what touches a
-    /// link without a place to break is put with it in a `joint`, and a bracket or a comma never stands alone.
+    /// The pieces as a line holds them. A link and what touches it without a place to break stand in one `joint`, which
+    /// is one box: it does not break while it fits on a line, and a bracket or a comma never stands alone.
     pub(crate) fn nodes<A: Clone + 'static>(&self) -> Vec<Node<A>> {
         let mut nodes = Vec::new();
         let mut held: Vec<Node<A>> = Vec::new();
@@ -119,9 +119,9 @@ impl Sentence {
     }
 }
 
-/// Puts what is held on the line: in one box when a link is among other things.
+/// Puts what is held on the line: in one box when a link is among it.
 fn join<A: Clone + 'static>(nodes: &mut Vec<Node<A>>, held: &mut Vec<Node<A>>, linked: &mut bool) {
-    if std::mem::take(linked) && held.len() > 1 {
+    if std::mem::take(linked) {
         nodes.push(view! { Span "joint" [std::mem::take(held)] });
     } else {
         nodes.append(held);
