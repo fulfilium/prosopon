@@ -179,7 +179,8 @@ where it stands; a page that opens does not, and what a person removed is gone a
   stands once, under the last message it holds for.
 - **A talk keeps its end in sight.** A page with one talk opens at its end. While the last message is in view, the end is the place the
   reader holds: it stays where it is on the glass when a message comes, the keyboard opens or the text gets larger. A reader who
-  has scrolled up holds what they read, and is told "1 new". What the person sends shows the end from anywhere in the talk.
+  has scrolled up holds what they read, and is told "1 new". What the person sends shows the end from anywhere in the talk,
+  and with it the rows that waited, because the person has left the place these waited for.
 
 ### What the person sees
 
