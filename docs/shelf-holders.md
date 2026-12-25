@@ -35,8 +35,9 @@ that this device could not keep.
 join too, and `with(x)` only grows. Opening from the device, hearing another tab and hearing a letter are the same join.
 The order does not matter and a repeat adds nothing.
 
-**The last report is not part of the join.** It replaces the one before and may shrink, because a holder can lose its
-store. It decides only what to send. `R` decides only what to say. So when a server loses its store, the page sends the
+**The last report is not part of the join.** A report that begins replaces the one before and may report less, because
+a holder can lose its store. The answers after it add their names (`Peer::hear`). The last report decides only what to
+send. `R` decides only what to say. So when a server loses its store, the page sends the
 write again, and a message that has arrived does not stop having arrived.
 
 **"Settled" (Elliott)** has no meaning alone. It is `has(h, x)` for a named `h`. In a page with a server, `h` is the

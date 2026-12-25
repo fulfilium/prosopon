@@ -208,6 +208,29 @@ fn a_write_that_was_lost_goes_when_either_side_connects_again() {
     }
 }
 
+/// A page loaded before an update cannot read a letter of this build. What it was writing is on its device, and goes
+/// once the page is loaded again.
+#[test]
+fn a_write_the_device_keeps_goes_after_the_page_is_loaded_again() {
+    let (mut ada, mut bo) = (shelf('b', &['c']), shelf('c', &['b']));
+    let name = note(&mut ada, "ada", "door", "closed");
+    let device = ada.unkept();
+    ada.kept(&device);
+
+    let greeting = to(ada.greet(LIMIT).expect("a letter"));
+    let new = greeting[0].print();
+    let old = new.replace("Begin(", "Report(");
+    assert_ne!(old, new);
+    Letter::<SignedReport>::parse(&old).expect_err("the word is gone");
+
+    let mut again = shelf('b', &['c']);
+    again.join(&device);
+    assert_eq!(with(&again, name), [Holder::Device].into());
+    let greeting = again.greet(LIMIT).expect("a letter");
+    talk(&mut again, &mut bo, greeting);
+    assert_eq!(names(&bo), [name]);
+}
+
 #[test]
 fn two_programs_that_share_nothing_end_each_exchange() {
     // Eve's program reads no note: the text of each is no object there. Its store has another genesis.

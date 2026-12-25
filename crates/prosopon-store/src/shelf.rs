@@ -5,7 +5,8 @@
 //! taking is union. A write is held at once, and it is settled once a report of the store of record is over it.
 //!
 //! Every letter between a page and its store is a [`Report::Begin`]: neither keeps an exchange, so each letter is read
-//! alone, and replaces what the reader heard before. A page asks, and its store answers that one request.
+//! alone, and replaces what the reader heard before. A page asks, and its store answers that one request. A
+//! [`Report::Answer`] is for a side that kept the exchange it answers, so neither writes one.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::marker::PhantomData;
