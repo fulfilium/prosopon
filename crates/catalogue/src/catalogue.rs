@@ -110,6 +110,7 @@ const HOST_SIDE: &[(&str, &str)] = &[
     ("viewtree", "host"),
     ("viewtree", "machine"),
     ("viewtree", "paint"),
+    ("viewtree", "part"),
     ("viewtree", "patch"),
     ("viewtree", "presses"),
     ("viewtree", "program"),
