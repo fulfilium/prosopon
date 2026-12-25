@@ -1,9 +1,11 @@
-//! The law "a pressed control is busy until its asks are answered", over a program whose button
-//! `n` asks `n % 3` times when pressed, so some presses ask nothing, one ask or several, a list of
-//! two rows under one intent handler and one key handler, and a field whose typing asks, and a host
-//! kept as data that answers, or lets go, any ask in any order:
+//! The law "a pressed control is busy until what it waits for is answered", over a program whose
+//! button `n` asks `n % 3` things of the network and `n / 3 % 3` keeps of the device when pressed,
+//! so a press asks nothing, one ask or several, of either kind or both; a list of two rows under one
+//! intent handler and one key handler; a field whose typing asks; and a host kept as data that
+//! answers, or lets go, any ask in any order. A press waits for the keeps of its step, or for every
+//! ask of a step that keeps nothing:
 //!
-//! 1. After a press, the pressed control carries `aria-busy` exactly while an ask its press made
+//! 1. After a press, the pressed control carries `aria-busy` exactly while an ask it waits for
 //!    is unanswered and not let go, and no other element does.
 //! 2. A busy control takes no press, and a press on any other control is taken.
 //! 3. A press that asks nothing never marks.
@@ -19,14 +21,19 @@ use viewtree::dom::{Dom, Shape};
 use viewtree::host::{Host, Hosted};
 use viewtree::node::el;
 use viewtree::patch::{self, ROOT};
-use viewtree::{Attr, Clock, Frontier, Handle, Kinded, Node, On, Program, ReadAt, Tag};
+use viewtree::{
+    Answerable, Answerer, Attr, Frontier, Handle, Kinded, Node, On, Program, ReadAt, Tag,
+};
 
 const ROWS: [&str; 2] = ["a", "b"];
 
-const BUTTONS: u8 = 6;
+const BUTTONS: u8 = 9;
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-struct Wait(u8);
+enum Wait {
+    Sent(u8),
+    Kept(u8),
+}
 
 impl Kinded for Wait {
     fn kind(&self) -> &'static str {
@@ -35,11 +42,17 @@ impl Kinded for Wait {
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
-struct Told(Handle);
+enum Told {
+    Sent(Handle),
+    Kept(Handle),
+}
 
-impl Clock for Told {
-    fn clock(&self) -> Option<Handle> {
-        None
+impl Answerable for Told {
+    fn answerer(&self) -> Option<Answerer> {
+        match self {
+            Told::Sent(_) => None,
+            Told::Kept(ask) => Some(Answerer::Keeping(*ask)),
+        }
     }
 }
 
@@ -72,8 +85,11 @@ impl Program for Asking {
 
     fn update(answered: &mut u32, msg: Msg) -> Vec<Wait> {
         match msg {
-            Msg::Press(n) => (0..n % 3).map(|_| Wait(n)).collect(),
-            Msg::Ask => vec![Wait(BUTTONS)],
+            Msg::Press(n) => (0..n % 3)
+                .map(|_| Wait::Sent(n))
+                .chain((0..n / 3 % 3).map(|_| Wait::Kept(n)))
+                .collect(),
+            Msg::Ask => vec![Wait::Sent(BUTTONS)],
             Msg::Got => {
                 *answered += 1;
                 Vec::new()
@@ -118,7 +134,10 @@ impl Program for Asking {
 impl Hosted for Asking {
     type Told = Told;
     fn told(effect: Wait, mut ask: impl FnMut(Wait) -> Handle) -> Told {
-        Told(ask(effect))
+        match effect {
+            Wait::Sent(_) => Told::Sent(ask(effect)),
+            Wait::Kept(_) => Told::Kept(ask(effect)),
+        }
     }
     type Input = Answer;
     fn input(input: Answer, ask: impl FnOnce(Handle) -> Option<Wait>) -> Option<Msg> {
@@ -176,7 +195,7 @@ struct Page {
     rows: [u32; ROWS.len()],
     list: u32,
     field: u32,
-    /// What each pressed control's press asked and has not seen answered or let go.
+    /// What each pressed control's press waits for and has not seen answered or let go.
     waiting: BTreeMap<u32, BTreeSet<Handle>>,
     seen: Vec<Handle>,
 }
@@ -238,12 +257,19 @@ impl Page {
         self.paint(&bytes);
         let told: Vec<Told> =
             serde_json::from_str(&self.host.effects().expect("effects print")).expect("an array");
-        let asked: BTreeSet<Handle> = told.into_iter().map(|Told(h)| h).collect();
-        self.seen.extend(&asked);
-        if !asked.is_empty()
+        let (mut sent, mut kept) = (BTreeSet::new(), BTreeSet::new());
+        for told in told {
+            match told {
+                Told::Sent(ask) => sent.insert(ask),
+                Told::Kept(ask) => kept.insert(ask),
+            };
+        }
+        self.seen.extend(sent.iter().chain(&kept));
+        let waits = if kept.is_empty() { sent } else { kept };
+        if !waits.is_empty()
             && let Some(control) = pressed
         {
-            self.waiting.insert(control, asked);
+            self.waiting.insert(control, waits);
         }
     }
 

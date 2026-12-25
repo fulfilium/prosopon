@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 73c2f7237010c80f0e3271dbb7158c6c0709de6843ab296438f813b19535edf0 # shrinks to ops = [Press(1)]
+cc f247d1e516c9d6e34d4140505fbbbc0ae90ff5a892310a32ad258790322604b5 # shrinks to ops = [Tap(0), Tap(1), Key(List), Tap(0), Press(1), Press(3), Key(List), Key(List), Key(List), Press(8), LetGo(154400125602187235), LetGo(2177672305956760342)]

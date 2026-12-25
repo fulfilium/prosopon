@@ -215,14 +215,53 @@ browser.scene("a full device says so and holds what it held; a page that may kee
   await opens(browser.page, "full");
   assert.equal(await browser.page.evaluate("kept.held.type"), "Barred");
   assert.equal(await keep(browser.page, ["small"]), "NoRoom");
+  assert.equal(await browser.page.evaluate("kept.forget()"), "Kept");
+  assert.equal(await browser.page.evaluate("restarts"), 1);
   await browser.page.quota(origin, null);
 
   const open = await browser.page.beforeEveryDocument(`indexedDB.open = () => { throw new DOMException("not here", "SecurityError"); };`);
   await opens(browser.page, "full");
   assert.equal(await browser.page.evaluate("kept.held.type"), "Barred");
   assert.equal(await keep(browser.page, ["small"]), "Barred");
-  assert.equal(await browser.page.evaluate("kept.forget()"), "Barred");
+  assert.equal(await browser.page.evaluate("kept.forget()"), "Kept");
+  assert.equal(await browser.page.evaluate("restarts"), 1);
   await open();
+});
+
+browser.scene("forgetting on a device too full to open what it holds removes it from every tab, or says it cannot", async () => {
+  const other = await browser.tab();
+  await opens(browser.page, "stuck");
+  await keep(browser.page, ["a letter"]);
+  await opens(other, "stuck");
+  // The opening deletes what no root names, and this tab's browser has no room for that.
+  const full = await browser.page.beforeEveryDocument(
+    `IDBObjectStore.prototype.delete = () => { throw new DOMException("full", "QuotaExceededError"); };`,
+  );
+  await opens(browser.page, "stuck");
+  assert.equal(await browser.page.evaluate("kept.held.type"), "Barred");
+  await browser.page.evaluate(`window.remove = indexedDB.deleteDatabase.bind(indexedDB);
+    indexedDB.deleteDatabase = () => { throw new DOMException("full", "QuotaExceededError"); }; undefined`);
+  assert.equal(await browser.page.evaluate("kept.forget()"), "NoRoom");
+  assert.equal(await browser.page.evaluate("restarts"), 0);
+  assert.equal(await other.evaluate("restarts"), 0);
+  await browser.page.evaluate("indexedDB.deleteDatabase = remove; undefined");
+  assert.equal(await browser.page.evaluate("kept.forget()"), "Kept");
+  assert.equal(await browser.page.evaluate("restarts"), 1);
+  await other.waitFor("restarts > 0");
+  await full();
+  await opens(browser.page, "stuck");
+  assert.deepEqual(await shown(browser.page), []);
+  // A browser that no longer opens the database, nor removes it, says that nothing was removed.
+  await keep(browser.page, ["a letter"]);
+  const refusing = await browser.page.beforeEveryDocument(
+    `indexedDB.open = () => { throw new DOMException("no", "SecurityError"); };
+    indexedDB.deleteDatabase = () => { throw new DOMException("no", "SecurityError"); };`,
+  );
+  await opens(browser.page, "stuck");
+  assert.equal(await browser.page.evaluate("kept.forget()"), "Barred");
+  assert.equal(await browser.page.evaluate("restarts"), 0);
+  await refusing();
+  await other.close();
 });
 
 browser.scene("with no room for the new beside the old, the old stays; a replacement that fits leaves nothing of the old", async () => {
