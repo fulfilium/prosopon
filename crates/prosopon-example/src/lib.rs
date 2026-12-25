@@ -1,13 +1,14 @@
 //! A program written against the framework and nothing else: a counter, a feed a clock adds to, a list of rows with a
 //! field each, the count typeset by the host, and tasks kept in a store. It is a page: its state names the parts and
 //! where each lives, `act` is a pure update of them, and `view` is a pure function of what the page knows. The runtime
-//! owns the tasks' replica and sends their writes. Beside it stand two smaller pages: About, which only reads, and Lines,
-//! which keeps its place in the address.
+//! owns the tasks' replica and sends their writes. Beside it stand three smaller pages: About, which only reads, Lines,
+//! which keeps its place in the address, and Dial, which draws a picture of its own.
 #![forbid(unsafe_code)]
 
 pub mod about;
 pub mod added;
 pub mod ask;
+pub mod dial;
 pub mod lines;
 pub mod office;
 pub mod page;
@@ -42,3 +43,5 @@ viewtree::export_element!(ExamplePage = ExampleProgram);
 viewtree::export_element!(AboutPage = AboutProgram);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_element!(LinesPage = lines::Lines);
+#[cfg(target_arch = "wasm32")]
+viewtree::export_element!(DialPage = dial::Dial);

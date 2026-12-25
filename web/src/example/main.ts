@@ -5,13 +5,14 @@
 // with the count and its square as plain words in the answer's `html` field, which holds no markup, and the door places
 // them as text. An application that typesets answers there with the compiler's HTML.
 
+import canvas from "../prosopon/canvas"
 import effects from "../prosopon/effects"
 import painter from "../prosopon/painter"
 import plain from "../prosopon/plain"
 import awaited from "../prosopon/awaited"
 import sources from "../prosopon/sources"
 import type { Answer, Fetching, Source } from "../wire/generated/viewtree"
-import init, { AboutPage, ExampleOffice, ExamplePage, LinesPage } from "./example.js"
+import init, { AboutPage, DialPage, ExampleOffice, ExamplePage, LinesPage, dial } from "./example.js"
 
 const TYPESET = /^\/typeset\/(-?\d+)$/
 
@@ -72,14 +73,19 @@ globalThis.fetch = (input, init) => {
 const written = sources.page(OFFICE, plain.toast)
 
 // The pages, by the name `?page=` gives. The About page only reads what the office answers, and its chrome is told the person's
-// time zone. The Lines page keeps its place in the address.
+// time zone. The Lines page keeps its place in the address. The Dial page draws a picture, whose time and colours it is
+// given here.
 const PAGES = {
   example: { make: (flags: string) => new ExamplePage(flags), flags: () => JSON.stringify({ actor: "ada", epoch: Date.now(), store: JSON.parse(office.frame()) }) },
   about: { make: (flags: string) => new AboutPage(flags), flags: () => JSON.stringify(-new Date().getTimezoneOffset()) },
   lines: { make: (flags: string) => new LinesPage(flags), flags: () => JSON.stringify({ hash: location.hash }), address: sources.address },
+  dial: {
+    make: (flags: string) => new DialPage(flags),
+    parts: canvas.parts({ dial: ({ props, wide, high, now, ink }) => dial(props, now / 1000, wide, high, ink("--note"), ink("--main")) }),
+  },
 }
 const asked = new URLSearchParams(location.search).get("page")
-const page = asked === "about" || asked === "lines" ? asked : "example"
+const page = asked === "about" || asked === "lines" || asked === "dial" ? asked : "example"
 
 plain.mount<sources.Stored | sources.Undone, Source<string> | Fetching>({
   page,

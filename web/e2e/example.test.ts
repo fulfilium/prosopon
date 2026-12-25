@@ -455,3 +455,40 @@ app.scene("a new place stands at its top, and each way back stands where the per
   assert.deepEqual(await app.page.evaluate(`[location.hash, ${scrolled}, history.length]`), ["", 300, steps], "the list stands where it was left");
   await app.page.viewport(...PHONE);
 });
+
+// What the canvas shows now, as one number for each picture that differs.
+const picture = `(() => {
+  const box = document.querySelector(".dial canvas");
+  const bytes = box.getContext("2d").getImageData(0, 0, box.width, box.height).data;
+  return bytes.reduce((sum, byte) => (sum * 31 + byte) % 4294967291, 0);
+})()`;
+// The picture has been drawn, and two more frames have passed.
+const frames = `new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => done(true)))))`;
+
+app.scene("the dial's hand goes round, and for a person who asked for less motion it stands until a mark is added", async () => {
+  await app.page.navigate(`${BASE}?page=dial`);
+  await app.page.waitFor(`document.querySelector(".dial canvas")?.width > 0`);
+  await app.page.evaluate(frames);
+  const first = await app.page.evaluate(picture);
+  await app.page.waitFor(`${picture} !== ${first}`);
+  await app.page.screenshot(join(SHOTS, "dial-1-phone.png"));
+
+  await app.page.readerMedia("light", "reduce");
+  await app.page.evaluate(frames);
+  const still = await app.page.evaluate(picture);
+  await new Promise(done => setTimeout(done, 300));
+  assert.equal(await app.page.evaluate(picture), still, "the hand stands");
+  await app.page.click(".layout-column button");
+  await app.page.waitFor(`document.querySelector(".label")?.textContent === "4 marks"`);
+  await app.page.evaluate(frames);
+  const four = await app.page.evaluate(picture);
+  assert.notEqual(four, still, "the new mark is drawn");
+  await app.page.screenshot(join(SHOTS, "dial-2-reduced.png"));
+
+  // A new colour of the look is drawn too, though nothing else has changed.
+  await app.page.readerMedia("dark", "reduce");
+  await app.page.evaluate(frames);
+  assert.notEqual(await app.page.evaluate(picture), four, "the dial takes the dark colours");
+  await app.page.screenshot(join(SHOTS, "dial-3-dark.png"));
+  await app.page.readerMedia("light", "no-preference");
+});

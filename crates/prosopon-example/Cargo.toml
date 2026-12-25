@@ -17,6 +17,7 @@ crate-type = ["cdylib", "rlib"]
 components = { path = "../components" }
 viewtree = { path = "../viewtree", features = ["host"] }
 prosopon = { path = "../prosopon" }
+scene = { path = "../scene" }
 prosopon-store = { path = "../prosopon-store" }
 prodrome = { workspace = true, features = ["reference"] }
 prodrome_wasm_exports.workspace = true
