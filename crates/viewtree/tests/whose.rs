@@ -516,6 +516,43 @@ fn an_answer_that_changes_nothing_lets_in_nothing() {
     }
 }
 
+/// A sorted list that nobody of the page's asked for waits.
+fn sorted_waits() -> Host<List> {
+    let mut host = loaded_from("Clock");
+    let tick = asked(&mut host)[0];
+    answered(&mut host, tick, &[]);
+    let ask = asked(&mut host)[0];
+    answered(&mut host, ask, &[4, 5]);
+    assert!(!shows(&host, "s4"));
+    host
+}
+
+/// Both models take an empty list. It takes away what waited, and the page shows none of that already.
+#[test]
+fn an_answer_that_the_page_agrees_with_lets_in_nothing() {
+    let mut host = sorted_waits();
+    read(&mut host, &[2, 9], &[], &[]);
+    press(&mut host, 0..20);
+    let ask = asked(&mut host).pop().expect("an ask");
+    answered(&mut host, ask, &[]);
+    assert!(!shows(&host, "r2"));
+    assert!(host.show().is_some());
+}
+
+/// The older model drops an answer that brings no row and only puts them in another order.
+#[test]
+fn an_answer_that_only_reorders_is_shown() {
+    let mut host = loaded();
+    press(&mut host, 0..20);
+    let ask = asked(&mut host).pop().expect("an ask");
+    answered(&mut host, ask, &[4, 5]);
+    read(&mut host, &[1, 2, 9], &[], &[]);
+    press(&mut host, 0..20);
+    let ask = asked(&mut host).pop().expect("an ask");
+    answered(&mut host, ask, &[5, 4]);
+    assert_eq!(host.show(), None);
+}
+
 /// The row that waited is told as new, and the row that only the answer brings is not.
 #[test]
 fn what_an_answer_lets_in_is_told_as_new() {

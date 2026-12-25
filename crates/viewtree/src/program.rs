@@ -7,7 +7,7 @@ use crate::node::{Node, On};
 use crate::paint::Painter;
 use crate::patch::{self, Patch};
 use crate::state::ObjectKey;
-use crate::still::{News, Path, Still, Window, added, count, hold, same_held, still};
+use crate::still::{Around, News, Path, Still, Window, added, count, hold, still, withheld};
 use crate::subpatch::SubPatch;
 use crate::subs::Subs;
 
@@ -157,7 +157,7 @@ pub enum Hearing {
     /// None of the others: a reading.
     Reading,
     /// The answer to an ask the person's own step made: no row it draws is news. Where the older model drops what
-    /// it brings to a list, it brings what waited with it, which is news.
+    /// it does to the rows, it brings what waited with it, which is news.
     Asked,
     /// A state that only the person's own steps changed: a row of somebody else's that waited is news still.
     Own,
@@ -459,8 +459,8 @@ impl<P: Program<Model: Clone>> Runtime<P> {
 
     /// A message from outside, as the host heard it. An answer to what the person asked, or to a write the model sealed,
     /// a move of the address, what the person alone changed, and a source's first message are shown at once and let in
-    /// nothing else, as a step of the person's own does. But an answer to what the person asked that changes the lists
-    /// that wait, and not those on the page, shows the model now. Any other is a reading. A state that includes or ends
+    /// nothing else, as a step of the person's own does. But where the older model drops what an answer to the
+    /// person does to the rows, the page shows the model now. Any other is a reading. A state that includes or ends
     /// a write of theirs pending for its source then shows all that waited, as [`apply`](Self::apply) does.
     pub fn hear(&mut self, msg: P::Msg, hearing: Hearing, covered: &Covered) -> (Sent<P>, Whose) {
         let source = P::holds(&msg);
@@ -607,14 +607,21 @@ impl<P: Program<Model: Clone>> Runtime<P> {
 
     /// Shows the answer `msg` to what the person asked, on a page that holds the lists of `older`. The model has taken
     /// it, and its view was `was`. An ask that was made from what waits names what the older model does not know, so
-    /// that model drops the answer. When the answer changes the lists that wait and not those of the page, the page
-    /// shows the model now. What the answer changes outside the lists is drawn from the model now in any case.
+    /// that model may drop the answer. The page shows the model now when it would lack what the answer does to the rows.
     fn answered(&mut self, older: P::Model, was: &Node<P::Msg>, msg: P::Msg) -> Vec<Patch> {
         let now = P::view(&self.model);
         let page = P::view(&older);
         let mut seen = older;
         drop(P::update(&mut seen, msg));
-        if same_held(was, &now, &page) || !same_held(&page, &P::view(&seen), &now) {
+        let newest = Around {
+            before: was,
+            after: &now,
+        };
+        let older = Around {
+            before: &page,
+            after: &P::view(&seen),
+        };
+        if !withheld(&newest, &older) {
             return self.weigh(seen);
         }
         self.unseen.extend(added(&self.shown, was));

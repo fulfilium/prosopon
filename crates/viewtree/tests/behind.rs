@@ -23,6 +23,8 @@ enum Msg {
     Press(u8),
     /// The answer to the presses on a row.
     Answer(u8),
+    /// The answer to an ask that a model of `of` rows made: one more row. Any model shows on its first row that it heard it.
+    Found { of: usize, key: u8 },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -71,6 +73,15 @@ impl Program for Rows {
                 }
                 Told::Heard(model.len())
             }
+            Msg::Found { of, key } => {
+                if model.len() == of {
+                    model.entry(key).or_insert(5);
+                }
+                if let Some(mut first) = model.first_entry() {
+                    *first.get_mut() = 7;
+                }
+                Told::Heard(model.len())
+            }
         }]
     }
 
@@ -112,6 +123,20 @@ fn held(seen: &BTreeMap<u8, u8>, now: &BTreeMap<u8, u8>) -> Node<Msg> {
     page(seen, if now.is_empty() { seen } else { now })
 }
 
+/// Whether a page that an answer takes from the first to the second of `page` lacks what it does to a row of the model,
+/// which it takes from the first to the second of `model`.
+fn drops(page: [&BTreeMap<u8, u8>; 2], model: [&BTreeMap<u8, u8>; 2]) -> bool {
+    let [before, with] = page;
+    let [was, now] = model;
+    was.keys().chain(now.keys()).any(|key| {
+        match (was.get(key), now.get(key), before.get(key), with.get(key)) {
+            (None, Some(_), _, None) | (Some(_), None, _, Some(_)) => true,
+            (old, Some(new), had, Some(row)) => old != Some(new) && row != new && had == Some(row),
+            (None, None, ..) | (Some(_), _, _, None) => false,
+        }
+    })
+}
+
 #[derive(Clone, Debug)]
 enum Step {
     Hear(Msg, Hearing),
@@ -136,8 +161,7 @@ fn steps() -> impl Strategy<Value = Vec<Step>> {
     let step = prop_oneof![
         4 => (heard, hearing).prop_map(|(msg, hearing)| vec![Step::Hear(msg, hearing)]),
         2 => (0u8..6).prop_map(|key| vec![Step::Press(key)]),
-        // A press and its answer. The older model has no such row where the row waits, and drops both.
-        2 => (0u8..6).prop_map(|key| vec![Step::Press(key), Step::Hear(Msg::Answer(key), Hearing::Asked)]),
+        3 => (0usize..7, 0u8..9).prop_map(|(of, key)| vec![Step::Hear(Msg::Found { of, key }, Hearing::Asked)]),
         2 => (proptest::option::of(1u32..41), any::<u64>()).prop_map(|(anchor, mask)| vec![Step::Look(anchor, mask)]),
         1 => Just(vec![Step::Show]),
     ];
@@ -243,7 +267,8 @@ proptest! {
 
     /// What the person does, what answers an ask or a write of theirs, and a source's first message are on the page at once
     /// and let in nothing else: the page is the view of the model it showed with that message, and of the model now only where
-    /// that moves nothing in view, or where that message answers an ask and changes the model now alone.
+    /// that moves nothing in view, or where that message answers an ask and does to the rows of the model now what it does
+    /// not do to those of the page.
     #[test]
     fn what_does_not_wait_lets_in_nothing_else(steps in steps()) {
         let mut page = Page::open();
@@ -260,7 +285,12 @@ proptest! {
             };
             drop(Rows::update(&mut with, msg));
             let now = page.runtime.model();
-            let dropped = matches!(step, Step::Hear(_, Hearing::Asked)) && with == before && *now != was;
+            let asked = matches!(step, Step::Hear(_, Hearing::Asked));
+            let dropped = asked && drops([&before, &with], [&was, now]);
+            if let Step::Hear(Msg::Found { of, key }, Hearing::Asked) = step {
+                let brought = was.len() == *of && !was.contains_key(key);
+                prop_assert!(!brought || page.runtime.seen().contains_key(key));
+            }
             let shown = match still(&held(&with, now), &Rows::view(now), page.runtime.window()) {
                 Still::Waiting { .. } if !dropped => &with,
                 Still::Waiting { .. } | Still::Taken => now,
@@ -317,17 +347,30 @@ impl Book {
         model.keys().copied().collect()
     }
 
-    /// `before` is the model of the page before `step`, and `waited` the rows that waited then.
-    fn note(&mut self, before: &BTreeMap<u8, u8>, waited: &BTreeSet<u8>, step: &Step, page: &Page) {
+    /// `before` is the model of the page before `step`, and `was` the model then.
+    fn note(
+        &mut self,
+        before: &BTreeMap<u8, u8>,
+        was: &BTreeMap<u8, u8>,
+        step: &Step,
+        page: &Page,
+    ) {
         let mut with = before.clone();
         match step {
             Step::Press(key) => drop(Rows::update(&mut with, Msg::Press(*key))),
-            Step::Hear(msg, Hearing::Asked | Hearing::Load) => {
+            Step::Hear(msg, Hearing::Asked) => {
                 drop(Rows::update(&mut with, msg.clone()));
+                let now = page.runtime.model();
+                // Then the page lets in what waited, and a row that waited is news also where the answer would draw it.
+                if drops([before, &with], [was, now]) {
+                    with.clone_from(now);
+                    with.retain(|key, _| !was.contains_key(key));
+                }
             }
+            Step::Hear(msg, Hearing::Load) => drop(Rows::update(&mut with, msg.clone())),
             Step::Hear(msg, Hearing::Own) => {
                 drop(Rows::update(&mut with, msg.clone()));
-                with.retain(|key, _| !waited.contains(key));
+                with.retain(|key, _| before.contains_key(key) || !was.contains_key(key));
             }
             Step::Look(..) => {
                 let window = page.runtime.window().paths();
@@ -360,9 +403,9 @@ proptest! {
         let mut book = Book(Book::drawn(page.runtime.seen()));
         for step in &steps {
             let before = page.runtime.seen().clone();
-            let waited = &Book::drawn(page.runtime.model()) - &Book::drawn(&before);
+            let was = page.runtime.model().clone();
             page.take(step);
-            book.note(&before, &waited, step, &page);
+            book.note(&before, &was, step, &page);
             let told = match page.runtime.news() {
                 News::New { rows } => rows,
                 News::None => 0,
