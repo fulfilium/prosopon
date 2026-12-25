@@ -12,7 +12,7 @@ export class RecipesOffice {
   keeping(): RecipesOffice
   flags(actor: string, opening: string, epoch: bigint): string
   /** What to keep of a send. */
-  things(body: string): string
+  roots(body: string): string
   /** Takes what the device keeps. */
   receive(things: string): void
   send(body: string): string

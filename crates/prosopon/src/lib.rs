@@ -24,7 +24,7 @@ pub use behind::Behind;
 pub use effect::{Asks, Effect, Politeness, ToastKind, told};
 pub use held::Held;
 pub use input::Input;
-pub use kept::{Device, Keeping, Named, Thing};
+pub use kept::{Device, Keeping, Name, Named, Root, Thing};
 pub use never::Never;
 pub use opened::{Nothing, Opened};
 pub use reply::Reply;
