@@ -13,7 +13,7 @@ use viewtree::{Key, Node, Tag, view};
 use crate::go::Go;
 use crate::label::Label;
 
-/// A calendar day, read once from the `YYYY-MM-DD` that a date input uses.
+/// A calendar day. It is read once from the `YYYY-MM-DD` that a date input uses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Date {
     year: u16,
@@ -447,7 +447,7 @@ fn named_field<K: Kind, A: 'static>(
         .map(act)
 }
 
-/// A field that a person can take away: one of several of a kind, such as the lines of a list, under a heading that says
+/// A field a person can remove. It is one of several of a kind, such as the lines of a list, under a heading that says
 /// what they are. It says its label within, and the button beside it is named by what the field holds.
 ///
 /// ```
