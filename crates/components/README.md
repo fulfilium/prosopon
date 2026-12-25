@@ -101,8 +101,8 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   beside its title, or under a title that would take more than two lines there, and a sheet at its foot.
   `Body::Writing(node, Write::new(&field, hear, label, act))` is for a page that is there to be written on: the field
   stands at the foot of the window with its act beside it, and says its label inside while it is empty.
-  On a writing page a title that does not fit beside the way back stands under it, over the page's width; with an act
-  beside it, the title is always under the two. The page keeps clear of the sides of a phone on its side
+  On a writing page the title stands after the way back; one that does not fit there stands under it, over the page's
+  width, and with an act beside the way back the title is always under the two. The page keeps clear of the sides of a phone on its side
   (`env(safe-area-inset-*)`, which a browser gives to a page with `viewport-fit=cover`), and a word with no place to break
   breaks.
   `laws::one_main_act` checks that no layer has two.

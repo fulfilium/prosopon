@@ -2093,7 +2093,7 @@ body:has(#view.tiled) {
   padding-block: 0 var(--s-with);
 }
 
-/* A title that fits on one line stands between the two ends; a longer one has the whole width, under them. */
+/* The title stands after the way back while the two fit on one line. A longer one has the whole width, under it. */
 .writing > .shell-bar {
   position: sticky;
   top: 0;
@@ -2106,25 +2106,15 @@ body:has(#view.tiled) {
   background: var(--ground);
 }
 
-.writing > .shell-bar > .bar-end {
-  display: flex;
-  flex: 1 1 0;
-  min-width: max-content;
-}
-
-.writing > .shell-bar > .bar-end:last-child {
-  justify-content: flex-end;
-}
-
 .writing > .shell-bar > .titled {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   max-width: 100%;
   min-width: 0;
-  text-align: center;
+  padding-inline: var(--s-with); /* in line with the words under it */
 }
 
-/* With an act beside it a long title would part the two ends, so it goes under both. */
-.writing > .shell-bar:has(> .bar-end:last-child > .button) > .titled {
+/* With an act beside it a long title would part the two, so it goes under both. */
+.writing > .shell-bar:has(> .button:not(.back)) > .titled {
   order: 1;
   flex-basis: 100%;
 }

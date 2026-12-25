@@ -138,8 +138,7 @@ pub fn page<A: Clone + 'static>(
         Body::Writing(body, Write(write)) => {
             return view! {
                 Section "shell writing" [
-                    // Two ends of one width keep the title in the middle, so each stands though it holds nothing.
-                    view! { Div "shell-bar" [view! { Div "bar-end" [back] }, title, view! { Div "bar-end" [beside] }] },
+                    view! { Div "shell-bar" [back, title, beside] },
                     body,
                     view! { Div "write-foot" {Attr::Data("foot") => "bar"} [write] },
                 ]
@@ -177,7 +176,7 @@ fn writing(title: &str, bar: Bar<()>) -> Node<()> {
 /// The frame in each of its states.
 #[must_use]
 pub(crate) fn catalogue() -> Vec<Catalogued> {
-    const ADDRESS: &str = "https://example.test/a-very-long-link-with-no-place-to-break-in-it";
+    const ADDRESS: &str = "thesecondstonebythedoorwheretheivystartsandthelampgoesoutbyitself";
     let body = || crate::sentence("Two cups of flour, one egg.");
     let long =
         || crate::column((1..=30).map(|n| (n.to_string(), crate::label(format!("Recipe {n}")))));
