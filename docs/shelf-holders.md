@@ -71,6 +71,8 @@ the page knows of, but the page lacks most of the store.
   stays true.
 - **`both` settles a write.** It names the page's own tips once the server holds them, and the page needs no text for
   it.
+- **Every letter between the two begins.** A request has one reply, so the store replies with a `Peer` that it makes for
+  that request. It remembers nothing of the page, and there is nothing that it could hold back.
 - **What the page lacks does not make it send.** Its letter is a function of what it holds and what it was told. Names
   it does not hold change nothing in it, and a letter that is equal starts no new request.
 
@@ -135,18 +137,18 @@ because with two in one list each could speak for the other.
 **`Recorded` has the way back.** `own` as a reading needs the event out of the stored form, which is
 `Recorded::event`. The law is `event(print(e)) = e`, and it is tested for `Records`.
 
-**`exchange` does not repeat an answer.** The Prodrome asks its caller never to send a letter equal to the last one it
-sent, because two programs would answer each other without end. What a program sent last is a fact about its
-transport, so the shelf remembers it and no application has to. An answer is held back only when it is equal to the
-last letter, and it then goes at the next tick of the clock. There is no other case. If the other program lost its
-store, or if there is something new for it, the letter is different and goes at once. If the letter is equal, the
-other program misses only the words "I heard you". Two tests: a program that starts twice with nothing new gets its
-answer at the next tick, and two programs that share nothing send at most one letter for each tick. What is remembered
-is the letter as it was sent, also when `tell` sent one write alone.
+**A letter says whether it begins or answers.** `greet`, `tell` and `due` begin, and `exchange` answers, by the
+Prodrome's `Peer::begin` and `Peer::answer`. A letter that begins is always answered, from its report alone, also with a
+letter that was sent before. So a message that was lost goes when either of the two connects again. An answer to answers
+is not repeated, so the letters end. The shelf keeps no rule of its own here. `due` is what a clock asks: it begins to
+each program that the shelf `owes`. The laws of the Prodrome are 279 to 281.
 
 **A letter that has no room for everything can still be read.** The keys go first, and each signature goes next to its
 object. A change does not rest on the key that proves it, so in the order of the names alone a first letter could bring
-many changes and no key, and the reader could show none of them.
+many changes and no key, and the reader could show none of them. The report of a letter that was cut also names the
+tips of what it carries. The reader reports them back, and the next letter goes on from there. Without them, two programs
+that had a long history from a third would send each other the same first prints for ever:
+`two_that_share_a_long_history_through_a_third_get_everything` in `crates/prosopon-store/tests/signed.rs`.
 
 ## Before a concept is added
 
@@ -209,7 +211,7 @@ shelf.
 - **Alexis King** deletes `KeptHere`, and computes names from texts instead of accepting them.
 - **Justin Le** looks for one trait over the two shelves, finds no function that would be generic in it, and writes
   none.
-- **The Rust maintainers** keep `letter` and `exchange` the Prodrome's own types, with no wrapper here.
+- **The Rust maintainers** keep `Peer`, `Report` and `Letter` the Prodrome's own types, with no wrapper here.
 
 ## Choices for the reviewer
 
