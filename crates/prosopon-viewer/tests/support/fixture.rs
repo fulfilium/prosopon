@@ -240,7 +240,7 @@ fn noted() -> Result<Vec<Event>, ProdromeError> {
              mirror saw an empty feed.\nThe second reads the list of releases that the build writes beside each \
              archive, and the mirror copies that list with the archives.\nStill open: the feed names each release \
              by its number alone, and a reader cannot tell a fix from a new version without opening it.\nAsked \
-             the two readers which words they would search for.",
+             the two readers which words they would search for, at https://example.test/ada/feed/issues/7.",
         ),
         (
             4,

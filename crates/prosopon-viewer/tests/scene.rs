@@ -678,13 +678,17 @@ fn an_events_note_stands_under_it_as_text_and_a_long_one_opens_in_place() {
             ", and checked on the mirror.",
         ]
     );
-    let link = "https://example.test/ada/feed/pull/12";
-    assert_eq!(page.links("link"), [link]);
-    assert_eq!(page.words("link"), [link]);
+    // The long note's link stands under its fold, the completion's in its words. Each shows where it goes.
+    let links = [
+        "https://example.test/ada/feed/issues/7",
+        "https://example.test/ada/feed/pull/12",
+    ];
+    assert_eq!(page.links("link"), links);
+    assert_eq!(page.words("link"), links);
 
     // The long one is cut by the library's fold, and a press opens it where it is.
     let long = page.words("unfolds-words");
-    assert!(long[0].ends_with("they would search for."), "{long:?}");
+    assert!(long[0].ends_with("feed/issues/7."), "{long:?}");
     assert_eq!(page.with("aria-expanded", "true").len(), 0);
     page.click("tap unfolds-title");
     assert_eq!(page.with("aria-expanded", "true").len(), 1);
