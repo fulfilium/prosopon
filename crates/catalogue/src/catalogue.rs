@@ -98,12 +98,15 @@ const LISTED: &[(&str, Print)] = &[
 ];
 const SUPPORT: &[&str] = &["clocked-derive", "viewtree-derive"];
 
-/// Modules, by crate, that a host, a painter, a test or a part's own machine uses and a page never names. The catalogue goes to the
+/// Modules and items, by crate and path, that a host, a painter, a test or a part's own machine uses and a page never names. The catalogue goes to the
 /// author of a page, so they are left out; their items stay public.
 const HOST_SIDE: &[(&str, &str)] = &[
     ("components", "catalogue"),
     ("components", "events"),
     ("components", "motion"),
+    ("components", "settle::Event"),
+    ("components", "settle::Question"),
+    ("components", "sheet::Seat"),
     ("components", "stylesheet"),
     ("prosopon", "verdict"),
     ("viewtree", "answer"),
@@ -216,7 +219,8 @@ impl Book<'_> {
         let tree = self.tree;
         let here = || (krate, path.join("::"));
         for (i, item) in tree.mods[m].items.iter().enumerate() {
-            if is_public(item) {
+            let host_side = item_name(item).is_some_and(|name| self.host_side(krate, path, &name));
+            if is_public(item) && !host_side {
                 let at = here();
                 self.emit(m, i, at)?;
             } else if is_macro_export(item) {
@@ -262,18 +266,18 @@ impl Book<'_> {
             }
         }
         for &kid in &tree.mods[m].kids {
-            let module = (
-                tree.crates[krate].name.as_str(),
-                tree.mods[kid].name.as_str(),
-            );
-            let host_side = path.is_empty() && HOST_SIDE.contains(&module);
-            if tree.mods[kid].public && !host_side {
+            if tree.mods[kid].public && !self.host_side(krate, path, &tree.mods[kid].name) {
                 path.push(tree.mods[kid].name.clone());
                 self.walk(kid, krate, path)?;
                 path.pop();
             }
         }
         Ok(())
+    }
+
+    fn host_side(&self, krate: usize, path: &[String], name: &str) -> bool {
+        let whole = [path, &[name.to_owned()]].concat().join("::");
+        HOST_SIDE.contains(&(self.tree.crates[krate].name.as_str(), whole.as_str()))
     }
 
     /// A `pub use` writes an item the catalogue would not otherwise reach: one defined where a user cannot name it.
