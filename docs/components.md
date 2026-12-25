@@ -597,7 +597,7 @@ surface function defined on a structure of §3.
 | 2 | list or pile with groups (14; 110) | `lists::list(items, empty, row)`; `lists::grouped(items, group_of, row)` | a traversal under the pile's prism; groups are a traversal of traversals | none |
 | 3 | refused, waiting and empty marks (14; 54) | none on a row: the traversal and `over` draw them; alone: `notice(words, retry)` | the gap lifted through `Known` (§3.4); the pile's cases | `Mark`, by hand |
 | 4 | page frame (13) | `shell::page(title, back, body)` | the layout monoid | none |
-| 5 | button with busy state, tone and children (13; 58) | `button(words, act)`; `button(words, act).tone(Tone::Destructive)`; `button_with(nodes, act)` | a leaf; busy is the press's gap, drawn by `over`, never an argument | `Button`, no busy, tone or children |
+| 5 | button with busy state, tone and children (13; 58) | `button(words, act)`; `button(words, act).tone(Tone::Destructive)`; `button_with(nodes, act)` | a leaf; busy is the press's gap, drawn by `over`, never an argument | `Button` has its tone, and shows words or a drawing (`Shows`), so `button_with` is not added; busy is the host's mark |
 | 6 | list row (12; 133) | `item(title).press(label, act)`; slots for a lead and a trail are left | a leaf, made a part by the traversal | **done**, with row 9 |
 | 7 | section heading with a count (12; 88) | `section(words, body)` | layout; the heading level is always 2, under the page's title | **done**, without a count |
 | 8 | reference link (12; 57) | `link(words, Route::Book(id))` | a route prism's `review`, so a link cannot name a route that does not parse | none |

@@ -143,7 +143,8 @@ where it stands; a page that opens does not, and what a person removed is gone a
 
 ## 7. The parts name roles
 
-- **The quiet look is what you get when you say nothing.** `button(label, go)` is words in the act colour, with no box.
+- **The quiet look is what you get when you say nothing.** `button(label, go)` is words in the act colour, with no box. A page
+  that asks for an edge (`--control-edge`) asks it for the controls of one region, a field and a button alike.
 - **Two main acts do not compile.** The filled look has no public function. The only way to write it is the act of a
   `Body`, and a `Body` has room for one: `Body::Acting(node, label, act)` on a page and in a sheet, and
   `Body::Writing(node, write)` for a field with its act at the foot (a talk). The act is a `Result`: what it does, or the reason why it

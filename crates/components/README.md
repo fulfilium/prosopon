@@ -19,6 +19,12 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   `Tone::Destructive.button(label, go)` takes something away. An action of a sheet takes the same `Tone`. No button here is
   filled: that is the main act, which `Body` alone draws. `button_unavailable(label, why)` has no handler and
   says why to a screen reader (`aria-disabled`, and the words). A press that is on its way is the host's `aria-busy`.
+- A button has an edge where the page sets `--control-edge` on an element around it, the property that is also the edge
+  of a field. Its corners are `--r-control`.
+- A button shows `Shows`: words, or `Shows::drawn(name, nodes)`, a drawing with the name a screen reader says. A drawing
+  has no box of its own, so the button is the drawing: its target, its press, its ring and its corners are the drawing's.
+  To make one large round button, draw a round picture and set `--r-control: var(--r-round)` around it. A screen reader
+  says the name and nothing inside the drawing, so a heading or a live region stands outside the button.
 - `Tone::keyed(keys, label, go)` is a button that `keys` press too, from anywhere on the page: a page turner or a foot
   pedal presses it, and its act is told the key's instant. The keys are `viewtree::Shortcut`'s. A field keeps what is
   typed, and a button or link that shows the keyboard's focus keeps its Space and Enter. Of two buttons with one key the
