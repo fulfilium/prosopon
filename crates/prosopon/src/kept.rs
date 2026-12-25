@@ -3,9 +3,14 @@
 //! browser's database.
 //!
 //! A root is on the device exactly when a keep of any tab brought it, no later [`Effect::Keep`](crate::Effect::Keep)
-//! named it in `instead`, and no later [`Effect::Forget`](crate::Effect::Forget) ran. Two keeps of two tabs give the same
+//! named it in `instead`, and no later [`Effect::Forget`](crate::Effect::Forget) ran. A keep of a tab that had opened before
+//! a forgetting, and comes after it, brings nothing: that tab starts again. A set that is
+//! [`Device::Clearable`](crate::Device::Clearable) can also be cleared by the browser. Two keeps of two tabs give the same
 //! in either order, unless one replaces what the other brings. So a program joins what it reads, takes away what is said
 //! to be gone, and needs no lock and no version. A program that replaces nothing keeps a set that only grows.
+//!
+//! It is not a store of the Prodrome: such a store only grows, and what nothing rests on is one of its heads, while a kept
+//! set exists to let go of what no root names.
 //!
 //! Each keep says whose its things are ([`Whose`](viewtree::Whose)). A thing that any keep said is the person's stays
 //! theirs for as long as it is held.
