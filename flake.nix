@@ -177,7 +177,8 @@
         };
 
         # The page of an application outside this repository: `src` holds its `main.ts` (which reaches the framework in
-        # `web/src/prosopon/` alone, as `../prosopon/...`), its other TypeScript, its `<module>.d.ts` and any file the page
+        # `web/src/prosopon/` alone, as `../prosopon/...`), its `worker.ts` and `worklet.ts` if it has them, each bundled
+        # as a script of its own as `web/run.sh` bundles `worker.ts`, its other TypeScript, its `<module>.d.ts` and any file the page
         # serves as it is (its HTML). The framework's TypeScript and the contract's generated types are put beside it and
         # checked and bundled with it, so the application gets the types its framework revision was tested with.
         # `wasm` is the application's `wasmOf` build, `module` the name it gave its module, and `assets` what else the page
@@ -200,8 +201,11 @@
               cp ${prosopon-ts}/*.ts "$tree/src/wire/generated/"
               cp ${./web/tsconfig.json} "$tree/tsconfig.json"
               (cd "$tree" && tsc -p .)
-              esbuild "$tree/src/${name}/main.ts" --bundle --minify --format=esm --target=es2022 \
-                "--external:./${module}.js" --outfile="$out/main.js"
+              for script in main worker worklet; do
+                [[ $script != main && ! -f "$tree/src/${name}/$script.ts" ]] || \
+                  esbuild "$tree/src/${name}/$script.ts" --bundle --minify --format=esm --target=es2022 \
+                    "--external:./${module}.js" --outfile="$out/$script.js"
+              done
               cp --no-preserve=mode ${./web/src/prosopon/tokens.css} "$out/tokens.css"
               find . -type f ! -name '*.ts' -exec cp --parents --no-preserve=mode -t "$out" {} +
               cp ${wasm}/web/${module}.js ${wasm}/web/${module}_bg.wasm "$out/"
