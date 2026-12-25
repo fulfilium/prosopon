@@ -8,14 +8,14 @@ use components::{
     label, page,
 };
 use prodrome::declared::{Datum, Declaration, Declared};
-use prodrome::event::{Actor, Envelope, parse_event, seal_hash};
+use prodrome::event::{Actor, parse_event};
 use prodrome::exchange::Letter;
 use prodrome::fpl::{datetime_of, instant_of};
 use prodrome::genesis::mk_genesis;
 use prodrome::literal::{ProdromeError, Value, print_literal};
 use prodrome::schema::Schema;
-use prodrome::sign::{KeyAdded, PublicKey, Secret};
-use prosopon_store::signed::Shelf;
+use prodrome::sign::{PublicKey, Secret};
+use prosopon_store::signed::{Shelf, added};
 use viewtree::node::{Handler, Never, Tag, el};
 use viewtree::{Moment, Node, Program, When};
 
@@ -60,24 +60,18 @@ impl Board {
         let schema =
             Declaration::admit(SCHEMA).map_err(|refusal| ProdromeError::invalid(refusal.detail))?;
         let start = mk_genesis("board", &root.public().as_str()[..32])?;
-        let genesis = seal_hash(&Envelope::<Declared>::Genesis(start.clone()));
-        let mut first = Vec::new();
-        for (actor, key) in [("ada", ada.public()), ("bo", bo.public())] {
-            let actor = Actor::new(actor)?;
-            let added = Envelope::KeyAdded(KeyAdded {
-                genesis,
-                actor,
-                key,
-            });
-            let signed = Envelope::Signed(root.sign(&seal_hash(&added)));
-            first.extend([added, signed]);
-        }
+        let keys = [
+            (Actor::new("ada")?, ada.public()),
+            (Actor::new("bo")?, bo.public()),
+        ];
+        let first = added::<Declared>(&start, &root, &keys);
         let copy = |actor, mine: &Secret, other: &Secret| Side {
             actor,
             shelf: Shelf::new(
                 schema.clone(),
                 start.clone(),
                 mine.clone(),
+                [root.public()],
                 first.clone(),
                 [other.public()],
             ),

@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use prodrome::change::mk_change;
 use prodrome::dag::Dag;
-use prodrome::event::{Envelope, Hash, seal_hash};
+use prodrome::event::{Actor, Envelope, Hash, seal_hash};
 use prodrome::exchange::{Letter, Peer, Report, SignedReport};
 use prodrome::fold::{Product, read};
 use prodrome::genesis::Genesis;
@@ -15,7 +15,7 @@ use prodrome::literal::ProdromeError;
 use prodrome::policy::{Policy, Standing};
 use prodrome::registers::{deps_for, fold};
 use prodrome::schema::Schema;
-use prodrome::sign::{Checks, Proof, PublicKey, Registrar, Secret};
+use prodrome::sign::{Checks, KeyAdded, Proof, PublicKey, Registrar, Secret};
 use prodrome::snapshot::{Attestation, attest};
 use prosopon::kept::Thing;
 
@@ -62,12 +62,77 @@ fn reported(thing: &Thing) -> Option<(PublicKey, BTreeSet<Hash>)> {
     Some((key, names))
 }
 
+/// Some or all of the objects of a shelf, with their proof under each root that the shelf reads under. Each proof is
+/// the proof of `dag` as it now is: `dag` changes only through [`Part::grow`].
+#[derive(Clone)]
+struct Part<E> {
+    dag: Dag<E>,
+    proofs: BTreeMap<PublicKey, Proof>,
+}
+
+fn under(root: &PublicKey) -> Registrar {
+    Registrar::Roots([root.clone()].into())
+}
+
+impl<E: Schema> Part<E> {
+    fn new(roots: &BTreeSet<PublicKey>) -> Self {
+        let dag = Dag::from_iter([]);
+        let proofs = roots
+            .iter()
+            .map(|root| (root.clone(), Proof::of(&dag, &under(root))));
+        Part {
+            proofs: proofs.collect(),
+            dag,
+        }
+    }
+
+    /// Adds `arrived`, and continues each proof over what it took.
+    fn grow(&mut self, arrived: BTreeMap<Hash, Envelope<E>>, checks: &Checks) {
+        let taken = self.dag.grow(arrived);
+        if taken.is_empty() {
+            return;
+        }
+        // `Proof::grow` checks each signature that it reads, and a new proof looks them up in `checks`. So where most
+        // of the objects are new, as at a load, a new proof costs less.
+        let most = taken.len() > self.dag.objects().len() / 2;
+        for (root, proof) in &mut self.proofs {
+            if most {
+                *proof = Proof::through(&self.dag, &under(root), checks);
+            } else {
+                proof.grow(&self.dag, &taken);
+            }
+        }
+    }
+
+    /// Adds those of `held` that `names` has and this part lacks. One whose parents are not among them waits, and
+    /// proves nothing yet.
+    fn follow<'n>(
+        &mut self,
+        held: &Dag<E>,
+        names: impl IntoIterator<Item = &'n Hash>,
+        checks: &Checks,
+    ) {
+        let new = names.into_iter().filter(|name| !self.dag.holds(name));
+        let new = new.filter_map(|name| Some((*name, held.get(name)?.clone())));
+        let new = new.collect();
+        self.grow(new, checks);
+    }
+
+    fn proves(&self, root: &PublicKey, name: &Hash) -> bool {
+        self.proofs
+            .get(root)
+            .is_some_and(|proof| proof.proves(name))
+    }
+}
+
 /// Another program, as this one knows it.
 #[derive(Clone)]
-struct Other {
+struct Other<E> {
     peer: Peer,
     /// The names of `peer` that the device has.
     kept: BTreeSet<Hash>,
+    /// The objects of the store that it has: those that `peer` has reached.
+    part: Part<E>,
 }
 
 /// The print of an object while a letter is being made: its name, because the letter is asked for whole, and `carry`
@@ -137,6 +202,28 @@ fn carry<E: Schema>(held: &Dag<E>, letter: Letter, limit: usize) -> Result<Lette
     Ok(Letter { prints, report })
 }
 
+/// Adds `keys`, signed by `root`.
+///
+/// Each key is one addition to the store that `genesis` begins, with the root's signature of it.
+#[must_use]
+pub fn added<E: Schema>(
+    genesis: &Genesis,
+    root: &Secret,
+    keys: &[(Actor, PublicKey)],
+) -> Vec<Envelope<E>> {
+    let genesis = seal_hash(&Envelope::<E>::Genesis(genesis.clone()));
+    let signed = keys.iter().flat_map(|(actor, key)| {
+        let added = Envelope::KeyAdded(KeyAdded {
+            genesis,
+            actor: actor.clone(),
+            key: key.clone(),
+        });
+        let signature = Envelope::Signed(root.sign(&seal_hash(&added)));
+        [added, signature]
+    });
+    signed.collect()
+}
+
 /// A store whose writers sign. It is the store that one genesis begins, as the holder of one key has it.
 #[derive(Clone)]
 pub struct Shelf<E: Schema> {
@@ -144,18 +231,20 @@ pub struct Shelf<E: Schema> {
     genesis: Hash,
     /// It signs the events and the reports, so the two have one signer.
     secret: Secret,
-    held: Dag<E>,
+    held: Part<E>,
     /// The programs whose reports are believed, by the keys that sign them.
-    others: BTreeMap<PublicKey, Other>,
-    /// The objects that the device has.
+    others: BTreeMap<PublicKey, Other<E>>,
+    /// The names of the objects that the device has.
     kept: BTreeSet<Hash>,
+    /// The objects of `held` that `kept` names.
+    device: Part<E>,
     checks: Rc<Checks>,
 }
 
 /// Every object that a proof proves binds, and no other.
-struct Under(Proof);
+struct Under<'p>(&'p Proof);
 
-impl<E: Schema> Policy<E> for Under {
+impl<E: Schema> Policy<E> for Under<'_> {
     fn standing(&self, object: &Hash, _: &E) -> Standing {
         if self.0.proves(object) {
             Standing::Binds
@@ -166,51 +255,71 @@ impl<E: Schema> Policy<E> for Under {
 }
 
 impl<E: Schema> Shelf<E> {
-    /// The store that `genesis` begins. `first` has the objects that every program of this person makes again, and
-    /// `others` the keys whose reports are believed.
+    /// The store that `genesis` begins. `roots` are the keys that the shelf trusts to say whose a key is, and it reads
+    /// under each of them. `first` has the objects that every program of this person makes again, and `others` the keys
+    /// whose reports are believed.
     #[must_use]
     pub fn new(
         vocabulary: E::Vocabulary,
         genesis: Genesis,
         secret: Secret,
+        roots: impl IntoIterator<Item = PublicKey>,
         first: impl IntoIterator<Item = Envelope<E>>,
         others: impl IntoIterator<Item = PublicKey>,
     ) -> Self {
         let genesis = Envelope::Genesis(genesis);
+        let roots: BTreeSet<PublicKey> = roots.into_iter().collect();
         let unheard = || Other {
             peer: Peer::new([]),
             kept: BTreeSet::new(),
+            part: Part::new(&roots),
         };
         let mut shelf = Self {
             vocabulary,
             genesis: seal_hash(&genesis),
             secret,
-            held: Dag::from_iter([]),
+            held: Part::new(&roots),
             others: others.into_iter().map(|key| (key, unheard())).collect(),
             kept: BTreeSet::new(),
+            device: Part::new(&roots),
             checks: Rc::new(Checks::new(CHECKS)),
         };
-        for object in [genesis].into_iter().chain(first) {
-            shelf.hold(object);
-        }
+        let first = [genesis].into_iter().chain(first);
+        let first = first.map(|object| (seal_hash(&object), object)).collect();
+        shelf.held.grow(first, &shelf.checks);
+        shelf.follow();
         shelf
     }
 
     #[must_use]
     pub fn held(&self) -> &Dag<E> {
-        &self.held
+        &self.held.dag
+    }
+
+    /// Brings each holder's part up to what the holder has. It runs after each change of `held`, of `kept` or of what
+    /// a peer has reached.
+    fn follow(&mut self) {
+        self.device.follow(&self.held.dag, &self.kept, &self.checks);
+        for other in self.others.values_mut() {
+            // A history with no order has no reach, and `by` refuses it when it asks for the order.
+            if let Ok(reached) = other.peer.reached(&self.held.dag) {
+                other
+                    .part
+                    .follow(&self.held.dag, reached.iter(), &self.checks);
+            }
+        }
     }
 
     fn hold(&mut self, object: Envelope<E>) -> Hash {
         let name = seal_hash(&object);
-        self.held.grow([(name, object)].into());
+        self.held.grow([(name, object)].into(), &self.checks);
         name
     }
 
     /// Joins `texts`, each under the name that it has once it is read. A text that is no object is dropped alone.
     fn take(&mut self, texts: impl IntoIterator<Item = impl Into<Vec<u8>>>) {
         let arrived = Dag::from_texts(&self.vocabulary, texts);
-        self.held.grow(arrived.objects().clone());
+        self.held.grow(arrived.objects().clone(), &self.checks);
     }
 
     /// Writes and signs `event`. It stands over the writes that it replaces. The two objects of the write are
@@ -220,13 +329,20 @@ impl<E: Schema> Shelf<E> {
     /// # Errors
     /// `event` does not stand on the reading that it supersedes.
     pub fn seal(&mut self, event: E) -> Result<[Hash; 2], ProdromeError> {
-        let store = self.held.key(&self.genesis);
-        let deps = deps_for(&fold(&self.held.nodes()?), &store, &event)?;
+        let written = self.write(event);
+        // A write that failed can have left its change held.
+        self.follow();
+        written
+    }
+
+    fn write(&mut self, event: E) -> Result<[Hash; 2], ProdromeError> {
+        let store = self.held.dag.key(&self.genesis);
+        let deps = deps_for(&fold(&self.held.dag.nodes()?), &store, &event)?;
         let change = self.hold(Envelope::Change(mk_change(self.genesis, deps, event)?));
-        let signed = self.secret.sign_whole(&self.held, &change)?;
+        let signed = self.secret.sign_whole(&self.held.dag, &change)?;
         let written = [change, self.hold(Envelope::Signed(signed))];
-        if self.held.tips().len() > TIPS
-            && let Attestation::Fresh(snapshot) = attest(&self.held, self.genesis)?
+        if self.held.dag.tips().len() > TIPS
+            && let Attestation::Fresh(snapshot) = attest(&self.held.dag, self.genesis)?
         {
             self.hold(Envelope::Snapshot(snapshot));
         }
@@ -259,15 +375,16 @@ impl<E: Schema> Shelf<E> {
                 }
             }
         }
+        self.follow();
     }
 
     /// What the device has not reported. These are the texts of the objects, and what each other program reported.
     #[must_use]
     pub fn unkept(&self) -> Vec<Thing> {
-        let names = self.held.objects().keys();
+        let names = self.held.dag.objects().keys();
         let texts = names
             .filter(|name| !self.kept.contains(name))
-            .filter_map(|name| self.held.print(name).map(Thing::from));
+            .filter_map(|name| self.held.dag.print(name).map(Thing::from));
         let reports = self.others.iter().filter_map(|(key, other)| {
             let new = other.peer.names() - &other.kept;
             (!new.is_empty()).then(|| has(key, &new))
@@ -275,50 +392,26 @@ impl<E: Schema> Shelf<E> {
         texts.chain(reports).collect()
     }
 
-    fn proof(&self, root: &PublicKey, held: &Dag<E>) -> Proof {
-        let registrar = Registrar::Roots([root.clone()].into());
-        Proof::through(held, &registrar, &self.checks)
-    }
-
-    /// The names that each holder has.
-    fn parts(&self) -> Result<Vec<(Holder, BTreeSet<Hash>)>, ProdromeError> {
-        let device = (Holder::Device, self.kept.clone());
-        let others = self.others.iter().map(|(key, other)| {
-            let reached = other.peer.reached(&self.held)?;
-            Ok((Holder::Key(key.clone()), reached.iter().copied().collect()))
-        });
-        [Ok(device)].into_iter().chain(others).collect()
-    }
-
     /// The events that `root` proves. A write comes after those that it rests on. One root at a time: with two in one
-    /// list, each could speak for the other.
+    /// list, each could speak for the other. A key that is not one of the roots of the shelf proves none.
     ///
     /// # Errors
     /// None on objects that were read from their texts: no object rests on itself.
     pub fn by(&self, root: &PublicKey) -> Result<Vec<Write<'_, E>>, ProdromeError> {
-        let here = self.proof(root, &self.held);
-        let mut with = Vec::new();
-        for (holder, names) in self.parts()? {
-            let objects = self.held.objects().iter();
-            let has = objects.filter(|(name, _)| names.contains(name));
-            let has = has.map(|(name, object)| (*name, object.clone())).collect();
-            // An object whose parents the holder lacks waits there, and proves nothing yet.
-            let mut part = Dag::from_iter([]);
-            part.grow(has);
-            with.push((holder, self.proof(root, &part)));
-        }
-        let proved = self
-            .held
-            .linearise()?
-            .iter()
-            .filter(|name| here.proves(name));
-        let event = |name| Some((name, self.held.get(name)?.event()?));
+        let device = (Holder::Device, &self.device);
+        let others = self.others.iter();
+        let others = others.map(|(key, other)| (Holder::Key(key.clone()), &other.part));
+        let holders: Vec<(Holder, &Part<E>)> = [device].into_iter().chain(others).collect();
+        let held = &self.held.dag;
+        let order = held.linearise()?.iter();
+        let proved = order.filter(|name| self.held.proves(root, name));
+        let event = |name| Some((name, held.get(name)?.event()?));
         let write = |(name, event): (&Hash, _)| Write {
             name: *name,
             event,
-            with: with
+            with: holders
                 .iter()
-                .filter(|(_, proof)| proof.proves(name))
+                .filter(|(_, part)| part.proves(root, name))
                 .map(|(holder, _)| holder.clone())
                 .collect(),
         };
@@ -331,8 +424,11 @@ impl<E: Schema> Shelf<E> {
     /// # Errors
     /// Those of [`Shelf::by`].
     pub fn latest(&self, root: &PublicKey) -> Result<Vec<Write<'_, E>>, ProdromeError> {
-        let policy = Under(self.proof(root, &self.held));
-        let state = fold(&self.held.nodes()?);
+        let Some(proof) = self.held.proofs.get(root) else {
+            return Ok(Vec::new());
+        };
+        let policy = Under(proof);
+        let state = fold(&self.held.dag.nodes()?);
         let mut read_now = BTreeSet::new();
         for (_, writes) in state.entities() {
             let registers = read(writes, None, &policy);
@@ -352,7 +448,7 @@ impl<E: Schema> Shelf<E> {
     ) -> Result<Letters, ProdromeError> {
         let mut sent = Letters::new();
         for (key, other) in &mut self.others {
-            if let Some(letter) = letter(&mut other.peer, &self.held)? {
+            if let Some(letter) = letter(&mut other.peer, &self.held.dag)? {
                 sent.insert(key.clone(), letter.sign(&self.secret, key));
             }
         }
@@ -423,9 +519,10 @@ impl<E: Schema> Shelf<E> {
                 peer.hear(report);
             }
         }
+        self.follow();
         let mut sent = self.send(|peer, held| answer(peer, held, limit))?;
         for (key, mut peer) in strangers {
-            if let Some(letter) = answer(&mut peer, &self.held, limit)? {
+            if let Some(letter) = answer(&mut peer, &self.held.dag, limit)? {
                 let letter = letter.sign(&self.secret, &key);
                 sent.insert(key, letter);
             }

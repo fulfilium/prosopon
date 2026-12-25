@@ -111,7 +111,7 @@ pub enum Holder { Device, Key(PublicKey) }
 pub struct Write<'a, E> { pub name: Hash, pub event: &'a E, pub with: BTreeSet<Holder> }
 
 /// The store that one genesis begins, as the holder of one key has it.
-pub struct Shelf<E: Schema> { /* the Dag, the secret, a Peer for each other program, what the device reported */ }
+pub struct Shelf<E: Schema> { /* what it holds with its proofs, a Peer and a part for each other program, the secret, the device's part */ }
 ```
 
 What a signing shelf answers:
@@ -133,7 +133,8 @@ than 32 tips writes a snapshot over them, and its report stays short.
 alone is not enough: a second try does not rest on the write that the server refused, and still it is the later one.
 
 **A reading knows whose words it reads.** `by(root)` gives the events that one root key proves. Each key is read alone,
-because with two in one list each could speak for the other.
+because with two in one list each could speak for the other. `new` takes the keys that a shelf reads under, because the
+shelf keeps a proof for each. For another key there is nothing to read.
 
 **`Recorded` has the way back.** `own` as a reading needs the event out of the stored form, which is
 `Recorded::event`. The law is `event(print(e)) = e`, and it is tested for `Records`.
@@ -163,6 +164,17 @@ What goes: `frontier`, `Gap::KeptHere`, and the chat's three sets.
 is its print there, and a report is `has`, a key and names, so no new type is needed. (3) `join(a); join(b) = join(a ∪ b)`. (4) What to keep is
 `unkept()`, a difference, so no caller threads a list of news. If a `Keep` fails, the next one asks for the same facts
 again. (5) The chat's `News`, and its `web/page/device.ts`.
+
+**A part**, some of the objects of the shelf with their proof under each root. (1) A part is the value
+`(objects, proofs)`, where `proofs` has `Proof::of(objects)` under each root, so it is a function of the objects and
+the roots. The shelf has one for what it holds, one for the device and one for each other program. (2) The Prodrome
+has `Dag::grow` and `Proof::grow`, and a part is the two together. (3) After any order of arrivals, a kept proof is
+the proof of all the objects of its part. That a grown proof is the proof of the whole is law 276 of the Prodrome, and
+that the shelf uses it rightly is `a_grown_shelf_reads_as_one_made_from_all_it_has` in
+`crates/prosopon-store/tests/signed.rs`. (4) A proof changes only through its part's `grow`. That each part has the objects it should is
+up to the shelf's `follow`, which each of its methods that adds objects or names calls. (5) The proofs that `by` and
+`latest` made at each call, and the copy of each holder's objects that `by` made with them. `Proof::grow` checks each
+signature itself, so only a part that is mostly new looks them up in the shelf's kept checks.
 
 **No second copy of the reports.** The Prodrome's `Peer` holds `R(h)` and gives it out with `names`. `unkept()` is the
 texts and reports the shelf has, less those the device has reported.
@@ -245,9 +257,38 @@ no file that writes to the browser's storage. The parts that were the exchange a
 `flags.rs`, `mail.ts` and `device.ts`) went from 643 lines of source to 420. The whole went down by 150: `app.rs` and
 `meeting.rs` grew by 56, because a page now follows another page of the same person without loading itself again.
 
-Reading a talk of 1,000 messages takes about 60 ms in a native release build, and happens when a letter comes, not at a
-tap. `Proof::grow` could make it cost only what is new, when a talk is
-long enough to need that.
+Reading a talk of 1,000 messages took long enough on a slow phone to be felt: the section below has the figures, and
+the shelf now keeps its proofs.
+
+## What one more message costs
+
+The row `shelfreadsnew` asks whether a person feels that a letter with one message makes a long talk read everything
+again. The bar: at 1,000 messages, `by` takes more than 100 ms, in which the page answers no press. It took 292 ms, so
+the shelf now keeps its proofs.
+
+Measured from a press that takes the next letter to the frame that shows its message (`total`), in `prosopon-talk`, in
+headless Chromium with the processor slowed by 6, 390×844, the `wasm-release` build, on a 4-core cloud container, 20
+letters for each length. Milliseconds, median / worst. Ada and Bo take turns in the talk. The page writes and signs it
+before the first press, with the objects that `seal` writes but without `seal`'s read of the talk, and the two shelves
+exchange letters until neither owes one.
+
+| Messages | | `total` | `exchange` and `kept` | `by` |
+|---|---|---|---|---|
+| 200 | before | 148 / 210 | 12 / 16 | 57 / 67 |
+| 200 | after | 92 / 142 | 17 / 20 | 2 / 3 |
+| 1,000 | before | 602 / 817 | 38 / 46 | 292 / 443 |
+| 1,000 | after | 307 / 350 | 46 / 50 | 7 / 8 |
+| 5,000 | before | 3,060 / 4,096 | 245 / 336 | 1,574 / 2,412 |
+| 5,000 | after | 1,529 / 1,767 | 267 / 305 | 36 / 40 |
+
+The rest of `total` is outside both spans; it was not split, and the page draws every message again in it. `exchange`
+now does the growing, and costs a little more. "Before" is commit `c9eb354` with `master` at `60c2929` merged in, and "after" is the shelf as it is here.
+The command, for both:
+
+`PROSOPON_E2E_WAIT_MS=200000 nix develop -c scripts/web-test.sh web/e2e/talk-measure.ts`
+
+Each holder's part is a second copy of the objects that the holder has. What that takes in memory is not measured,
+and neither is the time to load a talk.
 
 ## Order of the work
 
