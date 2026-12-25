@@ -1,0 +1,19 @@
+[package]
+name = "prosopon-prodrome"
+description = "The Prodrome that this revision of Prosopon is built with, for an application to depend on as `prodrome`"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+json = ["prodrome/json"]
+laws = ["prodrome/laws"]
+reference = ["prodrome/reference"]
+
+[dependencies]
+prodrome.workspace = true
+
+[lints]
+workspace = true

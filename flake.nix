@@ -30,19 +30,13 @@
         # The applications this repository builds: each is the crate `prosopon-<name>` and the page `web/src/<name>`.
         names = [ "counter" "board" "example" "slides" "viewer" "source" "tiles" "hosts" "gallery" "recipes" ];
 
-        # A crate as a browser module: `wasm-bindgen`'s script and wasm, the wasm then through `wasm-opt`, which drops the name
-        # section (more than half of an application's module) and shrinks the code. `wasm-bindgen-cli` is pinned in lockstep
-        # with the `=0.2.127` crate; nixpkgs' rustc carries the wasm32 std but not its linker, so `lld` is on PATH. The module
-        # is named `module`, by default its crate without the `prosopon-` of an application's. `features` are the crate's
-        # cargo features, and `name` tells builds of one crate with different features apart. An application outside this
-        # repository builds its own workspace with `src`, a source tree holding its `Cargo.toml` and `Cargo.lock` (the
-        # default is `rustSrc`, this repository's), and names its crate by `crate` and its module by `module`. The crate is
-        # compiled with the workspace's `wasm-release` profile, which `src`'s `Cargo.toml` holds, and `level` is what
-        # `wasm-opt` is given after `-O`: `z`, the default, for the smallest module, `3` for the fastest.
-        #
-        # Beside the wasm go its brotli file at quality 11, which a host serves as `Content-Encoding: br` and never compresses
-        # on a request, and `SIZES`, the two sizes in bytes: the compressed one is what a first visit pays.
-        wasmOf = { crate, features ? [ ], name ? crate, module ? lib.removePrefix "prosopon-" crate, src ? rustSrc, level ? "z" }:
+        # What `wasm-opt` is told, after its level, that a module of this compiler may use.
+        wasmFeatures = lib.concatMapStringsSep " " (f: "--enable-${f}") [ "bulk-memory" "bulk-memory-opt" "sign-ext" "nontrapping-float-to-int" "mutable-globals" "multivalue" "reference-types" ];
+
+        # A crate of the workspace at `src` compiled for the browser with its `wasm-release` profile, its dependencies apart,
+        # and then `install`, which is given the compiled file. nixpkgs' rustc carries the wasm32 std but not its linker, so
+        # `lld` is on PATH.
+        compiledWasm = { crate, features ? [ ], name, src, tools, install }:
           let
             common = commonOf src;
             selected = lib.optionalString (features != [ ]) " --features ${lib.concatStringsSep "," features}";
@@ -56,20 +50,85 @@
           craneLib.mkCargoDerivation (common // {
             pname = "${name}-wasm";
             cargoArtifacts = deps;
-            nativeBuildInputs = [ pkgs.lld pkgs.wasm-bindgen-cli_0_2_127 pkgs.binaryen pkgs.brotli ];
+            nativeBuildInputs = [ pkgs.lld pkgs.binaryen pkgs.brotli ] ++ tools;
             buildPhaseCargoCommand = build;
             doInstallCargoArtifacts = false;
-            installPhaseCommand = ''
-              wasm-bindgen --target web --out-dir "$out/web" --out-name ${module} \
-                target/wasm32-unknown-unknown/wasm-release/${builtins.replaceStrings [ "-" ] [ "_" ] crate}.wasm
-              wasm-opt -O${level} --enable-bulk-memory --enable-bulk-memory-opt --enable-sign-ext --enable-nontrapping-float-to-int \
-                --enable-mutable-globals --enable-multivalue --enable-reference-types \
-                -o "$out/web/${module}_bg.wasm" "$out/web/${module}_bg.wasm"
-              brotli -q 11 -o "$out/web/${module}_bg.wasm.br" "$out/web/${module}_bg.wasm"
-              printf '${module}_bg.wasm\t%s bytes raw\t%s bytes brotli\n' \
-                "$(stat -c %s "$out/web/${module}_bg.wasm")" "$(stat -c %s "$out/web/${module}_bg.wasm.br")" | tee "$out/SIZES"
-            '';
+            installPhaseCommand = install "target/wasm32-unknown-unknown/wasm-release/${builtins.replaceStrings [ "-" ] [ "_" ] crate}.wasm";
           });
+
+        # `from` through `wasm-opt`, which drops the name section (more than half of an application's module) and shrinks the
+        # code, to `$out/web/<file>`; beside it its brotli file at quality 11, which a host serves as `Content-Encoding: br`
+        # and never compresses on a request, and `$out/SIZES`, the two sizes in bytes: the compressed one is what a first
+        # visit pays.
+        smallWasm = { level, file, from }: ''
+          wasm-opt -O${level} ${wasmFeatures} -o "$out/web/${file}" "${from}"
+          brotli -q 11 -o "$out/web/${file}.br" "$out/web/${file}"
+          printf '${file}\t%s bytes raw\t%s bytes brotli\n' \
+            "$(stat -c %s "$out/web/${file}")" "$(stat -c %s "$out/web/${file}.br")" | tee "$out/SIZES"
+        '';
+
+        # A crate as a browser module: `wasm-bindgen`'s script and wasm, in `$out/web`. `wasm-bindgen-cli` is pinned in
+        # lockstep with the `=0.2.127` crate. The module is named `module`, by default its crate without the `prosopon-` of an
+        # application's. `features` are the crate's cargo features, and `name` tells builds of one crate with different
+        # features apart. An application outside this repository builds its own workspace with `src`, a source tree holding
+        # its `Cargo.toml` and `Cargo.lock` (the default is `rustSrc`, this repository's), and names its crate by `crate` and
+        # its module by `module`. `level` is what `wasm-opt` is given after `-O`: `z`, the default, for the smallest module,
+        # `3` for the fastest.
+        wasmOf = { crate, features ? [ ], name ? crate, module ? lib.removePrefix "prosopon-" crate, src ? rustSrc, level ? "z" }:
+          compiledWasm {
+            inherit crate features name src;
+            tools = [ pkgs.wasm-bindgen-cli_0_2_127 ];
+            install = wasm: ''
+              wasm-bindgen --target web --out-dir "$out/web" --out-name ${module} ${wasm}
+              ${smallWasm { inherit level; file = "${module}_bg.wasm"; from = "$out/web/${module}_bg.wasm"; }}
+            '';
+          };
+
+        # A crate as a wasm module alone, `$out/web/<module>.wasm`, with no `wasm-bindgen` and no script: what an audio
+        # worklet instantiates, which has no loader. The crate exports its functions itself.
+        bareWasmOf = { crate, src, module ? crate, level ? "z" }:
+          compiledWasm {
+            inherit crate src;
+            name = crate;
+            tools = [ ];
+            install = wasm: ''
+              mkdir -p "$out/web"
+              ${smallWasm { inherit level; file = "${module}.wasm"; from = wasm; }}
+            '';
+          };
+
+        # A program of the workspace at `src` for this system: the binary `name` of the crate `crate`. `buildInputs` are the
+        # system libraries it links, found by `pkg-config`; `libraries` are the ones it opens by name when it runs (a window
+        # system's, say), which the program is wrapped to find.
+        programOf = { crate, src, name ? crate, buildInputs ? [ ], libraries ? [ ] }:
+          let
+            args = commonOf src // {
+              pname = name;
+              cargoExtraArgs = "--locked -p ${crate}";
+              inherit buildInputs;
+              nativeBuildInputs = [ pkgs.pkg-config pkgs.makeWrapper ];
+            };
+          in
+          craneLib.buildPackage (args // {
+            cargoArtifacts = craneLib.buildDepsOnly args;
+            postInstall = lib.optionalString (libraries != [ ]) ''
+              for program in "$out"/bin/*; do
+                wrapProgram "$program" --prefix LD_LIBRARY_PATH : ${lib.makeLibraryPath libraries}
+              done
+            '';
+            meta.mainProgram = name;
+          });
+
+        # Runs the parts of the CI job matrix of the repository it is run in (`scripts/ci-parts.sh`).
+        check = {
+          type = "app";
+          program = lib.getExe (pkgs.writeShellApplication {
+            name = "check";
+            runtimeInputs = [ pkgs.gitMinimal pkgs.yq-go ];
+            text = builtins.readFile ./scripts/ci-parts.sh;
+          });
+          meta.description = "Run the parts of the CI job of the repository in the current directory";
+        };
 
         # The TypeScript of the contract, written by `crates/wire` (`scripts/wire.sh`).
         prosopon-ts = craneLib.mkCargoDerivation (common // {
@@ -134,7 +193,7 @@
           version = "0";
           src = lib.fileset.toSource {
             root = ./.;
-            fileset = lib.fileset.unions [ ./web/src/prosopon (./web/src + "/${name}") (./web + "/${name}") ./web/run.sh ./web/serve.mjs ];
+            fileset = lib.fileset.unions [ ./web/src/prosopon (./web/src + "/${name}") (./web + "/${name}") ./web/run.sh ./web/preload.sh ./web/serve.mjs ];
           };
           nativeBuildInputs = [ pkgs.esbuild ];
           PROSOPON_WASM = "${wasmOf { crate = "prosopon-${name}"; }}";
@@ -151,12 +210,14 @@
         };
 
         # The page of an application outside this repository: `src` holds its `main.ts` (which reaches the framework in
-        # `web/src/prosopon/` alone, as `../prosopon/...`), its other TypeScript, its `<module>.d.ts` and any file the page
+        # `web/src/prosopon/` alone, as `../prosopon/...`), its `worker.ts` and `worklet.ts` if it has them, each bundled
+        # as a script of its own as `web/run.sh` bundles `worker.ts`, its other TypeScript, its `<module>.d.ts` and any file the page
         # serves as it is (its HTML). The framework's TypeScript and the contract's generated types are put beside it and
         # checked and bundled with it, so the application gets the types its framework revision was tested with.
         # `wasm` is the application's `wasmOf` build, `module` the name it gave its module, and `assets` what else the page
         # serves (the typesetter and fonts of `typeset`, for instance). `components.css`, the look of `components`' parts,
-        # is served beside the page for it to link, with the `tokens.css` of `src` or else the default one, and `serve.mjs`, the file server, to serve it.
+        # is served beside the page for it to link, with the `tokens.css` of `src` or else the default one, and `serve.mjs`, the file server, to serve it. `index.html` asks
+        # early for the typefaces that `tokens.css` names.
         outsidePageOf = { name, src, wasm, module ? name, assets ? pkgs.emptyDirectory }:
           pkgs.stdenv.mkDerivation {
             pname = "${name}-page";
@@ -174,32 +235,36 @@
               cp ${prosopon-ts}/*.ts "$tree/src/wire/generated/"
               cp ${./web/tsconfig.json} "$tree/tsconfig.json"
               (cd "$tree" && tsc -p .)
-              esbuild "$tree/src/${name}/main.ts" --bundle --minify --format=esm --target=es2022 \
-                "--external:./${module}.js" --outfile="$out/main.js"
+              for script in main worker worklet; do
+                [[ $script != main && ! -f "$tree/src/${name}/$script.ts" ]] || \
+                  esbuild "$tree/src/${name}/$script.ts" --bundle --minify --format=esm --target=es2022 \
+                    "--external:./${module}.js" --outfile="$out/$script.js"
+              done
               cp --no-preserve=mode ${./web/src/prosopon/tokens.css} "$out/tokens.css"
               find . -type f ! -name '*.ts' -exec cp --parents --no-preserve=mode -t "$out" {} +
               cp ${wasm}/web/${module}.js ${wasm}/web/${module}_bg.wasm "$out/"
               cp ${./web/src/prosopon/components.css} "$out/components.css"
               cp ${./web/serve.mjs} "$out/serve.mjs"
               cp -r --no-preserve=mode ${assets}/. "$out/"
+              bash ${./web/preload.sh} "$out"
               runHook postBuild
             '';
           };
 
-        # Builds the application and serves it on 127.0.0.1:8788; an argument names another port or a host:port.
-        appOf = name: {
+        # Serves a built page on 127.0.0.1:8788; an argument names another port or a host:port.
+        appOf = page: {
           type = "app";
-          program = toString (pkgs.writeShellScript "prosopon-${name}" ''
-            exec ${pkgs.nodejs_24}/bin/node ${pageOf name}/serve.mjs ${pageOf name} "$@"
+          program = toString (pkgs.writeShellScript "serve-${page.pname}" ''
+            exec ${pkgs.nodejs_24}/bin/node ${page}/serve.mjs ${page} "$@"
           '');
-          meta.description = "Build the Prosopon ${name} application and serve it on localhost";
+          meta.description = "Serve ${page.pname} on localhost";
         };
       in
       {
-        # What an application outside this repository builds itself with, for its program and its page (`wasmOf` and
-        # `outsidePageOf` above): `inputs.prosopon.lib.${system}.wasmOf` and `.pageOf`; and the `assets` of a page in
-        # another look than the default, `.looks.warm`.
-        lib = { inherit wasmOf looks; pageOf = outsidePageOf; };
+        # What an application outside this repository builds and checks itself with, as `inputs.prosopon.lib.${system}`:
+        # `wasmOf`, `bareWasmOf`, `pageOf` (`outsidePageOf` above), `appOf`, `programOf` and `check`; and `looks.warm`, the `assets`
+        # of a page in another look than the default.
+        lib = { inherit wasmOf bareWasmOf appOf programOf check looks; pageOf = outsidePageOf; };
 
         checks = { inherit catalogue; };
 
@@ -208,8 +273,8 @@
           // lib.genAttrs (map (n: "prosopon-${n}-wasm") names) (n: wasmOf { crate = lib.removeSuffix "-wasm" n; })
           // lib.genAttrs (map (n: "prosopon-${n}-assets") names) (n: assets.${lib.removeSuffix "-assets" (lib.removePrefix "prosopon-" n)});
 
-        apps = lib.genAttrs (map (n: "prosopon-${n}") names) (n: appOf (lib.removePrefix "prosopon-" n))
-          // { default = appOf "example"; };
+        apps = lib.genAttrs (map (n: "prosopon-${n}") names) (n: appOf (pageOf (lib.removePrefix "prosopon-" n)))
+          // { default = appOf (pageOf "example"); inherit check; };
 
         # `nodejs_24` by name, not the alias, which moves with nixpkgs.
         devShells.default = pkgs.mkShell {

@@ -17,6 +17,86 @@ If Nix answers that an experimental feature is disabled, add `--extra-experiment
 
 The whole program is [crates/prosopon-counter/src/lib.rs](crates/prosopon-counter/src/lib.rs). Change the button's words there, stop the server (Ctrl-C) and run the second command again; the dependencies are not compiled again.
 
+## A page of your own
+
+An application lives in a repository of its own and takes this one by revision. Here is the counter as one. From the directory that holds the clone above:
+
+```
+mkdir -p counter/src counter/page && cd counter
+cp ../prosopon/crates/prosopon-counter/src/lib.rs src/
+cp ../prosopon/web/src/counter/* ../prosopon/web/counter/* page/
+```
+
+`flake.nix`, which says what is built:
+
+```nix
+{
+  inputs = {
+    prosopon.url = "github:fulfilium/prosopon/REV";
+    nixpkgs.follows = "prosopon/nixpkgs";
+  };
+
+  outputs = { prosopon, nixpkgs, ... }:
+    let
+      system = "x86_64-linux"; # "aarch64-darwin" on a Mac with Apple silicon, "aarch64-linux" on an ARM Linux
+      lib = prosopon.lib.${system};
+      wasm = lib.wasmOf { crate = "counter"; src = ./.; };
+      page = lib.pageOf { name = "counter"; src = ./page; inherit wasm; };
+    in
+    {
+      apps.${system} = {
+        default = lib.appOf page;
+        check = lib.check;
+      };
+    };
+}
+```
+
+`Cargo.toml`, which says what it is built from:
+
+```toml
+[package]
+name = "counter"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+components = { git = "https://github.com/fulfilium/prosopon", rev = "REV" }
+viewtree = { git = "https://github.com/fulfilium/prosopon", rev = "REV", features = ["host"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.127"
+
+[profile.wasm-release]
+inherits = "release"
+opt-level = "z"
+lto = true
+panic = "abort"
+```
+
+Put the revision of the clone where both files say `REV`, write `Cargo.lock`, and serve the page:
+
+```
+sed -i.bak "s/REV/$(git -C ../prosopon rev-parse HEAD)/" flake.nix Cargo.toml
+nix run --inputs-from . nixpkgs#cargo -- generate-lockfile
+nix run
+```
+
+In a git repository Nix sees only the files git tracks, so `git add` a new file before you build. What more a page needs:
+
+- **A worker or an audio worklet** (a second script, for another thread): put `worker.ts` or `worklet.ts` beside `main.ts`, and `pageOf` bundles each as `worker.js` or `worklet.js`. A script in plain JavaScript is served as it is. The wasm a worklet instantiates has no loader, so `lib.bareWasmOf { crate, src }` builds a crate to `web/<crate>.wasm` with no loader beside it; hand it to `pageOf` as `assets = "${it}/web"`.
+- **A Linux program of the same workspace:** `lib.programOf { crate, src }`, with `name` where the binary's name is not the crate's, `buildInputs` for the system libraries it links and `libraries` for those it opens when it runs.
+- **One check, here and on CI:** `nix run .#check` (above) reads the `part` matrix of your `.github/workflows/ci.yml`, a `name` and a `run` for each part, and runs every part, or those you name. Each part runs in your flake's `devShells.default`, so give it one with the tools your parts call, and the directory must be a git repository. No `scripts/check.sh` is needed.
+- **The Prodrome:** one revision, this repository's. Rename its two re-exports, and do not name `prodrome-core` or `prodrome-json` yourself:
+
+  ```toml
+  prodrome = { package = "prosopon-prodrome", git = "https://github.com/fulfilium/prosopon", rev = "REV" }
+  prodrome_json = { package = "prosopon-prodrome-json", git = "https://github.com/fulfilium/prosopon", rev = "REV" }
+  ```
+
 ## A program
 
 For a page that keeps something, read [the board](crates/prosopon-board/src/lib.rs) first (`nix run .#prosopon-board`): an event of its own, signed by a key, held in memory, read under one root, and joined with a second copy of itself.
@@ -52,6 +132,7 @@ Write a `Program`, and write a `viewtree::page::Page` only for a page that write
 - `crates/prosopon`: the effects a page asks of its host and the inputs the host answers with
 - `crates/prosopon-counter`, `web/src/counter`: the counter, the smallest page
 - `crates/prosopon-board`, `web/src/board`: one board held twice, a signed event of its own joined by the Prodrome's exchange
+- `crates/prosopon-prodrome`, `crates/prosopon-prodrome-json`: the Prodrome this revision is built with, re-exported for an application to depend on
 - `crates/wire`: writes the TypeScript of the contract (`scripts/wire.sh`)
 - `crates/prosopon-example`, `web/src/example`: a counter, a feed a clock adds to, a keyed list and a block, and tasks kept in a store; `?page=about` is a page that only reads, `?page=lines` a list whose place is in the address, and `?page=dial` a picture the program draws on a canvas
 - `crates/prosopon-slides`, `web/src/slides`, `web/slides/deck.typ`: a slide deck you present from, each slide a page of

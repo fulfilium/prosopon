@@ -1801,6 +1801,7 @@ dependencies = [
  "prodrome-tags",
  "prodrome-term",
  "prodrome-todo",
+ "proptest",
  "sha2",
  "thiserror",
 ]
@@ -1824,6 +1825,8 @@ dependencies = [
  "ed25519-dalek",
  "memchr",
  "prodrome-derive",
+ "serde",
+ "serde_json",
  "sha2",
  "thiserror",
 ]
@@ -2087,6 +2090,20 @@ dependencies = [
  "ts-rs",
  "viewtree",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "prosopon-prodrome"
+version = "0.0.0"
+dependencies = [
+ "prodrome-core",
+]
+
+[[package]]
+name = "prosopon-prodrome-json"
+version = "0.0.0"
+dependencies = [
+ "prodrome-json",
 ]
 
 [[package]]
