@@ -2,7 +2,7 @@ use serde::Serialize;
 use ts_rs::TS;
 use viewtree::Scroll;
 use viewtree::Whose;
-use viewtree::asks::{Clock, Handle};
+use viewtree::asks::{Answerable, Answerer, Handle};
 
 use crate::kept::{Name, Root};
 use crate::never::Never;
@@ -59,7 +59,8 @@ pub enum Effect<A, P, X> {
         instead: Vec<Name>,
     },
     /// Forget all this device keeps for the page. Each tab then starts again; where the browser refuses, no tab does, and
-    /// `Input::Kept` answers why through `ask`.
+    /// `Input::Kept` answers why through `ask`. A page that could keep nothing starts again too, unless a database is
+    /// there and cannot be removed.
     Forget {
         ask: A,
     },
@@ -174,15 +175,23 @@ pub fn told<H, A, S, P, X: Asks<A, Handle>>(
     effect.map(|a| ask(Slot::Asked(a)))
 }
 
-impl<P, X> Clock for Effect<Handle, P, X> {
-    fn clock(&self) -> Option<Handle> {
+impl<P, X> Answerable for Effect<Handle, P, X> {
+    fn answerer(&self) -> Option<Answerer> {
         match self {
-            Effect::Timer { ask, .. } => Some(*ask),
-            Effect::Again { .. }
+            Effect::Timer { ask, .. } => Some(Answerer::Clock(*ask)),
+            Effect::Keep {
+                ask,
+                whose: Whose::Person,
+                ..
+            } => Some(Answerer::Keeping(*ask)),
+            Effect::Keep {
+                whose: Whose::Outside,
+                ..
+            }
+            | Effect::Again { .. }
             | Effect::Rendered { .. }
             | Effect::Get { .. }
             | Effect::Post { .. }
-            | Effect::Keep { .. }
             | Effect::Forget { .. }
             | Effect::Focus { .. }
             | Effect::Scroll { .. }
