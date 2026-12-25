@@ -71,8 +71,11 @@ export namespace scroll {
   const shownAt = (b: Element, n: Element): number => n.getBoundingClientRect().top - top(b)
   const offsetOf = (b: Element, n: Element): number => shownAt(b, n) + b.scrollTop
   const nodeOf = (root: Element, field: string): Element | null => root.querySelector(`[data-field="${CSS.escape(field)}"]`)
-  // The sticky header covers the top of the page's own box, and of no other.
-  const covered = (box: Element): number => (page(box) ? (document.querySelector("body > header")?.getBoundingClientRect().bottom ?? 0) : 0)
+  // What sticks to the top of the page's own box covers it, and no other box: the header, and over a talk the bar of its page.
+  const covered = (box: Element): number => {
+    const sticks = page(box) ? [document.querySelector("body > header"), talkOf(box)?.closest(".writing")?.querySelector(":scope > .shell-bar")] : []
+    return Math.max(0, ...sticks.map(e => e?.getBoundingClientRect().bottom ?? 0))
+  }
 
   // Where the box shows what it scrolls: under its header, and above what stands at its foot (`floor.ts`).
   export const open = (box: Element): View => {
@@ -242,23 +245,27 @@ export namespace scroll {
   export type Cause = "Press" | "Show" | "Told"
 
   // After a step's patches. A talk drawn for the first time opens at its end, and a message the reader sends shows it. A
-  // message that comes to a held end comes into view, up to its beginning when it is higher than the box.
-  export const settle = (box: Element, cause: Cause): void => {
+  // message that comes to a held end comes into view, up to its beginning when it is higher than the box. Answers whether
+  // the reader sent one: they have then left the place that rows waited for.
+  export const settle = (box: Element, cause: Cause): boolean => {
     const b = of_(box)
     reserve(b)
     const log = talkOf(box)
     const now = log === undefined ? undefined : saidOf(log)
-    if (b.placed.type === "Top" || log === undefined || now === undefined) return hold(b)
+    if (b.placed.type === "Top" || log === undefined || now === undefined) return (hold(b), false)
     const had = saids.get(log)
     const opens = had === undefined || !(log.contains(had.first) || log.contains(had.last))
-    if (opens || (cause === "Press" && now.last !== had.last && now.last.querySelector(":scope > .mine") !== null)) {
+    const sent = !opens && cause === "Press" && now.last !== had.last && now.last.querySelector(":scope > .mine") !== null
+    if (opens || sent) {
       forgotten(b)
       elsewhere(b)
       box.scrollTop -= above(box, log) - parseFloat(getComputedStyle(log).scrollMarginBottom)
-      return hold(b)
+      hold(b)
+      return sent
     }
     const came = had.last === now.last && now.height > had.height ? now.last : had.last.nextElementSibling
     hold(b, came === null ? undefined : Math.max(0, came.getBoundingClientRect().top - open(box).top))
+    return false
   }
 
   // After what stands at the box's foot, or the box itself, changed its height.

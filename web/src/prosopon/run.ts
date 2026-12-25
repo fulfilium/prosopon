@@ -83,7 +83,12 @@ export namespace run {
         const measured = drawn()
         const kept = measured && effects.some(keeps) ? scroll.anchor(box()) : null
         dom.apply(bytes)
-        if (measured) (grow.all(root), scroll.settle(box(), cause))
+        if (measured) {
+          grow.all(root)
+          // The model has taken nothing since, so this has no effects or listeners of its own.
+          const waited = scroll.settle(box(), cause) ? page.show() : undefined
+          if (waited !== undefined) (dom.apply(waited), scroll.settle(box(), "Told"))
+        }
         if (kept !== null) scroll.keep(kept)
         if (place.length > 0) still.keep(box(), place)
         // Its listeners change before any of its effects is performed, so an effect may name one the step starts.
