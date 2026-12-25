@@ -2128,19 +2128,28 @@ body:has(#view.tiled) {
   flex: 1;
 }
 
-/* The words of an empty body stand where its first thing will. */
-.writing > .pile-without {
+/* A talk grows from its foot: it takes the height its page has to spare, through the boxes and columns that hold it.
+   Every other body is read from its top. */
+.writing > .shell-bar + *:has(.talk),
+.writing > .shell-bar + * :has(.talk):not(.layout-row, .layout-halves, .layout-stack, .layout-tiles) {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: flex-end;
 }
 
-.writing > .pile-without > .status {
+.writing > .shell-bar + * :is(.talk, :has(.talk)) {
+  flex: 1;
+}
+
+/* The words of a talk with no message stand where its first one will. */
+.talk > .pile-without {
+  align-items: center;
+}
+
+.talk > .pile-without > .status {
   color: var(--note);
 }
 
-.writing > .pile-without > .button {
+.talk > .pile-without > .button {
   align-self: auto;
   margin-inline-start: 0;
 }
