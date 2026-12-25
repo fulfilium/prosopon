@@ -35,7 +35,43 @@ function spend(): void {
   }, true)
 }
 
+// Whether a key is the focused control's own: what is typed into a field, or Space and Enter on the control the person
+// reached with the keyboard.
+const theirs = (ev: KeyboardEvent, at: Element, reached: Element | null): boolean =>
+  at.matches(":read-write, select, input[type=range]") || (at === reached && activates(ev))
 
+const off = (e: Element): boolean => e.matches(':disabled, [aria-disabled="true"]') || e.closest("[inert]") !== null
+
+let shortcutting = false
+
+/** Lets a key press the element that names it in `aria-keyshortcuts`, wherever the person is on the page. */
+export function shortcuts(): void {
+  if (shortcutting) return
+  shortcutting = true
+  // A finger's focus and a keyboard's differ only as the focus comes: a key that follows makes either one visible.
+  let reached: Element | null = null
+  addEventListener("focusin", ev => (reached = ev.target instanceof Element && ev.target.matches(":focus-visible") ? ev.target : null), true)
+  // In the capture phase, so that a button the finger left focused does not press itself with another button's key.
+  addEventListener("keydown", ev => {
+    if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) return
+    if (document.activeElement !== null && theirs(ev, document.activeElement, reached)) return
+    const name = ev.key === " " ? "Space" : ev.key
+    const named = [...document.querySelectorAll(`[aria-keyshortcuts~="${CSS.escape(name)}"]`)].filter(e =>
+      e.checkVisibility({ visibilityProperty: true }))
+    if (named.length === 0) return
+    ev.preventDefault()
+    ev.stopPropagation()
+    if (ev.repeat) return
+    // The last layer is the one on top.
+    const over = [...document.querySelectorAll("[data-layer]")].at(-1)
+    const button = named.find(e => (over === undefined || over.contains(e)) && !off(e))
+    if (button === undefined) return
+    // A click no pointer made, with the key's instant: what every press listener reads as a press that says its own.
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true })
+    Object.defineProperty(click, "timeStamp", { value: ev.timeStamp })
+    button.dispatchEvent(click)
+  }, true)
+}
 
 /** Says each press of `e` to `say` with its moment, until the returned function is called. */
 export function pressed(e: Element, on: PressOn, say: (moment: number) => void): () => void {

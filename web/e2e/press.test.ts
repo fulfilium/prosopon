@@ -1,5 +1,5 @@
 // `press.ts` over a page of its own: the instant of a press, and that a press which acted as it began does nothing more,
-// whatever stands under the finger by then.
+// whatever stands under the finger by then. And the keys that press a button from anywhere on the page.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -30,6 +30,23 @@ writeFileSync(
     turns.textContent = "Stop"
     pressed(turns, "press", () => said.push(["stop", 0]))
   })
+</script>`,
+);
+
+writeFileSync(
+  join(site, "keys.html"),
+  `<!doctype html><meta charset="utf-8"><style>button, input { display: block; width: 200px; height: 40px }</style>
+<button id="other">Other</button><input id="field"><button id="play" aria-keyshortcuts="Space Enter">Play</button>
+<button id="back" aria-keyshortcuts="PageDown">Back</button><button id="second" aria-keyshortcuts="Space">Second</button>
+<script type="module">
+  import { pressed, shortcuts } from "./press.js"
+  window.said = []
+  addEventListener("keydown", ev => (window.went = Math.round(Date.now() - (performance.now() - ev.timeStamp))), true)
+  // What a page's own key subscription hears.
+  document.addEventListener("keydown", ev => ev.key === " " && said.push(["page", 0]))
+  shortcuts()
+  for (const id of ["other", "play", "back", "second"])
+    pressed(document.getElementById(id), id === "back" ? "down" : "press", moment => said.push([id, moment]))
 </script>`,
 );
 
@@ -89,4 +106,88 @@ scene("the press that acted as it began does nothing to the button that stands t
     for (const step of ["Down", "Repeat", "Up"] as const) await page.key(step, key);
     assert.deepEqual(await acts(), ["record"], `the key ${JSON.stringify(key)}`);
   }
+});
+
+const openKeys = async (): Promise<void> => {
+  await page.navigate(`${address}keys.html`);
+  await page.waitFor(`window.said !== undefined`);
+};
+const stroke = async (key: string): Promise<void> => {
+  await page.key("Down", key);
+  await page.key("Up", key);
+};
+const fresh = (): Promise<unknown> => page.evaluate(`void (said.length = 0)`);
+const set = (id: string, name: string, value: string): Promise<unknown> =>
+  page.evaluate(`document.getElementById("${id}").setAttribute("${name}", "${value}")`);
+
+scene("a key presses the button that names it, with the key's instant, also after a finger pressed another", async () => {
+  await openKeys();
+  for (const key of [" ", "Enter", "PageDown"]) {
+    await stroke(key);
+    const late = await page.evaluate<number>(`Math.abs(said.at(-1)[1] - went)`);
+    assert.ok(late <= 2, `the key ${JSON.stringify(key)} told an instant ${late} ms from its own`);
+  }
+  assert.deepEqual(await acts(), ["play", "play", "back"]);
+  for (const id of ["other", "back"]) {
+    await page.click(`#${id}`);
+    await fresh();
+    await stroke(" ");
+    await stroke("Enter");
+    assert.deepEqual(await acts(), ["play", "play"], `after a press of ${id}`);
+  }
+});
+
+scene("a button reached with the keyboard keeps its Space and Enter, and not another button's key", async () => {
+  await openKeys();
+  await stroke("Tab");
+  await stroke(" ");
+  await stroke("Enter");
+  await stroke("PageDown");
+  assert.deepEqual((await acts()).filter((name) => name !== "page"), ["other", "other", "back"]);
+});
+
+scene("a field keeps the key, and a chord is the browser's", async () => {
+  await openKeys();
+  await page.click("#field");
+  await stroke(" ");
+  assert.equal(await page.evaluate(`document.getElementById("field").value`), " ");
+  assert.deepEqual(await acts(), ["page"]);
+  await page.evaluate(`document.activeElement.blur(), void (said.length = 0)`);
+  await page.evaluate(`document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }))`);
+  assert.deepEqual(await acts(), []);
+});
+
+scene("a held key presses once", async () => {
+  await openKeys();
+  for (const step of ["Down", "Repeat", "Repeat", "Up"] as const) await page.key(step, " ");
+  assert.deepEqual(await acts(), ["play"]);
+});
+
+scene("of two buttons the first that is on has the key, and a button that is off has none", async () => {
+  await openKeys();
+  await set("play", "disabled", "");
+  await stroke(" ");
+  await set("second", "aria-disabled", "true");
+  await stroke(" ");
+  // Both are shown, so the key is still theirs and the page does not hear it.
+  assert.deepEqual(await acts(), ["second"]);
+  await fresh();
+  await set("play", "style", "display: none");
+  await set("second", "style", "visibility: hidden");
+  await stroke(" ");
+  assert.deepEqual(await acts(), ["page"]);
+});
+
+scene("under a sheet nothing is pressed, and a button on the sheet that names the key has it", async () => {
+  await openKeys();
+  await page.evaluate(`document.body.insertAdjacentHTML("beforeend", '<div data-layer="s"><button id="close">Close</button></div>')`);
+  await page.evaluate(`document.getElementById("close").addEventListener("click", () => said.push(["close", 0]))`);
+  await page.click("#close");
+  await fresh();
+  await stroke(" ");
+  await stroke("PageDown");
+  assert.deepEqual(await acts(), []);
+  await set("close", "aria-keyshortcuts", "Space");
+  await stroke(" ");
+  assert.deepEqual(await acts(), ["close"]);
 });
