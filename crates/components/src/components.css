@@ -305,7 +305,7 @@
   overflow-wrap: break-word; /* a word breaks only when the line cannot hold it */
   padding: var(--s-near) var(--s-with);
   text-align: center;
-  border: 0;
+  border: 2px solid var(--control-edge); /* where no edge is asked for, the whole border is none */
   border-radius: var(--r-control);
   background: none;
   color: var(--act);
@@ -336,7 +336,8 @@
   .button:active:not([aria-disabled="true"], [aria-busy="true"])::after {
     content: "";
     position: absolute;
-    inset: -2%;
+    inset: calc(-2% - 2px); /* over the edge too */
+    border-radius: inherit;
   }
 }
 
@@ -390,6 +391,12 @@
 
 .button .why {
   font: var(--t-note);
+}
+
+/* A wait hides the button and draws its background again: the edge is drawn again with it. */
+.button:not(.main)[aria-busy="true"]::before {
+  margin: -2px;
+  border: inherit;
 }
 
 /* The way back (`shell::Back`) is the quietest act of its page. */
@@ -718,7 +725,7 @@
    Forced colours drop shadows, so there the edge is an outline, and a thicker one marks the focus. */
 .field-input {
   --field-line: 1px;
-  --field-stroke: var(--field-edge, var(--edge));
+  --field-stroke: var(--control-edge, var(--edge));
   --field-ring: -2px;
   box-sizing: border-box;
   width: 100%;
@@ -851,7 +858,7 @@ textarea.field-input {
 
 .field:has(> .once-left) > .field-input:focus {
   --field-line: 1px;
-  --field-stroke: var(--field-edge, var(--edge));
+  --field-stroke: var(--control-edge, var(--edge));
   --field-ring: -2px;
 }
 
