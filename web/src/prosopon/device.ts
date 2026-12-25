@@ -86,6 +86,18 @@ export namespace device {
       tx.onabort = () => failed(tx.error)
     })
 
+  // All that `asks` asks for, or nothing of it. A browser can refuse a write as it is asked for, with an exception, and
+  // would then commit what was asked for before it. The commit is asked for in the task of the last request.
+  const whole = async <V>(tx: IDBTransaction, asks: () => V | Promise<V>): Promise<V> => {
+    const asked = await (async () => asks())().catch(x => {
+      tx.abort()
+      throw x
+    })
+    tx.commit()
+    await ended(tx)
+    return asked
+  }
+
   const connected = (name: string): Promise<IDBDatabase> =>
     new Promise((done, failed) => {
       const request = indexedDB.open(`kept ${name}`)
@@ -149,11 +161,6 @@ export namespace device {
     }
     const [names, all] = await Promise.all([named(tx, mark), stored(tx, mark)])
     for (const name of all.keys()) if (!names.has(name)) tx.objectStore(THINGS).delete(under(mark, name))
-  }
-
-  const clean = async (tx: IDBTransaction): Promise<void> => {
-    await swept(tx)
-    await ended(tx)
   }
 
   // Before there were roots the mark stood under another key and every thing was kept for itself, so each becomes a root.
@@ -220,11 +227,13 @@ export namespace device {
     const reading = async (): Promise<IDBTransaction> => (await db).transaction([THINGS, ROOTS])
 
     const first = await writing()
-    const old = await carried(first)
-    const mark = await got(markIn(first))
-    await swept(first)
-    const { came: held } = await differs(first, mark, new Map())
-    await ended(first)
+    const [old, mark, held] = await whole(first, async () => {
+      const old = await carried(first)
+      const mark = await got(markIn(first))
+      await swept(first)
+      const { came } = await differs(first, mark, new Map())
+      return [old, mark, came] as const
+    })
     const lasting = await navigator.storage.persisted()
 
     // Something may have been kept, replaced or forgotten. A tab that slept through the word of it looks when it is shown again.
@@ -251,14 +260,14 @@ export namespace device {
           const [there, names] = await Promise.all([got(markIn(tx)), named(tx, mark)])
           if (there === mark && lent.some(name => !names.has(name))) return "Lacks"
         }
-        const [things, relation] = [tx.objectStore(THINGS), tx.objectStore(ROOTS)]
-        for (const root of instead) relation.delete(under(mark, root))
-        for (const { thing, rests } of roots) for (const of of [thing, ...rests]) relation.put(true, [mark, thing.name, nameOf(of)])
-        for (const [name, of] of brought) of.forEach((piece, place) => things.put(piece, [mark, name, place]))
-        if (whose === "Person") for (const of of all) things.put(true, [mark, nameOf(of), "person"])
-        const now = markIn(tx)
-        tx.commit()
-        await ended(tx)
+        const now = await whole(tx, () => {
+          const [things, relation] = [tx.objectStore(THINGS), tx.objectStore(ROOTS)]
+          for (const root of instead) relation.delete(under(mark, root))
+          for (const { thing, rests } of roots) for (const of of [thing, ...rests]) relation.put(true, [mark, thing.name, nameOf(of)])
+          for (const [name, of] of brought) of.forEach((piece, place) => things.put(piece, [mark, name, place]))
+          if (whose === "Person") for (const of of all) things.put(true, [mark, nameOf(of), "person"])
+          return markIn(tx)
+        })
         if (now.result !== mark) {
           restart()
           // The page starts again, so nobody waits for this answer.
@@ -271,7 +280,7 @@ export namespace device {
       if (!lasting) void navigator.storage.persist()
       tabs.postMessage(null)
       // The keep is done whatever comes of this: what it leaves, the next opening deletes.
-      if (instead.length > 0) await writing().then(clean).catch(() => {})
+      if (instead.length > 0) await writing().then(tx => whole(tx, () => swept(tx))).catch(() => {})
       void stirred()
       return "Kept"
     }
@@ -286,11 +295,11 @@ export namespace device {
     const forget: T["forget"] = async () => {
       try {
         const tx = await writing()
-        tx.objectStore(THINGS).clear()
-        tx.objectStore(ROOTS).clear()
-        tx.objectStore(ROOTS).put(crypto.randomUUID(), SET)
-        tx.commit()
-        await ended(tx)
+        await whole(tx, () => {
+          tx.objectStore(THINGS).clear()
+          tx.objectStore(ROOTS).clear()
+          tx.objectStore(ROOTS).put(crypto.randomUUID(), SET)
+        })
       } catch (x) {
         return refused(x)
       }

@@ -246,6 +246,21 @@ browser.scene("with no room for the new beside the old, the old stays; a replace
   assert.deepEqual(await shown(browser.page), ["new"]);
 });
 
+browser.scene("a replacement or a forgetting whose write the browser refuses as it is asked for leaves the old whole", async () => {
+  await opens(browser.page, "refused");
+  await browser.page.evaluate(`window.put = IDBObjectStore.prototype.put; window.refuses = (name) => { IDBObjectStore.prototype.put = () => { throw new DOMException("no", name); }; }`);
+  assert.equal(await replace(browser.page, `"old"`, "[]"), "Kept");
+  await browser.page.evaluate(`refuses("QuotaExceededError")`);
+  assert.equal(await replace(browser.page, `"new"`, `["old"]`), "NoRoom");
+  await browser.page.evaluate(`refuses("InvalidStateError")`);
+  assert.equal(await replace(browser.page, `"new"`, `["old"]`), "Barred");
+  assert.equal(await browser.page.evaluate("kept.forget()"), "Barred");
+  assert.equal(await browser.page.evaluate("restarts"), 0);
+  await browser.page.evaluate("IDBObjectStore.prototype.put = put; undefined");
+  await opens(browser.page, "refused");
+  assert.deepEqual(await shown(browser.page), ["old"]);
+});
+
 browser.scene("a replacement is there, and the old is not, after its tab is closed at once", async () => {
   for (let n = 1; n <= 6; n++) {
     const tab = await browser.tab();
