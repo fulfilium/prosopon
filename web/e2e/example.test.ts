@@ -491,4 +491,8 @@ app.scene("the dial's hand goes round, and for a person who asked for less motio
   assert.notEqual(await app.page.evaluate(picture), four, "the dial takes the dark colours");
   await app.page.screenshot(join(SHOTS, "dial-3-dark.png"));
   await app.page.readerMedia("light", "no-preference");
+  await app.page.viewport(...WIDE);
+  await app.page.evaluate(frames);
+  await app.page.screenshot(join(SHOTS, "dial-4-wide.png"));
+  await app.page.viewport(...PHONE);
 });
