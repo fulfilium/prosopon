@@ -147,7 +147,7 @@ is named in it. `web/test/framework.test.ts` holds the TypeScript to the same ru
 
 ## The contract is declared once, in Rust
 
-`web/src/wire/generated/viewtree.ts` and `prosopon.ts` are written from the crates' `contract::typescript`
+The files of `web/src/wire/generated/` (`viewtree.ts`, `prosopon.ts` and others) are written from the crates' `contract::typescript`
 by `crates/wire` (`scripts/wire.sh`) and are not committed. `prosopon.ts` carries `Effect`, `Input`, `Sub`,
 `Reply`, `Behind` and `Nothing` with the application's types as parameters, so an application
 instantiates them in a few lines. `slides.ts` holds the types of the deck's own effect. `Slot` is not in
@@ -160,9 +160,11 @@ how long an offer stays. The application also supplies the handlers of the effec
 its own registers, address or tiles (`Again`, `Rendered`, `Go`, `Replace`, `Leave`, `Back`,
 `Release`, `Press`), and the listeners for sources that read its own state (`Hold`, `Watch`).
 An effect of the application's own (the `X` of `Effect`) has an ask `Waits<A, T>`, and the page's script performs it with a
-function that answers with a `T`; `plain.mount` takes one function for each case of `X` as `own`, and a missing one, one too
-many or one that answers with another type does not compile. A refusal that the program expects is a case of its `T`. A
-function that throws is a fault: the console tells it, and the program hears `Unreached`. A stream of the application's own
+function that answers with a `T`; `plain.mount<S, V, C, X>` takes one function for each case of `X` as `own`, and a missing one,
+one too many or one that answers with another type does not compile. The page has to name `X`: where it leaves the types out,
+nothing ties it to its program, and an effect without a function throws when the program first asks for it. A refusal that
+the program expects is a case of its `T`. A function that throws, or answers with what JSON cannot hold, is a fault: the
+console tells it, and the program hears `Unreached`. A stream of the application's own
 comes from a `Waits<W, T>`, and `sources.says` gives the script the function that says a `T`.
 `sources.keys` listens for the keys a `Keys` source names, since which keys a page wants is its own and
 how a browser reports one is not. A framework wrapper over those would only call a port, so they stay out.

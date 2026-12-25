@@ -1,6 +1,6 @@
 // The deck's page: the framework's host over the deck's program (`crates/prosopon-slides`) and what this page gives
 // it. The deck is `deck.typ`, which `typeset` compiles in the page: each slide's block is a page of it, and the
-// effect of the program's own, `Pages`, is told their count and notes. The program names the keys it listens to, and
+// page answers `Pages`, an effect of the program's own, with their count and notes. The program names the keys it listens to, and
 // `sources.keys` hears them. It asks the address to hold the slide (`Replace`), which is `history.replaceState`, and is
 // told when the address moves (`sources.address`). A deck the address names has its place in the server that served the page
 // (`serve.mjs`): the program writes it with a POST and hears it as a stream, which `sources.open` keeps open. It reaches
