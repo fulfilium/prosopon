@@ -10,11 +10,13 @@ use crate::{Diagnostic, Typesetter, text};
 pub struct Pdf {
     pub bytes: Vec<u8>,
     pub pages: usize,
-    /// The characters drawn as an empty box, since no font the text may use holds them. Typst needs a font to draw the
-    /// box with: Libertinus Serif among the fonts gives it one, unless the source turns `fallback` off or limits a font
-    /// with `covers`. Without one it can leave a character out of the page, and the character is not here either.
-    /// The text inside a picture or a tiling is not looked at.
-    pub undrawn: BTreeSet<char>,
+    /// The grapheme clusters (a letter with the marks written on it) of each run of the text that are drawn, in whole or
+    /// in part, as an empty box: where no font the text may use holds a character, Typst boxes it with what it shapes it
+    /// with, such as its marks or the rest of its ligature. A change of style or script can end a run inside a letter.
+    /// Typst needs a font to draw the box with: Libertinus Serif among the fonts gives it one, unless the source turns
+    /// `fallback` off or limits a font with `covers`. Without one it can leave a letter out of the page, and the letter
+    /// is not here either. The text inside a picture or a tiling is not looked at.
+    pub undrawn: BTreeSet<String>,
     pub warnings: Vec<Diagnostic>,
 }
 
@@ -72,6 +74,16 @@ mod tests {
             .set_file("/main.typ", "né 日 #box[本] é日")
             .expect("a path");
         let pdf = typesetter.compile_pdf("/main.typ").expect("it compiles");
-        assert_eq!(pdf.undrawn.into_iter().collect::<String>(), "日本");
+        assert_eq!(pdf.undrawn, ["日", "本"].map(String::from).into());
+    }
+
+    #[test]
+    fn a_mark_that_no_font_holds_is_named_with_its_digit() {
+        let mut typesetter = typesetter();
+        typesetter
+            .set_file("/main.typ", "1\u{670} and 1")
+            .expect("a path");
+        let pdf = typesetter.compile_pdf("/main.typ").expect("it compiles");
+        assert_eq!(pdf.undrawn, ["1\u{670}"].map(String::from).into());
     }
 }
