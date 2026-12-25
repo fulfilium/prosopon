@@ -41,7 +41,7 @@ export namespace host {
 
   // The parts of the page's own: `draw` makes the element a view names, `refresh` brings it to new props, and `gone` lets
   // it go.
-  export type Parts = { readonly draw: painter.Foreign; readonly gone: (n: Node) => void; readonly refresh: painter.Refresh }
+  export type Parts = { readonly draw: painter.Foreign; readonly gone: painter.Gone; readonly refresh: painter.Refresh }
 
   // What the application hands the host to mount one program.
   export type Spec<I extends Input, E extends Effect, K, V, X> = {
