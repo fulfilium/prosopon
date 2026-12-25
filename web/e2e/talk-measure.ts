@@ -36,7 +36,7 @@ const ARM = `(() => {
   return true;
 })()`;
 
-const ROWS = `document.querySelectorAll(".talk .message").length`;
+const ROWS = `document.querySelectorAll(".prosopon-talk .prosopon-message").length`;
 
 for (const messages of TALKS) {
   app.scene(`a letter arrives in a talk of ${messages}`, async () => {
