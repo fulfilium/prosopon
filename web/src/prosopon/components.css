@@ -2210,7 +2210,7 @@ body:has(#view.tiled) {
   height: 100%;
 }
 
-/* A number as a picture (`Places`). A place is a box from the start of a scale to `--p`, a share of the scale's
+/* A number as a picture (`Places`, `steps`). A place is a box from the start of a scale to `--p`, a share of the scale's
    length: a bar fills the box, and what marks a place stands at its end. */
 .scale {
   position: relative;
@@ -2332,6 +2332,94 @@ body:has(#view.tiled) {
     margin-block: calc(0.5lh - 0.5rem);
     font: var(--t-item);
   }
+}
+
+/* A line over time that steps (`steps`). Each band begins at its place with a rule, and its name stands on that. */
+.steps {
+  --tall: 16rem;
+  display: grid;
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
+  grid-template-rows: var(--tall) auto;
+  color: var(--note);
+  font: var(--t-note);
+}
+
+.band {
+  grid-area: 1 / 1 / 2 / 3;
+  align-self: end;
+  display: grid;
+  grid-template-columns: subgrid;
+  margin-block-end: calc(var(--p) * var(--tall));
+  border-block-end: 1px solid var(--rule);
+}
+
+.band.now {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.course {
+  grid-area: 1 / 2;
+  display: flex;
+  margin-inline-start: var(--s-with);
+}
+
+/* Two events of one hour stand apart, also in a line of a year. */
+.stretch {
+  position: relative;
+  flex: max(var(--held), 1) 1 4px;
+  transition: flex-grow var(--m-enter) var(--c-enter);
+}
+
+.stretch::before,
+.stretch::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: -1px;
+  border: 0 solid var(--title);
+  transition-property: bottom, height;
+  transition-duration: var(--m-enter);
+  transition-timing-function: var(--c-enter);
+}
+
+.stretch::before {
+  bottom: calc(min(var(--from), var(--p)) * 100% - 1px);
+  height: calc((max(var(--from), var(--p)) - min(var(--from), var(--p))) * 100% + 2px);
+  border-inline-start-width: 2px;
+}
+
+.stretch::after {
+  bottom: calc(var(--p) * 100% - 1px);
+  inset-inline-end: -1px;
+  border-block-end-width: 2px;
+}
+
+/* The line begins and ends with the rules. */
+.stretch:first-child::before,
+.stretch:first-child::after {
+  inset-inline-start: 0;
+}
+
+.stretch:last-child::after {
+  inset-inline-end: 0;
+}
+
+.ends {
+  grid-area: 2 / 2;
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-with);
+  margin-block-start: var(--s-near);
+  margin-inline-start: var(--s-with);
+}
+
+.end:last-child {
+  text-align: end;
+}
+
+.end-value {
+  color: var(--ink);
+  font: var(--t-strong);
 }
 
 @media (forced-colors: active) {

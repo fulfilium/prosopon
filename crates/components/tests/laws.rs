@@ -5,7 +5,7 @@ use components::laws::{
     entry_names_what_it_removes, expanded_is_the_fold, field_is_named_and_said,
     instant_is_its_moment, item_keeps_its_title_and_taps, layout_absent_is_nothing,
     layout_associates, layout_unit, pile_says_why, places, required_is_lit_once,
-    section_names_its_body, talk_is_its_messages, thumb_size,
+    section_names_its_body, steps_cut_in_two_is_one_line, talk_is_its_messages, thumb_size,
 };
 use components::{Answered, column, grouped, list, row};
 use components::{
@@ -16,11 +16,12 @@ use components::{
     Chosen, Disclosure, Fold, Folds, Go, Header, Press, Role, Switch, Tick, button,
     button_unavailable, checkbox, chips, choice, entry, label, toggle, unfolds,
 };
-use components::{Places, Share, Sign, item};
+use components::{Places, Share, Sign, Steps, item, steps};
 use proptest::prelude::*;
 use proptest::test_runner::TestCaseError;
 use std::collections::BTreeMap;
 use std::num::{NonZeroU8, NonZeroU16};
+use std::time::Duration;
 use viewtree::Attr::{AriaControls, AriaExpanded, AriaLabel, Class, Data, Type};
 use viewtree::gap::Mark;
 use viewtree::node::{Never, el};
@@ -746,7 +747,48 @@ fn share() -> impl Strategy<Value = Share> {
     (0u8..=8).prop_map(|eighths| Share::clamped(f64::from(eighths) / 8.0))
 }
 
+/// Shares held for a time, which is often none.
+fn stretches() -> impl Strategy<Value = Vec<(Share, u64)>> {
+    proptest::collection::vec((share(), 0u64..4), 1..12)
+}
+
+fn path(stretches: &[(Share, u64)]) -> Option<Steps> {
+    let levels = stretches
+        .iter()
+        .map(|(share, held)| Steps::level(*share, Duration::from_millis(*held)));
+    levels.reduce(Steps::then)
+}
+
+fn drawn_path(line: &Steps) -> Node<()> {
+    let bands = [("low", Share::EMPTY), ("high", Share::clamped(0.5))];
+    steps(line, bands, [("a", "then"), ("b", "now")], "It moved.")
+}
+
 proptest! {
+    /// Law 1 of a line that steps: cut at an event or inside a stretch, it is the same line.
+    #[test]
+    fn a_line_cut_in_two_is_the_same_line(before in stretches(), at in (share(), 0u64..4, 0u64..4), after in stretches()) {
+        let (share, first, rest) = at;
+        let whole = [before.clone(), vec![(share, first + rest)], after.clone()].concat();
+        let sides = [[before, vec![(share, first)]].concat(), [vec![(share, rest)], after].concat()];
+        let whole = path(&whole).ok_or_else(|| TestCaseError::fail("a line"))?;
+        let cut = sides.iter().filter_map(|side| path(side)).reduce(Steps::then);
+        let cut = cut.ok_or_else(|| TestCaseError::fail("a line"))?;
+        prop_assert_eq!(&whole, &cut);
+        steps_cut_in_two_is_one_line(&drawn_path(&whole), &drawn_path(&cut), "It moved.");
+    }
+
+    /// Law 2: every change of the share is drawn, also one that is held for no time, and nothing else is.
+    #[test]
+    fn a_line_steps_at_each_change(stretches in stretches()) {
+        let line = path(&stretches).ok_or_else(|| TestCaseError::fail("a line"))?;
+        let mut shares: Vec<String> = stretches.iter().map(|(share, _)| share.get().to_string()).collect();
+        shares.dedup();
+        let drawn = places(&drawn_path(&line)).into_iter();
+        let drawn: Vec<String> = drawn.filter(|(class, _)| class == "stretch").map(|(_, at)| at).collect();
+        prop_assert_eq!(drawn, shares);
+    }
+
     /// An unknown share draws no bar, which is not the bar of a share that is none, and a mark at a bar's value has the
     /// bar's own place.
     #[test]

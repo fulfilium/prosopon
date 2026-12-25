@@ -52,7 +52,7 @@ pub use label::{Count, Label, label};
 pub use layers::{Focus, Key, Layer, LayerId, Layers, Opener, Told};
 pub use layout::{Layout, column, halves, numbered, row, rows, section, stack, tiles};
 pub use lists::{Answered, Empty, Pile, grouped, list};
-pub use scale::{Places, Sign};
+pub use scale::{Places, Sign, Steps, steps};
 pub use scene::Share;
 pub use settle::Settle;
 pub use sheet::{Seat, Sheet};

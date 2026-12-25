@@ -1,10 +1,14 @@
-//! Places on one scale from none to all, which is a [`Share`], along a row ([`Places`]). A place is a box from the start of the scale to the share, which the CSS reads as `--p`.
+//! Places on one scale from none to all, which is a [`Share`]: along a row ([`Places`]), and up a line over time
+//! ([`Steps`]). In both a place is a box from the start of the scale to the share, which the CSS reads as `--p`.
+
+use std::time::Duration;
 
 use viewtree::Attr::{AriaLabel, Class, Data, Role};
-use viewtree::node::{El, el};
-use viewtree::{Node, Tag};
+use viewtree::node::{El, el, text};
+use viewtree::{Node, Tag, view};
 
 use crate::Share;
+use crate::catalogue::Catalogued;
 
 const PLACE: viewtree::Attr = Data("prop-p");
 
@@ -107,4 +111,191 @@ fn place<A>(class: &'static str, at: Share) -> El<A> {
     el(Tag::Div)
         .set(Class, class)
         .set(PLACE, at.get().to_string())
+}
+
+/// A share held for a time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Stretch {
+    share: Share,
+    held: Duration,
+}
+
+/// A share over time that is level between events: [`Steps::level`], and [`Steps::then`] what came after. It keeps every
+/// event in its order, also two at one moment. Neighbours at one share are one stretch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Steps {
+    before: Vec<Stretch>,
+    last: Stretch,
+}
+
+impl Steps {
+    /// `share`, held for a time that may be none.
+    #[must_use]
+    pub fn level(share: Share, held: Duration) -> Self {
+        Self {
+            before: Vec::new(),
+            last: Stretch { share, held },
+        }
+    }
+
+    /// This line, and `next` after its end.
+    #[must_use]
+    pub fn then(self, next: Self) -> Self {
+        next.before
+            .into_iter()
+            .chain([next.last])
+            .fold(self, Self::and)
+    }
+
+    fn and(mut self, next: Stretch) -> Self {
+        if next.share == self.last.share {
+            self.last.held = self.last.held.saturating_add(next.held);
+        } else {
+            self.before.push(std::mem::replace(&mut self.last, next));
+        }
+        self
+    }
+}
+
+/// A line over time that steps. Each of `bands` is a name and the share where it begins, and the one where the line ends
+/// stands out. `ends` are the value and the time at the start and at the end. A reader who does not see the line hears `said`.
+///
+/// ```
+/// use components::{Share, Steps, steps};
+/// use std::time::Duration;
+/// let days = |n: u64| Duration::from_secs(n * 86_400);
+/// let line = Steps::level(Share::clamped(0.3), days(4)).then(Steps::level(Share::clamped(0.7), days(9)));
+/// let bands = [("unlikely", Share::EMPTY), ("likely", Share::clamped(0.5))];
+/// let picture = steps::<()>(&line, bands, [("30%", "3 May"), ("70%", "16 May")], "It rose.");
+/// ```
+#[must_use]
+pub fn steps<A>(
+    line: &Steps,
+    bands: impl IntoIterator<Item = (impl Into<String>, Share)>,
+    ends: [(impl Into<String>, impl Into<String>); 2],
+    said: impl Into<String>,
+) -> Node<A> {
+    let bands: Vec<(String, Share)> = bands
+        .into_iter()
+        .map(|(name, at)| (name.into(), at))
+        .collect();
+    let stretches = || line.before.iter().chain([&line.last]);
+    let first = stretches().take(1);
+    let course: Vec<_> = stretches()
+        .zip(first.chain(stretches()))
+        .map(|(now, before)| {
+            el(Tag::Div)
+                .set(Class, "stretch")
+                .set(Data("prop-held"), now.held.as_millis().to_string())
+                .set(Data("prop-from"), before.share.get().to_string())
+                .set(PLACE, now.share.get().to_string())
+                .node()
+        })
+        .collect();
+    let reached = bands
+        .iter()
+        .map(|(_, at)| *at)
+        .filter(|at| *at <= line.last.share)
+        .max_by(|a, b| a.get().total_cmp(&b.get()));
+    let bands: Vec<_> = bands
+        .iter()
+        .map(|(name, at)| {
+            let class = if Some(*at) == reached {
+                "band now"
+            } else {
+                "band"
+            };
+            place(class, *at).child(text(name.clone())).node()
+        })
+        .collect();
+    let ends = Vec::from(ends.map(|(value, time)| {
+        let (value, time): (String, String) = (value.into(), time.into());
+        view! { Div "end" [view! { Div "end-value" [value] }, view! { Div [time] }] }
+    }));
+    el(Tag::Div)
+        .set(Class, "steps")
+        .set(Role, "img")
+        .set(AriaLabel, said.into())
+        .child(bands)
+        .child(view! { Div "course" [course] })
+        .child(view! { Div "ends" [ends] })
+        .node()
+}
+
+#[must_use]
+pub(crate) fn catalogue() -> Vec<Catalogued> {
+    let at = Share::clamped;
+    let bands = || {
+        [
+            ("almost never", 0.0),
+            ("unlikely", 0.18),
+            ("even", 0.4),
+            ("likely", 0.6),
+            ("almost surely", 0.82),
+        ]
+        .map(|(name, from)| (name, at(from)))
+    };
+    let hours = |n: u64| Duration::from_secs(n * 3600);
+    let level = |share, held| Steps::level(at(share), hours(held));
+    let quiet = level(0.5, 24 * 30);
+    // Twenty events, the ninth and the tenth in one hour of one day.
+    let moves = [
+        (0.42, 30),
+        (0.55, 52),
+        (0.5, 20),
+        (0.63, 75),
+        (0.58, 41),
+        (0.7, 18),
+        (0.61, 60),
+        (0.34, 1),
+        (0.66, 1),
+        (0.47, 90),
+        (0.52, 33),
+        (0.44, 47),
+        (0.57, 26),
+        (0.68, 80),
+        (0.62, 15),
+        (0.74, 64),
+        (0.8, 38),
+        (0.71, 22),
+        (0.86, 70),
+        (0.79, 12),
+    ];
+    let busy = moves
+        .into_iter()
+        .fold(level(0.3, 48), |line, (share, held)| {
+            line.then(level(share, held))
+        });
+    crate::catalogue::states(
+        "steps",
+        [
+            (
+                "one event",
+                steps(
+                    &level(0.35, 24 * 9).then(level(0.72, 24 * 16)),
+                    bands(),
+                    [("35%", "3 May"), ("72%", "28 May")],
+                    "It rose from 35% to 72% in one step.",
+                ),
+            ),
+            (
+                "twenty events, two of them in one hour",
+                steps(
+                    &busy,
+                    bands(),
+                    [("30%", "3 May"), ("79%", "10 June")],
+                    "It rose from 30% to 79% in twenty steps.",
+                ),
+            ),
+            (
+                "no event",
+                steps(
+                    &quiet,
+                    bands(),
+                    [("50%", "3 May"), ("50%", "2 June")],
+                    "It has stayed at 50%.",
+                ),
+            ),
+        ],
+    )
 }

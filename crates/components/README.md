@@ -45,6 +45,10 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   over another: `Places::empty().with(Sign::Short, now).with(Sign::Against, goal).with(Sign::Before, then)` is a grey bar, a line
   across it and a circle. The caller says what falls short. In a narrow box the bar has the whole width of the row, under
   the name and the words, and in a wide one it stands between them; the scales of a list are always equally long.
+- `steps(&line, bands, ends, said)` draws a share over time as a line that is level between events. The line is a value:
+  `Steps::level(share, held).then(next)`, where neighbours at one share are one stretch and every event is kept, also two at one
+  moment. The caller gives each band's name and where it begins, the value and the time at both ends, and the sentence for a
+  reader who does not see the line. An event has at least 4 px, so two of one hour stand apart.
 - `rows(parts)` is a list with a row for each part, `numbered(parts)` is the same with a number before each, and
   `section(heading, body)` is a heading over what it names. The part never draws the edge between two rows: the look does.
 - `halves(parts)` is what a page is read by and what it leads to, beside one another on a wide screen.
@@ -107,7 +111,7 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
 - `web/src/prosopon/tokens.css` is `tokens_css(&PLAIN)`, written by `tests/contract.rs`, which fails when the file is stale.
   A page links it first. An application with a look of its own links the file it wrote from its own `Look` instead.
   `web/looks/warm/` holds that of `WARM`, with its three typefaces and their licence.
-- `web/src/prosopon/components.css` gives `.tap` its thumb height, `.choice` its look, `.toggle` (and, as a switch, its track), `.checkbox`, `.button`, `.fold`, `.unfolds`, `.field`, `.scale`, `.sheet` and `.actions` their looks,
+- `web/src/prosopon/components.css` gives `.tap` its thumb height, `.choice` its look, `.toggle` (and, as a switch, its track), `.checkbox`, `.button`, `.fold`, `.unfolds`, `.field`, `.scale`, `.steps`, `.sheet` and `.actions` their looks,
   over the tokens, with no colour and no duration of its own.
 - `components.ts`, written by `scripts/wire.sh`, holds the wire types of `Settle`, `Share`, `Inset` and `Key`.
 - A view hands the CSS a number as `data-prop-x`, which the painter also sets as the custom property `--x`: a sheet's

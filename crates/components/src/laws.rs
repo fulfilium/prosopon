@@ -178,6 +178,29 @@ pub fn places<M>(view: &Node<M>) -> Vec<(String, String)> {
     found
 }
 
+/// A line over time is one picture, which a reader without eyes hears as `said`, and it is the same picture when it is
+/// put together from its two parts at any moment: `cut` draws it from the two sides of a cut, `whole` in one.
+#[doc(alias = "steps")]
+pub fn steps_cut_in_two_is_one_line<M: std::fmt::Debug>(
+    whole: &Node<M>,
+    cut: &Node<M>,
+    said: &str,
+) {
+    assert_eq!(format!("{whole:?}"), format!("{cut:?}"));
+    let mut pictures = Vec::new();
+    whole.elements(&mut |_, e| {
+        if e.attrs.contains(&(Attr::Role, "img".to_owned())) {
+            pictures.push(
+                e.attrs
+                    .iter()
+                    .find(|(a, _)| *a == Attr::AriaLabel)
+                    .map(|(_, v)| v.clone()),
+            );
+        }
+    });
+    assert_eq!(pictures, [Some(said.to_owned())]);
+}
+
 /// An option of a chip row is pressed exactly when `lit` holds it.
 ///
 /// `lit_in_order` says which are held, for each option in order.
