@@ -3,14 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import floor from "../src/prosopon/floor";
-
-const random = (seed: number) => {
-  let state = seed;
-  return (below: number): number => {
-    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-    return (state >>> 8) % below;
-  };
-};
+import random from "./random";
 
 // Few heights, so that ties and hidden things are common.
 const things = (next: (below: number) => number): floor.Thing[] =>

@@ -3,18 +3,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import announce from "../src/prosopon/announce";
+import random from "./random";
 
 type Politeness = "Polite" | "Assertive";
 type Step = { readonly type: "Say"; readonly words: string; readonly politeness: Politeness } | { readonly type: "Reset" };
-
-// A small deterministic generator, so a failing sequence is the same on every run.
-const random = (seed: number) => {
-  let state = seed;
-  return (below: number): number => {
-    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-    return state % below;
-  };
-};
 
 // Three words, so that repeats are common.
 const sequence = (next: (below: number) => number): Step[] =>
