@@ -71,7 +71,7 @@ impl Application for Shell {
   a source that is equal is never started again. A program that listens to nothing leaves it as
   it is.
 - A view is a tree of `node::Node`s whose handlers are messages, never closures. A `Foreign`
-  node is a part another painter draws from its props alone; a page names those painters as the `parts` of its mount.
+  node is a part another painter draws from its key and props; a page names those painters as the `parts` of its mount.
 - `paint::Painter` keeps the last tree and answers the smallest list of `patch::Patch`es;
   `patch::encode` prints them as the bytes `web/src/prosopon` applies.
 - With the `host` feature, `viewtree::export_element!` makes an element a class for the

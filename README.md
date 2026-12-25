@@ -136,7 +136,7 @@ Write a `Program`, and write a `viewtree::page::Page` only for a page that write
 - `crates/prosopon-talk`, `web/src/talk`: a long talk of two on a signed shelf, the page that `web/e2e/talk-measure.ts` times
 - `crates/prosopon-prodrome`, `crates/prosopon-prodrome-json`: the Prodrome this revision is built with, re-exported for an application to depend on
 - `crates/wire`: writes the TypeScript of the contract (`scripts/wire.sh`)
-- `crates/prosopon-example`, `web/src/example`: a counter, a feed a clock adds to, a keyed list and a block, and tasks kept in a store; `?page=about` is a page that only reads, `?page=lines` a list whose place is in the address, and `?page=dial` a picture the program draws on a canvas
+- `crates/prosopon-example`, `web/src/example`: a counter, a feed a clock adds to, a keyed list and a block, and tasks kept in a store; `?page=about` is a page that only reads, `?page=lines` a list whose place is in the address, `?page=dial` a picture the program draws on a canvas, and `?page=films` two films that go on when the person comes back to them
 - `crates/prosopon-slides`, `web/src/slides`, `web/slides/deck.typ`: a slide deck you present from, each slide a page of
   a Typst document
 - `crates/prosopon-store`: a Prodrome store read in a page: the address that names stores, the fetches of their objects and the

@@ -1,0 +1,5 @@
+# Changelog
+
+- `film(source, label, shape)` in `components` is a short film as a part of a page. It starts by itself, without sound, and again at its end; its box has the film's shape before it loads. For a person who asked for less motion it stands at its first picture with a press, "Play". A film that does not load says so in its box. The source is an address the page's `door.owns` accepts, as for an image. A page has nothing to mount for it.
+- A film goes on from where it was when the person comes back to its page, with its picture in the first frame. Its element is held for as long as the browser's history can come back to that page, at most 16 films at once, and it plays and loads nothing while it is out of the page. An application that kept its pages hidden under each other for this can draw one page at a time.
+- `held(parts, most)` in `web/src/prosopon/held.ts` does the same for a page's own `parts` that have a state the view does not say. The `gone` of `host.Parts` is now given the part's kind and key after the element.

@@ -374,6 +374,19 @@ page whose decoration reads something else has its view change the props when th
 The compiler does not check a part's name: a name the page does not have throws when it is drawn. The scene is drawn in the
 page's own units, and the canvas has as many pixels as the screen gives them. `?page=dial` of the example has one of each.
 
+**A film, and a part with a past.** A picture made again from its props is the same picture. A film made again is not: it
+has a time, and what it has loaded, and the view says neither. So `film(source, label, shape)` is one element for as long
+as a person can come back to the place it stands at. When its place is left the element goes out of the page, where the
+browser stops it, and when the person comes back it is put in again and goes on. One that was still loading stops loading,
+and loads again from the same time. The place is the entry of the browser's history that the film was drawn at, so
+going back holds a film and so does going forward again. A new link after going back cuts the later entries off, and then
+their films are let go. `web/src/prosopon/held.ts` does this for any `host.Parts`, and at most 16 films are held at once.
+The library draws `film` in every mount, so a page names nothing for it, and the door's `owns` says which films are the
+application's. `?page=films` of the example has two.
+
+The pictures of `canvas.parts` are not held, because they have no past. A page's own part that has one, such as a map with
+its place and zoom, is written `held(parts, most)`, with a `gone` that lets go of what the element holds.
+
 **Typesetting is a pure function from content to a layer**, memoised outside the frame step:
 
 ```rust
