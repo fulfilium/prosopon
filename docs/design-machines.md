@@ -109,18 +109,18 @@ a struct, whose fields are named (below), and there is no pair of machines, sinc
 loses what it means. An array stays where the parts are interchangeable and the index means nothing else, as the
 voices of a looper do; a list keyed by identity is a `Keyed`. An author mostly writes calls (`let y = self.a.step(t, x); self.b.step(t, y)`).
 
-**The same product in columns.** Thousands of small equal parts, as the partials of a string instrument,
-are the product `i ↦ Mᵢ` again, and stepping each whole is only one way to hold it. A program writes its
-machine over a `Scalar` `X`, which can be added, subtracted and multiplied and nothing else. At `X =
-f32` it is one machine. At `X = Lanes` it is eight, whose equal fields lie side by side. `Lanes` is a
-function from eight places to `f32`, and its arithmetic is `f32`'s at each place, `(a + b)[i] = a[i] +
-b[i]`; the code cannot compare values or reach another place, so place `i` of the machine at `Lanes` is
-the machine at `f32`. `Together(&mut machines)` gives one input to all and adds their outputs: `(x ↦ (x,
-x, …)) ▷ product ▷ sum`. Addition of `f32` does not associate, so the order of the sum is part of the
-meaning: down each lane from the first group to the last, then across the eight lanes from the first. A
-machine that branches on its values cannot be written over a `Scalar`; its product is the array or the
-pool. Where the count is no multiple of eight, the program fills the last group with parts that put out
-0.
+**The same product in columns.** Thousands of small equal parts, as the partials of a string
+instrument, are the product `i ↦ Mᵢ` again, and stepping each whole is only one way to hold it. A
+program writes its machine over a `Scalar` `X`, which can be added, subtracted and multiplied and
+nothing else. At `X = f32` it is one machine. At `X = Lanes` it is eight, whose equal fields lie side
+by side. `Lanes` is a function from eight places to `f32`, and its arithmetic is `f32`'s at each place,
+`(a + b)[i] = a[i] + b[i]`; the code cannot compare values or reach another place, so place `i` of the
+machine at `Lanes` is the machine at `f32`. `Together(&mut machines)` gives one input to all and adds
+their outputs: `(x ↦ (x, x, …)) ▷ product ▷ sum`. Addition of `f32` does not associate, so the order of
+the sum is part of the meaning: down each lane from the first group to the last, then across the eight
+lanes from the first. A machine that branches on its values cannot be written over a `Scalar`; its
+product is the array or the pool. Where the count is no multiple of eight, the program fills the last
+group with parts that put out 0.
 
 **Plain wins, with one helper.** The measurement crate (at 2281abb; its looper has since moved to the
 core's example) wrote the looper (record, stop, overdub, play, a slewed gain, a meter) and its painter three ways: **wired** by combinators handed their state;
