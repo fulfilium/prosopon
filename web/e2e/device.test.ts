@@ -9,6 +9,7 @@ import { execFileSync } from "node:child_process";
 import type { Page } from "../harness/cdp";
 import { suite } from "../harness/harness";
 import { serve } from "./apps";
+import { numbers } from "./numbers";
 
 const browser = await suite("device");
 const BASE = await serve("hosts");
@@ -46,12 +47,6 @@ const keep = (tab: Page, things: readonly string[]): Promise<string> => tab.eval
 const replace = (tab: Page, text: string, instead: string): Promise<string> =>
   tab.evaluate(`(async () => kept.keep(await roots([${text}]), "Person", (await named(${instead})).map(({ name }) => name)))()`);
 const shown = (tab: Page): Promise<string[]> => tab.evaluate("[...shown].sort()");
-
-/** Numbers from a seed, so a failing order is found again. */
-const numbers = (seed: number) => (below: number): number => {
-  seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
-  return (seed >>> 16) % below;
-};
 
 browser.scene("any order and repeat of adds from three tabs is one set, and each tab hears each thing once", async () => {
   const tabs = [browser.page, await browser.tab(), await browser.tab()];

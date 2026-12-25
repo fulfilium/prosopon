@@ -7,6 +7,7 @@
 
 import type device from "../src/prosopon/device";
 import type { Name, Named } from "../src/wire/generated/prosopon";
+import { numbers } from "./numbers";
 
 /** A thing by its number. The last is stored in several pieces. */
 type Id = number;
@@ -35,11 +36,6 @@ const REFUSES = `
   };
 `;
 
-const numbers = (seed: number) => (below: number): number => {
-  seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
-  return (seed >>> 16) % below;
-};
-
 const generated = (below: (n: number) => number): readonly Step[] => {
   const ids = (most: number): Id[] => [...new Set(Array.from({ length: below(most + 1) }, () => below(TEXTS.length)))];
   const op = (): Op => {
@@ -64,8 +60,9 @@ type State = { readonly age: number; readonly edges: ReadonlySet<string>; readon
 const edge = (root: Id, thing: Id): string => `${root} ${thing}`;
 const listed = (ids: Iterable<Id>): string => [...new Set(ids)].sort((a, b) => a - b).join();
 const put = (of: readonly number[], at: number, value: number): readonly number[] => of.map((was, n) => (n === at ? value : was));
-const image = ({ edges }: State): readonly Id[] => [...edges].map(e => Number(e.split(" ")[1]));
-const key = ({ age, edges, tabs }: State): string => `${age}|${[...edges].sort().join()}|${tabs.join()}`;
+const drawn = (edges: Iterable<string>): string => [...edges].sort().join();
+const image = ({ edges }: Pick<State, "edges">): readonly Id[] => [...edges].map(e => Number(e.split(" ")[1]));
+const key = ({ age, edges, tabs }: State): string => `${age}|${drawn(edges)}|${tabs.join()}`;
 
 /** The states after `asked`, if it is done next; none if it could not then be answered as it was. */
 const after = (state: State, { tab, op, answer }: Asked): readonly State[] => {
@@ -178,16 +175,14 @@ const run = async (code: string, seed: number, cases: number): Promise<string | 
     return tab;
   };
 
-  /** The bytes that are on the device, and what the roots name, whatever the mark. */
-  const onDevice = async (name: string): Promise<{ readonly bytes: string; readonly named: string }> => {
+  /** The bytes that are on the device, and which roots name what, whatever the mark. */
+  const onDevice = async (name: string): Promise<{ readonly bytes: string; readonly named: string; readonly relation: string }> => {
     const db = await got(indexedDB.open(`kept ${name}`));
     const tx = db.transaction(["things", "mark"]);
-    const [bytes, relation] = await Promise.all([got(tx.objectStore("things").getAllKeys()), got(tx.objectStore("mark").getAllKeys())]);
+    const [bytes, keys] = await Promise.all([got(tx.objectStore("things").getAllKeys()), got(tx.objectStore("mark").getAllKeys())]);
     db.close();
-    return {
-      bytes: listed((bytes as string[][]).map(([, of]) => idOf(byName, of!))),
-      named: listed(relation.flatMap(of => (Array.isArray(of) ? [idOf(byName, of[2] as string)] : []))),
-    };
+    const edges = new Set(keys.flatMap(of => (Array.isArray(of) ? [edge(idOf(byName, of[1] as Name), idOf(byName, of[2] as Name))] : [])));
+    return { bytes: listed((bytes as string[][]).map(([, of]) => idOf(byName, of!))), named: listed(image({ edges })), relation: drawn(edges) };
   };
 
   /** What is wrong with the order `steps`, if anything is. */
@@ -311,9 +306,9 @@ const run = async (code: string, seed: number, cases: number): Promise<string | 
     await last.kept;
     let seen = "";
     const same = await shows(async () => {
-      const { bytes, named } = await onDevice(name);
-      seen = `the device has the bytes of ${bytes}; the roots name ${named}; the tabs show ${open().map(({ shown }) => listed(shown)).join(" and ")}; it should be ${states.map(state => listed(image(state))).join(" or ")}`;
-      return bytes === named && open().every(({ shown }) => listed(shown) === named) && states.some(state => listed(image(state)) === named);
+      const { bytes, named, relation } = await onDevice(name);
+      seen = `the device has the bytes of ${bytes}; root and thing: ${relation}; the tabs show ${open().map(({ shown }) => listed(shown)).join(" and ")}; it should be ${states.map(({ edges }) => drawn(edges)).join(" or ")}`;
+      return bytes === named && open().every(({ shown }) => listed(shown) === named) && states.some(({ edges }) => drawn(edges) === relation);
     });
     open().forEach(shut);
     return same ? null : seen;
