@@ -33,7 +33,8 @@ pub trait Program {
         None
     }
     /// The writes the model sealed itself and that the store of record has neither taken nor refused. A message that
-    /// takes one out answers the person, so its picture does not wait. A program whose host writes for it
+    /// takes one out answers the person, so its picture does not wait. A program that says of a write when it reached
+    /// somebody keeps it here until then. A program whose host writes for it
     /// ([`Runtime::pend`]) leaves this as it is.
     fn unanswered(_model: &Self::Model) -> BTreeSet<ObjectKey> {
         BTreeSet::new()

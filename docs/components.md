@@ -623,7 +623,7 @@ surface function defined on a structure of §3.
 | form with fields, submit, refusal and cancel | 5 files, 9 forms | `forms` |
 | confirm or undo around an act | 4 | `shell::confirm`, `viewtree::state::Update::undoable` |
 | reads only, of N readings | 4 | `reads` (§6, shown twice) |
-| conversation | 3 | `conversation(items, row, composer)`, defined as `column([lists::list(..), forms::line(..)])` with the newest row kept in view |
+| conversation | 3 | `conversation(items, row, composer)`, defined as `column([lists::list(..), forms::line(..)])` with the newest row kept in view (built as `talk`; `scroll.ts` keeps the end) |
 | master and detail | 3 pairs | `routes`: a choice of the list page and the detail page, joined by `link` |
 
 So every library of §6 clears the rule of three. `conversation` is admitted as one surface function
@@ -839,7 +839,7 @@ Stages in the same wave need nothing from each other and can run at the same tim
     misread lines. Also done: the worked page with a shared part keeps its list with those records, and
     its "Got it" can be undone. A count that is not zero is stored by `records::not_zero`. Also done: one owner
     for the foot of a page (`floor.ts`): a thing says its layer with `data-foot`, and its place, a sheet's
-    cover and the room at the page's end are read off that set.
+    cover and the room at the page's end are read off that set. The phone's keyboard is its lowest layer.
 
 ## 12. The order of the catalogue, and what a page reads as
 

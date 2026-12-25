@@ -5,6 +5,7 @@
 
 pub mod address;
 pub mod ask;
+pub mod contract;
 pub mod deck;
 pub mod hearing;
 pub mod keys;
@@ -17,7 +18,7 @@ use prosopon::Never;
 use viewtree::{Beside, Handle};
 
 pub use address::{Address, Located, Name, Number, Sharing};
-pub use ask::{Ask, Pages};
+pub use ask::{Ask, Own, Pages};
 pub use deck::{Deck, Note, Place, Upcoming};
 pub use hearing::Hearing;
 pub use keys::Key;
@@ -26,8 +27,8 @@ pub use msg::Msg;
 pub use slides::Slides;
 
 /// What `update` asks the host to do: the framework's effects, with the place as the body of a
-/// POST and none of this program's own.
-pub type Effect = prosopon::Effect<Ask, Number, Never>;
+/// POST, and the one of its own.
+pub type Effect = prosopon::Effect<Ask, Number, Own<Ask>>;
 
 /// The name of each ask and source of this program: its pages, its writes of the place, the keys
 /// of the view that is shown and the store's place.

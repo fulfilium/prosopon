@@ -16,6 +16,7 @@ fn main() -> ExitCode {
         ("components.ts", components::contract::typescript()),
         ("sourcefield.ts", sourcefield::contract::typescript()),
         ("tileshost.ts", tileshost::contract::typescript()),
+        ("slides.ts", prosopon_slides::contract::typescript()),
     ];
     let written = std::fs::create_dir_all(&dir).and_then(|()| {
         files
