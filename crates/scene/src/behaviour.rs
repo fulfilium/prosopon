@@ -80,17 +80,18 @@ impl<C: Clock> Time<C> {
     }
 
     /// The time `ns` nanoseconds after the clock began, as a display's clock gives it with a frame. The number does
-    /// not say its clock, so name it here: `Time::<Frame>::from_nanos(ns)`.
+    /// not say its clock, so name it here: `Time::<Window>::from_nanos(ns)`.
     #[must_use]
     #[allow(clippy::cast_precision_loss)]
     pub fn from_nanos(ns: u64) -> Self {
         Self::new(ns as f64 / 1e9)
     }
 
-    /// The same moment on the clock `D`, given a reading of both clocks at one moment, as a browser's
-    /// `getOutputTimestamp` gives it: as far from `there` as this is from `here`. A moment before `D` began is below
-    /// zero. The pair turned round is the way back. Both clocks' seconds are taken to be equally long, so take a new
-    /// pair as often as their drift matters.
+    /// The same moment on the clock `D`, given a reading of both clocks at one moment: as far from
+    /// `there` as this is from `here`. A moment before `D` began is below zero. The pair turned round is the way back.
+    /// Both clocks' seconds are taken to be equally long, so take a new pair as often as their drift matters. A
+    /// browser's `getOutputTimestamp` gives such a pair, with `contextTime` in seconds and `performanceTime` in
+    /// milliseconds.
     ///
     /// Two clocks that began together have the pair `(Time::ZERO, Time::ZERO)`, and with it tick 1 at 60 Hz is
     /// tick 2 at 120 Hz.
@@ -162,7 +163,8 @@ impl<F> Behaviour<F> {
     }
 
     /// The same behaviour on the clock `D`, given a reading of both clocks at one moment: its value at a time of `D` is
-    /// this one's at that moment, so `x.across(pair).at(t.across(pair))` is `x.at(t)`.
+    /// this one's at that moment, so `x.across(pair).at(t.across(pair))` is `x.at(t)`, up to the rounding of the two
+    /// moves.
     pub fn across<C: Clock, D: Clock, A>(
         self,
         (here, there): (Time<C>, Time<D>),

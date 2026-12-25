@@ -394,7 +394,7 @@ layer for that place" needs places to be named, so an item names its `Place`, an
 image or turns a layer, so neither is in the sum until one does. *Behaviours.* `Behaviour<F>` holds a
 function `F: Fn(Time<C>) -> A` of the time that one clock `C` shows; `map`, `map2` (the applicative's `liftA2`: the caller's function names what the two make) and `pure` make the rest
 from `time()`, and `sample(Tick<C>)` takes a periodic clock's tick to its time, `n / RATE`, rounded once.
-A frame has no rate, so the host gives its time with it (`Time::<Frame>::from_nanos`). Times of two clocks do
+A frame has no rate, so the host gives its time with it (`Time::<Window>::from_nanos`, for a clock `Window` of the program's). Times of two clocks do
 not compare, and the way from one to the other is a pair of readings of both at one moment:
 `t.across((a, b))` is `b + (t - a)`, and `Behaviour::across` moves a behaviour the same way. For two clocks
 that began together the pair is zero and zero, and then tick 1 at 60 Hz is tick 2 at 120 Hz. A reading
@@ -441,6 +441,7 @@ example can violate today is stated, not built.
 | `reconcile` is idempotent, ignores the keys' order, commutes with a step on a surviving key, and gives a new key a fresh part | built: `reconcile_is_idempotent`, `reconcile_ignores_order`, `reconcile_commutes_with_step`, `new_key_is_fresh`, on `Keyed` |
 | `Node::map` is a functor, and a derived view is each child's view mapped once by its tag | built: viewtree's law 6, and the derive's view tests over runs made of the events the views offer |
 | sampling commutes with `map` and `<*>` for any increasing ticks | built: `scene::laws::sampling_commutes`, on a level and a sweep in `scene`'s tests, at every tick, 60 Hz and uneven gaps; a behaviour that keeps a `Cell` fails it |
+| a time or a behaviour moved to another clock and back is itself, and a sample after the move is the sample before it | built: in `scene`'s tests, exactly on multiples of 1/512 s within a day, and for any nanosecond of a day a time comes back within one nanosecond |
 | an incremental paint equals a fresh paint; a layer depends only on its hash | built: `scene::laws::painting_is_fresh`, on a panel of a bar and two texts, with a typesetter that keeps up and one that falls behind with fewer slots than texts; a place that never takes its new layer fails it |
 | joins commutative, associative, idempotent; rollback; warm restore equals cold load | the event-store library proves these; this framework relies on them |
 
@@ -555,8 +556,8 @@ same log gives the same sound on another driver.
 speaker, and the audio thread is ahead of that: by 31 to 42 ms in the looper's trial, changing from press
 to press. A press stamped when its message arrives puts that change into the music. Ask the browser
 instead: `AudioContext.getOutputTimestamp()` says which sample left the speaker at which moment of the
-page's clock, which is the pair that `scene::Time::across` takes, and an event carries its own moment,
-`event.timeStamp`, on that clock. Three details:
+page's clock, which is the pair that `scene::Time::across` takes (`contextTime` is in seconds, `performanceTime`
+in milliseconds), and an event carries its own moment, `event.timeStamp`, on that clock. Three details:
 
 - Take the moment of `pointerdown` or `keydown`. A `click` comes when the finger leaves.
 - Without `getOutputTimestamp`, the time heard is `currentTime` less `outputLatency` (or `baseLatency`),
