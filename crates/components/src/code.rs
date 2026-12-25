@@ -53,7 +53,7 @@ impl Code {
     }
 }
 
-/// A [`Code`] for a camera. It is a picture, dark on white in both themes, with `words` for who sees no picture.
+/// A [`Code`] for a camera. It is a picture, dark on white in both themes, with `words` for a person who sees no picture.
 /// The browser draws it; a page drawn without one shows an empty white square.
 ///
 /// ```
