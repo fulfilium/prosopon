@@ -181,6 +181,29 @@ pub fn code_is_a_named_picture<M>(view: &Node<M>, words: &str) {
     );
 }
 
+/// A film is a box with its shape before anything loads. In it is the one part that draws it, named by its source, with
+/// its label.
+#[doc(alias = "film")]
+#[doc(alias = "Shape")]
+pub fn film_has_its_shape<M>(view: &Node<M>, source: &str, label: &str, shape: &str) {
+    let mut all = Vec::new();
+    elements(view, &mut all);
+    let ([e], Node::Element(film)) = (all.as_slice(), view) else {
+        panic!("a film is one element, not {}", all.len());
+    };
+    assert!(
+        e.attrs
+            .iter()
+            .any(|(a, v)| *a == crate::film::SHAPE && v == shape),
+        "no shape"
+    );
+    let kids: Vec<_> = film.kids.nodes().collect();
+    let [Node::Foreign((), part)] = kids.as_slice() else {
+        panic!("a film's box holds one part");
+    };
+    assert_eq!((part.key.as_str(), part.props.as_str()), (source, label));
+}
+
 /// Every place that `view` draws on a scale, as its class and what the look reads as `--p`, in order.
 #[must_use]
 pub fn places<M>(view: &Node<M>) -> Vec<(String, String)> {

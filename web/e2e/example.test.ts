@@ -590,6 +590,120 @@ app.scene("a page's way back returns to the visit nearest to it, and any other l
   await app.page.viewport(...PHONE);
 });
 
+const FILMS = `${BASE}?page=films`;
+const videos = `[...document.querySelectorAll("video")]`;
+const times = `${videos}.map((v) => v.currentTime)`;
+const boxes = `[...document.querySelectorAll(".prosopon-film")].map((n) => { const { top, width, height } = n.getBoundingClientRect(); return [top, width, height]; })`;
+const loaded = `${videos}.length === 2 && ${videos}.every((v) => v.readyState === 4)`;
+// Goes back and answers what the first film is at once, before the browser draws a frame. The corner of its picture is
+// red, green, blue and how solid it is, all 0 where there is no picture.
+const backAtOnce = `(async () => {
+  const ended = new Promise((done) => navigation.addEventListener("navigatesuccess", done, { once: true }));
+  history.back();
+  await ended;
+  const video = document.querySelector("video");
+  const brush = new OffscreenCanvas(1, 1).getContext("2d");
+  brush.drawImage(video, 0, 0, 8, 8, 0, 0, 1, 1);
+  return { time: video.currentTime, solid: brush.getImageData(0, 0, 1, 1).data[3], paused: video.paused };
+})()`;
+const openFilms = async (motion: "reduce" | "no-preference"): Promise<void> => {
+  await app.page.readerMedia("light", motion);
+  await app.page.navigate("about:blank");
+  await app.page.navigate(FILMS);
+};
+
+app.scene("a film goes on from where it was when the person comes back to its page", async () => {
+  await openFilms("no-preference");
+  await app.page.waitFor(`${loaded} && ${times}.every((time) => time > 1.5)`);
+  await app.page.screenshot(join(SHOTS, "film-2-playing.png"));
+
+  const left = await app.page.evaluate<number>(`(window.kept = document.querySelector("video")).currentTime`);
+  await app.page.evaluate(moves(`document.querySelector("a[href='#tide']").click()`));
+  await app.page.waitFor(`kept.paused`);
+  const out = await app.page.evaluate<number>(`kept.currentTime`);
+  await app.page.waitFor(`${videos}.length === 1 && ${times}[0] > 0.4`);
+  assert.equal(await app.page.evaluate(`kept.currentTime`), out, "a film out of the page stands still");
+
+  const back = await app.page.evaluate<{ time: number; solid: number; paused: boolean }>(backAtOnce);
+  assert.equal(await app.page.evaluate(`kept === document.querySelector("video")`), true, "it is the same film");
+  assert.ok(back.time >= left && back.time < out + 0.5, `left at ${left}, stopped at ${out}, came back at ${back.time}`);
+  assert.equal(back.solid, 255, "its first frame is not empty");
+  assert.equal(back.paused, false, "it goes on");
+  await app.page.screenshot(join(SHOTS, "film-7-back.png"));
+  await app.page.waitFor(`${times}[0] > ${back.time}`);
+});
+
+app.scene("a place that can no longer be gone back to holds no film", async () => {
+  await openFilms("no-preference");
+  await app.page.waitFor(loaded);
+  await app.page.evaluate(moves(`document.querySelector("a[href='#tide']").click()`));
+  await app.page.waitFor(`${videos}[0]?.readyState === 4`);
+  await app.page.evaluate(`void (window.kept = document.querySelector("video"))`);
+  await app.page.evaluate(moves(`history.back()`));
+  assert.equal(await app.page.evaluate(`kept.hasAttribute("src")`), true, "the page after this one can be gone to again");
+  // Another link after going back: the browser forgets the page it cuts off.
+  await app.page.evaluate(moves(`document.querySelector("a[href='#lantern']").click()`));
+  assert.deepEqual(await app.page.evaluate(`[kept.hasAttribute("src"), kept.networkState]`), [false, 0], "it holds nothing");
+});
+
+app.scene("for a person who asked for less motion a film stands at its first picture until it is pressed", async () => {
+  await openFilms("reduce");
+  await app.page.waitFor(loaded);
+  const [before, place] = [await app.page.evaluate(times), await app.page.evaluate(boxes)];
+  await app.page.evaluate(`new Promise((done) => setTimeout(done, 400))`);
+  assert.deepEqual(await app.page.evaluate(times), before, "both stand");
+  assert.equal(await app.page.evaluate(`document.querySelector("button.prosopon-film-press").ariaLabel`), "Play: The tide comes in");
+  await app.page.screenshot(join(SHOTS, "film-3-less-motion.png"));
+
+  await app.page.click("button.prosopon-film-press");
+  await app.page.waitFor(`${times}[0] > 0.6`);
+  assert.equal(await app.page.evaluate(`${videos}[1].paused`), true, "the other one stands still");
+  assert.equal(await app.page.evaluate(`document.querySelectorAll("button.prosopon-film-press").length`), 1, "the press is gone");
+  assert.deepEqual(await app.page.evaluate(boxes), place);
+  await app.page.screenshot(join(SHOTS, "film-4-pressed.png"));
+});
+
+app.scene("a film has its shape before it loads, and one that is refused says so there", async () => {
+  await app.page.holdRequests([".mp4"]);
+  await openFilms("no-preference");
+  await app.page.untilHeld(1);
+  await app.page.waitFor(`${videos}.length === 2`);
+  const shape = await app.page.evaluate<[number, number, number][]>(boxes);
+  assert.deepEqual(shape.map(([, width, height]) => Math.round((100 * width) / height)), [178, 80]);
+  await app.page.screenshot(join(SHOTS, "film-1-before.png"));
+
+  await app.page.failRequests([".mp4"]);
+  await openFilms("no-preference");
+  await app.page.waitFor(`document.querySelectorAll(".prosopon-film-refused").length === 2`);
+  assert.equal(await app.page.evaluate(`document.querySelector(".prosopon-film-refused").textContent`), "This film did not load: The tide comes in");
+  assert.deepEqual(await app.page.evaluate(boxes), shape, "nothing moved");
+  await app.page.screenshot(join(SHOTS, "film-5-refused.png"));
+  await app.page.resumeRequests();
+
+  // Coming back to a refused film asks for it again.
+  await app.page.evaluate(moves(`document.querySelector("a[href='#tide']").click()`));
+  await app.page.evaluate(moves(`history.back()`));
+  await app.page.waitFor(loaded);
+  assert.deepEqual(await app.page.evaluate(boxes), shape, "nor when it came");
+});
+
+app.scene("a film that is left while it loads stops loading, and loads when the person comes back", async () => {
+  const release = await app.page.holdRequests([".mp4"]);
+  await openFilms("no-preference");
+  await app.page.untilHeld(1);
+  await app.page.evaluate(`void (window.kept = document.querySelector("video"))`);
+  await app.page.evaluate(moves(`document.querySelector("a[href='#tide']").click()`));
+  assert.deepEqual(await app.page.evaluate(`[kept.hasAttribute("src"), kept.networkState]`), [false, 0], "it asks for nothing");
+  await app.page.evaluate(moves(`history.back()`));
+  await release();
+  await app.page.waitFor(`${loaded} && ${times}.every((time) => time > 0.4)`);
+  assert.equal(await app.page.evaluate(`kept === document.querySelector("video")`), true, "it is the same film");
+  await app.page.viewport(...WIDE);
+  await app.page.evaluate(frames);
+  await app.page.screenshot(join(SHOTS, "film-8-wide.png"));
+  await app.page.viewport(...PHONE);
+});
+
 // The Talk page keeps a message on the device and posts it in one step. `?answer=held` answers no post until the scene
 // does, so these scenes hold a post for as long as they look.
 const TALK = `${BASE}?page=talk&answer=held`

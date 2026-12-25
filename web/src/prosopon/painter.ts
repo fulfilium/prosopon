@@ -11,6 +11,8 @@ export namespace painter {
   export type Foreign = (kind: string, key: string, props: string) => Node
   // True when the host brought a part to new props in place; false when the painter is to draw it anew.
   export type Refresh = (node: Node, kind: string, key: string, props: string) => boolean
+  // The host lets go of a part that the painter takes out of the page.
+  export type Gone = (node: Node, kind: string, key: string) => void
   // What the host gives for a block (a part of the view that is the host's own content, kept under a key) and for the
   // addresses a view may name. A block shows `plain` of its fallback text at first. `held` answers how to draw the
   // content the host holds for its key, or null, and the block shows that drawing if it still shows that key then, so a
@@ -91,7 +93,7 @@ export namespace painter {
     foreign: Foreign,
     door: Door,
     report: Report,
-    gone: (n: Node) => void = () => {},
+    gone: Gone = () => {},
     refresh: Refresh = () => false,
     layer: HTMLElement | null = null,
   ): T => {
@@ -165,7 +167,11 @@ export namespace painter {
       if (id === undefined) return
       nodes.delete(id)
       for (const e of EVENTS) heard.delete(`${id}:${e}`)
-      if (foreigns.delete(id)) return gone(n)
+      const part = foreigns.get(id)
+      if (part !== undefined) {
+        foreigns.delete(id)
+        return gone(n, ...part)
+      }
       if (keys.delete(id)) return
       n.childNodes.forEach(forget)
     }
@@ -280,7 +286,7 @@ export namespace painter {
             const part = foreigns.get(id)
             if (part === undefined) throw new Error(`node ${id} is not a foreign part`)
             if (refresh(node(id), part[0], part[1], props)) break
-            gone(replaced(id, foreign(part[0], part[1], props)))
+            gone(replaced(id, foreign(part[0], part[1], props)), ...part)
             break
           }
           case OP.Move: {
@@ -360,7 +366,7 @@ export namespace painter {
       enter()
     }
 
-    return { apply, id: n => ids.get(n), node: id => nodes.get(id), destroy: () => (foreigns.forEach((_, id) => gone(node(id))), held.forEach(e => e.remove()), root.replaceChildren()) }
+    return { apply, id: n => ids.get(n), node: id => nodes.get(id), destroy: () => (foreigns.forEach((part, id) => gone(node(id), ...part)), held.forEach(e => e.remove()), root.replaceChildren()) }
   }
 }
 export default painter
