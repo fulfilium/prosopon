@@ -386,7 +386,7 @@ pub fn catalogue() -> Vec<Catalogued>;
     item name; it reads the `laws` module, which #71 leaves out of the list, without listing it.
     `Book::text` adds the examples and the order after the crates. A surface item without a law
     or a worked call is an error, as #71 makes any case it does not understand an error.
-  - *Size.* #71's one check stays the cap: under `LIMIT` (100,000 bytes, about 25,000 tokens) where
+  - *Size.* #71's one check stays the cap: under `LIMIT` (120,000 bytes, about 30,000 tokens) where
     the text is built. The extension adds about 60 entries × 3 lines and the two pages, about 30,000
     bytes. The `components` part, with its extensions and the pages, has a second check in the same
     place: under 48,000 bytes (12,000 tokens). When this was written the catalogue was 96,700 bytes,
