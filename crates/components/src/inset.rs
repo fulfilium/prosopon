@@ -1,7 +1,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use ts_rs::TS;
 
-/// How much of the page's foot the on-screen keyboard covers, in points: never negative and never infinite. It is made
+/// What the on-screen keyboard covers. This is how much of the page's foot, in points: never negative or infinite. It is made
 /// once, where the host reads `visualViewport` (`sources.inset`), so a sheet that stands above the keyboard does sums
 /// on a plain number.
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Serialize, TS)]

@@ -42,7 +42,7 @@ impl Tick {
     }
 }
 
-/// Tick one thing on or off, as a button with the role of a checkbox. The page holds `state`; a press sends `act`,
+/// Tick one thing on or off. It is a button with the role of a checkbox. The page holds `state`; a press sends `act`,
 /// which the page makes from `state.pressed()`.
 ///
 /// ```
