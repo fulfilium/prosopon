@@ -9,6 +9,7 @@ mod buffer;
 mod delay;
 mod fixed;
 mod keyed;
+mod lanes;
 pub mod laws;
 mod pool;
 mod port;
@@ -21,6 +22,7 @@ pub use buffer::{
 pub use delay::{DelayLine, Prev};
 pub use fixed::{Alpha, Due, Fixed};
 pub use keyed::Keyed;
+pub use lanes::{Lanes, Scalar, Together};
 pub use pool::{Id, Pool};
 pub use port::{Crosses, Permission, Sends};
 
