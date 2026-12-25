@@ -22,6 +22,13 @@ export namespace sources {
   export const open = (path: string, ask: Handle, send: (input: Heard) => void): (() => void) =>
     stream.open(stream.of(path), { opened: () => send({ type: "Opened", ask }), gaveUp: () => send({ type: "Lost", ask }), frame: (frame, id) => send({ type: "Heard", ask, frame, id, at: null }) }, stream.browser).close
 
+  // A source of the program's own (`says` in Rust): the function it gives tells the program what the source
+  // waits for, which the type of `from` holds.
+  export const says =
+    <W>(_from: W, ask: Handle, send: (input: Heard) => void) =>
+    (told: effects.Says<W>): void =>
+      send({ type: "Heard", ask, frame: JSON.stringify(told), id: "", at: null })
+
   // A `Keys` source: each press of a key named in `names`, as `KeyboardEvent.key` spells it, is heard with that name as its
   // frame and is kept from the browser's own use of it (a space scrolls). A press with ctrl, meta or alt is a shortcut of
   // the browser's and is left to it.

@@ -7,8 +7,6 @@
 // gives it with the ask (`read(label, data)`): the document reads it as the JSON file `/data.json` (`json("/data.json")`),
 // so the data is values in the document and never markup.
 
-import type { Answer } from "../wire/generated/viewtree"
-import effects from "./effects"
 import { measure } from "./measure"
 import type painter from "./painter"
 
@@ -26,10 +24,10 @@ export namespace typeset {
     // A block keyed by a page's number, from 1, shows that page, fitted to its pane by the page's aspect ratio. A key that
     // names no page leaves the block at its fallback.
     readonly door: painter.Door
-    // The document, as the answer to an ask: `{ pages, metadata }`, its count of pages and the value of each `metadata`
-    // labelled `label`, in the document's order. With `data`, the document is compiled again with that data and the
+    // The document's count of pages and the value of each `metadata` labelled `label`, in the document's order; what is no
+    // label rejects. With `data`, the document is compiled again with that data and the
     // blocks draw its pages; without, it is the document as it was last compiled, or with no data on the first ask.
-    readonly read: (label: string, data?: unknown) => Promise<Answer>
+    readonly read: (label: string, data?: unknown) => Promise<{ readonly pages: number; readonly metadata: readonly unknown[] }>
   }
 
   // The part of the `typeset` module this host calls. A compile that fails throws what the compiler said, as
@@ -48,7 +46,7 @@ export namespace typeset {
   const SVG = "http://www.w3.org/2000/svg"
 
   type Page = { readonly type: "Drawn"; readonly svg: SVGSVGElement } | { readonly type: "Refused"; readonly words: string }
-  type Document = { readonly pages: readonly Page[]; readonly metadata: (label: string) => unknown }
+  type Document = { readonly pages: readonly Page[]; readonly metadata: (label: string) => readonly unknown[] }
 
   // The file the document reads its data from.
   const DATA = "/data.json"
@@ -195,13 +193,7 @@ export namespace typeset {
         owns: () => false,
       },
       read: (label, data) =>
-        (data === undefined ? loaded() : (current = compile(data))).then(d => {
-          try {
-            return effects.done({ pages: d.pages.length, metadata: d.metadata(label) })
-          } catch (e: unknown) {
-            return { type: "Refused", status: 422, words: e instanceof Error ? e.message : String(e) }
-          }
-        }),
+        (data === undefined ? loaded() : (current = compile(data))).then(d => ({ pages: d.pages.length, metadata: d.metadata(label) })),
     }
   }
 }

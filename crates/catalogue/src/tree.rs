@@ -377,9 +377,8 @@ fn is_doc_hidden(attrs: &[Attribute]) -> bool {
     })
 }
 
-/// Modules a user would not call into: the law kit a test runs, the TypeScript the contract tests write, and the pieces
-/// in every state that the gallery draws.
-const SUPPORT_MODULES: &[&str] = &["laws", "contract", "catalogue"];
+/// Modules a user would not call into: the law kit a test runs, and the TypeScript the contract tests write.
+const SUPPORT_MODULES: &[&str] = &["laws", "contract"];
 
 fn is_hidden(attrs: &[Attribute], name: &str) -> bool {
     is_doc_hidden(attrs) || SUPPORT_MODULES.contains(&name)

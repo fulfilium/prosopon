@@ -1,7 +1,7 @@
 // The framework's files name nothing of the application: `prosopon/` imports only itself and the framework's generated
 // contract (`wire/generated/viewtree.ts`, `prosopon.ts`, `components.ts`, `sourcefield.ts`, `tileshost.ts`). A second application then takes the directory by moving it,
 // and the moved files compile unchanged. Each application's page (`counter/`, `example/`, `slides/`, `viewer/`) is held to the same rule, with
-// its own wasm module (`<app>.js`, copied beside the bundle) as the one file besides.
+// its own wasm module (`<app>.js`, copied beside the bundle) and the generated types of its own program (`wire/generated/<app>.ts`) besides.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -17,8 +17,8 @@ const FRAMEWORK = [/^prosopon\//, /^wire\/generated\/(viewtree|prosopon|componen
 
 const APPS = ["counter", "example", "slides", "viewer", "source", "tiles"];
 
-// What a file of an application's page may reach besides: its own wasm module.
-const allowed = (app: string): RegExp[] => [...FRAMEWORK, new RegExp(`^${app}/${app}\\.js$`)];
+// What a file of an application's page may reach besides: its own wasm module, and the types it exchanges with it.
+const allowed = (app: string): RegExp[] => [...FRAMEWORK, new RegExp(`^${app}/${app}\\.js$`), new RegExp(`^wire/generated/${app}\\.ts$`)];
 
 const filesOf = (dir: string): string[] => readdirSync(join(SRC, dir)).filter((f) => f.endsWith(".ts") && !f.endsWith(".d.ts")).map((f) => `${dir}/${f}`);
 
