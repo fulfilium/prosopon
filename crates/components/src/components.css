@@ -2419,8 +2419,9 @@ body:has(#view.tiled) {
   margin-top: var(--s-near);
 }
 
+/* The room above it is the ring's reach, so neither the ring nor the press lies over the words above. */
 .under > .button {
-  margin: calc(-1 * var(--pull)) calc(-1 * var(--pull)) 0;
+  margin: var(--s-near) calc(-1 * var(--pull)) 0;
 }
 
 .reached {
