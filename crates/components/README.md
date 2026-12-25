@@ -94,7 +94,9 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
 - `talk(…)` draws the foci of an optic as messages, each a `Message` (who, when, which words): a bubble for each, those of
   one person together, and a time where an hour or more lies between two. A refused message says why under its bubble and has "Try
   again", which gives the message's own key. A replica does not hold a write that the store refused, so give the optic a
-  focus for what the person wrote on this device until it is kept. Open the page at its end with `Effect::Scroll`.
+  focus for what the person wrote on this device until it is kept. The person's own message is `By::Me(Reached)`: `Saved`, or
+  `Further(words)` once it has got further in the program's own words ("With them"). The words stand once, under the last message they
+  hold for, as "Not saved yet" does. A page with one talk opens at its end and keeps it in sight; the program does nothing for that.
 - `pinned(lines)` draws the lines at the foot of the window, over the end of the page, and nothing with no line;
   `line(words, acts)` is one of them: what there is to say, and the things to do about it ("No connection." beside "Try now").
   The words are the caller's. Both are `viewtree::gap`'s, which draws the line for writes that wait for the connection with them.
