@@ -53,7 +53,7 @@ pub trait Page: 'static {
     /// The person's acts and the world's.
     type Act: Clone + 'static;
     /// What the page asks of the world. A write is not one: the runtime sends writes.
-    type Effect: Asking + Clone + PartialEq;
+    type Effect: Asking;
     type Flags;
 
     /// The acts the page starts with, and the effects it asks first.
@@ -88,7 +88,7 @@ pub struct Writing<S: Shared, A, E: Asking, F> {
 pub trait Expresses: 'static {
     type State: Shared;
     type Act: Clone + 'static;
-    type Effect: Asking + Clone + PartialEq;
+    type Effect: Asking;
     type Flags;
 
     fn page() -> Writing<Self::State, Self::Act, Self::Effect, Self::Flags>;

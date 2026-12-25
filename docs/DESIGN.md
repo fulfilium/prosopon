@@ -112,10 +112,7 @@ view did not offer: the model now decides what it means and asks its effects, an
 person sees answer from the older one. When the model has lost the row, `update` finds no such key, as when
 a press crosses a reading on its way. The answer to an ask that a press made, or to a write that the
 model sealed, goes to both models in the same way, so it shows at once and what waits for another
-reason still waits. The older model can take an answer only if it made the same ask: one that the model now made from
-a reading that waits has an answer that the older one does not know. So each ask carries the number of readings that
-the oldest model of the page that made it had taken (`Aged`), and when a page whose older model has taken fewer hears the
-answer, a refusal too, it shows the model now, with all that waited. A message that says what a row becomes means the same to both models. One that
+reason still waits. A message that says what a row becomes means the same to both models. One that
 says "the other way round" does not, once the model has turned the row, so write the first kind.
 `Effect::Focus` and `Effect::Scroll` act on the page as it stands, which may hold older lists.
 

@@ -256,9 +256,8 @@ plan sorted that queue into readings and changes. The queue itself was the fault
 message but the picture.
 
 ```
-model:    P::Model                                // every message, folded
-readings: Readings                                // how many readings it has taken that an older one may lack
-picture:  Now | Behind { model, readings, rows }  // which model the lists of the page are a view of
+model:   P::Model                       // every message, folded
+picture: Now | Behind { model, rows }   // which model the lists of the page are a view of
 ```
 
 What this does:

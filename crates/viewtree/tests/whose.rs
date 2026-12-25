@@ -95,7 +95,7 @@ enum Msg {
     Read(Slot, Option<Vec<u8>>),
 }
 
-#[derive(Clone, PartialEq)]
+#[derive(Clone)]
 enum Effect {
     Ask(Slot),
     Wait,
@@ -417,13 +417,15 @@ enum Step {
 fn the_answer_to_the_person_is_shown_with_what_it_was_made_from() {
     let (longer, as_long) = (&[1, 2, 9], &[2, 9]);
     // What comes, in order, and whether the older model made the last ask for the sorted list.
-    let cases: [(&[Step], bool); 7] = [
+    let cases: [(&[Step], bool); 8] = [
         (&[Step::Read(longer), Step::Sort], false),
         (&[Step::Read(as_long), Step::Sort], true),
         // The ask was made before the page fell behind, and is made again.
         (&[Step::Sort, Step::Read(as_long)], true),
         // It is made again, by another name.
         (&[Step::Sort, Step::Read(longer)], false),
+        // Only the older model asked by this name at the press; the model now does at the next reading.
+        (&[Step::Read(longer), Step::Sort, Step::Read(as_long)], true),
         // A second press, while the first waits for its answer.
         (&[Step::Read(longer), Step::Sort, Step::Soon], false),
         (&[Step::Read(as_long), Step::Sort, Step::Soon], true),
@@ -467,4 +469,17 @@ fn the_answer_to_the_person_is_shown_with_what_it_was_made_from() {
             );
         }
     }
+}
+
+/// The row that waited is told as new, and the row that only the answer brings is not.
+#[test]
+fn what_an_answer_lets_in_is_told_as_new() {
+    let mut host = loaded();
+    read(&mut host, &[1, 2, 9], &[], &[]);
+    press(&mut host, 0..20);
+    let ask = asked(&mut host).pop().expect("an ask");
+    answered(&mut host, ask, &[1, 2, 9, 7]);
+    let news: Value = serde_json::from_str(&host.news().expect("news")).expect("json");
+    assert_eq!(news, json!({"type": "New", "rows": 1}));
+    assert_eq!(host.show(), None);
 }

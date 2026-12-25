@@ -8,7 +8,7 @@ use proptest::prelude::*;
 use viewtree::dom::{Dom, fresh};
 use viewtree::node::{el, text};
 use viewtree::patch::decode;
-use viewtree::program::{Hearing, Readings, Whose};
+use viewtree::program::{Hearing, Whose};
 use viewtree::state::ObjectKey;
 use viewtree::still::{News, Still, still};
 use viewtree::{Covered, Node, Program, Runtime, Subs, Tag};
@@ -129,7 +129,8 @@ fn steps() -> impl Strategy<Value = Vec<Step>> {
     ];
     let hearing = prop_oneof![
         6 => Just(Hearing::Reading),
-        1 => Just(Hearing::Asked(Readings::default())),
+        1 => Just(Hearing::Asked),
+        1 => Just(Hearing::AskedSince),
         1 => Just(Hearing::Own),
         1 => Just(Hearing::Load),
     ];
@@ -161,7 +162,7 @@ impl Page {
             runtime,
             dom: Dom::default(),
             subs: Subs::new(),
-            told: first.effects.into_iter().map(|aged| aged.effect).collect(),
+            told: first.effects,
         };
         page.subs.apply(&first.subs);
         page.draw(&first.patches);
@@ -193,8 +194,7 @@ impl Page {
         };
         self.draw(&frame.patches);
         self.subs.apply(&frame.subs);
-        self.told
-            .extend(frame.effects.into_iter().map(|aged| aged.effect));
+        self.told.extend(frame.effects);
         whose
     }
 }
@@ -242,7 +242,7 @@ proptest! {
 
     /// What the person does, what answers an ask or a write of theirs, and a source's first message are on the page at once
     /// and let in nothing else: the page is the view of the model it showed with that message, and of the model now only where
-    /// that moves nothing in view.
+    /// that moves nothing in view. An answer that the older model cannot take is on the page with all that waited.
     #[test]
     fn what_does_not_wait_lets_in_nothing_else(steps in steps()) {
         let mut page = Page::open();
@@ -251,8 +251,12 @@ proptest! {
             let whose = page.take(step);
             let msg = match (step, whose) {
                 (Step::Press(key), _) => Msg::Press(*key),
-                (Step::Hear(msg, Hearing::Asked(_) | Hearing::Own | Hearing::Load), _)
+                (Step::Hear(msg, Hearing::Asked | Hearing::Own | Hearing::Load), _)
                 | (Step::Hear(msg, Hearing::Reading), Whose::Person) => msg.clone(),
+                (Step::Hear(_, Hearing::AskedSince), _) => {
+                    prop_assert_eq!(page.runtime.seen(), page.runtime.model());
+                    continue;
+                }
                 (Step::Hear(_, Hearing::Reading), Whose::Outside)
                 | (Step::Look(..) | Step::Show, _) => continue,
             };
@@ -319,11 +323,15 @@ impl Book {
         let mut with = before.clone();
         match step {
             Step::Press(key) => drop(Rows::update(&mut with, Msg::Press(*key))),
-            Step::Hear(msg, Hearing::Asked(_) | Hearing::Load) => {
+            Step::Hear(msg, Hearing::Asked | Hearing::Load) => {
                 drop(Rows::update(&mut with, msg.clone()));
             }
             Step::Hear(msg, Hearing::Own) => {
                 drop(Rows::update(&mut with, msg.clone()));
+                with.retain(|key, _| !waited.contains(key));
+            }
+            Step::Hear(_, Hearing::AskedSince) => {
+                with.clone_from(page.runtime.model());
                 with.retain(|key, _| !waited.contains(key));
             }
             Step::Look(..) => {
