@@ -173,7 +173,9 @@ impl Kind for Keyed {
     type Heard = Heard;
 
     fn listening(control: El<Heard>) -> El<Heard> {
-        control.input(Heard::typed).keydown(Heard::pressed)
+        control
+            .input((), |(), words| Heard::typed(words))
+            .keydown((), |(), key| Heard::pressed(key))
     }
 }
 
@@ -181,7 +183,7 @@ impl Kind for Unkeyed {
     type Heard = Typed;
 
     fn listening(control: El<Typed>) -> El<Typed> {
-        control.input(Typed)
+        control.input((), |(), words| Typed(words))
     }
 }
 
