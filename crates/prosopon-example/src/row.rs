@@ -59,7 +59,7 @@ impl Row {
                 Attr::AriaLabel => "Words of this row",
                 Attr::Value => &self.words,
                 Attr::Data("field") => self.id.key(),
-            } @input(Said::Typed) },
+            } @input((), |(), words| Said::Typed(words)) },
             if first { button_unavailable("Up", "Already at the top") } else { button("Up", Go::Act(Said::Up)) },
             if last { button_unavailable("Down", "Already at the bottom") } else { button("Down", Go::Act(Said::Down)) },
         ] }
