@@ -65,6 +65,13 @@ phone.scene("the gallery at a phone's width and at a desk's, in both themes", as
   await photograph(join(PICTURES, "desk-dark.png"), DESK, "dark");
 });
 
+phone.scene("a word that a picture shows and news says is heard once", async () => {
+  await phone.page.navigate(BASE);
+  await phone.page.waitFor(`document.querySelectorAll(".example").length > 0`);
+  assert.equal(await phone.page.evaluate(`document.querySelector(".frame.senses").textContent`), "PelicanPelican");
+  assert.deepEqual(await phone.page.heard(".frame.senses"), ["Pelican"]);
+});
+
 /** Every word the parts are drawn with: those in the library's rules and those on the page's elements, without its name. */
 const WORDS = `(() => {
   const rules = (list) => [...list].flatMap((rule) => [rule.selectorText ?? "", ...(rule.cssRules ? rules(rule.cssRules) : [])]);

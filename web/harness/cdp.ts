@@ -440,6 +440,16 @@ export class Page {
     return (result["result"] as { value: T }).value;
   }
 
+  /** The words a screen reader has under the first element that `selector` matches, from the accessibility tree. */
+  async heard(selector: string): Promise<string[]> {
+    const found = await this.command("Runtime.evaluate", { expression: `document.querySelector(${JSON.stringify(selector)})` });
+    const { objectId } = found["result"] as { objectId?: string };
+    if (objectId === undefined) throw new Error(`no element matches ${selector}`);
+    const tree = await this.command("Accessibility.queryAXTree", { objectId, role: "StaticText" });
+    const nodes = tree["nodes"] as readonly { ignored: boolean; name?: { value: string } }[];
+    return nodes.flatMap((node) => (node.ignored || node.name === undefined ? [] : [node.name.value]));
+  }
+
   /**
    * From now on, a wait whose expression is false while `when` is true in the page throws what `error` makes, at its next
    * poll: a page that has said it failed will not draw what the wait is for. `null` takes it away.

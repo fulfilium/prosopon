@@ -141,6 +141,9 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
 - `Inset` is the keyboard's height, never negative: the host reads it from `visualViewport` (`sources.inset`, and
   `sources.viewport` to hear it move).
 - A `Label` is words, and perhaps a count a screen reader names.
+- A word has a place where it is seen and a place where it is heard. `seen_only(picture)` is passed over by a screen reader
+  (it takes an element of no message, and makes it `inert`), and `heard_only(words)` and `heard_news(words)` are heard and
+  not seen, the second said when it comes. `laws::seen_once_and_heard_once` checks that a view has a word once for each.
 - `laws` holds the checks every part must pass: the draw is idempotent, and everything a tap lands on carries the class `tap`; a field has one label that names its
   one control, and a refusal is marked on the control, named by it and drawn once.
 - `look` is the look as a function: `tokens_css(&Look)` writes every custom property that the parts read, light and dark,

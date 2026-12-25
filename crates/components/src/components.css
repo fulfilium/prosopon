@@ -2331,7 +2331,7 @@ body:has(#view.tiled) {
   text-align: center;
 }
 
-.by:not(.unseen) {
+.by {
   padding: 0 var(--s-apart) var(--s-near);
 }
 
