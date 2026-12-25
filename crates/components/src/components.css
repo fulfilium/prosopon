@@ -302,7 +302,6 @@
   gap: 0.35em; /* em: beside a glyph */
   box-sizing: border-box; /* a link too: its padding is inside its width */
   max-width: 100%; /* as wide as its words, which wrap where its line has no more room */
-  flex-shrink: 0; /* so what stands beside it cannot squeeze its words onto two lines */
   overflow-wrap: break-word; /* a word breaks only when the line cannot hold it */
   padding: var(--s-near) var(--s-with);
   text-align: center;
