@@ -30,7 +30,7 @@ pub enum By {
     Other(String),
 }
 
-/// How far the reader's message has got.
+/// How far a message has got.
 /// It is saved, or it is as far as these words say ("With them").
 /// The words are an answer to the reader's write, so a program that says them keeps the message in
 /// [`Program::unanswered`](viewtree::Program::unanswered) until it does; otherwise they wait behind "1 update".
@@ -51,7 +51,7 @@ impl By {
     }
 }
 
-/// One message as a talk shows it.
+/// One message.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Message {
     pub by: By,
@@ -150,7 +150,7 @@ impl<A, O: Optic<A>> Optic<(&A, BTreeMap<O::Key, Told>)> for Spoken<'_, O> {
 /// use viewtree::{Moment, optic::All};
 /// let said = BTreeMap::from([(1, "Lunch?")]);
 /// let shown = talk(
-///     &All::new(), &said, Answered::In, 0, "No messages yet.", &(),
+///     &All::new(), &said, Answered::In, 0, "No messages.", &(),
 ///     |n, words, ()| Message { by: By::Me(Reached::Saved), at: Moment(*n), words: (*words).into() },
 ///     |n| n.to_string(),
 ///     |n, ()| *n,
