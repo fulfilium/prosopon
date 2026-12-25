@@ -148,9 +148,9 @@ impl<A, O: Optic<A>> Optic<(&A, BTreeMap<O::Key, Told>)> for Spoken<'_, O> {
 /// use components::{Answered, By, Message, Reached, talk};
 /// use std::collections::BTreeMap;
 /// use viewtree::{Moment, optic::All};
-/// let said = BTreeMap::from([(1, "Lunch?")]);
+/// let said = BTreeMap::from([(1, "Hi")]);
 /// let shown = talk(
-///     &All::new(), &said, Answered::In, 0, "No messages.", &(),
+///     &All::new(), &said, Answered::In, 0, "Nothing.", &(),
 ///     |n, words, ()| Message { by: By::Me(Reached::Saved), at: Moment(*n), words: (*words).into() },
 ///     |n| n.to_string(),
 ///     |n, ()| *n,
