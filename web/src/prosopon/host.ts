@@ -176,8 +176,8 @@ export namespace host {
         lived("Showed")
         spec.showed(spec.around)
         grow.all(root)
-        // A page opened again takes what it was told while it was away.
-        running.show()
+        // A page opened again takes what it was told while it was away, and the reader stays where they were.
+        running.catchUp()
         const due = [...waiting.values()]
         waiting.clear()
         due.forEach(([e, send]) => handle(e, send, running.letGo))

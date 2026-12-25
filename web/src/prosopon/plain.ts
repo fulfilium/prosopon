@@ -47,6 +47,8 @@ export namespace plain {
     readonly door?: painter.Door
     readonly device?: device.T
     readonly layers?: layers.Stack
+    // Given by an application that hides the page; without it the page is always drawn.
+    readonly standing?: host.Standing
   }
 
   // Beside the page's root, so that a sheet is over the whole of it and leaves after the page has moved on.
@@ -87,7 +89,7 @@ export namespace plain {
         handlers: { ...own.handlers, ...effects.performs<Around>(ports), ...(spec.device?.performs ?? { Keep: unused, Forget: unused }), Rendered: unused, Again: unused, Go: unused, Leave: unused, Replace: unused, Back: unused, Release: unused, ...spec.handlers },
         layer: spec.layers === undefined ? null : above(root, spec.layers),
         keeps: () => false,
-        standing: { shown: () => "Drawn", hear: () => () => {} },
+        standing: spec.standing ?? { shown: () => "Drawn", hear: () => () => {} },
         hid: () => {},
         showed: () => {},
         painted: () => {},
