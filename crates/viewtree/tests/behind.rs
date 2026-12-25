@@ -130,17 +130,18 @@ fn steps() -> impl Strategy<Value = Vec<Step>> {
     let hearing = prop_oneof![
         6 => Just(Hearing::Reading),
         1 => Just(Hearing::Asked),
-        1 => Just(Hearing::AskedSince),
         1 => Just(Hearing::Own),
         1 => Just(Hearing::Load),
     ];
     let step = prop_oneof![
-        4 => (heard, hearing).prop_map(|(msg, hearing)| Step::Hear(msg, hearing)),
-        2 => (0u8..6).prop_map(Step::Press),
-        2 => (proptest::option::of(1u32..41), any::<u64>()).prop_map(|(anchor, mask)| Step::Look(anchor, mask)),
-        1 => Just(Step::Show),
+        4 => (heard, hearing).prop_map(|(msg, hearing)| vec![Step::Hear(msg, hearing)]),
+        2 => (0u8..6).prop_map(|key| vec![Step::Press(key)]),
+        // A press and its answer. The older model has no such row where the row waits, and drops both.
+        2 => (0u8..6).prop_map(|key| vec![Step::Press(key), Step::Hear(Msg::Answer(key), Hearing::Asked)]),
+        2 => (proptest::option::of(1u32..41), any::<u64>()).prop_map(|(anchor, mask)| vec![Step::Look(anchor, mask)]),
+        1 => Just(vec![Step::Show]),
     ];
-    proptest::collection::vec(step, 0..16)
+    proptest::collection::vec(step, 0..16).prop_map(|steps| steps.concat())
 }
 
 fn ids(mask: u64) -> Vec<u32> {
@@ -242,29 +243,27 @@ proptest! {
 
     /// What the person does, what answers an ask or a write of theirs, and a source's first message are on the page at once
     /// and let in nothing else: the page is the view of the model it showed with that message, and of the model now only where
-    /// that moves nothing in view. An answer that the older model cannot take is on the page with all that waited.
+    /// that moves nothing in view, or where that message answers an ask and changes the model now alone.
     #[test]
     fn what_does_not_wait_lets_in_nothing_else(steps in steps()) {
         let mut page = Page::open();
         for step in &steps {
-            let mut with = page.runtime.seen().clone();
+            let (before, was) = (page.runtime.seen().clone(), page.runtime.model().clone());
+            let mut with = before.clone();
             let whose = page.take(step);
             let msg = match (step, whose) {
                 (Step::Press(key), _) => Msg::Press(*key),
                 (Step::Hear(msg, Hearing::Asked | Hearing::Own | Hearing::Load), _)
                 | (Step::Hear(msg, Hearing::Reading), Whose::Person) => msg.clone(),
-                (Step::Hear(_, Hearing::AskedSince), _) => {
-                    prop_assert_eq!(page.runtime.seen(), page.runtime.model());
-                    continue;
-                }
                 (Step::Hear(_, Hearing::Reading), Whose::Outside)
                 | (Step::Look(..) | Step::Show, _) => continue,
             };
             drop(Rows::update(&mut with, msg));
             let now = page.runtime.model();
+            let dropped = matches!(step, Step::Hear(_, Hearing::Asked)) && with == before && *now != was;
             let shown = match still(&held(&with, now), &Rows::view(now), page.runtime.window()) {
-                Still::Taken => now,
-                Still::Waiting { .. } => &with,
+                Still::Waiting { .. } if !dropped => &with,
+                Still::Waiting { .. } | Still::Taken => now,
             };
             prop_assert_eq!(page.runtime.seen(), shown);
         }
@@ -328,10 +327,6 @@ impl Book {
             }
             Step::Hear(msg, Hearing::Own) => {
                 drop(Rows::update(&mut with, msg.clone()));
-                with.retain(|key, _| !waited.contains(key));
-            }
-            Step::Hear(_, Hearing::AskedSince) => {
-                with.clone_from(page.runtime.model());
                 with.retain(|key, _| !waited.contains(key));
             }
             Step::Look(..) => {

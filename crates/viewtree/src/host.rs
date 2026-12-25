@@ -112,9 +112,6 @@ pub struct Host<P: Hosted> {
     cover: Cover,
     runtime: Runtime<P>,
     asks: Asks<P::Slot>,
-    /// The asks that the model of the page's lists made and waits for: `asks` while that is the
-    /// model now, and an older model's own after that, which the host does not perform.
-    older: Asks<P::Slot>,
     effects: Vec<P::Told>,
     /// The last state each source was read at, which a write named later is judged by.
     last: BTreeMap<Option<Source<P::Slot>>, At>,
@@ -136,7 +133,6 @@ impl<P: Hosted> Host<P> {
             cover: Box::new(At::named),
             runtime,
             asks: Asks::default(),
-            older: Asks::default(),
             effects: Vec::new(),
             last: BTreeMap::new(),
             subs: Vec::new(),
@@ -281,10 +277,7 @@ impl<P: Hosted> Host<P> {
     fn name(&mut self, handle: Handle, named: &mut Named) -> Option<P::Slot> {
         let (slot, arrival) = self.asks.resolve(handle)?;
         let hearing = match arrival {
-            Arrival::Once if self.theirs.remove(&handle) => match self.older.answered(&slot) {
-                Some(_) => Hearing::Asked,
-                None => Hearing::AskedSince,
-            },
+            Arrival::Once if self.theirs.remove(&handle) => Hearing::Asked,
             Arrival::First => Hearing::Load,
             Arrival::Once | Arrival::Later => Hearing::Reading,
         };
@@ -309,7 +302,6 @@ impl<P: Hosted> Host<P> {
         }
         let own = match named.hearing {
             Hearing::Asked => Hearing::Asked,
-            Hearing::AskedSince => Hearing::AskedSince,
             Hearing::Own | Hearing::Reading | Hearing::Load => Hearing::Own,
         };
         let (hearing, covered) = match read {
@@ -336,17 +328,9 @@ impl<P: Hosted> Host<P> {
         self.took(frame, whose).0
     }
 
-    /// A page that shows the model now waits for what that model asked.
-    fn follow(&mut self) {
-        if self.runtime.shows_now() {
-            self.older = self.asks.clone();
-        }
-    }
-
     /// `patches` of a step, if there was one, and the patches that draw as the view says each
     /// pressed element whose step no longer waits for any ask. `None` when neither is.
     fn settled(&mut self, patches: Option<Vec<u8>>) -> Option<Vec<u8>> {
-        self.follow();
         let asks = &self.asks;
         let mut cleared = Vec::new();
         self.pressed.retain(|&id, waiting| {
@@ -420,10 +404,6 @@ impl<P: Hosted> Host<P> {
         });
         self.theirs.extend(again.chain(own));
         self.effects.extend(told);
-        for effect in frame.older {
-            P::told(effect, |ask| self.older.once(ask));
-        }
-        self.follow();
         (frame.patches, if keeps.is_empty() { asked } else { keeps })
     }
 }

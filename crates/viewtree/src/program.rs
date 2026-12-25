@@ -4,7 +4,7 @@
 use std::collections::{BTreeSet, VecDeque};
 
 use crate::node::{Node, On};
-use crate::paint::Painter;
+use crate::paint::{Painter, alike};
 use crate::patch::{self, Patch};
 use crate::state::ObjectKey;
 use crate::still::{News, Path, Still, Window, added, count, hold, still};
@@ -55,9 +55,6 @@ pub struct Frame<E, K, V> {
     pub subs: Vec<SubPatch<K, V>>,
     /// In the order `update` asked.
     pub effects: Vec<E>,
-    /// What the older model of the page asked in the same step; empty when the page shows the
-    /// model now. The host does not perform it, and learns from it which answers that model can take.
-    pub older: Vec<E>,
 }
 
 /// A step before its patches are printed.
@@ -65,7 +62,6 @@ pub struct Stepped<P: Program> {
     pub patches: Vec<Patch>,
     pub subs: Vec<SubPatch<P::Slot, P::Sub>>,
     pub effects: Vec<P::Effect>,
-    pub older: Vec<P::Effect>,
 }
 
 impl<P: Program> Stepped<P> {
@@ -74,7 +70,6 @@ impl<P: Program> Stepped<P> {
             patches: patch::encode(&self.patches),
             subs: self.subs,
             effects: self.effects,
-            older: self.older,
         }
     }
 }
@@ -140,11 +135,9 @@ pub struct Covered {
 pub enum Hearing {
     /// None of the others: a reading.
     Reading,
-    /// The answer to an ask the person's own step made: no row it draws is news.
+    /// The answer to an ask the person's own step made: no row it draws is news. Where the older model drops it, it
+    /// brings what waited with it, which is news.
     Asked,
-    /// As [`Hearing::Asked`], but the older model of the page did not make that ask, so it cannot
-    /// take the answer.
-    AskedSince,
     /// A state that only the person's own steps changed: a row of somebody else's that waited is news still.
     Own,
     /// The first message of a source: the page's load.
@@ -180,7 +173,6 @@ impl<P: Program> Runtime<P> {
             patches: patch::encode(&patches),
             subs,
             effects,
-            older: Vec::new(),
         };
         (
             Self {
@@ -206,15 +198,6 @@ impl<P: Program> Runtime<P> {
         match &self.picture {
             Picture::Now => &self.model,
             Picture::Behind { model, .. } => model,
-        }
-    }
-
-    /// Whether the lists of the page are a view of the model now.
-    #[must_use]
-    pub fn shows_now(&self) -> bool {
-        match self.picture {
-            Picture::Now => true,
-            Picture::Behind { .. } => false,
         }
     }
 
@@ -275,7 +258,7 @@ impl<P: Program> Runtime<P> {
     pub fn advance(&mut self, msg: P::Msg) -> Stepped<P> {
         let effects = P::update(&mut self.model, msg);
         let patches = self.now();
-        self.stepped(patches, effects, Vec::new())
+        self.stepped(patches, effects)
     }
 
     /// Draws the model now.
@@ -312,13 +295,8 @@ impl<P: Program> Runtime<P> {
         }
     }
 
-    /// The step that drew `patches` and asked `effects`, and `older` of the older model, with what takes the listeners to the model's.
-    fn stepped(
-        &mut self,
-        patches: Vec<Patch>,
-        effects: Vec<P::Effect>,
-        older: Vec<P::Effect>,
-    ) -> Stepped<P> {
+    /// The step that drew `patches` and asked `effects`, with what takes the listeners to the model's.
+    fn stepped(&mut self, patches: Vec<Patch>, effects: Vec<P::Effect>) -> Stepped<P> {
         let next = P::subscriptions(&self.model);
         let subs = self.active.diff(&next);
         self.active = next;
@@ -326,7 +304,6 @@ impl<P: Program> Runtime<P> {
             patches,
             subs,
             effects,
-            older,
         }
     }
 
@@ -411,14 +388,14 @@ impl<P: Program<Model: Clone>> Runtime<P> {
     pub fn reading(&mut self, msg: P::Msg) -> Sent<P> {
         let (effects, seen) = self.heard(msg);
         let patches = self.weigh(seen);
-        self.stepped(patches, effects, Vec::new()).printed()
+        self.stepped(patches, effects).printed()
     }
 
     /// A message from outside, as the host heard it. An answer to what the person asked, or to a write the model sealed,
     /// a move of the address, what the person alone changed, and a source's first message are shown at once and let in
-    /// nothing else, as a step of the person's own does. An answer that the older model of the page cannot take is shown
-    /// with all that waited, and the reader is told of that. Any other is a reading. A state that includes or ends a
-    /// write of theirs pending for its source then shows all that waited, as [`apply`](Self::apply) does.
+    /// nothing else, as a step of the person's own does. But an answer to what the person asked that changes the view of
+    /// the model now, and not that of the older one, shows the model now. Any other is a reading. A state that includes
+    /// or ends a write of theirs pending for its source then shows all that waited, as [`apply`](Self::apply) does.
     pub fn hear(&mut self, msg: P::Msg, hearing: Hearing, covered: &Covered) -> (Sent<P>, Whose) {
         let source = P::holds(&msg);
         let speaks = self
@@ -431,40 +408,43 @@ impl<P: Program<Model: Clone>> Runtime<P> {
         }
         // An answer to what the person asked is theirs whatever the model says of it.
         let unanswered = |model: &P::Model| match hearing {
-            Hearing::Asked | Hearing::AskedSince | Hearing::Own => BTreeSet::new(),
+            Hearing::Asked | Hearing::Own => BTreeSet::new(),
             Hearing::Reading | Hearing::Load => P::unanswered(model),
         };
         let before = unanswered(&self.model);
-        // The rows that waited before the message came. The paint drops those that the message does not draw.
-        match hearing {
-            Hearing::AskedSince | Hearing::Own => {
-                let now = P::view(&self.model);
-                self.unseen.extend(added(&self.shown, &now));
+        // What waits is told apart from what an answer of theirs, or their own change, brings.
+        let was = match (hearing, &self.picture) {
+            (Hearing::Asked | Hearing::Own, Picture::Behind { .. }) => P::view(&self.model),
+            (Hearing::Asked | Hearing::Own, Picture::Now)
+            | (Hearing::Reading | Hearing::Load, Picture::Now | Picture::Behind { .. }) => {
+                self.shown.clone()
             }
-            Hearing::Asked | Hearing::Reading | Hearing::Load => {}
-        }
+        };
         let (effects, seen) = self.heard(msg.clone());
         let answers = !before.is_subset(&unanswered(&self.model));
-        let ((patches, older), whose) = match hearing {
+        let (patches, whose) = match hearing {
             // It may bring rows of somebody else's with its answer.
             Hearing::Reading if answers => {
-                let before = self.shown.clone();
-                let drawn = self.both(msg);
-                self.tell(&before);
-                (drawn, Whose::Person)
+                let patches = self.both(msg);
+                self.tell(&was);
+                (patches, Whose::Person)
             }
             Hearing::Load if answers => (self.both(msg), Whose::Person),
-            Hearing::Asked | Hearing::Own => (self.both(msg), Whose::Person),
-            Hearing::AskedSince => ((self.now(), Vec::new()), Whose::Person),
+            Hearing::Asked => (self.answered(&was, msg), Whose::Person),
+            Hearing::Own => {
+                // The paint drops those that the message does not draw.
+                self.unseen.extend(added(&self.shown, &was));
+                (self.both(msg), Whose::Person)
+            }
             Hearing::Load => (self.both(msg), Whose::Outside),
-            Hearing::Reading => ((self.weigh(seen), Vec::new()), Whose::Outside),
+            Hearing::Reading => (self.weigh(seen), Whose::Outside),
         };
         let (patches, whose) = if speaks {
             ([patches, self.let_in()].concat(), Whose::Person)
         } else {
             (patches, whose)
         };
-        (self.stepped(patches, effects, older).printed(), whose)
+        (self.stepped(patches, effects).printed(), whose)
     }
 
     /// The person wrote `name`, on this page or another, and `read` is what the last state heard from each source
@@ -523,20 +503,40 @@ impl<P: Program<Model: Clone>> Runtime<P> {
     /// older model: that one takes it too and the page shows it at once, while the effects are those of the model now.
     pub fn own(&mut self, msg: P::Msg) -> Sent<P> {
         let effects = P::update(&mut self.model, msg.clone());
-        let (patches, older) = self.both(msg);
-        self.stepped(patches, effects, older).printed()
+        let patches = self.both(msg);
+        self.stepped(patches, effects).printed()
     }
 
-    /// Shows what `msg`, which the model has taken, does to the page the person looks at, and says
-    /// what the older model asked in it.
-    fn both(&mut self, msg: P::Msg) -> (Vec<Patch>, Vec<P::Effect>) {
+    /// Shows what `msg`, which the model has taken, does to the page the person looks at. Its effects are the model's
+    /// to ask.
+    fn both(&mut self, msg: P::Msg) -> Vec<Patch> {
         match &self.picture {
-            Picture::Now => (self.now(), Vec::new()),
+            Picture::Now => self.now(),
             Picture::Behind { model, .. } => {
                 let mut seen = model.clone();
-                let older = P::update(&mut seen, msg);
-                (self.weigh(seen), older)
+                drop(P::update(&mut seen, msg));
+                self.weigh(seen)
             }
+        }
+    }
+
+    /// Shows the answer `msg` to what the person asked, which the model has taken and whose view was `was`. An ask that
+    /// was made from what waits names what the older model does not know, so that model drops the answer. Its view then
+    /// stays, and the page shows the model now if the answer changed that.
+    fn answered(&mut self, was: &Node<P::Msg>, msg: P::Msg) -> Vec<Patch> {
+        let dropped = match &self.picture {
+            Picture::Now => false,
+            Picture::Behind { model, .. } => {
+                let mut seen = model.clone();
+                drop(P::update(&mut seen, msg.clone()));
+                alike(&P::view(model), &P::view(&seen))
+            }
+        };
+        if dropped && !alike(was, &P::view(&self.model)) {
+            self.unseen.extend(added(&self.shown, was));
+            self.now()
+        } else {
+            self.both(msg)
         }
     }
 

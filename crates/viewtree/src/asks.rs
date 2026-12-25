@@ -75,7 +75,7 @@ pub enum Arrival {
     Later,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 struct Entry<K> {
     handle: Handle,
     ask: K,
@@ -85,7 +85,7 @@ struct Entry<K> {
 /// The asks a host's program wrote and its host has not finished with. An entry goes when its ask
 /// is answered, when its source stops, when the host lets it go, and with the table. A page holds
 /// a few dozen at most, so entries are a list.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct Asks<K> {
     next: u32,
     held: Vec<Entry<K>>,
@@ -139,14 +139,6 @@ impl<K: PartialEq + Clone> Asks<K> {
     /// The handle a source's ask had, which no longer names it; none if no such source runs.
     pub fn stop(&mut self, ask: &K) -> Option<Handle> {
         let at = self.source(ask)?;
-        Some(self.held.remove(at).handle)
-    }
-
-    /// Lets go of an ask that is answered once, the first if equal ones are held, and says the
-    /// handle it had; none if none is held.
-    pub fn answered(&mut self, ask: &K) -> Option<Handle> {
-        let mut held = self.held.iter();
-        let at = held.position(|entry| entry.life == Life::Once && entry.ask == *ask)?;
         Some(self.held.remove(at).handle)
     }
 
