@@ -18,6 +18,7 @@ pub mod slot;
 pub mod sub;
 pub mod url;
 pub mod verdict;
+pub mod waits;
 
 pub use answered::{UNREAD, answered, read};
 pub use behind::Behind;
@@ -31,3 +32,4 @@ pub use reply::Reply;
 pub use slot::Slot;
 pub use sub::{Listening, Listens, Sub, at, device, frames, hold, keys, stream, watch};
 pub use url::{component, search};
+pub use waits::{Waits, says};

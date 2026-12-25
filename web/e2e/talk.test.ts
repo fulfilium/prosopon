@@ -1,0 +1,150 @@
+/**
+ * The end of a talk as the runtime holds it (`web/src/prosopon/scroll.ts`), with the phone's keyboard at the foot of the
+ * window (`floor.ts`), under the real stylesheet. The page is written by hand after what `components::talk` draws in a
+ * `Body::Writing`, and the scene plays the program: it adds a message and settles the step. Which rows wait for the reader
+ * is Rust's to say (`crates/viewtree/tests/behind.rs`).
+ */
+
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PHONE, serveSite, suite } from "../harness/harness";
+
+const app = await suite("talk", PHONE);
+
+const site = mkdtempSync(join(tmpdir(), "prosopon-talk-"));
+for (const [from, to] of [["web/serve.mjs", "serve.mjs"], ["web/src/prosopon/tokens.css", "tokens.css"], ["web/src/prosopon/components.css", "components.css"]] as const)
+  copyFileSync(from, join(site, to));
+const parts = ["scroll", "floor"].map(name => `web/src/prosopon/${name}.ts`);
+execFileSync("esbuild", [...parts, "--bundle", "--splitting", "--format=esm", "--target=es2022", `--outdir=${site}`], { encoding: "utf8" });
+writeFileSync(
+  join(site, "index.html"),
+  `<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="components.css"><style>body { margin: 0 }</style>
+<div id="root"><section class="shell writing">
+  <div class="shell-bar"><div class="titled"><h1 class="title">Ada</h1></div></div>
+  <div class="talk" role="log"><ul class="pile said"></ul></div>
+  <div class="write-foot" data-foot="bar"><div class="field"><textarea class="tap field-input" rows="1" aria-label="Message" placeholder="Message"></textarea></div><button class="button main tap">Send</button></div>
+</section></div>
+<script type="module">
+  import { floor } from "./floor.js"
+  import { scroll } from "./scroll.js"
+  const box = document.scrollingElement, list = document.querySelector(".said"), foot = document.querySelector(".write-foot")
+  const row = (side, words) => {
+    const li = document.createElement("li")
+    li.innerHTML = '<div class="message ' + side + ' first"><div class="over"></div><p class="bubble"></p><div class="under"></div></div>'
+    li.querySelector(".bubble").textContent = words
+    return li
+  }
+  floor.watch()
+  window.talk = {
+    // One step of a program: the messages it adds at the end, and whose step it is.
+    // Answers whether the reader sent one, on which a page shows what waited.
+    step: (cause, ...said) => { list.append(...said.map(([side, words]) => row(side, words))); return scroll.settle(box, cause) },
+    // The reader sends one while a message of somebody else's came that is later than theirs.
+    before: words => { list.lastElementChild.before(row("mine", words)); return scroll.settle(box, "Press") },
+    // A step that is drawn while the page is hidden is not settled; the foot is measured when the page is shown.
+    hidden: (...said) => { root.hidden = true; list.append(...said.map(([side, words]) => row(side, words))); root.hidden = false; dispatchEvent(new Event("resize")) },
+    // A press such as "Newest", which asks for the end.
+    end: () => scroll.move(box, root, { type: "End" }),
+    // How far the last message ends above the box to write in, and where it begins below the bar.
+    gap: () => Math.round(foot.getBoundingClientRect().top - list.lastElementChild.getBoundingClientRect().bottom),
+    begins: () => Math.round(list.lastElementChild.getBoundingClientRect().top - document.querySelector(".shell-bar").getBoundingClientRect().bottom),
+    top: n => Math.round(list.children[n].getBoundingClientRect().top),
+    foot: () => Math.round(innerHeight - foot.getBoundingClientRect().bottom),
+    // The keyboard as a browser that lays it over the page tells it: only the visual viewport gets lower.
+    keyboard: px => {
+      const v = visualViewport, height = innerHeight - px
+      Object.defineProperty(v, "height", { configurable: true, get: () => height })
+      v.dispatchEvent(new Event("resize"))
+    },
+  }
+</script></html>`,
+);
+const BASE = await serveSite(site);
+
+const run = <T>(script: string): Promise<T> => app.page.evaluate<T>(`(() => { const t = window.talk; ${script} })()`);
+// The value once the page has drawn, which is when an observer has heard of a new size.
+const drawn = <T>(value: string): Promise<T> =>
+  app.page.evaluate<T>(`new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => done((t => ${value})(window.talk))))))`);
+
+const opened = async (): Promise<number> => {
+  await app.page.viewport(PHONE[0], PHONE[1]);
+  await app.page.navigate(BASE);
+  await app.page.waitFor(`typeof window.talk === "object"`);
+  await run(`t.step("Told", ...Array.from({ length: 30 }, (_, i) => [i % 3 ? "theirs" : "mine", "Message " + i]))`);
+  const gap = await drawn<number>("t.gap()");
+  assert.ok(gap >= 0 && gap < 60, `a talk opens at its end: the last message ends ${gap} px above the box to write in`);
+  return gap;
+};
+
+app.scene("a message that comes to a reader at the end comes into view, and moves nothing for one who is further up", async () => {
+  const gap = await opened();
+  await run(`t.step("Told", ["theirs", "Good night"])`);
+  assert.equal(await drawn("t.gap()"), gap, "the end stays where it was");
+
+  await app.page.wheel(-900);
+  await app.page.scrollSettled();
+  const at = await drawn<number>("t.top(12)");
+  assert.equal(await run(`return t.step("Told", ["theirs", "Are you there?"])`), false);
+  assert.equal(await drawn("t.top(12)"), at, "what the reader reads stays where it was");
+  assert.equal(await run(`return t.step("Press", ["mine", "Yes"])`), true, "what waited is shown with it");
+  assert.equal(await drawn("t.gap()"), gap, "the reader's own message shows the end");
+});
+
+app.scene("a reader further up who asks for the end sees it, and it is held when the next message comes", async () => {
+  const gap = await opened();
+  await app.page.wheel(-900);
+  await app.page.scrollSettled();
+  assert.notEqual(await drawn("t.gap()"), gap, "the reader is further up");
+  await run("t.end()");
+  assert.equal(await drawn("t.gap()"), gap, "the end is in view");
+  await run(`t.step("Told", ["theirs", "Good night"])`);
+  assert.equal(await drawn("t.gap()"), gap, "the next message comes into view");
+});
+
+app.scene("what the reader sends shows the end, also when another person's message is later than theirs", async () => {
+  const gap = await opened();
+  await app.page.wheel(-900);
+  await app.page.scrollSettled();
+  assert.equal(await run(`return t.before("Yes")`), true);
+  assert.equal(await drawn("t.gap()"), gap);
+});
+
+app.scene("a talk that was drawn while its page was hidden opens at its end when the page is shown", async () => {
+  await app.page.viewport(PHONE[0], PHONE[1]);
+  await app.page.navigate(BASE);
+  await app.page.waitFor(`typeof window.talk === "object"`);
+  await run(`t.hidden(...Array.from({ length: 30 }, (_, i) => ["theirs", "Message " + i]))`);
+  const gap = await drawn<number>("t.gap()");
+  assert.ok(gap >= 0 && gap < 60, `${gap} px`);
+});
+
+app.scene("a message that is higher than the window shows its beginning", async () => {
+  await opened();
+  await run(`t.step("Told", ["theirs", "word ".repeat(900)])`);
+  assert.equal(await drawn("t.begins()"), 0);
+});
+
+app.scene("the last message stays above the box to write in when the keyboard opens, by either way to make room for it", async () => {
+  const gap = await opened();
+  await run("t.keyboard(320)");
+  assert.deepEqual(await drawn("[t.gap(), t.foot()]"), [gap, 320], "the keyboard lies over the page");
+  await run(`t.step("Told", ["theirs", "Good night"])`);
+  assert.equal(await drawn("t.gap()"), gap, "a message comes above the keyboard");
+  await run("t.keyboard(0)");
+  assert.deepEqual(await drawn("[t.gap(), t.foot()]"), [gap, 0], "the keyboard is gone");
+
+  await app.page.viewport(PHONE[0], PHONE[1] - 320);
+  assert.deepEqual(await drawn("[t.gap(), t.foot()]"), [gap, 0], "the keyboard takes its room from the page");
+});
+
+app.scene("the last message stays above the box to write in when the text of the phone is larger", async () => {
+  await opened();
+  await run(`document.documentElement.style.fontSize = "200%"`);
+  const gap = await drawn<number>("t.gap()");
+  assert.ok(gap >= 0 && gap < 60, `${gap} px`);
+});

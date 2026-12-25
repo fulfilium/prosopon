@@ -8,4 +8,8 @@ fn generates_the_frameworks_contract_types() {
         out.contains("export type Input<C, H, A, S = Never>"),
         "{out}"
     );
+    assert!(
+        out.contains("export type Waits<A, T> = A & { readonly waits?: (told: T) => void };"),
+        "{out}"
+    );
 }

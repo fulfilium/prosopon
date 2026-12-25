@@ -70,12 +70,12 @@ export namespace run {
   ): T<I> => {
     let live = true
     const inputs = mailbox.of<I>(input => (live ? void step(named(page, input), () => deliver(page, input), input) : undefined))
-    // A step that `holds` the rows in view gives the first of them its place again after its patches.
-    const step = (name: string, patches: () => Uint8Array | undefined, input: I | null = null, holds = false): boolean =>
+    // "Show" gives the first of the rows in view its place again after its patches.
+    const step = (name: string, patches: () => Uint8Array | undefined, input: I | null = null, cause: scroll.Cause = "Told"): boolean =>
       inputs.turn(() => {
         if (!live) return false
         const t0 = performance.now()
-        const place = holds && drawn() ? still.seen(box(), root, dom.id) : []
+        const place = cause === "Show" && drawn() ? still.seen(box(), root, dom.id) : []
         const bytes = patches()
         const wasm = performance.now() - t0
         if (bytes === undefined) return false
@@ -83,7 +83,12 @@ export namespace run {
         const measured = drawn()
         const kept = measured && effects.some(keeps) ? scroll.anchor(box()) : null
         dom.apply(bytes)
-        if (measured) (grow.all(root), scroll.settle(box()))
+        if (measured) {
+          grow.all(root)
+          // The model has taken nothing since, so this has no effects or listeners of its own.
+          const waited = scroll.settle(box(), cause) ? page.show() : undefined
+          if (waited !== undefined) (dom.apply(waited), scroll.settle(box(), "Told"))
+        }
         if (kept !== null) scroll.keep(kept)
         if (place.length > 0) still.keep(box(), place)
         // Its listeners change before any of its effects is performed, so an effect may name one the step starts.
@@ -102,7 +107,7 @@ export namespace run {
       const control = at === null || EVENTS[on] !== "intent" ? undefined : dom.node(at)
       return drawn() && control instanceof Element && still.guarded(box(), control)
     }
-    const dom = painter.create(root, foreign, door, (id, on, words, at) => guarded(on, at) || (announce.shared().reset(), step("event", () => page.event(id, on, words, at ?? undefined))), gone, refresh, layer)
+    const dom = painter.create(root, foreign, door, (id, on, words, at) => guarded(on, at) || (announce.shared().reset(), step("event", () => page.event(id, on, words, at ?? undefined), null, "Press")), gone, refresh, layer)
     // A control pressed for an ask that is let go is no longer busy.
     const letGo = (ask: Handle): void => void inputs.turn(() => (live ? dom.apply(page.let_go(ask)) : undefined))
     // What is in view is told to the page once a frame after it may have changed: a step, a scroll, a resize. Only a change
@@ -140,7 +145,7 @@ export namespace run {
       send,
       letGo,
       show: () => {
-        step("show", () => page.show(), null, true)
+        step("show", () => page.show(), null, "Show")
         const id = page.next_new()
         const row = id === undefined ? undefined : dom.node(id)
         if (row instanceof Element && drawn()) scroll.reach(box(), row)
