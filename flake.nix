@@ -119,6 +119,17 @@
             meta.mainProgram = name;
           });
 
+        # Runs the parts of the CI job matrix of the repository it is run in (`scripts/ci-parts.sh`).
+        check = {
+          type = "app";
+          program = lib.getExe (pkgs.writeShellApplication {
+            name = "check";
+            runtimeInputs = [ pkgs.gitMinimal pkgs.yq-go ];
+            text = builtins.readFile ./scripts/ci-parts.sh;
+          });
+          meta.description = "Run the parts of the CI job of the repository in the current directory";
+        };
+
         # The TypeScript of the contract, written by `crates/wire` (`scripts/wire.sh`).
         prosopon-ts = craneLib.mkCargoDerivation (common // {
           pname = "prosopon-ts";
@@ -248,10 +259,10 @@
         };
       in
       {
-        # What an application outside this repository builds itself with, as `inputs.prosopon.lib.${system}`:
-        # `wasmOf`, `bareWasmOf`, `pageOf` (`outsidePageOf` above) and `programOf`; and `looks.warm`, the `assets`
+        # What an application outside this repository builds and checks itself with, as `inputs.prosopon.lib.${system}`:
+        # `wasmOf`, `bareWasmOf`, `pageOf` (`outsidePageOf` above), `programOf` and `check`; and `looks.warm`, the `assets`
         # of a page in another look than the default.
-        lib = { inherit wasmOf bareWasmOf programOf looks; pageOf = outsidePageOf; };
+        lib = { inherit wasmOf bareWasmOf programOf check looks; pageOf = outsidePageOf; };
 
         checks = { inherit catalogue; };
 
@@ -261,7 +272,7 @@
           // lib.genAttrs (map (n: "prosopon-${n}-assets") names) (n: assets.${lib.removeSuffix "-assets" (lib.removePrefix "prosopon-" n)});
 
         apps = lib.genAttrs (map (n: "prosopon-${n}") names) (n: appOf (lib.removePrefix "prosopon-" n))
-          // { default = appOf "example"; };
+          // { default = appOf "example"; inherit check; };
 
         # `nodejs_24` by name, not the alias, which moves with nixpkgs.
         devShells.default = pkgs.mkShell {
