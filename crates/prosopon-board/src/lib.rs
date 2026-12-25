@@ -16,7 +16,7 @@ use prodrome::literal::{ProdromeError, Value, print_literal};
 use prodrome::schema::Schema;
 use prodrome::sign::{KeyAdded, PublicKey, Secret};
 use prosopon_store::signed::Shelf;
-use viewtree::node::{Never, Tag, el};
+use viewtree::node::{Handler, Never, Tag, el};
 use viewtree::{Moment, Node, Program, When};
 
 /// The type of the board's one event, `Written`, and of the one register it writes. Another program reads the board
@@ -27,7 +27,7 @@ const SCHEMA: &str = "Schema(key='board', events=(\
     Register(name='words', order=Discrete(), inflationary=False, writes=(Write(event='Written', field='words'),)),))";
 
 /// Which of the two copies.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Who {
     Ada,
     Bo,
@@ -161,12 +161,10 @@ impl Board {
         let write = if copy.draft.trim().is_empty() {
             button_unavailable("Write", "Write something first")
         } else {
-            // A press tells the page its instant; a function cannot capture `who`, so each copy has its own.
-            let go: fn(Moment) -> Msg = match who {
-                Who::Ada => |at| Msg::Write(Who::Ada, at),
-                Who::Bo => |at| Msg::Write(Who::Bo, at),
-            };
-            button("Write", Go::Press(When::Release, go))
+            button(
+                "Write",
+                Go::Press(When::Release, Handler::new(who, Msg::Write)),
+            )
         };
         el(Tag::Section)
             .child(el(Tag::H2).child(label(title)).node())

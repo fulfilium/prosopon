@@ -2157,6 +2157,7 @@ dependencies = [
 name = "prosopon-viewer"
 version = "0.0.0"
 dependencies = [
+ "components",
  "prodrome-core",
  "prodrome-json",
  "prodrome-wasm-exports",

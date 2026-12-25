@@ -8,6 +8,7 @@ use serde::Serialize;
 
 use crate::address::{Key, Name, Objective, Part};
 use crate::names::Cut;
+use crate::note::Run;
 
 /// One object as the host fetched it: the name it was asked by and the print it answered.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -154,6 +155,8 @@ pub struct Event {
     pub at: String,
     pub kind: &'static str,
     pub actor: String,
+    /// What the writer said of it, and nothing where they said nothing.
+    pub note: Vec<Run>,
     /// The object that carries the event.
     pub object: Hash,
 }
