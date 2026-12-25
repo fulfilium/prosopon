@@ -300,14 +300,17 @@
   align-items: center;
   justify-content: center;
   gap: 0.35em; /* em: beside a glyph */
-  padding: 0 var(--s-with);
+  box-sizing: border-box; /* a link too: its padding is inside its width */
+  max-width: 100%; /* as wide as its words, which wrap where its line has no more room */
+  overflow-wrap: break-word; /* a word breaks only when the line cannot hold it */
+  padding: var(--s-near) var(--s-with);
+  text-align: center;
   border: 0;
   border-radius: var(--r-control);
   background: none;
   color: var(--act);
   font: var(--t-strong);
   text-decoration: none; /* one that goes somewhere is a link */
-  white-space: nowrap;
   cursor: pointer;
   touch-action: manipulation;
   -webkit-touch-callout: none;
@@ -380,13 +383,13 @@
 .button:has(> .why) {
   flex-direction: column;
   align-items: flex-start; /* the label stays where it stands when the reason goes */
+  text-align: start;
   gap: 0;
   padding-block: var(--s-with);
 }
 
 .button .why {
   font: var(--t-note);
-  white-space: normal;
 }
 
 /* The way back (`shell::Back`) is the quietest act of its page. */
@@ -1812,6 +1815,7 @@ body:has(#view.tiled) {
   min-width: var(--tap);
   margin-block: calc(-1 * var(--s-with));
   margin-inline-end: calc(-1 * var(--s-with));
+  max-width: calc(100% + var(--s-with)); /* its place in the row, and the margin it takes back */
 }
 
 /* An item that opens in place (`unfolds`): a control at the leading edge, a title over its facts, and the body under
@@ -2044,8 +2048,8 @@ body:has(#view.tiled) {
   margin-bottom: var(--s-with);
 }
 
-.masthead > .button {
-  max-width: 50%; /* a long reason takes more lines, and leaves the title its place */
+.masthead > .button > .why {
+  max-width: 20ch; /* a long reason takes more lines, and leaves the title its place */
 }
 
 .shell .titled {

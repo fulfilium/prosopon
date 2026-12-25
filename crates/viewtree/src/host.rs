@@ -8,7 +8,7 @@ use serde::de::DeserializeOwned;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::application::{Application, Requested};
-use crate::asks::{Arrival, Asks, Clock, Handle, Kinded};
+use crate::asks::{Answerable, Answerer, Arrival, Asks, Handle, Kinded};
 use crate::at::{At, Frontier, ReadAt};
 use crate::node::{Never, On};
 use crate::patch;
@@ -20,7 +20,7 @@ use crate::subpatch::SubPatch;
 /// the ask a handle names. An ask is the program's: an effect's asks, a source's slot.
 pub trait Hosted: Program<Model: Clone, Flags: FromJson, Slot: Kinded, Sub: Serialize> {
     /// An effect as the host reads it, each ask as a handle.
-    type Told: Serialize + Clock;
+    type Told: Serialize + Answerable;
     /// `ask` gives each ask of the effect a handle, once.
     fn told(effect: Self::Effect, ask: impl FnMut(Self::Slot) -> Handle) -> Self::Told;
 
@@ -96,7 +96,7 @@ impl Named {
 enum Asker {
     /// The person's, whose step on this page made the frame.
     Step,
-    /// The person's, whose opening of the page or whose ask led to the frame, save a [`Clock`]'s: no step of theirs
+    /// The person's, whose opening of the page or whose ask led to the frame, save a timer's: no step of theirs
     /// began it, and a page that begins it again at each answer never ends it.
     Led,
     /// Nobody's here.
@@ -116,8 +116,9 @@ pub struct Host<P: Hosted> {
     /// The last state each source was read at, which a write named later is judged by.
     last: BTreeMap<Option<Source<P::Slot>>, At>,
     subs: Vec<SubPatch<Handle, P::Sub>>,
-    /// The element each press came from, drawn busy, and the asks of its effects that are not yet
-    /// answered. The element is drawn as the view says when its last ask is.
+    /// The element each press came from, drawn busy, and the asks it waits for that are not yet
+    /// answered: the keeps of its step that are the person's, or every ask of a step that has none.
+    /// The element is drawn as the view says when its last one is answered.
     pressed: BTreeMap<u32, BTreeSet<Handle>>,
     /// The asks that are the person's and are not yet answered, those of the opening and of their own steps among
     /// them: the answer to one is the person's, not a reading.
@@ -220,13 +221,13 @@ impl<P: Hosted> Host<P> {
             return None;
         }
         let frame = self.runtime.event(id, on, words)?;
-        let (mut patches, asked) = self.took(frame, Asker::Step);
-        if !asked.is_empty()
+        let (mut patches, waits) = self.took(frame, Asker::Step);
+        if !waits.is_empty()
             && let Some(control) = pressed
             && let Some(mark) = self.runtime.mark_busy(control)
         {
             patches.extend(patch::encode(&[mark]));
-            self.pressed.insert(control, asked);
+            self.pressed.insert(control, waits);
         }
         Some(patches)
     }
@@ -254,7 +255,7 @@ impl<P: Hosted> Host<P> {
     }
 
     /// The host will not answer the effect that carries `handle`. The patches that draw a control
-    /// whose last ask this was as the view says, empty if there are none.
+    /// that waited for this ask alone as the view says, empty if there are none.
     pub fn let_go(&mut self, handle: Handle) -> Vec<u8> {
         self.asks.let_go(handle);
         self.theirs.remove(&handle);
@@ -328,7 +329,7 @@ impl<P: Hosted> Host<P> {
     }
 
     /// `patches` of a step, if there was one, and the patches that draw as the view says each
-    /// pressed element whose asks are all answered or let go. `None` when neither is.
+    /// pressed element whose step no longer waits for any ask. `None` when neither is.
     fn settled(&mut self, patches: Option<Vec<u8>>) -> Option<Vec<u8>> {
         let asks = &self.asks;
         let mut cleared = Vec::new();
@@ -351,7 +352,7 @@ impl<P: Hosted> Host<P> {
     }
 
     /// The frame's listeners and effects as the host reads them, which names each ask by a handle;
-    /// its patches, and the handles its effects asked. `whose` says which of them are the person's, and an ask of the
+    /// its patches, and the handles a press that made the frame waits for. `whose` says which of them are the person's, and an ask of the
     /// same kind as one of theirs that waits is theirs too: it is that one, made again.
     fn took(
         &mut self,
@@ -379,12 +380,16 @@ impl<P: Hosted> Host<P> {
                 })
             })
             .collect();
+        let (mut clocks, mut keeps) = (BTreeSet::new(), BTreeSet::new());
+        for answerer in told.iter().filter_map(Answerable::answerer) {
+            match answerer {
+                Answerer::Clock(handle) => clocks.insert(handle),
+                Answerer::Keeping(handle) => keeps.insert(handle),
+            };
+        }
         let own = match whose {
             Asker::Step => asked.clone(),
-            Asker::Led => {
-                let clocks = told.iter().filter_map(Clock::clock).collect();
-                &asked - &clocks
-            }
+            Asker::Led => &asked - &clocks,
             Asker::Outside => BTreeSet::new(),
         };
         let waited: BTreeSet<_> = self
@@ -399,11 +404,11 @@ impl<P: Hosted> Host<P> {
         });
         self.theirs.extend(again.chain(own));
         self.effects.extend(told);
-        (frame.patches, asked)
+        (frame.patches, if keeps.is_empty() { asked } else { keeps })
     }
 }
 
-/// The control an event presses, the one that is busy until its asks are answered: a click, the
+/// The control an event presses, the one that is busy while its step waits: a click, the
 /// element that took it; an intent, a key, a submit, the element the host found; never a field's
 /// own event, which a person goes on typing into. A key handler's own element is not the control
 /// pressed: it holds other controls.

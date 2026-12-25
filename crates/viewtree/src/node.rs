@@ -848,8 +848,8 @@ impl crate::Frontier for Never {
 }
 
 #[cfg(feature = "host")]
-impl crate::Clock for Never {
-    fn clock(&self) -> Option<crate::Handle> {
+impl crate::Answerable for Never {
+    fn answerer(&self) -> Option<crate::Answerer> {
         match *self {}
     }
 }

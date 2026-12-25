@@ -15,6 +15,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 components = { path = "../components" }
+partnames = { path = "../partnames" }
 viewtree = { path = "../viewtree", features = ["host"] }
 prosopon = { path = "../prosopon" }
 scene = { path = "../scene" }

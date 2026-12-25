@@ -131,7 +131,7 @@ named before the reading or after it (`Host::wrote` then shows the model now). A
 before its first answer, of the same kind, stays the person's.
 Opening the page is a step of the person's too, so the asks it makes are theirs, and so are those that an answer of
 theirs leads to, however many follow: a page that loads by one-time asks says nothing for that. The ask of a clock
-(`Clock::clock`, an `Effect::Timer`) is the exception. It is the person's when a press, a letter or a move of the
+(`Answerer::Clock`, an `Effect::Timer`) is the exception. It is the person's when a press, a letter or a move of the
 address made it, as when a page waits a moment before it searches. One that the opening or an answer made is nobody's,
 and neither is what its tick asks for: a page that asks again each minute would otherwise show each change of
 somebody else's as the person's. A source that says it has read

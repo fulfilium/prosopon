@@ -14,7 +14,7 @@ html = ["dep:typst-html"]
 # The editor: `highlight`, `complete` and `hover`.
 ide = ["dep:typst-ide"]
 # A document as one PDF file (`Typesetter::compile_pdf`).
-pdf = ["dep:typst-pdf"]
+pdf = ["dep:typst-pdf", "dep:unicode-segmentation"]
 # Pages as pixels (`Typesetter::draw`), for a program with a window.
 pixels = ["dep:typst-render"]
 
@@ -31,6 +31,7 @@ typst-render = { version = "=0.15.1", optional = true }
 typst-pdf = { version = "=0.15.1", optional = true }
 serde.workspace = true
 serde_json.workspace = true
+unicode-segmentation = { version = "1", optional = true }
 
 [dev-dependencies]
 proptest.workspace = true

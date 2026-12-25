@@ -2165,6 +2165,7 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "components",
+ "partnames",
  "prodrome-core",
  "prodrome-json",
  "prodrome-wasm-exports",
@@ -3283,6 +3284,7 @@ dependencies = [
  "typst-pdf",
  "typst-render",
  "typst-svg",
+ "unicode-segmentation",
  "wasm-bindgen",
 ]
 
