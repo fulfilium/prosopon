@@ -43,6 +43,10 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   at its leading edge (of a checkbox only the box is drawn, so its label names what it ticks), `.fact(key, line)` adds a
   line under the title, words or a drawn node, `.foot(controls)` adds controls under the facts, and `.draw(flip, body)`
   draws it. A shut title ends after three lines, and a chevron at its end says which way a tap goes. It is a row of `rows`.
+- `sentence(words)` is a run of words with links in it, `sentence(["Belongs to ".into(), link("Ada", address), ".".into()])`:
+  a page's plain words. A `Sentence` is also each fact of a `Title`; a link is one, and a list of them joins into one.
+  A paragraph is a sentence with no link. It has no margin of its own,
+  so `column` parts paragraphs. A link is as high as `--tap`, stays on one line where it fits, and keeps the comma after it.
 - `Title` is a thing's name over a run of facts, which `page` and `item` both take, so a recipe has one head in its list
   and on its page. `.facts(run)` takes the facts one by one and the look draws the mark between them. `.under(mark)` says
   how the thing's last write stands: "Not saved yet. Still trying." or the store's refusal, in the place of the facts.
@@ -100,6 +104,10 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   beside its title, or under a title that would take more than two lines there, and a sheet at its foot.
   `Body::Writing(node, Write::new(&field, hear, label, act))` is for a page that is there to be written on: the field
   stands at the foot of the window with its act beside it, and says its label inside while it is empty.
+  On a writing page the title stands after the way back; one that does not fit there stands under it, over the page's
+  width, and with an act beside the way back the title is always under the two. The page keeps clear of the sides of a phone on its side
+  (`env(safe-area-inset-*)`, which a browser gives to a page with `viewport-fit=cover`), and a word with no place to break
+  breaks.
   `laws::one_main_act` checks that no layer has two.
 - `talk(…)` draws the foci of an optic as messages, each a `Message` (who, when, which words): a bubble for each, those of
   one person together, and a time where an hour or more lies between two. A refused message says why under its bubble and has "Try
@@ -107,6 +115,8 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   focus for what the person wrote on this device until it is kept. The person's own message is `By::Me(Reached)`: `Saved`, or
   `Further(words)` once it has got further in the program's own words ("With them"). The words stand once, under the last message they
   hold for, as "Not saved yet" does. A page with one talk opens at its end and keeps it in sight; the program does nothing for that.
+  A talk shorter than its page stands at the foot, over the field, and so does what it says while it has no message. Other
+  bodies read from their top.
 - `pinned(lines)` draws the lines at the foot of the window, over the end of the page, and nothing with no line;
   `line(words, acts)` is one of them: what there is to say, and the things to do about it ("No connection." beside "Try now").
   The words are the caller's. Both are `viewtree::gap`'s, which draws the line for writes that wait for the connection with them.

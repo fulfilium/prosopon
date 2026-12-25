@@ -7,7 +7,7 @@ use components::go::Go;
 use components::shell::{Back, page as shell};
 use prodrome_json::FromJson;
 use viewtree::gap::TRY_AGAIN;
-use viewtree::kit::{Reading, para};
+use viewtree::kit::Reading;
 use viewtree::reads::{Again, Defines, Frame, Head, Page, Standing, head, page, read};
 use viewtree::{Node, question, view};
 
@@ -31,8 +31,8 @@ impl Defines for About {
                     Reading::Error { e } => e.clone(),
                 };
                 view! { Div "about" [
-                    para("added", format!("{added} tasks were ever added.")),
-                    para("held", held),
+                    view! { P "added" [format!("{added} tasks were ever added.")] },
+                    view! { P "held" [held] },
                 ] }
             },
         )
@@ -77,11 +77,11 @@ impl Frame for Chrome {
         let under = match standing {
             Standing::Shown(body) => body,
             Standing::Behind { body, since } => {
-                view! { Div "behind" [para("since", last_said(since, zone)), body] }
+                view! { Div "behind" [view! { P "since" [last_said(since, zone)] }, body] }
             }
-            Standing::Loading => para("loading", "Loading…"),
+            Standing::Loading => view! { P "loading" ["Loading…"] },
             Standing::Refused { words } => view! { Div "refused" [
-                para("words", words),
+                view! { P "words" [words] },
                 button(TRY_AGAIN, Go::Act(Again)),
             ] },
         };

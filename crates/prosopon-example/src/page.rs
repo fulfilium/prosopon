@@ -2,7 +2,7 @@ use components::lists::{Answered, list};
 use prodrome_json::FromJson;
 use prosopon::{Never, Reply, ToastKind, answered};
 use prosopon_store::shelf::{Shelf, Stored};
-use viewtree::kit::{button, para};
+use viewtree::kit::button;
 use viewtree::node::block;
 use viewtree::optic::{All, Each, Then, Via};
 use viewtree::page::{Expresses, HostedPage, Writing};
@@ -208,13 +208,13 @@ fn view(known: &Known<State>) -> Node<Act> {
     });
     view! { Div "example" [
         view! { Section "counter" [
-            para("count", format!("Count: {}", known.count.value)),
+            view! { P "count" [format!("Count: {}", known.count.value)] },
             button("decrement", "-", Act::Decrement),
             button("increment", "+", Act::Increment),
         ] },
         view! { Section "typeset" [block(Ask::key(known.count.value), known.count.value.to_string())] },
         view! { Section "tasks" [
-            para("added", added(&known.added)),
+            view! { P "added" [added(&known.added)] },
             button("addtask", "Add a task", Act::AddTask),
             tasks,
         ] },

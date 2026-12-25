@@ -166,7 +166,7 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
     let acting = |layer, body_id, go: Result<Go<()>, String>| {
         slot(Sheet::open(layer, "New recipe", body_id).drawn((), || {
             Body::Acting(
-                view! { P "para" ["Two cups of flour, one egg."] },
+                crate::sentence("Two cups of flour, one egg."),
                 "Save".into(),
                 go,
             )

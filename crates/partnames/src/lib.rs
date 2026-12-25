@@ -14,7 +14,7 @@ pub mod part {
     pub use viewtree::part::{LIBRARY, el, el_for};
 }
 
-/// The page's `para` and `button` write the page's classes, so a part has `Reading` alone.
+/// The page's `button` writes the page's classes, so a part has `Reading` alone.
 pub mod kit {
     pub use viewtree::kit::Reading;
 }

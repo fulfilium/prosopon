@@ -115,6 +115,15 @@ pub fn thumb_size<M>(node: &Node<M>) {
     }
 }
 
+/// It reads in order.
+///
+/// A sentence reads as the words given, one after another, and each of its links takes a thumb.
+#[doc(alias = "sentence")]
+pub fn sentence_reads_in_order<M>(view: &Node<M>, words: &[&str]) {
+    assert_eq!(view.words(), words.concat());
+    thumb_size(view);
+}
+
 /// The `Required` law: with the chosen value among the options, exactly one is lit, and it has no handler.
 ///
 /// A pick of the lit option changes nothing, so it has no handler.

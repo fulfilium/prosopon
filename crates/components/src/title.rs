@@ -2,6 +2,8 @@ use partnames::gap::{Mark, STILL_TRYING};
 use partnames::node::text;
 use partnames::{Node, view};
 
+use crate::sentence::Sentence;
+
 /// What a thing is called, over a run of facts about it: the head of its page, and of its row in a list. Plain words
 /// are a title with no facts. The look draws the mark between two facts, so no caller types one.
 ///
@@ -21,7 +23,7 @@ pub struct Title {
 /// The line under a title.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Line {
-    Facts(Vec<String>),
+    Facts(Vec<Sentence>),
     StillTrying,
     Refused(String),
 }
@@ -35,9 +37,9 @@ impl Title {
         }
     }
 
-    /// The facts under the title, in the order they are read.
+    /// The facts under the title, in the order they are read. A fact may hold a link.
     #[must_use]
-    pub fn facts(mut self, run: impl IntoIterator<Item: Into<String>>) -> Self {
+    pub fn facts(mut self, run: impl IntoIterator<Item: Into<Sentence>>) -> Self {
         self.line = Line::Facts(run.into_iter().map(Into::into).collect());
         self
     }
@@ -56,7 +58,7 @@ impl Title {
 
     /// The line under the title. It is there without facts too, and then it takes no room, so a mark that comes adds no
     /// element.
-    pub(crate) fn line<A>(&self) -> Node<A> {
+    pub(crate) fn line<A: Clone + 'static>(&self) -> Node<A> {
         match &self.line {
             Line::Facts(run) => view! { P "facts" [parted(run)] },
             Line::StillTrying => view! { P "facts" [STILL_TRYING] },
@@ -71,13 +73,13 @@ pub(crate) fn refused<A>(words: &str) -> Node<A> {
 }
 
 /// Each fact in a box of its own, with a space between two for a reader and for a copy.
-fn parted<A>(run: &[String]) -> Vec<Node<A>> {
+fn parted<A: Clone + 'static>(run: &[Sentence]) -> Vec<Node<A>> {
     let mut nodes = Vec::new();
     for fact in run {
         if !nodes.is_empty() {
             nodes.push(text(" "));
         }
-        nodes.push(view! { Span "fact" [fact.as_str()] });
+        nodes.push(view! { Span "fact" [fact.nodes()] });
     }
     nodes
 }

@@ -48,6 +48,7 @@ impl<A: 'static> Unfolds<A> {
     }
 
     /// One more line under the title: words, or a drawn node, which answers nothing because a press on it is the title's.
+    /// A link in it is followed.
     #[must_use]
     pub fn fact(mut self, key: &str, line: impl Child<Never>) -> Self {
         let line = el(Tag::Div)
