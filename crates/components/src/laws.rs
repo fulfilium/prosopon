@@ -160,6 +160,24 @@ pub fn code_is_a_named_picture<M>(view: &Node<M>, words: &str) {
     );
 }
 
+/// Every place that `view` draws on a scale, as its class and what the look reads as `--p`, in order.
+#[must_use]
+pub fn places<M>(view: &Node<M>) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    view.elements(&mut |_, e| {
+        let of = |attr| {
+            e.attrs
+                .iter()
+                .find(|(a, _)| *a == attr)
+                .map(|(_, v)| v.clone())
+        };
+        if let (Some(class), Some(at)) = (of(Attr::Class), of(Attr::Data("prop-p"))) {
+            found.push((class, at));
+        }
+    });
+    found
+}
+
 /// An option of a chip row is pressed exactly when `lit` holds it.
 ///
 /// `lit_in_order` says which are held, for each option in order.

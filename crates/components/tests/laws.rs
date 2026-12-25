@@ -4,8 +4,8 @@ use components::laws::{
     a_list_keeps_the_run, chips_press_what_is_lit, code_is_a_named_picture, draw_is_idempotent,
     entry_names_what_it_removes, expanded_is_the_fold, field_is_named_and_said,
     instant_is_its_moment, item_keeps_its_title_and_taps, layout_absent_is_nothing,
-    layout_associates, layout_unit, pile_says_why, required_is_lit_once, section_names_its_body,
-    talk_is_its_messages, thumb_size,
+    layout_associates, layout_unit, pile_says_why, places, required_is_lit_once,
+    section_names_its_body, talk_is_its_messages, thumb_size,
 };
 use components::{Answered, column, grouped, list, row};
 use components::{
@@ -16,6 +16,7 @@ use components::{
     Chosen, Disclosure, Fold, Folds, Go, Header, Press, Role, Switch, Tick, button,
     button_unavailable, checkbox, chips, choice, entry, label, toggle, unfolds,
 };
+use components::{Places, Share, Sign, item};
 use proptest::prelude::*;
 use proptest::test_runner::TestCaseError;
 use std::collections::BTreeMap;
@@ -716,7 +717,7 @@ proptest! {
         title in "[a-z]{0,8}", state in "[a-z]{0,8}", press in "[a-z]{1,8}", refused in "[a-z]{0,20}",
     ) {
         item_keeps_its_title_and_taps(
-            |mark| components::item(components::Title::new(&title).facts([&state])).opens(components::Go::Act("open")).press(&press, "press").draw(mark),
+            |mark| item(components::Title::new(&title).facts([&state])).measured(&state, Share::FULL).opens(components::Go::Act("open")).press(&press, "press").draw(mark),
             &refused,
         );
     }
@@ -738,5 +739,23 @@ proptest! {
         let view = || components::code::<()>(&held, &words);
         code_is_a_named_picture(&view(), &words);
         draw_is_idempotent(view);
+    }
+}
+
+fn share() -> impl Strategy<Value = Share> {
+    (0u8..=8).prop_map(|eighths| Share::clamped(f64::from(eighths) / 8.0))
+}
+
+proptest! {
+    /// An unknown share draws no bar, which is not the bar of a share that is none, and a mark at a bar's value has the
+    /// bar's own place.
+    #[test]
+    fn a_measured_row_draws_what_is_known(at in proptest::option::of(share())) {
+        let measured = |to: Places| places(&item::<()>("Ada").measured("so much", to).draw(Mark::Quiet));
+        let place = |class: &str| at.map(|at| (class.to_owned(), at.get().to_string()));
+        prop_assert_eq!(measured(at.into()), Vec::from_iter(place("place bar")));
+        let marked = Places::from(at).with(Sign::Against, at).with(Sign::Before, at);
+        let all = ["place bar", "place against", "place before"].into_iter().filter_map(place);
+        prop_assert_eq!(measured(marked), Vec::from_iter(all));
     }
 }

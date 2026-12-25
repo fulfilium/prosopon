@@ -4,15 +4,18 @@ use viewtree::kit::{button, para};
 use viewtree::node::{el, text};
 use viewtree::{Node, Tag};
 
+use crate::Share;
 use crate::catalogue::Catalogued;
 use crate::go::Go;
 use crate::layout::rows;
+use crate::scale::{Places, Sign};
 use crate::title::Title;
 
 /// One item of a list: a title over its facts, and what can be done with it. [`Item::draw`] draws it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Item<A> {
     title: Title,
+    measure: Option<(String, Places)>,
     opens: Option<Go<A>>,
     press: Option<(String, A)>,
 }
@@ -30,12 +33,33 @@ pub struct Item<A> {
 pub fn item<A>(title: impl Into<Title>) -> Item<A> {
     Item {
         title: title.into(),
+        measure: None,
         opens: None,
         press: None,
     }
 }
 
 impl<A: Clone + 'static> Item<A> {
+    /// The item's number: its value in words, and a picture of it on a scale from none to all. A [`Share`] is a bar, and a
+    /// share that is not known is none. The scales of a list's rows are equally long, so their bars can be compared.
+    ///
+    /// ```
+    /// use components::{Places, Share, Sign, item, rows};
+    /// use viewtree::gap::Mark;
+    /// let share = Share::clamped;
+    /// let shares = [("Ada", "62%", share(0.62)), ("Grace", "38%", share(0.38))];
+    /// let compared = rows(shares.map(|(name, words, share)| {
+    ///     (name, item::<()>(name).measured(words, share).draw(Mark::Quiet))
+    /// }));
+    /// let held = Places::empty().with(Sign::Short, share(0.62)).with(Sign::Against, share(0.8));
+    /// let short = item::<()>("Ada").measured("62%", held);
+    /// ```
+    #[must_use]
+    pub fn measured(mut self, value: impl Into<String>, places: impl Into<Places>) -> Self {
+        self.measure = Some((value.into(), places.into()));
+        self
+    }
+
     /// A tap anywhere on the item does `go`; a reader hears one button or link named by the title.
     #[must_use]
     pub fn opens(mut self, go: Go<A>) -> Self {
@@ -70,10 +94,18 @@ impl<A: Clone + 'static> Item<A> {
                 button("button item-press tap", label.as_str(), act),
             )
         });
-        let parts = [("title".to_owned(), title), ("facts".to_owned(), facts)];
+        let measure = self.measure.into_iter().flat_map(|(value, places)| {
+            [
+                ("value".to_owned(), para("item-value", value)),
+                ("scale".to_owned(), places.draw()),
+            ]
+        });
+        let parts = std::iter::once(("title".to_owned(), title))
+            .chain(measure)
+            .chain([("facts".to_owned(), facts)]);
         el(Tag::Div)
             .set(Attr::Class, "item")
-            .named(parts.into_iter().chain(press))
+            .named(parts.chain(press))
             .node()
     }
 }
@@ -90,6 +122,11 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
     crate::catalogue::states(
         "item",
         [
+            ("measured", compared()),
+            (
+                "measured, against a line and with where it stood before",
+                judged(),
+            ),
             ("plain", drawn(item("Rhubarb fool"), Mark::Quiet)),
             ("with facts", drawn(facts(), Mark::Quiet)),
             ("opens", drawn(open(), Mark::Quiet)),
@@ -122,4 +159,70 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
             ),
         ],
     )
+}
+
+fn compared() -> Node<()> {
+    let compared = [
+        ("Pear porridge", "82%", 0.82),
+        ("Rhubarb fool", "41%", 0.41),
+        (
+            "Lemon and chickpea traybake with charred greens",
+            "7%",
+            0.07,
+        ),
+        ("Plain toast", "0%", 0.0),
+    ];
+    rows(compared.map(|(name, value, share)| {
+        (
+            name,
+            item(name)
+                .measured(value, Share::clamped(share))
+                .draw(Mark::Quiet),
+        )
+    }))
+}
+
+fn judged() -> Node<()> {
+    let at = Share::clamped;
+    let held = |sign, share| {
+        Places::empty()
+            .with(sign, at(share))
+            .with(Sign::Against, at(0.8))
+    };
+    let judged = [
+        (
+            "reached",
+            item(Title::new("Pear porridge").facts(["Four people would cook it again."]))
+                .measured("0.86", held(Sign::Bar, 0.86).with(Sign::Before, at(0.6)))
+                .opens(Go::Act(())),
+        ),
+        (
+            "short",
+            item(
+                Title::new("Rhubarb fool")
+                    .facts(["Two people found it too sour, and one has not answered."]),
+            )
+            .measured("0.55", held(Sign::Short, 0.55).with(Sign::Before, at(0.7)))
+            .opens(Go::Act(())),
+        ),
+        (
+            "at the line",
+            item("Leek soup")
+                .measured("0.80", held(Sign::Bar, 0.8))
+                .opens(Go::Act(())),
+        ),
+        (
+            "running",
+            item(Title::new("Plain toast").facts(["Asked an hour ago."]))
+                .measured("running", Places::empty())
+                .opens(Go::Act(())),
+        ),
+        (
+            "no answer",
+            item("Cold tea")
+                .measured("no answer", None)
+                .press("Ask again", ()),
+        ),
+    ];
+    rows(judged.map(|(key, item)| (key, item.draw(Mark::Quiet))))
 }

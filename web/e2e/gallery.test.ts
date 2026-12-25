@@ -56,3 +56,51 @@ phone.scene("a camera reads each code from the drawn picture, in both themes", a
     assert.deepEqual(read.trim().split("\n").sort(), [...CODES].sort(), name);
   }
 });
+
+/** Where the bar and the line at its value end, for each such row, and every bar's length, as the page is written `dir`. */
+const measured = (dir: "ltr" | "rtl"): Promise<{ bars: number[]; lines: number[]; scales: number[] }> =>
+  phone.page.evaluate(`(() => {
+    document.documentElement.dir = "${dir}";
+    const box = (e) => e.getBoundingClientRect();
+    // From the start of the scale, so that a mirror gives the same numbers.
+    const end = (e) => "${dir}" === "ltr" ? box(e).right - box(e.parentElement).left : box(e.parentElement).right - box(e).left;
+    const ends = (what) => [...document.querySelectorAll(what)].map((e) => Math.round(end(e) * 8) / 8);
+    return {
+      bars: ends(".scale > .bar"),
+      lines: ends(".scale > .against"),
+      scales: [...new Set([...document.querySelectorAll(".scale")].map((e) => box(e).width))],
+    };
+  })()`);
+
+phone.scene("a line at a bar's value ends where the bar ends, all scales are equally long, and right-to-left is the mirror", async () => {
+  for (const [width, height] of [PHONE, DESK]) {
+    await phone.page.viewport(width, height);
+    await phone.page.navigate(BASE);
+    await phone.page.waitFor(`document.querySelectorAll(".scale").length > 0`);
+    const drawn = await measured("ltr");
+    assert.equal(drawn.scales.length, 1);
+    assert.ok(drawn.lines.some((line) => drawn.bars.includes(line)));
+    assert.deepEqual(await measured("rtl"), drawn);
+  }
+});
+
+phone.scene("a bar goes to its new place and nothing else on the page moves", async () => {
+  await phone.page.viewport(PHONE[0], PHONE[1]);
+  await phone.page.navigate(BASE);
+  await phone.page.waitFor(`document.querySelectorAll(".scale").length > 0`);
+  await phone.page.waitFor(`document.getAnimations().every((a) => a.effect.getComputedTiming().iterations === Infinity)`);
+  const moved = await phone.page.evaluate<{ part: number; others: number }>(`(async () => {
+    const all = [...document.querySelectorAll(".example, .item, .item *")];
+    const boxes = () => all.map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join(); });
+    const bar = document.querySelector(".bar");
+    const before = boxes();
+    bar.style.setProperty("--p", "0.2");
+    bar.getBoundingClientRect();
+    for (const a of bar.getAnimations()) { a.pause(); a.currentTime = 100; }
+    const part = bar.getBoundingClientRect().width / bar.parentElement.getBoundingClientRect().width;
+    const after = boxes();
+    return { part, others: all.filter((e, n) => e !== bar && before[n] !== after[n]).length };
+  })()`);
+  assert.equal(moved.others, 0);
+  assert.ok(moved.part > 0.2 && moved.part < 0.82, `on its way at ${moved.part}`);
+});

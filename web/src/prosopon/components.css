@@ -2209,3 +2209,142 @@ body:has(#view.tiled) {
   width: 100%;
   height: 100%;
 }
+
+/* A number as a picture (`Places`). A place is a box from the start of a scale to `--p`, a share of the scale's
+   length: a bar fills the box, and what marks a place stands at its end. */
+.scale {
+  position: relative;
+  height: 1rem;
+}
+
+.place {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: calc(var(--p) * 100%);
+  transition: width var(--m-enter) var(--c-enter);
+}
+
+/* The whole of the scale, which is drawn only under a bar: an unknown share has none. */
+.scale:has(> .bar)::before,
+.place.bar {
+  content: "";
+  inset-block: 0.25rem;
+  border-radius: 0.125rem;
+}
+
+.scale:has(> .bar)::before {
+  position: absolute;
+  inset-inline: 0;
+  background: var(--rule);
+}
+
+.place.bar {
+  background: var(--title);
+}
+
+.place.short {
+  background: var(--edge);
+}
+
+.place.against::after,
+.place.before::after {
+  content: "";
+  position: absolute;
+  box-sizing: border-box;
+}
+
+.place.against::after {
+  inset-block: -0.125rem;
+  inset-inline-end: -1px;
+  width: 2px;
+  background: var(--ink);
+  box-shadow: 0 0 0 1px var(--raised);
+}
+
+.place.before::after {
+  inset-block: 0.125rem;
+  inset-inline-end: -0.375rem;
+  width: 0.75rem;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--raised);
+}
+
+/* A measured row: the name and the value over the scale. The arrow stands on their line, so every scale has the whole
+   width of its row and bars of one length are one share. */
+.pile > :has(> .item > .scale) {
+  container-type: inline-size;
+}
+
+.item:has(> .scale) {
+  grid-template-areas: "title value" "scale scale" "facts facts";
+}
+
+/* A press stands beside the facts, where it takes no length from the scale. */
+.item:has(> .scale):has(> .item-press) {
+  grid-template-areas: "title value" "scale scale" "facts press";
+}
+
+.item > .scale {
+  grid-area: scale;
+  margin-block: var(--s-near);
+}
+
+.item-value {
+  grid-area: value;
+  margin: 0;
+  font: var(--t-read);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.pile > * > .item:has(> .item-open):has(> .scale) {
+  padding-inline-end: var(--group-inset);
+}
+
+.item:has(> .item-open) > .item-value {
+  margin-inline-end: 1.5em;
+}
+
+.item:has(> .item-open):has(> .scale)::before {
+  top: calc(var(--s-near) + var(--s-with) + 0.5lh - 0.25em);
+}
+
+/* The columns are shares of the row and not of its words, so no row's words move another row's bar. */
+@container (min-width: 32rem) {
+  .item:has(> .scale) {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 7rem;
+    grid-template-areas: "title scale value" "facts facts facts";
+  }
+
+  .item:has(> .scale):has(> .item-press) {
+    grid-template-areas: "title scale value" "facts facts press";
+  }
+
+  .item:has(> .scale) > .item-press {
+    justify-self: end;
+  }
+
+  /* Level with the first line of the name. */
+  .item > .scale {
+    align-self: start;
+    margin-block: calc(0.5lh - 0.5rem);
+    font: var(--t-item);
+  }
+}
+
+@media (forced-colors: active) {
+  .scale:has(> .bar)::before {
+    border: 1px solid;
+  }
+
+  .place.bar,
+  .place.against::after {
+    background: CanvasText;
+  }
+
+  .place.short {
+    background: GrayText;
+  }
+}
