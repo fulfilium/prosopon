@@ -2286,7 +2286,7 @@ body:has(#view.tiled) {
    length: a bar fills the box, and what marks a place stands at its end. */
 .item > .scale {
   position: relative;
-  height: 1rem;
+  height: 0.75rem;
 }
 
 .item .place {
@@ -2301,7 +2301,7 @@ body:has(#view.tiled) {
 .item > .scale:has(> .bar)::before,
 .item .place.bar {
   content: "";
-  inset-block: 0.25rem;
+  inset-block: 0.125rem;
   border-radius: 0.125rem;
 }
 
@@ -2344,7 +2344,7 @@ body:has(#view.tiled) {
 }
 
 .item .place.before::after {
-  inset-block: 0.125rem;
+  inset-block: 0;
   inset-inline-end: -0.375rem;
   width: 0.75rem;
   border: 2px solid var(--ink);
@@ -2352,18 +2352,34 @@ body:has(#view.tiled) {
   background: var(--raised);
 }
 
-/* A measured row: the name and the value over the scale. The arrow stands on their line, so every scale has the whole
-   width of its row and bars of one length are one share. A row whose value will not come has no scale, and no room for
-   one. */
-.pile > :has(> .item > .item-value) {
+/* A list of measured rows is compared, so on a wide list the columns are the list's: the names take what the longest of
+   them needs, up to a share of the list, and the scales what is left beside the values' column, which no value or press
+   widens. So every row has one start and one length of scale. The first column holds a numbered list's numbers. */
+.pile:has(> * > .item > .item-value) {
+  --numbers: 0px; /* a list inside a numbered row has no numbers of its own */
+  display: grid;
+  grid-template-columns:
+    var(--numbers) fit-content(55%) minmax(0, 1fr)
+    calc(5.5rem + var(--group-inset) + var(--s-apart) / 2); /* 5.5rem of words, and what a row keeps beside them */
   container-type: inline-size;
 }
 
-/* A list of measured rows is compared, so its rows stand closer than rows that are each read. */
-.pile > * > .item:has(> .item-value) {
-  padding-block: var(--s-with);
+.pile:has(> * > .item > .item-value) > * {
+  grid-column: 1 / -1;
 }
 
+.numbered:has(> * > .item > .item-value) {
+  --numbers: calc(var(--group-inset) + var(--box) + var(--beside));
+}
+
+/* The rows of a compared list stand closer than rows that are each read: on a narrow list a bar stands near its name,
+   and the next name further from it. */
+.pile > * > .item:has(> .item-value) {
+  padding-block: var(--s-near) var(--s-with);
+}
+
+/* On a narrow list the name and the value stand over the scale, which has the whole width of its row. A row whose value
+   will not come, and has no marks, has no scale and no room for one. */
 .item:has(> .item-value) {
   grid-template-areas: "title value" "scale scale" "facts facts";
 }
@@ -2393,19 +2409,30 @@ body:has(#view.tiled) {
   margin-inline-end: 1.5em;
 }
 
+/* Level with the name, wherever the row's height puts it. */
 .item:has(> .item-open):has(> .item-value)::before {
-  top: calc(var(--s-with) + 0.5lh - 0.25em);
+  grid-row: title;
+  top: calc(0.5lh - 0.25em);
 }
 
-/* The columns are shares of the row and not of its words, so no row's words move another row's bar. */
 @container (min-width: 32rem) {
-  .item:has(> .item-value) {
-    grid-template-columns: minmax(0, 6fr) minmax(0, 5fr) 5.5rem;
+  .pile > :has(> .item > .item-value) {
+    grid-template-columns: subgrid;
+  }
+
+  .pile > * > .item:has(> .item-value) {
+    grid-column: 2 / -1;
+    grid-template-columns: subgrid;
     grid-template-areas: "title scale value" "facts facts facts";
   }
 
-  .item:has(> .item-value):has(> .item-press) {
+  .pile > * > .item:has(> .item-value):has(> .item-press) {
     grid-template-areas: "title scale value" "facts facts press";
+  }
+
+  /* The number stands by the name's baseline, which a row lifted by uneven room would take off the middle. */
+  .pile.numbered > * > .item:has(> .item-value) {
+    padding-block: var(--s-with);
   }
 
   .item:has(> .item-value) > .item-press {
@@ -2415,7 +2442,7 @@ body:has(#view.tiled) {
   /* Level with the first line of the name. */
   .item > .scale {
     align-self: start;
-    margin-block: calc(0.5lh - 0.5rem);
+    margin-block: calc(0.5lh - 0.375rem);
     font: var(--t-read);
   }
 }
