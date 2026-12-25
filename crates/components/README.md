@@ -19,6 +19,11 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   `Tone::Destructive.button(label, go)` takes something away. An action of a sheet takes the same `Tone`. No button here is
   filled: that is the main act, which `Body` alone draws. `button_unavailable(label, why)` has no handler and
   says why to a screen reader (`aria-disabled`, and the words). A press that is on its way is the host's `aria-busy`.
+- `Tone::keyed(keys, label, go)` is a button that `keys` press too, from anywhere on the page: a page turner or a foot
+  pedal presses it, and its act is told the key's instant. The keys are `viewtree::Shortcut`'s. A field keeps what is
+  typed; a button or link reached with the keyboard keeps its Space and Enter; under a sheet or while the button is off
+  nothing is pressed; of two buttons with one key the first that can be pressed has it; a held key presses once. A shown
+  button that names a key has it before a `keys` subscription of the page.
 - `choice(said, &chosen, options, go)` picks one of a few options; `go` gives each option's act or link. `Chosen::Required`
   always has its value among the options, and its lit option takes no touch when it is an act; `Chosen::Optional` may hold none,
   and the lit one sends whatever `go` gives it, which the caller makes the act that clears. `choice_of_lines` is the same
