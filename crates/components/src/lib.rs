@@ -57,7 +57,7 @@ pub use lists::{Answered, Empty, Pile, grouped, list};
 pub use partnames::gap::{line, pinned};
 pub use scale::{Places, Sign, Steps, steps};
 pub use scene::Share;
-pub use sentence::{Piece, Sentence, link, sentence};
+pub use sentence::{Sentence, link, sentence};
 pub use settle::Settle;
 pub use sheet::{Seat, Sheet};
 pub use shell::{Back, Bar, Body, Write, page};

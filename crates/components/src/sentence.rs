@@ -4,69 +4,71 @@ use partnames::{Node, view};
 use crate::catalogue::Catalogued;
 use crate::go::Go;
 
-/// One run of a [`Sentence`]: words, or words that lead to an address.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Piece {
+enum Run {
     Words(String),
     Link { words: String, to: String },
 }
 
-/// Words that lead to an address. What acts is a button.
+/// Words and links.
+///
+/// It reads as its words, in order. Sentences in a list join into one, and plain words are a sentence with no link.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sentence(Vec<Run>);
+
+/// A link.
+///
+/// Its words lead to an address. What acts is a button.
 #[must_use]
-pub fn link(words: impl Into<String>, address: impl Into<String>) -> Piece {
-    Piece::Link {
+pub fn link(words: impl Into<String>, address: impl Into<String>) -> Sentence {
+    Sentence(vec![Run::Link {
         words: words.into(),
         to: address.into(),
-    }
+    }])
 }
 
-/// A run of words with links in it. It reads as the words of its pieces, in order. Plain words are a sentence with no
-/// link.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Sentence(Vec<Piece>);
-
-impl<S: Into<String>> From<S> for Piece {
-    fn from(words: S) -> Self {
-        Self::Words(words.into())
-    }
-}
-
-impl From<&str> for Sentence {
-    fn from(words: &str) -> Self {
-        Self(vec![words.into()])
+/// Words that follow words are one run of them, and no words are no run.
+impl FromIterator<Sentence> for Sentence {
+    fn from_iter<T: IntoIterator<Item = Sentence>>(parts: T) -> Self {
+        let mut runs: Vec<Run> = Vec::new();
+        for run in parts.into_iter().flat_map(|part| part.0) {
+            match (runs.last_mut(), run) {
+                (_, Run::Words(next)) if next.is_empty() => {}
+                (Some(Run::Words(words)), Run::Words(next)) => words.push_str(&next),
+                (_, run) => runs.push(run),
+            }
+        }
+        Self(runs)
     }
 }
 
 impl From<String> for Sentence {
     fn from(words: String) -> Self {
-        Self(vec![words.into()])
+        Self(vec![Run::Words(words)])
+    }
+}
+
+impl From<&str> for Sentence {
+    fn from(words: &str) -> Self {
+        words.to_owned().into()
     }
 }
 
 impl From<&String> for Sentence {
     fn from(words: &String) -> Self {
-        Self(vec![words.into()])
+        words.clone().into()
     }
 }
 
-impl<const N: usize> From<[Piece; N]> for Sentence {
-    fn from(pieces: [Piece; N]) -> Self {
-        Vec::from(pieces).into()
+impl<const N: usize> From<[Sentence; N]> for Sentence {
+    fn from(parts: [Sentence; N]) -> Self {
+        parts.into_iter().collect()
     }
 }
 
-/// Words that follow words are one run of them, and no words are no piece.
-impl From<Vec<Piece>> for Sentence {
-    fn from(pieces: Vec<Piece>) -> Self {
-        let mut run: Vec<Piece> = Vec::with_capacity(pieces.len());
-        for piece in pieces {
-            match (run.last_mut(), piece) {
-                (_, Piece::Words(next)) if next.is_empty() => {}
-                (Some(Piece::Words(words)), Piece::Words(next)) => words.push_str(&next),
-                (_, piece) => run.push(piece),
-            }
-        }
-        Self(run)
+impl From<Vec<Sentence>> for Sentence {
+    fn from(parts: Vec<Sentence>) -> Self {
+        parts.into_iter().collect()
     }
 }
 
@@ -77,15 +79,15 @@ fn breaks(c: char) -> bool {
 }
 
 impl Sentence {
-    /// The pieces as a line holds them. A link and what touches it without a place to break stand in one `joint`, which
+    /// The runs as a line holds them. A link and what touches it without a place to break stand in one `joint`, which
     /// is one box: it does not break while it fits on a line, and a bracket or a comma never stands alone.
     pub(crate) fn nodes<A: Clone + 'static>(&self) -> Vec<Node<A>> {
         let mut nodes = Vec::new();
         let mut held: Vec<Node<A>> = Vec::new();
         let mut linked = false;
-        for (at, piece) in self.0.iter().enumerate() {
-            match piece {
-                Piece::Link { words, to } => {
+        for (at, run) in self.0.iter().enumerate() {
+            match run {
+                Run::Link { words, to } => {
                     held.push(Go::tap(
                         Some(Go::Link(to.clone())),
                         "tap link",
@@ -94,20 +96,20 @@ impl Sentence {
                     ));
                     linked = true;
                 }
-                Piece::Words(words) => {
+                Run::Words(words) => {
                     let after_link = matches!(
                         at.checked_sub(1).map(|i| &self.0[i]),
-                        Some(Piece::Link { .. })
+                        Some(Run::Link { .. })
                     );
-                    let before_link = matches!(self.0.get(at + 1), Some(Piece::Link { .. }));
+                    let before_link = matches!(self.0.get(at + 1), Some(Run::Link { .. }));
                     let start = if after_link {
                         words.find(breaks).unwrap_or(words.len())
                     } else {
                         0
                     };
-                    let (head, rest) = words.split_at(start);
-                    if !head.is_empty() {
-                        held.push(text(head));
+                    let (stuck, rest) = words.split_at(start);
+                    if !stuck.is_empty() {
+                        held.push(text(stuck));
                     }
                     if rest.is_empty() {
                         continue;
@@ -144,14 +146,11 @@ fn join<A: Clone + 'static>(nodes: &mut Vec<Node<A>>, held: &mut Vec<Node<A>>, l
     }
 }
 
-/// A paragraph: a sentence that stands by itself. It brings no margin, so what holds it parts it from the next.
+/// A paragraph. It brings no margin, so what holds it parts it from the next.
 ///
 /// ```
-/// use components::{column, link, sentence};
-/// let words = column::<()>([
-///     ("key".to_owned(), sentence("Under the second stone.")),
-///     ("whose".to_owned(), sentence(["Belongs to ".into(), link("Ada", "/people/ada"), ".".into()])),
-/// ]);
+/// use components::{link, sentence};
+/// let by = sentence::<()>([link("Ada", "/ada")]);
 /// ```
 #[must_use]
 pub fn sentence<A: Clone + 'static>(words: impl Into<Sentence>) -> Node<A> {

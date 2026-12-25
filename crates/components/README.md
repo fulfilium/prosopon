@@ -43,8 +43,9 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   at its leading edge (of a checkbox only the box is drawn, so its label names what it ticks), `.fact(key, line)` adds a
   line under the title, words or a drawn node, `.foot(controls)` adds controls under the facts, and `.draw(flip, body)`
   draws it. A shut title ends after three lines, and a chevron at its end says which way a tap goes. It is a row of `rows`.
-- `sentence(pieces)` is a run of words with links in it, `sentence(["Belongs to ".into(), link("Ada", address), ".".into()])`:
-  a page's plain words, and each fact of a `Title`. A paragraph is a sentence with no link. It has no margin of its own,
+- `sentence(words)` is a run of words with links in it, `sentence(["Belongs to ".into(), link("Ada", address), ".".into()])`:
+  a page's plain words. A `Sentence` is also each fact of a `Title`; a link is one, and a list of them joins into one.
+  A paragraph is a sentence with no link. It has no margin of its own,
   so `column` parts paragraphs. A link is as high as `--tap`, stays on one line where it fits, and keeps the comma after it.
 - `Title` is a thing's name over a run of facts, which `page` and `item` both take, so a recipe has one head in its list
   and on its page. `.facts(run)` takes the facts one by one and the look draws the mark between them. `.under(mark)` says
