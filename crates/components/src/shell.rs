@@ -177,6 +177,7 @@ fn writing(title: &str, bar: Bar<()>) -> Node<()> {
 /// The frame in each of its states.
 #[must_use]
 pub(crate) fn catalogue() -> Vec<Catalogued> {
+    const ADDRESS: &str = "https://example.test/a-very-long-link-with-no-place-to-break-in-it";
     let body = || crate::sentence("Two cups of flour, one egg.");
     let long =
         || crate::column((1..=30).map(|n| (n.to_string(), crate::label(format!("Recipe {n}")))));
@@ -249,6 +250,29 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
                     "Recipes",
                     Back::Nowhere,
                     Body::Acting(long(), "Add".into(), Ok(Go::Link("#/add".into()))),
+                ),
+            ),
+            (
+                "a word too long for the page",
+                page(
+                    Title::new(ADDRESS).facts([ADDRESS]),
+                    Back::To("Back".into(), Go::Link("#/".into()))
+                        .beside("More", Go::Link("#/more".into())),
+                    Body::Acting(
+                        crate::column([
+                            ("words", crate::sentence(ADDRESS)),
+                            (
+                                "row",
+                                crate::row([
+                                    ("word", crate::label(ADDRESS)),
+                                    ("go", crate::button("Open", Go::Act(()))),
+                                ]),
+                            ),
+                            ("act", crate::button(ADDRESS, Go::Act(()))),
+                        ]),
+                        "Keep".into(),
+                        Ok(Go::Act(())),
+                    ),
                 ),
             ),
             (

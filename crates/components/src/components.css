@@ -1414,6 +1414,8 @@ body:has(#view.tiled) {
 .unfolds-foot > .button {
   align-self: flex-start;
   margin-inline-start: calc(-1 * var(--s-with));
+  max-width: calc(100% + 2 * var(--s-with)); /* so that a word with no place to break breaks in it */
+  white-space: normal;
 }
 
 .layout-row {
@@ -1956,12 +1958,15 @@ body:has(#view.tiled) {
 }
 
 /* The frame of a page (`shell::page`): the line with the way back, the title with the main act beside or under it, and the body.
-   It has the page's width and its room at the sides, so a page that holds one needs none of its own. */
+   It has the page's width and its room at the sides, so a page that holds one needs none of its own. At the sides it
+   also keeps clear of what a phone on its side has there, and a word with no place to break breaks. */
 .shell {
   box-sizing: border-box;
   max-width: 40rem;
   margin-inline: auto;
-  padding: var(--s-apart) var(--gutter) var(--s-section);
+  padding: var(--s-apart) max(var(--gutter), env(safe-area-inset-right)) var(--s-section)
+    max(var(--gutter), env(safe-area-inset-left));
+  overflow-wrap: break-word;
 }
 
 /* What a page is read by stands beside what it leads to, once there is room for both (`halves`). */
@@ -2162,7 +2167,8 @@ body:has(#view.tiled) {
   box-sizing: border-box;
   max-width: 40rem;
   margin-inline: auto;
-  padding: var(--s-with) var(--gutter) var(--s-apart);
+  padding: var(--s-with) max(var(--gutter), env(safe-area-inset-right)) var(--s-apart)
+    max(var(--gutter), env(safe-area-inset-left));
 }
 
 .write {
