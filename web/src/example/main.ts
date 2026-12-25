@@ -81,7 +81,7 @@ const PAGES = {
   lines: { make: (flags: string) => new LinesPage(flags), flags: () => JSON.stringify({ hash: location.hash }), address: sources.address },
   dial: {
     make: (flags: string) => new DialPage(flags),
-    parts: canvas.parts({ dial: ({ props, wide, high, now, ink }) => dial(props, now / 1000, wide, high, ink("--note"), ink("--main")) }),
+    parts: canvas.parts({ dial: ({ props, wide, high, now, ink }) => dial(props, now / 1000, wide, high, ink("--note"), ink("--act")) }),
   },
 }
 const asked = new URLSearchParams(location.search).get("page")
