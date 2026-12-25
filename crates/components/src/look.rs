@@ -889,9 +889,9 @@ fn block(head: &str, lines: impl IntoIterator<Item = String>) -> String {
     format!("{head} {{\n  {}\n}}\n", body.join("\n  "))
 }
 
-fn root(tokens: impl IntoIterator<Item = Token>) -> String {
+fn declare(head: &str, tokens: impl IntoIterator<Item = Token>) -> String {
     let line = |(name, value)| format!("--{name}: {value};");
-    block(":root", tokens.into_iter().map(line))
+    block(head, tokens.into_iter().map(line))
 }
 
 fn within(query: &str, inner: &str) -> String {
@@ -934,6 +934,10 @@ fn faces(look: &Look) -> String {
 
 /// The stylesheet of custom properties that `components.css` reads: the look's served faces, the look by day and by night,
 /// and the durations of [`motion`], which are 0 under reduced motion.
+///
+/// The look follows the system. `data-theme="light"` or `data-theme="dark"` on the root element makes it that theme,
+/// with the browser's own controls and scrollbars (`color-scheme`); any other value is as none. A page that has colours
+/// of its own for both themes writes each pair with `light-dark()`, which follows the same choice.
 #[must_use]
 pub fn tokens_css(look: &Look) -> String {
     let times = |ms: fn(&motion::Token) -> u32| {
@@ -950,16 +954,23 @@ pub fn tokens_css(look: &Look) -> String {
         .chain(measures(look))
         .chain(fixed)
         .chain(times(|t| t.ms));
+    let night = |root| declare(root, colours(look, Theme::Dark));
+    let scheme = |root, is| block(root, [format!("color-scheme: {is};")]);
     [
         "/* Written from `components::look`; do not edit. A page links this file before `components.css`. */\n".to_owned(),
-        faces(look) + &root(day),
+        faces(look) + &declare(":root", day),
+        // `:where` keeps these as weak as `:root`, so a page's own rules after them still hold.
         within(
             "prefers-color-scheme: dark",
-            &root(colours(look, Theme::Dark)),
+            &night(r#":root:where(:not([data-theme="light"]))"#),
         ),
+        night(r#":root:where([data-theme="dark"])"#),
+        scheme(":where(:root)", "light dark"),
+        scheme(r#":where(:root[data-theme="light"])"#, "light"),
+        scheme(r#":where(:root[data-theme="dark"])"#, "dark"),
         within(
             "prefers-reduced-motion: reduce",
-            &root(times(motion::Token::reduced_ms)),
+            &declare(":root", times(motion::Token::reduced_ms)),
         ),
     ]
     .join("\n")

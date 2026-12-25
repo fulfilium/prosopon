@@ -8,12 +8,9 @@
 <title>Prosopon source field</title>
 <style>
   :root {
-    --paper: #fff; --problem: #b3261e;
-    --tag-key: #7a2fb5; --tag-str: #1a7a3a; --tag-comment: #6b7280; --tag-num: #b25a00; --tag-func: #0b6a8f;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --problem: #ff8a80;
-      --tag-key: #d2a8ff; --tag-str: #7ee787; --tag-comment: #8b949e; --tag-num: #ffa657; --tag-func: #79c0ff; }
+    --paper: #fff; --problem: light-dark(#b3261e, #ff8a80);
+    --tag-key: light-dark(#7a2fb5, #d2a8ff); --tag-str: light-dark(#1a7a3a, #7ee787); --tag-comment: light-dark(#6b7280, #8b949e);
+    --tag-num: light-dark(#b25a00, #ffa657); --tag-func: light-dark(#0b6a8f, #79c0ff);
   }
   body { margin: 0 auto; max-width: 40rem; padding: 1rem; }
 </style>
