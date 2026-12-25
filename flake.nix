@@ -28,7 +28,7 @@
         common = commonOf rustSrc;
 
         # The applications this repository builds: each is the crate `prosopon-<name>` and the page `web/src/<name>`.
-        names = [ "counter" "board" "example" "slides" "viewer" "source" "tiles" "hosts" "gallery" "recipes" ];
+        names = [ "counter" "board" "example" "slides" "viewer" "source" "tiles" "hosts" "gallery" "recipes" "talk" ];
 
         # What `wasm-opt` is told, after its level, that a module of this compiler may use.
         wasmFeatures = lib.concatMapStringsSep " " (f: "--enable-${f}") [ "bulk-memory" "bulk-memory-opt" "sign-ext" "nontrapping-float-to-int" "mutable-globals" "multivalue" "reference-types" ];
@@ -182,7 +182,7 @@
           mkdir -p $out/typst
           cp ${typesetFullWasm}/web/typeset.js ${typesetFullWasm}/web/typeset_bg.wasm ${fonts}/*.ttf $out/typst/
         '';
-        assets = { counter = pkgs.emptyDirectory; board = pkgs.emptyDirectory; example = pkgs.emptyDirectory; slides = typeset; viewer = typeset; source = typesetSource; tiles = pkgs.emptyDirectory; hosts = pkgs.emptyDirectory; gallery = pkgs.emptyDirectory; recipes = looks.warm; };
+        assets = { counter = pkgs.emptyDirectory; board = pkgs.emptyDirectory; example = pkgs.emptyDirectory; slides = typeset; viewer = typeset; source = typesetSource; tiles = pkgs.emptyDirectory; hosts = pkgs.emptyDirectory; gallery = pkgs.emptyDirectory; recipes = looks.warm; talk = pkgs.emptyDirectory; };
 
         # A look that is not the default: its `tokens.css` and the typefaces it names with their licence, for a page to serve.
         looks = lib.mapAttrs (name: _: pkgs.runCommand "prosopon-look-${name}" { } "cp -r ${./web/looks + "/${name}"} $out") (builtins.readDir ./web/looks);

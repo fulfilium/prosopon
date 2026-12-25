@@ -2162,6 +2162,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "prosopon-talk"
+version = "0.0.0"
+dependencies = [
+ "chrono",
+ "components",
+ "prodrome-core",
+ "prosopon-store",
+ "viewtree",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "prosopon-tiles"
 version = "0.0.0"
 dependencies = [
