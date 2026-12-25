@@ -54,7 +54,8 @@ supplies.
   (`docs/viewer-plan.md`). It holds the program, its view and the export of its browser module.
 - **`web/src/example/`**, **`web/src/slides/`**, **`web/src/viewer/`** and **`web/run.sh`**: each application's page, and
   the one script that builds and serves any of them by name. `web/src/prosopon/plain.ts` fills what a
-  page that is always on screen would otherwise repeat.
+  page that is always on screen would otherwise repeat. It takes parts of the program's own as the
+  host does, and `web/src/prosopon/canvas.ts` makes such a part from a `scene`.
 
 ## The page stays still, and whose reading it is
 
