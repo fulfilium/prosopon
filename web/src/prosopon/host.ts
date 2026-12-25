@@ -18,7 +18,9 @@ export namespace host {
   export type Input = Carrying
 
   export type Shown = "Drawn" | "Hidden"
-  // Where a page stands, which its application says: whether it is drawn, and when that may have moved.
+  // Where a page stands, which its application says: whether it is drawn, and when that may have moved. It says
+  // Hidden while the page still stands as the reader saw it, before it moves, restyles or removes anything: the place
+  // the reader comes back to is read then.
   export type Standing = {
     readonly shown: () => Shown
     readonly hear: (moved: () => void) => () => void

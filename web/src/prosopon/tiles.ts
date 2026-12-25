@@ -282,17 +282,20 @@ export namespace tiles {
       const drawn = (t: Tile<L>): Drawn<L> | undefined => next.tiles.find(x => x.key === t.key)
       const behind = (t: Tile<L>): boolean => next.behind.some(x => x.key === t.key)
       const stood = new Map(turns ? live.filter(t => t.root.isConnected && t.shown === "Drawn" && drawn(t) !== undefined).map(t => [t, standing(t, was === "Document")]) : [])
+      // Those going behind are told first, while the layout is still the one the person saw.
       for (const t of live)
-        if (t.shown === "Drawn" && behind(t)) {
-          t.y = (was === "Document" ? page_() : t.root).scrollTop
-          t.focused = document.activeElement !== null && t.root.contains(document.activeElement) ? document.activeElement : null
+        if (behind(t)) {
+          if (t.shown === "Drawn") {
+            t.y = (was === "Document" ? page_() : t.root).scrollTop
+            t.focused = document.activeElement !== null && t.root.contains(document.activeElement) ? document.activeElement : null
+          }
+          if (show(t, "Hidden")) heard(t)
         }
       const back = live.filter(t => t.shown === "Hidden" && drawn(t) !== undefined)
       view.classList.toggle(names.of("tiled"), !lone())
       for (const t of live) {
         const d = drawn(t)
         if (d === undefined) {
-          if (behind(t) && show(t, "Hidden")) heard(t)
           if (behind(t)) t.placed = restyle(t.root, t.placed, "")
           continue
         }
