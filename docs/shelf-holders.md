@@ -263,7 +263,7 @@ the shelf now keeps its proofs.
 ## What one more message costs
 
 The row `shelfreadsnew` asks whether a person feels that a letter with one message makes a long talk read everything
-again. The bar: at 1,000 messages, `by` takes more than 100 ms, in which the page answers no press. It took 279 ms, so
+again. The bar: at 1,000 messages, `by` takes more than 100 ms, in which the page answers no press. It took 292 ms, so
 the shelf now keeps its proofs.
 
 Measured from a press that takes the next letter to the frame that shows its message (`total`), in `prosopon-talk`, in
@@ -274,15 +274,15 @@ exchange letters until neither owes one.
 
 | Messages | | `total` | `exchange` and `kept` | `by` |
 |---|---|---|---|---|
-| 200 | before | 151 / 236 | 12 / 20 | 57 / 87 |
-| 200 | after | 99 / 163 | 17 / 29 | 2 / 3 |
-| 1,000 | before | 563 / 621 | 36 / 42 | 279 / 304 |
-| 1,000 | after | 311 / 334 | 47 / 53 | 7 / 9 |
-| 5,000 | before | 3,058 / 3,342 | 240 / 263 | 1,573 / 1,635 |
-| 5,000 | after | 1,527 / 1,652 | 279 / 319 | 36 / 43 |
+| 200 | before | 148 / 210 | 12 / 16 | 57 / 67 |
+| 200 | after | 92 / 142 | 17 / 20 | 2 / 3 |
+| 1,000 | before | 602 / 817 | 38 / 46 | 292 / 443 |
+| 1,000 | after | 307 / 350 | 46 / 50 | 7 / 8 |
+| 5,000 | before | 3,060 / 4,096 | 245 / 336 | 1,574 / 2,412 |
+| 5,000 | after | 1,529 / 1,767 | 267 / 305 | 36 / 40 |
 
 The rest of `total` is outside both spans; it was not split, and the page draws every message again in it. `exchange`
-now does the growing, and costs a little more. "Before" is commit `c9eb354`, and "after" is the shelf as it is here.
+now does the growing, and costs a little more. "Before" is commit `c9eb354` with `master` at `60c2929` merged in, and "after" is the shelf as it is here.
 The command, for both:
 
 `PROSOPON_E2E_WAIT_MS=200000 nix develop -c scripts/web-test.sh web/e2e/talk-measure.ts`
