@@ -10,11 +10,12 @@ use crate::{Diagnostic, Typesetter, text};
 pub struct Pdf {
     pub bytes: Vec<u8>,
     pub pages: usize,
-    /// The letters of the text, each with the marks written on it (a grapheme cluster), drawn with an empty box for some
-    /// or all of it, since no font the text may use draws the whole. Typst needs a font to draw the box with: Libertinus
-    /// Serif among the fonts gives it one, unless the source turns `fallback` off or limits a font with `covers`.
-    /// Without one it can leave a letter out of the page, and the letter is not here either.
-    /// The text inside a picture or a tiling is not looked at.
+    /// The grapheme clusters (a letter with the marks written on it) of each run of the text that are drawn, in whole or
+    /// in part, as an empty box: where no font the text may use holds a character, Typst boxes it with what it shapes it
+    /// with, such as its marks or the rest of its ligature. A change of style or script can end a run inside a letter.
+    /// Typst needs a font to draw the box with: Libertinus Serif among the fonts gives it one, unless the source turns
+    /// `fallback` off or limits a font with `covers`. Without one it can leave a letter out of the page, and the letter
+    /// is not here either. The text inside a picture or a tiling is not looked at.
     pub undrawn: BTreeSet<String>,
     pub warnings: Vec<Diagnostic>,
 }
