@@ -753,13 +753,13 @@ fn keeps_the_run<M: Clone + Debug>(tag: partnames::Tag, list: &Node<M>, run: &La
 pub fn first_shows_a_prefix<M: Clone + Debug>(run: &[(String, Node<M>)], n: usize, flip: &M) {
     let list = || rows(run.to_vec());
     let items = |list: &Node<M>| {
-        let mut items = Vec::new();
-        list.elements(&mut |_, e| {
-            if e.tag == partnames::Tag::Li {
-                items.extend(e.kids.nodes().map(|part| format!("{part:?}")));
-            }
-        });
-        items
+        let Node::Element(list) = list else {
+            panic!("a list is an element");
+        };
+        list.kids
+            .nodes()
+            .map(|item| format!("{item:?}"))
+            .collect::<Vec<_>>()
     };
     let whole = Node::from(list());
     let all = items(&whole);

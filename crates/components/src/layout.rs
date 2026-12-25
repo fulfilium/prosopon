@@ -127,9 +127,8 @@ pub struct Rows<M>(Vec<(String, Node<M>)>);
 impl<M> Rows<M> {
     /// The first `n` rows and a line for the rest.
     ///
-    /// The line is in the list and says how many more there are. It sends `flip`, on which the page flips `fold`. It
-    /// stays under row `n`, open or shut. A list of `n` rows or fewer is the list, with no line.
-    #[must_use]
+    /// The line is in the list, under row `n`. Shut, it says how many more there are; open, "Show fewer". It sends
+    /// `flip`, on which the page flips `fold`. A list of `n` rows or fewer is the list, with no line.
     pub fn first(self, n: usize, fold: Fold, flip: M) -> Node<M> {
         let mut parts = self.0;
         let mut named = BTreeSet::new();
