@@ -2176,8 +2176,8 @@ body:has(#view.tiled) {
   padding: var(--s-near) var(--s-with) 0;
 }
 
-/* The line for how far a message has got is there before its words, where a person's messages end, so words that come
-   move nothing. */
+/* The line for how far a message has got is there before its words, where a person's messages end, so the first
+   words that come move nothing. */
 .said > :last-child > .message > .under,
 .said > :has(> .mine):has(+ * > .theirs) > .message > .under {
   min-height: calc(1lh + var(--s-near));

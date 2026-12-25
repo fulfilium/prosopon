@@ -683,8 +683,7 @@ proptest! {
         prop_assert_eq!(shown.into_iter().collect::<BTreeMap<_, _>>(), last);
     }
 
-    /// A message that comes changes no message but the one after it, and the one that said until now how far both have
-    /// got, while the same people write.
+    /// While the same people write, a message that comes changes what stands over no message but the one after it.
     #[test]
     fn a_message_that_comes_leaves_the_others_as_they_were(told in told(), at in any::<prop::sample::Index>()) {
         prop_assume!(!told.is_empty());

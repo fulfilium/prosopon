@@ -1,8 +1,8 @@
 //! A talk: messages in order, and everything else in its drawing derived from them.
 //!
 //! What stands over a message is read from the message before it and from no other. What stands under one is how far it
-//! has got, said once, at the last message it is true of. So a message that comes changes itself, at most the one after
-//! it, and the one that said until now what it says.
+//! has got, said once, at the last message it is true of. So a message that comes changes at most two others: the one after
+//! it, and the one that no longer says how far it has got, because the new one says it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::Hash;
@@ -30,6 +30,8 @@ pub enum By {
 }
 
 /// How far the reader's own message has got once it is saved: no further, or as far as these words say ("With them").
+/// The words are an answer to the reader's write, so a program that says them keeps the message in
+/// [`Program::unanswered`](viewtree::Program::unanswered) until it does; otherwise they wait behind "1 update".
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Reached {
     Saved,

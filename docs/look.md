@@ -173,11 +173,12 @@ where it stands; a page that opens does not, and what a person removed is gone a
   button that takes it away. A card has no edge. Between two rows stands one rule, or space.
 - **A talk** is a sequence of messages: who, when, and in which words. What stands over a
   message follows from the message before it: its time, where an hour or more lies between them, and who says it, there
-  and where another person begins. So a message that comes changes itself and at most the one after it. What the person said stands at the end side on `chosen`, and what others said at the start side on `fill`;
+  and where another person begins. So a message that comes changes no time and no name but its own and those of the one after it. What the person said stands at the end side on `chosen`, and what others said at the start side on `fill`;
   the first bubble of a person has one small corner at that side. A name stands over a run only when more than one other
   person writes, and a screen reader hears it always. How far the person's own words have got ("Not saved yet", "With them")
-  stands once, under the last message it holds for.
-- **A talk keeps its end in sight.** A page with one talk opens at its end. While the last message is in view, the end is the place the
+  stands once, under the last message it holds for. When it goes from one message to the next, the messages above close up by its
+  line. That is an answer to what the person wrote, so it does not wait (`Program::unanswered`).
+- **A talk keeps its end in sight.** A page with one talk opens at its end. While the end is in view, it is the place the
   reader holds: it stays where it is on the glass when a message comes, the keyboard opens or the text gets larger. A reader who
   has scrolled up holds what they read, and is told "1 new". What the person sends shows the end from anywhere in the talk,
   and with it the rows that waited, because the person has left the place these waited for.
