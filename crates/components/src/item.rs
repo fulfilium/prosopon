@@ -167,9 +167,8 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
                         Sentence::from([
                             "Belongs to ".into(),
                             link("Ada", "#ada"),
-                            ", ".into(),
-                            link("the kitchen", "#kitchen"),
                         ]),
+                        Sentence::from(["Lives in ".into(), link("the kitchen", "#kitchen")]),
                         "since May".into(),
                     ]))
                     .opens(Go::Act(())),

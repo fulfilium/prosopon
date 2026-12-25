@@ -1537,7 +1537,7 @@ body:has(#view.tiled) {
   display: none;
 }
 
-/* A sentence: words with links in it, on a page and among the facts. What holds it parts it from the next. */
+/* A sentence: words, links and instants, on a page and among the facts. What holds it parts it from the next. */
 .sentence {
   margin: 0;
 }
@@ -1579,7 +1579,6 @@ body:has(#view.tiled) {
 }
 
 .fact {
-  position: relative;
   display: inline-block;
   padding-inline-start: var(--lead);
 }
@@ -1587,9 +1586,10 @@ body:has(#view.tiled) {
 .fact + .fact::before {
   content: "";
   content: "" / ", ";
-  position: absolute;
-  inset-inline-start: 0.3em; /* the space before the fact is the rest of the room on this side */
-  inset-block-start: calc(0.5lh - var(--mark-size) / 2);
+  /* In the line and taking none of its width, so it stands by the words however high a link makes the line. */
+  display: inline-block;
+  vertical-align: middle;
+  margin-inline: calc(0.3em - var(--lead)) calc(var(--lead) - 0.3em - var(--mark-size));
   box-sizing: border-box;
   width: var(--mark-size);
   height: var(--mark-size);

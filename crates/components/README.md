@@ -45,7 +45,7 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   line under the title, words or a drawn node, `.foot(controls)` adds controls under the facts, and `.draw(flip, body)`
   draws it. A shut title ends after three lines, and a chevron at its end says which way a tap goes. It is a row of `rows`.
 - `sentence(telling, words)` is a paragraph, `sentence(Telling::Read, ["Belongs to ".into(), link("Ada", address), ".".into()])`:
-  a page's plain words. `Telling` says how it is told: `Read` in the type of a page's words, `Note` in the small type of
+  words that stand by themselves. `Telling` says how it is told: `Read` in the type of a page's words, `Note` in the small type of
   facts, `Status` in the same type with the role `status`, for a short state such as "Kept". A `Sentence` holds words,
   links and instants (`Moment(at).into()`), and is also each fact of a `Title`; a list of sentences joins into one.
   A paragraph is a sentence with no link. It has no margin of its own, so `column` parts paragraphs. A link is as high as
