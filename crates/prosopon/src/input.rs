@@ -58,6 +58,9 @@ pub enum Input<C, H, A, S = Never, B = Text> {
         id: String,
         /// The state the frame was served at; none means it includes nothing of the person's.
         at: Option<At>,
+        /// Who made it: `Person` for a key they pressed or a source the program knows they drove, so that the page shows
+        /// what it changes at once; `Outside` for a stream's frame.
+        whose: Whose,
     },
     Opened {
         ask: S,
@@ -120,12 +123,14 @@ impl<C: FromMembers, H: FromJson, A: FromJson, S: FromJson, B: FromJson> FromJso
                 })
             }
             "Heard" => {
-                let [ask, frame, id, at] = members(object, &["ask", "frame", "id", "at"])?;
+                let [ask, frame, id, at, whose] =
+                    members(object, &["ask", "frame", "id", "at", "whose"])?;
                 Ok(Input::Heard {
                     ask: object.get(ask, "ask")?,
                     frame: object.get(frame, "frame")?,
                     id: object.get(id, "id")?,
                     at: object.get(at, "at")?,
+                    whose: object.get(whose, "whose")?,
                 })
             }
             "Opened" => {
@@ -223,11 +228,13 @@ impl<C, B> Input<C, Handle, Handle, Handle, B> {
                 frame,
                 id,
                 at,
+                whose,
             } => Input::Heard {
                 ask: ask(handle)?.streamed()?,
                 frame,
                 id,
                 at,
+                whose,
             },
             Input::Opened { ask: handle } => Input::Opened {
                 ask: ask(handle)?.streamed()?,
@@ -282,7 +289,19 @@ impl<C, H, A, S> Input<C, H, A, S, Beside> {
                 things,
                 gone,
             },
-            Input::Heard { ask, frame, id, at } => Input::Heard { ask, frame, id, at },
+            Input::Heard {
+                ask,
+                frame,
+                id,
+                at,
+                whose,
+            } => Input::Heard {
+                ask,
+                frame,
+                id,
+                at,
+                whose,
+            },
             Input::Opened { ask } => Input::Opened { ask },
             Input::Lost { ask } => Input::Lost { ask },
         }
@@ -296,9 +315,9 @@ impl<C, H, A, S, B> Frontier for Input<C, H, A, S, B> {
                 reading: Reading::Loading,
                 ..
             } => ReadAt::Unread,
-            Input::Held { at, whose, .. } => ReadAt::reading(at.clone(), *whose),
-            // The frame of a stream does not say who made it.
-            Input::Heard { at, .. } => ReadAt::reading(at.clone(), Whose::Outside),
+            Input::Held { at, whose, .. } | Input::Heard { at, whose, .. } => {
+                ReadAt::reading(at.clone(), *whose)
+            }
             Input::Context(_)
             | Input::Answered { .. }
             | Input::Kept { .. }

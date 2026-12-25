@@ -38,7 +38,7 @@ export const idle = (): void => void plain.mount({ ...page, own: right })
 
 export const news = (from: Waits<"Sound", Opened>): void => {
   const tell = sources.says(from, 0, () => {})
-  tell({ type: "Began", rate: 48000 })
+  tell({ type: "Began", rate: 48000 }, "Outside")
   // @ts-expect-error news of another type
-  tell({ type: "Begun" })
+  tell({ type: "Begun" }, "Outside")
 }

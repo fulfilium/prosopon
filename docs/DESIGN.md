@@ -186,7 +186,8 @@ one too many or one that answers with another type does not compile. The page ha
 nothing ties it to its program, and an effect without a function throws when the program first asks for it. A refusal that
 the program expects is a case of its `T`. A function that throws, or answers with what JSON cannot hold, is a fault: the
 console tells it, and the program hears `Unreached`. A stream of the application's own
-comes from a `Waits<W, T>`, and `sources.says` gives the script the function that says a `T`.
+comes from a `Waits<W, T>`, and `sources.says` gives the script the function that says a `T` and whose
+it is: `Person` for what the person drove, which the page shows at once.
 `sources.keys` listens for the keys a `Keys` source names, since which keys a page wants is its own and
 how a browser reports one is not. A framework wrapper over those would only call a port, so they stay out.
 

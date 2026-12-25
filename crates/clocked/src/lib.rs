@@ -230,6 +230,8 @@ pub trait Reset {
 /// at a time or a block at a time.
 pub struct Runner<C> {
     driver: C,
+    /// The device's count of ticks at this clock's tick 0.
+    began: u64,
     mint: Mint<C>,
 }
 
@@ -237,8 +239,15 @@ impl<C: Clock> Runner<C> {
     /// The runner of `driver`'s clock, from tick 0.
     #[must_use]
     pub const fn new(driver: C) -> Self {
+        Self::starting(driver, 0)
+    }
+
+    /// The runner of `driver`'s clock whose tick 0 is the tick `at` of the device, which began to count before.
+    #[must_use]
+    pub const fn starting(driver: C, at: u64) -> Self {
         Self {
             driver,
+            began: at,
             mint: Mint::new(),
         }
     }
@@ -253,7 +262,8 @@ impl<C: Clock> Runner<C> {
         self.mint.block(len)
     }
 
-    /// The next tick, for a buffer's end: a program that steps this clock from outside writes and reads with it.
+    /// The next tick, for a buffer's end: a program that steps this clock from outside writes and reads with it. No machine
+    /// steps at that tick, so the far ends of a sounding machine's buffers have a clock and a runner of their own.
     pub fn tick(&mut self) -> Tick<C> {
         self.mint.tick()
     }
@@ -274,6 +284,25 @@ impl<C: Clock> Runner<C> {
     {
         let ticks = self.mint.block(input.len());
         machine.run(ticks, input, output);
+    }
+
+    /// The ticks that the device left out before its own tick `at`, where its next block begins. They pass like every
+    /// other, and nobody hears their outputs. `input` is what the machine's input holds at each of them: `|tick|
+    /// events.at(tick)` for a [`Timed`] list, and a value of rest for what only the device can fill, like a microphone.
+    ///
+    /// Call it before each block, and before a microphone's block goes into a queue: a left-out tick takes from a queue too.
+    /// Where the device left out nothing, or gives the place of its last block again, no tick passes. The ticks pass one by
+    /// one, which is the machine's own [`Machine::run`] for one that keeps [`laws::blocks_join`].
+    pub fn catch_up<'t, M: Machine<Clock = C>>(
+        &mut self,
+        at: u64,
+        machine: &mut M,
+        mut input: impl FnMut(Tick<C>) -> M::In<'t>,
+    ) {
+        for _ in self.began + self.mint.next..at {
+            let tick = self.tick();
+            machine.step(tick, input(tick));
+        }
     }
 }
 
