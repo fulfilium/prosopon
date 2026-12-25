@@ -1,4 +1,4 @@
-use viewtree::kit::{button, para};
+use viewtree::kit::button;
 use viewtree::node::{block, el};
 use viewtree::{Attr, Node, Tag, view};
 
@@ -20,7 +20,7 @@ impl Model {
     pub fn view(&self) -> Node<Msg> {
         match (self.at(), self.shown()) {
             (At::Opening(_), View::Remote) => {
-                view! { Div "remote" [para("count", "Typesetting")] }
+                view! { Div "remote" [view! { P "count" ["Typesetting"] }] }
             }
             (at @ At::Opening(_), View::Audience | View::Presenter) | (at, View::Audience) => {
                 audience(at.number())
@@ -28,7 +28,7 @@ impl Model {
             (At::Open { deck, place }, View::Remote) => {
                 view! { Div "remote" [
                     notes(deck.notes(*place)),
-                    para("count", format!("{} of {}", place.number().get(), deck.count())),
+                    view! { P "count" [format!("{} of {}", place.number().get(), deck.count())] },
                     view! { Nav "bar" [
                         button("back", "Back", Msg::Back),
                         button("next", "Next", Msg::Next),
@@ -38,7 +38,7 @@ impl Model {
             (At::Open { deck, place }, View::Presenter) => {
                 let upcoming = match place.after() {
                     Upcoming::Page(next) => page(next.number()),
-                    Upcoming::End => para("end", "End of the deck"),
+                    Upcoming::End => view! { P "end" ["End of the deck"] },
                 };
                 view! { Div "presenter" [
                     view! { Section "now" [page(place.number())] },
@@ -46,7 +46,7 @@ impl Model {
                     view! { Section "upcoming" [view! { H2 ["Next"] }, upcoming] },
                     view! { Nav "bar" [
                         button("back", "Back", Msg::Back),
-                        para("count", format!("{} of {}", place.number().get(), deck.count())),
+                        view! { P "count" [format!("{} of {}", place.number().get(), deck.count())] },
                         button("next", "Next", Msg::Next),
                     ] },
                 ] }
@@ -74,7 +74,7 @@ fn notes(words: &[String]) -> Node<Msg> {
         .child(
             words
                 .iter()
-                .map(|words| para("words", words.as_str()))
+                .map(|words| view! { P "words" [words.as_str()] })
                 .collect::<Vec<_>>(),
         )
         .node()

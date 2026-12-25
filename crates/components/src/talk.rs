@@ -228,10 +228,11 @@ where
         name,
         lift,
     );
-    Pile::of(answered, rows, Rows::is_empty).draw(empty.into(), |rows| {
+    match Pile::of(answered, rows, Rows::is_empty).rows(empty.into()) {
         // A screen reader says what comes to a log.
-        view! { Div "talk" {Role => "log"} [pile("said", "", rows)] }
-    })
+        Ok(rows) => view! { Div "talk" {Role => "log"} [pile("said", "", rows)] },
+        Err(status) => view! { Div "talk" [status] },
+    }
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)] // `Draw` lends what a row reads
@@ -416,6 +417,16 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
             (
                 "a page without a message",
                 written(drawn(Answered::In, &Vec::new()), ""),
+            ),
+            (
+                "a short talk under an act, on a page",
+                written(
+                    crate::column([
+                        ("leave", button("Leave", Go::Act(()))),
+                        ("talk", drawn(Answered::In, &late)),
+                    ]),
+                    "",
+                ),
             ),
             (
                 "a page to write on",

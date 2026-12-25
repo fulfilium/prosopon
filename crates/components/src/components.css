@@ -1483,6 +1483,8 @@ body:has(#view.tiled) {
 .unfolds-foot > .button {
   align-self: flex-start;
   margin-inline-start: calc(-1 * var(--s-with));
+  max-width: calc(100% + 2 * var(--s-with));
+  overflow-wrap: anywhere; /* a word with no place to break breaks in it */
 }
 
 .layout-row {
@@ -1494,6 +1496,10 @@ body:has(#view.tiled) {
 
 /* A field in a row takes the room that is left, and what stands beside it is level with its foot, where its control
    is, not with the middle of label and control. */
+.layout-row > * {
+  max-width: 100%; /* so that a word longer than the row breaks */
+}
+
 .layout-row:has(> .field) {
   align-items: flex-end;
 }
@@ -1590,6 +1596,38 @@ body:has(#view.tiled) {
 
 .facts:empty {
   display: none;
+}
+
+/* A sentence: words with links in it, on a page and among the facts. What holds it parts it from the next. */
+.sentence {
+  margin: 0;
+}
+
+/* A line with a link in it is as high as a thumb needs, so two links never crowd. */
+:is(.sentence, .facts):has(.link) {
+  line-height: var(--tap);
+}
+
+/* A link's words run with the sentence; its padding makes each of its lines as high as a thumb needs. */
+.link {
+  padding-block: calc((var(--tap) - 1.15em) / 2); /* em: the height of its letters */
+  color: var(--act);
+  text-underline-offset: 0.2em; /* em: under its words */
+}
+
+/* A link and the marks that touch it, as one box: it does not break while it fits on a line, and a longer one wraps
+   inside itself. */
+.joint {
+  display: inline-block;
+  max-width: 100%;
+}
+
+/* A link in the facts of a row that opens is over the row's own tap. */
+.facts .link,
+.unfolds-fact .link {
+  position: relative;
+  z-index: 1;
+  pointer-events: auto;
 }
 
 /* Every fact keeps the room of a mark before it, and the run is cut by that much at its start: a mark stands between two
@@ -2027,12 +2065,22 @@ body:has(#view.tiled) {
 }
 
 /* The frame of a page (`shell::page`): the line with the way back, the title with the main act beside or under it, and the body.
-   It has the page's width and its room at the sides, so a page that holds one needs none of its own. */
+   It has the page's width and its room at the sides, so a page that holds one needs none of its own. At the sides it
+   also keeps clear of what a phone on its side has there, and a word with no place to break breaks. */
 .shell {
   box-sizing: border-box;
-  max-width: 40rem;
+  --wide: 40rem;
+  max-width: var(--wide);
   margin-inline: auto;
-  padding: var(--s-apart) var(--gutter) var(--s-section);
+  padding-block: var(--s-apart) var(--s-section);
+  overflow-wrap: break-word;
+}
+
+/* The page and the field at its foot stand in one column. Its margin already clears a part of what stands at a side. */
+.shell,
+.write-foot > .write {
+  padding-left: max(var(--gutter), calc(env(safe-area-inset-left) - max(0px, (100% - var(--wide)) / 2)));
+  padding-right: max(var(--gutter), calc(env(safe-area-inset-right) - max(0px, (100% - var(--wide)) / 2)));
 }
 
 /* What a page is read by stands beside what it leads to, once there is room for both (`halves`). */
@@ -2042,7 +2090,7 @@ body:has(#view.tiled) {
     grid-template-columns: 22rem minmax(0, 1fr);
     grid-template-rows: auto 1fr;
     column-gap: 4rem;
-    max-width: 64rem;
+    --wide: 64rem;
   }
 
   .shell > .layout-halves {
@@ -2103,7 +2151,7 @@ body:has(#view.tiled) {
 
 .shell .titled {
   flex: 1 1 0;
-  min-width: min-content;
+  max-width: 100%; /* so that a word longer than the page breaks in it */
 }
 
 .titled > .facts {
@@ -2131,6 +2179,7 @@ body:has(#view.tiled) {
 
 .masthead:has(> .button) > .titled > * {
   width: min-content;
+  max-width: 100%;
   min-width: calc(100% + var(--lead, 0px)); /* a run of facts hangs out by its lead */
 }
 
@@ -2143,8 +2192,8 @@ body:has(#view.tiled) {
   text-wrap: balance;
 }
 
-/* A page to write on (`Body::Writing`): one line keeps the way back, the title and an act beside it in view, and the body
-   ends where the field at the foot begins, however short it is. */
+/* A page to write on (`Body::Writing`): the way back, the title and an act beside it stay in view, and the body ends where
+   the field at the foot begins, however short it is. */
 .shell.writing {
   display: flex;
   flex-direction: column;
@@ -2152,12 +2201,13 @@ body:has(#view.tiled) {
   padding-block: 0 var(--s-with);
 }
 
+/* The title stands after the way back while the two fit on one line. A longer one has the whole width, under it. */
 .writing > .shell-bar {
   position: sticky;
   top: 0;
   z-index: 1;
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   margin-block: 0;
   padding-block: var(--s-with);
@@ -2165,18 +2215,16 @@ body:has(#view.tiled) {
 }
 
 .writing > .shell-bar > .titled {
-  grid-column: 2;
+  flex: 1 1 auto;
+  max-width: 100%;
   min-width: 0;
-  text-align: center;
+  padding-inline: var(--s-with); /* in line with the words under it */
 }
 
-.writing > .shell-bar > .button {
-  grid-row: 1;
-  justify-self: start;
-}
-
-.writing > .shell-bar > .titled ~ .button {
-  justify-self: end;
+/* With an act beside it a long title would part the two, so it goes under both. */
+.writing > .shell-bar:has(> .button:not(.back)) > .titled {
+  order: 1;
+  flex-basis: 100%;
 }
 
 .writing > .shell-bar .title {
@@ -2190,19 +2238,28 @@ body:has(#view.tiled) {
   flex: 1;
 }
 
-/* The words of an empty body stand where its first thing will. */
-.writing > .pile-without {
+/* A talk grows from its foot: it takes the height its page has to spare, through the boxes and columns that hold it.
+   Every other body is read from its top. */
+.writing > .shell-bar + :is(.layout-column, :not([class])):has(.talk),
+.writing > .shell-bar + * :is(.layout-column, :not([class])):has(.talk) {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: flex-end;
 }
 
-.writing > .pile-without > .status {
+.writing > .shell-bar + * :is(.talk, :has(.talk)) {
+  flex: 1;
+}
+
+/* The words of a talk with no message stand where its first one will. */
+.talk > .pile-without {
+  align-items: center;
+}
+
+.talk > .pile-without > .status {
   color: var(--note);
 }
 
-.writing > .pile-without > .button {
+.talk > .pile-without > .button {
   align-self: auto;
   margin-inline-start: 0;
 }
@@ -2213,9 +2270,10 @@ body:has(#view.tiled) {
 
 .write-foot > .write {
   box-sizing: border-box;
-  max-width: 40rem;
+  --wide: 40rem;
+  max-width: var(--wide);
   margin-inline: auto;
-  padding: var(--s-with) var(--gutter) var(--s-apart);
+  padding-block: var(--s-with) var(--s-apart);
 }
 
 .write {

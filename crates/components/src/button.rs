@@ -98,14 +98,14 @@ pub fn button_unavailable<A: Clone + 'static>(
     why: impl Into<String>,
 ) -> Node<A> {
     let shows = shows.into();
-    unavailable(&shows.class("tap button"), &shows, why.into())
+    unavailable(&shows.class("tap button"), &shows, &why.into())
 }
 
-fn unavailable<A: Clone + 'static>(class: &str, shows: &Shows, why: String) -> Node<A> {
+fn unavailable<A: Clone + 'static>(class: &str, shows: &Shows, why: &str) -> Node<A> {
     let mut kids = shows.nodes();
-    kids.push(view! { Span "why" [why.as_str()] });
+    kids.push(view! { Span "why" [why] });
     Go::tap(None, class, kids, |e, _| {
-        shows.named(e.set(AriaDisabled, "true"), Some(&why))
+        shows.named(e.set(AriaDisabled, "true"), Some(why))
     })
 }
 
@@ -114,7 +114,7 @@ pub(crate) fn main_act<A: Clone + 'static>(label: &Label, go: Result<Go<A>, Stri
     let class = "tap button main";
     match go {
         Ok(go) => Go::tap(Some(go), class, label.nodes(), |e, _| e),
-        Err(why) => unavailable(class, &label.clone().into(), why),
+        Err(why) => unavailable(class, &label.clone().into(), &why),
     }
 }
 

@@ -98,10 +98,12 @@ const LISTED: &[(&str, Print)] = &[
 ];
 const SUPPORT: &[&str] = &["clocked-derive", "viewtree-derive"];
 
-/// Modules, by crate, that a host, a painter or a test implements and a page never names. The catalogue goes to the
+/// Modules, by crate, that a host, a painter, a test or a part's own machine uses and a page never names. The catalogue goes to the
 /// author of a page, so they are left out; their items stay public.
 const HOST_SIDE: &[(&str, &str)] = &[
     ("components", "catalogue"),
+    ("components", "events"),
+    ("components", "motion"),
     ("components", "stylesheet"),
     ("prosopon", "verdict"),
     ("viewtree", "answer"),
