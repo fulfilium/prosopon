@@ -1501,6 +1501,11 @@ body:has(#view.tiled) {
   min-width: 0;
 }
 
+.layout-tiles.wide > img {
+  max-width: 100%;
+  height: auto;
+}
+
 .shell:has(> .layout-tiles.wide) {
   max-width: 74rem;
 }
