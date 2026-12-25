@@ -2288,6 +2288,12 @@ body:has(#view.tiled) {
   background: var(--fill);
 }
 
+/* A film's own edge divides it from the rows beside it. */
+.pile > :has(> .film)::before,
+.pile > :has(> .film) + *::before {
+  content: none;
+}
+
 .film :is(video, canvas) {
   position: absolute;
   inset: 0;
@@ -2315,6 +2321,7 @@ body:has(#view.tiled) {
   overflow: auto;
   color: var(--note);
   text-align: center;
+  text-wrap: balance;
 }
 
 /* A number as a picture (`Places`, `steps`). A place is a box from the start of a scale to `--p`, a share of the scale's
