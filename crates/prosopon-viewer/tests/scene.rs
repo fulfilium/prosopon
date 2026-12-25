@@ -525,15 +525,21 @@ fn priced_under(stores: &[&Path], genesis: Hash, objective: &str) -> BTreeMap<St
     let view::Read { set, entries } =
         view::read_with(nodes, definitions, now, &Untrusted::none(), &Stores::new())
             .expect("a reading");
-    let open: Vec<Entry<TodoEvent<Todo>>> =
-        entries.iter().filter(|e| e.is_open()).cloned().collect();
     let at = (
         Prodrome::Genesis(genesis),
         TodoId::new(objective).expect("an id"),
     );
-    let plan =
-        Plan::read_with(&open, &at, fpl::instant_of(now), &Moves::of(&open), &set).expect("a plan");
-    open.iter()
+    let plan = Plan::read_with(
+        &entries,
+        &at,
+        fpl::instant_of(now),
+        &Moves::of(&entries),
+        &set,
+    )
+    .expect("a plan");
+    entries
+        .iter()
+        .filter(|e| e.is_open())
         .map(|e| (e.key.as_str().to_owned(), plan.price(&groups::located(e))))
         .collect()
 }

@@ -6,7 +6,7 @@ use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::program::Covered;
+use crate::program::{Covered, Whose};
 use crate::state::ObjectKey;
 
 /// The state a reading was read at: the heads of each chain it read, the objects the box still has open, and the
@@ -52,7 +52,8 @@ pub enum ReadAt {
     /// The message does not say.
     #[default]
     Unsaid,
-    State(At),
+    /// A state, and who made what changed in it since the last message of its source.
+    State { at: At, whose: Whose },
     /// A state that only the person's own steps made: their writes, on this page or another of theirs, or their moves of
     /// the address. So the message is the person's.
     Own,
@@ -60,9 +61,17 @@ pub enum ReadAt {
     News,
 }
 
-impl From<Option<At>> for ReadAt {
-    fn from(at: Option<At>) -> Self {
-        at.map_or(Self::Unsaid, Self::State)
+impl ReadAt {
+    /// What `whose` changed, as read.
+    ///
+    /// `at` is the state it was read at, if the box that answered names one.
+    #[must_use]
+    pub fn reading(at: Option<At>, whose: Whose) -> Self {
+        match (at, whose) {
+            (Some(at), whose) => Self::State { at, whose },
+            (None, Whose::Person) => Self::Own,
+            (None, Whose::Outside) => Self::Unsaid,
+        }
     }
 }
 

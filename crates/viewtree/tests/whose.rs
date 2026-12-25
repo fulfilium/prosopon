@@ -1,22 +1,26 @@
 //! Whose a reading is, at the host's door: a list whose one listener brings the whole of it, with
 //! the state each was read at, and whose button asks for it sorted, again at each reading until
-//! the sorted list comes. The runtime's laws (`still.rs`) hold what follows from a state; here the
-//! host finds that state out.
+//! the sorted list comes. The page may also open with an ask, or with a clock whose every tick asks.
+//! The runtime's laws (`still.rs`) hold what follows from a state; here the host finds that state out.
 
 use prodrome_json::FromJson;
 use serde::Serialize;
 use serde_json::{Value, json};
 use viewtree::host::{Host, Hosted};
 use viewtree::node::{el, text};
-use viewtree::{At, Attr, Frontier, Handle, Node, Program, ReadAt, Source, Subs, Tag};
+use viewtree::{
+    At, Attr, Clock, Frontier, Handle, Node, Program, ReadAt, Source, Subs, Tag, Whose,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Slot {
     Rows,
     Sorted,
+    More,
+    Tick,
 }
 
-viewtree::kinded!(Slot: Rows, Sorted);
+viewtree::kinded!(Slot: Rows, Sorted, More, Tick);
 
 #[derive(Debug, Clone, FromJson)]
 #[serde(tag = "type")]
@@ -28,9 +32,15 @@ enum Wired {
         ask: Handle,
         rows: Vec<u8>,
         at: At,
+        whose: Whose,
     },
     /// The rows of a source that only the person writes to.
     Own {
+        ask: Handle,
+        rows: Vec<u8>,
+    },
+    /// An answer that says nothing of the state it was read at.
+    Answered {
         ask: Handle,
         rows: Vec<u8>,
     },
@@ -40,31 +50,59 @@ impl Frontier for Wired {
     fn at(&self) -> ReadAt {
         match self {
             Wired::Loading { .. } => ReadAt::Unread,
-            Wired::Rows { at, .. } => ReadAt::State(at.clone()),
+            Wired::Rows { at, whose, .. } => ReadAt::reading(Some(at.clone()), *whose),
             Wired::Own { .. } => ReadAt::Own,
+            Wired::Answered { .. } => ReadAt::Unsaid,
         }
     }
 }
 
 #[derive(Serialize)]
-struct Told {
-    ask: Handle,
+#[serde(tag = "type")]
+enum Told {
+    Ask { ask: Handle },
+    Wait { ask: Handle },
+}
+
+impl Clock for Told {
+    fn clock(&self) -> Option<Handle> {
+        match self {
+            Told::Ask { .. } => None,
+            Told::Wait { ask } => Some(*ask),
+        }
+    }
+}
+
+/// What the page asks for as it opens.
+#[derive(Clone, Copy, Default, FromJson)]
+enum Opening {
+    #[default]
+    Nothing,
+    /// The sorted list, whose answer asks for more.
+    Sorted,
+    /// To be told of the time, over and over; each tick asks for the sorted list.
+    Clock,
 }
 
 #[derive(Clone)]
 enum Msg {
     Sort,
+    /// Sort once a moment has passed.
+    Soon,
     Read(Slot, Option<Vec<u8>>),
 }
 
-/// The one effect: ask for the list sorted.
-struct Sort;
+enum Effect {
+    Ask(Slot),
+    Wait,
+}
 
 #[derive(Clone, Default)]
 struct Shown {
     rows: Vec<u8>,
     sorted: Option<Vec<u8>>,
     sorting: bool,
+    opening: Opening,
 }
 
 struct List;
@@ -72,28 +110,51 @@ struct List;
 impl Program for List {
     type Model = Shown;
     type Msg = Msg;
-    type Effect = Sort;
-    type Flags = ();
+    type Effect = Effect;
+    type Flags = Opening;
     type Slot = Slot;
     type Sub = u8;
 
-    fn init((): ()) -> (Shown, Vec<Sort>) {
-        (Shown::default(), Vec::new())
+    fn init(opening: Opening) -> (Shown, Vec<Effect>) {
+        let shown = Shown {
+            opening,
+            ..Shown::default()
+        };
+        let effects = match opening {
+            Opening::Nothing => Vec::new(),
+            Opening::Sorted => vec![Effect::Ask(Slot::Sorted)],
+            Opening::Clock => vec![Effect::Wait],
+        };
+        (shown, effects)
     }
 
-    fn update(shown: &mut Shown, msg: Msg) -> Vec<Sort> {
+    fn update(shown: &mut Shown, msg: Msg) -> Vec<Effect> {
         match msg {
             Msg::Sort => shown.sorting = true,
+            Msg::Soon => return vec![Effect::Wait],
+            Msg::Read(Slot::Tick, _) => {
+                return match shown.opening {
+                    Opening::Clock => vec![Effect::Ask(Slot::Sorted), Effect::Wait],
+                    Opening::Nothing | Opening::Sorted => vec![Effect::Ask(Slot::Sorted)],
+                };
+            }
             Msg::Read(Slot::Rows, Some(rows)) => shown.rows = rows,
             Msg::Read(Slot::Sorted, Some(rows)) => {
                 shown.sorted = Some(rows);
                 shown.sorting = false;
+                return match shown.opening {
+                    Opening::Sorted => vec![Effect::Ask(Slot::More)],
+                    Opening::Nothing | Opening::Clock => Vec::new(),
+                };
+            }
+            Msg::Read(Slot::More, Some(rows)) => {
+                shown.sorted.get_or_insert_default().extend(rows);
                 return Vec::new();
             }
             Msg::Read(_, None) => return Vec::new(),
         }
         if shown.sorting {
-            vec![Sort]
+            vec![Effect::Ask(Slot::Sorted)]
         } else {
             Vec::new()
         }
@@ -122,13 +183,20 @@ impl Program for List {
                     .child(text("Sort"))
                     .node(),
             )
+            .child(
+                el(Tag::Button)
+                    .set(Attr::Class, "soon")
+                    .click(Msg::Soon)
+                    .child(text("Sort soon"))
+                    .node(),
+            )
             .node()
     }
 
     fn holds(msg: &Msg) -> Option<Source<Slot>> {
         match msg {
             Msg::Read(slot, _) => Some(Source::Slot(*slot)),
-            Msg::Sort => None,
+            Msg::Sort | Msg::Soon => None,
         }
     }
 
@@ -139,9 +207,12 @@ impl Program for List {
 
 impl Hosted for List {
     type Told = Told;
-    fn told(Sort: Sort, mut ask: impl FnMut(Slot) -> Handle) -> Told {
-        Told {
-            ask: ask(Slot::Sorted),
+    fn told(effect: Effect, mut ask: impl FnMut(Slot) -> Handle) -> Told {
+        match effect {
+            Effect::Ask(slot) => Told::Ask { ask: ask(slot) },
+            Effect::Wait => Told::Wait {
+                ask: ask(Slot::Tick),
+            },
         }
     }
     type Input = Wired;
@@ -151,7 +222,8 @@ impl Hosted for List {
             Wired::Rows {
                 ask: handle, rows, ..
             }
-            | Wired::Own { ask: handle, rows } => {
+            | Wired::Own { ask: handle, rows }
+            | Wired::Answered { ask: handle, rows } => {
                 ask(handle).map(|slot| Msg::Read(slot, Some(rows)))
             }
         }
@@ -172,7 +244,7 @@ fn answer(host: &mut Host<List>, ask: u64, rows: &[u8], held: &[&str], refused: 
     let at = json!({"read": {"life": held}, "waiting": [], "refused": refused});
     input(
         host,
-        &json!({"type": "Rows", "ask": ask, "rows": rows, "at": at}),
+        &json!({"type": "Rows", "ask": ask, "rows": rows, "at": at, "whose": "Outside"}),
     );
 }
 
@@ -181,13 +253,43 @@ fn read(host: &mut Host<List>, rows: &[u8], held: &[&str], refused: &[&str]) {
     answer(host, 0, rows, held, refused);
 }
 
+/// The answer to a one-time ask.
+fn answered(host: &mut Host<List>, ask: u64, rows: &[u8]) {
+    input(host, &json!({"type": "Answered", "ask": ask, "rows": rows}));
+}
+
+/// The asks the page has made since the last call, in order.
+fn asked(host: &mut Host<List>) -> Vec<u64> {
+    let told: Vec<Value> =
+        serde_json::from_str(&host.effects().expect("effects")).expect("a list of them");
+    told.iter()
+        .map(|effect| effect["ask"].as_u64().expect("a handle"))
+        .collect()
+}
+
+/// A press on the first of `ids` that takes one.
+fn press(host: &mut Host<List>, ids: impl IntoIterator<Item = u32>) {
+    ids.into_iter()
+        .find_map(|id| host.event(id, 0, String::new(), None))
+        .expect("a button takes the press");
+}
+
 fn nothing_new() -> String {
     json!({"type": "None"}).to_string()
 }
 
+fn opened(opening: &str) -> Host<List> {
+    let (host, _) = Host::<List>::start(&json!(opening).to_string()).expect("it starts");
+    host
+}
+
 /// A host whose list is loaded and in view.
 fn loaded() -> Host<List> {
-    let (mut host, _) = Host::<List>::start("null").expect("it starts");
+    loaded_from("Nothing")
+}
+
+fn loaded_from(opening: &str) -> Host<List> {
+    let mut host = opened(opening);
     input(&mut host, &json!({"type": "Loading", "ask": 0}));
     read(&mut host, &[1, 9], &[], &[]);
     assert_eq!(host.show(), None);
@@ -197,7 +299,7 @@ fn loaded() -> Host<List> {
 
 #[test]
 fn a_source_that_has_read_nothing_has_not_loaded() {
-    let (mut host, _) = Host::<List>::start("null").expect("it starts");
+    let mut host = opened("Nothing");
     host.look(None, &(0..20).collect::<Vec<_>>());
     input(&mut host, &json!({"type": "Loading", "ask": 0}));
     read(&mut host, &[1, 9], &[], &[]);
@@ -237,14 +339,54 @@ fn what_only_the_person_wrote_never_waits() {
 fn an_ask_of_the_persons_made_again_is_the_persons() {
     for answered in [0, 1] {
         let mut host = loaded();
-        host.effects().expect("effects");
-        (0..20)
-            .find_map(|id| host.event(id, 0, String::new(), None))
-            .expect("the button takes the press");
+        press(&mut host, 0..20);
         read(&mut host, &[1, 9], &[], &[]);
-        let asks: Value = serde_json::from_str(&host.effects().expect("effects")).expect("JSON");
-        let ask = asks[answered]["ask"].as_u64().expect("a handle");
+        let ask = asked(&mut host)[answered];
         answer(&mut host, ask, &[1, 2, 9], &[], &[]);
         assert_eq!(host.show(), None, "the answer to ask {answered}");
+    }
+}
+
+#[test]
+fn what_the_person_did_elsewhere_never_waits_and_another_s_row_it_brings_is_still_news() {
+    let own = |host: &mut Host<List>, rows: &[u8]| {
+        let at = json!({"read": {"life": []}, "waiting": [], "refused": []});
+        input(
+            host,
+            &json!({"type": "Rows", "ask": 0, "rows": rows, "at": at, "whose": "Person"}),
+        );
+    };
+    let mut host = loaded();
+    own(&mut host, &[1, 2, 9]);
+    assert_eq!(host.news(), Ok(nothing_new()));
+
+    let mut host = loaded();
+    read(&mut host, &[1, 2, 9], &[], &[]);
+    own(&mut host, &[1, 2, 3, 9]);
+    let news: Value = serde_json::from_str(&host.news().expect("news")).expect("JSON");
+    assert_eq!(news, json!({"type": "New", "rows": 1}));
+}
+
+#[test]
+fn the_answer_to_an_ask_of_the_opening_is_not_news_nor_is_the_answer_it_leads_to() {
+    let mut host = loaded_from("Sorted");
+    for rows in [&[1, 2, 9][..], &[3]] {
+        let ask = asked(&mut host)[0];
+        answered(&mut host, ask, rows);
+        assert_eq!(host.news(), Ok(nothing_new()));
+    }
+}
+
+/// The two pages do the same at a tick; only who began the clock differs.
+#[test]
+fn what_a_clock_asks_is_the_persons_only_if_their_step_began_the_clock() {
+    let mut pressed = loaded();
+    press(&mut pressed, (0..20).rev());
+    for (mut host, theirs) in [(pressed, true), (loaded_from("Clock"), false)] {
+        let tick = asked(&mut host)[0];
+        answered(&mut host, tick, &[]);
+        let ask = asked(&mut host)[0];
+        answered(&mut host, ask, &[1, 2, 9]);
+        assert_eq!(host.news() == Ok(nothing_new()), theirs);
     }
 }

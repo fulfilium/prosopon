@@ -1,7 +1,7 @@
 use prodrome_json::{FromJson, FromMembers, Obj, Refused, View};
 use serde::Serialize;
 use ts_rs::TS;
-use viewtree::asks::Kinded;
+use viewtree::asks::{Clock, Handle, Kinded};
 
 /// The `A` of a page that asks nothing once, and the `C` of an [`Input`](crate::Input) to a program with no
 /// surroundings: there is no context to read, so one that arrives is refused.
@@ -18,6 +18,12 @@ impl FromMembers for Never {
 
 impl Kinded for Never {
     fn kind(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+impl Clock for Never {
+    fn clock(&self) -> Option<Handle> {
         match *self {}
     }
 }

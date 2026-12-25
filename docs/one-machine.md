@@ -49,7 +49,7 @@ runtime already sees. Its pieces, and what this plan does with each:
 
 | cause-derived keeps | What it is here | What this plan simplifies further |
 |---|---|---|
-| (a) an `Asked` hearing is the person's, transitively; `Again` is an ask | a read the person's frame caused is the person's | unchanged. With writes going to a part instead of `Post`, fewer frames ask at all. |
+| (a) an `Asked` hearing is the person's, transitively, but for a timer's ask; `Again` is an ask | a read the person's frame caused is the person's | unchanged. With writes going to a part instead of `Post`, fewer frames ask at all. |
 | (c) the written object and the frontier `At`; the runtime's pending writes | pending = own writes not under the store of record's frontier | the write is already the **object** it sealed. `pending` becomes a set difference the replica computes (`own \ ↓frontier`), so the runtime keeps no counter. |
 | `covers(replica, at, pending) -> (includes, ends)` in `prosopon-store` | the one seam between L0 and L1 | becomes `Known<P>`: the same function, returned to the page as part of the state as known here, instead of a pair of sets handed to `hear`. |
 | (b) the optimistic page as a homomorphism, a property a page may have | the law every page satisfies by construction: the local replica already holds the tap | stops being a page's choice. The tap is written to the local replica, so `view(fold(s + a))` is drawn from `fold(s + a)` itself. |
