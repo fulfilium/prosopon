@@ -255,7 +255,7 @@ impl<P: Hosted> Host<P> {
     }
 
     /// The host will not answer the effect that carries `handle`. The patches that draw a control
-    /// whose last ask this was as the view says, empty if there are none.
+    /// that waited for this ask alone as the view says, empty if there are none.
     pub fn let_go(&mut self, handle: Handle) -> Vec<u8> {
         self.asks.let_go(handle);
         self.theirs.remove(&handle);
@@ -329,7 +329,7 @@ impl<P: Hosted> Host<P> {
     }
 
     /// `patches` of a step, if there was one, and the patches that draw as the view says each
-    /// pressed element whose asks are all answered or let go. `None` when neither is.
+    /// pressed element whose step no longer waits for any ask. `None` when neither is.
     fn settled(&mut self, patches: Option<Vec<u8>>) -> Option<Vec<u8>> {
         let asks = &self.asks;
         let mut cleared = Vec::new();
@@ -408,7 +408,7 @@ impl<P: Hosted> Host<P> {
     }
 }
 
-/// The control an event presses, the one that is busy until its asks are answered: a click, the
+/// The control an event presses, the one that is busy while its step waits: a click, the
 /// element that took it; an intent, a key, a submit, the element the host found; never a field's
 /// own event, which a person goes on typing into. A key handler's own element is not the control
 /// pressed: it holds other controls.
