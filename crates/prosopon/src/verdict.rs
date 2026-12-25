@@ -1,6 +1,7 @@
 //! What a host does with each of the framework's own effects while its page is hidden or let go,
 //! declared here and generated into `web/src/wire/generated/prosopon.ts` as `VERDICTS`. An
-//! application's effects (`Effect::Other`) declare theirs in the same words.
+//! application's effects (`Effect::Other`) have verdicts of the same kind: on a plain page each has
+//! that of a `Post`, and a page that calls `host.mount` declares its own.
 
 use viewtree::Verdict::{Drops, Performs, Waits};
 use viewtree::{Owing, Verdicts};

@@ -2,12 +2,12 @@ use std::cmp::Ordering;
 use std::fmt;
 use std::marker::PhantomData;
 
-use prodrome_json::{FromJson, from_str};
+use prodrome_json::FromJson;
 use serde::{Serialize, Serializer};
 use ts_rs::TS;
 use viewtree::Answer;
 
-use crate::answered::{UNREAD, answered};
+use crate::answered::{answered, parsed};
 use crate::slot::Slot;
 use crate::sub::{Listens, Sub};
 
@@ -32,7 +32,8 @@ impl<A, T> Waits<A, T> {
     }
 
     /// The ask of an effect of the program's own. `case` is the case of the program's `Ask` that
-    /// the answer comes back as, and it names the type of the answer: the effect takes no other.
+    /// the answer comes back as. Where it is the constructor itself, an effect that waits for
+    /// another type does not compile.
     #[must_use]
     pub fn with<C>(case: impl FnOnce(Waits<C, T>) -> A, context: C) -> Self {
         Waits::new(case(Waits::new(context)))
@@ -55,8 +56,7 @@ impl<A, T: FromJson> Waits<A, T> {
 
     /// One piece of news from a source of the program's own.
     pub fn heard(self, frame: &str) -> (A, Result<T, String>) {
-        let told = from_str(frame).map_err(|e| format!("{UNREAD} ({e})"));
-        (self.waiting, told)
+        (self.waiting, parsed(frame.as_bytes()))
     }
 }
 
