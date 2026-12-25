@@ -14,7 +14,8 @@
   .row input { flex: 1; }
   ul { list-style: none; padding: 0; }
   .line { display: flex; align-items: center; min-height: var(--tap); }
-  .dial { aspect-ratio: 1; max-height: 60vh; }
+  .prosopon-layout-column:has(> .dial) { flex: 1; align-items: center; }
+  .dial { aspect-ratio: 1; width: 100%; max-height: 60vh; }
   .block { font-style: italic; }
 </style>
 </head>

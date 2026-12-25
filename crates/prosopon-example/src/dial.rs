@@ -1,11 +1,12 @@
 //! The Dial page: a ring of marks and a hand that goes round it, a picture that this module draws at each frame of the
-//! screen. The page's script gives it the time and the colours of the look (`web/src/example/main.ts`), and
+//! screen. The page shows it twice, for show with the marks the person chooses, and as a clock with a mark a second. The
+//! page's script gives it the time and the colours of the look (`web/src/example/main.ts`), and
 //! `web/src/prosopon/canvas.ts` puts the fills on the page.
 
 use std::convert::Infallible;
 use std::str::FromStr;
 
-use components::{Back, Go, button, column, label, page as shell};
+use components::{Back, Go, button, column, label, page as shell, row};
 use scene::{Affine, Item, Rect, Scene};
 use viewtree::node::{Never, foreign};
 use viewtree::{Node, Program, view};
@@ -119,13 +120,28 @@ impl Program for Dial {
             Some(more) => ("Add a mark", more),
             None => ("Start again with one", Marks::ONE),
         };
+        let dial = |name: &'static str, marks: Marks, says: &str| {
+            column([
+                (
+                    "dial",
+                    view! { Div "dial" [foreign(name, name, marks.0.to_string())] },
+                ),
+                ("says", label(says)),
+            ])
+        };
         shell(
             "Dial",
             Back::Nowhere,
             column([
                 (
-                    "dial",
-                    view! { Div "dial" [foreign("dial", "dial", marks.0.to_string())] },
+                    "dials",
+                    row([
+                        ("dial", dial("dial", *marks, "For show")),
+                        (
+                            "clock",
+                            dial("clock", Marks(Marks::MOST), "A mark a second"),
+                        ),
+                    ]),
                 ),
                 ("marks", label(marks.words())),
                 ("next", button(says, Go::Act(Msg::To(next)))),

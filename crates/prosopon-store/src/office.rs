@@ -54,7 +54,7 @@ enum Sends {
 /// ```
 /// # use prodrome::composed::{self, Composed};
 /// # use prodrome::definitions::Definitions as D;
-/// # use prodrome::event::{TodoEvent, canonical, mk_created};
+/// # use prodrome::event::{EventKind, canonical, mk_created};
 /// # use prodrome::literal::Datetime;
 /// # use prodrome::reference::Todo;
 /// # use prodrome::schema::{Schema, both::Both, side::Side};
@@ -80,8 +80,11 @@ enum Sends {
 ///     }
 ///     fn event(recorded: &Self::Kind) -> Option<String> {
 ///         match recorded.side() {
-///             Side::Left(TodoEvent::Created(made)) => Some(made.text.clone()),
-///             Side::Left(_) | Side::Right(_) => None,
+///             Side::Left(made) => match &made.kind {
+///                 EventKind::Created { text, .. } => Some(text.clone()),
+///                 _ => None,
+///             },
+///             Side::Right(_) => None,
 ///         }
 ///     }
 /// }
