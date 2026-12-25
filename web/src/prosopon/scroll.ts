@@ -102,6 +102,13 @@ export namespace scroll {
   // letting a room go never leaves the box shorter than the view and never pulls the reader down.
   export const kept = (had: number, seen: number): number => Math.min(had, Math.max(0, seen))
 
+  // A write that changes nothing is no write, since `floor.ts` reads the page again after each one it hears. A length
+  // reads back as written while it is whole: a long fraction comes back shorter. `toggleAttribute` keeps the rule itself.
+  export const set = (e: HTMLElement, name: string, px: number): void => {
+    if (e.style.getPropertyValue(name) !== `${px}px`) e.style.setProperty(name, `${px}px`)
+  }
+  const sized = (room: HTMLElement, px: number): void => (set(room, "height", px), void room.toggleAttribute("hidden", px === 0))
+
   // A window's height while a page reserves it; otherwise what is `kept`.
   // A room not held only shrinks, so one already gone stays gone without reading the layout: a step's patches are then
   // laid out once, by the browser's frame, and not forced by this.
@@ -112,13 +119,12 @@ export namespace scroll {
     // A place outlives neither its room nor its page: a root out of the document is a page left, or a tile hidden, whose
     // box is put back where it stood when it is drawn again, not placed.
     if (held ? b.placed.type === "Top" && !b.placed.root.isConnected : b.placed.type === "Top") elsewhere(b)
-    if (!held && b.room === 0) return void ((room.style.height = "0px"), (room.hidden = true))
+    if (!held && b.room === 0) return sized(room, 0)
     const height = b.box.clientHeight
     const shown = room.hidden ? 0 : offsetOf(b.box, room)
-    const next = held ? height : kept(b.room, b.box.scrollTop + height - shown)
+    const next = held ? height : Math.ceil(kept(b.room, b.box.scrollTop + height - shown))
     b.room = next
-    room.style.height = `${next}px`
-    room.hidden = next === 0
+    sized(room, next)
     // Anchoring misses a sticky header that grows, and a node above that leaves as the anchor is drawn again.
     const p = b.placed
     if (held && p.type === "Top" && b.readerAt < p.at) toTop(b, p.root, p.field, p.at)

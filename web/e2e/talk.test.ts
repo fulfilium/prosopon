@@ -2,7 +2,8 @@
  * The end of a talk as the runtime holds it (`web/src/prosopon/scroll.ts`), with the phone's keyboard at the foot of the
  * window (`floor.ts`), under the real stylesheet. The page is written by hand after what `components::talk` draws in a
  * `Body::Writing`, and the scene plays the program: it adds a message and settles the step. Which rows wait for the reader
- * is Rust's to say (`crates/viewtree/tests/behind.rs`).
+ * is Rust's to say (`crates/viewtree/tests/behind.rs`). The last scene holds that a second reading of the foot of a still
+ * page, tiled or not, writes nothing.
  */
 
 import assert from "node:assert/strict";
@@ -63,6 +64,34 @@ writeFileSync(
     },
   }
 </script></html>`,
+);
+// A page that only reads its foot, with what writes to it recorded. One that writes itself without an end never draws
+// again, so past a thousand writes it is emptied, which ends the writing.
+const still = (name: string, body: string): void =>
+  writeFileSync(
+    join(site, name),
+    `<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="components.css"><style>body { margin: 0 }</style>
+<div id="root">${body}</div>
+<script type="module">
+  import { floor } from "./floor.js"
+  window.written = []
+  new MutationObserver(records => {
+    window.written.push(...records.map(r => r.target.localName + " " + (r.attributeName ?? r.type)))
+    if (window.written.length > 1000 && !window.looped) { window.looped = true; document.body.replaceChildren() }
+  }).observe(document.documentElement, { subtree: true, childList: true, attributes: true })
+  floor.watch()
+</script></html>`,
+  );
+const lines = "<p>Line</p>".repeat(60);
+still("room.html", `${lines}<div data-room></div>`);
+still(
+  "tiled.html",
+  `<div class="prosopon-tiled" style="height: 600px">
+    <div class="prosopon-tile" style="inset: 0 50% 0 0">${lines}<div data-room="held"></div></div>
+    <div class="prosopon-tile" style="inset: 0 0 0 50%"><div role="log">${lines}</div><div data-room></div></div>
+  </div>`,
 );
 const BASE = await serveSite(site);
 
@@ -147,4 +176,14 @@ app.scene("the last message stays above the box to write in when the text of the
   await run(`document.documentElement.style.fontSize = "200%"`);
   const gap = await drawn<number>("t.gap()");
   assert.ok(gap >= 0 && gap < 60, `${gap} px`);
+});
+
+app.scene("a second reading of the foot writes nothing", async () => {
+  for (const name of ["room.html", "tiled.html"]) {
+    await app.page.navigate(new URL(name, BASE).href);
+    await app.page.waitFor(`Array.isArray(window.written)`);
+    const read = await drawn<boolean>(`(window.written.length = 0, dispatchEvent(new Event("resize")), window.looped === true)`);
+    assert.equal(read, false, `${name} writes itself without an end`);
+    assert.deepEqual(await drawn("window.written"), [], name);
+  }
 });

@@ -109,11 +109,6 @@ export namespace floor {
   // A page pinched larger shows less of itself too, so no height is read off it then.
   const keyboard = (): Thing => ({ layer: "keyboard", height: (window.visualViewport?.scale ?? 1) > 1 ? 0 : Math.max(0, sources.inset()) })
 
-  // Written only when it differs, since the watcher observes the styles it writes.
-  const set = (e: HTMLElement, name: string, px: number): void => {
-    if (e.style.getPropertyValue(name) !== `${px}px`) e.style.setProperty(name, `${px}px`)
-  }
-
   export const watch = (): void => {
     const root = document.documentElement
     // Observing an element twice does nothing, and a new observation reports its first size.
@@ -130,7 +125,7 @@ export namespace floor {
       // What of the room the page would scroll back without. At the top it cannot scroll back, so all of it may go.
       const seen = at.scrollTop === 0 ? 0 : place.room - (at.scrollHeight - at.clientHeight - at.scrollTop)
       place.room = Math.max(wanted, scroll.kept(place.room, seen))
-      set(at, "--room", place.room)
+      scroll.set(at, "--room", place.room)
     }
 
     // A thing's height with its margins; a sheet's, from the window's bottom to its top, which its slide does not move.
@@ -165,14 +160,14 @@ export namespace floor {
         // The things' places first: the room is read off the page as they leave it.
         // Each thing is placed by one foot: its tile's, or the window's.
         for (const t of things.filter(t => t.tile === at && STANDS[t.layer] === "On")) {
-          set(t.e, "--stand", gap + stand(now, t.layer))
-          set(t.e, "--foot-left", box.left)
-          set(t.e, "--foot-right", Math.max(0, root.clientWidth - box.right))
+          scroll.set(t.e, "--stand", gap + stand(now, t.layer))
+          scroll.set(t.e, "--foot-left", box.left)
+          scroll.set(t.e, "--foot-right", Math.max(0, root.clientWidth - box.right))
         }
         const scroller = at ?? root
         const place = placeOf(scroller)
         place.held = held(place.held, now)
-        set(scroller, "--floor", top(place.held))
+        scroll.set(scroller, "--floor", top(place.held))
         room(scroller, top(now))
         scroll.refit(scroller)
       }
