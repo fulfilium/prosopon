@@ -530,3 +530,93 @@ impl<E: Schema> Shelf<E> {
         Ok(sent)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use prodrome::declared::{Declaration, Declared};
+    use prodrome::event::parse_event;
+    use prodrome::genesis::mk_genesis;
+    use prodrome::sign::mk_key_revoked;
+    use proptest::prelude::*;
+
+    use super::*;
+
+    const SCHEMA: &str = "Schema(key='id', events=(\
+        Event(name='Said', fields=(Field(name='id', type=Text()), Field(name='at', type=Instant()), \
+        Field(name='actor', type=Text()))),), registers=())";
+
+    fn secret(of: char) -> Secret {
+        Secret::new(&of.to_string().repeat(64)).expect("a seed")
+    }
+
+    /// Two roots, each of which adds a key of its own, that key's changes, and the revocation of the first key over
+    /// half of its changes.
+    fn objects() -> Vec<Envelope<Declared>> {
+        let schema = Declaration::admit(SCHEMA).expect("a schema");
+        let start = mk_genesis("law", &"0".repeat(32)).expect("a genesis");
+        let begun = Envelope::Genesis(start.clone());
+        let genesis = seal_hash(&begun);
+        let mut held = Dag::from_iter([]);
+        let mut all = Vec::new();
+        let mut add = |held: &mut Dag<Declared>, object: Envelope<Declared>| {
+            let name = seal_hash(&object);
+            held.grow([(name, object.clone())].into());
+            all.push(object);
+            name
+        };
+        add(&mut held, begun);
+        for (root, actor, key) in [('a', "ada", 'c'), ('b', "bo", 'd')] {
+            let actor = Actor::new(actor).expect("an actor");
+            for object in super::added(
+                &start,
+                &secret(root),
+                &[(actor.clone(), secret(key).public())],
+            ) {
+                add(&mut held, object);
+            }
+            let mut deps = Vec::new();
+            for n in 0..6 {
+                let text = format!(
+                    "Said(id='{key}{n}', at=datetime(2026, 1, 1, 9, 0, 0), actor='{}')",
+                    actor.as_str()
+                );
+                let event = parse_event::<Declared>(&schema, &text).expect("an event");
+                let change = mk_change(genesis, deps, event).expect("a change");
+                let change = add(&mut held, Envelope::Change(change));
+                let signed = secret(key).sign_whole(&held, &change).expect("signed");
+                add(&mut held, Envelope::Signed(signed));
+                deps = vec![change];
+                if n == 2 && actor.as_str() == "ada" {
+                    let revoked =
+                        mk_key_revoked(genesis, deps.clone(), actor.clone(), secret(key).public());
+                    let revoked = Envelope::KeyRevoked(revoked.expect("tips"));
+                    let revoked = add(&mut held, revoked);
+                    add(&mut held, Envelope::Signed(secret(root).sign(&revoked)));
+                }
+            }
+        }
+        all
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(16))]
+
+        /// Whatever arrives, in whatever order, again or not, each proof that a part keeps is the proof of what it has.
+        #[test]
+        fn a_kept_proof_is_the_proof_of_the_part(
+            arrivals in prop::collection::vec(prop::collection::vec(any::<prop::sample::Index>(), 0..12), 0..12),
+        ) {
+            let objects = objects();
+            let roots: BTreeSet<PublicKey> = [secret('a').public(), secret('b').public()].into();
+            let checks = Checks::new(CHECKS);
+            let mut part = Part::new(&roots);
+            for arrived in arrivals {
+                let arrived = arrived.iter().map(|at| at.get(&objects).clone());
+                part.grow(arrived.map(|object| (seal_hash(&object), object)).collect(), &checks);
+                for (root, proof) in &part.proofs {
+                    prop_assert_eq!(proof, &Proof::of(&part.dag, &under(root)));
+                }
+            }
+        }
+    }
+}
