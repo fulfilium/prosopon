@@ -26,5 +26,8 @@ export class LinesPage extends Program {}
 /** The Dial page, whose picture `dial` draws. */
 export class DialPage extends Program {}
 
+/** The Films page, two short films and a page for each. */
+export class FilmsPage extends Program {}
+
 /** The dial's fills, from the count of marks the view names and the time in seconds. The colours are `0xrrggbbaa`. */
 export function dial(marks: string, seconds: number, wide: number, high: number, mark: number, hand: number): Uint32Array

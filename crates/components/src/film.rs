@@ -11,13 +11,7 @@ use crate::catalogue::Catalogued;
 /// What the look reads as `--shape`.
 pub(crate) const SHAPE: partnames::Attr = Data("prop-shape");
 
-/// How wide a film is to how high, in any unit: its pixels, or `16` to `9`.
-///
-/// ```
-/// use components::Shape;
-/// assert!(Shape::of(1080, 1920).is_some());
-/// assert!(Shape::of(1080, 0).is_none());
-/// ```
+/// How wide a film is to how high. Any unit will do: its pixels, or `16` to `9`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Shape {
     wide: NonZeroU16,

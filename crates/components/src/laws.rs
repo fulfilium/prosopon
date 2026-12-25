@@ -172,8 +172,8 @@ pub fn code_is_a_named_picture<M>(view: &Node<M>, words: &str) {
     );
 }
 
-/// A film on a page is a box that has the film's shape before anything loads, and in it the one part that draws the film,
-/// named by its source, with its label.
+/// A film is a box with its shape before anything loads. In it is the one part that draws it, named by its source, with
+/// its label.
 #[doc(alias = "film")]
 #[doc(alias = "Shape")]
 pub fn film_has_its_shape<M>(view: &Node<M>, source: &str, label: &str, shape: &str) {
