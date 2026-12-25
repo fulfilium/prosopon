@@ -1664,6 +1664,11 @@ body:has(#view.tiled) {
   font: var(--t-item);
 }
 
+/* In a measured row the number leads, so its name is read and not announced. */
+.item:has(> .item-value) > .item-title {
+  font: var(--t-read);
+}
+
 /* The `::after` is the target, so the title's own box keeps the height of its words. */
 .item-title.item-open,
 .unfolds-title {
@@ -1893,7 +1898,7 @@ body:has(#view.tiled) {
   height: var(--head-rule);
 }
 
-/* The frame of a page (`shell::page`): the line with the way back, the title with the main act beside it, and the body.
+/* The frame of a page (`shell::page`): the line with the way back, the title with the main act beside or under it, and the body.
    It has the page's width and its room at the sides, so a page that holds one needs none of its own. */
 .shell {
   box-sizing: border-box;
@@ -1958,7 +1963,7 @@ body:has(#view.tiled) {
   margin-bottom: var(--s-apart);
 }
 
-/* The act beside the title has the room of a reason too, so the page stays still when the reason goes. */
+/* Room for an act with a short reason, so a short title's page stays still when the reason goes. */
 .masthead:has(> .button) {
   min-height: 4rem;
   margin-bottom: var(--s-with);
@@ -1975,6 +1980,30 @@ body:has(#view.tiled) {
 
 .titled > .facts {
   margin-top: var(--s-near);
+}
+
+/* The act goes under a title that would take more than two lines beside it. The title's box asks the row for half of the
+   title's one line, which the words set again at half size give it, and never for less than the longest word: the title
+   and its facts ask for no more than that, and then fill the box. Words break whole, so a few titles take a third line. */
+.shell > .masthead:has(> .button) > .titled {
+  flex: 1 1 auto;
+}
+
+.masthead:has(> .button) > .titled::after {
+  content: attr(data-words);
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden; /* a reader hears the title once */
+  font: var(--t-title);
+  letter-spacing: var(--t-title-tracking);
+  text-transform: var(--t-title-case);
+  zoom: 0.5;
+}
+
+.masthead:has(> .button) > .titled > * {
+  width: min-content;
+  min-width: calc(100% + var(--lead, 0px)); /* a run of facts hangs out by its lead */
 }
 
 .shell .title {
@@ -2294,23 +2323,28 @@ body:has(#view.tiled) {
 }
 
 /* A measured row: the name and the value over the scale. The arrow stands on their line, so every scale has the whole
-   width of its row and bars of one length are one share. */
-.pile > :has(> .item > .scale) {
+   width of its row and bars of one length are one share. A row whose value will not come has no scale, and no room for
+   one. */
+.pile > :has(> .item > .item-value) {
   container-type: inline-size;
 }
 
-.item:has(> .scale) {
+/* A list of measured rows is compared, so its rows stand closer than rows that are each read. */
+.pile > * > .item:has(> .item-value) {
+  padding-block: var(--s-with);
+}
+
+.item:has(> .item-value) {
   grid-template-areas: "title value" "scale scale" "facts facts";
 }
 
 /* A press stands beside the facts, where it takes no length from the scale. */
-.item:has(> .scale):has(> .item-press) {
+.item:has(> .item-value):has(> .item-press) {
   grid-template-areas: "title value" "scale scale" "facts press";
 }
 
 .item > .scale {
   grid-area: scale;
-  margin-block: var(--s-near);
 }
 
 .item-value {
@@ -2321,7 +2355,7 @@ body:has(#view.tiled) {
   text-align: end;
 }
 
-.pile > * > .item:has(> .item-open):has(> .scale) {
+.pile > * > .item:has(> .item-open):has(> .item-value) {
   padding-inline-end: var(--group-inset);
 }
 
@@ -2329,22 +2363,22 @@ body:has(#view.tiled) {
   margin-inline-end: 1.5em;
 }
 
-.item:has(> .item-open):has(> .scale)::before {
-  top: calc(var(--s-near) + var(--s-with) + 0.5lh - 0.25em);
+.item:has(> .item-open):has(> .item-value)::before {
+  top: calc(var(--s-with) + 0.5lh - 0.25em);
 }
 
 /* The columns are shares of the row and not of its words, so no row's words move another row's bar. */
 @container (min-width: 32rem) {
-  .item:has(> .scale) {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 7rem;
+  .item:has(> .item-value) {
+    grid-template-columns: minmax(0, 6fr) minmax(0, 5fr) 5.5rem;
     grid-template-areas: "title scale value" "facts facts facts";
   }
 
-  .item:has(> .scale):has(> .item-press) {
+  .item:has(> .item-value):has(> .item-press) {
     grid-template-areas: "title scale value" "facts facts press";
   }
 
-  .item:has(> .scale) > .item-press {
+  .item:has(> .item-value) > .item-press {
     justify-self: end;
   }
 
@@ -2352,7 +2386,7 @@ body:has(#view.tiled) {
   .item > .scale {
     align-self: start;
     margin-block: calc(0.5lh - 0.5rem);
-    font: var(--t-item);
+    font: var(--t-read);
   }
 }
 

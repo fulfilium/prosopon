@@ -1,6 +1,6 @@
 use viewtree::Attr;
 use viewtree::gap::Mark;
-use viewtree::kit::{button, para};
+use viewtree::kit::{Reading, button, para};
 use viewtree::node::{el, text};
 use viewtree::{Node, Tag};
 
@@ -12,7 +12,7 @@ use crate::scale::{Places, Sign};
 use crate::title::Title;
 
 /// One item of a list: a title over its facts, and what can be done with it. [`Item::draw`] draws it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Item<A> {
     title: Title,
     measure: Option<(String, Places)>,
@@ -40,8 +40,9 @@ pub fn item<A>(title: impl Into<Title>) -> Item<A> {
 }
 
 impl<A: Clone + 'static> Item<A> {
-    /// The item's number: its value in words, and a picture of it on a scale from none to all. A [`Share`] is a bar, and a
-    /// share that is not known is none. The scales of a list's rows are equally long, so their bars can be compared.
+    /// The item's number: its value in words, and a picture of it on a scale from none to all. A [`Share`] is a bar, and
+    /// [`Places`] says what a share that is not there leaves. The scales of a list's rows are equally long, so their bars
+    /// can be compared.
     ///
     /// ```
     /// use components::{Places, Share, Sign, item, rows};
@@ -95,10 +96,8 @@ impl<A: Clone + 'static> Item<A> {
             )
         });
         let measure = self.measure.into_iter().flat_map(|(value, places)| {
-            [
-                ("value".to_owned(), para("item-value", value)),
-                ("scale".to_owned(), places.draw()),
-            ]
+            let scale = places.draw().map(|scale| ("scale".to_owned(), scale));
+            std::iter::once(("value".to_owned(), para("item-value", value))).chain(scale)
         });
         let parts = std::iter::once(("title".to_owned(), title))
             .chain(measure)
@@ -127,6 +126,7 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
                 "measured, against a line and with where it stood before",
                 judged(),
             ),
+            ("measured, a list of fourteen", fourteen()),
             ("plain", drawn(item("Rhubarb fool"), Mark::Quiet)),
             ("with facts", drawn(facts(), Mark::Quiet)),
             ("opens", drawn(open(), Mark::Quiet)),
@@ -182,6 +182,52 @@ fn compared() -> Node<()> {
     }))
 }
 
+fn unanswered() -> Reading<Share> {
+    Reading::Error {
+        e: "no answer".to_owned(),
+    }
+}
+
+/// Names of one to five words, one value that can still come and one that will not.
+fn fourteen() -> Node<()> {
+    let dishes = [
+        ("Pear porridge", 0.82),
+        ("Rhubarb fool with cream", 0.77),
+        ("Leek and potato soup", 0.71),
+        ("Plain toast", 0.66),
+        ("Chickpea traybake with charred greens", 0.61),
+        ("Cold sesame noodles", 0.54),
+        ("Apple and oat crumble", 0.49),
+        ("Barley risotto", 0.43),
+        ("Smoked bean stew", 0.38),
+        ("Flatbread with green sauce", 0.31),
+        ("Buckwheat pancakes", 0.22),
+        ("Beetroot salad", 0.14),
+    ];
+    let known = dishes.map(|(name, share)| {
+        let share = Share::clamped(share);
+        let words = format!("{:.0}%", share.get() * 100.0);
+        (name, item(name).measured(words, share))
+    });
+    let others = [
+        (
+            "Lentil and walnut loaf",
+            item("Lentil and walnut loaf").measured("running", Reading::Loading),
+        ),
+        (
+            "Iced mint tea",
+            item(Title::new("Iced mint tea").facts(["Nobody gave an answer."]))
+                .measured("no answer", unanswered()),
+        ),
+    ];
+    rows(
+        known
+            .into_iter()
+            .chain(others)
+            .map(|(key, item)| (key, item.draw(Mark::Quiet))),
+    )
+}
+
 fn judged() -> Node<()> {
     let at = Share::clamped;
     let held = |share, sign| Places::from(at(share)).with(sign, at(0.8));
@@ -215,7 +261,7 @@ fn judged() -> Node<()> {
             item(Title::new("Plain toast").facts(["Asked an hour ago."]))
                 .measured(
                     "running",
-                    Places::from(None)
+                    Places::from(Reading::Loading)
                         .with(Sign::Against, at(0.8))
                         .with(Sign::Before, at(0.4)),
                 )
@@ -224,7 +270,7 @@ fn judged() -> Node<()> {
         (
             "no answer",
             item("Cold tea")
-                .measured("no answer", None)
+                .measured("no answer", unanswered())
                 .press("Ask again", ()),
         ),
     ];

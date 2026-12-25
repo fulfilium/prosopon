@@ -24,6 +24,7 @@ use std::num::{NonZeroU8, NonZeroU16};
 use std::time::Duration;
 use viewtree::Attr::{AriaControls, AriaExpanded, AriaLabel, Class, Data, Type};
 use viewtree::gap::Mark;
+use viewtree::kit::Reading;
 use viewtree::node::{Never, el};
 use viewtree::optic::{All, Optic};
 use viewtree::still::{Still, still};
@@ -825,15 +826,35 @@ proptest! {
         prop_assert_eq!(drawn, shares);
     }
 
-    /// An unknown share draws no bar, which is not the bar of a share that is none, and a mark at a bar's value has the
-    /// bar's own place.
+    /// A bar is drawn for a share that is there and for no other, a mark at its value has the bar's own place, and a
+    /// scale stands where something is on it or can still come.
     #[test]
-    fn a_measured_row_draws_what_is_known(at in proptest::option::of(share())) {
-        let measured = |to: Places| places(&item::<()>("Ada").measured("so much", to).draw(Mark::Quiet));
-        let place = |class: &str| at.map(|at| (class.to_owned(), at.get().to_string()));
-        prop_assert_eq!(measured(at.into()), Vec::from_iter(place("place bar")));
-        let marked = Places::from(at).with(Sign::Against, at).with(Sign::Before, at);
-        let all = ["place bar", "place against", "place before"].into_iter().filter_map(place);
-        prop_assert_eq!(measured(marked), Vec::from_iter(all));
+    fn a_measured_row_draws_what_is_known(
+        at in share(),
+        bar in prop_oneof![
+            Just(Reading::Loading),
+            Just(Reading::Error { e: "no answer".to_owned() }),
+            share().prop_map(|v| Reading::Val { v }),
+        ],
+        marked in any::<bool>(),
+    ) {
+        let places_of = Places::from(bar.clone());
+        let places_of = if marked { places_of.with(Sign::Against, at) } else { places_of };
+        let view = item::<()>("Ada").measured("so much", places_of).draw(Mark::Quiet);
+        let value = match &bar {
+            Reading::Val { v } => Some(*v),
+            Reading::Loading | Reading::Error { .. } => None,
+        };
+        let drawn: Vec<(String, String)> = value
+            .map(|v| ("place bar", v))
+            .into_iter()
+            .chain(marked.then_some(("place against", at)))
+            .map(|(class, at)| (class.to_owned(), at.get().to_string()))
+            .collect();
+        prop_assert_eq!(places(&view), drawn);
+        let held = marked || !matches!(bar, Reading::Error { .. });
+        let mut scales = 0;
+        view.elements(&mut |_, e| scales += usize::from(e.attrs.iter().any(|(a, v)| *a == Class && v == "scale")));
+        prop_assert_eq!(scales > 0, held);
     }
 }

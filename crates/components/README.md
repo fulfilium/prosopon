@@ -47,7 +47,8 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   and on its page. `.facts(run)` takes the facts one by one and the look draws the mark between them. `.under(mark)` says
   how the thing's last write stands: "Not saved yet. Still trying." or the store's refusal, in the place of the facts.
 - `item(name).measured(words, share)` gives an item its number: the words at its end and a bar on a scale from none to all.
-  A share that is not known (`None`) draws no bar, which is not the bar of none. `Places` puts more on the same scale, one
+  A share still to come (`Loading`) holds the bar's room empty, and one that will not come (`Error`) holds none;
+  neither is the bar of none. `Places` puts more on the same scale, one
   over another: `Places::from(now).with(Sign::Short, goal).with(Sign::Before, then)` is a grey bar, the line that it falls short
   of and a circle; a line that it reaches is `Sign::Against`. The caller says what falls short. In a narrow box the bar has the whole width of the row, under
   the name and the words, and in a wide one it stands between them; the scales of a list are always equally long.
@@ -94,9 +95,10 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   place as the person left it (`sources.address`), and `.beside(label, go)` puts one act at the other end of the same
   line. `Body::Acting(node, label, act)` gives the page its one main act: `Ok(go)` when it can be done, `Err(why)`
   when it cannot be done yet, and the act then says why. `Sheet::drawn` takes the same `Body`. A page draws the act
-  beside its title and a sheet at its foot. `Body::Writing(node, Write::new(&field, hear, label, act))` is for a page
-  that is there to be written on: the field stands at the foot of the window with its act beside it, and says its
-  label inside while it is empty. `laws::one_main_act` checks that no layer has two.
+  beside its title, or under a title that would take more than two lines there, and a sheet at its foot.
+  `Body::Writing(node, Write::new(&field, hear, label, act))` is for a page that is there to be written on: the field
+  stands at the foot of the window with its act beside it, and says its label inside while it is empty.
+  `laws::one_main_act` checks that no layer has two.
 - `talk(…)` draws the foci of an optic as messages, each a `Message` (who, when, which words): a bubble for each, those of
   one person together, and a time where an hour or more lies between two. A refused message says why under its bubble and has "Try
   again", which gives the message's own key. A replica does not hold a write that the store refused, so give the optic a

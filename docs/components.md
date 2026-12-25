@@ -700,7 +700,7 @@ session read the example's `main.ts` and the web host's sources.
 Missing pieces, most needed first (the card has since landed as `item`, §11):
 
 1. Card (row 9 of §9).
-2. Floating button (not in the table of §9). Done in stage 11: the page's main act, `shell::Body::Acting`. It stands beside the title now, and at the foot of a sheet.
+2. Floating button (not in the table of §9). Done in stage 11: the page's main act, `shell::Body::Acting`. It stands beside the title, or under a title that is too long for that, and at the foot of a sheet.
 3. Numbered rows (not in the table). Done in stage 11: `layout::numbered`.
 4. An empty list's press (not in the table). Done in stage 11: `lists::Empty::Press`.
 5. A store of record that a page hosts (not in the table). Done in stage 11.
