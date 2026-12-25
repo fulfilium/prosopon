@@ -80,7 +80,7 @@ This is a homomorphism from the free monoid of acts on states to the monoid of v
 
 `still(shown, newest, window)` returns `Taken` exactly when, through the window's run of
 rows (the items of lists), the newest view equals the shown one, where equality is "same keys in the same order, each
-`drawn_alike` by the painter". Write `π_w` for that projection. Then
+`alike` as the painter patches". Write `π_w` for that projection. Then
 
 ```
 still(shown, newest, w) = Taken   iff   π_w(view(newest)) = π_w(view(shown))
@@ -229,7 +229,7 @@ correct frontiers.
 4. **An end ends, for one source.** A write stops pending for a source exactly when a message of
    that source names it in `ends`.
 5. **`still` is identity through the window.** For any shown and newest views and window,
-   `still` returns `Taken` iff the projections are equal under `drawn_alike`. This tests the
+   `still` returns `Taken` iff the projections are equal under `alike`. This tests the
    existing function against its specification, so the plan does not change it.
 6. **Optimistic pages pass unmarked.** For a test page whose update satisfies the homomorphism,
    a reading that includes the person's write and nothing else is taken with `Taken`, whatever
