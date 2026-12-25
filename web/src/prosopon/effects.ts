@@ -1,7 +1,8 @@
 // The effects of `prosopon::Effect` that the browser performs the same way for any application, as the handlers
 // `host.mount` takes: an application spreads `performs(ports)` into its table and adds the rest, which name its own
-// registers, address and tiles, and the cases of its own effect sum.
+// registers, address and tiles. The cases of its own effect sum it answers with an `Own`, which `owned` makes handlers.
 
+import { VERDICTS } from "../wire/generated/prosopon"
 import type { Effect, Input, Politeness } from "../wire/generated/prosopon"
 import type { Answer, Handle } from "../wire/generated/viewtree"
 import announce from "./announce"
@@ -10,6 +11,17 @@ import scroll from "./scroll"
 
 export namespace effects {
   type Common = Effect<Handle, never>
+
+  // What `W` waits for, which is the `T` of a `Waits<A, T>`.
+  export type Says<W> = W extends { readonly waits?: (told: infer T) => void } ? T : never
+  // An effect of a program's own: each has an ask, a `Waits<A, T>`, so each is answered.
+  export type Asking = { readonly type: string; readonly ask: Handle }
+  // One function for each case of a program's own effects, which answers with what the case's ask waits for. No function
+  // is right for a case that has the name of a framework's effect, since `type` alone tells effects apart.
+  export type Own<X extends Asking> = {
+    readonly [K in X["type"]]: K extends Common["type"] ? never : (effect: Extract<X, { readonly type: K }>) => Promise<Says<Extract<X, { readonly type: K }>["ask"]>>
+  }
+
   export type Performed = "Get" | "Post" | "Timer" | "Focus" | "Scroll" | "Copy" | "Toast" | "Announce" | "Mark"
 
   // The input a handler sends: the answer to its effect's ask.
@@ -54,6 +66,27 @@ export namespace effects {
       at.send({ type: "Answered", ask, answer })
       at.answered()
     }
+
+  // What `host.mount` takes for the effects of `own`. A page that is hidden or let go treats each as it treats a `Post`. A
+  // function that throws or rejects, or answers with what JSON cannot hold, is a fault of the script, which the console
+  // tells and the program hears as `Unreached`.
+  export const owned = <X extends Asking>(own: Own<X> | undefined) => {
+    const performed = Object.entries(own ?? {}) as [string, (effect: X) => Promise<unknown>][]
+    return {
+      verdicts: Object.fromEntries(performed.map(([kind]) => [kind, VERDICTS.Post])),
+      handlers: Object.fromEntries(
+        performed.map(([kind, perform]) => [
+          kind,
+          // `perform` runs at once, in the press that asked: a browser grants some things only there.
+          (e: X, at: host.At<Answering, unknown>): void =>
+            void new Promise(told => told(perform(e)))
+              .then(done)
+              .catch((fault: unknown): Answer => (console.error(kind, fault), { type: "Unreached" }))
+              .then(answered(at, e.ask)),
+        ]),
+      ),
+    }
+  }
 
   export const performs = <X extends { readonly box: () => Element }>(ports: Ports): Pick<host.Handlers<Answering, Common, X>, Performed> => {
     // Its regions are in the document before the first words are said.

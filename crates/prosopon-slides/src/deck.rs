@@ -1,6 +1,7 @@
 use std::num::NonZeroUsize;
 
 use prodrome_json::FromJson;
+use ts_rs::TS;
 
 use crate::address::Number;
 
@@ -12,7 +13,7 @@ pub struct Deck {
 }
 
 /// A note the source puts on a page.
-#[derive(Debug, Clone, PartialEq, Eq, FromJson)]
+#[derive(Debug, Clone, PartialEq, Eq, FromJson, TS)]
 pub struct Note {
     pub page: Number,
     pub words: String,

@@ -1,6 +1,5 @@
-// Mounting a page that is always on screen, and whose effects are the framework's own: the page says
-// what is its own and `mount` gives the rest. It also holds the notice such a page shows, the answer it gives a path it
-// serves nothing at, and a store of record the page keeps itself. A page with effects of its own takes `host.mount`.
+// Mounting a page that is always on screen: the page says what is its own and `mount` gives the rest. It also holds the
+// notice such a page shows, the answer it gives a path it serves nothing at, and a store of record the page keeps itself.
 
 import { VERDICTS } from "../wire/generated/prosopon"
 import type { Effect, Input } from "../wire/generated/prosopon"
@@ -28,9 +27,12 @@ export namespace plain {
   // place there (`sources.address`). `ports` and `handlers` replace the defaults one by one: a path read or posted is
   // refused, a notice is `toast`, and an effect the page has no use for is told to the reader. `door` draws blocks, and
   // left out a block is its words. `device` is where the page keeps things; a page that keeps nothing leaves it out. Such
-  // a page has no foreign part. `layers` is the stack of the sheets it lifts over itself, which `layers.install` then
+  // a page has no foreign part. `own` performs the effects `X` of the program's own, and a page must give it where there
+  // are any. `layers` is the stack of the sheets it lifts over itself, which `layers.install` then
   // drives; a page that leaves it out draws a sheet where the sheet stands in it.
-  export type Spec<I extends host.Input, V> = {
+  export type Spec<I extends host.Input, V, X extends effects.Asking = never> = Base<I, V> &
+    ([X] extends [never] ? { readonly own?: never } : { readonly own: NoInfer<effects.Own<X>> })
+  type Base<I extends host.Input, V> = {
     readonly page: string
     readonly make: Full<I, V>["make"]
     readonly flags?: Full<I, V>["flags"]
@@ -55,7 +57,7 @@ export namespace plain {
   const noParts: Full<host.Input, never>["parts"] = { draw: () => document.createTextNode(""), gone: () => {}, refresh: () => false }
 
   // Draws the program in the page's `#root`.
-  export const mount = <S extends host.Input = never, V = never, C = never>(spec: Spec<In<C, S>, V>): host.Mounted => {
+  export const mount = <S extends host.Input = never, V = never, C = never, X extends effects.Asking = never>(spec: Spec<In<C, S>, V, X>): host.Mounted => {
     const root = document.getElementById("root")
     if (root === null) throw new Error("the page has no #root")
     const box = (): Element => document.scrollingElement ?? document.documentElement
@@ -66,6 +68,7 @@ export namespace plain {
       ...spec.ports,
     }
     const unused = nowhere<In<C, S>, Around>
+    const own = effects.owned<X>(spec.own)
     floor.watch()
     return host.mount<In<C, S>, Out, Handle, V, Around>(
       {
@@ -79,8 +82,8 @@ export namespace plain {
         parts: noParts,
         box,
         around: { box },
-        verdicts: VERDICTS,
-        handlers: { ...effects.performs<Around>(ports), ...(spec.device?.performs ?? { Keep: unused, Forget: unused }), Rendered: unused, Again: unused, Go: unused, Leave: unused, Replace: unused, Back: unused, Release: unused, ...spec.handlers },
+        verdicts: { ...own.verdicts, ...VERDICTS },
+        handlers: { ...own.handlers, ...effects.performs<Around>(ports), ...(spec.device?.performs ?? { Keep: unused, Forget: unused }), Rendered: unused, Again: unused, Go: unused, Leave: unused, Replace: unused, Back: unused, Release: unused, ...spec.handlers },
         layer: spec.layers === undefined ? null : above(root, spec.layers),
         keeps: () => false,
         standing: { shown: () => "Drawn", hear: () => () => {} },

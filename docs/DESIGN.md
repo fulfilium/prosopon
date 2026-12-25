@@ -146,15 +146,15 @@ tiles
 The Prodrome is taken by git revision, one sha, so the framework and an application read the
 same specification. The repository depends on no application crate, and no application crate
 is named in it. `web/test/framework.test.ts` holds the TypeScript to the same rule: files under
-`web/src/prosopon/` and each application's directory import only each other and the two generated files.
+`web/src/prosopon/` and each application's directory import only each other and the generated files.
 
 ## The contract is declared once, in Rust
 
-`web/src/wire/generated/viewtree.ts` and `prosopon.ts` are written from the crates' `contract::typescript`
+The files of `web/src/wire/generated/` (`viewtree.ts`, `prosopon.ts` and others) are written from the crates' `contract::typescript`
 by `crates/wire` (`scripts/wire.sh`) and are not committed. `prosopon.ts` carries `Effect`, `Input`, `Sub`,
 `Reply`, `Behind` and `Nothing` with the application's types as parameters, so an application
-instantiates them in a few lines. `Slot` is not in it: it never crosses, since the host names a
-slot by its handle.
+instantiates them in a few lines. `slides.ts` holds the types of the deck's own effect. `Slot` is not in
+`prosopon.ts`: it never crosses, since the host names a slot by its handle.
 
 ## What an application supplies
 
@@ -162,6 +162,13 @@ The framework passes the host a table of ports: how to read, how to post, how to
 how long an offer stays. The application also supplies the handlers of the effects that name
 its own registers, address or tiles (`Again`, `Rendered`, `Go`, `Replace`, `Leave`, `Back`,
 `Release`, `Press`), and the listeners for sources that read its own state (`Hold`, `Watch`).
+An effect of the application's own (the `X` of `Effect`) has an ask `Waits<A, T>`, and the page's script performs it with a
+function that answers with a `T`; `plain.mount<S, V, C, X>` takes one function for each case of `X` as `own`, and a missing one,
+one too many or one that answers with another type does not compile. The page has to name `X`: where it leaves the types out,
+nothing ties it to its program, and an effect without a function throws when the program first asks for it. A refusal that
+the program expects is a case of its `T`. A function that throws, or answers with what JSON cannot hold, is a fault: the
+console tells it, and the program hears `Unreached`. A stream of the application's own
+comes from a `Waits<W, T>`, and `sources.says` gives the script the function that says a `T`.
 `sources.keys` listens for the keys a `Keys` source names, since which keys a page wants is its own and
 how a browser reports one is not. A framework wrapper over those would only call a port, so they stay out.
 
@@ -182,7 +189,8 @@ in both. The flake exports the two builders its own applications use, as `prosop
 - `pageOf { name, src, wasm, module, assets }` bundles the application's page. `src` holds `main.ts`, any other TypeScript,
   the module's `<module>.d.ts` and the files the page serves as they are. The framework's TypeScript and the contract's
   generated types are put beside them and checked and bundled with them, and `components.css` and `serve.mjs` are served
-  beside the page.
+  beside the page. An application with effects of its own writes their types as this repository does (`ts-rs`,
+  `viewtree::contract::module`, as in `crates/prosopon-slides/src/contract.rs`) and gives a `src` that holds that file too.
 
 The framework keeps its own nixpkgs, crane and flake-utils, so the application's inputs `follows` them and builds with the
 toolchain the framework is tested with.
@@ -235,9 +243,9 @@ compiles a document whole, so an error leaves no other page to show.
 
 `nix run .#prosopon-slides` serves a deck of eight slides that presents Prosopon. The deck is
 `web/slides/deck.typ`, one page a slide, and each slide's notes are a `metadata` labelled
-`<notes>` on its page. The program opens by asking for its pages; the page answers from
-`typeset.read("notes")`, and the program reads that answer once into a `Deck`: the count of
-pages and the notes of each. The model is the deck and the place in it (a `Place` holds its
+`<notes>` on its page. The program opens by asking for its pages with an effect of its own,
+`Own::Pages`; the page's script performs it with `typeset.read("notes")`, and the program reads that
+answer once into a `Deck`: the count of pages and the notes of each. The model is the deck and the place in it (a `Place` holds its
 deck's last index, so next and back are total). A slide is a block keyed by its page's number.
 The program listens to the keys through a `Keys` source, one slot for each view so a key's frame
 says which view it was pressed in. The address holds the slide: the page reads `location.hash` as
