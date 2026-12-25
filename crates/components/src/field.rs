@@ -142,6 +142,7 @@ pub enum Unkeyed {
 }
 
 /// Either kind, as the laws and the drawing see it.
+#[doc(hidden)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AnyKind {
     Keyed(Keyed),
@@ -166,6 +167,7 @@ pub trait Kind: Copy + fmt::Debug + Into<AnyKind> {
     type Heard: fmt::Debug + 'static;
 
     /// `control` with the listeners that make each `Heard`.
+    #[doc(hidden)]
     fn listening(control: El<Self::Heard>) -> El<Self::Heard>;
 }
 

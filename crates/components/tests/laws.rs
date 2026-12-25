@@ -2,7 +2,7 @@
 
 use components::laws::{
     a_list_keeps_the_run, chips_press_what_is_lit, code_is_a_named_picture, draw_is_idempotent,
-    entry_names_what_it_removes, expanded_is_the_fold, field_is_named_and_said,
+    entry_names_what_it_removes, expanded_is_the_fold, field_is_named_and_said, film_has_its_shape,
     first_shows_a_prefix, instant_is_its_moment, item_keeps_its_title_and_taps,
     layout_absent_is_nothing, layout_associates, layout_unit, pile_says_why, places,
     required_is_lit_once, section_names_its_body, sentence_reads_in_order,
@@ -786,6 +786,21 @@ proptest! {
         let view = || components::code::<()>(&held, &words);
         code_is_a_named_picture(&view(), &words);
         draw_is_idempotent(view);
+    }
+}
+
+proptest! {
+    #[test]
+    fn a_film_has_its_shape(wide in any::<u16>(), high in any::<u16>(), label in "[a-z ]{1,20}") {
+        let source = "/films/tide.mp4";
+        match components::Shape::of(wide, high) {
+            None => prop_assert!(wide == 0 || high == 0),
+            Some(shape) => {
+                let view = || components::film::<()>(source, &label, shape);
+                film_has_its_shape(&view(), source, &label, &format!("{wide} / {high}"));
+                draw_is_idempotent(view);
+            }
+        }
     }
 }
 

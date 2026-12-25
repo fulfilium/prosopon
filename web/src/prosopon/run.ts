@@ -57,7 +57,7 @@ export namespace run {
     handle: Handler<I, E>,
     subscribe: (patch: Patched<K, V>, send: (input: I) => void) => void,
     keeps: (effect: E) => boolean,
-    gone: ((n: Node) => void) | undefined,
+    gone: painter.Gone | undefined,
     box: () => Element,
     refresh?: painter.Refresh,
     layer: HTMLElement | null = null,

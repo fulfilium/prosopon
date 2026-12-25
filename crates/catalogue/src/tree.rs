@@ -131,7 +131,7 @@ impl Tree {
                     )?;
                     self.mods[id].kids.push(kid);
                 }
-                Item::Use(u) if !is_test(&u.attrs) => {
+                Item::Use(u) if !is_test(&u.attrs) && !is_doc_hidden(&u.attrs) => {
                     let public = matches!(u.vis, Visibility::Public(_));
                     let mut found = Vec::new();
                     flatten(&u.tree, &mut Vec::new(), &mut found);
@@ -371,7 +371,7 @@ pub fn is_test(attrs: &[Attribute]) -> bool {
     })
 }
 
-fn is_doc_hidden(attrs: &[Attribute]) -> bool {
+pub fn is_doc_hidden(attrs: &[Attribute]) -> bool {
     attrs.iter().any(|a| {
         a.path().is_ident("doc") && a.parse_args::<syn::Ident>().is_ok_and(|i| i == "hidden")
     })
