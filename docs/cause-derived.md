@@ -199,8 +199,8 @@ object has not yet reached the frontier's chain is "not included". There is no n
   ended it.
 - **Prosopon `viewtree`** also holds `At`, the frontier (`read`), the box's waiting set and the
   objects it refused, and `Frontier`, which an input implements to answer a `ReadAt`: `Unread` (the
-  source has read nothing yet), `Unsaid` or `State`. **`prosopon`**'s `Input::Held`,
-  `Input::Heard` and `Reply::Held` carry `at: Option<At>`. The host fills `includes` and `ends`
+  source has read nothing yet), `Unsaid`, `State` with who made what changed, `Own` or `News`.
+  **`prosopon`**'s `Input::Held`, `Input::Heard` and `Reply::Held` carry `at: Option<At>`. The host fills `includes` and `ends`
   from it before it calls `hear`. A reading with no state includes nothing, which is the safe side.
   A state that refuses a pending write is the person's like one that includes it, and each source
   ends a write for itself.

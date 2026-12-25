@@ -827,6 +827,13 @@ impl crate::Frontier for Never {
 }
 
 #[cfg(feature = "host")]
+impl crate::Clock for Never {
+    fn clock(&self) -> Option<crate::Handle> {
+        match *self {}
+    }
+}
+
+#[cfg(feature = "host")]
 impl crate::Kinded for Never {
     fn kind(&self) -> &'static str {
         match *self {}

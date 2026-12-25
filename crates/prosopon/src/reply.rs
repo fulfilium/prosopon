@@ -3,7 +3,7 @@ use ts_rs::TS;
 use viewtree::asks::Handle;
 use viewtree::kit::Reading;
 use viewtree::wire::{members, tagged};
-use viewtree::{Answer, At, Frontier, ReadAt, Text};
+use viewtree::{Answer, At, Frontier, ReadAt, Text, Whose};
 
 use crate::behind::Behind;
 use crate::input::Input;
@@ -19,6 +19,8 @@ pub enum Reply<H, A> {
         behind: Option<Behind>,
         /// The state the reading was read at, as [`Input::Held`].
         at: Option<At>,
+        /// Who made what changed, as [`Input::Held`].
+        whose: Whose,
     },
     Answered {
         ask: A,
@@ -30,11 +32,13 @@ impl<H: FromJson, A: FromJson> FromJson for Reply<H, A> {
         let (object, tag) = tagged(at)?;
         match tag {
             "Held" => {
-                let [ask, behind, state] = members(object, &["ask", "behind", "at"])?;
+                let [ask, behind, state, whose] =
+                    members(object, &["ask", "behind", "at", "whose"])?;
                 Ok(Reply::Held {
                     ask: object.get(ask, "ask")?,
                     behind: object.get(behind, "behind")?,
                     at: object.get(state, "at")?,
+                    whose: object.get(whose, "whose")?,
                 })
             }
             "Answered" => {
@@ -59,10 +63,12 @@ impl Reply<Handle, Handle> {
                 ask: handle,
                 behind,
                 at,
+                whose,
             } => Reply::Held {
                 ask: ask(handle)?.held()?,
                 behind,
                 at,
+                whose,
             },
             Reply::Answered { ask: handle } => Reply::Answered {
                 ask: ask(handle)?.asked()?,
@@ -79,11 +85,17 @@ impl<H, A> Reply<H, A> {
             body: Text::of(text),
         };
         match self {
-            Reply::Held { ask, behind, at } => Input::Held {
+            Reply::Held {
+                ask,
+                behind,
+                at,
+                whose,
+            } => Input::Held {
                 ask,
                 reading: Reading::Val { v: answer },
                 behind,
                 at,
+                whose,
             },
             Reply::Answered { ask } => Input::Answered { ask, answer },
         }
@@ -93,7 +105,7 @@ impl<H, A> Reply<H, A> {
 impl<H, A> Frontier for Reply<H, A> {
     fn at(&self) -> ReadAt {
         match self {
-            Reply::Held { at, .. } => at.clone().into(),
+            Reply::Held { at, whose, .. } => ReadAt::reading(at.clone(), *whose),
             Reply::Answered { .. } => ReadAt::Unsaid,
         }
     }

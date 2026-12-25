@@ -134,21 +134,22 @@ pub struct Covered {
 pub enum Hearing {
     /// Neither of the others: a reading.
     Reading,
-    /// The answer to an ask the person's own step made, or a state only the person's own steps made.
+    /// The answer to an ask the person's own step made, or a state only the person's own steps changed.
     Asked,
     /// The first message of a source: the page's load.
     Load,
 }
 
-/// Whose the frame of a message from outside is.
+/// Whose a change is: who made what a reading shows, and whose the frame of a message from outside is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(
     feature = "host",
     derive(prodrome_json::FromJson, serde::Serialize, ts_rs::TS)
 )]
 pub enum Whose {
-    /// The answer to an ask of the person's step or to a write of theirs, a move of the address, or a message read at a state that includes or
-    /// ends a pending write: the asks of the frame are the person's too.
+    /// The person's, on this page or another device of theirs: the answer to an ask of their step or to a write of
+    /// theirs, a move of the address, a reading of what they alone changed, or a message read at a state that includes or
+    /// ends a pending write. The asks of the frame are the person's too.
     Person,
     /// Not the person's: a reading, an answer, or a load.
     Outside,
@@ -401,6 +402,10 @@ impl<P: Program<Model: Clone>> Runtime<P> {
             Hearing::Reading | Hearing::Load => P::unanswered(model),
         };
         let before = unanswered(&self.model);
+        let waited = match self.picture {
+            Picture::Now => BTreeSet::new(),
+            Picture::Behind { .. } => added(&self.shown, &P::view(&self.model)),
+        };
         let (effects, seen) = self.heard(msg.clone());
         let answers = !before.is_subset(&unanswered(&self.model));
         let (patches, whose) = match hearing {
@@ -415,7 +420,11 @@ impl<P: Program<Model: Clone>> Runtime<P> {
                 (patches, Whose::Person)
             }
             Hearing::Load if answers => (self.both(msg), Whose::Person),
-            Hearing::Asked => (self.both(msg), Whose::Person),
+            Hearing::Asked => {
+                // A row that waited is still new to the reader when the message draws it; the paint drops the others.
+                self.unseen.extend(waited);
+                (self.both(msg), Whose::Person)
+            }
             Hearing::Load => (self.both(msg), Whose::Outside),
             Hearing::Reading => (self.weigh(seen), Whose::Outside),
         };

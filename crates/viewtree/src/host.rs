@@ -8,7 +8,7 @@ use serde::de::DeserializeOwned;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::application::{Application, Requested};
-use crate::asks::{Arrival, Asks, Handle, Kinded};
+use crate::asks::{Arrival, Asks, Clock, Handle, Kinded};
 use crate::at::{At, Frontier, ReadAt};
 use crate::node::{Never, On};
 use crate::patch;
@@ -20,7 +20,7 @@ use crate::subpatch::SubPatch;
 /// the ask a handle names. An ask is the program's: an effect's asks, a source's slot.
 pub trait Hosted: Program<Model: Clone, Flags: FromJson, Slot: Kinded, Sub: Serialize> {
     /// An effect as the host reads it, each ask as a handle.
-    type Told: Serialize;
+    type Told: Serialize + Clock;
     /// `ask` gives each ask of the effect a handle, once.
     fn told(effect: Self::Effect, ask: impl FnMut(Self::Slot) -> Handle) -> Self::Told;
 
@@ -91,6 +91,18 @@ impl Named {
     }
 }
 
+/// Whose the asks of a frame are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Asker {
+    /// The person's, whose step on this page made the frame.
+    Step,
+    /// The person's, whose opening of the page or whose ask led to the frame, save a [`Clock`]'s: no step of theirs
+    /// began it, and a page that begins it again at each answer never ends it.
+    Led,
+    /// Nobody's here.
+    Outside,
+}
+
 /// How the host tells what the state a message was read at holds of the person's writes.
 pub type Cover = Box<dyn Fn(&At, &BTreeSet<ObjectKey>) -> Covered>;
 
@@ -126,7 +138,7 @@ impl<P: Hosted> Host<P> {
             pressed: BTreeMap::new(),
             theirs: BTreeSet::new(),
         };
-        let patches = host.took(frame, Whose::Outside).0;
+        let patches = host.took(frame, Asker::Led).0;
         Ok((host, patches))
     }
 
@@ -208,7 +220,7 @@ impl<P: Hosted> Host<P> {
             return None;
         }
         let frame = self.runtime.event(id, on, words)?;
-        let (mut patches, asked) = self.took(frame, Whose::Person);
+        let (mut patches, asked) = self.took(frame, Asker::Step);
         if !asked.is_empty()
             && let Some(control) = pressed
             && let Some(mark) = self.runtime.mark_busy(control)
@@ -257,7 +269,7 @@ impl<P: Hosted> Host<P> {
 
     fn sent(&mut self, msg: P::Msg) -> Vec<u8> {
         let frame = self.runtime.own(msg);
-        self.took(frame, Whose::Person).0
+        self.took(frame, Asker::Step).0
     }
 
     /// The ask `handle` names, and how the message that comes through it is to be heard.
@@ -276,7 +288,7 @@ impl<P: Hosted> Host<P> {
     }
 
     /// A message from outside: the answer to the person's own ask, a source's first message and a
-    /// state that only the person's own steps made, such as a move of the address, are shown at once,
+    /// state that only the person's own steps changed, such as a move of the address, are shown at once,
     /// what was read at a state that includes a pending write is shown with all that waited, and
     /// any other is a reading, as is news even when it is a source's first. The asks a message of the
     /// person's makes are the person's too.
@@ -288,16 +300,26 @@ impl<P: Hosted> Host<P> {
             self.asks.took(handle);
         }
         let (hearing, covered) = match read {
-            ReadAt::State(at) => {
+            ReadAt::State { at, whose } => {
                 let covered = (self.cover)(&at, &self.runtime.writes());
                 self.last.insert(P::holds(&msg), at);
-                (named.hearing, covered)
+                let hearing = match whose {
+                    Whose::Person => Hearing::Asked,
+                    Whose::Outside => named.hearing,
+                };
+                (hearing, covered)
             }
             ReadAt::Unread | ReadAt::Unsaid => (named.hearing, Covered::default()),
             ReadAt::Own => (Hearing::Asked, Covered::default()),
             ReadAt::News => (Hearing::Reading, Covered::default()),
         };
         let (frame, whose) = self.runtime.hear(msg, hearing, &covered);
+        let whose = match (whose, named.handle) {
+            // It came through no ask, as a move of the address does.
+            (Whose::Person, None) => Asker::Step,
+            (Whose::Person, Some(_)) => Asker::Led,
+            (Whose::Outside, _) => Asker::Outside,
+        };
         self.took(frame, whose).0
     }
 
@@ -325,12 +347,12 @@ impl<P: Hosted> Host<P> {
     }
 
     /// The frame's listeners and effects as the host reads them, which names each ask by a handle;
-    /// its patches, and the handles its effects asked. The asks of a frame of the person's are theirs,
-    /// and so is an ask of the same kind as one of theirs that waits.
+    /// its patches, and the handles its effects asked. `whose` says which of them are the person's, and an ask of the
+    /// same kind as one of theirs that waits is theirs too: it is that one, made again.
     fn took(
         &mut self,
         frame: Frame<P::Effect, P::Slot, P::Sub>,
-        whose: Whose,
+        whose: Asker,
     ) -> (Vec<u8>, BTreeSet<Handle>) {
         let asks = &mut self.asks;
         self.subs
@@ -342,30 +364,37 @@ impl<P: Hosted> Host<P> {
                 SubPatch::Stop { slot } => asks.stop(&slot).map(|slot| SubPatch::Stop { slot }),
             }));
         let mut asked = BTreeSet::new();
-        self.effects.extend(frame.effects.into_iter().map(|effect| {
-            P::told(effect, |ask| {
-                let handle = asks.once(ask);
-                asked.insert(handle);
-                handle
+        let told: Vec<_> = frame
+            .effects
+            .into_iter()
+            .map(|effect| {
+                P::told(effect, |ask| {
+                    let handle = asks.once(ask);
+                    asked.insert(handle);
+                    handle
+                })
             })
-        }));
-        match whose {
-            Whose::Person => self.theirs.extend(&asked),
-            // An ask made again while the person's is unanswered stays theirs.
-            Whose::Outside => {
-                let waited: BTreeSet<_> = self
-                    .theirs
-                    .iter()
-                    .filter_map(|&handle| self.asks.kind(handle))
-                    .collect();
-                let again = asked.iter().copied().filter(|&handle| {
-                    self.asks
-                        .kind(handle)
-                        .is_some_and(|kind| waited.contains(kind))
-                });
-                self.theirs.extend(again);
+            .collect();
+        let own = match whose {
+            Asker::Step => asked.clone(),
+            Asker::Led => {
+                let clocks = told.iter().filter_map(Clock::clock).collect();
+                &asked - &clocks
             }
-        }
+            Asker::Outside => BTreeSet::new(),
+        };
+        let waited: BTreeSet<_> = self
+            .theirs
+            .iter()
+            .filter_map(|&handle| self.asks.kind(handle))
+            .collect();
+        let again = asked.iter().copied().filter(|&handle| {
+            self.asks
+                .kind(handle)
+                .is_some_and(|kind| waited.contains(kind))
+        });
+        self.theirs.extend(again.chain(own));
+        self.effects.extend(told);
         (frame.patches, asked)
     }
 }

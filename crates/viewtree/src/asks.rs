@@ -11,6 +11,12 @@ use ts_rs::TS;
 )]
 pub struct Handle(pub u32);
 
+/// An effect that may ask to be told when a time has passed. Its answer says nothing that anybody did.
+pub trait Clock {
+    /// The ask that time alone answers, if this effect makes one.
+    fn clock(&self) -> Option<Handle>;
+}
+
 /// What a program calls an ask, for a host's log line, which must not print the ask's body.
 pub trait Kinded {
     fn kind(&self) -> &'static str;

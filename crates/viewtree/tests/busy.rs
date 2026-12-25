@@ -19,7 +19,7 @@ use viewtree::dom::{Dom, Shape};
 use viewtree::host::{Host, Hosted};
 use viewtree::node::el;
 use viewtree::patch::{self, ROOT};
-use viewtree::{Attr, Frontier, Handle, Kinded, Node, On, Program, ReadAt, Tag};
+use viewtree::{Attr, Clock, Frontier, Handle, Kinded, Node, On, Program, ReadAt, Tag};
 
 const ROWS: [&str; 2] = ["a", "b"];
 
@@ -36,6 +36,12 @@ impl Kinded for Wait {
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 struct Told(Handle);
+
+impl Clock for Told {
+    fn clock(&self) -> Option<Handle> {
+        None
+    }
+}
 
 #[derive(Debug, Clone, FromJson)]
 struct Answer {
@@ -110,9 +116,9 @@ impl Program for Asking {
 }
 
 impl Hosted for Asking {
-    type Told = Vec<Told>;
-    fn told(effect: Wait, mut ask: impl FnMut(Wait) -> Handle) -> Vec<Told> {
-        vec![Told(ask(effect))]
+    type Told = Told;
+    fn told(effect: Wait, mut ask: impl FnMut(Wait) -> Handle) -> Told {
+        Told(ask(effect))
     }
     type Input = Answer;
     fn input(input: Answer, ask: impl FnOnce(Handle) -> Option<Wait>) -> Option<Msg> {
@@ -230,9 +236,9 @@ impl Page {
         }
         let bytes = taken.expect("a control that is not busy takes a press");
         self.paint(&bytes);
-        let told: Vec<Vec<Told>> =
+        let told: Vec<Told> =
             serde_json::from_str(&self.host.effects().expect("effects print")).expect("an array");
-        let asked: BTreeSet<Handle> = told.into_iter().flatten().map(|Told(h)| h).collect();
+        let asked: BTreeSet<Handle> = told.into_iter().map(|Told(h)| h).collect();
         self.seen.extend(&asked);
         if !asked.is_empty()
             && let Some(control) = pressed

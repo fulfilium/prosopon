@@ -27,8 +27,11 @@ pub enum Input<C, H, A, S = Never, B = Text> {
         ask: H,
         reading: Reading<Answer<B>>,
         behind: Option<Behind>,
-        /// The state the reading was read at; none means it includes nothing of the person's.
+        /// The state the reading was read at; none means it includes nothing the person wrote on this page.
         at: Option<At>,
+        /// Who made what changed since the last message of this ask: `Person` only if the person alone did, here or on
+        /// another device. The page shows that at once; anybody else's change waits as any reading does.
+        whose: Whose,
     },
     Answered {
         ask: A,
@@ -80,13 +83,14 @@ impl<C: FromMembers, H: FromJson, A: FromJson, S: FromJson, B: FromJson> FromJso
                 })
             }
             "Held" => {
-                let [ask, reading, behind, at] =
-                    members(object, &["ask", "reading", "behind", "at"])?;
+                let [ask, reading, behind, at, whose] =
+                    members(object, &["ask", "reading", "behind", "at", "whose"])?;
                 Ok(Input::Held {
                     ask: object.get(ask, "ask")?,
                     reading: object.get(reading, "reading")?,
                     behind: object.get(behind, "behind")?,
                     at: object.get(at, "at")?,
+                    whose: object.get(whose, "whose")?,
                 })
             }
             "Answered" => {
@@ -177,11 +181,13 @@ impl<C, B> Input<C, Handle, Handle, Handle, B> {
                 reading,
                 behind,
                 at,
+                whose,
             } => Input::Held {
                 ask: ask(handle)?.held()?,
                 reading,
                 behind,
                 at,
+                whose,
             },
             Input::Answered {
                 ask: handle,
@@ -246,11 +252,13 @@ impl<C, H, A, S> Input<C, H, A, S, Beside> {
                 reading,
                 behind,
                 at,
+                whose,
             } => Input::Held {
                 ask,
                 reading: reading.map(refused),
                 behind,
                 at,
+                whose,
             },
             Input::Answered { ask, answer } => Input::Answered {
                 ask,
@@ -272,7 +280,9 @@ impl<C, H, A, S, B> Frontier for Input<C, H, A, S, B> {
                 reading: Reading::Loading,
                 ..
             } => ReadAt::Unread,
-            Input::Held { at, .. } | Input::Heard { at, .. } => at.clone().into(),
+            Input::Held { at, whose, .. } => ReadAt::reading(at.clone(), *whose),
+            // The frame of a stream does not say who made it.
+            Input::Heard { at, .. } => ReadAt::reading(at.clone(), Whose::Outside),
             Input::Context(_)
             | Input::Answered { .. }
             | Input::Kept { .. }

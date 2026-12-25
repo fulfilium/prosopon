@@ -2,7 +2,7 @@ use serde::Serialize;
 use ts_rs::TS;
 use viewtree::Scroll;
 use viewtree::Whose;
-use viewtree::asks::Handle;
+use viewtree::asks::{Clock, Handle};
 
 use crate::kept::{Named, Thing, named};
 use crate::never::Never;
@@ -163,6 +163,15 @@ pub fn told<H, A, S, P, X: Asks<A, Handle>>(
     mut ask: impl FnMut(Slot<H, A, S>) -> Handle,
 ) -> Effect<Handle, P, X::Mapped> {
     effect.map(|a| ask(Slot::Asked(a)))
+}
+
+impl<P, X> Clock for Effect<Handle, P, X> {
+    fn clock(&self) -> Option<Handle> {
+        let Effect::Timer { ask, .. } = self else {
+            return None;
+        };
+        Some(*ask)
+    }
 }
 
 impl<A: Ord + Clone, P, X> viewtree::page::Asking for Effect<A, P, X> {
