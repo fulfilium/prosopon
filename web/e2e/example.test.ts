@@ -119,21 +119,27 @@ app.scene("the page waits while the program hears on, and Show draws it as it is
   await app.page.screenshot(join(SHOTS, "still-3-after.png"));
 });
 
-// The page goes out of the document and comes back with its scroll position, as a tile does (`tiles.ts`).
+// The page goes out of the document and comes back with its scroll position, as a tile does (`tiles.ts`). Its box is the
+// document, or `#root` with `?box=own`.
 const leave = `(() => {
   const root = document.getElementById("root")
-  window.away = { root, parent: root.parentNode, next: root.nextSibling, y: scrollY, at: performance.now() }
-  root.remove()
+  const box = root.classList.contains("own") ? root : document.scrollingElement
+  window.away = { root, box, parent: root.parentNode, next: root.nextSibling, y: box.scrollTop, at: performance.now() }
+  root.dataset.aside = ""
   dispatchEvent(new Event("aside"))
+  root.remove()
   return true
 })()`;
 const comeBack = `new Promise((done) => {
-  const { root, parent, next, y } = window.away
+  const { root, box, parent, next, y } = window.away
   parent.insertBefore(root, next)
-  scrollTo(0, y)
+  box.scrollTop = y
+  delete root.dataset.aside
   dispatchEvent(new Event("aside"))
   requestAnimationFrame(() => requestAnimationFrame(() => done(true)))
 })`;
+// Two ticks of the feed since the page left, each of which brings it lines.
+const ticked = `performance.getEntriesByName("painter:step").filter((e) => e.startTime > window.away.at && e.detail.step.endsWith(" Tick")).length >= 2`;
 
 // The reader's row is the first whole one on the screen. The feed takes lines at its top and two below, so with the
 // reader in the middle all of them come above, and with the reader at the second line some come below.
@@ -154,7 +160,7 @@ for (const [name, at, text] of [["middle", 6, "100%"], ["middle-large", 6, "150%
     await app.page.screenshot(join(SHOTS, `return-${name}-1-before.png`));
     await app.page.evaluate(`(window.read = [...document.querySelectorAll(".line")].map((l) => l.textContent), true)`);
     await app.page.evaluate(leave);
-    await app.page.waitFor(`performance.getEntriesByName("painter:step").filter((e) => e.startTime > window.away.at && e.detail.step.endsWith(" Tick")).length >= 2`);
+    await app.page.waitFor(ticked);
     await app.page.evaluate(comeBack);
     await app.page.screenshot(join(SHOTS, `return-${name}-2-back.png`));
     assert.equal(await app.page.evaluate(top), before, "the reader's row is where it was");

@@ -107,14 +107,19 @@ const PAGES = {
 const asked = new URLSearchParams(location.search).get("page")
 const page = asked === "about" || asked === "lines" || asked === "dial" || asked === "films" || asked === "talk" ? asked : "example"
 
-// A host that shows pages beside each other takes this one out of the document and puts it back, and says so with `aside`.
+// A host that shows pages beside each other takes this one out of the document and puts it back: it marks the root
+// `data-aside` while the page still stands, and says with `aside` that this may have moved. `?box=own` has `#root` scroll
+// itself, as a tile beside others does.
 const root = document.getElementById("root")
+const own = new URLSearchParams(location.search).get("box") === "own" ? root : null
+own?.classList.add("own")
 
 const kept = page === "talk" ? await device.open("example-talk") : undefined
 
 plain.mount<sources.Stored | sources.Undone, Source<string> | Fetching>({
   page,
-  standing: { shown: () => (root?.isConnected === false ? "Hidden" : "Drawn"), hear: moved => (addEventListener("aside", moved), () => removeEventListener("aside", moved)) },
+  ...(own === null ? {} : { box: () => own }),
+  standing: { shown: () => (root?.dataset["aside"] === undefined ? "Drawn" : "Hidden"), hear: moved => (addEventListener("aside", moved), () => removeEventListener("aside", moved)) },
   ...PAGES[page],
   door,
   // The page asks no write of the host: the runtime sends the tasks itself.
