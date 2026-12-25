@@ -331,6 +331,21 @@ export class Page {
     return within(this.connection.send(method, params, this.session), ANSWER_MS, `the DevTools command ${method}`);
   }
 
+  /**
+   * Draws each element that matches a selector as in that selector's pseudo-classes, which only a finger or a key would
+   * hold. One call for all of them: a second `DOM.getDocument` would let go of what the first one held.
+   */
+  async force(held: Readonly<Record<string, readonly string[]>>): Promise<void> {
+    await this.command("DOM.enable");
+    await this.command("CSS.enable");
+    const { root } = (await this.command("DOM.getDocument")) as { root: { nodeId: number } };
+    for (const [selector, states] of Object.entries(held)) {
+      const { nodeIds } = (await this.command("DOM.querySelectorAll", { nodeId: root.nodeId, selector })) as { nodeIds: number[] };
+      if (nodeIds.length === 0) throw new Error(`nothing matches ${selector}`);
+      for (const nodeId of nodeIds) await this.command("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: states });
+    }
+  }
+
   async close(): Promise<void> {
     await this.command("Page.close");
   }

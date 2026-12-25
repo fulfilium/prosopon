@@ -1,9 +1,11 @@
 use crate::catalogue::Catalogued;
 use partnames::Attr::AriaDisabled;
-use partnames::{Node, Shortcut, view};
+use partnames::node::{El, Never, text};
+use partnames::part::el_for;
+use partnames::{Node, Shortcut, Tag, view};
 
 use crate::go::Go;
-use crate::label::Label;
+use crate::label::{Label, Shows};
 
 /// What a press means. The look answers it: one act among others, or one that takes something away. The
 /// main act is no tone: only a [`Body`](crate::Body) draws it.
@@ -29,13 +31,8 @@ impl Tone {
     /// let leave = Tone::Destructive.button("Leave", Go::Act("leave"));
     /// ```
     #[must_use]
-    pub fn button<A: Clone + 'static>(self, label: impl Into<Label>, go: Go<A>) -> Node<A> {
-        Go::tap(
-            Some(go),
-            &self.class("button"),
-            label.into().nodes(),
-            |e, _| e,
-        )
+    pub fn button<A: Clone + 'static>(self, shows: impl Into<Shows>, go: Go<A>) -> Node<A> {
+        self.tap(&shows.into(), go, |e| e)
     }
 
     /// A `button` that `keys` press too.
@@ -49,32 +46,47 @@ impl Tone {
     pub fn keyed<A: Clone + 'static>(
         self,
         keys: &[Shortcut],
-        label: impl Into<Label>,
+        shows: impl Into<Shows>,
         go: Go<A>,
     ) -> Node<A> {
-        Go::tap(
-            Some(go),
-            &self.class("button"),
-            label.into().nodes(),
-            |e, _| e.shortcuts(keys),
-        )
+        self.tap(&shows.into(), go, |e| e.shortcuts(keys))
+    }
+
+    fn tap<A: Clone + 'static>(
+        self,
+        shows: &Shows,
+        go: Go<A>,
+        mark: impl FnOnce(El<A>) -> El<A>,
+    ) -> Node<A> {
+        let class = self.class(&shows.class("button"));
+        Go::tap(Some(go), &class, shows.nodes(), |e, _| {
+            mark(shows.named(e, None))
+        })
     }
 }
 
-/// Do one thing: a press sends the act, or goes to the link. It is words alone; the one main act of a page or a sheet goes
-/// with its [`Body`](crate::Body).
+/// Do one thing: a press sends the act, or goes to the link. It shows words, or a drawing that is then the whole
+/// button: it has no box of its own, and its target, its press and its ring are the drawing's, rounded by
+/// `--r-control`. The one main act of a page or a sheet goes with its [`Body`](crate::Body).
 ///
 /// ```
 /// use components::{Go, button};
 /// let later = button("Not now", Go::Act("later"));
 /// let help = button("Help", Go::<&str>::Link("#/help".into()));
 /// ```
+///
+/// A drawing as the whole button, named for a screen reader:
+///
+/// ```
+/// use components::{Go, Shows, button, label};
+/// let disc = button(Shows::drawn("Record", vec![label("a disc")]), Go::Act("record"));
+/// ```
 #[must_use]
-pub fn button<A: Clone + 'static>(label: impl Into<Label>, go: Go<A>) -> Node<A> {
-    Tone::Quiet.button(label, go)
+pub fn button<A: Clone + 'static>(shows: impl Into<Shows>, go: Go<A>) -> Node<A> {
+    Tone::Quiet.button(shows, go)
 }
 
-/// A button that cannot be pressed. It says why under its label and has no handler.
+/// A button that cannot be pressed. It says why under what it shows and has no handler.
 ///
 /// ```
 /// use components::button_unavailable;
@@ -82,16 +94,19 @@ pub fn button<A: Clone + 'static>(label: impl Into<Label>, go: Go<A>) -> Node<A>
 /// ```
 #[must_use]
 pub fn button_unavailable<A: Clone + 'static>(
-    label: impl Into<Label>,
+    shows: impl Into<Shows>,
     why: impl Into<String>,
 ) -> Node<A> {
-    unavailable("tap button", &label.into(), why.into())
+    let shows = shows.into();
+    unavailable(&shows.class("tap button"), &shows, &why.into())
 }
 
-fn unavailable<A: Clone + 'static>(class: &str, label: &Label, why: String) -> Node<A> {
-    let mut kids = label.nodes();
+fn unavailable<A: Clone + 'static>(class: &str, shows: &Shows, why: &str) -> Node<A> {
+    let mut kids = shows.nodes();
     kids.push(view! { Span "why" [why] });
-    Go::tap(None, class, kids, |e, _| e.set(AriaDisabled, "true"))
+    Go::tap(None, class, kids, |e, _| {
+        shows.named(e.set(AriaDisabled, "true"), Some(why))
+    })
 }
 
 /// The main act of a page or a sheet: what a press does, or why it cannot be done yet.
@@ -99,7 +114,7 @@ pub(crate) fn main_act<A: Clone + 'static>(label: &Label, go: Result<Go<A>, Stri
     let class = "tap button main";
     match go {
         Ok(go) => Go::tap(Some(go), class, label.nodes(), |e, _| e),
-        Err(why) => unavailable(class, label, why),
+        Err(why) => unavailable(class, &label.clone().into(), &why),
     }
 }
 
@@ -108,10 +123,29 @@ pub(crate) fn way_back<A: Clone + 'static>(label: &Label, go: Go<A>) -> Node<A> 
     Go::tap(Some(go), "tap button back", label.nodes(), |e, _| e)
 }
 
+/// An edged button, or one that is a drawing, in the states a finger, a key, an answer and a refusal give it. The first
+/// four are drawn alike here: what holds a press, a ring or a wait is the browser, and the gallery's scene makes it so.
+fn held(piece: &'static str, shows: &Shows, why: &str) -> Vec<Catalogued> {
+    let can = || button(shows.clone(), Go::Act(()));
+    crate::catalogue::states(
+        piece,
+        [
+            ("rest", can()),
+            ("pressed", can()),
+            ("keyboard ring", can()),
+            ("waiting", can()),
+            ("refused", button_unavailable(shows.clone(), why)),
+        ],
+    )
+}
+
 /// The button in each of its states.
 #[must_use]
 pub(crate) fn catalogue() -> Vec<Catalogued> {
-    crate::catalogue::states(
+    let dial = el_for::<Never>(Tag::Span, "", "dial")
+        .child(text("Record"))
+        .node();
+    let mut all = crate::catalogue::states(
         "button",
         [
             ("available", button("Not now", Go::Act(()))),
@@ -125,5 +159,16 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
                 button_unavailable("Send", "Write a message first"),
             ),
         ],
-    )
+    );
+    all.extend(held(
+        "outlined_button",
+        &"Stop".into(),
+        "Nothing is playing",
+    ));
+    all.extend(held(
+        "round_button",
+        &Shows::drawn("Record", vec![dial]),
+        "Allow the microphone first",
+    ));
+    all
 }

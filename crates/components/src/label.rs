@@ -1,6 +1,7 @@
 use crate::catalogue::Catalogued;
 use partnames::Attr::{AriaLabel, Class};
 use partnames::node::el;
+use partnames::node::{El, Never};
 use partnames::{Node, Tag, view};
 
 /// What an option says: words, and perhaps a count that a screen reader names in words.
@@ -44,6 +45,66 @@ impl<S: Into<String>> From<S> for Label {
             words: words.into(),
             count: None,
         }
+    }
+}
+
+/// What a control shows
+///
+/// Words are named by what they say. Drawn nodes are named by `name`, which a screen reader says in their place: a chart,
+/// an icon, a typeset title, a symbol such as a "…" named "More", or a whole picture that is pressed. They sit inside the
+/// control, so they hold no handler that can fire.
+#[derive(Debug, Clone)]
+pub enum Shows {
+    Words(Label),
+    Drawn {
+        name: String,
+        nodes: Vec<Node<Never>>,
+    },
+}
+
+impl Shows {
+    #[must_use]
+    pub fn drawn(name: impl Into<String>, nodes: Vec<Node<Never>>) -> Self {
+        Shows::Drawn {
+            name: name.into(),
+            nodes,
+        }
+    }
+
+    pub(crate) fn nodes<M: 'static>(&self) -> Vec<Node<M>> {
+        match self {
+            Shows::Words(label) => label.nodes(),
+            Shows::Drawn { nodes, .. } => nodes
+                .iter()
+                .map(|node| node.clone().map(|never| match never {}))
+                .collect(),
+        }
+    }
+
+    /// The classes of a control `base` that shows this.
+    pub(crate) fn class(&self, base: &str) -> String {
+        match self {
+            Shows::Words(_) => base.to_owned(),
+            Shows::Drawn { .. } => format!("{base} drawn"),
+        }
+    }
+
+    /// `control` with the name that a screen reader says in place of a drawing, and then `after`; words are their own
+    /// name, and what follows them in the control is heard after them.
+    pub(crate) fn named<M>(&self, control: El<M>, after: Option<&str>) -> El<M> {
+        match (self, after) {
+            (Shows::Words(_), _) => control.set(AriaLabel, None::<&str>),
+            (Shows::Drawn { name, .. }, None) => control.set(AriaLabel, name.as_str()),
+            (Shows::Drawn { name, .. }, Some(after)) => {
+                control.set(AriaLabel, format!("{name} {after}"))
+            }
+        }
+    }
+}
+
+impl<L: Into<Label>> From<L> for Shows {
+    fn from(label: L) -> Self {
+        Shows::Words(label.into())
     }
 }
 
