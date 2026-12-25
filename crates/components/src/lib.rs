@@ -42,9 +42,9 @@ pub use checkbox::{Tick, checkbox};
 pub use choice::{Chosen, chips, choice, choice_of_lines};
 pub use code::{Code, TooLong, code};
 pub use disclosure::{Disclosure, Fold, Header, Press};
-pub use field::{
-    AnyKind, Case, Date, Days, Field, Heard, Keyed, Kind, Said, Typed, Unkeyed, entry, field,
-};
+#[doc(hidden)]
+pub use field::AnyKind;
+pub use field::{Case, Date, Days, Field, Heard, Keyed, Kind, Said, Typed, Unkeyed, entry, field};
 pub use film::{Shape, film};
 pub use folds::Folds;
 pub use go::Go;

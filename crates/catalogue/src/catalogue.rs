@@ -11,7 +11,7 @@ use syn::{
 };
 
 use crate::evidence::{Evidence, SURFACE_CRATE, example, is_surface};
-use crate::tree::{Binding, Target, Tree, attrs, derive_name, item_name};
+use crate::tree::{Binding, Target, Tree, attrs, derive_name, is_doc_hidden, item_name};
 
 /// The catalogue goes into a prompt, so it stays under this many bytes.
 const LIMIT: usize = 120_000;
@@ -563,7 +563,7 @@ fn enum_signature(e: &syn::ItemEnum) -> String {
     shorten(&print(Item::Enum(e)))
 }
 
-/// A trait's own line, then a line for each member that has no body to write.
+/// A trait's own line, then a line for each member that has no body to write and is not `#[doc(hidden)]`.
 fn trait_lines(t: &syn::ItemTrait, doc: Option<String>) -> Vec<Line> {
     let owner = t.ident.to_string();
     let mut head = t.clone();
@@ -633,6 +633,7 @@ fn fn_text(f: &syn::ItemFn) -> String {
 /// A member of a trait with its attributes and its default removed, as what the caller sees of it.
 fn bodiless(member: &TraitItem) -> Option<TraitItem> {
     match member {
+        TraitItem::Fn(f) if is_doc_hidden(&f.attrs) => None,
         TraitItem::Fn(f) => Some(TraitItem::Fn(TraitItemFn {
             attrs: Vec::new(),
             default: None,
