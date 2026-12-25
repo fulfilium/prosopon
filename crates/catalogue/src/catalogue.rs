@@ -20,7 +20,7 @@ const LIMIT: usize = 100_000;
 const COMPONENTS_LIMIT: usize = 48_000;
 
 /// The files that the catalogue shows in full: pages that the surface crate compiles, then an application's manifest,
-/// the script that mounts it, and the declaration of its module, which `tsc` compiles. [`ORDER`] says all of its `index.html`.
+/// the script that mounts it, and the declaration of its module, which `tsc` compiles. [`ORDER`] says what its `index.html` has.
 const PAGES: [&str; 6] = [
     "crates/components/examples/about.rs",
     "crates/components/examples/keyed_list.rs",
@@ -40,8 +40,8 @@ const ORDER: &str = "\n## The order of a page\n\n\
     A page or a sheet has one main act, in its `Body::Acting`, or beside a field in `Body::Writing`; every `button` is quiet.\n\n\
     An application `<app>` is the crate `crates/prosopon-<app>` (`cdylib` and `rlib`, a member of the workspace),\n\
     which exports the page with `viewtree::export_element!` and a demo's `Office`; `web/src/<app>/main.ts`, with `<app>.d.ts` for that module;\n\
-    and `web/<app>/index.html`, which links `tokens.css` and `components.css` and loads `./main.js` over\n\
-    `<div id=\"root\">`. Add the name to `names` and `assets` in `flake.nix`. `web/run.sh <app>` builds and serves it.\n\n\
+    and `web/<app>/index.html`, which has a `lang`, `charset=\"utf-8\"` and a `viewport` of `width=device-width, initial-scale=1`,\n\
+    links `tokens.css` and `components.css`, and loads `./main.js` as a module over `<div id=\"root\">`. Add the name to `names` and `assets` in `flake.nix`. `web/run.sh <app>` builds and serves it.\n\n\
     Without the flake, with `esbuild` and `node` on PATH:\n\n\
     ```sh\n\
     cargo build --release --target wasm32-unknown-unknown -p prosopon-<app>\n\
