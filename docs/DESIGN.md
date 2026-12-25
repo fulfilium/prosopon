@@ -42,7 +42,8 @@ supplies.
   It depends on the same three crates as the example.
 - **`prosopon-store`**: a Prodrome store read in a page, with no page of its own: the address that names the stores
   (`address`), the fetches of their objects with their bounds (`fetch`, `bounds`, `names`), and the rows of the open
-  todos and the page of each todo that the library reads from what was fetched (`list`, `Listing::read`). For a page
+  todos and the page of each todo that the library reads from what was fetched (`list`, `Listing::read`), with each
+  event's note as words and links (`note`). For a page
   that writes, it has the tab's half and the store of record's half (`shelf`, `office`), and the shared part that keeps
   records by name (`records`). It depends on
   `viewtree`, `prosopon` and the Prodrome's crates.
@@ -136,6 +137,7 @@ no cause code to write. The laws are in `docs/cause-derived.md`.
 prosopon-example, prosopon-slides, prosopon-viewer -> prosopon -> viewtree -> Prodrome JSON crate
                                                    \-----------> viewtree -> clocked
 prosopon-viewer -> prosopon-store -> prosopon
+prosopon-viewer -> components
 clocked-derive (a proc macro; its expansion names clocked and viewtree)
 tiles
 ```

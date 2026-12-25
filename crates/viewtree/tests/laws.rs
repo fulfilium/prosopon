@@ -8,6 +8,8 @@
 //! 5. An event is answered by the handler the current view put on that node.
 //! 6. `Node::map` is a functor: mapping by the identity draws the lazy parts and changes nothing
 //!    else, and mapping by `f` then by `g` is mapping by `g ∘ f`.
+//! 7. A handler is its value beside its function: it calls one with the other, and two are equal when both are.
+//!    One under `Node::map` is equal only to its own copies.
 //!
 //! The generated views hold lazy parts too, so laws 1, 2 and 5 hold of a part kept whole.
 
@@ -17,7 +19,7 @@ use proptest::prelude::*;
 use viewtree::Attr::{Disabled, Value};
 use viewtree::dom::{Dom, Shape, fresh};
 use viewtree::node::Element;
-use viewtree::node::{block, el, foreign, lazy, text};
+use viewtree::node::{Handler, block, el, foreign, lazy, text};
 use viewtree::patch::{self, ROOT};
 use viewtree::{Node, On, Painter, Patch, Tag, view};
 
@@ -44,7 +46,7 @@ fn words(n: u8) -> String {
     clippy::needless_pass_by_value,
     reason = "an input handler takes the field's words"
 )]
-fn input(s: String) -> Msg {
+fn input((): (), s: String) -> Msg {
     u8::try_from(s.len()).unwrap_or(u8::MAX)
 }
 
@@ -94,7 +96,7 @@ fn view() -> impl Strategy<Value = Node<Msg>> {
                     Some(m) => e.click(m),
                     None => e,
                 };
-                let e = if typed { e.input(input) } else { e };
+                let e = if typed { e.input((), input) } else { e };
                 match kids {
                     Kids::Plain(xs) => e.child(xs).node(),
                     Kids::Keyed(xs) => e
@@ -135,8 +137,26 @@ fn unfolded<M: Clone + 'static>(node: Node<M>) -> Node<M> {
     }
 }
 
+fn plus(a: u8, b: u8) -> Msg {
+    a.wrapping_add(b)
+}
+
+fn times(a: u8, b: u8) -> Msg {
+    a.wrapping_mul(b)
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(512))]
+
+    /// Law 7.
+    #[test]
+    fn a_handler_is_its_value_beside_its_function(d in 0..4u8, e in 0..4u8, x: u8, f: bool, g: bool) {
+        let code = |plain: bool| if plain { plus as fn(u8, u8) -> Msg } else { times };
+        let (one, two) = (Handler::new(d, code(f)), Handler::new(e, code(g)));
+        prop_assert_eq!(one.call(x), code(f)(d, x));
+        prop_assert_eq!(one == two, d == e && f == g);
+        prop_assert!(Handler::new(u16::from(d), |d, x: u8| plus(d.to_le_bytes()[0], x)) != one);
+    }
 
     /// Law 6, compared by the printed tree and by what each listener answers.
     #[test]
@@ -240,7 +260,7 @@ fn a_keystroke_patches_what_it_changed() {
     let page = |typed: &str| -> Node<Msg> {
         view! { Div [
             view! { Div => (0..200).map(row) },
-            view! { Input {Value => typed} @input(input) },
+            view! { Input {Value => typed} @input((), input) },
             view! { Button {Disabled => typed.is_empty()} },
         ] }
     };
