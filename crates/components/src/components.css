@@ -714,14 +714,14 @@
    Forced colours drop shadows, so there the edge is an outline, and a thicker one marks the focus. */
 .field-input {
   --field-line: 1px;
-  --field-edge: var(--edge);
+  --field-stroke: var(--field-edge, var(--edge));
   --field-ring: -2px;
   box-sizing: border-box;
   width: 100%;
   padding: 0.625rem var(--s-apart);
   border: 0;
   border-radius: var(--r-control);
-  box-shadow: inset 0 0 0 var(--field-line) var(--field-edge);
+  box-shadow: inset 0 0 0 var(--field-line) var(--field-stroke);
   background: var(--raised);
   color: inherit;
   font: var(--t-read);
@@ -831,7 +831,7 @@ textarea.field-input {
 
 .field-input[aria-invalid="true"] {
   --field-line: 2px;
-  --field-edge: var(--danger);
+  --field-stroke: var(--danger);
 }
 
 .field-said {
@@ -847,7 +847,7 @@ textarea.field-input {
 
 .field:has(> .once-left) > .field-input:focus {
   --field-line: 1px;
-  --field-edge: var(--edge);
+  --field-stroke: var(--field-edge, var(--edge));
   --field-ring: -2px;
 }
 
