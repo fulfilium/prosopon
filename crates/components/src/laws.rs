@@ -744,7 +744,7 @@ pub fn pile_says_why<M>(loading: &Node<M>, empty: &Node<M>, rows: &Node<M>) {
 }
 
 /// A talk is its messages: a bubble for each, with its words, in their order; "Try again" as often as a message is refused;
-/// and one line for all that are late.
+/// and one line for all that are late, under the last of them.
 #[doc(alias = "talk")]
 pub fn talk_is_its_messages<M>(view: &Node<M>, messages: &[(&str, Mark<'_>)]) {
     let count = |of: fn(&Mark<'_>) -> bool| messages.iter().filter(|(_, mark)| of(mark)).count();

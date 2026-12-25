@@ -1221,7 +1221,7 @@ body:has(#view.tiled) {
 }
 
 /* What stands at the foot of the window: `data-foot` names its layer, and `floor.ts` says where its bottom edge is
-   (`--stand`) and, inside a tile that scrolls itself, where the tile's sides are. They are `position: fixed` inside a
+   (`--stand`), above the phone's keyboard, and, inside a tile that scrolls itself, where the tile's sides are. They are `position: fixed` inside a
    tile too: a `container-type` box, which a tile is, is not a containing block for fixed children. The lowest thing is
    kept clear of the screen's safe area by a border its own background shows through, which no padding of the page's
    cancels; a notice floats, so it takes that room as margin, and a sheet pads its own body. */
