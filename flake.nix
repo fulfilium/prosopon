@@ -97,6 +97,28 @@
             '';
           };
 
+        # A program of the workspace at `src` for this system: the binary `name` of the crate `crate`. `buildInputs` are the
+        # system libraries it links, found by `pkg-config`; `libraries` are the ones it opens by name when it runs (a window
+        # system's, say), which the program is wrapped to find.
+        programOf = { crate, src, name ? crate, buildInputs ? [ ], libraries ? [ ] }:
+          let
+            args = commonOf src // {
+              pname = name;
+              cargoExtraArgs = "--locked -p ${crate}";
+              inherit buildInputs;
+              nativeBuildInputs = [ pkgs.pkg-config pkgs.makeWrapper ];
+            };
+          in
+          craneLib.buildPackage (args // {
+            cargoArtifacts = craneLib.buildDepsOnly args;
+            postInstall = lib.optionalString (libraries != [ ]) ''
+              for program in "$out"/bin/*; do
+                wrapProgram "$program" --prefix LD_LIBRARY_PATH : ${lib.makeLibraryPath libraries}
+              done
+            '';
+            meta.mainProgram = name;
+          });
+
         # The TypeScript of the contract, written by `crates/wire` (`scripts/wire.sh`).
         prosopon-ts = craneLib.mkCargoDerivation (common // {
           pname = "prosopon-ts";
@@ -227,9 +249,9 @@
       in
       {
         # What an application outside this repository builds itself with, as `inputs.prosopon.lib.${system}`:
-        # `wasmOf`, `bareWasmOf` and `pageOf` (`outsidePageOf` above); and `looks.warm`, the `assets`
+        # `wasmOf`, `bareWasmOf`, `pageOf` (`outsidePageOf` above) and `programOf`; and `looks.warm`, the `assets`
         # of a page in another look than the default.
-        lib = { inherit wasmOf bareWasmOf looks; pageOf = outsidePageOf; };
+        lib = { inherit wasmOf bareWasmOf programOf looks; pageOf = outsidePageOf; };
 
         checks = { inherit catalogue; };
 
