@@ -2,7 +2,7 @@
 //! is says whether it moves a page that is scrolled up.
 
 use proptest::prelude::*;
-use prosopon::{Device, Effect, Input, Keeping, Never, Nothing, Thing};
+use prosopon::{Device, Effect, Input, Keeping, Name, Never, Nothing, Thing};
 use viewtree::host::{Host, Hosted};
 use viewtree::node::{el, text};
 use viewtree::{Beside, Handle, News, Node, Program, Source, Subs, Tag, Whose};
@@ -21,7 +21,8 @@ proptest! {
         let Some(Input::Added { ask: 3, whose: Whose::Outside, things }) = read::<In>(&told) else {
             return Err(TestCaseError::fail("read as another input"));
         };
-        prop_assert_eq!(things, [thing]);
+        prop_assert_eq!(&things, std::slice::from_ref(&thing));
+        prop_assert_eq!(read::<Name>(&serde_json::json!(thing.name())), Some(thing.name()));
     }
 }
 
@@ -42,6 +43,7 @@ fn what_the_host_says_is_read_once_and_nothing_else_is() {
         None
     );
     assert_eq!(device(serde_json::json!({ "type": "Lasting" })), None);
+    assert_eq!(read::<Name>(&serde_json::json!("b2F0cw==")), None);
     let kept = serde_json::json!({ "type": "Kept", "ask": 7, "keeping": "NoRoom" });
     assert!(matches!(
         read::<In>(&kept),

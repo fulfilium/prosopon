@@ -21,7 +21,35 @@ use ts_rs::TS;
 #[ts(as = "String")]
 pub struct Thing(Vec<u8>);
 
+/// What a thing is called on every device: the SHA-256 of its bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, TS)]
+#[ts(as = "String")]
+pub struct Name([u8; 32]);
+
+/// As base64, as the host stores it.
+impl Serialize for Name {
+    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        to.serialize_str(&STANDARD.encode(self.0))
+    }
+}
+
+impl FromJson for Name {
+    fn read(at: At<'_>) -> Result<Self, Refused> {
+        let bytes = STANDARD
+            .decode(at.read::<String>()?)
+            .map_err(|e| Refused::message(&e))?;
+        <[u8; 32]>::try_from(bytes)
+            .map(Self)
+            .map_err(|_| Refused::message(&"a name is 32 bytes"))
+    }
+}
+
 impl Thing {
+    #[must_use]
+    pub fn name(&self) -> Name {
+        Name(Sha256::digest(&self.0).into())
+    }
+
     #[must_use]
     pub fn bytes(&self) -> &[u8] {
         &self.0
@@ -69,18 +97,18 @@ impl FromJson for Thing {
     }
 }
 
-/// A thing as the host is asked to keep it: with its name, the SHA-256 of its bytes. It is named here because the
-/// browser's own hash answers later, and a page that closes in between would lose the thing.
+/// A thing as the host is asked to keep it: with its name. It is named here because the browser's own hash answers later,
+/// and a page that closes in between would lose the thing.
 #[derive(Debug, Serialize, TS)]
 pub struct Named<'a> {
-    name: String,
+    name: Name,
     thing: &'a Thing,
 }
 
 impl<'a> From<&'a Thing> for Named<'a> {
     fn from(thing: &'a Thing) -> Self {
         Self {
-            name: STANDARD.encode(Sha256::digest(thing.bytes())),
+            name: thing.name(),
             thing,
         }
     }
