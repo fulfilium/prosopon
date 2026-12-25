@@ -229,7 +229,7 @@ fn fourteen() -> Node<()> {
     )
 }
 
-/// Names of three to five words, short enough for one line beside their bars; one longer than the names' share; a value
+/// Names of three to five words, which a wide list has on one line beside their bars; one longer than the names' share; a value
 /// that can still come and one that will not.
 fn long_names() -> Node<()> {
     let named = |name| item::<()>(name);

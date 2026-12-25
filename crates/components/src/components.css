@@ -2348,12 +2348,15 @@ body:has(#view.tiled) {
   background: var(--raised);
 }
 
-/* A list of measured rows is compared, so the columns are the list's: the names take what the longest of them needs, up
-   to a share of the list, the values what the widest needs, and the scales the rest. Every row has one start and one
-   length of scale. The first column holds a numbered list's numbers. */
+/* A list of measured rows is compared, so on a wide list the columns are the list's: the names take what the longest of
+   them needs, up to a share of the list, and the scales what is left beside the values' column, which no value or press
+   widens. So every row has one start and one length of scale. The first column holds a numbered list's numbers. */
 .pile:has(> * > .item > .item-value) {
+  --numbers: 0px; /* a list inside a numbered row has no numbers of its own */
   display: grid;
-  grid-template-columns: var(--lead, 0px) fit-content(55%) minmax(0, 1fr) minmax(5.5rem, max-content);
+  grid-template-columns:
+    var(--numbers) fit-content(55%) minmax(0, 1fr)
+    calc(5.5rem + var(--group-inset) + var(--s-apart) / 2); /* 5.5rem of words, and what a row keeps beside them */
   container-type: inline-size;
 }
 
@@ -2361,18 +2364,18 @@ body:has(#view.tiled) {
   grid-column: 1 / -1;
 }
 
-.numbered {
-  --lead: calc(var(--group-inset) + var(--box) + var(--beside));
+.numbered:has(> * > .item > .item-value) {
+  --numbers: calc(var(--group-inset) + var(--box) + var(--beside));
 }
 
-/* On a narrow list the name and the value stand over the scale, which has the whole width of its row. A row whose value
-   will not come has no scale, and no room for one. */
-/* A list of measured rows is compared, so its rows stand closer than rows that are each read: a bar stands near its
-   name, and the next name further from it. */
+/* The rows of a compared list stand closer than rows that are each read: on a narrow list a bar stands near its name,
+   and the next name further from it. */
 .pile > * > .item:has(> .item-value) {
   padding-block: var(--s-near) var(--s-with);
 }
 
+/* On a narrow list the name and the value stand over the scale, which has the whole width of its row. A row whose value
+   will not come, and has no marks, has no scale and no room for one. */
 .item:has(> .item-value) {
   grid-template-areas: "title value" "scale scale" "facts facts";
 }
@@ -2421,6 +2424,11 @@ body:has(#view.tiled) {
 
   .pile > * > .item:has(> .item-value):has(> .item-press) {
     grid-template-areas: "title scale value" "facts facts press";
+  }
+
+  /* The number stands by the name's baseline, which a row lifted by uneven room would take off the middle. */
+  .pile.numbered > * > .item:has(> .item-value) {
+    padding-block: var(--s-with);
   }
 
   .item:has(> .item-value) > .item-press {
