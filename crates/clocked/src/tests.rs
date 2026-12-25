@@ -362,7 +362,7 @@ fn a_level_meter_keeps_the_laws_of_a_machine() {
     laws::replay_is_exact(Level::default, Level::reading, &tape);
 }
 
-/// A pair that is kicked and then turns and shrinks, as one partial of a string does.
+/// A pair that is kicked and then turned and scaled, as one partial of a string does.
 struct Turning<X> {
     v: X,
     s: X,
@@ -403,8 +403,8 @@ proptest! {
                 machine: one_by_one,
                 input: |kick| [kick; 40],
                 output: |out: [f32; 40]| {
-                    let down = |lane| (0..5_usize).fold(0.0, |total, group| total + out[8 * group + lane]);
-                    (0..8).fold(0.0_f32, |total, lane| total + down(lane)).to_bits()
+                    let down = |lane| (0..5_usize).fold(-0.0, |total, group| total + out[8 * group + lane]);
+                    (0..8).fold(-0.0_f32, |total, lane| total + down(lane)).to_bits()
                 },
                 observe: |parts: &[Turning<f32>; 40]| parts.each_ref().map(|part| [part.v, part.s].map(f32::to_bits)),
             },
