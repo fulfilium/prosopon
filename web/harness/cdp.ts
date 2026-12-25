@@ -331,6 +331,16 @@ export class Page {
     return within(this.connection.send(method, params, this.session), ANSWER_MS, `the DevTools command ${method}`);
   }
 
+  /** Draws each element that matches `selector` as in the pseudo-classes `states`, which only a finger or a key would hold. */
+  async force(selector: string, states: readonly string[]): Promise<void> {
+    await this.command("DOM.enable");
+    await this.command("CSS.enable");
+    const { root } = (await this.command("DOM.getDocument")) as { root: { nodeId: number } };
+    const { nodeIds } = (await this.command("DOM.querySelectorAll", { nodeId: root.nodeId, selector })) as { nodeIds: number[] };
+    if (nodeIds.length === 0) throw new Error(`nothing matches ${selector}`);
+    for (const nodeId of nodeIds) await this.command("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: states });
+  }
+
   async close(): Promise<void> {
     await this.command("Page.close");
   }

@@ -1,7 +1,8 @@
 use crate::catalogue::Catalogued;
 use partnames::Attr::AriaDisabled;
-use partnames::node::El;
-use partnames::{Node, Shortcut, view};
+use partnames::node::{El, Never, text};
+use partnames::part::el_for;
+use partnames::{Node, Shortcut, Tag, view};
 
 use crate::go::Go;
 use crate::label::{Label, Shows};
@@ -122,10 +123,29 @@ pub(crate) fn way_back<A: Clone + 'static>(label: &Label, go: Go<A>) -> Node<A> 
     Go::tap(Some(go), "tap button back", label.nodes(), |e, _| e)
 }
 
+/// An edged button, or one that is a drawing, in the states a finger, a key, an answer and a refusal give it. The first
+/// three are drawn alike here: what holds a press, a ring or a wait is the browser, and the gallery's scene makes it so.
+fn held(piece: &'static str, shows: &Shows, why: &str) -> Vec<Catalogued> {
+    let can = || button(shows.clone(), Go::Act(()));
+    crate::catalogue::states(
+        piece,
+        [
+            ("rest", can()),
+            ("pressed", can()),
+            ("keyboard ring", can()),
+            ("waiting", can()),
+            ("refused", button_unavailable(shows.clone(), why)),
+        ],
+    )
+}
+
 /// The button in each of its states.
 #[must_use]
 pub(crate) fn catalogue() -> Vec<Catalogued> {
-    crate::catalogue::states(
+    let dial = el_for::<Never>(Tag::Span, "", "dial")
+        .child(text("Record"))
+        .node();
+    let mut all = crate::catalogue::states(
         "button",
         [
             ("available", button("Not now", Go::Act(()))),
@@ -139,5 +159,16 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
                 button_unavailable("Send", "Write a message first"),
             ),
         ],
-    )
+    );
+    all.extend(held(
+        "outlined_button",
+        &"Stop".into(),
+        "Nothing is playing",
+    ));
+    all.extend(held(
+        "round_button",
+        &Shows::drawn("Record", vec![dial]),
+        "Allow the microphone first",
+    ));
+    all
 }

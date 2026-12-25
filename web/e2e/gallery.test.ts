@@ -20,6 +20,22 @@ mkdirSync(PICTURES, { recursive: true });
 
 const phone = await suite("gallery", PHONE);
 
+/** What the browser holds on the button of an entry in each of these states. The wait is the attribute the host sets. */
+const HELD: readonly (readonly [state: string, mark: string])[] = [["pressed", "active"], ["keyboard ring", "focus-visible"], ["waiting", "busy"]];
+
+/** Makes each entry's button what its heading says, and stops what then moves at one time, so a picture is the same every time. */
+const hold = async (): Promise<void> => {
+  await phone.page.evaluate(`for (const [state, mark] of ${JSON.stringify(HELD)})
+    for (const h of document.querySelectorAll(".example > h2"))
+      if (h.textContent.endsWith("_button: " + state)) h.parentElement.querySelector("button").dataset.held = mark`);
+  await phone.page.force(`[data-held="active"]`, ["active"]);
+  await phone.page.force(`[data-held="focus-visible"]`, ["focus", "focus-visible"]);
+  await phone.page.evaluate(`for (const button of document.querySelectorAll('[data-held="busy"]')) {
+    button.setAttribute("aria-busy", "true");
+    for (const a of button.getAnimations({ subtree: true })) { a.pause(); a.currentTime = 1000; }
+  }`);
+};
+
 /** The page's whole height at `size`'s width, photographed in one picture into `file`, with `rules` in a sheet of the page's own. */
 const photograph = async (file: string, size: readonly [number, number], scheme: "light" | "dark", rules = ""): Promise<void> => {
   await phone.page.colorScheme(scheme);
@@ -30,6 +46,7 @@ const photograph = async (file: string, size: readonly [number, number], scheme:
   // What enters has come to rest; what turns while it waits goes on for ever.
   await phone.page.waitFor(`document.getAnimations().every((a) => a.effect.getComputedTiming().iterations === Infinity)`);
   const height = await phone.page.evaluate<number>(`document.documentElement.scrollHeight`);
+  await hold();
   await phone.page.viewport(size[0], Math.max(size[1], height));
   await phone.page.screenshot(file);
 };
@@ -64,8 +81,8 @@ phone.scene("a page's rules for the words of the parts reach no part, and the li
   for (const word of ["place", "item", "bar", "short", "button"]) assert.ok(words.includes(word), word);
 
   const plain = await phone.page.evaluate<string[]>(`[...document.querySelectorAll("[class]:not(.frame, .example)")].flatMap((e) => [...e.classList]).filter((name) => !name.startsWith("prosopon-"))`);
-  // `people` is the word that the catalogue, as a page, gives a layout for its own rules.
-  assert.deepEqual(plain, ["people"], "a part draws a plain word");
+  // `people` and `dial` are the words that the catalogue, as a page, gives a layout and a drawing for its own rules.
+  assert.deepEqual([...new Set(plain)].sort(), ["dial", "people"], "a part draws a plain word");
 
   const styled = await phone.page.evaluate<string[]>(`(() => {
     const look = (name) => {
