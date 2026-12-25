@@ -22,14 +22,16 @@ use crate::lists::{Answered, Empty, Pile, pile};
 use crate::shell::{Back, Body, Write, page};
 use crate::title::refused;
 
-/// Who said a message: the reader, whose message goes some way, or another person, by the name the reader knows them by.
+/// Who said a message.
+/// Another person is the name the reader knows them by, so two people need two names.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum By {
     Me(Reached),
     Other(String),
 }
 
-/// How far the reader's own message has got once it is saved: no further, or as far as these words say ("With them").
+/// How far the reader's message has got.
+/// It is saved, or it is as far as these words say ("With them").
 /// The words are an answer to the reader's write, so a program that says them keeps the message in
 /// [`Program::unanswered`](viewtree::Program::unanswered) until it does; otherwise they wait behind "1 update".
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -146,11 +148,11 @@ impl<A, O: Optic<A>> Optic<(&A, BTreeMap<O::Key, Told>)> for Spoken<'_, O> {
 /// use components::{Answered, By, Message, Reached, talk};
 /// use std::collections::BTreeMap;
 /// use viewtree::{Moment, optic::All};
-/// let said = BTreeMap::from([(1, "Lunch?"), (2, "At noon.")]);
+/// let said = BTreeMap::from([(1, "Lunch?")]);
 /// let shown = talk(
-///     &All::<BTreeMap<u8, &str>>::new(), &said, Answered::In, 0, "No messages yet.", &(),
-///     |n, words, ()| Message { by: By::Me(Reached::Saved), at: Moment(i64::from(*n)), words: (*words).into() },
-///     |n| format!("message-{n}"),
+///     &All::new(), &said, Answered::In, 0, "No messages yet.", &(),
+///     |n, words, ()| Message { by: By::Me(Reached::Saved), at: Moment(*n), words: (*words).into() },
+///     |n| n.to_string(),
 ///     |n, ()| *n,
 /// );
 /// ```
