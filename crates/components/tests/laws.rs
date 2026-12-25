@@ -695,7 +695,9 @@ proptest! {
         // What the law above says of is left out.
         let rest = |told: &Told| {
             let mut rows = drawn(&spoken(told));
-            rows.iter_mut().for_each(|row| row.retain(|(class, _)| class != "reached" && class != "under" && !class.starts_with("message")));
+            for row in &mut rows {
+                row.retain(|(class, _)| class != "reached" && class != "under" && !class.starts_with("message"));
+            }
             rows
         };
         let (mut with, mut without) = (rest(&told), rest(&fewer));

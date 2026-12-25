@@ -306,6 +306,27 @@ impl Optic<Vec<(Message, Fate)>> for Sent {
     }
 }
 
+/// A page of the gallery that holds `body` and the box with what is `typed`.
+fn written(body: Node<()>, typed: &str) -> Node<()> {
+    let words = Field::new(
+        "write",
+        "Write to Grace",
+        Unkeyed::Lines {
+            most: NonZeroU8::MIN.saturating_add(5),
+        },
+        typed,
+    );
+    let send = match typed {
+        "" => Err("Write a message first".to_owned()),
+        _ => Ok(Go::Act(())),
+    };
+    page(
+        "Grace",
+        Back::To("Talks".into(), Go::Link("#/".into())),
+        Body::Writing(body, Write::new(&words, |_| (), "Send", send)),
+    )
+}
+
 /// A talk in each of its states, and the pages that hold one.
 #[must_use]
 pub(crate) fn catalogue() -> Vec<Catalogued> {
@@ -378,27 +399,6 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
         ),
         said(&me(), 1, "First the butter.\nThen the sugar.", Fate::Kept),
     ];
-    let words = |typed: &str| {
-        Field::new(
-            "write",
-            "Write to Grace",
-            Unkeyed::Lines {
-                most: NonZeroU8::MIN.saturating_add(5),
-            },
-            typed,
-        )
-    };
-    let written = |body, typed: &str| {
-        let send = match typed {
-            "" => Err("Write a message first".to_owned()),
-            _ => Ok(Go::Act(())),
-        };
-        page(
-            "Grace",
-            Back::To("Talks".into(), Go::Link("#/".into())),
-            Body::Writing(body, Write::new(&words(typed), |_| (), "Send", send)),
-        )
-    };
     crate::catalogue::states(
         "talk",
         [
