@@ -586,3 +586,76 @@ app.scene("a page's way back returns to the visit nearest to it, and any other l
   assert.deepEqual(await app.page.evaluate(at), ["", 300, opened + 4], "the list stands where it was left");
   await app.page.viewport(...PHONE);
 });
+
+// The Talk page keeps a message on the device and posts it in one step. `?answer=held` answers no post until the scene
+// does, so these scenes hold a post for as long as they look.
+const TALK = `${BASE}?page=talk&answer=held`
+const send = `document.querySelector(".prosopon-write button")`;
+const bubbles = `[...document.querySelectorAll(".prosopon-message")].map((m) => m.innerText.replace(/\\s+/g, " ").trim().replace(/^.*?You /, ""))`;
+const posted = `window.posts.map((p) => p.body)`;
+const free = `${send}.getAttribute("aria-busy") === null`;
+
+// A write of another tab that has not ended, which every write of the page waits behind, as a slow disk would make it.
+const holdDevice = `new Promise((held) => {
+  const opening = indexedDB.open("kept example-talk");
+  opening.onsuccess = () => {
+    const tx = opening.result.transaction(["things", "mark"], "readwrite");
+    let going = true;
+    const spin = () => { if (going) tx.objectStore("mark").count().onsuccess = spin; };
+    spin();
+    window.release = () => { going = false; opening.result.close(); };
+    held();
+  };
+})`;
+
+async function say(words: string): Promise<void> {
+  await app.page.type(`[data-field="write"]`, words);
+  // Twice in one task, as a double tap is.
+  await app.page.evaluate(`(() => { const b = ${send}; b.click(); b.click(); })()`);
+}
+
+app.scene("two messages are sent while the first post is held, each once, and answered in the other order", async () => {
+  await app.page.navigate(TALK);
+  await app.page.waitFor(`${send} !== null`);
+  await app.page.screenshot(join(SHOTS, "talk-1-before.png"));
+
+  await app.page.evaluate(holdDevice);
+  await say("First message");
+  assert.equal(await app.page.evaluate(`${send}.getAttribute("aria-busy")`), "true", "the press waits for the keep");
+  await app.page.screenshot(join(SHOTS, "talk-2-just-tapped.png"));
+
+  await app.page.evaluate(`window.release()`);
+  await app.page.waitFor(free);
+  await app.page.waitFor(`${bubbles}[0].includes("Sending…")`);
+  await app.page.screenshot(join(SHOTS, "talk-3-kept-post-held.png"));
+
+  await say("Second message");
+  await app.page.waitFor(free);
+  assert.deepEqual(await app.page.evaluate(posted), ["First message", "Second message"], "each message is posted once, and the second while the first is held");
+  await app.page.screenshot(join(SHOTS, "talk-4-second-sent.png"));
+
+  await app.page.evaluate(`window.posts[1].answer("done")`);
+  await app.page.evaluate(`window.posts[0].answer("refused")`);
+  await app.page.waitFor(`${bubbles}[0].includes("Not sent.")`);
+  assert.deepEqual(await app.page.evaluate(bubbles), ["First message Not sent. Try again", "Second message"]);
+  await app.page.screenshot(join(SHOTS, "talk-5-refused.png"));
+
+  await app.page.clickNode(`[...document.querySelectorAll(".prosopon-message button")][0]`);
+  await app.page.waitFor(`window.posts.length === 3`);
+  await app.page.evaluate(`window.posts[2].answer("done")`);
+  await app.page.waitFor(`${bubbles}[0] === "First message"`);
+  await app.page.screenshot(join(SHOTS, "talk-6-done.png"));
+});
+
+app.scene("a message the device does not keep says so while it is being sent, and one the network loses says it was not", async () => {
+  await app.page.navigate(TALK);
+  await app.page.waitFor(`${send} !== null`);
+  await app.page.evaluate(`IDBObjectStore.prototype.put = () => { throw new DOMException("full", "QuotaExceededError") }`);
+  await say("Kept nowhere");
+  await app.page.waitFor(`${bubbles}[0].includes("Not kept on this device.")`);
+  await app.page.waitFor(free);
+  await app.page.screenshot(join(SHOTS, "talk-7-not-kept.png"));
+  await app.page.evaluate(`window.posts[0].answer("unreached")`);
+  await app.page.waitFor(`${bubbles}[0].includes("Not sent.")`);
+  await app.page.screenshot(join(SHOTS, "talk-8-unreached.png"));
+});

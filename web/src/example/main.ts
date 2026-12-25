@@ -6,13 +6,14 @@
 // them as text. An application that typesets answers there with the compiler's HTML.
 
 import canvas from "../prosopon/canvas"
+import device from "../prosopon/device"
 import effects from "../prosopon/effects"
 import painter from "../prosopon/painter"
 import plain from "../prosopon/plain"
 import awaited from "../prosopon/awaited"
 import sources from "../prosopon/sources"
 import type { Answer, Fetching, Source } from "../wire/generated/viewtree"
-import init, { AboutPage, DialPage, ExampleOffice, ExamplePage, LinesPage, dial } from "./example.js"
+import init, { AboutPage, DialPage, ExampleOffice, ExamplePage, LinesPage, TalkPage, dial } from "./example.js"
 
 const TYPESET = /^\/typeset\/(-?\d+)$/
 
@@ -31,6 +32,19 @@ const answer = (path: string): Promise<Answer> =>
   answering === "refused"
     ? Promise.resolve(plain.refused(path))
     : new Promise<void>(resume => setTimeout(resume, answering === "slow" ? 3000 : 0)).then(() => typeset(path))
+
+// The Talk page's posts. `?answer=held` answers none until the scene does, through `window.posts`, which holds them in
+// the order they came; any other page answers each after 300 ms, as a box would.
+export type Post = { readonly body: unknown; readonly answer: (how: "done" | "refused" | "unreached") => void }
+const posts: Post[] = []
+Object.assign(window, { posts })
+const post = (path: string, body: unknown): Promise<Answer> =>
+  new Promise(answered => {
+    const answer: Post["answer"] = how =>
+      answered(how === "done" ? effects.done(null) : how === "refused" ? plain.refused(path) : { type: "Unreached" })
+    if (answering === "held") posts.push({ body, answer })
+    else setTimeout(answer, 300, "done")
+  })
 
 const blocks = awaited.kept()
 
@@ -83,12 +97,15 @@ const PAGES = {
     make: (flags: string) => new DialPage(flags),
     parts: canvas.parts({ dial: ({ props, wide, high, now, ink }) => dial(props, now / 1000, wide, high, ink("--note"), ink("--act")) }),
   },
+  talk: { make: (flags: string) => new TalkPage(flags), flags: () => JSON.stringify({ now: Date.now() }) },
 }
 const asked = new URLSearchParams(location.search).get("page")
-const page = asked === "about" || asked === "lines" || asked === "dial" ? asked : "example"
+const page = asked === "about" || asked === "lines" || asked === "dial" || asked === "talk" ? asked : "example"
 
 // A host that shows pages beside each other takes this one out of the document and puts it back, and says so with `aside`.
 const root = document.getElementById("root")
+
+const kept = page === "talk" ? await device.open("example-talk") : undefined
 
 plain.mount<sources.Stored | sources.Undone, Source<string> | Fetching>({
   page,
@@ -96,7 +113,8 @@ plain.mount<sources.Stored | sources.Undone, Source<string> | Fetching>({
   ...PAGES[page],
   door,
   // The page asks no write of the host: the runtime sends the tasks itself.
-  ports: { read: answer },
+  ports: { read: answer, post },
+  ...(kept === undefined ? {} : { device: kept }),
   handlers: { Rendered: e => blocks.join(e.pairs) },
   listen: (slot, source, send, at) => (source.type === "Get" ? sources.fetching(source, slot, send) : written(slot, source, send, at)),
 })
