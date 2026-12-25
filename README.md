@@ -65,7 +65,7 @@ Write a `Program`, and write a `viewtree::page::Page` only for a page that write
   their price under their groups, read from the address's stores with the Prodrome library and typeset from the rows ([plan](docs/viewer-plan.md))
 - `crates/clocked`, `crates/scene`: machines on clocks, and what a frame draws ([docs/design-machines.md](docs/design-machines.md)); a page with sound, a game or a moving drawing starts at [how a page and a sound meet](docs/design-machines.md#14-how-a-page-and-a-sound-meet), and an audio looper built on them is in [fulfilium/flooper](https://github.com/fulfilium/flooper)
 - `crates/clocked-derive`: `#[derive(Part, Views)]`, a struct of parts as one part routed by field, an enum of parts as their sum
-- `crates/components`: parts of a page that name no application: a choice of a few, a toggle or switch, a checkbox, a share that settles, a text drawn as a code that a camera reads, and `components::stack`, a stack of named layers the page drives
+- `crates/components`: parts of a page that name no application: a choice of a few, a toggle or switch, a checkbox, a share that settles, a row with its number as a bar, a share over time as a line that steps, a text drawn as a code that a camera reads, and `components::stack`, a stack of named layers the page drives
 - `crates/prosopon-gallery`, `web/src/gallery`: every piece of `components` in every state on one page
 - `crates/prosopon-hosts`, `web/src/hosts`: the page of the browser hosts: a sheet, a layer with Back, a settled mark, a toast with Undo, and the stay law
 - `crates/prosopon-recipes`, `web/src/recipes`: a recipe box the device keeps, the same in every tab, written from the catalogue alone to find what the library lacks ([the list](crates/prosopon-recipes/README.md))

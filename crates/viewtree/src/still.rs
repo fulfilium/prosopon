@@ -7,7 +7,7 @@
 //! the outer row draws, and nothing asks about it by itself: it is in view only where the outer one is. The parts of
 //! a layout ([`Keying::Named`]) are not rows: what comes between a list's last row and the box under it moves no
 //! row. The window is the rows that intersect the viewport, in document order, and the painter names them from the
-//! ids the browser reports ([`Painter::window`]).
+//! ids the browser reports ([`Painter::window`](crate::Painter::window)).
 //!
 //! The window is kept when each of its rows is in the new view, in the same order, with the same rows between them,
 //! each drawing exactly what it drew. Rows after the last may come, go, grow or move. So may rows before the place where
@@ -20,7 +20,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::node::{Keying, Kids, Node, Run};
-use crate::paint::{Painter, stays};
+use crate::paint::{alike, stays};
 
 /// The keys from the root down to a row that is in no other row.
 pub type Path = Vec<String>;
@@ -80,12 +80,23 @@ pub enum News {
 #[must_use]
 pub fn still<M: Clone>(shown: &Node<M>, newest: &Node<M>, window: &Window) -> Still {
     let (old, new) = (rows(shown), rows(newest));
-    let differing = differing(&old, &new);
+    let (before, after) = (by_path(&old), by_path(&new));
+    let in_old: Vec<&Path> = old.iter().map(|(p, _)| p).collect();
+    let in_new: Vec<&Path> = new.iter().map(|(p, _)| p).collect();
+    let steady: BTreeSet<&Path> = stays(&in_old, &in_new)
+        .into_iter()
+        .map(|i| in_new[i])
+        .collect();
+    // Whether the row is in both views, stays where it is, and draws the same.
+    let same = |path: &Path| match (before.get(path), after.get(path)) {
+        (Some(a), Some(b)) => steady.contains(path) && alike(a, b),
+        _ => false,
+    };
 
     let seen: Vec<&Path> = window
         .rows
         .iter()
-        .filter(|p| old.iter().any(|(q, _)| q == *p))
+        .filter(|p| before.contains_key(p))
         .collect();
     // The first thing may be gone since the browser reported it: by a step of the person's own, or because it is in no list.
     let from: &[Turn] = match rows_before(shown, &window.from) {
@@ -94,7 +105,7 @@ pub fn still<M: Clone>(shown: &Node<M>, newest: &Node<M>, window: &Window) -> St
     };
     // A viewport shows every row from where it begins to the last window row, whichever of them the report names. A row
     // that stays at the head of the box is in view before the first thing that scrolls.
-    let run = |view: &Node<M>, rows: &[(Path, Node<M>)]| -> Vec<Path> {
+    let run = |view: &Node<M>, rows: &[(Path, &Node<M>)]| -> Vec<Path> {
         let at = |p: Option<&&Path>| p.and_then(|p| rows.iter().position(|(q, _)| q == *p));
         match (rows_before(view, from), at(seen.first()), at(seen.last())) {
             (Some(from), Some(first), Some(to)) if first <= to => rows[from.min(first)..=to]
@@ -105,11 +116,14 @@ pub fn still<M: Clone>(shown: &Node<M>, newest: &Node<M>, window: &Window) -> St
         }
     };
     let shown_run = run(shown, &old);
-    if shown_run == run(newest, &new) && shown_run.iter().all(|p| !differing.contains(p)) {
+    if shown_run == run(newest, &new) && shown_run.iter().all(same) {
         return Still::Taken;
     }
+    // Only a reading that waits is counted, so only then is every row compared.
+    let paths: BTreeSet<&Path> = before.keys().chain(after.keys()).copied().collect();
+    let differing = paths.into_iter().filter(|path| !same(path)).count();
     Still::Waiting {
-        rows: count(differing.len()).max(1),
+        rows: count(differing).max(1),
     }
 }
 
@@ -189,54 +203,12 @@ pub(crate) fn added<M: Clone>(shown: &Node<M>, newest: &Node<M>) -> BTreeSet<Pat
     new.filter(|path| !old.contains(path)).collect()
 }
 
-/// The rows that are added, removed, moved or drawn differently.
-fn differing<'a, M: Clone>(
-    old: &'a [(Path, Node<M>)],
-    new: &'a [(Path, Node<M>)],
-) -> BTreeSet<&'a Path> {
-    let by = |rows: &'a [(Path, Node<M>)]| -> BTreeMap<&'a Path, &'a Node<M>> {
-        rows.iter().map(|(p, row)| (p, row)).collect()
-    };
-    let (before, after) = (by(old), by(new));
-    let in_old: Vec<&Path> = old.iter().map(|(p, _)| p).collect();
-    let in_new: Vec<&Path> = new.iter().map(|(p, _)| p).collect();
-    let steady: BTreeSet<&Path> = stays(&in_old, &in_new)
-        .into_iter()
-        .map(|i| in_new[i])
-        .collect();
-    before
-        .keys()
-        .chain(after.keys())
-        .copied()
-        .filter(|path| match (before.get(path), after.get(path)) {
-            (Some(a), Some(b)) => !(steady.contains(path) && drawn_alike(a, b)),
-            _ => true,
-        })
-        .collect()
-}
-
-/// Painting `b` over `a` patches nothing: they draw the same. A lazy part that kept its hash is not drawn to see it, also
-/// where an element that only holds it stands around it, as a list's `li` does.
-fn drawn_alike<M: Clone>(a: &Node<M>, b: &Node<M>) -> bool {
-    let kept = match (a, b) {
-        (Node::Lazy(a), Node::Lazy(b)) => a.hash == b.hash,
-        (Node::Element(a), Node::Element(b)) => match (&a.kids, &b.kids) {
-            (Kids::Plain(x), Kids::Plain(y)) => {
-                (a.tag, &a.attrs) == (b.tag, &b.attrs)
-                    && a.on.is_empty()
-                    && b.on.is_empty()
-                    && x.len() == y.len()
-                    && x.iter().zip(y).all(|(x, y)| drawn_alike(x, y))
-            }
-            _ => false,
-        },
-        _ => false,
-    };
-    kept || Painter::start(a.clone()).0.paint(b.clone()).is_empty()
+fn by_path<'r, 'v, M>(rows: &'r [(Path, &'v Node<M>)]) -> BTreeMap<&'r Path, &'v Node<M>> {
+    rows.iter().map(|(path, row)| (path, *row)).collect()
 }
 
 /// Every row of a view that is in no other row, in document order.
-fn rows<M: Clone>(view: &Node<M>) -> Vec<(Path, Node<M>)> {
+fn rows<M>(view: &Node<M>) -> Vec<(Path, &Node<M>)> {
     let mut out = Vec::new();
     collect(view, &mut Vec::new(), &mut out);
     out
@@ -273,7 +245,7 @@ fn rows_before<M: Clone>(view: &Node<M>, place: &[Turn]) -> Option<usize> {
     Some(before + rows_before(kid, rest)?)
 }
 
-fn collect<M: Clone>(node: &Node<M>, at: &mut Path, out: &mut Vec<(Path, Node<M>)>) {
+fn collect<'a, M>(node: &'a Node<M>, at: &mut Path, out: &mut Vec<(Path, &'a Node<M>)>) {
     match node {
         Node::Lazy(lazy) => collect(lazy.drawn(), at, out),
         Node::Element(element) => match &element.kids {
@@ -282,7 +254,7 @@ fn collect<M: Clone>(node: &Node<M>, at: &mut Path, out: &mut Vec<(Path, Node<M>
                 for (key, kid) in &run.0 {
                     at.push(key.clone());
                     match keying {
-                        Keying::Rows => out.push((at.clone(), kid.clone())),
+                        Keying::Rows => out.push((at.clone(), kid)),
                         Keying::Named => collect(kid, at, out),
                     }
                     at.pop();
