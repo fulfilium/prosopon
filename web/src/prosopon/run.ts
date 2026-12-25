@@ -63,7 +63,8 @@ export namespace run {
     box: () => Element,
     refresh?: painter.Refresh,
     layer: HTMLElement | null = null,
-    // Whether the page is in the document; out of it, nothing is measured, since every box there is empty.
+    // Whether the page is drawn; a hidden one is not measured, since out of the document every box is empty. Only `hide`
+    // reads it then, which its host calls before the page moves.
     drawn: () => boolean = () => true,
     // Told after each step is painted and its listeners changed: the input it delivered (none for the first step or an
     // event), and the subscription patches it sent.
@@ -119,7 +120,7 @@ export namespace run {
     let due = false
     let last: readonly still.Seen[] = []
     let lastTop = 0
-    let lastBox: Element = root
+    let lastBox: Element = box()
     // The rows in view, keeping which box was read and where it then stood.
     const read = (of: Element): readonly still.Seen[] => {
       lastBox = of
@@ -174,13 +175,14 @@ export namespace run {
         if (row instanceof Element && drawn()) scroll.reach(box(), row)
         looked()
       },
-      // The page still stands (`host.Standing`), so its rows are read as the reader leaves them: a scroll or a patch
-      // that no frame has followed is in them. The box is the last look's, since `box` may already answer for a hidden page.
+      // The page still stands (`host.Standing`), so its rows are read where they are now: a scroll that no frame has
+      // followed is in them. They are read in the box last read, the first one before any look, since `box` may already
+      // answer for a hidden page.
       hide: () => {
         last = read(lastBox)
         page.hide()
       },
-      // Out of the document the page has no scroll to anchor it, so the place to keep is where the reader saw each row
+      // Out of the document the page has no scroll to anchor it, so the place to keep is where each row stood
       // as the page left, whether or not rows still wait. A box that holds its end or a field goes on holding it.
       catchUp: () => {
         // A tile can come back elsewhere on the screen: each row keeps its place under the top of the box.
