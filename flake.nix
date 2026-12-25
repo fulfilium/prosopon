@@ -30,19 +30,13 @@
         # The applications this repository builds: each is the crate `prosopon-<name>` and the page `web/src/<name>`.
         names = [ "counter" "board" "example" "slides" "viewer" "source" "tiles" "hosts" "gallery" "recipes" ];
 
-        # A crate as a browser module: `wasm-bindgen`'s script and wasm, the wasm then through `wasm-opt`, which drops the name
-        # section (more than half of an application's module) and shrinks the code. `wasm-bindgen-cli` is pinned in lockstep
-        # with the `=0.2.127` crate; nixpkgs' rustc carries the wasm32 std but not its linker, so `lld` is on PATH. The module
-        # is named `module`, by default its crate without the `prosopon-` of an application's. `features` are the crate's
-        # cargo features, and `name` tells builds of one crate with different features apart. An application outside this
-        # repository builds its own workspace with `src`, a source tree holding its `Cargo.toml` and `Cargo.lock` (the
-        # default is `rustSrc`, this repository's), and names its crate by `crate` and its module by `module`. The crate is
-        # compiled with the workspace's `wasm-release` profile, which `src`'s `Cargo.toml` holds, and `level` is what
-        # `wasm-opt` is given after `-O`: `z`, the default, for the smallest module, `3` for the fastest.
-        #
-        # Beside the wasm go its brotli file at quality 11, which a host serves as `Content-Encoding: br` and never compresses
-        # on a request, and `SIZES`, the two sizes in bytes: the compressed one is what a first visit pays.
-        wasmOf = { crate, features ? [ ], name ? crate, module ? lib.removePrefix "prosopon-" crate, src ? rustSrc, level ? "z" }:
+        # What `wasm-opt` is told, after its level, that a module of this compiler may use.
+        wasmFeatures = lib.concatMapStringsSep " " (f: "--enable-${f}") [ "bulk-memory" "bulk-memory-opt" "sign-ext" "nontrapping-float-to-int" "mutable-globals" "multivalue" "reference-types" ];
+
+        # A crate of the workspace at `src` compiled for the browser with its `wasm-release` profile, its dependencies apart,
+        # and then `install`, which is given the compiled file. nixpkgs' rustc carries the wasm32 std but not its linker, so
+        # `lld` is on PATH.
+        compiledWasm = { crate, features ? [ ], name, src, tools, install }:
           let
             common = commonOf src;
             selected = lib.optionalString (features != [ ]) " --features ${lib.concatStringsSep "," features}";
@@ -56,20 +50,52 @@
           craneLib.mkCargoDerivation (common // {
             pname = "${name}-wasm";
             cargoArtifacts = deps;
-            nativeBuildInputs = [ pkgs.lld pkgs.wasm-bindgen-cli_0_2_127 pkgs.binaryen pkgs.brotli ];
+            nativeBuildInputs = [ pkgs.lld pkgs.binaryen pkgs.brotli ] ++ tools;
             buildPhaseCargoCommand = build;
             doInstallCargoArtifacts = false;
-            installPhaseCommand = ''
-              wasm-bindgen --target web --out-dir "$out/web" --out-name ${module} \
-                target/wasm32-unknown-unknown/wasm-release/${builtins.replaceStrings [ "-" ] [ "_" ] crate}.wasm
-              wasm-opt -O${level} --enable-bulk-memory --enable-bulk-memory-opt --enable-sign-ext --enable-nontrapping-float-to-int \
-                --enable-mutable-globals --enable-multivalue --enable-reference-types \
-                -o "$out/web/${module}_bg.wasm" "$out/web/${module}_bg.wasm"
-              brotli -q 11 -o "$out/web/${module}_bg.wasm.br" "$out/web/${module}_bg.wasm"
-              printf '${module}_bg.wasm\t%s bytes raw\t%s bytes brotli\n' \
-                "$(stat -c %s "$out/web/${module}_bg.wasm")" "$(stat -c %s "$out/web/${module}_bg.wasm.br")" | tee "$out/SIZES"
-            '';
+            installPhaseCommand = install "target/wasm32-unknown-unknown/wasm-release/${builtins.replaceStrings [ "-" ] [ "_" ] crate}.wasm";
           });
+
+        # `from` through `wasm-opt`, which drops the name section (more than half of an application's module) and shrinks the
+        # code, to `$out/web/<file>`; beside it its brotli file at quality 11, which a host serves as `Content-Encoding: br`
+        # and never compresses on a request, and `$out/SIZES`, the two sizes in bytes: the compressed one is what a first
+        # visit pays.
+        smallWasm = { level, file, from }: ''
+          wasm-opt -O${level} ${wasmFeatures} -o "$out/web/${file}" "${from}"
+          brotli -q 11 -o "$out/web/${file}.br" "$out/web/${file}"
+          printf '${file}\t%s bytes raw\t%s bytes brotli\n' \
+            "$(stat -c %s "$out/web/${file}")" "$(stat -c %s "$out/web/${file}.br")" | tee "$out/SIZES"
+        '';
+
+        # A crate as a browser module: `wasm-bindgen`'s script and wasm, in `$out/web`. `wasm-bindgen-cli` is pinned in
+        # lockstep with the `=0.2.127` crate. The module is named `module`, by default its crate without the `prosopon-` of an
+        # application's. `features` are the crate's cargo features, and `name` tells builds of one crate with different
+        # features apart. An application outside this repository builds its own workspace with `src`, a source tree holding
+        # its `Cargo.toml` and `Cargo.lock` (the default is `rustSrc`, this repository's), and names its crate by `crate` and
+        # its module by `module`. `level` is what `wasm-opt` is given after `-O`: `z`, the default, for the smallest module,
+        # `3` for the fastest.
+        wasmOf = { crate, features ? [ ], name ? crate, module ? lib.removePrefix "prosopon-" crate, src ? rustSrc, level ? "z" }:
+          compiledWasm {
+            inherit crate features name src;
+            tools = [ pkgs.wasm-bindgen-cli_0_2_127 ];
+            install = wasm: ''
+              wasm-bindgen --target web --out-dir "$out/web" --out-name ${module} ${wasm}
+              ${smallWasm { inherit level; file = "${module}_bg.wasm"; from = "$out/web/${module}_bg.wasm"; }}
+            '';
+          };
+
+        # A crate as a wasm module alone, `$out/web/<module>.wasm`, with no `wasm-bindgen` and no script: what an audio
+        # worklet instantiates, which has no loader. The crate exports its functions itself.
+        bareWasmOf = { crate, src, module ? crate, level ? "z" }:
+          compiledWasm {
+            inherit crate src;
+            name = crate;
+            tools = [ ];
+            install = wasm: ''
+              mkdir -p "$out/web"
+              ${smallWasm { inherit level; file = "${module}.wasm"; from = wasm; }}
+            '';
+          };
 
         # The TypeScript of the contract, written by `crates/wire` (`scripts/wire.sh`).
         prosopon-ts = craneLib.mkCargoDerivation (common // {
@@ -196,10 +222,10 @@
         };
       in
       {
-        # What an application outside this repository builds itself with, for its program and its page (`wasmOf` and
-        # `outsidePageOf` above): `inputs.prosopon.lib.${system}.wasmOf` and `.pageOf`; and the `assets` of a page in
-        # another look than the default, `.looks.warm`.
-        lib = { inherit wasmOf looks; pageOf = outsidePageOf; };
+        # What an application outside this repository builds itself with, as `inputs.prosopon.lib.${system}`:
+        # `wasmOf`, `bareWasmOf` and `pageOf` (`outsidePageOf` above); and `looks.warm`, the `assets`
+        # of a page in another look than the default.
+        lib = { inherit wasmOf bareWasmOf looks; pageOf = outsidePageOf; };
 
         checks = { inherit catalogue; };
 
