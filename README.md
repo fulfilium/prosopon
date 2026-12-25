@@ -165,6 +165,7 @@ nix run .#prosopon-source
 nix run .#prosopon-hosts
 nix run .#prosopon-gallery
 nix run .#prosopon-recipes
+nix run .#prosopon-talk
 ```
 
 Each builds the application and serves it on http://127.0.0.1:8788/ (an argument names another port, or a `host:port` to listen on another address; it never listens on every interface unless you say so). The slides open

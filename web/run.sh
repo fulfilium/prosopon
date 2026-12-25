@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # A Prosopon application in a browser, with no deployment behind it: no server, no model. It builds the application's
 # program (`crates/prosopon-<app>`) to wasm, bundles its page (`web/src/<app>/main.ts`, which reaches the framework in
-# `web/src/prosopon/` alone) and serves both on this machine's loopback. `<app>` is `counter`, `board`, `example`, `slides`, `viewer`, `source`, `tiles`, `hosts`, `gallery` or `recipes`.
+# `web/src/prosopon/` alone) and serves both on this machine's loopback. `<app>` is `counter`, `board`, `example`, `slides`, `viewer`, `source`, `tiles`, `hosts`, `gallery`, `recipes` or `talk`.
 #
 #   web/run.sh <app> [<port>]      build into a new directory and serve it (default port 8788)
 #   web/run.sh <app> build <dir>   build into <dir> and stop (what `nix build .#prosopon-<app>` runs)

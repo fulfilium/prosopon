@@ -166,12 +166,15 @@ is its print there, and a report is `has`, a key and names, so no new type is ne
 again. (5) The chat's `News`, and its `web/page/device.ts`.
 
 **A part**, some of the objects of the shelf with their proof under each root. (1) A part is the value
-`(objects, Proof::of(objects))`, so the pair is a function of the objects alone. The shelf has one for what it holds,
-one for the device and one for each other program. (2) The Prodrome has `Dag::grow` and `Proof::grow`, and a part is
-the two together. (3) After any order of arrivals, a kept proof is the proof of all the objects of its part:
-`a_grown_shelf_reads_as_one_made_from_all_it_has` in `crates/prosopon-store/tests/signed.rs`. (4) A part changes only
-through its own `grow`, so no caller keeps it right. (5) The proofs that `by` and `latest` made at each call, and the
-copy of each holder's objects that `by` made with them. The signature checks that the shelf already kept stay.
+`(objects, proofs)`, where `proofs` has `Proof::of(objects)` under each root, so it is a function of the objects and
+the roots. The shelf has one for what it holds, one for the device and one for each other program. (2) The Prodrome
+has `Dag::grow` and `Proof::grow`, and a part is the two together. (3) After any order of arrivals, a kept proof is
+the proof of all the objects of its part: `a_kept_proof_is_the_proof_of_the_part` in
+`crates/prosopon-store/src/signed.rs`, and `a_grown_shelf_reads_as_one_made_from_all_it_has` in `tests/signed.rs` for
+what the shelf reads. (4) A proof changes only through its part's `grow`. That each part has the objects it should is
+up to the shelf's `follow`, which each of its methods that adds objects or names calls. (5) The proofs that `by` and
+`latest` made at each call, and the copy of each holder's objects that `by` made with them. `Proof::grow` checks each
+signature itself, so only a part that is mostly new looks them up in the shelf's kept checks.
 
 **No second copy of the reports.** The Prodrome's `Peer` holds `R(h)` and gives it out with `names`. `unkept()` is the
 texts and reports the shelf has, less those the device has reported.
@@ -259,21 +262,33 @@ the shelf now keeps its proofs.
 
 ## What one more message costs
 
-From a letter that brings one message to the frame that shows it, in a talk of two on a signed shelf (`prosopon-talk`),
-in headless Chromium with the processor slowed by 6, 390×844, the `wasm-release` build, on a 4-core cloud container.
-Each figure is the median of 20 letters, in milliseconds. "Before" is the shelf that made its proofs at each `by`.
+The row `shelfreadsnew` asks whether a person feels that a letter with one message makes a long talk read everything
+again. The bar: at 1,000 messages, `by` takes more than 100 ms, in which the page answers no press. It took 279 ms, so
+the shelf now keeps its proofs.
 
-| Messages | Total before | Total after | `exchange` before | `exchange` after | `by` before | `by` after |
-|---|---|---|---|---|---|---|
-| 200 | 151 | 99 | 12 | 17 | 57 | 2 |
-| 1,000 | 563 | 311 | 36 | 47 | 279 | 7 |
-| 5,000 | 3,058 | 1,527 | 240 | 279 | 1,573 | 36 |
+Measured from a press that takes the next letter to the frame that shows its message (`total`), in `prosopon-talk`, in
+headless Chromium with the processor slowed by 6, 390×844, the `wasm-release` build, on a 4-core cloud container, 20
+letters for each length. Milliseconds, median / worst. Ada and Bo take turns in the talk. The page writes and signs it
+before the first press, with the objects that `seal` writes but without `seal`'s read of the talk, and the two shelves
+exchange letters until neither owes one.
 
-What is left of the total is mostly the page, which draws every message again. `exchange` now does the growing, and so
-costs a little more. To measure again:
-`PROSOPON_E2E_WAIT_MS=200000 nix develop -c scripts/web-test.sh web/e2e/talk-measure.ts`.
+| Messages | | `total` | `exchange` and `kept` | `by` |
+|---|---|---|---|---|
+| 200 | before | 151 / 236 | 12 / 20 | 57 / 87 |
+| 200 | after | 99 / 163 | 17 / 29 | 2 / 3 |
+| 1,000 | before | 563 / 621 | 36 / 42 | 279 / 304 |
+| 1,000 | after | 311 / 334 | 47 / 53 | 7 / 9 |
+| 5,000 | before | 3,058 / 3,342 | 240 / 263 | 1,573 / 1,635 |
+| 5,000 | after | 1,527 / 1,652 | 279 / 319 | 36 / 43 |
 
-Each holder's part is a second copy of the objects that the holder has. What that takes in memory is not measured.
+The rest of `total` is outside both spans; it was not split, and the page draws every message again in it. `exchange`
+now does the growing, and costs a little more. "Before" is commit `c9eb354`, and "after" is the shelf as it is here.
+The command, for both:
+
+`PROSOPON_E2E_WAIT_MS=200000 nix develop -c scripts/web-test.sh web/e2e/talk-measure.ts`
+
+Each holder's part is a second copy of the objects that the holder has. What that takes in memory is not measured,
+and neither is the time to load a talk.
 
 ## Order of the work
 
