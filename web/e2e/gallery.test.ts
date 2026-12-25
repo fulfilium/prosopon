@@ -165,9 +165,20 @@ phone.scene("a press anywhere on a row that opens reaches what opens it, or the 
       row.scrollIntoView({ block: "center" });
       const r = row.getBoundingClientRect();
       const found = new Set();
+      // A link among the facts takes the presses on its own words and line, and the row the others.
+      const own = (link) => {
+        const words = document.createRange();
+        words.selectNodeContents(link);
+        const box = link.getBoundingClientRect();
+        return box.width <= words.getBoundingClientRect().width + 1 && box.height <= parseFloat(getComputedStyle(link).lineHeight) + 1;
+      };
       for (let y = r.top + 2; y < r.bottom - 2; y += 4)
-        for (let x = r.left + r.width / 4; x < r.right - r.width / 4; x += 4)
-          found.add(document.elementFromPoint(x, y).closest(".prosopon-item-open, .prosopon-item-press, .prosopon-unfolds-title, .prosopon-unfolds-head button")?.tagName ?? row.textContent);
+        for (let x = r.left + r.width / 4; x < r.right - r.width / 4; x += 4) {
+          const at = document.elementFromPoint(x, y);
+          const link = at.closest(".prosopon-link");
+          const target = link ? (own(link) ? link : null) : at.closest(".prosopon-item-open, .prosopon-item-press, .prosopon-unfolds-title, .prosopon-unfolds-head button");
+          found.add(target?.tagName ?? row.textContent);
+        }
       return [...found];
     })`);
     assert.deepEqual(reached.filter((what) => !["BUTTON", "A"].includes(what)), []);

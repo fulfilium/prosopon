@@ -94,14 +94,22 @@ impl<R> Pile<R> {
         empty: Empty<M>,
         full: impl FnOnce(R) -> Node<M>,
     ) -> Node<M> {
-        match self {
+        match self.rows(empty) {
+            Ok(rows) => full(rows),
+            Err(status) => status,
+        }
+    }
+
+    /// The rows, or the status that stands where they would.
+    pub(crate) fn rows<M: Clone + 'static>(self, empty: Empty<M>) -> Result<R, Node<M>> {
+        Err(match self {
             Pile::Loading => without_rows(LOADING, Vec::new()),
             Pile::Empty => match empty {
                 Empty::Words(words) => without_rows(&words, Vec::new()),
                 Empty::Press(words, label, go) => without_rows(&words, vec![button(label, go)]),
             },
-            Pile::Rows(rows) => full(rows),
-        }
+            Pile::Rows(rows) => return Ok(rows),
+        })
     }
 }
 

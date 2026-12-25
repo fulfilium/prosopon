@@ -5,8 +5,8 @@ use components::laws::{
     entry_names_what_it_removes, expanded_is_the_fold, field_is_named_and_said, film_has_its_shape,
     first_shows_a_prefix, instant_is_its_moment, item_keeps_its_title_and_taps,
     layout_absent_is_nothing, layout_associates, layout_unit, pile_says_why, places,
-    required_is_lit_once, section_names_its_body, steps_cut_in_two_is_one_line,
-    talk_is_its_messages, thumb_size,
+    required_is_lit_once, section_names_its_body, sentence_reads_in_order,
+    steps_cut_in_two_is_one_line, talk_is_its_messages, thumb_size,
 };
 use components::{Answered, column, grouped, list, row};
 use components::{
@@ -18,6 +18,7 @@ use components::{
     button_unavailable, checkbox, chips, choice, entry, label, toggle, unfolds,
 };
 use components::{Places, Share, Sign, Steps, item, steps};
+use components::{Sentence, link, sentence};
 use proptest::prelude::*;
 use proptest::test_runner::TestCaseError;
 use std::collections::BTreeMap;
@@ -879,5 +880,37 @@ proptest! {
         let mut scales = 0;
         view.elements(&mut |_, e| scales += usize::from(e.attrs.iter().any(|(a, v)| *a == Class && *v == LIBRARY.of("scale"))));
         prop_assert_eq!(scales > 0, held);
+    }
+}
+
+/// A part as words and, for a link, its address: punctuation and spaces in the words, so a line has places to break
+/// and places it must not.
+fn parts() -> impl Strategy<Value = Vec<(String, Option<String>)>> {
+    let words = "[a-z ,.()'/]{0,8}";
+    proptest::collection::vec((words, proptest::option::of("#[a-z]{1,4}")), 3)
+}
+
+proptest! {
+    #[test]
+    fn a_sentence_reads_as_its_words_in_order(drawn in parts()) {
+        let [a, b, c] = <[Sentence; 3]>::try_from(
+            drawn
+                .iter()
+                .map(|(words, to)| match to {
+                    Some(to) => link(words.as_str(), to.as_str()),
+                    None => words.as_str().into(),
+                })
+                .collect::<Vec<_>>(),
+        )
+        .expect("three parts");
+        let view = sentence::<()>([a, b, c]);
+        let words: Vec<&str> = drawn.iter().map(|(words, _)| words.as_str()).collect();
+        sentence_reads_in_order(&view, &words);
+    }
+
+    #[test]
+    fn a_sentence_of_one_part_draws_as_that_part(words in "[a-z ,.]{0,20}") {
+        let (mut painter, _) = Painter::start(sentence::<()>([Sentence::from(words.as_str())]));
+        prop_assert!(painter.paint(sentence::<()>(words.as_str())).is_empty());
     }
 }

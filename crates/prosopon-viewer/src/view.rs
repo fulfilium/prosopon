@@ -1,6 +1,5 @@
 use components::{Disclosure, Fold, Header, Title, column, item, unfolds};
 use viewtree::gap::Mark;
-use viewtree::kit::para;
 use viewtree::node::{block, text};
 use viewtree::{Attr, Node, view};
 
@@ -15,7 +14,7 @@ impl Model {
     pub fn view(&self) -> Node<Msg> {
         match self {
             Model::Refused(refused) => {
-                view! { Div "viewer" [para("refused", refused.to_string())] }
+                view! { Div "viewer" [view! { P "refused" [refused.to_string()] }] }
             }
             Model::Open {
                 scope,
@@ -25,7 +24,7 @@ impl Model {
                 ..
             } => match (load, route) {
                 (Load::Failed(words), _) => {
-                    view! { Div "viewer" [para("failed", words.as_str())] }
+                    view! { Div "viewer" [view! { P "failed" [words.as_str()] }] }
                 }
                 (Load::Typesetting(listing) | Load::Listed(listing), Route::Todo(key)) => {
                     view! { Div "viewer" [notices(listing), todo(listing, scope, key, opened)] }
@@ -34,7 +33,7 @@ impl Model {
                     view! { Div "viewer" [notices(listing), list()] }
                 }
                 (Load::Reading { .. } | Load::Typesetting(_), _) => {
-                    view! { Div "viewer" [para("reading", "Reading the store")] }
+                    view! { Div "viewer" [view! { P "reading" ["Reading the store"] }] }
                 }
             },
         }
@@ -47,7 +46,7 @@ fn notices(listing: &Listing) -> Vec<Node<Msg>> {
     listing
         .notices
         .iter()
-        .map(|notice| para(notice.class(), notice.said(listing.several())))
+        .map(|notice| view! { P {Attr::Class => notice.class()} [notice.said(listing.several())] })
         .collect()
 }
 
@@ -71,12 +70,12 @@ fn todo(listing: &Listing, scope: &Scope, key: &Key, opened: &Notes) -> Node<Msg
     match listing.page(key) {
         None => view! { Section "todo" [
             to_list(scope),
-            para("not-held", format!("The store holds no todo {}.", key.id.as_str())),
+            view! { P "not-held" [format!("The store holds no todo {}.", key.id.as_str())] },
         ] },
         Some(page) => view! { Section "todo" [
             to_list(scope),
             view! { H1 "text" [page.todo.text.as_str()] },
-            para("price", price(page)),
+            view! { P "price" [price(page)] },
             groups(page),
             view! { Div "waits" [wait_list("Waits on", &page.waits)] },
             view! { Div "waited-by" [wait_list("Waited on by", &page.waited_by)] },
@@ -105,9 +104,9 @@ fn groups(page: &Page) -> Node<Msg> {
         .map(|group| view! { Li "in-group" [group.text.as_str()] })
         .collect();
     if named.is_empty() {
-        para("groups", "In no group")
+        view! { P "groups" ["In no group"] }
     } else {
-        view! { Div "groups" [para("heading", "In the groups"), view! { Ul [named] }] }
+        view! { Div "groups" [view! { P "heading" ["In the groups"] }, view! { Ul [named] }] }
     }
 }
 
@@ -117,7 +116,7 @@ fn history(page: &Page, opened: &Notes) -> Node<Msg> {
         .iter()
         .map(|event| (event.object.to_hex(), happened(event, opened)));
     // Not `rows`: a row is news, and this page reads its store once, so all it draws is its load.
-    view! { Div "history" [para("heading", "History"), column(events)] }
+    view! { Div "history" [view! { P "heading" ["History"] }, column(events)] }
 }
 
 /// What happened, and under it the writer's note.
@@ -181,6 +180,6 @@ fn wait_list(heading: &str, waits: &[Wait]) -> Vec<Node<Msg>> {
     if items.is_empty() {
         Vec::new()
     } else {
-        vec![para("heading", heading), view! { Ul [items] }]
+        vec![view! { P "heading" [heading] }, view! { Ul [items] }]
     }
 }
