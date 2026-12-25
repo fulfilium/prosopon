@@ -771,7 +771,8 @@ export class Page {
       return;
     }
     const sent = params["request"];
-    const posted = typeof sent === "object" && sent !== null && "method" in sent && sent.method === "POST";
+    const asked = typeof sent === "object" && sent !== null && "method" in sent ? sent.method : undefined;
+    const posted = asked === "POST";
     // A page at another address reads an answer only where it names the page's own, `*` not being enough for a request
     // that carries cookies.
     const headers = typeof sent === "object" && sent !== null && "headers" in sent ? (sent.headers as Record<string, string>) : {};
@@ -785,7 +786,7 @@ export class Page {
     const [method, args] =
       verdict === "fail"
         ? ["Fetch.failRequest", { errorReason: "ConnectionRefused" }]
-        : verdict === "lose"
+        : verdict === "lose" && asked !== "OPTIONS" // a browser that is not let ask never sends the request
           ? ["Fetch.fulfillRequest", lost]
           : verdict === "refuse" && posted
             ? ["Fetch.fulfillRequest", refused]
