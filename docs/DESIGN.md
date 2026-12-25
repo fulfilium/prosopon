@@ -170,7 +170,7 @@ An application fixes the generic parameters once, in aliases; the example's are 
 ## An application outside this repository
 
 An application in another repository takes this one as a flake input and by git revision in its `Cargo.toml`, the same sha
-in both; [the README](../README.md#a-page-of-your-own) builds one from nothing. That sha is the only one it names: a type
+in both; [the README](../README.md#a-page-of-your-own) builds one from nothing. For what `prosopon-prodrome` and `prosopon-prodrome-json` hold, that sha is the only one it names: a type
 of the Prodrome must be the same type in the application and in the framework, and the Prodrome's derives write its crates'
 names, so `prosopon-prodrome` and `prosopon-prodrome-json` re-export them and the application renames them to `prodrome` and
 `prodrome_json`. The flake exports what builds and checks it, as `prosopon.lib.${system}`:
@@ -181,13 +181,14 @@ names, so `prosopon-prodrome` and `prosopon-prodrome-json` re-export them and th
   `Cargo.toml` (this repository's asks for `opt-level = "z"`), and `level`, what `wasm-opt` is given after `-O` (`z`
   unless it says another). One application outside measured a press at 111 ms, and at 61 ms with `opt-level = 3` in its
   profile.
-- `bareWasmOf { crate, src, module, level }` compiles it the same way and runs no `wasm-bindgen`: `web/<module>.wasm` alone,
+- `bareWasmOf { crate, src, module, level }` compiles it the same way and runs no `wasm-bindgen`: `web/<module>.wasm` with no loader,
   for a thread with no loader, such as an audio worklet. The crate exports its functions itself.
 - `pageOf { name, src, wasm, module, assets }` bundles the application's page. `src` holds `main.ts`, any other TypeScript,
   the module's `<module>.d.ts` and the files the page serves as they are. A `worker.ts` or `worklet.ts` there is bundled as a
   script of its own. The framework's TypeScript and the contract's generated types are put beside them and checked and
   bundled with them, and `components.css` and `serve.mjs` are served beside the page. TypeScript's DOM library does not
   declare what an audio worklet's global scope holds, so a `worklet.ts` declares what it uses.
+- `appOf page` is the app that serves a built page on `127.0.0.1:8788`, or where its argument says.
 - `programOf { crate, src, name, buildInputs, libraries }` builds a program of the same workspace for this system, and wraps
   it to find the libraries it opens by name.
 - `check` is an app: `nix run .#check` runs, on this machine, the parts of the `part` job matrix of the repository it is run

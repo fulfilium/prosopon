@@ -251,20 +251,20 @@
             '';
           };
 
-        # Builds the application and serves it on 127.0.0.1:8788; an argument names another port or a host:port.
-        appOf = name: {
+        # Serves a built page on 127.0.0.1:8788; an argument names another port or a host:port.
+        appOf = page: {
           type = "app";
-          program = toString (pkgs.writeShellScript "prosopon-${name}" ''
-            exec ${pkgs.nodejs_24}/bin/node ${pageOf name}/serve.mjs ${pageOf name} "$@"
+          program = toString (pkgs.writeShellScript "serve-${page.pname}" ''
+            exec ${pkgs.nodejs_24}/bin/node ${page}/serve.mjs ${page} "$@"
           '');
-          meta.description = "Build the Prosopon ${name} application and serve it on localhost";
+          meta.description = "Serve ${page.pname} on localhost";
         };
       in
       {
         # What an application outside this repository builds and checks itself with, as `inputs.prosopon.lib.${system}`:
-        # `wasmOf`, `bareWasmOf`, `pageOf` (`outsidePageOf` above), `programOf` and `check`; and `looks.warm`, the `assets`
+        # `wasmOf`, `bareWasmOf`, `pageOf` (`outsidePageOf` above), `appOf`, `programOf` and `check`; and `looks.warm`, the `assets`
         # of a page in another look than the default.
-        lib = { inherit wasmOf bareWasmOf programOf check looks; pageOf = outsidePageOf; };
+        lib = { inherit wasmOf bareWasmOf appOf programOf check looks; pageOf = outsidePageOf; };
 
         checks = { inherit catalogue; };
 
@@ -273,8 +273,8 @@
           // lib.genAttrs (map (n: "prosopon-${n}-wasm") names) (n: wasmOf { crate = lib.removeSuffix "-wasm" n; })
           // lib.genAttrs (map (n: "prosopon-${n}-assets") names) (n: assets.${lib.removeSuffix "-assets" (lib.removePrefix "prosopon-" n)});
 
-        apps = lib.genAttrs (map (n: "prosopon-${n}") names) (n: appOf (lib.removePrefix "prosopon-" n))
-          // { default = appOf "example"; inherit check; };
+        apps = lib.genAttrs (map (n: "prosopon-${n}") names) (n: appOf (pageOf (lib.removePrefix "prosopon-" n)))
+          // { default = appOf (pageOf "example"); inherit check; };
 
         # `nodejs_24` by name, not the alias, which moves with nixpkgs.
         devShells.default = pkgs.mkShell {

@@ -38,18 +38,14 @@ cp ../prosopon/web/src/counter/* ../prosopon/web/counter/* page/
 
   outputs = { prosopon, nixpkgs, ... }:
     let
-      system = "x86_64-linux"; # "aarch64-darwin" on a Mac with Apple silicon
-      pkgs = nixpkgs.legacyPackages.${system};
+      system = "x86_64-linux"; # "aarch64-darwin" on a Mac with Apple silicon, "aarch64-linux" on an ARM Linux
       lib = prosopon.lib.${system};
       wasm = lib.wasmOf { crate = "counter"; src = ./.; };
       page = lib.pageOf { name = "counter"; src = ./page; inherit wasm; };
     in
     {
       apps.${system} = {
-        default = {
-          type = "app";
-          program = "${pkgs.writeShellScript "serve" ''exec ${pkgs.nodejs_24}/bin/node ${page}/serve.mjs ${page} "$@"''}";
-        };
+        default = lib.appOf page;
         check = lib.check;
       };
     };
@@ -91,9 +87,9 @@ nix run
 
 In a git repository Nix sees only the files git tracks, so `git add` a new file before you build. What more a page needs:
 
-- **A worker or an audio worklet** (a second script, for another thread): put `worker.ts` or `worklet.ts` beside `main.ts`, and `pageOf` bundles each as `worker.js` or `worklet.js`. A script in plain JavaScript is served as it is. The wasm a worklet instantiates has no loader, so `lib.bareWasmOf { crate, src }` builds a crate to `web/<crate>.wasm` alone; hand it to `pageOf` as `assets = "${it}/web"`.
-- **A Linux program of the same workspace:** `lib.programOf { crate, src }`, with `name` for its binary, `buildInputs` for the system libraries it links and `libraries` for those it opens when it runs.
-- **One check, here and on CI:** `nix run .#check` (above) reads the `part` matrix of your `.github/workflows/ci.yml`, a `name` and a `run` for each part, and runs every part, or those you name. No `scripts/check.sh` is needed.
+- **A worker or an audio worklet** (a second script, for another thread): put `worker.ts` or `worklet.ts` beside `main.ts`, and `pageOf` bundles each as `worker.js` or `worklet.js`. A script in plain JavaScript is served as it is. The wasm a worklet instantiates has no loader, so `lib.bareWasmOf { crate, src }` builds a crate to `web/<crate>.wasm` with no loader beside it; hand it to `pageOf` as `assets = "${it}/web"`.
+- **A Linux program of the same workspace:** `lib.programOf { crate, src }`, with `name` where the binary's name is not the crate's, `buildInputs` for the system libraries it links and `libraries` for those it opens when it runs.
+- **One check, here and on CI:** `nix run .#check` (above) reads the `part` matrix of your `.github/workflows/ci.yml`, a `name` and a `run` for each part, and runs every part, or those you name. Each part runs in your flake's `devShells.default`, so give it one with the tools your parts call, and the directory must be a git repository. No `scripts/check.sh` is needed.
 - **The Prodrome:** one revision, this repository's. Rename its two re-exports, and do not name `prodrome-core` or `prodrome-json` yourself:
 
   ```toml
