@@ -9,8 +9,8 @@ use proptest::prelude::*;
 
 use crate::laws::{self, Counting, Recorded, Route, Shape};
 use crate::{
-    Clock, Fixed, Full, Gone, Keyed, Lanes, Machine, Part, Periodic, Pool, Readout, Reset, Runner,
-    Scalar, Tick, Ticks, Timed, Together,
+    Clock, Fixed, Full, Gone, Keyed, Lanes, Machine, Part, Periodic, Pool, Queue, Read, Readout,
+    Reset, Runner, Scalar, Tick, Ticks, Timed, Together, queue,
 };
 
 #[global_allocator]
@@ -480,58 +480,87 @@ proptest! {
     }
 }
 
-/// A block that the device asks for: how many ticks it left out before it, and how many it asks for. `behind` is how
-/// far back the place lies that it gives, when it left out nothing.
-#[derive(Clone, Copy, Debug)]
-struct Asked {
-    left_out: u64,
-    behind: u64,
-    len: usize,
+/// [`Heard`] that also takes what waits in a queue, each at the tick that it names.
+struct Waiting {
+    told: Read<Beat, Queue<(u64, u8), 40>>,
+    heard: Heard,
 }
 
-fn asked() -> impl Strategy<Value = Asked> {
-    let left_out = prop_oneof![
-        (1..90_u64).prop_map(|left_out| (left_out, 0)),
-        (0..200_u64).prop_map(|behind| (0, behind)),
-    ];
-    (left_out, 0..90_usize).prop_map(|((left_out, behind), len)| Asked {
-        left_out,
-        behind,
-        len,
-    })
+impl Waiting {
+    fn holding(told: &[(u64, u8)]) -> Self {
+        let (mut write, read) = queue();
+        for (t, &told) in Runner::new(Beat).block(told.len()).into_iter().zip(told) {
+            write.push(t, told).unwrap();
+        }
+        Self {
+            told: read,
+            heard: Heard(0),
+        }
+    }
+}
+
+impl Machine for Waiting {
+    type Clock = Beat;
+    type In<'t> = &'t [u8];
+    type Out = u64;
+    fn step(&mut self, tick: Tick<Beat>, events: &[u8]) -> u64 {
+        while let Some((_, event)) = self.told.pop_if(tick, |&(due, _)| due <= tick.n()) {
+            self.heard.step(tick, &[event]);
+        }
+        self.heard.step(tick, events)
+    }
+}
+
+/// The place that the device gives with a block, as seen from the end of its last block.
+#[derive(Clone, Copy, Debug)]
+enum Place {
+    /// It left out so many ticks.
+    After(u64),
+    /// It left out nothing, and gives a place so far back.
+    Behind(u64),
 }
 
 proptest! {
     /// What the device asks for are places of one stream, which goes on where it does not ask: the events of the ticks
-    /// that it left out are heard at those ticks.
+    /// that it left out, in a list or in a queue, are heard at those ticks.
     #[test]
     fn blocks_that_the_device_left_out_change_no_other(
         pairs in prop::collection::vec((0..700_u64, any::<u8>()), 0..80),
-        blocks in prop::collection::vec(asked(), 0..6),
+        mut told in prop::collection::vec((0..700_u64, any::<u8>()), 0..40),
+        blocks in prop::collection::vec(
+            (prop_oneof![(1..90_u64).prop_map(Place::After), (0..200_u64).prop_map(Place::Behind)], 0..90_usize),
+            0..6,
+        ),
         began in 200..10_000_u64,
     ) {
+        told.sort_by_key(|&(due, _)| due);
         let timed: Timed<u8> = pairs.into_iter().collect();
         let mut places = Vec::new();
-        let mut len = 0;
-        for block in &blocks {
-            let first = len + block.left_out;
-            len = first + block.len as u64;
-            places.extend(first..len);
+        let mut end = 0;
+        // The device's count at each block, and the block's length.
+        let mut asked = Vec::new();
+        for (place, len) in blocks {
+            let (first, at) = match place {
+                Place::After(left_out) => (end + left_out, began + end + left_out),
+                Place::Behind(back) => (end, began + end - back),
+            };
+            end = first + len as u64;
+            places.extend(first..end);
+            asked.push((at, len));
         }
-        let mut whole = vec![0; usize::try_from(len).unwrap()];
-        Runner::new(Beat).run_timed(&mut Heard(0), &timed, &mut whole);
+        let mut whole = vec![0; usize::try_from(end).unwrap()];
+        Runner::new(Beat).run_timed(&mut Waiting::holding(&told), &timed, &mut whole);
         let wanted: Vec<_> = places.iter().map(|&n| whole[usize::try_from(n).unwrap()]).collect();
 
-        let (mut runner, mut heard, mut got) = (Runner::starting(Beat, began), Heard(0), vec![0; places.len()]);
+        let mut machine = Waiting::holding(&told);
+        let (mut runner, mut got) = (Runner::starting(Beat, began), vec![0; places.len()]);
         let ((), taken) = laws::allocations(|| {
-            let (mut left, mut at) = (&mut got[..], began);
-            for block in &blocks {
-                at += block.left_out;
-                runner.catch_up(at - block.behind, &mut heard, |tick| timed.at(tick));
-                let (now, later) = left.split_at_mut(block.len);
-                runner.run_timed(&mut heard, &timed, now);
+            let mut left = &mut got[..];
+            for &(at, len) in &asked {
+                runner.catch_up(at, &mut machine, |tick| timed.at(tick));
+                let (now, later) = left.split_at_mut(len);
+                runner.run_timed(&mut machine, &timed, now);
                 left = later;
-                at += block.len as u64;
             }
         });
         prop_assert_eq!(got, wanted);
