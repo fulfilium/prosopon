@@ -118,17 +118,18 @@ const measured = (dir: "ltr" | "rtl"): Promise<{ bars: number[]; lines: number[]
     return {
       bars: ends(".prosopon-scale > .prosopon-bar"),
       lines: ends(".prosopon-scale > .prosopon-against"),
-      scales: [...new Set([...document.querySelectorAll(".prosopon-scale")].map((e) => box(e).width))],
+      // How many starts and lengths the scales of each list have between them.
+      scales: [...document.querySelectorAll(".prosopon-pile:has(.prosopon-scale)")].map((list) => new Set([...list.querySelectorAll(".prosopon-scale")].map((e) => [Math.round(box(e).left), Math.round(box(e).width)].join())).size),
     };
   })()`);
 
-phone.scene("a line at a bar's value ends where the bar ends, all scales are equally long, and right-to-left is the mirror", async () => {
+phone.scene("a line at a bar's value ends where the bar ends, the scales of a list have one start and one length, and right-to-left is the mirror", async () => {
   for (const [width, height] of [PHONE, DESK]) {
     await phone.page.viewport(width, height);
     await phone.page.navigate(BASE);
     await phone.page.waitFor(`document.querySelectorAll(".prosopon-scale").length > 0`);
     const drawn = await measured("ltr");
-    assert.equal(drawn.scales.length, 1);
+    assert.deepEqual(new Set(drawn.scales), new Set([1]));
     assert.ok(drawn.lines.some((line) => drawn.bars.includes(line)));
     assert.deepEqual(await measured("rtl"), drawn);
   }

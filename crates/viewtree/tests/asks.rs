@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use viewtree::host::{Host, Hosted};
 use viewtree::node::text;
-use viewtree::{Clock, Frontier, Handle, Kinded, Node, Program, ReadAt, Subs};
+use viewtree::{Answerable, Answerer, Frontier, Handle, Kinded, Node, Program, ReadAt, Subs};
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct Wait(u8);
@@ -37,8 +37,8 @@ enum Told {
     Echo(u8),
 }
 
-impl Clock for Told {
-    fn clock(&self) -> Option<Handle> {
+impl Answerable for Told {
+    fn answerer(&self) -> Option<Answerer> {
         None
     }
 }

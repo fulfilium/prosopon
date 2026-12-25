@@ -453,7 +453,7 @@ mod hosted {
     use crate::program::Whose;
     use crate::replica::Store;
     use crate::state::Shared;
-    use crate::{Clock, Frontier, Handle, Kinded, ReadAt};
+    use crate::{Answerable, Frontier, Handle, Kinded, ReadAt};
 
     pub trait HostedPage:
         Writes<
@@ -462,7 +462,7 @@ mod hosted {
             State: Shared<Store: Store<Letter: Serialize, Answer: FromJson>>,
         >
     {
-        type Told: Serialize + Clock;
+        type Told: Serialize + Answerable;
         fn told(effect: Self::Effect, ask: impl FnMut(Ask<Self>) -> Handle) -> Self::Told;
         type Input: FromJson + Frontier;
         fn input(

@@ -9,7 +9,8 @@ use serde_json::{Value, json};
 use viewtree::host::{Host, Hosted};
 use viewtree::node::{el, text};
 use viewtree::{
-    At, Attr, Clock, Frontier, Handle, Node, Program, ReadAt, Source, Subs, Tag, Whose,
+    Answerable, Answerer, At, Attr, Frontier, Handle, Node, Program, ReadAt, Source, Subs, Tag,
+    Whose,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -64,11 +65,11 @@ enum Told {
     Wait { ask: Handle },
 }
 
-impl Clock for Told {
-    fn clock(&self) -> Option<Handle> {
+impl Answerable for Told {
+    fn answerer(&self) -> Option<Answerer> {
         match self {
             Told::Ask { .. } => None,
-            Told::Wait { ask } => Some(*ask),
+            Told::Wait { ask } => Some(Answerer::Clock(*ask)),
         }
     }
 }

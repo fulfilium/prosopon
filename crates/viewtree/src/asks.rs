@@ -11,17 +11,25 @@ use ts_rs::TS;
 )]
 pub struct Handle(pub u32);
 
-/// An effect that may be a timer.
-///
-/// The answer of a timer says nothing that anybody did.
-pub trait Clock {
-    /// The ask that time alone answers, if this effect makes one.
-    fn clock(&self) -> Option<Handle>;
+/// What answers an ask, where the host has to know.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Answerer {
+    /// Time alone, so the answer says nothing that anybody did.
+    Clock(Handle),
+    /// The device, keeping something as the person's. A step that asks this has secured what the person did, so the
+    /// control they pressed waits for nothing else the step asks.
+    Keeping(Handle),
+}
+
+/// An effect as the host reads it.
+pub trait Answerable {
+    /// The ask this effect makes of one of [`Answerer`]'s, if it makes one.
+    fn answerer(&self) -> Option<Answerer>;
 }
 
 /// A page with no effects tells its host nothing.
-impl Clock for () {
-    fn clock(&self) -> Option<Handle> {
+impl Answerable for () {
+    fn answerer(&self) -> Option<Answerer> {
         None
     }
 }
