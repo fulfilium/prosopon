@@ -363,11 +363,15 @@ gives them as numbers, twelve for each fill, in the order `each_drawn` names the
 (`the_words_are_the_fills_that_are_drawn`). `web/src/prosopon/canvas.ts` draws them. A program places the picture with
 `foreign("dial", key, props)`, and its page names the function that answers with the numbers:
 `plain.mount({ parts: canvas.parts({ dial: ({ props, wide, high, now, ink }) => … }) })`. So a picture is a function of
-its props, its size, the time and the stylesheet's colours, and it holds nothing between frames. For a person who asked
-for less motion the function is called again only when one of these but the time has changed. So a page whose picture
-reads something else has its view change the props when that is to be seen. The compiler does not check a part's name: a
+its props, its size, the time and the stylesheet's colours, and it holds nothing between frames.
+
+A picture is decoration, or it is a reading, which the page says by writing it as `{ reading: picture }`. It is a reading
+when holding it still would say something false. The hand that shows where a recording plays is a reading; a ring whose
+marks swell for show is decoration. For a person who asked for less motion a reading is drawn at each frame, as for
+everybody, and decoration is drawn again only when something but the time has changed. So a page whose decoration reads
+something else has its view change the props when that is to be seen. The compiler does not check a part's name: a
 name the page does not have throws when it is drawn. The scene is drawn in
-the page's own units, and the canvas has as many pixels as the screen gives them. `?page=dial` of the example is one.
+the page's own units, and the canvas has as many pixels as the screen gives them. `?page=dial` of the example has one of each.
 
 **Typesetting is a pure function from content to a layer**, memoised outside the frame step:
 

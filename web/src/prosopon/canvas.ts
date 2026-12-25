@@ -2,6 +2,10 @@
 // (`Scene::fills` in `crates/scene`). `canvas.parts` gives the host the parts, so a view places a picture with
 // `foreign("ring", key, props)` and its size with the style of the element around it: the canvas fills that element and
 // gives it no height. A picture is hidden from a screen reader, so the page says in words what it shows.
+//
+// A picture is decoration unless the page says that it is a reading. A reading is a picture whose movement is what it
+// says, so that holding it still would say something false: the hand of a clock is one, and dots that drift behind a
+// title are decoration.
 
 import type host from "./host"
 
@@ -17,6 +21,7 @@ export namespace canvas {
     readonly ink: (name: string) => number
   }
   export type Picture = (seen: Seen) => Uint32Array
+  export type Reading = { readonly reading: Picture }
 
   // The numbers of one fill, `scene::FILL`: six that place it, five of its rectangle, and its colour.
   const FILL = 12
@@ -72,10 +77,11 @@ export namespace canvas {
 
   type Shown = { props: string; frame: number }
 
-  // Draws the picture at each frame of the screen until it is let go. For a person who asked for less motion it is drawn
-  // again only when its props, its size, the screen's pixels or a colour it uses has changed, so what else a picture reads
-  // is not seen before then. A picture that throws is tried again at the next frame, and the console has each reason.
-  const show = (picture: Picture, props: string): readonly [HTMLCanvasElement, Shown] => {
+  // Draws the picture at each frame of the screen until it is let go. For a person who asked for less motion, decoration
+  // is drawn again only when its props, its size, the screen's pixels or a colour it uses has changed, so what else it
+  // reads is not seen before then. A picture that throws is tried again at the next frame, and the console has each reason.
+  const show = (picture: Picture | Reading, props: string): readonly [HTMLCanvasElement, Shown] => {
+    const draw = typeof picture === "function" ? picture : picture.reading
     const box = document.createElement("canvas")
     box.setAttribute("aria-hidden", "true")
     // Without `contain` the canvas's own size in pixels would push the element it fills.
@@ -92,14 +98,15 @@ export namespace canvas {
       const [wide, high, k] = [box.clientWidth, box.clientHeight, devicePixelRatio]
       const from = [shown.props, wide, high, k]
       const same = (): boolean => from.every((x, n) => x === drawn[n]) && [...inks].every(([name, text]) => said(name) === text)
-      if (wide > 0 && high > 0 && !(still.matches && same())) {
+      const stands = (): boolean => typeof picture === "function" && still.matches && same()
+      if (wide > 0 && high > 0 && !stands()) {
         inks.clear()
         const ink = (name: string): number => {
           const text = said(name)
           inks.set(name, text)
           return colour(name, text)
         }
-        const words = picture({ props: shown.props, wide, high, now, ink })
+        const words = draw({ props: shown.props, wide, high, now, ink })
         const [across, down] = [Math.round(wide * k), Math.round(high * k)]
         if (box.width !== across || box.height !== down) Object.assign(box, { width: across, height: down })
         else pen.clearRect(0, 0, across, down)
@@ -113,7 +120,7 @@ export namespace canvas {
 
   // The parts of a page whose view names these pictures. A name the page has no picture for is a fault of the page, and
   // stops the draw that says it.
-  export const parts = (pictures: { readonly [name: string]: Picture }): host.Parts => {
+  export const parts = (pictures: { readonly [name: string]: Picture | Reading }): host.Parts => {
     const all = new Map(Object.entries(pictures))
     const held = new Map<Node, Shown>()
     return {
