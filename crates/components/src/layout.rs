@@ -1,8 +1,8 @@
-//! How views sit beside one another: runs of keyed views, and the four named layouts that each hold a run.
+//! How views sit beside one another: runs of keyed views, and the named layouts that each hold a run.
 //!
 //! A key says which view this is among its siblings, so it is given where a view joins a run: a pair `(key, view)`,
-//! an array or an iterator of pairs, or a [`Layout`] where some part may be absent. [`column`], [`row`], [`stack`]
-//! and [`tiles`] each take a run and give the one view that holds it, which needs a key only when it joins a run of
+//! an array or an iterator of pairs, or a [`Layout`] where some part may be absent. [`column`], [`row`], [`stack`],
+//! [`tiles`] and [`wide_tiles`] each take a run and give the one view that holds it, which needs a key only when it joins a run of
 //! its own. [`Layout`] is a monoid: [`Layout::empty`] is the run with no view, [`Layout::then`] puts one run after
 //! another and keeps the order and the keys of both, and a part that comes or goes renames no other.
 
@@ -119,15 +119,16 @@ pub fn rows<K: Into<String>, M>(parts: impl IntoIterator<Item = (K, Node<M>)>) -
 /// The key of the line a cut list puts between its first rows and the rest, which no part of a page is named.
 const LINE: &str = "\u{1f}first";
 
-/// The parts of a list by name, in order: what [`rows`] answers.
+/// What [`rows`] answers.
 #[derive(Debug, Clone)]
 #[must_use]
 pub struct Rows<M>(Vec<(String, Node<M>)>);
 
 impl<M> Rows<M> {
-    /// The list with its first `n` rows, and the rest behind a line inside it that says how many they are. `flip` is
-    /// the message the line sends, which flips the `fold` the page holds. The line stays under row `n`, open or shut.
-    /// A list of `n` rows or fewer is the list, with no line.
+    /// The first `n` rows and a line for the rest.
+    ///
+    /// The line is in the list and says how many more there are. It sends `flip`, on which the page flips `fold`. It
+    /// stays under row `n`, open or shut. A list of `n` rows or fewer is the list, with no line.
     #[must_use]
     pub fn first(self, n: usize, fold: Fold, flip: M) -> Node<M> {
         let mut parts = self.0;
@@ -219,7 +220,7 @@ pub fn stack<K: Into<String>, M>(parts: impl IntoIterator<Item = (K, Node<M>)>) 
     holding("layout-stack", parts)
 }
 
-/// `parts`, as a grid of cells.
+/// `parts`, as small cells.
 ///
 /// ```
 /// use components::{label, tiles};
@@ -228,6 +229,21 @@ pub fn stack<K: Into<String>, M>(parts: impl IntoIterator<Item = (K, Node<M>)>) 
 #[must_use]
 pub fn tiles<K: Into<String>, M>(parts: impl IntoIterator<Item = (K, Node<M>)>) -> Node<M> {
     holding("layout-tiles", parts)
+}
+
+/// `parts`, in wide cells.
+///
+/// For things such as a picture with its words, or a list under its heading: cells of at least 21rem, as many beside
+/// each other as there is room for, and one on a phone. One part alone keeps the width of one cell, and two or more
+/// share the line. A page that holds them is wide enough for three.
+///
+/// ```
+/// use components::{label, wide_tiles};
+/// let shelf = wide_tiles([("ada", label::<()>("Ada"))]);
+/// ```
+#[must_use]
+pub fn wide_tiles<K: Into<String>, M>(parts: impl IntoIterator<Item = (K, Node<M>)>) -> Node<M> {
+    holding("layout-tiles wide", parts)
 }
 
 fn names() -> [(&'static str, Node<()>); 3] {
@@ -253,6 +269,14 @@ fn steps(n: usize) -> impl Iterator<Item = (String, Node<()>)> {
     })
 }
 
+/// The first `n` of five lists, each under its heading.
+fn shelves(n: usize) -> impl Iterator<Item = (&'static str, Node<()>)> {
+    ["Breakfast", "Lunch", "Dinner", "Baking", "Drinks"]
+        .into_iter()
+        .take(n)
+        .map(|shelf| (shelf, section(shelf, rows(names()))))
+}
+
 /// Each named layout over the same three labels, numbered steps, and the empty one.
 #[must_use]
 pub(crate) fn catalogue() -> Vec<Catalogued> {
@@ -264,6 +288,9 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
             ("row", framed(row(names()))),
             ("stack", framed(stack(badged()))),
             ("tiles", framed(tiles(names()))),
+            ("wide tiles: one", framed(wide_tiles(shelves(1)))),
+            ("wide tiles: two", framed(wide_tiles(shelves(2)))),
+            ("wide tiles: five", framed(wide_tiles(shelves(5)))),
             ("rows", framed(rows(names()).into())),
             (
                 "rows: the first two, shut",

@@ -178,7 +178,7 @@ page author writes a name, not a lens.
 
 - **Product and layout.** Two parts side by side have the product state (the `Parts` derive), the
   sum of acts, and a layout of the views. A run of keyed views is a monoid (`Layout`, with `empty`
-  as the unit, and an absent view as nothing). `column`, `row`, `stack` and `tiles` each take a run
+  as the unit, and an absent view as nothing). `column`, `row`, `stack`, `tiles` and `wide_tiles` each take a run
   and give one view, spaced by tokens. Its parts have names and are not rows (`El::named`), so a box
   under a list never makes the list's news wait. So empty, absent and nesting need no cases. Missing: the
   named layouts.

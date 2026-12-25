@@ -1482,6 +1482,29 @@ body:has(#view.tiled) {
   gap: var(--s-apart);
 }
 
+/* Cells for things that are read (`wide_tiles`): as many as fit. `auto-fill` keeps the empty columns, so one part
+   alone is one cell wide; with two or more, `auto-fit` folds the empty ones and the parts share the line. */
+.layout-tiles.wide {
+  grid-template-columns: repeat(auto-fill, minmax(min(21rem, 100%), 1fr));
+  align-items: start;
+}
+
+.layout-tiles.wide:has(> * + *) {
+  grid-template-columns: repeat(auto-fit, minmax(min(21rem, 100%), 1fr));
+}
+
+.layout-tiles.wide:has(> .group) {
+  gap: var(--s-section);
+}
+
+.layout-tiles.wide > * {
+  min-width: 0;
+}
+
+.shell:has(> .layout-tiles.wide) {
+  max-width: 74rem;
+}
+
 /* A title's facts (`Title`): the look's mark stands between two, and a reader hears a comma there. */
 .facts {
   margin: 0;
