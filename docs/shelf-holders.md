@@ -281,7 +281,7 @@ exchange letters until neither owes one.
 | 5,000 | after | 1,529 / 1,767 | 267 / 305 | 36 / 40 |
 
 The rest of `total` is outside both spans; it was not split, and the page draws every message again in it. `exchange`
-now does the growing, and costs a little more. "Before" is commit `c9eb354` with `master` at `60c2929` merged in, and "after" is the shelf as it is here.
+now does the growing, and costs a little more. "Before" is commit `c9eb354` with `master` at `60c2929` merged in, and "after" is the shelf of pull request 162.
 The command, for both:
 
 `PROSOPON_E2E_WAIT_MS=200000 nix develop -c scripts/web-test.sh web/e2e/talk-measure.ts`
