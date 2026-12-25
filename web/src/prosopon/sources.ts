@@ -5,6 +5,7 @@ import type { Input } from "../wire/generated/prosopon"
 import type host from "./host"
 import type { Fetching, Handle, Source, Syncing } from "../wire/generated/viewtree"
 import effects from "./effects"
+import scroll from "./scroll"
 import stream from "./stream"
 
 export namespace sources {
@@ -60,7 +61,12 @@ export namespace sources {
         }
         navigation.updateCurrentEntry({ state: window.scrollY })
         const left: unknown = e.destination.getState()
-        if (typeof left !== "number") return e.intercept({ handler: async () => moved() })
+        // A place whose talk opened at its end stays there.
+        const arrive = async (): Promise<void> => {
+          moved()
+          if (!scroll.ended(document.documentElement)) e.scroll()
+        }
+        if (typeof left !== "number") return e.intercept({ scroll: "manual", handler: arrive })
         e.intercept({ scroll: "manual", handler: async () => (moved(), window.scrollTo({ top: left, behavior: "instant" })) })
       }
       navigation.addEventListener("navigate", moves)

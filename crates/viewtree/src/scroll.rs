@@ -6,7 +6,6 @@ use ts_rs::TS;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "type")]
 pub enum Scroll {
-    End,
     /// The element marked `data-field` at the top, below the sticky header.
     Top {
         field: String,

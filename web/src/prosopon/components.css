@@ -2072,11 +2072,12 @@ body:has(#view.tiled) {
 }
 
 /* A talk (`talk`): bubbles at the side of who said them, those of one person nearer to each other than to the next
-   person's, with a small corner where a person begins. A message reads nothing of the one after it. */
+   person's, with a small corner where a person begins. The margin is what a page that shows its end keeps under it. */
 .talk {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
+  scroll-margin-block-end: var(--s-with);
 }
 
 .when,
