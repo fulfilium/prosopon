@@ -7,6 +7,9 @@ use ts_rs::TS;
 #[ts(type = "number")]
 pub struct Share(f64);
 
+/// Every share is a number, so each is equal to itself.
+impl Eq for Share {}
+
 impl Share {
     pub const EMPTY: Share = Share(0.0);
     pub const FULL: Share = Share(1.0);
