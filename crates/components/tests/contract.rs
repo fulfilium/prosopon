@@ -40,3 +40,42 @@ fn every_look_has_its_stylesheet_and_its_typefaces() {
         "tokens.css in {stale:?} was stale and is rewritten; commit it"
     );
 }
+
+/// A `var(…)` with no fallback that nothing sets is invalid, and the browser says nothing. Each one in `components.css` is
+/// set by both looks, by the sheet, by a part's `prop-` attribute, or by the page.
+#[test]
+fn every_property_the_parts_need_is_set() {
+    const OF_A_PART: [&str; 3] = ["p", "from", "held"];
+    const OF_THE_PAGE: [&str; 7] = [
+        "paper",
+        "problem",
+        "tag-key",
+        "tag-str",
+        "tag-comment",
+        "tag-num",
+        "tag-func",
+    ];
+    let sheet = uncommented(include_str!("../src/components.css"));
+    let looks = [PLAIN, WARM].map(|look| tokens_css(&look));
+    let needed = sheet.split("var(--").skip(1).filter_map(|after| {
+        let (name, rest) = after.split_at(after.find([')', ','])?);
+        rest.starts_with(')').then_some(name)
+    });
+    let unset: std::collections::BTreeSet<&str> = needed
+        .filter(|name| {
+            let declared = format!("--{name}:");
+            !(sheet.contains(&declared) || looks.iter().all(|look| look.contains(&declared)))
+                && !OF_A_PART.contains(name)
+                && !OF_THE_PAGE.contains(name)
+        })
+        .collect();
+    assert!(unset.is_empty(), "read and never set: {unset:?}");
+}
+
+fn uncommented(css: &str) -> String {
+    let mut parts = css.split("/*");
+    let before = parts.next().unwrap_or_default().to_owned();
+    parts.fold(before, |out, part| {
+        out + part.split_once("*/").map_or("", |(_, after)| after)
+    })
+}

@@ -77,7 +77,7 @@
   min-height: var(--tap);
   justify-content: flex-start;
   padding: var(--s-with) var(--s-apart);
-  font: var(--t-body);
+  font: var(--t-read);
   text-align: start;
   white-space: normal;
 }
