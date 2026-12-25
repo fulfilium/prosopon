@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use prodrome::composed::{self, Composed};
 use prodrome::event::{
     Bound, Effects, Envelope, Hash, Level, Likelihood, Move, TodoEvent, TodoId, canonical,
-    canonical_envelope, mk_cancelled, mk_completed, mk_created, mk_effects_revised,
+    canonical_envelope, mk_cancelled, mk_completed, mk_created, mk_effects_revised, mk_outcome,
     mk_spec_revised, seal_hash,
 };
 use prodrome::fold;
@@ -52,6 +52,10 @@ enum Worth {
     },
     /// Raises the situation of the store.
     Raises,
+    /// Raises the situation if done by a deadline, and leaves it at a level of its own once the deadline is missed.
+    Stakes {
+        passed: bool,
+    },
 }
 
 /// Todos, and groups of them by index; `root` holds every group and the situation.
@@ -74,6 +78,7 @@ fn worth() -> impl Strategy<Value = Worth> {
         Just(Worth::Unsaid),
         (0..10u8, any::<bool>()).prop_map(|(start, passed)| Worth::Due { start, passed }),
         Just(Worth::Raises),
+        any::<bool>().prop_map(|passed| Worth::Stakes { passed }),
     ]
 }
 
@@ -132,6 +137,19 @@ fn events(world: &World) -> Vec<TodoEvent<Todo>> {
                 )
                 .expect("a decay");
                 events.push(mk_spec_revised(&id, day(1), "ada", spec, "").expect("a spec"));
+            }
+            Worth::Stakes { passed } => {
+                let done = Move {
+                    bound: Bound::AtLeast { level: Level::ONE },
+                    likelihood: Likelihood::CERTAIN,
+                };
+                let outcome =
+                    mk_outcome(done, Level::new(0.1).expect("a level")).expect("an outcome");
+                let effects = Effects::Due {
+                    deadline: day(if *passed { 3 } else { 20 }),
+                    moves: [(TodoId::new("s").expect("an id"), outcome)].into(),
+                };
+                events.push(mk_effects_revised(&id, day(1), "ada", effects, "").expect("effects"));
             }
             Worth::Raises => {
                 let raise = Move {
