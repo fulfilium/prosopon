@@ -303,6 +303,26 @@ fn thousand() -> Vec<String> {
     texts
 }
 
+/// A page loaded before an update posts the word this build no longer reads. The store takes nothing of it and says no
+/// write is refused, so the page goes on waiting. The write itself is the same text in a letter of this build.
+#[test]
+fn a_letter_in_the_old_word_is_refused_whole_and_its_write_is_not() {
+    let mut office = office();
+    let frame = office.frame(&[]).expect("frames");
+    let mut shelf = Shelf::new("bea", 0, &frame).expect("reads");
+    shelf.seal(&"eggs".to_owned(), 5).expect("a write seals");
+    let waiting = gaps(&reading(&shelf, &Computes::tab()));
+
+    let old = sends(&shelf, &[]).replace("Begin(", "Report(");
+    let words = office.send(&old).expect_err("the word is gone");
+    assert!(words.contains(r#"unknown constructor "Report""#), "{words}");
+    assert!(!office.read::<Titles>().expect("reads").contains("eggs"));
+    assert_eq!(gaps(&reading(&shelf, &Computes::tab())), waiting);
+
+    office.send(&sends(&shelf, &[])).expect("takes");
+    assert!(office.read::<Titles>().expect("reads").contains("eggs"));
+}
+
 /// A write the office under test refuses, and one it takes.
 fn no_bread(event: &Kind) -> Option<String> {
     match Both::side(event) {

@@ -110,6 +110,8 @@ enum Step {
     /// The store sends the tally as it was over the first `n` writes of its chain.
     Value(usize),
     Unreached,
+    /// The store could not read what was sent.
+    Refused,
     Online,
 }
 
@@ -122,6 +124,7 @@ fn step() -> impl Strategy<Value = Step> {
         1 => (0usize..8).prop_map(Step::Late),
         1 => (0usize..8).prop_map(Step::Value),
         1 => Just(Step::Unreached),
+        1 => Just(Step::Refused),
         1 => Just(Step::Online),
     ]
 }
@@ -300,6 +303,10 @@ proptest! {
                     account.online = false;
                     Msg::Store(Heard::Unreached)
                 }
+                Step::Refused => {
+                    account.online = false;
+                    Msg::Store(Heard::Refused("unreadable".to_owned()))
+                }
                 Step::Online => {
                     account.online = true;
                     Msg::Store(Heard::Online)
@@ -321,7 +328,7 @@ proptest! {
                 Step::Act(Act::Undoably(_)) => unreachable!("no step makes one here"),
                 Step::Act(Act::Tick(now)) => prop_assert_eq!(after.now.value, *now),
                 Step::Act(Act::Type(words)) => prop_assert_eq!(&after.draft.value, words),
-                Step::Answer(_) | Step::Late(_) | Step::Value(_) | Step::Unreached | Step::Online => {
+                Step::Answer(_) | Step::Late(_) | Step::Value(_) | Step::Unreached | Step::Refused | Step::Online => {
                     prop_assert_eq!(after.now.value, before.now.value);
                     prop_assert_eq!(&after.draft.value, &before.draft.value);
                 }
