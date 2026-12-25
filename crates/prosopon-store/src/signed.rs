@@ -8,7 +8,7 @@ use std::rc::Rc;
 use prodrome::change::mk_change;
 use prodrome::dag::Dag;
 use prodrome::event::{Envelope, Hash, seal_hash};
-use prodrome::exchange::{Letter, Peer, SignedReport};
+use prodrome::exchange::{Letter, Peer, Report, SignedReport};
 use prodrome::fold::{Product, read};
 use prodrome::genesis::Genesis;
 use prodrome::literal::ProdromeError;
@@ -77,8 +77,12 @@ fn by_name(name: &Hash) -> Vec<u8> {
 }
 
 /// A letter that begins, with names for prints.
-fn begin<E: Schema>(peer: &mut Peer, held: &Dag<E>) -> Result<Letter, ProdromeError> {
-    peer.begin(held, |name| Some(by_name(name)), usize::MAX)
+fn begin<E: Schema>(peer: &mut Peer, held: &Dag<E>, limit: usize) -> Result<Letter, ProdromeError> {
+    carry(
+        held,
+        peer.begin(held, |name| Some(by_name(name)), usize::MAX)?,
+        limit,
+    )
 }
 
 /// The answer that `peer` owes to what it heard, if it owes one.
@@ -88,13 +92,17 @@ fn answer<E: Schema>(
     limit: usize,
 ) -> Result<Option<Letter>, ProdromeError> {
     let answer = peer.answer(held, |name| Some(by_name(name)), usize::MAX)?;
-    Ok(answer.map(|letter| carry(held, letter, limit)))
+    answer.map(|letter| carry(held, letter, limit)).transpose()
 }
 
 /// The letter that has names for prints, with the prints of those names up to `limit` bytes in total, and one at least.
 /// The keys go first and a signature goes next to its object, so whoever reads this letter can use each change that it
 /// brings.
-fn carry<E: Schema>(held: &Dag<E>, letter: Letter, limit: usize) -> Letter {
+///
+/// The report also states the tips of what goes, as it does when [`Peer::begin`] cuts a letter itself. The reader
+/// reports them back, and the next letter goes on from there. Without them, two that share more than `limit` bytes and
+/// know no tip of each other would send the same first prints for ever.
+fn carry<E: Schema>(held: &Dag<E>, letter: Letter, limit: usize) -> Result<Letter, ProdromeError> {
     let names: Vec<Hash> = letter.prints.iter().flat_map(Hash::new).collect();
     let place: BTreeMap<&Hash, usize> = names.iter().zip(0..).collect();
     let mut order: Vec<&Hash> = names.iter().collect();
@@ -111,17 +119,22 @@ fn carry<E: Schema>(held: &Dag<E>, letter: Letter, limit: usize) -> Letter {
         );
         (!begins, place.get(object))
     });
-    let prints = order.into_iter().filter_map(|name| held.print(name));
-    let prints = prints.filter_map(|print| String::from_utf8(print).ok());
+    let prints = order.into_iter().filter_map(|name| {
+        let print = held.print(name)?;
+        Some((name, String::from_utf8(print).ok()?))
+    });
     let mut bytes = 0;
-    let fits = prints.enumerate().take_while(|(n, print)| {
+    let fits = prints.enumerate().take_while(|(n, (_, print))| {
         bytes += print.len();
         *n == 0 || bytes <= limit
     });
-    Letter {
-        prints: fits.map(|(_, print)| print).collect(),
-        report: letter.report,
-    }
+    let (sent, prints): (Vec<&Hash>, Vec<String>) = fits.map(|(_, carried)| carried).unzip();
+    let mut carried = held.reach()?;
+    carried.close(sent);
+    let mut report = letter.report;
+    let (Report::Begin { both, more } | Report::Answer { both, more }) = &mut report;
+    more.extend(carried.tips().difference(both).copied());
+    Ok(Letter { prints, report })
 }
 
 /// A store whose writers sign. It is the store that one genesis begins, as the holder of one key has it.
@@ -352,7 +365,7 @@ impl<E: Schema> Shelf<E> {
     /// # Errors
     /// Those of [`Shelf::by`].
     pub fn greet(&mut self, limit: usize) -> Result<Letters, ProdromeError> {
-        self.send(|peer, held| Ok(Some(carry(held, begin(peer, held)?, limit))))
+        self.send(|peer, held| Ok(Some(begin(peer, held, limit)?)))
     }
 
     /// A letter to each program with `written` alone. What waits for a program that is away does not go again with
@@ -362,7 +375,8 @@ impl<E: Schema> Shelf<E> {
     /// Those of [`Shelf::by`].
     pub fn tell(&mut self, written: &[Hash]) -> Result<Letters, ProdromeError> {
         self.send(|peer, held| {
-            let mut letter = begin(peer, held)?;
+            // The report as `begin` of the peer wrote it: it names every tip, and so what was written.
+            let mut letter = peer.begin(held, |name| Some(by_name(name)), usize::MAX)?;
             let prints = written.iter().filter_map(|name| held.print(name));
             letter.prints = prints
                 .filter_map(|print| String::from_utf8(print).ok())
@@ -378,7 +392,7 @@ impl<E: Schema> Shelf<E> {
     pub fn due(&mut self, limit: usize) -> Result<Letters, ProdromeError> {
         self.send(|peer, held| {
             Ok(match peer.owes(held)? {
-                true => Some(carry(held, begin(peer, held)?, limit)),
+                true => Some(begin(peer, held, limit)?),
                 false => None,
             })
         })

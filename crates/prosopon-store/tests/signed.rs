@@ -116,6 +116,42 @@ fn what_a_letter_brought_can_be_read_before_the_next() {
     }
 }
 
+/// Ada and Bo had the history from Cy and never from each other, and it is longer than a letter.
+#[test]
+fn two_that_share_a_long_history_through_a_third_get_everything() {
+    let (mut ada, mut bo, mut cy) = (
+        shelf('b', &['c', 'd']),
+        shelf('c', &['b', 'd']),
+        shelf('d', &['b', 'c']),
+    );
+    for n in 0..40 {
+        note(&mut ada, "ada", "door", &n.to_string());
+    }
+    let greeting = ada.greet(LIMIT).expect("a letter");
+    talk(&mut ada, &mut cy, greeting);
+    let greeting = bo.greet(LIMIT).expect("a letter");
+    talk(&mut bo, &mut cy, greeting);
+    for n in 0..40 {
+        note(&mut ada, "ada", "gate", &n.to_string());
+        note(&mut bo, "bo", "roof", &n.to_string());
+    }
+    let limit = 2 << 10;
+    let mut letters = to(ada.greet(limit).expect("a letter"));
+    let (mut here, mut there) = (&mut ada, &mut bo);
+    for _ in 0..100 {
+        if latest(here).len() == 3 && latest(here) == latest(there) {
+            break;
+        }
+        letters = to(there.exchange(letters, limit).expect("exchanged"));
+        std::mem::swap(&mut here, &mut there);
+        if letters.is_empty() {
+            letters = to(here.greet(limit).expect("a letter"));
+        }
+    }
+    assert_eq!(latest(&ada).len(), 3);
+    assert_eq!(latest(&ada), latest(&bo));
+}
+
 #[test]
 fn a_write_is_with_whoever_has_said_that_they_have_it() {
     let (mut ada, mut bo) = (shelf('b', &['c']), shelf('c', &['b']));
