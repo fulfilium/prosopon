@@ -28,6 +28,7 @@ use crate::list::{
     Unpriced, Unread, Wait, Why,
 };
 use crate::names::Cut;
+use crate::note::runs;
 
 type Composite = Composed<Todo>;
 
@@ -339,10 +340,26 @@ impl Reading<'_> {
                     at: fpl::iso(fpl::instant_of(stamp.event.at())),
                     kind: stamp.event.kind_name(),
                     actor: stamp.event.actor().as_str().to_owned(),
+                    note: runs(note(&stamp.event)),
                     object: stamp.name,
                 })
                 .collect(),
         }
+    }
+}
+
+/// The note of an event. A record's is the note its content carries.
+fn note(event: &TodoEvent<Todo>) -> &str {
+    match event {
+        TodoEvent::Created(e) => &e.note,
+        TodoEvent::Completed(e)
+        | TodoEvent::Cancelled(e)
+        | TodoEvent::Reopened(e)
+        | TodoEvent::Tended(e) => &e.note,
+        TodoEvent::SpecRevised(e) => &e.note,
+        TodoEvent::EffectsRevised(e) => &e.note,
+        TodoEvent::EntryRevised(e) => &e.note,
+        TodoEvent::Authored(e) => &e.payload.note,
     }
 }
 

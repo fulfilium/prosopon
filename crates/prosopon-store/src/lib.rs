@@ -10,6 +10,7 @@ pub mod covers;
 pub mod fetch;
 pub mod list;
 pub mod names;
+pub mod note;
 pub mod office;
 mod read;
 pub mod records;
