@@ -320,7 +320,8 @@ where
 
 /// An array of machines is a machine of arrays, the parts stepped in index order. Use it only where the parts are
 /// interchangeable and the index means nothing else, as the voices of a looper do; parts that differ are the fields of
-/// a struct, and parts named by identity are a [`Keyed`] list.
+/// a struct, and parts named by identity are a [`Keyed`] list. Thousands of small equal parts that
+/// take one input are this product too, held in columns: [`Together`].
 impl<M: Machine, const N: usize> Machine for [M; N] {
     type Clock = M::Clock;
     type In<'t> = [M::In<'t>; N];
