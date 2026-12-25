@@ -3283,6 +3283,7 @@ dependencies = [
  "typst-pdf",
  "typst-render",
  "typst-svg",
+ "unicode-segmentation",
  "wasm-bindgen",
 ]
 

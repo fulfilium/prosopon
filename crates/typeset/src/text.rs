@@ -11,6 +11,8 @@ use typst::text::TextItem;
 use typst_layout::Page;
 #[cfg(feature = "pdf")]
 use typst_layout::PagedDocument;
+#[cfg(feature = "pdf")]
+use unicode_segmentation::UnicodeSegmentation;
 
 /// One `<text>` for each run of the page's text, placed where the drawing puts its glyphs and stretched to their width.
 pub fn layer(page: &Page) -> String {
@@ -33,14 +35,27 @@ pub fn layer(page: &Page) -> String {
     layer
 }
 
-/// The characters the pages draw with a font's glyph 0, which is its empty box for a character it does not have.
+/// The grapheme clusters of the pages' text that a font's glyph 0 covers a part of: its empty box for a character it
+/// does not have.
 #[cfg(feature = "pdf")]
-pub fn undrawn(document: &PagedDocument) -> BTreeSet<char> {
+pub fn undrawn(document: &PagedDocument) -> BTreeSet<String> {
     let mut undrawn = BTreeSet::new();
     for page in document.pages() {
         each_run(&page.frame, Transform::identity(), &mut |text, _| {
-            let boxes = text.glyphs.iter().filter(|glyph| glyph.id == 0);
-            undrawn.extend(boxes.flat_map(|glyph| text.text[glyph.range()].chars()));
+            let missing: Vec<_> = text
+                .glyphs
+                .iter()
+                .filter(|glyph| glyph.id == 0)
+                .map(|glyph| glyph.range())
+                .collect();
+            let boxed = |&(start, cluster): &(usize, &str)| {
+                let end = start + cluster.len();
+                missing
+                    .iter()
+                    .any(|glyph| glyph.start < end && start < glyph.end)
+            };
+            let clusters = text.text.grapheme_indices(true).filter(boxed);
+            undrawn.extend(clusters.map(|(_, cluster)| cluster.to_owned()));
         });
     }
     undrawn
