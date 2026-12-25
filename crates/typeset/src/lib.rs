@@ -12,6 +12,8 @@ mod html;
 mod ide;
 mod library;
 mod offsets;
+#[cfg(feature = "pdf")]
+mod pdf;
 #[cfg(feature = "pixels")]
 mod pixels;
 mod text;
@@ -23,9 +25,12 @@ pub use html::{Html, answer};
 #[cfg(feature = "ide")]
 pub use ide::{Completions, Highlight, Hover, HoverKind, Item, highlight, json};
 pub use library::Library;
+#[cfg(feature = "pdf")]
+pub use pdf::Pdf;
 #[cfg(feature = "pixels")]
 pub use pixels::Pixels;
 
+use typst::diag::SourceResult;
 use typst::foundations::{Label, Selector};
 use typst::introspection::Introspector;
 use typst::utils::PicoStr;
@@ -67,10 +72,10 @@ impl Typesetter {
         self.project.remove(path)
     }
 
-    /// Compiles the file at `main`. The document stays for [`Typesetter::metadata`] until the next compile.
+    /// Compiles the file at `main`. The document stays for [`Typesetter::metadata`] until the next paged compile.
     pub fn compile(&mut self, main: &str) -> Compiled {
         self.paged(main, |document| {
-            document
+            Ok(document
                 .pages()
                 .iter()
                 .map(|page| {
@@ -79,37 +84,21 @@ impl Typesetter {
                         &text::layer(page),
                     )
                 })
-                .collect()
+                .collect())
         })
+        .map(|(pages, _warnings)| pages)
     }
 
-    /// Compiles the file at `main`, keeps the document, and answers what `pages` makes of it.
-    fn paged<P>(
+    /// [`Project::compile`] for the paged document, which stays where the layout succeeds, whatever `export` answers.
+    fn paged<T>(
         &mut self,
         main: &str,
-        pages: impl FnOnce(&PagedDocument) -> P,
-    ) -> Result<P, Vec<Diagnostic>> {
+        export: impl FnOnce(&PagedDocument) -> SourceResult<T>,
+    ) -> Result<(T, Vec<Diagnostic>), Vec<Diagnostic>> {
         self.document = None;
-        let world = self
-            .project
-            .world(main)
-            .map_err(|e| vec![Diagnostic::error(e)])?;
-        let warned = typst::compile::<PagedDocument>(&world);
-        let compiled = match warned.output {
-            Ok(document) => {
-                let pages = pages(&document);
-                self.document = Some(document);
-                Ok(pages)
-            }
-            Err(errors) => Err(warned
-                .warnings
-                .iter()
-                .chain(errors.iter())
-                .map(|diagnostic| Diagnostic::of(&world, diagnostic))
-                .collect()),
-        };
-        typst::comemo::evict(10);
-        compiled
+        self.project.compile(main, |document: PagedDocument| {
+            export(self.document.insert(document))
+        })
     }
 
     /// The `value` of each `metadata` labelled `label` in the last document, in the document's order, as a JSON array.
