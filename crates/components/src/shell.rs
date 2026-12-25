@@ -173,10 +173,61 @@ fn writing(title: &str, bar: Bar<()>) -> Node<()> {
     )
 }
 
+/// The frame where its words meet its edges: a word too long for the page, and a page to write on.
+fn at_the_edges() -> [(&'static str, Node<()>); 4] {
+    const ADDRESS: &str = "thesecondstonebythedoorwheretheivystartsandthelampgoesoutbyitself";
+    [
+        (
+            "a word too long for the page",
+            page(
+                Title::new(ADDRESS).facts([ADDRESS]),
+                Back::To("Back".into(), Go::Link("#/".into()))
+                    .beside("More", Go::Link("#/more".into())),
+                Body::Acting(
+                    crate::column([
+                        ("words", crate::sentence(ADDRESS)),
+                        (
+                            "row",
+                            crate::row([
+                                ("word", crate::label(ADDRESS)),
+                                ("go", crate::button("Open", Go::Act(()))),
+                            ]),
+                        ),
+                        ("act", crate::button(ADDRESS, Go::Act(()))),
+                    ]),
+                    "Keep".into(),
+                    Ok(Go::Act(())),
+                ),
+            ),
+        ),
+        (
+            "to write on, under a short title",
+            writing(
+                "Grace",
+                Back::To("Talks".into(), Go::Link("#/".into())).into(),
+            ),
+        ),
+        (
+            "to write on, under a question",
+            writing(
+                "What shall we cook when the guests come on Friday?",
+                Back::To("Talks".into(), Go::Link("#/".into())).into(),
+            ),
+        ),
+        (
+            "to write on, under a question, with an act beside the way back",
+            writing(
+                "What shall we cook when the guests come on Friday?",
+                Back::To("Talks".into(), Go::Link("#/".into()))
+                    .beside("Edit", Go::Link("#/edit".into())),
+            ),
+        ),
+    ]
+}
+
 /// The frame in each of its states.
 #[must_use]
 pub(crate) fn catalogue() -> Vec<Catalogued> {
-    const ADDRESS: &str = "thesecondstonebythedoorwheretheivystartsandthelampgoesoutbyitself";
     let body = || crate::sentence("Two cups of flour, one egg.");
     let long =
         || crate::column((1..=30).map(|n| (n.to_string(), crate::label(format!("Recipe {n}")))));
@@ -251,51 +302,8 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
                     Body::Acting(long(), "Add".into(), Ok(Go::Link("#/add".into()))),
                 ),
             ),
-            (
-                "a word too long for the page",
-                page(
-                    Title::new(ADDRESS).facts([ADDRESS]),
-                    Back::To("Back".into(), Go::Link("#/".into()))
-                        .beside("More", Go::Link("#/more".into())),
-                    Body::Acting(
-                        crate::column([
-                            ("words", crate::sentence(ADDRESS)),
-                            (
-                                "row",
-                                crate::row([
-                                    ("word", crate::label(ADDRESS)),
-                                    ("go", crate::button("Open", Go::Act(()))),
-                                ]),
-                            ),
-                            ("act", crate::button(ADDRESS, Go::Act(()))),
-                        ]),
-                        "Keep".into(),
-                        Ok(Go::Act(())),
-                    ),
-                ),
-            ),
-            (
-                "to write on, under a short title",
-                writing(
-                    "Grace",
-                    Back::To("Talks".into(), Go::Link("#/".into())).into(),
-                ),
-            ),
-            (
-                "to write on, under a question",
-                writing(
-                    "What shall we cook when the guests come on Friday?",
-                    Back::To("Talks".into(), Go::Link("#/".into())).into(),
-                ),
-            ),
-            (
-                "to write on, under a question, with an act beside the way back",
-                writing(
-                    "What shall we cook when the guests come on Friday?",
-                    Back::To("Talks".into(), Go::Link("#/".into()))
-                        .beside("Edit", Go::Link("#/edit".into())),
-                ),
-            ),
-        ],
+        ]
+        .into_iter()
+        .chain(at_the_edges()),
     )
 }
