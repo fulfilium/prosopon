@@ -26,6 +26,7 @@ impl Kinded for Wait {
     }
 }
 
+#[derive(Clone, PartialEq)]
 enum Effect {
     Ask(u8),
     Echo(u8),

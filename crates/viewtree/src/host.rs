@@ -12,7 +12,7 @@ use crate::asks::{Answerable, Answerer, Arrival, Asks, Handle, Kinded};
 use crate::at::{At, Frontier, ReadAt};
 use crate::node::{Never, On};
 use crate::patch;
-use crate::program::{Covered, Frame, Hearing, Program, Runtime, Source, Whose};
+use crate::program::{Aged, Covered, Frame, Hearing, Program, Runtime, Source, Whose};
 use crate::state::ObjectKey;
 use crate::subpatch::SubPatch;
 
@@ -122,7 +122,7 @@ pub struct Host<P: Hosted> {
     pressed: BTreeMap<u32, BTreeSet<Handle>>,
     /// The asks that are the person's and are not yet answered, those of the opening and of their own steps among
     /// them: the answer to one is the person's, not a reading.
-    theirs: BTreeSet<Handle>,
+    theirs: BTreeMap<Handle, Aged<P::Effect>>,
 }
 
 impl<P: Hosted> Host<P> {
@@ -137,7 +137,7 @@ impl<P: Hosted> Host<P> {
             last: BTreeMap::new(),
             subs: Vec::new(),
             pressed: BTreeMap::new(),
-            theirs: BTreeSet::new(),
+            theirs: BTreeMap::new(),
         };
         let patches = host.took(frame, Asker::Led).0;
         Ok((host, patches))
@@ -277,9 +277,12 @@ impl<P: Hosted> Host<P> {
     fn name(&mut self, handle: Handle, named: &mut Named) -> Option<P::Slot> {
         let (slot, arrival) = self.asks.resolve(handle)?;
         let hearing = match arrival {
-            Arrival::Once if self.theirs.remove(&handle) => Hearing::Asked,
+            Arrival::Once => match self.theirs.remove(&handle) {
+                Some(ask) => Hearing::Asked(ask.after),
+                None => Hearing::Reading,
+            },
             Arrival::First => Hearing::Load,
-            Arrival::Once | Arrival::Later => Hearing::Reading,
+            Arrival::Later => Hearing::Reading,
         };
         *named = Named {
             handle: Some(handle),
@@ -301,7 +304,7 @@ impl<P: Hosted> Host<P> {
             self.asks.took(handle);
         }
         let own = match named.hearing {
-            Hearing::Asked => Hearing::Asked,
+            Hearing::Asked(after) => Hearing::Asked(after),
             Hearing::Own | Hearing::Reading | Hearing::Load => Hearing::Own,
         };
         let (hearing, covered) = match read {
@@ -353,7 +356,7 @@ impl<P: Hosted> Host<P> {
 
     /// The frame's listeners and effects as the host reads them, which names each ask by a handle;
     /// its patches, and the handles a press that made the frame waits for. `whose` says which of them are the person's, and an ask of the
-    /// same kind as one of theirs that waits is theirs too: it is that one, made again.
+    /// same kind as one of theirs that waits is theirs too: it is that one, made again. If it is equal to that one, it is as old.
     fn took(
         &mut self,
         frame: Frame<P::Effect, P::Slot, P::Sub>,
@@ -368,14 +371,14 @@ impl<P: Hosted> Host<P> {
                 }),
                 SubPatch::Stop { slot } => asks.stop(&slot).map(|slot| SubPatch::Stop { slot }),
             }));
-        let mut asked = BTreeSet::new();
+        let mut asked = BTreeMap::new();
         let told: Vec<_> = frame
             .effects
             .into_iter()
-            .map(|effect| {
-                P::told(effect, |ask| {
+            .map(|made| {
+                P::told(made.effect.clone(), |ask| {
                     let handle = asks.once(ask);
-                    asked.insert(handle);
+                    asked.insert(handle, made.clone());
                     handle
                 })
             })
@@ -387,24 +390,36 @@ impl<P: Hosted> Host<P> {
                 Answerer::Keeping(handle) => keeps.insert(handle),
             };
         }
-        let own = match whose {
-            Asker::Step => asked.clone(),
-            Asker::Led => &asked - &clocks,
-            Asker::Outside => BTreeSet::new(),
+        let own = |handle: &Handle| match whose {
+            Asker::Step => true,
+            Asker::Led => !clocks.contains(handle),
+            Asker::Outside => false,
         };
         let waited: BTreeSet<_> = self
             .theirs
-            .iter()
+            .keys()
             .filter_map(|&handle| self.asks.kind(handle))
             .collect();
-        let again = asked.iter().copied().filter(|&handle| {
+        let again = |handle: Handle| {
             self.asks
                 .kind(handle)
                 .is_some_and(|kind| waited.contains(kind))
-        });
-        self.theirs.extend(again.chain(own));
+        };
+        let handles = asked.keys().copied().collect();
+        asked.retain(|handle, _| own(handle) || again(*handle));
+        for ask in asked.values_mut() {
+            let same = self
+                .theirs
+                .values()
+                .filter(|held| held.effect == ask.effect);
+            ask.after = same.map(|held| held.after).fold(ask.after, Ord::min);
+        }
+        self.theirs.append(&mut asked);
         self.effects.extend(told);
-        (frame.patches, if keeps.is_empty() { asked } else { keeps })
+        (
+            frame.patches,
+            if keeps.is_empty() { handles } else { keeps },
+        )
     }
 }
 
