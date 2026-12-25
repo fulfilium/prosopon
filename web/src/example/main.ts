@@ -72,16 +72,19 @@ globalThis.fetch = (input, init) => {
 
 const written = sources.page(OFFICE, plain.toast)
 
+// The Dial page's picture, given the time and the colours of the look.
+const drawn: canvas.Picture = ({ props, wide, high, now, ink }) => dial(props, now / 1000, wide, high, ink("--note"), ink("--act"))
+
 // The pages, by the name `?page=` gives. The About page only reads what the office answers, and its chrome is told the person's
-// time zone. The Lines page keeps its place in the address. The Dial page draws a picture, whose time and colours it is
-// given here.
+// time zone. The Lines page keeps its place in the address. The Dial page shows one picture twice: for show, and as
+// a clock, which is a reading.
 const PAGES = {
   example: { make: (flags: string) => new ExamplePage(flags), flags: () => JSON.stringify({ actor: "ada", epoch: Date.now(), store: JSON.parse(office.frame()) }) },
   about: { make: (flags: string) => new AboutPage(flags), flags: () => JSON.stringify(-new Date().getTimezoneOffset()) },
   lines: { make: (flags: string) => new LinesPage(flags), flags: () => JSON.stringify({ hash: location.hash }), address: sources.address },
   dial: {
     make: (flags: string) => new DialPage(flags),
-    parts: canvas.parts({ dial: ({ props, wide, high, now, ink }) => dial(props, now / 1000, wide, high, ink("--note"), ink("--act")) }),
+    parts: canvas.parts({ dial: drawn, clock: { reading: drawn } }),
   },
 }
 const asked = new URLSearchParams(location.search).get("page")
