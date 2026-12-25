@@ -412,7 +412,8 @@
 }
 
 /* Open and shut a body (`Disclosure`): a full-width header with a chevron at its end. `aria-expanded` turns the
-   chevron a quarter turn over `--m-answer`, which is 0 under reduced motion. */
+   chevron a quarter turn over `--m-answer`, which is 0 under reduced motion. The line of a cut list (`Rows::first`)
+   is one too. */
 .fold {
   display: flex;
   align-items: center;
@@ -1506,7 +1507,7 @@ body:has(#view.tiled) {
   height: auto;
 }
 
-.shell:has(> .layout-tiles.wide) {
+.shell:has(> .layout-tiles.wide, > .layout-column > .layout-tiles.wide) {
   max-width: 74rem;
 }
 
@@ -1624,7 +1625,8 @@ body:has(#view.tiled) {
 }
 
 .pile:not(.numbered) > * + *::before,
-.shell > .masthead:has(+ .layout-column > .group:first-child)::after {
+.shell > .masthead:has(+ .layout-column > .group:first-child)::after,
+.shell > .masthead:has(+ .layout-tiles.wide > .group:first-child)::after {
   content: "";
   background-image: var(--rule-drawn);
   background-repeat: round no-repeat;
@@ -1940,13 +1942,15 @@ body:has(#view.tiled) {
 }
 
 /* A head over groups. A look whose groups have no ground draws a rule between. */
-.shell > .masthead:has(+ .layout-column > .group:first-child) {
+.shell > .masthead:has(+ .layout-column > .group:first-child),
+.shell > .masthead:has(+ .layout-tiles.wide > .group:first-child) {
   margin-bottom: var(--s-section);
   padding-bottom: var(--head-gap);
   position: relative;
 }
 
-.shell > .masthead:has(+ .layout-column > .group:first-child)::after {
+.shell > .masthead:has(+ .layout-column > .group:first-child)::after,
+.shell > .masthead:has(+ .layout-tiles.wide > .group:first-child)::after {
   position: absolute;
   bottom: 0;
   inset-inline: calc(-1 * var(--rule-past));
