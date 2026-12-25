@@ -173,7 +173,7 @@ fn writing(title: &str, bar: Bar<()>) -> Node<()> {
         title,
         bar,
         Body::Writing(
-            crate::sentence("Two cups of flour, one egg."),
+            crate::sentence(crate::Telling::Read, "Two cups of flour, one egg."),
             Write::new(&words, |_| (), "Send", send),
         ),
     )
@@ -191,7 +191,7 @@ fn at_the_edges() -> [(&'static str, Node<()>); 4] {
                     .beside("More", Go::Link("#/more".into())),
                 Body::Acting(
                     crate::column([
-                        ("words", crate::sentence(ADDRESS)),
+                        ("words", crate::sentence(crate::Telling::Read, ADDRESS)),
                         (
                             "row",
                             crate::row([
@@ -234,7 +234,7 @@ fn at_the_edges() -> [(&'static str, Node<()>); 4] {
 /// The frame in each of its states.
 #[must_use]
 pub(crate) fn catalogue() -> Vec<Catalogued> {
-    let body = || crate::sentence("Two cups of flour, one egg.");
+    let body = || crate::sentence(crate::Telling::Read, "Two cups of flour, one egg.");
     let long =
         || crate::column((1..=30).map(|n| (n.to_string(), crate::label(format!("Recipe {n}")))));
     crate::catalogue::states(

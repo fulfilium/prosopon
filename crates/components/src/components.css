@@ -1523,6 +1523,11 @@ body:has(#view.tiled) {
 .facts {
   margin: 0;
   min-width: 0;
+}
+
+/* The small type: a title's facts, and a paragraph told as a note or a state. */
+.facts,
+.sentence.small {
   font: var(--t-note);
   color: var(--note);
   overflow-wrap: anywhere;
@@ -1537,13 +1542,10 @@ body:has(#view.tiled) {
   margin: 0;
 }
 
-/* A line with a link in it is as high as a thumb needs, so two links never crowd. */
-:is(.sentence, .facts):has(.link) {
-  line-height: var(--tap);
-}
-
-/* A link's words run with the sentence; its padding makes each of its lines as high as a thumb needs. */
+/* A link's words run with the sentence. Its padding is what a thumb takes, and its own line height makes each line that
+   holds it as high, so two links never crowd and the lines without one stand as close as the type has them. */
 .link {
+  line-height: var(--tap);
   padding-block: calc((var(--tap) - 1.15em) / 2); /* em: the height of its letters */
   color: var(--act);
   text-underline-offset: 0.2em; /* em: under its words */

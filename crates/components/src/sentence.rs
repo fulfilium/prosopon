@@ -1,16 +1,18 @@
 use partnames::node::text;
-use partnames::{Node, view};
+use partnames::{Attr, Moment, Node, view};
 
 use crate::catalogue::Catalogued;
 use crate::go::Go;
+use crate::instant::instant;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Run {
     Words(String),
     Link { words: String, to: String },
+    Instant(Moment),
 }
 
-/// Words and links.
+/// Words, links, instants.
 ///
 /// It reads as its words, in order. Sentences in a list join into one, and plain words are a sentence with no link.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,6 +41,13 @@ impl FromIterator<Sentence> for Sentence {
             }
         }
         Self(runs)
+    }
+}
+
+/// The browser writes the instant's words, as [`instant`](crate::instant) does.
+impl From<Moment> for Sentence {
+    fn from(moment: Moment) -> Self {
+        Self(vec![Run::Instant(moment)])
     }
 }
 
@@ -96,16 +105,13 @@ impl Sentence {
                     ));
                     linked = true;
                 }
+                Run::Instant(moment) => held.push(instant(*moment)),
                 Run::Words(words) => {
-                    let after_link = matches!(
-                        at.checked_sub(1).map(|i| &self.0[i]),
-                        Some(Run::Link { .. })
-                    );
-                    let before_link = matches!(self.0.get(at + 1), Some(Run::Link { .. }));
-                    let start = if after_link {
-                        words.find(breaks).unwrap_or(words.len())
-                    } else {
+                    // What is held is the link or instant that these words touch.
+                    let start = if held.is_empty() {
                         0
+                    } else {
+                        words.find(breaks).unwrap_or(words.len())
                     };
                     let (stuck, rest) = words.split_at(start);
                     if !stuck.is_empty() {
@@ -114,7 +120,8 @@ impl Sentence {
                     if rest.is_empty() {
                         continue;
                     }
-                    let end = if before_link {
+                    // Words never follow words, so a run after these is a link or an instant.
+                    let end = if at + 1 < self.0.len() {
                         rest.char_indices()
                             .rfind(|(_, c)| breaks(*c))
                             .map_or(0, |(i, c)| i + c.len_utf8())
@@ -146,15 +153,31 @@ fn join<A: Clone + 'static>(nodes: &mut Vec<Node<A>>, held: &mut Vec<Node<A>>, l
     }
 }
 
-/// A paragraph. It brings no margin, so what holds it parts it from the next.
+/// Type and role.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Telling {
+    /// A page's own words.
+    Read,
+    /// The small type of facts.
+    Note,
+    /// Small, with the role `status`: "Kept" beside an act.
+    Status,
+}
+
+/// A paragraph. It has no margin.
 ///
 /// ```
-/// use components::{link, sentence};
-/// let by = sentence::<()>([link("Ada", "/ada")]);
+/// use components::{Telling, sentence};
+/// sentence::<()>(Telling::Status, "Kept");
 /// ```
 #[must_use]
-pub fn sentence<A: Clone + 'static>(words: impl Into<Sentence>) -> Node<A> {
-    view! { P "sentence" [words.into().nodes()] }
+pub fn sentence<A: Clone + 'static>(telling: Telling, words: impl Into<Sentence>) -> Node<A> {
+    let words = words.into().nodes();
+    match telling {
+        Telling::Read => view! { P "sentence" [words] },
+        Telling::Note => view! { P "sentence small" [words] },
+        Telling::Status => view! { P "sentence small" {Attr::Role => "status"} [words] },
+    }
 }
 
 /// The sentence in each of its states.
@@ -162,6 +185,8 @@ pub fn sentence<A: Clone + 'static>(words: impl Into<Sentence>) -> Node<A> {
 pub(crate) fn catalogue() -> Vec<Catalogued> {
     let ada = || link("Ada Lovelace", "#ada");
     let kitchen = || link("the kitchen", "#kitchen");
+    // As `instant`'s own state: a picture of this year's would change at the new year.
+    let past_year = || Sentence::from(Moment(1_737_399_840_000));
     crate::catalogue::states(
         "sentence",
         [
@@ -171,39 +196,71 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
                     (
                         "key",
                         sentence(
+                            Telling::Read,
                             "The spare key is under the second stone by the door, where the ivy starts.",
                         ),
                     ),
                     (
                         "lamp",
-                        sentence("The lamp in the hall goes out by itself after a minute."),
+                        sentence(
+                            Telling::Read,
+                            "The lamp in the hall goes out by itself after a minute.",
+                        ),
                     ),
                 ]),
             ),
             (
                 "links in it",
-                sentence([
-                    "Belongs to ".into(),
-                    ada(),
-                    ", kept in ".into(),
-                    kitchen(),
-                    " (".into(),
-                    link("since May", "#may"),
-                    ").".into(),
-                ]),
+                sentence(
+                    Telling::Read,
+                    [
+                        "Belongs to ".into(),
+                        ada(),
+                        ", kept in ".into(),
+                        kitchen(),
+                        " (".into(),
+                        link("since May", "#may"),
+                        ").".into(),
+                    ],
+                ),
             ),
             (
                 "a link longer than its line, and a word with no place to break",
-                sentence([
-                    "Read ".into(),
-                    link(
-                        "everything that was ever written down about the second stone by the door",
-                        "#stone",
-                    ),
-                    ", or https://example.test/notes/the-second-stone-by-the-door-and-the-ivy"
+                sentence(
+                    Telling::Read,
+                    [
+                        "Read ".into(),
+                        link(
+                            "everything that was ever written down about the second stone by the door",
+                            "#stone",
+                        ),
+                        ", or https://example.test/notes/the-second-stone-by-the-door-and-the-ivy"
+                            .into(),
+                    ],
+                ),
+            ),
+            (
+                "small, words",
+                sentence(
+                    Telling::Note,
+                    "Counted once a day, from what each cook wrote down.",
+                ),
+            ),
+            (
+                "small, with a link on one of its lines",
+                sentence(Telling::Note, [
+                    "Counted once a day, from what each cook wrote down after the meal. A dish that \
+                     was cooked twice counts twice, and one that was only planned does not count. The "
                         .into(),
+                    link("whole list", "#list"),
+                    " has every dish.".into(),
                 ]),
             ),
+            (
+                "small, with an instant",
+                sentence(Telling::Note, ["As of ".into(), past_year(), ".".into()]),
+            ),
+            ("a status", sentence(Telling::Status, "Kept")),
         ],
     )
 }
