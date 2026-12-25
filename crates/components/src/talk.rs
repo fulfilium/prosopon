@@ -30,7 +30,7 @@ pub enum By {
     Other(String),
 }
 
-/// How far a message has got.
+/// How far a message is.
 /// It is saved, or it is as far as these words say ("With them").
 /// The words are an answer to the reader's write, so a program that says them keeps the message in
 /// [`Program::unanswered`](viewtree::Program::unanswered) until it does; otherwise they wait behind "1 update".

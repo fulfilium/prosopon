@@ -160,6 +160,41 @@ pub fn code_is_a_named_picture<M>(view: &Node<M>, words: &str) {
     );
 }
 
+/// Every place that `view` draws on a scale, as its class and what the look reads as `--p`, in order.
+#[must_use]
+pub fn places<M>(view: &Node<M>) -> Vec<(String, String)> {
+    let mut all = Vec::new();
+    elements(view, &mut all);
+    all.into_iter()
+        .filter_map(|e| {
+            let at = e
+                .attrs
+                .into_iter()
+                .find(|(a, _)| *a == Attr::Data("prop-p"))?;
+            Some((e.class, at.1))
+        })
+        .collect()
+}
+
+/// A line over time is one picture, which a reader without eyes hears as `said`, and it is the same picture when it is
+/// put together from its two parts at any moment: `cut` draws it from the two sides of a cut, `whole` in one.
+#[doc(alias = "steps")]
+pub fn steps_cut_in_two_is_one_line<M: std::fmt::Debug>(
+    whole: &Node<M>,
+    cut: &Node<M>,
+    said: &str,
+) {
+    assert_eq!(format!("{whole:?}"), format!("{cut:?}"));
+    let mut all = Vec::new();
+    elements(whole, &mut all);
+    let pictures: Vec<_> = all
+        .into_iter()
+        .filter(|e| e.attrs.contains(&(Attr::Role, "img".to_owned())))
+        .map(|e| e.label)
+        .collect();
+    assert_eq!(pictures, [Some(said.to_owned())]);
+}
+
 /// An option of a chip row is pressed exactly when `lit` holds it.
 ///
 /// `lit_in_order` says which are held, for each option in order.
