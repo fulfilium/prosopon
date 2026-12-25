@@ -14,7 +14,7 @@ use components::{
 };
 use components::{By, Message, Reached, talk};
 use components::{
-    Chosen, Disclosure, Fold, Folds, Go, Header, Press, Role, Switch, Tick, button,
+    Chosen, Disclosure, Fold, Folds, Go, Press, Role, Shows, Switch, Tick, button,
     button_unavailable, checkbox, chips, choice, entry, label, toggle, unfolds,
 };
 use components::{Places, Share, Sign, Steps, item, steps};
@@ -52,10 +52,10 @@ enum Head {
 }
 
 impl Head {
-    fn header(self) -> Header {
+    fn header(self) -> Shows {
         match self {
-            Head::Words => Header::from("Details"),
-            Head::Drawn => Header::drawn(
+            Head::Words => Shows::from("Details"),
+            Head::Drawn => Shows::drawn(
                 "More",
                 vec![el::<Never>(Tag::Span).set(Class, "icon").node()],
             ),

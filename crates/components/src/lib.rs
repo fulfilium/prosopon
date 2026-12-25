@@ -40,7 +40,7 @@ pub use catalogue::Catalogued;
 pub use checkbox::{Tick, checkbox};
 pub use choice::{Chosen, chips, choice, choice_of_lines};
 pub use code::{Code, TooLong, code};
-pub use disclosure::{Disclosure, Fold, Header, Press};
+pub use disclosure::{Disclosure, Fold, Press};
 pub use field::{
     AnyKind, Case, Date, Days, Field, Heard, Keyed, Kind, Said, Typed, Unkeyed, entry, field,
 };
@@ -49,7 +49,7 @@ pub use go::Go;
 pub use inset::Inset;
 pub use instant::instant;
 pub use item::{Item, item};
-pub use label::{Count, Label, label};
+pub use label::{Count, Label, Shows, label};
 pub use layers::{Focus, Key, Layer, LayerId, Layers, Opener, Told};
 pub use layout::{
     Layout, Rows, column, halves, numbered, row, rows, section, stack, tiles, wide_tiles,
