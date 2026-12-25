@@ -173,9 +173,15 @@ where it stands; a page that opens does not, and what a person removed is gone a
   button that takes it away. A card has no edge. Between two rows stands one rule, or space.
 - **A talk** is a sequence of messages: who, when, and in which words. What stands over a
   message follows from the message before it: its time, where an hour or more lies between them, and who says it, there
-  and where another person begins. So a message that comes changes itself and at most the one after it. What the person said stands at the end side on `chosen`, and what others said at the start side on `fill`;
+  and where another person begins. So a message that comes changes no time and no name but its own and those of the one after it. What the person said stands at the end side on `chosen`, and what others said at the start side on `fill`;
   the first bubble of a person has one small corner at that side. A name stands over a run only when more than one other
-  person writes, and a screen reader hears it always.
+  person writes, and a screen reader hears it always. How far the person's own words have got ("Not saved yet", "With them")
+  stands once, under the last message it holds for. When it goes from one message to the next, the messages above close up by its
+  line. That is an answer to what the person wrote, so it does not wait (`Program::unanswered`).
+- **A talk keeps its end in sight.** A page with one talk opens at its end. While the end is in view, it is the place the
+  reader holds: it stays where it is on the glass when a message comes, the keyboard opens or the text gets larger. A reader who
+  has scrolled up holds what they read, and is told "1 new". What the person sends shows the end from anywhere in the talk,
+  and with it the rows that waited, because the person has left the place these waited for.
 
 ### What the person sees
 
@@ -187,10 +193,10 @@ Send, a tick and Save take at once. "On its way" and "done" look the same on pur
 | cannot be done yet | the field is empty and Send is quiet; a screen reader says "Write a message first" | Save is quiet, with the reason under its name: "Give it a title first", "Time is a whole number of minutes"; once the person has left the time, its edge is red and the reason stands under it too | does not happen |
 | just tapped (within 100 ms) | Send sinks a little and darkens | Save sinks a little and darkens | the row takes the fill tone |
 | on its way | the bubble stands at the end of the talk, the field is empty | the sheet leaves, the recipe has its new facts | the box is ticked, the words go to the note tone |
-| not saved after 10 s | "Not saved yet. Still trying." once, at the end of the talk, in room that is always kept | the same words where the facts stand; in a list they would change a row that nobody touched, so they wait behind "1 update" and "Show" | does not happen: a tick is this page's own, and a reload loses it |
+| not saved after 10 s | "Not saved yet. Still trying." once, under the last message it holds for; the room under the last message is always kept | the same words where the facts stand; in a list they would change a row that nobody touched, so they wait behind "1 update" and "Show" | does not happen: a tick is this page's own, and a reload loses it |
 | kept, no connection | "No connection. What you write is kept here." at the foot, over the field | a line at the foot of the page, in the words of the page: "Offline. Your changes go when the connection is back. Keep this page open until then." | does not happen |
 | refused | a sign and the reason under the bubble ("Too many messages at once. Wait a minute."), and "Try again" | a sign and the reason where the facts stand ("Only the people of this box may change it."); Edit opens the form as the person left it | does not happen |
-| done | as on its way | as on its way | as on its way |
+| done | as on its way; a program that knows more says it once, under the last message it holds for ("With them") | as on its way | as on its way |
 | undone | not here: a message that was sent stays | Edit again | the same tap |
 
 The offline line asks nothing of the reader, so it is as quiet as "Not saved yet": the note tone on the page's own ground.
@@ -201,8 +207,8 @@ In a talk it stands on the field, so it never covers Send and never moves it.
 
 ### Orders of events
 
-- **Two messages, one after the other.** They stand in the order in which they were tapped. "Not saved yet" is one line for
-  all of them.
+- **Two messages, one after the other.** They stand in the order in which they were tapped. "Not saved yet" is said once
+  for all of them, under the last.
 - **The first is refused and the second is not.** The refused one keeps its place, with its reason under it.
 - **The answer was lost, and the person taps "Try again".** It sends the same message, so it can arrive once only. A message
   must carry an identity of its own from the first tap; in `talk` that is its key in the optic, "Try again" gives
