@@ -87,9 +87,11 @@ export namespace device {
     })
 
   // All that `asks` asks for, or nothing of it. A browser can refuse a write as it is asked for, with an exception, and
-  // would then commit what was asked for before it. The commit is asked for in the task of the last request.
+  // would then commit what was asked for before it. The commit is asked for in the task of the last request. When the
+  // browser has ended the transaction by itself, `tx.error` says why, and the request only that it was ended.
   const whole = async <V>(tx: IDBTransaction, asks: () => V | Promise<V>): Promise<V> => {
     const asked = await (async () => asks())().catch(x => {
+      if (tx.error !== null) throw tx.error
       tx.abort()
       throw x
     })
