@@ -1414,8 +1414,9 @@ body:has(#view.tiled) {
 .unfolds-foot > .button {
   align-self: flex-start;
   margin-inline-start: calc(-1 * var(--s-with));
-  max-width: calc(100% + 2 * var(--s-with)); /* so that a word with no place to break breaks in it */
+  max-width: calc(100% + 2 * var(--s-with));
   white-space: normal;
+  overflow-wrap: anywhere; /* a word with no place to break breaks in it */
 }
 
 .layout-row {
@@ -1427,6 +1428,10 @@ body:has(#view.tiled) {
 
 /* A field in a row takes the room that is left, and what stands beside it is level with its foot, where its control
    is, not with the middle of label and control. */
+.layout-row > * {
+  max-width: 100%; /* so that a word longer than the row breaks */
+}
+
 .layout-row:has(> .field) {
   align-items: flex-end;
 }
@@ -2044,7 +2049,7 @@ body:has(#view.tiled) {
 
 .shell .titled {
   flex: 1 1 0;
-  min-width: min-content;
+  max-width: 100%; /* so that a word longer than the page breaks in it */
 }
 
 .titled > .facts {
@@ -2072,6 +2077,7 @@ body:has(#view.tiled) {
 
 .masthead:has(> .button) > .titled > * {
   width: min-content;
+  max-width: 100%;
   min-width: calc(100% + var(--lead, 0px)); /* a run of facts hangs out by its lead */
 }
 
