@@ -1,6 +1,6 @@
-// The deck's page: the framework's host over the deck's program (`crates/prosopon-slides`) and the four things this page
-// gives it. The deck is `deck.typ`, which `typeset` compiles in the page: each slide's block is a page of it, and the
-// program's ask for its pages is answered with their count and notes. The program names the keys it listens to, and
+// The deck's page: the framework's host over the deck's program (`crates/prosopon-slides`) and what this page gives
+// it. The deck is `deck.typ`, which `typeset` compiles in the page: each slide's block is a page of it, and the
+// effect of the program's own, `Pages`, is told their count and notes. The program names the keys it listens to, and
 // `sources.keys` hears them. It asks the address to hold the slide (`Replace`), which is `history.replaceState`, and is
 // told when the address moves (`sources.address`). A deck the address names has its place in the server that served the page
 // (`serve.mjs`): the program writes it with a POST and hears it as a stream, which `sources.open` keeps open. It reaches
@@ -11,6 +11,7 @@ import plain from "../prosopon/plain"
 import sources from "../prosopon/sources"
 import typeset from "../prosopon/typeset"
 import type { Input, Sub } from "../wire/generated/prosopon"
+import type { Note, Own } from "../wire/generated/slides"
 import type { Answer, Handle } from "../wire/generated/viewtree"
 import init, { SlidesPage } from "./slides.js"
 
@@ -26,9 +27,6 @@ const deck = typeset.of({
   fonts: ["DejaVuSans.ttf", "DejaVuSans-Bold.ttf", "DejaVuSansMono.ttf"].map(font => here(`./typst/${font}`)),
 })
 
-// `/pages/<label>`: the deck's pages, with the metadata the source labels so.
-const PAGES = /^\/pages\/([\w-]+)$/
-
 // The deck posts its place to the server that served the page, which answers with the place it kept.
 const write = (path: string, body: unknown): Promise<Answer> =>
   effects.heard(fetch(path, { method: "POST", body: JSON.stringify(body) }), async r =>
@@ -43,17 +41,15 @@ const listen = (slot: Handle, source: Source, send: (input: In) => void): (() =>
 
 await init({ module_or_path: new URL("./slides_bg.wasm", import.meta.url) })
 
-plain.mount<never, Source>({
+plain.mount<never, Source, never, Own<Handle>>({
   page: "slides",
   flags: () => JSON.stringify({ hash: location.hash, search: location.search }),
   make: flags => new SlidesPage(flags),
   door: deck.door,
-  ports: {
-    read: path => {
-      const label = PAGES.exec(path)?.[1]
-      return label === undefined ? Promise.resolve(plain.refused(path)) : deck.read(label)
-    },
-    post: write,
+  ports: { post: write },
+  own: {
+    // The values are the source's, which no compiler of this page checks: the program reads each as a `Note` or says why not.
+    Pages: () => deck.read("notes").then(({ pages, metadata }) => ({ pages, metadata: metadata as Note[] })),
   },
   handlers: { Replace: e => history.replaceState(null, "", e.href) },
   listen,

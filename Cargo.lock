@@ -2111,6 +2111,7 @@ dependencies = [
  "proptest",
  "prosopon",
  "serde",
+ "ts-rs",
  "viewtree",
  "wasm-bindgen",
 ]
@@ -3895,6 +3896,7 @@ version = "0.0.0"
 dependencies = [
  "components",
  "prosopon",
+ "prosopon-slides",
  "sourcefield",
  "tileshost",
  "viewtree",

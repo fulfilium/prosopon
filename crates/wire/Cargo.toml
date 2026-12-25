@@ -7,10 +7,11 @@ rust-version.workspace = true
 license.workspace = true
 publish = false
 
-# The libraries whose contract it writes, and nothing they are only tested with: every page is built after this.
+# The libraries whose contract it writes, the example whose page performs effects of its own, and nothing they are only tested with: every page is built after this.
 [dependencies]
 components = { path = "../components" }
 prosopon = { path = "../prosopon" }
+prosopon-slides = { path = "../prosopon-slides" }
 sourcefield = { path = "../sourcefield" }
 tileshost = { path = "../tileshost" }
 viewtree = { path = "../viewtree", features = ["host"] }
