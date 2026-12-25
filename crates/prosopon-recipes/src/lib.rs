@@ -17,8 +17,8 @@ use components::{
     choice, column, entry, field, halves, item, label, list, numbered, page, row, rows, section,
 };
 use prodrome_json::FromJson;
-use prosopon::Reply;
 use prosopon::never::Never;
+use prosopon::{Keeping, Reply, ToastKind};
 use prosopon_store::shelf::{Shelf, Stored};
 use serde::Serialize;
 use viewtree::Handle;
@@ -113,16 +113,18 @@ pub enum Act {
     Share,
     Tick(String),
     Forget,
-    Answered(Ask),
+    Ticked,
+    Forgot(Keeping),
 }
 
 /// What the page waits for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
     Clock,
+    Forget,
 }
 
-viewtree::kinded!(Ask: Clock);
+viewtree::kinded!(Ask: Clock, Forget);
 
 /// What stands over the form of a recipe that is in the box.
 const EDIT: &str = "Edit the recipe";
@@ -237,12 +239,26 @@ impl Page for Recipes {
                 *of = &*of ^ &BTreeSet::from([ingredient]);
                 Recipes::ticked(ticked)
             }),
-            // Every tab starts again when it is done.
             Act::Forget => {
-                effects.push(Effect::Forget);
+                effects.push(Effect::Forget { ask: Ask::Forget });
                 Recipes::screen(Screen::Box)
             }
-            Act::Answered(Ask::Clock) => {
+            Act::Forgot(keeping) => {
+                let words = match keeping {
+                    // Every tab starts again.
+                    Keeping::Kept => None,
+                    Keeping::NoRoom => Some("Not forgotten: this device has no room left."),
+                    Keeping::Barred => {
+                        Some("Not forgotten: this browser does not let the page forget.")
+                    }
+                };
+                effects.extend(words.map(|words| Effect::Toast {
+                    words: words.into(),
+                    kind: ToastKind::Error,
+                }));
+                Update::none()
+            }
+            Act::Ticked => {
                 effects.push(clock());
                 Recipes::ticks(known.ticks.value.saturating_add(1))
             }
@@ -600,14 +616,27 @@ impl HostedPage for Recipes {
     }
 }
 
-/// The page hears only its clock: it keeps nothing by itself and does not keep its place in the address.
+/// The page hears its clock and what came of a forgetting: it keeps nothing by itself and does not keep its place in the
+/// address.
 fn heard(input: &prosopon::Input<Never, Never, Ask, Never>) -> Option<Act> {
     match input {
-        prosopon::Input::Answered { ask, .. } => Some(Act::Answered(*ask)),
-        prosopon::Input::Kept { .. } | prosopon::Input::Moved { .. } => None,
+        prosopon::Input::Answered {
+            ask: Ask::Clock, ..
+        } => Some(Act::Ticked),
+        prosopon::Input::Kept {
+            ask: Ask::Forget,
+            keeping,
+        } => Some(Act::Forgot(*keeping)),
+        prosopon::Input::Answered {
+            ask: Ask::Forget, ..
+        }
+        | prosopon::Input::Kept {
+            ask: Ask::Clock, ..
+        }
+        | prosopon::Input::Moved { .. } => None,
         prosopon::Input::Context(never)
         | prosopon::Input::Held { ask: never, .. }
-        | prosopon::Input::Added { ask: never, .. }
+        | prosopon::Input::Changed { ask: never, .. }
         | prosopon::Input::Heard { ask: never, .. }
         | prosopon::Input::Opened { ask: never }
         | prosopon::Input::Lost { ask: never } => match *never {},
@@ -669,11 +698,16 @@ impl RecipesOffice {
         })
     }
 
-    /// What to keep of a send.
-    pub fn things(&self, body: &str) -> Result<String, String> {
+    /// What to keep of a send: each fact as a root, since none is ever replaced.
+    pub fn roots(&self, body: &str) -> Result<String, String> {
         let sent = prosopon_store::office::Sent::read(body)?;
         let things = office::things(sent.prints());
-        json(&things.iter().map(prosopon::Named::from).collect::<Vec<_>>())
+        json(
+            &things
+                .into_iter()
+                .map(prosopon::Root::from)
+                .collect::<Vec<_>>(),
+        )
     }
 
     /// Takes what the device keeps.

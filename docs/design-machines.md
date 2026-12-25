@@ -562,6 +562,9 @@ permission the press is not decided: nothing on the page changes, and one line s
 answer. This is also why the map above never passes the last sample made: after a hold, it would put the
 next press in the future.
 
+**What the fold of a log takes from the time is written down before the clock ends**: a recording that filled
+its tape stopped by the time alone, so the program adds that stop to the log while the clock still says when.
+
 **How it is wired.** The model of the page's program holds `Sends<Decision, N>`; `update` reserves,
 sends into bytes and answers with an effect that carries them. The script posts the bytes, in the order of
 the effects, and does not read them. The worklet's module holds the machine and its `Queue<Decision, N>`. Its script

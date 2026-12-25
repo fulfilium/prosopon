@@ -429,6 +429,30 @@ phone.scene("a page that may keep nothing says so at the write and under More", 
   await undo();
 });
 
+phone.scene("a forgetting that the browser refuses says so, and the box is as it was", async () => {
+  await open();
+  await add(page, "Ada's flatbread");
+  const forget = async (): Promise<void> => {
+    await tap("More");
+    await tap("Forget everything");
+    await says("This cannot be undone.");
+    await page.clickNode(MENU_ACT);
+  };
+  const refuses = (name: string): Promise<unknown> =>
+    page.evaluate(`IDBObjectStore.prototype.clear = () => { throw new DOMException("no", ${JSON.stringify(name)}); }`);
+  await refuses("QuotaExceededError");
+  await forget();
+  await says("Not forgotten: this device has no room left.");
+  await says("Ada's flatbread");
+  await still();
+  await shot("not-forgotten");
+  await refuses("SecurityError");
+  await forget();
+  await says("Not forgotten: this browser does not let the page forget.");
+  await page.reload();
+  await says("Ada's flatbread");
+});
+
 phone.scene("everything is forgotten, in every tab", async () => {
   await open();
   const other = await phone.tab();
