@@ -1,3 +1,5 @@
+use components::{Fold, Folds};
+use prodrome::event::Hash;
 use prodrome::fpl;
 use prodrome::literal::Datetime;
 use prodrome_json::FromJson;
@@ -21,6 +23,9 @@ pub struct Opening {
     pub now: String,
 }
 
+/// The long notes a person opened, each by its event's object.
+pub type Notes = Folds<Hash, 64>;
+
 #[derive(Debug, Clone)]
 pub enum Model {
     /// The fragment names a store this page cannot fetch, or the page moved to stores it cannot show.
@@ -32,6 +37,7 @@ pub enum Model {
         scope: Box<Scope>,
         route: Route,
         load: Load,
+        notes: Box<Notes>,
     },
 }
 
@@ -67,6 +73,7 @@ impl Model {
                     scope,
                     route,
                     load,
+                    notes: Box::default(),
                 };
                 (open, Vec::new())
             }
@@ -83,6 +90,7 @@ impl Model {
                     scope,
                     route,
                     load,
+                    notes: Box::default(),
                 };
                 (open, asked)
             }
@@ -113,7 +121,15 @@ impl Model {
                 }
                 return asked;
             }
-            (Model::Refused(_), Msg::Moved(_) | Msg::Answered(..)) => {}
+            (Model::Open { notes, .. }, Msg::Flip(event)) => {
+                let want = notes.of(&event, Fold::Shut).flip();
+                // With 64 notes open, another stays shut.
+                let _ = notes.set(event, want);
+                // A shut fold reads as one never set, so only the open ones are held.
+                let open = notes.set_ones().into_iter();
+                notes.follow(open.filter_map(|(key, fold)| (fold == Fold::Open).then_some(key)));
+            }
+            (Model::Refused(_), Msg::Moved(_) | Msg::Answered(..) | Msg::Flip(_)) => {}
         }
         Vec::new()
     }

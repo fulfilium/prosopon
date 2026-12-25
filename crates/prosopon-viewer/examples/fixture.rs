@@ -1,4 +1,4 @@
-//! Writes the fixture stores of the tests, `rooted/`, `unrooted/`, `tampered/`, `east/` and `west/`, into the directory named by the
+//! Writes the fixture stores of the tests, `noted/`, `rooted/`, `unrooted/`, `tampered/`, `east/` and `west/`, into the directory named by the
 //! argument, so the browser scene serves the stores the Rust scene reads (`tests/support/fixture.rs`). `pair.json` holds the geneses
 //! of `east` and `west`, which a nonce makes new at each write and which the scene names an objective by. `long/` is a list of
 //! `LONG` rows, which only the measure reads, so the tests do not write it.
