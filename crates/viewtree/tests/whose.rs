@@ -1,7 +1,9 @@
 //! Whose a reading is, at the host's door: a list whose one listener brings the whole of it, with
 //! the state each was read at, and whose button asks for it sorted, again at each reading until
-//! the sorted list comes. The page may also open with an ask, or with a clock whose every tick asks.
-//! The runtime's laws (`still.rs`) hold what follows from a state; here the host finds that state out.
+//! the sorted list comes or is refused. An ask for the sorted list names the reading that it was
+//! made from, and an answer to any other name is dropped. The page may also open with an ask, or
+//! with a clock whose every tick asks. The runtime's laws (`still.rs`) hold what follows from a
+//! state; here the host finds that state out.
 
 use prodrome_json::FromJson;
 use serde::Serialize;
@@ -16,7 +18,8 @@ use viewtree::{
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Slot {
     Rows,
-    Sorted,
+    /// The list sorted, by the length of the reading to sort.
+    Sorted(usize),
     More,
     Tick,
 }
@@ -93,6 +96,7 @@ enum Msg {
     Read(Slot, Option<Vec<u8>>),
 }
 
+#[derive(Clone)]
 enum Effect {
     Ask(Slot),
     Wait,
@@ -101,12 +105,24 @@ enum Effect {
 #[derive(Clone, Default)]
 struct Shown {
     rows: Vec<u8>,
-    sorted: Option<Vec<u8>>,
-    sorting: bool,
+    /// The sorted list, which stands under the list itself.
+    sorted: Vec<u8>,
+    /// What the page says of the sorted list, outside the lists. Any answer ends "sorting".
+    words: &'static str,
+    /// The reading whose sorted list the page waits for.
+    sorting: Option<usize>,
     opening: Opening,
 }
 
 struct List;
+
+/// Asks for the sorted list of the last reading.
+fn sort(shown: &mut Shown) -> Effect {
+    let of = shown.rows.len();
+    shown.sorting = Some(of);
+    shown.words = "sorting";
+    Effect::Ask(Slot::Sorted(of))
+}
 
 impl Program for List {
     type Model = Shown;
@@ -117,13 +133,13 @@ impl Program for List {
     type Sub = u8;
 
     fn init(opening: Opening) -> (Shown, Vec<Effect>) {
-        let shown = Shown {
+        let mut shown = Shown {
             opening,
             ..Shown::default()
         };
         let effects = match opening {
             Opening::Nothing => Vec::new(),
-            Opening::Sorted => vec![Effect::Ask(Slot::Sorted)],
+            Opening::Sorted => vec![sort(&mut shown)],
             Opening::Clock => vec![Effect::Wait],
         };
         (shown, effects)
@@ -131,38 +147,46 @@ impl Program for List {
 
     fn update(shown: &mut Shown, msg: Msg) -> Vec<Effect> {
         match msg {
-            Msg::Sort => shown.sorting = true,
-            Msg::Soon => return vec![Effect::Wait],
-            Msg::Read(Slot::Tick, _) => {
-                return match shown.opening {
-                    Opening::Clock => vec![Effect::Ask(Slot::Sorted), Effect::Wait],
-                    Opening::Nothing | Opening::Sorted => vec![Effect::Ask(Slot::Sorted)],
-                };
+            Msg::Sort => vec![sort(shown)],
+            Msg::Soon => vec![Effect::Wait],
+            Msg::Read(Slot::Tick, _) => match shown.opening {
+                Opening::Clock => vec![sort(shown), Effect::Wait],
+                Opening::Nothing | Opening::Sorted => vec![sort(shown)],
+            },
+            Msg::Read(Slot::Rows, Some(rows)) => {
+                shown.rows = rows;
+                match shown.sorting {
+                    Some(_) => vec![sort(shown)],
+                    None => Vec::new(),
+                }
             }
-            Msg::Read(Slot::Rows, Some(rows)) => shown.rows = rows,
-            Msg::Read(Slot::Sorted, Some(rows)) => {
-                shown.sorted = Some(rows);
-                shown.sorting = false;
-                return match shown.opening {
+            Msg::Read(Slot::Sorted(of), Some(rows)) if shown.sorting == Some(of) => {
+                shown.sorted = rows;
+                shown.sorting = None;
+                shown.words = "";
+                match shown.opening {
                     Opening::Sorted => vec![Effect::Ask(Slot::More)],
                     Opening::Nothing | Opening::Clock => Vec::new(),
-                };
+                }
             }
             Msg::Read(Slot::More, Some(rows)) => {
-                shown.sorted.get_or_insert_default().extend(rows);
-                return Vec::new();
+                shown.sorted.extend(rows);
+                Vec::new()
             }
-            Msg::Read(_, None) => return Vec::new(),
-        }
-        if shown.sorting {
-            vec![Effect::Ask(Slot::Sorted)]
-        } else {
-            Vec::new()
+            Msg::Read(Slot::Sorted(of), None) if shown.sorting == Some(of) => {
+                shown.sorting = None;
+                shown.words = "not sorted";
+                Vec::new()
+            }
+            Msg::Read(Slot::Sorted(_), _) => {
+                shown.words = "";
+                Vec::new()
+            }
+            Msg::Read(Slot::Rows | Slot::More, None) => Vec::new(),
         }
     }
 
     fn view(shown: &Shown) -> Node<Msg> {
-        let rows = shown.sorted.as_ref().unwrap_or(&shown.rows);
         // A row stands above the others and one below, so that whatever comes moves a row in view.
         let row = |key: String| (key.clone(), el(Tag::Li).child(text(key)).node());
         let [top, end] = ["top", "end"].map(|key| row(key.to_owned()));
@@ -172,11 +196,13 @@ impl Program for List {
                     .rows(
                         [top]
                             .into_iter()
-                            .chain(rows.iter().map(|r| row(format!("r{r}"))))
+                            .chain(shown.rows.iter().map(|r| row(format!("r{r}"))))
+                            .chain(shown.sorted.iter().map(|r| row(format!("s{r}"))))
                             .chain([end]),
                     )
                     .node(),
             )
+            .child(el(Tag::P).child(text(shown.words)).node())
             .child(
                 el(Tag::Button)
                     .set(Attr::Class, "sort")
@@ -372,7 +398,7 @@ fn what_the_person_did_elsewhere_never_waits_and_another_s_row_it_brings_is_stil
 fn the_answer_to_an_ask_of_the_opening_is_not_news_nor_is_the_answer_it_leads_to() {
     let mut host = loaded_from("Sorted");
     for rows in [&[1, 2, 9][..], &[3]] {
-        let ask = asked(&mut host)[0];
+        let ask = asked(&mut host).pop().expect("an ask");
         answered(&mut host, ask, rows);
         assert_eq!(host.news(), Ok(nothing_new()));
     }
@@ -390,4 +416,161 @@ fn what_a_clock_asks_is_the_persons_only_if_their_step_began_the_clock() {
         answered(&mut host, ask, &[1, 2, 9]);
         assert_eq!(host.news() == Ok(nothing_new()), theirs);
     }
+}
+
+#[derive(Debug)]
+enum Step {
+    Read(&'static [u8]),
+    /// A press on "Sort".
+    Sort,
+    /// A press on "Sort soon", and its moment passes.
+    Soon,
+}
+
+/// Whether the page shows `words`.
+fn shows(host: &Host<List>, words: &str) -> bool {
+    let page = host.fresh();
+    page.windows(words.len())
+        .any(|part| part == words.as_bytes())
+}
+
+/// The older model drops a sorted list that names a reading which waits, so the page shows the model now. One that it
+/// takes lets in nothing else, and neither does a refusal, which stands outside the lists.
+#[test]
+fn the_answer_to_the_person_is_shown_with_what_it_was_made_from() {
+    let (longer, as_long) = (&[1, 2, 9], &[2, 9]);
+    // What comes, in order, and whether the older model waits for the last ask for the sorted list too.
+    let cases: [(&[Step], bool); 8] = [
+        (&[Step::Read(longer), Step::Sort], false),
+        (&[Step::Read(as_long), Step::Sort], true),
+        // The ask was made before the page fell behind, and is made again.
+        (&[Step::Sort, Step::Read(as_long)], true),
+        // It is made again, by another name.
+        (&[Step::Sort, Step::Read(longer)], false),
+        // Only the older model asked by this name at the press; the model now does at the next reading.
+        (&[Step::Read(longer), Step::Sort, Step::Read(as_long)], true),
+        // A second press, while the first waits for its answer.
+        (&[Step::Read(longer), Step::Sort, Step::Soon], false),
+        (&[Step::Read(as_long), Step::Sort, Step::Soon], true),
+        (
+            &[
+                Step::Read(as_long),
+                Step::Sort,
+                Step::Read(longer),
+                Step::Soon,
+            ],
+            false,
+        ),
+    ];
+    for (steps, taken) in cases {
+        for refused in [false, true] {
+            let mut host = loaded();
+            for step in steps {
+                match step {
+                    Step::Read(rows) => read(&mut host, rows, &[], &[]),
+                    Step::Sort => press(&mut host, 0..20),
+                    Step::Soon => {
+                        press(&mut host, (0..20).rev());
+                        let tick = asked(&mut host).pop().expect("a clock");
+                        answered(&mut host, tick, &[]);
+                    }
+                }
+            }
+            assert_ne!(host.news(), Ok(nothing_new()), "it waits: {steps:?}");
+            let ask = asked(&mut host).pop().expect("an ask");
+            let words = if refused {
+                input(&mut host, &json!({"type": "Loading", "ask": ask}));
+                "not sorted"
+            } else {
+                answered(&mut host, ask, &[4, 5]);
+                "s4"
+            };
+            assert!(shows(&host, words), "{steps:?}, refused: {refused}");
+            let waits = host.show().is_some();
+            assert_eq!(waits, taken || refused, "{steps:?}, refused: {refused}");
+        }
+    }
+}
+
+/// Neither model waits for it: the first ask has a newer one after it, or its answer came by the same name already.
+#[test]
+fn an_answer_that_changes_nothing_lets_in_nothing() {
+    for (first, second, late) in [
+        (&[1, 2, 9][..], &[1, 2, 3, 9][..], 0),
+        (&[1, 9], &[2, 9], 1),
+    ] {
+        let mut host = loaded();
+        read(&mut host, first, &[], &[]);
+        press(&mut host, 0..20);
+        read(&mut host, second, &[], &[]);
+        let asks = asked(&mut host);
+        if late == 1 {
+            answered(&mut host, asks[0], &[4]);
+            assert!(shows(&host, "s4"));
+        }
+        let news = host.news();
+        assert_ne!(news, Ok(nothing_new()));
+        answered(&mut host, asks[late], &[5]);
+        assert_eq!(host.news(), news);
+        assert!(!shows(&host, "s5"));
+    }
+}
+
+/// Two asks are out, and only the older model takes the answer to the first. The answer to the second is dropped by it.
+#[test]
+fn the_newest_answer_is_shown_over_an_older_one() {
+    for newest in [&[4][..], &[5, 4]] {
+        let mut host = loaded();
+        press(&mut host, 0..20);
+        read(&mut host, &[1, 2, 9], &[], &[]);
+        let asks = asked(&mut host);
+        answered(&mut host, asks[0], &[4, 5]);
+        assert!(shows(&host, "s5") && !shows(&host, "r2"));
+        answered(&mut host, asks[1], newest);
+        assert_eq!(host.show(), None, "{newest:?}");
+    }
+}
+
+/// The answer only takes a row from the longer sorted list that waits, and the page shows neither.
+#[test]
+fn an_answer_narrower_than_what_waits_is_shown() {
+    let mut host = loaded_from("Clock");
+    let tick = asked(&mut host)[0];
+    answered(&mut host, tick, &[]);
+    let ask = asked(&mut host)[0];
+    answered(&mut host, ask, &[4, 5]);
+    read(&mut host, &[1, 2, 9], &[], &[]);
+    press(&mut host, 0..20);
+    let ask = asked(&mut host).pop().expect("an ask");
+    assert!(!shows(&host, "s4"));
+    answered(&mut host, ask, &[4]);
+    assert!(shows(&host, "s4"));
+    assert_eq!(host.show(), None);
+}
+
+/// The older model drops an answer that brings no row and only puts them in another order.
+#[test]
+fn an_answer_that_only_reorders_is_shown() {
+    let mut host = loaded();
+    press(&mut host, 0..20);
+    let ask = asked(&mut host).pop().expect("an ask");
+    answered(&mut host, ask, &[4, 5]);
+    read(&mut host, &[1, 2, 9], &[], &[]);
+    press(&mut host, 0..20);
+    let ask = asked(&mut host).pop().expect("an ask");
+    answered(&mut host, ask, &[5, 4]);
+    assert_eq!(host.show(), None);
+}
+
+/// The row that waited is told as new, and the row that only the answer brings is not.
+#[test]
+fn what_an_answer_lets_in_is_told_as_new() {
+    let mut host = loaded();
+    read(&mut host, &[1, 2, 9], &[], &[]);
+    press(&mut host, 0..20);
+    let ask = asked(&mut host).pop().expect("an ask");
+    answered(&mut host, ask, &[1, 2, 9, 7]);
+    let news: Value = serde_json::from_str(&host.news().expect("news")).expect("json");
+    assert_eq!(news, json!({"type": "New", "rows": 1}));
+    assert_eq!(host.show(), None);
 }
