@@ -224,6 +224,9 @@ const NAMED: Record<string, KeySpec> = {
   Home: { key: "Home", code: "Home", keyCode: 36 },
   End: { key: "End", code: "End", keyCode: 35 },
   Backspace: { key: "Backspace", code: "Backspace", keyCode: 8 },
+  PageUp: { key: "PageUp", code: "PageUp", keyCode: 33 },
+  PageDown: { key: "PageDown", code: "PageDown", keyCode: 34 },
+  " ": { key: " ", code: "Space", keyCode: 32, text: " " },
 };
 
 const PUNCTUATION: Record<string, { readonly code: string; readonly keyCode: number }> = {
