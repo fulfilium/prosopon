@@ -137,7 +137,7 @@ const comeBack = `new Promise((done) => {
 
 // The reader's row is the first whole one on the screen. The feed takes lines at its top and two below, so with the
 // reader in the middle all of them come above, and with the reader at the second line some come below.
-for (const [name, at, text] of [["middle", 6, "100%"], ["middle-large", 6, "150%"], ["second", 1, "100%"]] as const) {
+for (const [name, at, text] of [["middle", 6, "100%"], ["middle-large", 6, "150%"], ["second", 1, "100%"], ["second-large", 1, "150%"]] as const) {
   app.scene(`a page that comes back keeps the reader's row where it was, and counts what came (${name})`, async () => {
     await app.page.viewport(PHONE[0], 400);
     await app.page.navigate(BASE);
@@ -152,14 +152,19 @@ for (const [name, at, text] of [["middle", 6, "100%"], ["middle-large", 6, "150%
     const top = `window.row.getBoundingClientRect().top`;
     const before = await app.page.evaluate<number>(top);
     await app.page.screenshot(join(SHOTS, `return-${name}-1-before.png`));
+    await app.page.evaluate(`(window.read = [...document.querySelectorAll(".line")].map((l) => l.textContent), true)`);
     await app.page.evaluate(leave);
     await app.page.waitFor(`/^[2-9] new/.test(window.away.root.querySelector(".standing span")?.textContent ?? "")`);
     await app.page.evaluate(comeBack);
     await app.page.screenshot(join(SHOTS, `return-${name}-2-back.png`));
     assert.equal(await app.page.evaluate(top), before, "the reader's row is where it was");
-    await app.page.waitFor(`/^\\d+ new$/.test(${standing} ?? "")`);
+    // What came and is not on the screen is what the line counts.
+    const unread = `[...document.querySelectorAll(".line")].filter((l) => !window.read.includes(l.textContent)
+      && (l.getBoundingClientRect().bottom <= document.querySelector("body > header").getBoundingClientRect().bottom
+        || l.getBoundingClientRect().top >= innerHeight)).length`;
+    await app.page.waitFor(`${standing} === ${unread} + " new"`);
     await app.page.click(".standing button");
-    await app.page.waitFor(`${top} > ${before}`);
+    await app.page.waitFor(`${top} !== ${before}`);
     await app.page.screenshot(join(SHOTS, `return-${name}-3-pressed.png`));
     await app.page.viewport(...PHONE);
   });

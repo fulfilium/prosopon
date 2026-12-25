@@ -115,6 +115,7 @@ export namespace run {
     let known = ""
     let due = false
     let last: readonly still.Seen[] = []
+    let lastTop = 0
     const looked = (): void => {
       if (due) return
       due = true
@@ -129,6 +130,7 @@ export namespace run {
       const shown = still.seen(box(), root, dom.id)
       still.noted(box(), last, shown)
       last = shown
+      lastTop = scroll.view(box()).top
       const ids = still.ids(shown, dom.id)
       const anchor = still.anchor(box(), shown, dom.id)
       const key = `${anchor}:${ids.join()}`
@@ -136,7 +138,11 @@ export namespace run {
       known = key
       step("look", () => page.look(anchor, ids))
     }
-    const unheard = scroll.of(box()).hear(looked)
+    // Heard at the document: a tile scrolls the document while it is alone and itself beside another (`tiles.ts`).
+    const scrolled = (ev: Event): void => {
+      if (ev.target === box() || (ev.target === document && box() === document.scrollingElement)) looked()
+    }
+    document.addEventListener("scroll", scrolled, { capture: true, passive: true })
     window.addEventListener("resize", looked)
     // A page's main act goes under a title that grows, so a finger's press on it is held to the rule of the intents.
     const HELD = ["pointerdown", "click"] as const
@@ -162,12 +168,14 @@ export namespace run {
       // Out of the document the page painted with no scroll to anchor it, so the place to keep is the one the last look
       // saw, whether or not rows still wait. A box that holds its end or a field goes on holding it.
       catchUp: () => {
-        const held = scroll.holds(box()) ? [] : last
+        // A tile can come back elsewhere on the screen: each row keeps its place under the top of the box.
+        const by = scroll.view(box()).top - lastTop
+        const held = scroll.holds(box()) ? [] : last.map(s => ({ ...s, top: s.top + by }))
         still.keep(box(), held)
         step("catchUp", () => page.show(), null, "Told", () => held)
         looked()
       },
-      destroy: () => ((live = false), unwritten(), unheard(), window.removeEventListener("resize", looked), HELD.forEach(name => root.removeEventListener(name, held, { capture: true })), unwatched(), dom.destroy(), page.free()),
+      destroy: () => ((live = false), unwritten(), document.removeEventListener("scroll", scrolled, true), window.removeEventListener("resize", looked), HELD.forEach(name => root.removeEventListener(name, held, { capture: true })), unwatched(), dom.destroy(), page.free()),
     }
   }
 }
