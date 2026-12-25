@@ -5,17 +5,10 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { held } from "../src/prosopon/held"
 import type host from "../src/prosopon/host"
+import random from "./random"
 
-type Entry = { index: number; readonly names: readonly string[] }
-
-// A small deterministic generator, so a failing walk is the same on every run.
-const random = (seed: number) => {
-  let state = seed
-  return (below: number): number => {
-    state = (Math.imul(state, 1664525) + 1013904223) >>> 0
-    return (state >>> 8) % below
-  }
-}
+// Where two places have one layout, the painter leaves what is in both as it is.
+type Entry = { index: number; readonly names: readonly string[]; readonly layout: number }
 
 // As much of the browser's history as `held` reads.
 class Entries extends EventTarget {
@@ -63,11 +56,12 @@ const page = (first: Entry, most: number) => {
   const parts = held(own, most)
   let drawn = new Map<string, Node>()
   // As a page does after the browser moved: the new view is drawn, then the old one is taken out, or the other way round.
-  const show = (outFirst: boolean, props = "") => {
+  // `stays` names what the painter leaves as it is.
+  const show = (outFirst: boolean, props = "", stays: readonly string[] = []) => {
     const old = drawn
-    const out = () => old.forEach((node, name) => parts.gone(node, "film", name))
+    const out = () => old.forEach((node, name) => stays.includes(name) || parts.gone(node, "film", name))
     if (outFirst) out()
-    drawn = new Map(history.currentEntry.names.map(name => [name, parts.draw("film", name, props)]))
+    drawn = new Map(history.currentEntry.names.map(name => [name, (stays.includes(name) ? old.get(name) : undefined) ?? parts.draw("film", name, props)]))
     if (!outFirst) out()
     return drawn
   }
@@ -79,9 +73,10 @@ const names = [[], ["tide"], ["tide", "dunes"], ["dunes"]] as const
 test("over any walk, what the history can reach holds its parts, and nothing else does", () => {
   const next = random(3)
   for (let run = 0; run < 300; run++) {
-    const entry = (index: number): Entry => ({ index, names: names[next(names.length)] ?? [] })
-    const { history, live, show } = page(entry(0), Infinity)
-    const last = new Map<Entry, Map<string, Node>>([[history.currentEntry, show(false)]])
+    const entry = (index: number): Entry => ({ index, names: names[next(names.length)] ?? [], layout: next(2) })
+    const { history, live, show, drawn } = page(entry(0), Infinity)
+    show(false)
+    const last = new Map<Entry, Map<string, Node>>()
     for (let step = 0; step < 30; step++) {
       const here = history.currentEntry
       const to = history.entries[next(history.entries.length)] ?? here
@@ -90,28 +85,44 @@ test("over any walk, what the history can reach holds its parts, and nothing els
       else if (how === 1) history.replace(entry(here.index))
       else if (to === here) continue
       else history.traverse(to)
-      const drawn = show(next(2) === 0)
+      const old = drawn()
+      const both = history.currentEntry.layout === here.layout ? history.currentEntry.names.filter(name => old.has(name)) : []
+      last.set(here, old)
+      const now = show(next(2) === 0, "", both)
       const before = last.get(history.currentEntry)
-      if (before !== undefined) assert.deepEqual([...drawn.values()].map(n => [...before.values()].indexOf(n)), [...before.keys()].map((_, i) => i))
-      last.set(history.currentEntry, drawn)
-      const reached = history.entries.flatMap(e => [...(last.get(e)?.values() ?? [])])
-      assert.deepEqual(new Set<unknown>(reached), new Set<unknown>(live))
+      if (before !== undefined) for (const [name, node] of now) assert.equal(node, both.includes(name) ? old.get(name) : before.get(name))
+      const reached = history.entries.flatMap(e => [...((e === history.currentEntry ? now : last.get(e))?.values() ?? [])])
+      const stood = before === undefined ? [] : [...before.values()]
+      assert.deepEqual(new Set<unknown>([...reached, ...stood]), new Set<unknown>(live))
     }
   }
 })
 
 test("past the most, the part left longest ago is let go", () => {
-  const { history, live, show } = page({ index: 0, names: ["0"] }, 2)
+  const { history, live, show } = page({ index: 0, names: ["0"], layout: 0 }, 2)
   show(false)
   for (let index = 1; index < 5; index++) {
-    history.push({ index, names: [`${index}`] })
+    history.push({ index, names: [`${index}`], layout: 0 })
     show(false)
   }
   assert.deepEqual([...live].map(p => p.name), ["2", "3", "4"])
 })
 
+test("the place just left holds all its parts, until the next is left", () => {
+  const { history, live, show } = page({ index: 0, names: ["0", "1", "2"], layout: 0 }, 2)
+  const there = history.currentEntry
+  const first = show(false)
+  history.push({ index: 1, names: [], layout: 0 })
+  show(false)
+  assert.equal(live.size, 3)
+  history.push({ index: 2, names: [], layout: 0 })
+  assert.deepEqual([...live].map(p => p.name), ["1", "2"])
+  history.traverse(there)
+  assert.equal(show(false).get("2"), first.get("2"))
+})
+
 test("a part that the view takes out while its place stays is let go", () => {
-  const { live, show } = page({ index: 0, names: ["tide"] }, 2)
+  const { live, show } = page({ index: 0, names: ["tide"], layout: 0 }, 2)
   show(false)
   const first = [...live]
   show(true)
@@ -120,10 +131,10 @@ test("a part that the view takes out while its place stays is let go", () => {
 })
 
 test("a held part that refuses its props is let go and drawn anew", () => {
-  const { history, live, show } = page({ index: 0, names: ["tide"] }, 2)
+  const { history, live, show } = page({ index: 0, names: ["tide"], layout: 0 }, 2)
   const there = history.currentEntry
   show(false)
-  history.push({ index: 1, names: [] })
+  history.push({ index: 1, names: [], layout: 0 })
   show(false)
   history.traverse(there)
   show(false, "anew")
