@@ -141,6 +141,28 @@ const comeBack = `new Promise((done) => {
 // Two ticks of the feed since the page left, each of which brings it lines.
 const ticked = `performance.getEntriesByName("painter:step").filter((e) => e.startTime > window.away.at && e.detail.step.endsWith(" Tick")).length >= 2`;
 
+// The scroll and the leaving are one task, so no frame, and no look at the page, lies between them.
+app.scene("a page left in the task of a scroll comes back where it was scrolled to, in the window and in a box of its own", async () => {
+  for (const query of ["", "?box=own"]) {
+    await app.page.viewport(PHONE[0], 400);
+    await app.page.navigate(`${BASE}${query}`);
+    await app.page.waitFor(`${lines} === 12`);
+    const top = `window.row.getBoundingClientRect().top`;
+    const left = await app.page.evaluate<number>(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
+      window.row = document.querySelectorAll(".line")[6]
+      const own = document.querySelector("#root.own")
+      ;(own ?? window).scrollBy(0, window.row.getBoundingClientRect().top - 8)
+      const left = ${top};
+      ${leave}
+      done(left)
+    })))`);
+    await app.page.waitFor(ticked);
+    await app.page.evaluate(comeBack);
+    assert.equal(await app.page.evaluate(top), left, `the reader's row is where it was (${query || "window"})`);
+  }
+  await app.page.viewport(...PHONE);
+});
+
 // The reader's row is the first whole one on the screen. The feed takes lines at its top and two below, so with the
 // reader in the middle all of them come above, and with the reader at the second line some come below.
 for (const [name, at, text] of [["middle", 6, "100%"], ["middle-large", 6, "150%"], ["second", 1, "100%"], ["second-large", 1, "150%"]] as const) {

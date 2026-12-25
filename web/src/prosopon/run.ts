@@ -119,6 +119,13 @@ export namespace run {
     let due = false
     let last: readonly still.Seen[] = []
     let lastTop = 0
+    let lastBox: Element = root
+    // The rows in view, keeping which box was read and where it then stood.
+    const read = (of: Element): readonly still.Seen[] => {
+      lastBox = of
+      lastTop = scroll.view(of).top
+      return still.seen(of, root, dom.id)
+    }
     const looked = (): void => {
       if (due) return
       due = true
@@ -130,10 +137,9 @@ export namespace run {
       })
     }
     const look = (): void => {
-      const shown = still.seen(box(), root, dom.id)
+      const shown = read(box())
       still.noted(box(), last, shown)
       last = shown
-      lastTop = scroll.view(box()).top
       const ids = still.ids(shown, dom.id)
       const anchor = still.anchor(box(), shown, dom.id)
       const key = `${anchor}:${ids.join()}`
@@ -168,9 +174,14 @@ export namespace run {
         if (row instanceof Element && drawn()) scroll.reach(box(), row)
         looked()
       },
-      hide: () => page.hide(),
-      // Out of the document the page has no scroll to anchor it, so the place to keep is the one the last look
-      // saw, whether or not rows still wait. A box that holds its end or a field goes on holding it.
+      // The page still stands (`host.Standing`), so its rows are read as the reader leaves them: a scroll or a patch
+      // that no frame has followed is in them. The box is the last look's, since `box` may already answer for a hidden page.
+      hide: () => {
+        last = read(lastBox)
+        page.hide()
+      },
+      // Out of the document the page has no scroll to anchor it, so the place to keep is where the reader saw each row
+      // as the page left, whether or not rows still wait. A box that holds its end or a field goes on holding it.
       catchUp: () => {
         // A tile can come back elsewhere on the screen: each row keeps its place under the top of the box.
         const by = scroll.view(box()).top - lastTop
