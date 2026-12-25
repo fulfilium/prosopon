@@ -27,7 +27,7 @@ use ts_rs::TS;
 #[ts(as = "String")]
 pub struct Thing(Vec<u8>);
 
-/// What a thing is called on every device: the SHA-256 of its bytes.
+/// A thing's name on every device: the SHA-256 of its bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, TS)]
 #[ts(as = "String")]
 pub struct Name([u8; 32]);
@@ -103,8 +103,8 @@ impl FromJson for Thing {
     }
 }
 
-/// A thing as the host is asked to keep it: with its name. It is named here because the browser's own hash answers later,
-/// and a page that closes in between would lose the thing.
+/// A thing with its name. It is named here because the browser's own hash answers later, and a
+/// page that closes in between would lose the thing.
 #[derive(Debug, Serialize, TS)]
 pub struct Named<'a> {
     name: Name,
@@ -128,8 +128,7 @@ fn each_named<S: Serializer>(things: &[Thing], to: S) -> Result<S::Ok, S::Error>
     to.collect_seq(things.iter().map(Named::from))
 }
 
-/// A thing the device holds until it is replaced, and the things it rests on, which are held as long as a root rests on
-/// them.
+/// A thing held until it is replaced. The things it rests on are held as long as a root rests on them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 pub struct Root {
     #[serde(serialize_with = "named")]
@@ -175,8 +174,7 @@ impl Device {
     }
 }
 
-/// What came of one [`Effect::Keep`](crate::Effect::Keep), which does all it says or nothing, or of one
-/// [`Effect::Forget`](crate::Effect::Forget), which forgets all or nothing.
+/// What came of a keep or a forgetting. Each does all it says or nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, FromJson, TS)]
 pub enum Keeping {
     /// It is done, and stays so after the page is killed.
