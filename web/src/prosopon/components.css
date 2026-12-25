@@ -2245,6 +2245,15 @@ body:has(#view.tiled) {
   background: var(--rule);
 }
 
+/* Marks with no bar stand on a thin line, which is no bar's scale. */
+.item > .scale:has(> .place):not(:has(> .bar))::before {
+  content: "";
+  position: absolute;
+  inset-block-start: calc(50% - 0.5px);
+  inset-inline: 0;
+  border-block-start: 1px solid var(--rule);
+}
+
 .item .place.bar {
   background: var(--title);
 }
@@ -2370,7 +2379,7 @@ body:has(#view.tiled) {
   margin-inline-start: var(--s-with);
 }
 
-/* Two events of one hour stand apart, also in a line of a year. */
+/* Two events of one hour stand apart, also in a line of a year, while the line has room for that. */
 .steps .stretch {
   position: relative;
   flex: max(var(--held), 1) 1 4px;

@@ -51,7 +51,7 @@ impl<A: Clone + 'static> Item<A> {
     /// let compared = rows(shares.map(|(name, words, share)| {
     ///     (name, item::<()>(name).measured(words, share).draw(Mark::Quiet))
     /// }));
-    /// let held = Places::empty().with(Sign::Short, share(0.62)).with(Sign::Against, share(0.8));
+    /// let held = Places::from(share(0.62)).with(Sign::Short, share(0.8));
     /// let short = item::<()>("Ada").measured("62%", held);
     /// ```
     #[must_use]
@@ -184,16 +184,15 @@ fn compared() -> Node<()> {
 
 fn judged() -> Node<()> {
     let at = Share::clamped;
-    let held = |sign, share| {
-        Places::empty()
-            .with(sign, at(share))
-            .with(Sign::Against, at(0.8))
-    };
+    let held = |share, sign| Places::from(at(share)).with(sign, at(0.8));
     let judged = [
         (
             "reached",
             item(Title::new("Pear porridge").facts(["Four people would cook it again."]))
-                .measured("0.86", held(Sign::Bar, 0.86).with(Sign::Before, at(0.6)))
+                .measured(
+                    "0.86",
+                    held(0.86, Sign::Against).with(Sign::Before, at(0.6)),
+                )
                 .opens(Go::Act(())),
         ),
         (
@@ -202,19 +201,24 @@ fn judged() -> Node<()> {
                 Title::new("Rhubarb fool")
                     .facts(["Two people found it too sour, and one has not answered."]),
             )
-            .measured("0.55", held(Sign::Short, 0.55).with(Sign::Before, at(0.7)))
+            .measured("0.55", held(0.55, Sign::Short).with(Sign::Before, at(0.7)))
             .opens(Go::Act(())),
         ),
         (
             "at the line",
             item("Leek soup")
-                .measured("0.80", held(Sign::Bar, 0.8))
+                .measured("0.80", held(0.8, Sign::Against))
                 .opens(Go::Act(())),
         ),
         (
             "running",
             item(Title::new("Plain toast").facts(["Asked an hour ago."]))
-                .measured("running", Places::empty())
+                .measured(
+                    "running",
+                    Places::from(None)
+                        .with(Sign::Against, at(0.8))
+                        .with(Sign::Before, at(0.4)),
+                )
                 .opens(Go::Act(())),
         ),
         (

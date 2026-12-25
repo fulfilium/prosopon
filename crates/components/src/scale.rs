@@ -12,98 +12,99 @@ use crate::catalogue::Catalogued;
 
 const PLACE: viewtree::Attr = Data("prop-p");
 
-/// What stands at a place on a scale.
+/// A mark at a place on a scale, beside the bar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sign {
-    /// A bar from none to the share.
-    Bar,
-    /// A bar that the caller says falls short: it is grey, and a reader hears it.
-    Short,
     /// A line that the bar is held against.
     Against,
+    /// A line that the caller says the bar falls short of: the bar is grey, and a reader hears it.
+    Short,
     /// A circle where the bar stood before.
     Before,
 }
 
 impl Sign {
-    /// The class, which is also the name that a sign keeps between two draws: a bar that falls short is the same bar.
+    /// The class, which is also the name that a mark keeps between two draws: a line keeps its own when the bar reaches it.
     fn class(self) -> (&'static str, &'static str) {
         match self {
-            Sign::Bar => ("bar", "place bar"),
-            Sign::Short => ("bar", "place bar short"),
-            Sign::Against => ("against", "place against"),
+            Sign::Against | Sign::Short => ("against", "place against"),
             Sign::Before => ("before", "place before"),
         }
     }
 
-    /// What a reader hears of the sign. A bar's value stands beside it in words.
-    fn said(self, at: Share) -> Option<String> {
+    /// What a reader hears of the mark. The bar's value stands beside it in words.
+    fn said(self, at: Share) -> String {
         let percent = (at.get() * 100.0).round();
         match self {
-            Sign::Bar => None,
-            Sign::Short => Some("falls short".to_owned()),
-            Sign::Against => Some(format!("held against {percent}%")),
-            Sign::Before => Some(format!("{percent}% before")),
+            Sign::Against => format!("held against {percent}%"),
+            Sign::Short => format!("short of {percent}%"),
+            Sign::Before => format!("{percent}% before"),
         }
     }
 }
 
-/// Signs on one scale, over one another. A share alone is a bar, and a share that is not known is nothing at all.
+/// A bar on a scale, and the marks over it. A share that is not known has no bar.
 ///
 /// ```
 /// use components::{Places, Share, Sign};
-/// let known = Places::from(Share::clamped(0.62)).with(Sign::Against, Share::clamped(0.8));
-/// assert_eq!(Places::from(None), Places::empty());
+/// let at = Share::clamped;
+/// let known = Places::from(at(0.62)).with(Sign::Short, at(0.8)).with(Sign::Before, at(0.5));
+/// let running = Places::from(None).with(Sign::Before, at(0.5));
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Places(Vec<(Sign, Share)>);
+pub struct Places {
+    bar: Option<Share>,
+    marks: Vec<(Sign, Share)>,
+}
 
 impl Places {
-    #[must_use]
-    pub fn empty() -> Self {
-        Self(Vec::new())
-    }
-
-    /// An unknown share adds nothing.
+    /// `sign` too, over what is there. A mark that is not known adds nothing.
     #[must_use]
     pub fn with(mut self, sign: Sign, share: impl Into<Option<Share>>) -> Self {
-        self.0.extend(share.into().map(|share| (sign, share)));
+        self.marks.extend(share.into().map(|share| (sign, share)));
         self
     }
 
-    /// The scale. It is there with no sign too, so a share that comes to be known moves nothing under it.
+    /// The scale. It is there with no bar too, so a share that comes to be known moves nothing under it.
     pub(crate) fn draw<A>(&self) -> Node<A> {
-        let said: Vec<String> = self
-            .0
-            .iter()
-            .filter_map(|(sign, at)| sign.said(*at))
-            .collect();
+        let said: Vec<String> = self.marks.iter().map(|(sign, at)| sign.said(*at)).collect();
         let scale = el(Tag::Div).set(Class, "scale");
         let scale = if said.is_empty() {
             scale
         } else {
             scale.set(Role, "img").set(AriaLabel, said.join(", "))
         };
-        let signs = self.0.iter().enumerate().map(|(n, (sign, at))| {
+        let class = if self.marks.iter().any(|(sign, _)| *sign == Sign::Short) {
+            "place bar short"
+        } else {
+            "place bar"
+        };
+        let bar = self
+            .bar
+            .map(|at| ("bar".to_owned(), place(class, at).node()));
+        let marks = self.marks.iter().enumerate().map(|(n, (sign, at))| {
             let (name, class) = sign.class();
-            let same = self.0[..n]
+            let same = self.marks[..n]
                 .iter()
                 .filter(|(other, _)| other.class().0 == name);
             (format!("{name}-{}", same.count()), place(class, *at).node())
         });
-        scale.named(signs).node()
+        scale.named(bar.into_iter().chain(marks)).node()
+    }
+}
+
+impl From<Option<Share>> for Places {
+    fn from(bar: Option<Share>) -> Self {
+        Self {
+            bar,
+            marks: Vec::new(),
+        }
     }
 }
 
 impl From<Share> for Places {
     fn from(share: Share) -> Self {
-        Self::empty().with(Sign::Bar, share)
-    }
-}
-
-impl From<Option<Share>> for Places {
-    fn from(share: Option<Share>) -> Self {
-        Self::empty().with(Sign::Bar, share)
+        Self::from(Some(share))
     }
 }
 
@@ -158,7 +159,7 @@ impl Steps {
 }
 
 /// A line over time that steps. Each of `bands` is a name and the share where it begins, and the one where the line ends
-/// stands out. `ends` are the value and the time at the start and at the end. A reader who does not see the line hears `said`.
+/// stands out; names need a tenth of the scale each. `ends` are the value and the time at the start and at the end. A reader who does not see the line hears `said`.
 ///
 /// ```
 /// use components::{Share, Steps, steps};

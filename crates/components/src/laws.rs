@@ -163,19 +163,17 @@ pub fn code_is_a_named_picture<M>(view: &Node<M>, words: &str) {
 /// Every place that `view` draws on a scale, as its class and what the look reads as `--p`, in order.
 #[must_use]
 pub fn places<M>(view: &Node<M>) -> Vec<(String, String)> {
-    let mut found = Vec::new();
-    view.elements(&mut |_, e| {
-        let of = |attr| {
-            e.attrs
-                .iter()
-                .find(|(a, _)| *a == attr)
-                .map(|(_, v)| v.clone())
-        };
-        if let (Some(class), Some(at)) = (of(Attr::Class), of(Attr::Data("prop-p"))) {
-            found.push((class, at));
-        }
-    });
-    found
+    let mut all = Vec::new();
+    elements(view, &mut all);
+    all.into_iter()
+        .filter_map(|e| {
+            let at = e
+                .attrs
+                .into_iter()
+                .find(|(a, _)| *a == Attr::Data("prop-p"))?;
+            Some((e.class, at.1))
+        })
+        .collect()
 }
 
 /// A line over time is one picture, which a reader without eyes hears as `said`, and it is the same picture when it is
@@ -187,17 +185,13 @@ pub fn steps_cut_in_two_is_one_line<M: std::fmt::Debug>(
     said: &str,
 ) {
     assert_eq!(format!("{whole:?}"), format!("{cut:?}"));
-    let mut pictures = Vec::new();
-    whole.elements(&mut |_, e| {
-        if e.attrs.contains(&(Attr::Role, "img".to_owned())) {
-            pictures.push(
-                e.attrs
-                    .iter()
-                    .find(|(a, _)| *a == Attr::AriaLabel)
-                    .map(|(_, v)| v.clone()),
-            );
-        }
-    });
+    let mut all = Vec::new();
+    elements(whole, &mut all);
+    let pictures: Vec<_> = all
+        .into_iter()
+        .filter(|e| e.attrs.contains(&(Attr::Role, "img".to_owned())))
+        .map(|e| e.label)
+        .collect();
     assert_eq!(pictures, [Some(said.to_owned())]);
 }
 
