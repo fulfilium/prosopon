@@ -2348,13 +2348,25 @@ body:has(#view.tiled) {
   background: var(--raised);
 }
 
-/* A measured row: the name and the value over the scale. The arrow stands on their line, so every scale has the whole
-   width of its row and bars of one length are one share. A row whose value will not come has no scale, and no room for
-   one. */
-.pile > :has(> .item > .item-value) {
+/* A list of measured rows is compared, so the columns are the list's: the names take what the longest of them needs, up
+   to a share of the list, the values what the widest needs, and the scales the rest. Every row has one start and one
+   length of scale. The first column holds a numbered list's numbers. */
+.pile:has(> * > .item > .item-value) {
+  display: grid;
+  grid-template-columns: var(--lead, 0px) fit-content(55%) minmax(0, 1fr) minmax(5.5rem, max-content);
   container-type: inline-size;
 }
 
+.pile:has(> * > .item > .item-value) > * {
+  grid-column: 1 / -1;
+}
+
+.numbered {
+  --lead: calc(var(--group-inset) + var(--box) + var(--beside));
+}
+
+/* On a narrow list the name and the value stand over the scale, which has the whole width of its row. A row whose value
+   will not come has no scale, and no room for one. */
 /* A list of measured rows is compared, so its rows stand closer than rows that are each read. */
 .pile > * > .item:has(> .item-value) {
   padding-block: var(--s-with);
@@ -2389,18 +2401,24 @@ body:has(#view.tiled) {
   margin-inline-end: 1.5em;
 }
 
+/* Level with the name, wherever the row's height puts it. */
 .item:has(> .item-open):has(> .item-value)::before {
-  top: calc(var(--s-with) + 0.5lh - 0.25em);
+  grid-row: title;
+  top: calc(0.5lh - 0.25em);
 }
 
-/* The columns are shares of the row and not of its words, so no row's words move another row's bar. */
 @container (min-width: 32rem) {
-  .item:has(> .item-value) {
-    grid-template-columns: minmax(0, 6fr) minmax(0, 5fr) 5.5rem;
+  .pile > :has(> .item > .item-value) {
+    grid-template-columns: subgrid;
+  }
+
+  .pile > * > .item:has(> .item-value) {
+    grid-column: 2 / -1;
+    grid-template-columns: subgrid;
     grid-template-areas: "title scale value" "facts facts facts";
   }
 
-  .item:has(> .item-value):has(> .item-press) {
+  .pile > * > .item:has(> .item-value):has(> .item-press) {
     grid-template-areas: "title scale value" "facts facts press";
   }
 
