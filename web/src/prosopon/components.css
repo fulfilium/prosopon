@@ -1687,6 +1687,12 @@ body:has(#view.tiled) {
   border-radius: inherit;
 }
 
+/* What is drawn after the title would lie over the target and take the press from it. */
+.item-open ~ :is(.facts, .scale),
+.unfolds-title ~ .facts {
+  pointer-events: none;
+}
+
 /* `inherit` reaches the row's corners through the button. */
 .item-open {
   border-radius: inherit;

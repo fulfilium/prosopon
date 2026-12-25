@@ -104,3 +104,21 @@ phone.scene("a bar goes to its new place and nothing else on the page moves", as
   assert.equal(moved.others, 0);
   assert.ok(moved.part > 0.2 && moved.part < 0.82, `on its way at ${moved.part}`);
 });
+
+phone.scene("a press anywhere on a row that opens reaches what opens it, or the row's own press", async () => {
+  for (const [width, height] of [PHONE, DESK]) {
+    await phone.page.viewport(width, height);
+    await phone.page.navigate(BASE);
+    await phone.page.waitFor(`document.querySelectorAll(".example").length > 0`);
+    const reached = await phone.page.evaluate<string[]>(`[...document.querySelectorAll(".item:has(> .item-open), .unfolds-head")].flatMap((row) => {
+      row.scrollIntoView({ block: "center" });
+      const r = row.getBoundingClientRect();
+      const found = new Set();
+      for (let y = r.top + 2; y < r.bottom - 2; y += 4)
+        for (let x = r.left + r.width / 4; x < r.right - r.width / 4; x += 4)
+          found.add(document.elementFromPoint(x, y).closest(".item-open, .item-press, .unfolds-title, .unfolds-head button")?.tagName ?? row.textContent);
+      return [...found];
+    })`);
+    assert.deepEqual(reached.filter((what) => !["BUTTON", "A"].includes(what)), []);
+  }
+});
