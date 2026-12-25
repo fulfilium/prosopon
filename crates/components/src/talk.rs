@@ -1,7 +1,8 @@
 //! A talk: messages in order, and everything else in its drawing derived from them.
 //!
-//! What stands over a message is read from the message before it and from no other. So a message that comes changes itself
-//! and at most the one after it, and one that comes at the end changes none.
+//! What stands over a message is read from the message before it and from no other. What stands under one is how far it
+//! has got, said once, at the last message it is true of. So a message that comes changes itself, at most the one after
+//! it, and the one that said until now what it says.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::Hash;
@@ -21,11 +22,29 @@ use crate::lists::{Answered, Empty, Pile, pile};
 use crate::shell::{Back, Body, Write, page};
 use crate::title::refused;
 
-/// Who said a message. Another person is the name the reader knows them by, so two people need two names.
+/// Who said a message: the reader, whose message goes some way, or another person, by the name the reader knows them by.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum By {
-    Me,
+    Me(Reached),
     Other(String),
+}
+
+/// How far the reader's own message has got once it is saved: no further, or as far as these words say ("With them").
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Reached {
+    Saved,
+    Further(String),
+}
+
+impl By {
+    /// Whether the same person speaks, however far their messages have got.
+    fn goes_on(&self, before: &Self) -> bool {
+        match (before, self) {
+            (Self::Me(_), Self::Me(_)) => true,
+            (Self::Other(before), Self::Other(name)) => before == name,
+            (Self::Me(_), Self::Other(_)) | (Self::Other(_), Self::Me(_)) => false,
+        }
+    }
 }
 
 /// One message as a talk shows it.
@@ -61,7 +80,7 @@ impl Over {
     fn after(before: Option<&Message>, message: &Message, names: Names) -> Self {
         match before {
             Some(before) if before.at.0.abs_diff(message.at.0) < PAUSE => {
-                if before.by == message.by {
+                if message.by.goes_on(&before.by) {
                     Self::Nothing
                 } else {
                     Self::Name(names)
@@ -72,12 +91,29 @@ impl Over {
     }
 }
 
-/// The foci of `O`, each as its message with what stands over it, under `O`'s own marks.
+/// How far a message has got, in words. A refused one says why itself, each its own.
+fn reached<'a>(said: &'a Message, mark: &Mark<'_>) -> Option<&'a str> {
+    match (mark, &said.by) {
+        (Mark::StillTrying, _) => Some(STILL_TRYING),
+        (Mark::Quiet, By::Me(Reached::Further(words))) => Some(words),
+        (Mark::Quiet, By::Me(Reached::Saved) | By::Other(_)) | (Mark::Refused { .. }, _) => None,
+    }
+}
+
+/// A message with what stands over it, and the words under it that no later message says again.
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct Told {
+    said: Message,
+    over: Over,
+    reached: Option<String>,
+}
+
+/// The foci of `O`, each as what is told of it, under `O`'s own marks.
 struct Spoken<'a, O>(&'a O);
 
-impl<A, O: Optic<A>> Optic<(&A, BTreeMap<O::Key, (Message, Over)>)> for Spoken<'_, O> {
+impl<A, O: Optic<A>> Optic<(&A, BTreeMap<O::Key, Told>)> for Spoken<'_, O> {
     type Key = O::Key;
-    type Focus = (Message, Over);
+    type Focus = Told;
     fn keys(&self, (a, _): &(&A, BTreeMap<O::Key, Self::Focus>)) -> Vec<O::Key> {
         self.0.keys(a)
     }
@@ -100,17 +136,18 @@ impl<A, O: Optic<A>> Optic<(&A, BTreeMap<O::Key, (Message, Over)>)> for Spoken<'
 
 /// The foci of `optic` in `a` as messages, in the optic's order: a bubble each, those of one person together, and a time
 /// over the first and wherever an hour or more lies between two neighbours. A name stands over a run when more than one other person writes; a
-/// screen reader always hears it. A refused message says why under its bubble and has "Try again", which gives `lift`
-/// the message's own key, so what is sent again is that message. A page opens it at its end with `Effect::Scroll`.
+/// screen reader always hears it. How far a message has got, "Not saved yet" or its [`Reached`], stands once, under the
+/// last it is true of. A refused message says why under its bubble and has "Try again", which gives `lift` the message's
+/// own key, so what is sent again is that message. A page with one talk opens it at its end and keeps that in sight.
 ///
 /// ```
-/// use components::{Answered, By, Message, talk};
+/// use components::{Answered, By, Message, Reached, talk};
 /// use std::collections::BTreeMap;
 /// use viewtree::{Moment, optic::All};
 /// let said = BTreeMap::from([(1, "Lunch?"), (2, "At noon.")]);
 /// let shown = talk(
 ///     &All::<BTreeMap<u8, &str>>::new(), &said, Answered::In, 0, "No messages yet.", &(),
-///     |n, words, ()| Message { by: By::Me, at: Moment(i64::from(*n)), words: (*words).into() },
+///     |n, words, ()| Message { by: By::Me(Reached::Saved), at: Moment(i64::from(*n)), words: (*words).into() },
 ///     |n| format!("message-{n}"),
 ///     |n, ()| *n,
 /// );
@@ -143,30 +180,44 @@ where
     let others: BTreeSet<&By> = said
         .iter()
         .map(|(_, said)| &said.by)
-        .filter(|by| **by != By::Me)
+        .filter(|by| matches!(by, By::Other(_)))
         .collect();
     let names = if others.len() > 1 {
         Names::Seen
     } else {
         Names::Unseen
     };
-    let late = said
+    let mut later = BTreeSet::new();
+    let mut under: Vec<Option<String>> = said
         .iter()
-        .any(|(key, _)| optic.mark(a, key, now) == Mark::StillTrying);
+        .rev()
+        .map(|(key, said)| {
+            reached(said, &optic.mark(a, key, now))
+                .filter(|words| later.insert(*words))
+                .map(str::to_owned)
+        })
+        .collect();
+    under.reverse();
     let before = std::iter::once(None).chain(said.iter().map(|(_, said)| Some(said)));
-    let spoken = said
+    let told = said
         .iter()
         .zip(before)
-        .map(|((key, said), before)| {
+        .zip(under)
+        .map(|(((key, said), before), reached)| {
+            let (said, over) = (said.clone(), Over::after(before, said, names));
             (
                 key.clone(),
-                (said.clone(), Over::after(before, said, names)),
+                Told {
+                    said,
+                    over,
+                    reached,
+                },
             )
         })
         .collect();
     let rows = over(
         &Spoken(optic),
-        &(a, spoken),
+        &(a, told),
         now,
         &(),
         bubble::<O::Key>,
@@ -174,17 +225,24 @@ where
         lift,
     );
     Pile::of(answered, rows, Rows::is_empty).draw(empty.into(), |rows| {
-        // Its room is always there, so words that come move nothing.
-        let late = view! { P "late" [if late { STILL_TRYING } else { "" }] };
         // A screen reader says what comes to a log.
-        view! { Div "talk" {Role => "log"} [pile("said".to_owned(), rows), late] }
+        view! { Div "talk" {Role => "log"} [pile("said".to_owned(), rows)] }
     })
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)] // `Draw` lends what a row reads
-fn bubble<K>(_: &K, (said, over): &(Message, Over), mark: Mark<'_>, (): &()) -> Node<()> {
+fn bubble<K>(
+    _: &K,
+    Told {
+        said,
+        over,
+        reached,
+    }: &Told,
+    mark: Mark<'_>,
+    (): &(),
+) -> Node<()> {
     let who = |names| match (&said.by, names) {
-        (By::Me, _) => view! { P "by unseen" ["You"] },
+        (By::Me(_), _) => view! { P "by unseen" ["You"] },
         (By::Other(name), Names::Unseen) => view! { P "by unseen" [name.as_str()] },
         (By::Other(name), Names::Seen) => view! { P "by" [name.as_str()] },
     };
@@ -197,11 +255,14 @@ fn bubble<K>(_: &K, (said, over): &(Message, Over), mark: Mark<'_>, (): &()) -> 
         Over::Nothing => ("next", Vec::new()),
     };
     let side = match said.by {
-        By::Me => "mine",
+        By::Me(_) => "mine",
         By::Other(_) => "theirs",
     };
     let under = match mark {
-        Mark::Quiet | Mark::StillTrying => Vec::new(),
+        Mark::Quiet | Mark::StillTrying => reached
+            .iter()
+            .map(|words| view! { P "reached" [words.as_str()] })
+            .collect(),
         Mark::Refused { words } => vec![refused(words), button(TRY_AGAIN, Go::Act(()))],
     };
     // The words stay the element they are, whatever comes over and under them.
@@ -223,9 +284,9 @@ enum Fate {
 }
 
 /// Messages in their order, each with its fate.
-struct Told;
+struct Sent;
 
-impl Optic<Vec<(Message, Fate)>> for Told {
+impl Optic<Vec<(Message, Fate)>> for Sent {
     type Key = usize;
     type Focus = Message;
     fn keys(&self, a: &Vec<(Message, Fate)>) -> Vec<usize> {
@@ -252,7 +313,7 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
     const EVENING: i64 = 1_737_399_840_000;
     let drawn = |answered, told: &Vec<(Message, Fate)>| {
         talk(
-            &Told,
+            &Sent,
             told,
             answered,
             0,
@@ -268,12 +329,14 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
         let (by, words) = (by.clone(), words.to_owned());
         (Message { by, at, words }, fate)
     };
+    let me = || By::Me(Reached::Saved);
+    let with_them = || By::Me(Reached::Further("With them".into()));
     let (grace, ada) = (By::Other("Grace".into()), By::Other("Ada".into()));
     let dinner = |last| {
         vec![
             said(&grace, 0, "Did you find the big pan?", Fate::Kept),
             said(&grace, 1, "It was behind the flour, I think.", Fate::Kept),
-            said(&By::Me, 4, "Found it. Thank you!", Fate::Kept),
+            said(&me(), 4, "Found it. Thank you!", Fate::Kept),
             said(
                 &grace,
                 1275,
@@ -281,24 +344,30 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
                 Fate::Kept,
             ),
             said(
-                &By::Me,
+                &me(),
                 1277,
                 "Porridge tomorrow, then a cake on Sunday if there are any left.",
                 Fate::Kept,
             ),
-            said(&By::Me, 1278, "I will bring the oats", last),
+            said(&me(), 1278, "I will bring the oats", last),
         ]
     };
     let late = vec![
         said(&grace, 0, "What do you need?", Fate::Kept),
-        said(&By::Me, 1, "Milk", Fate::Late),
-        said(&By::Me, 2, "And salt", Fate::Late),
+        said(&me(), 1, "Milk", Fate::Late),
+        said(&me(), 2, "And salt", Fate::Late),
+    ];
+    let arrived = vec![
+        said(&grace, 0, "Are you home?", Fate::Kept),
+        said(&with_them(), 1, "Yes, since six.", Fate::Kept),
+        said(&with_them(), 2, "The soup is on.", Fate::Kept),
+        said(&me(), 3, "Good night", Fate::Late),
     ];
     let three = vec![
         said(&grace, 0, "Who cooks on Friday?", Fate::Kept),
         said(&ada, 1, "Not me.", Fate::Kept),
         said(&ada, 2, "I did it last week.", Fate::Kept),
-        said(&By::Me, 5, "Then I will.", Fate::Kept),
+        said(&me(), 5, "Then I will.", Fate::Kept),
     ];
     let long = vec![
         said(
@@ -307,7 +376,7 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
             "https://example.test/a-very-long-link-that-has-no-place-to-break-in-it-anywhere",
             Fate::Kept,
         ),
-        said(&By::Me, 1, "First the butter.\nThen the sugar.", Fate::Kept),
+        said(&me(), 1, "First the butter.\nThen the sugar.", Fate::Kept),
     ];
     let words = |typed: &str| {
         Field::new(
@@ -336,6 +405,7 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
             ("loading", drawn(Answered::Waiting, &Vec::new())),
             ("two people", drawn(Answered::In, &dinner(Fate::Kept))),
             ("not saved yet", drawn(Answered::In, &late)),
+            ("with them, and one not yet", drawn(Answered::In, &arrived)),
             ("refused", drawn(Answered::In, &dinner(Fate::Refused))),
             ("three people", drawn(Answered::In, &three)),
             ("a link and two lines", drawn(Answered::In, &long)),

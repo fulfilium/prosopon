@@ -11,7 +11,7 @@ use components::{Answered, column, grouped, list, row};
 use components::{
     AnyKind, Case, Date, Days, Field, Heard, Keyed, Kind, Layout, Said, Typed, Unkeyed,
 };
-use components::{By, Message, talk};
+use components::{By, Message, Reached, talk};
 use components::{
     Chosen, Disclosure, Fold, Folds, Go, Header, Press, Role, Switch, Tick, button,
     button_unavailable, checkbox, chips, choice, entry, label, toggle, unfolds,
@@ -536,7 +536,11 @@ impl Optic<Told> for Talk {
 }
 
 fn told() -> impl Strategy<Value = Told> {
-    let by = prop_oneof![Just(By::Me), "[A-C]".prop_map(By::Other)];
+    let by = prop_oneof![
+        Just(By::Me(Reached::Saved)),
+        "[P-R]".prop_map(|words| By::Me(Reached::Further(words))),
+        "[A-C]".prop_map(By::Other)
+    ];
     let fate = prop_oneof![
         Just(Fate::Kept),
         Just(Fate::Late),
@@ -546,6 +550,14 @@ fn told() -> impl Strategy<Value = Told> {
     let at = prop_oneof![any::<i64>(), 0..10_000_000i64].prop_map(viewtree::Moment);
     let message = (by, at, "[a-z]{1,9}").prop_map(|(by, at, words)| Message { by, at, words });
     proptest::collection::vec((message, fate), 0..12)
+}
+
+/// Whose a message is, however far it has got.
+fn voice(message: &Message) -> Option<&str> {
+    match &message.by {
+        By::Me(_) => None,
+        By::Other(name) => Some(name),
+    }
 }
 
 fn spoken(told: &Told) -> Node<usize> {
@@ -637,13 +649,13 @@ proptest! {
     /// where another person begins. Names are for the eye when two others write.
     #[test]
     fn what_stands_over_a_message_follows_from_the_one_before_it(told in told()) {
-        let others = told.iter().filter(|(m, _)| m.by != By::Me).map(|(m, _)| &m.by).collect::<std::collections::BTreeSet<_>>();
+        let others = told.iter().filter_map(|(m, _)| voice(m)).collect::<std::collections::BTreeSet<_>>();
         let expected = (0..told.len()).map(|i| {
             let (m, before) = (&told[i].0, i.checked_sub(1).map(|b| &told[b].0));
             let far = before.is_none_or(|b| (i128::from(b.at.0) - i128::from(m.at.0)).abs() >= 3_600_000);
-            let begins = far || before.is_none_or(|b| b.by != m.by);
+            let begins = far || before.is_none_or(|b| voice(b) != voice(m));
             let name = match &m.by {
-                By::Me => ("by unseen".to_owned(), "You".to_owned()),
+                By::Me(_) => ("by unseen".to_owned(), "You".to_owned()),
                 By::Other(name) => (if others.len() > 1 { "by" } else { "by unseen" }.to_owned(), name.clone()),
             };
             (far, begins.then_some(name))
@@ -655,15 +667,38 @@ proptest! {
         prop_assert_eq!(shown.collect::<Vec<_>>(), expected.collect::<Vec<_>>());
     }
 
-    /// A message that comes changes no message but the one after it, while the same people write.
+    /// What says how far a message has got stands once, under the last message it is true of.
+    #[test]
+    fn how_far_messages_have_got_is_said_once_at_the_last(told in told()) {
+        let says = |(message, fate): &(Message, Fate)| match (fate, &message.by) {
+            (Fate::Late, _) => Some(viewtree::gap::STILL_TRYING.to_owned()),
+            (Fate::Kept, By::Me(Reached::Further(words))) => Some(words.clone()),
+            (Fate::Kept, By::Me(Reached::Saved) | By::Other(_)) | (Fate::Refused(_), _) => None,
+        };
+        let last = told.iter().enumerate().filter_map(|(n, m)| Some((says(m)?, n))).collect::<BTreeMap<_, _>>();
+        let shown = drawn(&spoken(&told)).into_iter().enumerate().flat_map(|(n, row)| {
+            row.into_iter().filter(|(class, _)| class == "reached").map(move |(_, words)| (words, n))
+        }).collect::<Vec<_>>();
+        prop_assert_eq!(shown.len(), last.len());
+        prop_assert_eq!(shown.into_iter().collect::<BTreeMap<_, _>>(), last);
+    }
+
+    /// A message that comes changes no message but the one after it, and the one that said until now how far both have
+    /// got, while the same people write.
     #[test]
     fn a_message_that_comes_leaves_the_others_as_they_were(told in told(), at in any::<prop::sample::Index>()) {
         prop_assume!(!told.is_empty());
         let at = at.index(told.len());
         let mut fewer = told.clone();
         let (came, _) = fewer.remove(at);
-        prop_assume!(came.by == By::Me || fewer.iter().any(|(m, _)| m.by == came.by));
-        let (mut with, mut without) = (drawn(&spoken(&told)), drawn(&spoken(&fewer)));
+        prop_assume!(voice(&came).is_none() || fewer.iter().any(|(m, _)| voice(m) == voice(&came)));
+        // What the law above says of is left out.
+        let rest = |told: &Told| {
+            let mut rows = drawn(&spoken(told));
+            rows.iter_mut().for_each(|row| row.retain(|(class, _)| class != "reached" && class != "under" && !class.starts_with("message")));
+            rows
+        };
+        let (mut with, mut without) = (rest(&told), rest(&fewer));
         with.remove(at);
         if at < without.len() {
             with.remove(at);

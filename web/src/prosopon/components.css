@@ -2083,13 +2083,13 @@ body:has(#view.tiled) {
 .when,
 .by,
 .bubble,
-.late {
+.reached {
   margin: 0;
 }
 
 .when,
 .by,
-.late {
+.reached {
   color: var(--note);
   font: var(--t-note);
 }
@@ -2172,10 +2172,16 @@ body:has(#view.tiled) {
   margin: calc(-1 * var(--s-with)) calc(-1 * var(--s-with)) 0;
 }
 
-.late {
-  min-height: 1lh;
-  margin-top: var(--s-near);
-  text-align: end;
+.reached {
+  padding: var(--s-near) var(--s-with) 0;
+}
+
+/* The line for how far a message has got is there before its words, where a person's messages end, so words that come
+   move nothing. */
+.said > :last-child > .message > .under,
+.said > :has(> .mine):has(+ * > .theirs) > .message > .under {
+  min-height: calc(1lh + var(--s-near));
+  font: var(--t-note);
 }
 
 @media (forced-colors: active) {
