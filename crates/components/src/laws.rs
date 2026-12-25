@@ -181,8 +181,8 @@ pub fn code_is_a_named_picture<M>(view: &Node<M>, words: &str) {
     );
 }
 
-/// `view` shows `words` once, and a screen reader hears them once.
-/// The class `unseen` takes a part from the eye and `inert` takes it from the reader.
+/// `words` are all that `view` says, once to the eye and once to a screen reader. The class `unseen` takes a part from
+/// the eye and `inert` takes it from the reader.
 #[doc(alias = "seen_only")]
 #[doc(alias = "heard_only")]
 #[doc(alias = "heard_news")]

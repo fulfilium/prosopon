@@ -14,7 +14,8 @@
   font: var(--t-read);
 }
 
-/* What has the keyboard. A rule below moves the ring and does not draw it again. */
+/* What has the keyboard. A rule below moves the ring or gives it the colour of the words around it; it draws the ring
+   again only where an `::after` carries it. */
 :where(:focus-visible) {
   outline: 2px solid var(--act);
 }
