@@ -2509,8 +2509,8 @@ body:has(#view.tiled) {
 }
 
 /* The rows of a compared list stand closer than rows that are each read: on a narrow list a bar stands near its name,
-   and the next name further from it. */
-.pile > * > .item:has(> .item-value) {
+   and the next name further from it. A row that has facts is read as well. */
+.pile > * > .item:has(> .item-value):not(:has(> .facts:not(:empty))) {
   padding-block: var(--s-near) var(--s-with);
 }
 
@@ -2527,6 +2527,11 @@ body:has(#view.tiled) {
 
 .item > .scale {
   grid-area: scale;
+}
+
+/* Under a bar, facts would otherwise begin on it. */
+.item > .scale + .facts {
+  margin-block-start: var(--s-near);
 }
 
 .item-value {
@@ -2567,8 +2572,13 @@ body:has(#view.tiled) {
   }
 
   /* The number stands by the name's baseline, which a row lifted by uneven room would take off the middle. */
-  .pile.numbered > * > .item:has(> .item-value) {
+  .pile.numbered > * > .item:has(> .item-value):not(:has(> .facts:not(:empty))) {
     padding-block: var(--s-with);
+  }
+
+  /* Here the facts are under the name, not under the bar. */
+  .item > .scale + .facts {
+    margin-block-start: 0;
   }
 
   .item:has(> .item-value) > .item-press {
