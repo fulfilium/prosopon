@@ -89,7 +89,7 @@ fn heard(input: Input) -> Option<Msg> {
         )),
         Input::Held { ask, .. } => match ask {},
         Input::Kept { .. }
-        | Input::Added { .. }
+        | Input::Changed { .. }
         | Input::Opened { .. }
         | Input::Lost {
             ask: Hearing::Pressing(_),

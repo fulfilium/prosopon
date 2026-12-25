@@ -1,13 +1,19 @@
-//! What the device keeps for a program: a set of byte strings that only grows, until the person
-//! forgets the whole. `web/src/prosopon/device.ts` holds it in the browser's database.
+//! What the device keeps for a program: roots, and the things they rest on. A thing that no root names is not held, so a
+//! keep that replaces a root also removes what only that root needed. `web/src/prosopon/device.ts` holds it in the
+//! browser's database.
 //!
-//! What is held is the union of all that was asked to be kept since the last
-//! [`Effect::Forget`](crate::Effect::Forget), by any tab. Union has no order and a repeat adds
-//! nothing, so a program joins what it reads and needs no lock, no version and no name for a thing.
-//! A fact that changes is kept as each state it had, and the reader takes the greatest.
+//! A root is on the device exactly when a keep of any tab brought it, no later [`Effect::Keep`](crate::Effect::Keep)
+//! named it in `instead`, and no later [`Effect::Forget`](crate::Effect::Forget) ran. A keep of a tab that had opened before
+//! a forgetting, and comes after it, brings nothing: that tab starts again. A set that is
+//! [`Device::Clearable`](crate::Device::Clearable) can also be cleared by the browser. Two keeps of two tabs give the same
+//! in either order, unless one replaces what the other brings. So a program joins what it reads, takes away what is said
+//! to be gone, and needs no lock and no version. A program that replaces nothing keeps a set that only grows.
 //!
-//! Each keep says whose its things are ([`Whose`](viewtree::Whose)). A thing that any keep said is
-//! the person's stays theirs: that joins in any order, as the set does.
+//! It is not a store of the Prodrome: such a store only grows, and what nothing rests on is one of its heads, while a kept
+//! set exists to let go of what no root names.
+//!
+//! Each keep says whose its things are ([`Whose`](viewtree::Whose)). A thing that any keep said is the person's stays
+//! theirs for as long as it is held.
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -21,7 +27,35 @@ use ts_rs::TS;
 #[ts(as = "String")]
 pub struct Thing(Vec<u8>);
 
+/// A thing's name on every device: the SHA-256 of its bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, TS)]
+#[ts(as = "String")]
+pub struct Name([u8; 32]);
+
+/// As base64, as the host stores it.
+impl Serialize for Name {
+    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        to.serialize_str(&STANDARD.encode(self.0))
+    }
+}
+
+impl FromJson for Name {
+    fn read(at: At<'_>) -> Result<Self, Refused> {
+        let bytes = STANDARD
+            .decode(at.read::<String>()?)
+            .map_err(|e| Refused::message(&e))?;
+        <[u8; 32]>::try_from(bytes)
+            .map(Self)
+            .map_err(|_| Refused::message(&"a name is 32 bytes"))
+    }
+}
+
 impl Thing {
+    #[must_use]
+    pub fn name(&self) -> Name {
+        Name(Sha256::digest(&self.0).into())
+    }
+
     #[must_use]
     pub fn bytes(&self) -> &[u8] {
         &self.0
@@ -69,25 +103,50 @@ impl FromJson for Thing {
     }
 }
 
-/// A thing as the host is asked to keep it: with its name, the SHA-256 of its bytes. It is named here because the
-/// browser's own hash answers later, and a page that closes in between would lose the thing.
+/// A thing with its name. It is named here because the browser's own hash answers later, and a
+/// page that closes in between would lose the thing.
 #[derive(Debug, Serialize, TS)]
 pub struct Named<'a> {
-    name: String,
+    name: Name,
     thing: &'a Thing,
 }
 
 impl<'a> From<&'a Thing> for Named<'a> {
     fn from(thing: &'a Thing) -> Self {
         Self {
-            name: STANDARD.encode(Sha256::digest(thing.bytes())),
+            name: thing.name(),
             thing,
         }
     }
 }
 
-pub(crate) fn named<S: Serializer>(things: &[Thing], to: S) -> Result<S::Ok, S::Error> {
+fn named<S: Serializer>(thing: &Thing, to: S) -> Result<S::Ok, S::Error> {
+    Named::from(thing).serialize(to)
+}
+
+fn each_named<S: Serializer>(things: &[Thing], to: S) -> Result<S::Ok, S::Error> {
     to.collect_seq(things.iter().map(Named::from))
+}
+
+/// A thing held until it is replaced. The things it rests on are held as long as a root rests on them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct Root {
+    #[serde(serialize_with = "named")]
+    #[ts(as = "Named<'_>")]
+    pub thing: Thing,
+    #[serde(serialize_with = "each_named")]
+    #[ts(as = "Vec<Named<'_>>")]
+    pub rests: Vec<Thing>,
+}
+
+/// A root that rests on nothing else.
+impl From<Thing> for Root {
+    fn from(thing: Thing) -> Self {
+        Self {
+            thing,
+            rests: Vec::new(),
+        }
+    }
 }
 
 /// What the device held when the page opened: a part of the program's flags, so its first picture
@@ -115,13 +174,13 @@ impl Device {
     }
 }
 
-/// What came of one [`Effect::Keep`](crate::Effect::Keep): all of its things are kept, or none.
+/// What came of a keep or a forgetting. Each does all it says or nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, FromJson, TS)]
 pub enum Keeping {
-    /// They are in the database, and there after the page is killed.
+    /// It is done, and stays so after the page is killed.
     Kept,
-    /// The device has no room for them.
+    /// The device has no room for it.
     NoRoom,
-    /// The browser does not let this page keep them.
+    /// The browser does not let the page do it.
     Barred,
 }
