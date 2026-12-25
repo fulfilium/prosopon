@@ -1962,11 +1962,18 @@ body:has(#view.tiled) {
    also keeps clear of what a phone on its side has there, and a word with no place to break breaks. */
 .shell {
   box-sizing: border-box;
-  max-width: 40rem;
+  --wide: 40rem;
+  max-width: var(--wide);
   margin-inline: auto;
-  padding: var(--s-apart) max(var(--gutter), env(safe-area-inset-right)) var(--s-section)
-    max(var(--gutter), env(safe-area-inset-left));
+  padding-block: var(--s-apart) var(--s-section);
   overflow-wrap: break-word;
+}
+
+/* The page and the field at its foot stand in one column. Its margin already clears a part of what stands at a side. */
+.shell,
+.write-foot > .write {
+  padding-left: max(var(--gutter), calc(env(safe-area-inset-left) - max(0px, (100% - var(--wide)) / 2)));
+  padding-right: max(var(--gutter), calc(env(safe-area-inset-right) - max(0px, (100% - var(--wide)) / 2)));
 }
 
 /* What a page is read by stands beside what it leads to, once there is room for both (`halves`). */
@@ -1976,7 +1983,7 @@ body:has(#view.tiled) {
     grid-template-columns: 22rem minmax(0, 1fr);
     grid-template-rows: auto 1fr;
     column-gap: 4rem;
-    max-width: 64rem;
+    --wide: 64rem;
   }
 
   .shell > .layout-halves {
@@ -2165,10 +2172,10 @@ body:has(#view.tiled) {
 
 .write-foot > .write {
   box-sizing: border-box;
-  max-width: 40rem;
+  --wide: 40rem;
+  max-width: var(--wide);
   margin-inline: auto;
-  padding: var(--s-with) max(var(--gutter), env(safe-area-inset-right)) var(--s-apart)
-    max(var(--gutter), env(safe-area-inset-left));
+  padding-block: var(--s-with) var(--s-apart);
 }
 
 .write {
