@@ -68,7 +68,8 @@ export namespace effects {
     }
 
   // What `host.mount` takes for the effects of `own`. A page that is hidden or let go treats each as it treats a `Post`. A
-  // function that throws or rejects is a fault of the script, which the console tells and the program hears as `Unreached`.
+  // function that throws or rejects, or answers with what JSON cannot hold, is a fault of the script, which the console
+  // tells and the program hears as `Unreached`.
   export const owned = <X extends Asking>(own: Own<X> | undefined) => {
     const performed = Object.entries(own ?? {}) as [string, (effect: X) => Promise<unknown>][]
     return {
@@ -79,7 +80,8 @@ export namespace effects {
           // `perform` runs at once, in the press that asked: a browser grants some things only there.
           (e: X, at: host.At<Answering, unknown>): void =>
             void new Promise(told => told(perform(e)))
-              .then(done, (fault: unknown): Answer => (console.error(kind, fault), { type: "Unreached" }))
+              .then(done)
+              .catch((fault: unknown): Answer => (console.error(kind, fault), { type: "Unreached" }))
               .then(answered(at, e.ask)),
         ]),
       ),
