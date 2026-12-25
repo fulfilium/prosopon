@@ -45,7 +45,7 @@ pub mod wire;
 pub use answer::{Answer, Beside, Text};
 pub use application::{Application, Navigate, Requested};
 #[cfg(feature = "host")]
-pub use asks::{Asks, Handle, Kinded};
+pub use asks::{Asks, Clock, Handle, Kinded};
 #[cfg(feature = "host")]
 pub use at::{At, Frontier, ReadAt};
 pub use node::{

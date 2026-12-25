@@ -23,8 +23,8 @@ which act, so that pages write nothing. The answer here is yes, for every act in
 general pieces do it:
 
 - (a) **the asks of an answer are the person's**: an answer to one of the person's asks is the
-  person's, and the asks its frame makes are the person's too, transitively. `Again` counts as such
-  an ask.
+  person's, and the asks its frame makes are the person's too, transitively, but for a timer's, which
+  nobody waits for. `Again` counts as such an ask.
 - (c) **a write and a frontier**: a write of the person's is known by the object it seals, and is
   pending on every page the tab shows, whichever of them made it. A reading carries the frontier of
   the store state it was read at. A reading is the person's when its state includes a pending
@@ -199,8 +199,8 @@ object has not yet reached the frontier's chain is "not included". There is no n
   ended it.
 - **Prosopon `viewtree`** also holds `At`, the frontier (`read`), the box's waiting set and the
   objects it refused, and `Frontier`, which an input implements to answer a `ReadAt`: `Unread` (the
-  source has read nothing yet), `Unsaid` or `State`. **`prosopon`**'s `Input::Held`,
-  `Input::Heard` and `Reply::Held` carry `at: Option<At>`. The host fills `includes` and `ends`
+  source has read nothing yet), `Unsaid`, `State` with who made what changed, `Own` or `News`.
+  **`prosopon`**'s `Input::Held`, `Input::Heard` and `Reply::Held` carry `at: Option<At>`. The host fills `includes` and `ends`
   from it before it calls `hear`. A reading with no state includes nothing, which is the safe side.
   A state that refuses a pending write is the person's like one that includes it, and each source
   ends a write for itself.
@@ -220,7 +220,8 @@ correct frontiers.
 
 1. **Theirs exactly if it speaks of their write.** For any writes and readings, in any order of
    arrival, a reading is the person's when its state includes or refuses a write pending for its
-   source, or it answers an ask in `theirs`, and not otherwise.
+   source, it answers an ask in `theirs`, or its host says that the person alone made what it shows,
+   and not otherwise.
 2. **A page with no cause code cannot hold the person's answer.** The first reading whose state
    includes the write, or the answer to an ask the step's frame made, goes through in the same
    frame.
