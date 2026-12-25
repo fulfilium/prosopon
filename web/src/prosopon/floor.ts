@@ -1,11 +1,13 @@
 // The foot of the window: what stands there, how high each thing is, and which layer it is in. A page says it where it
 // draws the thing, `data-foot="bar|dock|line|sheet|notice"`, and everything else is read off that set. The layers run
-// from the bottom up. A thing stands on the layers under its own; a sheet covers them instead, so nothing that stands
-// under it lifts it, and a notice stands on the sheet or on what it covers, whichever reaches higher.
+// from the bottom up. The phone's keyboard is the lowest, and no page draws it. A thing stands on the layers under its
+// own; a sheet covers them instead, so nothing that stands under it lifts it, and a notice stands on the sheet or on what
+// it covers, whichever reaches higher.
 //
 // `watch` publishes three readings. `--stand`, on each thing, is where its bottom edge is. `--floor`, on the root and on
 // each tile that scrolls itself, is the top of what stands there: a row that lies behind it is not in view (`scroll.ts`).
 // `--room` is the room the page ends in, so that its last row scrolls clear of the foot.
+// What a reader holds of a page keeps its place above the foot as that changes (`scroll.refit`).
 //
 // On a tiled page each tile scrolls itself and has its own foot: the things drawn in it, the things outside every tile
 // where the tile reaches the window's bottom, and the sheets. The window's foot is every thing, so that what stands
@@ -15,18 +17,19 @@
 // A thing drawn outside the tiles can answer something inside one: `answer` says so, and it then stands in that tile.
 
 import scroll from "./scroll"
+import sources from "./sources"
 
 export namespace floor {
-  export const LAYERS = ["bar", "dock", "line", "sheet", "notice"] as const
+  export const LAYERS = ["keyboard", "bar", "dock", "line", "sheet", "notice"] as const
   export type Layer = (typeof LAYERS)[number]
 
-  const STANDS: Readonly<Record<Layer, "On" | "Over">> = { bar: "On", dock: "On", line: "On", sheet: "Over", notice: "On" }
+  const STANDS: Readonly<Record<Layer, "On" | "Over">> = { keyboard: "On", bar: "On", dock: "On", line: "On", sheet: "Over", notice: "On" }
 
   export type Thing = { readonly layer: Layer; readonly height: number }
   // The height of each layer: its tallest thing, since the things of one layer stand in one place.
   export type Foot = Readonly<Record<Layer, number>>
 
-  export const EMPTY: Foot = { bar: 0, dock: 0, line: 0, sheet: 0, notice: 0 }
+  export const EMPTY: Foot = { keyboard: 0, bar: 0, dock: 0, line: 0, sheet: 0, notice: 0 }
 
   export const foot = (things: readonly Thing[]): Foot =>
     things.reduce<Foot>((all, t) => ({ ...all, [t.layer]: Math.max(all[t.layer], t.height) }), EMPTY)
@@ -47,14 +50,17 @@ export namespace floor {
   // A tile's things, and how far above the window's bottom it ends.
   export type Tile = { readonly gap: number; readonly things: readonly Thing[] }
 
-  // A tile's own foot, read from the tile's bottom. `outside` are the things that stand outside every tile, and the
-  // sheets. A tile that reaches the window's bottom holds them all; a tile that ends above it holds only the sheets. A
-  // sheet is fixed to the window, so it counts for what of it reaches above the gap.
+  // The keyboard and the sheets lie over the window, whatever tile is under them.
+  const covers = (layer: Layer): boolean => layer === "keyboard" || STANDS[layer] === "Over"
+
+  // A tile's own foot, read from the tile's bottom. `outside` are the things that stand outside every tile, the sheets and
+  // the keyboard. A tile that reaches the window's bottom holds them all; a tile that ends above it holds only what covers
+  // it, which counts for what of it reaches above the gap.
   export const inTile = (outside: readonly Thing[], { gap, things }: Tile): Foot =>
     foot([
       ...things,
       ...outside.flatMap(t =>
-        STANDS[t.layer] === "Over" ? [{ layer: t.layer, height: Math.max(0, t.height - gap) }] : gap < 1 ? [t] : [],
+        covers(t.layer) ? [{ layer: t.layer, height: Math.max(0, t.height - gap) }] : gap < 1 ? [t] : [],
       ),
     ])
 
@@ -98,7 +104,10 @@ export namespace floor {
 
   type Place = { held: Foot; room: number }
 
-  const layerOf = (e: Element): Layer | undefined => LAYERS.find(l => l === e.getAttribute("data-foot"))
+  const layerOf = (e: Element): Layer | undefined => LAYERS.find(l => l !== "keyboard" && l === e.getAttribute("data-foot"))
+
+  // A page pinched larger shows less of itself too, so no height is read off it then.
+  const keyboard = (): Thing => ({ layer: "keyboard", height: (window.visualViewport?.scale ?? 1) > 1 ? 0 : Math.max(0, sources.inset()) })
 
   // Written only when it differs, since the watcher observes the styles it writes.
   const set = (e: HTMLElement, name: string, px: number): void => {
@@ -146,7 +155,7 @@ export namespace floor {
         for (const name of ["--floor", "--room"]) alone.style.removeProperty(name)
 
       const tiles = [...document.querySelectorAll<HTMLElement>(TILE)]
-      const outside = things.filter(t => t.tile === null || STANDS[t.layer] === "Over")
+      const outside = [keyboard(), ...things.filter(t => t.tile === null || STANDS[t.layer] === "Over")]
       const tileAt = (at: HTMLElement): Tile => ({ gap: under(at.getBoundingClientRect()), things: things.filter(t => t.tile === at && STANDS[t.layer] === "On") })
       for (const at of [null, ...tiles]) {
         if (at !== null) sizes.observe(at, { box: "border-box" })
@@ -165,6 +174,7 @@ export namespace floor {
         place.held = held(place.held, now)
         set(scroller, "--floor", top(place.held))
         room(scroller, top(now))
+        scroll.refit(scroller)
       }
     }
 
@@ -179,6 +189,7 @@ export namespace floor {
       { passive: true, capture: true },
     )
     window.addEventListener("resize", publish)
+    sources.viewport(publish)
     // Read once the caller has drawn what it says it about.
     document.addEventListener(ANSWERED, () => queueMicrotask(publish))
     new MutationObserver(publish).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "data-foot", "class", "style"] })

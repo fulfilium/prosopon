@@ -98,23 +98,26 @@ const LISTED: &[(&str, Print)] = &[
 ];
 const SUPPORT: &[&str] = &["clocked-derive", "viewtree-derive"];
 
-/// Modules of `viewtree` and `prosopon` that a host, a painter or a test implements and a page never names. The catalogue
-/// goes to the author of a page, so they are left out; their items stay public.
-const HOST_SIDE: &[&str] = &[
-    "answer",
-    "application",
-    "asks",
-    "dom",
-    "host",
-    "machine",
-    "paint",
-    "patch",
-    "presses",
-    "program",
-    "subpatch",
-    "subs",
-    "verdict",
-    "wire",
+/// Modules, by crate, that a host, a painter or a test implements and a page never names. The catalogue goes to the
+/// author of a page, so they are left out; their items stay public.
+const HOST_SIDE: &[(&str, &str)] = &[
+    ("components", "catalogue"),
+    ("prosopon", "verdict"),
+    ("viewtree", "answer"),
+    ("viewtree", "application"),
+    ("viewtree", "asks"),
+    ("viewtree", "dom"),
+    ("viewtree", "host"),
+    ("viewtree", "machine"),
+    ("viewtree", "paint"),
+    ("viewtree", "patch"),
+    ("viewtree", "presses"),
+    ("viewtree", "program"),
+    ("viewtree", "still"),
+    ("viewtree", "subpatch"),
+    ("viewtree", "subs"),
+    ("viewtree", "verdict"),
+    ("viewtree", "wire"),
 ];
 
 struct Line {
@@ -255,9 +258,11 @@ impl Book<'_> {
             }
         }
         for &kid in &tree.mods[m].kids {
-            let host_side = ["viewtree", "prosopon"].contains(&tree.crates[krate].name.as_str())
-                && path.is_empty()
-                && HOST_SIDE.contains(&tree.mods[kid].name.as_str());
+            let module = (
+                tree.crates[krate].name.as_str(),
+                tree.mods[kid].name.as_str(),
+            );
+            let host_side = path.is_empty() && HOST_SIDE.contains(&module);
             if tree.mods[kid].public && !host_side {
                 path.push(tree.mods[kid].name.clone());
                 self.walk(kid, krate, path)?;

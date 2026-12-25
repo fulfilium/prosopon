@@ -13,6 +13,10 @@ A page's `update` returns `Effect`s, which are data the host performs, and the h
 - `Effect<A, P, X>`: the verbs every host performs (`Get`, `Post`, `Go`, `Back`, `Toast` (of a `ToastKind`), `Announce` (words for a screen reader, `Polite` or `Assertive`), `Timer`,
   `Focus`, `Scroll`, `Copy`, …). `P` is what a POST carries. `X` holds the effects of one
   application, as `Effect::Other(x)`; it implements `Asks` so that `Effect::map` maps its asks too.
+- `Waits<A, T>`: an ask `A` of such an effect, or the source of a stream of the application's own, with the type `T` that
+  the page's script says back. `Waits::with(case, context)` makes the ask, `says(case, context, from)` the subscription, and
+  `answered` and `heard` read what was said. On a page that names `X` in `plain.mount<S, V, C, X>`, a script that says
+  another type does not compile.
 - `Input<C, H, A, S, B>`: the host's context `C`, a move of the address (`Moved`, which is the person's
   and never waits), a held reading, an answer, or a stream's frame.
   `C` is the application's context and reads as flattened members of the JSON object.

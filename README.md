@@ -150,7 +150,7 @@ Write a `Program`, and write a `viewtree::page::Page` only for a page that write
 - `crates/prosopon-gallery`, `web/src/gallery`: every piece of `components` in every state on one page
 - `crates/prosopon-hosts`, `web/src/hosts`: the page of the browser hosts: a sheet, a layer with Back, a settled mark, a toast with Undo, and the stay law
 - `crates/prosopon-recipes`, `web/src/recipes`: a recipe box the device keeps, the same in every tab, written from the catalogue alone to find what the library lacks ([the list](crates/prosopon-recipes/README.md))
-- `web/src/prosopon`: the painter, the host, `typeset.ts`, which compiles a Typst document in the page, `device.ts`, which keeps on the device the things that a program names, and removes what no root of the program names any more, and the hosts `layers.ts`, `settled.ts`, `stay.ts`, `toast.ts` and `focus.ts`, and `floor.ts`, which places what stands at the foot of a page by its `data-foot` layer
+- `web/src/prosopon`: the painter, the host, `typeset.ts`, which compiles a Typst document in the page, `device.ts`, which keeps on the device the things that a program names, and removes what no root of the program names any more, and the hosts `layers.ts`, `settled.ts`, `stay.ts`, `toast.ts` and `focus.ts`, `floor.ts`, which places what stands at the foot of a page by its `data-foot` layer, above the phone's keyboard, and `scroll.ts`, which keeps in place what the reader reads, and keeps the end of a talk in view
 
 ## Run an application
 

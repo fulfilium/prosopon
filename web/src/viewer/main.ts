@@ -63,7 +63,7 @@ plain.mount({
   ports: {
     read: stored,
     // `/typeset/list`, with the rows.
-    post: (path, rows) => (path === "/typeset/list" ? list.read("rows", rows) : Promise.resolve(plain.refused(path))),
+    post: (path, rows) => (path === "/typeset/list" ? list.read("rows", rows).then(effects.done) : Promise.resolve(plain.refused(path))),
   },
   address: sources.address,
 })
