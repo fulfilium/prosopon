@@ -1,6 +1,6 @@
 //! The pool answers `Full` and `Gone`, the fixed step counts the same however time is split, and a keyed list keeps
 //! the laws of a routed product and of its key set, on a clock and machines of the test's own. Machines in columns are the
-//! product of the same machines one by one.
+//! product of the same machines one by one. A list of events with their ticks is the input that has them at those ticks.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroUsize;
@@ -10,7 +10,7 @@ use proptest::prelude::*;
 use crate::laws::{self, Counting, Recorded, Route, Shape};
 use crate::{
     Clock, Fixed, Full, Gone, Keyed, Lanes, Machine, Part, Periodic, Pool, Readout, Reset, Runner,
-    Scalar, Tick, Ticks, Together,
+    Scalar, Tick, Ticks, Timed, Together,
 };
 
 #[global_allocator]
@@ -432,4 +432,50 @@ fn a_step_of_columns_allocates_nothing() {
     let (mut columns, mut runner) = ([still(), still()], Runner::new(Beat));
     let (_, taken) = laws::allocations(|| runner.step(&mut Together(&mut columns), 0.5));
     assert_eq!(taken, 0);
+}
+
+/// Writes down each tick and its events, in a number that another order or another tick changes.
+struct Heard(u64);
+
+impl Machine for Heard {
+    type Clock = Beat;
+    type In<'t> = &'t [u8];
+    type Out = u64;
+    fn step(&mut self, tick: Tick<Beat>, events: &[u8]) -> u64 {
+        let write = |total: u64, number: u64| (total ^ number).wrapping_mul(0x0100_0000_01b3);
+        let events = events.iter().map(|&event| u64::from(event));
+        self.0 = events.fold(write(self.0, 256 + tick.n()), write);
+        self.0
+    }
+}
+
+proptest! {
+    /// The blocks are shorter and longer than what one call of `run` is given, and some events lie after the last tick.
+    #[test]
+    fn a_timed_list_is_the_input_that_has_its_events_at_their_ticks(
+        pairs in prop::collection::vec((0..320_u64, any::<u8>()), 0..80),
+        blocks in prop::collection::vec(0..150_usize, 0..6),
+    ) {
+        let len: usize = blocks.iter().sum();
+        let events_at = |n: u64| -> Vec<u8> {
+            pairs.iter().filter(|&&(tick, _)| tick == n).map(|&(_, event)| event).collect()
+        };
+        let dense: Vec<_> = (0..len as u64).map(events_at).collect();
+        let input: Vec<_> = dense.iter().map(Vec::as_slice).collect();
+        let mut wanted = vec![0; len];
+        Runner::new(Beat).run(&mut Heard(0), &input, &mut wanted);
+
+        let timed: Timed<u8> = pairs.iter().copied().collect();
+        let (mut runner, mut heard, mut got) = (Runner::new(Beat), Heard(0), vec![0; len]);
+        let ((), taken) = laws::allocations(|| {
+            let mut left = &mut got[..];
+            for &block in &blocks {
+                let (now, later) = left.split_at_mut(block);
+                runner.run_timed(&mut heard, &timed, now);
+                left = later;
+            }
+        });
+        prop_assert_eq!(got, wanted);
+        prop_assert_eq!(taken, 0);
+    }
 }
