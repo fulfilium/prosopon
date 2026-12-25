@@ -282,22 +282,17 @@ impl<M: Clone> Painter<M> {
         out: &mut Vec<Patch>,
     ) -> Painted<M> {
         let id = was.id;
-        for (a, _) in &was.attrs {
-            if !e.attrs.iter().any(|(b, _)| b == a) {
-                out.push(Patch::Unset { id, name: a.name() });
-            }
+        for a in unset(&was.attrs, &e.attrs) {
+            out.push(Patch::Unset { id, name: a.name() });
         }
-        for (a, v) in &e.attrs {
-            if !was.attrs.iter().any(|(b, w)| b == a && w == v) {
-                out.push(Patch::Set {
-                    id,
-                    name: a.name(),
-                    value: v.clone(),
-                });
-            }
+        for (a, v) in changed(&was.attrs, &e.attrs) {
+            out.push(Patch::Set {
+                id,
+                name: a.name(),
+                value: v.clone(),
+            });
         }
-        let had: BTreeSet<On> = was.on.iter().map(Listener::on).collect();
-        let has: BTreeSet<On> = e.on.iter().map(Listener::on).collect();
+        let (had, has) = (heard(&was.on), heard(&e.on));
         out.extend(had.difference(&has).map(|&on| Patch::Unlisten { id, on }));
         out.extend(has.difference(&had).map(|&on| Patch::Listen { id, on }));
         if e.on.is_empty() {
@@ -402,6 +397,62 @@ impl<M: Clone> Painter<M> {
         }
         made.reverse();
         made
+    }
+}
+
+/// The attributes `now` no longer sets.
+fn unset<'a>(
+    was: &'a [(Attr, String)],
+    now: &'a [(Attr, String)],
+) -> impl Iterator<Item = Attr> + 'a {
+    let gone = was.iter().filter(|(a, _)| !now.iter().any(|(b, _)| b == a));
+    gone.map(|(a, _)| *a)
+}
+
+/// The attributes `now` sets that `was` did not set so.
+fn changed<'a>(
+    was: &'a [(Attr, String)],
+    now: &'a [(Attr, String)],
+) -> impl Iterator<Item = &'a (Attr, String)> {
+    now.iter().filter(|set| !was.contains(set))
+}
+
+/// The events an element listens for.
+fn heard<M>(on: &[Listener<M>]) -> BTreeSet<On> {
+    on.iter().map(Listener::on).collect()
+}
+
+/// Whether painting `now` over `was` patches nothing, read from the two views without painting either. It stops at
+/// the first difference, and a lazy part that kept its hash is not drawn.
+pub(crate) fn alike<M>(was: &Node<M>, now: &Node<M>) -> bool {
+    match (was, now) {
+        (Node::Lazy(a), Node::Lazy(b)) => a.hash == b.hash || alike(a.drawn(), b.drawn()),
+        (Node::Lazy(a), b) => alike(a.drawn(), b),
+        (a, Node::Lazy(b)) => alike(a, b.drawn()),
+        (Node::Text((), a), Node::Text((), b)) => a == b,
+        (Node::Foreign((), a), Node::Foreign((), b)) => a == b,
+        (Node::Block((), a), Node::Block((), b)) => a == b,
+        (Node::Element(a), Node::Element(b)) => {
+            a.tag == b.tag
+                && unset(&a.attrs, &b.attrs).next().is_none()
+                && changed(&a.attrs, &b.attrs).next().is_none()
+                && heard(&a.on) == heard(&b.on)
+                && match (&a.kids, &b.kids) {
+                    (Kids::Plain(xs), Kids::Plain(ys)) => {
+                        xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| alike(x, y))
+                    }
+                    (Kids::Keyed(_, xs), Kids::Keyed(_, ys)) => {
+                        let mut rows = xs.0.iter().zip(&ys.0);
+                        xs.0.len() == ys.0.len()
+                            && rows.all(|((k, x), (l, y))| k == l && alike(x, y))
+                    }
+                    (xs, ys) => xs.nodes().chain(ys.nodes()).next().is_none(),
+                }
+        }
+        (
+            Node::Text(..) | Node::Foreign(..) | Node::Block(..) | Node::Element(_),
+            Node::Text(..) | Node::Foreign(..) | Node::Block(..) | Node::Element(_),
+        ) => false,
     }
 }
 
