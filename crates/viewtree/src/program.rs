@@ -459,8 +459,8 @@ impl<P: Program<Model: Clone>> Runtime<P> {
 
     /// A message from outside, as the host heard it. An answer to what the person asked, or to a write the model sealed,
     /// a move of the address, what the person alone changed, and a source's first message are shown at once and let in
-    /// nothing else, as a step of the person's own does. But where the older model drops what an answer to the
-    /// person does to the rows, the page shows the model now. Any other is a reading. A state that includes or ends
+    /// nothing else, as a step of the person's own does. But where the older model drops what the answer to an ask of
+    /// theirs does to the rows, the page shows the model now. Any other is a reading. A state that includes or ends
     /// a write of theirs pending for its source then shows all that waited, as [`apply`](Self::apply) does.
     pub fn hear(&mut self, msg: P::Msg, hearing: Hearing, covered: &Covered) -> (Sent<P>, Whose) {
         let source = P::holds(&msg);
@@ -607,7 +607,8 @@ impl<P: Program<Model: Clone>> Runtime<P> {
 
     /// Shows the answer `msg` to what the person asked, on a page that holds the lists of `older`. The model has taken
     /// it, and its view was `was`. An ask that was made from what waits names what the older model does not know, so
-    /// that model may drop the answer. The page shows the model now when it would lack what the answer does to the rows.
+    /// that model may drop the answer. The page shows the model now where it would lack what the answer does to the
+    /// rows of that model.
     fn answered(&mut self, older: P::Model, was: &Node<P::Msg>, msg: P::Msg) -> Vec<Patch> {
         let now = P::view(&self.model);
         let page = P::view(&older);

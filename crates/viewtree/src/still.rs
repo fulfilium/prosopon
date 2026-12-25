@@ -170,34 +170,36 @@ pub(crate) struct Around<'v, M> {
     pub(crate) after: &'v Node<M>,
 }
 
-/// Whether a page of the older model lacks what a message did to the rows of the newest: a row that it brought is not
-/// on the page, one that it took away still is, one that it changed is there as before, or the rows stand in the old
-/// order. A row that waited before the message and still does is not asked about.
+/// Whether a page of the older model lacks what a message did to the rows of the newest. It does where the message left
+/// the older rows as they were, unless the two views now have the same rows. Where the older model took a part, a row
+/// that the message brought is not on the page, one that it took away still is, or one that it changed is there as before.
 pub(crate) fn withheld<M: Clone>(newest: &Around<M>, older: &Around<M>) -> bool {
     let views = [newest.before, newest.after, older.before, older.after].map(rows);
+    let [was, now, had, page] = &views;
+    if same_rows(was, now) || same_rows(page, now) {
+        return false;
+    }
+    if same_rows(had, page) {
+        return true;
+    }
     let [was, now, had, page] = views.each_ref().map(|view| by_path(view));
-    let row = |path: &Path| match (was.get(path), now.get(path), page.get(path)) {
-        (None, Some(_), None) | (Some(_), None, Some(_)) => true,
-        (was, Some(now), Some(page)) => {
-            !was.is_some_and(|was| alike(was, now))
-                && !alike(now, page)
-                && had.get(path).is_some_and(|had| alike(had, page))
-        }
-        (Some(_), _, None) | (None, None, _) => false,
-    };
-    let everywhere = |path: &&Path| {
-        [&was, &now, &had, &page]
-            .iter()
-            .all(|view| view.contains_key(path))
-    };
-    let [was_in, now_in, had_in, page_in] = views.each_ref().map(|view| {
-        view.iter()
-            .map(|(path, _)| path)
-            .filter(everywhere)
-            .collect::<Vec<_>>()
-    });
-    was.keys().chain(now.keys()).any(|path| row(path))
-        || (was_in != now_in && had_in == page_in && page_in != now_in)
+    was.keys().chain(now.keys()).any(
+        |path| match (was.get(path), now.get(path), page.get(path)) {
+            (None, Some(_), None) | (Some(_), None, Some(_)) => true,
+            (was, Some(now), Some(page)) => {
+                !was.is_some_and(|was| alike(was, now))
+                    && !alike(now, page)
+                    && had.get(path).is_some_and(|had| alike(had, page))
+            }
+            (Some(_), _, None) | (None, None, _) => false,
+        },
+    )
+}
+
+/// Whether two views have the same rows in the same order, each drawing the same.
+fn same_rows<M: Clone>(a: &[(Path, &Node<M>)], b: &[(Path, &Node<M>)]) -> bool {
+    a.len() == b.len()
+        && std::iter::zip(a, b).all(|((at, row), (to, other))| at == to && alike(row, other))
 }
 
 fn is_list<M>(node: &Node<M>) -> bool {

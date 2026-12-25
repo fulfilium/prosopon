@@ -123,18 +123,20 @@ fn held(seen: &BTreeMap<u8, u8>, now: &BTreeMap<u8, u8>) -> Node<Msg> {
     page(seen, if now.is_empty() { seen } else { now })
 }
 
-/// Whether a page that an answer takes from the first to the second of `page` lacks what it does to a row of the model,
-/// which it takes from the first to the second of `model`.
+/// Whether a page that an answer takes from the first to the second of `page` lacks what it does to the rows of the
+/// model, which it takes from the first to the second of `model`: all of it, or its part in one row.
 fn drops(page: [&BTreeMap<u8, u8>; 2], model: [&BTreeMap<u8, u8>; 2]) -> bool {
     let [before, with] = page;
     let [was, now] = model;
-    was.keys().chain(now.keys()).any(|key| {
-        match (was.get(key), now.get(key), before.get(key), with.get(key)) {
-            (None, Some(_), _, None) | (Some(_), None, _, Some(_)) => true,
-            (old, Some(new), had, Some(row)) => old != Some(new) && row != new && had == Some(row),
-            (None, None, ..) | (Some(_), _, _, None) => false,
-        }
-    })
+    if was == now || with == now {
+        return false;
+    }
+    let row = |key| match (was.get(key), now.get(key), before.get(key), with.get(key)) {
+        (None, Some(_), _, None) | (Some(_), None, _, Some(_)) => true,
+        (old, Some(new), had, Some(row)) => old != Some(new) && row != new && had == Some(row),
+        (None, None, ..) | (Some(_), _, _, None) => false,
+    };
+    before == with || was.keys().chain(now.keys()).any(row)
 }
 
 #[derive(Clone, Debug)]
@@ -159,13 +161,13 @@ fn steps() -> impl Strategy<Value = Vec<Step>> {
         1 => Just(Hearing::Load),
     ];
     let step = prop_oneof![
-        4 => (heard, hearing).prop_map(|(msg, hearing)| vec![Step::Hear(msg, hearing)]),
-        2 => (0u8..6).prop_map(|key| vec![Step::Press(key)]),
-        3 => (0usize..7, 0u8..9).prop_map(|(of, key)| vec![Step::Hear(Msg::Found { of, key }, Hearing::Asked)]),
-        2 => (proptest::option::of(1u32..41), any::<u64>()).prop_map(|(anchor, mask)| vec![Step::Look(anchor, mask)]),
-        1 => Just(vec![Step::Show]),
+        4 => (heard, hearing).prop_map(|(msg, hearing)| Step::Hear(msg, hearing)),
+        2 => (0u8..6).prop_map(Step::Press),
+        3 => (0usize..7, 0u8..9).prop_map(|(of, key)| Step::Hear(Msg::Found { of, key }, Hearing::Asked)),
+        2 => (proptest::option::of(1u32..41), any::<u64>()).prop_map(|(anchor, mask)| Step::Look(anchor, mask)),
+        1 => Just(Step::Show),
     ];
-    proptest::collection::vec(step, 0..16).prop_map(|steps| steps.concat())
+    proptest::collection::vec(step, 0..16)
 }
 
 fn ids(mask: u64) -> Vec<u32> {
@@ -267,8 +269,8 @@ proptest! {
 
     /// What the person does, what answers an ask or a write of theirs, and a source's first message are on the page at once
     /// and let in nothing else: the page is the view of the model it showed with that message, and of the model now only where
-    /// that moves nothing in view, or where that message answers an ask and does to the rows of the model now what it does
-    /// not do to those of the page.
+    /// that moves nothing in view, or where that message answers an ask and the page would lack what it does to the rows
+    /// of the model now. An answer that the page's own model drops is on the page all the same.
     #[test]
     fn what_does_not_wait_lets_in_nothing_else(steps in steps()) {
         let mut page = Page::open();
@@ -290,6 +292,9 @@ proptest! {
             if let Step::Hear(Msg::Found { of, key }, Hearing::Asked) = step {
                 let brought = was.len() == *of && !was.contains_key(key);
                 prop_assert!(!brought || page.runtime.seen().contains_key(key));
+            }
+            if asked && with == before && now != &was {
+                prop_assert_eq!(page.runtime.seen(), now);
             }
             let shown = match still(&held(&with, now), &Rows::view(now), page.runtime.window()) {
                 Still::Waiting { .. } if !dropped => &with,

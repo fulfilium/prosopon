@@ -516,27 +516,36 @@ fn an_answer_that_changes_nothing_lets_in_nothing() {
     }
 }
 
-/// A sorted list that nobody of the page's asked for waits.
-fn sorted_waits() -> Host<List> {
+/// Two asks are out, and only the older model takes the answer to the first. The answer to the second is dropped by it.
+#[test]
+fn the_newest_answer_is_shown_over_an_older_one() {
+    for newest in [&[4][..], &[5, 4]] {
+        let mut host = loaded();
+        press(&mut host, 0..20);
+        read(&mut host, &[1, 2, 9], &[], &[]);
+        let asks = asked(&mut host);
+        answered(&mut host, asks[0], &[4, 5]);
+        assert!(shows(&host, "s5") && host.show().is_some());
+        answered(&mut host, asks[1], newest);
+        assert_eq!(host.show(), None, "{newest:?}");
+    }
+}
+
+/// The answer only takes a row from the longer sorted list that waits, and the page shows neither.
+#[test]
+fn an_answer_narrower_than_what_waits_is_shown() {
     let mut host = loaded_from("Clock");
     let tick = asked(&mut host)[0];
     answered(&mut host, tick, &[]);
     let ask = asked(&mut host)[0];
     answered(&mut host, ask, &[4, 5]);
-    assert!(!shows(&host, "s4"));
-    host
-}
-
-/// Both models take an empty list. It takes away what waited, and the page shows none of that already.
-#[test]
-fn an_answer_that_the_page_agrees_with_lets_in_nothing() {
-    let mut host = sorted_waits();
-    read(&mut host, &[2, 9], &[], &[]);
+    read(&mut host, &[1, 2, 9], &[], &[]);
     press(&mut host, 0..20);
     let ask = asked(&mut host).pop().expect("an ask");
-    answered(&mut host, ask, &[]);
-    assert!(!shows(&host, "r2"));
-    assert!(host.show().is_some());
+    assert!(!shows(&host, "s4"));
+    answered(&mut host, ask, &[4]);
+    assert!(shows(&host, "s4"));
+    assert_eq!(host.show(), None);
 }
 
 /// The older model drops an answer that brings no row and only puts them in another order.
