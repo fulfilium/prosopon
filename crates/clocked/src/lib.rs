@@ -15,6 +15,7 @@ mod pool;
 mod port;
 #[cfg(test)]
 mod tests;
+mod timed;
 
 pub use buffer::{
     Ends, Full, Kind, Latest, Lerp, Lerped, Queue, Read, Room, Write, latest, lerp, queue,
@@ -25,6 +26,7 @@ pub use keyed::Keyed;
 pub use lanes::{Lanes, Scalar, Together};
 pub use pool::{Id, Pool};
 pub use port::{Crosses, Permission, Sends};
+pub use timed::Timed;
 
 /// A domain of ticks t₀ < t₁ < …, named by a type. Two clocks at one rate are still two clocks: two sound cards at
 /// 48 kHz drift. A value of the type is the clock's driver (a sound card, a display, or a test standing in for one),
@@ -181,7 +183,7 @@ pub trait Machine {
     fn step(&mut self, tick: Tick<Self::Clock>, input: Self::In<'_>) -> Self::Out;
 
     /// One tick for each input. A machine may override this to hold its scalars in locals for the block, taking
-    /// its ticks from [`Ticks::each`].
+    /// its ticks from [`Ticks::each`]. Input that is empty at most ticks is a [`Timed`] list.
     fn run<'t>(
         &mut self,
         ticks: Ticks<Self::Clock>,

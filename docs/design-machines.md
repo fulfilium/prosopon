@@ -236,7 +236,7 @@ No clock is named by a time here, because `pop_if` compares two times that the a
 `Runner<C> { driver: C, next }` mints C's ticks; `Runner::new` takes the clock's driver by value (a
 sound card, or a test's unit struct standing in for one), and there is no `Default`. The clock's type
 names the domain; its value is the driver, so a device whose handle cannot be made twice has one runner.
-The sound card's runner calls `run` per block; an event runner (the page's `Runtime`) steps once per
+The sound card's runner calls `run` per block, or `run_timed` where the input is rare (below); an event runner (the page's `Runtime`) steps once per
 input. A driver that another program steps takes one tick with `tick`: a browser hands over a message
 between two blocks, and the message is pushed at that tick. `Fixed<C: Periodic> { runner, phase: u32, most }` advances by elapsed nanoseconds and answers
 `Due { ticks, alpha, dropped }`: the block of ticks to step now, `Alpha<C>`, and the whole ticks dropped.
@@ -247,6 +247,16 @@ is one record where the note had `Drawn { alpha }` or `Behind { dropped_ns }`: a
 still draws at an alpha, and whole ticks are the unit replay counts. `Fixed` does not keep the last two
 readings: the machine puts its reading each tick into a `Lerped` buffer, which keeps them (§4), and the
 frame reads it with the due alpha, so a 768 KB take is never copied and the pair lives in one place.
+
+**Input that is rare.** A machine that takes what happens at a tick as a slice, `In<'t> = &'t [Ev]`, gets an
+empty slice at most ticks: a block of 128 samples with two notes has 126. `Timed<Ev>`, collected from pairs
+`(tick, event)`, is that stream of inputs with its empty places left out: at tick `n` it is the slice of the
+events given with `n`, in the order given. `Runner::run_timed(&mut machine, &events, out)` is `run` on those
+inputs, one tick for each place of `out`. It is no other way to step: it calls the machine's own `run`. The
+ticks are the runner's, counted from its tick 0 and not from the start of a block, so every block is given the
+same whole list, no caller keeps a place in it, and a block may be cut anywhere. An event has no place outside
+a block: at a later tick it is an input of a later block. The list is for what is known before it is played, a
+score or a recording. What arrives while the machine runs comes through a queue (§4).
 
 ## 6. Memory, reset, configuration, and a lent store
 
@@ -402,8 +412,9 @@ example can violate today is stated, not built.
 | Moore purity: `reading` k times between steps changes no reading or later output | built: `reading_is_pure`, on a `Keyed` list and on derived products and sums; a `Cell` in a reading can break it |
 | replay of (start state, recorded crossings) equals the live run | built: `replay_is_exact`, on the level meter from a tape a runner recorded; equal by `PartialEq`, so a sample's sign of zero is not checked |
 | a block may be cut anywhere: running the parts one after another is running the whole | built: `blocks_join`, on the level meter, which overrides `run`; an override that restarts at each block fails it |
+| a run over a timed list is `run` on the input that has at each tick the events of that tick, however it is cut into blocks | built: in `clocked`'s tests, on a machine whose number tells every event, tick and order, for blocks from 0 to 149 ticks |
 | the fixed step steps and drops ⌊E·RATE/10⁹⌋ ticks however E is split | built: `fixed_step_ignores_the_split`; a float accumulator fails it |
-| nothing allocates after start | built: `allocations` under `Counting`, on the pool, machines in columns, a `Keyed` list's reset, a painter's frames and the chain |
+| nothing allocates after start | built: `allocations` under `Counting`, on the pool, machines in columns, a timed list, a `Keyed` list's reset, a painter's frames and the chain |
 | a queue across a port reads as one queue, later: a prefix of what was sent, every value sent has a place, and a send is refused exactly while N are not known to be popped | built: `a_queue_across_a_port_is_a_queue`, in `clocked`'s `port.rs`, for any order of sends, deliveries, pops and counts, with one place and with three |
 | a lent store keeps interchange, and the order of stepping does not reach it | built in the measurement crate's test, for §6's form, with `In<'t> = &'t S` |
 | machines in columns equal the array of the same machines: every state, and the sum of what they put out in its stated order, bit for bit, except which NaN a NaN is, which Rust leaves open | built: with `agree`, on forty parts that are turned and scaled, with finite inputs; a sum in another order fails it |
@@ -492,7 +503,7 @@ the unmet bound `<Reads as Machine>::In<'t> = u32`, which names the mismatch.
 ## 13. Crates, in order of building
 
 1. **A clocked core**, built as `crates/clocked`: `Clock`, `Periodic`, `Tick` and `Ticks` (unforgeable),
-   `Runner` taking its driver, `Fixed`, the buffers (`Latest`, `Queue`, `Lerp`), `Pool`, `Prev`,
+   `Runner` taking its driver, `Timed`, `Fixed`, the buffers (`Latest`, `Queue`, `Lerp`), `Pool`, `Prev`,
    `DelayLine`, `Lanes`, `Scalar` and `Together`, `Reset`, `Machine` with `type In<'t>` and `Readout`,
    `Part`, `Keyed`, and the law kit. It depends on nothing. `#[derive(Part, Views)]` is a proc-macro
    crate beside it, `crates/clocked-derive`, so the core still depends on nothing.
