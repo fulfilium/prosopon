@@ -164,6 +164,11 @@ pub(crate) fn hold<M: Clone>(older: &Node<M>, newest: &Node<M>) -> Node<M> {
     Node::Element(element)
 }
 
+/// Whether `a` and `b` put the same into `newest` when either is the older view that it is held by.
+pub(crate) fn same_held<M: Clone>(a: &Node<M>, b: &Node<M>, newest: &Node<M>) -> bool {
+    alike(&hold(a, newest), &hold(b, newest))
+}
+
 fn is_list<M>(node: &Node<M>) -> bool {
     match node {
         Node::Lazy(lazy) => is_list(lazy.drawn()),

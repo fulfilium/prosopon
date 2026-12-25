@@ -4,10 +4,10 @@
 use std::collections::{BTreeSet, VecDeque};
 
 use crate::node::{Node, On};
-use crate::paint::{Painter, alike};
+use crate::paint::Painter;
 use crate::patch::{self, Patch};
 use crate::state::ObjectKey;
-use crate::still::{News, Path, Still, Window, added, count, hold, still};
+use crate::still::{News, Path, Still, Window, added, count, hold, same_held, still};
 use crate::subpatch::SubPatch;
 use crate::subs::Subs;
 
@@ -156,8 +156,8 @@ pub struct Covered {
 pub enum Hearing {
     /// None of the others: a reading.
     Reading,
-    /// The answer to an ask the person's own step made: no row it draws is news. Where the older model drops it, it
-    /// brings what waited with it, which is news.
+    /// The answer to an ask the person's own step made: no row it draws is news. Where the older model drops what
+    /// it brings to a list, it brings what waited with it, which is news.
     Asked,
     /// A state that only the person's own steps changed: a row of somebody else's that waited is news still.
     Own,
@@ -459,9 +459,9 @@ impl<P: Program<Model: Clone>> Runtime<P> {
 
     /// A message from outside, as the host heard it. An answer to what the person asked, or to a write the model sealed,
     /// a move of the address, what the person alone changed, and a source's first message are shown at once and let in
-    /// nothing else, as a step of the person's own does. But an answer to what the person asked that changes the view of
-    /// the model now, and not that of the older one, shows the model now. Any other is a reading. A state that includes
-    /// or ends a write of theirs pending for its source then shows all that waited, as [`apply`](Self::apply) does.
+    /// nothing else, as a step of the person's own does. But an answer to what the person asked that changes the lists
+    /// that wait, and not those on the page, shows the model now. Any other is a reading. A state that includes or ends
+    /// a write of theirs pending for its source then shows all that waited, as [`apply`](Self::apply) does.
     pub fn hear(&mut self, msg: P::Msg, hearing: Hearing, covered: &Covered) -> (Sent<P>, Whose) {
         let source = P::holds(&msg);
         let speaks = self
@@ -605,16 +605,16 @@ impl<P: Program<Model: Clone>> Runtime<P> {
         }
     }
 
-    /// Shows the answer `msg` to what the person asked, on a page that `older` draws. The model has taken
+    /// Shows the answer `msg` to what the person asked, on a page that holds the lists of `older`. The model has taken
     /// it, and its view was `was`. An ask that was made from what waits names what the older model does not know, so
-    /// that model drops the answer. When the answer changes the view of the model now and not that of `older`, the page
-    /// shows the model now.
+    /// that model drops the answer. When the answer changes the lists that wait and not those of the page, the page
+    /// shows the model now. What the answer changes outside the lists is drawn from the model now in any case.
     fn answered(&mut self, older: P::Model, was: &Node<P::Msg>, msg: P::Msg) -> Vec<Patch> {
         let now = P::view(&self.model);
         let page = P::view(&older);
         let mut seen = older;
         drop(P::update(&mut seen, msg));
-        if alike(was, &now) || !alike(&page, &P::view(&seen)) {
+        if same_held(was, &now, &page) || !same_held(&page, &P::view(&seen), &now) {
             return self.weigh(seen);
         }
         self.unseen.extend(added(&self.shown, was));

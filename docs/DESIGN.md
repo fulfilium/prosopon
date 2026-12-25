@@ -106,17 +106,20 @@ A program asks for `Go` only in answer to a step of the person's: asked for by a
 under them. What is around the page and is not the person's doing, such as the size of the viewport, is an `Input::Context`, and a
 context is a reading.
 
-A handler belongs to the page. While a list waits, a press on one of its rows is said of the older model, and a press
-outside the lists of the model now. Both models take either message, so the older one may hear a message that its own
-view did not offer: the model now decides what it means and asks its effects, and the rows the
-person sees answer from the older one. When the model has lost the row, `update` finds no such key, as when
-a press crosses a reading on its way. The answer to an ask that a press made, or to a write that the
-model sealed, goes to both models in the same way, so it shows at once and what waits for another
-reason still waits. But an ask can be made from a reading that waits, as one that names the revision it
-read is, and the older model then drops the answer: the answer changes the view of the model now and not
-that of the older one. The page then shows the model now, with all that waited. An answer that the older
-model takes in part, so that its view changes, is shown as that model has it, and the rest waits. A
-message that says what a row becomes means the same to both models. One that says "the other way round" does not, once the model has turned the row, so write the first kind.
+A handler belongs to the page. While a list waits, a press on one of its rows is said of the older model,
+and a press outside the lists of the model now. Both models take either message, so the older one may
+hear a message that its own view did not offer: the model now decides what it means and asks its effects,
+and the rows the person sees answer from the older one. When the model has lost the row, `update` finds
+no such key, as when a press crosses a reading on its way. The answer to an ask that a press made, or to
+a write that the model sealed, goes to both models in the same way, so it shows at once and what waits
+for another reason still waits. But an ask can be made from a reading that waits, as one that names the
+revision it read is, and the older model then drops the answer. When an answer to an ask of the person's
+changes the lists that wait, and not those on the page, the page therefore shows the model now, with all
+that waited. What an answer changes outside the lists, as a refusal in words does, is drawn from the
+model now in any case, so it lets in nothing. Where the older model takes a part of what the answer
+brings to the lists, the page shows that part, and the rest waits. A message that says what a row becomes
+means the same to both models. One that says "the other way round" does not, once the model has turned
+the row, so write the first kind.
 `Effect::Focus` and `Effect::Scroll` act on the page as it stands, which may hold older lists.
 
 A write of the person's is known by the object it became. The tab keeps those

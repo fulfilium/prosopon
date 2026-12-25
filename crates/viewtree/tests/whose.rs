@@ -102,19 +102,13 @@ enum Effect {
     Wait,
 }
 
-/// What the page has of the sorted list, which it draws under the list itself.
-#[derive(Clone, Default)]
-enum Sorted {
-    #[default]
-    NotYet,
-    Rows(Vec<u8>),
-    Refused,
-}
-
 #[derive(Clone, Default)]
 struct Shown {
     rows: Vec<u8>,
-    sorted: Sorted,
+    /// The sorted list, which stands under the list itself.
+    sorted: Vec<u8>,
+    /// What the page says of the sorted list, outside the lists. Any answer ends "sorting".
+    words: &'static str,
     /// The reading whose sorted list the page waits for.
     sorting: Option<usize>,
     opening: Opening,
@@ -126,6 +120,7 @@ struct List;
 fn sort(shown: &mut Shown) -> Effect {
     let of = shown.rows.len();
     shown.sorting = Some(of);
+    shown.words = "sorting";
     Effect::Ask(Slot::Sorted(of))
 }
 
@@ -166,35 +161,32 @@ impl Program for List {
                 }
             }
             Msg::Read(Slot::Sorted(of), Some(rows)) if shown.sorting == Some(of) => {
-                shown.sorted = Sorted::Rows(rows);
+                shown.sorted = rows;
                 shown.sorting = None;
+                shown.words = "";
                 match shown.opening {
                     Opening::Sorted => vec![Effect::Ask(Slot::More)],
                     Opening::Nothing | Opening::Clock => Vec::new(),
                 }
             }
             Msg::Read(Slot::More, Some(rows)) => {
-                match &mut shown.sorted {
-                    Sorted::Rows(sorted) => sorted.extend(rows),
-                    Sorted::NotYet | Sorted::Refused => shown.sorted = Sorted::Rows(rows),
-                }
+                shown.sorted.extend(rows);
                 Vec::new()
             }
             Msg::Read(Slot::Sorted(of), None) if shown.sorting == Some(of) => {
-                shown.sorted = Sorted::Refused;
                 shown.sorting = None;
+                shown.words = "not sorted";
                 Vec::new()
             }
-            Msg::Read(Slot::Sorted(_), Some(_)) | Msg::Read(_, None) => Vec::new(),
+            Msg::Read(Slot::Sorted(_), _) => {
+                shown.words = "";
+                Vec::new()
+            }
+            Msg::Read(Slot::Rows | Slot::More, None) => Vec::new(),
         }
     }
 
     fn view(shown: &Shown) -> Node<Msg> {
-        let (sorted, words) = match &shown.sorted {
-            Sorted::NotYet => (&[][..], ""),
-            Sorted::Rows(rows) => (&rows[..], ""),
-            Sorted::Refused => (&[][..], "not sorted"),
-        };
         // A row stands above the others and one below, so that whatever comes moves a row in view.
         let row = |key: String| (key.clone(), el(Tag::Li).child(text(key)).node());
         let [top, end] = ["top", "end"].map(|key| row(key.to_owned()));
@@ -205,12 +197,12 @@ impl Program for List {
                         [top]
                             .into_iter()
                             .chain(shown.rows.iter().map(|r| row(format!("r{r}"))))
-                            .chain(sorted.iter().map(|r| row(format!("s{r}"))))
+                            .chain(shown.sorted.iter().map(|r| row(format!("s{r}"))))
                             .chain([end]),
                     )
                     .node(),
             )
-            .child(el(Tag::P).child(text(words)).node())
+            .child(el(Tag::P).child(text(shown.words)).node())
             .child(
                 el(Tag::Button)
                     .set(Attr::Class, "sort")
@@ -442,8 +434,8 @@ fn shows(host: &Host<List>, words: &str) -> bool {
         .any(|part| part == words.as_bytes())
 }
 
-/// The older model drops an answer that names a reading which waits, so the page shows the model now. An answer or a
-/// refusal that it takes lets in nothing else.
+/// The older model drops a sorted list that names a reading which waits, so the page shows the model now. One that it
+/// takes lets in nothing else, and neither does a refusal, which stands outside the lists.
 #[test]
 fn the_answer_to_the_person_is_shown_with_what_it_was_made_from() {
     let (longer, as_long) = (&[1, 2, 9], &[2, 9]);
@@ -495,7 +487,7 @@ fn the_answer_to_the_person_is_shown_with_what_it_was_made_from() {
             };
             assert!(shows(&host, words), "{steps:?}, refused: {refused}");
             let waits = host.show().is_some();
-            assert_eq!(waits, taken, "{steps:?}, refused: {refused}");
+            assert_eq!(waits, taken || refused, "{steps:?}, refused: {refused}");
         }
     }
 }
