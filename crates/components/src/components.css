@@ -488,14 +488,15 @@
 
 /* Open and shut a body (`Disclosure`): a full-width header with a chevron at its end. `aria-expanded` turns the
    chevron a quarter turn over `--m-answer`, which is 0 under reduced motion. The line of a cut list (`Rows::first`)
-   is one too. */
+   is one too. It has a quiet button's room beside its words, which its disclosure takes back. */
 .fold {
+  --pull: var(--s-with);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.6em; /* em: beside a glyph */
   width: 100%;
-  padding: 0;
+  padding: 0 var(--pull);
   border: 0;
   background: none;
   color: var(--act);
@@ -504,11 +505,23 @@
   cursor: pointer;
 }
 
-/* It reaches the sides of what holds it, where a ring round it would be cut. So does a notice's press. */
+.disclosure > .fold {
+  width: calc(100% + 2 * var(--pull));
+  margin-inline: calc(-1 * var(--pull));
+}
+
+/* A ring stands round a control's room: just outside it, or just inside where the control reaches the edge of what
+   holds it (a row of a pile, a sheet's head, a notice's press). */
 .fold:focus-visible,
 .toast button:focus-visible {
-  outline-offset: -3px;
+  outline-offset: 0;
   border-radius: var(--r-control);
+}
+
+.pile > * > .fold:focus-visible,
+.sheet > .disclosure > .fold:focus-visible,
+.toast button:focus-visible {
+  outline-offset: -3px;
 }
 
 .fold .chevron,
@@ -651,6 +664,7 @@
   justify-content: center;
   align-items: center;
   height: var(--tap);
+  position: relative; /* over the head's room above its title */
   touch-action: none; /* a finger on it pulls the sheet, and scrolls nothing */
   cursor: grab;
 }
@@ -671,8 +685,10 @@
 
 /* A sheet's header is its title, and the cross at its end says that the press on it closes the sheet. */
 .sheet > .disclosure > .fold {
+  --pull: 0px; /* the sheet's gutter is its room */
   align-items: flex-start; /* the cross stands on the title's first line */
-  padding: 0 var(--gutter) calc(var(--s-apart) + var(--s-with)); /* farther from the fields than they are from each other */
+  padding: var(--s-with) var(--gutter) var(--s-apart);
+  margin-top: calc(-1 * var(--s-with));
   color: var(--title);
   font: var(--t-layer);
   letter-spacing: var(--t-layer-tracking);
@@ -711,9 +727,11 @@
   content: "\2212" / "";
 }
 
-/* The body keeps clear of the sheet's sides and of the screen's foot. */
+/* The body keeps clear of the sheet's sides and of the screen's foot. It stands farther from the head's words than its
+   fields do from each other, and what follows from an action sheet's question is pulled up into that room, not into the
+   head's. */
 .sheet > .disclosure > .fold-body {
-  padding: 0 var(--gutter) max(var(--s-apart), env(safe-area-inset-bottom));
+  padding: var(--s-with) var(--gutter) max(var(--s-apart), env(safe-area-inset-bottom));
 }
 
 /* A sheet's main act (`Body::Acting`) stays at its foot, over the whole width, while the rest scrolls under it. */
@@ -951,7 +969,6 @@ textarea.field-input {
 }
 
 .entry-remove:focus-visible {
-  outline-offset: -2px;
   border-radius: var(--r-control);
 }
 
@@ -1912,6 +1929,10 @@ body:has(#view.tiled) {
 .item-open:focus-visible::after,
 .unfolds-title:focus-visible::after {
   outline: 2px solid var(--act);
+}
+
+.pile .item-open:focus-visible::after,
+.pile .unfolds-title:focus-visible::after {
   outline-offset: -3px;
 }
 
@@ -2401,8 +2422,9 @@ body:has(#view.tiled) {
   margin-top: var(--s-near);
 }
 
+/* The room above it is the ring's reach, so neither the ring nor the press lies over the words above. */
 .under > .button {
-  margin: calc(-1 * var(--pull)) calc(-1 * var(--pull)) 0;
+  margin: var(--s-near) calc(-1 * var(--pull)) 0;
 }
 
 .reached {
@@ -2605,6 +2627,11 @@ body:has(#view.tiled) {
 
 .item > .scale {
   grid-area: scale;
+}
+
+/* With no scale between them the press stands under the value's words, and takes no room from them. */
+.item:has(> .item-value):not(:has(> .scale)) > .item-press {
+  margin-top: var(--s-near);
 }
 
 /* Under a bar, facts would otherwise begin on it. */
