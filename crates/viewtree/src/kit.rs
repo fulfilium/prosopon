@@ -44,10 +44,6 @@ impl<T> Reading<T> {
     }
 }
 
-pub fn para<M>(class: &str, words: impl Child<M>) -> Node<M> {
-    view! { P {Attr::Class => class} [words] }
-}
-
 pub fn button<M>(class: &str, label: &str, m: M) -> Node<M> {
     view! { Button {Attr::Type => "button", Attr::Class => class} @click(m) [label] }
 }

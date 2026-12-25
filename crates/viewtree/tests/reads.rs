@@ -5,12 +5,13 @@ use std::collections::BTreeSet;
 
 use proptest::prelude::*;
 use viewtree::Program;
-use viewtree::kit::{Reading, para};
+use viewtree::kit::Reading;
 use viewtree::node::{Node, Tag, el};
 use viewtree::reads::{
     Body, Defines, Fetching, Frame, Head, Msg, Newest, Page, Plain, Question, Read, Reads,
     Standing, head, page, read, read_after,
 };
+use viewtree::view;
 
 /// A question with a path, the answer a number.
 #[derive(Debug, Clone)]
@@ -266,7 +267,7 @@ impl Defines for Titled {
     type T = (u32, u32);
     fn page() -> Page<(u32, u32)> {
         page(head("Ada's office"), read(&at(0)).zip(read(&at(1))), |_| {
-            para("shown", "the body")
+            view! { P "shown" ["the body"] }
         })
     }
 }
@@ -287,8 +288,8 @@ impl Frame for Says {
             Standing::Refused { .. } => "[refused]",
         };
         el(Tag::Div)
-            .child(para("title", head.title))
-            .child(para("standing", label))
+            .child(view! { P "title" [head.title] })
+            .child(view! { P "standing" [label] })
             .node()
     }
 }
