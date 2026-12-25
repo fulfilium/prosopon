@@ -58,8 +58,11 @@ pub enum Effect<A, P, X> {
         #[ts(as = "Vec<Named<'_>>")]
         things: Vec<Thing>,
     },
-    /// Forget all this device keeps for the page. Each tab then starts again, so nothing answers.
-    Forget,
+    /// Forget all this device keeps for the page. Each tab then starts again; where the browser refuses, no tab does, and
+    /// `Input::Kept` answers why through `ask`.
+    Forget {
+        ask: A,
+    },
     /// Answered with the instant in epoch ms, `after` ms from now.
     Timer {
         ask: A,
@@ -139,7 +142,7 @@ impl<A, P, X> Effect<A, P, X> {
                 whose,
                 things,
             },
-            Effect::Forget => Effect::Forget,
+            Effect::Forget { ask } => Effect::Forget { ask: f(ask) },
             Effect::Timer { ask, after } => Effect::Timer { ask: f(ask), after },
             Effect::Focus { field } => Effect::Focus { field },
             Effect::Scroll { to } => Effect::Scroll { to },

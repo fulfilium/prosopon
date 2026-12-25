@@ -143,13 +143,14 @@ impl Device {
     }
 }
 
-/// What came of one [`Effect::Keep`](crate::Effect::Keep): all of its things are kept, or none.
+/// What came of one [`Effect::Keep`](crate::Effect::Keep), which keeps all of its things or none, or of one
+/// [`Effect::Forget`](crate::Effect::Forget), which forgets all or nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, FromJson, TS)]
 pub enum Keeping {
-    /// They are in the database, and there after the page is killed.
+    /// It is done, and stays so after the page is killed.
     Kept,
-    /// The device has no room for them.
+    /// The device has no room for it.
     NoRoom,
-    /// The browser does not let this page keep them.
+    /// The browser does not let the page do it.
     Barred,
 }

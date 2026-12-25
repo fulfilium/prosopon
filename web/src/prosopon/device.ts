@@ -27,8 +27,8 @@ export namespace device {
     readonly held: Device
     // Answers when the things are in the database, or cannot be. Things of the person's are named to `writes`.
     readonly keep: (things: readonly Named[], whose: Whose) => Promise<Keeping>
-    // Forgets everything, and starts every tab again.
-    readonly forget: () => Promise<void>
+    // Forgets everything and starts every tab again, or says why it cannot, and then every tab goes on.
+    readonly forget: () => Promise<Keeping>
     // Tells what is held and was not in `held`, or has since become the person's, now and whenever there is more,
     // until it is stopped. `whose` is the person's if any of the things is.
     readonly hear: (more: (things: Thing[], whose: Whose) => void) => () => void
@@ -112,14 +112,16 @@ export namespace device {
     tx.objectStore(THINGS).delete(IDBKeyRange.lowerBound(upper))
   }
 
-  const performs = (keep: T["keep"], forget: T["forget"]): T["performs"] => ({
-    Keep: (e, at) =>
-      void keep(e.things, e.whose).then(keeping => {
-        at.send({ type: "Kept", ask: e.ask, keeping })
-        at.answered()
-      }),
-    Forget: () => void forget(),
-  })
+  const performs = (keep: T["keep"], forget: T["forget"]): T["performs"] => {
+    const answers = async (keeping: Promise<Keeping>, ask: Handle, at: host.At<In, unknown>): Promise<void> => {
+      at.send({ type: "Kept", ask, keeping: await keeping })
+      at.answered()
+    }
+    return {
+      Keep: (e, at) => void answers(keep(e.things, e.whose), e.ask, at),
+      Forget: (e, at) => void answers(forget(), e.ask, at),
+    }
+  }
 
   const refused = (x: unknown): Exclude<Keeping, "Kept"> => (x instanceof DOMException && x.name === "QuotaExceededError" ? "NoRoom" : "Barred")
 
@@ -135,16 +137,16 @@ export namespace device {
 
   // A page that can keep nothing: a private window of some browsers, an address that is neither https nor localhost, or a
   // device too full to make the database.
-  const barred = (restart: () => void, why: Exclude<Keeping, "Kept">): T => {
+  const barred = (why: Exclude<Keeping, "Kept">): T => {
     const keep: T["keep"] = naming(() => Promise.resolve(why))
-    const forget: T["forget"] = () => Promise.resolve(restart())
+    const forget: T["forget"] = () => Promise.resolve(why)
     return { held: { type: "Barred" }, keep, forget, hear: () => () => {}, listen: () => () => {}, performs: performs(keep, forget) }
   }
 
   // Opens what this device keeps under `name`, which is the person's, so two people of one device share nothing.
   // `restart` starts the page again after the set was forgotten.
   export const open = (name: string, restart: () => void = () => location.reload()): Promise<T> =>
-    isSecureContext ? opened(name, restart).catch(x => barred(restart, refused(x))) : Promise.resolve(barred(restart, "Barred"))
+    isSecureContext ? opened(name, restart).catch(x => barred(refused(x))) : Promise.resolve(barred("Barred"))
 
   const opened = async (name: string, restart: () => void): Promise<T> => {
     const connect = async (): Promise<IDBDatabase> => {
@@ -212,11 +214,12 @@ export namespace device {
         tx.objectStore(MARK).put(crypto.randomUUID(), MARK)
         tx.commit()
         await ended(tx)
-        tabs.postMessage(null)
-      } finally {
-        // Also where it failed: the page then shows that the things are still there.
-        restart()
+      } catch (x) {
+        return refused(x)
       }
+      tabs.postMessage(null)
+      restart()
+      return "Kept"
     }
 
     const hear: T["hear"] = more => {

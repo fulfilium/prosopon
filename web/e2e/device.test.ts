@@ -197,6 +197,10 @@ browser.scene("a full device says so and holds what it held; a page that may kee
   await opens(browser.page, "full");
   assert.equal(await keep(browser.page, ["small"]), "Kept");
   assert.equal(await browser.page.evaluate(`keep([noise(3000000)])`), "NoRoom");
+  // A forgetting that is refused leaves every tab as it was.
+  await browser.page.evaluate(`IDBObjectStore.prototype.clear = () => { throw new DOMException("full", "QuotaExceededError"); }`);
+  assert.equal(await browser.page.evaluate("kept.forget()"), "NoRoom");
+  assert.equal(await browser.page.evaluate("restarts"), 0);
   await browser.page.quota(origin, null);
   await opens(browser.page, "full");
   assert.deepEqual(await shown(browser.page), ["small"]);
@@ -214,6 +218,7 @@ browser.scene("a full device says so and holds what it held; a page that may kee
   await opens(browser.page, "full");
   assert.equal(await browser.page.evaluate("kept.held.type"), "Barred");
   assert.equal(await keep(browser.page, ["small"]), "Barred");
+  assert.equal(await browser.page.evaluate("kept.forget()"), "Barred");
   await open();
 });
 

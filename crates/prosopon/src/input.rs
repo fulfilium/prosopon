@@ -34,7 +34,7 @@ pub enum Input<C, H, A, S = Never, B = Text> {
         ask: A,
         answer: Answer<B>,
     },
-    /// What came of an `Effect::Keep`.
+    /// What came of an `Effect::Keep` or an `Effect::Forget`.
     Kept {
         ask: A,
         keeping: Keeping,
