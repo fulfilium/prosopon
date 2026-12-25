@@ -193,7 +193,7 @@
           version = "0";
           src = lib.fileset.toSource {
             root = ./.;
-            fileset = lib.fileset.unions [ ./web/src/prosopon (./web/src + "/${name}") (./web + "/${name}") ./web/run.sh ./web/serve.mjs ];
+            fileset = lib.fileset.unions [ ./web/src/prosopon (./web/src + "/${name}") (./web + "/${name}") ./web/run.sh ./web/preload.sh ./web/serve.mjs ];
           };
           nativeBuildInputs = [ pkgs.esbuild ];
           PROSOPON_WASM = "${wasmOf { crate = "prosopon-${name}"; }}";
@@ -216,7 +216,8 @@
         # checked and bundled with it, so the application gets the types its framework revision was tested with.
         # `wasm` is the application's `wasmOf` build, `module` the name it gave its module, and `assets` what else the page
         # serves (the typesetter and fonts of `typeset`, for instance). `components.css`, the look of `components`' parts,
-        # is served beside the page for it to link, with the `tokens.css` of `src` or else the default one, and `serve.mjs`, the file server, to serve it.
+        # is served beside the page for it to link, with the `tokens.css` of `src` or else the default one, and `serve.mjs`, the file server, to serve it. `index.html` asks
+        # early for the typefaces that `tokens.css` names.
         outsidePageOf = { name, src, wasm, module ? name, assets ? pkgs.emptyDirectory }:
           pkgs.stdenv.mkDerivation {
             pname = "${name}-page";
@@ -245,6 +246,7 @@
               cp ${./web/src/prosopon/components.css} "$out/components.css"
               cp ${./web/serve.mjs} "$out/serve.mjs"
               cp -r --no-preserve=mode ${assets}/. "$out/"
+              bash ${./web/preload.sh} "$out"
               runHook postBuild
             '';
           };

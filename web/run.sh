@@ -54,11 +54,7 @@ build() {
   cp web/src/prosopon/tokens.css web/src/prosopon/components.css "$out/"
   cp -r "$PROSOPON_ASSETS/." "$out/"
   chmod -R u+w "$out"
-  # The page asks for the typefaces of its look with its first bytes, so its first words can stand in them.
-  local face
-  for face in $(sed -n 's/.*url("\([^"]*\)").*/\1/p' "$out/tokens.css"); do
-    sed -i "s|<link rel=\"stylesheet\" href=\"tokens.css\">|&<link rel=\"preload\" href=\"$face\" as=\"font\" crossorigin>|" "$out/index.html"
-  done
+  bash web/preload.sh "$out"
 }
 
 if [[ "${1:-}" == "build" ]]; then
