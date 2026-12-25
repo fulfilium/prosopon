@@ -103,7 +103,7 @@ phone.scene("a page's rules for the words of the parts reach no part, and the li
     const file = join(pictures, `${name}.png`);
     await photograph(file, size, scheme, rules);
     const drawn = join(PICTURES, scheme === "dark" ? `${name}-dark.png` : `${name}.png`);
-    assert.ok(readFileSync(file).equals(readFileSync(drawn)), `${file} is not ${drawn}`);
+    assert.ok(readFileSync(file, "base64") === readFileSync(drawn, "base64"), `${file} is not ${drawn}`);
   }
   const covered = await phone.page.evaluate<string>(`(() => {
     const e = Object.assign(document.createElement("div"), { className: "place" });
