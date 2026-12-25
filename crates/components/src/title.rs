@@ -1,6 +1,6 @@
-use viewtree::gap::{Mark, STILL_TRYING};
-use viewtree::node::text;
-use viewtree::{Node, view};
+use partnames::gap::{Mark, STILL_TRYING};
+use partnames::node::text;
+use partnames::{Node, view};
 
 /// What a thing is called, over a run of facts about it: the head of its page, and of its row in a list. Plain words
 /// are a title with no facts. The look draws the mark between two facts, so no caller types one.

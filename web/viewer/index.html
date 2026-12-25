@@ -13,16 +13,11 @@
   .failed { color: #b3261e; }
   .notice { padding: 0.5rem 0.75rem; border-left: 4px solid #e6a817; }
   .list { margin-top: 1rem; }
-  .note, .history .unfolds-words { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .note, .long-note .words { white-space: pre-wrap; overflow-wrap: anywhere; }
   .history { --group-inset: 0px; }
   .history .note { margin: var(--s-with) 0 0; }
   .history .link { display: inline-block; max-width: 100%; overflow-wrap: anywhere; direction: ltr; unicode-bidi: isolate; }
-  .history .unfolds-title { font: inherit; }
-  .history .unfolds-foot { display: grid; }
-  .typeset.refused pre { white-space: pre-wrap; color: #b3261e; }
-  .toast { position: fixed; bottom: 1rem; left: 1rem; padding: 0.5rem 1rem; background: CanvasText; color: Canvas; }
-  .toast.standing { display: flex; gap: 1rem; align-items: center; }
-  .toast[hidden] { display: none; }
+  .long-note .words { display: block; font: var(--t-read); }
 </style>
 </head>
 <body>

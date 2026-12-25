@@ -6,8 +6,9 @@
 //! its own. [`Layout`] is a monoid: [`Layout::empty`] is the run with no view, [`Layout::then`] puts one run after
 //! another and keeps the order and the keys of both, and a part that comes or goes renames no other.
 
-use viewtree::node::el;
-use viewtree::{Attr, Node, Tag, view};
+use partnames::node::el;
+use partnames::part::el_for;
+use partnames::{Attr, Node, Tag, view};
 
 use crate::catalogue::Catalogued;
 use crate::label::label;
@@ -74,18 +75,18 @@ pub fn column<K: Into<String>, M>(parts: impl IntoIterator<Item = (K, Node<M>)>)
     holding("layout-column", parts)
 }
 
-/// The list of `class` that holds the run, each part in a row of its own.
+/// The list of `class`, and of the page's own words, that holds the run, each part in a row of its own.
 pub(crate) fn pile<K: Into<String>, M>(
     tag: Tag,
-    class: String,
+    class: &str,
+    own: &str,
     parts: impl IntoIterator<Item = (K, Node<M>)>,
 ) -> Node<M> {
     let rows = parts
         .into_iter()
         .map(|(key, part)| (key.into(), view! { Li "" [part] }));
     // Safari takes a list that draws no markers for no list, unless it is told.
-    el(tag)
-        .set(Attr::Class, class)
+    el_for(tag, class, own)
         .set(Attr::Role, "list")
         .rows(rows)
         .node()
@@ -102,7 +103,7 @@ pub(crate) fn pile<K: Into<String>, M>(
 /// ```
 #[must_use]
 pub fn rows<K: Into<String>, M>(parts: impl IntoIterator<Item = (K, Node<M>)>) -> Node<M> {
-    pile(Tag::Ul, "pile".to_owned(), parts)
+    pile(Tag::Ul, "pile", "", parts)
 }
 
 /// Steps in order: [`rows`] with a number before each.
@@ -113,7 +114,7 @@ pub fn rows<K: Into<String>, M>(parts: impl IntoIterator<Item = (K, Node<M>)>) -
 /// ```
 #[must_use]
 pub fn numbered<K: Into<String>, M>(parts: impl IntoIterator<Item = (K, Node<M>)>) -> Node<M> {
-    pile(Tag::Ol, "pile numbered".to_owned(), parts)
+    pile(Tag::Ol, "pile numbered", "", parts)
 }
 
 /// A group of a page: a heading, and what stands under it.

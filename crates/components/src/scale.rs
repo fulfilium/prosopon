@@ -3,15 +3,15 @@
 
 use std::time::Duration;
 
-use viewtree::Attr::{AriaLabel, Class, Data, Role};
-use viewtree::kit::Reading;
-use viewtree::node::{El, el, text};
-use viewtree::{Node, Tag, view};
+use partnames::Attr::{AriaLabel, Class, Data, Role};
+use partnames::kit::Reading;
+use partnames::node::{El, el, text};
+use partnames::{Node, Tag, view};
 
 use crate::Share;
 use crate::catalogue::Catalogued;
 
-const PLACE: viewtree::Attr = Data("prop-p");
+const PLACE: partnames::Attr = Data("prop-p");
 
 /// A mark at a place on a scale, beside the bar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

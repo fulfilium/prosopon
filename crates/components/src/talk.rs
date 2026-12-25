@@ -8,10 +8,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::hash::Hash;
 use std::num::NonZeroU8;
 
-use viewtree::Attr::{Class, Role};
-use viewtree::gap::{Mark, STILL_TRYING, TRY_AGAIN};
-use viewtree::optic::{Optic, Rows, over};
-use viewtree::{Moment, Node, view};
+use partnames::Attr::{Class, Role};
+use partnames::gap::{Mark, STILL_TRYING, TRY_AGAIN};
+use partnames::optic::{Optic, Rows, over};
+use partnames::{Moment, Node, view};
 
 use crate::button::button;
 use crate::catalogue::Catalogued;
@@ -33,7 +33,7 @@ pub enum By {
 /// How far a message is.
 /// It is saved, or it is as far as these words say ("With them").
 /// The words are an answer to the reader's write, so a program that says them keeps the message in
-/// [`Program::unanswered`](viewtree::Program::unanswered) until it does; otherwise they wait behind "1 update".
+/// [`Program::unanswered`](partnames::Program::unanswered) until it does; otherwise they wait behind "1 update".
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Reached {
     Saved,
@@ -230,7 +230,7 @@ where
     );
     Pile::of(answered, rows, Rows::is_empty).draw(empty.into(), |rows| {
         // A screen reader says what comes to a log.
-        view! { Div "talk" {Role => "log"} [pile("said".to_owned(), rows)] }
+        view! { Div "talk" {Role => "log"} [pile("said", "", rows)] }
     })
 }
 

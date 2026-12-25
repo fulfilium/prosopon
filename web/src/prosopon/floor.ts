@@ -16,6 +16,7 @@
 //
 // A thing drawn outside the tiles can answer something inside one: `answer` says so, and it then stands in that tile.
 
+import names from "./names"
 import scroll from "./scroll"
 import sources from "./sources"
 
@@ -84,7 +85,7 @@ export namespace floor {
   // While a sheet is open no layer gets lower, so a thing that leaves moves nothing under a finger.
   export const held = (before: Foot, now: Foot): Foot => (now.sheet === 0 ? now : foot(LAYERS.flatMap(layer => [before, now].map(f => ({ layer, height: f[layer] })))))
 
-  const TILE = ".tiled > .tile"
+  const TILE = names.at(".tiled > .tile")
 
   const answered = new WeakMap<Element, Element>()
   const ANSWERED = "prosopon:answered"
@@ -151,7 +152,7 @@ export namespace floor {
         return layer === undefined ? [] : [{ e, layer, tile: tileOf(e), height: measure(e, layer) }]
       })
       // A tile that no longer scrolls itself reads the window's foot again.
-      for (const alone of document.querySelectorAll<HTMLElement>(":not(.tiled) > .tile"))
+      for (const alone of document.querySelectorAll<HTMLElement>(names.at(":not(.tiled) > .tile")))
         for (const name of ["--floor", "--room"]) alone.style.removeProperty(name)
 
       const tiles = [...document.querySelectorAll<HTMLElement>(TILE)]

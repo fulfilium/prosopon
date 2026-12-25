@@ -1,8 +1,9 @@
 use crate::catalogue::Catalogued;
 use clocked::{Machine, Part, Readout, Reset, Tick};
-use viewtree::Attr::{self, AriaControls, AriaExpanded, AriaLabel, Class, Id, Type};
-use viewtree::node::{El, Never, el};
-use viewtree::{Node, Tag};
+use partnames::Attr::{self, AriaControls, AriaExpanded, AriaLabel, Class, Id, Type};
+use partnames::node::{El, Never, el};
+use partnames::part::el_for;
+use partnames::{Node, Tag};
 
 use crate::events::Events;
 use crate::label::Label;
@@ -188,7 +189,7 @@ impl Disclosure {
 
     /// The header, and when the fold is open the region holding `body`, which the caller's nodes fill and which is
     /// not built at all while shut. A press on the header is `flip`, the caller's own message for it. The wrapper has
-    /// the class `disclosure` and then `class`, which may be empty.
+    /// `class`, the page's own words, which may be empty.
     #[must_use]
     pub fn drawn<M: 'static>(
         &self,
@@ -201,8 +202,7 @@ impl Disclosure {
             .child(self.header.nodes())
             .child(el(Tag::Span).set(Class, "chevron").node())
             .node();
-        el(Tag::Div)
-            .set(Class, format!("disclosure {class}").trim_end())
+        el_for(Tag::Div, "disclosure", class)
             .child(header)
             .child(self.region("fold-body", body))
             .node()

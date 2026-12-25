@@ -28,7 +28,7 @@ const BASE = await serve("viewer", (site) => {
 
 app.scene("the page reads a store's objects from the host and shows the list of its open todos with their groups", async () => {
   await app.page.navigate(`${BASE}#/?${BASE}fixture/rooted/`);
-  await app.page.waitFor(`document.querySelector(".list .typst-page") !== null`);
+  await app.page.waitFor(`document.querySelector(".list .prosopon-typst-page") !== null`);
   const words = await app.page.evaluate<string>(`document.querySelector(".list").textContent`);
   for (const text of ["Ship the first release", "Build it", "Fix the lints", "Draft the guide", "Water the plants"]) {
     assert.ok(words.includes(text), `the list shows ${text}`);
@@ -40,7 +40,7 @@ app.scene("the page reads a store's objects from the host and shows the list of 
 app.scene("a page opened with no store in its address lists the store beside it", async () => {
   const tab = await app.tab();
   await tab.navigate(BASE);
-  await tab.waitFor(`document.querySelector(".list .typst-page") !== null`);
+  await tab.waitFor(`document.querySelector(".list .prosopon-typst-page") !== null`);
   const words = await tab.evaluate<string>(`document.querySelector(".list").textContent`);
   assert.ok(words.includes("Ship the first release"), "the list shows the store beside the page");
 });
@@ -48,7 +48,7 @@ app.scene("a page opened with no store in its address lists the store beside it"
 app.scene("a row of the list links to its todo's page, which shows its history and leads back to the list", async () => {
   const store = `${BASE}fixture/rooted/`;
   await app.page.navigate(`${BASE}#/?${store}`);
-  await app.page.waitFor(`document.querySelector(".list .typst-page") !== null`);
+  await app.page.waitFor(`document.querySelector(".list .prosopon-typst-page") !== null`);
   const href = await app.page.evaluate<string>(
     `[...document.querySelectorAll(".list a")].map(a => a.getAttribute("href") ?? a.getAttributeNS("http://www.w3.org/1999/xlink", "href")).find(h => h !== null && h.includes("/todo/lint?"))`,
   );
@@ -66,7 +66,7 @@ app.scene("several stores list together, each row says its store, and a wait acr
   // Other stores than the page of the first scene shows, so a page of their own.
   const tab = await app.tab();
   await tab.navigate(`${BASE}#/?${stores}`);
-  await tab.waitFor(`document.querySelector(".list .typst-page") !== null`);
+  await tab.waitFor(`document.querySelector(".list .prosopon-typst-page") !== null`);
   const words = await tab.evaluate<string>(`document.querySelector(".list").textContent`);
   for (const text of ["Ship the parser", "Write the guide to the parser", "alpha", "beta", "waits on alpha/a1"]) {
     assert.ok(words.includes(text), `the list shows ${text}`);
@@ -78,7 +78,7 @@ app.scene("stores that refer to each other list together under an objective, and
   assert.ok(pair !== undefined, "the fixture wrote the geneses");
   const tab = await app.tab();
   await tab.navigate(`${BASE}#/?${stores.join("&")}&+${pair.east}/launch`);
-  await tab.waitFor(`document.querySelector(".list .typst-page") !== null`);
+  await tab.waitFor(`document.querySelector(".list .prosopon-typst-page") !== null`);
   const words = await tab.evaluate<string>(`document.querySelector(".list").textContent`);
   for (const text of ["Build the dock", "Load the cargo", "Sort the mail", "Rest the crew", "east", "west"]) {
     assert.ok(words.includes(text), `the list shows ${text}`);
@@ -89,7 +89,7 @@ app.scene("stores that refer to each other list together under an objective, and
   await other.waitFor(`document.querySelector(".notice") !== null`);
   const notice = await other.evaluate<string>(`document.querySelector(".notice").textContent`);
   assert.ok(notice.includes("is no group of the stores in the list"), "the page says that the objective is no group of the list");
-  await other.waitFor(`document.querySelector(".list .typst-page") !== null`);
+  await other.waitFor(`document.querySelector(".list .prosopon-typst-page") !== null`);
   assert.ok((await other.evaluate<string>(`document.querySelector(".list").textContent`)).includes("Build the dock"), "the store that is held is listed");
 });
 

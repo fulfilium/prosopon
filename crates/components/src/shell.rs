@@ -4,8 +4,8 @@ use crate::field::{Field, Kind, field_within};
 use crate::go::Go;
 use crate::label::Label;
 use crate::title::Title;
-use viewtree::gap::Mark;
-use viewtree::{Attr, Node, view};
+use partnames::gap::Mark;
+use partnames::{Attr, Node, view};
 
 /// Where the way back from a page leads, if anywhere.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -70,6 +70,11 @@ pub fn typescript() -> String {
         declared(),
     );
     out.push_str(&crate::patch::typescript());
+    out.extend([
+        "\nexport const LIBRARY = \"",
+        crate::part::LIBRARY.0,
+        "\";\n",
+    ]);
     out
 }
 

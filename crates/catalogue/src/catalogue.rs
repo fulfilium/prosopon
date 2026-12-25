@@ -102,6 +102,7 @@ const SUPPORT: &[&str] = &["clocked-derive", "viewtree-derive"];
 /// author of a page, so they are left out; their items stay public.
 const HOST_SIDE: &[(&str, &str)] = &[
     ("components", "catalogue"),
+    ("components", "stylesheet"),
     ("prosopon", "verdict"),
     ("viewtree", "answer"),
     ("viewtree", "application"),
@@ -110,6 +111,7 @@ const HOST_SIDE: &[(&str, &str)] = &[
     ("viewtree", "host"),
     ("viewtree", "machine"),
     ("viewtree", "paint"),
+    ("viewtree", "part"),
     ("viewtree", "patch"),
     ("viewtree", "presses"),
     ("viewtree", "program"),

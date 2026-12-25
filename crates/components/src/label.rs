@@ -1,7 +1,7 @@
 use crate::catalogue::Catalogued;
-use viewtree::Attr::{AriaLabel, Class};
-use viewtree::node::el;
-use viewtree::{Node, Tag, view};
+use partnames::Attr::{AriaLabel, Class};
+use partnames::node::el;
+use partnames::{Node, Tag, view};
 
 /// What an option says: words, and perhaps a count that a screen reader names in words.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,7 +30,7 @@ impl Label {
     }
 
     pub(crate) fn nodes<M>(&self) -> Vec<Node<M>> {
-        let mut nodes = vec![viewtree::node::text(self.words.as_str())];
+        let mut nodes = vec![partnames::node::text(self.words.as_str())];
         if let Some(c) = &self.count {
             nodes.push(view! { Span "count" {AriaLabel => c.said.as_str()} [c.shown.as_str()] });
         }

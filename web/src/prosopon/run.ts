@@ -10,6 +10,7 @@ import scroll from "./scroll"
 import still from "./still"
 import writes from "./writes"
 import { measure } from "./measure"
+import names from "./names"
 
 export namespace run {
   export type Module = {
@@ -148,7 +149,7 @@ export namespace run {
     const HELD = ["pointerdown", "click"] as const
     const held = (ev: Event): void => {
       if (!(ev instanceof MouseEvent) || (ev.type === "click" && ev.detail === 0)) return
-      const act = ev.target instanceof Element ? ev.target.closest(".masthead > .button") : null
+      const act = ev.target instanceof Element ? ev.target.closest(names.at(".masthead > .button")) : null
       if (act !== null && drawn() && still.guarded(box(), act)) (ev.preventDefault(), ev.stopImmediatePropagation())
     }
     HELD.forEach(name => root.addEventListener(name, held, { capture: true }))

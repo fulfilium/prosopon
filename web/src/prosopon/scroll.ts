@@ -7,6 +7,7 @@
 // keep, and a message that comes is told as news.
 
 import type { Scroll } from "../wire/generated/viewtree"
+import names from "./names"
 
 export namespace scroll {
   export type Place = "bottom" | "above"
@@ -75,7 +76,7 @@ export namespace scroll {
   const nodeOf = (root: Element, field: string): Element | null => root.querySelector(`[data-field="${CSS.escape(field)}"]`)
   // What sticks to the top of the page's own box covers it, and no other box: the header, and over a talk the bar of its page.
   const covered = (box: Element): number => {
-    const sticks = page(box) ? [document.querySelector("body > header"), talkOf(box)?.closest(".writing")?.querySelector(":scope > .shell-bar")] : []
+    const sticks = page(box) ? [document.querySelector("body > header"), talkOf(box)?.closest(names.at(".writing"))?.querySelector(names.at(":scope > .shell-bar"))] : []
     return Math.max(0, ...sticks.map(e => e?.getBoundingClientRect().bottom ?? 0))
   }
 
@@ -149,7 +150,7 @@ export namespace scroll {
   const saidOf = (log: Element): Said | undefined => {
     const rows = log.querySelector(":scope > ul")
     const [first, last] = [rows?.firstElementChild, rows?.lastElementChild]
-    return first && last ? { first, last, height: last.getBoundingClientRect().height, mine: log.getElementsByClassName("mine").length } : undefined
+    return first && last ? { first, last, height: last.getBoundingClientRect().height, mine: log.getElementsByClassName(names.of("mine")).length } : undefined
   }
 
   // How far the talk's end is above the end of what the box shows.

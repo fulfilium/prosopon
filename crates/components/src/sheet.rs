@@ -1,7 +1,7 @@
 use clocked::{Machine, Part, Readout, Reset, Tick};
-use viewtree::Attr::{AriaModal, Class, Data, Role};
-use viewtree::node::{el, slot};
-use viewtree::{Node, Tag, view};
+use partnames::Attr::{AriaModal, Class, Data, Role};
+use partnames::node::{el, slot};
+use partnames::{Node, Tag, view};
 
 use crate::catalogue::Catalogued;
 use crate::disclosure::{Disclosure, Fold, Header};
@@ -12,14 +12,14 @@ use crate::layers::{Key, LayerId, Opener};
 use crate::shell::Body;
 
 /// The custom property the sheet hands to the CSS (`painter.ts`): the keyboard's height.
-const INSET: viewtree::Attr = Data("prop-inset");
+const INSET: partnames::Attr = Data("prop-inset");
 
 /// What the browser's layer host reads (`web/src/prosopon/layers.ts`): the layer's name, and the `data-field` that had
 /// focus before it opened, left off when that was the page.
-const LAYER: viewtree::Attr = Data("layer");
-const OPENER: viewtree::Attr = Data("opener");
+const LAYER: partnames::Attr = Data("layer");
+const OPENER: partnames::Attr = Data("opener");
 /// The sheet's place at the foot of the window (`floor.ts`).
-const FOOT: viewtree::Attr = Data("foot");
+const FOOT: partnames::Attr = Data("foot");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ev {

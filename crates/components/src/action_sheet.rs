@@ -1,7 +1,7 @@
 use crate::catalogue::Catalogued;
-use viewtree::Attr::{AriaDescribedby, Class, Id, Role, Type};
-use viewtree::node::{el, slot};
-use viewtree::{Node, Tag, view};
+use partnames::Attr::{AriaDescribedby, Class, Id, Role, Type};
+use partnames::node::{el, slot};
+use partnames::{Node, Tag, view};
 
 use crate::button::Tone;
 use crate::label::Label;

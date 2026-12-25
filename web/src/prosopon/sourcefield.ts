@@ -4,6 +4,7 @@
 
 import type { SourceAnswer, SourceAsk, SourceEffect, SourceEvent, SourceKey, SourceReading, SourceStep } from "../wire/generated/sourcefield"
 import grow from "./grow"
+import names from "./names"
 
 export namespace sourcefield {
   // The class `viewtree::export_stepper!` makes of `sourcefield::SourceField`.
@@ -30,7 +31,7 @@ export namespace sourcefield {
 
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, attributes: Record<string, string> = {}): HTMLElementTagNameMap[K] => {
     const made = document.createElement(tag)
-    made.className = className
+    made.className = names.of(className)
     for (const [name, value] of Object.entries(attributes)) made.setAttribute(name, value)
     return made
   }
@@ -60,7 +61,7 @@ export namespace sourcefield {
     entry.append(editor, menu)
     // The notes go under the preview: their height changes as the person types, and nothing they read sits below them.
     root.replaceChildren(entry, page, hover, problems, dropped)
-    root.classList.add("sourcefield")
+    root.classList.add(names.of("sourcefield"))
 
     let live = true
     const draw = (reading: SourceReading): void => {

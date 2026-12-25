@@ -47,11 +47,11 @@ const open = async (query = ""): Promise<void> => {
   await page.forget(origin);
   await visit(page, query);
 };
-const gone = (timeout?: number): Promise<void> => page.waitFor(`document.querySelector(".toast").hidden`, timeout === undefined ? {} : { timeout });
+const gone = (timeout?: number): Promise<void> => page.waitFor(`document.querySelector(".prosopon-toast").hidden`, timeout === undefined ? {} : { timeout });
 const width = (text: string): Promise<number> =>
   page.evaluate(`[...document.querySelectorAll("button")].find((b) => b.textContent === ${JSON.stringify(text)}).getBoundingClientRect().width`);
 const openPorridge = async (tab: Page = page): Promise<void> => {
-  await tab.clickNode(`[...document.querySelectorAll(".item-open")].find((b) => b.textContent.includes("Pear porridge"))`);
+  await tab.clickNode(`[...document.querySelectorAll(".prosopon-item-open")].find((b) => b.textContent.includes("Pear porridge"))`);
   await says("80 g oats", tab);
 };
 /** Opens the form of the recipe that `tab` shows. */
@@ -61,7 +61,7 @@ const edit = async (tab: Page = page): Promise<void> => {
   await tap("Edit", tab);
   await says("Add ingredient", tab);
 };
-const MENU_ACT = `document.querySelector("[role=menuitem].destructive")`;
+const MENU_ACT = `document.querySelector("[role=menuitem].prosopon-destructive")`;
 const remove = async (tab: Page = page): Promise<void> => {
   await tap("More", tab);
   await still(tab);
@@ -96,7 +96,7 @@ phone.scene("a recipe, ticked, its menu, and shared", async () => {
   await tap("More");
   await shot("menu");
   await tap("Share");
-  await page.waitFor(`document.querySelector(".sheet-layer") === null`);
+  await page.waitFor(`document.querySelector(".prosopon-sheet-layer") === null`);
   await shot("shared");
 });
 
@@ -105,15 +105,15 @@ phone.scene("a sheet follows a pull on its grabber, comes back from a short one 
   await openPorridge();
   await tap("More");
   await still();
-  const grabber = await page.evaluate<readonly [number, number]>(`(({ x, y, width, height }) => [x + width / 2, y + height / 2])(document.querySelector(".grabber").getBoundingClientRect())`);
+  const grabber = await page.evaluate<readonly [number, number]>(`(({ x, y, width, height }) => [x + width / 2, y + height / 2])(document.querySelector(".prosopon-grabber").getBoundingClientRect())`);
   const [x, y] = grabber;
-  const top = (): Promise<number> => page.evaluate(`document.querySelector(".sheet").getBoundingClientRect().top`);
+  const top = (): Promise<number> => page.evaluate(`document.querySelector(".prosopon-sheet").getBoundingClientRect().top`);
   const rest = await top();
   await page.pointer("Down", grabber, "Finger");
   await page.pointer("Move", [x, y + 20], "Finger");
   await page.pointer("Move", [x, y + 40], "Finger");
   // The browser gives a finger's moves to the page once a frame.
-  await page.waitFor(`Math.round(document.querySelector(".sheet").getBoundingClientRect().top) === ${Math.round(rest + 40)}`);
+  await page.waitFor(`Math.round(document.querySelector(".prosopon-sheet").getBoundingClientRect().top) === ${Math.round(rest + 40)}`);
   await shot("menu-pulled");
   // A finger that stops before it lets go flicks nothing.
   await page.evaluate(`new Promise((done) => setTimeout(done, 120))`);
@@ -123,13 +123,13 @@ phone.scene("a sheet follows a pull on its grabber, comes back from a short one 
   await page.pointer("Down", grabber, "Finger");
   for (let by = 40; by <= 240; by += 40) await page.pointer("Move", [x, y + by], "Finger");
   await page.pointer("Up", [x, y + 240], "Finger");
-  await page.waitFor(`document.querySelector(".sheet-layer") === null`);
+  await page.waitFor(`document.querySelector(".prosopon-sheet-layer") === null`);
   await says("80 g oats");
   await tap("More");
   await still();
   await page.pointer("Down", grabber, "Finger");
   await page.pointer("Up", grabber, "Finger");
-  await page.waitFor(`document.querySelector(".sheet-layer") === null`);
+  await page.waitFor(`document.querySelector(".prosopon-sheet-layer") === null`);
 });
 
 phone.scene("the focus goes back over two sheets, a pull ends with its sheet, and Undo is done once", async () => {
@@ -139,14 +139,14 @@ phone.scene("the focus goes back over two sheets, a pull ends with its sheet, an
   await tap("More");
   await still();
   await tap("Edit");
-  await page.waitFor(`document.querySelector(".field-input") !== null`);
+  await page.waitFor(`document.querySelector(".prosopon-field-input") !== null`);
   await still();
   await page.press("Escape");
   await still();
   await holds("More");
   await tap("More");
   await still();
-  const [x, y] = await page.evaluate<readonly [number, number]>(`(({ x, y, width, height }) => [x + width / 2, y + height / 2])(document.querySelector(".grabber").getBoundingClientRect())`);
+  const [x, y] = await page.evaluate<readonly [number, number]>(`(({ x, y, width, height }) => [x + width / 2, y + height / 2])(document.querySelector(".prosopon-grabber").getBoundingClientRect())`);
   await page.pointer("Down", [x, y], "Finger");
   await page.pointer("Move", [x, y + 40], "Finger");
   await page.press("Escape");
@@ -156,17 +156,17 @@ phone.scene("the focus goes back over two sheets, a pull ends with its sheet, an
   await page.pointer("Move", [x, y + 200], "Finger");
   await page.pointer("Up", [x, y + 200], "Finger");
   await still();
-  assert.equal(await page.evaluate(`document.querySelectorAll(".sheet").length`), 1, "the pull on the sheet that went shuts no other");
+  assert.equal(await page.evaluate(`document.querySelectorAll(".prosopon-sheet").length`), 1, "the pull on the sheet that went shuts no other");
   await tap("Delete");
   await says("It goes for everyone");
   await page.clickNode(MENU_ACT);
   await says("Removed.");
-  await page.evaluate(`document.querySelector(".toastact").focus()`);
+  await page.evaluate(`document.querySelector(".prosopon-toastact").focus()`);
   await page.press("Enter");
   await page.press("Enter");
   await says("Pear porridge");
   await still();
-  assert.equal(await page.evaluate(`[...document.querySelectorAll(".item-open")].filter((row) => row.textContent.includes("Pear porridge")).length`), 1);
+  assert.equal(await page.evaluate(`[...document.querySelectorAll(".prosopon-item-open")].filter((row) => row.textContent.includes("Pear porridge")).length`), 1);
 });
 
 phone.scene("deleted, undone, and the box emptied", async () => {
@@ -188,7 +188,7 @@ phone.scene("deleted, undone, and the box emptied", async () => {
   await gone();
   await shot("undone");
   for (let left = 3; left > 0; left -= 1) {
-    await page.clickNode(`document.querySelector(".item-open")`);
+    await page.clickNode(`document.querySelector(".prosopon-item-open")`);
     await page.waitFor(`document.querySelector("[role=checkbox]") !== null`);
     await remove();
   }
@@ -198,7 +198,7 @@ phone.scene("deleted, undone, and the box emptied", async () => {
   await tap("Add");
   await says("Add ingredient");
   await still();
-  const at = `[...document.querySelectorAll(".sheet button")].find((b) => b.textContent === "Add ingredient").getBoundingClientRect().top`;
+  const at = `[...document.querySelectorAll(".prosopon-sheet button")].find((b) => b.textContent === "Add ingredient").getBoundingClientRect().top`;
   const top = await page.evaluate(at);
   await gone();
   assert.equal(await page.evaluate(at), top, "a notice that leaves moves the sheet");
@@ -267,7 +267,7 @@ phone.scene("added: unavailable without a title, then with a time that is no num
   await shot("add-blank");
   await page.type("#title", "Ada's flatbread");
   await page.type("#time", "soon");
-  const under = (seen: "visible" | "hidden"): Promise<void> => page.waitFor(`getComputedStyle(document.querySelector("#time ~ .once-left")).visibility === "${seen}"`);
+  const under = (seen: "visible" | "hidden"): Promise<void> => page.waitFor(`getComputedStyle(document.querySelector("#time ~ .prosopon-once-left")).visibility === "${seen}"`);
   await under("hidden"); // while it is typed only Save says why
   await says("Time is a whole number of minutes");
   await page.evaluate(`document.querySelector("#title").focus()`);
@@ -281,19 +281,19 @@ phone.scene("added with the box out of reach, then edited", async () => {
   await says("Ingredient");
   await page.type("#title", "Ada's flatbread");
   await page.type("#time", "20");
-  await page.clickText(".sheet button", "Dinner");
+  await page.clickText(".prosopon-sheet button", "Dinner");
   await page.type("#ingredient-0", "200 g flour");
   await shot("add-filled");
-  await page.clickText(".sheet button", "Save");
-  await page.waitFor(`document.querySelector(".sheet-layer") === null`);
+  await page.clickText(".prosopon-sheet button", "Save");
+  await page.waitFor(`document.querySelector(".prosopon-sheet-layer") === null`);
   await says("Ada's flatbread");
   await shot("added-offline");
-  await page.clickNode(`[...document.querySelectorAll(".item-open")].find((b) => b.textContent.includes("flatbread"))`);
+  await page.clickNode(`[...document.querySelectorAll(".prosopon-item-open")].find((b) => b.textContent.includes("flatbread"))`);
   await says("200 g flour");
   await edit();
   await everywhere("edit");
   await page.type("#time", "5");
-  await page.clickText(".sheet button", "Save");
+  await page.clickText(".prosopon-sheet button", "Save");
   await says("205 min");
 });
 
@@ -304,7 +304,7 @@ const fill = async (tab: Page, title: string): Promise<void> => {
   await tab.type("#title", title);
   await tab.type("#ingredient-0", "200 g flour");
 };
-const save = (tab: Page): Promise<void> => tab.clickText(".sheet button", "Save");
+const save = (tab: Page): Promise<void> => tab.clickText(".prosopon-sheet button", "Save");
 const add = async (tab: Page, title: string): Promise<void> => {
   await fill(tab, title);
   await save(tab);
@@ -352,7 +352,7 @@ phone.scene("a second tab shows an add, an edit and a removal without a press, a
   await page.type("#title", "Plum porridge");
   await save(page);
   await says("Plum porridge", other);
-  await page.waitFor(`document.querySelector(".sheet-layer") === null`);
+  await page.waitFor(`document.querySelector(".prosopon-sheet-layer") === null`);
   await remove();
   await other.waitFor(`!document.body.innerText.includes("Plum porridge")`);
   await other.close();
@@ -401,13 +401,13 @@ phone.scene("no room: the recipe says it is not kept, its form is still there, a
   await says("Not kept: this device has no room left.");
   await shot("no-room");
   await page.quota(origin, null);
-  await page.clickNode(`[...document.querySelectorAll(".item-open")].find((b) => b.textContent.includes("flatbread"))`);
+  await page.clickNode(`[...document.querySelectorAll(".prosopon-item-open")].find((b) => b.textContent.includes("flatbread"))`);
   await says("Add ingredient");
   await still();
   assert.equal(await page.evaluate(`document.querySelector("#ingredient-0").value`), "200 g flour");
   await shot("no-room-again");
   await save(page);
-  await page.waitFor(`!document.body.innerText.includes("Not kept") && document.querySelector(".sheet-layer") === null`);
+  await page.waitFor(`!document.body.innerText.includes("Not kept") && document.querySelector(".prosopon-sheet-layer") === null`);
   await says("Ada's flatbread");
   await page.reload();
   await says("Ada's flatbread");
@@ -423,7 +423,7 @@ phone.scene("a page that may keep nothing says so at the write and under More", 
   await edit();
   await page.type("#title", "Plum porridge");
   await save(page);
-  await page.waitFor(`document.querySelector(".sheet-layer") === null`);
+  await page.waitFor(`document.querySelector(".prosopon-sheet-layer") === null`);
   await says("Not kept: this browser");
   await shot("not-allowed-edit");
   await undo();

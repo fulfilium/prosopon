@@ -123,7 +123,11 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
 - `web/src/prosopon/tokens.css` is `tokens_css(&PLAIN)`, written by `tests/contract.rs`, which fails when the file is stale.
   A page links it first. An application with a look of its own links the file it wrote from its own `Look` instead.
   `web/looks/warm/` holds that of `WARM`, with its three typefaces and their licence.
-- `web/src/prosopon/components.css` gives `.tap` its thumb height, `.choice` its look, `.toggle` (and, as a switch, its track), `.checkbox`, `.button`, `.fold`, `.unfolds`, `.field`, `.scale`, `.steps`, `.sheet` and `.actions` their looks,
+- A part writes its classes as plain words, and the crate `partnames` puts the library's name before each: `view! { Div "item" }`
+  in a part is `class="prosopon-item"` in the page. A page's `view!` comes from `viewtree` and writes the word as it is, so a
+  page's `.item` reaches no part. The custom properties of the look keep their names: they are how a page changes a part.
+- `src/components.css` is written in the same plain words, and `stylesheet::components_css()` puts the name before them.
+  `scripts/wire.sh` writes the file a page links. It gives `.tap` its thumb height, `.choice` its look, `.toggle` (and, as a switch, its track), `.checkbox`, `.button`, `.fold`, `.unfolds`, `.field`, `.scale`, `.steps`, `.sheet` and `.actions` their looks,
   over the tokens, with no colour and no duration of its own.
 - `components.ts`, written by `scripts/wire.sh`, holds the wire types of `Settle`, `Share`, `Inset` and `Key`.
 - A view hands the CSS a number as `data-prop-x`, which the painter also sets as the custom property `--x`: a sheet's

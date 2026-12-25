@@ -1,4 +1,5 @@
 import floor from "./floor"
+import names from "./names"
 import tokens from "./tokens"
 
 // One line over the foot of where the person is: the answer to their act (a refusal in the server's words, an Undo for as
@@ -89,7 +90,7 @@ export namespace toast {
       const action = n.action
       const button = document.createElement("button")
       button.type = "button"
-      button.className = "toastact"
+      button.className = names.of("toastact")
       button.textContent = action.label
       button.addEventListener("click", () => {
         // A click that raced the timeout by a tick fires nothing.

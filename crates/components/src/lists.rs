@@ -8,10 +8,10 @@ use std::collections::BTreeMap;
 use std::fmt::Debug;
 use std::hash::Hash;
 
-use viewtree::node::lazy;
-use viewtree::optic::{All, Draw, Optic, Rows, over};
-use viewtree::state::{KnownPart, Part};
-use viewtree::{Attr, Node, Tag, view};
+use partnames::node::lazy;
+use partnames::optic::{All, Draw, Optic, Rows, over};
+use partnames::state::{KnownPart, Part};
+use partnames::{Attr, Node, Tag, view};
 
 use crate::button::button;
 use crate::catalogue::Catalogued;
@@ -106,7 +106,11 @@ impl<R> Pile<R> {
 }
 
 /// The rows as one lazy part, and each of them a lazy part in it.
-pub(crate) fn pile<K, F, W, C, M>(class: String, rows: Rows<K, F, W, C, M>) -> Node<M>
+pub(crate) fn pile<K, F, W, C, M>(
+    class: &'static str,
+    own: &'static str,
+    rows: Rows<K, F, W, C, M>,
+) -> Node<M>
 where
     K: Clone + Hash + 'static,
     F: Hash + 'static,
@@ -115,8 +119,8 @@ where
     M: 'static,
 {
     lazy(
-        |(class, rows)| layout::pile(Tag::Ul, class.clone(), rows.draw()),
-        (class, rows),
+        |(class, own, rows)| layout::pile(Tag::Ul, class, own, rows.draw()),
+        (class, own, rows),
     )
 }
 
@@ -174,8 +178,7 @@ where
     M: Clone + 'static,
 {
     let rows = over(optic, a, now, with, part, name, lift);
-    Pile::of(answered, rows, Rows::is_empty)
-        .draw(empty.into(), |rows| pile(format!("pile {class}"), rows))
+    Pile::of(answered, rows, Rows::is_empty).draw(empty.into(), |rows| pile("pile", class, rows))
 }
 
 /// Rows in groups: the foci of `optic` in `a` are split by `group_of` into one section each, in the groups' order,
@@ -224,7 +227,7 @@ where
         .grouped(group_of)
         .into_iter()
         .map(|(g, rows)| {
-            let section = section(heading(&g), pile("pile grouped".to_owned(), rows));
+            let section = section(heading(&g), pile("pile grouped", "", rows));
             (format!("{g:?}"), section)
         })
         .collect();

@@ -30,6 +30,7 @@ use viewtree::answer::NO_ANSWER;
 use viewtree::dom::{Dom, Shape};
 use viewtree::host::Host;
 use viewtree::node::On;
+use viewtree::part::LIBRARY;
 use viewtree::patch::{self, ROOT};
 
 /// The instant the page reads at: a week after the fixtures began, before each of their deadlines.
@@ -173,8 +174,8 @@ impl Browser {
 
     /// Each event of the history as the library says it: its instant, its kind and its writer.
     fn history(&self) -> Vec<String> {
-        let at = self.words("fact");
-        let what = self.words("item-title");
+        let at = self.words(&LIBRARY.of("fact"));
+        let what = self.words(&LIBRARY.of("item-title"));
         assert_eq!(at.len(), what.len(), "an instant for each event");
         at.iter()
             .zip(what)
@@ -690,14 +691,14 @@ fn an_events_note_stands_under_it_as_text_and_a_long_one_opens_in_place() {
     assert_eq!(page.words("link"), [done]);
 
     // The long note is cut by the library's fold. A press opens it where it is, with its link under it.
-    let long = page.words("unfolds-words");
+    let long = page.words("words");
     assert!(long[0].ends_with("feed/issues/7."), "{long:?}");
     assert_eq!(page.with("aria-expanded", "true").len(), 0);
-    page.click("tap unfolds-title");
+    page.click(&LIBRARY.of("tap unfolds-title"));
     assert_eq!(page.with("aria-expanded", "true").len(), 1);
     let asked = "https://example.test/ada/feed/issues/7";
     assert_eq!(page.links("link"), [asked, done]);
-    page.click("tap unfolds-title");
+    page.click(&LIBRARY.of("tap unfolds-title"));
     assert_eq!(page.with("aria-expanded", "true").len(), 0);
     assert_eq!(page.links("link"), [done]);
 }
