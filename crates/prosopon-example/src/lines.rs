@@ -155,7 +155,7 @@ fn heard(input: prosopon::Input<Never, Never, Ask, Never>) -> Option<Msg> {
         prosopon::Input::Kept { .. } => None,
         prosopon::Input::Context(never)
         | prosopon::Input::Held { ask: never, .. }
-        | prosopon::Input::Added { ask: never, .. }
+        | prosopon::Input::Changed { ask: never, .. }
         | prosopon::Input::Heard { ask: never, .. }
         | prosopon::Input::Opened { ask: never }
         | prosopon::Input::Lost { ask: never } => match never {},

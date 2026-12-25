@@ -41,7 +41,7 @@ fn heard(input: Input) -> Option<Msg> {
         Input::Kept { .. } => None,
         Input::Context(ask)
         | Input::Held { ask, .. }
-        | Input::Added { ask, .. }
+        | Input::Changed { ask, .. }
         | Input::Heard { ask, .. }
         | Input::Opened { ask }
         | Input::Lost { ask } => match ask {},

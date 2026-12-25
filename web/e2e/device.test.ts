@@ -1,16 +1,21 @@
 /**
  * What a device keeps (`web/src/prosopon/device.ts`), on the page of the hosts: the set is the same after any order and
- * repeat of adds from any tabs, what was confirmed is there after the tab is killed, and forgetting reaches every tab.
+ * repeat of adds from any tabs, what was confirmed is there after the tab is killed, forgetting reaches every tab, and
+ * what no root names is removed (`device.law.ts`).
  */
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import type { Page } from "../harness/cdp";
 import { suite } from "../harness/harness";
 import { serve } from "./apps";
+import { numbers } from "./numbers";
 
 const browser = await suite("device");
 const BASE = await serve("hosts");
 
+const bundled = (file: string, ...flags: readonly string[]): string =>
+  execFileSync("esbuild", [file, "--bundle", "--format=iife", "--target=es2022", "--log-level=warning", ...flags], { encoding: "utf8" });
 
 /** Opens the set `name` in `tab`, which then writes down what it holds, what it heard and how often it was restarted. */
 const opens = async (tab: Page, name: string): Promise<void> => {
@@ -26,24 +31,22 @@ const opens = async (tab: Page, name: string): Promise<void> => {
       const hash = await crypto.subtle.digest("SHA-256", Uint8Array.from(t, (c) => c.charCodeAt(0)));
       return { name: btoa(String.fromCharCode(...new Uint8Array(hash))), thing: btoa(t) };
     }));
-    window.keep = async (texts, whose = "Person") => kept.keep(await named(texts), whose);
+    window.roots = async (texts) => (await named(texts)).map((thing) => ({ thing, rests: [] }));
+    window.keep = async (texts, whose = "Person") => kept.keep(await roots(texts), whose, []);
     // Bytes that do not compress, as a recording's do not.
     window.noise = (length) => Array.from({ length }, () => String.fromCharCode(Math.random() * 256)).join("");
     window.said = [];
-    kept.hear((things, whose) => {
+    kept.hear(({ things, whose }) => {
       things.map(atob).forEach((t) => { shown.add(t); told.push(t); });
       said.push([whose, ...things.map(atob)]);
     });
   })()`);
 };
 const keep = (tab: Page, things: readonly string[]): Promise<string> => tab.evaluate(`keep(${JSON.stringify(things)})`);
+/** Keeps `text` as a root, in place of the roots of `instead`. */
+const replace = (tab: Page, text: string, instead: string): Promise<string> =>
+  tab.evaluate(`(async () => kept.keep(await roots([${text}]), "Person", (await named(${instead})).map(({ name }) => name)))()`);
 const shown = (tab: Page): Promise<string[]> => tab.evaluate("[...shown].sort()");
-
-/** Numbers from a seed, so a failing order is found again. */
-const numbers = (seed: number) => (below: number): number => {
-  seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
-  return (seed >>> 16) % below;
-};
 
 browser.scene("any order and repeat of adds from three tabs is one set, and each tab hears each thing once", async () => {
   const tabs = [browser.page, await browser.tab(), await browser.tab()];
@@ -110,9 +113,9 @@ browser.scene("an add is there after its tab is closed at once", async () => {
     for (const name of names) {
       const tab = await browser.tab();
       await opens(tab, "closed");
-      await tab.evaluate(`named([${JSON.stringify(name)} + noise(${length})]).then((things) => { window.things = things; })`);
+      await tab.evaluate(`roots([${JSON.stringify(name)} + noise(${length})]).then((things) => { window.things = things; })`);
       // Closed as soon as the task that asks has ended.
-      await tab.evaluate(`new Promise((done) => { void kept.keep(things, "Person"); setTimeout(done); })`);
+      await tab.evaluate(`new Promise((done) => { void kept.keep(things, "Person", []); setTimeout(done); })`);
       await tab.close();
     }
     await opens(browser.page, "closed");
@@ -197,6 +200,10 @@ browser.scene("a full device says so and holds what it held; a page that may kee
   await opens(browser.page, "full");
   assert.equal(await keep(browser.page, ["small"]), "Kept");
   assert.equal(await browser.page.evaluate(`keep([noise(3000000)])`), "NoRoom");
+  // A forgetting that is refused leaves every tab as it was.
+  await browser.page.evaluate(`IDBObjectStore.prototype.clear = () => { throw new DOMException("full", "QuotaExceededError"); }`);
+  assert.equal(await browser.page.evaluate("kept.forget()"), "NoRoom");
+  assert.equal(await browser.page.evaluate("restarts"), 0);
   await browser.page.quota(origin, null);
   await opens(browser.page, "full");
   assert.deepEqual(await shown(browser.page), ["small"]);
@@ -214,16 +221,94 @@ browser.scene("a full device says so and holds what it held; a page that may kee
   await opens(browser.page, "full");
   assert.equal(await browser.page.evaluate("kept.held.type"), "Barred");
   assert.equal(await keep(browser.page, ["small"]), "Barred");
+  assert.equal(await browser.page.evaluate("kept.forget()"), "Barred");
   await open();
+});
+
+browser.scene("with no room for the new beside the old, the old stays; a replacement that fits leaves nothing of the old", async () => {
+  const { origin } = new URL(BASE);
+  await browser.page.navigate("about:blank");
+  await browser.page.forget(origin);
+  await browser.page.quota(origin, 2000000);
+  await opens(browser.page, "room");
+  await browser.page.evaluate("window.old = noise(1200000); undefined");
+  assert.equal(await replace(browser.page, "old", "[]"), "Kept");
+  assert.equal(await replace(browser.page, "noise(1200000)", "[old]"), "NoRoom");
+  assert.equal(await browser.page.evaluate(`device.open("room").then(({ held }) => held.things.length === 1 && atob(held.things[0]) === old)`), true);
+  assert.equal(await replace(browser.page, `"new"`, "[old]"), "Kept");
+  await browser.page.quota(origin, null);
+  await opens(browser.page, "room");
+  assert.deepEqual(await shown(browser.page), ["new"]);
+});
+
+browser.scene("a replacement or a forgetting whose write the browser refuses as it is asked for leaves the old whole", async () => {
+  await opens(browser.page, "refused");
+  await browser.page.evaluate(`window.put = IDBObjectStore.prototype.put; window.refuses = (name) => { IDBObjectStore.prototype.put = () => { throw new DOMException("no", name); }; }`);
+  assert.equal(await replace(browser.page, `"old"`, "[]"), "Kept");
+  await browser.page.evaluate(`refuses("QuotaExceededError")`);
+  assert.equal(await replace(browser.page, `"new"`, `["old"]`), "NoRoom");
+  await browser.page.evaluate(`refuses("InvalidStateError")`);
+  assert.equal(await replace(browser.page, `"new"`, `["old"]`), "Barred");
+  assert.equal(await browser.page.evaluate("kept.forget()"), "Barred");
+  assert.equal(await browser.page.evaluate("restarts"), 0);
+  await browser.page.evaluate("IDBObjectStore.prototype.put = put; undefined");
+  await opens(browser.page, "refused");
+  assert.deepEqual(await shown(browser.page), ["old"]);
+});
+
+browser.scene("a replacement is there, and the old is not, after its tab is closed at once", async () => {
+  for (let n = 1; n <= 6; n++) {
+    const tab = await browser.tab();
+    await opens(tab, "replaced");
+    await tab.evaluate(`(async () => { window.next = await roots(["${n} " + noise(1000000)]); window.old = (await named([...shown])).map(({ name }) => name); })()`);
+    // Closed as soon as the task that asks has ended.
+    await tab.evaluate(`new Promise((done) => { void kept.keep(next, "Person", old); setTimeout(done); })`);
+    await tab.close();
+    await opens(browser.page, "replaced");
+    assert.deepEqual(await browser.page.evaluate("[...shown].map((t) => [parseInt(t), t.length])"), [[n, 1000002]]);
+    // So it does not read what the next try keeps.
+    await browser.page.navigate("about:blank");
+  }
+});
+
+// The stored format from before there were roots.
+browser.scene("what a device kept before there were roots is held, whole and whosever it was, and can be replaced", async () => {
+  await opens(browser.page, "other");
+  await browser.page.evaluate(`(async () => {
+    const request = indexedDB.open("kept old");
+    request.onupgradeneeded = () => {
+      request.result.createObjectStore("things");
+      request.result.createObjectStore("mark").put("m", "mark");
+    };
+    await new Promise((done) => { request.onsuccess = done; });
+    const [long, short] = await named(["long ".repeat(20000), "short"]);
+    const tx = request.result.transaction("things", "readwrite");
+    const piece = (thing) => Uint8Array.from(atob(thing), (c) => c.charCodeAt(0));
+    tx.objectStore("things").put(piece(long.thing).slice(0, 60000), ["m", long.name, 0]);
+    tx.objectStore("things").put(piece(long.thing).slice(60000), ["m", long.name, 1]);
+    tx.objectStore("things").put(piece(short.thing), ["m", short.name, 0]);
+    tx.objectStore("things").put(true, ["m", short.name, "person"]);
+    await new Promise((done) => { tx.oncomplete = done; });
+    request.result.close();
+  })()`);
+  await opens(browser.page, "old");
+  assert.deepEqual(await shown(browser.page), ["long ".repeat(20000), "short"]);
+  // Both are told again only if they were from outside until now.
+  assert.equal(await browser.page.evaluate(`keep(["long ".repeat(20000), "short"])`), "Kept");
+  await browser.page.waitFor("said.length === 1");
+  assert.equal(await browser.page.evaluate("said[0].length"), 2);
+  assert.equal(await replace(browser.page, `"new"`, `["short"]`), "Kept");
+  await opens(browser.page, "old");
+  assert.deepEqual(await shown(browser.page), ["long ".repeat(20000), "new"]);
 });
 
 browser.scene("a loop of 4,000,000 bytes is kept and read again", async () => {
   await opens(browser.page, "loop");
   const [spent, kept] = await browser.page.evaluate<[number, string]>(`(async () => {
-    const loop = await named([noise(4000000)]);
+    const loop = await roots([noise(4000000)]);
     const from = performance.now();
-    if ((await kept.keep(loop)) !== "Kept") throw new Error("not kept");
-    return [performance.now() - from, loop[0].name];
+    if ((await kept.keep(loop, "Outside", [])) !== "Kept") throw new Error("not kept");
+    return [performance.now() - from, loop[0].thing.name];
   })()`);
   await opens(browser.page, "nothing");
   const [read, held] = await browser.page.evaluate<[number, string[]]>(`(async () => {
@@ -234,4 +319,25 @@ browser.scene("a loop of 4,000,000 bytes is kept and read again", async () => {
   })()`);
   assert.deepEqual(held, [kept]);
   console.log(`measure device_keep_4mb_ms ${Math.round(spent)}\nmeasure device_open_4mb_ms ${Math.round(read)}`);
+});
+
+/** The generated orders that are run: `PROSOPON_LAW_CASES` asks for more than CI runs. */
+const CASES = Number(process.env["PROSOPON_LAW_CASES"] ?? 300);
+
+browser.scene("after any order of two tabs' keeps, replacements, forgettings and closings the device holds what the roots name", async () => {
+  const [device, law] = [bundled("web/src/prosopon/device.ts", "--global-name=kept"), bundled("web/e2e/device.law.ts")];
+  const [lanes, at] = [6, 25];
+  let next = 0;
+  await browser.page.navigate("about:blank");
+  await browser.page.navigate(BASE);
+  await browser.page.waitFor("window.device !== undefined");
+  await browser.page.evaluate(law);
+  await browser.page.evaluate(`window.code = ${JSON.stringify(device)}; undefined`);
+  await Promise.all(Array.from({ length: lanes }, async () => {
+    while (next < CASES) {
+      const seed = next;
+      next += at;
+      assert.equal(await browser.page.evaluate(`law.run(code, ${seed}, ${Math.min(at, CASES - seed)})`), null);
+    }
+  }));
 });
