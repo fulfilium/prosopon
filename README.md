@@ -85,7 +85,7 @@ Put the revision of the clone where both files say `REV`, write `Cargo.lock`, an
 
 ```
 sed -i.bak "s/REV/$(git -C ../prosopon rev-parse HEAD)/" flake.nix Cargo.toml
-nix run github:NixOS/nixpkgs/nixos-unstable#cargo -- generate-lockfile
+nix run --inputs-from . nixpkgs#cargo -- generate-lockfile
 nix run
 ```
 

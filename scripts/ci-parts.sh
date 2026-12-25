@@ -8,7 +8,8 @@
 # Each part runs in the repository's `nix develop` shell. CI checks your branch merged with the default branch, and only
 # what is committed.
 set -euo pipefail
-cd "$(git rev-parse --show-toplevel)"
+top=$(git rev-parse --show-toplevel)
+cd "$top"
 # For the Nix calls here and in the parts, where the machine's settings do not already allow flakes.
 export NIX_CONFIG="${NIX_CONFIG-}
 extra-experimental-features = nix-command flakes"
