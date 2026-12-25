@@ -158,6 +158,7 @@ export namespace host {
     const program = spec.make(flags)
     const t2 = performance.now()
     const running = run.start<I, E, K, V>(root, program, spec.parts.draw, spec.door, handle, listeners.apply, spec.keeps, spec.parts.gone, spec.box, spec.parts.refresh, spec.layer, drawn, spec.painted, news => spec.news(news, () => running.show(), root))
+    if (life.type === "Hidden") running.hide()
     const t3 = performance.now()
     measure("page:draw", t0, { page: spec.page, read: "Program", flags: Math.round(t1 - t0), made: Math.round(t2 - t1), first: Math.round(t3 - t2) })
     // Each program hears a change of its surroundings in a task of its own, so the tiles a tab keeps never step together.
@@ -171,6 +172,7 @@ export namespace host {
       const now = spec.standing.shown()
       if (now === "Hidden" && life.type === "Drawn") {
         lived("Hid")
+        running.hide()
         spec.hid(spec.around)
       } else if (now === "Drawn" && life.type === "Hidden") {
         lived("Showed")
