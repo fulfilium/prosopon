@@ -48,6 +48,8 @@ export namespace plain {
     readonly door?: painter.Door
     readonly device?: device.T
     readonly layers?: layers.Stack
+    // Given by an application whose `#root` scrolls itself, as a tile beside others does; without it the document scrolls.
+    readonly box?: () => Element
     // Given by an application that hides the page; without it the page is always drawn.
     readonly standing?: host.Standing
   }
@@ -64,7 +66,7 @@ export namespace plain {
   export const mount = <S extends host.Input = never, V = never, C = never, X extends effects.Asking = never>(spec: Spec<In<C, S>, V, X>): host.Mounted => {
     const root = document.getElementById("root")
     if (root === null) throw new Error("the page has no #root")
-    const box = (): Element => document.scrollingElement ?? document.documentElement
+    const box = spec.box ?? ((): Element => document.scrollingElement ?? document.documentElement)
     const ports: effects.Ports = {
       read: path => Promise.resolve(refused(path)),
       post: path => Promise.resolve(refused(path)),

@@ -17,6 +17,8 @@
   .prosopon-layout-column:has(> .dial) { flex: 1; align-items: center; }
   .dial { aspect-ratio: 1; width: 100%; max-height: 60vh; }
   .block { font-style: italic; }
+  body:has(> #root.own) { padding: 0; }
+  #root.own { height: 100dvh; overflow-y: auto; }
 </style>
 </head>
 <body>
