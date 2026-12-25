@@ -256,8 +256,8 @@ export namespace scroll {
     return { now: () => b.last, hear: f => (b.ears.add(f), () => void b.ears.delete(f)) }
   }
 
-  // Whose a step is: a press or a word typed on the page, the press on "Show", or what the page was told.
-  export type Cause = "Press" | "Show" | "Told"
+  // Whose a step is: a press or a word typed on the page, or what the page was told.
+  export type Cause = "Press" | "Told"
 
   // After a step's patches. A message the reader sends shows the end. One that comes to a held end comes into view, up to
   // its beginning when it is higher than the box. Answers whether the reader sent one: they have then left the place that
@@ -282,6 +282,9 @@ export namespace scroll {
 
   // Whether the reader holds the end of a talk.
   export const ended = (box: Element): boolean => of_(box).placed.type === "End"
+
+  // Whether the box holds its end or a field, so that its own hold places it after patches.
+  export const holds = (box: Element): boolean => of_(box).placed.type !== "Elsewhere"
 
   // Read before a step's patches; `keep` restores it after them.
   export type Anchor = { readonly box: Element; readonly fromEnd: number }

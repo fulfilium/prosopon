@@ -1,6 +1,6 @@
 //! Input that is rare: what happens and at which tick, for a machine that takes what happens at a tick as a slice.
 
-use crate::{Clock, Machine, Runner};
+use crate::{Clock, Machine, Runner, Tick};
 
 /// How many ticks [`Runner::run_timed`] hands to a machine's [`Machine::run`] at once. The inputs of these ticks lie on the
 /// stack.
@@ -22,6 +22,16 @@ impl<Ev> FromIterator<(u64, Ev)> for Timed<Ev> {
         pairs.sort_by_key(|&(tick, _)| tick);
         let (ticks, events) = pairs.into_iter().unzip();
         Self { ticks, events }
+    }
+}
+
+impl<Ev> Timed<Ev> {
+    /// The events given with `tick`: the input at a tick that the device left out, for [`Runner::catch_up`].
+    #[must_use]
+    pub fn at<C>(&self, tick: Tick<C>) -> &[Ev] {
+        let first = self.ticks.partition_point(|&at| at < tick.n());
+        let count = self.ticks[first..].partition_point(|&at| at == tick.n());
+        &self.events[first..first + count]
     }
 }
 

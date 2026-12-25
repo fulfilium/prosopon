@@ -39,7 +39,7 @@ export namespace run {
   /** `letGo` tells the page that the effect will not be answered, and paints what that changes. */
   export type Handler<I, E> = (effect: E, send: (input: I) => void, letGo: (ask: Handle) => void) => void
   export type Patched<K, V> = SubPatch<K, V>
-  export type T<I> = { readonly send: (input: I) => void; readonly letGo: (ask: Handle) => void; readonly show: () => void; readonly destroy: () => void }
+  export type T<I> = { readonly send: (input: I) => void; readonly letGo: (ask: Handle) => void; readonly show: () => void; readonly catchUp: () => void; readonly destroy: () => void }
 
   // Serde prints the effects and `SubPatch` sums the handlers' types are generated from, so they need no decoder.
   const parse = <E>(json: string): readonly E[] => JSON.parse(json)
@@ -71,12 +71,12 @@ export namespace run {
   ): T<I> => {
     let live = true
     const inputs = mailbox.of<I>(input => (live ? void step(named(page, input), () => deliver(page, input), input) : undefined))
-    // "Show" gives the first of the rows in view its place again after its patches.
-    const step = (name: string, patches: () => Uint8Array | undefined, input: I | null = null, cause: scroll.Cause = "Told"): boolean =>
+    // `held` are rows the reader had in view; the first of them still drawn gets its place again after the patches.
+    const step = (name: string, patches: () => Uint8Array | undefined, input: I | null = null, cause: scroll.Cause = "Told", held: () => readonly still.Seen[] = () => []): boolean =>
       inputs.turn(() => {
         if (!live) return false
         const t0 = performance.now()
-        const place = cause === "Show" && drawn() ? still.seen(box(), root, dom.id) : []
+        const place = drawn() ? held() : []
         const bytes = patches()
         const wasm = performance.now() - t0
         if (bytes === undefined) return false
@@ -116,6 +116,7 @@ export namespace run {
     let known = ""
     let due = false
     let last: readonly still.Seen[] = []
+    let lastTop = 0
     const looked = (): void => {
       if (due) return
       due = true
@@ -130,6 +131,7 @@ export namespace run {
       const shown = still.seen(box(), root, dom.id)
       still.noted(box(), last, shown)
       last = shown
+      lastTop = scroll.view(box()).top
       const ids = still.ids(shown, dom.id)
       const anchor = still.anchor(box(), shown, dom.id)
       const key = `${anchor}:${ids.join()}`
@@ -137,7 +139,11 @@ export namespace run {
       known = key
       step("look", () => page.look(anchor, ids))
     }
-    const unheard = scroll.of(box()).hear(looked)
+    // Heard at the document: a tile scrolls the document while it is alone and itself beside another (`tiles.ts`).
+    const scrolled = (ev: Event): void => {
+      if (ev.target === box() || (ev.target === document && box() === document.scrollingElement)) looked()
+    }
+    document.addEventListener("scroll", scrolled, { capture: true, passive: true })
     window.addEventListener("resize", looked)
     // A page's main act goes under a title that grows, so a finger's press on it is held to the rule of the intents.
     const HELD = ["pointerdown", "click"] as const
@@ -154,13 +160,23 @@ export namespace run {
       send,
       letGo,
       show: () => {
-        step("show", () => page.show(), null, "Show")
+        step("show", () => page.show(), null, "Told", () => still.seen(box(), root, dom.id))
         const id = page.next_new()
         const row = id === undefined ? undefined : dom.node(id)
         if (row instanceof Element && drawn()) scroll.reach(box(), row)
         looked()
       },
-      destroy: () => ((live = false), unwritten(), unheard(), window.removeEventListener("resize", looked), HELD.forEach(name => root.removeEventListener(name, held, { capture: true })), unwatched(), dom.destroy(), page.free()),
+      // Out of the document the page painted with no scroll to anchor it, so the place to keep is the one the last look
+      // saw, whether or not rows still wait. A box that holds its end or a field goes on holding it.
+      catchUp: () => {
+        // A tile can come back elsewhere on the screen: each row keeps its place under the top of the box.
+        const by = scroll.view(box()).top - lastTop
+        const held = scroll.holds(box()) ? [] : last.map(s => ({ ...s, top: s.top + by }))
+        still.keep(box(), held)
+        step("catchUp", () => page.show(), null, "Told", () => held)
+        looked()
+      },
+      destroy: () => ((live = false), unwritten(), document.removeEventListener("scroll", scrolled, true), window.removeEventListener("resize", looked), HELD.forEach(name => root.removeEventListener(name, held, { capture: true })), unwatched(), dom.destroy(), page.free()),
     }
   }
 }
