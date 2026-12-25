@@ -1,4 +1,4 @@
-// Mounting a page that is always on screen: the page says what is its own and `mount` gives the rest. It also holds the
+// Mounting a page in the document's `#root`: the page says what is its own and `mount` gives the rest. It also holds the
 // notice such a page shows, the answer it gives a path it serves nothing at, and a store of record the page keeps itself.
 
 import { VERDICTS } from "../wire/generated/prosopon"
