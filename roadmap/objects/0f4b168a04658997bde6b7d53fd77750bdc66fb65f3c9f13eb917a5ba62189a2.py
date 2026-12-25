@@ -1,0 +1,1 @@
+Change(genesis='4124673e15233504743da34e9e998ff944c732eecacb8dbd8e528203b638a444', deps=('3826e0b6119fdf4ffb4ab9683d4e452ef2e22f637572386e9be6dca82099e5e5',), event=Completed(todo='viewerprices', at=datetime(2026, 12, 25, 8, 42, 20, 545230), actor='bmabsout', note='Pull request 156: the plan reads every entry, and only the list is filtered to the open ones.'))
