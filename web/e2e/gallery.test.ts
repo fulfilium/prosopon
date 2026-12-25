@@ -28,8 +28,7 @@ const hold = async (): Promise<void> => {
   await phone.page.evaluate(`for (const [state, mark] of ${JSON.stringify(HELD)})
     for (const h of document.querySelectorAll(".example > h2"))
       if (h.textContent.endsWith("_button: " + state)) h.parentElement.querySelector("button").dataset.held = mark`);
-  await phone.page.force(`[data-held="active"]`, ["active"]);
-  await phone.page.force(`[data-held="focus-visible"]`, ["focus", "focus-visible"]);
+  await phone.page.force({ '[data-held="active"]': ["active"], '[data-held="focus-visible"]': ["focus", "focus-visible"] });
   await phone.page.evaluate(`for (const button of document.querySelectorAll('[data-held="busy"]')) {
     button.setAttribute("aria-busy", "true");
     for (const a of button.getAnimations({ subtree: true })) { a.pause(); a.currentTime = 1000; }
@@ -47,8 +46,6 @@ const photograph = async (file: string, size: readonly [number, number], scheme:
   await phone.page.waitFor(`document.getAnimations().every((a) => a.effect.getComputedTiming().iterations === Infinity)`);
   const height = await phone.page.evaluate<number>(`document.documentElement.scrollHeight`);
   await hold();
-  // A forced press moves too.
-  await phone.page.waitFor(`document.getAnimations().every((a) => a.playState !== "running" || a.effect.getComputedTiming().iterations === Infinity)`);
   await phone.page.viewport(size[0], Math.max(size[1], height));
   await phone.page.screenshot(file);
 };
