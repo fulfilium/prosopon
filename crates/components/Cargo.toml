@@ -34,6 +34,11 @@ trybuild = "1"
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]
 wasm-bindgen = "=0.2.127"
 
+# Built for the browser by `web/e2e/still-measure.ts`.
+[[example]]
+name = "long_list"
+crate-type = ["cdylib"]
+
 [[test]]
 name = "catalogue"
 path = "tests/catalogue.rs"

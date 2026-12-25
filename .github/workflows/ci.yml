@@ -44,8 +44,8 @@ jobs:
               fi
               cargo fmt --check
               cargo clippy --workspace --all-targets --features typeset/pixels -- -D warnings
-              # The browser half of the one worked page that no flake build compiles for the browser.
-              cargo check --target wasm32-unknown-unknown -p components --example shared_list
+              # The browser halves of the pages that no flake build compiles for the browser.
+              cargo check --target wasm32-unknown-unknown -p components --example shared_list --example long_list
           - name: rust tests
             run: cargo test --workspace --features typeset/pixels
           # The flake's checks (the catalogue builds, so its rules hold), and the TypeScript over the types the pages are built with.
