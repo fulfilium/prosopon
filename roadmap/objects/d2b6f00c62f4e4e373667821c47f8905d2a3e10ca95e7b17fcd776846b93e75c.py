@@ -1,0 +1,1 @@
+Change(genesis='4124673e15233504743da34e9e998ff944c732eecacb8dbd8e528203b638a444', deps=('ca44f340657ac53260e1acfc19d5dac83d694c040cefd34440378541e498f6e3',), event=Completed(todo='placekept', at=datetime(2026, 12, 25, 9, 20, 22, 994161), actor='bmabsout', note='Pull request 158, and dialectic deleted its own listener with its journey unchanged (dialectic pull request 37).'))
