@@ -262,7 +262,8 @@ impl<C: Clock> Runner<C> {
         self.mint.block(len)
     }
 
-    /// The next tick, for a buffer's end: a program that steps this clock from outside writes and reads with it.
+    /// The next tick, for a buffer's end: a program that steps this clock from outside writes and reads with it. No machine
+    /// steps at that tick, so the far ends of a sounding machine's buffers have a clock and a runner of their own.
     pub fn tick(&mut self) -> Tick<C> {
         self.mint.tick()
     }
@@ -289,8 +290,9 @@ impl<C: Clock> Runner<C> {
     /// other, and nobody hears their outputs. `input` is what the machine's input holds at each of them: `|tick|
     /// events.at(tick)` for a [`Timed`] list, and a value of rest for what only the device can fill, like a microphone.
     ///
-    /// Call it before each block, and before what came with the block goes into a queue: a left-out tick takes from a
-    /// queue too. Where the device left out nothing, or gives the place of its last block again, no tick passes.
+    /// Call it before each block, and before a microphone's block goes into a queue: a left-out tick takes from a queue too.
+    /// Where the device left out nothing, or gives the place of its last block again, no tick passes. The ticks pass one by
+    /// one, which is the machine's own [`Machine::run`] for one that keeps [`laws::blocks_join`].
     pub fn catch_up<'t, M: Machine<Clock = C>>(
         &mut self,
         at: u64,
