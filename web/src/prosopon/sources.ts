@@ -59,7 +59,8 @@ export namespace sources {
           navigation.traverseTo(before.key)
           return
         }
-        navigation.updateCurrentEntry({ state: window.scrollY })
+        // A reader who leaves at the end of a talk comes back to its end, wherever that is then.
+        navigation.updateCurrentEntry({ state: scroll.ended(document.documentElement) ? null : window.scrollY })
         const left: unknown = e.destination.getState()
         // A place whose talk opened at its end stays there.
         const arrive = async (): Promise<void> => {
