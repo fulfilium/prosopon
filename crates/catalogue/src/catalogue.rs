@@ -20,15 +20,14 @@ const LIMIT: usize = 100_000;
 const COMPONENTS_LIMIT: usize = 48_000;
 
 /// The files that the catalogue shows in full: pages that the surface crate compiles, then an application's manifest,
-/// the script that mounts it, the declaration of its module, which `tsc` compiles, and its `index.html`.
-const PAGES: [&str; 7] = [
+/// the script that mounts it, and the declaration of its module, which `tsc` compiles. [`ORDER`] says all of its `index.html`.
+const PAGES: [&str; 6] = [
     "crates/components/examples/about.rs",
     "crates/components/examples/keyed_list.rs",
     "crates/components/examples/shared_list.rs",
     "crates/prosopon-recipes/Cargo.toml",
     "web/src/recipes/main.ts",
     "web/src/recipes/recipes.d.ts",
-    "web/recipes/index.html",
 ];
 /// The order a page is written in, for the reader of a page and for a brief.
 const ORDER: &str = "\n## The order of a page\n\n\
@@ -38,7 +37,6 @@ const ORDER: &str = "\n## The order of a page\n\n\
     4. acts: an `Act` sum, answered by `Page::act` with an `Update`\n\
     5. libraries: `lists` (`list`, `grouped`), `talk` and `shell`\n\
     6. inside: `over`, the optics and the laws\n\n\
-    `button`, `button_unavailable`, `row` and `page` take three arguments or fewer; `list` takes nine.\n\
     A page or a sheet has one main act, in its `Body::Acting`, or beside a field in `Body::Writing`; every `button` is quiet.\n\n\
     An application `<app>` is the crate `crates/prosopon-<app>` (`cdylib` and `rlib`, a member of the workspace),\n\
     which exports the page with `viewtree::export_element!` and a demo's `Office`; `web/src/<app>/main.ts`, with `<app>.d.ts` for that module;\n\
@@ -57,13 +55,12 @@ const ORDER: &str = "\n## The order of a page\n\n\
 
 fn worked_pages(root: &Path) -> Result<String, String> {
     let mut out = String::from(
-        "\n## Worked pages\n\nCompiled files: pages of `crates/components/examples`, then an application's manifest, the script that mounts it, its module's types and its `index.html`.\n",
+        "\n## Worked pages\n\nCompiled files: pages of `crates/components/examples`, then an application's manifest, the script that mounts it and its module's types.\n",
     );
     for path in PAGES {
         let text = std::fs::read_to_string(root.join(path)).map_err(|e| format!("{path}: {e}"))?;
         let language = match Path::new(path).extension().and_then(|e| e.to_str()) {
             Some("ts") => "ts",
-            Some("html") => "html",
             Some("toml") => "toml",
             _ => "rust",
         };
@@ -116,6 +113,7 @@ const HOST_SIDE: &[&str] = &[
     "program",
     "subpatch",
     "subs",
+    "verdict",
     "wire",
 ];
 

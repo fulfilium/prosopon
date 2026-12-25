@@ -4,7 +4,7 @@
 
 /// What a duration is for, which decides what reduced motion does to it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind {
+pub(crate) enum Kind {
     /// A thing that moves. Under reduced motion it is 0, which `Settle::set` reads as rest.
     Movement,
     /// A thing that stays long enough to read or use. It is the same under reduced motion.
@@ -13,7 +13,7 @@ pub enum Kind {
 
 /// One duration and the custom property that carries it to the page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Token {
+pub(crate) struct Token {
     /// The custom property, with its leading `--`.
     pub name: &'static str,
     pub ms: u32,
@@ -23,7 +23,7 @@ pub struct Token {
 impl Token {
     /// What the duration is under reduced motion, in ms.
     #[must_use]
-    pub const fn reduced_ms(&self) -> u32 {
+    pub(crate) const fn reduced_ms(&self) -> u32 {
         match self.kind {
             Kind::Movement => 0,
             Kind::Dwell => self.ms,
@@ -49,7 +49,7 @@ const fn longer(ms: u32) -> u32 {
 pub const TOAST_MS: u32 = 5000;
 
 /// Every duration the page reads, in the order `tokens.css` lists them.
-pub const ALL: [Token; 4] = [
+pub(crate) const ALL: [Token; 4] = [
     Token {
         name: "--m-answer",
         ms: ANSWER_MS,
