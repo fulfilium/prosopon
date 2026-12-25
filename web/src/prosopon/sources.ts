@@ -5,6 +5,7 @@ import type { Input } from "../wire/generated/prosopon"
 import type host from "./host"
 import type { Fetching, Handle, Source, Syncing } from "../wire/generated/viewtree"
 import effects from "./effects"
+import scroll from "./scroll"
 import stream from "./stream"
 
 export namespace sources {
@@ -65,9 +66,15 @@ export namespace sources {
           navigation.traverseTo(before.key)
           return
         }
-        navigation.updateCurrentEntry({ state: window.scrollY })
+        // A reader who leaves at the end of a talk comes back to its end, wherever that is then.
+        navigation.updateCurrentEntry({ state: scroll.ended(document.documentElement) ? null : window.scrollY })
         const left: unknown = e.destination.getState()
-        if (typeof left !== "number") return e.intercept({ handler: async () => moved() })
+        // A place whose talk opened at its end stays there.
+        const arrive = async (): Promise<void> => {
+          moved()
+          if (!scroll.ended(document.documentElement)) e.scroll()
+        }
+        if (typeof left !== "number") return e.intercept({ scroll: "manual", handler: arrive })
         e.intercept({ scroll: "manual", handler: async () => (moved(), window.scrollTo({ top: left, behavior: "instant" })) })
       }
       navigation.addEventListener("navigate", moves)
@@ -80,7 +87,7 @@ export namespace sources {
   // it once (`Inset`), so a viewport that is taller than the window counts as none.
   export const inset = (): number => {
     const v = window.visualViewport
-    return v === null ? 0 : window.innerHeight - v.height - v.offsetTop
+    return v === null ? 0 : scroll.tall() - v.height - v.offsetTop
   }
 
   // The visual viewport moved or changed size, as it does when the keyboard opens or the page is pinched: `moved` is called

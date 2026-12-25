@@ -44,8 +44,8 @@ test("a sheet is lifted by nothing under it, and a notice stands on the sheet or
   over((_, all) => {
     const heights = floor.foot(all);
     assert.equal(floor.stand(heights, "sheet"), 0);
-    assert.equal(floor.stand(heights, "notice"), Math.max(heights.bar + heights.dock + heights.line, heights.sheet));
-    assert.equal(floor.top(heights), heights.bar + heights.dock + heights.line + heights.notice);
+    assert.equal(floor.stand(heights, "notice"), Math.max(heights.keyboard + heights.bar + heights.dock + heights.line, heights.sheet));
+    assert.equal(floor.top(heights), heights.keyboard + heights.bar + heights.dock + heights.line + heights.notice);
   }));
 
 test("while a sheet is open no layer gets lower, and when it closes the foot is read afresh", () =>
@@ -57,7 +57,8 @@ test("while a sheet is open no layer gets lower, and when it closes the foot is 
     else for (const layer of floor.LAYERS) assert.equal(held[layer], Math.max(before[layer], now[layer]));
   }));
 
-const onStanding = (all: readonly floor.Thing[]): floor.Thing[] => all.filter(t => t.layer !== "sheet");
+// What a tile can draw in itself.
+const onStanding = (all: readonly floor.Thing[]): floor.Thing[] => all.filter(t => t.layer !== "sheet" && t.layer !== "keyboard");
 
 const tiled = (next: (below: number) => number): floor.Tile[] =>
   Array.from({ length: next(4) }, () => ({ gap: [0, 0, 16, 49, 300][next(5)] ?? 0, things: onStanding(things(next)) }));
