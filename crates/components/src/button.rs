@@ -1,11 +1,11 @@
 use crate::catalogue::Catalogued;
 use viewtree::Attr::AriaDisabled;
-use viewtree::{Node, view};
+use viewtree::{Node, Shortcut, view};
 
 use crate::go::Go;
 use crate::label::Label;
 
-/// What a press means to the person, for the look to answer: one act among others, or one that takes something away. The
+/// What a press means. The look answers it: one act among others, or one that takes something away. The
 /// main act is no tone: only a [`Body`](crate::Body) draws it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tone {
@@ -37,6 +37,28 @@ impl Tone {
             |e, _| e,
         )
     }
+
+    /// A `button` that `keys` press too.
+    ///
+    /// ```
+    /// use components::{Go, Tone};
+    /// use viewtree::Shortcut::{Enter, Space};
+    /// let play = Tone::Quiet.keyed(&[Space, Enter], "Play", Go::Act("play"));
+    /// ```
+    #[must_use]
+    pub fn keyed<A: Clone + 'static>(
+        self,
+        keys: &[Shortcut],
+        label: impl Into<Label>,
+        go: Go<A>,
+    ) -> Node<A> {
+        Go::tap(
+            Some(go),
+            &self.class("button"),
+            label.into().nodes(),
+            |e, _| e.shortcuts(keys),
+        )
+    }
 }
 
 /// Do one thing: a press sends the act, or goes to the link. It is words alone; the one main act of a page or a sheet goes
@@ -52,7 +74,7 @@ pub fn button<A: Clone + 'static>(label: impl Into<Label>, go: Go<A>) -> Node<A>
     Tone::Quiet.button(label, go)
 }
 
-/// A button that cannot be pressed, and says why in words under its label. It has no handler.
+/// A button that cannot be pressed. It says why under its label and has no handler.
 ///
 /// ```
 /// use components::button_unavailable;

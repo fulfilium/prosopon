@@ -2,8 +2,8 @@ use viewtree::Attr::{Class, Href, Type};
 use viewtree::node::{Handler, Listener, el};
 use viewtree::{Moment, Node, Tag, When};
 
-/// What a tap does: tell the page something, tell it something with the instant of the press, or go to a place in
-/// the address.
+/// What a tap does. It tells the page something, with the instant of the press or without, or goes to a place in the
+/// address.
 #[derive(Debug, Clone)]
 pub enum Go<A> {
     Act(A),

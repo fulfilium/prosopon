@@ -31,7 +31,7 @@ impl<T: PartialEq> Chosen<T> {
     }
 }
 
-/// Pick one of a few, each option a button, or a link when `go` gives one. The chosen option of a `Required` choice
+/// Pick one of a few. Each option is a button, or a link when `go` gives one. The chosen option of a `Required` choice
 /// that is a button has no handler, since a pick of it changes nothing; the chosen one of an `Optional` choice sends
 /// the act `go` gives for it, which the page makes the one that clears it.
 ///
@@ -110,7 +110,7 @@ fn named<A>(class: &'static str, role: &'static str, said: &str, options: Vec<No
     view! { Div {Class => class, Role => role, AriaLabel => said} [options] }
 }
 
-/// Light any number of a few: each option a [`toggle`], pressed when `lit` holds it. `go` is given the option
+/// Light any number of a few. Each option is a [`toggle`], pressed when `lit` holds it. `go` is given the option
 /// pressed, not the set it would leave, so two presses before the next draw both count.
 ///
 /// ```
