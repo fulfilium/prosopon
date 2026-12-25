@@ -1590,6 +1590,11 @@ body:has(#view.tiled) {
 .facts {
   margin: 0;
   min-width: 0;
+}
+
+/* The small type: a title's facts, and a paragraph told as a note or a state. */
+.facts,
+.sentence.small {
   font: var(--t-note);
   color: var(--note);
   overflow-wrap: anywhere;
@@ -1599,18 +1604,15 @@ body:has(#view.tiled) {
   display: none;
 }
 
-/* A sentence: words with links in it, on a page and among the facts. What holds it parts it from the next. */
+/* A sentence: words, links and instants, on a page and among the facts. What holds it parts it from the next. */
 .sentence {
   margin: 0;
 }
 
-/* A line with a link in it is as high as a thumb needs, so two links never crowd. */
-:is(.sentence, .facts):has(.link) {
-  line-height: var(--tap);
-}
-
-/* A link's words run with the sentence; its padding makes each of its lines as high as a thumb needs. */
+/* A link's words run with the sentence. Its padding is what a thumb takes, and its own line height makes each line that
+   holds it as high, so two links never crowd and the lines without one stand as close as the type has them. */
 .link {
+  line-height: var(--tap);
   padding-block: calc((var(--tap) - 1.15em) / 2); /* em: the height of its letters */
   color: var(--act);
   text-underline-offset: 0.2em; /* em: under its words */
@@ -1644,7 +1646,6 @@ body:has(#view.tiled) {
 }
 
 .fact {
-  position: relative;
   display: inline-block;
   padding-inline-start: var(--lead);
 }
@@ -1652,9 +1653,10 @@ body:has(#view.tiled) {
 .fact + .fact::before {
   content: "";
   content: "" / ", ";
-  position: absolute;
-  inset-inline-start: 0.3em; /* the space before the fact is the rest of the room on this side */
-  inset-block-start: calc(0.5lh - var(--mark-size) / 2);
+  /* In the line and taking none of its width, so it stands by the words however high a link makes the line. */
+  display: inline-block;
+  vertical-align: middle;
+  margin-inline: calc(0.3em - var(--lead)) calc(var(--lead) - 0.3em - var(--mark-size));
   box-sizing: border-box;
   width: var(--mark-size);
   height: var(--mark-size);
@@ -2576,8 +2578,8 @@ body:has(#view.tiled) {
 }
 
 /* The rows of a compared list stand closer than rows that are each read: on a narrow list a bar stands near its name,
-   and the next name further from it. */
-.pile > * > .item:has(> .item-value) {
+   and the next name further from it. A row that has facts is read as well. */
+.pile > * > .item:has(> .item-value):not(:has(> .facts:not(:empty))) {
   padding-block: var(--s-near) var(--s-with);
 }
 
@@ -2594,6 +2596,11 @@ body:has(#view.tiled) {
 
 .item > .scale {
   grid-area: scale;
+}
+
+/* Under a bar, facts would otherwise begin on it. */
+.item > .scale + .facts {
+  margin-block-start: var(--s-near);
 }
 
 .item-value {
@@ -2634,8 +2641,13 @@ body:has(#view.tiled) {
   }
 
   /* The number stands by the name's baseline, which a row lifted by uneven room would take off the middle. */
-  .pile.numbered > * > .item:has(> .item-value) {
+  .pile.numbered > * > .item:has(> .item-value):not(:has(> .facts:not(:empty))) {
     padding-block: var(--s-with);
+  }
+
+  /* Here the facts are under the name, not under the bar. */
+  .item > .scale + .facts {
+    margin-block-start: 0;
   }
 
   .item:has(> .item-value) > .item-press {

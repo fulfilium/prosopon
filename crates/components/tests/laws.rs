@@ -18,7 +18,7 @@ use components::{
     button_unavailable, checkbox, chips, choice, entry, label, toggle, unfolds,
 };
 use components::{Places, Share, Sign, Steps, item, steps};
-use components::{Sentence, link, sentence};
+use components::{Sentence, Telling, link, sentence};
 use proptest::prelude::*;
 use proptest::test_runner::TestCaseError;
 use std::collections::BTreeMap;
@@ -31,7 +31,7 @@ use viewtree::node::{Never, el};
 use viewtree::optic::{All, Optic};
 use viewtree::part::LIBRARY;
 use viewtree::still::{Still, still};
-use viewtree::{Key, Node, Painter, Tag};
+use viewtree::{Key, Moment, Node, Painter, Tag};
 
 fn words() -> impl Strategy<Value = Vec<String>> {
     proptest::collection::btree_set("[a-z]{1,6}", 1..6).prop_map(|s| s.into_iter().collect())
@@ -883,34 +883,53 @@ proptest! {
     }
 }
 
-/// A part as words and, for a link, its address: punctuation and spaces in the words, so a line has places to break
-/// and places it must not.
-fn parts() -> impl Strategy<Value = Vec<(String, Option<String>)>> {
+/// One part of a sentence.
+#[derive(Debug, Clone)]
+enum Part {
+    Words(String),
+    Link(String, String),
+    Instant(i64),
+}
+
+/// Parts with punctuation and spaces in their words, so a line has places to break and places it must not.
+fn parts() -> impl Strategy<Value = Vec<Part>> {
     let words = "[a-z ,.()'/]{0,8}";
-    proptest::collection::vec((words, proptest::option::of("#[a-z]{1,4}")), 3)
+    let part = prop_oneof![
+        words.prop_map(Part::Words),
+        (words, "#[a-z]{1,4}").prop_map(|(words, to)| Part::Link(words, to)),
+        (0..2_000_000_000_000_i64).prop_map(Part::Instant),
+    ];
+    proptest::collection::vec(part, 0..5)
 }
 
 proptest! {
     #[test]
     fn a_sentence_reads_as_its_words_in_order(drawn in parts()) {
-        let [a, b, c] = <[Sentence; 3]>::try_from(
-            drawn
-                .iter()
-                .map(|(words, to)| match to {
-                    Some(to) => link(words.as_str(), to.as_str()),
-                    None => words.as_str().into(),
-                })
-                .collect::<Vec<_>>(),
-        )
-        .expect("three parts");
-        let view = sentence::<()>([a, b, c]);
-        let words: Vec<&str> = drawn.iter().map(|(words, _)| words.as_str()).collect();
+        let said: Sentence = drawn
+            .iter()
+            .map(|part| match part {
+                Part::Words(words) => words.as_str().into(),
+                Part::Link(words, to) => link(words.as_str(), to.as_str()),
+                Part::Instant(moment) => Moment(*moment).into(),
+            })
+            .collect();
+        let view = sentence::<()>(Telling::Read, said);
+        let words: Vec<&str> = drawn
+            .iter()
+            .filter_map(|part| match part {
+                Part::Words(words) | Part::Link(words, _) => Some(words.as_str()),
+                Part::Instant(_) => None,
+            })
+            .collect();
         sentence_reads_in_order(&view, &words);
+        let mut instants = 0;
+        view.elements(&mut |_, e| instants += usize::from(e.tag == Tag::Time));
+        prop_assert_eq!(instants, drawn.iter().filter(|part| matches!(part, Part::Instant(_))).count());
     }
 
     #[test]
     fn a_sentence_of_one_part_draws_as_that_part(words in "[a-z ,.]{0,20}") {
-        let (mut painter, _) = Painter::start(sentence::<()>([Sentence::from(words.as_str())]));
-        prop_assert!(painter.paint(sentence::<()>(words.as_str())).is_empty());
+        let (mut painter, _) = Painter::start(sentence::<()>(Telling::Read, [Sentence::from(words.as_str())]));
+        prop_assert!(painter.paint(sentence::<()>(Telling::Read, words.as_str())).is_empty());
     }
 }
