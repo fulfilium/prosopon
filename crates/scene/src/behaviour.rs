@@ -28,7 +28,7 @@ use clocked::{Clock, Periodic, Tick};
 /// fading().at(Time::<Window>::from_nanos(16_000_000));
 /// ```
 ///
-/// Two runs of one program have the same types, so the compiler does not tell a time of one run from a time of
+/// The one way from one clock to another is [`Time::across`]. Two runs of one program have the same types, so the compiler does not tell a time of one run from a time of
 /// another.
 pub struct Time<C> {
     seconds: f64,
@@ -90,6 +90,18 @@ impl<C: Clock> Time<C> {
     pub fn seconds(self) -> f64 {
         self.seconds
     }
+
+    /// The same moment on the clock `D`, given a reading of both clocks at one moment, as a browser's
+    /// `getOutputTimestamp` gives it: as far from `there` as this is from `here`. A moment before `D` began is below
+    /// zero. The pair turned round is the way back. Both clocks' seconds are taken to be equally long, so take a new
+    /// pair as often as their drift matters.
+    ///
+    /// Two clocks that began together have the pair `(Time::ZERO, Time::ZERO)`, and with it tick 1 at 60 Hz is
+    /// tick 2 at 120 Hz.
+    #[must_use]
+    pub fn across<D: Clock>(self, (here, there): (Self, Time<D>)) -> Time<D> {
+        Time::new(there.seconds + (self.seconds - here.seconds))
+    }
 }
 
 /// A value at each time: the function `F` from the [`Time`] of one clock. It holds no state, so sampling it at one
@@ -134,6 +146,18 @@ impl<F> Behaviour<F> {
         G: Fn(Time<C>) -> B,
     {
         Behaviour(move |t| f((self.0)(t), (other.0)(t)))
+    }
+
+    /// The same behaviour on the clock `D`, given a reading of both clocks at one moment: its value at a time of `D` is
+    /// this one's at that moment, so `x.across(pair).at(t.across(pair))` is `x.at(t)`.
+    pub fn across<C: Clock, D: Clock, A>(
+        self,
+        (here, there): (Time<C>, Time<D>),
+    ) -> Behaviour<impl Fn(Time<D>) -> A>
+    where
+        F: Fn(Time<C>) -> A,
+    {
+        Behaviour(move |t: Time<D>| (self.0)(t.across((there, here))))
     }
 }
 
