@@ -62,11 +62,10 @@ fn every_property_the_parts_need_is_set() {
         rest.starts_with(')').then_some(name)
     });
     let unset: std::collections::BTreeSet<&str> = needed
+        .filter(|name| !OF_A_PART.contains(name) && !OF_THE_PAGE.contains(name))
         .filter(|name| {
             let declared = format!("--{name}:");
             !(sheet.contains(&declared) || looks.iter().all(|look| look.contains(&declared)))
-                && !OF_A_PART.contains(name)
-                && !OF_THE_PAGE.contains(name)
         })
         .collect();
     assert!(unset.is_empty(), "read and never set: {unset:?}");
