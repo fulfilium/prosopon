@@ -6,7 +6,7 @@ use viewtree::wire::{members, tagged};
 use viewtree::{Answer, Beside, Source, Text, Whose};
 
 use crate::behind::Behind;
-use crate::kept::{Keeping, Thing};
+use crate::kept::{Keeping, Name, Thing};
 use crate::never::Never;
 use crate::slot::Slot;
 use viewtree::{At, Frontier, ReadAt};
@@ -39,12 +39,14 @@ pub enum Input<C, H, A, S = Never, B = Text> {
         ask: A,
         keeping: Keeping,
     },
-    /// More that this device keeps, a thing the page added itself included. It is the person's if any of the things was
-    /// kept as theirs, so the page shows it at once; else it waits as any reading does.
-    Added {
+    /// What this device holds changed, by this page or another: it now holds `things` too, and no longer what `gone`
+    /// calls. It is the person's if any of the things that came or went was kept as theirs, so the page shows it at
+    /// once; else it waits as any reading does.
+    Changed {
         ask: S,
         whose: Whose,
         things: Vec<Thing>,
+        gone: Vec<Name>,
     },
     Heard {
         ask: S,
@@ -103,12 +105,14 @@ impl<C: FromMembers, H: FromJson, A: FromJson, S: FromJson, B: FromJson> FromJso
                     keeping: object.get(keeping, "keeping")?,
                 })
             }
-            "Added" => {
-                let [ask, whose, things] = members(object, &["ask", "whose", "things"])?;
-                Ok(Input::Added {
+            "Changed" => {
+                let [ask, whose, things, gone] =
+                    members(object, &["ask", "whose", "things", "gone"])?;
+                Ok(Input::Changed {
                     ask: object.get(ask, "ask")?,
                     whose: object.get(whose, "whose")?,
                     things: object.get(things, "things")?,
+                    gone: object.get(gone, "gone")?,
                 })
             }
             "Heard" => {
@@ -136,7 +140,7 @@ impl<C: FromMembers, H: FromJson, A: FromJson, S: FromJson, B: FromJson> FromJso
                 "type",
                 other,
                 &[
-                    "Context", "Moved", "Held", "Answered", "Kept", "Added", "Heard", "Opened",
+                    "Context", "Moved", "Held", "Answered", "Kept", "Changed", "Heard", "Opened",
                     "Lost",
                 ],
             )),
@@ -154,7 +158,7 @@ impl<C, H: Clone, A, S, B> Input<C, H, A, S, B> {
             Input::Moved { .. }
             | Input::Answered { .. }
             | Input::Kept { .. }
-            | Input::Added { .. }
+            | Input::Changed { .. }
             | Input::Heard { .. }
             | Input::Opened { .. }
             | Input::Lost { .. } => None,
@@ -197,14 +201,16 @@ impl<C, B> Input<C, Handle, Handle, Handle, B> {
                 ask: ask(handle)?.asked()?,
                 keeping,
             },
-            Input::Added {
+            Input::Changed {
                 ask: handle,
                 whose,
                 things,
-            } => Input::Added {
+                gone,
+            } => Input::Changed {
                 ask: ask(handle)?.streamed()?,
                 whose,
                 things,
+                gone,
             },
             Input::Heard {
                 ask: handle,
@@ -257,7 +263,17 @@ impl<C, H, A, S> Input<C, H, A, S, Beside> {
                 answer: refused(answer),
             },
             Input::Kept { ask, keeping } => Input::Kept { ask, keeping },
-            Input::Added { ask, whose, things } => Input::Added { ask, whose, things },
+            Input::Changed {
+                ask,
+                whose,
+                things,
+                gone,
+            } => Input::Changed {
+                ask,
+                whose,
+                things,
+                gone,
+            },
             Input::Heard { ask, frame, id, at } => Input::Heard { ask, frame, id, at },
             Input::Opened { ask } => Input::Opened { ask },
             Input::Lost { ask } => Input::Lost { ask },
@@ -280,11 +296,11 @@ impl<C, H, A, S, B> Frontier for Input<C, H, A, S, B> {
             | Input::Lost { .. } => ReadAt::Unsaid,
             // A move of the address is the person's.
             Input::Moved { .. }
-            | Input::Added {
+            | Input::Changed {
                 whose: Whose::Person,
                 ..
             } => ReadAt::Own,
-            Input::Added {
+            Input::Changed {
                 whose: Whose::Outside,
                 ..
             } => ReadAt::News,

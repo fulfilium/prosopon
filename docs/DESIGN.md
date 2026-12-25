@@ -20,7 +20,7 @@ supplies.
 - **`prosopon`**: the vocabulary between a page and its host: `Effect`, `Input`, `Reply`, `Sub`
   and `Slot`, each generic over what an application adds (its context, its own effects, the
   readings and keys its host keeps), the pure parts of reading an answer, and what a device keeps for a page
-  (`Device`, `Thing`, `Keeping`).
+  (`Device`, `Thing`, `Root`, `Keeping`).
 - **`prosopon-counter`**: a counter, the smallest page and the README's first command.
 - **`prosopon-example`**: a counter, a feed a clock adds to, a keyed list with a field per row, a Typst block, and tasks kept in a store,
   and beside it a page that only reads (`about`) and a list that keeps its place in the address (`lines`).
@@ -32,10 +32,11 @@ supplies.
   effects that need nothing of an application (`effects.ts`: `Get`, `Post`, `Timer`, `Focus`,
   `Scroll`, `Copy`, `Toast`, `Mark`). Sources are listened to in `sources.ts`: `At`
   (through a clock port), `Frames`, `Stream` and `Keys`, and for a page that writes, its store and
-  the notice of its newest undoable write (`sources.page`). `device.ts` keeps a set of things on the
-  device, which only grows until the person forgets it: the effects `Keep` and `Forget`, and the source
-  `Device`, which tells what this tab or another added. Each keep says whose its things are, the person's or
-  from outside; the device stores that, `Added` carries it, and a keep of the person's is named to `writes`. `typeset.ts` is a door for blocks that
+  the notice of its newest undoable write (`sources.page`). `device.ts` keeps roots on the device, and
+  the things they rest on: what no root names is removed. The effect `Keep` adds roots and takes away those they
+  replace, in one write; `Forget` empties the set; and the source `Device` tells what this tab or another added and
+  what is gone. Each keep says whose its things are, the person's or from outside; the device stores that, `Changed`
+  carries it, and a keep of the person's is named to `writes`. `typeset.ts` is a door for blocks that
   are pages of one Typst document (below).
 - **`prosopon-slides`**: a slide deck to present from: the deck's pages and their notes, the
   place in it, next and back as steps, a presenter's view, the keys, and the place in the address.

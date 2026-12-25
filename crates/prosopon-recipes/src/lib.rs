@@ -636,7 +636,7 @@ fn heard(input: &prosopon::Input<Never, Never, Ask, Never>) -> Option<Act> {
         | prosopon::Input::Moved { .. } => None,
         prosopon::Input::Context(never)
         | prosopon::Input::Held { ask: never, .. }
-        | prosopon::Input::Added { ask: never, .. }
+        | prosopon::Input::Changed { ask: never, .. }
         | prosopon::Input::Heard { ask: never, .. }
         | prosopon::Input::Opened { ask: never }
         | prosopon::Input::Lost { ask: never } => match *never {},
@@ -698,11 +698,16 @@ impl RecipesOffice {
         })
     }
 
-    /// What to keep of a send.
-    pub fn things(&self, body: &str) -> Result<String, String> {
+    /// What to keep of a send: each fact as a root, since none is ever replaced.
+    pub fn roots(&self, body: &str) -> Result<String, String> {
         let sent = prosopon_store::office::Sent::read(body)?;
         let things = office::things(sent.prints());
-        json(&things.iter().map(prosopon::Named::from).collect::<Vec<_>>())
+        json(
+            &things
+                .into_iter()
+                .map(prosopon::Root::from)
+                .collect::<Vec<_>>(),
+        )
     }
 
     /// Takes what the device keeps.

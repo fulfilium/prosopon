@@ -2,7 +2,7 @@
 //! is says whether it moves a page that is scrolled up.
 
 use proptest::prelude::*;
-use prosopon::{Device, Effect, Input, Keeping, Name, Never, Nothing, Thing};
+use prosopon::{Device, Effect, Input, Keeping, Name, Never, Nothing, Root, Thing};
 use viewtree::host::{Host, Hosted};
 use viewtree::node::{el, text};
 use viewtree::{Beside, Handle, News, Node, Program, Source, Subs, Tag, Whose};
@@ -17,12 +17,14 @@ proptest! {
     #[test]
     fn a_thing_is_read_as_it_was_written(bytes: Vec<u8>) {
         let thing = Thing::from(bytes);
-        let told = serde_json::json!({ "type": "Added", "ask": 3, "whose": "Outside", "things": [thing] });
-        let Some(Input::Added { ask: 3, whose: Whose::Outside, things }) = read::<In>(&told) else {
+        let told = serde_json::json!({
+            "type": "Changed", "ask": 3, "whose": "Outside", "things": [thing], "gone": [thing.name()]
+        });
+        let Some(Input::Changed { ask: 3, whose: Whose::Outside, things, gone }) = read::<In>(&told) else {
             return Err(TestCaseError::fail("read as another input"));
         };
         prop_assert_eq!(&things, std::slice::from_ref(&thing));
-        prop_assert_eq!(read::<Name>(&serde_json::json!(thing.name())), Some(thing.name()));
+        prop_assert_eq!(gone, [thing.name()]);
     }
 }
 
@@ -61,11 +63,20 @@ fn a_thing_goes_to_the_host_under_its_sha_256() {
         serde_json::json!(Effect::<u32, serde_json::Value, Never>::Keep {
             ask: 7,
             whose: Whose::Person,
-            things: vec![Thing::from("abc".to_owned())]
+            roots: vec![Root {
+                thing: Thing::from("abc".to_owned()),
+                rests: vec![Thing::from(String::new())],
+            }],
+            instead: vec![Thing::from("abc".to_owned()).name()],
         }),
-        serde_json::json!({ "type": "Keep", "ask": 7, "whose": "Person", "things": [
-            { "name": "ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0=", "thing": "YWJj" }
-        ] })
+        serde_json::json!({
+            "type": "Keep", "ask": 7, "whose": "Person",
+            "roots": [{
+                "thing": { "name": "ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0=", "thing": "YWJj" },
+                "rests": [{ "name": "47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=", "thing": "" }]
+            }],
+            "instead": ["ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0="]
+        })
     );
 }
 
@@ -80,11 +91,11 @@ enum Slot {
 viewtree::kinded!(Slot: Kept);
 
 #[derive(Clone)]
-struct Added(Vec<Thing>);
+struct Changed(Vec<Thing>);
 
 impl Program for Shelf {
     type Model = Vec<Thing>;
-    type Msg = Added;
+    type Msg = Changed;
     type Effect = Never;
     type Flags = ();
     type Slot = Slot;
@@ -94,12 +105,12 @@ impl Program for Shelf {
         (Vec::new(), Vec::new())
     }
 
-    fn update(things: &mut Vec<Thing>, Added(more): Added) -> Vec<Never> {
+    fn update(things: &mut Vec<Thing>, Changed(more): Changed) -> Vec<Never> {
         things.extend(more);
         Vec::new()
     }
 
-    fn view(things: &Vec<Thing>) -> Node<Added> {
+    fn view(things: &Vec<Thing>) -> Node<Changed> {
         // A row stands above the things and one below, so that whatever comes moves a row in view.
         let row = |key: String| (key.clone(), el(Tag::Li).child(text(key)).node());
         let [top, end] = ["top", "end"].map(|key| row(key.to_owned()));
@@ -111,7 +122,7 @@ impl Program for Shelf {
             .node()
     }
 
-    fn holds(_: &Added) -> Option<Source<Slot>> {
+    fn holds(_: &Changed) -> Option<Source<Slot>> {
         Some(Source::Slot(Slot::Kept))
     }
 
@@ -128,13 +139,13 @@ impl Hosted for Shelf {
         match never {}
     }
     type Input = Told;
-    fn input(input: Told, ask: impl FnOnce(Handle) -> Option<Slot>) -> Option<Added> {
+    fn input(input: Told, ask: impl FnOnce(Handle) -> Option<Slot>) -> Option<Changed> {
         match input {
-            Told::Added {
+            Told::Changed {
                 ask: handle,
                 things,
                 ..
-            } => ask(handle).map(|Slot::Kept| Added(things)),
+            } => ask(handle).map(|Slot::Kept| Changed(things)),
             Told::Context(never) => match never {},
             Told::Moved { .. }
             | Told::Held { .. }
@@ -146,7 +157,7 @@ impl Hosted for Shelf {
         }
     }
     type Reply = Told;
-    fn reply(reply: Told, _: Vec<u8>, ask: impl FnOnce(Handle) -> Option<Slot>) -> Option<Added> {
+    fn reply(reply: Told, _: Vec<u8>, ask: impl FnOnce(Handle) -> Option<Slot>) -> Option<Changed> {
         Self::input(reply, ask)
     }
 }
@@ -160,7 +171,7 @@ fn scrolled_up() -> Host<Shelf> {
 
 fn keeps(host: &mut Host<Shelf>, whose: Whose, thing: &str) {
     let thing = Thing::from(thing.to_owned());
-    let told = serde_json::json!({ "type": "Added", "ask": 0, "whose": whose, "things": [thing] });
+    let told = serde_json::json!({ "type": "Changed", "ask": 0, "whose": whose, "things": [thing], "gone": [] });
     host.input(&told.to_string())
         .expect("an input")
         .expect("a live ask");

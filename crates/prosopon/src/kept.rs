@@ -1,13 +1,14 @@
-//! What the device keeps for a program: a set of byte strings that only grows, until the person
-//! forgets the whole. `web/src/prosopon/device.ts` holds it in the browser's database.
+//! What the device keeps for a program: roots, and the things they rest on. A thing that no root names is not held, so a
+//! keep that replaces a root also removes what only that root needed. `web/src/prosopon/device.ts` holds it in the
+//! browser's database.
 //!
-//! What is held is the union of all that was asked to be kept since the last
-//! [`Effect::Forget`](crate::Effect::Forget), by any tab. Union has no order and a repeat adds
-//! nothing, so a program joins what it reads and needs no lock, no version and no name for a thing.
-//! A fact that changes is kept as each state it had, and the reader takes the greatest.
+//! A root is on the device exactly when a keep of any tab brought it, no later [`Effect::Keep`](crate::Effect::Keep)
+//! named it in `instead`, and no later [`Effect::Forget`](crate::Effect::Forget) ran. Two keeps of two tabs give the same
+//! in either order, unless one replaces what the other brings. So a program joins what it reads, takes away what is said
+//! to be gone, and needs no lock and no version. A program that replaces nothing keeps a set that only grows.
 //!
-//! Each keep says whose its things are ([`Whose`](viewtree::Whose)). A thing that any keep said is
-//! the person's stays theirs: that joins in any order, as the set does.
+//! Each keep says whose its things are ([`Whose`](viewtree::Whose)). A thing that any keep said is the person's stays
+//! theirs for as long as it is held.
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -114,8 +115,34 @@ impl<'a> From<&'a Thing> for Named<'a> {
     }
 }
 
-pub(crate) fn named<S: Serializer>(things: &[Thing], to: S) -> Result<S::Ok, S::Error> {
+fn named<S: Serializer>(thing: &Thing, to: S) -> Result<S::Ok, S::Error> {
+    Named::from(thing).serialize(to)
+}
+
+fn each_named<S: Serializer>(things: &[Thing], to: S) -> Result<S::Ok, S::Error> {
     to.collect_seq(things.iter().map(Named::from))
+}
+
+/// A thing the device holds until it is replaced, and the things it rests on, which are held as long as a root rests on
+/// them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct Root {
+    #[serde(serialize_with = "named")]
+    #[ts(as = "Named<'_>")]
+    pub thing: Thing,
+    #[serde(serialize_with = "each_named")]
+    #[ts(as = "Vec<Named<'_>>")]
+    pub rests: Vec<Thing>,
+}
+
+/// A root that rests on nothing else.
+impl From<Thing> for Root {
+    fn from(thing: Thing) -> Self {
+        Self {
+            thing,
+            rests: Vec::new(),
+        }
+    }
 }
 
 /// What the device held when the page opened: a part of the program's flags, so its first picture
@@ -143,7 +170,7 @@ impl Device {
     }
 }
 
-/// What came of one [`Effect::Keep`](crate::Effect::Keep), which keeps all of its things or none, or of one
+/// What came of one [`Effect::Keep`](crate::Effect::Keep), which does all it says or nothing, or of one
 /// [`Effect::Forget`](crate::Effect::Forget), which forgets all or nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, FromJson, TS)]
 pub enum Keeping {
