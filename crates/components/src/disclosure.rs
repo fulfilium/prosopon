@@ -1,12 +1,12 @@
 use crate::catalogue::Catalogued;
 use clocked::{Machine, Part, Readout, Reset, Tick};
-use partnames::Attr::{self, AriaControls, AriaExpanded, AriaLabel, Class, Id, Type};
-use partnames::node::{El, Never, el};
+use partnames::Attr::{self, AriaControls, AriaExpanded, Class, Id, Type};
+use partnames::node::{El, el};
 use partnames::part::el_for;
 use partnames::{Node, Tag};
 
 use crate::events::Events;
-use crate::label::Label;
+use crate::label::Shows;
 
 /// Whether a fold shows its body.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,52 +69,6 @@ impl Part for Fold {
     type Ev = Press;
 }
 
-/// What a disclosure's header shows. Words are named by what they say. Drawn nodes are named by `name`, which a screen
-/// reader says in their place: a chart, an icon, a typeset title, or a symbol-only header such as a "…" named "More".
-/// The nodes sit inside the header button, so they hold no handler that can fire.
-#[derive(Debug, Clone)]
-pub enum Header {
-    Words(Label),
-    Drawn {
-        name: String,
-        nodes: Vec<Node<Never>>,
-    },
-}
-
-impl Header {
-    #[must_use]
-    pub fn drawn(name: impl Into<String>, nodes: Vec<Node<Never>>) -> Self {
-        Header::Drawn {
-            name: name.into(),
-            nodes,
-        }
-    }
-
-    pub(crate) fn nodes<M: 'static>(&self) -> Vec<Node<M>> {
-        match self {
-            Header::Words(label) => label.nodes(),
-            Header::Drawn { nodes, .. } => nodes
-                .iter()
-                .map(|node| node.clone().map(|never| match never {}))
-                .collect(),
-        }
-    }
-
-    /// What a screen reader says in place of the nodes; words are their own name.
-    fn name(&self) -> Option<&str> {
-        match self {
-            Header::Words(_) => None,
-            Header::Drawn { name, .. } => Some(name),
-        }
-    }
-}
-
-impl<L: Into<Label>> From<L> for Header {
-    fn from(label: L) -> Self {
-        Header::Words(label.into())
-    }
-}
-
 /// A press on a disclosure's header.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Press;
@@ -123,7 +77,7 @@ pub struct Press;
 /// `body_id` is the id of the region that holds the body, which the header names in `aria-controls`.
 #[derive(Debug, Clone)]
 pub struct Disclosure {
-    header: Header,
+    header: Shows,
     fold: Fold,
     body_id: String,
     button: Vec<(Attr, String)>,
@@ -131,7 +85,7 @@ pub struct Disclosure {
 
 impl Disclosure {
     #[must_use]
-    pub fn new(header: impl Into<Header>, fold: Fold, body_id: impl Into<String>) -> Self {
+    pub fn new(header: impl Into<Shows>, fold: Fold, body_id: impl Into<String>) -> Self {
         Self {
             header: header.into(),
             fold,
@@ -152,7 +106,7 @@ impl Disclosure {
         self.fold
     }
 
-    pub(crate) fn header(&self) -> &Header {
+    pub(crate) fn header(&self) -> &Shows {
         &self.header
     }
 
@@ -162,9 +116,8 @@ impl Disclosure {
             .button
             .iter()
             .fold(el(Tag::Button), |button, (a, v)| button.set(*a, v.as_str()))
-            .set(AriaControls, self.body_id.as_str())
-            .set(AriaLabel, self.header.name());
-        folding(button, class, self.fold, flip)
+            .set(AriaControls, self.body_id.as_str());
+        folding(self.header.named(button, None), class, self.fold, flip)
     }
 
     /// The region the button names, holding `body`, which is not built while the fold is shut.
@@ -227,7 +180,7 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
     let words = |fold, id| Disclosure::new("Details", fold, id);
     let body = || vec![crate::label("Three items, none late.")];
     let drawn = Disclosure::new(
-        Header::drawn("More", vec![crate::label("More about Ada")]),
+        Shows::drawn("More", vec![crate::label("More about Ada")]),
         Fold::Shut,
         "more-body",
     );

@@ -1,4 +1,4 @@
-use components::{Disclosure, Fold, Header, Title, column, item, unfolds};
+use components::{Disclosure, Fold, Shows, Title, column, item, unfolds};
 use viewtree::gap::Mark;
 use viewtree::node::{block, text};
 use viewtree::{Attr, Node, view};
@@ -157,7 +157,7 @@ fn said(event: &Event, opened: &Notes) -> Option<Node<Msg>> {
         .collect();
     let fold = opened.of(&event.object, Fold::Shut);
     let body = format!("note-{}", event.object.to_hex());
-    let title = Header::drawn(words.clone(), vec![view! { Span "words" [words] }]);
+    let title = Shows::drawn(words.clone(), vec![view! { Span "words" [words] }]);
     let long = unfolds(Disclosure::new(title, fold, body)).draw(Msg::Flip(event.object), || links);
     Some(view! { Div "long-note" [long] })
 }
