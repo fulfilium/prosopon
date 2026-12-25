@@ -48,6 +48,8 @@ writeFileSync(
     before: words => { list.lastElementChild.before(row("mine", words)); return scroll.settle(box, "Press") },
     // A step that is drawn while the page is hidden is not settled; the foot is measured when the page is shown.
     hidden: (...said) => { root.hidden = true; list.append(...said.map(([side, words]) => row(side, words))); root.hidden = false; dispatchEvent(new Event("resize")) },
+    // A press such as "Newest", which asks for the end.
+    end: () => scroll.move(box, root, { type: "End" }),
     // How far the last message ends above the box to write in, and where it begins below the bar.
     gap: () => Math.round(foot.getBoundingClientRect().top - list.lastElementChild.getBoundingClientRect().bottom),
     begins: () => Math.round(list.lastElementChild.getBoundingClientRect().top - document.querySelector(".shell-bar").getBoundingClientRect().bottom),
@@ -91,6 +93,17 @@ app.scene("a message that comes to a reader at the end comes into view, and move
   assert.equal(await drawn("t.top(12)"), at, "what the reader reads stays where it was");
   assert.equal(await run(`return t.step("Press", ["mine", "Yes"])`), true, "what waited is shown with it");
   assert.equal(await drawn("t.gap()"), gap, "the reader's own message shows the end");
+});
+
+app.scene("a reader further up who asks for the end sees it, and it is held when the next message comes", async () => {
+  const gap = await opened();
+  await app.page.wheel(-900);
+  await app.page.scrollSettled();
+  assert.notEqual(await drawn("t.gap()"), gap, "the reader is further up");
+  await run("t.end()");
+  assert.equal(await drawn("t.gap()"), gap, "the end is in view");
+  await run(`t.step("Told", ["theirs", "Good night"])`);
+  assert.equal(await drawn("t.gap()"), gap, "the next message comes into view");
 });
 
 app.scene("what the reader sends shows the end, also when another person's message is later than theirs", async () => {

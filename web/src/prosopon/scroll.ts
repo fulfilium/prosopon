@@ -157,10 +157,13 @@ export namespace scroll {
 
   const drawn = (log: Element): boolean => log.getClientRects().length > 0
 
-  const toEnd = (b: Box, log: Element): void => {
+  // The end of the talk the box shows, or else the end of the box.
+  const toEnd = (b: Box): void => {
     forgotten(b)
     elsewhere(b)
-    b.box.scrollTop -= above(b.box, log) - parseFloat(getComputedStyle(log).scrollMarginBottom)
+    const log = talkOf(b.box)
+    if (log === undefined || !drawn(log)) b.box.scrollTop = b.box.scrollHeight
+    else b.box.scrollTop -= above(b.box, log) - parseFloat(getComputedStyle(log).scrollMarginBottom)
   }
 
   // Puts a held end back where it stood, going down by no more than `most`, and takes hold of one that is in view. A talk
@@ -175,7 +178,7 @@ export namespace scroll {
       if (Math.abs(by) >= 1) b.box.scrollTop += by
     }
     const said = saidOf(log)
-    if (said !== undefined && !saids.has(log)) toEnd(b, log)
+    if (said !== undefined && !saids.has(log)) toEnd(b)
     if (said === undefined) saids.delete(log)
     else saids.set(log, said)
     const y = above(b.box, log)
@@ -267,7 +270,7 @@ export namespace scroll {
     if (b.placed.type === "Top" || log === undefined || had === undefined || now === undefined) return (hold(b), false)
     if (!log.contains(had.first) && !log.contains(had.last)) return (saids.delete(log), hold(b), false) // another talk
     // Earlier messages that a press brings stand before the first.
-    if (cause === "Press" && now.first === had.first && now.mine > had.mine) return (toEnd(b, log), hold(b), true)
+    if (cause === "Press" && now.first === had.first && now.mine > had.mine) return (toEnd(b), hold(b), true)
     const came = had.last === now.last && now.height > had.height ? now.last : had.last.nextElementSibling
     hold(b, came === null ? undefined : Math.max(0, came.getBoundingClientRect().top - open(box).top))
     return false
@@ -310,6 +313,8 @@ export namespace scroll {
       elsewhere(b)
       fit(b)
       switch (to.type) {
+        case "End":
+          return (toEnd(b), hold(b))
         case "Top":
           return toTop(b, root, to.field, performance.now())
         case "Into":
