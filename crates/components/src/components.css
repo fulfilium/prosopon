@@ -1495,6 +1495,38 @@ body:has(#view.tiled) {
   display: none;
 }
 
+/* A sentence: words with links in it, on a page and among the facts. What holds it parts it from the next. */
+.sentence {
+  margin: 0;
+}
+
+/* A line with a link in it is as high as a thumb needs, so two links never crowd. */
+:is(.sentence, .facts):has(.link) {
+  line-height: var(--tap);
+}
+
+/* One box, so it does not break while it fits on a line; a longer one wraps inside itself. */
+.link {
+  display: inline-block;
+  max-width: 100%;
+  color: var(--act);
+  text-underline-offset: 0.2em; /* em: under its words */
+}
+
+/* A link and the marks that touch it. */
+.joint {
+  display: inline-flex;
+  align-items: last baseline;
+  max-width: 100%;
+}
+
+/* A link in the facts of a row that opens is over the row's own tap. */
+.facts .link {
+  position: relative;
+  z-index: 1;
+  pointer-events: auto;
+}
+
 /* Every fact keeps the room of a mark before it, and the run is cut by that much at its start: a mark stands between two
    facts on one line, and none begins or ends a line where the run wraps. */
 .facts:has(> .fact) {

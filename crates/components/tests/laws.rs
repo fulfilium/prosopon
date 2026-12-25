@@ -16,6 +16,7 @@ use components::{
     Chosen, Disclosure, Fold, Folds, Go, Header, Press, Role, Switch, Tick, button,
     button_unavailable, checkbox, chips, choice, entry, label, toggle, unfolds,
 };
+use components::{Piece, link, sentence};
 use components::{Places, Share, Sign, Steps, item, steps};
 use proptest::prelude::*;
 use proptest::test_runner::TestCaseError;
@@ -857,5 +858,38 @@ proptest! {
         let mut scales = 0;
         view.elements(&mut |_, e| scales += usize::from(e.attrs.iter().any(|(a, v)| *a == Class && *v == LIBRARY.of("scale"))));
         prop_assert_eq!(scales > 0, held);
+    }
+}
+
+/// A piece as words and, for a link, its address: punctuation and spaces in the words, so a line has places to break
+/// and places it must not.
+fn pieces() -> impl Strategy<Value = Vec<(String, Option<String>)>> {
+    let words = "[a-z ,.()'/]{0,8}";
+    proptest::collection::vec((words, proptest::option::of("#[a-z]{1,4}")), 3)
+}
+
+proptest! {
+    #[test]
+    fn a_sentence_reads_as_its_words_in_order(drawn in pieces()) {
+        let [a, b, c] = <[Piece; 3]>::try_from(
+            drawn
+                .iter()
+                .map(|(words, to)| match to {
+                    Some(to) => link(words.as_str(), to.as_str()),
+                    None => words.as_str().into(),
+                })
+                .collect::<Vec<_>>(),
+        )
+        .expect("three pieces");
+        let view = sentence::<()>([a, b, c]);
+        let words: String = drawn.iter().map(|(words, _)| words.as_str()).collect();
+        prop_assert_eq!(view.words(), words);
+        thumb_size(&view);
+    }
+
+    #[test]
+    fn a_sentence_of_one_piece_draws_as_that_piece(words in "[a-z ,.]{0,20}") {
+        let (mut painter, _) = Painter::start(sentence::<()>([Piece::from(words.as_str())]));
+        prop_assert!(painter.paint(sentence::<()>(words.as_str())).is_empty());
     }
 }

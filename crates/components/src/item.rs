@@ -9,6 +9,7 @@ use crate::catalogue::Catalogued;
 use crate::go::Go;
 use crate::layout::rows;
 use crate::scale::{Places, Sign};
+use crate::sentence::{Sentence, link};
 use crate::title::Title;
 
 /// One item of a list: a title over its facts, and what can be done with it. [`Item::draw`] draws it.
@@ -154,6 +155,22 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
                     )
                     .opens(Go::Act(()))
                     .press("Done", ()),
+                    Mark::Quiet,
+                ),
+            ),
+            (
+                "opens, with links among its facts",
+                drawn(
+                    item(Title::new("Spare key").facts([
+                        Sentence::from([
+                            "Belongs to ".into(),
+                            link("Ada", "#ada"),
+                            ", ".into(),
+                            link("the kitchen", "#kitchen"),
+                        ]),
+                        "since May".into(),
+                    ]))
+                    .opens(Go::Act(())),
                     Mark::Quiet,
                 ),
             ),

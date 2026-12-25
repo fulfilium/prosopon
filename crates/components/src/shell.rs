@@ -157,7 +157,7 @@ pub fn page<A: Clone + 'static>(
 /// The frame in each of its states.
 #[must_use]
 pub(crate) fn catalogue() -> Vec<Catalogued> {
-    let body = || view! { P "para" ["Two cups of flour, one egg."] };
+    let body = || crate::sentence("Two cups of flour, one egg.");
     let long =
         || crate::column((1..=30).map(|n| (n.to_string(), crate::label(format!("Recipe {n}")))));
     crate::catalogue::states(
