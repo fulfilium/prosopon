@@ -169,9 +169,9 @@ again. (5) The chat's `News`, and its `web/page/device.ts`.
 `(objects, proofs)`, where `proofs` has `Proof::of(objects)` under each root, so it is a function of the objects and
 the roots. The shelf has one for what it holds, one for the device and one for each other program. (2) The Prodrome
 has `Dag::grow` and `Proof::grow`, and a part is the two together. (3) After any order of arrivals, a kept proof is
-the proof of all the objects of its part: `a_kept_proof_is_the_proof_of_the_part` in
-`crates/prosopon-store/src/signed.rs`, and `a_grown_shelf_reads_as_one_made_from_all_it_has` in `tests/signed.rs` for
-what the shelf reads. (4) A proof changes only through its part's `grow`. That each part has the objects it should is
+the proof of all the objects of its part. That a grown proof is the proof of the whole is law 276 of the Prodrome, and
+that the shelf uses it rightly is `a_grown_shelf_reads_as_one_made_from_all_it_has` in
+`crates/prosopon-store/tests/signed.rs`. (4) A proof changes only through its part's `grow`. That each part has the objects it should is
 up to the shelf's `follow`, which each of its methods that adds objects or names calls. (5) The proofs that `by` and
 `latest` made at each call, and the copy of each holder's objects that `by` made with them. `Proof::grow` checks each
 signature itself, so only a part that is mostly new looks them up in the shelf's kept checks.
