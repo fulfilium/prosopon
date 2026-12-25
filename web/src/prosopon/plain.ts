@@ -11,6 +11,7 @@ import effects from "./effects"
 import floor from "./floor"
 import host from "./host"
 import layers from "./layers"
+import names from "./names"
 import painter from "./painter"
 import toasts from "./toast"
 import tokens from "./tokens"
@@ -107,8 +108,8 @@ export namespace plain {
 
   // The notice that stands while a reading waits is hidden while an act's own notice is up, and shown again after.
   const settle = (within: HTMLElement): void => {
-    const line = within.querySelector<HTMLElement>(".toast.standing")
-    if (line !== null) line.hidden = within.querySelector(".toast:not(.standing):not([hidden])") !== null
+    const line = within.querySelector<HTMLElement>(names.at(".toast.standing"))
+    if (line !== null) line.hidden = within.querySelector(names.at(".toast:not(.standing):not([hidden])")) !== null
   }
 
   const words = (news: Exclude<News, { readonly type: "None" }>): string => {
@@ -122,13 +123,13 @@ export namespace plain {
 
   // "N new", or "N updates" where no row is new, with a button that shows them, for as long as there are any out of view.
   export const news: host.Spec<host.Input, host.Effect, never, never, never>["news"] = (told, show, within) => {
-    const line = within.querySelector<HTMLElement>(".toast.standing")
+    const line = within.querySelector<HTMLElement>(names.at(".toast.standing"))
     if (told.type === "None") return line?.remove()
     const says = words(told)
     const text = line?.querySelector("span")
     if (text) return void (text.textContent = says)
     const fresh = document.createElement("div")
-    fresh.className = "toast standing"
+    fresh.className = names.of("toast standing")
     fresh.dataset["foot"] = "notice"
     fresh.append(Object.assign(document.createElement("span"), { textContent: says }))
     const button = document.createElement("button")
@@ -146,7 +147,7 @@ export namespace plain {
   const noticesIn = (within: HTMLElement): toasts.Host => {
     const held = notices.get(within)
     if (held !== undefined) return held
-    const box = Object.assign(document.createElement("div"), { className: "toast", hidden: true })
+    const box = Object.assign(document.createElement("div"), { className: names.of("toast"), hidden: true })
     box.dataset["foot"] = "notice"
     within.append(box)
     const made = toasts.host({ box: () => box, now: () => performance.now(), changed: () => settle(within) })

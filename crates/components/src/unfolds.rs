@@ -1,6 +1,5 @@
-use viewtree::kit::para;
-use viewtree::node::{Child, Never, el};
-use viewtree::{Attr, Node, Tag, view};
+use partnames::node::{Child, Never, el};
+use partnames::{Attr, Node, Tag, view};
 
 use crate::button::button;
 use crate::catalogue::Catalogued;
@@ -109,7 +108,7 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
     let drawn = |item: Unfolds<()>| {
         let next = "Sweep the stairs";
         let next = unfolds(Disclosure::new(next, Fold::Shut, "unfolds-next")).lead(done(next));
-        let body = || vec![para("", "Two cans for the ferns, one for the rest.")];
+        let body = || vec![view! { P ["Two cans for the ferns, one for the rest."] }];
         rows([
             ("item", item.draw((), body)),
             ("next", next.draw((), Vec::new)),

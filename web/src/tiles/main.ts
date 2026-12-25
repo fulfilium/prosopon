@@ -3,6 +3,7 @@
 
 import floor from "../prosopon/floor"
 import leaving from "../prosopon/leaving"
+import names from "../prosopon/names"
 import tiles from "../prosopon/tiles"
 import toast from "../prosopon/toast"
 import type { Drawing } from "../wire/generated/tileshost"
@@ -29,7 +30,7 @@ const text = (tag: string, words: string): HTMLElement => Object.assign(document
 const link = (href: string, words: string): HTMLElement => Object.assign(text("a", words), { href })
 
 // One notice box for the page, drawn outside the tiles: a notice that answers an act in a note stands in that note's tile.
-const box = Object.assign(document.createElement("div"), { className: "toast", hidden: true })
+const box = Object.assign(document.createElement("div"), { className: names.of("toast"), hidden: true })
 box.dataset["foot"] = "notice"
 document.body.append(box)
 const notices = toast.host({ box: () => box, now: () => performance.now(), changed: () => {} })
@@ -42,7 +43,7 @@ const foot = (root: HTMLElement): (() => void) => {
   handle.className = "handle"
   handle.dataset["foot"] = "dock"
   const line = document.createElement("div")
-  line.className = "pinned"
+  line.className = names.of("pinned")
   line.dataset["foot"] = "line"
   line.append(text("p", "Offline. Writes are kept on this device."))
   // Takes back the note's last notice, whose Undo would open a composer for a note that is gone.
@@ -73,10 +74,10 @@ const foot = (root: HTMLElement): (() => void) => {
 
 const composer = (draft: string, close: () => void, send: (words: string) => void): HTMLElement => {
   const layer = document.createElement("div")
-  layer.className = "sheet-layer"
-  const scrim = Object.assign(document.createElement("div"), { className: "scrim" })
+  layer.className = names.of("sheet-layer")
+  const scrim = Object.assign(document.createElement("div"), { className: names.of("scrim") })
   scrim.addEventListener("click", close)
-  const sheet = Object.assign(document.createElement("div"), { className: "sheet", role: "dialog", ariaLabel: "A comment" })
+  const sheet = Object.assign(document.createElement("div"), { className: names.of("sheet"), role: "dialog", ariaLabel: "A comment" })
   sheet.dataset["foot"] = "sheet"
   const body = Object.assign(document.createElement("div"), { className: "composer" })
   const words = Object.assign(document.createElement("textarea"), { ariaLabel: "Comment", value: draft })

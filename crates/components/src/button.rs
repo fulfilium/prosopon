@@ -1,6 +1,6 @@
 use crate::catalogue::Catalogued;
-use viewtree::Attr::AriaDisabled;
-use viewtree::{Node, Shortcut, view};
+use partnames::Attr::AriaDisabled;
+use partnames::{Node, Shortcut, view};
 
 use crate::go::Go;
 use crate::label::Label;

@@ -130,7 +130,7 @@
           meta.description = "Run the parts of the CI job of the repository in the current directory";
         };
 
-        # The TypeScript of the contract, written by `crates/wire` (`scripts/wire.sh`).
+        # The TypeScript of the contract and the style sheet of the parts, written by `crates/wire` (`scripts/wire.sh`).
         prosopon-ts = craneLib.mkCargoDerivation (common // {
           pname = "prosopon-ts";
           cargoArtifacts = null;
@@ -215,7 +215,7 @@
         # serves as it is (its HTML). The framework's TypeScript and the contract's generated types are put beside it and
         # checked and bundled with it, so the application gets the types its framework revision was tested with.
         # `wasm` is the application's `wasmOf` build, `module` the name it gave its module, and `assets` what else the page
-        # serves (the typesetter and fonts of `typeset`, for instance). `components.css`, the look of `components`' parts,
+        # serves (the typesetter and fonts of `typeset`, for instance). `components.css`, the look of `components`' parts, which `prosopon-ts` holds,
         # is served beside the page for it to link, with the `tokens.css` of `src` or else the default one, and `serve.mjs`, the file server, to serve it. `index.html` asks
         # early for the typefaces that `tokens.css` names.
         outsidePageOf = { name, src, wasm, module ? name, assets ? pkgs.emptyDirectory }:
@@ -243,7 +243,7 @@
               cp --no-preserve=mode ${./web/src/prosopon/tokens.css} "$out/tokens.css"
               find . -type f ! -name '*.ts' -exec cp --parents --no-preserve=mode -t "$out" {} +
               cp ${wasm}/web/${module}.js ${wasm}/web/${module}_bg.wasm "$out/"
-              cp ${./web/src/prosopon/components.css} "$out/components.css"
+              cp ${prosopon-ts}/components.css "$out/components.css"
               cp ${./web/serve.mjs} "$out/serve.mjs"
               cp -r --no-preserve=mode ${assets}/. "$out/"
               bash ${./web/preload.sh} "$out"

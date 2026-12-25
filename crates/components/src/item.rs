@@ -1,8 +1,8 @@
-use viewtree::Attr;
-use viewtree::gap::Mark;
-use viewtree::kit::{Reading, button, para};
-use viewtree::node::{el, text};
-use viewtree::{Node, Tag};
+use partnames::Attr;
+use partnames::gap::Mark;
+use partnames::kit::Reading;
+use partnames::node::{el, text};
+use partnames::{Node, Tag, view};
 
 use crate::Share;
 use crate::catalogue::Catalogued;
@@ -81,7 +81,7 @@ impl<A: Clone + 'static> Item<A> {
         let title = self.title.under(mark);
         let facts = title.line();
         let title = match self.opens {
-            None => para("item-title", title.words),
+            None => view! { P "item-title" [title.words] },
             go @ Some(_) => Go::tap(
                 go,
                 "item-title item-open tap",
@@ -92,12 +92,12 @@ impl<A: Clone + 'static> Item<A> {
         let press = self.press.map(|(label, act)| {
             (
                 "press".to_owned(),
-                button("button item-press tap", label.as_str(), act),
+                view! { Button "button item-press tap" {Attr::Type => "button"} @click(act) [label.as_str()] },
             )
         });
         let measure = self.measure.into_iter().flat_map(|(value, places)| {
             let scale = places.draw().map(|scale| ("scale".to_owned(), scale));
-            std::iter::once(("value".to_owned(), para("item-value", value))).chain(scale)
+            std::iter::once(("value".to_owned(), view! { P "item-value" [value] })).chain(scale)
         });
         let parts = std::iter::once(("title".to_owned(), title))
             .chain(measure)

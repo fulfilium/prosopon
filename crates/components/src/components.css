@@ -1208,9 +1208,18 @@ body:has(#view.tiled) {
   background-color: var(--act);
 }
 
+/* The row of crumbs at the top of a tile: the page gives the links, each a thumb's height. */
 .crumbs {
   display: flex;
   align-items: center;
+  gap: var(--s-apart);
+  padding: 0 var(--s-apart);
+}
+
+.crumbs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
 }
 
 /* The crumb of the page on screen is the one place the row does not lead to. */
@@ -1371,6 +1380,23 @@ body:has(#view.tiled) {
     flex: 1;
     text-align: center;
   }
+}
+
+/* A block that `typeset.ts` draws: a page of the document, the words that stand in its place, or the compiler's refusal. */
+.typeset {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--note);
+}
+
+.typeset.refused {
+  justify-content: start;
+}
+
+.typeset.refused pre {
+  color: var(--danger);
+  white-space: pre-wrap;
 }
 
 /* The named layouts of `components::layout`: how the views of one run sit inside the view that holds them. */

@@ -9,28 +9,27 @@ use viewtree::{Attr, Node, Program};
 /// The page, as the host drives it.
 pub struct Gallery;
 
-/// One entry: its piece and state as a heading, then the piece drawn.
+/// One entry: its piece and state as a heading, then the piece drawn in a frame that the page knows by the piece.
 fn entry(piece: &str, state: &str, drawn: Node<()>) -> Node<()> {
     el(Tag::Section)
         .set(Attr::Class, "example")
         .child(el(Tag::H2).child(text(format!("{piece}: {state}"))).node())
-        .child(el(Tag::Div).set(Attr::Class, "frame").child(drawn).node())
+        .child(
+            el(Tag::Div)
+                .set(Attr::Class, format!("frame {piece}"))
+                .child(drawn)
+                .node(),
+        )
         .node()
 }
 
 /// The host draws a notice's box (`toast.ts`), so no piece does: these hold it still, its words and its one press.
 fn toasts(page: El<()>) -> El<()> {
     let toast = |words: &str| {
-        el(Tag::Div)
-            .set(Attr::Class, "toast")
-            .child(text(words.to_owned()))
-            .child(
-                el(Tag::Button)
-                    .set(Attr::Type, "button")
-                    .child(text("Undo".to_owned()))
-                    .node(),
-            )
-            .node()
+        partnames::view! { Div "toast" [
+            text(words.to_owned()),
+            partnames::view! { Button { Attr::Type => "button" } [text("Undo".to_owned())] },
+        ] }
     };
     page.child(entry("toast", "one line", toast("Deleted.")))
         .child(entry(

@@ -41,14 +41,14 @@ phone.scene("a row marked done settles, offers Undo, and the notice goes after i
   await phone.page.navigate(BASE);
   await phone.page.click('[data-intent="toggle"]');
   await phone.page.waitFor(`document.querySelector(".mark").style.getPropertyValue("--share") === "1"`);
-  await phone.page.waitFor(`!document.querySelector(".toast").hidden && document.querySelector(".toastact") !== null`);
+  await phone.page.waitFor(`!document.querySelector(".prosopon-toast").hidden && document.querySelector(".prosopon-toastact") !== null`);
   await shot("marked-done");
-  await phone.page.click(".toastact");
+  await phone.page.click(".prosopon-toastact");
   await phone.page.waitFor(`document.querySelector(".mark").style.getPropertyValue("--share") === "0"`);
-  await phone.page.waitFor(`document.querySelector(".toast").hidden`);
+  await phone.page.waitFor(`document.querySelector(".prosopon-toast").hidden`);
   await phone.page.click('[data-intent="toggle"]');
-  await phone.page.waitFor(`!document.querySelector(".toast").hidden`);
-  await phone.page.waitFor(`document.querySelector(".toast").hidden`, { timeout: 9000 });
+  await phone.page.waitFor(`!document.querySelector(".prosopon-toast").hidden`);
+  await phone.page.waitFor(`document.querySelector(".prosopon-toast").hidden`, { timeout: 9000 });
   await shot("toast-gone");
 });
 
@@ -56,12 +56,12 @@ phone.scene("the page does not move under the finger: a press at the place a row
   await phone.page.navigate(BASE);
   await phone.page.click('li:nth-child(1) [data-intent="remove"]');
   await phone.page.waitFor(`${rows} === 2`);
-  await phone.page.waitFor(`!document.querySelector(".toast").hidden && document.querySelector(".toastact") !== null`);
+  await phone.page.waitFor(`!document.querySelector(".prosopon-toast").hidden && document.querySelector(".prosopon-toastact") !== null`);
   await shot("toast-undo");
   await phone.page.click('li:nth-child(1) [data-intent="remove"]');
   assert.equal(await phone.page.evaluate(rows), 2, "the second aim at the old place removed nothing");
   await shot("stayed");
-  await phone.page.click(".toastact");
+  await phone.page.click(".prosopon-toastact");
   await phone.page.waitFor(`${rows} === 3`);
 });
 

@@ -66,9 +66,9 @@ const measured = (dir: "ltr" | "rtl"): Promise<{ bars: number[]; lines: number[]
     const end = (e) => "${dir}" === "ltr" ? box(e).right - box(e.parentElement).left : box(e.parentElement).right - box(e).left;
     const ends = (what) => [...document.querySelectorAll(what)].map((e) => Math.round(end(e) * 8) / 8);
     return {
-      bars: ends(".scale > .bar"),
-      lines: ends(".scale > .against"),
-      scales: [...new Set([...document.querySelectorAll(".scale")].map((e) => box(e).width))],
+      bars: ends(".prosopon-scale > .prosopon-bar"),
+      lines: ends(".prosopon-scale > .prosopon-against"),
+      scales: [...new Set([...document.querySelectorAll(".prosopon-scale")].map((e) => box(e).width))],
     };
   })()`);
 
@@ -76,7 +76,7 @@ phone.scene("a line at a bar's value ends where the bar ends, all scales are equ
   for (const [width, height] of [PHONE, DESK]) {
     await phone.page.viewport(width, height);
     await phone.page.navigate(BASE);
-    await phone.page.waitFor(`document.querySelectorAll(".scale").length > 0`);
+    await phone.page.waitFor(`document.querySelectorAll(".prosopon-scale").length > 0`);
     const drawn = await measured("ltr");
     assert.equal(drawn.scales.length, 1);
     assert.ok(drawn.lines.some((line) => drawn.bars.includes(line)));
@@ -87,12 +87,12 @@ phone.scene("a line at a bar's value ends where the bar ends, all scales are equ
 phone.scene("a bar goes to its new place and nothing else on the page moves", async () => {
   await phone.page.viewport(PHONE[0], PHONE[1]);
   await phone.page.navigate(BASE);
-  await phone.page.waitFor(`document.querySelectorAll(".scale").length > 0`);
+  await phone.page.waitFor(`document.querySelectorAll(".prosopon-scale").length > 0`);
   await phone.page.waitFor(`document.getAnimations().every((a) => a.effect.getComputedTiming().iterations === Infinity)`);
   const moved = await phone.page.evaluate<{ part: number; others: number }>(`(async () => {
-    const all = [...document.querySelectorAll(".example, .item, .item *")];
+    const all = [...document.querySelectorAll(".example, .prosopon-item, .prosopon-item *")];
     const boxes = () => all.map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join(); });
-    const bar = document.querySelector(".bar");
+    const bar = document.querySelector(".prosopon-bar");
     const before = boxes();
     bar.style.setProperty("--p", "0.2");
     bar.getBoundingClientRect();
@@ -110,13 +110,13 @@ phone.scene("a press anywhere on a row that opens reaches what opens it, or the 
     await phone.page.viewport(width, height);
     await phone.page.navigate(BASE);
     await phone.page.waitFor(`document.querySelectorAll(".example").length > 0`);
-    const reached = await phone.page.evaluate<string[]>(`[...document.querySelectorAll(".item:has(> .item-open), .unfolds-head")].flatMap((row) => {
+    const reached = await phone.page.evaluate<string[]>(`[...document.querySelectorAll(".prosopon-item:has(> .prosopon-item-open), .prosopon-unfolds-head")].flatMap((row) => {
       row.scrollIntoView({ block: "center" });
       const r = row.getBoundingClientRect();
       const found = new Set();
       for (let y = r.top + 2; y < r.bottom - 2; y += 4)
         for (let x = r.left + r.width / 4; x < r.right - r.width / 4; x += 4)
-          found.add(document.elementFromPoint(x, y).closest(".item-open, .item-press, .unfolds-title, .unfolds-head button")?.tagName ?? row.textContent);
+          found.add(document.elementFromPoint(x, y).closest(".prosopon-item-open, .prosopon-item-press, .prosopon-unfolds-title, .prosopon-unfolds-head button")?.tagName ?? row.textContent);
       return [...found];
     })`);
     assert.deepEqual(reached.filter((what) => !["BUTTON", "A"].includes(what)), []);

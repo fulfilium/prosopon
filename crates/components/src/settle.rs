@@ -2,9 +2,9 @@ use std::num::NonZeroU32;
 use std::time::Duration;
 
 use clocked::{Periodic, Tick};
+use partnames::machine::Machine;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
-use viewtree::machine::Machine;
 
 use scene::Share;
 

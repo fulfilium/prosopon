@@ -16,9 +16,9 @@ const BASE = await serve("tiles");
 
 const open = async (address: string): Promise<void> => {
   await app.page.navigate(`${BASE}#${encodeURIComponent(address)}`);
-  await app.page.waitFor(`document.querySelector(".tile .page") !== null`);
+  await app.page.waitFor(`document.querySelector(".prosopon-tile .page") !== null`);
 };
-const tiles = `document.querySelectorAll("#view > .tile")`;
+const tiles = `document.querySelectorAll("#view > .prosopon-tile")`;
 const width = (n: number): Promise<number> => app.page.evaluate<number>(`${tiles}[${n}].getBoundingClientRect().width`);
 
 app.scene("a tile whose place the tree did not move is the same element and is not written to", async () => {
@@ -45,11 +45,11 @@ app.scene("a page hidden keeps what was typed in it, and has it again when it is
   await app.page.viewport(390, 844);
   await app.page.waitFor(`document.querySelector("#view").dataset.running === "2" && ${tiles}.length === 1`);
   // At phone width the focused page stands alone; the list goes behind it and the note is kept running beside it.
-  await app.page.click(`.crumbs a:first-child`);
+  await app.page.click(`.prosopon-crumbs a:first-child`);
   await app.page.waitFor(`[...document.querySelectorAll("h1")].some((h) => h.textContent === "Notes")`);
   assert.equal(await app.page.evaluate<number>(`document.querySelectorAll("textarea").length`), 0, "the hidden note is out of the document");
   assert.equal(await app.page.evaluate<string>(`document.getElementById("view").dataset.running`), "2", "and still running");
-  await app.page.click(`.crumbs a:nth-child(2)`);
+  await app.page.click(`.prosopon-crumbs a:nth-child(2)`);
   await app.page.waitFor(`document.querySelector("textarea") !== null`);
   assert.equal(await app.page.evaluate<string>(`document.querySelector("textarea").value`), "Ada was here");
   await app.page.viewport(...WIDE);
@@ -58,14 +58,14 @@ app.scene("a page hidden keeps what was typed in it, and has it again when it is
 app.scene("a divider is dragged to the stop nearest the pointer, and stepped by its keys", async () => {
   await open("/note/2");
   const start = await width(0);
-  const box = await app.page.evaluate<[number, number]>(`(() => { const r = document.querySelector(".tileline").getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] })()`);
+  const box = await app.page.evaluate<[number, number]>(`(() => { const r = document.querySelector(".prosopon-tileline").getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] })()`);
   await app.page.drag([[box[0], box[1]], [box[0] + 150, box[1]], [box[0] + 300, box[1]]], "Mouse");
-  await app.page.waitFor(`document.querySelector(".tileline").getAttribute("aria-valuenow") !== null`);
+  await app.page.waitFor(`document.querySelector(".prosopon-tileline").getAttribute("aria-valuenow") !== null`);
   const dragged = await width(0);
   assert.ok(dragged > start, `the list grew from ${start} to ${dragged}`);
-  await app.page.evaluate(`document.querySelector(".tileline").focus(); true`);
+  await app.page.evaluate(`document.querySelector(".prosopon-tileline").focus(); true`);
   await app.page.press("Home");
-  await app.page.waitFor(`document.querySelector(".tileline").getAttribute("aria-valuenow") === "0"`);
+  await app.page.waitFor(`document.querySelector(".prosopon-tileline").getAttribute("aria-valuenow") === "0"`);
   assert.ok((await width(0)) < dragged, "Home takes the divider to its first stop");
 });
 
@@ -99,29 +99,29 @@ for (const size of [[390, 844], [360, 780], [1440, 900]] as const) {
     await app.page.evaluate(`document.querySelector(".composer textarea").value = "Ada's comment"`);
     await app.page.click(".composer button:first-of-type");
     await app.page.click(".handle");
-    await app.page.waitFor(`document.querySelector(".sheet") !== null && !document.querySelector(".toast").hidden`);
+    await app.page.waitFor(`document.querySelector(".prosopon-sheet") !== null && !document.querySelector(".prosopon-toast").hidden`);
     await app.page.waitFor(`${covering}.length === 0`);
     await app.page.waitFor(`document.getAnimations().length === 0`);
     // The notice is up and the sheet's buttons take the press.
     assert.equal(await app.page.evaluate(`(() => {
-      const b = document.querySelector(".sheet button").getBoundingClientRect();
-      return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2).closest(".sheet") !== null;
+      const b = document.querySelector(".prosopon-sheet button").getBoundingClientRect();
+      return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2).closest(".prosopon-sheet") !== null;
     })()`), true);
     // A refusal is read over the open sheet, which stays.
     await app.page.click(".composer button:first-of-type");
-    await app.page.waitFor(`document.querySelector(".toast").textContent.startsWith("Refused") && document.querySelector(".sheet") !== null`);
+    await app.page.waitFor(`document.querySelector(".prosopon-toast").textContent.startsWith("Refused") && document.querySelector(".prosopon-sheet") !== null`);
     await app.page.waitFor(`${covering}.length === 0`);
     await app.page.screenshot(join(SHOTS, `tiles-refused-${size[0]}.png`));
     await app.page.click(".composer button:last-child");
-    await app.page.waitFor(`document.querySelector(".sheet") === null`);
+    await app.page.waitFor(`document.querySelector(".prosopon-sheet") === null`);
     await app.page.waitFor(`${covering}.length === 0`);
     await app.page.screenshot(join(SHOTS, `tiles-closed-${size[0]}.png`));
     // The page's last words scroll clear of the foot.
-    const scroller = `(document.querySelector(".tiled > .tile:has(.handle)") ?? document.documentElement)`;
+    const scroller = `(document.querySelector(".prosopon-tiled > .prosopon-tile:has(.handle)") ?? document.documentElement)`;
     assert.equal(await app.page.evaluate(`${scroller}.scrollHeight > ${scroller}.clientHeight`), true, "the note is longer than what holds it");
     await app.page.evaluate(`(() => { const s = ${scroller}; s.scrollTop = s.scrollHeight; return true; })()`);
     await app.page.waitFor(`(() => {
-      const last = document.querySelector(".tile .page p:last-child").getBoundingClientRect();
+      const last = document.querySelector(".prosopon-tile .page p:last-child").getBoundingClientRect();
       return [...document.querySelectorAll("[data-foot]")].filter((e) => e.offsetHeight > 0).every((e) => e.getBoundingClientRect().top >= last.bottom - 0.5);
     })()`);
     await app.page.viewport(...WIDE);
@@ -136,36 +136,36 @@ app.scene("on a tiled page a notice stands in the tile it answers, and one that 
   await app.page.viewport(1440, 900);
   await open("/note/1");
   // The tiles reach the window's bottom, so the composer is docked on the tab bar, and news still stands above it.
-  assert.ok((await rect(".tiled > .tile:has(.handle)")).bottom >= 900, "the tile reaches the window's bottom");
-  await app.page.waitFor(`document.querySelector(".toast").hidden`);
+  assert.ok((await rect(".prosopon-tiled > .prosopon-tile:has(.handle)")).bottom >= 900, "the tile reaches the window's bottom");
+  await app.page.waitFor(`document.querySelector(".prosopon-toast").hidden`);
   await app.page.evaluate(`dispatchEvent(new Event("online")); true`);
   // Asked in one reading, and of a notice that shows: one that has gone covers nothing.
   await app.page.waitFor(`(() => {
-    const [n, l] = [".toast", ".pinned"].map((s) => document.querySelector(s).getBoundingClientRect());
-    return n.height > 0 && document.querySelector(".toast").textContent === "Back online." && n.bottom <= l.top + 0.5 && ${covering}.length === 0;
+    const [n, l] = [".prosopon-toast", ".prosopon-pinned"].map((s) => document.querySelector(s).getBoundingClientRect());
+    return n.height > 0 && document.querySelector(".prosopon-toast").textContent === "Back online." && n.bottom <= l.top + 0.5 && ${covering}.length === 0;
   })()`);
   await app.page.screenshot(join(SHOTS, "tiles-notice-bottom.png"));
-  await app.page.waitFor(`document.querySelector(".toast").hidden`);
+  await app.page.waitFor(`document.querySelector(".prosopon-toast").hidden`);
   // Tiles that end above the window's bottom, clear of the tab bar by 16 px.
   await app.page.evaluate(`document.head.append(Object.assign(document.createElement("style"), {
-    textContent: ".tiled > .tile { max-height: " + (innerHeight - document.querySelector(".tabbar").offsetHeight - 16) + "px } body:has(#view.tiled) { overflow: clip }",
+    textContent: ".prosopon-tiled > .prosopon-tile { max-height: " + (innerHeight - document.querySelector(".tabbar").offsetHeight - 16) + "px } body:has(#view.prosopon-tiled) { overflow: clip }",
   })); true`);
-  await app.page.waitFor(`document.querySelector(".tabbar").getBoundingClientRect().top - document.querySelector(".tiled > .tile:has(.handle)").getBoundingClientRect().bottom >= 15`);
+  await app.page.waitFor(`document.querySelector(".tabbar").getBoundingClientRect().top - document.querySelector(".prosopon-tiled > .prosopon-tile:has(.handle)").getBoundingClientRect().bottom >= 15`);
   // A refusal answers the note.
   await app.page.click(".handle");
   await app.page.click(".composer button:first-of-type");
   await app.page.click(".composer button:last-child");
-  await app.page.waitFor(`document.querySelector(".sheet") === null && ${covering}.length === 0`);
+  await app.page.waitFor(`document.querySelector(".prosopon-sheet") === null && ${covering}.length === 0`);
   await app.page.waitFor(`(() => {
-    const [n, t, l] = [".toast", ".tiled > .tile:has(.handle)", ".pinned"].map((s) => document.querySelector(s).getBoundingClientRect());
+    const [n, t, l] = [".prosopon-toast", ".prosopon-tiled > .prosopon-tile:has(.handle)", ".prosopon-pinned"].map((s) => document.querySelector(s).getBoundingClientRect());
     return n.height > 0 && n.left >= t.left - 0.5 && n.right <= t.right + 0.5 && n.bottom <= l.top + 0.5 && l.top - n.bottom < 32;
   })()`);
   await app.page.screenshot(join(SHOTS, "tiles-notice-answered.png"));
   // The refusal ends, and then news arrives that answers no act.
-  await app.page.waitFor(`document.querySelector(".toast").hidden`);
+  await app.page.waitFor(`document.querySelector(".prosopon-toast").hidden`);
   await app.page.evaluate(`dispatchEvent(new Event("online")); true`);
-  await app.page.waitFor(`!document.querySelector(".toast").hidden && ${covering}.length === 0`);
-  const [notice, handle] = [await rect(".toast"), await rect(".handle")];
+  await app.page.waitFor(`!document.querySelector(".prosopon-toast").hidden && ${covering}.length === 0`);
+  const [notice, handle] = [await rect(".prosopon-toast"), await rect(".handle")];
   assert.ok(Math.abs((notice.left + notice.right) / 2 - 720) < 1, "it stands in the middle of the window, held to no tile");
   assert.ok(handle.bottom <= (await rect(".tabbar")).top - 15, "the tiles end above the window's bottom");
   assert.ok(notice.bottom <= handle.top + 0.5, `the notice ends at ${notice.bottom}, over the composer's handle at ${handle.top}`);
@@ -177,9 +177,9 @@ app.scene("on a tiled page a notice stands in the tile it answers, and one that 
 app.scene("a note that stacks or unstacks stays at its top, and part way down keeps its place in its box", async () => {
   const resize = async (height: number, stacked: boolean): Promise<void> => {
     await app.page.viewport(720, height);
-    await app.page.waitFor(`${tiles}.length === ${stacked ? 2 : 1} && document.querySelector("#view").classList.contains("tiled") === ${stacked}`);
+    await app.page.waitFor(`${tiles}.length === ${stacked ? 2 : 1} && document.querySelector("#view").classList.contains("prosopon-tiled") === ${stacked}`);
   };
-  const note = `document.querySelector(".tile:has(.handle)")`;
+  const note = `document.querySelector(".prosopon-tile:has(.handle)")`;
   const paragraph = `${note}.querySelectorAll(".page p")[20].getBoundingClientRect().top`;
   const top = (): Promise<number> => app.page.evaluate<number>(`${note}.getBoundingClientRect().top`);
   const y = (): Promise<number> => app.page.evaluate<number>(paragraph);

@@ -9,11 +9,10 @@
 use std::collections::BTreeSet;
 
 use crate::Attr::Data;
-use crate::kit::para;
 use crate::node::{Child, Node};
+use crate::part_view as view;
 use crate::replica::Reach;
 use crate::state::{Gap, ObjectKey, Unsettled};
-use crate::view;
 
 /// How long a write may be on its way before its row says so (ms).
 pub const STILL_TRYING_AFTER: u64 = 10_000;
@@ -94,7 +93,7 @@ pub fn pinned<M>(lines: impl Child<M>) -> Node<M> {
 #[must_use]
 pub fn line<M>(words: &str, acts: impl IntoIterator<Item = Node<M>>) -> Node<M> {
     let acts: Vec<Node<M>> = acts.into_iter().collect();
-    view! { Div "line" [para("said", words), acts] }
+    view! { Div "line" [view! { P "said" [words] }, acts] }
 }
 
 /// What a page says while the store is out of reach: nothing when no write waits, and that the writes are kept only when
@@ -117,7 +116,7 @@ pub(crate) fn offline_line<M>(waiting: &BTreeSet<ObjectKey>, reach: Reach) -> No
         // No device reports to a page, so none of its waiting writes is known to be kept.
         Reach::Offline => offline(waiting, &BTreeSet::new()),
     };
-    pinned(words.map(|words| para("offline", words)))
+    pinned(words.map(|words| view! { P "offline" [words] }))
 }
 
 #[cfg(test)]

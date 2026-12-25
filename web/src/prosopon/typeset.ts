@@ -8,6 +8,7 @@
 // so the data is values in the document and never markup.
 
 import { measure } from "./measure"
+import names from "./names"
 import type painter from "./painter"
 
 export namespace typeset {
@@ -105,7 +106,7 @@ export namespace typeset {
       page.setAttribute("width", "100%")
       page.setAttribute("height", "100%")
       const own = document.createElementNS(SVG, "g")
-      own.setAttribute("class", "typst-page")
+      own.setAttribute("class", names.of("typst-page"))
       own.setAttribute("data-tid", String(index + 1))
       own.append(...[...drawn.childNodes].map(node => document.importNode(node, true)))
       page.append(own)
@@ -148,7 +149,7 @@ export namespace typeset {
 
   const box = (className: string): HTMLDivElement => {
     const div = document.createElement("div")
-    div.className = className
+    div.className = names.of(className)
     div.style.width = "100%"
     div.style.height = "100%"
     return div

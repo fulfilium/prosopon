@@ -2,6 +2,8 @@
 // hears only that it is to shut, as from a tap on the scrim. `components.css` reads `--pulled`, the share of the sheet's
 // height that it is down.
 
+import names from "./names"
+
 export namespace pull {
   // How far the finger is down from where it began, and how fast it was going down when it let go, in points per ms.
   export type Let = { readonly by: number; readonly speed: number }
@@ -12,6 +14,7 @@ export namespace pull {
   const FAST = 0.5
   // A finger that moved less than this tapped.
   const SLOP = 4
+  const GRABBER = names.at(".sheet > .grabber")
 
   export const pulled = (by: number, height: number): number => (height <= 0 ? 0 : Math.min(1, Math.max(0, by / height)))
 
@@ -23,9 +26,9 @@ export namespace pull {
     let was = false
 
     document.addEventListener("pointerdown", down => {
-      const grabber = down.target instanceof Element ? down.target.closest<HTMLElement>(".sheet > .grabber") : null
+      const grabber = down.target instanceof Element ? down.target.closest<HTMLElement>(GRABBER) : null
       const sheet = grabber?.parentElement
-      const layer = grabber?.closest<HTMLElement>(".sheet-layer")
+      const layer = grabber?.closest<HTMLElement>(names.at(".sheet-layer"))
       // A second finger ends nothing that the first began.
       if (!down.isPrimary) return
       was = false
@@ -36,7 +39,7 @@ export namespace pull {
       // A sheet that still enters is caught where it is.
       const from = new DOMMatrix(getComputedStyle(sheet).transform).f
       const stand = (by: number): void => {
-        layer.classList.add("pulled")
+        layer.classList.add(names.of("pulled"))
         layer.style.setProperty("--pulled", String(pulled(from + by, sheet.offsetHeight)))
       }
       stand(0)
@@ -45,13 +48,13 @@ export namespace pull {
       grabber.addEventListener("touchmove", ev => ev.preventDefault(), { signal, passive: false })
       const back = (): void => {
         until.abort()
-        layer.classList.remove("pulled")
+        layer.classList.remove(names.of("pulled"))
         layer.style.removeProperty("--pulled")
       }
       const on = (name: "pointermove" | "pointerup" | "pointercancel", hear: (ev: PointerEvent) => void): void =>
         document.addEventListener(name, ev => {
           // The page may take the sheet away under the finger, and the pull goes with it.
-          if (layer.classList.contains("leaving")) until.abort()
+          if (layer.classList.contains(names.of("leaving"))) until.abort()
           else if (ev.pointerId === down.pointerId) hear(ev)
         }, { signal })
       on("pointermove", ev => {
@@ -69,11 +72,11 @@ export namespace pull {
         until.abort()
         if (shuts({ by: ev.clientY - down.clientY, speed: still ? 0 : speed }, sheet.offsetHeight)) shut()
         // The page may keep the sheet; one that left goes on from where the finger left it.
-        if (!layer.classList.contains("leaving")) back()
+        if (!layer.classList.contains(names.of("leaving"))) back()
       })
     })
     document.addEventListener("click", ev => {
-      if (!was && ev.target instanceof Element && ev.target.closest(".sheet > .grabber") !== null) shut()
+      if (!was && ev.target instanceof Element && ev.target.closest(GRABBER) !== null) shut()
     })
   }
 }

@@ -3,9 +3,9 @@
 use std::marker::PhantomData;
 
 use clocked::Runner;
+use partnames::machine::Stepper;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use ts_rs::TS;
-use viewtree::machine::Stepper;
 
 use crate::events::Events;
 use crate::layers::{Event, Key, Layer, LayerId, Layers, Opener, Told};

@@ -13,11 +13,11 @@ path = "src/lib.rs"
 
 [dependencies]
 clocked = { path = "../clocked" }
+partnames = { path = "../partnames" }
 qrcodegen.workspace = true
 scene = { path = "../scene" }
 serde.workspace = true
 ts-rs.workspace = true
-viewtree = { path = "../viewtree", features = ["host"] }
 
 [dev-dependencies]
 prodrome = { workspace = true }
@@ -25,6 +25,8 @@ prodrome_wasm_exports = { workspace = true }
 prosopon = { path = "../prosopon" }
 prosopon-store = { path = "../prosopon-store" }
 serde_json.workspace = true
+# The tests and the examples are pages. The parts take `partnames`, whose names are the library's.
+viewtree = { path = "../viewtree", features = ["host"] }
 
 # The tests' tools do not build for the browser, and the examples do.
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]

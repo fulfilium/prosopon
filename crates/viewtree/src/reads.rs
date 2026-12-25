@@ -34,13 +34,15 @@ use std::rc::Rc;
 
 use prodrome_json::FromJson;
 
+use crate::Attr;
 use crate::answer::NO_ANSWER;
 use crate::gap::TRY_AGAIN;
 use crate::host::Hosted;
 use crate::kinded;
-use crate::kit::{Reading, button, para};
-use crate::node::{Never, Node, Tag, el};
+use crate::kit::Reading;
+use crate::node::{Never, Node};
 use crate::page::{Heard, Input, Reply};
+use crate::part_view as view;
 use crate::program::Program;
 use crate::replica::Reach;
 use crate::subs::Subs;
@@ -380,17 +382,13 @@ impl Frame for Plain {
     fn draw((): &(), head: Head<Again>, standing: Standing<Node<Again>>) -> Node<Again> {
         let under = match standing {
             Standing::Shown(body) | Standing::Behind { body, .. } => body,
-            Standing::Loading => para("loading", "Loading…"),
-            Standing::Refused { words } => el(Tag::Div)
-                .child(para("refused", words))
-                .child(button("again", TRY_AGAIN, Again))
-                .node(),
+            Standing::Loading => view! { P "loading" ["Loading…"] },
+            Standing::Refused { words } => view! { Div [
+                view! { P "refused" [words] },
+                view! { Button "again" {Attr::Type => "button"} @click(Again) [TRY_AGAIN] },
+            ] },
         };
-        el(Tag::Div)
-            .child(para("title", head.title))
-            .child(head.text)
-            .child(under)
-            .node()
+        view! { Div [view! { P "title" [head.title] }, head.text, under] }
     }
 }
 

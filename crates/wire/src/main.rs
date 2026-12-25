@@ -1,4 +1,5 @@
-//! Writes the TypeScript of the contract into the directory named: one file for each crate that declares a part of it.
+//! Writes the TypeScript of the contract into the directory named, one file for each crate that declares a part of it, and
+//! beside it `components.css`, the style sheet of the parts.
 #![forbid(unsafe_code)]
 
 use std::path::PathBuf;
@@ -13,6 +14,7 @@ fn main() -> ExitCode {
     let files = [
         ("viewtree.ts", viewtree::contract::typescript()),
         ("prosopon.ts", prosopon::contract::typescript()),
+        ("components.css", components::stylesheet::components_css()),
         ("components.ts", components::contract::typescript()),
         ("sourcefield.ts", sourcefield::contract::typescript()),
         ("tileshost.ts", tileshost::contract::typescript()),

@@ -1,7 +1,7 @@
 use crate::catalogue::Catalogued;
-use viewtree::Attr::{AriaChecked, Class, Role, Type};
-use viewtree::node::el;
-use viewtree::{Node, Tag};
+use partnames::Attr::{AriaChecked, Class, Role, Type};
+use partnames::node::el;
+use partnames::{Node, Tag};
 
 use crate::label::Label;
 use crate::toggle::Switch;

@@ -5,6 +5,7 @@ import type { Input } from "../wire/generated/prosopon"
 import type host from "./host"
 import type { Fetching, Handle, Source, Syncing } from "../wire/generated/viewtree"
 import effects from "./effects"
+import names from "./names"
 import scroll from "./scroll"
 import stream from "./stream"
 
@@ -68,7 +69,7 @@ export namespace sources {
     hear: moved => {
       const moves = (e: NavigateEvent): void => {
         if (!e.hashChange) return
-        const visited = e.navigationType === "push" && e.sourceElement?.matches(".button.back") ? visit(e.destination.url) : undefined
+        const visited = e.navigationType === "push" && e.sourceElement?.matches(names.at(".button.back")) ? visit(e.destination.url) : undefined
         if (visited !== undefined) {
           e.preventDefault()
           // Names the entry, so a second press before the first is done goes no further.

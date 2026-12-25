@@ -1,5 +1,5 @@
 //! The look of a page as a function: from one colour, two papers, typefaces and a few measures to every custom property that
-//! `web/src/prosopon/components.css` reads. The parts name roles, so another look is another [`Look`] and nothing else.
+//! `components.css` reads. The parts name roles, so another look is another [`Look`] and nothing else.
 //! docs/look.md says what each role means. The rules of colour and of type are those of
 //! <https://github.com/bmabsout/typst-design> (MIT, © 2026 Bassel El Mabsout).
 

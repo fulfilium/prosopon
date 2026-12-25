@@ -6,6 +6,7 @@
 
 import type { Opener, StackEvent, StackReading, StackTold } from "../wire/generated/components"
 import focus from "./focus"
+import names from "./names"
 import pull from "./pull"
 
 export namespace layers {
@@ -114,7 +115,7 @@ export namespace layers {
     document.addEventListener(
       "click",
       event => {
-        if (event.target instanceof Element && event.target.closest(".sheet-layer > .scrim") !== null) step({ type: "Scrim" })
+        if (event.target instanceof Element && event.target.closest(names.at(".sheet-layer > .scrim")) !== null) step({ type: "Scrim" })
       },
       true,
     )

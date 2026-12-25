@@ -2,13 +2,13 @@ use crate::catalogue::Catalogued;
 use std::fmt;
 use std::num::{NonZeroU8, NonZeroU16};
 
-use viewtree::Attr::{
+use partnames::Attr::{
     self, AriaDescribedby, AriaInvalid, Autocapitalize, Autocomplete, Autocorrect, Class,
     EnterKeyHint, For, Id, Inputmode, Max, Maxlength, Min, Placeholder, Rows, Spellcheck, Type,
     Value,
 };
-use viewtree::node::{El, el, text};
-use viewtree::{Key, Node, Tag, view};
+use partnames::node::{El, el, text};
+use partnames::{Key, Node, Tag, view};
 
 use crate::go::Go;
 use crate::label::Label;

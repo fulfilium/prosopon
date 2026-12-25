@@ -1,8 +1,8 @@
 use std::collections::BTreeSet;
 
 use crate::catalogue::Catalogued;
-use viewtree::Attr::{AriaCurrent, AriaLabel, AriaSelected, Class, Role};
-use viewtree::{Node, view};
+use partnames::Attr::{AriaCurrent, AriaLabel, AriaSelected, Class, Role};
+use partnames::{Node, view};
 
 use crate::go::Go;
 use crate::label::Label;

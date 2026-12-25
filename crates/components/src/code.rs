@@ -2,10 +2,10 @@
 
 use std::fmt::Write as _;
 
+use partnames::Attr::{AriaLabel, Class, Data, Role};
+use partnames::node::el;
+use partnames::{Node, Tag};
 use qrcodegen::{QrCode, QrCodeEcc};
-use viewtree::Attr::{AriaLabel, Class, Data, Role};
-use viewtree::node::el;
-use viewtree::{Node, Tag};
 
 use crate::catalogue::Catalogued;
 
