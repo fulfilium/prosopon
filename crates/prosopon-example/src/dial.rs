@@ -1,5 +1,6 @@
 //! The Dial page: a ring of marks and a hand that goes round it, a picture that this module draws at each frame of the
-//! screen. The page shows it twice, for show with the marks the person chooses, and as a clock with a mark a second. The page's script gives it the time and the colours of the look (`web/src/example/main.ts`), and
+//! screen. The page shows it twice, for show with the marks the person chooses, and as a clock with a mark a second. The
+//! page's script gives it the time and the colours of the look (`web/src/example/main.ts`), and
 //! `web/src/prosopon/canvas.ts` puts the fills on the page.
 
 use std::convert::Infallible;
