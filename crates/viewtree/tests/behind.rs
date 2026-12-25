@@ -405,3 +405,49 @@ fn a_press_on_a_lost_row() {
     page.take(&Step::Show);
     assert_eq!(page.dom.page(), fresh(&Rows::view(&without)));
 }
+
+proptest! {
+    /// A hidden page paints nothing, and its model, effects and listeners are those of a drawn page. Shown again it is
+    /// the view of the model now, and the reader is told of the rows that readings brought and they never saw: the rows
+    /// that each step of another kind finds there, or that the return does, beside those there were before the readings
+    /// and those on the page when it was hidden.
+    #[test]
+    fn a_hidden_page_is_the_view_of_the_model_when_it_is_shown(before in steps(), hidden in steps()) {
+        let (mut page, mut drawn) = (Page::open(), Page::open());
+        for step in &before {
+            page.take(step);
+            drawn.take(step);
+        }
+        while page.runtime.next_new().is_some() {}
+        let left = page.dom.page();
+        let kept = Book::drawn(page.runtime.seen());
+        let mut had = kept.clone();
+        let mut news = BTreeSet::new();
+        page.runtime.hide();
+        // The host looks at no hidden page.
+        for step in hidden.iter().filter(|step| matches!(step, Step::Hear(..) | Step::Press(_))) {
+            let found = Book::drawn(page.runtime.model());
+            page.take(step);
+            drawn.take(step);
+            match step {
+                Step::Press(_) | Step::Hear(_, Hearing::Asked | Hearing::Own | Hearing::Load) => {
+                    news.extend(&found - &had);
+                    had = Book::drawn(page.runtime.model());
+                }
+                Step::Hear(_, Hearing::Reading) | Step::Look(..) | Step::Show => {}
+            }
+            prop_assert_eq!(page.runtime.model(), drawn.runtime.model());
+            prop_assert_eq!(&page.told, &drawn.told);
+            prop_assert_eq!(&page.subs, &drawn.subs);
+            prop_assert_eq!(&page.dom.page(), &left);
+        }
+        page.take(&Step::Show);
+        prop_assert_eq!(page.dom.page(), fresh(&Rows::view(page.runtime.model())));
+        prop_assert_eq!(page.runtime.waiting(), 0);
+        let now = Book::drawn(page.runtime.model());
+        news.extend(&now - &had);
+        news.retain(|key| now.contains(key) && !kept.contains(key));
+        let told = if news.is_empty() { News::None } else { News::New { rows: u32::try_from(news.len()).expect("few") } };
+        prop_assert_eq!(page.runtime.news(), told);
+    }
+}

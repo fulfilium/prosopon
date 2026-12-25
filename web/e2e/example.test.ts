@@ -122,7 +122,7 @@ app.scene("the page waits while the program hears on, and Show draws it as it is
 // The page goes out of the document and comes back with its scroll position, as a tile does (`tiles.ts`).
 const leave = `(() => {
   const root = document.getElementById("root")
-  window.away = { root, parent: root.parentNode, next: root.nextSibling, y: scrollY }
+  window.away = { root, parent: root.parentNode, next: root.nextSibling, y: scrollY, at: performance.now() }
   root.remove()
   dispatchEvent(new Event("aside"))
   return true
@@ -154,7 +154,7 @@ for (const [name, at, text] of [["middle", 6, "100%"], ["middle-large", 6, "150%
     await app.page.screenshot(join(SHOTS, `return-${name}-1-before.png`));
     await app.page.evaluate(`(window.read = [...document.querySelectorAll(".line")].map((l) => l.textContent), true)`);
     await app.page.evaluate(leave);
-    await app.page.waitFor(`/^[2-9] new/.test(window.away.root.querySelector(".prosopon-standing span")?.textContent ?? "")`);
+    await app.page.waitFor(`performance.getEntriesByName("painter:step").filter((e) => e.startTime > window.away.at && e.detail.step.endsWith(" Tick")).length >= 2`);
     await app.page.evaluate(comeBack);
     await app.page.screenshot(join(SHOTS, `return-${name}-2-back.png`));
     assert.equal(await app.page.evaluate(top), before, "the reader's row is where it was");

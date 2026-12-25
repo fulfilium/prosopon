@@ -82,13 +82,34 @@ pub enum Source<S> {
     Slot(S),
 }
 
-/// Which model the lists of the page are a view of. The rest of the page is always of the model now.
+/// Which model the lists of the page are a view of. The rest of a drawn page is always of the model now.
 enum Picture<M> {
     /// The model now.
     Now,
     /// An older one: the view of the model now would change `rows` rows and move one that is in view. The page lacks
     /// `new` of them.
     Behind { model: M, rows: u32, new: u32 },
+    /// The model now, which nobody looks at, so its view is not built. The painter keeps the view the page had when
+    /// it was hidden.
+    Hidden(Owed<M>),
+}
+
+/// What a hidden page has to do when it is shown.
+enum Owed<M> {
+    /// Nothing: the painted view is of the model now.
+    Nothing,
+    /// To draw the model now, which adds no row that is new to the reader and not told.
+    View,
+    /// To draw the model now, and to tell the reader of the rows that the painted view lacks.
+    SincePage,
+    /// To draw the model now, and to tell the reader of the rows that the view of this model and the painted view lack.
+    Since(M),
+}
+
+/// The rows of `newest` that came since `before` and that `page` lacks: a row the reader had is not new to them, also
+/// when it left and came back.
+fn came<M: Clone>(before: &Node<M>, page: &Node<M>, newest: &Node<M>) -> BTreeSet<Path> {
+    &added(before, newest) & &added(page, newest)
 }
 
 pub struct Runtime<P: Program> {
@@ -193,10 +214,10 @@ impl<P: Program> Runtime<P> {
         &self.model
     }
 
-    /// The model the lists of the page are a view of.
+    /// The model the lists of the page are a view of; for a hidden page, of the view it is shown with.
     pub fn seen(&self) -> &P::Model {
         match &self.picture {
-            Picture::Now => &self.model,
+            Picture::Now | Picture::Hidden(_) => &self.model,
             Picture::Behind { model, .. } => model,
         }
     }
@@ -205,19 +226,20 @@ impl<P: Program> Runtime<P> {
     #[must_use]
     pub fn waiting(&self) -> u32 {
         match self.picture {
-            Picture::Now => 0,
+            Picture::Now | Picture::Hidden(_) => 0,
             Picture::Behind { rows, .. } => rows,
         }
     }
 
-    /// What the reader is told of what they cannot see.
+    /// What the reader is told of what they cannot see. A hidden page counts what came while it was hidden when it is
+    /// shown.
     #[must_use]
     pub fn news(&self) -> News {
         let unseen = count(self.unseen.len());
         match self.picture {
             Picture::Behind { rows, new: 0, .. } if unseen == 0 => News::Changed { rows },
-            Picture::Now if unseen == 0 => News::None,
-            Picture::Now => News::New { rows: unseen },
+            Picture::Now | Picture::Hidden(_) if unseen == 0 => News::None,
+            Picture::Now | Picture::Hidden(_) => News::New { rows: unseen },
             Picture::Behind { new, .. } => News::New {
                 rows: unseen.saturating_add(new),
             },
@@ -282,17 +304,19 @@ impl<P: Program> Runtime<P> {
         self.unseen.extend(added(before, &self.shown));
     }
 
-    /// Draws the model now, and the reader is told of what that adds.
+    /// Draws the model now on a page that somebody looks at, and the reader is told of what that adds.
     fn let_in(&mut self) -> Vec<Patch> {
         match self.picture {
-            Picture::Now => Vec::new(),
-            Picture::Behind { .. } => {
-                let before = self.shown.clone();
-                let patches = self.now();
-                self.tell(&before);
-                patches
-            }
+            Picture::Now | Picture::Hidden(_) => Vec::new(),
+            Picture::Behind { .. } => self.now_since(&self.shown.clone()),
         }
+    }
+
+    /// Draws the model now, and the reader is told of what that adds to `before`.
+    fn now_since(&mut self, before: &Node<P::Msg>) -> Vec<Patch> {
+        let patches = self.now();
+        self.tell(before);
+        patches
     }
 
     /// The step that drew `patches` and asked `effects`, with what takes the listeners to the model's.
@@ -314,13 +338,24 @@ impl<P: Program> Runtime<P> {
         patch::encode(&Painter::start(self.page()).1)
     }
 
-    /// What the page shows, a function of the two models.
+    /// What the page shows, a function of the two models; for a hidden page, what it showed last.
     fn page(&self) -> Node<P::Msg> {
-        let now = P::view(&self.model);
         match &self.picture {
-            Picture::Now => now,
-            Picture::Behind { model, .. } => hold(&P::view(model), &now),
+            Picture::Now => P::view(&self.model),
+            Picture::Behind { model, .. } => hold(&P::view(model), &P::view(&self.model)),
+            Picture::Hidden(_) => self.shown.clone(),
         }
+    }
+
+    /// Nobody looks at the page until [`Runtime::apply`]. The model takes each message as before, and no view is built
+    /// for a reading.
+    pub fn hide(&mut self) {
+        let owed = match std::mem::replace(&mut self.picture, Picture::Now) {
+            Picture::Now => Owed::Nothing,
+            Picture::Behind { .. } => Owed::SincePage,
+            Picture::Hidden(owed) => owed,
+        };
+        self.picture = Picture::Hidden(owed);
     }
 
     #[must_use]
@@ -355,15 +390,45 @@ impl<P: Program<Model: Clone>> Runtime<P> {
         (P::update(&mut self.model, msg), seen)
     }
 
+    /// What a hidden page owes once its model takes a message heard as `hearing`. The rows of a reading are news. Those
+    /// of any other message are not, so what is news by then is told first: that builds a view for a message that
+    /// follows a reading, and none for the readings.
+    fn owe(&mut self, hearing: Hearing) {
+        let Picture::Hidden(owed) = &self.picture else {
+            return;
+        };
+        let owed = match (hearing, owed) {
+            (Hearing::Reading, Owed::Nothing | Owed::SincePage) => Owed::SincePage,
+            (Hearing::Reading, Owed::View) => Owed::Since(self.model.clone()),
+            (Hearing::Reading, Owed::Since(_)) => return,
+            (Hearing::Asked | Hearing::Own | Hearing::Load, owed) => {
+                let arrived = match owed {
+                    Owed::Nothing | Owed::View => BTreeSet::new(),
+                    Owed::SincePage => added(&self.shown, &P::view(&self.model)),
+                    Owed::Since(model) => came(&P::view(model), &self.shown, &P::view(&self.model)),
+                };
+                self.unseen.extend(arrived);
+                Owed::View
+            }
+        };
+        self.picture = Picture::Hidden(owed);
+    }
+
     /// Draws the model now if that leaves the rows in view as the view of `seen` has them; else the lists stay
     /// those of `seen`. The rest of the page is of the model now either way, so it is there when the rows are weighed.
     fn weigh(&mut self, seen: P::Model) -> Vec<Patch> {
-        let now = P::view(&self.model);
-        let shown = match self.picture {
+        let view;
+        let older = match self.picture {
             // The view of `seen` is on the page already.
-            Picture::Now => hold(&self.shown, &now),
-            Picture::Behind { .. } => hold(&P::view(&seen), &now),
+            Picture::Now => &self.shown,
+            Picture::Behind { .. } => {
+                view = P::view(&seen);
+                &view
+            }
+            Picture::Hidden(_) => return Vec::new(),
         };
+        let now = P::view(&self.model);
+        let shown = hold(older, &now);
         match still(&shown, &now, &self.window) {
             Still::Taken => {
                 self.picture = Picture::Now;
@@ -386,6 +451,7 @@ impl<P: Program<Model: Clone>> Runtime<P> {
     /// A message the person did not make. The model takes it and its effects go; the page shows it when that leaves the
     /// rows in view as they were.
     pub fn reading(&mut self, msg: P::Msg) -> Sent<P> {
+        self.owe(Hearing::Reading);
         let (effects, seen) = self.heard(msg);
         let patches = self.weigh(seen);
         self.stepped(patches, effects).printed()
@@ -412,37 +478,54 @@ impl<P: Program<Model: Clone>> Runtime<P> {
             Hearing::Reading | Hearing::Load => P::unanswered(model),
         };
         let before = unanswered(&self.model);
-        // What waits is told apart from what an answer of theirs, or their own change, brings.
-        let was = match (hearing, &self.picture) {
-            (Hearing::Asked | Hearing::Own, Picture::Behind { .. }) => P::view(&self.model),
-            (Hearing::Asked | Hearing::Own, Picture::Now)
-            | (Hearing::Reading | Hearing::Load, Picture::Now | Picture::Behind { .. }) => {
-                self.shown.clone()
+        let answers = |model: &P::Model| !before.is_subset(&unanswered(model));
+        let (effects, mut patches, answers) = match (&self.picture, hearing) {
+            (Picture::Hidden(_), _) => {
+                self.owe(hearing);
+                let effects = P::update(&mut self.model, msg);
+                (effects, Vec::new(), answers(&self.model))
+            }
+            (Picture::Behind { model, .. }, Hearing::Asked) => {
+                let older = model.clone();
+                let was = P::view(&self.model);
+                let effects = P::update(&mut self.model, msg.clone());
+                let patches = self.answered(older, &was, msg);
+                (effects, patches, answers(&self.model))
+            }
+            (Picture::Now, _)
+            | (Picture::Behind { .. }, Hearing::Reading | Hearing::Own | Hearing::Load) => {
+                let waited = match hearing {
+                    Hearing::Own => added(&self.shown, &P::view(&self.model)),
+                    Hearing::Asked | Hearing::Reading | Hearing::Load => BTreeSet::new(),
+                };
+                let (effects, seen) = self.heard(msg.clone());
+                let answers = answers(&self.model);
+                let patches = match hearing {
+                    // It may bring rows of somebody else's with its answer.
+                    Hearing::Reading if answers => {
+                        let before = self.shown.clone();
+                        let patches = self.both(msg);
+                        self.tell(&before);
+                        patches
+                    }
+                    Hearing::Own => {
+                        // The paint drops those that the message does not draw.
+                        self.unseen.extend(waited);
+                        self.both(msg)
+                    }
+                    Hearing::Asked | Hearing::Load => self.both(msg),
+                    Hearing::Reading => self.weigh(seen),
+                };
+                (effects, patches, answers)
             }
         };
-        let (effects, seen) = self.heard(msg.clone());
-        let answers = !before.is_subset(&unanswered(&self.model));
-        let (patches, whose) = match hearing {
-            // It may bring rows of somebody else's with its answer.
-            Hearing::Reading if answers => {
-                let patches = self.both(msg);
-                self.tell(&was);
-                (patches, Whose::Person)
-            }
-            Hearing::Load if answers => (self.both(msg), Whose::Person),
-            Hearing::Asked => (self.answered(&was, msg), Whose::Person),
-            Hearing::Own => {
-                // The paint drops those that the message does not draw.
-                self.unseen.extend(added(&self.shown, &was));
-                (self.both(msg), Whose::Person)
-            }
-            Hearing::Load => (self.both(msg), Whose::Outside),
-            Hearing::Reading => (self.weigh(seen), Whose::Outside),
-        };
-        let (patches, whose) = if speaks {
-            ([patches, self.let_in()].concat(), Whose::Person)
-        } else {
-            (patches, whose)
+        if speaks {
+            patches.extend(self.let_in());
+        }
+        let whose = match hearing {
+            Hearing::Asked | Hearing::Own => Whose::Person,
+            Hearing::Reading | Hearing::Load if answers || speaks => Whose::Person,
+            Hearing::Reading | Hearing::Load => Whose::Outside,
         };
         (self.stepped(patches, effects).printed(), whose)
     }
@@ -479,7 +562,7 @@ impl<P: Program<Model: Clone>> Runtime<P> {
             self.writes.pop_front();
         }
         match whose {
-            Whose::Person => self.apply(),
+            Whose::Person => patch::encode(&self.let_in()),
             Whose::Outside => Vec::new(),
         }
     }
@@ -502,6 +585,7 @@ impl<P: Program<Model: Clone>> Runtime<P> {
     /// A step of the person's own. A handler belongs to the page, so while the page is behind, `msg` was said of the
     /// older model: that one takes it too and the page shows it at once, while the effects are those of the model now.
     pub fn own(&mut self, msg: P::Msg) -> Sent<P> {
+        self.owe(Hearing::Own);
         let effects = P::update(&mut self.model, msg.clone());
         let patches = self.both(msg);
         self.stepped(patches, effects).printed()
@@ -512,6 +596,7 @@ impl<P: Program<Model: Clone>> Runtime<P> {
     fn both(&mut self, msg: P::Msg) -> Vec<Patch> {
         match &self.picture {
             Picture::Now => self.now(),
+            Picture::Hidden(_) => Vec::new(),
             Picture::Behind { model, .. } => {
                 let mut seen = model.clone();
                 drop(P::update(&mut seen, msg));
@@ -520,29 +605,39 @@ impl<P: Program<Model: Clone>> Runtime<P> {
         }
     }
 
-    /// Shows the answer `msg` to what the person asked, which the model has taken and whose view was `was`. An ask that
-    /// was made from what waits names what the older model does not know, so that model drops the answer. Its view then
-    /// stays, and the page shows the model now if the answer changed that.
-    fn answered(&mut self, was: &Node<P::Msg>, msg: P::Msg) -> Vec<Patch> {
-        let dropped = match &self.picture {
-            Picture::Now => false,
-            Picture::Behind { model, .. } => {
-                let mut seen = model.clone();
-                drop(P::update(&mut seen, msg.clone()));
-                alike(&P::view(model), &P::view(&seen))
-            }
-        };
-        if dropped && !alike(was, &P::view(&self.model)) {
-            self.unseen.extend(added(&self.shown, was));
-            self.now()
-        } else {
-            self.both(msg)
+    /// Shows the answer `msg` to what the person asked, on a page that `older` draws. The model has taken
+    /// it, and its view was `was`. An ask that was made from what waits names what the older model does not know, so
+    /// that model drops the answer. When the answer changes the view of the model now and not that of `older`, the page
+    /// shows the model now.
+    fn answered(&mut self, older: P::Model, was: &Node<P::Msg>, msg: P::Msg) -> Vec<Patch> {
+        let now = P::view(&self.model);
+        let page = P::view(&older);
+        let mut seen = older;
+        drop(P::update(&mut seen, msg));
+        if alike(was, &now) || !alike(&page, &P::view(&seen)) {
+            return self.weigh(seen);
         }
+        self.unseen.extend(added(&self.shown, was));
+        self.now()
     }
 
-    /// Shows the model now, whatever that moves; the patches.
+    /// Shows the model now, whatever that moves; the patches. Somebody looks at the page from now on, if it was hidden.
     pub fn apply(&mut self) -> Vec<u8> {
-        patch::encode(&self.let_in())
+        let patches = match std::mem::replace(&mut self.picture, Picture::Now) {
+            Picture::Now | Picture::Hidden(Owed::Nothing) => Vec::new(),
+            Picture::Hidden(Owed::View) => self.now(),
+            Picture::Behind { .. } | Picture::Hidden(Owed::SincePage) => {
+                self.now_since(&self.shown.clone())
+            }
+            Picture::Hidden(Owed::Since(model)) => {
+                let page = self.shown.clone();
+                let patches = self.now();
+                self.unseen
+                    .extend(came(&P::view(&model), &page, &self.shown));
+                patches
+            }
+        };
+        patch::encode(&patches)
     }
 
     /// The rows in view are those the painted elements `ids` name, and the browser keeps `anchor` in its place
@@ -553,7 +648,7 @@ impl<P: Program<Model: Clone>> Runtime<P> {
             self.unseen.remove(path);
         }
         match &self.picture {
-            Picture::Now => Vec::new(),
+            Picture::Now | Picture::Hidden(_) => Vec::new(),
             Picture::Behind { model, .. } => {
                 let patches = self.weigh(model.clone());
                 patch::encode(&patches)
