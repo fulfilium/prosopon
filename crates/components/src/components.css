@@ -2072,8 +2072,8 @@ body:has(#view.tiled) {
   text-wrap: balance;
 }
 
-/* A page to write on (`Body::Writing`): one line keeps the way back, the title and an act beside it in view, and the body
-   ends where the field at the foot begins, however short it is. */
+/* A page to write on (`Body::Writing`): the way back, the title and an act beside it stay in view, and the body ends where
+   the field at the foot begins, however short it is. */
 .shell.writing {
   display: flex;
   flex-direction: column;
@@ -2081,31 +2081,40 @@ body:has(#view.tiled) {
   padding-block: 0 var(--s-with);
 }
 
+/* A title that fits on one line stands between the two ends; a longer one has the whole width, under them. */
 .writing > .shell-bar {
   position: sticky;
   top: 0;
   z-index: 1;
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   margin-block: 0;
   padding-block: var(--s-with);
   background: var(--ground);
 }
 
+.writing > .shell-bar > .bar-end {
+  display: flex;
+  flex: 1 1 0;
+  min-width: max-content;
+}
+
+.writing > .shell-bar > .bar-end:last-child {
+  justify-content: flex-end;
+}
+
 .writing > .shell-bar > .titled {
-  grid-column: 2;
+  flex: 0 1 auto;
+  max-width: 100%;
   min-width: 0;
   text-align: center;
 }
 
-.writing > .shell-bar > .button {
-  grid-row: 1;
-  justify-self: start;
-}
-
-.writing > .shell-bar > .titled ~ .button {
-  justify-self: end;
+/* With an act beside it a long title would part the two ends, so it goes under both. */
+.writing > .shell-bar:has(> .bar-end:last-child > .button) > .titled {
+  order: 1;
+  flex-basis: 100%;
 }
 
 .writing > .shell-bar .title {

@@ -1,6 +1,8 @@
+use std::num::NonZeroU8;
+
 use crate::button::{button, main_act, way_back};
 use crate::catalogue::Catalogued;
-use crate::field::{Field, Kind, field_within};
+use crate::field::{Field, Kind, Unkeyed, field_within};
 use crate::go::Go;
 use crate::label::Label;
 use crate::title::Title;
@@ -136,7 +138,8 @@ pub fn page<A: Clone + 'static>(
         Body::Writing(body, Write(write)) => {
             return view! {
                 Section "shell writing" [
-                    view! { Div "shell-bar" [back, title, beside] },
+                    // Two ends of one width keep the title in the middle, so each stands though it holds nothing.
+                    view! { Div "shell-bar" [view! { Div "bar-end" [back] }, title, view! { Div "bar-end" [beside] }] },
                     body,
                     view! { Div "write-foot" {Attr::Data("foot") => "bar"} [write] },
                 ]
@@ -152,6 +155,23 @@ pub fn page<A: Clone + 'static>(
             body,
         ]
     }
+}
+
+/// A page to write on, with an empty field at its foot.
+fn writing(title: &str, bar: Bar<()>) -> Node<()> {
+    let lines = Unkeyed::Lines {
+        most: NonZeroU8::MIN.saturating_add(5),
+    };
+    let words = Field::new("answer", "Answer", lines, "");
+    let send = Err("Write an answer first".to_owned());
+    page(
+        title,
+        bar,
+        Body::Writing(
+            crate::sentence("Two cups of flour, one egg."),
+            Write::new(&words, |_| (), "Send", send),
+        ),
+    )
 }
 
 /// The frame in each of its states.
@@ -229,6 +249,28 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
                     "Recipes",
                     Back::Nowhere,
                     Body::Acting(long(), "Add".into(), Ok(Go::Link("#/add".into()))),
+                ),
+            ),
+            (
+                "to write on, under a short title",
+                writing(
+                    "Grace",
+                    Back::To("Talks".into(), Go::Link("#/".into())).into(),
+                ),
+            ),
+            (
+                "to write on, under a question",
+                writing(
+                    "What shall we cook when the guests come on Friday?",
+                    Back::To("Talks".into(), Go::Link("#/".into())).into(),
+                ),
+            ),
+            (
+                "to write on, under a question, with an act beside the way back",
+                writing(
+                    "What shall we cook when the guests come on Friday?",
+                    Back::To("Talks".into(), Go::Link("#/".into()))
+                        .beside("Edit", Go::Link("#/edit".into())),
                 ),
             ),
         ],
