@@ -2138,8 +2138,8 @@ body:has(#view.tiled) {
 
 /* A talk grows from its foot: it takes the height its page has to spare, through the boxes and columns that hold it.
    Every other body is read from its top. */
-.writing > .shell-bar + *:has(.talk),
-.writing > .shell-bar + * :has(.talk):not(.layout-row, .layout-halves, .layout-stack, .layout-tiles) {
+.writing > .shell-bar + :is(.layout-column, :not([class])):has(.talk),
+.writing > .shell-bar + * :is(.layout-column, :not([class])):has(.talk) {
   display: flex;
   flex-direction: column;
 }
