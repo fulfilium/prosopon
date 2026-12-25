@@ -2626,6 +2626,11 @@ body:has(#view.tiled) {
   grid-area: scale;
 }
 
+/* With no scale between them the press stands under the value's words, and takes no room from them. */
+.item:has(> .item-value):not(:has(> .scale)) > .item-press {
+  margin-top: var(--s-near);
+}
+
 /* Under a bar, facts would otherwise begin on it. */
 .item > .scale + .facts {
   margin-block-start: var(--s-near);
