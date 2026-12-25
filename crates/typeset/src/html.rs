@@ -14,28 +14,10 @@ pub struct Html {
 impl Typesetter {
     /// Compiles the file at `main` to one HTML document.
     pub fn compile_html(&mut self, main: &str) -> Result<Html, Vec<Diagnostic>> {
-        let world = self
-            .project
-            .world(main)
-            .map_err(|e| vec![Diagnostic::error(e)])?;
-        let warned = typst::compile::<HtmlDocument>(&world);
-        let warnings = warned
-            .warnings
-            .iter()
-            .map(|diagnostic| Diagnostic::of(&world, diagnostic))
-            .collect::<Vec<_>>();
-        let encoded = warned
-            .output
-            .and_then(|document| typst_html::html(&document, &HtmlOptions { pretty: false }));
-        let compiled = match encoded {
-            Ok(html) => Ok(Html { html, warnings }),
-            Err(errors) => Err(warnings
-                .into_iter()
-                .chain(errors.iter().map(|d| Diagnostic::of(&world, d)))
-                .collect()),
-        };
-        typst::comemo::evict(10);
-        compiled
+        let (html, warnings) = self.project.compile(main, |document: HtmlDocument| {
+            typst_html::html(&document, &HtmlOptions { pretty: false })
+        })?;
+        Ok(Html { html, warnings })
     }
 }
 
