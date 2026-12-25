@@ -24,8 +24,8 @@ pub fn sampling_commutes<C, A, B, O, F, G>(
     A: Clone + PartialEq + Debug,
     B: Clone + PartialEq + Debug,
     O: PartialEq + Debug,
-    F: Fn(Time) -> A,
-    G: Fn(Time) -> B,
+    F: Fn(Time<C>) -> A,
+    G: Fn(Time<C>) -> B,
 {
     let (every_left, every_right) = (left(), right());
     let every: Vec<(A, B)> = runner()
