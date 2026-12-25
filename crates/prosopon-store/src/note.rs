@@ -19,17 +19,24 @@ impl Run {
     }
 }
 
-/// The runs of `note`, none for an empty one. A link is an `http` or `https` address in ASCII with a host and no user
-/// before it. Anything else, `javascript:` included, stays words.
+/// The runs of `note` without the blank space around it, none for a blank one. A link is an `http` or `https` address
+/// in ASCII with a host and no user before it. Anything else, `javascript:` included, stays words.
 #[must_use]
 pub fn runs(note: &str) -> Vec<Run> {
+    let note = note.trim();
     let mut runs = Vec::new();
     let mut taken = 0;
+    // The end of the last stretch read as an address. No other is read inside it, so a note is read in linear time.
+    let mut past = 0;
     for (start, _) in note.match_indices("http") {
-        if start < taken {
+        if start < past {
             continue;
         }
-        if let Some(address) = address_at(note, start) {
+        let Some(stretch) = stretch_at(note, start) else {
+            continue;
+        };
+        past = start + stretch.len();
+        if let Some(address) = address_of(stretch, &note[past..]) {
             if start > taken {
                 runs.push(Run::Words(note[taken..start].to_owned()));
             }
@@ -43,7 +50,8 @@ pub fn runs(note: &str) -> Vec<Run> {
     runs
 }
 
-fn address_at(note: &str, start: usize) -> Option<&str> {
+/// What could be an address from `start` on: a scheme that begins a word, and the ASCII that follows it.
+fn stretch_at(note: &str, start: usize) -> Option<&str> {
     let rest = &note[start..];
     let inside_a_word = note[..start].ends_with(|c: char| c.is_ascii_alphanumeric());
     if inside_a_word || !(rest.starts_with("https://") || rest.starts_with("http://")) {
@@ -52,11 +60,18 @@ fn address_at(note: &str, start: usize) -> Option<&str> {
     let end = rest
         .find(|c: char| !c.is_ascii_graphic() || "<>\"`{}|\\^".contains(c))
         .unwrap_or(rest.len());
-    // A letter of another script right after means the address goes on, and half of it is another place.
-    if rest[end..].starts_with(|c: char| !c.is_ascii() && c.is_alphanumeric()) {
+    Some(&rest[..end])
+}
+
+/// The address a stretch holds, where `after`, the rest of the note, does not carry it on.
+fn address_of<'a>(stretch: &'a str, after: &str) -> Option<&'a str> {
+    // Any other character right after may be part of the address, and half of it is another place.
+    let ends_here =
+        |c: char| c.is_ascii() || c.is_whitespace() || "。、，．；：！？）】」』”’»…—–".contains(c);
+    if after.starts_with(|c| !ends_here(c)) {
         return None;
     }
-    let address = without_punctuation(&rest[..end]);
+    let address = without_punctuation(stretch);
     let url = Url::parse(address).ok()?;
     (url.host().is_some() && url.username().is_empty() && url.password().is_none())
         .then_some(address)
@@ -64,13 +79,21 @@ fn address_at(note: &str, start: usize) -> Option<&str> {
 
 /// `address` without the punctuation of the sentence around it. A closing bracket stays when the address opened it.
 fn without_punctuation(mut address: &str) -> &str {
-    let unopened = |address: &str, open, close| {
-        address.ends_with(close) && address.matches(close).count() > address.matches(open).count()
+    let unopened = |open, close| {
+        address
+            .matches(close)
+            .count()
+            .saturating_sub(address.matches(open).count())
     };
-    while address.ends_with(['.', ',', ';', ':', '!', '?', '\''])
-        || unopened(address, '(', ')')
-        || unopened(address, '[', ']')
-    {
+    let mut round = unopened('(', ')');
+    let mut square = unopened('[', ']');
+    while let Some(last) = address.chars().next_back() {
+        match last {
+            '.' | ',' | ';' | ':' | '!' | '?' | '\'' => {}
+            ')' if round > 0 => round -= 1,
+            ']' if square > 0 => square -= 1,
+            _ => break,
+        }
         address = &address[..address.len() - 1];
     }
     address
@@ -124,6 +147,7 @@ mod tests {
             "https://example.test/caf\u{e9}",
             "https://ex\u{430}mple.test/",
             "xhttps://example.test/",
+            "https://example.test\u{200d}.elsewhere.test",
         ] {
             assert_eq!(links(note), Vec::<String>::new(), "{note}");
         }
@@ -135,7 +159,7 @@ mod tests {
             note in "((https?://|javascript:|http)?[a-z0-9./()@?:, \n<\"é\u{202e}-]{0,12}){0,6}",
         ) {
             let runs = runs(&note);
-            prop_assert_eq!(runs.iter().map(Run::text).collect::<String>(), note);
+            prop_assert_eq!(runs.iter().map(Run::text).collect::<String>(), note.trim());
             for run in &runs {
                 prop_assert!(!run.text().is_empty());
                 if let Run::Link(to) = run {
