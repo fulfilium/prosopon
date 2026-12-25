@@ -2373,6 +2373,52 @@ body:has(#view.tiled) {
   height: 100%;
 }
 
+/* A film (`film`) has its shape before it loads, and all that `web/src/prosopon/film.ts` puts in the box lies in that
+ * shape, so nothing it says moves the page. */
+.film {
+  position: relative;
+  width: 100%;
+  aspect-ratio: var(--shape);
+  overflow: hidden;
+  background: var(--fill);
+}
+
+/* A film's own edge divides it from the rows beside it. */
+.pile > :has(> .film)::before,
+.pile > :has(> .film) + *::before {
+  content: none;
+}
+
+.film :is(video, canvas) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.film-press {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: fit-content;
+  height: fit-content;
+  background: var(--raised);
+}
+
+.film-refused {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  margin: 0;
+  padding: var(--s-with);
+  overflow: auto;
+  color: var(--note);
+  text-align: center;
+  text-wrap: balance;
+}
+
 /* A number as a picture (`Places`, `steps`). A place is a box from the start of a scale to `--p`, a share of the scale's
    length: a bar fills the box, and what marks a place stands at its end. */
 .item > .scale {
