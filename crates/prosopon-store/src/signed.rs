@@ -99,7 +99,7 @@ impl<E: Schema> Part<E> {
             if most {
                 *proof = Proof::through(&self.dag, &under(root), checks);
             } else {
-                proof.grow(&self.dag, &taken);
+                proof.grow(&self.dag, &taken, checks);
             }
         }
     }

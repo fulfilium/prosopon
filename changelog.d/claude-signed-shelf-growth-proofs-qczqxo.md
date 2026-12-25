@@ -1,0 +1,4 @@
+# Changelog
+
+- Breaking: the Prodrome is at revision 204835c2 (its `docs/UPGRADING.md` entries 24 to 27), and `prosopon_prodrome` and `prosopon_prodrome_json` export its new shapes. No stored byte changes. To upgrade, move your Prodrome pin to 204835c29139afb3cd29beeb871690ad62fd21b8, the same revision as this library, and fix what does not compile. A `TodoEvent` is a `header` (todo, instant, actor) and a `kind` (`EventKind`): match on `event.kind` and read `event.header`. A body whose stored form you wrote by hand moves `NAME`, `EVENTS`, `fields` and `parse` into an `impl Stored`. `Proof::grow` takes the shelf's `Checks` as its third argument.
+- Two short texts for one todo, added under one id on two copies of a store, are now a content conflict in the Prodrome's reading. The viewer's page draws such a todo as before.

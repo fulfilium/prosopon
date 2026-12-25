@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 use prodrome::composed::Composed;
 use prodrome::dag::{Absent, Excluded, Unread as Unparsed};
-use prodrome::event::{Hash, TodoEvent};
+use prodrome::event::{EventKind, Hash, TodoEvent};
 use prodrome::fold;
 use prodrome::fpl::{self, FplError, Lack, Prodrome, Stores as Members};
 use prodrome::groups::{self, Groups, Located, Moves, Plan, Root};
@@ -177,10 +177,10 @@ fn texts(folded: &registers::Folded<TodoEvent<Todo>>, now: Datetime) -> BTreeMap
     for (genesis, prodrome) in folded.prodromes() {
         for (todo, stamps) in prodrome {
             for stamp in stamps {
-                if let TodoEvent::Created(created) = &*stamp.event {
+                if let EventKind::Created { text, .. } = &stamp.event.kind {
                     texts.insert(
                         (fold::prodrome_of(genesis.as_ref()), todo.clone()),
-                        created.text.clone(),
+                        text.clone(),
                     );
                 }
             }
@@ -337,9 +337,9 @@ impl Reading<'_> {
                 .stream(&entry.genesis, &entry.key)
                 .iter()
                 .map(|stamp| Event {
-                    at: fpl::iso(fpl::instant_of(stamp.event.at())),
+                    at: fpl::iso(fpl::instant_of(stamp.event.header.at)),
                     kind: stamp.event.kind_name(),
-                    actor: stamp.event.actor().as_str().to_owned(),
+                    actor: stamp.event.header.actor.as_str().to_owned(),
                     note: runs(note(&stamp.event)),
                     object: stamp.name,
                 })
@@ -350,16 +350,16 @@ impl Reading<'_> {
 
 /// The note of an event. A record's is the note its content carries.
 fn note(event: &TodoEvent<Todo>) -> &str {
-    match event {
-        TodoEvent::Created(e) => &e.note,
-        TodoEvent::Completed(e)
-        | TodoEvent::Cancelled(e)
-        | TodoEvent::Reopened(e)
-        | TodoEvent::Tended(e) => &e.note,
-        TodoEvent::SpecRevised(e) => &e.note,
-        TodoEvent::EffectsRevised(e) => &e.note,
-        TodoEvent::EntryRevised(e) => &e.note,
-        TodoEvent::Authored(e) => &e.payload.note,
+    match &event.kind {
+        EventKind::Created { note, .. }
+        | EventKind::Completed { note }
+        | EventKind::Cancelled { note }
+        | EventKind::Reopened { note }
+        | EventKind::Tended { note }
+        | EventKind::SpecRevised { note, .. }
+        | EventKind::EffectsRevised { note, .. } => note,
+        EventKind::EntryRevised(e) => &e.note,
+        EventKind::Authored(payload) => &payload.note,
     }
 }
 
