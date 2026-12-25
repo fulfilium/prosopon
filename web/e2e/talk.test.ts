@@ -1,7 +1,8 @@
 /**
  * The end of a talk as the runtime holds it (`web/src/prosopon/scroll.ts`), with the phone's keyboard at the foot of the
- * window (`floor.ts`), under the real stylesheet. The page is what `components::talk` draws in a `Body::Writing`, and the
- * scene plays the program: it adds a message and settles the step, as `run.ts` does.
+ * window (`floor.ts`), under the real stylesheet. The page is written by hand after what `components::talk` draws in a
+ * `Body::Writing`, and the scene plays the program: it adds a message and settles the step. Which rows wait for the reader
+ * is Rust's to say (`crates/viewtree/tests/behind.rs`).
  */
 
 import assert from "node:assert/strict";
@@ -43,6 +44,10 @@ writeFileSync(
     // One step of a program: the messages it adds at the end, and whose step it is.
     // Answers whether the reader sent one, on which a page shows what waited.
     step: (cause, ...said) => { list.append(...said.map(([side, words]) => row(side, words))); return scroll.settle(box, cause) },
+    // The reader sends one while a message of somebody else's came that is later than theirs.
+    before: words => { list.lastElementChild.before(row("mine", words)); return scroll.settle(box, "Press") },
+    // A step that is drawn while the page is hidden is not settled; the foot is measured when the page is shown.
+    hidden: (...said) => { root.hidden = true; list.append(...said.map(([side, words]) => row(side, words))); root.hidden = false; dispatchEvent(new Event("resize")) },
     // How far the last message ends above the box to write in, and where it begins below the bar.
     gap: () => Math.round(foot.getBoundingClientRect().top - list.lastElementChild.getBoundingClientRect().bottom),
     begins: () => Math.round(list.lastElementChild.getBoundingClientRect().top - document.querySelector(".shell-bar").getBoundingClientRect().bottom),
@@ -86,6 +91,23 @@ app.scene("a message that comes to a reader at the end comes into view, and move
   assert.equal(await drawn("t.top(12)"), at, "what the reader reads stays where it was");
   assert.equal(await run(`return t.step("Press", ["mine", "Yes"])`), true, "what waited is shown with it");
   assert.equal(await drawn("t.gap()"), gap, "the reader's own message shows the end");
+});
+
+app.scene("what the reader sends shows the end, also when another person's message is later than theirs", async () => {
+  const gap = await opened();
+  await app.page.wheel(-900);
+  await app.page.scrollSettled();
+  assert.equal(await run(`return t.before("Yes")`), true);
+  assert.equal(await drawn("t.gap()"), gap);
+});
+
+app.scene("a talk that was drawn while its page was hidden opens at its end when the page is shown", async () => {
+  await app.page.viewport(PHONE[0], PHONE[1]);
+  await app.page.navigate(BASE);
+  await app.page.waitFor(`typeof window.talk === "object"`);
+  await run(`t.hidden(...Array.from({ length: 30 }, (_, i) => ["theirs", "Message " + i]))`);
+  const gap = await drawn<number>("t.gap()");
+  assert.ok(gap >= 0 && gap < 60, `${gap} px`);
 });
 
 app.scene("a message that is higher than the window shows its beginning", async () => {

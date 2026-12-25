@@ -2,9 +2,9 @@
 // page asks for (`Effect::Scroll`), the room beneath the end that a page reserves (`data-room`), and the end of the talk
 // that a page shows (`role="log"`).
 //
-// A reader holds one place on the page, and what is not theirs leaves it where it stands. With the last message in view
-// the place is the end of the talk, so a message that comes there comes into view. Otherwise it is what `still.ts` and the
-// browser's anchoring keep, and a message that comes is told as news.
+// A reader holds one place on the page, and only the reader moves it. With the end of a talk in view, that end is the
+// place, so a message that comes there comes into view. Otherwise the place is what `still.ts` and the browser's anchoring
+// keep, and a message that comes is told as news.
 
 import type { Scroll } from "../wire/generated/viewtree"
 
@@ -65,9 +65,11 @@ export namespace scroll {
   const top = (box: Element): number => (page(box) ? 0 : box.getBoundingClientRect().top)
   // A part of the screen, in the viewport's points.
   export type View = { readonly top: number; readonly bottom: number }
+  // The window's height without the on-screen keyboard's, as the higher of its two readings: with the address bar gone Chrome
+  // leaves its height out of `clientHeight`, and Safari may take the keyboard off `innerHeight`.
+  export const tall = (): number => Math.max(window.innerHeight, document.documentElement.clientHeight)
   // Where the box is.
-  export const view = (box: Element): View =>
-    page(box) ? { top: 0, bottom: window.innerHeight } : box.getBoundingClientRect()
+  export const view = (box: Element): View => (page(box) ? { top: 0, bottom: tall() } : box.getBoundingClientRect())
   const shownAt = (b: Element, n: Element): number => n.getBoundingClientRect().top - top(b)
   const offsetOf = (b: Element, n: Element): number => shownAt(b, n) + b.scrollTop
   const nodeOf = (root: Element, field: string): Element | null => root.querySelector(`[data-field="${CSS.escape(field)}"]`)
@@ -96,7 +98,7 @@ export namespace scroll {
 
   // A window's height while a page reserves it; otherwise what is `kept`.
   // A room not held only shrinks, so one already gone stays gone without reading the layout: a step's patches are then
-  // laid out once, by the browser's frame, and never forced by the step that made them.
+  // laid out once, by the browser's frame, and not forced by this.
   const reserve = (b: Box): void => {
     const room = roomOf(b.box)
     if (room === null) return void (b.placed.type === "Top" && elsewhere(b), (b.room = 0))
@@ -140,13 +142,14 @@ export namespace scroll {
     return logs.length === 1 && roomOf(box)?.dataset["room"] !== "held" ? logs[0] : undefined
   }
 
-  // The messages a talk had when it was last measured: its first and last, and how high the last was.
-  type Said = { readonly first: Element; readonly last: Element; readonly height: number }
+  // The messages a talk had when it was last measured: its first and last, how high the last was, and how many of them
+  // are the reader's own.
+  type Said = { readonly first: Element; readonly last: Element; readonly height: number; readonly mine: number }
   const saids = new WeakMap<Element, Said>()
   const saidOf = (log: Element): Said | undefined => {
     const rows = log.querySelector(":scope > ul")
     const [first, last] = [rows?.firstElementChild, rows?.lastElementChild]
-    return first && last ? { first, last, height: last.getBoundingClientRect().height } : undefined
+    return first && last ? { first, last, height: last.getBoundingClientRect().height, mine: log.getElementsByClassName("mine").length } : undefined
   }
 
   // How far the talk's end is above the end of what the box shows.
@@ -154,7 +157,14 @@ export namespace scroll {
 
   const drawn = (log: Element): boolean => log.getClientRects().length > 0
 
-  // Puts a held end back where it stood, going down by no more than `most`, and takes hold of one that is in view.
+  const toEnd = (b: Box, log: Element): void => {
+    forgotten(b)
+    elsewhere(b)
+    b.box.scrollTop -= above(b.box, log) - parseFloat(getComputedStyle(log).scrollMarginBottom)
+  }
+
+  // Puts a held end back where it stood, going down by no more than `most`, and takes hold of one that is in view. A talk
+  // seen for the first time opens at its end.
   const hold = (b: Box, most = Number.POSITIVE_INFINITY): void => {
     if (b.placed.type === "Top") return
     const log = talkOf(b.box)
@@ -165,6 +175,7 @@ export namespace scroll {
       if (Math.abs(by) >= 1) b.box.scrollTop += by
     }
     const said = saidOf(log)
+    if (said !== undefined && !saids.has(log)) toEnd(b, log)
     if (said === undefined) saids.delete(log)
     else saids.set(log, said)
     const y = above(b.box, log)
@@ -244,25 +255,19 @@ export namespace scroll {
   // Whose a step is: a press or a word typed on the page, the press on "Show", or what the page was told.
   export type Cause = "Press" | "Show" | "Told"
 
-  // After a step's patches. A talk drawn for the first time opens at its end, and a message the reader sends shows it. A
-  // message that comes to a held end comes into view, up to its beginning when it is higher than the box. Answers whether
-  // the reader sent one: they have then left the place that rows waited for.
+  // After a step's patches. A message the reader sends shows the end. One that comes to a held end comes into view, up to
+  // its beginning when it is higher than the box. Answers whether the reader sent one: they have then left the place that
+  // rows waited for.
   export const settle = (box: Element, cause: Cause): boolean => {
     const b = of_(box)
     reserve(b)
     const log = talkOf(box)
+    const had = log === undefined ? undefined : saids.get(log)
     const now = log === undefined ? undefined : saidOf(log)
-    if (b.placed.type === "Top" || log === undefined || now === undefined) return (hold(b), false)
-    const had = saids.get(log)
-    const opens = had === undefined || !(log.contains(had.first) || log.contains(had.last))
-    const sent = !opens && cause === "Press" && now.last !== had.last && now.last.querySelector(":scope > .mine") !== null
-    if (opens || sent) {
-      forgotten(b)
-      elsewhere(b)
-      box.scrollTop -= above(box, log) - parseFloat(getComputedStyle(log).scrollMarginBottom)
-      hold(b)
-      return sent
-    }
+    if (b.placed.type === "Top" || log === undefined || had === undefined || now === undefined) return (hold(b), false)
+    if (!log.contains(had.first) && !log.contains(had.last)) return (saids.delete(log), hold(b), false) // another talk
+    // Earlier messages that a press brings stand before the first.
+    if (cause === "Press" && now.first === had.first && now.mine > had.mine) return (toEnd(b, log), hold(b), true)
     const came = had.last === now.last && now.height > had.height ? now.last : had.last.nextElementSibling
     hold(b, came === null ? undefined : Math.max(0, came.getBoundingClientRect().top - open(box).top))
     return false
