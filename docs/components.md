@@ -598,7 +598,7 @@ surface function defined on a structure of §3.
 | 5 | button with busy state, tone and children (13; 58) | `button(words, act)`; `button(words, act).tone(Tone::Destructive)`; `button_with(nodes, act)` | a leaf; busy is the press's gap, drawn by `over`, never an argument | `Button`, no busy, tone or children |
 | 6 | list row (12; 133) | `item(title).press(label, act)`; slots for a lead and a trail are left | a leaf, made a part by the traversal | **done**, with row 9 |
 | 7 | section heading with a count (12; 88) | `section(words, body)` | layout; the heading level is always 2, under the page's title | **done**, without a count |
-| 8 | reference link (12; 57) | `link(words, Route::Book(id))` | a route prism's `review`, so a link cannot name a route that does not parse | none |
+| 8 | reference link (12; 57) | `link(words, Route::Book(id))` | a route prism's `review`, so a link cannot name a route that does not parse | **done** in a `sentence`, with an address as a string where a route is wanted |
 | 9 | card (9; 66) | `item(title).opens(go)`: the row and the card are one piece | a leaf, made a part by the traversal | **done**, with row 6 |
 | 10 | chip row, many lit (8) | `chips(said, &lit, options, go)`, done | a leaf over a set | none |
 
