@@ -1,0 +1,27 @@
+[package]
+name = "prosopon-talk"
+description = "A talk of two people on a signed shelf, of any length, for measuring what one more message costs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "prosopon_talk"
+path = "src/lib.rs"
+# The browser's module (`web/run.sh talk`).
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+components = { path = "../components" }
+prodrome = { workspace = true }
+prosopon-store = { path = "../prosopon-store" }
+viewtree = { path = "../viewtree", features = ["host"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.127"
+
+[lints]
+workspace = true

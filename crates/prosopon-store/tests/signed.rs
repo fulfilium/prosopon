@@ -7,11 +7,11 @@ use prodrome::event::{Actor, Envelope, Hash, parse_event, seal_hash};
 use prodrome::exchange::{Letter, SignedReport};
 use prodrome::genesis::{Genesis, mk_genesis};
 use prodrome::policy::{Proven, Untrusted};
-use prodrome::sign::{KeyAdded, PublicKey, Secret};
+use prodrome::sign::{PublicKey, Secret, mk_key_revoked};
 use proptest::collection::vec;
 use proptest::prelude::*;
 use prosopon::kept::Thing;
-use prosopon_store::signed::{Holder, Letters, Shelf};
+use prosopon_store::signed::{Holder, Letters, Shelf, added};
 
 /// A note has a place, and a later note at a place replaces the ones it rests on.
 const SCHEMA: &str = "Schema(key='place', events=(\
@@ -36,22 +36,18 @@ fn begun() -> Genesis {
 /// The shelf of the holder of `me`, who trusts the root `a` and believes the reports of `them`.
 fn shelf(me: char, them: &[char]) -> Shelf<Declared> {
     let root = secret('a');
-    let genesis = seal_hash(&Envelope::<Declared>::Genesis(begun()));
-    let first = [("ada", 'b'), ("bo", 'c')]
-        .into_iter()
-        .flat_map(|(actor, of)| {
-            let actor = Actor::new(actor).expect("an actor");
-            let key = secret(of).public();
-            let added = Envelope::KeyAdded(KeyAdded {
-                genesis,
-                actor,
-                key,
-            });
-            let signed = Envelope::Signed(root.sign(&seal_hash(&added)));
-            [added, signed]
-        });
+    let keys = [("ada", 'b'), ("bo", 'c')]
+        .map(|(actor, of)| (Actor::new(actor).expect("an actor"), secret(of).public()));
+    let first = added(&begun(), &root, &keys);
     let others = them.iter().map(|them| secret(*them).public());
-    Shelf::new(schema(), begun(), secret(me), first, others)
+    Shelf::new(
+        schema(),
+        begun(),
+        secret(me),
+        [root.public()],
+        first,
+        others,
+    )
 }
 
 fn note(shelf: &mut Shelf<Declared>, actor: &str, place: &str, words: &str) -> Hash {
@@ -103,7 +99,14 @@ fn talk(from: &mut Shelf<Declared>, to_: &mut Shelf<Declared>, letters: Letters)
 #[test]
 fn what_a_letter_brought_can_be_read_before_the_next() {
     let mut ada = shelf('b', &['c']);
-    let mut bo = Shelf::new(schema(), begun(), secret('c'), [], [secret('b').public()]);
+    let mut bo = Shelf::new(
+        schema(),
+        begun(),
+        secret('c'),
+        [root()],
+        [],
+        [secret('b').public()],
+    );
     for n in 0..60 {
         note(&mut ada, "ada", &format!("place {n}"), &"x".repeat(600));
     }
@@ -237,8 +240,14 @@ fn two_programs_that_share_nothing_end_each_exchange() {
     let other = Declaration::admit(&SCHEMA.replace("Noted", "Seen"))
         .unwrap_or_else(|refusal| panic!("{}", refusal.detail));
     let elsewhere = mk_genesis("elsewhere", &"1".repeat(32)).expect("a genesis");
-    let mut eve: Shelf<Declared> =
-        Shelf::new(other, elsewhere, secret('d'), [], [secret('b').public()]);
+    let mut eve: Shelf<Declared> = Shelf::new(
+        other,
+        elsewhere,
+        secret('d'),
+        [root()],
+        [],
+        [secret('b').public()],
+    );
     let mut ada = shelf('b', &['d']);
     note(&mut ada, "ada", "door", "closed");
     let greeting = ada.greet(LIMIT).expect("a letter");
@@ -391,6 +400,127 @@ proptest! {
             prop_assert_eq!(with(&again, name), with(&both[0], name));
         }
         prop_assert!(things.is_empty() || again.unkept().is_empty());
+    }
+}
+
+/// One step of a run of the program that holds `ada`.
+#[derive(Debug, Clone)]
+enum Arrival {
+    Write(usize, &'static str),
+    /// Ada, Bo or Eve sends what it has, at most this much in a letter. Eve's key is one that the root did not give.
+    Greet(usize, usize),
+    /// A letter that is on its way arrives. It can arrive again.
+    Deliver(prop::sample::Index),
+    /// One object of Bo's arrives alone, so what it rests on can come after it.
+    Hand(prop::sample::Index),
+    Keep,
+    /// The root takes Bo's key back, as of what Ada has.
+    Revoke,
+    Junk,
+}
+
+fn arrivals() -> impl Strategy<Value = Vec<Arrival>> {
+    let place = prop::sample::select(vec!["door", "gate"]);
+    let limit = prop::sample::select(vec![700, LIMIT]);
+    let step = prop_oneof![
+        4 => (0..3_usize, place).prop_map(|(who, at)| Arrival::Write(who, at)),
+        3 => (0..3_usize, limit).prop_map(|(who, limit)| Arrival::Greet(who, limit)),
+        4 => any::<prop::sample::Index>().prop_map(Arrival::Deliver),
+        2 => any::<prop::sample::Index>().prop_map(Arrival::Hand),
+        2 => Just(Arrival::Keep),
+        1 => Just(Arrival::Revoke),
+        1 => Just(Arrival::Junk),
+    ];
+    vec(step, 0..24)
+}
+
+/// The revocation of Bo's key over what `shelf` has, and the root's signature of it.
+fn revoked(shelf: &Shelf<Declared>) -> [Thing; 2] {
+    let genesis = seal_hash(&Envelope::<Declared>::Genesis(begun()));
+    let tips = shelf.held().tips().into_iter().collect();
+    let actor = Actor::new("bo").expect("an actor");
+    let revoked = mk_key_revoked(genesis, tips, actor, secret('c').public()).expect("tips");
+    let revoked = Envelope::KeyRevoked(revoked);
+    let signed = Envelope::Signed(secret('a').sign(&seal_hash(&revoked)));
+    let mut held = shelf.held().clone();
+    let both = [revoked, signed].map(|object| (seal_hash(&object), object));
+    held.grow(both.clone().into());
+    both.map(|(name, _)| held.print(&name).expect("held").into())
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(10))]
+
+    /// A shelf keeps its proofs and grows them. After each arrival it reads the same as one that is made at once from
+    /// everything it has, so the kept proofs are those of what it holds and of what each holder has.
+    #[test]
+    fn a_grown_shelf_reads_as_one_made_from_all_it_has(run in arrivals()) {
+        let keys = ['b', 'c', 'd'];
+        let mut all = [shelf('b', &['c']), shelf('c', &['b']), shelf('d', &['b'])];
+        // The letters on their way, each with the one it is for.
+        let mut mail: Vec<(usize, Letter<SignedReport>)> = Vec::new();
+        let mut device: Vec<Thing> = Vec::new();
+        let post = |mail: &mut Vec<_>, letters: Letters| {
+            for (key, letter) in letters {
+                let to_ = keys.iter().position(|of| secret(*of).public() == key);
+                mail.push((to_.expect("one of the three"), letter));
+            }
+        };
+        for (at, step) in run.into_iter().enumerate() {
+            match step {
+                Arrival::Write(who, place) => {
+                    let actor = ["ada", "bo", "ada"][who];
+                    note(&mut all[who], actor, place, &at.to_string());
+                }
+                Arrival::Greet(who, limit) => {
+                    let letters = all[who].greet(limit).expect("letters");
+                    post(&mut mail, letters);
+                }
+                Arrival::Deliver(pick) => {
+                    if !mail.is_empty() {
+                        let (to_, letter) = mail[pick.index(mail.len())].clone();
+                        let answers = all[to_].exchange([letter], LIMIT).expect("exchanged");
+                        post(&mut mail, answers);
+                    }
+                }
+                Arrival::Hand(pick) => {
+                    let things = all[1].unkept();
+                    let thing = things[pick.index(things.len())].clone();
+                    all[0].join(std::slice::from_ref(&thing));
+                    device.push(thing);
+                }
+                Arrival::Keep => {
+                    let things = all[0].unkept();
+                    all[0].kept(&things);
+                    device.extend(things);
+                }
+                Arrival::Revoke => {
+                    let things = revoked(&all[0]);
+                    all[0].join(&things);
+                    device.extend(things);
+                }
+                Arrival::Junk => all[0].join(&[Thing::from(b"no object".to_vec())]),
+            }
+            let ada = &all[0];
+            let mut everything = device.clone();
+            everything.extend(ada.unkept());
+            let mut fresh = shelf('b', &['c']);
+            fresh.join(&everything);
+            let mut on_device = shelf('b', &['c']);
+            on_device.join(&device);
+            prop_assert_eq!(names(ada), names(&fresh));
+            prop_assert_eq!(latest(ada), latest(&fresh));
+            for name in names(ada) {
+                let mut held = with(ada, name);
+                let here = held.remove(&Holder::Device);
+                let mut read = with(&fresh, name);
+                read.remove(&Holder::Device);
+                prop_assert_eq!(held, read, "who else has {}", name.to_hex());
+                let kept = names(&on_device).contains(&name)
+                    && with(&on_device, name).contains(&Holder::Device);
+                prop_assert_eq!(here, kept, "the device has {}", name.to_hex());
+            }
+        }
     }
 }
 
