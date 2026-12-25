@@ -1,3 +1,3 @@
 # Changelog
 
-- CI: a push to a branch no longer waits for the checks of the push before it. A cancelled run does not queue `check`.
+- CI: after a push to a branch, the run of the push before it ends without waiting for a runner for its `check` job, so the new checks can start.
