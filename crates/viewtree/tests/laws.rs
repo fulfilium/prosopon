@@ -10,6 +10,8 @@
 //!    else, and mapping by `f` then by `g` is mapping by `g ∘ f`.
 //! 7. A handler is its value beside its function: it calls one with the other, and two are equal when both are.
 //!    One under `Node::map` is equal only to its own copies.
+//! 8. Two views draw alike, as [`still`] asks of a row in view, exactly when painting one over the other patches
+//!    nothing.
 //!
 //! The generated views hold lazy parts too, so laws 1, 2 and 5 hold of a part kept whole.
 
@@ -18,10 +20,10 @@ use std::cell::Cell;
 use proptest::prelude::*;
 use viewtree::Attr::{Disabled, Value};
 use viewtree::dom::{Dom, Shape, fresh};
-use viewtree::node::Element;
+use viewtree::node::{Element, Listener, Run};
 use viewtree::node::{Handler, block, el, foreign, lazy, text};
 use viewtree::patch::{self, ROOT};
-use viewtree::{Node, On, Painter, Patch, Tag, view};
+use viewtree::{Node, On, Painter, Patch, Still, Tag, still, view};
 
 type Msg = u8;
 
@@ -113,6 +115,95 @@ enum Kids {
     Keyed(Vec<(u8, Node<Msg>)>),
 }
 
+/// The node and every node below it, lazy parts undrawn.
+fn below(node: &Node<Msg>, out: &mut Vec<Node<Msg>>) {
+    out.push(node.clone());
+    if let Node::Element(element) = node {
+        element.kids.nodes().for_each(|kid| below(kid, out));
+    }
+}
+
+/// Views that two random ones seldom are next to `node`: it with one thing of its own changed, the same drawing put
+/// another way, and, so that lazy parts and texts also meet it, two views of their own.
+fn near(node: &Node<Msg>) -> Vec<Node<Msg>> {
+    let mut out = vec![unfolded(node.clone()), lazy(drawn, 1), text("near")];
+    let Node::Element(element) = node else {
+        return out;
+    };
+    let mut changed = |change: &dyn Fn(&mut Element<Msg>)| {
+        let mut element = element.clone();
+        change(&mut element);
+        out.push(Node::Element(element));
+    };
+    changed(&|e| e.tag = if e.tag == Tag::Div { Tag::P } else { Tag::Div });
+    changed(&|e| e.attrs.clear());
+    changed(&|e| e.attrs.reverse());
+    changed(&|e| {
+        e.attrs.retain(|(a, _)| *a != Value);
+        e.attrs.push((Value, "near".to_owned()));
+    });
+    changed(&|e| e.on.clear());
+    changed(&|e| e.on.reverse());
+    changed(&|e| {
+        if e.on.iter().all(|l| l.on() != On::Click) {
+            e.on.push(Listener::Click(0));
+        }
+    });
+    let keys: Vec<String> = match &element.kids {
+        viewtree::node::Kids::Plain(_) => Vec::new(),
+        viewtree::node::Kids::Keyed(_, run) => run.keys().map(str::to_owned).collect(),
+    };
+    let rows: Vec<(String, Node<Msg>)> = keys
+        .into_iter()
+        .zip(element.kids.nodes().cloned())
+        .collect();
+    let nodes: Vec<Node<Msg>> = element.kids.nodes().cloned().collect();
+    let rows_again = rows.clone();
+    // The same kids by position and by key, one fewer, turned round, and under other keys.
+    let by_key = |rows: Vec<(String, Node<Msg>)>| {
+        viewtree::node::Kids::Keyed(viewtree::node::Keying::Rows, Run::new(rows))
+    };
+    let mut kids = vec![
+        viewtree::node::Kids::Plain(nodes.clone()),
+        viewtree::node::Kids::Plain(nodes.iter().skip(1).cloned().collect()),
+        viewtree::node::Kids::Plain(nodes.iter().rev().cloned().collect()),
+        by_key(rows.clone()),
+        by_key(rows.iter().skip(1).cloned().collect()),
+        by_key(rows.iter().rev().cloned().collect()),
+        by_key(
+            rows.into_iter()
+                .map(|(k, x)| (format!("{k}'"), x))
+                .collect(),
+        ),
+    ];
+    // One row drawn otherwise, every key as it was.
+    for at in 0..rows_again.len() {
+        let mut one = rows_again.clone();
+        one[at].1 = text("near");
+        kids.push(by_key(one));
+    }
+    for kids in kids.drain(..) {
+        let mut element = element.clone();
+        element.kids = kids;
+        out.push(Node::Element(element));
+    }
+    out
+}
+
+/// Whether [`still`] takes `now` over `was`, each the one row of a list, in view.
+fn taken(was: &Node<Msg>, now: &Node<Msg>) -> bool {
+    let page = |row: &Node<Msg>| {
+        el::<Msg>(Tag::Ul)
+            .rows([("r".to_owned(), row.clone())])
+            .node()
+    };
+    // The list is drawn first and its row next, each with the next id.
+    let (painter, _) = Painter::start(page(was));
+    let window = painter.window(None, &[ROOT + 2]);
+    assert_eq!(window.paths(), [["r".to_owned()]]);
+    still(&page(was), &page(now), &window) == Still::Taken
+}
+
 /// The view with every lazy part replaced by its drawing.
 fn unfolded<M: Clone + 'static>(node: Node<M>) -> Node<M> {
     match node {
@@ -166,6 +257,21 @@ proptest! {
         prop_assert!(same(&v.clone().map(|m| m), &unfolded(v.clone())));
         let (f, g) = (|m: Msg| m.wrapping_mul(3), |m: Msg| m ^ 5);
         prop_assert!(same(&v.clone().map(f).map(g), &v.map(move |m| g(f(m)))));
+    }
+
+    /// Law 8, over every pair of the nodes two views hold, and each against its neighbours, since two whole views are
+    /// seldom alike.
+    #[test]
+    fn views_draw_alike_exactly_when_painting_patches_nothing(a in view(), b in view()) {
+        let mut nodes = Vec::new();
+        below(&a, &mut nodes);
+        below(&b, &mut nodes);
+        for was in &nodes {
+            for now in nodes.iter().cloned().chain(near(was)) {
+                let patches = Painter::start(was.clone()).0.paint(now.clone());
+                prop_assert_eq!(taken(was, &now), patches.is_empty(), "{:?} then {:?}", was, now);
+            }
+        }
     }
 
     /// Law 1, over a run of views walked there and back, so a view returns after another was
