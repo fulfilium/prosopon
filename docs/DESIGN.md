@@ -69,7 +69,8 @@ stands at its start.
 
 A reader who has the last message of a talk in view holds another place: the end. A row after the last one seen is taken
 as in each list, and `scroll.ts` keeps the end where it stands on the glass, so the row comes into view and is not news. Whose the
-row is changes nothing in this.
+row is changes nothing in this. A person who sends a message goes to the end, and rows that waited for a press on "Show" are shown
+with it.
 A row is an item of a list and nothing else: the parts of a `row`, a `column` or an `item`, and the groups of a grouped list, have names for the
 diff and are not rows, so a message under the last row in view shows at once above the box to write in.
 A list is one lazy part and each of its rows is a lazy part in it (`Rows` in `viewtree::optic`), so a letter typed
