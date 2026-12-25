@@ -1,4 +1,4 @@
-use components::{Disclosure, Fold, Title, item, rows, unfolds};
+use components::{Disclosure, Fold, Title, column, item, unfolds};
 use viewtree::gap::Mark;
 use viewtree::kit::para;
 use viewtree::node::{block, text};
@@ -102,7 +102,7 @@ fn groups(page: &Page) -> Node<Msg> {
     let named: Vec<Node<Msg>> = page
         .groups
         .iter()
-        .map(|group| view! { Li "group" [group.text.as_str()] })
+        .map(|group| view! { Li "in-group" [group.text.as_str()] })
         .collect();
     if named.is_empty() {
         para("groups", "In no group")
@@ -116,7 +116,8 @@ fn history(page: &Page, opened: &Notes) -> Node<Msg> {
         .history
         .iter()
         .map(|event| (event.object.to_hex(), happened(event, opened)));
-    view! { Div "history" [para("heading", "History"), rows(events)] }
+    // Not `rows`: a row is news, and this page reads its store once, so all it draws is its load.
+    view! { Div "history" [para("heading", "History"), column(events)] }
 }
 
 /// What happened, and under it the writer's note.

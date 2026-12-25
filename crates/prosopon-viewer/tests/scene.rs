@@ -624,7 +624,7 @@ fn a_todos_page_shows_what_the_library_reads_of_its_entry() {
     );
     let listed = row["price"].as_f64().expect("a price");
     assert!((lint.price.expect("a price") - listed).abs() < 1e-12);
-    assert_eq!(page.words("group"), lint.groups);
+    assert_eq!(page.words("in-group"), lint.groups);
     assert_eq!(page.history(), lint.history);
     assert_eq!(lint.history.len(), 2);
     assert_eq!(page.links("to-list"), [format!("#/?{store}")]);

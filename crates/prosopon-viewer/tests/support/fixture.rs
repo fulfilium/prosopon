@@ -255,6 +255,7 @@ fn noted() -> Result<Vec<Event>, ProdromeError> {
         "ada",
         "Done in https://example.test/ada/feed/pull/12, and checked on the mirror.",
     )?));
+    events.extend(group("ship", "Ship the first release", &["feed"])?);
     Ok(events)
 }
 
