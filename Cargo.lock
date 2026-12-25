@@ -1801,6 +1801,7 @@ dependencies = [
  "prodrome-tags",
  "prodrome-term",
  "prodrome-todo",
+ "proptest",
  "sha2",
  "thiserror",
 ]
@@ -1824,6 +1825,8 @@ dependencies = [
  "ed25519-dalek",
  "memchr",
  "prodrome-derive",
+ "serde",
+ "serde_json",
  "sha2",
  "thiserror",
 ]
