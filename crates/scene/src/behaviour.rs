@@ -7,6 +7,7 @@
 use std::cmp::Ordering;
 use std::fmt;
 use std::marker::PhantomData;
+use std::ops::{Add, Sub};
 
 use clocked::{Clock, Periodic, Tick};
 
@@ -23,13 +24,13 @@ use clocked::{Clock, Periodic, Tick};
 /// impl Clock for Window {}
 ///
 /// fn fading() -> Behaviour<impl Fn(Time<Card>) -> f64> {
-///     time().map(|t| (-t.seconds()).exp())
+///     time().map(|t| (Time::ZERO - t).exp())
 /// }
 /// fading().at(Time::<Window>::from_nanos(16_000_000));
 /// ```
 ///
-/// The one way from one clock to another is [`Time::across`]. Two runs of one program have the same types, so the compiler does not tell a time of one run from a time of
-/// another.
+/// The one way from one clock to another is [`Time::across`]. Two runs of one program have the same types, so the
+/// compiler does not tell a time of one run from a time of another.
 pub struct Time<C> {
     seconds: f64,
     clock: PhantomData<fn() -> C>,
@@ -86,11 +87,6 @@ impl<C: Clock> Time<C> {
         Self::new(ns as f64 / 1e9)
     }
 
-    #[must_use]
-    pub fn seconds(self) -> f64 {
-        self.seconds
-    }
-
     /// The same moment on the clock `D`, given a reading of both clocks at one moment, as a browser's
     /// `getOutputTimestamp` gives it: as far from `there` as this is from `here`. A moment before `D` began is below
     /// zero. The pair turned round is the way back. Both clocks' seconds are taken to be equally long, so take a new
@@ -100,7 +96,24 @@ impl<C: Clock> Time<C> {
     /// tick 2 at 120 Hz.
     #[must_use]
     pub fn across<D: Clock>(self, (here, there): (Self, Time<D>)) -> Time<D> {
-        Time::new(there.seconds + (self.seconds - here.seconds))
+        there + (self - here)
+    }
+}
+
+/// The seconds from one time to another of the same clock. A time alone gives no number, since a number does not say
+/// its clock: `t - Time::ZERO` is the seconds since the clock began.
+impl<C> Sub for Time<C> {
+    type Output = f64;
+    fn sub(self, earlier: Self) -> f64 {
+        self.seconds - earlier.seconds
+    }
+}
+
+/// The time so many seconds later on the same clock.
+impl<C: Clock> Add<f64> for Time<C> {
+    type Output = Self;
+    fn add(self, seconds: f64) -> Self {
+        Self::new(self.seconds + seconds)
     }
 }
 

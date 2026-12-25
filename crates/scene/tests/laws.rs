@@ -22,8 +22,8 @@ impl Clock for Ink {}
 
 #[test]
 fn a_level_and_a_sweep_sample_the_same_at_any_ticks() {
-    let level = || time().map(|t| (-t.seconds()).exp());
-    let sweep = || time().map(|t| (t.seconds() * 3.0).fract());
+    let level = || time().map(|t| (Time::ZERO - t).exp());
+    let sweep = || time().map(|t| ((t - Time::ZERO) * 3.0).fract());
     for gaps in [
         vec![1; 2_000],
         vec![800; 60],
@@ -90,7 +90,7 @@ proptest! {
     #[test]
     fn there_and_back_loses_less_than_a_nanosecond_in_a_day(t in any_time::<Beat>(), a in any_time::<Beat>(), b in any_time::<Screen>()) {
         let back = t.across((a, b)).across((b, a));
-        prop_assert!((back.seconds() - t.seconds()).abs() < 1e-9);
+        prop_assert!((back - t).abs() < 1e-9);
     }
 }
 
