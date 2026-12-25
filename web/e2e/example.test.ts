@@ -455,3 +455,42 @@ app.scene("a new place stands at its top, and each way back stands where the per
   assert.deepEqual(await app.page.evaluate(`[location.hash, ${scrolled}, history.length]`), ["", 300, steps], "the list stands where it was left");
   await app.page.viewport(...PHONE);
 });
+
+app.scene("a page's way back returns to the visit nearest to it, and any other link is a new visit", async () => {
+  const at = `[location.hash, document.scrollingElement.scrollTop, history.length]`;
+  const back = `document.querySelector(".shell .button.back").click()`;
+  const scrollTo = async (top: number): Promise<void> => {
+    await app.page.evaluate(`scrollTo(0, ${top})`);
+    await app.page.scrollSettled();
+  };
+  await app.page.viewport(PHONE[0], 120);
+
+  // The page opens at a line, so the list has no visit and the way back is a new one.
+  await app.page.navigate("about:blank");
+  await app.page.navigate(`${LINES}#line-9`);
+  await app.page.waitFor(`${heading} === "Line 9"`);
+  const opened = await app.page.evaluate<number>(`history.length`);
+  await app.page.evaluate(moves(back));
+  assert.deepEqual(await app.page.evaluate(at), ["", 0, opened + 1], "a list not visited before stands at its top");
+
+  // The link to the line is a new visit, though the line is the place just before the list.
+  await scrollTo(300);
+  await app.page.evaluate(moves(`document.querySelector(".lines a[href='#line-9']").click()`));
+  assert.deepEqual(await app.page.evaluate(at), ["#line-9", 0, opened + 2], "the line's page stands at its top");
+  await app.page.evaluate(moves(back));
+  assert.deepEqual(await app.page.evaluate(at), ["", 300, opened + 2], "the list stands where it was left");
+
+  // Two lines lie between, and a second press before the first is done goes no further.
+  await app.page.evaluate(moves(`document.querySelector(".lines a[href='#line-9']").click()`));
+  await app.page.evaluate(moves(`location.hash = "#line-2"`));
+  await app.page.evaluate(moves(`location.hash = "#line-3"`));
+  await app.page.evaluate(moves(`${back}, ${back}`));
+  assert.deepEqual(await app.page.evaluate(at), ["", 300, opened + 4], "the list stands where it was left");
+
+  // From the line the page opened at, the only visit of the list is after this one.
+  await app.page.evaluate(moves(`history.back()`));
+  assert.equal(await app.page.evaluate(`location.hash`), "#line-9");
+  await app.page.evaluate(moves(back));
+  assert.deepEqual(await app.page.evaluate(at), ["", 300, opened + 4], "the list stands where it was left");
+  await app.page.viewport(...PHONE);
+});
