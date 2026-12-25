@@ -22,6 +22,7 @@
 
 import { fixtureStores, measuredStore } from "./fixture";
 import { suite } from "../harness/harness";
+import { print } from "../harness/measure";
 import { serve } from "./apps";
 
 const RUNS = 3;
@@ -85,16 +86,6 @@ const ARM = `(() => {
   }, { capture: true, once: true });
   return true;
 })()`;
-
-const median = (values: readonly number[]): number => {
-  const sorted = [...values].sort((a, b) => a - b);
-  return (sorted[Math.floor((sorted.length - 1) / 2)]! + sorted[Math.ceil((sorted.length - 1) / 2)]!) / 2;
-};
-
-const print = (name: string, values: readonly number[]): void => {
-  console.log(`measure ${name}_median_ms ${median(values).toFixed(1)}`);
-  console.log(`measure ${name}_max_ms ${Math.max(...values).toFixed(1)}`);
-};
 
 for (const [list, store] of [["fixture", "fixture/rooted/"], ["long", "fixture/long/"]] as const) {
   app.scene(`time to draw the ${list} list at phone width, and to typeset it`, async () => {

@@ -11,6 +11,7 @@
 
 import assert from "node:assert/strict";
 import { suite } from "../harness/harness";
+import { print } from "../harness/measure";
 import { serve } from "./apps";
 
 const SAMPLES = 20;
@@ -37,11 +38,6 @@ const ARM = `(() => {
 
 const ROWS = `document.querySelectorAll(".talk .message").length`;
 
-const median = (values: readonly number[]): number => {
-  const sorted = [...values].sort((a, b) => a - b);
-  return (sorted[Math.floor((sorted.length - 1) / 2)]! + sorted[Math.ceil((sorted.length - 1) / 2)]!) / 2;
-};
-
 for (const messages of TALKS) {
   app.scene(`a letter arrives in a talk of ${messages}`, async () => {
     const tab = await app.tab();
@@ -58,9 +54,7 @@ for (const messages of TALKS) {
       assert.equal(await tab.evaluate<number>(ROWS), messages + sample);
     }
     for (const part of ["total", "exchange", "by"] as const) {
-      const values = samples.map((s) => s[part]);
-      console.log(`measure talk_${messages}_${part}_median_ms ${median(values).toFixed(1)}`);
-      console.log(`measure talk_${messages}_${part}_max_ms ${Math.max(...values).toFixed(1)}`);
+      print(`talk_${messages}_${part}`, samples.map((s) => s[part]));
     }
     await tab.close();
   });
