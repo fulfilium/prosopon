@@ -330,7 +330,7 @@ read. Each case's cost is held down by the diagnostic of §3.6.
 - **Tokens for the look, not classes chosen by the caller.** The caller says what a piece says and
   what it is for (`Tone::Destructive`), never a class. A class a part writes carries the library's name (`prosopon-item`),
   put there by the type of the part's element: `partnames`, which the crates of parts write with, makes no other, and only the
-  words that a page gives a part for its own rules (`el_for`) stay plain. So no plain word of a page reaches a part. The parts that the browser's side draws (`toast.ts`, `tiles.ts`) name their classes with `names.ts`, which no type demands. Today `kit::{para, button, disclosure}` and
+  words that a page gives a part for its own rules (`el_for`) stay plain. So no plain word of a page reaches a part. The parts that the browser's side draws (`toast.ts`, `tiles.ts`) name their classes with `names.ts`, which no type demands. Today `kit::{button, disclosure}` and
   `Mark::{row_class, secondary, press}` take a class, which leaks one page's look into the next.
   The look is one value, `components::look::Look`, and `look::tokens_css` writes the custom properties that
   `components.css` reads from it (`docs/look.md`). `web/src/prosopon/tokens.css` is the default look, `look::PLAIN`:
@@ -549,7 +549,7 @@ In `crates/components`:
 
 In `crates/viewtree`:
 
-- `kit::{para, button, disclosure}`, which take a class.
+- `kit::{button, disclosure}`, which take a class.
 - `gap::Mark::{row_class, secondary, press}`. Drawing moves into the traversal and `over`, and
   `Mark::of` stays.
 - `Page`'s seven hand-written items in each page. `kit::Reading` stays, as the core of `reads`.
@@ -778,7 +778,7 @@ Stages in the same wave need nothing from each other and can run at the same tim
 2. **The seven stateless components as functions (done).** Adds `label`, `button`, `toggle`,
    `checkbox`, `choice`, `field` and `action_sheet`, with an option carrying an act or a link.
    Deletes `component.rs` and its `new`, `Ev` and `Out`, `PlacedChoice` and `PlacedToggle`,
-   and the example's hand-drawn `toward` button. `kit::{para, button, disclosure}` stay until a
+   and the example's hand-drawn `toward` button. `kit::{button, disclosure}` stay until a
    stage moves every application caller. Needs nothing.
 3. **Token defaults and motion (done).** Adds the defaults in `tokens.css`, `components::motion`, and the
    contract test that writes the file from `components::look`. Deletes `sheet::OVER_MS`. Needs nothing.
