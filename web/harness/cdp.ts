@@ -772,13 +772,21 @@ export class Page {
     }
     const sent = params["request"];
     const posted = typeof sent === "object" && sent !== null && "method" in sent && sent.method === "POST";
+    // A page at another address reads an answer only where it names the page's own, `*` not being enough for a request
+    // that carries cookies.
+    const headers = typeof sent === "object" && sent !== null && "headers" in sent ? (sent.headers as Record<string, string>) : {};
+    const origin = headers["Origin"];
+    const readable = origin === undefined
+      ? []
+      : [{ name: "access-control-allow-origin", value: origin }, { name: "access-control-allow-credentials", value: "true" }];
     // A lost answer is a gateway's 502 in its place: the box acted, the page hears nothing usable.
-    const refused = { responseCode: 403, responseHeaders: [{ name: "content-type", value: "application/json" }], body: btoa(JSON.stringify({ error: this.refusal })) };
+    const lost = { responseCode: 502, responseHeaders: readable, body: "" };
+    const refused = { responseCode: 403, responseHeaders: [{ name: "content-type", value: "application/json" }, ...readable], body: btoa(JSON.stringify({ error: this.refusal })) };
     const [method, args] =
       verdict === "fail"
         ? ["Fetch.failRequest", { errorReason: "ConnectionRefused" }]
         : verdict === "lose"
-          ? ["Fetch.fulfillRequest", { responseCode: 502, body: "" }]
+          ? ["Fetch.fulfillRequest", lost]
           : verdict === "refuse" && posted
             ? ["Fetch.fulfillRequest", refused]
             : ["Fetch.continueRequest", {}];
