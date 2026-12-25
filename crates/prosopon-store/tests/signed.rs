@@ -7,11 +7,11 @@ use prodrome::event::{Actor, Envelope, Hash, parse_event, seal_hash};
 use prodrome::exchange::{Letter, SignedReport};
 use prodrome::genesis::{Genesis, mk_genesis};
 use prodrome::policy::{Proven, Untrusted};
-use prodrome::sign::{KeyAdded, PublicKey, Secret, mk_key_revoked};
+use prodrome::sign::{PublicKey, Secret, mk_key_revoked};
 use proptest::collection::vec;
 use proptest::prelude::*;
 use prosopon::kept::Thing;
-use prosopon_store::signed::{Holder, Letters, Shelf};
+use prosopon_store::signed::{Holder, Letters, Shelf, added};
 
 /// A note has a place, and a later note at a place replaces the ones it rests on.
 const SCHEMA: &str = "Schema(key='place', events=(\
@@ -36,20 +36,9 @@ fn begun() -> Genesis {
 /// The shelf of the holder of `me`, who trusts the root `a` and believes the reports of `them`.
 fn shelf(me: char, them: &[char]) -> Shelf<Declared> {
     let root = secret('a');
-    let genesis = seal_hash(&Envelope::<Declared>::Genesis(begun()));
-    let first = [("ada", 'b'), ("bo", 'c')]
-        .into_iter()
-        .flat_map(|(actor, of)| {
-            let actor = Actor::new(actor).expect("an actor");
-            let key = secret(of).public();
-            let added = Envelope::KeyAdded(KeyAdded {
-                genesis,
-                actor,
-                key,
-            });
-            let signed = Envelope::Signed(root.sign(&seal_hash(&added)));
-            [added, signed]
-        });
+    let keys = [("ada", 'b'), ("bo", 'c')]
+        .map(|(actor, of)| (Actor::new(actor).expect("an actor"), secret(of).public()));
+    let first = added(&begun(), &root, &keys);
     let others = them.iter().map(|them| secret(*them).public());
     Shelf::new(
         schema(),

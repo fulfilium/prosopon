@@ -1,6 +1,6 @@
 use prodrome::event::Hash;
 
-/// A question this program asks the host and takes the answer of later.
+/// A question to the host, answered later.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
     /// The names of the objects of the link's store of this place, its `index.json`.
@@ -18,6 +18,8 @@ pub enum Ask {
 viewtree::kinded!(Ask: Index, Tree, Object, Deadline, Typeset);
 
 impl Ask {
-    /// Where the host typesets the list, which it answers with the page count of the document.
+    /// The host's typesetter of the list.
+    ///
+    /// It answers with the page count of the document.
     pub const LIST: &str = "/typeset/list";
 }

@@ -40,7 +40,9 @@ pub enum Progress {
     Done(Outcome),
 }
 
-/// Every store of the link, in its order, with how far each is read.
+/// Each store of a link and how far it is read.
+///
+/// They are in the link's order.
 #[derive(Debug, Clone)]
 pub struct Reading {
     stores: Vec<(Address, Progress)>,

@@ -6,7 +6,7 @@ use serde::Deserialize;
 use crate::address::Github;
 use crate::bounds;
 
-/// Whether the host says its listing stopped short of the whole.
+/// Whether the host cut its listing short.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Cut {
     #[default]

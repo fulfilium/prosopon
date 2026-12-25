@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use prodrome::change::mk_change;
 use prodrome::dag::Dag;
-use prodrome::event::{Envelope, Hash, seal_hash};
+use prodrome::event::{Actor, Envelope, Hash, seal_hash};
 use prodrome::exchange::{Letter, Peer, Report, SignedReport};
 use prodrome::fold::{Product, read};
 use prodrome::genesis::Genesis;
@@ -15,7 +15,7 @@ use prodrome::literal::ProdromeError;
 use prodrome::policy::{Policy, Standing};
 use prodrome::registers::{deps_for, fold};
 use prodrome::schema::Schema;
-use prodrome::sign::{Checks, Proof, PublicKey, Registrar, Secret};
+use prodrome::sign::{Checks, KeyAdded, Proof, PublicKey, Registrar, Secret};
 use prodrome::snapshot::{Attestation, attest};
 use prosopon::kept::Thing;
 
@@ -202,6 +202,28 @@ fn carry<E: Schema>(held: &Dag<E>, letter: Letter, limit: usize) -> Result<Lette
     Ok(Letter { prints, report })
 }
 
+/// Adds `keys`, signed by `root`.
+///
+/// Each key is one addition to the store that `genesis` begins, with the root's signature of it.
+#[must_use]
+pub fn added<E: Schema>(
+    genesis: &Genesis,
+    root: &Secret,
+    keys: &[(Actor, PublicKey)],
+) -> Vec<Envelope<E>> {
+    let genesis = seal_hash(&Envelope::<E>::Genesis(genesis.clone()));
+    let signed = keys.iter().flat_map(|(actor, key)| {
+        let added = Envelope::KeyAdded(KeyAdded {
+            genesis,
+            actor: actor.clone(),
+            key: key.clone(),
+        });
+        let signature = Envelope::Signed(root.sign(&seal_hash(&added)));
+        [added, signature]
+    });
+    signed.collect()
+}
+
 /// A store whose writers sign. It is the store that one genesis begins, as the holder of one key has it.
 #[derive(Clone)]
 pub struct Shelf<E: Schema> {
@@ -370,9 +392,8 @@ impl<E: Schema> Shelf<E> {
         texts.chain(reports).collect()
     }
 
-    /// The events that `root` proves, where it is one of the roots of the shelf; for another key there are none. A
-    /// write comes after those that it rests on. One root at a time: with two in one list, each could speak for the
-    /// other.
+    /// The events that `root` proves. A write comes after those that it rests on. One root at a time: with two in one
+    /// list, each could speak for the other. A key that is not one of the roots of the shelf proves none.
     ///
     /// # Errors
     /// None on objects that were read from their texts: no object rests on itself.

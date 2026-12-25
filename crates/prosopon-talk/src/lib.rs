@@ -15,9 +15,9 @@ use prodrome::fpl::{datetime_of, instant_of};
 use prodrome::genesis::mk_genesis;
 use prodrome::literal::{ProdromeError, Value, print_literal};
 use prodrome::schema::Schema;
-use prodrome::sign::{KeyAdded, PublicKey, Secret};
+use prodrome::sign::{PublicKey, Secret};
 use prodrome::snapshot::{Attestation, attest};
-use prosopon_store::signed::Shelf;
+use prosopon_store::signed::{Shelf, added};
 use viewtree::optic::All;
 use viewtree::{Moment, Node, Program};
 
@@ -101,17 +101,11 @@ impl Talk {
             Declaration::admit(SCHEMA).map_err(|refusal| ProdromeError::invalid(refusal.detail))?;
         let start = mk_genesis("talk", &root.public().as_str()[..32])?;
         let genesis = seal_hash(&Envelope::<Declared>::Genesis(start.clone()));
-        let mut first = Vec::new();
-        for (actor, key) in [("ada", ada.public()), ("bo", bo.public())] {
-            let actor = Actor::new(actor)?;
-            let added = Envelope::KeyAdded(KeyAdded {
-                genesis,
-                actor,
-                key,
-            });
-            let signed = Envelope::Signed(root.sign(&seal_hash(&added)));
-            first.extend([added, signed]);
-        }
+        let keys = [
+            (Actor::new("ada")?, ada.public()),
+            (Actor::new("bo")?, bo.public()),
+        ];
+        let first = added::<Declared>(&start, &root, &keys);
         let talk = written(
             &schema,
             [Envelope::Genesis(start.clone())]
