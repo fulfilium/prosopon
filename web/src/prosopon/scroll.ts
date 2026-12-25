@@ -64,9 +64,12 @@ export namespace scroll {
   const within = (box: Element): ParentNode => (page(box) ? document : box)
   export const TILE = names.at(".tiled > .tile")
   export const tileOf = (e: Element): HTMLElement | null => e.closest<HTMLElement>(TILE)
-  // A box holds what scrolls with it: what stands in a tile is the tile's, and the page's box holds the rest.
-  const own = (box: Element, what: string): readonly HTMLElement[] =>
-    [...within(box).querySelectorAll<HTMLElement>(what)].filter(e => (tileOf(e) ?? document.scrollingElement) === box)
+  // A box holds what scrolls with it: what stands in a tile is the tile's, and the page's box holds the rest. Only the
+  // page's box can see past its own: a hidden tile is out of the document, matches no selector and keeps what it holds.
+  const own = (box: Element, what: string): readonly HTMLElement[] => {
+    const found = [...within(box).querySelectorAll<HTMLElement>(what)]
+    return page(box) ? found.filter(e => tileOf(e) === null) : found
+  }
   const roomOf = (box: Element): HTMLElement | null => own(box, "[data-room]")[0] ?? null
   const top = (box: Element): number => (page(box) ? 0 : box.getBoundingClientRect().top)
   // A part of the screen, in the viewport's points.
@@ -102,7 +105,7 @@ export namespace scroll {
   // letting a room go never leaves the box shorter than the view and never pulls the reader down.
   export const kept = (had: number, seen: number): number => Math.min(had, Math.max(0, seen))
 
-  // A write that changes nothing is no write, since `floor.ts` reads the page again after each one it hears. A length
+  // A write that changes nothing is no write, since `floor.ts` reads the page again after each one it hears. A `height`
   // reads back as written while it is whole: a long fraction comes back shorter. `toggleAttribute` keeps the rule itself.
   export const set = (e: HTMLElement, name: string, px: number): void => {
     if (e.style.getPropertyValue(name) !== `${px}px`) e.style.setProperty(name, `${px}px`)
