@@ -16,7 +16,7 @@ const app = await suite("slides", [1280, 720]);
 const BASE = await serve("slides");
 
 // The page a pane shows, by the content id the renderer gives each page; empty until the page is drawn.
-const page = (pane: string): string => `(document.querySelector("${pane} .slide svg .typst-page")?.getAttribute("data-tid") ?? "")`;
+const page = (pane: string): string => `(document.querySelector("${pane} .slide svg .prosopon-typst-page")?.getAttribute("data-tid") ?? "")`;
 const text = (at: string): string => `document.querySelector("${at}")?.textContent`;
 const hash = `location.hash`;
 

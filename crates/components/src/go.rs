@@ -1,6 +1,6 @@
-use viewtree::Attr::{Class, Href, Type};
-use viewtree::node::{Handler, Listener, el};
-use viewtree::{Moment, Node, Tag, When};
+use partnames::Attr::{Class, Href, Type};
+use partnames::node::{Handler, Listener, el};
+use partnames::{Moment, Node, Tag, When};
 
 /// What a tap does. It tells the page something, with the instant of the press or without, or goes to a place in the
 /// address.
@@ -31,7 +31,7 @@ impl<A: Clone + 'static> Go<A> {
         go: Option<Go<A>>,
         class: &str,
         kids: Vec<Node<A>>,
-        mark: impl FnOnce(viewtree::node::El<A>, Option<&Go<A>>) -> viewtree::node::El<A>,
+        mark: impl FnOnce(partnames::node::El<A>, Option<&Go<A>>) -> partnames::node::El<A>,
     ) -> Node<A> {
         let button = |class: &str| el(Tag::Button).set(Class, class).set(Type, "button");
         match go {

@@ -1,8 +1,8 @@
 //! An instant, written for the reader by their own browser: see `instant`.
 
-use viewtree::Attr::{Class, Data};
-use viewtree::node::el;
-use viewtree::{Moment, Node, Tag};
+use partnames::Attr::{Class, Data};
+use partnames::node::el;
+use partnames::{Moment, Node, Tag};
 
 use crate::catalogue::Catalogued;
 

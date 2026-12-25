@@ -326,9 +326,11 @@ read. Each case's cost is held down by the diagnostic of §3.6.
 ## 5. What makes a piece reusable
 
 - **No application type in any signature.** This is checked by parametricity (§2). The crate's
-  dependencies (`clocked`, `scene`, `viewtree`, `serde`, `ts-rs`) name no application crate.
+  dependencies (`clocked`, `scene`, `partnames`, `serde`, `ts-rs`) name no application crate.
 - **Tokens for the look, not classes chosen by the caller.** The caller says what a piece says and
-  what it is for (`Tone::Destructive`), never a class. Today `kit::{para, button, disclosure}` and
+  what it is for (`Tone::Destructive`), never a class. A class a part writes carries the library's name (`prosopon-item`),
+  put there by the type of the part's element: `partnames`, which the crates of parts write with, makes no other, and only the
+  words that a page gives a part for its own rules (`el_for`) stay plain. So no plain word of a page reaches a part. The parts that the browser's side draws (`toast.ts`, `tiles.ts`) name their classes with `names.ts`, which no type demands. Today `kit::{para, button, disclosure}` and
   `Mark::{row_class, secondary, press}` take a class, which leaks one page's look into the next.
   The look is one value, `components::look::Look`, and `look::tokens_css` writes the custom properties that
   `components.css` reads from it (`docs/look.md`). `web/src/prosopon/tokens.css` is the default look, `look::PLAIN`:
@@ -386,7 +388,7 @@ pub fn catalogue() -> Vec<Catalogued>;
     item name; it reads the `laws` module, which #71 leaves out of the list, without listing it.
     `Book::text` adds the examples and the order after the crates. A surface item without a law
     or a worked call is an error, as #71 makes any case it does not understand an error.
-  - *Size.* #71's one check stays the cap: under `LIMIT` (100,000 bytes, about 25,000 tokens) where
+  - *Size.* #71's one check stays the cap: under `LIMIT` (120,000 bytes, about 30,000 tokens) where
     the text is built. The extension adds about 60 entries × 3 lines and the two pages, about 30,000
     bytes. The `components` part, with its extensions and the pages, has a second check in the same
     place: under 48,000 bytes (12,000 tokens). When this was written the catalogue was 96,700 bytes,

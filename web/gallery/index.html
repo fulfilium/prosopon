@@ -11,11 +11,11 @@
   .example { margin-block: 1rem; border-top: 1px solid var(--rule); }
   .example > h2 { font-size: 0.85rem; font-weight: 600; margin: 0.5rem 0; }
   /* A fixed layer is placed inside its entry, so an open sheet does not cover the page. */
-  .frame:has(.sheet-layer) { position: relative; height: 24rem; transform: translateZ(0); overflow: hidden; }
-  /* A line of the foot is held in its entry too, where the window would have them all. */
-  .frame > .pinned { position: static; }
-  .frame > .writing { min-height: 28rem; padding-inline: 0; }
-  .frame .write-foot { position: static; margin-inline: calc(-1 * var(--gutter)); }
+  .frame.sheet, .frame.action_sheet { position: relative; height: 24rem; transform: translateZ(0); overflow: hidden; }
+  /* What stands at the foot of a window stands in its entry too, where the window would have them all. */
+  .frame [data-foot]:not([data-foot="sheet"]) { position: static; }
+  /* A page to write on is as high as the window without its foot: here, 28rem. */
+  .frame.talk { --room: calc(100dvh - 28rem); --gutter: 0px; }
 </style>
 </head>
 <body>

@@ -6,6 +6,7 @@ import device from "../prosopon/device"
 import floor from "../prosopon/floor"
 import layers from "../prosopon/layers"
 import leaving from "../prosopon/leaving"
+import names from "../prosopon/names"
 import settled from "../prosopon/settled"
 import stay from "../prosopon/stay"
 import toast from "../prosopon/toast"
@@ -19,7 +20,7 @@ await init({ module_or_path: new URL("./hosts_bg.wasm", import.meta.url) })
 
 const root = document.getElementById("root")
 const layered = document.getElementById("layers")
-const box = document.querySelector<HTMLElement>(".toast")
+const box = document.querySelector<HTMLElement>(names.at(".toast"))
 if (root === null || layered === null || box === null) throw new Error("the page lacks #root, #layers or .toast")
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] => {
@@ -116,12 +117,12 @@ const sheet = (): HTMLElement => {
     notices.act(`Added “${title}”`)
     close.click()
   })
-  const panel = el("div", { className: "sheet", role: "dialog" }, el("div", { className: "grabber" }), el("div", { className: "sheet-body" }, el("strong", { textContent: "Add a row" }), text, add, close))
+  const panel = el("div", { className: names.of("sheet"), role: "dialog" }, el("div", { className: names.of("grabber") }), el("div", { className: "sheet-body" }, el("strong", { textContent: "Add a row" }), text, add, close))
   panel.dataset["foot"] = "sheet"
   const layer = el(
     "div",
-    { className: "sheet-layer" },
-    el("div", { className: "scrim" }),
+    { className: names.of("sheet-layer") },
+    el("div", { className: names.of("scrim") }),
     panel,
   )
   layer.dataset["layer"] = "sheet"

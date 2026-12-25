@@ -23,6 +23,7 @@ pub mod node;
 pub mod optic;
 pub mod page;
 pub mod paint;
+pub mod part;
 pub mod parts;
 pub mod patch;
 pub mod presses;

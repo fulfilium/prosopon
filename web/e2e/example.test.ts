@@ -49,7 +49,7 @@ const busy = `document.querySelector(".increment")?.getAttribute("aria-busy")`;
 app.scene("the counter's button is busy from its press until its answer, and shows a spinner past 300 ms", async () => {
   await app.page.navigate(`${BASE}?answer=slow`);
   // The clock's tick comes first: the program hears it, and the page waits behind "1 new".
-  await app.page.waitFor(`document.querySelector(".standing") !== null`);
+  await app.page.waitFor(`document.querySelector(".prosopon-standing") !== null`);
   await app.page.screenshot(join(SHOTS, "busy-1-before.png"));
 
   // The press and the freezing of the page's animations happen in one task, so the clock of the 300 ms delay stands at
@@ -76,7 +76,7 @@ app.scene("the counter's button is busy from its press until its answer, and sho
 app.scene("a refused answer clears the mark and the program says why", async () => {
   await app.page.navigate(`${BASE}?answer=refused`);
   await app.page.click(".increment");
-  await app.page.waitFor(`document.querySelector(".toast") !== null`);
+  await app.page.waitFor(`document.querySelector(".prosopon-toast") !== null`);
   await app.page.waitFor(`${busy} === null`);
   await app.page.screenshot(join(SHOTS, "busy-5-refused.png"));
 });
@@ -91,12 +91,12 @@ app.scene("the page waits while the program hears on, and Show draws it as it is
   const before = await app.page.evaluate(tops);
   await app.page.screenshot(join(SHOTS, "still-1-before.png"));
 
-  await app.page.waitFor(`document.querySelector(".standing span")?.textContent === "1 new"`);
+  await app.page.waitFor(`document.querySelector(".prosopon-standing span")?.textContent === "1 new"`);
   assert.equal(await app.page.evaluate(lines), 12, "the reading has not reached the page");
   assert.deepEqual(await app.page.evaluate(tops), before, "nothing moved");
   await app.page.screenshot(join(SHOTS, "still-2-waiting.png"));
   // The clock asks for its next second only when one is heard, so a count that grows is a program that still answers.
-  await app.page.waitFor(`document.querySelector(".standing span")?.textContent === "2 new"`);
+  await app.page.waitFor(`document.querySelector(".prosopon-standing span")?.textContent === "2 new"`);
   assert.equal(await app.page.evaluate(lines), 12, "the page waits still");
   assert.deepEqual(await app.page.evaluate(tops), before, "nothing moved");
   await app.page.screenshot(join(SHOTS, "still-2b-hearing.png"));
@@ -110,8 +110,8 @@ app.scene("the page waits while the program hears on, and Show draws it as it is
 
   // Two frames, so no second is heard between the press and the look at the page.
   const shown = `new Promise((done) => {
-    document.querySelector(".standing button").click()
-    requestAnimationFrame(() => requestAnimationFrame(() => done(document.querySelector(".standing") === null)))
+    document.querySelector(".prosopon-standing button").click()
+    requestAnimationFrame(() => requestAnimationFrame(() => done(document.querySelector(".prosopon-standing") === null)))
   })`;
   assert.equal(await app.page.evaluate(shown), true, "the line goes with the news, which is in view");
   assert.ok((await app.page.evaluate(lines)) as number >= 14, "both lines came at once");
@@ -154,7 +154,7 @@ for (const [name, at, text] of [["middle", 6, "100%"], ["middle-large", 6, "150%
     await app.page.screenshot(join(SHOTS, `return-${name}-1-before.png`));
     await app.page.evaluate(`(window.read = [...document.querySelectorAll(".line")].map((l) => l.textContent), true)`);
     await app.page.evaluate(leave);
-    await app.page.waitFor(`/^[2-9] new/.test(window.away.root.querySelector(".standing span")?.textContent ?? "")`);
+    await app.page.waitFor(`/^[2-9] new/.test(window.away.root.querySelector(".prosopon-standing span")?.textContent ?? "")`);
     await app.page.evaluate(comeBack);
     await app.page.screenshot(join(SHOTS, `return-${name}-2-back.png`));
     assert.equal(await app.page.evaluate(top), before, "the reader's row is where it was");
@@ -163,7 +163,7 @@ for (const [name, at, text] of [["middle", 6, "100%"], ["middle-large", 6, "150%
       && (l.getBoundingClientRect().bottom <= document.querySelector("body > header").getBoundingClientRect().bottom
         || l.getBoundingClientRect().top >= innerHeight)).length`;
     await app.page.waitFor(`${standing} === ${unread} + " new"`);
-    await app.page.click(".standing button");
+    await app.page.click(".prosopon-standing button");
     await app.page.waitFor(`${top} !== ${before}`);
     await app.page.screenshot(join(SHOTS, `return-${name}-3-pressed.png`));
     await app.page.viewport(...PHONE);
@@ -172,11 +172,11 @@ for (const [name, at, text] of [["middle", 6, "100%"], ["middle-large", 6, "150%
 
 // A press on a task takes at once and never waits on the network: the store's source sends the write, and the row speaks
 // only for a refusal, for a write kept on the device, and for one that is still trying after ten seconds.
-const states = `[...document.querySelectorAll(".item > .facts")].map((n) => n.textContent)`;
-const presses = `[...document.querySelectorAll(".item-press")].map((n) => n.textContent)`;
-const heights = `[...document.querySelectorAll(".item")].map((n) => n.getBoundingClientRect().height)`;
-const pressBusy = `document.querySelectorAll(".item-press")[0].getAttribute("aria-busy")`;
-const task = (n: number): string => `document.querySelectorAll(".item")[${n}]`;
+const states = `[...document.querySelectorAll(".prosopon-item > .prosopon-facts")].map((n) => n.textContent)`;
+const presses = `[...document.querySelectorAll(".prosopon-item-press")].map((n) => n.textContent)`;
+const heights = `[...document.querySelectorAll(".prosopon-item")].map((n) => n.getBoundingClientRect().height)`;
+const pressBusy = `document.querySelectorAll(".prosopon-item-press")[0].getAttribute("aria-busy")`;
+const task = (n: number): string => `document.querySelectorAll(".prosopon-item")[${n}]`;
 
 app.scene("a tapped task shows its new standing at once, and undoing it opens it again", async () => {
   await app.page.navigate(BASE);
@@ -186,7 +186,7 @@ app.scene("a tapped task shows its new standing at once, and undoing it opens it
   const before = await app.page.evaluate(heights);
   await app.page.screenshot(join(SHOTS, "tasks-1-before.png"));
 
-  await app.page.clickNode(`document.querySelectorAll(".item-press")[0]`);
+  await app.page.clickNode(`document.querySelectorAll(".prosopon-item-press")[0]`);
   await app.page.waitFor(`${states}[0] === "Done"`);
   assert.deepEqual(await app.page.evaluate(presses), ["Undo", "Done"], "the press turned over at once");
   assert.deepEqual(await app.page.evaluate(heights), before, "no row changed its height");
@@ -197,7 +197,7 @@ app.scene("a tapped task shows its new standing at once, and undoing it opens it
   assert.deepEqual(await app.page.evaluate(states), ["Done", "Open"], "the store's word left the row as it was");
   await app.page.screenshot(join(SHOTS, "tasks-6-done.png"));
 
-  await app.page.clickNode(`document.querySelectorAll(".item-press")[0]`);
+  await app.page.clickNode(`document.querySelectorAll(".prosopon-item-press")[0]`);
   await app.page.waitFor(`${states}[0] === "Open"`);
   assert.deepEqual(await app.page.evaluate(heights), before, "no row changed its height");
   await app.page.screenshot(join(SHOTS, "tasks-7-undone.png"));
@@ -208,13 +208,13 @@ app.scene("a write the store refuses strikes its row, shows the store's words, a
   await app.page.waitFor(`${states}.length === 2`);
   const before = await app.page.evaluate(heights);
 
-  await app.page.clickNode(`document.querySelectorAll(".item-press")[1]`);
-  await app.page.waitFor(`${task(1)}.querySelector(".facts").classList.contains("refused")`);
+  await app.page.clickNode(`document.querySelectorAll(".prosopon-item-press")[1]`);
+  await app.page.waitFor(`${task(1)}.querySelector(".prosopon-facts").classList.contains("prosopon-refused")`);
   assert.equal(await app.page.evaluate(`${states}[1]`), "Needs a second person", "the store's own words");
   assert.deepEqual(await app.page.evaluate(presses), ["Done", "Done"]);
   assert.deepEqual(await app.page.evaluate(heights), before, "the refusal fits the row");
-  assert.equal(await app.page.evaluate(`getComputedStyle(${task(1)}.querySelector(".item-title")).textDecorationLine`), "none", "the title is not struck: a strike reads as done");
-  assert.equal(await app.page.evaluate(`getComputedStyle(${task(1)}.querySelector(".facts")).color`), "rgb(167, 8, 15)", "the words are in the error colour");
+  assert.equal(await app.page.evaluate(`getComputedStyle(${task(1)}.querySelector(".prosopon-item-title")).textDecorationLine`), "none", "the title is not struck: a strike reads as done");
+  assert.equal(await app.page.evaluate(`getComputedStyle(${task(1)}.querySelector(".prosopon-facts")).color`), "rgb(167, 8, 15)", "the words are in the error colour");
   await app.page.screenshot(join(SHOTS, "tasks-5-refused.png"));
 });
 
@@ -222,25 +222,25 @@ app.scene("a write the store has not taken in ten seconds says it is still tryin
   await app.page.navigate(`${BASE}?answer=stuck`);
   await app.page.waitFor(`${states}.length === 2`);
   const before = await app.page.evaluate(heights);
-  await app.page.clickNode(`document.querySelectorAll(".item-press")[0]`);
+  await app.page.clickNode(`document.querySelectorAll(".prosopon-item-press")[0]`);
   await app.page.waitFor(`${states}[0] === "Done"`);
-  assert.equal(await app.page.evaluate(`document.querySelector(".pinned")?.textContent ?? ""`), "", "a write that goes is silent");
+  assert.equal(await app.page.evaluate(`document.querySelector(".prosopon-pinned")?.textContent ?? ""`), "", "a write that goes is silent");
   // About two seconds in, the store still holding its answer: the row is quiet, and the press keeps its word and its taps.
   await new Promise(resume => setTimeout(resume, 2000));
   assert.equal(await app.page.evaluate(`${states}[0]`), "Done", "the row is quiet while the write goes");
-  assert.equal(await app.page.evaluate(`document.querySelectorAll(".item-press")[0].textContent`), "Undo", "the press keeps its label");
+  assert.equal(await app.page.evaluate(`document.querySelectorAll(".prosopon-item-press")[0].textContent`), "Undo", "the press keeps its label");
   assert.equal(await app.page.evaluate(pressBusy), null, "the press is not busy while the write goes");
   await app.page.screenshot(join(SHOTS, "tasks-2b-going.png"));
   // The program hears each second. One that would change a row in view waits behind the line that offers it, and the
   // person lets the news in until the row says so.
   const said = `${states}[0] === "Not saved yet. Still trying."`;
   for (let at = Date.now(); Date.now() - at < 60000 && (await app.page.evaluate(said)) !== true; ) {
-    if ((await app.page.evaluate(`document.querySelector(".standing button") !== null`)) === true) await app.page.click(".standing button");
+    if ((await app.page.evaluate(`document.querySelector(".prosopon-standing button") !== null`)) === true) await app.page.click(".prosopon-standing button");
     await new Promise(resume => setTimeout(resume, 250));
   }
   await app.page.waitFor(`${states}[0] === "Not saved yet. Still trying."`);
   assert.deepEqual(await app.page.evaluate(heights), before, "the words fit the row");
-  assert.equal(await app.page.evaluate(`document.querySelectorAll(".item-press")[0].textContent`), "Undo", "the press keeps its label beside the words");
+  assert.equal(await app.page.evaluate(`document.querySelectorAll(".prosopon-item-press")[0].textContent`), "Undo", "the press keeps its label beside the words");
   assert.equal(await app.page.evaluate(pressBusy), null, "the press is not busy while the write is still trying");
   await app.page.screenshot(join(SHOTS, "tasks-3-still-trying.png"));
 });
@@ -249,9 +249,9 @@ app.scene("a write that waits for the connection is one line for the page, which
   await app.page.navigate(`${BASE}?answer=offline`);
   await app.page.waitFor(`${states}.length === 2`);
   const before = await app.page.evaluate(heights);
-  await app.page.clickNode(`document.querySelectorAll(".item-press")[0]`);
+  await app.page.clickNode(`document.querySelectorAll(".prosopon-item-press")[0]`);
   await app.page.waitFor(`${states}[0] === "Done"`);
-  await app.page.waitFor(`document.querySelector(".pinned")?.textContent?.startsWith("Offline. Your changes go when the connection is back. Keep this page open until then.") === true`);
+  await app.page.waitFor(`document.querySelector(".prosopon-pinned")?.textContent?.startsWith("Offline. Your changes go when the connection is back. Keep this page open until then.") === true`);
   assert.deepEqual(await app.page.evaluate(heights), before, "no row changed its height");
   await app.page.screenshot(join(SHOTS, "tasks-4-offline.png"));
 });
@@ -262,9 +262,9 @@ app.scene("a new line that lands whole behind what stands at the foot is told, s
   await app.page.viewport(PHONE[0], 400);
   await app.page.navigate(`${BASE}?answer=offline`);
   await app.page.waitFor(`${states}.length === 2`);
-  await app.page.clickNode(`document.querySelectorAll(".item-press")[0]`);
-  await app.page.waitFor(`document.querySelector(".pinned")?.textContent?.startsWith("Offline.") === true`);
-  const edges = `[document.querySelector(".line").getBoundingClientRect(), document.querySelector(".pinned > *").getBoundingClientRect()]`;
+  await app.page.clickNode(`document.querySelectorAll(".prosopon-item-press")[0]`);
+  await app.page.waitFor(`document.querySelector(".prosopon-pinned")?.textContent?.startsWith("Offline.") === true`);
+  const edges = `[document.querySelector(".line").getBoundingClientRect(), document.querySelector(".prosopon-pinned > *").getBoundingClientRect()]`;
   await app.page.evaluate(`(() => { const [line, foot] = ${edges}; window.scrollBy(0, line.top - foot.top - 1); return true; })()`);
   const first = `document.querySelector(".line").textContent`;
   const was = await app.page.evaluate(first);
@@ -275,7 +275,7 @@ app.scene("a new line that lands whole behind what stands at the foot is told, s
     "the new line is in the window, whole behind the offline line",
   );
   // The feed began with 12 lines, and none of those that came was ever in view.
-  await app.page.waitFor(`document.querySelector(".standing span")?.textContent === \`\${${lines} - 12} new\``);
+  await app.page.waitFor(`document.querySelector(".prosopon-standing span")?.textContent === \`\${${lines} - 12} new\``);
   await app.page.screenshot(join(SHOTS, "still-4-behind-foot.png"));
   await app.page.viewport(...PHONE);
 });
@@ -304,13 +304,13 @@ app.scene("a task added while the server is out of reach counts at once and goes
   await app.page.waitFor(`${added} === "Tasks added: 2"`);
   await app.page.click(".addtask");
   assert.equal(await app.page.evaluate(added), "Tasks added: 3", "the tap counts in the same frame");
-  await app.page.waitFor(`document.querySelector(".pinned")?.textContent?.startsWith("Offline.") === true`);
+  await app.page.waitFor(`document.querySelector(".prosopon-pinned")?.textContent?.startsWith("Offline.") === true`);
   assert.equal(await app.page.evaluate(added), "Tasks added: 3", "the count keeps the add while it waits");
   await app.page.screenshot(join(SHOTS, "added-3-offline.png"));
   await app.page.evaluate(`window.scrollTo(0, document.documentElement.scrollHeight)`);
   assert.equal(
     await app.page.evaluate(
-      `document.querySelector(".add").getBoundingClientRect().bottom <= document.querySelector(".pinned > *").getBoundingClientRect().top`,
+      `document.querySelector(".add").getBoundingClientRect().bottom <= document.querySelector(".prosopon-pinned > *").getBoundingClientRect().top`,
     ),
     true,
     "at the page's end the offline line is under the last row and covers nothing",
@@ -321,8 +321,8 @@ app.scene("a task added while the server is out of reach counts at once and goes
 // The About page only reads: two answers of the office, and no store of its own. Its three standings are photographed at
 // phone width and at a desktop's.
 const ABOUT = `${BASE}?page=about`;
-const aboutWords = `[...document.querySelectorAll(".shell .title, .about p")].map((n) => n.textContent)`;
-const aboutTitle = `document.querySelector(".shell .title")?.textContent`;
+const aboutWords = `[...document.querySelectorAll(".prosopon-shell .prosopon-title, .about p")].map((n) => n.textContent)`;
+const aboutTitle = `document.querySelector(".prosopon-shell .prosopon-title")?.textContent`;
 const WIDE: readonly [number, number] = [1280, 800];
 
 app.scene("the About page shows both answers once both have come", async () => {
@@ -407,10 +407,10 @@ app.scene("the About page shows the other answer beside a refused one, and stays
 
 const LINES = `${BASE}?page=lines`;
 // The title, when it is in view.
-const heading = `[...document.querySelectorAll(".shell .title")].filter((n) => n.getBoundingClientRect().top >= 0).map((n) => n.textContent)[0]`;
-const standing = `document.querySelector(".standing span")?.textContent ?? null`;
-const rowKeys = `[...document.querySelectorAll(".lines .item-title")].map((n) => n.textContent)`;
-const lineTop = `[...document.querySelectorAll(".lines .item-title")].find((n) => n.textContent === "Line 7").getBoundingClientRect().top`;
+const heading = `[...document.querySelectorAll(".prosopon-shell .prosopon-title")].filter((n) => n.getBoundingClientRect().top >= 0).map((n) => n.textContent)[0]`;
+const standing = `document.querySelector(".prosopon-standing span")?.textContent ?? null`;
+const rowKeys = `[...document.querySelectorAll(".lines .prosopon-item-title")].map((n) => n.textContent)`;
+const lineTop = `[...document.querySelectorAll(".lines .prosopon-item-title")].find((n) => n.textContent === "Line 7").getBoundingClientRect().top`;
 // Does `act` and answers what the page says two frames after the move has ended, so a page that waits for anything else fails.
 const moves = (act: string): string => `(async () => {
   const ended = new Promise((done) => navigation.addEventListener("navigatesuccess", done, { once: true }));
@@ -422,12 +422,12 @@ const moves = (act: string): string => `(async () => {
 
 app.scene("a press on a link to another address of the page shows that place at once, and so does the way back", async () => {
   await app.page.navigate(LINES);
-  await app.page.waitFor(`document.querySelectorAll(".lines .item").length === 16`);
+  await app.page.waitFor(`document.querySelectorAll(".lines .prosopon-item").length === 16`);
   assert.equal(await app.page.evaluate(`document.scrollingElement.scrollHeight > innerHeight`), true, "the list is taller than the screen");
 
   // The clock is a reading from outside: it sends the last line to the front. The page stands at its start, so
   // that would move the rows in view, and it waits.
-  await app.page.waitFor(`document.querySelector(".standing") !== null`);
+  await app.page.waitFor(`document.querySelector(".prosopon-standing") !== null`);
   assert.equal(await app.page.evaluate(`${rowKeys}[0]`), "Line 1", "the first line is where it was");
   await app.page.screenshot(join(SHOTS, "lines-1-list.png"));
 
@@ -457,7 +457,7 @@ app.scene("a press on a link to another address of the page shows that place at 
   await app.page.viewport(...PHONE);
   await app.page.evaluate(`scrollTo(0, 0)`);
   const top = await app.page.evaluate(`${rowKeys}[0]`);
-  await app.page.waitFor(`document.querySelector(".standing") !== null`);
+  await app.page.waitFor(`document.querySelector(".prosopon-standing") !== null`);
   assert.equal(await app.page.evaluate(`${rowKeys}[0]`), top, "the list is still");
   assert.deepEqual(await app.page.evaluate(moves(`location.hash = "#line-2"`)), { heading: "Line 2", standing: null, hash: "#line-2" });
 
@@ -473,7 +473,7 @@ app.scene("a new place stands at its top, and each way back stands where the per
   // A low screen, so that a line's page scrolls too, though less far than the list.
   await app.page.viewport(PHONE[0], 120);
   await app.page.navigate(LINES);
-  await app.page.waitFor(`document.querySelectorAll(".lines .item").length === 16`);
+  await app.page.waitFor(`document.querySelectorAll(".lines .prosopon-item").length === 16`);
   await app.page.evaluate(`scrollTo(0, ${room})`);
   await app.page.scrollSettled();
   const left = await app.page.evaluate<number>(scrolled);
@@ -502,7 +502,7 @@ app.scene("a new place stands at its top, and each way back stands where the per
   await app.page.scrollSettled();
   await app.page.evaluate(moves(`document.querySelector(".lines a[href='#line-9']").click()`));
   const steps = await app.page.evaluate<number>(`history.length`);
-  await app.page.evaluate(moves(`document.querySelector(".shell a[href='#']").click(), document.querySelector(".shell a[href='#']").click()`));
+  await app.page.evaluate(moves(`document.querySelector(".prosopon-shell a[href='#']").click(), document.querySelector(".prosopon-shell a[href='#']").click()`));
   assert.deepEqual(await app.page.evaluate(`[location.hash, ${scrolled}, history.length]`), ["", 300, steps], "the list stands where it was left");
   await app.page.viewport(...PHONE);
 });
@@ -529,8 +529,8 @@ app.scene("the dial's hand goes round, and for a person who asked for less motio
   const still = await app.page.evaluate(picture);
   await new Promise(done => setTimeout(done, 300));
   assert.equal(await app.page.evaluate(picture), still, "the hand stands");
-  await app.page.click(".layout-column button");
-  await app.page.waitFor(`document.querySelector(".label")?.textContent === "4 marks"`);
+  await app.page.click(".prosopon-layout-column button");
+  await app.page.waitFor(`document.querySelector(".prosopon-label")?.textContent === "4 marks"`);
   await app.page.evaluate(frames);
   const four = await app.page.evaluate(picture);
   assert.notEqual(four, still, "the new mark is drawn");
@@ -550,7 +550,7 @@ app.scene("the dial's hand goes round, and for a person who asked for less motio
 
 app.scene("a page's way back returns to the visit nearest to it, and any other link is a new visit", async () => {
   const at = `[location.hash, document.scrollingElement.scrollTop, history.length]`;
-  const back = `document.querySelector(".shell .button.back").click()`;
+  const back = `document.querySelector(".prosopon-shell .prosopon-button.prosopon-back").click()`;
   const scrollTo = async (top: number): Promise<void> => {
     await app.page.evaluate(`scrollTo(0, ${top})`);
     await app.page.scrollSettled();

@@ -27,6 +27,7 @@ use viewtree::gap::Mark;
 use viewtree::kit::Reading;
 use viewtree::node::{Never, el};
 use viewtree::optic::{All, Optic};
+use viewtree::part::LIBRARY;
 use viewtree::still::{Still, still};
 use viewtree::{Key, Node, Painter, Tag};
 
@@ -658,14 +659,14 @@ proptest! {
             let far = before.is_none_or(|b| (i128::from(b.at.0) - i128::from(m.at.0)).abs() >= 3_600_000);
             let begins = far || before.is_none_or(|b| voice(b) != voice(m));
             let name = match &m.by {
-                By::Me(_) => ("by unseen".to_owned(), "You".to_owned()),
-                By::Other(name) => (if others.len() > 1 { "by" } else { "by unseen" }.to_owned(), name.clone()),
+                By::Me(_) => (LIBRARY.of("by unseen"), "You".to_owned()),
+                By::Other(name) => (LIBRARY.of(if others.len() > 1 { "by" } else { "by unseen" }), name.clone()),
             };
             (far, begins.then_some(name))
         });
         let shown = drawn(&spoken(&told)).into_iter().map(|row| (
-            row.iter().any(|(class, _)| class == "when"),
-            row.into_iter().find(|(class, _)| class.starts_with("by")),
+            row.iter().any(|(class, _)| *class == LIBRARY.of("when")),
+            row.into_iter().find(|(class, _)| class.starts_with(&LIBRARY.of("by"))),
         ));
         prop_assert_eq!(shown.collect::<Vec<_>>(), expected.collect::<Vec<_>>());
     }
@@ -680,7 +681,7 @@ proptest! {
         };
         let last = told.iter().enumerate().filter_map(|(n, m)| Some((says(m)?, n))).collect::<BTreeMap<_, _>>();
         let shown = drawn(&spoken(&told)).into_iter().enumerate().flat_map(|(n, row)| {
-            row.into_iter().filter(|(class, _)| class == "reached").map(move |(_, words)| (words, n))
+            row.into_iter().filter(|(class, _)| *class == LIBRARY.of("reached")).map(move |(_, words)| (words, n))
         }).collect::<Vec<_>>();
         prop_assert_eq!(shown.len(), last.len());
         prop_assert_eq!(shown.into_iter().collect::<BTreeMap<_, _>>(), last);
@@ -698,7 +699,7 @@ proptest! {
         let rest = |told: &Told| {
             let mut rows = drawn(&spoken(told));
             for row in &mut rows {
-                row.retain(|(class, _)| class != "reached" && class != "under" && !class.starts_with("message"));
+                row.retain(|(class, _)| !["reached", "under", "message"].iter().any(|word| class.starts_with(&LIBRARY.of(word))));
             }
             rows
         };
@@ -822,7 +823,7 @@ proptest! {
         let mut shares: Vec<String> = stretches.iter().map(|(share, _)| share.get().to_string()).collect();
         shares.dedup();
         let drawn = places(&drawn_path(&line)).into_iter();
-        let drawn: Vec<String> = drawn.filter(|(class, _)| class == "stretch").map(|(_, at)| at).collect();
+        let drawn: Vec<String> = drawn.filter(|(class, _)| *class == LIBRARY.of("stretch")).map(|(_, at)| at).collect();
         prop_assert_eq!(drawn, shares);
     }
 
@@ -849,12 +850,12 @@ proptest! {
             .map(|v| ("place bar", v))
             .into_iter()
             .chain(marked.then_some(("place against", at)))
-            .map(|(class, at)| (class.to_owned(), at.get().to_string()))
+            .map(|(class, at)| (LIBRARY.of(class), at.get().to_string()))
             .collect();
         prop_assert_eq!(places(&view), drawn);
         let held = marked || !matches!(bar, Reading::Error { .. });
         let mut scales = 0;
-        view.elements(&mut |_, e| scales += usize::from(e.attrs.iter().any(|(a, v)| *a == Class && v == "scale")));
+        view.elements(&mut |_, e| scales += usize::from(e.attrs.iter().any(|(a, v)| *a == Class && *v == LIBRARY.of("scale"))));
         prop_assert_eq!(scales > 0, held);
     }
 }

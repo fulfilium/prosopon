@@ -12,6 +12,7 @@
 // crumbs, and how a link in a tile is followed. The host names no page, route or store.
 
 import type { Area, Crumbs, Drawing, Drawn, Line, Notch, Opens, Pinned } from "../wire/generated/tileshost"
+import names from "./names"
 import placing from "./placing"
 import soon from "./soon"
 
@@ -177,7 +178,7 @@ export namespace tiles {
     let state: State<M> = { type: "Waiting" }
     let latest = 0
     let drawings = 0
-    const lines = element("div", { class: "tilelines" })
+    const lines = element("div", { class: names.of("tilelines") })
     const marks = new Map<string, Mark>()
     // Each divider's element's line now, which its drag, tap and keys read.
     const dividers = new Map<HTMLElement, Line>()
@@ -287,7 +288,7 @@ export namespace tiles {
           t.focused = document.activeElement !== null && t.root.contains(document.activeElement) ? document.activeElement : null
         }
       const back = live.filter(t => t.shown === "Hidden" && drawn(t) !== undefined)
-      view.classList.toggle("tiled", !lone())
+      view.classList.toggle(names.of("tiled"), !lone())
       for (const t of live) {
         const d = drawn(t)
         if (d === undefined) {
@@ -306,7 +307,7 @@ export namespace tiles {
             key: `row ${r.node.join(".")}`,
             rect: r.rect,
             drew: JSON.stringify(r.crumbs),
-            make: () => element("nav", { class: "crumbs", "aria-label": words.crumbs }),
+            make: () => element("nav", { class: names.of("crumbs"), "aria-label": words.crumbs }),
             fill: e => e.replaceChildren(...spec.crumbs(r)),
           }),
         ),
@@ -371,8 +372,8 @@ export namespace tiles {
         seen: drawings,
         y: 0,
         focused: null,
-        root: element("div", { class: "tile" }),
-        layer: element("div", { class: "tilelayer" }),
+        root: element("div", { class: names.of("tile") }),
+        layer: element("div", { class: names.of("tilelayer") }),
         heard: new Set(),
         mounted: { type: "Waiting" },
         placed: "",
@@ -418,7 +419,7 @@ export namespace tiles {
     // A divider: dragged by a mouse or a finger, it stands at the stop nearest the pointer, and a tap steps it to the next
     // stop; as a separator, the arrow keys step it the same way and Home and End take it to the first and last.
     function divider(): HTMLElement {
-      const e = element("div", { class: "tileline", role: "separator", tabindex: "0", "aria-label": words.divider })
+      const e = element("div", { class: names.of("tileline"), role: "separator", tabindex: "0", "aria-label": words.divider })
       // No press; a press not yet moved past a tap's slop, by its pointer, from where it went down and whether it went down
       // on the handle; or a drag by its pointer. A second finger is not the press.
       type Press =
@@ -428,7 +429,7 @@ export namespace tiles {
       let press: Press = { type: "Up" }
       const letGo = (): void => {
         press = { type: "Up" }
-        e.classList.remove("dragged")
+        e.classList.remove(names.of("dragged"))
       }
       // Within the handle, the tap target at the divider's middle; the rest of the gap is a mouse's to drag.
       const onHandle = (p: PointerEvent): boolean => {
@@ -443,7 +444,7 @@ export namespace tiles {
         p.preventDefault()
         e.setPointerCapture(p.pointerId)
         press = { type: "Down", id: p.pointerId, x: p.clientX, y: p.clientY, handle: onHandle(p) }
-        e.classList.add("dragged")
+        e.classList.add(names.of("dragged"))
       })
       e.addEventListener("pointermove", p => {
         const l = dividers.get(e)
@@ -648,7 +649,7 @@ export namespace tiles {
         latest += 1
         state = { type: "Failed" }
         unmount()
-        view.classList.remove("tiled")
+        view.classList.remove(names.of("tiled"))
         view.replaceChildren(said)
       },
       destroy: () => {

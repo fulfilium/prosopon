@@ -1,7 +1,7 @@
 //! Every piece in every state it has, as a value: the gallery draws it, the laws run over it, and the picture gate
 //! photographs it. Each piece's module lists its own states in `catalogue`, and [`all`] joins them.
 
-use viewtree::Node;
+use partnames::Node;
 
 use crate::{
     action_sheet, button, checkbox, choice, code, disclosure, field, instant, item, label, layout,

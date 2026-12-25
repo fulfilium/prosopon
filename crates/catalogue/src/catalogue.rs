@@ -14,7 +14,7 @@ use crate::evidence::{Evidence, SURFACE_CRATE, example, is_surface};
 use crate::tree::{Binding, Target, Tree, attrs, derive_name, item_name};
 
 /// The catalogue goes into a prompt, so it stays under this many bytes.
-const LIMIT: usize = 100_000;
+const LIMIT: usize = 120_000;
 
 /// What the components section, the worked pages and the order of a page may take together.
 const COMPONENTS_LIMIT: usize = 48_000;
@@ -102,6 +102,7 @@ const SUPPORT: &[&str] = &["clocked-derive", "viewtree-derive"];
 /// author of a page, so they are left out; their items stay public.
 const HOST_SIDE: &[(&str, &str)] = &[
     ("components", "catalogue"),
+    ("components", "stylesheet"),
     ("prosopon", "verdict"),
     ("viewtree", "answer"),
     ("viewtree", "application"),
@@ -110,6 +111,7 @@ const HOST_SIDE: &[(&str, &str)] = &[
     ("viewtree", "host"),
     ("viewtree", "machine"),
     ("viewtree", "paint"),
+    ("viewtree", "part"),
     ("viewtree", "patch"),
     ("viewtree", "presses"),
     ("viewtree", "program"),
@@ -190,7 +192,7 @@ pub fn render(root: &Path, only: Option<&str>) -> Result<String, String> {
     }
     if text.len() > LIMIT {
         return Err(format!(
-            "the catalogue would be {} bytes and the limit is {LIMIT}: it goes into a prompt. Leave out more items or shorten more lines in crates/catalogue.",
+            "the catalogue would be {} bytes and the limit is {LIMIT}: it goes into a prompt. Leave out in crates/catalogue what the author of a page never names.",
             text.len()
         ));
     }

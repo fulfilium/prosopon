@@ -1,0 +1,13 @@
+[package]
+name = "partnames"
+description = "viewtree as a part of the library sees it: every class it writes is the library's name"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+viewtree = { path = "../viewtree", features = ["host"] }
+
+[lints]
+workspace = true

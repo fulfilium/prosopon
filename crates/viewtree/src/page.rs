@@ -39,12 +39,13 @@ use std::convert::Infallible;
 use std::marker::PhantomData;
 
 use crate::gap::offline_line;
-use crate::node::{Node, Tag, el, text};
+use crate::node::{Node, Tag, text};
+use crate::part::el;
+use crate::part_view as view;
 use crate::program::Program;
 use crate::replica::{self, Reach, Store};
 use crate::state::{Change, Known, ObjectKey, Parts, Shared, Undoable, Update};
 use crate::subs::Subs;
-use crate::view;
 
 /// A page: what it reads, what the person and the world do, and the world effects it asks.
 pub trait Page: 'static {

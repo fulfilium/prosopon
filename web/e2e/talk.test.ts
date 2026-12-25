@@ -15,7 +15,7 @@ import { PHONE, serveSite, suite } from "../harness/harness";
 const app = await suite("talk", PHONE);
 
 const site = mkdtempSync(join(tmpdir(), "prosopon-talk-"));
-for (const [from, to] of [["web/serve.mjs", "serve.mjs"], ["web/src/prosopon/tokens.css", "tokens.css"], ["web/src/prosopon/components.css", "components.css"]] as const)
+for (const [from, to] of [["web/serve.mjs", "serve.mjs"], ["web/src/prosopon/tokens.css", "tokens.css"], ["web/src/wire/generated/components.css", "components.css"]] as const)
   copyFileSync(from, join(site, to));
 const parts = ["scroll", "floor"].map(name => `web/src/prosopon/${name}.ts`);
 execFileSync("esbuild", [...parts, "--bundle", "--splitting", "--format=esm", "--target=es2022", `--outdir=${site}`], { encoding: "utf8" });
@@ -24,19 +24,19 @@ writeFileSync(
   `<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="components.css"><style>body { margin: 0 }</style>
-<div id="root"><section class="shell writing">
-  <div class="shell-bar"><div class="titled"><h1 class="title">Ada</h1></div></div>
-  <div class="talk" role="log"><ul class="pile said"></ul></div>
-  <div class="write-foot" data-foot="bar"><div class="field"><textarea class="tap field-input" rows="1" aria-label="Message" placeholder="Message"></textarea></div><button class="button main tap">Send</button></div>
+<div id="root"><section class="prosopon-shell prosopon-writing">
+  <div class="prosopon-shell-bar"><div class="prosopon-titled"><h1 class="prosopon-title">Ada</h1></div></div>
+  <div class="prosopon-talk" role="log"><ul class="prosopon-pile prosopon-said"></ul></div>
+  <div class="prosopon-write-foot" data-foot="bar"><div class="prosopon-field"><textarea class="prosopon-tap prosopon-field-input" rows="1" aria-label="Message" placeholder="Message"></textarea></div><button class="prosopon-button prosopon-main prosopon-tap">Send</button></div>
 </section></div>
 <script type="module">
   import { floor } from "./floor.js"
   import { scroll } from "./scroll.js"
-  const box = document.scrollingElement, list = document.querySelector(".said"), foot = document.querySelector(".write-foot")
+  const box = document.scrollingElement, list = document.querySelector(".prosopon-said"), foot = document.querySelector(".prosopon-write-foot")
   const row = (side, words) => {
     const li = document.createElement("li")
-    li.innerHTML = '<div class="message ' + side + ' first"><div class="over"></div><p class="bubble"></p><div class="under"></div></div>'
-    li.querySelector(".bubble").textContent = words
+    li.innerHTML = '<div class="prosopon-message prosopon-' + side + ' prosopon-first"><div class="prosopon-over"></div><p class="prosopon-bubble"></p><div class="prosopon-under"></div></div>'
+    li.querySelector(".prosopon-bubble").textContent = words
     return li
   }
   floor.watch()
@@ -52,7 +52,7 @@ writeFileSync(
     end: () => scroll.move(box, root, { type: "End" }),
     // How far the last message ends above the box to write in, and where it begins below the bar.
     gap: () => Math.round(foot.getBoundingClientRect().top - list.lastElementChild.getBoundingClientRect().bottom),
-    begins: () => Math.round(list.lastElementChild.getBoundingClientRect().top - document.querySelector(".shell-bar").getBoundingClientRect().bottom),
+    begins: () => Math.round(list.lastElementChild.getBoundingClientRect().top - document.querySelector(".prosopon-shell-bar").getBoundingClientRect().bottom),
     top: n => Math.round(list.children[n].getBoundingClientRect().top),
     foot: () => Math.round(innerHeight - foot.getBoundingClientRect().bottom),
     // The keyboard as a browser that lays it over the page tells it: only the visual viewport gets lower.

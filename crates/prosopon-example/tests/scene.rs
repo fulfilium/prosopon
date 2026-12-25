@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use viewtree::On;
 use viewtree::dom::{Dom, Shape};
 use viewtree::host::Host;
+use viewtree::part::LIBRARY;
 use viewtree::patch::{self, Patch, ROOT};
 
 struct Browser {
@@ -142,7 +143,7 @@ fn a_counter_a_typeset_block_and_rows_that_keep_their_fields() {
 
     // A reorder moves the rows, and each field keeps its node and its words. The Up and Down
     // buttons of the two rows swap between ready and unavailable, so they may be redrawn.
-    let patches = page.click("tap button", 1);
+    let patches = page.click(&LIBRARY.of("tap button"), 1);
     assert!(patches.iter().any(|p| matches!(p, Patch::Move { .. })));
     assert_eq!(page.words(), ["beta", "alpha"]);
     assert_eq!(
@@ -171,7 +172,7 @@ fn a_refused_task_shows_the_office_words_and_keeps_its_press() {
             })
             .collect()
     };
-    page.click("button item-press tap", 1);
+    page.click(&LIBRARY.of("button item-press tap"), 1);
     let subs: Vec<Value> =
         serde_json::from_str(&page.host.subs().expect("subs")).expect("a JSON array");
     // The page read the store when it opened, so its send is the last start.

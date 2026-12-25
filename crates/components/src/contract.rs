@@ -1,8 +1,8 @@
 //! The wire types of `Settle`, `Share`, `Inset`, `Key` and the layer `Stack` as TypeScript, written by `tests/contract.rs`, for an
 //! application whose page drives a `Settle` through the machine door.
 
+use partnames::contract::module;
 use ts_rs::TS;
-use viewtree::contract::module;
 
 use crate::settle::{Event, Question};
 use crate::stack::{Heard, Next, Reading};

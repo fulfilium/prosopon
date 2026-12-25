@@ -79,7 +79,7 @@ test("the components crate names no application and depends on no application's 
   const dependencies = [...manifest.matchAll(/^\[(?:target\.[^\n]*\.)?(?:dev-)?dependencies\]\n((?:[^\[\n][^\n]*\n)*)/gm)]
     .flatMap((m) => (m[1] ?? "").split("\n"))
     .flatMap((line) => /^([a-z0-9_-]+)\s*[.=]/.exec(line)?.slice(1) ?? []);
-  assert.deepEqual([...dependencies].sort(), ["clocked", "prodrome", "prodrome_wasm_exports", "proptest", "prosopon", "prosopon-store", "qrcodegen", "scene", "serde", "serde_json", "trybuild", "ts-rs", "viewtree", "wasm-bindgen"]);
+  assert.deepEqual([...dependencies].sort(), ["clocked", "partnames", "prodrome", "prodrome_wasm_exports", "proptest", "prosopon", "prosopon-store", "qrcodegen", "scene", "serde", "serde_json", "trybuild", "ts-rs", "viewtree", "wasm-bindgen"]);
 });
 
 // The properties whose values may carry a colour. Beside `var(…)`, a number or a unit they take only these words.
@@ -88,7 +88,7 @@ const COLOURED = /^(color|background(-color)?|border(-(top|right|bottom|left))?(
 const STRUCTURAL = new Set(["none", "solid", "dashed", "dotted", "inset", "inherit", "initial", "unset", "currentcolor", "transparent", "highlight", "highlighttext"]);
 
 test("the stylesheet of the parts sets structure over custom properties and holds no colour", () => {
-  const css = readFileSync(join(SRC, "prosopon/components.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/"[^"]*"/g, '""');
+  const css = readFileSync("crates/components/src/components.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/"[^"]*"/g, '""');
   assert.ok(!/@import|url\(/.test(css), "the stylesheet reaches no other file");
   assert.ok(!/#[0-9a-f]{3,8}\b|\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)\(/i.test(css), "a colour is written out");
   const declarations = [...css.matchAll(/\{([^{}]*)\}/g)].flatMap((m) => (m[1] ?? "").split(";")).map((d) => d.trim()).filter((d) => d !== "");

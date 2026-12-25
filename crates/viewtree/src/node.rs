@@ -7,6 +7,8 @@ use std::collections::BTreeSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 
+use crate::part::{Names, PAGE};
+
 /// Closed: no `script`, `iframe` or `style`. The wire number is the index in `ALL`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -1035,17 +1037,14 @@ pub fn block<M>(key: impl Into<String>, fallback: impl Into<String>) -> Node<M> 
 
 #[must_use]
 pub fn el<M>(tag: Tag) -> El<M> {
-    El(Element {
-        id: (),
-        tag,
-        attrs: Vec::new(),
-        on: Vec::new(),
-        kids: Kids::Plain(Vec::new()),
-    })
+    El::new(PAGE, tag)
 }
 
 #[derive(Debug)]
-pub struct El<M>(Element<M>);
+pub struct El<M> {
+    names: Names,
+    element: Element<M>,
+}
 
 /// Words, or a bool for a present-or-absent attribute (`disabled`), whose `false` leaves it out.
 pub trait AttrValue {
@@ -1151,21 +1150,39 @@ impl<M: 'static> El<M> {
 }
 
 impl<M> El<M> {
+    pub(crate) fn new(names: Names, tag: Tag) -> Self {
+        El {
+            names,
+            element: Element {
+                id: (),
+                tag,
+                attrs: Vec::new(),
+                on: Vec::new(),
+                kids: Kids::Plain(Vec::new()),
+            },
+        }
+    }
+
     #[must_use]
     pub fn set(mut self, a: Attr, value: impl AttrValue) -> Self {
-        self.0.attrs.retain(|(b, _)| *b != a);
+        self.element.attrs.retain(|(b, _)| *b != a);
         if let Some(v) = value.text() {
-            self.0.attrs.push((a, v));
+            let v = if a == Attr::Class {
+                self.names.of(&v)
+            } else {
+                v
+            };
+            self.element.attrs.push((a, v));
         }
         self
     }
 
     #[must_use]
     pub fn on(mut self, l: Listener<M>) -> Self {
-        self.0
+        self.element
             .on
             .retain(|m| m.on() != l.on() && !(m.is_act() && l.is_act()));
-        self.0.on.push(l);
+        self.element.on.push(l);
         self
     }
 
@@ -1199,12 +1216,12 @@ impl<M> El<M> {
 
     #[must_use]
     pub fn child(mut self, c: impl Child<M>) -> Self {
-        let mut had = match self.0.kids {
+        let mut had = match self.element.kids {
             Kids::Plain(had) => had,
             Kids::Keyed(..) => Vec::new(),
         };
         c.add_to(&mut had);
-        self.0.kids = Kids::Plain(had);
+        self.element.kids = Kids::Plain(had);
         self
     }
 
@@ -1221,13 +1238,13 @@ impl<M> El<M> {
     }
 
     fn keyed(mut self, keying: Keying, xs: impl IntoIterator<Item = (String, Node<M>)>) -> Self {
-        self.0.kids = Kids::Keyed(keying, Run::new(xs));
+        self.element.kids = Kids::Keyed(keying, Run::new(xs));
         self
     }
 
     #[must_use]
     pub fn node(self) -> Node<M> {
-        Node::Element(Box::new(self.0))
+        Node::Element(Box::new(self.element))
     }
 }
 
@@ -1239,12 +1256,25 @@ impl<M> El<M> {
 /// ```
 #[macro_export]
 macro_rules! view {
-    ($tag:ident $($class:literal)? $({ $($a:expr => $v:expr),* $(,)? })? $(@ $ev:ident ($($l:expr),+))* => $rows:expr) => {
-        $crate::node::el($crate::Tag::$tag)
+    ($($element:tt)*) => { $crate::element!($crate::node::el; $($element)*) };
+}
+
+/// `partnames::view!`, which a crate of parts writes with.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! part_view {
+    ($($element:tt)*) => { $crate::element!($crate::part::el; $($element)*) };
+}
+
+#[doc(hidden)]
+#[macro_export]
+macro_rules! element {
+    ($el:path; $tag:ident $($class:literal)? $({ $($a:expr => $v:expr),* $(,)? })? $(@ $ev:ident ($($l:expr),+))* => $rows:expr) => {
+        $el($crate::Tag::$tag)
             $(.set($crate::Attr::Class, $class))? $($(.set($a, $v))*)? $(.$ev($($l),+))* .rows($rows) .node()
     };
-    ($tag:ident $($class:literal)? $({ $($a:expr => $v:expr),* $(,)? })? $(@ $ev:ident ($($l:expr),+))* $([ $($kid:expr),* $(,)? ])?) => {
-        $crate::node::el($crate::Tag::$tag)
+    ($el:path; $tag:ident $($class:literal)? $({ $($a:expr => $v:expr),* $(,)? })? $(@ $ev:ident ($($l:expr),+))* $([ $($kid:expr),* $(,)? ])?) => {
+        $el($crate::Tag::$tag)
             $(.set($crate::Attr::Class, $class))? $($(.set($a, $v))*)? $(.$ev($($l),+))* $($(.child($kid))*)? .node()
     };
 }

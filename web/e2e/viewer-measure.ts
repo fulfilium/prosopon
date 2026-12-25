@@ -39,7 +39,7 @@ const STORE = MEASURED === undefined ? "fixture/rooted/" : "fixture/measured/";
 
 // Stamps the page's clock when the list's first typeset page enters the document.
 const STAMP = `new MutationObserver((_, watch) => {
-  if (document.querySelector(".list .typst-page") === null) return;
+  if (document.querySelector(".list .prosopon-typst-page") === null) return;
   window.__listed = performance.now();
   watch.disconnect();
 }).observe(document, { subtree: true, childList: true })`;
@@ -76,7 +76,7 @@ const ARM = `(() => {
   delete window.__drawn;
   addEventListener("click", (click) => {
     new MutationObserver((_, watch) => {
-      if (document.querySelector(".list .typst-page") === null) return;
+      if (document.querySelector(".list .prosopon-typst-page") === null) return;
       const listed = performance.now();
       watch.disconnect();
       requestAnimationFrame(() => setTimeout(() => {
@@ -92,7 +92,7 @@ for (const [list, store] of [["fixture", "fixture/rooted/"], ["long", "fixture/l
     const tab = await app.tab();
     await tab.viewport(390, 844);
     await tab.navigate(`${BASE}#/?${BASE}${store}`);
-    const listed = `document.querySelector(".list .typst-page") !== null`;
+    const listed = `document.querySelector(".list .prosopon-typst-page") !== null`;
 
     const typeset: number[] = [];
     for (let reload = 0; reload < RELOADS; reload++) {

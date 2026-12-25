@@ -4,10 +4,11 @@ use std::cell::Cell;
 use std::fmt::Debug;
 use std::hash::Hash;
 
-use viewtree::gap::{Mark, STILL_TRYING, TRY_AGAIN};
-use viewtree::node::{Element, Kids, On, Place};
-use viewtree::optic::{Draw, Optic, Prism, Put, Then, over};
-use viewtree::{Attr, Moment, Node, Painter, view};
+use partnames::gap::{Mark, STILL_TRYING, TRY_AGAIN};
+use partnames::node::{Element, Kids, On, Place};
+use partnames::optic::{Draw, Optic, Prism, Put, Then, over};
+use partnames::part::LIBRARY;
+use partnames::{Attr, Moment, Node, Painter, view};
 
 use crate::disclosure::Fold;
 use crate::field::{AnyKind, Case, Keyed, Said};
@@ -15,6 +16,17 @@ use crate::layout::{Layout, numbered, rows, section};
 
 fn elements<M>(node: &Node<M>, into: &mut Vec<ElementInfo>) {
     node.elements(&mut |_, e| into.push(ElementInfo::of(e)));
+}
+
+/// Whether these classes hold the library's name for `word`.
+fn has(class: &str, word: &str) -> bool {
+    class.split_whitespace().any(|c| c == LIBRARY.of(word))
+}
+
+fn is<M>(e: &Element<M>, word: &str) -> bool {
+    e.attrs
+        .iter()
+        .any(|(a, v)| *a == Attr::Class && has(v, word))
 }
 
 /// What takes a touch on a node: a handler of the view, or a link.
@@ -25,7 +37,7 @@ enum Touch {
 }
 
 struct ElementInfo {
-    tag: viewtree::Tag,
+    tag: partnames::Tag,
     text: String,
     class: String,
     named_by: Option<String>,
@@ -52,7 +64,7 @@ impl ElementInfo {
         };
         let touch = if !e.on.is_empty() {
             Some(Touch::Handler)
-        } else if e.tag == viewtree::Tag::A && attr(Attr::Href).is_some() {
+        } else if e.tag == partnames::Tag::A && attr(Attr::Href).is_some() {
             Some(Touch::Link)
         } else {
             None
@@ -96,7 +108,7 @@ pub fn thumb_size<M>(node: &Node<M>) {
     elements(node, &mut all);
     for (e, touch) in all.iter().filter_map(|e| Some((e, e.touch.as_ref()?))) {
         assert!(
-            e.class.split_whitespace().any(|c| c == "tap"),
+            has(&e.class, "tap"),
             "a node taking a touch as {touch:?} has class {:?}, not `tap`",
             e.class
         );
@@ -137,7 +149,7 @@ pub fn instant_is_its_moment<M>(view: &Node<M>, moment: Moment) {
     let [e] = all.as_slice() else {
         panic!("an instant is one element, not {}", all.len());
     };
-    assert_eq!((e.tag, e.text.as_str()), (viewtree::Tag::Time, ""));
+    assert_eq!((e.tag, e.text.as_str()), (partnames::Tag::Time, ""));
     assert!(e.touch.is_none(), "an instant takes a touch");
     let said = e.attrs.iter().find(|(a, _)| *a == Attr::Data("instant"));
     assert_eq!(said.and_then(|(_, v)| Moment::read(v)), Some(moment));
@@ -284,11 +296,6 @@ pub fn menu_holds_its_items<M>(view: &Node<M>, items: usize) {
 #[doc(alias = "page")]
 #[doc(alias = "Sheet")]
 pub fn one_main_act<M>(view: &Node<M>) {
-    let is = |e: &Element<M>, name: &str| {
-        e.attrs
-            .iter()
-            .any(|(a, v)| *a == Attr::Class && v.split(' ').any(|class| class == name))
-    };
     let mut layers = vec![Place::default()];
     let mut taken = Vec::new();
     view.elements(&mut |place, e| {
@@ -392,7 +399,7 @@ pub fn field_is_named_and_said<M>(
     elements(view, &mut all);
     let labels: Vec<_> = all
         .iter()
-        .filter(|e| e.tag == viewtree::Tag::Label)
+        .filter(|e| e.tag == partnames::Tag::Label)
         .collect();
     let [label] = labels.as_slice() else {
         panic!("the view has {} labels, not one", labels.len())
@@ -462,7 +469,7 @@ pub fn field_is_named_and_said<M>(
 pub fn entry_names_what_it_removes<M: Clone + PartialEq + Debug>(view: &Node<M>, holds: &str) {
     let mut buttons = Vec::new();
     view.elements(&mut |_, e| {
-        if e.tag == viewtree::Tag::Button {
+        if e.tag == partnames::Tag::Button {
             buttons.push(e.kids.nodes().map(Node::words).collect::<String>());
         }
     });
@@ -717,18 +724,18 @@ pub fn layout_absent_is_nothing<M: Clone + Debug>(parts: &[(String, Node<M>)], a
 #[doc(alias = "rows")]
 #[doc(alias = "numbered")]
 pub fn a_list_keeps_the_run<M: Clone + Debug>(run: &Layout<M>) {
-    keeps_the_run(viewtree::Tag::Ul, &rows(run.clone()), run);
-    keeps_the_run(viewtree::Tag::Ol, &numbered(run.clone()), run);
+    keeps_the_run(partnames::Tag::Ul, &rows(run.clone()), run);
+    keeps_the_run(partnames::Tag::Ol, &numbered(run.clone()), run);
 }
 
-fn keeps_the_run<M: Clone + Debug>(tag: viewtree::Tag, list: &Node<M>, run: &Layout<M>) {
+fn keeps_the_run<M: Clone + Debug>(tag: partnames::Tag, list: &Node<M>, run: &Layout<M>) {
     let parts = drawn(run.clone());
     let (drawn_as, keys) = skeleton(list).swap_remove(0);
     assert_eq!(drawn_as, tag);
     assert!(keys.iter().eq(parts.iter().map(|(key, _)| key)));
     let mut items = Vec::new();
     list.elements(&mut |_, e| {
-        if e.tag == viewtree::Tag::Li {
+        if e.tag == partnames::Tag::Li {
             items.extend(e.kids.nodes().map(|part| format!("{part:?}")));
         }
     });
@@ -748,7 +755,7 @@ pub fn section_names_its_body<M: Clone + Debug>(heading: &str, body: &Node<M>) {
     let [named, held] = outer.as_slice() else {
         panic!("a heading and a body: {whole:?}");
     };
-    assert_eq!(skeleton(named)[0].0, viewtree::Tag::H2);
+    assert_eq!(skeleton(named)[0].0, partnames::Tag::H2);
     assert_eq!(named.words(), heading);
     assert_eq!(format!("{held:?}"), format!("{body:?}"));
 }
@@ -787,11 +794,11 @@ pub fn talk_is_its_messages<M>(view: &Node<M>, messages: &[(&str, Mark<'_>)]) {
     let (mut again, mut late) = (0, 0);
     view.elements(&mut |_, e| {
         let words = || e.kids.nodes().map(Node::words).collect::<String>();
-        if e.attrs.contains(&(Attr::Class, "bubble".to_owned())) {
+        if is(e, "bubble") {
             bubbles.push(words());
         }
-        again += usize::from(e.tag == viewtree::Tag::Button && words() == TRY_AGAIN);
-        late += usize::from(e.tag == viewtree::Tag::P && words() == STILL_TRYING);
+        again += usize::from(e.tag == partnames::Tag::Button && words() == TRY_AGAIN);
+        late += usize::from(e.tag == partnames::Tag::P && words() == STILL_TRYING);
     });
     let words: Vec<&str> = messages.iter().map(|(words, _)| *words).collect();
     assert_eq!(bubbles, words);
@@ -800,12 +807,10 @@ pub fn talk_is_its_messages<M>(view: &Node<M>, messages: &[(&str, Mark<'_>)]) {
 }
 
 /// Every element's tag and the keys it holds its children under, in the order the elements stand.
-fn skeleton<M>(node: &Node<M>) -> Vec<(viewtree::Tag, Vec<String>)> {
+fn skeleton<M>(node: &Node<M>) -> Vec<(partnames::Tag, Vec<String>)> {
     let mut found = Vec::new();
     node.elements(&mut |_, e| {
-        if e.attrs
-            .contains(&(viewtree::Attr::Class, "fact".to_owned()))
-        {
+        if is(e, "fact") {
             return;
         }
         let keys = match &e.kids {
@@ -835,7 +840,7 @@ pub fn item_keeps_its_title_and_taps<M: std::fmt::Debug>(
 /// What [`item_keeps_its_title_and_taps`] holds still.
 #[derive(Debug, PartialEq)]
 struct Kept {
-    skeleton: Vec<(viewtree::Tag, Vec<String>)>,
+    skeleton: Vec<(partnames::Tag, Vec<String>)>,
     title: Option<String>,
     taps: Vec<String>,
 }
@@ -844,11 +849,10 @@ fn kept<M: std::fmt::Debug>(node: &Node<M>) -> Kept {
     let mut title = None;
     let mut taps = Vec::new();
     node.elements(&mut |_, e| {
-        let class = e.attrs.iter().find(|(a, _)| *a == viewtree::Attr::Class);
-        if class.is_some_and(|(_, c)| c.starts_with("item-title")) {
+        if is(e, "item-title") {
             title = Some(format!("{e:?}"));
         }
-        let href = e.attrs.iter().filter(|(a, _)| *a == viewtree::Attr::Href);
+        let href = e.attrs.iter().filter(|(a, _)| *a == partnames::Attr::Href);
         taps.extend(href.map(|(_, to)| to.clone()));
         taps.extend(e.on.iter().map(|on| format!("{on:?}")));
     });

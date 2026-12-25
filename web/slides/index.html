@@ -4,16 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Prosopon</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="components.css">
 <style>
-  :root { color-scheme: dark; font: 16px/1.4 system-ui, sans-serif; }
+  :root { color-scheme: dark; font: 16px/1.4 system-ui, sans-serif; --ground: #101418; --ink: #f2f4f6; --note: #8a96a3; --danger: #ff9a8a; }
   html, body, #root { height: 100%; margin: 0; }
-  body { background: #101418; color: #f2f4f6; overflow: hidden; }
+  body { font: inherit; overflow: hidden; }
 
   /* A slide is a page of the deck's Typst, which fits itself to the slide's box by the page's aspect ratio. */
   .slide { height: 100%; }
-  .typeset { display: flex; align-items: center; justify-content: center; color: #8a96a3; }
-  .typeset.refused { justify-content: start; }
-  .typeset.refused pre { margin: 2rem; color: #ff9a8a; white-space: pre-wrap; font-size: 1.1rem; }
+  .slide pre { margin: 2rem; font-size: 1.1rem; }
 
   .audience { position: relative; height: 100%; }
   .audience .back, .audience .next { position: absolute; top: 0; bottom: 0; width: 50%; }
@@ -21,7 +21,7 @@
   .audience .next { right: 0; }
 
   .presenter { height: 100%; display: grid; grid-template: "now notes" 1fr "upcoming bar" 1fr / 3fr 2fr; gap: 1px; background: #2a323b; }
-  .presenter > * { background: #101418; min-width: 0; min-height: 0; overflow: hidden; }
+  .presenter > * { background: var(--ground); min-width: 0; min-height: 0; overflow: hidden; }
   .presenter .now { grid-area: now; }
   .presenter .slide { box-sizing: border-box; padding: 1rem; }
   .presenter .notes { grid-area: notes; padding: 1.5rem; font-size: 1.3rem; overflow: auto; }
@@ -29,22 +29,19 @@
   .presenter .upcoming { grid-area: upcoming; display: flex; flex-direction: column; }
   .presenter .upcoming .slide { flex: 1; height: auto; min-height: 0; }
   .presenter .bar { grid-area: bar; display: flex; align-items: center; justify-content: center; gap: 1.5rem; }
-  .presenter .notes > h2, .presenter .upcoming > h2 { font-size: 0.9rem; font-weight: 600; margin: 0 0 0.5rem; text-transform: uppercase; letter-spacing: 0.08em; color: #8a96a3; }
+  .presenter .notes > h2, .presenter .upcoming > h2 { font-size: 0.9rem; font-weight: 600; margin: 0 0 0.5rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--note); }
   .presenter .upcoming > h2 { margin: 0.75rem 1.5rem 0; }
-  .presenter .end { padding: 1.5rem; color: #8a96a3; }
+  .presenter .end { padding: 1.5rem; color: var(--note); }
   .presenter .count { font-size: 1.5rem; margin: 0; }
   .presenter button { font: inherit; font-size: 1.2rem; padding: 0.5rem 1.2rem; }
   .remote { height: 100%; display: flex; flex-direction: column; }
   .remote .notes { flex: 1; min-height: 0; padding: 1.5rem; font-size: 1.3rem; overflow: auto; }
-  .remote .notes > h2 { font-size: 0.9rem; font-weight: 600; margin: 0 0 0.5rem; text-transform: uppercase; letter-spacing: 0.08em; color: #8a96a3; }
+  .remote .notes > h2 { font-size: 0.9rem; font-weight: 600; margin: 0 0 0.5rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--note); }
   .remote .notes .words { margin: 0 0 0.8em; }
   .remote .count { font-size: 1.5rem; margin: 0; padding: 0.5rem; text-align: center; }
   .remote .bar { display: flex; gap: 1px; height: 40%; }
   .remote button { flex: 1; font: inherit; font-size: 2rem; border: 0; background: #2a323b; color: inherit; }
   .remote button:active { background: #3a4552; }
-  .toast { position: fixed; bottom: 1rem; left: 1rem; padding: 0.5rem 1rem; background: #f2f4f6; color: #101418; }
-  .toast.standing { display: flex; gap: 1rem; align-items: center; }
-  .toast[hidden] { display: none; }
 </style>
 </head>
 <body>

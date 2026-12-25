@@ -1,7 +1,7 @@
 use crate::catalogue::Catalogued;
-use viewtree::Attr::{self, AriaChecked, AriaPressed};
-use viewtree::Node;
-use viewtree::node::El;
+use partnames::Attr::{self, AriaChecked, AriaPressed};
+use partnames::Node;
+use partnames::node::El;
 
 use crate::go::Go;
 use crate::label::Label;

@@ -10,7 +10,7 @@
 # result. This script needs `esbuild` and `node` on PATH (`nix develop`) and nix for its inputs, unless the caller
 # passes them:
 #   $PROSOPON_WASM     the program's module: `web/<app>.js` and `web/<app>_bg.wasm` (`.#prosopon-<app>-wasm`)
-#   $PROSOPON_TS       the framework's generated types: `viewtree.ts`, `prosopon.ts`, `components.ts`, `sourcefield.ts`, `tileshost.ts` and `slides.ts` (`scripts/wire.sh <dir>`)
+#   $PROSOPON_TS       what is generated from the Rust: `components.css`, and the types `viewtree.ts`, `prosopon.ts`, `components.ts`, `sourcefield.ts`, `tileshost.ts` and `slides.ts` (`scripts/wire.sh <dir>`)
 #   $PROSOPON_ASSETS   what else the page serves, copied as it is (`.#prosopon-<app>-assets`: the typesetter of the deck and the list)
 # Every file of `web/<app>/` (its HTML, and any file the page reads) is served beside them.
 set -euo pipefail
@@ -51,7 +51,7 @@ build() {
     esbuild "$scratch/web/src/$app/worker.ts" --bundle --minify --format=esm --target=es2022 --outfile="$out/worker.js"
   fi
   cp "$PROSOPON_WASM/web/$app.js" "$PROSOPON_WASM/web/${app}_bg.wasm" "web/$app/"* web/serve.mjs "$out/"
-  cp web/src/prosopon/tokens.css web/src/prosopon/components.css "$out/"
+  cp web/src/prosopon/tokens.css "$PROSOPON_TS/components.css" "$out/"
   cp -r "$PROSOPON_ASSETS/." "$out/"
   chmod -R u+w "$out"
   bash web/preload.sh "$out"
