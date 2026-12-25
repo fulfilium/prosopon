@@ -158,15 +158,13 @@ impl Disclosure {
 
     /// The button that names the region it opens. A layout puts the header's nodes in it, where it wants them.
     pub(crate) fn button<M: 'static>(&self, class: &'static str, flip: M) -> El<M> {
-        self.button
+        let button = self
+            .button
             .iter()
             .fold(el(Tag::Button), |button, (a, v)| button.set(*a, v.as_str()))
-            .set(Class, class)
-            .set(Type, "button")
-            .set(AriaExpanded, self.fold.aria())
             .set(AriaControls, self.body_id.as_str())
-            .set(AriaLabel, self.header.name())
-            .click(flip)
+            .set(AriaLabel, self.header.name());
+        folding(button, class, self.fold, flip)
     }
 
     /// The region the button names, holding `body`, which is not built while the fold is shut.
@@ -200,13 +198,27 @@ impl Disclosure {
         let header = self
             .button("tap fold", flip)
             .child(self.header.nodes())
-            .child(el(Tag::Span).set(Class, "chevron").node())
+            .child(chevron())
             .node();
         el_for(Tag::Div, "disclosure", class)
             .child(header)
             .child(self.region("fold-body", body))
             .node()
     }
+}
+
+/// `button` as one that says whether it is open and sends `flip`: a disclosure's header, and the line of a cut list.
+pub(crate) fn folding<M>(button: El<M>, class: &'static str, fold: Fold, flip: M) -> El<M> {
+    button
+        .set(Class, class)
+        .set(Type, "button")
+        .set(AriaExpanded, fold.aria())
+        .click(flip)
+}
+
+/// The mark at the end of a fold's line, which turns when it opens.
+pub(crate) fn chevron<M>() -> Node<M> {
+    el(Tag::Span).set(Class, "chevron").node()
 }
 
 /// The disclosure shut and open, with words and with a drawn header.

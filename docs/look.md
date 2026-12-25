@@ -159,6 +159,10 @@ where it stands; a page that opens does not, and what a person removed is gone a
   two rows (`Between`) and whether a list stands on a raised ground or on the page (`Group`). `section(heading, body)`
   sets a heading nearer to what it names than to what comes before. In a form that heading is a label. A look whose lists
   stand on no ground draws one rule under a page's head, where groups follow it.
+- **Tiles have two widths**, and a page gives no number: `tiles` for small things, `wide_tiles` for things that are read.
+  [Pictures](wide-tiles/) at 390, 844 and 1280 points.
+- **A long list shows its first rows**: `rows(parts).first(n, fold, flip)`. The line that says how many more there are
+  stays under row `n`, open or shut.
 - **Two halves**: `halves(parts)` is what a page is read by and what it leads to: a search and what it found, the ingredients
   and the method. On a phone they stand under one another, and from 56 rem beside one another, where a title with no way back
   stands on the first line of the list.
@@ -261,6 +265,8 @@ Prosopon Sans.
 | `Face`, `Family` | a typeface's file and the weights in it; what the device has, or a face | a family was text, and the file, its weights and its rule were written by hand | every file that a look's stylesheet names is beside it | in a `const` look a weight that the file lacks does not compile | `fonts.css` |
 | `Said::Unfit` | words that do not fit yet, against words that were refused | only as Save's reason, far from the field | said and marked as a refusal is | a field says one of three | – |
 | `entry` | one of several fields that can go | `field` beside a button, in the form | its one button is named by what it removes | it has both | the form's row with "Remove" in words |
+| `wide_tiles` | a run of things that are read, side by side | `tiles` with another cell | one part alone is one cell; two or more share the line | two widths, not a number | a page's own grid |
+| `Rows::first` | a list cut to a prefix, and a line for the rest | `rows` and `Disclosure`, which make two groups | the rows shown shut are a prefix of those shown open | the list is one value, cut once | a second list |
 | `halves` | a run of two parts, read by and led to | `column` is the run | those of a layout | – | – |
 | `Body::Writing` | a page whose main act sends its field | `Body` holds the act | one main act in a layer | `Body` has room for one | the CSS rule that knew a search by its input: a search and this field are one case, a label inside |
 

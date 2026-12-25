@@ -372,7 +372,7 @@ fn shelf(known: &Known<Recipes>) -> Node<Act> {
         let forget = item("Forget everything").opens(Go::Act(Act::Show(Screen::Forgetting)));
         vec![column([
             ("standing", label(known.standing.value.as_str())),
-            ("forget", rows([("item", forget.draw(Mark::Quiet))])),
+            ("forget", rows([("item", forget.draw(Mark::Quiet))]).into()),
         ])]
     });
     let seek = column([
@@ -380,7 +380,7 @@ fn shelf(known: &Known<Recipes>) -> Node<Act> {
         ("tags", tag_chips(lit, Act::Light)),
     ]);
     let found = column([
-        ("unkept", rows(unkept(known))),
+        ("unkept", rows(unkept(known)).into()),
         ("cards", cards),
         ("more", more),
     ]);

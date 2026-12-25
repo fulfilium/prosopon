@@ -118,7 +118,7 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
     let refused = Mark::Refused {
         words: "The store kept the older copy, which someone else changed first.",
     };
-    let drawn = |item: Item<()>, mark| rows([("item", item.draw(mark))]);
+    let drawn = |item: Item<()>, mark| Node::from(rows([("item", item.draw(mark))]));
     crate::catalogue::states(
         "item",
         [
@@ -128,6 +128,7 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
                 judged(),
             ),
             ("measured, a list of fourteen", fourteen()),
+            ("measured, with long names", long_names()),
             ("plain", drawn(item("Rhubarb fool"), Mark::Quiet)),
             ("with facts", drawn(facts(), Mark::Quiet)),
             ("opens", drawn(open(), Mark::Quiet)),
@@ -197,6 +198,7 @@ fn compared() -> Node<()> {
                 .draw(Mark::Quiet),
         )
     }))
+    .into()
 }
 
 fn unanswered() -> Reading<Share> {
@@ -243,6 +245,33 @@ fn fourteen() -> Node<()> {
             .chain(others)
             .map(|(key, item)| (key, item.draw(Mark::Quiet))),
     )
+    .into()
+}
+
+/// Names of three to five words, which a wide list has on one line beside their bars; one longer than the names' share; a value
+/// that can still come and one that will not.
+fn long_names() -> Node<()> {
+    let named = |name| item::<()>(name);
+    let shared = |name, value, share| (name, named(name).measured(value, Share::clamped(share)));
+    let dishes = [
+        shared("Pear porridge with toasted oats", "82%", 0.82),
+        shared("Leek and potato soup", "61%", 0.61),
+        shared("Chickpea traybake with greens", "43%", 0.43),
+        shared(
+            "Lemon and chickpea traybake with charred greens and a herb dressing",
+            "22%",
+            0.22,
+        ),
+        (
+            "Lentil and walnut loaf",
+            named("Lentil and walnut loaf").measured("running", Reading::Loading),
+        ),
+        (
+            "Iced mint and lime tea",
+            named("Iced mint and lime tea").measured("no answer", unanswered()),
+        ),
+    ];
+    rows(dishes.map(|(key, item)| (key, item.draw(Mark::Quiet)))).into()
 }
 
 fn judged() -> Node<()> {
@@ -291,5 +320,5 @@ fn judged() -> Node<()> {
                 .press("Ask again", ()),
         ),
     ];
-    rows(judged.map(|(key, item)| (key, item.draw(Mark::Quiet))))
+    rows(judged.map(|(key, item)| (key, item.draw(Mark::Quiet)))).into()
 }

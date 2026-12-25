@@ -3,10 +3,10 @@
 use components::laws::{
     a_list_keeps_the_run, chips_press_what_is_lit, code_is_a_named_picture, draw_is_idempotent,
     entry_names_what_it_removes, expanded_is_the_fold, field_is_named_and_said,
-    instant_is_its_moment, item_keeps_its_title_and_taps, layout_absent_is_nothing,
-    layout_associates, layout_unit, pile_says_why, places, required_is_lit_once,
-    section_names_its_body, sentence_reads_in_order, steps_cut_in_two_is_one_line,
-    talk_is_its_messages, thumb_size,
+    first_shows_a_prefix, instant_is_its_moment, item_keeps_its_title_and_taps,
+    layout_absent_is_nothing, layout_associates, layout_unit, pile_says_why, places,
+    required_is_lit_once, section_names_its_body, sentence_reads_in_order,
+    steps_cut_in_two_is_one_line, talk_is_its_messages, thumb_size,
 };
 use components::{Answered, column, grouped, list, row};
 use components::{
@@ -459,6 +459,12 @@ proptest! {
     #[test]
     fn a_list_is_its_run(a in run("a")) {
         a_list_keeps_the_run(&a);
+    }
+
+    #[test]
+    fn a_cut_list_shows_a_prefix(rows in proptest::collection::vec((0u8..9, "[a-z]{1,6}"), 0..12), n in 0usize..12) {
+        let rows: Vec<_> = rows.into_iter().map(|(key, word)| (key.to_string(), label::<()>(word))).collect();
+        first_shows_a_prefix(&rows, n, &());
     }
 
     #[test]

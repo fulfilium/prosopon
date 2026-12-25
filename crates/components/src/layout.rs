@@ -1,16 +1,19 @@
-//! How views sit beside one another: runs of keyed views, and the four named layouts that each hold a run.
+//! How views sit beside one another: runs of keyed views, and the named layouts that each hold a run.
 //!
 //! A key says which view this is among its siblings, so it is given where a view joins a run: a pair `(key, view)`,
-//! an array or an iterator of pairs, or a [`Layout`] where some part may be absent. [`column`], [`row`], [`stack`]
-//! and [`tiles`] each take a run and give the one view that holds it, which needs a key only when it joins a run of
+//! an array or an iterator of pairs, or a [`Layout`] where some part may be absent. [`column`], [`row`], [`stack`],
+//! [`tiles`] and [`wide_tiles`] each take a run and give the one view that holds it, which needs a key only when it joins a run of
 //! its own. [`Layout`] is a monoid: [`Layout::empty`] is the run with no view, [`Layout::then`] puts one run after
 //! another and keeps the order and the keys of both, and a part that comes or goes renames no other.
 
-use partnames::node::el;
+use std::collections::BTreeSet;
+
+use partnames::node::{Child, el};
 use partnames::part::el_for;
 use partnames::{Attr, Node, Tag, view};
 
 use crate::catalogue::Catalogued;
+use crate::disclosure::{Fold, chevron, folding};
 use crate::label::label;
 
 /// A run of keyed views, in the order they sit. Each key is given once in a run.
@@ -97,13 +100,66 @@ pub(crate) fn pile<K: Into<String>, M>(
 /// A row is news: what another person changes in a row that is in view waits until the reader asks for it. The parts of
 /// a [`column`] are the page's own.
 ///
+/// The answer is the list as a value: it is drawn whole where a node is wanted (`into`, `view!`, [`section`]).
+///
 /// ```
 /// use components::{Tick, checkbox, rows};
 /// let shopping = rows([("oats", checkbox("80 g oats", Tick::Off, "oats")), ("milk", checkbox("250 ml milk", Tick::On, "milk"))]);
 /// ```
+pub fn rows<K: Into<String>, M>(parts: impl IntoIterator<Item = (K, Node<M>)>) -> Rows<M> {
+    Rows(
+        parts
+            .into_iter()
+            .map(|(key, part)| (key.into(), part))
+            .collect(),
+    )
+}
+
+/// The key of the line a cut list puts between its first rows and the rest, which no part of a page is named.
+const LINE: &str = "\u{1f}first";
+
+/// What [`rows`] answers.
+#[derive(Debug, Clone)]
 #[must_use]
-pub fn rows<K: Into<String>, M>(parts: impl IntoIterator<Item = (K, Node<M>)>) -> Node<M> {
-    pile(Tag::Ul, "pile", "", parts)
+pub struct Rows<M>(Vec<(String, Node<M>)>);
+
+impl<M> Rows<M> {
+    /// The first `n` rows and a line for the rest.
+    ///
+    /// The line is in the list, under row `n`. Shut, it says how many more there are; open, "Show fewer". It sends
+    /// `flip`, on which the page flips `fold`. A list of `n` rows or fewer is the list, with no line.
+    pub fn first(self, n: usize, fold: Fold, flip: M) -> Node<M> {
+        let mut parts = self.0;
+        let mut named = BTreeSet::new();
+        parts.retain(|(key, _)| named.insert(key.clone()));
+        if parts.len() <= n {
+            return Rows(parts).into();
+        }
+        let rest = parts.split_off(n);
+        let (words, shown) = match fold {
+            Fold::Shut => (format!("{} more", rest.len()), Vec::new()),
+            Fold::Open => ("Show fewer".to_owned(), rest),
+        };
+        let line = folding(el(Tag::Button), "tap fold", fold, flip)
+            .child(words.as_str())
+            .child(chevron())
+            .node();
+        parts.push((LINE.to_owned(), line));
+        parts.extend(shown);
+        Rows(parts).into()
+    }
+}
+
+impl<M> From<Rows<M>> for Node<M> {
+    fn from(Rows(parts): Rows<M>) -> Self {
+        pile(Tag::Ul, "pile", "", parts)
+    }
+}
+
+impl<M> Child<M> for Rows<M> {
+    fn add_to(self, to: &mut Vec<Node<M>>) {
+        to.push(self.into());
+    }
 }
 
 /// Steps in order: [`rows`] with a number before each.
@@ -124,8 +180,8 @@ pub fn numbered<K: Into<String>, M>(parts: impl IntoIterator<Item = (K, Node<M>)
 /// let method = section::<()>("Method", numbered([("boil", label("Boil the water"))]));
 /// ```
 #[must_use]
-pub fn section<M>(heading: impl Into<String>, body: Node<M>) -> Node<M> {
-    view! { Section "group" [view! { H2 "heading" [heading.into()] }, body] }
+pub fn section<M>(heading: impl Into<String>, body: impl Into<Node<M>>) -> Node<M> {
+    view! { Section "group" [view! { H2 "heading" [heading.into()] }, body.into()] }
 }
 
 /// What a page is read by, then what it leads to: one under another, and beside one another on a wide screen, where the
@@ -162,7 +218,7 @@ pub fn stack<K: Into<String>, M>(parts: impl IntoIterator<Item = (K, Node<M>)>) 
     holding("layout-stack", parts)
 }
 
-/// `parts`, as a grid of cells.
+/// `parts`, as small cells.
 ///
 /// ```
 /// use components::{label, tiles};
@@ -171,6 +227,21 @@ pub fn stack<K: Into<String>, M>(parts: impl IntoIterator<Item = (K, Node<M>)>) 
 #[must_use]
 pub fn tiles<K: Into<String>, M>(parts: impl IntoIterator<Item = (K, Node<M>)>) -> Node<M> {
     holding("layout-tiles", parts)
+}
+
+/// `parts`, in wide cells.
+///
+/// For things such as a picture with its words, or a list under its heading: cells of at least 21rem, as many beside
+/// each other as there is room for, and one on a phone. One part alone keeps the width of one cell, and two or more
+/// share the line. A page that holds them is wide enough for three.
+///
+/// ```
+/// use components::{label, wide_tiles};
+/// let shelf = wide_tiles([("ada", label::<()>("Ada"))]);
+/// ```
+#[must_use]
+pub fn wide_tiles<K: Into<String>, M>(parts: impl IntoIterator<Item = (K, Node<M>)>) -> Node<M> {
+    holding("layout-tiles wide", parts)
 }
 
 fn names() -> [(&'static str, Node<()>); 3] {
@@ -196,10 +267,18 @@ fn steps(n: usize) -> impl Iterator<Item = (String, Node<()>)> {
     })
 }
 
+/// The first `n` of five lists, each under its heading.
+fn shelves(n: usize) -> impl Iterator<Item = (&'static str, Node<()>)> {
+    ["Breakfast", "Lunch", "Dinner", "Baking", "Drinks"]
+        .into_iter()
+        .take(n)
+        .map(|shelf| (shelf, section(shelf, rows(names()))))
+}
+
 /// Each named layout over the same three labels, numbered steps, and the empty one.
 #[must_use]
 pub(crate) fn catalogue() -> Vec<Catalogued> {
-    let framed = |layout| view! { Div "frame" [layout] };
+    let framed = |layout: Node<()>| view! { Div "frame" [layout] };
     crate::catalogue::states(
         "layout",
         [
@@ -207,7 +286,22 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
             ("row", framed(row(names()))),
             ("stack", framed(stack(badged()))),
             ("tiles", framed(tiles(names()))),
-            ("rows", framed(rows(names()))),
+            ("wide tiles: one", framed(wide_tiles(shelves(1)))),
+            ("wide tiles: two", framed(wide_tiles(shelves(2)))),
+            ("wide tiles: five", framed(wide_tiles(shelves(5)))),
+            ("rows", framed(rows(names()).into())),
+            (
+                "rows: the first two, shut",
+                framed(rows(steps(5)).first(2, Fold::Shut, ())),
+            ),
+            (
+                "rows: the first two, open",
+                framed(rows(steps(5)).first(2, Fold::Open, ())),
+            ),
+            (
+                "rows: the first three of three",
+                framed(rows(steps(3)).first(3, Fold::Shut, ())),
+            ),
             ("numbered: one step", framed(numbered(steps(1)))),
             ("numbered: three, one long", framed(numbered(steps(3)))),
             ("numbered: twelve", framed(numbered(steps(12)))),

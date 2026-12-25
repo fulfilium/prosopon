@@ -114,6 +114,7 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
             ("item", item.draw((), body)),
             ("next", next.draw((), Vec::new)),
         ])
+        .into()
     };
     let water = "Water the plants";
     let answered = |fold| {
