@@ -575,8 +575,7 @@ mod hosted {
     impl<R: Frontier> Frontier for Reply<R> {
         fn at(&self) -> ReadAt {
             match self {
-                Self::Store(_, _, Whose::Person) => ReadAt::Own,
-                Self::Store(_, _, Whose::Outside) => ReadAt::Unsaid,
+                Self::Store(_, _, whose) => ReadAt::reading(None, *whose),
                 Self::Page(reply) => reply.at(),
             }
         }

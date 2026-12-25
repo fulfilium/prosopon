@@ -51,7 +51,8 @@ export namespace sources {
   // them foremost, then those after it.
   const visit = (url: string): NavigationHistoryEntry | undefined => {
     const [entries, here] = [navigation.entries(), navigation.currentEntry?.index ?? 0]
-    return [...entries.slice(0, here).reverse(), ...entries.slice(here + 1)].find(entry => entry.sameDocument && place(entry.url ?? "") === place(url))
+    const there = (entry: NavigationHistoryEntry): boolean => entry.sameDocument && place(entry.url ?? "") === place(url)
+    return entries.slice(0, here).reverse().find(there) ?? entries.slice(here + 1).find(there)
   }
 
   // The address of a page that keeps its place in the fragment, for its host's `address`; it is not a source of a program's

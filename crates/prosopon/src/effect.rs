@@ -176,10 +176,27 @@ pub fn told<H, A, S, P, X: Asks<A, Handle>>(
 
 impl<P, X> Clock for Effect<Handle, P, X> {
     fn clock(&self) -> Option<Handle> {
-        let Effect::Timer { ask, .. } = self else {
-            return None;
-        };
-        Some(*ask)
+        match self {
+            Effect::Timer { ask, .. } => Some(*ask),
+            Effect::Again { .. }
+            | Effect::Rendered { .. }
+            | Effect::Get { .. }
+            | Effect::Post { .. }
+            | Effect::Keep { .. }
+            | Effect::Forget { .. }
+            | Effect::Focus { .. }
+            | Effect::Scroll { .. }
+            | Effect::Copy { .. }
+            | Effect::Go { .. }
+            | Effect::Leave { .. }
+            | Effect::Replace { .. }
+            | Effect::Back { .. }
+            | Effect::Toast { .. }
+            | Effect::Announce { .. }
+            | Effect::Mark { .. }
+            | Effect::Release
+            | Effect::Other(_) => None,
+        }
     }
 }
 

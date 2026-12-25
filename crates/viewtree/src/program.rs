@@ -133,7 +133,7 @@ pub struct Covered {
 /// What the host knows of a message from outside before the runtime reads it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Hearing {
-    /// Neither of the others: a reading.
+    /// None of the others: a reading.
     Reading,
     /// The answer to an ask the person's own step made: no row it draws is news.
     Asked,
@@ -152,9 +152,9 @@ pub enum Hearing {
 pub enum Whose {
     /// The person's, on this page or another device of theirs: the answer to an ask of their step or to a write of
     /// theirs, a move of the address, a reading of what they alone changed, or a message read at a state that includes or
-    /// ends a pending write. The asks of the frame are the person's too.
+    /// ends a pending write. The asks of the frame are the person's too, but for a timer's.
     Person,
-    /// Not the person's: a reading, an answer, or a load.
+    /// Not the person's: a reading, an answer to an ask that was not theirs, or a load.
     Outside,
 }
 
@@ -283,10 +283,15 @@ impl<P: Program> Runtime<P> {
 
     /// Draws the model now, and the reader is told of what that adds.
     fn let_in(&mut self) -> Vec<Patch> {
-        let before = self.shown.clone();
-        let patches = self.now();
-        self.tell(&before);
-        patches
+        match self.picture {
+            Picture::Now => Vec::new(),
+            Picture::Behind { .. } => {
+                let before = self.shown.clone();
+                let patches = self.now();
+                self.tell(&before);
+                patches
+            }
+        }
     }
 
     /// The step that drew `patches` and asked `effects`, with what takes the listeners to the model's.
@@ -386,9 +391,9 @@ impl<P: Program<Model: Clone>> Runtime<P> {
     }
 
     /// A message from outside, as the host heard it. An answer to what the person asked, or to a write the model sealed,
-    /// a move of the address, and a source's first message are shown at once and let in nothing else, as a step of the
-    /// person's own does. A state that includes or ends a write of theirs pending for its source shows the model now, with
-    /// all that waited. Any other is a reading.
+    /// a move of the address, what the person alone changed, and a source's first message are shown at once and let in
+    /// nothing else, as a step of the person's own does. Any other is a reading. A state that includes or ends a write of
+    /// theirs pending for its source then shows all that waited, as [`apply`](Self::apply) does.
     pub fn hear(&mut self, msg: P::Msg, hearing: Hearing, covered: &Covered) -> (Sent<P>, Whose) {
         let source = P::holds(&msg);
         let speaks = self
@@ -412,9 +417,6 @@ impl<P: Program<Model: Clone>> Runtime<P> {
         let (effects, seen) = self.heard(msg.clone());
         let answers = !before.is_subset(&unanswered(&self.model));
         let (patches, whose) = match hearing {
-            Hearing::Asked | Hearing::Own | Hearing::Reading | Hearing::Load if speaks => {
-                (self.let_in(), Whose::Person)
-            }
             // It may bring rows of somebody else's with its answer.
             Hearing::Reading if answers => {
                 let before = self.shown.clone();
@@ -431,6 +433,11 @@ impl<P: Program<Model: Clone>> Runtime<P> {
             }
             Hearing::Load => (self.both(msg), Whose::Outside),
             Hearing::Reading => (self.weigh(seen), Whose::Outside),
+        };
+        let (patches, whose) = if speaks {
+            ([patches, self.let_in()].concat(), Whose::Person)
+        } else {
+            (patches, whose)
         };
         (self.stepped(patches, effects).printed(), whose)
     }
@@ -510,10 +517,7 @@ impl<P: Program<Model: Clone>> Runtime<P> {
 
     /// Shows the model now, whatever that moves; the patches.
     pub fn apply(&mut self) -> Vec<u8> {
-        match self.picture {
-            Picture::Now => Vec::new(),
-            Picture::Behind { .. } => patch::encode(&self.let_in()),
-        }
+        patch::encode(&self.let_in())
     }
 
     /// The rows in view are those the painted elements `ids` name, and the browser keeps `anchor` in its place

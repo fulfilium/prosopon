@@ -265,6 +265,31 @@ proptest! {
         }
     }
 
+    /// A state that speaks of a write of the person's is heard as it would be without it, and then all that waited is let
+    /// in: what the message itself draws is news only where it was before.
+    #[test]
+    fn a_word_on_a_write_is_the_message_and_then_show(steps in steps(), ends in any::<bool>()) {
+        let (mut page, mut plain) = (Page::open(), Page::open());
+        for (at, step) in steps.iter().enumerate() {
+            plain.take(step);
+            if let Step::Hear(msg, hearing) = step {
+                let name = ObjectKey(at.to_string());
+                let write = BTreeSet::from([name.clone()]);
+                page.runtime.pend(name, []);
+                let (includes, ends) = if ends { (BTreeSet::new(), write) } else { (write, BTreeSet::new()) };
+                let (frame, whose) = page.runtime.hear(msg.clone(), *hearing, &Covered { includes, ends });
+                page.draw(&frame.patches);
+                plain.take(&Step::Show);
+                prop_assert_eq!(whose, Whose::Person);
+            } else {
+                page.take(step);
+            }
+            prop_assert_eq!(page.runtime.seen(), plain.runtime.seen());
+            prop_assert_eq!(page.dom.page(), plain.dom.page());
+            prop_assert_eq!(page.runtime.news(), plain.runtime.news());
+        }
+    }
+
     /// What the person lets in is the model now, and nothing waits after it.
     #[test]
     fn show_draws_the_model_now(steps in steps()) {

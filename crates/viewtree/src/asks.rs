@@ -19,6 +19,13 @@ pub trait Clock {
     fn clock(&self) -> Option<Handle>;
 }
 
+/// A page with no effects tells its host nothing.
+impl Clock for () {
+    fn clock(&self) -> Option<Handle> {
+        None
+    }
+}
+
 /// What a program calls an ask, for a host's log line, which must not print the ask's body.
 pub trait Kinded {
     fn kind(&self) -> &'static str;

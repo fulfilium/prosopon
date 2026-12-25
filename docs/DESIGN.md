@@ -100,7 +100,7 @@ model now, nothing waits, and what had waited is drawn when the person comes bac
 the place is drawn. A link is a new visit, so its place stands at its top, also when the person has been there
 before. The way back of `components::page` is a return: it goes to the nearest visit of its place in the history,
 before this one or else after it, which stands where they left it, and adds no step. If the person has not been
-there, as when the page was opened at a place inside it, the way back is a new visit too.
+there since the page loaded, as when the page was opened at a place inside it, the way back is a new visit too.
 A program asks for `Go` only in answer to a step of the person's: asked for by a timer, it would move the page
 under them. What is around the page and is not the person's doing, such as the size of the viewport, is an `Input::Context`, and a
 context is a reading.

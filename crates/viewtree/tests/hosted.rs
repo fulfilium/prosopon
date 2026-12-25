@@ -11,7 +11,6 @@ mod toy;
 use std::convert::Infallible;
 
 use prodrome_json::FromJson;
-use serde::Serialize;
 use serde_json::{Value, json};
 use viewtree::dom::{Dom, Shape};
 use viewtree::host::Host;
@@ -20,7 +19,7 @@ use viewtree::page::{HostedPage, Page, Paged, Writes};
 use viewtree::patch::{self, ROOT};
 use viewtree::replica::Computes;
 use viewtree::state::{Known, Update};
-use viewtree::{Attr, Clock, Frontier, Handle, Node, On, Parts, ReadAt, Tag};
+use viewtree::{Attr, Frontier, Handle, Node, On, Parts, ReadAt, Tag};
 
 use toy::{Held, Marks, TALLY, Tally};
 
@@ -53,16 +52,6 @@ struct Ping {
 impl Frontier for Ping {
     fn at(&self) -> ReadAt {
         ReadAt::Unsaid
-    }
-}
-
-/// The page's effect as its host reads it: it has none to tell.
-#[derive(Serialize)]
-struct Nothing;
-
-impl Clock for Nothing {
-    fn clock(&self) -> Option<Handle> {
-        None
     }
 }
 
@@ -105,10 +94,8 @@ impl Writes for Sheet {
 }
 
 impl HostedPage for Sheet {
-    type Told = Nothing;
-    fn told((): (), _: impl FnMut(Infallible) -> Handle) -> Nothing {
-        Nothing
-    }
+    type Told = ();
+    fn told((): (), _: impl FnMut(Infallible) -> Handle) {}
     type Input = Ping;
     fn input(_: Ping, _: impl FnOnce(Handle) -> Option<Infallible>) -> Option<Act> {
         None

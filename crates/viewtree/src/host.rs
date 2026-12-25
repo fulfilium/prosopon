@@ -119,8 +119,8 @@ pub struct Host<P: Hosted> {
     /// The element each press came from, drawn busy, and the asks of its effects that are not yet
     /// answered. The element is drawn as the view says when its last ask is.
     pressed: BTreeMap<u32, BTreeSet<Handle>>,
-    /// The asks that effects of the person's own steps made and that are not yet answered: the
-    /// answer to one is the person's, not a reading.
+    /// The asks that are the person's and are not yet answered, those of the opening and of their own steps among
+    /// them: the answer to one is the person's, not a reading.
     theirs: BTreeSet<Handle>,
 }
 
@@ -291,7 +291,7 @@ impl<P: Hosted> Host<P> {
     /// state that only the person's own steps changed, such as a move of the address, are shown at once,
     /// what was read at a state that includes a pending write is shown with all that waited, and
     /// any other is a reading, as is news even when it is a source's first. The asks a message of the
-    /// person's makes are the person's too.
+    /// person's makes are the person's too, but for a timer's, which nobody waits for.
     fn heard(&mut self, msg: P::Msg, named: &Named, read: ReadAt) -> Vec<u8> {
         // A source that has read nothing has not loaded, so its next message is still its first.
         if let Some(handle) = named.handle
