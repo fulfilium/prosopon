@@ -1527,7 +1527,8 @@ body:has(#view.tiled) {
 }
 
 /* A link in the facts of a row that opens is over the row's own tap. */
-.facts .link {
+.facts .link,
+.unfolds-fact .link {
   position: relative;
   z-index: 1;
   pointer-events: auto;
