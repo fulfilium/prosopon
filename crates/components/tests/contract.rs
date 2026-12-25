@@ -45,7 +45,7 @@ fn every_look_has_its_stylesheet_and_its_typefaces() {
 /// set by both looks, by the sheet, by a part's `prop-` attribute, or by the page.
 #[test]
 fn every_property_the_parts_need_is_set() {
-    const OF_A_PART: [&str; 3] = ["p", "from", "held"];
+    const OF_A_PART: [&str; 4] = ["p", "from", "held", "shape"];
     const OF_THE_PAGE: [&str; 7] = [
         "paper",
         "problem",
