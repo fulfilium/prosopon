@@ -12,7 +12,7 @@ import plain from "../prosopon/plain"
 import awaited from "../prosopon/awaited"
 import sources from "../prosopon/sources"
 import type { Answer, Fetching, Source } from "../wire/generated/viewtree"
-import init, { AboutPage, DialPage, ExampleOffice, ExamplePage, LinesPage, dial } from "./example.js"
+import init, { AboutPage, DialPage, ExampleOffice, ExamplePage, FilmsPage, LinesPage, dial } from "./example.js"
 
 const TYPESET = /^\/typeset\/(-?\d+)$/
 
@@ -40,7 +40,8 @@ const words = (text: string): HTMLElement => Object.assign(document.createElemen
 const door: painter.Door = {
   plain: words,
   held: key => blocks.held(key).then(content => (content === null ? null : fallback => words(content === "" ? fallback : content))),
-  owns: () => false,
+  // The films of the Films page, which stand beside this script.
+  owns: path => /^[a-z]+\.mp4$/.test(path),
 }
 
 await init({ module_or_path: new URL("./example_bg.wasm", import.meta.url) })
@@ -77,7 +78,7 @@ const drawn: canvas.Picture = ({ props, wide, high, now, ink }) => dial(props, n
 
 // The pages, by the name `?page=` gives. The About page only reads what the office answers, and its chrome is told the person's
 // time zone. The Lines page keeps its place in the address. The Dial page shows one picture twice: for show, and as
-// a clock, which is a reading.
+// a clock, which is a reading. The Films page keeps its place in the address too.
 const PAGES = {
   example: { make: (flags: string) => new ExamplePage(flags), flags: () => JSON.stringify({ actor: "ada", epoch: Date.now(), store: JSON.parse(office.frame()) }) },
   about: { make: (flags: string) => new AboutPage(flags), flags: () => JSON.stringify(-new Date().getTimezoneOffset()) },
@@ -86,9 +87,10 @@ const PAGES = {
     make: (flags: string) => new DialPage(flags),
     parts: canvas.parts({ dial: drawn, clock: { reading: drawn } }),
   },
+  films: { make: (flags: string) => new FilmsPage(flags), flags: () => JSON.stringify({ hash: location.hash }), address: sources.address },
 }
 const asked = new URLSearchParams(location.search).get("page")
-const page = asked === "about" || asked === "lines" || asked === "dial" ? asked : "example"
+const page = asked === "about" || asked === "lines" || asked === "dial" || asked === "films" ? asked : "example"
 
 // A host that shows pages beside each other takes this one out of the document and puts it back, and says so with `aside`.
 const root = document.getElementById("root")
