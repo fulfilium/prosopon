@@ -46,7 +46,8 @@ fn every_look_has_its_stylesheet_and_its_typefaces() {
 #[test]
 fn every_property_the_parts_need_is_set() {
     const OF_A_PART: [&str; 4] = ["p", "from", "held", "shape"];
-    const OF_THE_PAGE: [&str; 7] = [
+    const OF_THE_PAGE: [&str; 8] = [
+        "control-edge",
         "paper",
         "problem",
         "tag-key",
