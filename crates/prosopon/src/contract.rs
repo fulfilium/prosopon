@@ -6,13 +6,13 @@ use viewtree::Text;
 use viewtree::contract::{declares_in, module};
 
 use crate::{
-    Behind, Device, Effect, Input, Keeping, Named, Never, Nothing, Politeness, Reply, Sub, Thing,
-    ToastKind,
+    Behind, Device, Effect, Input, Keeping, Name, Named, Never, Nothing, Politeness, Reply, Root,
+    Sub, Thing, ToastKind,
 };
 
 /// Each declaration, which names no type but those that follow it, its own parameters and the
 /// view tree's.
-fn declared() -> [String; 13] {
+fn declared() -> [String; 15] {
     [
         Never::decl(),
         Behind::decl(),
@@ -20,7 +20,9 @@ fn declared() -> [String; 13] {
         Thing::decl(),
         Device::decl(),
         Keeping::decl(),
+        Name::decl(),
         Named::decl(),
+        Root::decl(),
         Reply::<String, String>::decl(),
         Sub::<String, String>::decl(),
         Politeness::decl(),

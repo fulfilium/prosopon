@@ -1,0 +1,5 @@
+# Changelog
+
+- Breaking: a program keeps roots on the device, and a keep can replace. `Effect::Keep { ask, whose, roots, instead }` adds each `Root` (a thing, and the things it rests on) and takes away the roots called `instead`, as one write, and the device then removes what no root names. `Input::Added` is now `Input::Changed`, with `gone`: the names of what is no longer held. To upgrade, make a root of each thing that nothing else rests on (`Root::from(thing)` where it stands alone), pass `instead: vec![]` where nothing is replaced, and take the things called in `gone` away from what you show; in TypeScript, call `kept.keep(roots, whose, instead)` and read `{ things, gone, whose }` in `hear`. What a device kept before is carried over when the page opens, each thing as a root.
+- Breaking: `Effect::Forget { ask }` is answered with `Input::Kept`, and `device.ts`'s `forget()` with a `Keeping`: where the browser refuses, no tab starts again and the page can say so. To upgrade, give `Forget` a slot, and show what the answer says when it is not `Kept`.
+- `Thing::name()` is the `Name` the device calls a thing by, its SHA-256.

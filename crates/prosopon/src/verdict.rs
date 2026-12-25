@@ -47,7 +47,7 @@ impl Kind {
             Effect::Get { .. } => Case::Framework(Kind::Get),
             Effect::Post { .. } => Case::Framework(Kind::Post),
             Effect::Keep { .. } => Case::Framework(Kind::Keep),
-            Effect::Forget => Case::Framework(Kind::Forget),
+            Effect::Forget { .. } => Case::Framework(Kind::Forget),
             Effect::Timer { .. } => Case::Framework(Kind::Timer),
             Effect::Focus { .. } => Case::Framework(Kind::Focus),
             Effect::Scroll { .. } => Case::Framework(Kind::Scroll),
@@ -91,12 +91,12 @@ impl Kind {
     #[must_use]
     pub const fn verdicts(self) -> Verdicts {
         match self {
-            Kind::Post | Kind::Keep => Verdicts {
+            Kind::Post | Kind::Keep | Kind::Forget => Verdicts {
                 hidden: Performs,
                 leaving: Performs,
                 owing: Owing::Answer,
             },
-            Kind::Forget | Kind::Toast | Kind::Announce => Verdicts {
+            Kind::Toast | Kind::Announce => Verdicts {
                 hidden: Performs,
                 leaving: Performs,
                 owing: Owing::Nothing,

@@ -24,8 +24,8 @@ pub enum Sub<L, K, W = String> {
     Stream {
         from: W,
     },
-    /// `Input::Added` whenever this device keeps more, by this tab or another, from what it held
-    /// when the page opened.
+    /// `Input::Changed` whenever this device keeps more or less, by this tab or another, from what it held when the page
+    /// opened. A page that adds what came and takes away what is gone holds what the device holds.
     Device,
     /// `Input::Heard` with a `Keyed` for each key pressed.
     Keys {
