@@ -13,6 +13,8 @@ publish = false
 html = ["dep:typst-html"]
 # The editor: `highlight`, `complete` and `hover`.
 ide = ["dep:typst-ide"]
+# A document as one PDF file (`Typesetter::compile_pdf`).
+pdf = ["dep:typst-pdf"]
 # Pages as pixels (`Typesetter::draw`), for a program with a window.
 pixels = ["dep:typst-render"]
 
@@ -26,11 +28,13 @@ typst-layout = "=0.15.1"
 typst-html = { version = "=0.15.1", optional = true }
 typst-ide = { version = "=0.15.1", optional = true }
 typst-render = { version = "=0.15.1", optional = true }
+typst-pdf = { version = "=0.15.1", optional = true }
 serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
+typst-assets = { version = "=0.15.1", features = ["fonts"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "=0.2.127"

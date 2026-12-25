@@ -47,7 +47,8 @@ impl Typesetter {
     /// Compiles the file at `main`, as [`Typesetter::compile`] does, and draws its pages with `per_point` pixels for each
     /// point. A page is transparent where nothing is drawn when its document says `#set page(fill: none)`.
     pub fn draw(&mut self, main: &str, per_point: f32) -> Result<Vec<Pixels>, Vec<Diagnostic>> {
-        self.paged(main, |document| pages(document, per_point))
+        self.paged(main, |document| Ok(pages(document, per_point)))
+            .map(|(pages, _warnings)| pages)
     }
 }
 

@@ -6,14 +6,14 @@ use std::str::FromStr;
 use std::sync::OnceLock;
 
 use typst::World;
-use typst::diag::{FileError, FileResult};
-use typst::foundations::{Bytes, Datetime, Duration};
+use typst::diag::{FileError, FileResult, SourceDiagnostic, SourceResult};
+use typst::foundations::{Bytes, Datetime, Duration, Output};
 use typst::syntax::package::PackageSpec;
 use typst::syntax::{FileId, RootedPath, Source, VirtualPath, VirtualRoot};
 use typst::text::{Font, FontBook};
 use typst::utils::LazyHash;
 
-use crate::Library;
+use crate::{Diagnostic, Library};
 
 /// A file: its bytes, and its parse once a compilation asked for one (a JSON file is never parsed as Typst).
 struct File {
@@ -108,6 +108,28 @@ impl Project {
             project: self,
             main: id_of(main)?,
         })
+    }
+
+    /// Compiles the file at `main` to a `D` and answers what `export` makes of it, with the compiler's warnings. Where the
+    /// compile or the export fails, the diagnostics are the warnings and then the errors.
+    pub fn compile<D: Output, T>(
+        &self,
+        main: &str,
+        export: impl FnOnce(D) -> SourceResult<T>,
+    ) -> Result<(T, Vec<Diagnostic>), Vec<Diagnostic>> {
+        let world = self.world(main).map_err(|e| vec![Diagnostic::error(e)])?;
+        let warned = typst::compile::<D>(&world);
+        let said = |diagnostic: &SourceDiagnostic| Diagnostic::of(&world, diagnostic);
+        let mut diagnostics: Vec<_> = warned.warnings.iter().map(said).collect();
+        let compiled = match warned.output.and_then(export) {
+            Ok(made) => Ok((made, diagnostics)),
+            Err(errors) => {
+                diagnostics.extend(errors.iter().map(said));
+                Err(diagnostics)
+            }
+        };
+        typst::comemo::evict(10);
+        compiled
     }
 }
 

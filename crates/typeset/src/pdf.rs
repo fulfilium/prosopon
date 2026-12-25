@@ -1,0 +1,77 @@
+//! A document as one PDF file, to keep or to print: the pages that [`Typesetter::compile`] gives as SVG.
+
+use std::collections::BTreeSet;
+
+use typst_pdf::PdfOptions;
+
+use crate::{Diagnostic, Typesetter, text};
+
+/// A document as a PDF file.
+pub struct Pdf {
+    pub bytes: Vec<u8>,
+    pub pages: usize,
+    /// The characters drawn as an empty box, since no font the text may use holds them. Typst needs a font to draw the
+    /// box with: Libertinus Serif among the fonts gives it one, unless the source turns `fallback` off or limits a font
+    /// with `covers`. Without one it can leave a character out of the page, and the character is not here either.
+    /// The text inside a picture or a tiling is not looked at.
+    pub undrawn: BTreeSet<char>,
+    pub warnings: Vec<Diagnostic>,
+}
+
+impl Typesetter {
+    /// Compiles the file at `main` to one PDF. Within one build of the program, the bytes are a function of the files,
+    /// the fonts in the order they were added, the library and `main`: the file holds the date
+    /// `#set document(date: ..)` gives, and none otherwise. Another version of Typst or of its PDF writer may write
+    /// other bytes.
+    pub fn compile_pdf(&mut self, main: &str) -> Result<Pdf, Vec<Diagnostic>> {
+        let ((bytes, pages, undrawn), warnings) = self.paged(main, |document| {
+            let bytes = typst_pdf::pdf(document, &PdfOptions::default())?;
+            Ok((bytes, document.pages().len(), text::undrawn(document)))
+        })?;
+        Ok(Pdf {
+            bytes,
+            pages,
+            undrawn,
+            warnings,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{Library, Typesetter};
+
+    fn typesetter() -> Typesetter {
+        let mut typesetter = Typesetter::new(Library::Closed);
+        for font in typst_assets::fonts() {
+            typesetter.add_font(font.to_vec());
+        }
+        typesetter
+    }
+
+    #[test]
+    fn a_page_has_the_same_bytes_after_another_page() {
+        let mut typesetter = typesetter();
+        let mut pdf = |page: &str| {
+            typesetter.set_file("/main.typ", page).expect("a path");
+            typesetter.compile_pdf("/main.typ").expect("it compiles")
+        };
+        let letter = "Dear Ada, *here* is the sum: $ x^2 $\n#pagebreak()\n#link(\"https://example.test\")[more]";
+        let first = pdf(letter);
+        pdf("Dear Grace,");
+        let again = pdf(letter);
+        assert!(first.bytes.starts_with(b"%PDF-"));
+        assert_eq!(first.pages, 2);
+        assert!(first.bytes == again.bytes, "the bytes differ");
+    }
+
+    #[test]
+    fn a_letter_that_no_font_holds_is_named() {
+        let mut typesetter = typesetter();
+        typesetter
+            .set_file("/main.typ", "né 日 #box[本] é日")
+            .expect("a path");
+        let pdf = typesetter.compile_pdf("/main.typ").expect("it compiles");
+        assert_eq!(pdf.undrawn.into_iter().collect::<String>(), "日本");
+    }
+}
