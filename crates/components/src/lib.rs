@@ -11,6 +11,7 @@ pub mod contract;
 pub mod disclosure;
 pub mod events;
 pub mod field;
+pub mod film;
 pub mod folds;
 pub mod go;
 pub mod inset;
@@ -44,6 +45,7 @@ pub use disclosure::{Disclosure, Fold, Header, Press};
 pub use field::{
     AnyKind, Case, Date, Days, Field, Heard, Keyed, Kind, Said, Typed, Unkeyed, entry, field,
 };
+pub use film::{Shape, film};
 pub use folds::Folds;
 pub use go::Go;
 pub use inset::Inset;
