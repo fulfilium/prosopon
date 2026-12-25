@@ -106,7 +106,6 @@ pub(crate) fn pile<K: Into<String>, M>(
 /// use components::{Tick, checkbox, rows};
 /// let shopping = rows([("oats", checkbox("80 g oats", Tick::Off, "oats")), ("milk", checkbox("250 ml milk", Tick::On, "milk"))]);
 /// ```
-#[must_use]
 pub fn rows<K: Into<String>, M>(parts: impl IntoIterator<Item = (K, Node<M>)>) -> Rows<M> {
     Rows(
         parts
