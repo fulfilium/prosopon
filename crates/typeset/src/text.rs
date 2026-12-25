@@ -46,7 +46,7 @@ pub fn undrawn(document: &PagedDocument) -> BTreeSet<String> {
                 .glyphs
                 .iter()
                 .filter(|glyph| glyph.id == 0)
-                .map(|glyph| glyph.range())
+                .map(typst::text::Glyph::range)
                 .collect();
             let boxed = |&(start, cluster): &(usize, &str)| {
                 let end = start + cluster.len();
