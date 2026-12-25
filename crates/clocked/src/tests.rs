@@ -434,7 +434,7 @@ fn a_step_of_columns_allocates_nothing() {
     assert_eq!(taken, 0);
 }
 
-/// Writes down each event with its tick, in a number that another order or another tick changes.
+/// Writes down each tick and its events, in a number that another order or another tick changes.
 struct Heard(u64);
 
 impl Machine for Heard {
@@ -442,10 +442,9 @@ impl Machine for Heard {
     type In<'t> = &'t [u8];
     type Out = u64;
     fn step(&mut self, tick: Tick<Beat>, events: &[u8]) -> u64 {
-        let write = |total: u64, &event: &u8| {
-            (total.wrapping_mul(0x0100_0000_01b3) ^ tick.n()).wrapping_mul(257) + u64::from(event)
-        };
-        self.0 = events.iter().fold(self.0, write);
+        let write = |total: u64, number: u64| (total ^ number).wrapping_mul(0x0100_0000_01b3);
+        let events = events.iter().map(|&event| u64::from(event));
+        self.0 = events.fold(write(self.0, 256 + tick.n()), write);
         self.0
     }
 }

@@ -254,9 +254,11 @@ empty slice at most ticks: a block of 128 samples with two notes has 126. `Timed
 events given with `n`, in the order given. `Runner::run_timed(&mut machine, &events, out)` is `run` on those
 inputs, one tick for each place of `out`. It is no other way to step: it calls the machine's own `run`. The
 ticks are the runner's, counted from its tick 0 and not from the start of a block, so every block is given the
-same whole list, no caller keeps a place in it, and a block may be cut anywhere. An event has no place outside
-a block: at a later tick it is an input of a later block. The list is for what is known before it is played, a
-score or a recording. What arrives while the machine runs comes through a queue (§4).
+same whole list, no caller keeps a place in it, and a block may be cut anywhere, for a machine that keeps
+`blocks_join` (§9). An event is never outside a block: at a later tick it is an input of a later block. Only a
+list that is first given to a runner in the middle can hold events that are never heard, those whose ticks are
+over; to play a list again, reset the machine and take a new runner. The list is for what is known before it is
+played, a score or a recording. What arrives while the machine runs comes through a queue (§4).
 
 ## 6. Memory, reset, configuration, and a lent store
 
@@ -423,7 +425,7 @@ example can violate today is stated, not built.
 | Moore purity: `reading` k times between steps changes no reading or later output | built: `reading_is_pure`, on a `Keyed` list and on derived products and sums; a `Cell` in a reading can break it |
 | replay of (start state, recorded crossings) equals the live run | built: `replay_is_exact`, on the level meter from a tape a runner recorded; equal by `PartialEq`, so a sample's sign of zero is not checked |
 | a block may be cut anywhere: running the parts one after another is running the whole | built: `blocks_join`, on the level meter, which overrides `run`; an override that restarts at each block fails it |
-| a run over a timed list is `run` on the input that has at each tick the events of that tick, however it is cut into blocks | built: in `clocked`'s tests, on a machine whose number tells every event, tick and order, for blocks from 0 to 149 ticks |
+| a run over a timed list is `run` on the input that has at each tick the events of that tick, however it is cut into blocks | built: in `clocked`'s tests, on a machine that keeps `blocks_join` and whose number tells every event, tick and order, for blocks from 0 to 149 ticks |
 | the fixed step steps and drops ⌊E·RATE/10⁹⌋ ticks however E is split | built: `fixed_step_ignores_the_split`; a float accumulator fails it |
 | nothing allocates after start | built: `allocations` under `Counting`, on the pool, machines in columns, a timed list, a `Keyed` list's reset, a painter's frames and the chain |
 | a queue across a port reads as one queue, later: a prefix of what was sent, every value sent has a place, and a send is refused exactly while N are not known to be popped | built: `a_queue_across_a_port_is_a_queue`, in `clocked`'s `port.rs`, for any order of sends, deliveries, pops and counts, with one place and with three |

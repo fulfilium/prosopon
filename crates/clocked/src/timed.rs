@@ -25,32 +25,29 @@ impl<Ev> FromIterator<(u64, Ev)> for Timed<Ev> {
     }
 }
 
-impl<Ev> Timed<Ev> {
-    /// The input at each of the `WINDOW` ticks from `first`.
-    fn window(&self, first: u64) -> [&[Ev]; WINDOW] {
-        let before = self.ticks.partition_point(|&tick| tick < first);
-        let (mut ticks, mut events) = (&self.ticks[before..], &self.events[before..]);
-        let mut n = first;
-        std::array::from_fn(|_| {
-            let count = ticks.iter().take_while(|&&tick| tick == n).count();
-            let (now, later) = events.split_at(count);
-            (ticks, events, n) = (&ticks[count..], later, n + 1);
-            now
-        })
-    }
-}
-
 impl<C: Clock> Runner<C> {
     /// One tick for each place of `output`: [`Runner::run`] on the inputs that `events` has at those ticks. The runner knows
-    /// which ticks come next, so each block is given the same whole list.
+    /// which ticks come next, so each block is given the same whole list. An event is never heard if its tick was over when
+    /// the list was first given.
+    ///
+    /// The machine's `run` gets at most 64 ticks at once, so the outputs are those of `run` for each machine that keeps
+    /// [`laws::blocks_join`](crate::laws::blocks_join).
     pub fn run_timed<Ev, M>(&mut self, machine: &mut M, events: &Timed<Ev>, output: &mut [M::Out])
     where
         M: for<'t> Machine<Clock = C, In<'t> = &'t [Ev]>,
     {
         for output in output.chunks_mut(WINDOW) {
             let ticks = self.block(output.len());
-            let input = events.window(ticks.first);
-            machine.run(ticks, &input[..output.len()], output);
+            let before = events.ticks.partition_point(|&tick| tick < ticks.first);
+            let (mut times, mut later) = (&events.ticks[before..], &events.events[before..]);
+            let mut input: [&[Ev]; WINDOW] = [&[]; WINDOW];
+            let input = &mut input[..output.len()];
+            for (n, now) in (ticks.first..).zip(&mut *input) {
+                let count = times.iter().take_while(|&&tick| tick == n).count();
+                times = &times[count..];
+                (*now, later) = later.split_at(count);
+            }
+            machine.run(ticks, input, output);
         }
     }
 }
