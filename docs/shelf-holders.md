@@ -257,6 +257,24 @@ no file that writes to the browser's storage. The parts that were the exchange a
 Reading a talk of 1,000 messages took long enough on a slow phone to be felt: the section below has the figures, and
 the shelf now keeps its proofs.
 
+## What one more message costs
+
+From a letter that brings one message to the frame that shows it, in a talk of two on a signed shelf (`prosopon-talk`),
+in headless Chromium with the processor slowed by 6, 390×844, the `wasm-release` build, on a 4-core cloud container.
+Each figure is the median of 20 letters, in milliseconds. "Before" is the shelf that made its proofs at each `by`.
+
+| Messages | Total before | Total after | `exchange` before | `exchange` after | `by` before | `by` after |
+|---|---|---|---|---|---|---|
+| 200 | 151 | 99 | 12 | 17 | 57 | 2 |
+| 1,000 | 563 | 311 | 36 | 47 | 279 | 7 |
+| 5,000 | 3,058 | 1,527 | 240 | 279 | 1,573 | 36 |
+
+What is left of the total is mostly the page, which draws every message again. `exchange` now does the growing, and so
+costs a little more. To measure again:
+`PROSOPON_E2E_WAIT_MS=200000 nix develop -c scripts/web-test.sh web/e2e/talk-measure.ts`.
+
+Each holder's part is a second copy of the objects that the holder has. What that takes in memory is not measured.
+
 ## Order of the work
 
 Each commit builds and passes its tests.
