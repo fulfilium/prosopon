@@ -67,7 +67,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:where(:not([data-theme="light"])) {
     --ground: #0c0d0f;
     --raised: #1c1d1f;
     --sheet: #141517;
@@ -88,6 +88,40 @@
     --danger: #fec0af;
     --scrim: #0000008c;
   }
+}
+
+:root:where([data-theme="dark"]) {
+  --ground: #0c0d0f;
+  --raised: #1c1d1f;
+  --sheet: #141517;
+  --fill: #282b31;
+  --chosen: #204067;
+  --ink: #e4e8ef;
+  --note: #ced1d8;
+  --title: #e4e8ef;
+  --heading: #e4e8ef;
+  --act: #a8c4fb;
+  --main: #0065d3;
+  --main-held: #0054a9;
+  --on-main: #fbfcfe;
+  --rule: #30333a;
+  --mark: #ced1d8;
+  --mark-edge: #ced1d8;
+  --edge: #a5a8ae;
+  --danger: #fec0af;
+  --scrim: #0000008c;
+}
+
+:where(:root) {
+  color-scheme: light dark;
+}
+
+:where(:root[data-theme="light"]) {
+  color-scheme: light;
+}
+
+:where(:root[data-theme="dark"]) {
+  color-scheme: dark;
 }
 
 @media (prefers-reduced-motion: reduce) {
