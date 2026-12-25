@@ -156,8 +156,8 @@ every join, and joining the same facts twice is joining them once. (4) By constr
 What goes: `frontier`, `Gap::KeptHere`, and the chat's three sets.
 
 **What the device keeps**, a set of `prosopon::kept::Thing`s. (1) A pair of sets, the durable part of a shelf. (2)
-`prosopon::kept` already holds a set of byte strings that only grows. An object is its print there, and a report is
-`has`, a key and names, so no new type is needed. (3) `join(a); join(b) = join(a ∪ b)`. (4) What to keep is
+`prosopon::kept` already holds a set of byte strings, which only grows for a program that replaces nothing. An object
+is its print there, and a report is `has`, a key and names, so no new type is needed. (3) `join(a); join(b) = join(a ∪ b)`. (4) What to keep is
 `unkept()`, a difference, so no caller threads a list of news. If a `Keep` fails, the next one asks for the same facts
 again. (5) The chat's `News`, and its `web/page/device.ts`.
 
