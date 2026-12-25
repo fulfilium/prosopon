@@ -87,8 +87,12 @@ const PAGES = {
 const asked = new URLSearchParams(location.search).get("page")
 const page = asked === "about" || asked === "lines" || asked === "dial" ? asked : "example"
 
+// A host that shows pages beside each other takes this one out of the document and puts it back, and says so with `aside`.
+const root = document.getElementById("root")
+
 plain.mount<sources.Stored | sources.Undone, Source<string> | Fetching>({
   page,
+  standing: { shown: () => (root?.isConnected === false ? "Hidden" : "Drawn"), hear: moved => (addEventListener("aside", moved), () => removeEventListener("aside", moved)) },
   ...PAGES[page],
   door,
   // The page asks no write of the host: the runtime sends the tasks itself.

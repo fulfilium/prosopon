@@ -38,7 +38,7 @@ export namespace run {
   /** `letGo` tells the page that the effect will not be answered, and paints what that changes. */
   export type Handler<I, E> = (effect: E, send: (input: I) => void, letGo: (ask: Handle) => void) => void
   export type Patched<K, V> = SubPatch<K, V>
-  export type T<I> = { readonly send: (input: I) => void; readonly letGo: (ask: Handle) => void; readonly show: () => void; readonly destroy: () => void }
+  export type T<I> = { readonly send: (input: I) => void; readonly letGo: (ask: Handle) => void; readonly show: () => void; readonly catchUp: () => void; readonly destroy: () => void }
 
   // Serde prints the effects and `SubPatch` sums the handlers' types are generated from, so they need no decoder.
   const parse = <E>(json: string): readonly E[] => JSON.parse(json)
@@ -70,12 +70,12 @@ export namespace run {
   ): T<I> => {
     let live = true
     const inputs = mailbox.of<I>(input => (live ? void step(named(page, input), () => deliver(page, input), input) : undefined))
-    // "Show" gives the first of the rows in view its place again after its patches.
-    const step = (name: string, patches: () => Uint8Array | undefined, input: I | null = null, cause: scroll.Cause = "Told"): boolean =>
+    // `held` are rows the reader had in view; the first of them still drawn gets its place again after the patches.
+    const step = (name: string, patches: () => Uint8Array | undefined, input: I | null = null, cause: scroll.Cause = "Told", held: () => readonly still.Seen[] = () => []): boolean =>
       inputs.turn(() => {
         if (!live) return false
         const t0 = performance.now()
-        const place = cause === "Show" && drawn() ? still.seen(box(), root, dom.id) : []
+        const place = drawn() ? held() : []
         const bytes = patches()
         const wasm = performance.now() - t0
         if (bytes === undefined) return false
@@ -153,10 +153,18 @@ export namespace run {
       send,
       letGo,
       show: () => {
-        step("show", () => page.show(), null, "Show")
+        step("show", () => page.show(), null, "Told", () => still.seen(box(), root, dom.id))
         const id = page.next_new()
         const row = id === undefined ? undefined : dom.node(id)
         if (row instanceof Element && drawn()) scroll.reach(box(), row)
+        looked()
+      },
+      // Out of the document the page painted with no scroll to anchor it, so the place to keep is the one the last look
+      // saw, whether or not rows still wait. A box that holds its end or a field goes on holding it.
+      catchUp: () => {
+        const held = scroll.holds(box()) ? [] : last
+        still.keep(box(), held)
+        step("catchUp", () => page.show(), null, "Told", () => held)
         looked()
       },
       destroy: () => ((live = false), unwritten(), unheard(), window.removeEventListener("resize", looked), HELD.forEach(name => root.removeEventListener(name, held, { capture: true })), unwatched(), dom.destroy(), page.free()),

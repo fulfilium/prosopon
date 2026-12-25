@@ -119,6 +119,52 @@ app.scene("the page waits while the program hears on, and Show draws it as it is
   await app.page.screenshot(join(SHOTS, "still-3-after.png"));
 });
 
+// The page goes out of the document and comes back with its scroll position, as a tile does (`tiles.ts`).
+const leave = `(() => {
+  const root = document.getElementById("root")
+  window.away = { root, parent: root.parentNode, next: root.nextSibling, y: scrollY }
+  root.remove()
+  dispatchEvent(new Event("aside"))
+  return true
+})()`;
+const comeBack = `new Promise((done) => {
+  const { root, parent, next, y } = window.away
+  parent.insertBefore(root, next)
+  scrollTo(0, y)
+  dispatchEvent(new Event("aside"))
+  requestAnimationFrame(() => requestAnimationFrame(() => done(true)))
+})`;
+
+// The reader's row is the first whole one on the screen. The feed takes lines at its top and two below, so with the
+// reader in the middle all of them come above, and with the reader at the second line some come below.
+for (const [name, at, text] of [["middle", 6, "100%"], ["middle-large", 6, "150%"], ["second", 1, "100%"]] as const) {
+  app.scene(`a page that comes back keeps the reader's row where it was, and counts what came (${name})`, async () => {
+    await app.page.viewport(PHONE[0], 400);
+    await app.page.navigate(BASE);
+    await app.page.waitFor(`${lines} === 12`);
+    await app.page.evaluate(`(() => {
+      document.documentElement.style.fontSize = "${text}"
+      window.row = document.querySelectorAll(".line")[${at}]
+      scrollBy(0, window.row.getBoundingClientRect().top - 8)
+      return true
+    })()`);
+    await app.page.scrollSettled();
+    const top = `window.row.getBoundingClientRect().top`;
+    const before = await app.page.evaluate<number>(top);
+    await app.page.screenshot(join(SHOTS, `return-${name}-1-before.png`));
+    await app.page.evaluate(leave);
+    await app.page.waitFor(`/^[2-9] new/.test(window.away.root.querySelector(".standing span")?.textContent ?? "")`);
+    await app.page.evaluate(comeBack);
+    await app.page.screenshot(join(SHOTS, `return-${name}-2-back.png`));
+    assert.equal(await app.page.evaluate(top), before, "the reader's row is where it was");
+    await app.page.waitFor(`/^\\d+ new$/.test(${standing} ?? "")`);
+    await app.page.click(".standing button");
+    await app.page.waitFor(`${top} > ${before}`);
+    await app.page.screenshot(join(SHOTS, `return-${name}-3-pressed.png`));
+    await app.page.viewport(...PHONE);
+  });
+}
+
 // A press on a task takes at once and never waits on the network: the store's source sends the write, and the row speaks
 // only for a refusal, for a write kept on the device, and for one that is still trying after ten seconds.
 const states = `[...document.querySelectorAll(".item > .facts")].map((n) => n.textContent)`;
