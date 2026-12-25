@@ -7,7 +7,7 @@ use crate::button::Tone;
 use crate::label::Label;
 use crate::sheet::Sheet;
 
-/// One thing a sheet offers: its words, its tone, and the caller's value, which the page is told when it is chosen.
+/// One thing a sheet offers. It has its words, its tone, and the caller's value, which the page is told when chosen.
 #[derive(Debug, Clone)]
 pub struct Action<T> {
     pub label: Label,
