@@ -42,7 +42,8 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   and on its page. `.facts(run)` takes the facts one by one and the look draws the mark between them. `.under(mark)` says
   how the thing's last write stands: "Not saved yet. Still trying." or the store's refusal, in the place of the facts.
 - `item(name).measured(words, share)` gives an item its number: the words at its end and a bar on a scale from none to all.
-  A share that is not known (`None`) draws no bar, which is not the bar of none. `Places` puts more on the same scale, one
+  A share still to come (`Loading`) holds the bar's room empty, and one that will not come (`Error`) holds none;
+  neither is the bar of none. `Places` puts more on the same scale, one
   over another: `Places::from(now).with(Sign::Short, goal).with(Sign::Before, then)` is a grey bar, the line that it falls short
   of and a circle; a line that it reaches is `Sign::Against`. The caller says what falls short. In a narrow box the bar has the whole width of the row, under
   the name and the words, and in a wide one it stands between them; the scales of a list are always equally long.

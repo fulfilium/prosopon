@@ -4,6 +4,7 @@
 use std::time::Duration;
 
 use viewtree::Attr::{AriaLabel, Class, Data, Role};
+use viewtree::kit::Reading;
 use viewtree::node::{El, el, text};
 use viewtree::{Node, Tag, view};
 
@@ -43,17 +44,18 @@ impl Sign {
     }
 }
 
-/// A bar on a scale, and the marks over it. A share that is not known has no bar.
+/// A bar on a scale, and the marks over it. A share that is [`Reading::Loading`] leaves the scale empty for its bar; one
+/// that is [`Reading::Error`] will not come, so with no mark there is no scale.
 ///
 /// ```
 /// use components::{Places, Share, Sign};
 /// let at = Share::clamped;
 /// let known = Places::from(at(0.62)).with(Sign::Short, at(0.8)).with(Sign::Before, at(0.5));
-/// let running = Places::from(None).with(Sign::Before, at(0.5));
+/// let running = Places::from(viewtree::kit::Reading::Loading).with(Sign::Before, at(0.5));
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Places {
-    bar: Option<Share>,
+    bar: Reading<Share>,
     marks: Vec<(Sign, Share)>,
 }
 
@@ -65,8 +67,14 @@ impl Places {
         self
     }
 
-    /// The scale. It is there with no bar too, so a share that comes to be known moves nothing under it.
-    pub(crate) fn draw<A>(&self) -> Node<A> {
+    /// The scale, when something stands on it or still can. It is held for a bar that can come, so the bar moves nothing
+    /// under it.
+    pub(crate) fn draw<A>(&self) -> Option<Node<A>> {
+        let bar = match &self.bar {
+            Reading::Error { .. } if self.marks.is_empty() => return None,
+            Reading::Loading | Reading::Error { .. } => None,
+            Reading::Val { v } => Some(*v),
+        };
         let said: Vec<String> = self.marks.iter().map(|(sign, at)| sign.said(*at)).collect();
         let scale = el(Tag::Div).set(Class, "scale");
         let scale = if said.is_empty() {
@@ -79,9 +87,7 @@ impl Places {
         } else {
             "place bar"
         };
-        let bar = self
-            .bar
-            .map(|at| ("bar".to_owned(), place(class, at).node()));
+        let bar = bar.map(|at| ("bar".to_owned(), place(class, at).node()));
         let marks = self.marks.iter().enumerate().map(|(n, (sign, at))| {
             let (name, class) = sign.class();
             let same = self.marks[..n]
@@ -89,12 +95,12 @@ impl Places {
                 .filter(|(other, _)| other.class().0 == name);
             (format!("{name}-{}", same.count()), place(class, *at).node())
         });
-        scale.named(bar.into_iter().chain(marks)).node()
+        Some(scale.named(bar.into_iter().chain(marks)).node())
     }
 }
 
-impl From<Option<Share>> for Places {
-    fn from(bar: Option<Share>) -> Self {
+impl From<Reading<Share>> for Places {
+    fn from(bar: Reading<Share>) -> Self {
         Self {
             bar,
             marks: Vec::new(),
@@ -104,7 +110,7 @@ impl From<Option<Share>> for Places {
 
 impl From<Share> for Places {
     fn from(share: Share) -> Self {
-        Self::from(Some(share))
+        Self::from(Reading::Val { v: share })
     }
 }
 
