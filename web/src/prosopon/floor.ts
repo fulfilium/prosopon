@@ -85,8 +85,6 @@ export namespace floor {
   // While a sheet is open no layer gets lower, so a thing that leaves moves nothing under a finger.
   export const held = (before: Foot, now: Foot): Foot => (now.sheet === 0 ? now : foot(LAYERS.flatMap(layer => [before, now].map(f => ({ layer, height: f[layer] })))))
 
-  const TILE = names.at(".tiled > .tile")
-
   const answered = new WeakMap<Element, Element>()
   const ANSWERED = "prosopon:answered"
 
@@ -98,9 +96,10 @@ export namespace floor {
   }
 
   const tileOf = (thing: Element): HTMLElement | null => {
-    const tile = answered.get(thing)?.closest<HTMLElement>(TILE)
+    const by = answered.get(thing)
+    const tile = by === undefined ? null : scroll.tileOf(by)
     // A tile that is not drawn has no foot to stand in.
-    return tile != null && tile.getClientRects().length > 0 ? tile : thing.closest<HTMLElement>(TILE)
+    return tile !== null && tile.getClientRects().length > 0 ? tile : scroll.tileOf(thing)
   }
 
   type Place = { held: Foot; room: number }
@@ -109,11 +108,6 @@ export namespace floor {
 
   // A page pinched larger shows less of itself too, so no height is read off it then.
   const keyboard = (): Thing => ({ layer: "keyboard", height: (window.visualViewport?.scale ?? 1) > 1 ? 0 : Math.max(0, sources.inset()) })
-
-  // Written only when it differs, since the watcher observes the styles it writes.
-  const set = (e: HTMLElement, name: string, px: number): void => {
-    if (e.style.getPropertyValue(name) !== `${px}px`) e.style.setProperty(name, `${px}px`)
-  }
 
   export const watch = (): void => {
     const root = document.documentElement
@@ -131,7 +125,7 @@ export namespace floor {
       // What of the room the page would scroll back without. At the top it cannot scroll back, so all of it may go.
       const seen = at.scrollTop === 0 ? 0 : place.room - (at.scrollHeight - at.clientHeight - at.scrollTop)
       place.room = Math.max(wanted, scroll.kept(place.room, seen))
-      set(at, "--room", place.room)
+      scroll.set(at, "--room", place.room)
     }
 
     // A thing's height with its margins; a sheet's, from the window's bottom to its top, which its slide does not move.
@@ -155,7 +149,7 @@ export namespace floor {
       for (const alone of document.querySelectorAll<HTMLElement>(names.at(":not(.tiled) > .tile")))
         for (const name of ["--floor", "--room"]) alone.style.removeProperty(name)
 
-      const tiles = [...document.querySelectorAll<HTMLElement>(TILE)]
+      const tiles = [...document.querySelectorAll<HTMLElement>(scroll.TILE)]
       const outside = [keyboard(), ...things.filter(t => t.tile === null || STANDS[t.layer] === "Over")]
       const tileAt = (at: HTMLElement): Tile => ({ gap: under(at.getBoundingClientRect()), things: things.filter(t => t.tile === at && STANDS[t.layer] === "On") })
       for (const at of [null, ...tiles]) {
@@ -166,14 +160,14 @@ export namespace floor {
         // The things' places first: the room is read off the page as they leave it.
         // Each thing is placed by one foot: its tile's, or the window's.
         for (const t of things.filter(t => t.tile === at && STANDS[t.layer] === "On")) {
-          set(t.e, "--stand", gap + stand(now, t.layer))
-          set(t.e, "--foot-left", box.left)
-          set(t.e, "--foot-right", Math.max(0, root.clientWidth - box.right))
+          scroll.set(t.e, "--stand", gap + stand(now, t.layer))
+          scroll.set(t.e, "--foot-left", box.left)
+          scroll.set(t.e, "--foot-right", Math.max(0, root.clientWidth - box.right))
         }
         const scroller = at ?? root
         const place = placeOf(scroller)
         place.held = held(place.held, now)
-        set(scroller, "--floor", top(place.held))
+        scroll.set(scroller, "--floor", top(place.held))
         room(scroller, top(now))
         scroll.refit(scroller)
       }
