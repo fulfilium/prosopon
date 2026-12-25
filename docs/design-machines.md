@@ -233,12 +233,13 @@ No clock is named by a time here, because `pop_if` compares two times that the a
 
 ## 5. The runner and the fixed step
 
-`Runner<C> { driver: C, next }` mints C's ticks; `Runner::new` takes the clock's driver by value (a
+`Runner<C> { driver: C, began, next }` mints C's ticks; `Runner::new` takes the clock's driver by value (a
 sound card, or a test's unit struct standing in for one), and there is no `Default`. The clock's type
 names the domain; its value is the driver, so a device whose handle cannot be made twice has one runner.
 The sound card's runner calls `run` per block, or `run_timed` where the input is rare (below); an event runner (the page's `Runtime`) steps once per
 input. A driver that another program steps takes one tick with `tick`: a browser hands over a message
-between two blocks, and the message is pushed at that tick. `Fixed<C: Periodic> { runner, phase: u32, most }` advances by elapsed nanoseconds and answers
+between two blocks, and the message is pushed at that tick. The far ends of the sound's buffers have a clock and
+a runner of their own for it, because a tick taken from the sound's runner is one that its machine never steps. `Fixed<C: Periodic> { runner, phase: u32, most }` advances by elapsed nanoseconds and answers
 `Due { ticks, alpha, dropped }`: the block of ticks to step now, `Alpha<C>`, and the whole ticks dropped.
 It keeps its remainder as an integer, `phase += elapsed_ns · RATE`, a step per 10⁹, `alpha = phase /
 10⁹`. An advance owing more than `most` ticks steps `most` and counts the rest as dropped, keeping the
@@ -257,8 +258,21 @@ ticks are the runner's, counted from its tick 0 and not from the start of a bloc
 same whole list, no caller keeps a place in it, and a block may be cut anywhere, for a machine that keeps
 `blocks_join` (§9). An event is never outside a block: at a later tick it is an input of a later block. Only a
 list that is first given to a runner in the middle can hold events that are never heard, those whose ticks are
-over; to play a list again, reset the machine and take a new runner. The list is for what is known before it is
+over; to play a list again, reset the machine and take a new runner, on a device one that starts at its present count (below). The list is for what is known before it is
 played, a score or a recording. What arrives while the machine runs comes through a queue (§4).
+
+**Blocks that the device left out.** A busy browser asks for no sound for some blocks while its clock goes on.
+A tick that the device left out passes like every other and only its output is heard by nobody: a `Timed` list
+and a queue hold there what they hold at that tick, so an event of a left-out tick that is there by then acts at its
+own tick, never late and never lost, and an input that only the driver can fill, like a microphone, holds the rest value that
+the driver names. For this the runner knows the device's count at its own tick 0
+(`Runner::starting(driver, at)`; `new` is the same with 0), and before each block the driver tells it the
+device's count: `Runner::catch_up(at, &mut machine, input)` steps the ticks before `at`, with `input` a function from the
+tick to the machine's input, `|tick| events.at(tick)` for a `Timed` list. All of them are stepped, however
+many: `Fixed` may drop ticks, because nothing else counts them, and here the device does. The call comes before the
+block's microphone goes into a queue, so that no left-out tick takes the samples of a later one; a value that names its
+own tick goes in as soon as it is there. What reaches a queue after
+its tick was over is late, as it always is (§14).
 
 ## 6. Memory, reset, configuration, and a lent store
 
@@ -429,8 +443,9 @@ example can violate today is stated, not built.
 | replay of (start state, recorded crossings) equals the live run | built: `replay_is_exact`, on the level meter from a tape a runner recorded; equal by `PartialEq`, so a sample's sign of zero is not checked |
 | a block may be cut anywhere: running the parts one after another is running the whole | built: `blocks_join`, on the level meter, which overrides `run`; an override that restarts at each block fails it |
 | a run over a timed list is `run` on the input that has at each tick the events of that tick, however it is cut into blocks | built: in `clocked`'s tests, on a machine that keeps `blocks_join` and whose number tells every event, tick and order, for blocks from 0 to 149 ticks |
+| the blocks that a device asks for are places of `run` on the whole input: what it leaves out changes no output that it asks for | built: in `clocked`'s tests, on a machine that keeps `blocks_join`, with events of the left-out ticks in a timed list and in a queue, for a device that began to count before the runner, and one that gives the place of an earlier block again |
 | the fixed step steps and drops ⌊E·RATE/10⁹⌋ ticks however E is split | built: `fixed_step_ignores_the_split`; a float accumulator fails it |
-| nothing allocates after start | built: `allocations` under `Counting`, on the pool, machines in columns, a timed list, a `Keyed` list's reset, a painter's frames and the chain |
+| nothing allocates after start | built: `allocations` under `Counting`, on the pool, machines in columns, a timed list, left-out blocks, a `Keyed` list's reset, a painter's frames and the chain |
 | a queue across a port reads as one queue, later: a prefix of what was sent, every value sent has a place, and a send is refused exactly while N are not known to be popped | built: `a_queue_across_a_port_is_a_queue`, in `clocked`'s `port.rs`, for any order of sends, deliveries, pops and counts, with one place and with three |
 | a lent store keeps interchange, and the order of stepping does not reach it | built in the measurement crate's test, for §6's form, with `In<'t> = &'t S` |
 | machines in columns equal the array of the same machines: every state, and the sum of what they put out in its stated order, bit for bit, except which NaN a NaN is, which Rust leaves open | built: with `agree`, on forty parts that are turned and scaled, with finite inputs; a sum in another order fails it |
@@ -568,8 +583,10 @@ in milliseconds), and an event carries its own moment, `event.timeStamp`, on tha
   and keep it from passing the last sample made.
 
 **Tick 0 of the machine is not the browser's sample 0.** The context's clock runs for some time before the
-worklet's first block, about 40 ms in the looper. Let the worklet post `currentFrame` at its first block, as
-`began`; then the machine's sample at a context time is `time * sampleRate - began`. Without this every press
+worklet's first block, about 40 ms in the looper. Let the worklet make its runner with `currentFrame`
+(`Runner::starting`), and post the same number to the page, as `began`; then the machine's sample at a context
+time is `time * sampleRate - began`. That stays so only if the worklet also gives `currentFrame` to
+`Runner::catch_up` before each block, since a busy browser leaves blocks out (§5). Without this every press
 is late by the same amount. No law of the machine sees it, because the loop still comes round exactly. The
 rate is the context's too: 44,100 on one device and 48,000 on another.
 
@@ -597,6 +614,6 @@ its tape stopped by the time alone, so the program adds that stop to the log whi
 **How it is wired.** The model of the page's program holds `Sends<Decision, N>`; `update` reserves,
 sends into bytes and answers with an effect that carries them. The script posts the bytes, in the order of
 the effects, and does not read them. The worklet's module holds the machine and its `Queue<Decision, N>`. Its script
-writes each message into the module's memory, and the module pushes it at `Runner::tick`. After a block that
+writes each message into the module's memory, and the module pushes it as it comes, at a tick of a runner that is not the machine's (§5). After a block that
 popped something, the script posts `Write::popped` with a reading, and the program gives the count to its `Sends`.
 Nothing in the module allocates in a block. The browser makes an object for each message, and N bounds those on their way.
