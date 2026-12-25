@@ -1,0 +1,4 @@
+# Changelog
+
+- A program names effects of its own, and a plain page's script performs them. An effect is a case of the program's own enum (the `X` of `prosopon::Effect`, sent as `Effect::Other(x)`) with an ask `Waits<A, T>`, where `T` is what the script answers; `Waits::with(case, context)` makes the ask and `answered` reads the answer. `plain.mount<S, V, C, X>` takes one function for each case as `own`, and a missing one, or one that answers with another type, does not compile. `prosopon::says(case, context, from)` subscribes to a source of the program's own, and `sources.says` gives the script the function that says a `T`.
+- Breaking: `typeset.read(label, data)` answers with `{ pages, metadata }` and rejects a string that is no Typst label; it was an `Answer` with a status of its own making. Where you gave its result as an `Answer`, write `typeset.read(label, data).then(effects.done)`.
