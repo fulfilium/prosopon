@@ -5,7 +5,8 @@
 #   nix run .#check                                      every part
 #   nix run .#check -- clippy "scenes of example"        the named parts
 #
-# Each part runs in the repository's `nix develop` shell. CI checks your branch merged with the default branch, and only
+# Each part runs in the repository's `nix develop` shell. A part is its `name` and `run`: the workflow's `env` and other
+# steps are not read, and a `run` with `${{ }}`, which only CI fills in, is refused. CI checks your branch merged with the default branch, and only
 # what is committed.
 set -euo pipefail
 top=$(git rev-parse --show-toplevel)
@@ -21,6 +22,10 @@ matrix() {
 parts=("$@")
 if ((${#parts[@]} == 0)); then
   names="$(matrix .name)"
+  if [[ -z "$names" ]]; then
+    echo "ci.yml has no parts: a job named part, with strategy.matrix.include entries of name and run" >&2
+    exit 2
+  fi
   mapfile -t parts <<<"$names"
 fi
 
@@ -31,6 +36,11 @@ for part in "${parts[@]}"; do
   if [[ -z "$script" ]]; then
     echo "no part '$part' in ci.yml; its parts are:" >&2
     matrix .name >&2
+    exit 2
+  fi
+  # shellcheck disable=SC2016 # the braces are GitHub's, read as they stand
+  if [[ "$script" == null || "$script" == *'${{'* ]]; then
+    echo "the part '$part' has no run that can run here; it needs one, without \${{ }}" >&2
     exit 2
   fi
   scripts+=("$script")
