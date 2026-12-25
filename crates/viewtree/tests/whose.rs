@@ -525,7 +525,7 @@ fn the_newest_answer_is_shown_over_an_older_one() {
         read(&mut host, &[1, 2, 9], &[], &[]);
         let asks = asked(&mut host);
         answered(&mut host, asks[0], &[4, 5]);
-        assert!(shows(&host, "s5") && host.show().is_some());
+        assert!(shows(&host, "s5") && !shows(&host, "r2"));
         answered(&mut host, asks[1], newest);
         assert_eq!(host.show(), None, "{newest:?}");
     }
