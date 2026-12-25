@@ -164,10 +164,7 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
                 "opens, with links among its facts",
                 drawn(
                     item(Title::new("Spare key").facts([
-                        Sentence::from([
-                            "Belongs to ".into(),
-                            link("Ada", "#ada"),
-                        ]),
+                        Sentence::from(["Belongs to ".into(), link("Ada", "#ada")]),
                         Sentence::from(["Lives in ".into(), link("the kitchen", "#kitchen")]),
                         "since May".into(),
                     ]))
