@@ -399,7 +399,65 @@
   border: inherit;
 }
 
-/* The way back (`shell::Back`) is the quietest act of its page. */
+/* A drawing as the button (`Shows::Drawn`) has no box of its own: its target, its press and its ring are the drawing's,
+   rounded by `--r-control`. */
+.button.drawn {
+  min-width: var(--tap);
+  padding: 0;
+  color: inherit;
+  font: inherit;
+}
+
+.button.drawn > :not(.why) {
+  border-radius: inherit;
+}
+
+/* An opaque drawing hides the press's background, and with less motion nothing draws in. */
+.button.drawn:active:not([aria-disabled="true"]) > * {
+  opacity: 0.8;
+}
+
+.button.drawn[aria-disabled="true"] > :not(.why) {
+  opacity: 0.5;
+}
+
+.button.drawn:has(> .why) {
+  align-items: center;
+  text-align: center;
+  gap: var(--s-near);
+  padding: 0;
+}
+
+.button.drawn .why {
+  color: var(--note);
+}
+
+/* A wait keeps the drawing: it pales enough for the spinner to read over it. */
+.button.drawn[aria-busy="true"] {
+  animation: none;
+}
+
+.button.drawn[aria-busy="true"] > * {
+  animation: busy-veil 1ms linear 300ms forwards;
+}
+
+.button.drawn[aria-busy="true"]::before {
+  content: none;
+}
+
+.button.drawn[aria-busy="true"]::after {
+  z-index: 1; /* over a drawing that is positioned or pale */
+  width: 2em;
+  height: 2em;
+  color: var(--act);
+}
+
+@keyframes busy-veil {
+  to {
+    opacity: 0.3;
+  }
+}
+
 .button.back {
   color: var(--note);
   font: var(--t-control);
