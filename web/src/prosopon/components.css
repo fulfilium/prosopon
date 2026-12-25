@@ -2212,12 +2212,12 @@ body:has(#view.tiled) {
 
 /* A number as a picture (`Places`, `steps`). A place is a box from the start of a scale to `--p`, a share of the scale's
    length: a bar fills the box, and what marks a place stands at its end. */
-.scale {
+.item > .scale {
   position: relative;
   height: 1rem;
 }
 
-.place {
+.item .place {
   position: absolute;
   inset-block: 0;
   inset-inline-start: 0;
@@ -2226,35 +2226,35 @@ body:has(#view.tiled) {
 }
 
 /* The whole of the scale, which is drawn only under a bar: an unknown share has none. */
-.scale:has(> .bar)::before,
-.place.bar {
+.item > .scale:has(> .bar)::before,
+.item .place.bar {
   content: "";
   inset-block: 0.25rem;
   border-radius: 0.125rem;
 }
 
-.scale:has(> .bar)::before {
+.item > .scale:has(> .bar)::before {
   position: absolute;
   inset-inline: 0;
   background: var(--rule);
 }
 
-.place.bar {
+.item .place.bar {
   background: var(--title);
 }
 
-.place.short {
+.item .place.short {
   background: var(--edge);
 }
 
-.place.against::after,
-.place.before::after {
+.item .place.against::after,
+.item .place.before::after {
   content: "";
   position: absolute;
   box-sizing: border-box;
 }
 
-.place.against::after {
+.item .place.against::after {
   inset-block: -0.125rem;
   inset-inline-end: -1px;
   width: 2px;
@@ -2262,7 +2262,7 @@ body:has(#view.tiled) {
   box-shadow: 0 0 0 1px var(--raised);
 }
 
-.place.before::after {
+.item .place.before::after {
   inset-block: 0.125rem;
   inset-inline-end: -0.375rem;
   width: 0.75rem;
@@ -2344,7 +2344,7 @@ body:has(#view.tiled) {
   font: var(--t-note);
 }
 
-.band {
+.steps .band {
   grid-area: 1 / 1 / 2 / 3;
   align-self: end;
   display: grid;
@@ -2353,26 +2353,26 @@ body:has(#view.tiled) {
   border-block-end: 1px solid var(--rule);
 }
 
-.band.now {
+.steps .band.now {
   color: var(--ink);
   font-weight: 600;
 }
 
-.course {
+.steps .course {
   grid-area: 1 / 2;
   display: flex;
   margin-inline-start: var(--s-with);
 }
 
 /* Two events of one hour stand apart, also in a line of a year. */
-.stretch {
+.steps .stretch {
   position: relative;
   flex: max(var(--held), 1) 1 4px;
   transition: flex-grow var(--m-enter) var(--c-enter);
 }
 
-.stretch::before,
-.stretch::after {
+.steps .stretch::before,
+.steps .stretch::after {
   content: "";
   position: absolute;
   inset-inline-start: -1px;
@@ -2382,29 +2382,29 @@ body:has(#view.tiled) {
   transition-timing-function: var(--c-enter);
 }
 
-.stretch::before {
+.steps .stretch::before {
   bottom: calc(min(var(--from), var(--p)) * 100% - 1px);
   height: calc((max(var(--from), var(--p)) - min(var(--from), var(--p))) * 100% + 2px);
   border-inline-start-width: 2px;
 }
 
-.stretch::after {
+.steps .stretch::after {
   bottom: calc(var(--p) * 100% - 1px);
   inset-inline-end: -1px;
   border-block-end-width: 2px;
 }
 
 /* The line begins and ends with the rules. */
-.stretch:first-child::before,
-.stretch:first-child::after {
+.steps .stretch:first-child::before,
+.steps .stretch:first-child::after {
   inset-inline-start: 0;
 }
 
-.stretch:last-child::after {
+.steps .stretch:last-child::after {
   inset-inline-end: 0;
 }
 
-.ends {
+.steps .ends {
   grid-area: 2 / 2;
   display: flex;
   justify-content: space-between;
@@ -2413,26 +2413,27 @@ body:has(#view.tiled) {
   margin-inline-start: var(--s-with);
 }
 
-.end:last-child {
+.steps .end:last-child {
   text-align: end;
 }
 
-.end-value {
+.steps .end-value {
   color: var(--ink);
   font: var(--t-strong);
 }
 
 @media (forced-colors: active) {
-  .scale:has(> .bar)::before {
+  .item > .scale:has(> .bar)::before {
     border: 1px solid;
   }
 
-  .place.bar,
-  .place.against::after {
-    background: CanvasText;
+  .item .place.bar {
+    background: Highlight;
   }
 
-  .place.short {
-    background: GrayText;
+  .item .place.short,
+  .item .place.against::after {
+    border: 1px solid;
+    background: none;
   }
 }
