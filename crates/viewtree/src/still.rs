@@ -79,6 +79,9 @@ pub enum News {
 /// that the shown view no longer holds are not on the screen, and are not asked about.
 #[must_use]
 pub fn still<M: Clone>(shown: &Node<M>, newest: &Node<M>, window: &Window) -> Still {
+    if window.rows.is_empty() {
+        return Still::Taken;
+    }
     let (old, new) = (rows(shown), rows(newest));
     let (before, after) = (by_path(&old), by_path(&new));
     let in_old: Vec<&Path> = old.iter().map(|(p, _)| p).collect();

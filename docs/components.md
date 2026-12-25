@@ -332,7 +332,7 @@ read. Each case's cost is held down by the diagnostic of §3.6.
 - **Tokens for the look, not classes chosen by the caller.** The caller says what a piece says and
   what it is for (`Tone::Destructive`), never a class. A class a part writes carries the library's name (`prosopon-item`),
   put there by the type of the part's element: `partnames`, which the crates of parts write with, makes no other, and only the
-  words that a page gives a part for its own rules (`el_for`) stay plain. So no plain word of a page reaches a part. The parts that the browser's side draws (`toast.ts`, `tiles.ts`) name their classes with `names.ts`, which no type demands. Today `kit::{button, disclosure}` and
+  words that a page gives a part for its own rules (`el_for`) stay plain. So no plain word of a page reaches a part. The parts that the browser's side draws (`toast.ts`, `tiles.ts`, `film.ts`) name their classes with `names.ts`, which no type demands. Today `kit::{button, disclosure}` and
   `Mark::{row_class, secondary, press}` take a class, which leaks one page's look into the next.
   The look is one value, `components::look::Look`, and `look::tokens_css` writes the custom properties that
   `components.css` reads from it (`docs/look.md`), for the system's theme or the one that `data-theme` on the root names. `web/src/prosopon/tokens.css` is the default look, `look::PLAIN`:

@@ -19,6 +19,8 @@ export namespace run {
     readonly reply: (json: string, text: Uint8Array) => Uint8Array | undefined
     // The painted elements in view, by id; the patches of what this lets the page show.
     readonly look: (anchor: number | undefined, ids: Uint32Array) => Uint8Array | undefined
+    // Nobody looks at the page until `show`: a reading builds no view.
+    readonly hide: () => void
     // Shows the model now, whatever that moves.
     readonly show: () => Uint8Array | undefined
     // The JSON of a `News`: what the reader is told of what they cannot see.
@@ -39,7 +41,7 @@ export namespace run {
   /** `letGo` tells the page that the effect will not be answered, and paints what that changes. */
   export type Handler<I, E> = (effect: E, send: (input: I) => void, letGo: (ask: Handle) => void) => void
   export type Patched<K, V> = SubPatch<K, V>
-  export type T<I> = { readonly send: (input: I) => void; readonly letGo: (ask: Handle) => void; readonly show: () => void; readonly catchUp: () => void; readonly destroy: () => void }
+  export type T<I> = { readonly send: (input: I) => void; readonly letGo: (ask: Handle) => void; readonly show: () => void; readonly hide: () => void; readonly catchUp: () => void; readonly destroy: () => void }
 
   // Serde prints the effects and `SubPatch` sums the handlers' types are generated from, so they need no decoder.
   const parse = <E>(json: string): readonly E[] => JSON.parse(json)
@@ -57,7 +59,7 @@ export namespace run {
     handle: Handler<I, E>,
     subscribe: (patch: Patched<K, V>, send: (input: I) => void) => void,
     keeps: (effect: E) => boolean,
-    gone: ((n: Node) => void) | undefined,
+    gone: painter.Gone | undefined,
     box: () => Element,
     refresh?: painter.Refresh,
     layer: HTMLElement | null = null,
@@ -66,7 +68,7 @@ export namespace run {
     // Told after each step is painted and its listeners changed: the input it delivered (none for the first step or an
     // event), and the subscription patches it sent.
     painted: (input: I | null, patched: readonly Patched<K, V>[]) => void = () => {},
-    // Told once a frame after a step or a scroll, when the page knows what is in view.
+    // Told once a frame after a step or a scroll, when the page knows what is in view; a hidden page tells nothing.
     told: (news: News) => void = () => {},
   ): T<I> => {
     let live = true
@@ -122,8 +124,8 @@ export namespace run {
       due = true
       requestAnimationFrame(() => {
         due = false
-        if (!live) return
-        if (drawn()) look()
+        if (!live || !drawn()) return
+        look()
         told(JSON.parse(page.news()))
       })
     }
@@ -166,7 +168,8 @@ export namespace run {
         if (row instanceof Element && drawn()) scroll.reach(box(), row)
         looked()
       },
-      // Out of the document the page painted with no scroll to anchor it, so the place to keep is the one the last look
+      hide: () => page.hide(),
+      // Out of the document the page has no scroll to anchor it, so the place to keep is the one the last look
       // saw, whether or not rows still wait. A box that holds its end or a field goes on holding it.
       catchUp: () => {
         // A tile can come back elsewhere on the screen: each row keeps its place under the top of the box.

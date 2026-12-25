@@ -1,7 +1,8 @@
 # components
 
 Parts of a page that name no application: each draws one `viewtree` node from what the page lends
-it, and says what a tap on it means. The page keeps every state, so a part holds none.
+it, and says what a tap on it means. The page keeps every state, so a part holds none; only a
+`film` has a past of its own, which the browser's side keeps.
 
 ## Use
 
@@ -81,6 +82,10 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   `data-field` that `Focus` names.
 - `code(&code, words)` draws a `Code`, a text as a square of dark and light modules that a phone's camera reads, as a
   picture that `words` names. `Code::of(text)` refuses a text too long for one. It is dark on white in both themes.
+- `film(source, label, shape)` draws a short film as a part of a page: without sound, from edge to edge, by itself and again
+  at its end, in a box that has its `Shape` before it loads. `source` is a path the page's door owns. It goes on where it was
+  when the person comes back to its place. For a person who asked for less motion it stands at its first picture until they
+  press "Play", and one that cannot load says so in its box.
 - `field(&field, act)` draws a `Field` and turns what the control hears, `Heard` or `Typed` by its kind, into the caller's
   message with `act`. `entry(&field, act, remove)` is one of several that the person can take away, with the button beside it.
 - `Settle` moves a `Share` to a new one over a time, as a machine on the host's frame clock. Its reading `shown(at)`
