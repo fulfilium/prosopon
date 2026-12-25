@@ -1,6 +1,6 @@
 //! A step builds one view, the one it draws, and a reading builds one too, whether the Still gate takes it or holds it. A
-//! reading that finds the page behind builds a second one, for the lists that wait. A hidden page builds none until it is
-//! shown.
+//! reading that finds the page behind builds a second one, for the lists that wait. A hidden page builds none for
+//! a reading, and one or two for a message of another kind that follows a reading.
 
 use std::cell::Cell;
 use viewtree::node::{el, text};

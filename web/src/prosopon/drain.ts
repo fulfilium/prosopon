@@ -1,7 +1,7 @@
 // A page's program as its host holds it: drawn, hidden, or let go. A hidden program keeps running so its model is
-// current, and its view is built when it is drawn again; its screen asks wait, and a move of the address is dropped,
-// since the person is reading another page; a program let go keeps running until each write has answered, because a
-// write in flight is the person's, and a refusal is then a toast whatever page is on screen.
+// current, and no reading builds its view until it is drawn again; its screen asks wait, and a move of the address is
+// dropped, since the person is reading another page; a program let go keeps running until each write has answered,
+// because a write in flight is the person's, and a refusal is then a toast whatever page is on screen.
 
 import type { Verdict, Verdicts } from "../wire/generated/viewtree"
 

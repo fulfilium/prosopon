@@ -102,8 +102,14 @@ enum Owed<M> {
     View,
     /// To draw the model now, and to tell the reader of the rows that the painted view lacks.
     SincePage,
-    /// To draw the model now, and to tell the reader of the rows that the view of this model lacks.
+    /// To draw the model now, and to tell the reader of the rows that the view of this model and the painted view lack.
     Since(M),
+}
+
+/// The rows of `newest` that came since `before` and that `page` lacks: a row the reader had is not new to them, also
+/// when it left and came back.
+fn came<M: Clone>(before: &Node<M>, page: &Node<M>, newest: &Node<M>) -> BTreeSet<Path> {
+    &added(before, newest) & &added(page, newest)
 }
 
 pub struct Runtime<P: Program> {
@@ -398,7 +404,7 @@ impl<P: Program<Model: Clone>> Runtime<P> {
                 let arrived = match owed {
                     Owed::Nothing | Owed::View => BTreeSet::new(),
                     Owed::SincePage => added(&self.shown, &P::view(&self.model)),
-                    Owed::Since(model) => added(&P::view(model), &P::view(&self.model)),
+                    Owed::Since(model) => came(&P::view(model), &self.shown, &P::view(&self.model)),
                 };
                 self.unseen.extend(arrived);
                 Owed::View
@@ -597,7 +603,13 @@ impl<P: Program<Model: Clone>> Runtime<P> {
             Picture::Behind { .. } | Picture::Hidden(Owed::SincePage) => {
                 self.now_since(&self.shown.clone())
             }
-            Picture::Hidden(Owed::Since(model)) => self.now_since(&P::view(&model)),
+            Picture::Hidden(Owed::Since(model)) => {
+                let page = self.shown.clone();
+                let patches = self.now();
+                self.unseen
+                    .extend(came(&P::view(&model), &page, &self.shown));
+                patches
+            }
         };
         patch::encode(&patches)
     }
