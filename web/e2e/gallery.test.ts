@@ -7,7 +7,8 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PHONE, suite } from "../harness/harness";
 import { serve } from "./apps";
@@ -17,19 +18,20 @@ const PICTURES = join("web", "e2e", "gallery");
 const BASE = await serve("gallery");
 mkdirSync(PICTURES, { recursive: true });
 
-/** The page's whole height at `size`'s width, photographed in one picture. */
 const phone = await suite("gallery", PHONE);
 
-const photograph = async (name: string, size: readonly [number, number], scheme: "light" | "dark"): Promise<void> => {
+/** The page's whole height at `size`'s width, photographed in one picture into `file`, with `rules` in a sheet of the page's own. */
+const photograph = async (file: string, size: readonly [number, number], scheme: "light" | "dark", rules = ""): Promise<void> => {
   await phone.page.colorScheme(scheme);
   await phone.page.viewport(size[0], size[1]);
   await phone.page.navigate(BASE);
   await phone.page.waitFor(`document.querySelectorAll(".example").length > 0`);
+  await phone.page.evaluate(`document.head.append(Object.assign(document.createElement("style"), { textContent: ${JSON.stringify(rules)} }))`);
   // What enters has come to rest; what turns while it waits goes on for ever.
   await phone.page.waitFor(`document.getAnimations().every((a) => a.effect.getComputedTiming().iterations === Infinity)`);
   const height = await phone.page.evaluate<number>(`document.documentElement.scrollHeight`);
   await phone.page.viewport(size[0], Math.max(size[1], height));
-  await phone.page.screenshot(join(PICTURES, `${name}.png`));
+  await phone.page.screenshot(file);
 };
 
 phone.scene("every entry is headed by its piece and its state", async () => {
@@ -41,10 +43,58 @@ phone.scene("every entry is headed by its piece and its state", async () => {
 });
 
 phone.scene("the gallery at a phone's width and at a desk's, in both themes", async () => {
-  await photograph("phone", PHONE, "light");
-  await photograph("phone-dark", PHONE, "dark");
-  await photograph("desk", DESK, "light");
-  await photograph("desk-dark", DESK, "dark");
+  await photograph(join(PICTURES, "phone.png"), PHONE, "light");
+  await photograph(join(PICTURES, "phone-dark.png"), PHONE, "dark");
+  await photograph(join(PICTURES, "desk.png"), DESK, "light");
+  await photograph(join(PICTURES, "desk-dark.png"), DESK, "dark");
+});
+
+/** Every word the parts are drawn with: those in the library's rules and those on the page's elements, without its name. */
+const WORDS = `(() => {
+  const rules = (list) => [...list].flatMap((rule) => [rule.selectorText ?? "", ...(rule.cssRules ? rules(rule.cssRules) : [])]);
+  const written = [...document.styleSheets].flatMap((sheet) => rules(sheet.cssRules)).join(" ").match(/\\.prosopon-[a-z-]+/g).map((name) => name.slice(1));
+  const drawn = [...document.querySelectorAll("[class]")].flatMap((e) => [...e.classList]).filter((name) => name.startsWith("prosopon-"));
+  return [...new Set([...written, ...drawn])].map((name) => name.slice("prosopon-".length)).sort();
+})()`;
+
+phone.scene("a page's rules for the words of the parts reach no part, and the library's rules reach nothing the page names", async () => {
+  await phone.page.navigate(BASE);
+  await phone.page.waitFor(`document.querySelectorAll(".example").length > 0`);
+  const words = await phone.page.evaluate<string[]>(WORDS);
+  for (const word of ["place", "item", "bar", "short", "button"]) assert.ok(words.includes(word), word);
+
+  const plain = await phone.page.evaluate<string[]>(`[...document.querySelectorAll("[class]:not(.frame, .example)")].flatMap((e) => [...e.classList]).filter((name) => !name.startsWith("prosopon-"))`);
+  // `people` is the word that the catalogue, as a page, gives a layout for its own rules.
+  assert.deepEqual(plain, ["people"], "a part draws a plain word");
+
+  const styled = await phone.page.evaluate<string[]>(`(() => {
+    const look = (name) => {
+      const e = Object.assign(document.createElement("div"), { className: name });
+      document.body.append(e);
+      const read = [null, "::before", "::after"].map((part) => { const s = getComputedStyle(e, part); return [...s].map((p) => s.getPropertyValue(p)).join(";"); }).join();
+      e.remove();
+      return read;
+    };
+    const bare = look("");
+    return ${JSON.stringify(words)}.filter((word) => look(word) !== bare);
+  })()`);
+  assert.deepEqual(styled, [], "the library's sheet styles a word of the page");
+
+  // The gallery's own frames are named by the piece they hold, and they are the page's.
+  const rules = words.map((word) => `.${word}:not(.frame) { position: fixed !important; inset: 0 !important; z-index: 9999 !important; background: red !important; }`).join("\n");
+  const pictures = mkdtempSync(join(tmpdir(), "names-"));
+  for (const [name, size, scheme] of [["phone", PHONE, "light"], ["desk", DESK, "dark"]] as const) {
+    const file = join(pictures, `${name}.png`);
+    await photograph(file, size, scheme, rules);
+    const drawn = join(PICTURES, scheme === "dark" ? `${name}-dark.png` : `${name}.png`);
+    assert.deepEqual(readFileSync(file), readFileSync(drawn), `${file} is not ${drawn}`);
+  }
+  const covered = await phone.page.evaluate<string>(`(() => {
+    const e = Object.assign(document.createElement("div"), { className: "place" });
+    document.body.append(e);
+    return getComputedStyle(e).position;
+  })()`);
+  assert.equal(covered, "fixed", "the page's rules hold for what the page names");
 });
 
 // The texts of the gallery's codes, as `components::code` states them.
