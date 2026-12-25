@@ -1418,7 +1418,6 @@ body:has(#view.tiled) {
   align-self: flex-start;
   margin-inline-start: calc(-1 * var(--s-with));
   max-width: calc(100% + 2 * var(--s-with));
-  white-space: normal;
   overflow-wrap: anywhere; /* a word with no place to break breaks in it */
 }
 
