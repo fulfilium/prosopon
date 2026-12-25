@@ -1,9 +1,9 @@
 use crate::Effect;
 use crate::address::{Address, Located, Name, Number, Sharing};
-use crate::ask::Ask;
+use crate::ask::{Ask, Own};
 use crate::deck::{Deck, Place};
 use crate::msg::Msg;
-use prosopon::ToastKind;
+use prosopon::{ToastKind, Waits};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum View {
@@ -64,10 +64,9 @@ impl Model {
             view: address.view(),
             sharing,
         };
-        let asked = Effect::Get {
-            ask: Ask::Pages,
-            path: Ask::PATH.to_owned(),
-        };
+        let asked = Effect::Other(Own::Pages {
+            ask: Waits::with(Ask::Pages, ()),
+        });
         (model, vec![asked])
     }
 

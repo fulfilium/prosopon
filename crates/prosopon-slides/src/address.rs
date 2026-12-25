@@ -1,11 +1,13 @@
 use prodrome_json::FromJson;
 use serde::Serialize;
+use ts_rs::TS;
 
 use crate::model::View;
 
 /// A slide as a person counts it, from 1, and as the address writes it (`#7`). It is what was
 /// read, so it may name a slide the deck does not have.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, FromJson)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, FromJson, TS)]
+#[ts(type = "number")]
 pub struct Number(usize);
 
 impl Number {

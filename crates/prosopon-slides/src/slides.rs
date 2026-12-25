@@ -3,7 +3,7 @@ use viewtree::host::Hosted;
 use viewtree::{Handle, Node, Program, Subs};
 
 use crate::address::{Address, Located, Number, Sharing};
-use crate::ask::{Ask, Pages};
+use crate::ask::{Ask, Own, Pages};
 use crate::hearing::Hearing;
 use crate::keys::Key;
 use crate::model::Model;
@@ -69,12 +69,15 @@ fn heard(input: Input) -> Option<Msg> {
             },
         ),
         Input::Answered {
-            ask: Ask::Pages,
+            ask: Ask::Pages(waits),
             answer,
-        } => Some(match answered::<Pages>(answer).and_then(Pages::deck) {
-            Ok(deck) => Msg::Opened(deck),
-            Err(words) => Msg::Failed(words),
-        }),
+        } => {
+            let ((), pages) = waits.answered(answer);
+            Some(match pages.and_then(Pages::deck) {
+                Ok(deck) => Msg::Opened(deck),
+                Err(words) => Msg::Failed(words),
+            })
+        }
         Input::Answered {
             ask: Ask::Said,
             answer,
@@ -95,7 +98,7 @@ fn heard(input: Input) -> Option<Msg> {
 }
 
 impl Hosted for Slides {
-    type Told = prosopon::Effect<Handle, Number, Never>;
+    type Told = prosopon::Effect<Handle, Number, Own<Handle>>;
     fn told(effect: Effect, ask: impl FnMut(Slot) -> Handle) -> Self::Told {
         prosopon::told(effect, ask)
     }
