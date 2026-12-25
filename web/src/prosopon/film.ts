@@ -12,7 +12,8 @@ export namespace film {
   const KIND = names.of("film")
 
   // How many films are held out of the page. An estimate for the memory of a phone, at some ten megabytes for each: the
-  // file, and the pictures the browser has decoded ahead.
+  // file, and the pictures the browser has decoded ahead. A film that the person left before the last 16 starts again from
+  // its beginning when they come back to it.
   const MOST = 16
 
   // `Starts` by itself, unless the person asked for less motion. A `Pressed` one runs for everybody.
@@ -72,22 +73,22 @@ export namespace film {
         this.go()
       }
 
-      // The browser stops a film that leaves the page, but goes on loading it.
+      // The browser stops a film that leaves the page, but goes on loading it unless it has the whole.
       disconnectedCallback(): void {
         this.present.abort()
         queueMicrotask(() => {
-          if (this.isConnected || this.video.networkState !== HTMLMediaElement.NETWORK_LOADING) return
-          if (this.video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
-            this.at = this.video.currentTime
-            Object.assign(this.still, { width: this.video.videoWidth, height: this.video.videoHeight })
-            this.still.getContext("2d")?.drawImage(this.video, 0, 0)
-            this.prepend(this.still)
-          }
-          this.empty()
+          if (!this.isConnected && this.video.networkState !== HTMLMediaElement.NETWORK_IDLE) this.empty()
         })
       }
 
+      // Lets go of what is loaded. The last picture stands, also in a sheet that is still on its way out.
       empty(): void {
+        if (this.video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+          this.at = this.video.currentTime
+          Object.assign(this.still, { width: this.video.videoWidth, height: this.video.videoHeight })
+          this.still.getContext("2d")?.drawImage(this.video, 0, 0)
+          this.prepend(this.still)
+        }
         this.video.removeAttribute("src")
         this.video.load()
       }
