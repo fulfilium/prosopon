@@ -37,14 +37,14 @@ impl Title {
         }
     }
 
-    /// The facts under the title, in the order they are read. A fact may hold a link.
+    /// The facts under the title, in order. A fact may hold a link.
     #[must_use]
     pub fn facts(mut self, run: impl IntoIterator<Item: Into<Sentence>>) -> Self {
         self.line = Line::Facts(run.into_iter().map(Into::into).collect());
         self
     }
 
-    /// The title of a thing whose last write stands so: a quiet one keeps its facts, one that has gone on past ten seconds
+    /// The title, with how its last write stands. A quiet one keeps its facts, one that has gone on past ten seconds
     /// says so in their place, and a refused one says the store's whole words.
     #[must_use]
     pub fn under(self, mark: Mark<'_>) -> Self {

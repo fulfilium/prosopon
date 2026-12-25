@@ -129,6 +129,7 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
             ),
             ("measured, a list of fourteen", fourteen()),
             ("measured, with long names", long_names()),
+            ("measured, with facts", recounted()),
             ("plain", drawn(item("Rhubarb fool"), Mark::Quiet)),
             ("with facts", drawn(facts(), Mark::Quiet)),
             ("opens", drawn(open(), Mark::Quiet)),
@@ -163,12 +164,8 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
                 "opens, with links among its facts",
                 drawn(
                     item(Title::new("Spare key").facts([
-                        Sentence::from([
-                            "Belongs to ".into(),
-                            link("Ada", "#ada"),
-                            ", ".into(),
-                            link("the kitchen", "#kitchen"),
-                        ]),
+                        Sentence::from(["Belongs to ".into(), link("Ada", "#ada")]),
+                        Sentence::from(["Lives in ".into(), link("the kitchen", "#kitchen")]),
                         "since May".into(),
                     ]))
                     .opens(Go::Act(())),
@@ -245,6 +242,45 @@ fn fourteen() -> Node<()> {
             .chain(others)
             .map(|(key, item)| (key, item.draw(Mark::Quiet))),
     )
+    .into()
+}
+
+/// Rows that are read as well as compared: each has two or three lines of facts under its bar at a phone's width.
+fn recounted() -> Node<()> {
+    let dishes = [
+        (
+            "Pear porridge",
+            0.82,
+            [
+                "Cooked nine times since spring",
+                "Four people would cook it again",
+                "Takes a quarter of an hour",
+            ],
+        ),
+        (
+            "Leek and potato soup",
+            0.61,
+            [
+                "Cooked twice, both times on a cold evening",
+                "Ada would add more pepper",
+                "Freezes well",
+            ],
+        ),
+        (
+            "Cold sesame noodles",
+            0.43,
+            [
+                "Cooked once",
+                "Nobody has said whether they would cook it again",
+                "Needs one pan",
+            ],
+        ),
+    ];
+    rows(dishes.map(|(name, share, facts)| {
+        let row = item(Title::new(name).facts(facts))
+            .measured(format!("{:.0}%", share * 100.0), Share::clamped(share));
+        (name, row.draw(Mark::Quiet))
+    }))
     .into()
 }
 
