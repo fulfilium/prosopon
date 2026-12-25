@@ -76,10 +76,11 @@ export namespace sources {
 
   // How much of the layout viewport's foot the on-screen keyboard covers, in CSS pixels, as the visual viewport leaves it:
   // what a page puts in its surroundings' input as the sheet's `Inset`. The page's edge sends it as it is; the program makes
-  // it once (`Inset`), so a viewport that is taller than the window counts as none.
+  // it once (`Inset`), so a viewport that is taller than the window counts as none. The window is the higher of its two
+  // readings: with the address bar gone Chrome leaves its height out of `clientHeight`, and Safari may take the keyboard off `innerHeight`.
   export const inset = (): number => {
     const v = window.visualViewport
-    return v === null ? 0 : window.innerHeight - v.height - v.offsetTop
+    return v === null ? 0 : Math.max(window.innerHeight, document.documentElement.clientHeight) - v.height - v.offsetTop
   }
 
   // The visual viewport moved or changed size, as it does when the keyboard opens or the page is pinched: `moved` is called
