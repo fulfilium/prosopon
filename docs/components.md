@@ -326,9 +326,11 @@ read. Each case's cost is held down by the diagnostic of §3.6.
 ## 5. What makes a piece reusable
 
 - **No application type in any signature.** This is checked by parametricity (§2). The crate's
-  dependencies (`clocked`, `scene`, `viewtree`, `serde`, `ts-rs`) name no application crate.
+  dependencies (`clocked`, `scene`, `partnames`, `serde`, `ts-rs`) name no application crate.
 - **Tokens for the look, not classes chosen by the caller.** The caller says what a piece says and
-  what it is for (`Tone::Destructive`), never a class. Today `kit::{para, button, disclosure}` and
+  what it is for (`Tone::Destructive`), never a class. A class a part writes carries the library's name (`prosopon-item`),
+  put there by the type of the part's element: `partnames`, which the crates of parts write with, makes no other, and only the
+  words that a page gives a part for its own rules (`el_for`) stay plain. So no plain word of a page reaches a part. The parts that the browser's side draws (`toast.ts`, `tiles.ts`) name their classes with `names.ts`, which no type demands. Today `kit::{para, button, disclosure}` and
   `Mark::{row_class, secondary, press}` take a class, which leaks one page's look into the next.
   The look is one value, `components::look::Look`, and `look::tokens_css` writes the custom properties that
   `components.css` reads from it (`docs/look.md`). `web/src/prosopon/tokens.css` is the default look, `look::PLAIN`:

@@ -117,8 +117,8 @@ that thing's own inset. A quiet act has no box, so its words stand on the gutter
 
 The inset of a bubble is two of the distances: 8 px above and below its words, 16 px beside them. The bubbles of one person
 stand the near distance apart, and two people the distance between things. The round of a bubble, 18 px, is the same in
-every look, because it says "somebody said this" and not whose application it is. The box of a tick and its gap are two properties of the part, `--box` and `--beside`, in
-`rem`, because they go with the words; a numbered step and a row that opens stand on the same two.
+every look, because it says "somebody said this" and not whose application it is. The box of a tick and its gap are two properties of the part, `--box` and `--beside` in the part's own sheet
+(`--prosopon-box` and `--prosopon-beside` on a page), in `rem`, because they go with the words; a numbered step and a row that opens stand on the same two.
 
 ## 6. Depth and motion
 
