@@ -10,16 +10,19 @@ use crate::{Diagnostic, Typesetter, text};
 pub struct Pdf {
     pub bytes: Vec<u8>,
     pub pages: usize,
-    /// The characters that no font holds, each drawn as an empty box. Typst draws the box with a font of a family the
-    /// text names, or with Libertinus Serif. Where neither is among the fonts, it leaves such a character out of the
-    /// page, and the character is not here either: give Libertinus Serif with the fonts.
+    /// The characters drawn as an empty box, since no font the text may use holds them. Typst needs a font to draw the
+    /// box with: Libertinus Serif among the fonts gives it one, unless the source turns `fallback` off or limits a font
+    /// with `covers`. Without one it can leave a character out of the page, and the character is not here either.
+    /// The text inside a picture or a tiling is not looked at.
     pub undrawn: BTreeSet<char>,
     pub warnings: Vec<Diagnostic>,
 }
 
 impl Typesetter {
-    /// Compiles the file at `main` to one PDF. The bytes are a function of the files, the fonts in the order they were
-    /// added, the library and `main`: the file holds the date `#set document(date: ..)` gives, and none otherwise.
+    /// Compiles the file at `main` to one PDF. Within one build of the program, the bytes are a function of the files,
+    /// the fonts in the order they were added, the library and `main`: the file holds the date
+    /// `#set document(date: ..)` gives, and none otherwise. Another version of Typst or of its PDF writer may write
+    /// other bytes.
     pub fn compile_pdf(&mut self, main: &str) -> Result<Pdf, Vec<Diagnostic>> {
         let ((bytes, pages, undrawn), warnings) = self.paged(main, |document| {
             let bytes = typst_pdf::pdf(document, &PdfOptions::default())?;

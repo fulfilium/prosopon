@@ -72,7 +72,7 @@ impl Typesetter {
         self.project.remove(path)
     }
 
-    /// Compiles the file at `main`. The document stays for [`Typesetter::metadata`] until the next compile.
+    /// Compiles the file at `main`. The document stays for [`Typesetter::metadata`] until the next paged compile.
     pub fn compile(&mut self, main: &str) -> Compiled {
         self.paged(main, |document| {
             Ok(document
@@ -89,19 +89,16 @@ impl Typesetter {
         .map(|(pages, _warnings)| pages)
     }
 
-    /// [`Project::compile`] for the paged document, which stays where `export` succeeds.
+    /// [`Project::compile`] for the paged document, which stays where the layout succeeds, whatever `export` answers.
     fn paged<T>(
         &mut self,
         main: &str,
         export: impl FnOnce(&PagedDocument) -> SourceResult<T>,
     ) -> Result<(T, Vec<Diagnostic>), Vec<Diagnostic>> {
         self.document = None;
-        let ((made, document), warnings) =
-            self.project.compile(main, |document: PagedDocument| {
-                Ok((export(&document)?, document))
-            })?;
-        self.document = Some(document);
-        Ok((made, warnings))
+        self.project.compile(main, |document: PagedDocument| {
+            export(self.document.insert(document))
+        })
     }
 
     /// The `value` of each `metadata` labelled `label` in the last document, in the document's order, as a JSON array.
