@@ -2,18 +2,21 @@
 //! fills, typeset layers named by their content, and the regions a press lands in, each carrying its message.
 //! [`Scene::hit`] answers which message a press at a point sends. What moves on its own between frames, a play head
 //! or a falling meter, is a [`Behaviour`], sampled at the frame's time. A layer is typeset on a clock of its own and
-//! kept in a [`Memo`] by its content; [`Scene::paint`] draws the scene with the memo's layers onto a [`Canvas`].
+//! kept in a [`Memo`] by its content; [`Scene::paint`] draws the scene with the memo's layers onto a [`Canvas`], and
+//! [`Scene::fills`] writes a scene without layers as numbers, for a page's script to draw.
 
 mod affine;
 mod behaviour;
 pub mod laws;
 mod layer;
 mod share;
+mod words;
 
 pub use affine::{Affine, Frame, Look};
 pub use behaviour::{Behaviour, Time, pure, time};
 pub use layer::{Memo, Typeset, Typesetter, typesetting};
 pub use share::{Opacity, Share};
+pub use words::FILL;
 
 /// A rectangle on the page, in points from its top left. It holds the points of its left and top edges, not of its
 /// right and bottom ones, so two rectangles that touch share no point.
