@@ -2061,6 +2061,7 @@ dependencies = [
  "proptest",
  "prosopon",
  "prosopon-store",
+ "scene",
  "serde",
  "serde_json",
  "viewtree",

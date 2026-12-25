@@ -5,6 +5,7 @@ import { VERDICTS } from "../wire/generated/prosopon"
 import type { Effect, Input } from "../wire/generated/prosopon"
 import type { Answer, Handle, News } from "../wire/generated/viewtree"
 import announce from "./announce"
+import canvas from "./canvas"
 import type device from "./device"
 import effects from "./effects"
 import floor from "./floor"
@@ -26,10 +27,11 @@ export namespace plain {
   // leaves out; `surroundings` tells it what is around it, and `address` where the person is, for a program that keeps its
   // place there (`sources.address`). `ports` and `handlers` replace the defaults one by one: a path read or posted is
   // refused, a notice is `toast`, and an effect the page has no use for is told to the reader. `door` draws blocks, and
-  // left out a block is its words. `device` is where the page keeps things; a page that keeps nothing leaves it out. Such
-  // a page has no foreign part. `own` performs the effects `X` of the program's own, and a page must give it where there
-  // are any. `layers` is the stack of the sheets it lifts over itself, which `layers.install` then
-  // drives; a page that leaves it out draws a sheet where the sheet stands in it.
+  // left out a block is its words. `device` is where the page keeps things; a page that keeps nothing leaves it out.
+  // `parts` draws the parts of the page's own, as `canvas.parts` draws its pictures, and a view that names a part the page
+  // does not have throws, at the mount or at the update that names it. `own` performs the effects `X` of the program's
+  // own, and a page must give it where there are any. `layers` is the stack of the sheets it lifts over itself, which
+  // `layers.install` then drives; a page that leaves it out draws a sheet where the sheet stands in it.
   export type Spec<I extends host.Input, V, X extends effects.Asking = never> = Base<I, V> &
     ([X] extends [never] ? { readonly own?: never } : { readonly own: NoInfer<effects.Own<X>> })
   type Base<I extends host.Input, V> = {
@@ -41,6 +43,7 @@ export namespace plain {
     readonly address?: Full<I, V>["address"]
     readonly ports?: Partial<effects.Ports>
     readonly handlers?: Partial<Full<I, V>["handlers"]>
+    readonly parts?: host.Parts
     readonly door?: painter.Door
     readonly device?: device.T
     readonly layers?: layers.Stack
@@ -53,8 +56,6 @@ export namespace plain {
     layers.install(stack, { claims: () => false })
     return layer
   }
-
-  const noParts: Full<host.Input, never>["parts"] = { draw: () => document.createTextNode(""), gone: () => {}, refresh: () => false }
 
   // Draws the program in the page's `#root`.
   export const mount = <S extends host.Input = never, V = never, C = never, X extends effects.Asking = never>(spec: Spec<In<C, S>, V, X>): host.Mounted => {
@@ -79,7 +80,7 @@ export namespace plain {
         ...(spec.surroundings === undefined ? {} : { surroundings: spec.surroundings }),
         ...(spec.address === undefined ? {} : { address: spec.address }),
         door: spec.door ?? painter.PLAIN,
-        parts: noParts,
+        parts: spec.parts ?? canvas.parts({}),
         box,
         around: { box },
         verdicts: { ...own.verdicts, ...VERDICTS },

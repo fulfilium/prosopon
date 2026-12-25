@@ -39,13 +39,17 @@ export namespace host {
   // One handler for each effect the program names; a program with an effect no handler takes does not type check.
   export type Handlers<I, E extends Effect, X> = { readonly [K in E["type"]]: (effect: Extract<E, { readonly type: K }>, at: At<I, X>) => void }
 
+  // The parts of the page's own: `draw` makes the element a view names, `refresh` brings it to new props, and `gone` lets
+  // it go.
+  export type Parts = { readonly draw: painter.Foreign; readonly gone: (n: Node) => void; readonly refresh: painter.Refresh }
+
   // What the application hands the host to mount one program.
   export type Spec<I extends Input, E extends Effect, K, V, X> = {
     // The page's name, as its first draw is measured.
     readonly page: string
     readonly flags: () => string
     readonly make: (flags: string) => run.Module
-    readonly parts: { readonly draw: painter.Foreign; readonly gone: (n: Node) => void; readonly refresh: painter.Refresh }
+    readonly parts: Parts
     readonly door: painter.Door
     readonly layer: HTMLElement | null
     readonly box: () => Element
