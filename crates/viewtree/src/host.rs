@@ -193,6 +193,11 @@ impl<P: Hosted> Host<P> {
         self.settled((!patches.is_empty()).then_some(patches))
     }
 
+    /// Nobody looks at the page until [`Host::show`]: a reading builds no view.
+    pub fn hide(&mut self) {
+        self.runtime.hide();
+    }
+
     /// Shows the model now, whatever that moves. Nothing when the page shows it already.
     pub fn show(&mut self) -> Option<Vec<u8>> {
         let patches = self.runtime.apply();
@@ -463,7 +468,7 @@ macro_rules! export_application {
 }
 
 /// A wasm-bindgen class `$class` over the element `$program`: `new(flags)`, `first()` (the first
-/// paint), `input(json)`, `reply(json, text)`, `event(id, on, words, at)`, `look(ids)`, `show()`, `news()`, `next_new()`, `fresh()`, `effects()`,
+/// paint), `input(json)`, `reply(json, text)`, `event(id, on, words, at)`, `look(ids)`, `hide()`, `show()`, `news()`, `next_new()`, `fresh()`, `effects()`,
 /// `subs()`, `asked(handle)`, `let_go(handle)`, and the static `rehearsal()`. Needs `wasm-bindgen`.
 #[macro_export]
 macro_rules! export_element {
@@ -521,6 +526,11 @@ macro_rules! export_element {
             /// The painted elements in view, and the one that the browser keeps in its place; the patches of what this lets the page show.
             pub fn look(&mut self, anchor: Option<u32>, ids: &[u32]) -> Option<Vec<u8>> {
                 self.host.look(anchor, ids)
+            }
+
+            /// Nobody looks at the page until `show`.
+            pub fn hide(&mut self) {
+                self.host.hide();
             }
 
             /// Shows the model now, whatever that moves.

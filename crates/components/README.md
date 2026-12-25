@@ -143,6 +143,11 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
 - `look` is the look as a function: `tokens_css(&Look)` writes every custom property that the parts read, light and dark,
   from a colour, two papers, the voices, the body size, a ratio, a unit and a corner. Its laws run over random looks: words
   read on every ground where they may stand. `PLAIN` is the default and `WARM` is the maintainer's (`docs/look.md`).
+- The look follows the system. An application where the person chooses sets `data-theme="light"` or `data-theme="dark"` on
+  the root element, and takes the attribute away for the system's setting; `color-scheme` follows, so the browser's own
+  controls and scrollbars do too. A page's own colour that differs between the themes is one `light-dark(day, night)`, not a
+  `prefers-color-scheme` block, which does not see the choice. A colour that a canvas draws cannot be one (`canvas.ts` reads
+  its text): the page writes it under the selectors that `tokens.css` uses.
 - `web/src/prosopon/tokens.css` is `tokens_css(&PLAIN)`, written by `tests/contract.rs`, which fails when the file is stale.
   A page links it first. An application with a look of its own links the file it wrote from its own `Look` instead.
   `web/looks/warm/` holds that of `WARM`, with its three typefaces and their licence.
