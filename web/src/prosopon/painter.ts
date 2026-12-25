@@ -243,8 +243,9 @@ export namespace painter {
           case OP.Foreign: {
             const [id, parent, before] = [varint(r), varint(r), varint(r)]
             const [kind, key, props] = [string(r), string(r), string(r)]
+            const part = foreign(kind, key, props)
             foreigns.set(id, [kind, key])
-            placed(id, foreign(kind, key, props), parent, before)
+            placed(id, part, parent, before)
             break
           }
           case OP.Set: {

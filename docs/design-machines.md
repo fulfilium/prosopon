@@ -325,7 +325,9 @@ gives them as numbers, twelve for each fill, in the order `each_drawn` names the
 `foreign("dial", key, props)`, and its page names the function that answers with the numbers:
 `plain.mount({ parts: canvas.parts({ dial: ({ props, wide, high, now, ink }) => … }) })`. So a picture is a function of
 its props, its size, the time and the stylesheet's colours, and it holds nothing between frames. For a person who asked
-for less motion the function is called again only when something other than the time has changed. The scene is drawn in
+for less motion the function is called again only when one of these but the time has changed. So a page whose picture
+reads something else has its view change the props when that is to be seen. The compiler does not check a part's name: a
+name the page does not have throws when it is drawn. The scene is drawn in
 the page's own units, and the canvas has as many pixels as the screen gives them. `?page=dial` of the example is one.
 
 **Typesetting is a pure function from content to a layer**, memoised outside the frame step:
