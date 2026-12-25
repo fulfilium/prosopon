@@ -415,7 +415,8 @@
 }
 
 /* Open and shut a body (`Disclosure`): a full-width header with a chevron at its end. `aria-expanded` turns the
-   chevron a quarter turn over `--m-answer`, which is 0 under reduced motion. */
+   chevron a quarter turn over `--m-answer`, which is 0 under reduced motion. The line of a cut list (`Rows::first`)
+   is one too. */
 .fold {
   display: flex;
   align-items: center;
@@ -1485,6 +1486,34 @@ body:has(#view.tiled) {
   gap: var(--s-apart);
 }
 
+/* Cells for things that are read (`wide_tiles`): as many as fit. `auto-fill` keeps the empty columns, so one part
+   alone is one cell wide; with two or more, `auto-fit` folds the empty ones and the parts share the line. */
+.layout-tiles.wide {
+  grid-template-columns: repeat(auto-fill, minmax(min(21rem, 100%), 1fr));
+  align-items: start;
+}
+
+.layout-tiles.wide:has(> * + *) {
+  grid-template-columns: repeat(auto-fit, minmax(min(21rem, 100%), 1fr));
+}
+
+.layout-tiles.wide:has(> .group) {
+  gap: var(--s-section);
+}
+
+.layout-tiles.wide > * {
+  min-width: 0;
+}
+
+.layout-tiles.wide > img {
+  max-width: 100%;
+  height: auto;
+}
+
+.shell:has(> .layout-tiles.wide, > .layout-column > .layout-tiles.wide) {
+  max-width: 74rem;
+}
+
 /* A title's facts (`Title`): the look's mark stands between two, and a reader hears a comma there. */
 .facts {
   margin: 0;
@@ -1599,7 +1628,8 @@ body:has(#view.tiled) {
 }
 
 .pile:not(.numbered) > * + *::before,
-.shell > .masthead:has(+ .layout-column > .group:first-child)::after {
+.shell > .masthead:has(+ .layout-column > .group:first-child)::after,
+.shell > .masthead:has(+ .layout-tiles.wide > .group:first-child)::after {
   content: "";
   background-image: var(--rule-drawn);
   background-repeat: round no-repeat;
@@ -1734,6 +1764,7 @@ body:has(#view.tiled) {
 
 /* Where the words stand at the edge of the row, what lights up reaches past them. */
 .pile > * > .checkbox:active,
+.pile > * > .fold:active,
 .item:has(> .item-open:active),
 .unfolds-head:has(> .unfolds-title:active),
 .actions .action:active {
@@ -1753,8 +1784,8 @@ body:has(#view.tiled) {
 }
 
 /* What lights up has its own edges, so the rules that touch it go. */
-.pile:not(.numbered) > :has(> .checkbox:active, > .item > .item-open:active, > .unfolds > .unfolds-head > .unfolds-title:active)::before,
-.pile:not(.numbered) > :has(> .checkbox:active, > .item > .item-open:active, > .unfolds > .unfolds-head > .unfolds-title:active) + *::before {
+.pile:not(.numbered) > :has(> .checkbox:active, > .fold:active, > .item > .item-open:active, > .unfolds > .unfolds-head > .unfolds-title:active)::before,
+.pile:not(.numbered) > :has(> .checkbox:active, > .fold:active, > .item > .item-open:active, > .unfolds > .unfolds-head > .unfolds-title:active) + *::before {
   visibility: hidden;
 }
 
@@ -1915,13 +1946,15 @@ body:has(#view.tiled) {
 }
 
 /* A head over groups. A look whose groups have no ground draws a rule between. */
-.shell > .masthead:has(+ .layout-column > .group:first-child) {
+.shell > .masthead:has(+ .layout-column > .group:first-child),
+.shell > .masthead:has(+ .layout-tiles.wide > .group:first-child) {
   margin-bottom: var(--s-section);
   padding-bottom: var(--head-gap);
   position: relative;
 }
 
-.shell > .masthead:has(+ .layout-column > .group:first-child)::after {
+.shell > .masthead:has(+ .layout-column > .group:first-child)::after,
+.shell > .masthead:has(+ .layout-tiles.wide > .group:first-child)::after {
   position: absolute;
   bottom: 0;
   inset-inline: calc(-1 * var(--rule-past));

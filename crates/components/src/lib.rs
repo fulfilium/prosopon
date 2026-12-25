@@ -51,7 +51,9 @@ pub use instant::instant;
 pub use item::{Item, item};
 pub use label::{Count, Label, label};
 pub use layers::{Focus, Key, Layer, LayerId, Layers, Opener, Told};
-pub use layout::{Layout, column, halves, numbered, row, rows, section, stack, tiles};
+pub use layout::{
+    Layout, Rows, column, halves, numbered, row, rows, section, stack, tiles, wide_tiles,
+};
 pub use lists::{Answered, Empty, Pile, grouped, list};
 pub use partnames::gap::{line, pinned};
 pub use scale::{Places, Sign, Steps, steps};

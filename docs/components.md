@@ -178,9 +178,11 @@ page author writes a name, not a lens.
 
 - **Product and layout.** Two parts side by side have the product state (the `Parts` derive), the
   sum of acts, and a layout of the views. A run of keyed views is a monoid (`Layout`, with `empty`
-  as the unit, and an absent view as nothing). `column`, `row`, `stack` and `tiles` each take a run
+  as the unit, and an absent view as nothing). `column`, `row`, `stack`, `tiles` and `wide_tiles` each take a run
   and give one view, spaced by tokens. Its parts have names and are not rows (`El::named`), so a box
-  under a list never makes the list's news wait. So empty, absent and nesting need no cases. Missing: the
+  under a list never makes the list's news wait. So empty, absent and nesting need no cases. `tiles` holds small cells and `wide_tiles` cells of at least 21rem, for
+  things that are read. `rows` is a list, and `rows(parts).first(n, fold, flip)` is that list with the
+  rows after the first `n` behind a line that says how many there are. Missing: the
   named layouts.
 - **Layers.** A sheet, an action sheet, a confirm and a toast sit over the page. `layers` is a
   monoid: `[]` is the unit, and `a ++ b` puts `b` over `a`. Escape and the scrim close the top

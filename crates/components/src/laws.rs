@@ -676,36 +676,40 @@ fn drawn<M: Debug>(layout: Layout<M>) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Unit: `empty` before or after a run leaves it as it was, the same views under the same keys in the same order.
+/// Unit: `empty` before or after a run leaves its views, keys and order as they were.
 #[doc(alias = "column")]
 #[doc(alias = "halves")]
 #[doc(alias = "row")]
 #[doc(alias = "stack")]
 #[doc(alias = "tiles")]
+#[doc(alias = "wide_tiles")]
 pub fn layout_unit<M: Clone + Debug>(a: &Layout<M>) {
     assert_eq!(drawn(Layout::empty().then(a.clone())), drawn(a.clone()));
     assert_eq!(drawn(a.clone().then(Layout::empty())), drawn(a.clone()));
 }
 
-/// Associativity: three runs joined give the same views however the joins are bracketed.
+/// Associativity: three runs join the same however bracketed.
 #[doc(alias = "column")]
 #[doc(alias = "halves")]
 #[doc(alias = "row")]
 #[doc(alias = "stack")]
 #[doc(alias = "tiles")]
+#[doc(alias = "wide_tiles")]
 pub fn layout_associates<M: Clone + Debug>(a: &Layout<M>, b: &Layout<M>, c: &Layout<M>) {
     let left = a.clone().then(b.clone()).then(c.clone());
     let right = a.clone().then(b.clone().then(c.clone()));
     assert_eq!(drawn(left), drawn(right));
 }
 
-/// An absent view is the unit too: a run with one part absent is the run without that part, so a part that
-/// comes or goes renames no other.
+/// An absent view is the unit too: a run missing a part is the run without it.
+///
+/// So a part that comes or goes renames no other.
 #[doc(alias = "column")]
 #[doc(alias = "halves")]
 #[doc(alias = "row")]
 #[doc(alias = "stack")]
 #[doc(alias = "tiles")]
+#[doc(alias = "wide_tiles")]
 pub fn layout_absent_is_nothing<M: Clone + Debug>(parts: &[(String, Node<M>)], absent: usize) {
     let run = |parts: &[(String, Node<M>)], absent| {
         let parts = parts.iter().enumerate();
@@ -724,7 +728,7 @@ pub fn layout_absent_is_nothing<M: Clone + Debug>(parts: &[(String, Node<M>)], a
 #[doc(alias = "rows")]
 #[doc(alias = "numbered")]
 pub fn a_list_keeps_the_run<M: Clone + Debug>(run: &Layout<M>) {
-    keeps_the_run(partnames::Tag::Ul, &rows(run.clone()), run);
+    keeps_the_run(partnames::Tag::Ul, &rows(run.clone()).into(), run);
     keeps_the_run(partnames::Tag::Ol, &numbered(run.clone()), run);
 }
 
@@ -740,6 +744,36 @@ fn keeps_the_run<M: Clone + Debug>(tag: partnames::Tag, list: &Node<M>, run: &La
         }
     });
     assert!(items.iter().eq(parts.iter().map(|(_, part)| part)));
+}
+
+/// A cut list is a prefix of the list.
+///
+/// Shut, the first `n` rows and the line; open, those, the line, and the rest. A list of `n` rows or fewer is the list.
+#[doc(alias = "Rows")]
+pub fn first_shows_a_prefix<M: Clone + Debug>(run: &[(String, Node<M>)], n: usize, flip: &M) {
+    let list = || rows(run.to_vec());
+    let items = |list: &Node<M>| {
+        let Node::Element(list) = list else {
+            panic!("a list is an element");
+        };
+        list.kids
+            .nodes()
+            .map(|item| format!("{item:?}"))
+            .collect::<Vec<_>>()
+    };
+    let whole = Node::from(list());
+    let all = items(&whole);
+    let [shut, open] = [Fold::Shut, Fold::Open].map(|fold| list().first(n, fold, flip.clone()));
+    if all.len() <= n {
+        assert_eq!(format!("{shut:?}"), format!("{whole:?}"));
+        assert_eq!(format!("{open:?}"), format!("{whole:?}"));
+        return;
+    }
+    let (mut shut, mut open) = (items(&shut), items(&open));
+    shut.remove(n);
+    open.remove(n);
+    assert_eq!(shut, all[..n]);
+    assert_eq!(open, all);
 }
 
 /// A section is its heading and then its body, which it leaves as it was.

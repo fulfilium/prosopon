@@ -87,6 +87,12 @@ impl<A> From<Node<A>> for Body<A> {
     }
 }
 
+impl<A> From<crate::Rows<A>> for Body<A> {
+    fn from(rows: crate::Rows<A>) -> Self {
+        Self::Plain(rows.into())
+    }
+}
+
 impl<A: Clone + 'static> Body<A> {
     /// The body, and what stands at the foot of a sheet that holds it.
     pub(crate) fn drawn(self) -> (Node<A>, Option<Node<A>>) {
