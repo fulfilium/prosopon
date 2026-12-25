@@ -1,7 +1,8 @@
 # components
 
 Parts of a page that name no application: each draws one `viewtree` node from what the page lends
-it, and says what a tap on it means. The page keeps every state, so a part holds none.
+it, and says what a tap on it means. The page keeps every state, so a part holds none; only a
+`film` has a past of its own, which the browser's side keeps.
 
 ## Use
 

@@ -29,8 +29,8 @@ export namespace plain {
   // place there (`sources.address`). `ports` and `handlers` replace the defaults one by one: a path read or posted is
   // refused, a notice is `toast`, and an effect the page has no use for is told to the reader. `door` draws blocks, and
   // left out a block is its words. `device` is where the page keeps things; a page that keeps nothing leaves it out.
-  // `parts` draws the parts of the page's own, as `canvas.parts` draws its pictures and `held` keeps those with a past, and a view that names a part the page
-  // does not have throws, at the mount or at the update that names it. `own` performs the effects `X` of the program's
+  // `parts` draws the parts of the page's own, as `canvas.parts` draws its pictures and `held` keeps those with a past. A
+  // view that names a part the page does not have throws, at the mount or at the update that names it. `own` performs the effects `X` of the program's
   // own, and a page must give it where there are any. `layers` is the stack of the sheets it lifts over itself, which
   // `layers.install` then drives; a page that leaves it out draws a sheet where the sheet stands in it.
   export type Spec<I extends host.Input, V, X extends effects.Asking = never> = Base<I, V> &
