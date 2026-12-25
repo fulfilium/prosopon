@@ -53,7 +53,7 @@ Write a `Program`, and write a `viewtree::page::Page` only for a page that write
 - `crates/prosopon-counter`, `web/src/counter`: the counter, the smallest page
 - `crates/prosopon-board`, `web/src/board`: one board held twice, a signed event of its own joined by the Prodrome's exchange
 - `crates/wire`: writes the TypeScript of the contract (`scripts/wire.sh`)
-- `crates/prosopon-example`, `web/src/example`: a counter, a feed a clock adds to, a keyed list and a block, and tasks kept in a store; `?page=about` is a page that only reads, and `?page=lines` a list whose place is in the address
+- `crates/prosopon-example`, `web/src/example`: a counter, a feed a clock adds to, a keyed list and a block, and tasks kept in a store; `?page=about` is a page that only reads, `?page=lines` a list whose place is in the address, and `?page=dial` a picture the program draws on a canvas
 - `crates/prosopon-slides`, `web/src/slides`, `web/slides/deck.typ`: a slide deck you present from, each slide a page of
   a Typst document
 - `crates/prosopon-store`: a Prodrome store read in a page: the address that names stores, the fetches of their objects and the
@@ -69,7 +69,7 @@ Write a `Program`, and write a `viewtree::page::Page` only for a page that write
 - `crates/prosopon-gallery`, `web/src/gallery`: every piece of `components` in every state on one page
 - `crates/prosopon-hosts`, `web/src/hosts`: the page of the browser hosts: a sheet, a layer with Back, a settled mark, a toast with Undo, and the stay law
 - `crates/prosopon-recipes`, `web/src/recipes`: a recipe box the device keeps, the same in every tab, written from the catalogue alone to find what the library lacks ([the list](crates/prosopon-recipes/README.md))
-- `web/src/prosopon`: the painter, the host, `typeset.ts`, which compiles a Typst document in the page, `device.ts`, which keeps on the device the things that a program names, and removes what no root of the program names any more, and the hosts `layers.ts`, `settled.ts`, `stay.ts`, `toast.ts` and `focus.ts`, `floor.ts`, which places what stands at the foot of a page by its `data-foot` layer, above the phone's keyboard, and `scroll.ts`, which keeps in place what the reader reads, and keeps the end of a talk in view
+- `web/src/prosopon`: the painter, the host, `typeset.ts`, which compiles a Typst document in the page, `device.ts`, which keeps on the device the things that a program names, and removes what no root of the program names any more, `canvas.ts`, which draws a `scene` as a part of a page, and the hosts `layers.ts`, `settled.ts`, `stay.ts`, `toast.ts` and `focus.ts`, `floor.ts`, which places what stands at the foot of a page by its `data-foot` layer, above the phone's keyboard, and `scroll.ts`, which keeps in place what the reader reads, and keeps the end of a talk in view
 
 ## Run an application
 
