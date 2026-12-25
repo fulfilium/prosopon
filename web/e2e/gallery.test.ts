@@ -47,6 +47,8 @@ const photograph = async (file: string, size: readonly [number, number], scheme:
   await phone.page.waitFor(`document.getAnimations().every((a) => a.effect.getComputedTiming().iterations === Infinity)`);
   const height = await phone.page.evaluate<number>(`document.documentElement.scrollHeight`);
   await hold();
+  // A forced press moves too.
+  await phone.page.waitFor(`document.getAnimations().every((a) => a.playState !== "running" || a.effect.getComputedTiming().iterations === Infinity)`);
   await phone.page.viewport(size[0], Math.max(size[1], height));
   await phone.page.screenshot(file);
 };
@@ -104,7 +106,7 @@ phone.scene("a page's rules for the words of the parts reach no part, and the li
     const file = join(pictures, `${name}.png`);
     await photograph(file, size, scheme, rules);
     const drawn = join(PICTURES, scheme === "dark" ? `${name}-dark.png` : `${name}.png`);
-    assert.deepEqual(readFileSync(file), readFileSync(drawn), `${file} is not ${drawn}`);
+    assert.ok(readFileSync(file).equals(readFileSync(drawn)), `${file} is not ${drawn}`);
   }
   const covered = await phone.page.evaluate<string>(`(() => {
     const e = Object.assign(document.createElement("div"), { className: "place" });
