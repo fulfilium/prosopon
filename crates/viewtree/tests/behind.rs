@@ -130,6 +130,7 @@ fn steps() -> impl Strategy<Value = Vec<Step>> {
     let hearing = prop_oneof![
         6 => Just(Hearing::Reading),
         1 => Just(Hearing::Asked),
+        1 => Just(Hearing::Own),
         1 => Just(Hearing::Load),
     ];
     let step = prop_oneof![
@@ -249,7 +250,7 @@ proptest! {
             let whose = page.take(step);
             let msg = match (step, whose) {
                 (Step::Press(key), _) => Msg::Press(*key),
-                (Step::Hear(msg, Hearing::Asked | Hearing::Load), _)
+                (Step::Hear(msg, Hearing::Asked | Hearing::Own | Hearing::Load), _)
                 | (Step::Hear(msg, Hearing::Reading), Whose::Person) => msg.clone(),
                 (Step::Hear(_, Hearing::Reading), Whose::Outside)
                 | (Step::Look(..) | Step::Show, _) => continue,
@@ -278,7 +279,8 @@ proptest! {
 }
 
 /// What the reader knows of, kept by the reader: the rows the page opened with, those that their own steps, the answers to
-/// their asks and a load drew, and each that was in view while the page drew it.
+/// their asks and a load drew, those that a change of their own on another device drew and that did not wait before, and
+/// each that was in view while the page drew it.
 struct Book(BTreeSet<u8>);
 
 impl Book {
@@ -286,13 +288,17 @@ impl Book {
         model.keys().copied().collect()
     }
 
-    /// `before` is the model of the page before `step`.
-    fn note(&mut self, before: &BTreeMap<u8, u8>, step: &Step, page: &Page) {
+    /// `before` is the model of the page before `step`, and `waited` the rows that waited then.
+    fn note(&mut self, before: &BTreeMap<u8, u8>, waited: &BTreeSet<u8>, step: &Step, page: &Page) {
         let mut with = before.clone();
         match step {
             Step::Press(key) => drop(Rows::update(&mut with, Msg::Press(*key))),
             Step::Hear(msg, Hearing::Asked | Hearing::Load) => {
                 drop(Rows::update(&mut with, msg.clone()));
+            }
+            Step::Hear(msg, Hearing::Own) => {
+                drop(Rows::update(&mut with, msg.clone()));
+                with.retain(|key, _| !waited.contains(key));
             }
             Step::Look(..) => {
                 let window = page.runtime.window().paths();
@@ -325,8 +331,9 @@ proptest! {
         let mut book = Book(Book::drawn(page.runtime.seen()));
         for step in &steps {
             let before = page.runtime.seen().clone();
+            let waited = &Book::drawn(page.runtime.model()) - &Book::drawn(&before);
             page.take(step);
-            book.note(&before, step, &page);
+            book.note(&before, &waited, step, &page);
             let told = match page.runtime.news() {
                 News::New { rows } => rows,
                 News::None => 0,

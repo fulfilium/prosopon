@@ -299,18 +299,22 @@ impl<P: Hosted> Host<P> {
         {
             self.asks.took(handle);
         }
+        let own = match named.hearing {
+            Hearing::Asked => Hearing::Asked,
+            Hearing::Own | Hearing::Reading | Hearing::Load => Hearing::Own,
+        };
         let (hearing, covered) = match read {
             ReadAt::State { at, whose } => {
                 let covered = (self.cover)(&at, &self.runtime.writes());
                 self.last.insert(P::holds(&msg), at);
                 let hearing = match whose {
-                    Whose::Person => Hearing::Asked,
+                    Whose::Person => own,
                     Whose::Outside => named.hearing,
                 };
                 (hearing, covered)
             }
             ReadAt::Unread | ReadAt::Unsaid => (named.hearing, Covered::default()),
-            ReadAt::Own => (Hearing::Asked, Covered::default()),
+            ReadAt::Own => (own, Covered::default()),
             ReadAt::News => (Hearing::Reading, Covered::default()),
         };
         let (frame, whose) = self.runtime.hear(msg, hearing, &covered);
