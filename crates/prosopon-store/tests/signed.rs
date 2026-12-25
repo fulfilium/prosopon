@@ -197,9 +197,10 @@ fn a_write_that_was_lost_goes_when_either_side_connects_again() {
         let letters = ada.tell(&[told]).expect("a letter");
         assert_eq!(to(letters)[0].prints.len(), 1);
 
-        let (again, other) = match from_ada {
-            true => (&mut ada, &mut bo),
-            false => (&mut bo, &mut ada),
+        let (again, other) = if from_ada {
+            (&mut ada, &mut bo)
+        } else {
+            (&mut bo, &mut ada)
         };
         let greeting = again.greet(LIMIT).expect("a letter");
         talk(again, other, greeting);

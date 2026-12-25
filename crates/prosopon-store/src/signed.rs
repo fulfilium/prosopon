@@ -391,10 +391,11 @@ impl<E: Schema> Shelf<E> {
     /// Those of [`Shelf::by`].
     pub fn due(&mut self, limit: usize) -> Result<Letters, ProdromeError> {
         self.send(|peer, held| {
-            Ok(match peer.owes(held)? {
-                true => Some(begin(peer, held, limit)?),
-                false => None,
-            })
+            if peer.owes(held)? {
+                begin(peer, held, limit).map(Some)
+            } else {
+                Ok(None)
+            }
         })
     }
 
