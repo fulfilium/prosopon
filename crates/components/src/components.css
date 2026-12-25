@@ -289,10 +289,10 @@
   }
 }
 
-/* Do one thing (`button`): words in `--act`, with no box. `main` is the filled look of the one act of its page or sheet,
+/* Do one thing (`button`): words in `--act`, with no box but the edge `--control-edge` asks for. `main` is the filled look of the one act of its page or sheet,
    which only a `Body` draws. The browser keeps its pan and zoom over it, and a long
    press selects nothing. One that cannot be pressed is pale, and says why in `.why`, on a line of its own under
-   the label: the main act keeps its box, and any other has none, as when it can be pressed. */
+   the label: the main act keeps its box, and any other gets none. */
 .button {
   flex: none;
   display: inline-flex;
@@ -302,6 +302,7 @@
   box-sizing: border-box; /* a link too: its padding is inside its width */
   max-width: 100%; /* as wide as its words, which wrap where its line has no more room */
   overflow-wrap: break-word; /* a word breaks only when the line cannot hold it */
+  --pull: var(--s-with); /* its room beside its words, which a layout takes back to stand the words on the column */
   padding: var(--s-near) var(--s-with);
   text-align: center;
   border: 2px solid var(--control-edge); /* where no edge is asked for, the whole border is none */
@@ -371,7 +372,7 @@
   cursor: default;
 }
 
-.button.main:has(> .why) {
+.button:is(.main, .drawn):has(> .why) {
   align-items: center;
   text-align: center;
 }
@@ -393,7 +394,7 @@
 }
 
 /* A wait hides the button and draws its background again: the edge is drawn again with it. */
-.button:not(.main)[aria-busy="true"]::before {
+.button:not(.main, .back)[aria-busy="true"]::before {
   margin: -2px;
   border: inherit;
 }
@@ -401,8 +402,11 @@
 /* A drawing as the button (`Shows::Drawn`) has no box of its own: its target, its press and its ring are the drawing's,
    rounded by `--r-control`. */
 .button.drawn {
+  --pull: 0px;
   min-width: var(--tap);
   padding: 0;
+  border: 0;
+  background: none;
   color: inherit;
   font: inherit;
 }
@@ -421,8 +425,6 @@
 }
 
 .button.drawn:has(> .why) {
-  align-items: center;
-  text-align: center;
   gap: var(--s-near);
   padding: 0;
 }
@@ -1438,7 +1440,7 @@ body:has(#view.tiled) {
 }
 
 .line > .button:last-child {
-  margin-inline-end: calc(-1 * var(--s-with));
+  margin-inline-end: calc(-1 * var(--pull));
 }
 
 /* A wide page may be wider than the line's column, so words alone stand in the middle of both. */
@@ -1481,8 +1483,8 @@ body:has(#view.tiled) {
 .pile-without > .button,
 .unfolds-foot > .button {
   align-self: flex-start;
-  margin-inline-start: calc(-1 * var(--s-with));
-  max-width: calc(100% + 2 * var(--s-with));
+  margin-inline-start: calc(-1 * var(--pull));
+  max-width: calc(100% + 2 * var(--pull));
   overflow-wrap: anywhere; /* a word with no place to break breaks in it */
 }
 
@@ -1505,7 +1507,7 @@ body:has(#view.tiled) {
 
 /* The words of a button at the row's end stand where the row ends, and where it begins when the button wraps. */
 .layout-row > .button:last-child:not(:first-child) {
-  margin-inline: calc(-1 * var(--s-with));
+  margin-inline: calc(-1 * var(--pull));
 }
 
 .layout-row > .field {
@@ -2389,7 +2391,7 @@ body:has(#view.tiled) {
 }
 
 .under > .button {
-  margin: calc(-1 * var(--s-with)) calc(-1 * var(--s-with)) 0;
+  margin: calc(-1 * var(--pull)) calc(-1 * var(--pull)) 0;
 }
 
 .reached {
