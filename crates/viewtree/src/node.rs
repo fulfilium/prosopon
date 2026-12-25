@@ -1,6 +1,7 @@
 //! The view's vocabulary: closed sets of tags and attributes, text, keyed children, foreign parts.
 //! A view builds `Node<M>`; the painter keeps the same type as `Node<M, u32, Never>`, with DOM ids.
 
+use std::any::Any;
 use std::cell::OnceCell;
 use std::collections::BTreeSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -396,7 +397,7 @@ impl Moment {
     }
 }
 
-/// A handler as data. A view writes each function as a plain `fn`, so it reads only the event.
+/// A handler as data.
 #[derive(Debug, Clone)]
 pub enum Listener<M> {
     Click(M),
@@ -412,22 +413,80 @@ pub enum Listener<M> {
     Press(When, Handler<Moment, M>),
 }
 
-pub struct Handler<A, B>(Rc<dyn Fn(A) -> B>);
+/// What makes a message of an event: a value beside a function that holds nothing, so two can be compared. Every
+/// handler a view writes is one, and a message's own constructor is often the function: `Handler::new(who, Msg::Write)`.
+/// One that [`Node::map`] made is equal only to its own copies, since a mapping can hold anything.
+pub struct Handler<A, B>(Rc<dyn Code<A, B>>);
 
-impl<A, B> Handler<A, B> {
-    pub fn call(&self, a: A) -> B {
-        (self.0)(a)
+trait Code<A, B> {
+    fn call(&self, a: A) -> B;
+    fn any(&self) -> &dyn Any;
+    fn same(&self, other: &dyn Any) -> bool;
+}
+
+struct Given<D, A, B> {
+    data: D,
+    code: fn(D, A) -> B,
+}
+
+impl<D: Clone + Eq + 'static, A: 'static, B: 'static> Code<A, B> for Given<D, A, B> {
+    fn call(&self, a: A) -> B {
+        (self.code)(self.data.clone(), a)
+    }
+
+    fn any(&self) -> &dyn Any {
+        self
+    }
+
+    fn same(&self, other: &dyn Any) -> bool {
+        other.downcast_ref::<Self>().is_some_and(|other| {
+            std::ptr::fn_addr_eq(self.code, other.code) && self.data == other.data
+        })
+    }
+}
+
+/// A handler under [`Node::map`].
+struct Then<A, B, C> {
+    first: Handler<A, B>,
+    then: Rc<dyn Fn(B) -> C>,
+}
+
+impl<A: 'static, B: 'static, C: 'static> Code<A, C> for Then<A, B, C> {
+    fn call(&self, a: A) -> C {
+        (self.then)(self.first.call(a))
+    }
+
+    fn any(&self) -> &dyn Any {
+        self
+    }
+
+    fn same(&self, other: &dyn Any) -> bool {
+        other
+            .downcast_ref::<Self>()
+            .is_some_and(|other| Rc::ptr_eq(&self.then, &other.then) && self.first == other.first)
     }
 }
 
 impl<A: 'static, B: 'static> Handler<A, B> {
     #[must_use]
-    pub fn of(f: fn(A) -> B) -> Self {
-        Handler(Rc::new(f))
+    pub fn new<D: Clone + Eq + 'static>(data: D, code: fn(D, A) -> B) -> Self {
+        Handler(Rc::new(Given { data, code }))
     }
 
-    fn then<C: 'static>(self, g: Rc<dyn Fn(B) -> C>) -> Handler<A, C> {
-        Handler(Rc::new(move |a| g((self.0)(a))))
+    fn then<C: 'static>(self, then: Rc<dyn Fn(B) -> C>) -> Handler<A, C> {
+        Handler(Rc::new(Then { first: self, then }))
+    }
+}
+
+impl<A, B> Handler<A, B> {
+    pub fn call(&self, a: A) -> B {
+        self.0.call(a)
+    }
+}
+
+impl<A, B> PartialEq for Handler<A, B> {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.same(other.0.any())
     }
 }
 
@@ -1036,38 +1095,32 @@ impl<M, C: Child<M>> Child<M> for Vec<C> {
 }
 
 impl<M: 'static> El<M> {
+    // Each listener below makes its message as `f` of `data` and what its event says, as `Handler::new` does.
+
     #[must_use]
-    pub fn input(self, f: fn(String) -> M) -> Self {
-        self.on(Listener::Input(Handler::of(f)))
+    pub fn input<D: Clone + Eq + 'static>(self, data: D, f: fn(D, String) -> M) -> Self {
+        self.on(Listener::Input(Handler::new(data, f)))
     }
 
     #[must_use]
-    pub fn keydown(self, f: fn(Key) -> Option<M>) -> Self {
-        self.on(Listener::Keydown(Handler::of(f)))
-    }
-
-    /// `data` carries what the view was drawn from, as a click carries its message.
-    #[must_use]
-    pub fn keydown_of<C: Clone + 'static>(self, data: C, f: fn(C, Key) -> Option<M>) -> Self {
-        self.on(Listener::Keydown(Handler(Rc::new(move |k| {
-            f(data.clone(), k)
-        }))))
+    pub fn keydown<D: Clone + Eq + 'static>(self, data: D, f: fn(D, Key) -> Option<M>) -> Self {
+        self.on(Listener::Keydown(Handler::new(data, f)))
     }
 
     #[must_use]
-    pub fn toggle(self, f: fn(bool) -> M) -> Self {
-        self.on(Listener::Toggle(Handler::of(f)))
+    pub fn toggle<D: Clone + Eq + 'static>(self, data: D, f: fn(D, bool) -> M) -> Self {
+        self.on(Listener::Toggle(Handler::new(data, f)))
     }
 
     #[must_use]
-    pub fn files(self, f: fn(Vec<Picked>) -> M) -> Self {
-        self.on(Listener::Files(Handler::of(f)))
+    pub fn files<D: Clone + Eq + 'static>(self, data: D, f: fn(D, Vec<Picked>) -> M) -> Self {
+        self.on(Listener::Files(Handler::new(data, f)))
     }
 
     /// A click on an intent inside it sends `f` of the intent's words.
     #[must_use]
-    pub fn intent(self, f: fn(String) -> M) -> Self {
-        self.on(Listener::Intent(Handler::of(f)))
+    pub fn intent<D: Clone + Eq + 'static>(self, data: D, f: fn(D, String) -> M) -> Self {
+        self.on(Listener::Intent(Handler::new(data, f)))
     }
 }
 
@@ -1092,11 +1145,11 @@ impl<M> El<M> {
 
     /// The element's act, told the instant it was pressed. It takes the place of a `click`.
     #[must_use]
-    pub fn press(self, when: When, f: fn(Moment) -> M) -> Self
+    pub fn press<D: Clone + Eq + 'static>(self, when: When, data: D, f: fn(D, Moment) -> M) -> Self
     where
         M: 'static,
     {
-        self.on(Listener::Press(when, Handler::of(f)))
+        self.on(Listener::Press(when, Handler::new(data, f)))
     }
 
     #[must_use]
@@ -1151,12 +1204,12 @@ impl<M> El<M> {
 /// ```
 #[macro_export]
 macro_rules! view {
-    ($tag:ident $($class:literal)? $({ $($a:expr => $v:expr),* $(,)? })? $(@ $ev:ident ($l:expr))* => $rows:expr) => {
+    ($tag:ident $($class:literal)? $({ $($a:expr => $v:expr),* $(,)? })? $(@ $ev:ident ($($l:expr),+))* => $rows:expr) => {
         $crate::node::el($crate::Tag::$tag)
-            $(.set($crate::Attr::Class, $class))? $($(.set($a, $v))*)? $(.$ev($l))* .rows($rows) .node()
+            $(.set($crate::Attr::Class, $class))? $($(.set($a, $v))*)? $(.$ev($($l),+))* .rows($rows) .node()
     };
-    ($tag:ident $($class:literal)? $({ $($a:expr => $v:expr),* $(,)? })? $(@ $ev:ident ($l:expr))* $([ $($kid:expr),* $(,)? ])?) => {
+    ($tag:ident $($class:literal)? $({ $($a:expr => $v:expr),* $(,)? })? $(@ $ev:ident ($($l:expr),+))* $([ $($kid:expr),* $(,)? ])?) => {
         $crate::node::el($crate::Tag::$tag)
-            $(.set($crate::Attr::Class, $class))? $($(.set($a, $v))*)? $(.$ev($l))* $($(.child($kid))*)? .node()
+            $(.set($crate::Attr::Class, $class))? $($(.set($a, $v))*)? $(.$ev($($l),+))* $($(.child($kid))*)? .node()
     };
 }
