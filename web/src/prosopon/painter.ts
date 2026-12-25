@@ -5,7 +5,7 @@ import files from "./files"
 import { code } from "./code"
 import { instant } from "./instant"
 import leaving from "./leaving"
-import { pressed } from "./press"
+import { pressed, shortcuts } from "./press"
 
 export namespace painter {
   export type Foreign = (kind: string, key: string, props: string) => Node
@@ -95,6 +95,7 @@ export namespace painter {
     refresh: Refresh = () => false,
     layer: HTMLElement | null = null,
   ): T => {
+    shortcuts()
     const nodes = new Map<number, Node>([[0, root]])
     // A layered element's place among its siblings, and the element a place holds.
     const places = new Map<Node, Text>()
