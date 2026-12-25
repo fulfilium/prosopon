@@ -937,7 +937,8 @@ fn faces(look: &Look) -> String {
 ///
 /// The look follows the system. `data-theme="light"` or `data-theme="dark"` on the root element makes it that theme,
 /// with the browser's own controls and scrollbars (`color-scheme`); any other value is as none. A page that has colours
-/// of its own for both themes writes each pair with `light-dark()`, which follows the same choice.
+/// of its own for both themes writes each pair with `light-dark()`, which follows the same choice, except a colour that
+/// a canvas draws (`canvas.ts` reads a colour as its text): that one takes these rules' selectors.
 #[must_use]
 pub fn tokens_css(look: &Look) -> String {
     let times = |ms: fn(&motion::Token) -> u32| {

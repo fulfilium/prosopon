@@ -135,7 +135,8 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
 - The look follows the system. An application where the person chooses sets `data-theme="light"` or `data-theme="dark"` on
   the root element, and takes the attribute away for the system's setting; `color-scheme` follows, so the browser's own
   controls and scrollbars do too. A page's own colour that differs between the themes is one `light-dark(day, night)`, not a
-  `prefers-color-scheme` block, which does not see the choice.
+  `prefers-color-scheme` block, which does not see the choice. A colour that a canvas draws cannot be one (`canvas.ts` reads
+  its text): the page writes it under the selectors that `tokens.css` uses.
 - `web/src/prosopon/tokens.css` is `tokens_css(&PLAIN)`, written by `tests/contract.rs`, which fails when the file is stale.
   A page links it first. An application with a look of its own links the file it wrote from its own `Look` instead.
   `web/looks/warm/` holds that of `WARM`, with its three typefaces and their licence.
