@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome::composed::{self, Composed};
-use prodrome::event::{Hash, TodoEvent, canonical, mk_completed, mk_created, mk_reopened};
+use prodrome::event::{EventKind, Hash, canonical, mk_completed, mk_created, mk_reopened};
 use prodrome::literal::Datetime;
 use prodrome::reference::Todo;
 use prodrome::schema::Schema;
@@ -100,23 +100,20 @@ impl Recorded for Tasks {
         let Side::Left(event) = recorded.side() else {
             return None;
         };
-        match event {
-            TodoEvent::Created(made) => Some(Event::Add {
-                id: made.todo.to_string(),
-                title: made.text.clone(),
+        let id = event.header.todo.to_string();
+        match &event.kind {
+            EventKind::Created { text, .. } => Some(Event::Add {
+                id,
+                title: text.clone(),
             }),
-            TodoEvent::Completed(l) => Some(Event::Take {
-                id: l.todo.to_string(),
-            }),
-            TodoEvent::Reopened(l) => Some(Event::Undo {
-                id: l.todo.to_string(),
-            }),
-            TodoEvent::Cancelled(_)
-            | TodoEvent::Tended(_)
-            | TodoEvent::SpecRevised(_)
-            | TodoEvent::EffectsRevised(_)
-            | TodoEvent::EntryRevised(_)
-            | TodoEvent::Authored(_) => None,
+            EventKind::Completed { .. } => Some(Event::Take { id }),
+            EventKind::Reopened { .. } => Some(Event::Undo { id }),
+            EventKind::Cancelled { .. }
+            | EventKind::Tended { .. }
+            | EventKind::SpecRevised { .. }
+            | EventKind::EffectsRevised { .. }
+            | EventKind::EntryRevised(_)
+            | EventKind::Authored(_) => None,
         }
     }
 }

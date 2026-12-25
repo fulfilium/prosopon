@@ -2,7 +2,7 @@
 //! the server's newest answer and adds one for each of the person's own adds the answer does not cover. The office
 //! folds it.
 
-use prodrome::event::TodoEvent;
+use prodrome::event::{EventKind, TodoEvent};
 use prodrome::schema::both::Both;
 use prodrome::schema::side::Side;
 use prodrome_wasm_exports::Replica;
@@ -39,7 +39,10 @@ impl Folded<Tasks> for Added {
             !refused.contains_key(node.name())
                 && matches!(
                     node.event().map(Both::side),
-                    Some(Side::Left(TodoEvent::Created(_)))
+                    Some(Side::Left(TodoEvent {
+                        kind: EventKind::Created { .. },
+                        ..
+                    }))
                 )
         });
         u64::try_from(created.count()).map_err(|e| e.to_string())

@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use prodrome::composed::Composed;
-use prodrome::event::{Hash, TodoEvent, TodoId};
+use prodrome::event::{EventKind, Hash, TodoEvent, TodoId};
 use prodrome::fold;
 use prodrome::fpl::{self, Prodrome, Stores};
 use prodrome::groups::{self, Groups, Moves, Plan, Root};
@@ -481,9 +481,10 @@ fn library(store: &Path, id: &str) -> Library {
         nodes
             .iter()
             .find_map(|node: &Node<TodoEvent<Todo>>| match node.event() {
-                Some(TodoEvent::Created(created)) if &created.todo == todo => {
-                    Some(created.text.clone())
-                }
+                Some(TodoEvent {
+                    header,
+                    kind: EventKind::Created { text, .. },
+                }) if &header.todo == todo => Some(text.clone()),
                 _ => None,
             })
     };
@@ -499,9 +500,9 @@ fn library(store: &Path, id: &str) -> Library {
                 .expect("the event of an object of the stream");
             format!(
                 "{} {} by {}",
-                fpl::iso(fpl::instant_of(event.at())),
+                fpl::iso(fpl::instant_of(event.header.at)),
                 event.kind_name(),
-                event.actor().as_str()
+                event.header.actor.as_str()
             )
         })
         .collect();
