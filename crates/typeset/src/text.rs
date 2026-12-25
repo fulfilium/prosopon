@@ -35,8 +35,8 @@ pub fn layer(page: &Page) -> String {
     layer
 }
 
-/// The grapheme clusters of each run of the pages' text that a font's glyph 0 covers a part of: its empty box for a character it
-/// does not have.
+/// The grapheme clusters of each run of the pages' text that a font's glyph 0 covers a part of: its empty box for a
+/// character it does not have.
 #[cfg(feature = "pdf")]
 pub fn undrawn(document: &PagedDocument) -> BTreeSet<String> {
     let mut undrawn = BTreeSet::new();
