@@ -82,8 +82,8 @@ focus, its mark and the list's `with`, and the compiler refuses one that reads a
 
 A reading also adds rows above or below what is in view, where they move nothing and nobody sees them. The line on
 the page tells the reader of both kinds (`Runtime::news`): "2 new" counts the rows that readings brought and that
-have not been in view since, whether the page draws them or waits with them. A row that the person's own step, an
-answer to them or a source's first message brought is not news. Where nothing is new and the page waits, the line
+have not been in view since, whether the page draws them or waits with them. A row that the person's own step, on this
+page or another device of theirs, an answer to them or a source's first message brought is not news. Where nothing is new and the page waits, the line
 says "2 updates": how many rows would change. A row that only changes out of view is not told, since a counter
 there would hold the line for ever. "Show" draws the model now and puts the first new row in view. A row that the
 header, or what stands at the foot, covers whole is not in view. A row that comes into view is no longer new, and
@@ -98,8 +98,10 @@ answered a step of theirs with `Go`, so the move is the person's (`Input::Moved`
 `address: sources.address`) and goes to both models, as a press does. The page shows the place at once and
 what waits still waits, unless the new place holds none of the rows in view: then the page is the view of the
 model now, nothing waits, and what had waited is drawn when the person comes back. The browser scrolls once
-the place is drawn: a new place stands at its top, and one the person goes back to stands where they left it. A
-link to the place just before this one, as a page's way back is, goes back and adds no step to the history.
+the place is drawn. A link is a new visit, so its place stands at its top, also when the person has been there
+before. The way back of `components::page` is a return: it goes to the nearest visit of its place in the history,
+before this one or else after it, which stands where they left it, and adds no step. If the person has not been
+there since the page loaded, as when the page was opened at a place inside it, the way back is a new visit too.
 A program asks for `Go` only in answer to a step of the person's: asked for by a timer, it would move the page
 under them. What is around the page and is not the person's doing, such as the size of the viewport, is an `Input::Context`, and a
 context is a reading.
@@ -126,12 +128,22 @@ write another write stands on, so a host without a replica asks its box about it
 A program has no `covered` to write. A reading that includes or refuses a pending write, or
 answers an ask the person's frame made, is the person's and shows at once, whether the write is
 named before the reading or after it (`Host::wrote` then shows the model now). An ask that is made again
-before its first answer, of the same kind, stays the person's. A source that says it has read
+before its first answer, of the same kind, stays the person's.
+Opening the page is a step of the person's too, so the asks it makes are theirs, and so are those that an answer of
+theirs leads to, however many follow: a page that loads by one-time asks says nothing for that. The ask of a clock
+(`Clock::clock`, an `Effect::Timer`) is the exception. It is the person's when a press, a letter or a move of the
+address made it, as when a page waits a moment before it searches. One that the opening or an answer made is nobody's,
+and neither is what its tick asks for: a page that asks again each minute would otherwise show each change of
+somebody else's as the person's. A source that says it has read
 nothing yet has not loaded. A page that seals its own writes (`page::Paged`) needs no host for
 this: its model knows which of them the store has not answered (`Program::unanswered`), and a
 message that answers one, taken or refused, is the person's. A source that only the person writes
-to, on this page or another tab, says so in place of a state (`ReadAt::Own`). What it reads goes to
-both models, so it shows at once and lets in nothing of another source. What others wrote and told in
+to, on this page or another tab, says so in place of a state (`ReadAt::Own`). A source that others write to as well
+says with each reading who made what changed since its last message (the `whose` of `Input::Held` and
+`Reply::Held`): `Person` when the person alone did, as on another device of theirs, and `Outside` when anybody
+else did or the host cannot tell. What the person made goes to both models, so it shows at once and lets in nothing
+of another source; a row of somebody else's that waited in the same list then shows too, and is still counted as
+new until it is in view. What others wrote and told in
 a source that never loads says `ReadAt::News`: it is a reading even as the source's first word, as when
 a page keeps what it was sent and hears of it from the device. Any other reading, including another
 device's fold that lacks the person's write, leaves the page as it was when it would move the window.

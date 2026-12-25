@@ -90,12 +90,13 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   a pull on the grabber (`pull.ts`: let go past `0.4` of its height, or flicked down, it is asked to shut), and leaves as a
   picture when it is gone (`leaving.ts`). `Seat` is its place in `Layers`: Escape is `Dismiss`. Its answers are
   `Became(Fold)`, and on shutting `Focus(opener)`.
-- `page(title, bar, body)` is the frame of a page. `Back::To(label, go)` is its way back, and `.beside(label, go)` puts one act at
-  the other end of the same line. `Body::Acting(node, label, act)` gives the page its one main act: `Ok(go)` when it can be
-  done, `Err(why)` when it cannot be done yet, and the act then says why. `Sheet::drawn` takes the same `Body`. A page draws
-  the act beside its title and a sheet at its foot. `Body::Writing(node, Write::new(&field, hear, label, act))` is for a page
-  that is there to be written on: the field stands at the foot of the window with its act beside it, and says its label
-  inside while it is empty. `laws::one_main_act` checks that no layer has two.
+- `page(title, bar, body)` is the frame of a page. `Back::To(label, go)` is its way back, whose link returns to the
+  place as the person left it (`sources.address`), and `.beside(label, go)` puts one act at the other end of the same
+  line. `Body::Acting(node, label, act)` gives the page its one main act: `Ok(go)` when it can be done, `Err(why)`
+  when it cannot be done yet, and the act then says why. `Sheet::drawn` takes the same `Body`. A page draws the act
+  beside its title and a sheet at its foot. `Body::Writing(node, Write::new(&field, hear, label, act))` is for a page
+  that is there to be written on: the field stands at the foot of the window with its act beside it, and says its
+  label inside while it is empty. `laws::one_main_act` checks that no layer has two.
 - `talk(…)` draws the foci of an optic as messages, each a `Message` (who, when, which words): a bubble for each, those of
   one person together, and a time where an hour or more lies between two. A refused message says why under its bubble and has "Try
   again", which gives the message's own key. A replica does not hold a write that the store refused, so give the optic a

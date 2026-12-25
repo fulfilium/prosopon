@@ -47,23 +47,32 @@ export namespace sources {
   // `…/` and `…/#` name one place.
   const place = (url: string): string => url.replace(/#$/, "")
 
+  // The visit to the place of `url` that is nearest to this one in the page's history: those before it first, the last of
+  // them foremost, then those after it.
+  const visit = (url: string): NavigationHistoryEntry | undefined => {
+    const [entries, here] = [navigation.entries(), navigation.currentEntry?.index ?? 0]
+    const there = (entry: NavigationHistoryEntry): boolean => entry.sameDocument && place(entry.url ?? "") === place(url)
+    return entries.slice(0, here).reverse().find(there) ?? entries.slice(here + 1).find(there)
+  }
+
   // The address of a page that keeps its place in the fragment, for its host's `address`; it is not a source of a program's
   // `Sub`. A move is told as the input `Moved`, which is the person's, so the page shows the place at once. The browser is
   // told that the page draws the place itself, so it scrolls after the drawing, and a new place stands at its top.
   // Where a place stood is kept with its entry in the history, and one the person goes back to stands there. The browser
   // keeps that too, but a page that measures as it draws makes Chromium keep where the page before it stood.
-  // A press that leads to the place before this one is the way back, so it stands where it was left and the history does
-  // not grow.
+  // A press on a link is a new visit, which stands at its top, also when the person has been to that place before. A press
+  // on a page's way back (`components::page`) returns to the visit nearest to this one, so the place stands where it was
+  // left and the history does not grow; with no visit to return to it is a new one.
   export const address: host.Address<Extract<Input<never, never, never>, { readonly type: "Moved" }>> = {
     input: () => ({ type: "Moved", hash: location.hash }),
     hear: moved => {
       const moves = (e: NavigateEvent): void => {
         if (!e.hashChange) return
-        const before = navigation.entries()[(navigation.currentEntry?.index ?? 0) - 1]
-        if (e.navigationType === "push" && before?.sameDocument && place(before.url ?? "") === place(e.destination.url)) {
+        const visited = e.navigationType === "push" && e.sourceElement?.matches(".button.back") ? visit(e.destination.url) : undefined
+        if (visited !== undefined) {
           e.preventDefault()
-          // Names the entry, so a second press before the first is done goes no further back.
-          navigation.traverseTo(before.key)
+          // Names the entry, so a second press before the first is done goes no further.
+          navigation.traverseTo(visited.key)
           return
         }
         // A reader who leaves at the end of a talk comes back to its end, wherever that is then.

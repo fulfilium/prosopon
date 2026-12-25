@@ -395,38 +395,38 @@ fn addresses(
     (addresses, at, notices)
 }
 
-/// The plan of `open` under the objective `at`, a group of any store of `set`.
+/// The plan of `entries` under the objective `at`, a group of any store of `set`.
 fn plan_under(
-    open: &[Entry<TodoEvent<Todo>>],
+    entries: &[Entry<TodoEvent<Todo>>],
     at: &Located,
     now: Datetime,
     set: &Members,
 ) -> Result<Plan, FplError> {
-    Plan::read_with(open, at, fpl::instant_of(now), &Moves::of(open), set)
+    Plan::read_with(entries, at, fpl::instant_of(now), &Moves::of(entries), set)
 }
 
 /// The plan of one store under its own root: the plan under the one group that no group of the store names. A
 /// store with no one root has no objective, and its plan has no price.
 fn own_plan(
-    open: &[Entry<TodoEvent<Todo>>],
+    entries: &[Entry<TodoEvent<Todo>>],
     store: &Prodrome,
     now: Datetime,
     set: &Members,
 ) -> Result<Plan, FplError> {
     let instant = fpl::instant_of(now);
-    match Groups::read(open, instant, set).root(store) {
-        Root::One(root) => plan_under(open, &(store.clone(), root), now, set),
+    match Groups::read(entries, instant, set).root(store) {
+        Root::One(root) => plan_under(entries, &(store.clone(), root), now, set),
         Root::Several(_) | Root::Missing => {
-            Plan::read_unpriced(open, instant, &Moves::of(open), set)
+            Plan::read_unpriced(entries, instant, &Moves::of(entries), set)
         }
     }
 }
 
 /// What prices the listed todos: a plan for each listed store, or one plan for all of them.
 enum Plans {
-    /// Each store's open todos under its own root.
+    /// Each store's todos under its own root.
     Own(BTreeMap<Prodrome, Plan>),
-    /// Every listed open todo under one objective.
+    /// Every listed todo under one objective.
     Under(Plan),
 }
 
@@ -461,15 +461,16 @@ fn lacking(lack: &Lack) -> String {
     }
 }
 
-/// The open todos of the lines whose part `keep` keeps.
-fn open_of(
+/// The entries of the lines whose part `keep` keeps, open or closed: a completed or cancelled member still counts
+/// toward its group, so the plan is read over all of them.
+fn entries_of(
     listed: &join::Listed<TodoEvent<Todo>>,
     keep: impl Fn(usize) -> bool,
 ) -> Vec<Entry<TodoEvent<Todo>>> {
     listed
         .lines
         .iter()
-        .filter(|line| keep(line.part) && line.entry.is_open())
+        .filter(|line| keep(line.part))
         .map(|line| line.entry.clone())
         .collect()
 }
@@ -493,8 +494,8 @@ fn plans(
                 if part.listing != join::Listing::Listed {
                     continue;
                 }
-                let open = open_of(listed, |line| line == index);
-                let plan = own_plan(&open, &part.prodrome, now, &listed.set).map_err(library)?;
+                let entries = entries_of(listed, |line| line == index);
+                let plan = own_plan(&entries, &part.prodrome, now, &listed.set).map_err(library)?;
                 if let Some(why) = unpriced(&plan, &part.prodrome) {
                     notices.push(Notice::Unpriced {
                         part: parts[index].clone(),
@@ -507,8 +508,8 @@ fn plans(
         }
         Pricing::Under(objective) => {
             let at = (Prodrome::Genesis(objective.genesis), objective.id.clone());
-            let plan =
-                plan_under(&open_of(listed, |_| true), &at, now, &listed.set).map_err(library)?;
+            let plan = plan_under(&entries_of(listed, |_| true), &at, now, &listed.set)
+                .map_err(library)?;
             let notices = if plan.group(&at).is_some() {
                 let labels: Vec<String> = plan.lacks(&at).iter().map(lacking).collect();
                 if labels.is_empty() {

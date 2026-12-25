@@ -1,5 +1,6 @@
 //! The pool answers `Full` and `Gone`, the fixed step counts the same however time is split, and a keyed list keeps
-//! the laws of a routed product and of its key set, on a clock and machines of the test's own.
+//! the laws of a routed product and of its key set, on a clock and machines of the test's own. Machines in columns are the
+//! product of the same machines one by one.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroUsize;
@@ -8,8 +9,8 @@ use proptest::prelude::*;
 
 use crate::laws::{self, Counting, Recorded, Route, Shape};
 use crate::{
-    Clock, Fixed, Full, Gone, Keyed, Machine, Part, Periodic, Pool, Readout, Reset, Runner, Tick,
-    Ticks,
+    Clock, Fixed, Full, Gone, Keyed, Lanes, Machine, Part, Periodic, Pool, Readout, Reset, Runner,
+    Scalar, Tick, Ticks, Together,
 };
 
 #[global_allocator]
@@ -359,4 +360,76 @@ fn a_level_meter_keeps_the_laws_of_a_machine() {
         })
         .collect();
     laws::replay_is_exact(Level::default, Level::reading, &tape);
+}
+
+/// A pair that is kicked and then turned and scaled, as one partial of a string does.
+struct Turning<X> {
+    v: X,
+    s: X,
+    turn: (X, X),
+}
+
+impl<X: Scalar> Machine for Turning<X> {
+    type Clock = Beat;
+    type In<'t> = f32;
+    type Out = X;
+    fn step(&mut self, _: Tick<Beat>, kick: f32) -> X {
+        let ((cos, sin), s) = (self.turn, self.s - X::from(kick));
+        (self.v, self.s) = (self.v * cos - s * sin, self.v * sin + s * cos);
+        self.s
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
+    /// The array is the product that steps each machine whole. The columns are its machines eight at a time, and their sum
+    /// is the array's outputs added down each lane and then across the eight.
+    #[test]
+    fn columns_are_the_product_of_their_machines(
+        parts in prop::collection::vec([-1.0_f32..1.0, -1.0_f32..1.0, -1.0_f32..1.0, -1.0_f32..1.0], 40),
+        kicks in prop::collection::vec(-1.0_f32..1.0, 200),
+    ) {
+        let one_by_one: [Turning<f32>; 40] = std::array::from_fn(|n| {
+            let [v, s, cos, sin] = parts[n];
+            Turning { v, s, turn: (cos, sin) }
+        });
+        let mut columns: [Turning<Lanes>; 5] = std::array::from_fn(|group| {
+            let field = |of: usize| Lanes(std::array::from_fn(|lane| parts[8 * group + lane][of]));
+            Turning { v: field(0), s: field(1), turn: (field(2), field(3)) }
+        });
+        laws::agree(
+            Shape {
+                machine: one_by_one,
+                input: |kick| [kick; 40],
+                output: |out: [f32; 40]| {
+                    let down = |lane| (0..5_usize).fold(-0.0, |total, group| total + out[8 * group + lane]);
+                    (0..8).fold(-0.0_f32, |total, lane| total + down(lane)).to_bits()
+                },
+                observe: |parts: &[Turning<f32>; 40]| parts.each_ref().map(|part| [part.v, part.s].map(f32::to_bits)),
+            },
+            Shape {
+                machine: Together(&mut columns),
+                input: |kick| kick,
+                output: f32::to_bits,
+                observe: |columns: &Together<Turning<Lanes>>| std::array::from_fn(|n| {
+                    let group = &columns.0[n / 8];
+                    [group.v, group.s].map(|field| field.0[n % 8].to_bits())
+                }),
+            },
+            &kicks,
+        );
+    }
+}
+
+#[test]
+fn a_step_of_columns_allocates_nothing() {
+    let still = || Turning {
+        v: Lanes::from(1.0),
+        s: Lanes::default(),
+        turn: (Lanes::from(0.6), Lanes::from(0.8)),
+    };
+    let (mut columns, mut runner) = ([still(), still()], Runner::new(Beat));
+    let (_, taken) = laws::allocations(|| runner.step(&mut Together(&mut columns), 0.5));
+    assert_eq!(taken, 0);
 }

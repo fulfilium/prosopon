@@ -39,7 +39,7 @@ which. The page checks nothing in TypeScript.
 **It shows first** the list of open todos, each with its price and the groups that name it:
 
 - The plan: `groups::Plan::read_with(set, objective, now, moves, against)` (`reading/src/groups.rs`)
-  over the open entries of the listed stores. With no objective in the address, each store is read
+  over every entry of the listed stores, open or closed. With no objective in the address, each store is read
   alone under its own root: `Groups::root(store)` says whether the store has one root group, and
   `Plan::read_with` is called with it. With an objective (`&+<genesis>/<id>`), all the listed stores
   are one set and every todo is priced under that group. `Plan::price(at)`
