@@ -60,10 +60,9 @@ reading is shown on a fixture until a root group is written into the roadmap sto
 change in the library's repository, outside this plan.
 
 **A todo's page** (`#/todo/<id>`) shows the todo's text and price, its groups, and its history: the
-events of its entry, in order, each with its note (`prosopon_store::note` reads a note as words and
-links, and a long one is cut until it is opened), as `view.ts` of the old viewer reads them from the core's
-`entries` answer. Stage 3 names the functions after reading that code; nothing is added to the
-library.
+events of its entry, in order, as `view.ts` of the old viewer reads them from the core's `entries` answer. Each event
+has its note under it: `prosopon_store::note` reads a note as words and links, and a long one is cut until it is opened.
+Stage 3 names the functions after reading that code; nothing is added to the library.
 
 ## 2. What it reuses, what it replaces
 
