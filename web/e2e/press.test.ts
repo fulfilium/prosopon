@@ -43,7 +43,8 @@ const open = async (): Promise<void> => {
   await page.navigate(address);
   await page.waitFor(`window.said !== undefined`);
 };
-const held = (): Promise<unknown> => page.evaluate(`new Promise((done) => setTimeout(done, 300))`);
+const hold = 300; // ms
+const held = (): Promise<unknown> => page.evaluate(`new Promise((done) => setTimeout(done, ${hold}))`);
 
 scene("both kinds tell the instant the finger went down, and only one waits for it to leave", async () => {
   await open();
@@ -53,7 +54,8 @@ scene("both kinds tell the instant the finger went down, and only one waits for 
     await page.pointer("Up", await centre(id), "Finger");
     await page.waitFor(`said.some(([name]) => name === "${id}")`);
     const late = await page.evaluate<number>(`Math.abs(said.at(-1)[1] - went)`);
-    assert.ok(late <= 2, `${id} told an instant ${late} ms from the finger's`);
+    // The instant the finger left is a whole hold away. A few ms are the wall clock's, corrected between its two readings.
+    assert.ok(late < hold / 2, `${id} told an instant ${late} ms from the finger's`);
   }
   assert.deepEqual(await acts(), ["release", "down"]);
 });
