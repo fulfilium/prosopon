@@ -29,6 +29,7 @@ use support::serve::{Got, get, serve};
 use viewtree::answer::NO_ANSWER;
 use viewtree::dom::{Dom, Shape};
 use viewtree::host::Host;
+use viewtree::node::On;
 use viewtree::patch::{self, ROOT};
 
 /// The instant the page reads at: a week after the fixtures began, before each of their deadlines.
@@ -141,11 +142,44 @@ impl Browser {
             .collect()
     }
 
+    /// The elements whose attribute `attr` is `value`, in page order.
+    fn with(&self, attr: &str, value: &str) -> Vec<u32> {
+        let mut all = Vec::new();
+        self.dom.ids(ROOT, &mut all);
+        all.into_iter()
+            .filter(|id| match &self.dom.nodes[id] {
+                Shape::Element { attrs, .. } => attrs.get(attr).is_some_and(|v| v == value),
+                Shape::Text(_) | Shape::Foreign { .. } | Shape::Block { .. } => false,
+            })
+            .collect()
+    }
+
+    /// A click on the one element of the class `class`.
+    fn click(&mut self, class: &str) {
+        let ids = self.with("class", class);
+        let [id] = ids[..] else {
+            panic!("one element of the class {class}, not {}", ids.len());
+        };
+        let patches = self.host.event(id, On::Click.code(), String::new(), None);
+        self.paint(&patches.expect("a handler"));
+    }
+
     /// The address moves to `hash`, as the host tells the page when the fragment changes.
     fn moved(&mut self, hash: &str) {
         let told = json!({"type": "Moved", "hash": hash}).to_string();
         let patches = self.host.input(&told).expect("an input");
         self.paint(&patches.expect("a move asks nothing"));
+    }
+
+    /// Each event of the history as the library says it: its instant, its kind and its writer.
+    fn history(&self) -> Vec<String> {
+        let at = self.words("fact");
+        let what = self.words("item-title");
+        assert_eq!(at.len(), what.len(), "an instant for each event");
+        at.iter()
+            .zip(what)
+            .map(|(at, what)| format!("{at} {what}"))
+            .collect()
     }
 
     /// The words of each text node under the elements with this class, in page order.
@@ -591,7 +625,7 @@ fn a_todos_page_shows_what_the_library_reads_of_its_entry() {
     let listed = row["price"].as_f64().expect("a price");
     assert!((lint.price.expect("a price") - listed).abs() < 1e-12);
     assert_eq!(page.words("group"), lint.groups);
-    assert_eq!(page.words("event"), lint.history);
+    assert_eq!(page.history(), lint.history);
     assert_eq!(lint.history.len(), 2);
     assert_eq!(page.links("to-list"), [format!("#/?{store}")]);
 
@@ -599,7 +633,7 @@ fn a_todos_page_shows_what_the_library_reads_of_its_entry() {
     let mut page = Browser::open(&format!("#/todo/release?{store}"));
     page.settle(&loopback(host)).expect("a list");
     let release = library(&dir.join("rooted"), "release");
-    assert_eq!(page.words("event"), release.history);
+    assert_eq!(page.history(), release.history);
     assert!(
         release
             .history
@@ -625,6 +659,37 @@ fn a_todos_page_shows_what_the_library_reads_of_its_entry() {
     );
     assert_eq!(page.words("text"), Vec::<String>::new());
     assert_eq!(page.links("to-list"), [format!("#/?{store}")]);
+}
+
+#[test]
+fn an_events_note_stands_under_it_as_text_and_a_long_one_opens_in_place() {
+    let (_, host) = fixtures();
+    let mut page = Browser::open(&format!("#/todo/feed?http://{host}/noted/"));
+    page.settle(&loopback(host)).expect("a list");
+    assert_eq!(page.history().len(), 5);
+
+    // The notes in the order of the events: the creation has none, and draws nothing under it.
+    assert_eq!(
+        page.words("note"),
+        [
+            "Raised: two readers asked for the feed before the release.",
+            "The template printed <b>bold</b> and <script>alert(1)</script> as written.",
+            "Done in ",
+            ", and checked on the mirror.",
+        ]
+    );
+    let link = "https://example.test/ada/feed/pull/12";
+    assert_eq!(page.links("link"), [link]);
+    assert_eq!(page.words("link"), [link]);
+
+    // The long one is cut by the library's fold, and a press opens it where it is.
+    let long = page.words("unfolds-words");
+    assert!(long[0].ends_with("they would search for."), "{long:?}");
+    assert_eq!(page.with("aria-expanded", "true").len(), 0);
+    page.click("tap unfolds-title");
+    assert_eq!(page.with("aria-expanded", "true").len(), 1);
+    page.click("tap unfolds-title");
+    assert_eq!(page.with("aria-expanded", "true").len(), 0);
 }
 
 /// The library's own stores, written with its command line (the old viewer's fixtures): `alpha` holds `a1` and `a2`,

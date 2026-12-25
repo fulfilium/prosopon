@@ -4,7 +4,8 @@
 //!   `compile` and `lint`, `docs` holds `guide` and `lint` (a todo may be in two groups). `release` is
 //!   completed. `errands` is open and in no group, so it has the price 1.
 //! - `unrooted`: two open todos and no group, so the store has no one root.
-//!
+//! - `noted`: the completed todo `feed`, whose history holds notes of each kind a page must show: a reason for a
+//!   price, a long one, one with markup, one with a link, and none.
 //! - `east` and `west`: two stores that refer to each other, as `write_pair` says.
 //! - `tampered`: `rooted` with the print that says "Water the plants" changed to say "Water the lawn", under
 //!   its old name, so its bytes no longer hash to it.
@@ -17,7 +18,7 @@ use std::path::Path;
 use prodrome::composed::{self, Composed};
 use prodrome::event::{
     Bound, Effects, Hash, Level, Likelihood, Move, TodoEvent, TodoId, mk_completed, mk_created,
-    mk_effects_revised, mk_spec_revised,
+    mk_effects_revised, mk_spec_revised, mk_tended,
 };
 use prodrome::fpl::{delta_from_hours, instant_of, mk_decay, mk_flat};
 use prodrome::group::{ALL_OF, Edge, Group, Referent};
@@ -213,8 +214,53 @@ fn write_pair(dir: &Path) -> Result<Pair, ProdromeError> {
     })
 }
 
-/// Writes `rooted/`, `unrooted/`, `tampered/`, and the pair `east/` and `west/` under `dir`.
+/// The history of `feed` in `noted/`.
+fn noted() -> Result<Vec<Event>, ProdromeError> {
+    let deadline = instant_of(Datetime::new(2099, 9, 20, 17, 0, 0, 0)?);
+    let mut events = vec![
+        todo(mk_created(
+            "feed",
+            at(1, 9)?,
+            "ada",
+            "Publish the release feed",
+            "",
+        )?),
+        todo(mk_spec_revised(
+            "feed",
+            at(2, 9)?,
+            "ada",
+            mk_decay(0.7, 0.05, deadline, delta_from_hours(72.0), None)?,
+            "Raised: two readers asked for the feed before the release.",
+        )?),
+    ];
+    for (day, note) in [
+        (
+            3,
+            "The first try listed the releases from the tags, which the mirror does not copy, so a reader of the \
+             mirror saw an empty feed.\nThe second reads the list of releases that the build writes beside each \
+             archive, and the mirror copies that list with the archives.\nStill open: the feed names each release \
+             by its number alone, and a reader cannot tell a fix from a new version without opening it.\nAsked \
+             the two readers which words they would search for.",
+        ),
+        (
+            4,
+            "The template printed <b>bold</b> and <script>alert(1)</script> as written.",
+        ),
+    ] {
+        events.push(todo(mk_tended("feed", at(day, 9)?, "ada", note)?));
+    }
+    events.push(todo(mk_completed(
+        "feed",
+        at(5, 9)?,
+        "ada",
+        "Done in https://example.test/ada/feed/pull/12, and checked on the mirror.",
+    )?));
+    Ok(events)
+}
+
+/// Writes `noted/`, `rooted/`, `unrooted/`, `tampered/`, and the pair `east/` and `west/` under `dir`.
 pub fn write_all(dir: &Path) -> Result<Pair, ProdromeError> {
+    write(&dir.join("noted"), "fixture-noted", noted()?)?;
     let mut rooted = Vec::new();
     rooted.extend(group(
         "plan",

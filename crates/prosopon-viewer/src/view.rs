@@ -1,11 +1,14 @@
+use components::{Disclosure, Fold, Title, item, rows, unfolds};
+use viewtree::gap::Mark;
 use viewtree::kit::para;
-use viewtree::node::block;
+use viewtree::node::{block, text};
 use viewtree::{Attr, Node, view};
 
-use crate::model::{Load, Model};
+use crate::model::{Load, Model, Notes};
 use crate::msg::Msg;
 use prosopon_store::address::{Fragment, Key, Route, Scope};
-use prosopon_store::list::{Listing, Order, Page, Standing, Wait};
+use prosopon_store::list::{Event, Listing, Order, Page, Standing, Wait};
+use prosopon_store::note::Run;
 
 impl Model {
     #[must_use]
@@ -15,13 +18,17 @@ impl Model {
                 view! { Div "viewer" [para("refused", refused.to_string())] }
             }
             Model::Open {
-                scope, route, load, ..
+                scope,
+                route,
+                load,
+                notes: opened,
+                ..
             } => match (load, route) {
                 (Load::Failed(words), _) => {
                     view! { Div "viewer" [para("failed", words.as_str())] }
                 }
                 (Load::Typesetting(listing) | Load::Listed(listing), Route::Todo(key)) => {
-                    view! { Div "viewer" [notices(listing), todo(listing, scope, key)] }
+                    view! { Div "viewer" [notices(listing), todo(listing, scope, key, opened)] }
                 }
                 (Load::Listed(listing), Route::List) => {
                     view! { Div "viewer" [notices(listing), list()] }
@@ -60,7 +67,7 @@ fn to_list(scope: &Scope) -> Node<Msg> {
 }
 
 /// The page of the todo `key`, or the words that the store holds none.
-fn todo(listing: &Listing, scope: &Scope, key: &Key) -> Node<Msg> {
+fn todo(listing: &Listing, scope: &Scope, key: &Key, opened: &Notes) -> Node<Msg> {
     match listing.page(key) {
         None => view! { Section "todo" [
             to_list(scope),
@@ -73,7 +80,7 @@ fn todo(listing: &Listing, scope: &Scope, key: &Key) -> Node<Msg> {
             groups(page),
             view! { Div "waits" [wait_list("Waits on", &page.waits)] },
             view! { Div "waited-by" [wait_list("Waited on by", &page.waited_by)] },
-            history(page),
+            history(page, opened),
         ] },
     }
 }
@@ -104,15 +111,60 @@ fn groups(page: &Page) -> Node<Msg> {
     }
 }
 
-fn history(page: &Page) -> Node<Msg> {
-    let events: Vec<Node<Msg>> = page
+fn history(page: &Page, opened: &Notes) -> Node<Msg> {
+    let events = page
         .history
         .iter()
-        .map(|event| {
-            view! { Li "event" [format!("{} {} by {}", event.at, event.kind, event.actor)] }
+        .map(|event| (event.object.to_hex(), happened(event, opened)));
+    view! { Div "history" [para("heading", "History"), rows(events)] }
+}
+
+/// What happened, and under it the writer's note.
+fn happened(event: &Event, opened: &Notes) -> Node<Msg> {
+    let what = Title::new(format!("{} by {}", event.kind, event.actor)).facts([event.at.as_str()]);
+    view! { Div "event" [item(what).draw(Mark::Quiet), said(event, opened)] }
+}
+
+/// A note longer than this is cut.
+const LONG_CHARS: usize = 240;
+const LONG_LINES: usize = 3;
+
+/// The note whole, or cut behind a fold when it is long, with its links under the fold where a shut one still shows
+/// them. No note draws nothing.
+fn said(event: &Event, opened: &Notes) -> Option<Node<Msg>> {
+    if event.note.is_empty() {
+        return None;
+    }
+    let words: String = event.note.iter().map(Run::text).collect();
+    if words.chars().count() <= LONG_CHARS && words.lines().count() <= LONG_LINES {
+        let runs: Vec<Node<Msg>> = event
+            .note
+            .iter()
+            .map(|run| match run {
+                Run::Words(words) => text(words.as_str()),
+                Run::Link(to) => link(to),
+            })
+            .collect();
+        return Some(view! { P "note" [runs] });
+    }
+    let links = event
+        .note
+        .iter()
+        .filter_map(|run| match run {
+            Run::Words(_) => None,
+            Run::Link(to) => Some(link(to)),
         })
         .collect();
-    view! { Div "history" [para("heading", "History"), view! { Ol [events] }] }
+    let fold = opened.of(&event.object, Fold::Shut);
+    let body = format!("note-{}", event.object.to_hex());
+    let long = unfolds(Disclosure::new(words, fold, body))
+        .foot(links)
+        .draw(Msg::Flip(event.object), Vec::new);
+    Some(view! { Div "long-note" [long] })
+}
+
+fn link(to: &str) -> Node<Msg> {
+    view! { A "link" {Attr::Href => to} [to] }
 }
 
 /// The todos a todo waits on, or that wait on it, each linked where the list holds it, and nothing where there are none.
