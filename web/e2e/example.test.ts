@@ -507,39 +507,42 @@ app.scene("a new place stands at its top, and each way back stands where the per
   await app.page.viewport(...PHONE);
 });
 
-// What the canvas shows now, as one number for each picture that differs.
-const picture = `(() => {
-  const box = document.querySelector(".dial canvas");
+// What one of the page's two canvases shows now, as one number for each picture that differs.
+const picture = (of: 0 | 1) => `(() => {
+  const box = document.querySelectorAll(".dial canvas")[${of}];
   const bytes = box.getContext("2d").getImageData(0, 0, box.width, box.height).data;
   return bytes.reduce((sum, byte) => (sum * 31 + byte) % 4294967291, 0);
 })()`;
-// The picture has been drawn, and two more frames have passed.
+// The dial that turns for show, and the clock, which the page says is a reading.
+const [show, clock] = [picture(0), picture(1)];
+// The pictures have been drawn, and two more frames have passed.
 const frames = `new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => done(true)))))`;
 
-app.scene("the dial's hand goes round, and for a person who asked for less motion it stands until a mark is added", async () => {
+app.scene("for a person who asked for less motion the dial for show stands until a mark is added, and the clock goes on", async () => {
   await app.page.navigate(`${BASE}?page=dial`);
-  await app.page.waitFor(`document.querySelector(".dial canvas")?.width > 0`);
+  await app.page.waitFor(`[...document.querySelectorAll(".dial canvas")].filter(box => box.width > 0).length === 2`);
   await app.page.evaluate(frames);
-  const first = await app.page.evaluate(picture);
-  await app.page.waitFor(`${picture} !== ${first}`);
+  const first = await app.page.evaluate(show);
+  await app.page.waitFor(`${show} !== ${first}`);
   await app.page.screenshot(join(SHOTS, "dial-1-phone.png"));
 
   await app.page.readerMedia("light", "reduce");
   await app.page.evaluate(frames);
-  const still = await app.page.evaluate(picture);
+  const [still, then] = [await app.page.evaluate(show), await app.page.evaluate(clock)];
+  await app.page.waitFor(`${clock} !== ${then}`);
   await new Promise(done => setTimeout(done, 300));
-  assert.equal(await app.page.evaluate(picture), still, "the hand stands");
-  await app.page.click(".prosopon-layout-column button");
-  await app.page.waitFor(`document.querySelector(".prosopon-label")?.textContent === "4 marks"`);
+  assert.equal(await app.page.evaluate(show), still, "the hand for show stands");
+  await app.page.click(".prosopon-layout-column > .prosopon-button");
+  await app.page.waitFor(`[...document.querySelectorAll(".prosopon-label")].some(label => label.textContent === "4 marks")`);
   await app.page.evaluate(frames);
-  const four = await app.page.evaluate(picture);
+  const four = await app.page.evaluate(show);
   assert.notEqual(four, still, "the new mark is drawn");
   await app.page.screenshot(join(SHOTS, "dial-2-reduced.png"));
 
   // A new colour of the look is drawn too, though nothing else has changed.
   await app.page.readerMedia("dark", "reduce");
   await app.page.evaluate(frames);
-  assert.notEqual(await app.page.evaluate(picture), four, "the dial takes the dark colours");
+  assert.notEqual(await app.page.evaluate(show), four, "the dial takes the dark colours");
   await app.page.screenshot(join(SHOTS, "dial-3-dark.png"));
   await app.page.readerMedia("light", "no-preference");
   await app.page.viewport(...WIDE);
