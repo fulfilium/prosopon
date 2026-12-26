@@ -2,7 +2,8 @@
 
 Design note for row `shelfpeer`. All of it is written. Two shelves hold a store: `prosopon_store::shelf::Shelf` in a
 page with a server, and `prosopon_store::signed::Shelf` where the writers sign and nobody judges. "Where the code
-departs from the first note" says what came out otherwise.
+departs from the first note" says what came out otherwise. "One trait over the two shelves", at the end, says what a page
+reads of them now, and takes back this note's sentence that no trait fits both.
 
 ## The question
 
@@ -15,9 +16,9 @@ three holders, and nobody writes the answer down.
 Two things are different, and stay so:
 
 - **A refusal is not about holding.** The server's words about a write are a judgment. A server can hold a write and
-  refuse it.
-- **The device is not written to by letter.** It gets things with `Effect::Keep` and reports with `Keeping::Kept`. It is
-  a holder when we ask who has a write, and no correspondent when we ask whom to tell.
+  refuse it. A page reads one answer for each holder, `Said`, and in it a refusal is above having.
+- **The device reports by keeping.** A letter to it is the things to keep, and its answer is that it kept them. It signs
+  nothing and says nothing by itself.
 
 ## What it means
 
@@ -222,7 +223,7 @@ shelf.
 - **Mark Miller** makes the signing key the holder's name, and gives a stranger an answer but no belief.
 - **Alexis King** deletes `KeptHere`, and computes names from texts instead of accepting them.
 - **Justin Le** looks for one trait over the two shelves, finds no function that would be generic in it, and writes
-  none.
+  none. (There is one now: the page runtime. See the end.)
 - **The Rust maintainers** keep `Peer`, `Report` and `Letter` the Prodrome's own types, with no wrapper here.
 
 ## Choices for the reviewer
@@ -311,3 +312,32 @@ The second:
 
 The test was that the chat then has no set of names of its own, no comparison of letters, and no file that writes to the
 browser's storage.
+
+## One trait over the two shelves
+
+The function that is generic in the two shelves is the runtime of a page (`viewtree::page`), and the trait is
+`viewtree::replica::Store`. A page reads the same thing from both, a write's standing:
+
+```text
+has       :  Holder -> Set Event
+standing  :  Event  -> Holder -> Said        Said = NotYet < Has < Refused
+```
+
+`Standing` is the second function at one write. `kept`, `saved`, `arrived`, `refused` and `settled` are readings of it,
+and no part of a page stores one. The answers of a holder join to the greater, so the order in which they come, and one that
+comes twice, change nothing.
+
+A store gives a letter for each holder (`letters`) and takes what a holder said (`join`). The runtime keeps one source
+for each holder, and starts it again when its letter changes. So a page never sends, keeps or repeats anything.
+
+| | `shelf::Shelf` | `signed::Shelf` |
+|---|---|---|
+| holders besides this program | the server | the device, and each person whom the shelf reads |
+| a letter | what the server's last report lacks | things: for the device those it has not kept, for a person letters of the Prodrome |
+| an answer | the server's letter, and what it refused | `prosopon::Line`: the line opened, brought things, or took things |
+| who refuses | the server | nobody |
+
+What this replaced: `taken`, `said`, `Stands` and `Gap`, which were `Standing` for one judge; and in a program of two
+people, its own code for what to keep, what to post, and what the relay answered. On the page's side of the browser,
+`sources.holders` gives each holder what serves it: `sources.store` for a server of record, `line.kept` for the device,
+and `line.of` for a person behind a relay, whose `Carrier` says how a thing is posted and how one is heard.

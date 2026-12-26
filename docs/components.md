@@ -48,7 +48,7 @@ weakened to look simpler to a person. Two things replace "easy to learn":
 A part over a state `S` is a pair of functions over what the page knows of `S`:
 
 ```
-Known S      each field's value, where it is settled to, and its gap
+Known S      each field's value, the heads it was read at, and own writes
 Act          what the person and the world do
 
 act  : Known S × Act → Update S      Update S: the monoid of events on S (none, then)
@@ -212,7 +212,7 @@ Each optic carries `Known` along:
 
 So the structure that embeds a part is the one place that reads that part's gap. The traversal draws
 each row's mark, `over` a lens draws a field's mark, and the root draws the one pinned "kept here"
-line. A leaf takes plain data and never sees a `Gap`.
+line. A leaf takes plain data and never sees a `Standing`.
 
 ### 3.5 Laws, and the theorem that makes composition safe
 
@@ -996,8 +996,8 @@ A page with writes uses this axis only after the About test of §13 wins.
 1. **Meaning.** An own write is its event, its name once known, and its standing. It is settled
    when some reading's heads descend from its name. The author decides who gives the name: the tab
    at `seal`, or the door in its answer.
-2. **Already there.** `Store::{seal, own, taken}`, `Stands::Held`, `Computes` as the pattern,
-   `Asking` for the door's ask, and `Gap`.
+2. **Already there.** `Store::{seal, own}`, `Standing`, `Computes` as the pattern,
+   and `Asking` for the door's ask.
 3. **Laws.** Given the same events and door answers, `Tab` and `Door` give the same `Known` once
    every name is known. A write is the person's own from the tap under both, with no flicker.
    Settled is monotone. A write the door never names stays on its way, then kept here, and is
