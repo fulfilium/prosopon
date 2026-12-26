@@ -187,7 +187,7 @@ pub enum Keeping {
 
 /// What the line to a holder of things says: this device, or another person's program behind a relay
 /// (`web/src/prosopon/line.ts`).
-#[derive(Debug, Clone, PartialEq, Eq, FromJson, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 #[serde(tag = "type")]
 #[ts(tag = "type")]
 pub enum Line {
