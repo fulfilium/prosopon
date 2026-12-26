@@ -1,11 +1,12 @@
 //! The laws of the browser's stack of layers: what it hears is parsed once, and what it answers follows `Layers`.
 
+use clocked::laws;
+use clocked::{Events, Readout, Runner};
 use components::layers::{Key, LayerId, Opener};
 use components::stack::{Heard, Named, Next, Stack};
 use proptest::prelude::*;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
-use viewtree::machine::Stepper;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
@@ -72,21 +73,27 @@ fn a_layer_the_application_does_not_list_is_refused_at_the_edge() {
 #[test]
 fn escape_and_the_scrim_ask_the_head_to_shut() {
     for ask in [Heard::Key { key: Key::Escape }, Heard::Scrim] {
-        let mut s = Panes::default();
-        s.step(opened(Pane::Add, Opener::Page));
-        s.step(opened(Pane::Find, field("q")));
-        assert_eq!(s.step(ask), Next::Dismiss { layer: Pane::Find });
+        let (mut s, mut events) = (Panes::default(), Runner::new(Events));
+        events.step(&mut s, opened(Pane::Add, Opener::Page));
+        events.step(&mut s, opened(Pane::Find, field("q")));
+        assert_eq!(
+            events.step(&mut s, ask),
+            Next::Dismiss { layer: Pane::Find }
+        );
     }
 }
 
 #[test]
 fn the_head_going_gives_focus_back_and_another_gives_none() {
-    let mut s = Panes::default();
-    s.step(opened(Pane::Add, field("title")));
-    s.step(opened(Pane::Find, field("q")));
-    assert_eq!(s.step(Heard::Closed { layer: Pane::Add }), Next::Nothing);
+    let (mut s, mut events) = (Panes::default(), Runner::new(Events));
+    events.step(&mut s, opened(Pane::Add, field("title")));
+    events.step(&mut s, opened(Pane::Find, field("q")));
     assert_eq!(
-        s.step(Heard::Closed { layer: Pane::Find }),
+        events.step(&mut s, Heard::Closed { layer: Pane::Add }),
+        Next::Nothing
+    );
+    assert_eq!(
+        events.step(&mut s, Heard::Closed { layer: Pane::Find }),
         Next::Focus { opener: field("q") }
     );
     assert!(s.reading().layers.is_empty());
@@ -95,17 +102,23 @@ fn the_head_going_gives_focus_back_and_another_gives_none() {
 proptest! {
     /// The reading is the layers pushed and not yet gone, newest first, whatever the browser says in whatever order.
     #[test]
-    fn the_reading_holds_each_layer_once_and_only_while_it_is_up(events in prop::collection::vec(heard(), 0..40)) {
-        let mut s = Panes::default();
+    fn the_reading_holds_each_layer_once_and_only_while_it_is_up(told in prop::collection::vec(heard(), 0..40)) {
+        let (mut s, mut events) = (Panes::default(), Runner::new(Events));
         let mut up: Vec<Pane> = Vec::new();
-        for e in events {
+        for e in told {
             match &e {
                 Heard::Opened { layer, .. } if !up.contains(layer) => up.insert(0, *layer),
                 Heard::Closed { layer } => up.retain(|p| p != layer),
                 _ => {}
             }
-            s.step(e);
+            events.step(&mut s, e);
         }
         prop_assert_eq!(s.reading().layers, up);
+    }
+    #[test]
+    fn the_stack_is_a_machine(told in prop::collection::vec(heard(), 0..20)) {
+        laws::reading_is_pure(Panes::default, 2, &told);
+        let tape = laws::recorded(Panes::default(), Panes::reading, &told);
+        laws::replay_is_exact(Panes::default, Panes::reading, &tape);
     }
 }

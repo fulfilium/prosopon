@@ -7,7 +7,7 @@ use std::num::NonZeroUsize;
 
 use proptest::prelude::*;
 
-use crate::laws::{self, Counting, Recorded, Route, Shape};
+use crate::laws::{self, Counting, Route, Shape};
 use crate::{
     Clock, Fixed, Full, Gone, Keyed, Lanes, Machine, Part, Periodic, Pool, Queue, Read, Readout,
     Reset, Runner, Scalar, Tick, Ticks, Timed, Together, queue,
@@ -350,15 +350,7 @@ fn a_level_meter_keeps_the_laws_of_a_machine() {
     laws::delay_slides(step, |held| held * 0.5, 2.0, &input);
     laws::reset_is_fresh(Level::default, Level::reading, &input[..6], &input[6..]);
 
-    let (mut live, mut runner) = (Level::default(), Runner::new(Beat));
-    let tape: Vec<_> = input
-        .iter()
-        .map(|&input| Recorded {
-            input,
-            output: runner.step(&mut live, input),
-            observed: live.reading(),
-        })
-        .collect();
+    let tape = laws::recorded(Level::default(), Level::reading, &input);
     laws::replay_is_exact(Level::default, Level::reading, &tape);
 }
 
