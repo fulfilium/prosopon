@@ -240,12 +240,19 @@ fn home() -> Tiles<Pg> {
     new(root(leaf(list())))
 }
 
+/// The home of one workspace, the one home a bare address is printed for.
+fn single() -> Tiles<Pg> {
+    let list = Node::of(Axis::Across, Fit::Fits, part(Share::ONE, leaf(list())));
+    Tiles::new(list, Policy::default()).expect("one list is a well formed home")
+}
+
 #[test]
 fn a_bare_address_is_the_home_with_its_page_opened_from_it() {
     let t = parse(&todo().print(), &home());
     assert_eq!(t.root().index(), 0);
     assert_eq!(t.focused().page(), &todo());
-    assert_eq!(print(&t), todo().print());
+    let one = parse(&todo().print(), &single());
+    assert_eq!(print(&one), todo().print());
     let phone = arrange(&t, at(360, 740), &M);
     assert_eq!(
         crumbs(&phone),
@@ -256,9 +263,10 @@ fn a_bare_address_is_the_home_with_its_page_opened_from_it() {
     );
     let desk = arrange(&t, at(1440, 800), &M);
     assert_eq!(desk.tiles.len(), 2);
-    // A workspace's home prints as its page's address alone.
+    // With one workspace its home prints as its page's address alone; with more, as a tree.
+    assert_eq!(print(&single()), "list/0");
     let inbox = act(home(), Act::Focus(id(&home(), &pg(Kind::List, 3))));
-    assert_eq!(print(&inbox), "list/3");
+    assert!(print(&inbox).starts_with("list/3~"));
 }
 
 /// The leaves of the focused workspace, in order.
@@ -282,9 +290,9 @@ fn an_open_from_a_page_on_the_chain_opens_the_rest_of_the_chain_first() {
         vec![list(), pg(Kind::Column, 1), slide.clone()]
     );
     assert_eq!(shown(&parse(&slide.print(), &home())), shown(&opened));
-    assert_eq!(print(&opened), slide.print());
+    assert_eq!(print(&follow(single(), slide.clone())), slide.print());
     // From another todo, which is on no chain of the slide's, the slide opens beside it.
-    let other = follow(home(), pg(Kind::Column, 2));
+    let other = follow(single(), pg(Kind::Column, 2));
     let from_todo = follow(other, slide.clone());
     assert_eq!(
         shown(&from_todo),
@@ -363,7 +371,7 @@ fn a_slide_deck_arranges_its_presenter_and_its_audience() {
 
 /// A weight prints as its decimal digits before the child, and one prints nothing, so every
 /// address of a weight of one to three reads as it did. A weight of two is the todo's own here,
-/// which the bare address reads, so it prints bare.
+/// which the bare address reads, so with one workspace it prints bare.
 #[test]
 fn a_weight_prints_in_decimal_and_one_prints_nothing() {
     let (list, todo) = (list(), todo());
@@ -388,7 +396,7 @@ fn a_weight_prints_in_decimal_and_one_prints_nothing() {
             resized.root().map(&Leaf::page)
         );
     }
-    assert_eq!(print(&t), todo.print());
+    assert_eq!(print(&act(single(), Act::Open(todo.clone()))), todo.print());
 }
 
 /// The weights the focused workspace's node gives its children, in the tree `address` reads.

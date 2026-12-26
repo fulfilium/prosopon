@@ -79,17 +79,14 @@ proptest! {
         }
     }
 
-    /// The address a drawing gives a crumb below the root's row (`tileshost::draw`: the crumb's
-    /// leaf focused, and what is held let go) leads, pressed, to the tree it was printed from. A
-    /// held pin, which no such address carries, stays through a bare one. The root's crumbs have no
-    /// drawn address: a host takes a tab's from the crumb's page, which `go` reads as a switch.
+    /// The address a crumb leads by (`tileshost::draw`: the crumb's leaf focused, and what is held
+    /// let go) leads, pressed, to the tree it was printed from, whichever leaf the crumb names.
     #[test]
-    fn a_crumbs_address_leads_where_it_was_printed_from((home, m, first, steps) in run()) {
+    fn a_crumbs_address_leads_where_it_was_printed_from((home, _m, first, steps) in run()) {
         let address = |t: Tiles<Pg>| print(&act(t, Act::Release));
-        for (_, _, t, at) in states(home.clone(), first, &steps) {
-            let rows = arrange(&t, at, &m).rows;
-            for c in rows.iter().filter(|r| !r.node.is_empty()).flat_map(|r| r.shown.iter().chain(&r.more)) {
-                let printed = address(act(t.clone(), Act::Focus(c.to)));
+        for (_, _, t, _) in states(home.clone(), first, &steps) {
+            for leaf in t.root().parts().flat_map(|p| p.tree.leaves()) {
+                let printed = address(act(t.clone(), Act::Focus(leaf.id())));
                 prop_assert_eq!(address(go(&printed, &t)), printed);
             }
         }

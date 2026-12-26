@@ -30,13 +30,17 @@ use super::page::{Address, Page};
 use super::switch::switch;
 use super::tree::Tree;
 
-/// The bare head when both `parse` and `go` read it back as these tiles: a workspace's home, or a
-/// home with the page's `home` chain opened from it. The whole tree otherwise.
+/// The bare head where there is one workspace and both `parse` and `go` read the head as these
+/// tiles: the workspace's home, or the page's `home` chain opened from it. The whole tree
+/// otherwise: with more workspaces, what `go` finds in one of them is not in these tiles to say.
 #[must_use]
 pub fn print<P: Address>(tiles: &Tiles<P>) -> String {
     let head = tiles.focused().page().print();
     let reads_back = |read: Tiles<P>| same(&read, tiles);
-    if reads_back(parse(&head, tiles)) && reads_back(go(&head, tiles)) {
+    if tiles.root.parts().count() == 1
+        && reads_back(parse(&head, tiles))
+        && reads_back(go(&head, tiles))
+    {
         return head;
     }
     let root = tiles.root.map(&Leaf::page);
@@ -59,9 +63,9 @@ pub fn parse<P: Address>(s: &str, tiles: &Tiles<P>) -> Tiles<P> {
     }
 }
 
-/// `s` asked for by a press outside every page of these tiles, which moves nothing it does not
-/// name. A tree reads as `parse` reads it. A workspace's home is a `switch` to that workspace. Any
-/// other page is followed from the focused one (`follow`): where the workspace shows it, it takes
+/// `s` asked for by a press outside every page of these tiles. A tree reads as `parse` reads it,
+/// every workspace with it. A workspace's home is a `switch` to that workspace, which puts the
+/// focused one back to its home. Any other page is followed from the focused one (`follow`): where the workspace shows it, it takes
 /// the focus, else it opens there. A string that names no page leaves the tiles as they are.
 #[must_use]
 pub fn go<P: Address>(s: &str, tiles: &Tiles<P>) -> Tiles<P> {
@@ -115,7 +119,17 @@ fn read<P: Address>(s: &str, lineage: &Tiles<P>) -> Read<P> {
 fn alone<P: Address>(lineage: &Tiles<P>, page: P) -> Tiles<P> {
     let tiles = lineage.grow(&lineage.home);
     let home = homes(&page).pop().unwrap_or_else(|| page.clone());
-    let tiles = switch(&tiles, &home).unwrap_or(tiles);
+    let at = tiles
+        .root
+        .parts()
+        .position(|p| matches!(&p.tree, Tree::Leaf(l) if *l.page() == home));
+    let tiles = match at {
+        Some(i) => Tiles {
+            root: tiles.root.select(i),
+            ..tiles
+        },
+        None => tiles,
+    };
     follow(tiles, page)
 }
 
