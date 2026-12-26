@@ -2242,8 +2242,10 @@ body:has(#view.tiled) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  margin-block: 0;
-  padding-block: var(--s-with);
+  /* The head's ground paints over what the body draws above its own edge, so the ring's reach under the head is a
+     margin and not padding. A quiet button's ring reaches farthest, `--s-near`. */
+  margin-block: 0 var(--s-near);
+  padding-block: var(--s-with) calc(var(--s-with) - var(--s-near));
   background: var(--ground);
 }
 

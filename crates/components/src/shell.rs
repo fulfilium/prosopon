@@ -2,6 +2,7 @@ use std::num::NonZeroU8;
 
 use crate::button::{button, main_act, way_back};
 use crate::catalogue::Catalogued;
+use crate::disclosure::{Disclosure, Fold};
 use crate::field::{Field, Kind, Unkeyed, field_within};
 use crate::go::Go;
 use crate::label::Label;
@@ -162,7 +163,7 @@ pub fn page<A: Clone + 'static>(
     }
 }
 
-/// A page to write on, with an empty field at its foot.
+/// A page to write on, with a fold first under its head and an empty field at its foot.
 fn writing(title: &str, bar: Bar<()>) -> Node<()> {
     let lines = Unkeyed::Lines {
         most: NonZeroU8::MIN.saturating_add(5),
@@ -173,7 +174,20 @@ fn writing(title: &str, bar: Bar<()>) -> Node<()> {
         title,
         bar,
         Body::Writing(
-            crate::sentence(crate::Telling::Read, "Two cups of flour, one egg."),
+            crate::column([
+                (
+                    "leave",
+                    Disclosure::new("Leave this talk", Fold::Shut, "leave-body").drawn(
+                        "",
+                        (),
+                        Vec::new,
+                    ),
+                ),
+                (
+                    "words",
+                    crate::sentence(crate::Telling::Read, "Two cups of flour, one egg."),
+                ),
+            ]),
             Write::new(&words, |_| (), "Send", send),
         ),
     )
