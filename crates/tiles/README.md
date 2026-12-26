@@ -79,9 +79,23 @@ crumb row stands.
 ## Three traits
 
 - `Page` is all that `act` and `arrange` need.
-- `Home: Page` adds the page a page is opened from; `follow(tiles, page)` opens that chain first.
+- `Home: Page` adds the page a page is opened from; `follow(tiles, page)` opens that chain first. A
+  free page shown already only takes the focus; a pinned one still has its chain opened, since a
+  host can hold it without anybody having opened it.
 - `Address: Home` adds a printed form; `print` and `parse` then keep the whole tree in a string. A
   share prints as its decimal weight, and one prints nothing.
+
+## Between workspaces
+
+A workspace is named by the page it was declared with, and the root's crumbs carry that page
+whatever is open, so no two workspaces are declared with one page. An open never leaves the focused
+workspace. `switch(tiles, page)` goes to the workspace declared with `page`: another one as it was
+left, the focused one back to its home. `go(address, tiles)` is a press outside every page: a tree
+is read as `parse` reads it, a workspace's page is a switch, any other page is followed from the
+focused workspace, and a string that names no page moves nothing. `parse` reads a bare page as an
+address that stands alone, so it starts from the declared homes. `print` writes a bare page where
+there is one workspace or the root is tabs, `parse` and `go` read it as the same tree, and the page
+is not a pinned one with a chain. It writes the whole tree otherwise.
 
 ## A history of trees
 
@@ -89,7 +103,7 @@ crumb row stands.
 where nothing new comes into view, that is, `to` holds the pages of `from` in the same shapes and
 its focused leaf is one `from` draws on the viewport; `Entry::Push` where a page comes or goes, or
 the focus moves to a leaf that was behind. A host keeps one printed tree for each entry, so Back
-reads a tree and restores every workspace.
+reads it with `parse` and restores every workspace.
 
 ## Kept as data
 

@@ -2,7 +2,7 @@
 //! changes no act of a person's, and an open from it is the open from the page before it.
 
 use proptest::prelude::*;
-use tiles::{Act, Id, Leaf, Node, Page, Part, Pin, Tiles, Tree, act};
+use tiles::{Act, Id, Leaf, Node, Page, Part, Pin, Tiles, Tree, act, follow};
 
 use super::page::{Kind, Pg, pg};
 use super::runs::{Made, apply, run, states};
@@ -165,6 +165,23 @@ proptest! {
             prop_assert_eq!(&act(released.clone(), Act::Release), &released);
             prop_assert_eq!(held.check(), Ok(()));
             prop_assert_eq!(released.check(), Ok(()));
+        }
+    }
+
+    /// A host's held page is not one the person opened: a follow of it focuses it and opens its
+    /// chain, the same pages beside it as where no page is held.
+    #[test]
+    fn a_follow_of_the_held_page_is_the_follow_where_none_is_held((home, _m, first, steps) in run(), p in side()) {
+        for (_, _, t, _) in states(home, first, &steps) {
+            if end(&t).is_some() {
+                continue;
+            }
+            let held = follow(act(t.clone(), Act::Hold(p.clone())), p.clone());
+            let none = follow(act(t, Act::Release), p.clone());
+            prop_assert_eq!(held.focused().page(), &p);
+            prop_assert_eq!(none.focused().page(), &p);
+            let beside = |t: &Tiles<Pg>| without(t.root(), t.focused().id());
+            prop_assert_eq!(beside(&held), beside(&none));
         }
     }
 

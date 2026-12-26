@@ -5,7 +5,7 @@ use super::leaf::Id;
 use super::node::{Axis, Share};
 use super::px::{Px, Rect};
 
-/// Each tile and crumb carries the page of the leaf it names, so a host joins no id to a page.
+/// Each tile and crumb carries its page, so a host joins no id to a page.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Arranged<P> {
     /// In the tree's order.
@@ -71,7 +71,9 @@ pub struct Row<P> {
     pub more: Vec<Crumb<P>>,
 }
 
-/// A child of a row's node, named by the leaf it focuses, which `Act::Focus` takes.
+/// A child of a row's node: the leaf it focuses, which `Act::Focus` takes, and the page that names
+/// it. A workspace is named by its declared home, so the root's crumbs carry the same pages
+/// whatever is open; any other child by the page of that leaf.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Crumb<P> {
     pub to: Id,

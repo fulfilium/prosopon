@@ -29,6 +29,7 @@ mod put;
 mod px;
 mod running;
 mod saved;
+mod switch;
 mod tree;
 mod walk;
 
@@ -36,7 +37,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 pub use act::{Act, Dir, act};
-pub use address::{parse, print};
+pub use address::{go, parse, print};
 pub use arrange::arrange;
 pub use arranged::{Arranged, At, Crumb, Divider, Opens, Placed, Row, Stop};
 pub use entry::{Entry, entry};
@@ -50,6 +51,7 @@ pub use policy::{Beside, Policy};
 pub use px::{Px, Rect, Viewport};
 pub use running::{Fate, Running, Wanted, kept};
 pub use saved::{load, save};
+pub use switch::switch;
 pub use tree::Tree;
 
 /// The root's children are the workspaces. Below the root, every node has two children or more.
@@ -63,8 +65,10 @@ pub struct Tiles<P> {
 
 impl<P: Page> Tiles<P> {
     /// The tiles of `home`, which is also what an address leaves out (`print`), grown by
-    /// `policy`. Refused unless `home` is well formed under it (`Unfit`).
+    /// `policy`. Refused unless `home` is well formed under it and names each workspace with its
+    /// own page (`Unfit`).
     pub fn new(home: Node<P>, policy: Policy) -> Result<Tiles<P>, Unfit> {
+        form::named_apart(&home)?;
         form::check(&home, &home, &Page::pin, policy.bound())?;
         let next = Cell::new(0);
         let root = mint(&home, &next);
@@ -107,6 +111,11 @@ impl<P: Page> Tiles<P> {
     pub fn workspace(&self) -> P {
         let home = (*self.home).clone().select(self.root.index());
         home.focus.tree.focused().clone()
+    }
+
+    /// Each workspace's declared home, in the root's order.
+    pub(crate) fn homes(&self) -> impl Iterator<Item = &P> {
+        self.home.parts().map(|p| p.tree.focused())
     }
 
     /// The page of the leaf `id`; `None` where no leaf of these tiles has that id.
