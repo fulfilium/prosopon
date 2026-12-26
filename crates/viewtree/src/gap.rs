@@ -1,7 +1,7 @@
 //! The one drawing of a write that has not settled, over keyed rows.
 //!
-//! A tap takes at once, so a row says nothing while its write is on its way. Only a write that has gone on past
-//! ten seconds, or that the store refused, speaks, and it speaks where the row's facts are. Writes that wait for the
+//! A tap takes at once, so a row says nothing while its write is on its way. Only a write that no holder
+//! has after ten seconds, or that one refused, speaks, and it speaks where the row's facts are. Writes that wait for the
 //! connection are one line for the page, and never a mark on a row. The runtime draws it: it is
 //! the root's last child and says it stands at the foot in the `line` layer (`web/src/prosopon/floor.ts`), which places it
 //! and ends the page with room for it, so the line covers nothing once the page is scrolled to its end.
@@ -14,7 +14,7 @@ use crate::part_view as view;
 use crate::replica::Reach;
 use crate::state::{ObjectKey, Written};
 
-/// How long a write may be on its way before its row says so (ms).
+/// How long a write may be with no holder before its row says so (ms).
 pub const STILL_TRYING_AFTER: u64 = 10_000;
 pub const STILL_TRYING: &str = "Not saved yet. Still trying.";
 /// Writes wait for the connection, and the device has said that it holds them.
@@ -43,7 +43,9 @@ impl<'a> Mark<'a> {
         };
         match (standing.refused(), reach) {
             (Some(words), _) => Mark::Refused { words },
-            (None, Reach::Online) if now.saturating_sub(*at) > STILL_TRYING_AFTER => {
+            (None, Reach::Online)
+                if !standing.saved() && now.saturating_sub(*at) > STILL_TRYING_AFTER =>
+            {
                 Mark::StillTrying
             }
             // Out of reach, the page's line speaks for every row.

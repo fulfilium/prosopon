@@ -99,6 +99,12 @@ impl Standing {
         self.device == Said::Has
     }
 
+    /// Some holder has it, so nothing is lost when the page is closed.
+    #[must_use]
+    pub fn saved(&self) -> bool {
+        self.kept() || self.others.values().any(|said| *said == Said::Has)
+    }
+
     /// Every other holder has it.
     #[must_use]
     pub fn arrived(&self) -> bool {

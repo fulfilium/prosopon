@@ -331,8 +331,9 @@ impl<G: Writes> Running<G> {
         match msg {
             Msg::Act(act) => {
                 let (Update(changes), effects) = G::act(&self.known, act);
-                let at = G::now(&self.known);
                 for change in changes {
+                    // The changes are in order, so a write after a reading of the clock is sealed at that reading.
+                    let at = G::now(&self.known);
                     match change {
                         Change::Event(event) => match <G::State as Shared>::shared_event(&event) {
                             Some(write) => {

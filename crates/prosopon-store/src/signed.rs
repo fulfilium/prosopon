@@ -406,6 +406,17 @@ impl<R: Recorded> Shelf<R> {
         &self.held.dag
     }
 
+    /// The writer's own root, under which the shelf reads the person's own writes.
+    #[must_use]
+    pub fn root(&self) -> &PublicKey {
+        &self.writer.root
+    }
+
+    /// Every root that the shelf reads under, the writer's too.
+    pub fn roots(&self) -> impl Iterator<Item = &PublicKey> {
+        self.held.proofs.keys()
+    }
+
     /// Brings each holder's part up to what the holder has. It runs after each change of `held`, of `kept` or of what
     /// a peer has reached.
     fn follow(&mut self) {
