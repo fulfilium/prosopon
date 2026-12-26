@@ -24,8 +24,8 @@ use viewtree::laws::lens;
 use viewtree::node::{el, text};
 use viewtree::page::{Heard, Msg, Page, Paged, Slot, Source, Syncing, Undo, Writes};
 use viewtree::program::{Covered, Hearing, Program, Whose};
-use viewtree::replica::{Computes, Store as _};
-use viewtree::state::{Known, ObjectKey, Said, Set, Update, Written};
+use viewtree::replica::{Computes, Reach, Store as _};
+use viewtree::state::{Known, ObjectKey, Said, Set, Standing, Update, Written};
 use viewtree::{Node, Parts, Runtime, SubPatch, Tag};
 
 use toy::{Answer, Entry, Held, LOG, Marks, REFUSED_FROM, Record, TALLY, Tally, record};
@@ -196,7 +196,7 @@ impl Account {
         let own: Vec<_> = own.collect();
         let speaks = own.iter().enumerate().rev().find(|(i, (key, ..))| {
             let retaken = own[*i..].iter().any(|(later, ..)| self.taken(later));
-            !self.taken(key) && !(self.refused.contains_key(&key.0) && retaken)
+            !self.taken(key) && (!self.refused.contains_key(&key.0) || !retaken)
         });
         let Some((_, (key, _, at))) = speaks else {
             return Mark::Quiet;
@@ -569,4 +569,21 @@ fn an_answer_to_the_persons_write_does_not_wait() {
             "what waited went too"
         );
     }
+}
+
+/// A row says "still trying" while a write could be lost: no holder has it. With two people and no server, a message
+/// that the device keeps can wait for days for the other person's program.
+#[test]
+fn a_write_that_one_holder_has_is_not_still_trying() {
+    let mark = |device: Said, other: Said| {
+        let others = BTreeMap::from([("ada".to_owned(), other)]);
+        let write = Written {
+            at: 0,
+            standing: Standing { device, others },
+        };
+        Mark::of(Some(&write), Reach::Online, STILL_TRYING_AFTER + 1) == Mark::StillTrying
+    };
+    assert!(mark(Said::NotYet, Said::NotYet));
+    assert!(!mark(Said::Has, Said::NotYet));
+    assert!(!mark(Said::NotYet, Said::Has));
 }
