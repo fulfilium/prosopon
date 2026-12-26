@@ -18,7 +18,13 @@ pub struct Item<A> {
     title: Title,
     measure: Option<(String, Places)>,
     opens: Option<Go<A>>,
-    press: Option<(String, A)>,
+    press: Option<(String, Press<A>)>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum Press<A> {
+    Sends(A),
+    Spent,
 }
 
 /// An item of a list: a [`Title`], which [`Item::opens`] and [`Item::press`] can make tappable.
@@ -72,7 +78,15 @@ impl<A: Clone + 'static> Item<A> {
     /// A second button, saying `label`, that sends `act`; a tap on it does not open the item.
     #[must_use]
     pub fn press(mut self, label: impl Into<String>, act: A) -> Self {
-        self.press = Some((label.into(), act));
+        self.press = Some((label.into(), Press::Sends(act)));
+        self
+    }
+
+    /// The press once it has nothing left to send. Given the label the press had, its room stays, so nothing in the list
+    /// moves. It is not seen, tapped, focused or read aloud, and a tap there opens an item that [`Item::opens`].
+    #[must_use]
+    pub fn spent(mut self, label: impl Into<String>) -> Self {
+        self.press = Some((label.into(), Press::Spent));
         self
     }
 
@@ -90,11 +104,13 @@ impl<A: Clone + 'static> Item<A> {
                 |e, _| e,
             ),
         };
-        let press = self.press.map(|(label, act)| {
-            (
-                "press".to_owned(),
-                view! { Button "button item-press tap" {Attr::Type => "button"} @click(act) [label.as_str()] },
-            )
+        let press = self.press.map(|(label, press)| {
+            let (class, go) = match press {
+                Press::Sends(act) => ("button item-press tap", Some(Go::Act(act))),
+                Press::Spent => ("button item-press item-spent tap", None),
+            };
+            let button = Go::tap(go, class, vec![text(label)], |e, _| e);
+            ("press".to_owned(), button)
         });
         let measure = self.measure.into_iter().flat_map(|(value, places)| {
             let scale = places.draw().map(|scale| ("scale".to_owned(), scale));
@@ -119,6 +135,13 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
         words: "The store kept the older copy, which someone else changed first.",
     };
     let drawn = |item: Item<()>, mark| Node::from(rows([("item", item.draw(mark))]));
+    let long = || {
+        item(
+            Title::new("Lemon and chickpea traybake with charred greens and a herb dressing")
+                .facts(["40 min", "Dinner"]),
+        )
+        .opens(Go::Act(()))
+    };
     crate::catalogue::states(
         "item",
         [
@@ -147,18 +170,15 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
             ),
             ("refused", drawn(open().press("Done", ()), refused)),
             (
-                "a long title that wraps",
-                drawn(
-                    item(
-                        Title::new(
-                            "Lemon and chickpea traybake with charred greens and a herb dressing",
-                        )
-                        .facts(["40 min", "Dinner"]),
-                    )
-                    .opens(Go::Act(()))
-                    .press("Done", ()),
-                    Mark::Quiet,
-                ),
+                "opens, and its press is spent",
+                drawn(open().spent("Done"), Mark::Quiet),
+            ),
+            (
+                "a long title that wraps, with its press and with it spent",
+                Node::from(rows([
+                    ("pressed", long().press("Done", ()).draw(Mark::Quiet)),
+                    ("spent", long().spent("Done").draw(Mark::Quiet)),
+                ])),
             ),
             (
                 "opens, with links among its facts",
