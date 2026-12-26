@@ -126,5 +126,5 @@ plain.mount<sources.Stored | sources.Undone, Source<string> | Fetching>({
   ports: { read: answer, post },
   ...(kept === undefined ? {} : { device: kept }),
   handlers: { Rendered: e => blocks.join(e.pairs) },
-  listen: (slot, source, send, at) => (source.type === "Get" ? sources.fetching(source, slot, send) : written(slot, source, send, at)),
+  listen: (slot, source, send, at) => (source.type === "Undo" || "holder" in source ? written(slot, source, send, at) : sources.fetching(source, slot, send)),
 })
