@@ -1,7 +1,7 @@
 /**
  * The browser and `crates/simulator` are two interpreters of what a page asks for, and they agree: a schedule that the
  * simulator ran (`crates/simulator/examples/tapes.rs`) is played here with real tabs, IndexedDB, `fetch` and
- * `EventSource`, and after each move each program was told the same and has asked for the same.
+ * `EventSource`, and after each move of it each program was told the same and has asked for the same.
  *
  * The network is this file's own server. It holds each request, answer and frame until the schedule says what becomes of
  * it. The clock of a page stands still until the schedule moves it.
@@ -25,11 +25,13 @@ type Parcel = { readonly Request: readonly [Who, number] } | { readonly Answer: 
 type Move =
   | { readonly Act: readonly [Who, string] }
   | { readonly Arrive: Parcel }
+  | { readonly Again: Parcel }
   | { readonly Lose: Parcel }
   | { readonly Cut: Who }
   | { readonly Back: Who }
   | { readonly Wait: number }
   | { readonly Open: Who }
+  | { readonly Close: Who }
   | { readonly Device: readonly [Who, "NoRoom"] };
 /** A line of a page's log (`simulator::Line`), its JSON not yet read. */
 type Line = { readonly type: string } & Readonly<Record<string, unknown>>;
@@ -92,7 +94,8 @@ const ONCE = { connection: "close" };
 
 /** What is on its way between one page and the server, first sent first, and the stream that the page listens to. */
 interface Link {
-  up: { readonly to: string; readonly body: string; readonly answers: ServerResponse }[];
+  // A page that is gone hears no answer.
+  up: { readonly to: string; readonly body: string; readonly answers: ServerResponse | null }[];
   back: ServerResponse[];
   down: string[];
   stream: { readonly from: string; readonly answers: ServerResponse } | null;
@@ -155,11 +158,32 @@ const FILLED = `(async () => {
   base.close();
 })()`;
 
-/** Takes the `n`th of what is on its way, which the schedule says is there. */
-function taken<T>(from: T[], n: number): T {
-  const [thing] = from.splice(n, 1);
+/** The `n`th of what is on its way, which the schedule says is there. */
+function there<T>(from: readonly T[], n: number): T {
+  const thing = from[n];
   if (thing === undefined) throw new Error(`nothing with the number ${n} is on its way`);
   return thing;
+}
+
+function taken<T>(from: T[], n: number): T {
+  const thing = there(from, n);
+  from.splice(n, 1);
+  return thing;
+}
+
+/** The server hands what was posted to who listens to it now. */
+function handed({ to, body }: Link["up"][number], links: Readonly<Record<Who, Link>>): void {
+  for (const link of Object.values(links)) if (link.stream?.from === to) link.down.push(body);
+}
+
+const said = (link: Link, letter: string): void => void link.stream?.answers.write(`data: ${letter}\n\n`);
+
+/** The page goes. What it asked for stays on its way. */
+async function left(who: Who, links: Readonly<Record<Who, Link>>): Promise<void> {
+  await tabs[who].navigate("about:blank");
+  links[who].up = links[who].up.map(sent => ({ ...sent, answers: null }));
+  links[who].back = [];
+  links[who].down = [];
 }
 
 /** What a move means here. */
@@ -172,21 +196,27 @@ async function play(move: Move, now: number, links: Readonly<Record<Who, Link>>,
   if ("Arrive" in move) {
     if ("Request" in move.Arrive) {
       const [who, n] = move.Arrive.Request;
-      const { to, body, answers } = taken(links[who].up, n);
-      for (const link of Object.values(links)) if (link.stream?.from === to) link.down.push(body);
-      links[who].back.push(answers);
+      const sent = taken(links[who].up, n);
+      handed(sent, links);
+      if (sent.answers !== null) links[who].back.push(sent.answers);
     } else if ("Answer" in move.Arrive) {
       const answers = taken(links[move.Arrive.Answer[0]].back, move.Arrive.Answer[1]);
       answers.writeHead(200, { ...ONCE, "content-type": "application/json" });
       answers.end("null");
     } else {
-      const { down, stream } = links[move.Arrive.Frame];
-      stream?.answers.write(`data: ${taken(down, 0)}\n\n`);
+      const link = links[move.Arrive.Frame];
+      said(link, taken(link.down, 0));
     }
     return;
   }
+  if ("Again" in move) {
+    if ("Request" in move.Again) handed(there(links[move.Again.Request[0]].up, move.Again.Request[1]), links);
+    else if ("Frame" in move.Again) said(links[move.Again.Frame], there(links[move.Again.Frame].down, 0));
+    else throw new Error("a browser takes one answer to a request");
+    return;
+  }
   if ("Lose" in move) {
-    if ("Request" in move.Lose) taken(links[move.Lose.Request[0]].up, move.Lose.Request[1]).answers.destroy();
+    if ("Request" in move.Lose) taken(links[move.Lose.Request[0]].up, move.Lose.Request[1]).answers?.destroy();
     else if ("Answer" in move.Lose) taken(links[move.Lose.Answer[0]].back, move.Lose.Answer[1]).destroy();
     else {
       links[move.Lose.Frame].down = [];
@@ -198,7 +228,7 @@ async function play(move: Move, now: number, links: Readonly<Record<Who, Link>>,
     const link = links[move.Cut];
     await tabs[move.Cut].network({ offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
     // The browser's own switch refuses new requests and leaves those that wait, so their connections break here.
-    for (const { answers } of link.up) answers.destroy();
+    for (const { answers } of link.up) answers?.destroy();
     for (const answers of link.back) answers.destroy();
     link.up = [];
     link.back = [];
@@ -212,14 +242,19 @@ async function play(move: Move, now: number, links: Readonly<Record<Who, Link>>,
   }
   if ("Open" in move) {
     const who = move.Open;
+    await left(who, links);
     return tabs[who].navigate(`${origin}/?who=${who === "Bo" ? "Bo" : "Ada"}&place=${who}&now=${now}`);
   }
-  return tabs[move.Device[0]].evaluate(FILLED);
+  if ("Close" in move) return left(move.Close, links);
+  const tab = tabs[move.Device[0]];
+  // What it holds is of the site, so a tab that has no page yet goes to one of the site's files.
+  if (!(await tab.evaluate<boolean>("isSecureContext && location.protocol !== 'about:'"))) await tab.navigate(`${origin}/talk.js`);
+  return tab.evaluate(FILLED);
 }
 
 /** A line with its JSON read. What a device holds has no order, so it is sorted; what is drawn is another test's. */
 function read(line: Line): unknown[] {
-  if (line.type === "Acted" || line.type === "Drew") return [];
+  if (["Acted", "Drew", "Closed"].includes(line.type)) return [];
   const json = (value: unknown): unknown => JSON.parse(String(value), (key, held) => (["things", "gone"].includes(key) ? [...held].map(of => JSON.stringify(of)).sort() : held));
   const { type, name, body, ...rest } = line;
   const parts = Object.entries({ ...rest, ...(body === undefined ? {} : { body }) }).map(([key, value]) => [key, json(value)]);
@@ -254,6 +289,7 @@ for (const [name, steps] of Object.entries(tapes))
       const at = `move ${n + 1}, ${JSON.stringify(happens)}`;
       await play(happens, now, links, origin);
       if ("Open" in happens) known[happens.Open] = 0;
+      if ("Close" in happens) known[happens.Close] = 0;
       for (const who of WHO) {
         const expected = (lines[who] ?? []).flatMap(read);
         const wanted = known[who] + expected.length;

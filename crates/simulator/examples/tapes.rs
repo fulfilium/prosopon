@@ -2,11 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use prosopon::Keeping;
 use serde::Serialize;
-use simulator::Move::{self, Act, Arrive, Back, Cut, Device, Lose, Open, Wait};
-use simulator::Parcel::{Answer, Frame, Request};
-use simulator::{Line, Parcel, System};
+use simulator::prelude::*;
+use simulator::{Line, Move, Parcel, System};
 
 #[allow(dead_code)]
 #[path = "../tests/worlds/letters.rs"]
@@ -77,7 +75,7 @@ fn main() {
         .all_arrives()
         .then([Act(Ada, Write("Hi"))])
         .all_arrives()
-        .then([Device(Ada, Keeping::NoRoom), Act(Ada, Write("Tea?"))])
+        .then([Device(Ada, NoRoom), Act(Ada, Write("Tea?"))])
         .all_arrives()
         .then([Open(Ada)])
         .all_arrives();
@@ -113,11 +111,32 @@ fn main() {
         .all_arrives()
         .then([Act(Ada, Write("Tea?")), Cut(Ada), Wait(5_000), Back(Ada)])
         .all_arrives();
+    let twice = met()
+        .then([
+            Act(Ada, Write("Hi")),
+            Again(Request(Ada, 0)),
+            Again(Frame(Bo)),
+        ])
+        .all_arrives()
+        .then([Act(Ada, Write("Tea?")), Close(Ada)])
+        .all_arrives()
+        .then([Open(Ada)])
+        .all_arrives();
+    let full = Tape::new()
+        .then([Device(Ada, NoRoom), Open(Ada)])
+        .all_arrives()
+        .then([Act(Ada, Write("Hi"))])
+        .all_arrives();
 
     let tapes = BTreeMap::from([
         ("a device that keeps, and then has no room", storage.steps),
         ("a stream that drops", stream.steps),
         ("a post that fails", post.steps),
+        (
+            "a letter that comes twice, and a page that closes",
+            twice.steps,
+        ),
+        ("a device that is full before its first page", full.steps),
     ]);
     println!(
         "{}",
