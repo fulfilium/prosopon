@@ -1,7 +1,13 @@
 name: CI
+# A pull request's run says which kind it was, so that a count of runs can tell them apart. A push's is empty, which
+# leaves the default name.
+run-name: >-
+  ${{ github.event_name == 'pull_request' && format('{0}: {1}', github.event.pull_request.draft && 'draft parts' || 'whole check', github.event.pull_request.title) || '' }}
 
 on:
+  # `ready_for_review` beside the three default ones: a draft that is marked ready gets the whole run on the same head.
   pull_request:
+    types: [ opened, synchronize, reopened, ready_for_review ]
   push:
     branches: [ master ]
 
@@ -22,14 +28,18 @@ jobs:
   # Each part needs nothing from another. The steps are written once; what differs is the data. `keep` names what the
   # default branch saves of the part's Nix builds. Each is listed, since a build that a cache answers never fetches its
   # dependencies' build, which would then be missing from the next save.
+  # A draft pull request runs `quick` in place of this job, which names some of these parts again by alias. The choice
+  # is between jobs because a job's `if` cannot read `matrix`.
   part:
+    if: ${{ !github.event.pull_request.draft }}
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: clippy
+          - &clippy
+            name: clippy
             run: |
               # CHANGELOG.md is closed once the default branch's copy points to changelog.d/. The merge base needs
               # history, which the checkout of a job does not have.
@@ -46,10 +56,12 @@ jobs:
               cargo clippy --workspace --all-targets --features typeset/pixels,typeset/pdf -- -D warnings
               # The browser half of the one worked page that no flake build compiles for the browser.
               cargo check --target wasm32-unknown-unknown -p components --example shared_list
-          - name: rust tests
+          - &tests
+            name: rust tests
             run: cargo test --workspace --features typeset/pixels,typeset/pdf
           # The flake's checks (the catalogue builds, so its rules hold), and the TypeScript over the types the pages are built with.
-          - name: flake checks and typescript
+          - &flake
+            name: flake checks and typescript
             keep: .#prosopon-ts .#catalogue
             run: |
               nix flake check
@@ -97,7 +109,7 @@ jobs:
             run: |
               nix build .#prosopon-source
               scripts/served.sh source_bg.wasm .#prosopon-source -- 8788
-    steps:
+    steps: &steps
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
       # What a run before this one compiled. It only saves time: Nix takes a stored path only when its name, a hash of
       # everything that decides it, is the one asked for, and cargo rebuilds what its fingerprints say changed.
@@ -153,9 +165,20 @@ jobs:
           path: *kept
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
+  quick:
+    if: ${{ github.event.pull_request.draft }}
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include: [ *clippy, *tests, *flake ]
+    steps: *steps
+
   # The README's first command on a machine with Nix and nothing of ours: no restored cache, and no dev shell, which
   # would fetch the toolchain before the clock starts.
   quickstart:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -168,10 +191,10 @@ jobs:
           grep -q "Add another" crates/prosopon-counter/src/lib.rs
           echo "measure quickstart_edit_seconds $(scripts/served.sh counter_bg.wasm .#prosopon-counter)"
 
-  # The merge gate reads this name.
+  # The merge gate reads this name. It does not run on a draft, whose three parts are its answer.
   check:
     needs: [part, quickstart]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     steps:
       - name: Every part passed
