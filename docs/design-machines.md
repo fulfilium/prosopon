@@ -150,11 +150,12 @@ one `f32`, and `Readout::reading` gives `Reading { mode, level }`; the audio run
 Rust has no associated type defaults and most parts (a gain, a smoother) show nothing.
 
 **One notion on every clock.** The event clock is `clocked::Events`: its ticks are the events that came, and
-`Runner<Events>` makes them. A page's machine is an instance as a sound's is, and keeps the laws of §9:
+`Runner<Events>` makes them. A page's machine is an instance as a sound's is, and its tests run `reading_is_pure` and
+`replay_is_exact` of §9:
 
 | machine | input | output | reading |
 |---|---|---|---|
-| `components::Stack` | an event of the page, `Heard<L>` | what the browser does next, `Next<L>` | the layers from the head down |
+| `components::stack::Stack` | an event of the page, `Heard<L>` | what the browser does next, `Next<L>` | the layers from the head down |
 | `sourcefield::SourceField` | what the textarea and the worker say, `Event` | what to draw and to ask, `Step` | what is drawn |
 
 `viewtree::export_driven!(Class = Machine)` makes the browser's class, which holds the machine and the runner of its

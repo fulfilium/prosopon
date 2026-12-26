@@ -188,7 +188,7 @@ page author writes a name, not a lens.
   monoid: `[]` is the unit, and `a ++ b` puts `b` over `a`. Escape and the scrim close the top
   layer, and focus returns to its opener (`layers::Opener`). Each layer's open-or-closed is a
   prism's case in the state, so the stack is a reading of the state. Today there are two
-  (`components::Layers` and `components::Stack`); one goes (§8).
+  (`components::Layers` and `components::stack::Stack`); one goes (§8).
 - **Identity and map**: `id` draws and takes nothing, and `map` renames acts. `Node::map` and
   `Update::none` already are these.
 
