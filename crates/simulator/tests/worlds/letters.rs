@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use components::{By, Message, Reached};
 use prodrome::event::Hash;
 use prosopon::{Device, Never, Thing};
-use prosopon_talk::letters::{Letters, Msg, message, path};
+use prosopon_talk::letters::{Letters, Msg, path};
 use prosopon_talk::pair::{Has, Side};
 use serde::Serialize;
 use serde_json::json;
@@ -130,10 +130,7 @@ impl Reads for Relay {
     fn reads(&self, model: &<Letters as Program>::Model) -> Vec<Message> {
         let desk = model.as_ref().expect("the seeds are three keys");
         let messages: BTreeMap<_, _> = desk.messages().expect("the objects are read");
-        messages
-            .values()
-            .map(|said| message(desk.who(), said))
-            .collect()
+        messages.values().map(|said| desk.message(said)).collect()
     }
 
     fn meaning(&self, who: Who, facts: &BTreeSet<Fact>, things: &[Thing]) -> Vec<Message> {

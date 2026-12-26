@@ -4,7 +4,8 @@
 //! A letter can be lost, can arrive twice and can arrive late. Each side says what it has whenever its stream opens, and
 //! again some seconds after a letter did not get to the server, and the other side answers with what is missing. Some
 //! seconds after a letter came, a side that still misses something asks for it: a late letter can say that the other
-//! has what it lost since.
+//! has what it lost since. It looks in the same way after another page of its device kept something, because that page
+//! may have been closed before its letter got to the server.
 
 use components::{Answered, Back, Body, By, Field, Go, Heard, Keyed, Message, Reached, Write};
 use components::{label, page, talk};
@@ -26,7 +27,7 @@ use crate::LIMIT;
 use crate::pair::{Has, Pair, Said, Side, messages, said};
 
 /// How long the page waits before it writes again to a server that did not take a letter, and before it looks whether
-/// the letters that came left something open.
+/// what came left something open.
 const REST: u32 = 5_000;
 
 /// Whose page this is, the seeds of the root's key, of Ada's and of Bo's, and what the device holds.
@@ -64,7 +65,8 @@ pub enum Msg {
     Send,
     /// These words were sent at this time, in epoch ms.
     Timed(String, i64),
-    Kept(Vec<Thing>),
+    /// The device was to keep these, and answered this.
+    Kept(Vec<Thing>, Keeping),
     /// Another page keeps these on this device.
     Came(Vec<Thing>),
     /// A letter from the other side.
@@ -83,7 +85,8 @@ pub enum Msg {
 enum Line {
     /// The stream is open.
     Open,
-    /// The stream is open, a letter came, and the page waits to see whether something is still missing.
+    /// The stream is open, something came, from the other side or from another page of this device, and the page waits
+    /// to see whether one side still misses something.
     Settling,
     /// The stream is open, but the server did not take a letter, and the page waits to write again.
     Resting,
@@ -97,6 +100,8 @@ pub struct Desk {
     schema: Declaration,
     root: PublicKey,
     shelf: Shelf<Declared>,
+    /// What the device last answered.
+    keeping: Keeping,
     line: Line,
     draft: String,
 }
@@ -116,11 +121,16 @@ impl Desk {
         let pair = Pair::new(&seeds)?;
         let mut shelf = pair.shelf(who, pair.first.clone());
         shelf.join(device.things());
+        let keeping = match device {
+            Device::Lasting { .. } | Device::Clearable { .. } => Keeping::Kept,
+            Device::Barred => Keeping::Barred,
+        };
         Ok(Self {
             who,
             schema: pair.schema,
             root: pair.root,
             shelf,
+            keeping,
             line: Line::Lost,
             draft: String::new(),
         })
@@ -138,6 +148,26 @@ impl Desk {
     #[must_use]
     pub const fn who(&self) -> Side {
         self.who
+    }
+
+    /// How `said` reads here. It speaks of the device only when the device refused a message that nobody else has.
+    #[must_use]
+    pub fn message(&self, said: &Said) -> Message {
+        let by = if said.by == self.who {
+            By::Me(match self.keeping {
+                Keeping::NoRoom | Keeping::Barred if only_here(said) => {
+                    Reached::Further("Not kept on this device.".into())
+                }
+                Keeping::Kept | Keeping::NoRoom | Keeping::Barred => Reached::Saved,
+            })
+        } else {
+            By::Other(said.by.name().to_owned())
+        };
+        Message {
+            by,
+            at: said.at,
+            words: said.words.clone(),
+        }
     }
 
     fn write(&mut self, words: &str, at: i64) -> Result<Vec<Effect>, ProdromeError> {
@@ -206,13 +236,17 @@ impl Desk {
                 after: 0,
             }]),
             Msg::Timed(words, at) => self.write(&words, at),
-            Msg::Kept(things) => {
-                self.shelf.kept(&things);
+            Msg::Kept(things, keeping) => {
+                self.keeping = keeping;
+                match keeping {
+                    Keeping::Kept => self.shelf.kept(&things),
+                    Keeping::NoRoom | Keeping::Barred => {}
+                }
                 Ok(Vec::new())
             }
             Msg::Came(things) => {
                 self.shelf.join(&things);
-                Ok(Vec::new())
+                Ok(self.rest(Line::Settling).into_iter().collect())
             }
             Msg::Letter(letter) => {
                 // A text that is no letter says nothing.
@@ -253,8 +287,8 @@ impl Desk {
             Answered::In,
             0,
             "No messages yet.",
-            &self.who,
-            |_, said, who| message(*who, said),
+            self,
+            |_, said, desk| desk.message(said),
             |(_, name)| name.to_hex(),
             |_, ()| Msg::Tapped,
         );
@@ -278,25 +312,6 @@ impl Desk {
 /// Neither the device nor the other side has `said`, so it is gone when the page closes.
 fn only_here(said: &Said) -> bool {
     (said.kept, said.reached) == (Has::NotYet, Has::NotYet)
-}
-
-/// How `said` reads on the page of `who`. It speaks of the device only while a message would be gone with the page.
-#[must_use]
-pub fn message(who: Side, said: &Said) -> Message {
-    let by = if said.by == who {
-        By::Me(if only_here(said) {
-            Reached::Further("Not kept on this device.".into())
-        } else {
-            Reached::Saved
-        })
-    } else {
-        By::Other(said.by.name().to_owned())
-    };
-    Message {
-        by,
-        at: said.at,
-        words: said.words.clone(),
-    }
 }
 
 fn heard_in_field(heard: Heard) -> Msg {
@@ -383,14 +398,9 @@ fn heard(input: Input<Never, Never, Ask, Hears>) -> Option<Msg> {
         },
         Input::Kept {
             ask: Ask::Kept(things),
-            keeping: Keeping::Kept,
-        } => Some(Msg::Kept(things)),
-        // The message says so for as long as nobody has it.
+            keeping,
+        } => Some(Msg::Kept(things, keeping)),
         Input::Kept {
-            ask: Ask::Kept(_),
-            keeping: Keeping::NoRoom | Keeping::Barred,
-        }
-        | Input::Kept {
             ask: Ask::Time(_) | Ask::Posted | Ask::Rested,
             ..
         }

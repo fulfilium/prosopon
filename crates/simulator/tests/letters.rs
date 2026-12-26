@@ -4,7 +4,7 @@ mod worlds;
 
 use proptest::prelude::*;
 use prosopon::Keeping;
-use simulator::Move::{Act, Again, Arrive, Device, Open};
+use simulator::Move::{Act, Again, Arrive, Close, Device, Lose, Open};
 use simulator::Parcel::{Frame, Request};
 use simulator::{Move, Reads, System, laws, schedules};
 use worlds::letters::Who::{self, Ada, AdaToo, Bo};
@@ -67,6 +67,23 @@ fn a_letter_that_arrives_twice_is_read_once_also_after_a_reload() {
             .map(|said| said.words.as_str())
             .collect::<Vec<_>>(),
         ["Tea?"]
+    );
+}
+
+/// Ada's second tab got the message from her device, and Bo is owed it although the tab that wrote it is gone.
+#[test]
+fn a_second_tab_sends_what_a_closed_one_could_not() {
+    let end = System::new(Relay)
+        .run([Open(Ada), Open(AdaToo), Open(Bo)])
+        .settle()
+        .run([Act(Ada, Write("Hi")), Lose(Request(Ada, 0)), Close(Ada)])
+        .settle();
+    let read = end.world().reads(end.model(Bo));
+    assert_eq!(
+        read.iter()
+            .map(|said| said.words.as_str())
+            .collect::<Vec<_>>(),
+        ["Hi"]
     );
 }
 
