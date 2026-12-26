@@ -583,13 +583,21 @@ fn a_device_that_keeps_nothing_is_not_the_connection() {
         drawn(&runtime).contains(full),
         "only the page has the write"
     );
+    for msg in [
+        Msg::Store(Spoken::Device(Heard::Online)),
+        Msg::Store(Spoken::Device(Heard::Refused(Unkept::NoRoom))),
+        Msg::Act(Act::Mark(2)),
+    ] {
+        runtime.send(msg);
+        assert!(drawn(&runtime).contains(full), "it is asked again");
+    }
     let Some(Syncing::Send { letter, readings }) = syncing(&runtime) else {
         panic!("the others are still told");
     };
     let mut record = Record::default();
     record.take(&letter);
     runtime.send(stored(Heard::Took(record.answer(&readings))));
-    assert!(!drawn(&runtime).contains(full), "the record has the write");
+    assert!(!drawn(&runtime).contains(full), "the record has the writes");
 }
 
 /// What this device kept does not read. The foot says that, and not that the connection is lost. A write made after it is
@@ -608,6 +616,8 @@ fn a_device_whose_things_do_not_read_is_told_as_that() {
     let writes: Vec<&Written> = own.values().flatten().map(|(_, write)| write).collect();
     assert_eq!(writes.len(), 1);
     assert!(!writes[0].standing.kept());
+    runtime.send(device(Heard::Online));
+    assert!(drawn(&runtime).contains(UNREAD), "it is asked again");
 
     let empty = Record::default().answer(&[]);
     runtime.send(device(Heard::Took(empty)));

@@ -19,8 +19,8 @@
 //!
 //! **Another `Live` in the same case.** A handle belongs to the slot that asked. `asks::Asks::stop` forgets the slot, and
 //! `asks::Asks::resolve` then finds nothing at its handle, so what was asked for one talk cannot reach the next one, when
-//! the two have different slots. The holders of two talks can have equal names, so `k` says which talk it is:
-//! `Slot::Talk(TalkId, live::Slot)` and not `Slot::Talk(live::Slot)`.
+//! the two have different slots. Two of them can have holders of one name, so `k` says which `Live` it is for:
+//! `Slot::Room(RoomId, live::Slot)` and not `Slot::Room(live::Slot)`.
 //!
 //! Nothing outside holds a write that it could send, because the replica is private:
 //!
@@ -137,19 +137,26 @@ pub enum Spoken<A> {
     Other(String, Heard<A, String>),
 }
 
-/// Where a holder is, as its source last said it. `W` is why it takes nothing.
+/// What was wrong with a holder. `W` is why it takes nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Reach<W> {
-    /// Nothing has failed since it last answered, or since the shared parts began, or since the letter that it refused
-    /// became another one, which is sent at once.
-    Here,
-    /// It was away or it refused, and it is asked again.
-    Trying,
+pub enum Fault<W> {
+    /// It did not answer.
     Away,
     /// It answered with what does not read, so what it has may be missing from what is read here.
     Garbled,
     /// It takes nothing of the letter that it has to take now. What it brings is still heard.
     Refused(W),
+}
+
+/// Where a holder is, as its source last said it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Reach<W> {
+    /// Nothing has failed since it last answered, or since the shared parts began. Another holder than this device is
+    /// also here once the letter that it refused became another one, which is sent at once.
+    Here,
+    Failed(Fault<W>),
+    /// It is asked again after this, and has not answered.
+    Trying(Fault<W>),
 }
 
 impl<W> Reach<W> {
@@ -158,33 +165,37 @@ impl<W> Reach<W> {
     fn after<A>(self, heard: Heard<A, W>, take: impl FnOnce(A) -> Result<(), String>) -> Self {
         match heard {
             Heard::Took(answer) => match (take(answer), self) {
-                (Ok(()), Self::Refused(why)) => Self::Refused(why),
-                (Ok(()), Self::Here | Self::Trying | Self::Away | Self::Garbled) => Self::Here,
-                (Err(_), _) => Self::Garbled,
+                (Ok(()), Self::Failed(Fault::Refused(why))) => Self::Failed(Fault::Refused(why)),
+                (
+                    Ok(()),
+                    Self::Here | Self::Trying(_) | Self::Failed(Fault::Away | Fault::Garbled),
+                ) => Self::Here,
+                (Err(_), _) => Self::Failed(Fault::Garbled),
             },
-            Heard::Garbled => Self::Garbled,
-            Heard::Unreached => Self::Away,
-            Heard::Refused(why) => Self::Refused(why),
+            Heard::Garbled => Self::Failed(Fault::Garbled),
+            Heard::Unreached => Self::Failed(Fault::Away),
+            Heard::Refused(why) => Self::Failed(Fault::Refused(why)),
             Heard::Online => match self {
                 Self::Here => Self::Here,
-                Self::Trying | Self::Away | Self::Garbled | Self::Refused(_) => Self::Trying,
+                Self::Trying(fault) | Self::Failed(fault) => Self::Trying(fault),
             },
         }
     }
 
-    /// A refusal is of one letter, so it ends when there is another to send.
-    fn another_letter(&mut self) {
-        if let Self::Refused(_) = self {
-            *self = Self::Here;
+    /// What was wrong when it last said something, also while it is asked again.
+    fn fault(&self) -> Option<&Fault<W>> {
+        match self {
+            Self::Here => None,
+            Self::Failed(fault) | Self::Trying(fault) => Some(fault),
         }
     }
 
     /// What to say to the holder there.
     fn syncing<L>(&self, letter: L, readings: Vec<String>) -> Syncing<L> {
         match self {
-            Self::Here | Self::Trying => Syncing::Send { letter, readings },
-            Self::Refused(_) => Syncing::Listen { letter },
-            Self::Away | Self::Garbled => Syncing::Wait,
+            Self::Here | Self::Trying(_) => Syncing::Send { letter, readings },
+            Self::Failed(Fault::Refused(_)) => Syncing::Listen { letter },
+            Self::Failed(Fault::Away | Fault::Garbled) => Syncing::Wait,
         }
     }
 }
@@ -379,8 +390,9 @@ impl<S: Shared> Live<S> {
         }
     }
 
-    /// The words for the foot of a page: what the person has to know of writes that wait.
-    pub(crate) fn waits(&self) -> Option<&'static str> {
+    /// The words for the foot of a page ([`crate::gap::pinned`]): what the person has to know of writes that wait.
+    #[must_use]
+    pub fn waits(&self) -> Option<&'static str> {
         self.0.as_ref().ok().and_then(Running::waits)
     }
 }
@@ -393,8 +405,8 @@ impl<S: Shared> Running<S> {
     /// The connection is to the others, so a device that keeps nothing is not a lost one.
     fn network(&self) -> Network {
         let lost = |reach: &Reach<String>| match reach {
-            Reach::Here | Reach::Trying => false,
-            Reach::Away | Reach::Garbled | Reach::Refused(_) => true,
+            Reach::Here | Reach::Trying(_) => false,
+            Reach::Failed(_) => true,
         };
         if self.others.values().any(lost) {
             Network::Offline
@@ -403,12 +415,12 @@ impl<S: Shared> Running<S> {
         }
     }
 
-    /// What the device lost, or cannot keep, speaks before all else.
+    /// What the device lost, or cannot keep, speaks before all else, and goes on while the device is asked again.
     fn waits(&self) -> Option<&'static str> {
-        match &self.device {
-            Reach::Garbled => Some(UNREAD),
-            Reach::Refused(why) if !self.unsaved.is_empty() => Some(why.words()),
-            Reach::Here | Reach::Trying | Reach::Away | Reach::Refused(_) => match self.network() {
+        match self.device.fault() {
+            Some(Fault::Garbled) => Some(UNREAD),
+            Some(Fault::Refused(why)) if !self.unsaved.is_empty() => Some(why.words()),
+            Some(Fault::Away | Fault::Refused(_)) | None => match self.network() {
                 Network::Online => None,
                 Network::Offline => offline(&self.unanswered, &self.kept),
             },
@@ -440,12 +452,17 @@ impl<S: Shared> Running<S> {
             }
             Some(Syncing::Wait) | None => false,
         };
-        if is_another(&Holder::Device) {
-            self.device.another_letter();
+        // A refusal is of one letter, so another one is sent. Why the device keeps nothing stands until it keeps this one.
+        if let Reach::Failed(Fault::Refused(why)) = &self.device
+            && is_another(&Holder::Device)
+        {
+            self.device = Reach::Trying(Fault::Refused(*why));
         }
         for (name, reach) in &mut self.others {
-            if is_another(&Holder::Other(name.clone())) {
-                reach.another_letter();
+            if let Reach::Failed(Fault::Refused(_)) = reach
+                && is_another(&Holder::Other(name.clone()))
+            {
+                *reach = Reach::Here;
             }
         }
         let network = self.network();

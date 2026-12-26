@@ -16,7 +16,7 @@ use proptest::prelude::*;
 use serde_json::{Value, json};
 use viewtree::gap::Unkept;
 use viewtree::host::{Host, Hosted};
-use viewtree::live::{self, Heard, Live, Reach, Refusal, Source, Spoken, Syncing};
+use viewtree::live::{self, Fault, Heard, Live, Reach, Refusal, Source, Spoken, Syncing};
 use viewtree::node::text;
 use viewtree::page::{Input, Reply};
 use viewtree::replica::{Computes, Store as _};
@@ -178,6 +178,7 @@ enum Step {
     Undoably(u8, u64),
     Undo(u64),
     Heard(Heard<toy::Answer, String>),
+    Device(Heard<toy::Answer, Unkept>),
 }
 
 impl Step {
@@ -189,12 +190,15 @@ impl Step {
             }
             Self::Undo(at) => live::Msg::Undo(at),
             Self::Heard(heard) => live::Msg::Heard(Spoken::Other(RECORD.to_owned(), heard)),
+            Self::Device(heard) => live::Msg::Heard(Spoken::Device(heard)),
         }
     }
 }
 
-fn step() -> impl Strategy<Value = Step> {
-    let row = || prop_oneof![0u8..6, REFUSED_FROM..REFUSED_FROM + 2];
+/// What a holder says, when it refuses for one of `why`.
+fn heard<W: Clone + std::fmt::Debug + 'static>(
+    why: &'static [W],
+) -> impl Strategy<Value = Heard<toy::Answer, W>> {
     let answer = prop::collection::vec(row(), 0..4).prop_map(|rows| {
         let mut held = Held::default();
         for row in rows {
@@ -205,18 +209,27 @@ fn step() -> impl Strategy<Value = Step> {
         place.take(&letters[&record()]);
         Heard::Took(place.answer(&[TALLY.to_owned()]))
     });
-    let heard = prop_oneof![
+    prop_oneof![
         3 => answer,
         1 => Just(Heard::Unreached),
         1 => Just(Heard::Garbled),
-        1 => Just(Heard::Refused("No.".to_owned())),
+        1 => prop::sample::select(why).prop_map(Heard::Refused),
         1 => Just(Heard::Online),
-    ];
+    ]
+}
+
+fn row() -> impl Strategy<Value = u8> {
+    prop_oneof![0u8..6, REFUSED_FROM..REFUSED_FROM + 2]
+}
+
+fn step() -> impl Strategy<Value = Step> {
+    static WORDS: [String; 1] = [String::new()];
     prop_oneof![
         3 => (row(), 0u64..99).prop_map(|(row, at)| Step::Mark(row, at)),
         1 => (row(), 0u64..99).prop_map(|(row, at)| Step::Undoably(row, at)),
         1 => (0u64..99).prop_map(Step::Undo),
-        3 => heard.prop_map(Step::Heard),
+        3 => heard(&WORDS).prop_map(Step::Heard),
+        2 => heard(&[Unkept::NoRoom, Unkept::Barred]).prop_map(Step::Device),
     ]
 }
 
@@ -232,6 +245,7 @@ proptest! {
             let Hall::Room { talk, .. } = &hall else { panic!("a message for the talk left the room") };
             prop_assert_eq!(read(talk), read(&alone));
             prop_assert_eq!(Hall::unanswered(&hall), alone.unanswered());
+            prop_assert_eq!((talk.device(), talk.other(RECORD)), (alone.device(), alone.other(RECORD)));
             let own = alone.sources();
             let sources = Hall::subscriptions(&hall);
             prop_assert_eq!(sources.iter().count(), own.iter().count());
@@ -273,7 +287,8 @@ proptest! {
                 Step::Heard(Heard::Garbled | Heard::Unreached | Heard::Refused(_))
                 | Step::Mark(..)
                 | Step::Undoably(..)
-                | Step::Undo(_) => false,
+                | Step::Undo(_)
+                | Step::Device(_) => false,
             };
             talk.step(step.msg());
             let now = told(&talk);
@@ -302,11 +317,12 @@ fn a_holder_refuses_for_its_own_reasons() {
     for spoken in [device().hears(unkept()), other().hears(words())] {
         talk.step(live::Msg::Heard(spoken.expect("its own reason")));
     }
-    let full = Reach::Refused(Unkept::NoRoom);
-    assert_eq!(talk.device(), Ok(&full));
-    assert_eq!(talk.other(RECORD), Ok(&Reach::Refused("No.".to_owned())));
+    let full = || Fault::Refused(Unkept::NoRoom);
+    assert_eq!(talk.device(), Ok(&Reach::Failed(full())));
+    let no = Fault::Refused("No.".to_owned());
+    assert_eq!(talk.other(RECORD), Ok(&Reach::Failed(no)));
     talk.step(live::Msg::Heard(Spoken::Device(Heard::Online)));
-    assert_eq!(talk.device(), Ok(&Reach::Trying));
+    assert_eq!(talk.device(), Ok(&Reach::Trying(full())));
 }
 
 fn subs(host: &mut Host<Hall>) -> Value {
