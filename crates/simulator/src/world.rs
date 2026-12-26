@@ -6,7 +6,7 @@ use viewtree::asks::Handle;
 use viewtree::host::Hosted;
 use viewtree::{Answer, Program};
 
-use crate::moves::Deed;
+use crate::moves::{Deed, Move};
 
 /// What a program asks for, as an [`Effect`]. A program that asks for nothing asks for nothing of an effect.
 pub trait Asking {
@@ -77,7 +77,11 @@ pub(crate) type Own<W> = <Told<W> as Asking>::Own;
 pub(crate) type Local<W> = <Heard<W> as Listening>::Local;
 pub(crate) type Key<W> = <Heard<W> as Listening>::Key;
 pub(crate) type From<W> = <Heard<W> as Listening>::From;
-pub(crate) type Model<W> = <<W as World>::Page as Program>::Model;
+/// What the program of `W` knows.
+pub type Model<W> = <<W as World>::Page as Program>::Model;
+
+/// A move of the system of `W`.
+pub type MoveOf<W> = Move<<W as World>::Who, <W as World>::Act, <W as World>::Event>;
 
 /// What a request that may change the server carries.
 #[derive(Debug, Clone, PartialEq)]
@@ -129,6 +133,9 @@ pub trait World: Clone {
     type Who: Copy + Ord + core::fmt::Debug;
     /// What a person can do.
     type Act: Clone + core::fmt::Debug;
+    /// What happens at the server by itself, as a job that ends or a person who changes something there. It is
+    /// [`Never`] for a server that only answers.
+    type Event: Clone + core::fmt::Debug;
 
     /// The flags the page is opened with, as JSON. `held` is what the device holds, and `now` the time in epoch ms.
     fn flags(&self, who: Self::Who, held: &Device, now: i64) -> String;
@@ -165,6 +172,9 @@ pub trait World: Clone {
         }
     }
 
+    /// The frames the server pushes because `event` happened at `now`. A held path is read again by itself.
+    fn happens(&mut self, now: i64, event: Self::Event) -> Vec<Pushed<Self::Who, From<Self>>>;
+
     /// The frames the server sends to a stream that opens, which last heard the id `after`.
     fn missed(&self, who: Self::Who, from: &From<Self>, after: &str) -> Vec<Frame> {
         let _ = (who, from, after);
@@ -178,7 +188,7 @@ pub trait World: Clone {
     }
 }
 
-/// What the law of convergence needs: a place knows a set of facts, and reads what they mean.
+/// What the laws of convergence and of keeping need: a place knows a set of facts, and reads what they mean.
 pub trait Reads: World {
     /// Something that is true from when it happened on.
     type Fact: Ord + Clone + core::fmt::Debug;
@@ -189,8 +199,8 @@ pub trait Reads: World {
 
     fn reads(&self, model: &Model<Self>) -> Self::Reading;
 
-    /// What a page of `who` reads that has `facts`, and that sees these things on its device. It is written from the facts alone and
-    /// not with the program's own functions, or the law compares the program with itself.
+    /// What a page of `who` reads that has `facts`, and that sees these things on its device. It is written
+    /// from the facts alone and not with the program's own functions, or the law compares the program with itself.
     fn meaning(
         &self,
         who: Self::Who,

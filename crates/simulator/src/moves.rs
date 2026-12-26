@@ -1,12 +1,14 @@
 use proptest::prelude::*;
-use prosopon::Keeping;
+use prosopon::{Keeping, Never};
 
 /// One thing that happens to a system. A move that names what is not there, as a parcel that arrived already or a page
 /// that is closed, changes nothing, so every list of moves is a schedule.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Move<Who, Act> {
+pub enum Move<Who, Act, Event = Never> {
     /// The person does something on their page.
     Act(Who, Act),
+    /// Something happens at the server that no page asked for.
+    Happens(Event),
     Arrive(Parcel<Who>),
     /// The parcel arrives, and a copy of it stays on its way.
     Again(Parcel<Who>),
@@ -47,16 +49,18 @@ pub enum Deed<Msg, Key> {
     Goes(String),
 }
 
-/// Schedules of up to `most` moves of `whos`, who do `acts`. Few parcels are on their way at once, so a small number
-/// names one that is there most of the time.
+/// Schedules of up to `most` moves: the application's `own`, which are what its people do and what happens at its
+/// server, among all that can come to the pages, devices and connections of `whos`. Few parcels are on their way at
+/// once, so a small number names one that is there most of the time.
 pub fn schedules<
     Who: Copy + core::fmt::Debug + 'static,
     Act: core::fmt::Debug + Clone + 'static,
+    Event: core::fmt::Debug + Clone + 'static,
 >(
     whos: &'static [Who],
-    acts: impl Strategy<Value = Act> + 'static,
+    own: impl Strategy<Value = Move<Who, Act, Event>> + 'static,
     most: usize,
-) -> impl Strategy<Value = Vec<Move<Who, Act>>> {
+) -> impl Strategy<Value = Vec<Move<Who, Act, Event>>> {
     let who = || prop::sample::select(whos);
     let parcel = || {
         prop_oneof![
@@ -68,7 +72,7 @@ pub fn schedules<
     let keeping =
         prop::sample::select(&[Keeping::Kept, Keeping::NoRoom, Keeping::Barred] as &'static [_]);
     let one = prop_oneof![
-        6 => (who(), acts).prop_map(|(who, act)| Move::Act(who, act)),
+        6 => own,
         12 => parcel().prop_map(Move::Arrive),
         2 => parcel().prop_map(Move::Again),
         2 => parcel().prop_map(Move::Lose),

@@ -5,6 +5,10 @@
 //! moves, so two schedules compose by appending, and one schedule gives one run. [`laws`] says what holds of every
 //! schedule; a schedule that breaks a law is printed as Rust, to be pasted into a test.
 //!
+//! An application gives its server and its people as a [`World`]: what a person can do, what the server answers, and what
+//! happens at the server by itself. The rest of a schedule, which is the network, the devices, the pages and time, is
+//! the same for every application.
+//!
 //! A program runs here behind the same JSON as in the browser: it is told inputs as text and its effects and listeners
 //! are read back. `system.rs` says what each effect and each listener means, in two total matches.
 //!
@@ -23,4 +27,6 @@ mod world;
 pub use moves::{Deed, Move, Parcel, schedules};
 pub use page::Line;
 pub use system::System;
-pub use world::{Asking, Frame, Listening, Page, Pushed, Reads, Request, Served, World};
+pub use world::{
+    Asking, Frame, Listening, Model, MoveOf, Page, Pushed, Reads, Request, Served, World,
+};

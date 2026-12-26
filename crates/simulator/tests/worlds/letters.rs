@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use components::{By, Message, Reached};
 use prodrome::event::Hash;
-use prosopon::{Device, Thing};
+use prosopon::{Device, Never, Thing};
 use prosopon_talk::letters::{Letters, Msg, message, path};
 use prosopon_talk::pair::{Has, Side};
 use serde_json::json;
@@ -41,13 +41,14 @@ impl World for Relay {
     type Page = Letters;
     type Who = Who;
     type Act = Write;
+    type Event = Never;
 
     fn flags(&self, who: Who, held: &Device, _: i64) -> String {
         let seeds = ["a", "b", "c"].map(|seed| seed.repeat(64));
         json!({ "who": who.side(), "seeds": seeds, "device": held }).to_string()
     }
 
-    fn acts(&self, _: Who, Write(words): &Write) -> Vec<Deed<Msg, prosopon::Never>> {
+    fn acts(&self, _: Who, Write(words): &Write) -> Vec<Deed<Msg, Never>> {
         vec![
             Deed::Tells(Msg::Typed((*words).to_owned())),
             Deed::Tells(Msg::Send),
@@ -61,12 +62,7 @@ impl World for Relay {
         }
     }
 
-    fn serve(
-        &mut self,
-        _: Who,
-        _: i64,
-        request: Request<String, prosopon::Never>,
-    ) -> Served<Who, String> {
+    fn serve(&mut self, _: Who, _: i64, request: Request<String, Never>) -> Served<Who, String> {
         match request {
             Request::Post { path: to, body } => Served {
                 answer: Answer::Done {
@@ -87,6 +83,10 @@ impl World for Relay {
             },
             Request::Own(never) => match never {},
         }
+    }
+
+    fn happens(&mut self, _: i64, event: Never) -> Vec<Pushed<Who, String>> {
+        match event {}
     }
 }
 

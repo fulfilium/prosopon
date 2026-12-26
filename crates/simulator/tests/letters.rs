@@ -12,7 +12,12 @@ use worlds::letters::{Relay, Write};
 
 fn any(whos: &'static [Who]) -> impl Strategy<Value = Vec<Move<Who, Write>>> {
     let words = prop::sample::select(&["Hi", "Tea?", "At five"] as &'static [_]);
-    schedules(whos, words.prop_map(Write), 40)
+    let writes = (prop::sample::select(whos), words);
+    schedules(
+        whos,
+        writes.prop_map(|(who, words)| Act(who, Write(words))),
+        40,
+    )
 }
 
 proptest! {
@@ -33,6 +38,11 @@ proptest! {
     fn two_tabs_read_the_same_on_a_device_that_keeps(mut schedule in any(&[Ada, AdaToo, Bo])) {
         schedule.retain(|happens| !matches!(happens, Device(..)));
         laws::converges(&Relay, &schedule);
+    }
+
+    #[test]
+    fn nothing_is_lost(schedule in any(&[Ada, AdaToo, Bo])) {
+        laws::keeps(&Relay, &schedule);
     }
 }
 

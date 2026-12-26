@@ -7,7 +7,9 @@ use viewtree::{Answer, SubPatch, Text, Whose};
 use crate::moves::{Deed, Move, Parcel};
 use crate::page::{Asked, Line, Page, Source, Step, Told, printed, spelled};
 use crate::store::{Known, Store};
-use crate::world::{Body, Frame, From, Key, Local, Model, Own, Request, Served, World};
+use crate::world::{
+    Body, Frame, From, Key, Local, Model, MoveOf, Own, Pushed, Request, Served, World,
+};
 
 /// When every run begins, in epoch ms.
 const BEGINS: i64 = 1_800_000_000_000;
@@ -15,7 +17,10 @@ const BEGINS: i64 = 1_800_000_000_000;
 /// Between two animation frames, in ms.
 const FRAME: i64 = 16;
 
-/// How many moves [`System::settle`] makes before it says that the system never rests.
+/// How long [`System::settle`] lets a system run, in ms.
+const CALM: i64 = 60_000;
+
+/// How many parcels may arrive at one instant before [`System::settle`] says that this never ends.
 const RESTLESS: usize = 10_000;
 
 /// A server, its places and their devices, what is on its way between them, and the time.
@@ -181,36 +186,44 @@ impl<W: World> System<W> {
 
     /// The system after `schedule`: a left fold, so running two schedules is running the one that appends them.
     #[must_use]
-    pub fn run(self, schedule: impl IntoIterator<Item = Move<W::Who, W::Act>>) -> Self {
+    pub fn run(self, schedule: impl IntoIterator<Item = MoveOf<W>>) -> Self {
         schedule.into_iter().fold(self, Self::after)
     }
 
-    /// The system once every connection is back, everything on its way has arrived and no timer is left to ring.
+    /// The system after one minute in which every connection is there and everything arrives as soon as it is sent.
+    /// Timers ring in it at their time, so a page that shows a clock settles as well.
     ///
     /// # Panics
-    /// It never comes to that, as when each answer makes the program ask again at once.
+    /// Something was always on its way, as when each answer makes the program ask again at once.
     #[must_use]
     pub fn settle(self) -> Self {
-        let whos: Vec<_> = self.places.keys().copied().collect();
+        let whos = self.places();
         let mut system = self.run(whos.into_iter().map(Move::Back));
-        for _ in 0..RESTLESS {
-            match system.due() {
-                Some(due) => system = system.after(due),
-                None => return system,
+        let end = system.now + CALM;
+        let mut since = 0;
+        loop {
+            let arrives = system.on_their_way().next();
+            if let Some(parcel) = arrives {
+                assert!(
+                    since < RESTLESS,
+                    "{since} parcels arrived and no time passed"
+                );
+                since += 1;
+                system = system.after(Move::Arrive(parcel));
+            } else if system.now < end {
+                let rings = system.alarms.first_key_value().map(|((at, _), _)| *at);
+                since = 0;
+                system.wait(rings.map_or(end, |at| at.min(end)));
+                system.read_mail();
+            } else {
+                return system;
             }
         }
-        panic!("the system still moves after {RESTLESS} moves");
     }
 
-    /// What happens next by itself.
-    fn due(&self) -> Option<Move<W::Who, W::Act>> {
-        let rings = || {
-            self.alarms
-                .iter()
-                .find(|(_, alarm)| matches!(alarm.ring, Ring::Once))
-                .map(|((at, _), _)| Move::Wait(u32::try_from(at - self.now).unwrap_or(u32::MAX)))
-        };
-        self.on_their_way().next().map(Move::Arrive).or_else(rings)
+    /// Every place that anything ever happened at.
+    pub(crate) fn places(&self) -> Vec<W::Who> {
+        self.places.keys().copied().collect()
     }
 
     /// The parcels that can arrive now.
@@ -278,9 +291,13 @@ impl<W: World> System<W> {
         &self.world
     }
 
-    fn after(mut self, happens: Move<W::Who, W::Act>) -> Self {
+    fn after(mut self, happens: MoveOf<W>) -> Self {
         match happens {
             Move::Act(who, act) => self.act(who, &act),
+            Move::Happens(event) => {
+                let pushed = self.world.happens(self.now, event);
+                self.push(pushed);
+            }
             Move::Arrive(parcel) => self.arrive(parcel, Leaves::Nothing),
             Move::Again(parcel) => self.arrive(parcel, Leaves::Copy),
             Move::Lose(parcel) => self.lose(parcel),
@@ -291,11 +308,7 @@ impl<W: World> System<W> {
                     self.connect(who);
                 }
             }
-            Move::Wait(ms) => {
-                let until = self.now + i64::from(ms);
-                self.ring(until);
-                self.now = until;
-            }
+            Move::Wait(ms) => self.wait(self.now + i64::from(ms)),
             Move::Open(who) => self.start(who),
             Move::Close(who) => {
                 self.leave(who);
@@ -406,26 +419,31 @@ impl<W: World> System<W> {
             Wants::Read(path) => self.world.read(who, &path),
             Wants::Serve(request) => {
                 let Served { answer, pushed } = self.world.serve(who, self.now, request);
-                for push in pushed {
-                    let place = self.place(push.to);
-                    let hear: Vec<_> = place
-                        .listeners()
-                        .filter(|(_, listener)| {
-                            matches!(listener, Listener::Stream { from, .. } if *from == push.from)
-                        })
-                        .map(|(ask, _)| (ask, Coming::Frame(push.frame.clone())))
-                        .collect();
-                    if let Link::Joined = place.link {
-                        place.down.extend(hear);
-                    }
-                }
-                self.look_at_the_server();
+                self.push(pushed);
                 answer
             }
         };
         if !asks.is_empty() {
             self.place(who).back.push_back((asks, answer));
         }
+    }
+
+    /// Sends what the server pushes once it changed, and what the held paths read since.
+    fn push(&mut self, pushed: Vec<Pushed<W::Who, From<W>>>) {
+        for push in pushed {
+            let place = self.place(push.to);
+            let hear: Vec<_> = place
+                .listeners()
+                .filter(|(_, listener)| {
+                    matches!(listener, Listener::Stream { from, .. } if *from == push.from)
+                })
+                .map(|(ask, _)| (ask, Coming::Frame(push.frame.clone())))
+                .collect();
+            if let Link::Joined = place.link {
+                place.down.extend(hear);
+            }
+        }
+        self.look_at_the_server();
     }
 
     /// Sends each held path that reads otherwise than when it was last sent.
@@ -602,6 +620,11 @@ impl<W: World> System<W> {
     fn alarm(&mut self, at: i64, alarm: Alarm<W::Who>) {
         self.alarms.insert((at, self.set), alarm);
         self.set += 1;
+    }
+
+    fn wait(&mut self, until: i64) {
+        self.ring(until);
+        self.now = until;
     }
 
     /// Rings each alarm that is due by `until`, at its own time.

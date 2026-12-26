@@ -1,5 +1,5 @@
 # Changelog
 
-- `simulator` runs whole systems in a plain test: programs of `Effect`, `Sub` and `Input` on their devices, a server that you give as a `World`, the network between them and the time. A schedule is a list of `Move`s and `System::run` is a fold over it. `laws::replays` and `laws::converges` hold for every schedule of a system, and `schedules` makes schedules for a property test, which prints the shortest one that fails.
+- `simulator` runs whole systems in a plain test: programs of `Effect`, `Sub` and `Input` on their devices, a server that you give as a `World`, the network between them and the time. A schedule is a list of `Move`s and `System::run` is a fold over it. What the server does by itself is a move too. `laws::replays`, `laws::converges` and `laws::keeps` (no page loses what any page knew) are properties of every schedule, and `schedules` makes schedules for a property test, which prints the shortest one that fails.
 - `Input`, `Reply` and the types inside them are written as JSON too, in the form in which they are read.
 - `viewtree::host::Host` can be driven from Rust: `told`, `listeners`, `model` and `sent` give what the browser host reads as text, and take a message of the program's own.
