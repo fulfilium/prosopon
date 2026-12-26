@@ -29,6 +29,7 @@ mod put;
 mod px;
 mod running;
 mod saved;
+mod switch;
 mod tree;
 mod walk;
 
@@ -36,7 +37,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 pub use act::{Act, Dir, act};
-pub use address::{parse, print};
+pub use address::{go, parse, print};
 pub use arrange::arrange;
 pub use arranged::{Arranged, At, Crumb, Divider, Opens, Placed, Row, Stop};
 pub use entry::{Entry, entry};
@@ -50,6 +51,7 @@ pub use policy::{Beside, Policy};
 pub use px::{Px, Rect, Viewport};
 pub use running::{Fate, Running, Wanted, kept};
 pub use saved::{load, save};
+pub use switch::switch;
 pub use tree::Tree;
 
 /// The root's children are the workspaces. Below the root, every node has two children or more.

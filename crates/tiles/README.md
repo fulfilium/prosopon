@@ -83,6 +83,17 @@ crumb row stands.
 - `Address: Home` adds a printed form; `print` and `parse` then keep the whole tree in a string. A
   share prints as its decimal weight, and one prints nothing.
 
+## Between workspaces
+
+A workspace is named by the page it was declared with, and the root's crumbs carry that page
+whatever is open, so no two workspaces are declared with one page. An open never leaves the focused
+workspace. `switch(tiles, page)` goes to the workspace declared with `page`: another one as it was
+left, the focused one back to its home. `go(address, tiles)` is a press outside every page: a tree
+is read as `parse` reads it, a workspace's page is a switch, any other page is followed from the
+focused workspace, and a string that names no page moves nothing. `parse` reads an address that
+stands alone, so it starts from the declared homes. `print` writes the bare head only where both
+read it back as the same tree, and the whole tree otherwise.
+
 ## A history of trees
 
 `entry(&from, &to, viewport, &measures)` says how a host's history takes a move: `Entry::Replace`
