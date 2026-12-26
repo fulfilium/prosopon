@@ -1800,7 +1800,7 @@ body:has(#view.tiled) {
 }
 
 /* One item of a list (`item`): a title over its facts, and at most one press. An item that opens draws its title as
-   the button or link, whose `::after` covers the row, so the whole row is the one target; the press stands above it. */
+   the button or link, whose `::after` covers the row, so the whole row is the one target; a press that still sends stands above it. */
 .item {
   position: relative;
   display: grid;
@@ -1955,6 +1955,12 @@ body:has(#view.tiled) {
 
 .item-spent {
   visibility: hidden;
+}
+
+/* It may still wait for the answer to the press that spent it, and the spinner would be seen. */
+.item-spent[aria-busy="true"]::before,
+.item-spent[aria-busy="true"]::after {
+  content: none;
 }
 
 /* An item that opens in place (`unfolds`): a control at the leading edge, a title over its facts, and the body under

@@ -82,8 +82,8 @@ impl<A: Clone + 'static> Item<A> {
         self
     }
 
-    /// The press once it has nothing left to send: its room stays, so nothing in the list moves, and it is not seen,
-    /// tapped, focused or read aloud. A tap there opens an item that [`Item::opens`].
+    /// The press once it has nothing left to send. Given the label the press had, its room stays, so nothing in the list
+    /// moves. It is not seen, tapped, focused or read aloud, and a tap there opens an item that [`Item::opens`].
     #[must_use]
     pub fn spent(mut self, label: impl Into<String>) -> Self {
         self.press = Some((label.into(), Press::Spent));
@@ -105,14 +105,12 @@ impl<A: Clone + 'static> Item<A> {
             ),
         };
         let press = self.press.map(|(label, press)| {
-            let (key, class, go) = match press {
-                Press::Sends(act) => ("press", "button item-press tap", Some(Go::Act(act))),
-                // Its own key makes it a new element, without the busy mark a host put on the one that was pressed: that
-                // mark is seen through `visibility: hidden`.
-                Press::Spent => ("spent", "button item-press item-spent tap", None),
+            let (class, go) = match press {
+                Press::Sends(act) => ("button item-press tap", Some(Go::Act(act))),
+                Press::Spent => ("button item-press item-spent tap", None),
             };
             let button = Go::tap(go, class, vec![text(label)], |e, _| e);
-            (key.to_owned(), button)
+            ("press".to_owned(), button)
         });
         let measure = self.measure.into_iter().flat_map(|(value, places)| {
             let scale = places.draw().map(|scale| ("scale".to_owned(), scale));
