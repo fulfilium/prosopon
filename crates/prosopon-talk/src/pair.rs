@@ -163,7 +163,9 @@ impl Pair {
         let key = |side: Side| Ok::<_, String>((actor(side)?, self.public(side)));
         let keys = [key(Side::Ada)?, key(Side::Bo)?];
         let begins = [Envelope::Genesis(self.start.clone())].into_iter();
-        Ok(begins.chain(added(&self.start, &self.root, &keys)).collect())
+        Ok(begins
+            .chain(added(&self.start, &self.root, &keys))
+            .collect())
     }
 
     /// What `side` has when it has `objects`.

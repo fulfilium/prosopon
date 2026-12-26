@@ -1,14 +1,14 @@
 //! The one module that touches a program's runtime. A page is driven as the browser host drives it: each input and each
 //! reply crosses as JSON, and the effects and the changes to the listeners are taken after every step.
 
-use prosopon::{Effect, Input, Name, Never, Reply, Sub};
+use prosopon::{Effect, Input, Name, Reply};
 use serde::Serialize;
 use viewtree::asks::Handle;
 use viewtree::host::Host;
 use viewtree::kit::Reading;
 use viewtree::{Answer, Beside, SubPatch, Text, Whose};
 
-use crate::world::{Asking, Body, From, Key, Listening, Local, Model, Own, World};
+use crate::world::{Asking, Body, From, Key, Listening, Listens, Local, Model, Own, Way, World};
 
 /// One line of what happened at a place, as JSON where the browser host has it as JSON. Two runs are one run when their
 /// lines are the same, and the browser agrees with the simulator when its lines are.
@@ -39,9 +39,34 @@ pub enum Line {
 
 /// What a program is told by what is around it.
 pub(crate) enum Told {
-    Input(Input<Never, Handle, Handle, Handle, Beside>),
+    Input(Input<serde_json::Value, Handle, Handle, Handle, Beside>),
     Reply(Reply<Handle, Handle>, Text),
     Wrote(Name),
+    Holder(OfHolder),
+    /// What a holder of the page's store said at this time.
+    Stored {
+        ask: Handle,
+        at: i64,
+        whose: Whose,
+        line: prosopon::Line,
+    },
+}
+
+/// What a page of `viewtree::page` is told beside the inputs of `prosopon`: as its `Input` and its `Press` read it.
+#[derive(Serialize)]
+#[serde(tag = "type")]
+pub(crate) enum OfHolder {
+    Unreached { ask: Handle },
+    Refused { ask: Handle, words: String },
+    Online { ask: Handle },
+    Undo { ask: Handle },
+}
+
+/// As the `Reply` of `viewtree::page` reads it.
+#[derive(Serialize)]
+#[serde(tag = "type")]
+enum Reads {
+    Stored { ask: Handle, at: i64, whose: Whose },
 }
 
 impl Told {
@@ -85,7 +110,7 @@ fn aside(answer: Answer) -> Result<Text, Answer<Beside>> {
     }
 }
 
-pub(crate) type Source<W> = Sub<Local<W>, Key<W>, From<W>>;
+pub(crate) type Source<W> = Listens<Local<W>, Key<W>, From<W>, Way<W>>;
 pub(crate) type Asked<W> = Effect<Handle, Body<W>, Own<W>>;
 
 /// What a step of a program asks of the interpreter: the changes to the listeners, to be made first, and the effects.
@@ -110,6 +135,8 @@ pub(crate) fn printed(value: &impl Serialize) -> String {
     serde_json::to_string(value).expect("what crosses to a program prints as JSON")
 }
 
+type Patches = Result<Option<Vec<u8>>, String>;
+
 impl<W: World> Page<W> {
     pub(crate) fn open(flags: String, log: &mut Vec<Line>) -> (Self, Step<W>) {
         let (host, patches) =
@@ -132,18 +159,17 @@ impl<W: World> Page<W> {
 
     pub(crate) fn tell(&mut self, told: Told, log: &mut Vec<Line>) -> Step<W> {
         let patches = match told {
-            Told::Input(input) => {
-                let input = printed(&input);
-                let patches = self.0.input(&input);
-                log.push(Line::Input { input });
-                patches
-            }
-            Told::Reply(reply, body) => {
-                let reply = printed(&reply);
-                let patches = self.0.reply(&reply, body.bytes().to_vec());
-                let body = String::from_utf8_lossy(body.bytes()).into_owned();
-                log.push(Line::Reply { reply, body });
-                patches
+            Told::Input(input) => self.input(printed(&input), log),
+            Told::Holder(input) => self.input(printed(&input), log),
+            Told::Reply(reply, body) => self.reply(printed(&reply), body.bytes(), log),
+            Told::Stored {
+                ask,
+                at,
+                whose,
+                line,
+            } => {
+                let reply = Reads::Stored { ask, at, whose };
+                self.reply(printed(&reply), printed(&line).as_bytes(), log)
             }
             Told::Wrote(name) => {
                 let name = spelled(&name);
@@ -153,6 +179,19 @@ impl<W: World> Page<W> {
         };
         let patches = patches.unwrap_or_else(|refused| panic!("the program cannot read {refused}"));
         self.step(patches, log)
+    }
+
+    fn input(&mut self, input: String, log: &mut Vec<Line>) -> Patches {
+        let patches = self.0.input(&input);
+        log.push(Line::Input { input });
+        patches
+    }
+
+    fn reply(&mut self, reply: String, body: &[u8], log: &mut Vec<Line>) -> Patches {
+        let patches = self.0.reply(&reply, body.to_vec());
+        let body = String::from_utf8_lossy(body).into_owned();
+        log.push(Line::Reply { reply, body });
+        patches
     }
 
     pub(crate) fn model(&self) -> &Model<W> {
@@ -172,7 +211,7 @@ impl<W: World> Page<W> {
                 .map(|change| match change {
                     SubPatch::Start { slot, source } => SubPatch::Start {
                         slot,
-                        source: source.source(),
+                        source: W::Hears::from(source).source(),
                     },
                     SubPatch::Stop { slot } => SubPatch::Stop { slot },
                 })

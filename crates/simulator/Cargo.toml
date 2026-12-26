@@ -13,6 +13,7 @@ path = "src/lib.rs"
 
 [dependencies]
 prosopon = { path = "../prosopon" }
+prodrome_json.workspace = true
 proptest.workspace = true
 serde.workspace = true
 serde_json.workspace = true

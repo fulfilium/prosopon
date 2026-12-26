@@ -2782,6 +2782,7 @@ version = "0.0.0"
 dependencies = [
  "components",
  "prodrome-core",
+ "prodrome-json",
  "proptest",
  "prosopon",
  "prosopon-example",

@@ -4,4 +4,5 @@
 - `Input`, `Reply` and the types inside them are written as JSON too, in the form in which they are read.
 - `viewtree::host::Host` can be driven from Rust: `told`, `listeners`, `model` and `sent` give what the browser host reads as text, and take a message of the program's own.
 - The browser plays what the simulator ran: `web/e2e/tape.test.ts` takes the five runs that `crates/simulator/examples/tapes.rs` prints, and after each of their moves each program was told the same and has asked for the same.
-- `effects.posted(path, body)` posts JSON and gives the answer of a `Post`, for a host that sends to its own server.
+- `simulator` runs a page of `viewtree::page` too. The device is one holder. Where a letter to another holder goes, and where that holder's letters come from, is `World::mail`. A program whose sources are a sum says with `Listening` which are the page's.
+- `Line` is written as JSON too.

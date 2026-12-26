@@ -125,11 +125,7 @@ fn act(known: &Known<State>, act: Act) -> (Update<State>, Vec<Effect>) {
             (State::draft(String::new()), vec![time])
         }
         Act::Timed(words, at) => {
-            let id = format!(
-                "{at} {} to {}",
-                known.said.value.len(),
-                known.with.value
-            );
+            let id = format!("{at} {} to {}", known.said.value.len(), known.with.value);
             (State::now(at).then(State::said((id, words))), Vec::new())
         }
         Act::Tapped => (Update::none(), Vec::new()),
@@ -149,7 +145,12 @@ fn view(known: &Known<State>) -> Node<Act> {
         |(_, name)| name.to_hex(),
         |_, ()| Act::Tapped,
     );
-    let field = Field::new("write", "Write a message", Keyed::Line { most: None }, draft);
+    let field = Field::new(
+        "write",
+        "Write a message",
+        Keyed::Line { most: None },
+        draft,
+    );
     let send = if draft.trim().is_empty() {
         Err("Write a message first".into())
     } else {
@@ -164,7 +165,7 @@ fn view(known: &Known<State>) -> Node<Act> {
 }
 
 /// How a message reads to the one who writes to `with`.
-fn row<K>(_: &K, message: &Message, with: &String) -> components::Message {
+pub fn row<K>(_: &K, message: &Message, with: &String) -> components::Message {
     let by = if message.by.name() == with {
         By::Other(with.clone())
     } else {

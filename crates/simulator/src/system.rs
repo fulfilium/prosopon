@@ -1,14 +1,19 @@
+mod line;
+
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use prosopon::{Asks, Device, Effect, Input, Keeping, Sub, Thing};
+use prosopon::{Asks, Device, Effect, Input, Keeping, Name, Root, Sub, Thing};
 use viewtree::asks::Handle;
+use viewtree::state::Holder;
 use viewtree::{Answer, SubPatch, Text, Whose};
 
+pub(crate) use self::line::Hears;
+use self::line::Posted;
 use crate::moves::{Deed, Move, Parcel};
-use crate::page::{Asked, Line, Page, Source, Step, Told, printed, spelled};
+use crate::page::{Asked, Line, OfHolder, Page, Source, Step, Told, printed, spelled};
 use crate::store::{Known, Sight, Store};
 use crate::world::{
-    Body, Frame, From, Key, Local, Model, MoveOf, Own, Pushed, Request, Served, World,
+    Body, Frame, From, Key, Listens, Local, Model, MoveOf, Own, Pushed, Request, Served, World,
 };
 
 /// When every run begins, in epoch ms.
@@ -40,7 +45,7 @@ pub struct System<W: World> {
     /// How many alarms were ever set.
     set: usize,
     /// What pages are to be told, each after the turn it came from.
-    mail: VecDeque<(W::Who, Mail)>,
+    mail: VecDeque<(W::Who, Word)>,
 }
 
 struct Place<W: World> {
@@ -49,8 +54,8 @@ struct Place<W: World> {
     /// The requests on their way, the oldest first.
     up: VecDeque<Sent<W>>,
     /// The answers on their way, the oldest first.
-    back: VecDeque<(Vec<Handle>, Answer)>,
-    down: VecDeque<(Handle, Coming)>,
+    back: VecDeque<(Waits, Answer)>,
+    down: VecDeque<(Ear, Coming)>,
     log: Vec<Line>,
 }
 
@@ -62,7 +67,10 @@ enum Shown<W: World> {
 struct Open<W: World> {
     page: Page<W>,
     device: Sight,
+    /// What the device held when the page was opened.
+    held: Vec<Thing>,
     listeners: BTreeMap<Handle, Listener<W>>,
+    lines: BTreeMap<Holder, line::Line<From<W>>>,
 }
 
 enum Listener<W: World> {
@@ -85,6 +93,10 @@ enum Listener<W: World> {
     },
     Device(Known),
     Keys(BTreeSet<Key<W>>),
+    /// What the page says to this holder of its store.
+    Line(Holder),
+    /// The offer to undo.
+    Undo,
 }
 
 #[derive(Clone, Copy)]
@@ -93,16 +105,34 @@ enum Link {
     Cut,
 }
 
-/// A request, and the asks of the page that wait for its answer: none for a copy, and none once the page is closed.
+/// A request, and what waits for its answer.
 struct Sent<W: World> {
-    asks: Vec<Handle>,
+    waits: Waits,
     wants: Wants<W>,
+}
+
+enum Waits {
+    /// The page, under these asks: none for a copy, and none once the page is closed.
+    Asks(Vec<Handle>),
+    /// The line to this holder, for the letter that went out in the opening of this number.
+    Letter { holder: Holder, opening: usize },
+}
+
+impl Waits {
+    const NOBODY: Self = Self::Asks(Vec::new());
+}
+
+/// What hears what comes down.
+#[derive(Clone, PartialEq, Eq)]
+enum Ear {
+    Ask(Handle),
+    Line(Holder),
 }
 
 #[derive(Clone)]
 enum Wants<W: World> {
     Read(String),
-    Serve(Request<Body<W>, Own<W>>),
+    Serve(Request<Body<W>, Own<W>, From<W>>),
 }
 
 #[derive(Clone)]
@@ -112,8 +142,10 @@ enum Coming {
     Reading(Answer),
 }
 
-enum Mail {
+enum Word {
     Told(Told),
+    /// For the line to this holder, which tells the page what comes of it.
+    Line(Holder, Hears),
     /// The set the page's device kept was forgotten, so the page starts again.
     Restart,
 }
@@ -127,6 +159,8 @@ struct Alarm<Who> {
 enum Ring {
     Once,
     EachFrame,
+    /// The network is worth another try.
+    Online,
 }
 
 /// What the browser makes of a server's answer: one with a status of 500 or more is no verdict.
@@ -301,6 +335,7 @@ impl<W: World> System<W> {
             Move::Back(who) => {
                 if let Link::Cut = self.place(who).link {
                     self.place(who).link = Link::Joined;
+                    self.online(who);
                     self.connect(who);
                 }
             }
@@ -334,7 +369,7 @@ impl<W: World> System<W> {
     }
 
     fn tell(&mut self, who: W::Who, told: Told) {
-        self.mail.push_back((who, Mail::Told(told)));
+        self.mail.push_back((who, Word::Told(told)));
     }
 
     /// Tells each page what waits for it, and does what it asks then.
@@ -344,14 +379,18 @@ impl<W: World> System<W> {
             ends(turns, "turns followed");
             turns += 1;
             match mail {
-                Mail::Told(told) => {
-                    if let Some((open, log)) = self.place(who).open() {
-                        let step = open.page.tell(told, log);
-                        self.perform(who, step);
-                    }
-                }
-                Mail::Restart => self.start(who),
+                Word::Told(told) => self.hand(who, told),
+                Word::Line(holder, hears) => self.hears(who, &holder, hears),
+                Word::Restart => self.start(who),
             }
+        }
+    }
+
+    /// Tells the page of `who` now, and does what it asks then.
+    fn hand(&mut self, who: W::Who, told: Told) {
+        if let Some((open, log)) = self.place(who).open() {
+            let step = open.page.tell(told, log);
+            self.perform(who, step);
         }
     }
 
@@ -366,6 +405,15 @@ impl<W: World> System<W> {
                     self.perform(who, step);
                 }
                 Deed::Goes(hash) => self.tell(who, Told::Input(Input::Moved { hash })),
+                Deed::Undoes => {
+                    let offers = |(_, listener): &(Handle, &mut Listener<W>)| {
+                        matches!(listener, Listener::Undo)
+                    };
+                    let offer = self.place(who).listeners().find(offers);
+                    if let Some(ask) = offer.map(|(ask, _)| ask) {
+                        self.tell(who, Told::Holder(OfHolder::Undo { ask }));
+                    }
+                }
                 Deed::Presses(key) => {
                     let frame = spelled(&key);
                     let hear: Vec<_> = self
@@ -403,13 +451,13 @@ impl<W: World> System<W> {
                 }
             }
             Parcel::Answer(who, n) => {
-                if let Some((asks, answer)) = self.place(who).back.remove(n) {
-                    self.answer(who, asks, &answer);
+                if let Some((waits, answer)) = self.place(who).back.remove(n) {
+                    self.answer(who, waits, &answer);
                 }
             }
             Parcel::Frame(who) => {
-                if let Some((ask, coming)) = self.place(who).down.pop_front() {
-                    self.comes(who, ask, coming);
+                if let Some((ear, coming)) = self.place(who).down.pop_front() {
+                    self.comes(who, &ear, coming);
                 }
             }
         }
@@ -422,7 +470,7 @@ impl<W: World> System<W> {
             Parcel::Request(who, n) => {
                 if let Some(sent) = self.place(who).up.get(n) {
                     let copy = Sent {
-                        asks: Vec::new(),
+                        waits: Waits::NOBODY,
                         wants: sent.wants.clone(),
                     };
                     self.serve(who, copy);
@@ -430,14 +478,14 @@ impl<W: World> System<W> {
             }
             Parcel::Answer(..) => self.arrive(parcel),
             Parcel::Frame(who) => {
-                if let Some((ask, coming)) = self.place(who).down.front().cloned() {
-                    self.comes(who, ask, coming);
+                if let Some((ear, coming)) = self.place(who).down.front().cloned() {
+                    self.comes(who, &ear, coming);
                 }
             }
         }
     }
 
-    fn serve(&mut self, who: W::Who, Sent { asks, wants }: Sent<W>) {
+    fn serve(&mut self, who: W::Who, Sent { waits, wants }: Sent<W>) {
         let answer = match wants {
             Wants::Read(path) => self.world.read(who, &path),
             Wants::Serve(request) => {
@@ -446,8 +494,12 @@ impl<W: World> System<W> {
                 answer
             }
         };
-        if !asks.is_empty() {
-            self.place(who).back.push_back((asks, heard(answer)));
+        let awaited = match &waits {
+            Waits::Asks(asks) => !asks.is_empty(),
+            Waits::Letter { .. } => true,
+        };
+        if awaited {
+            self.place(who).back.push_back((waits, heard(answer)));
         }
     }
 
@@ -455,15 +507,17 @@ impl<W: World> System<W> {
     fn push(&mut self, pushed: Vec<Pushed<W::Who, From<W>>>) {
         for push in pushed {
             let place = self.place(push.to);
-            let hear: Vec<_> = place
-                .listeners()
-                .filter(|(_, listener)| {
-                    matches!(listener, Listener::Stream { from, .. } if *from == push.from)
-                })
-                .map(|(ask, _)| (ask, Coming::Frame(push.frame.clone())))
-                .collect();
+            let streams = place.listeners().filter(|(_, listener)| {
+                matches!(listener, Listener::Stream { from, .. } if *from == push.from)
+            });
+            let mut hear: Vec<_> = streams.map(|(ask, _)| Ear::Ask(ask)).collect();
+            if let Some((open, _)) = place.open() {
+                let lines = line::lines(open, |line| line.listens_to(&push.from));
+                hear.extend(lines.into_iter().map(Ear::Line));
+            }
             if let Link::Joined = place.link {
-                place.down.extend(hear);
+                let frame = |ear| (ear, Coming::Frame(push.frame.clone()));
+                place.down.extend(hear.into_iter().map(frame));
             }
         }
         self.look_at_the_server();
@@ -480,20 +534,38 @@ impl<W: World> System<W> {
                     let now = heard(self.world.read(who, path));
                     if *last != now {
                         last.clone_from(&now);
-                        place.down.push_back((ask, Coming::Reading(now)));
+                        place.down.push_back((Ear::Ask(ask), Coming::Reading(now)));
                     }
                 }
             }
         }
     }
 
-    fn answer(&mut self, who: W::Who, asks: Vec<Handle>, answer: &Answer) {
-        for ask in asks {
-            self.tell(who, Told::answered(ask, answer.clone()));
+    fn answer(&mut self, who: W::Who, waits: Waits, answer: &Answer) {
+        match waits {
+            Waits::Asks(asks) => {
+                for ask in asks {
+                    self.tell(who, Told::answered(ask, answer.clone()));
+                }
+            }
+            Waits::Letter { holder, opening } => {
+                let word = match answer {
+                    Answer::Done { .. } => Posted::Done,
+                    Answer::Refused { words, .. } => Posted::Refused(words.clone()),
+                    Answer::Unreached => Posted::Unreached,
+                };
+                self.tells_line(who, &holder, Hears::Posted { opening, word });
+            }
         }
     }
 
-    fn comes(&mut self, who: W::Who, ask: Handle, coming: Coming) {
+    fn comes(&mut self, who: W::Who, ear: &Ear, coming: Coming) {
+        let ask = match (ear, &coming) {
+            (Ear::Ask(ask), _) => *ask,
+            (Ear::Line(holder), Coming::Frame(frame)) => return self.brings(who, holder, frame),
+            // Only a held path is read.
+            (Ear::Line(_), Coming::Reading(_)) => return,
+        };
         let told = match coming {
             Coming::Reading(answer) => Told::held(ask, answer),
             Coming::Frame(Frame { id, words }) => {
@@ -510,7 +582,9 @@ impl<W: World> System<W> {
                         Listener::Hold { .. }
                         | Listener::Watch { .. }
                         | Listener::Device(_)
-                        | Listener::Keys(_),
+                        | Listener::Keys(_)
+                        | Listener::Line(_)
+                        | Listener::Undo,
                     )
                     | None => return,
                 };
@@ -529,13 +603,13 @@ impl<W: World> System<W> {
     fn lose(&mut self, parcel: Parcel<W::Who>) {
         match parcel {
             Parcel::Request(who, n) => {
-                if let Some(Sent { asks, .. }) = self.place(who).up.remove(n) {
-                    self.answer(who, asks, &Answer::Unreached);
+                if let Some(Sent { waits, .. }) = self.place(who).up.remove(n) {
+                    self.answer(who, waits, &Answer::Unreached);
                 }
             }
             Parcel::Answer(who, n) => {
-                if let Some((asks, _)) = self.place(who).back.remove(n) {
-                    self.answer(who, asks, &Answer::Unreached);
+                if let Some((waits, _)) = self.place(who).back.remove(n) {
+                    self.answer(who, waits, &Answer::Unreached);
                 }
             }
             Parcel::Frame(who) => {
@@ -555,11 +629,11 @@ impl<W: World> System<W> {
         place.down.clear();
         let up = std::mem::take(&mut place.up)
             .into_iter()
-            .map(|sent| sent.asks);
+            .map(|sent| sent.waits);
         let back = std::mem::take(&mut place.back)
             .into_iter()
-            .map(|(asks, _)| asks);
-        let waiting: Vec<_> = up.chain(back).flatten().collect();
+            .map(|(waits, _)| waits);
+        let waiting: Vec<_> = up.chain(back).collect();
         let mut lost = Vec::new();
         for (ask, listener) in place.listeners() {
             if let Listener::Stream { since, .. } = listener {
@@ -570,7 +644,31 @@ impl<W: World> System<W> {
         for ask in lost {
             self.tell(who, Told::Input(Input::Lost { ask }));
         }
-        self.answer(who, waiting, &Answer::Unreached);
+        for holder in self.dialled(who) {
+            self.tells_line(who, &holder, Hears::Lost);
+        }
+        for waits in waiting {
+            self.answer(who, waits, &Answer::Unreached);
+        }
+    }
+
+    /// The holders whose letters come to `who` on a connection.
+    fn dialled(&mut self, who: W::Who) -> Vec<Holder> {
+        let open = self.place(who).open();
+        open.map_or_else(Vec::new, |(open, _)| {
+            line::lines(open, line::Line::connects)
+        })
+    }
+
+    /// Tells each source of `who` that waits for the network that it is back.
+    fn online(&mut self, who: W::Who) {
+        let waits = |_: &(i64, usize), alarm: &mut Alarm<W::Who>| {
+            alarm.who == who && matches!(alarm.ring, Ring::Online)
+        };
+        let waiting: Vec<_> = self.alarms.extract_if(.., waits).collect();
+        for (_, Alarm { ask, .. }) in waiting {
+            self.tell(who, Told::Holder(OfHolder::Online { ask }));
+        }
     }
 
     /// Makes a new connection for all that comes down to `who`. What was on its way on the old one is lost.
@@ -579,6 +677,9 @@ impl<W: World> System<W> {
         let asks: Vec<_> = self.place(who).listeners().map(|(ask, _)| ask).collect();
         for ask in asks {
             self.join(who, ask);
+        }
+        for holder in self.dialled(who) {
+            self.dial(who, &holder);
         }
     }
 
@@ -594,9 +695,11 @@ impl<W: World> System<W> {
             Some(Listener::Stream { from, since, .. }) => match place.link {
                 Link::Joined => {
                     let missed = self.world.missed(who, from, since);
-                    place
-                        .down
-                        .extend(missed.into_iter().map(|frame| (ask, Coming::Frame(frame))));
+                    place.down.extend(
+                        missed
+                            .into_iter()
+                            .map(|frame| (Ear::Ask(ask), Coming::Frame(frame))),
+                    );
                     self.tell(who, Told::Input(Input::Opened { ask }));
                 }
                 Link::Cut => self.tell(who, Told::Input(Input::Lost { ask })),
@@ -605,18 +708,28 @@ impl<W: World> System<W> {
                 Link::Joined => {
                     let now = heard(self.world.read(who, path));
                     last.clone_from(&now);
-                    place.down.push_back((ask, Coming::Reading(now)));
+                    place.down.push_back((Ear::Ask(ask), Coming::Reading(now)));
                 }
                 Link::Cut => {}
             },
-            Some(Listener::Watch { .. } | Listener::Device(_) | Listener::Keys(_)) | None => {}
+            Some(
+                Listener::Watch { .. }
+                | Listener::Device(_)
+                | Listener::Keys(_)
+                | Listener::Line(_)
+                | Listener::Undo,
+            )
+            | None => {}
         }
     }
 
     fn leave(&mut self, who: W::Who) {
         let place = self.place(who);
         place.page = Shown::Closed;
-        place.up.iter_mut().for_each(|sent| sent.asks.clear());
+        place
+            .up
+            .iter_mut()
+            .for_each(|sent| sent.waits = Waits::NOBODY);
         place.back.clear();
         place.down.clear();
         self.alarms.retain(|_, alarm| alarm.who != who);
@@ -633,7 +746,9 @@ impl<W: World> System<W> {
         place.page = Shown::Open(Box::new(Open {
             page,
             device,
+            held: held.things().to_vec(),
             listeners: BTreeMap::new(),
+            lines: BTreeMap::new(),
         }));
         self.perform(who, step);
     }
@@ -660,14 +775,16 @@ impl<W: World> System<W> {
             since = if at > self.now { 0 } else { since + 1 };
             ends(since, "alarms rang");
             self.now = self.now.max(at);
-            let body = match ring {
-                Ring::Once => Text::printed(&self.now),
+            let done = |body| Told::answered(ask, Answer::Done { body });
+            let told = match ring {
+                Ring::Once => done(Text::printed(&self.now)),
                 Ring::EachFrame => {
                     self.alarm(self.now + FRAME, Alarm { who, ask, ring });
-                    Text::printed(&())
+                    done(Text::printed(&()))
                 }
+                Ring::Online => Told::Holder(OfHolder::Online { ask }),
             };
-            self.tell(who, Told::answered(ask, Answer::Done { body }));
+            self.tell(who, told);
             self.read_mail();
         }
     }
@@ -676,18 +793,14 @@ impl<W: World> System<W> {
     fn perform(&mut self, who: W::Who, Step { listens, effects }: Step<W>) {
         for change in listens {
             match change {
-                SubPatch::Start { slot, source } => self.listen(who, slot, source),
-                SubPatch::Stop { slot } => {
-                    self.alarms
-                        .retain(|_, alarm| (alarm.who, alarm.ask) != (who, slot));
-                    let place = self.place(who);
-                    place.down.retain(|(ask, _)| *ask != slot);
-                    if let Some((open, _)) = place.open() {
-                        open.listeners.remove(&slot);
-                    }
+                SubPatch::Start { slot, source } => {
+                    self.stop(who, slot);
+                    self.listen(who, slot, source);
                 }
+                SubPatch::Stop { slot } => self.stop(who, slot),
             }
         }
+        self.rests(who);
         for effect in effects {
             let line = printed(&effect);
             let line = match self.mean(who, effect) {
@@ -698,9 +811,26 @@ impl<W: World> System<W> {
         }
     }
 
-    /// What each listener means.
+    fn stop(&mut self, who: W::Who, slot: Handle) {
+        self.alarms
+            .retain(|_, alarm| (alarm.who, alarm.ask) != (who, slot));
+        let place = self.place(who);
+        place.down.retain(|(ear, _)| *ear != Ear::Ask(slot));
+        let stopped = place
+            .open()
+            .and_then(|(open, _)| open.listeners.remove(&slot));
+        if let Some(Listener::Line(holder)) = stopped {
+            self.hushes(who, &holder);
+        }
+    }
+
+    /// What each listener means. `line.rs` says it for the sources of a page's store.
     fn listen(&mut self, who: W::Who, ask: Handle, source: Source<W>) {
-        let listener = match source {
+        let sub = match source {
+            Listens::Sub(sub) => sub,
+            Listens::Store { source, way } => return self.source(who, ask, source, &way),
+        };
+        let listener = match sub {
             Sub::Hold { path } => Listener::Hold {
                 last: heard(self.world.read(who, &path)),
                 path,
@@ -746,18 +876,18 @@ impl<W: World> System<W> {
     fn mean(&mut self, who: W::Who, effect: Asked<W>) -> Meant {
         match effect {
             Effect::Get { ask, path } | Effect::Again { ask, path } => {
-                self.send(who, vec![ask], Wants::Read(path));
+                self.send(who, Waits::Asks(vec![ask]), Wants::Read(path));
                 Meant::Asked
             }
             Effect::Post { ask, path, body } => {
                 let post = Request::Post { path, body };
-                self.send(who, vec![ask], Wants::Serve(post));
+                self.send(who, Waits::Asks(vec![ask]), Wants::Serve(post));
                 Meant::Asked
             }
             Effect::Other(own) => {
                 let mut asks = Vec::new();
                 let _ = own.clone().map(&mut |ask| asks.push(ask));
-                self.send(who, asks, Wants::Serve(Request::Own(own)));
+                self.send(who, Waits::Asks(asks), Wants::Serve(Request::Own(own)));
                 Meant::Asked
             }
             Effect::Timer { ask, after } => {
@@ -781,13 +911,8 @@ impl<W: World> System<W> {
                         self.tell(who, Told::Wrote(name));
                     }
                 }
-                let keeping = match &self.place(who).page {
-                    Shown::Open(open) => match open.device {
-                        Sight::Sees(_) => self.device(who).keep(whose, &roots, &instead),
-                        Sight::Full => Keeping::NoRoom,
-                        Sight::Barred => Keeping::Barred,
-                    },
-                    Shown::Closed => return Meant::Asked,
+                let Some(keeping) = self.keep(who, whose, &roots, &instead) else {
+                    return Meant::Asked;
                 };
                 self.tell(who, Told::Input(Input::Kept { ask, keeping }));
                 self.look_at_the_device(self.world.device(who));
@@ -820,7 +945,7 @@ impl<W: World> System<W> {
                             Sight::Sees(_) => self.world.device(of) == device,
                             Sight::Full | Sight::Barred => of == who,
                         }
-                        .then_some((of, Mail::Restart)),
+                        .then_some((of, Word::Restart)),
                         Shown::Closed => None,
                     };
                     self.mail.extend(self.places.iter().filter_map(again));
@@ -846,11 +971,27 @@ impl<W: World> System<W> {
         }
     }
 
-    fn send(&mut self, who: W::Who, asks: Vec<Handle>, wants: Wants<W>) {
+    /// What the device of `who` answers when their open page keeps `roots` on it.
+    fn keep(
+        &mut self,
+        who: W::Who,
+        whose: Whose,
+        roots: &[Root],
+        instead: &[Name],
+    ) -> Option<Keeping> {
+        let (open, _) = self.place(who).open()?;
+        Some(match open.device {
+            Sight::Sees(_) => self.device(who).keep(whose, roots, instead),
+            Sight::Full => Keeping::NoRoom,
+            Sight::Barred => Keeping::Barred,
+        })
+    }
+
+    fn send(&mut self, who: W::Who, waits: Waits, wants: Wants<W>) {
         let place = self.place(who);
         match place.link {
-            Link::Joined => place.up.push_back(Sent { asks, wants }),
-            Link::Cut => self.answer(who, asks, &Answer::Unreached),
+            Link::Joined => place.up.push_back(Sent { waits, wants }),
+            Link::Cut => self.answer(who, waits, &Answer::Unreached),
         }
     }
 
@@ -868,18 +1009,33 @@ impl<W: World> System<W> {
                     Listener::Device(known) => {
                         if let Some(changes) = store.since(known) {
                             *known = store.known();
-                            self.mail.push_back((who, Mail::Told(changes.told(ask))));
+                            self.mail.push_back((who, Word::Told(changes.told(ask))));
                         }
                     }
                     Listener::Watch { local, last } => {
                         let now = self.world.local(who, local, &store.held());
                         if *last != now {
                             *last = now.clone();
-                            self.mail.push_back((who, Mail::Told(Told::held(ask, now))));
+                            self.mail.push_back((who, Word::Told(Told::held(ask, now))));
                         }
                     }
-                    Listener::Hold { .. } | Listener::Stream { .. } | Listener::Keys(_) => {}
+                    Listener::Hold { .. }
+                    | Listener::Stream { .. }
+                    | Listener::Keys(_)
+                    | Listener::Line(_)
+                    | Listener::Undo => {}
                 }
+            }
+            let line = place
+                .open()
+                .and_then(|(open, _)| open.lines.get_mut(&Holder::Device));
+            if let Some(known) = line.and_then(line::Line::device)
+                && let Some(changes) = store.since(known)
+            {
+                *known = store.known();
+                let hears = changes.heard();
+                self.mail
+                    .push_back((who, Word::Line(Holder::Device, hears)));
             }
         }
     }

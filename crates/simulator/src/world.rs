@@ -1,12 +1,14 @@
 use std::collections::BTreeSet;
 
-use prosopon::{Asks, Device, Effect, Never, Sub, Thing};
+use prosopon::{Asks, Device, Effect, Never, Root, Sub, Thing};
 use serde::Serialize;
 use viewtree::asks::Handle;
 use viewtree::host::Hosted;
+use viewtree::page::Source;
 use viewtree::{Answer, Program};
 
 use crate::moves::{Deed, Move};
+use crate::page::printed;
 
 /// What a program asks for, as an [`Effect`]. A program that asks for nothing asks for nothing of an effect.
 pub trait Asking {
@@ -36,22 +38,51 @@ impl Asking for Never {
     }
 }
 
-/// What a program listens to, as a [`Sub`]. A program that listens to nothing listens to nothing of a sub.
+/// One source of a program, in the words of the interpreter.
+pub enum Listens<Local, Key, From, Way> {
+    Sub(Sub<Local, Key, From>),
+    /// A source of the page's store. `way` is what the program says beside it of how its letters travel.
+    Store {
+        source: Source<Vec<Root>>,
+        way: Way,
+    },
+}
+
+/// What a program listens to. A program whose sources are a sum gives each of them its meaning here.
 pub trait Listening {
     type Local: Clone;
     type Key: Clone + Ord + Serialize;
+    /// The address of a stream, or of a mailbox.
     type From: Clone + PartialEq;
+    /// What the program says of how the letters of its store travel, beside each source of it.
+    type Way;
 
-    fn source(self) -> Sub<Self::Local, Self::Key, Self::From>;
+    fn source(self) -> Listens<Self::Local, Self::Key, Self::From, Self::Way>;
 }
 
-impl<L: Clone, K: Clone + Ord + Serialize, W: Clone + PartialEq> Listening for Sub<L, K, W> {
+impl<L: Clone, K: Clone + Ord + Serialize, F: Clone + PartialEq> Listening for Sub<L, K, F> {
     type Local = L;
     type Key = K;
-    type From = W;
+    type From = F;
+    type Way = Never;
 
-    fn source(self) -> Self {
-        self
+    fn source(self) -> Listens<L, K, F, Never> {
+        Listens::Sub(self)
+    }
+}
+
+impl Listening for Source<Vec<Root>> {
+    type Local = Never;
+    type Key = Never;
+    /// A path.
+    type From = String;
+    type Way = ();
+
+    fn source(self) -> Listens<Never, Never, String, ()> {
+        Listens::Store {
+            source: self,
+            way: (),
+        }
     }
 }
 
@@ -59,24 +90,26 @@ impl Listening for Never {
     type Local = Never;
     type Key = Never;
     type From = Never;
+    type Way = Never;
 
-    fn source(self) -> Sub<Never, Never, Never> {
+    fn source(self) -> Listens<Never, Never, Never, Never> {
         match self {}
     }
 }
 
 /// A program a system can run: one that speaks the language of `prosopon`.
-pub trait Page: Hosted<Told: Asking, Sub: Listening> {}
+pub trait Page: Hosted<Told: Asking> {}
 
-impl<P: Hosted<Told: Asking, Sub: Listening>> Page for P {}
+impl<P: Hosted<Told: Asking>> Page for P {}
 
 type Told<W> = <<W as World>::Page as Hosted>::Told;
-type Heard<W> = <<W as World>::Page as Program>::Sub;
+type Heard<W> = <W as World>::Hears;
 pub(crate) type Body<W> = <Told<W> as Asking>::Body;
 pub(crate) type Own<W> = <Told<W> as Asking>::Own;
 pub(crate) type Local<W> = <Heard<W> as Listening>::Local;
 pub(crate) type Key<W> = <Heard<W> as Listening>::Key;
 pub(crate) type From<W> = <Heard<W> as Listening>::From;
+pub(crate) type Way<W> = <Heard<W> as Listening>::Way;
 /// What the program of `W` knows.
 pub type Model<W> = <<W as World>::Page as Program>::Model;
 
@@ -85,13 +118,37 @@ pub type MoveOf<W> = Move<<W as World>::Who, <W as World>::Act, <W as World>::Ev
 
 /// What a request that may change the server carries.
 #[derive(Debug, Clone, PartialEq)]
-pub enum Request<Body, Own> {
+pub enum Request<Body, Own, To = Never> {
+    /// One request of a letter to another holder of the page's store.
+    Letter {
+        to: To,
+        words: String,
+    },
     Post {
         path: String,
         body: Body,
     },
     /// An effect of the application's own.
     Own(Own),
+}
+
+/// The mailboxes between a page and another holder of its store.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Mail<From> {
+    /// Where the page's letters go.
+    pub to: From,
+    /// Where the holder's letters come from.
+    pub from: From,
+    /// The id of the last frame that the page read before it was opened; empty when it read none.
+    pub after: String,
+}
+
+/// What a frame of a mailbox brings.
+#[derive(Debug, Clone)]
+pub struct Brought {
+    pub things: Vec<Thing>,
+    /// What the host tells the page as its [`Input::Context`](prosopon::Input::Context) after the things.
+    pub context: Option<serde_json::Value>,
 }
 
 /// One frame of a stream.
@@ -129,6 +186,9 @@ fn unknown() -> Answer {
 /// calls the real handler where the server is Rust.
 pub trait World: Clone {
     type Page: Page;
+    /// What the page listens to: its own `Sub`, or a type that holds it if the test cannot give that one
+    /// [`Listening`].
+    type Hears: Listening + core::convert::From<<Self::Page as Program>::Sub>;
     /// Who can sit at a page. Two tabs of one person are two of these on one [`World::device`].
     type Who: Copy + Ord + core::fmt::Debug;
     /// What a person can do.
@@ -163,7 +223,7 @@ pub trait World: Clone {
         &mut self,
         who: Self::Who,
         now: i64,
-        request: Request<Body<Self>, Own<Self>>,
+        request: Request<Body<Self>, Own<Self>, From<Self>>,
     ) -> Served<Self::Who, From<Self>> {
         let _ = (who, now, request);
         Served {
@@ -179,6 +239,29 @@ pub trait World: Clone {
     fn missed(&self, who: Self::Who, from: &From<Self>, after: &str) -> Vec<Frame> {
         let _ = (who, from, after);
         Vec::new()
+    }
+
+    /// Where the letters between `who` and the other holder of this name travel, for a page that says `way` of them.
+    fn mail(&self, who: Self::Who, holder: &str, way: &Way<Self>) -> Mail<From<Self>>;
+
+    /// A letter as the bodies of its requests, of which there is at least one. Each arrives or is lost by itself.
+    fn letters(&self, letter: &[Root]) -> Vec<String> {
+        let things: Vec<&Thing> = letter.iter().map(|root| &root.thing).collect();
+        vec![printed(&things)]
+    }
+
+    /// What `frame` brings to `who` from a mailbox.
+    ///
+    /// # Panics
+    /// The frame is not what [`World::letters`] prints when it is not given.
+    fn brings(&self, who: Self::Who, frame: &Frame) -> Brought {
+        let _ = who;
+        let things = prodrome_json::from_str(&frame.words)
+            .unwrap_or_else(|refused| panic!("{refused}, in {}", frame.words));
+        Brought {
+            things,
+            context: None,
+        }
     }
 
     /// What the page reads of its own device for `local`.

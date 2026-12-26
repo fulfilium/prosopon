@@ -47,6 +47,8 @@ pub enum Deed<Msg, Key> {
     Tells(Msg),
     /// They pressed a key of [`Sub::Keys`](prosopon::Sub::Keys).
     Presses(Key),
+    /// They pressed Undo on the notice of their newest write that can be undone.
+    Undoes,
     /// They went to this fragment, with a link, by going back or by typing.
     Goes(String),
 }

@@ -5,6 +5,7 @@ use viewtree::Whose;
 use viewtree::asks::Handle;
 
 use crate::page::Told;
+use crate::system::Hears;
 
 /// What one device holds, and what it answers when it is to hold more.
 #[derive(Clone)]
@@ -42,6 +43,12 @@ pub(crate) struct Changes {
 }
 
 impl Changes {
+    /// What the line to the device hears of them: it does not say what went.
+    pub(crate) fn heard(self) -> Hears {
+        let Self { whose, things, .. } = self;
+        Hears::Came { things, whose }
+    }
+
     pub(crate) fn told(self, ask: Handle) -> Told {
         let Self {
             whose,

@@ -26,9 +26,14 @@ struct Book(Vec<String>);
 
 impl World for Book {
     type Page = Talk;
+    type Hears = Never;
     type Who = Ada;
     type Act = Does;
     type Event = Never;
+
+    fn mail(&self, Ada: Ada, _: &str, way: &Never) -> simulator::Mail<Never> {
+        match *way {}
+    }
 
     fn flags(&self, Ada: Ada, _: &prosopon::Device, now: i64) -> String {
         json!({ "now": now }).to_string()
@@ -52,7 +57,9 @@ impl World for Book {
     ) -> Served<Ada, Never> {
         match request {
             simulator::Request::Post { body, .. } => self.0.push(body),
-            simulator::Request::Own(never) => match never {},
+            simulator::Request::Letter { to: never, .. } | simulator::Request::Own(never) => {
+                match never {}
+            }
         }
         Served {
             answer: viewtree::Answer::Done {

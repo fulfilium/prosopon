@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use prosopon::{Device, Effect, Input, Never, Reply, Slot, Thing, sub};
 use serde::Serialize;
 use serde_json::from_slice;
-use simulator::{Deed, Frame, Model, Pushed, Reads, World};
+use simulator::{Deed, Frame, Mail, Model, Pushed, Reads, World};
 use viewtree::host::Hosted;
 use viewtree::kit::Reading;
 use viewtree::{Answer, Beside, Handle, Node, Program, Text, Whose};
@@ -232,9 +232,14 @@ pub struct Station {
 
 impl World for Station {
     type Page = Board;
+    type Hears = <Board as Program>::Sub;
     type Who = Who;
     type Act = Do;
     type Event = Staff;
+
+    fn mail(&self, _: Who, _: &str, way: &Never) -> Mail<String> {
+        match *way {}
+    }
 
     fn flags(&self, _: Who, _: &Device, now: i64) -> String {
         now.to_string()

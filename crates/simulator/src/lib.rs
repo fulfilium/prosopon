@@ -11,12 +11,15 @@
 //! the same for every application.
 //!
 //! A program runs here behind the same JSON as in the browser: it is told inputs as text and its effects and listeners
-//! are read back. `system.rs` says what each effect and each listener means, in two total matches.
+//! are read back. `system.rs` says what each effect and each listener of `prosopon` means, in two total matches, and
+//! `system/line.rs` what the line to a holder means, for a page whose state the library keeps ([`viewtree::page`]). A
+//! program with both kinds of source says which of its sources is which with [`Listening`].
 //!
 //! What it leaves out: how long a request or a frame takes other than its place among the other moves, how long a device
 //! takes to keep something (it answers in the same move), a body cut short (HTTP gives a page the whole body or no
-//! answer), whether a page is shown or hidden, the page's surroundings (`Input::Context`), and a stream's tries before it
-//! gives up (it is told `Lost` when the connection is cut).
+//! answer), a request that is given up because it took too long ([`Move::Lose`] says it), whether a page is shown or
+//! hidden, the page's surroundings (`Input::Context`) other than what comes with a frame of a mailbox, a page's store of
+//! which the server has the record, and a stream's tries before it gives up (the program is told at once).
 #![forbid(unsafe_code)]
 
 pub mod laws;
@@ -36,5 +39,6 @@ pub use moves::{Deed, Move, Parcel, schedules};
 pub use page::Line;
 pub use system::System;
 pub use world::{
-    Asking, Frame, Listening, Model, MoveOf, Page, Pushed, Reads, Request, Served, World,
+    Asking, Brought, Frame, Listening, Listens, Mail, Model, MoveOf, Page, Pushed, Reads, Request,
+    Served, World,
 };
