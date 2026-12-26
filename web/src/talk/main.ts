@@ -1,7 +1,7 @@
 // The talk's page: the framework's painter over its program. `?n=` says how many messages the talk has. `?who=Ada` and
 // `?who=Bo` are the pages of two people who write to each other, each from what this browser keeps for them.
 
-import type { Source } from "../wire/generated/prosopon"
+import type { Sub } from "../wire/generated/prosopon"
 import device from "../prosopon/device"
 import effects from "../prosopon/effects"
 import plain from "../prosopon/plain"
@@ -27,7 +27,7 @@ async function letters(who: "Ada" | "Bo"): Promise<void> {
     page: "letters",
     make: flags => new LettersPage(flags),
     flags: () => JSON.stringify({ who, seeds, device: kept.held }),
-    listen: (slot, source: Extract<Source<never, never, string>, { type: "Stream" | "Device" }>, send) => (source.type === "Stream" ? sources.open(source.from, slot, send) : kept.listen(slot, send)),
+    listen: (slot, source: Extract<Sub<never, string>, { type: "Stream" | "Device" }>, send) => (source.type === "Stream" ? sources.open(source.from, slot, send) : kept.listen(slot, send)),
     ports: { post: effects.posted },
     device: kept,
   })
