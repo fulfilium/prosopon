@@ -60,13 +60,14 @@ impl Tape {
 
     /// Everything arrives that is on its way, and all that is sent because of it.
     fn all_arrives(mut self) -> Self {
-        while let Some(parcel) = {
-            let next = self.system.on_their_way().next();
-            next
-        } {
+        while let Some(parcel) = self.next() {
             self = self.then([Arrive(parcel)]);
         }
         self
+    }
+
+    fn next(&self) -> Option<Parcel<Who>> {
+        self.system.on_their_way().next()
     }
 }
 
