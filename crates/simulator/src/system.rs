@@ -990,10 +990,13 @@ impl<W: World> System<W> {
         })
     }
 
-    fn send(&mut self, who: W::Who, waits: Waits, wants: Wants<W>) {
+    fn send(&mut self, who: W::Who, waits: Waits, asked: Wants<W>) {
         let place = self.place(who);
         match place.link {
-            Link::Joined => place.up.push_back(Sent { waits, wants }),
+            Link::Joined => place.up.push_back(Sent {
+                waits,
+                wants: asked,
+            }),
             Link::Cut => self.answer(who, waits, &Answer::Unreached),
         }
     }

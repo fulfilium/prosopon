@@ -165,6 +165,7 @@ fn view(known: &Known<State>) -> Node<Act> {
 }
 
 /// How a message reads to the one who writes to `with`.
+#[must_use]
 pub fn row<K>(_: &K, message: &Message, with: &String) -> components::Message {
     let by = if message.by.name() == with {
         By::Other(with.clone())
