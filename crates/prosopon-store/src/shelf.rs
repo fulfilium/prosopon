@@ -25,7 +25,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::json;
 use viewtree::replica::{Answers, Folds, Heads, Own, Store};
-use viewtree::state::{Holder, ObjectKey, Part, Said, Standing};
+use viewtree::state::{Holder, Kept, ObjectKey, Part, Said, Standing};
 
 use crate::covers::refusals;
 
@@ -443,7 +443,7 @@ impl<R: Recorded> Store for Shelf<R> {
                 at: ms.saturating_sub(self.epoch),
                 event,
                 standing: Standing {
-                    device: Said::NotYet,
+                    device: Kept::NotYet,
                     others: BTreeMap::from([(SERVER.to_owned(), said(&name))]),
                 },
             })

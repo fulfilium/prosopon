@@ -285,11 +285,16 @@ impl<G: Writes> Model<G> {
 }
 
 impl<G: Writes> Running<G> {
+    /// The connection is to the others. A device that keeps nothing says so in `unkept`.
     fn reach(&self) -> Reach {
-        if self.away.is_empty() {
-            Reach::Online
-        } else {
+        let others = |holder: &Holder| match holder {
+            Holder::Device => false,
+            Holder::Other(_) => true,
+        };
+        if self.away.iter().any(others) {
             Reach::Offline
+        } else {
+            Reach::Online
         }
     }
 
@@ -304,8 +309,8 @@ impl<G: Writes> Running<G> {
         });
         self.unanswered = writes.that(|standing| !standing.settled());
         self.kept = writes.that(Standing::kept);
-        let lacks = !writes.that(|standing| !standing.kept()).is_empty();
-        self.unkept = self.unkept.take().filter(|_| lacks);
+        let lost = !writes.that(|standing| !standing.saved()).is_empty();
+        self.unkept = self.unkept.take().filter(|_| lost);
         let tell = |(holder, letter)| {
             let syncing = if self.away.contains(&holder) {
                 Syncing::Wait
@@ -331,6 +336,7 @@ impl<G: Writes> Running<G> {
         match msg {
             Msg::Act(act) => {
                 let (Update(changes), effects) = G::act(&self.known, act);
+                let mut wrote = false;
                 for change in changes {
                     // The changes are in order, so a write after a reading of the clock is sealed at that reading.
                     let at = G::now(&self.known);
@@ -338,6 +344,7 @@ impl<G: Writes> Running<G> {
                         Change::Event(event) => match <G::State as Shared>::shared_event(&event) {
                             Some(write) => {
                                 self.seal(write, at)?;
+                                wrote = true;
                             }
                             None => <G::State as Parts>::apply(&mut self.known, &event),
                         },
@@ -348,10 +355,14 @@ impl<G: Writes> Running<G> {
                                 .map(|(write, _)| self.seal(write, at))
                                 .collect::<Result<_, _>>()?;
                             self.offered = Some(Offered { keys, undoable });
+                            wrote = true;
                         }
                     }
                 }
-                self.refresh()?;
+                // An act that wrote nothing, such as a typed letter, changes nothing that is read from the store.
+                if wrote {
+                    self.refresh()?;
+                }
                 Ok(effects)
             }
             Msg::Undo => {

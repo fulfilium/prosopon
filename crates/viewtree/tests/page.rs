@@ -25,7 +25,7 @@ use viewtree::node::{el, text};
 use viewtree::page::{Heard, Msg, Page, Paged, Slot, Source, Syncing, Undo, Writes};
 use viewtree::program::{Covered, Hearing, Program, Whose};
 use viewtree::replica::{Computes, Reach, Store as _};
-use viewtree::state::{Known, ObjectKey, Said, Set, Standing, Update, Written};
+use viewtree::state::{Holder, Kept, Known, ObjectKey, Said, Set, Standing, Update, Written};
 use viewtree::{Node, Parts, Runtime, SubPatch, Tag};
 
 use toy::{Answer, Entry, Held, LOG, Marks, REFUSED_FROM, Record, TALLY, Tally, record};
@@ -539,6 +539,29 @@ fn the_root_draws_the_offline_line_while_a_write_waits() {
     );
 }
 
+/// A device with no room is not the connection: the page still reaches the others. The foot says why the device keeps
+/// nothing while the write could be lost, and no longer than that.
+#[test]
+fn a_device_that_keeps_nothing_is_not_the_connection() {
+    let (mut runtime, _) = Running::start(());
+    runtime.send(Msg::Act(Act::Mark(1)));
+    let full = "This device has no room.";
+    let refused = Heard::Refused(full.to_owned());
+    runtime.send(Msg::Store(Holder::Device, refused));
+    assert_eq!(known(&runtime).marks.reach, Reach::Online);
+    assert!(
+        drawn(&runtime).contains(full),
+        "only the page has the write"
+    );
+    let Some(Syncing::Send { letter, readings }) = syncing(&runtime) else {
+        panic!("the others are still told");
+    };
+    let mut record = Record::default();
+    record.take(&letter);
+    runtime.send(stored(Heard::Took(record.answer(&readings))));
+    assert!(!drawn(&runtime).contains(full), "the record has the write");
+}
+
 /// Another device's write that would change a row in view waits. The store's answer to the person's own write, taken or
 /// refused, does not, and it brings that write too, since it says all that the store holds.
 #[test]
@@ -575,7 +598,7 @@ fn an_answer_to_the_persons_write_does_not_wait() {
 /// that the device keeps can wait for days for the other person's program.
 #[test]
 fn a_write_that_one_holder_has_is_not_still_trying() {
-    let mark = |device: Said, other: Said| {
+    let mark = |device: Kept, other: Said| {
         let others = BTreeMap::from([("ada".to_owned(), other)]);
         let write = Written {
             at: 0,
@@ -583,7 +606,7 @@ fn a_write_that_one_holder_has_is_not_still_trying() {
         };
         Mark::of(Some(&write), Reach::Online, STILL_TRYING_AFTER + 1) == Mark::StillTrying
     };
-    assert!(mark(Said::NotYet, Said::NotYet));
-    assert!(!mark(Said::Has, Said::NotYet));
-    assert!(!mark(Said::NotYet, Said::Has));
+    assert!(mark(Kept::NotYet, Said::NotYet));
+    assert!(!mark(Kept::Has, Said::NotYet));
+    assert!(!mark(Kept::NotYet, Said::Has));
 }

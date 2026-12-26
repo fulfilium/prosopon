@@ -74,8 +74,7 @@ pub enum Holder {
 }
 
 /// What one holder has said of one write. The order is that of the variants: what a holder says only goes up, and two
-/// answers together say the greater. A refusal is for ever, so a person who tries again makes another write. A holder
-/// that takes nothing for now, such as a device with no room, has refused no write.
+/// answers together say the greater. A refusal is for ever, so a person who tries again makes another write.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Said {
     NotYet,
@@ -83,11 +82,19 @@ pub enum Said {
     Refused { words: String },
 }
 
+/// What the device has said of one write. It judges none: a device with no room for now says so of itself, and may keep
+/// the write later.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Kept {
+    NotYet,
+    Has,
+}
+
 /// Where a write stands: what each holder of its store has said of it. Everything a page says of a write is a reading
 /// of this function.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Standing {
-    pub device: Said,
+    pub device: Kept,
     /// Every other holder that the store has, by its name.
     pub others: BTreeMap<String, Said>,
 }
@@ -96,7 +103,7 @@ impl Standing {
     /// The device has it.
     #[must_use]
     pub fn kept(&self) -> bool {
-        self.device == Said::Has
+        self.device == Kept::Has
     }
 
     /// Some holder has it, so nothing is lost when the page is closed.
@@ -105,7 +112,7 @@ impl Standing {
         self.kept() || self.others.values().any(|said| *said == Said::Has)
     }
 
-    /// Every other holder has it.
+    /// Every other holder has it. It is true of every write where the store has no other holder.
     #[must_use]
     pub fn arrived(&self) -> bool {
         self.others.values().all(|said| *said == Said::Has)
@@ -120,10 +127,10 @@ impl Standing {
         })
     }
 
-    /// Nothing more is waited for: every other holder has it, or one refused it.
+    /// Nothing more is waited for: some holder has it and so has every other one, or one refused it.
     #[must_use]
     pub fn settled(&self) -> bool {
-        self.arrived() || self.refused().is_some()
+        self.refused().is_some() || self.saved() && self.arrived()
     }
 }
 
@@ -142,7 +149,7 @@ pub struct KnownPart<P: Part> {
     pub at: Option<BTreeMap<String, Vec<String>>>,
     /// The person's own writes by the row they are about, each row's in the order they were made in.
     pub own: BTreeMap<P::Key, Vec<(ObjectKey, Written)>>,
-    /// Whether every other holder can be reached; `Online` for a view or device part.
+    /// Whether every holder but the device can be reached; `Online` for a view or device part.
     pub reach: Reach,
 }
 

@@ -20,7 +20,7 @@ use prodrome::sign::{Checks, KeyAdded, Proof, PublicKey, Registrar, Secret};
 use prodrome::snapshot::{Attestation, attest};
 use prosopon::kept::{Line, Root, Thing};
 use viewtree::replica::{Heads, Own, Store};
-use viewtree::state::{Holder, ObjectKey, Said, Standing};
+use viewtree::state::{Holder, Kept, ObjectKey, Said, Standing};
 
 use crate::shelf::{Recorded, hashes, instant, milliseconds, named};
 
@@ -659,7 +659,11 @@ impl<R: Recorded> Store for Shelf<R> {
                 at: milliseconds(event.at()).saturating_sub(self.writer.epoch),
                 event: R::event(event)?,
                 standing: Standing {
-                    device: self.said(&self.device, &name),
+                    device: if self.device.proves(&self.writer.root, &name) {
+                        Kept::Has
+                    } else {
+                        Kept::NotYet
+                    },
                     others: others.collect(),
                 },
             })

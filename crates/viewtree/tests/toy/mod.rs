@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use prodrome_json::FromJson;
 use serde::Serialize;
 use viewtree::replica::{Answers, Folds, Heads, Own, Store};
-use viewtree::state::{Holder, ObjectKey, Part, Said, Standing, Writers};
+use viewtree::state::{Holder, Kept, ObjectKey, Part, Said, Standing, Writers};
 
 /// The name of the toy store in a set of heads.
 pub const LOG: &str = "log";
@@ -24,7 +24,7 @@ pub fn record() -> Holder {
 /// What the store of record has said of a write.
 pub fn standing(said: Said) -> Standing {
     Standing {
-        device: Said::NotYet,
+        device: Kept::NotYet,
         others: BTreeMap::from([(RECORD.to_owned(), said)]),
     }
 }

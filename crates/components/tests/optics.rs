@@ -11,7 +11,7 @@ use proptest::prelude::*;
 use viewtree::gap::Mark;
 use viewtree::optic::{Each, Only, Optic, Prism, Put, Then, Via};
 use viewtree::replica::Reach;
-use viewtree::state::{KnownPart, ObjectKey, Part, Said, Set, Standing, Writers, Written};
+use viewtree::state::{Kept, KnownPart, ObjectKey, Part, Said, Set, Standing, Writers, Written};
 use viewtree::{Node, Parts};
 
 #[derive(Clone, Debug, PartialEq, Hash)]
@@ -145,7 +145,7 @@ fn written(at: u64, said: Said) -> Written {
     Written {
         at,
         standing: Standing {
-            device: Said::NotYet,
+            device: Kept::NotYet,
             others: BTreeMap::from([("record".to_owned(), said)]),
         },
     }

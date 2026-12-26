@@ -15,7 +15,7 @@ use prosopon::kept::{Line, Thing};
 use prosopon_store::shelf::Recorded;
 use prosopon_store::signed::{Shelf, Writer, added, meet, person};
 use viewtree::replica::Store as _;
-use viewtree::state::{Holder, ObjectKey, Part, Said, Standing, Writers};
+use viewtree::state::{Holder, Kept, ObjectKey, Part, Said, Standing, Writers};
 
 /// A note has a place, and a later note at a place replaces the ones it rests on.
 const SCHEMA: &str = "Schema(key='place', events=(\
@@ -136,11 +136,11 @@ fn standings(shelf: &Here) -> BTreeMap<ObjectKey, Standing> {
 fn with(shelf: &Here, name: Hash) -> BTreeSet<Holder> {
     let standing = standings(shelf).remove(&ObjectKey(name.to_hex()));
     let Standing { device, others } = standing.expect("the write is the person's own");
-    let others = others.into_iter();
-    let said = others.map(|(key, said)| (Holder::Other(key), said));
-    said.chain([(Holder::Device, device)])
-        .filter(|(_, said)| *said == Said::Has)
-        .map(|(holder, _)| holder)
+    let others = others.into_iter().filter(|(_, said)| *said == Said::Has);
+    let device = (device == Kept::Has).then_some(Holder::Device);
+    others
+        .map(|(key, _)| Holder::Other(key))
+        .chain(device)
         .collect()
 }
 
