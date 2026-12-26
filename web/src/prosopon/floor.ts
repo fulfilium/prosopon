@@ -94,6 +94,11 @@ export namespace floor {
 
   const answered = new WeakMap<Element, Element>()
   const ANSWERED = "prosopon:answered"
+  const ASKED = "prosopon:asked"
+
+  // Reads the foot now. The observers may not have run since a patch, and a focus given then would scroll clear of a foot
+  // that has gone.
+  export const read = (): void => void document.dispatchEvent(new Event(ASKED))
 
   // `thing` answers `within`, or nothing: it stands in the tile that draws `within`, for as long as that tile draws it.
   export const answer = (thing: Element, within: Element | undefined): void => {
@@ -202,6 +207,7 @@ export namespace floor {
       ringed?.scrollIntoView({ block: "nearest" })
     })
     sources.viewport(publish)
+    document.addEventListener(ASKED, publish)
     // Read once the caller has drawn what it says it about.
     document.addEventListener(ANSWERED, () => queueMicrotask(publish))
     new MutationObserver(publish).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "data-head", "data-foot", "class", "style"] })
