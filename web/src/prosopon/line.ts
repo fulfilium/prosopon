@@ -1,6 +1,6 @@
 // The line to one holder of a page's store whose letters are things to hold (`prosopon_store::signed`): this device, or
 // another person's program behind a relay. It keeps one stream open for as long as the program has something to say to the
-// holder, posts one letter at a time, and answers with `Line` of `crates/prosopon/src/kept.rs`.
+// holder, posts the things of each letter over it, and answers with `Line` of `crates/prosopon/src/kept.rs`.
 
 import type { Line, Root, Thing } from "../wire/generated/prosopon"
 import type { Handle, Whose } from "../wire/generated/viewtree"

@@ -336,7 +336,7 @@ impl<G: Writes> Running<G> {
         match msg {
             Msg::Act(act) => {
                 let (Update(changes), effects) = G::act(&self.known, act);
-                let mut wrote = false;
+                let mut sealed = false;
                 for change in changes {
                     // The changes are in order, so a write after a reading of the clock is sealed at that reading.
                     let at = G::now(&self.known);
@@ -344,7 +344,7 @@ impl<G: Writes> Running<G> {
                         Change::Event(event) => match <G::State as Shared>::shared_event(&event) {
                             Some(write) => {
                                 self.seal(write, at)?;
-                                wrote = true;
+                                sealed = true;
                             }
                             None => <G::State as Parts>::apply(&mut self.known, &event),
                         },
@@ -355,12 +355,12 @@ impl<G: Writes> Running<G> {
                                 .map(|(write, _)| self.seal(write, at))
                                 .collect::<Result<_, _>>()?;
                             self.offered = Some(Offered { keys, undoable });
-                            wrote = true;
+                            sealed = true;
                         }
                     }
                 }
                 // An act that wrote nothing, such as a typed letter, changes nothing that is read from the store.
-                if wrote {
+                if sealed {
                     self.refresh()?;
                 }
                 Ok(effects)
@@ -501,8 +501,9 @@ pub use hosted::{HostedPage, Input, Pressed, Reply};
 
 /// A page a host drives over JSON. The store's source talks in three inputs of its own, named by the handle of the
 /// `Store` slot: `{"type": "Stored", "ask", "at", "whose"}` (the instant it was heard, in milliseconds since the
-/// epoch, and `"Person"` when only the person writes to that store, else `"Outside"`) with the store's answer as its text, `{"type": "Unreached", "ask"}`, `{"type": "Refused", "ask", "words"}` (the server answered
-/// that it will not, in its own words) and `{"type": "Online", "ask"}`. A press on Undo is `{"type": "Undo", "ask"}`, with
+/// epoch, and `"Person"` when only the person writes to that store, else `"Outside"`) with the holder's answer as its
+/// text, `{"type": "Unreached", "ask"}`, `{"type": "Refused", "ask", "words"}` (the holder, or what carries to it, took
+/// nothing of the letter, and says why) and `{"type": "Online", "ask"}`. A press on Undo is `{"type": "Undo", "ask"}`, with
 /// the handle of the `Undo` slot. A page's own inputs must not use those five names.
 #[cfg(feature = "host")]
 mod hosted {

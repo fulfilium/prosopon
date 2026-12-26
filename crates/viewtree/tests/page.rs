@@ -1,9 +1,9 @@
 //! Laws G, O and H of `docs/one-machine.md`, against the page runtime with a store kept as data. The page has two
 //! shared parts on one store: the marks, which the tab folds, and the tally, which the server computes.
 //!
-//! G. The gap of each shared part is one entry for each of the person's own writes the store of record has not said
-//!    that it holds: `Refused` with the store's words when it refused it, else `Going`. When the store holds a later own
-//!    write of the row of a refused one, the refused one has no entry: the person tried again, and it was taken. A view part has no gap.
+//! G. Each shared part has one entry for each of the person's own writes that is not settled, with its standing: what
+//!    the store has said of it. When the store holds a later own write of the row of a refused one, the refused one
+//!    has no entry: the person tried again, and it was taken. A view part has no entry.
 //! O. A part the server computes ends at the newest answer, whatever order the answers arrive in.
 //! H. What the page reads right after an act is the act's events applied to what it read before, for a part of
 //!    either kind. For the tally, `viewtree::laws::lens` checks `apply(e, f(S)) = f(S with e)`: once the store takes

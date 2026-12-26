@@ -76,7 +76,7 @@ Three facts from `docs/one-machine.md` carry through:
 ### Its states, decided once
 
 A part that writes something the person cares about does not decide, page by page, what each
-standing of that write looks like. Its standing is the gap of its field in `Known` (`mark`, a
+standing of that write looks like. Its field in `Known` reads the standing (`mark`, a
 `gap::Mark`). The structure that embeds the part draws it (§3.4), so no leaf and no page
 handles it. At phone width (390 pt) the person sees:
 
@@ -210,7 +210,7 @@ Each optic carries `Known` along:
 - a prism gives the present case's;
 - a traversal indexes it by key.
 
-So the structure that embeds a part is the one place that reads that part's gap. The traversal draws
+So the structure that embeds a part is the one place that reads that part's standings. The traversal draws
 each row's mark, `over` a lens draws a field's mark, and the root draws the one pinned "kept here"
 line. A leaf takes plain data and never sees a `Standing`.
 
@@ -228,7 +228,7 @@ already holds the start (§7).
 | layout, layers | associative, with unit `empty` / `[]`, the same nodes in the same order |
 | reading | functor and applicative laws: `zip` is associative up to reassociation, `read(())` is its unit |
 | choice | exactly one case is drawn for every state |
-| `Known` lift | the gap a part sees through any optic is its own field's, and no other |
+| `Known` lift | the standings a part sees through any optic are its own field's, and no other |
 
 **The composition theorem.** Suppose the gap laws (G), the cause laws (C, H) and stillness hold for
 parts `p` and `q`. Then they hold for `over o p`, `p × q`, `layers(l, p)` and `zip`. The proof:

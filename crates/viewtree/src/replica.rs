@@ -48,7 +48,8 @@ pub trait Store: Clone {
     /// # Errors
     /// The answer is not one this store can take.
     fn join(&mut self, from: &Holder, answer: &Self::Answer) -> Result<(), String>;
-    /// The person's own writes, in order. Each comes after the writes it was made over. [`Own::at`] does
+    /// The person's own writes, in order. Each comes after the writes it was made over, and two that neither was
+    /// made over come in the order of their instants. [`Own::at`] does
     /// not say this order: it is zero at every write from before the page opened.
     ///
     /// # Errors
