@@ -5,7 +5,7 @@ use proptest::prelude::*;
 use prosopon_example::added::Added;
 use prosopon_example::office::{self, CLOSED};
 use prosopon_example::tasks::{Event, Tasks};
-use prosopon_store::shelf::Shelf;
+use prosopon_store::shelf::{Shelf, server};
 use viewtree::laws::lens;
 use viewtree::replica::{Folds, Store as _};
 
@@ -41,7 +41,7 @@ proptest! {
             own.iter().map(|own| own.event.clone()).collect::<Vec<_>>(),
             log
         );
-        let written = other.letter().expect("a letter").0.prints;
+        let written = other.letters().expect("a letter")[&server()].0.prints.clone();
         office.receive(written).expect("the office takes them");
         let page = Shelf::<Tasks>::new("ada", EPOCH, &office.frame(&[]).expect("a frame"))
             .expect("a shelf");

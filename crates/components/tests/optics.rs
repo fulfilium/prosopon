@@ -11,13 +11,13 @@ use proptest::prelude::*;
 use viewtree::gap::Mark;
 use viewtree::optic::{Each, Only, Optic, Prism, Put, Then, Via};
 use viewtree::replica::Reach;
-use viewtree::state::{Gap, KnownPart, ObjectKey, Part, Set, Unsettled, Writers};
+use viewtree::state::{KnownPart, ObjectKey, Part, Said, Set, Standing, Writers, Written};
 use viewtree::{Node, Parts};
 
 #[derive(Clone, Debug, PartialEq, Hash)]
 struct Item {
     n: i32,
-    pending: Option<Unsettled<()>>,
+    pending: Option<Written>,
 }
 
 #[derive(Clone, Debug, PartialEq, Hash)]
@@ -141,16 +141,26 @@ impl Prism<Tree> for SumCase {
     }
 }
 
-fn pending() -> impl Strategy<Value = Option<Unsettled<()>>> {
+fn written(at: u64, said: Said) -> Written {
+    Written {
+        at,
+        standing: Standing {
+            device: Said::NotYet,
+            others: BTreeMap::from([("record".to_owned(), said)]),
+        },
+    }
+}
+
+fn pending() -> impl Strategy<Value = Option<Written>> {
     proptest::option::of(
         (
             0u64..30_000,
             prop_oneof![
-                Just(Gap::Going),
-                "[a-z ]{1,8}".prop_map(|words| Gap::Refused { words }),
+                Just(Said::NotYet),
+                "[a-z ]{1,8}".prop_map(|words| Said::Refused { words }),
             ],
         )
-            .prop_map(|(at, gap)| Unsettled { row: (), at, gap }),
+            .prop_map(|(at, said)| written(at, said)),
     )
 }
 
@@ -228,11 +238,7 @@ fn the_other_rows_change(chain: &Chain) -> impl Fn(&mut Tree, &Vec<u8>) + '_ {
                 && let Some(Tree::Leaf(item)) = chain.at_mut(a, &k)
             {
                 item.n += 1;
-                item.pending = Some(Unsettled {
-                    row: (),
-                    at: 0,
-                    gap: Gap::Refused { words: "no".into() },
-                });
+                item.pending = Some(written(0, Said::Refused { words: "no".into() }));
             }
         }
     }
@@ -360,16 +366,12 @@ struct Local {
 fn a_key_is_marked_by_its_own_writes_only() {
     let mut known = <Local as viewtree::state::Parts>::Known::default();
     known.bag.value = BTreeMap::from([(1, 10), (2, 20)]);
-    known.bag.gap.push((
-        ObjectKey("a".into()),
-        Unsettled {
-            row: 2,
-            at: 0,
-            gap: Gap::Refused {
-                words: "No.".into(),
-            },
-        },
-    ));
+    let refused = Said::Refused {
+        words: "No.".into(),
+    };
+    let own = vec![(ObjectKey("a".into()), written(0, refused))];
+    known.bag.own.insert(2, own);
+
     let bag = Then(Via::<Local, LocalBag>::new(), Each::<Bag>::new());
     assert_eq!(bag.keys(&known), [((), 1), ((), 2)]);
     assert_eq!(bag.mark(&known, &((), 1), 0), Mark::Quiet);

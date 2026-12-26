@@ -2,8 +2,8 @@
 //!
 //! A [`Part`] is a value and the events that change it. A page's state is a struct with one field per part
 //! (`#[derive(Parts)]`), and an [`Update`] is the ordered events a person's act makes, so `then` is
-//! concatenation and the empty update is the identity. What is read of a shared part carries a [`Gap`] for each of
-//! the person's own writes the store of record has not yet taken, and the heads its value stands at.
+//! concatenation and the empty update is the identity. What is read of a shared part carries the [`Standing`] of each
+//! of the person's own writes, and the heads its value stands at.
 
 use std::collections::BTreeMap;
 use std::fmt::Debug;
@@ -38,7 +38,7 @@ pub enum Writers {
 pub trait Part {
     type Value: Clone + Default + PartialEq + Debug;
     type Event: Clone + PartialEq + Debug;
-    /// What an event is about: the row it changes, which a gap is drawn on.
+    /// What an event is about: the row it changes, on which the standing of a write is drawn.
     type Key: Clone + Ord + Debug;
     const WRITERS: Writers;
     fn apply(value: &mut Self::Value, event: &Self::Event);
@@ -63,35 +63,88 @@ impl<T: Clone + Default + PartialEq + Debug> Part for Set<T> {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ObjectKey(pub String);
 
-/// Where one of the person's own writes stands, while the store of record's last word does not include it.
-/// A write that has settled has no entry, and no case here.
+/// A place that takes part in a store. Each has a set of its events, and that set only grows.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "host", derive(serde::Serialize, ts_rs::TS))]
+pub enum Holder {
+    /// What this device keeps when the page is closed.
+    Device,
+    /// Another program, by the name that the store gives it: a server that judges, or another person's program.
+    Other(String),
+}
+
+/// What one holder has said of one write.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum Gap {
-    /// The store has said nothing of it yet.
-    Going,
-    /// The store refused it, in these words.
+pub enum Said {
+    NotYet,
+    Has,
     Refused { words: String },
 }
 
-/// One of the person's own writes the store of record has not taken: the row it is about, when it was written (in
-/// milliseconds on the page's clock), and where it stands.
+/// Where a write stands: what each holder of its store has said of it. Everything a page says of a write is a reading
+/// of this function.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct Unsettled<K> {
-    pub row: K,
-    pub at: u64,
-    pub gap: Gap,
+pub struct Standing {
+    pub device: Said,
+    /// Every other holder that the store has, by its name.
+    pub others: BTreeMap<String, Said>,
 }
 
-/// What a page reads of a part. Loading is `at == None`, and settled is "not a key of `gap`": no page stores either.
+impl Standing {
+    /// The device has it.
+    #[must_use]
+    pub fn kept(&self) -> bool {
+        self.device == Said::Has
+    }
+
+    /// Every other holder has it.
+    #[must_use]
+    pub fn arrived(&self) -> bool {
+        self.others.values().all(|said| *said == Said::Has)
+    }
+
+    /// The words of another holder that refused it.
+    #[must_use]
+    pub fn refused(&self) -> Option<&str> {
+        self.others.values().find_map(refusal)
+    }
+
+    /// Nothing more is waited for: every other holder has it, or one refused it.
+    #[must_use]
+    pub fn settled(&self) -> bool {
+        self.arrived() || self.refused().is_some()
+    }
+
+    /// Why the device cannot keep it.
+    #[must_use]
+    pub fn unkept(&self) -> Option<&str> {
+        refusal(&self.device)
+    }
+}
+
+fn refusal(said: &Said) -> Option<&str> {
+    match said {
+        Said::Refused { words } => Some(words),
+        Said::NotYet | Said::Has => None,
+    }
+}
+
+/// One of the person's own writes: when it was made, in milliseconds on the page's clock, and where it stands.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Written {
+    pub at: u64,
+    pub standing: Standing,
+}
+
+/// What a page reads of a part. Loading is `at == None`: no page stores it.
 pub struct KnownPart<P: Part> {
     /// The value at `at`, with `apply` of each own write `at` does not cover.
     pub value: P::Value,
     /// The heads the value was computed at; `None` while no answer has come, and for a view or device part.
     pub at: Option<BTreeMap<String, Vec<String>>>,
-    /// The person's own writes the store of record's frontier does not cover, or that it refused, in the
-    /// order they were made in.
-    pub gap: Vec<(ObjectKey, Unsettled<P::Key>)>,
-    /// Whether the store answered the last send; `Online` for a view or device part.
+    /// The person's own writes by the row they are about, each row's in the order they were made in.
+    pub own: BTreeMap<P::Key, Vec<(ObjectKey, Written)>>,
+    /// Whether every other holder can be reached; `Online` for a view or device part.
     pub reach: Reach,
 }
 
@@ -101,7 +154,7 @@ impl<P: Part> Clone for KnownPart<P> {
         Self {
             value: self.value.clone(),
             at: self.at.clone(),
-            gap: self.gap.clone(),
+            own: self.own.clone(),
             reach: self.reach,
         }
     }
@@ -112,7 +165,7 @@ impl<P: Part> Debug for KnownPart<P> {
         f.debug_struct("KnownPart")
             .field("value", &self.value)
             .field("at", &self.at)
-            .field("gap", &self.gap)
+            .field("own", &self.own)
             .field("reach", &self.reach)
             .finish()
     }
@@ -122,18 +175,33 @@ impl<P: Part> PartialEq for KnownPart<P> {
     fn eq(&self, other: &Self) -> bool {
         self.value == other.value
             && self.at == other.at
-            && self.gap == other.gap
+            && self.own == other.own
             && self.reach == other.reach
     }
 }
 
 impl<P: Part> KnownPart<P> {
-    /// What a row says at `now` of its writes that have not settled: where the latest of them stands, so a refused
-    /// write that the person has tried again no longer speaks.
+    /// What a row says at `now` of its writes: where the latest that has not settled stands. A refused write that the
+    /// person has tried again no longer speaks.
     #[must_use]
     pub fn mark(&self, row: &P::Key, now: u64) -> Mark<'_> {
-        let mut own = self.gap.iter().rev().map(|(_, write)| write);
-        Mark::of(own.find(|write| &write.row == row), self.reach, now)
+        let mut later = false;
+        let mut own = self.own.get(row).into_iter().flatten().rev();
+        let speaks = own.find(|(_, write)| {
+            let refused = write.standing.refused().is_some();
+            let settled = !refused && write.standing.settled();
+            let speaks = !(settled || refused && later);
+            later |= settled;
+            speaks
+        });
+        Mark::of(speaks.map(|(_, write)| write), self.reach, now)
+    }
+
+    /// Where the person's latest write about `row` stands, or nothing when they made none.
+    #[must_use]
+    pub fn standing(&self, row: &P::Key) -> Option<&Standing> {
+        let (_, latest) = self.own.get(row)?.last()?;
+        Some(&latest.standing)
     }
 }
 
@@ -142,7 +210,7 @@ impl<P: Part> Default for KnownPart<P> {
         Self {
             value: P::Value::default(),
             at: None,
-            gap: Vec::new(),
+            own: BTreeMap::new(),
             reach: Reach::Online,
         }
     }
@@ -177,12 +245,13 @@ pub trait Shared: Parts {
     /// # Errors
     /// What the store holds has no honest reading.
     fn read(replica: &Self::Replica, known: &mut Self::Known, reach: Reach) -> Result<(), String>;
-    /// Takes in what the store sent: into the store, then into each part the server computes.
+    /// Takes in what a holder said: into the store, then into each part the server computes.
     ///
     /// # Errors
     /// The answer is not one the replica can take; it may have taken part of it.
     fn join(
         replica: &mut Self::Replica,
+        from: &Holder,
         answer: &<Self::Store as Store>::Answer,
     ) -> Result<(), String>;
     /// The readings to ask the server for.

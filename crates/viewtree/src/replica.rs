@@ -4,98 +4,75 @@
 //! objects and the person's own writes once, in a [`Store`]. Each shared part holds who computes its `f`
 //! ([`Computes`]): the tab, by folding what it holds at its own heads, or the server, whose newest [`Answered`] the tab
 //! keeps. Either way the part reads the value at its heads, with [`Part::apply`] of each own write those heads do not
-//! cover, and a gap for each own write the store of record has not said that it holds.
+//! cover, and the [`Standing`] of each own write.
 //!
 //! Heads are `At.read`: a map from a store's name to its head hashes.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Debug;
 
-use crate::state::{Gap, KnownPart, ObjectKey, Part, Unsettled};
+use crate::state::{Holder, KnownPart, ObjectKey, Part, Standing, Written};
 
-/// Whether the store of record answered the last send.
+/// A map from a store's name to the names of its heads.
+pub type Heads = BTreeMap<String, Vec<String>>;
+
+/// Whether every other holder answered the last send.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reach {
     Online,
     Offline,
 }
 
-/// The store's objects as the tab holds them, the person's own writes among them, and what the store of record has said
-/// that it holds.
+/// The store's objects as the tab holds them, the person's own writes among them, and what each holder has said that it
+/// has.
 pub trait Store: Clone {
     /// A write as the page makes it.
     type Event: Clone + PartialEq + Debug;
-    /// What the tab says to the store of record.
+    /// What the tab says to a holder.
     type Letter: Clone + PartialEq;
-    /// What the store sends back.
+    /// What a holder says.
     type Answer: Clone;
     /// Writes `event` over everything held, at `at` ms on the page's clock, and names the write.
     ///
     /// # Errors
     /// The event has no write the store could take.
     fn seal(&mut self, event: &Self::Event, at: u64) -> Result<ObjectKey, String>;
-    /// What the tab holds and the store of record lacks, by the store's last word on what it holds.
+    /// What to say to each holder that the store speaks to, by what the tab holds and what that holder last said. The
+    /// holders are the same for as long as the store lives. A holder is told again when its letter changes.
     ///
     /// # Errors
     /// What is held has no honest reading.
-    fn letter(&self) -> Result<Self::Letter, String>;
-    /// Takes in what the store sent, and what it says that it holds.
+    fn letters(&self) -> Result<BTreeMap<Holder, Self::Letter>, String>;
+    /// Takes in what `from` said. The order of the answers, and one that comes again, change nothing that is read.
     ///
     /// # Errors
     /// The answer is not one this store can take.
-    fn join(&mut self, answer: &Self::Answer) -> Result<(), String>;
+    fn join(&mut self, from: &Holder, answer: &Self::Answer) -> Result<(), String>;
     /// The person's own writes, in order. Each comes after the writes it was made over. [`Own::at`] does
     /// not say this order: it is zero at every write from before the page opened.
     ///
     /// # Errors
     /// What is held has no honest reading.
     fn own(&self) -> Result<Vec<Own<Self::Event>>, String>;
-    /// The heads of everything the tab holds that the store has not refused.
+    /// The heads of everything the tab holds that no holder has refused.
     ///
     /// # Errors
     /// What is held has no honest reading.
-    fn heads(&self) -> Result<BTreeMap<String, Vec<String>>, String>;
-    /// The own writes the store of record has ever said that it holds. A write never leaves this set, although the
-    /// store can lose it.
+    fn heads(&self) -> Result<Heads, String>;
+    /// Everything that is held in the history that `heads` names, the heads among it.
     ///
     /// # Errors
     /// What is held has no honest reading.
-    fn taken(&self) -> Result<BTreeSet<ObjectKey>, String>;
-    /// The heads the store of record computed `answer` at.
-    fn said(answer: &Self::Answer) -> BTreeMap<String, Vec<String>>;
-    /// The own writes in the history `heads` names.
-    ///
-    /// # Errors
-    /// What is held has no honest reading.
-    fn under(&self, heads: &BTreeMap<String, Vec<String>>) -> Result<BTreeSet<ObjectKey>, String>;
-    /// Whether everything `old` names is in the history `new` names.
-    ///
-    /// # Errors
-    /// What is held has no honest reading.
-    fn descends(
-        &self,
-        new: &BTreeMap<String, Vec<String>>,
-        old: &BTreeMap<String, Vec<String>>,
-    ) -> Result<bool, String>;
+    fn history(&self, heads: &Heads) -> Result<BTreeSet<ObjectKey>, String>;
 }
 
-/// One of the person's own writes: its name, when it was sealed on the page's clock, what it says, and whether the
-/// store of record refused it.
+/// One of the person's own writes: its name, when it was sealed on the page's clock, what it says, and where it stands.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Own<E> {
     pub key: ObjectKey,
     pub at: u64,
     pub event: E,
-    pub stands: Stands,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Stands {
-    Held,
-    /// The store refused it, or a write it rests on, in these words.
-    Refused {
-        words: String,
-    },
+    pub standing: Standing,
 }
 
 /// A store whose objects the tab can fold into `P`'s value.
@@ -109,17 +86,17 @@ pub trait Folds<P: Part<Event = Self::Event>>: Store {
 
 /// A store whose answers carry values of `P` that the server computes.
 pub trait Answers<P: Part<Event = Self::Event>>: Store {
-    /// The value of `reading` that `answer` holds, if it holds one.
+    /// The heads that `answer` was computed at, and the value of `reading` that it holds, if it holds one.
     ///
     /// # Errors
     /// The answer holds a value for `reading` that is not one of `P`.
-    fn answered(answer: &Self::Answer, reading: &str) -> Result<Option<P::Value>, String>;
+    fn answered(answer: &Self::Answer, reading: &str) -> Result<(Heads, Option<P::Value>), String>;
 }
 
 /// A value the server computed, and the heads it computed it at.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Answered<V> {
-    heads: BTreeMap<String, Vec<String>>,
+    heads: Heads,
     value: V,
 }
 
@@ -135,7 +112,7 @@ pub enum Newest<V> {
 }
 
 /// How a store finds the answer to one reading in what the store of record sent.
-type Answering<S, V> = fn(&<S as Store>::Answer, &str) -> Result<Option<V>, String>;
+type Answering<S, V> = fn(&<S as Store>::Answer, &str) -> Result<(Heads, Option<V>), String>;
 
 /// Who computes a shared part's `f`, chosen once when the page starts.
 pub enum Computes<S: Store, P: Part<Event = S::Event>> {
@@ -169,48 +146,45 @@ impl<S: Store, P: Part<Event = S::Event>> Clone for Computes<S, P> {
     }
 }
 
-/// What a part reads: the value at `at`, with the person's own writes `at` does not cover applied, and the own
-/// writes the store of record has not said that it holds.
+/// What a part reads: the value at `at`, with the person's own writes `at` does not cover applied, and where each own
+/// write stands.
 pub struct Reading<P: Part> {
     pub value: P::Value,
     /// The heads the value stands at; `None` while no answer has come.
-    pub at: Option<BTreeMap<String, Vec<String>>>,
-    /// The own writes the store has not said that it holds, in the order they were made in.
-    pub gap: Vec<(ObjectKey, Unsettled<P::Key>)>,
+    pub at: Option<Heads>,
+    /// The own writes by the row they are about, each row's in the order they were made in.
+    pub own: BTreeMap<P::Key, Vec<(ObjectKey, Written)>>,
 }
 
-/// The person's own writes, oldest first, and those of them the store of record has said that it holds.
-pub struct Writes<E> {
-    own: Vec<Own<E>>,
-    settled: BTreeSet<ObjectKey>,
-}
+/// The person's own writes, oldest first.
+pub struct Writes<E>(Vec<Own<E>>);
 
 impl<E> Writes<E> {
     /// # Errors
     /// What the store holds has no honest reading.
     pub fn of<S: Store<Event = E>>(store: &S) -> Result<Self, String> {
-        Ok(Self {
-            own: store.own()?,
-            settled: store.taken()?,
-        })
+        Ok(Self(store.own()?))
     }
 
-    /// The writes the store has neither taken nor refused, oldest first.
-    pub(crate) fn unanswered(&self) -> impl Iterator<Item = &ObjectKey> {
-        self.own
-            .iter()
-            .filter(|own| own.stands == Stands::Held && !self.settled.contains(&own.key))
-            .map(|own| &own.key)
+    /// The names of the writes whose standing satisfies `is`.
+    pub(crate) fn that(&self, is: impl Fn(&Standing) -> bool) -> BTreeSet<ObjectKey> {
+        let own = self.0.iter().filter(|own| is(&own.standing));
+        own.map(|own| own.key.clone()).collect()
     }
 
-    /// Whether the writes named `keys` stand: the store refused none of them, and no later write satisfies `over`.
+    /// Why the device cannot keep one of them.
+    pub(crate) fn unkept(&self) -> Option<&str> {
+        self.0.iter().find_map(|own| own.standing.unkept())
+    }
+
+    /// Whether the writes named `keys` stand: no holder refused one of them, and no later write satisfies `over`.
     pub(crate) fn stand(&self, keys: &[ObjectKey], over: impl Fn(&E) -> bool) -> bool {
-        self.own
+        self.0
             .iter()
             .skip_while(|own| !keys.contains(&own.key))
             .all(|own| {
                 if keys.contains(&own.key) {
-                    own.stands == Stands::Held
+                    own.standing.refused().is_none()
                 } else {
                     !over(&own.event)
                 }
@@ -253,7 +227,7 @@ impl<S: Store, P: Part<Event = S::Event>> Computes<S, P> {
                 newest: Newest::Unheard,
                 ..
             } => (
-                over::<P>(P::Value::default(), &writes.own, &BTreeSet::new()),
+                over::<P>(P::Value::default(), &writes.0, &BTreeSet::new()),
                 None,
             ),
             Self::Server {
@@ -262,37 +236,20 @@ impl<S: Store, P: Part<Event = S::Event>> Computes<S, P> {
             } => (
                 over::<P>(
                     answer.value.clone(),
-                    &writes.own,
-                    &store.under(&answer.heads)?,
+                    &writes.0,
+                    &store.history(&answer.heads)?,
                 ),
                 Some(answer.heads.clone()),
             ),
         };
-        let mut gap: Vec<(ObjectKey, Unsettled<P::Key>)> = Vec::new();
-        for write in &writes.own {
-            let row = P::key(&write.event);
-            if writes.settled.contains(&write.key) {
-                // The person tried again and the store took it, so what it refused before no longer speaks.
-                gap.retain(|(_, before)| before.row != row || before.gap == Gap::Going);
-            } else {
-                let stands = match &write.stands {
-                    Stands::Held => Gap::Going,
-                    Stands::Refused { words } => Gap::Refused {
-                        words: words.clone(),
-                    },
-                };
-                let at = write.at;
-                gap.push((
-                    write.key.clone(),
-                    Unsettled {
-                        row,
-                        at,
-                        gap: stands,
-                    },
-                ));
-            }
+        let mut own: BTreeMap<P::Key, Vec<(ObjectKey, Written)>> = BTreeMap::new();
+        for write in &writes.0 {
+            let (at, standing) = (write.at, write.standing.clone());
+            own.entry(P::key(&write.event))
+                .or_default()
+                .push((write.key.clone(), Written { at, standing }));
         }
-        Ok(Reading { value, at, gap })
+        Ok(Reading { value, at, own })
     }
 
     /// Keeps the value `answer` holds for this part, unless the value kept strictly descends from it. A tab that holds
@@ -310,9 +267,11 @@ impl<S: Store, P: Part<Event = S::Event>> Computes<S, P> {
         else {
             return Ok(());
         };
-        let heads = S::said(answer);
-        let covers = |old: &Answered<P::Value>| store.descends(&old.heads, &heads);
-        let next = match (&*newest, answered(answer, reading)?) {
+        let (heads, value) = answered(answer, reading)?;
+        let descends =
+            |new: &Heads, old: &Heads| Ok::<_, String>(named(old).is_subset(&store.history(new)?));
+        let covers = |old: &Answered<P::Value>| descends(&old.heads, &heads);
+        let next = match (&*newest, value) {
             (Newest::Unheard, None) => return Ok(()),
             (Newest::Current(old) | Newest::Behind(old), None) => {
                 if covers(old)? {
@@ -321,7 +280,7 @@ impl<S: Store, P: Part<Event = S::Event>> Computes<S, P> {
                 Newest::Behind(old.clone())
             }
             (Newest::Current(old) | Newest::Behind(old), Some(_))
-                if covers(old)? && !store.descends(&heads, &old.heads)? =>
+                if covers(old)? && !descends(&heads, &old.heads)? =>
             {
                 return Ok(());
             }
@@ -351,6 +310,11 @@ impl<S: Store, P: Part<Event = S::Event>> Computes<S, P> {
     }
 }
 
+/// The objects that `heads` names, in every store.
+fn named(heads: &Heads) -> BTreeSet<ObjectKey> {
+    heads.values().flatten().cloned().map(ObjectKey).collect()
+}
+
 /// `value` with `apply` of each own write that is neither refused nor in `under`, oldest first.
 fn over<P: Part>(
     mut value: P::Value,
@@ -358,7 +322,7 @@ fn over<P: Part>(
     under: &BTreeSet<ObjectKey>,
 ) -> P::Value {
     for write in own {
-        if write.stands == Stands::Held && !under.contains(&write.key) {
+        if write.standing.refused().is_none() && !under.contains(&write.key) {
             P::apply(&mut value, &write.event);
         }
     }
@@ -366,14 +330,14 @@ fn over<P: Part>(
 }
 
 impl<P: Part> Reading<P> {
-    /// What the page reads: the value at its heads, and the gap of each own write the frontier does not cover.
+    /// What the page reads: the value at its heads, and where each own write stands.
     #[must_use]
     pub fn known(self, reach: Reach) -> KnownPart<P> {
-        let Self { value, at, gap } = self;
+        let Self { value, at, own } = self;
         KnownPart {
             value,
             at,
-            gap,
+            own,
             reach,
         }
     }

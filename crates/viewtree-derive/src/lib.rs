@@ -337,8 +337,8 @@ fn shared_impl(of: &Sharing) -> proc_macro2::TokenStream {
                 #(known.#shared_names = replica.#shared_names.read(&replica.store, &writes)?.known(reach);)*
                 Ok(())
             }
-            fn join(replica: &mut #replica, answer: &<#store_ty as #r::Store>::Answer) -> Result<(), String> {
-                #r::Store::join(&mut replica.store, answer)?;
+            fn join(replica: &mut #replica, from: &::viewtree::state::Holder, answer: &<#store_ty as #r::Store>::Answer) -> Result<(), String> {
+                #r::Store::join(&mut replica.store, from, answer)?;
                 #(replica.#shared_names.heard(&replica.store, answer)?;)*
                 Ok(())
             }

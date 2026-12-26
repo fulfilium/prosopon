@@ -6,18 +6,16 @@
 //!
 //! The runtime owns the replica of the page's shared parts: the store they are written to, and who computes each.
 //! An event of a view or device part is applied to what the page reads at once; an event of a shared part is sealed
-//! into the store, and what the page reads of each shared part is its reading, with a [`Gap`](crate::state::Gap) for
-//! each of the person's own writes the store of record has not taken. The runtime keeps the store equal to the store
-//! of record as one source of its own, `Store`: the source is the writes not yet taken and the readings the server is
-//! asked for, sent to a store that answers with what it holds and a value for each reading, and it holds no writes
-//! when the page has none to send. A write starts it, the store's answer or a change of reach starts it again, and
-//! nothing else does; a host that serves it asks again after a pause, so a write another device made is heard. A
+//! into the store, and what the page reads of each shared part is its reading, with the [`Standing`] of each of the
+//! person's own writes. The runtime keeps what each [`Holder`] has equal to what the page has, as one source of its own
+//! for each holder that the store speaks to, `Store`: the source is the letter to that holder and the readings it is
+//! asked for. A write starts it, the holder's answer or a change of reach starts it again, and nothing else does. A
 //! source is no press's effect, so sending never draws a control busy.
 //!
-//! The page's newest [`Update::undoable`] writes are a source too, `Undo`, for as long as they stand: the store has
-//! refused none of them, and the page has written none of their rows again. A host draws its words with an Undo for as
+//! The page's newest [`Update::undoable`] writes are a source too, `Undo`, for as long as they stand: no holder has
+//! refused one of them, and the page has written none of their rows again. A host draws its words with an Undo for as
 //! long as it shows a notice, and takes the notice away when the source stops. A press writes the inverses, as writes
-//! like any other, so what becomes of an undo is read as a [`Gap`](crate::state::Gap) too.
+//! like any other, so what becomes of an undo is read as a [`Standing`] too.
 //!
 //! A page's effects are its own type, and nothing the page is given holds a write it could send: the replica is
 //! moved into the runtime by [`Writes::replica`], [`Page::act`] sees only what the page reads, and a host that holds the
@@ -28,23 +26,23 @@
 //! use viewtree::replica::Store;
 //! use viewtree::state::Shared;
 //!
-//! // A host, or a page, that tried to post a write itself would need the store's letter that carries it.
-//! fn post<G: Writes>(model: &Model<G>) -> <<G::State as Shared>::Store as Store>::Letter {
-//!     G::State::store(&model.0.replica).letter().unwrap()
+//! // A host, or a page, that tried to post a write itself would need the store's letters that carry it.
+//! fn post<G: Writes>(model: &Model<G>) -> Vec<<<G::State as Shared>::Store as Store>::Letter> {
+//!     G::State::store(&model.0.replica).letters().unwrap().into_values().collect()
 //! }
 //! ```
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::convert::Infallible;
 use std::marker::PhantomData;
 
-use crate::gap::offline_line;
+use crate::gap::foot;
 use crate::node::{Node, Tag, text};
 use crate::part::el;
 use crate::part_view as view;
 use crate::program::Program;
 use crate::replica::{self, Reach, Store};
-use crate::state::{Change, Known, ObjectKey, Parts, Shared, Undoable, Update};
+use crate::state::{Change, Holder, Known, ObjectKey, Parts, Shared, Standing, Undoable, Update};
 use crate::subs::Subs;
 
 /// A page: what it reads, what the person and the world do, and the world effects it asks.
@@ -132,9 +130,9 @@ impl Asking for () {
     type Ask = Infallible;
 }
 
-/// The runtime's source: the letter to send and the readings to ask for, answered with what the page lacks, or, while
-/// the store is out of reach, a wait for the network. A letter with no write in it is a read of the store of record. A
-/// host serves it again after a pause, so that what other devices write is heard.
+/// The letter to send to a holder and the readings to ask it for, answered with what the page lacks, or, while the
+/// holder is out of reach, a wait for the network. A letter with no write in it is a read of what the holder has, so that
+/// what other devices write is heard.
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "host", derive(serde::Serialize, ts_rs::TS))]
 #[cfg_attr(feature = "host", serde(tag = "type"))]
@@ -156,29 +154,38 @@ pub struct Undo {
 #[cfg_attr(feature = "host", derive(serde::Serialize, ts_rs::TS))]
 #[cfg_attr(feature = "host", serde(untagged))]
 pub enum Source<L> {
-    Store(Syncing<L>),
+    Store(Telling<L>),
     Undo(Undo),
 }
 
-/// What the store's source says.
+/// What to say to one holder of the page's store.
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "host", derive(serde::Serialize, ts_rs::TS))]
+pub struct Telling<L> {
+    pub holder: Holder,
+    #[cfg_attr(feature = "host", serde(flatten))]
+    pub syncing: Syncing<L>,
+}
+
+/// What the source of a holder says.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Heard<A> {
-    /// The store answered.
+    /// The holder answered.
     Took(A),
-    /// The store did not answer.
+    /// The holder did not answer.
     Unreached,
-    /// The store answered that it will not, in these words.
+    /// The holder answered that it will not, in these words.
     Refused(String),
     /// The network is back.
     Online,
 }
 
-/// A source the runtime listens to: the answer to one of the page's asks, the store, or a press on the Undo of the
+/// A source the runtime listens to: the answer to one of the page's asks, a holder of the store, or a press on the Undo of the
 /// writes of those names.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Slot<A> {
     Asked(A),
-    Store,
+    Store(Holder),
     Undo(Vec<ObjectKey>),
 }
 
@@ -187,7 +194,7 @@ type Ask<G> = <<G as Page>::Effect as Asking>::Ask;
 
 pub enum Msg<G: Writes> {
     Act(G::Act),
-    Store(Heard<<Of<G> as Store>::Answer>),
+    Store(Holder, Heard<<Of<G> as Store>::Answer>),
     /// The person pressed Undo.
     Undo,
 }
@@ -197,7 +204,7 @@ impl<G: Writes> Clone for Msg<G> {
     fn clone(&self) -> Self {
         match self {
             Self::Act(act) => Self::Act(act.clone()),
-            Self::Store(heard) => Self::Store(heard.clone()),
+            Self::Store(from, heard) => Self::Store(from.clone(), heard.clone()),
             Self::Undo => Self::Undo,
         }
     }
@@ -213,11 +220,16 @@ struct Offered<W> {
 pub struct Running<G: Writes> {
     known: Known<G::State>,
     replica: <G::State as Shared>::Replica,
-    reach: Reach,
-    /// The person's writes the store has neither taken nor refused.
+    /// The holders that cannot be reached.
+    away: BTreeSet<Holder>,
+    /// The person's writes that have not settled.
     unanswered: BTreeSet<ObjectKey>,
-    /// What the source sends, kept with the reading it was made with.
-    syncing: Syncing<<Of<G> as Store>::Letter>,
+    /// The person's writes that the device has.
+    kept: BTreeSet<ObjectKey>,
+    /// Why the device cannot keep one of them.
+    unkept: Option<String>,
+    /// What each holder is told, kept with the reading it was made with.
+    telling: BTreeMap<Holder, Syncing<<Of<G> as Store>::Letter>>,
     /// What the person can undo; `None` once it no longer stands.
     offered: Option<Offered<<G::State as Parts>::Write>>,
 }
@@ -227,9 +239,11 @@ impl<G: Writes> Clone for Running<G> {
         Self {
             known: self.known.clone(),
             replica: self.replica.clone(),
-            reach: self.reach,
+            away: self.away.clone(),
             unanswered: self.unanswered.clone(),
-            syncing: self.syncing.clone(),
+            kept: self.kept.clone(),
+            unkept: self.unkept.clone(),
+            telling: self.telling.clone(),
             offered: self.offered.clone(),
         }
     }
@@ -271,22 +285,40 @@ impl<G: Writes> Model<G> {
 }
 
 impl<G: Writes> Running<G> {
+    fn reach(&self) -> Reach {
+        if self.away.is_empty() {
+            Reach::Online
+        } else {
+            Reach::Offline
+        }
+    }
+
     /// Reads the shared parts again from the replica, what to send, and whether the undoable writes still stand.
     fn refresh(&mut self) -> Result<(), String> {
-        <G::State as Shared>::read(&self.replica, &mut self.known, self.reach)?;
+        let reach = self.reach();
+        <G::State as Shared>::read(&self.replica, &mut self.known, reach)?;
         let store = <G::State as Shared>::store(&self.replica);
         let writes = replica::Writes::of(store)?;
         self.offered = self.offered.take().filter(|offered| {
             writes.stand(&offered.keys, |write| offered.undoable.touched_by(write))
         });
-        self.unanswered = writes.unanswered().cloned().collect();
-        self.syncing = match self.reach {
-            Reach::Online => Syncing::Send {
-                letter: store.letter()?,
-                readings: <G::State as Shared>::readings(&self.replica),
-            },
-            Reach::Offline => Syncing::Wait,
+        self.unanswered = writes.that(|standing| !standing.settled());
+        self.kept = writes.that(Standing::kept);
+        self.unkept = writes.unkept().map(str::to_owned);
+        let tell = |(holder, letter)| {
+            let syncing = if self.away.contains(&holder) {
+                Syncing::Wait
+            } else {
+                let readings = match holder {
+                    // The device computes nothing.
+                    Holder::Device => Vec::new(),
+                    Holder::Other(_) => <G::State as Shared>::readings(&self.replica),
+                };
+                Syncing::Send { letter, readings }
+            };
+            (holder, syncing)
         };
+        self.telling = store.letters()?.into_iter().map(tell).collect();
         Ok(())
     }
 
@@ -329,13 +361,13 @@ impl<G: Writes> Running<G> {
                 self.refresh()?;
                 Ok(Vec::new())
             }
-            Msg::Store(heard) => {
-                self.reach = match heard {
-                    // The store answered. An answer the replica cannot take is read as no answer, so the source waits and
+            Msg::Store(from, heard) => {
+                let reach = match heard {
+                    // The holder answered. An answer the replica cannot take is read as no answer, so the source waits and
                     // sends again, and the replica keeps what it held.
                     Heard::Took(answer) => {
                         let mut replica = self.replica.clone();
-                        match <G::State as Shared>::join(&mut replica, &answer) {
+                        match <G::State as Shared>::join(&mut replica, &from, &answer) {
                             Ok(()) => {
                                 self.replica = replica;
                                 Reach::Online
@@ -345,6 +377,10 @@ impl<G: Writes> Running<G> {
                     }
                     Heard::Online => Reach::Online,
                     Heard::Unreached | Heard::Refused(_) => Reach::Offline,
+                };
+                match reach {
+                    Reach::Online => self.away.remove(&from),
+                    Reach::Offline => self.away.insert(from),
                 };
                 self.refresh()?;
                 Ok(Vec::new())
@@ -368,9 +404,11 @@ impl<G: Writes> Program for Paged<G> {
         let mut running = Running {
             known: Default::default(),
             replica: G::replica(&flags),
-            reach: Reach::Online,
+            away: BTreeSet::new(),
             unanswered: BTreeSet::new(),
-            syncing: Syncing::Wait,
+            kept: BTreeSet::new(),
+            unkept: None,
+            telling: BTreeMap::new(),
             offered: None,
         };
         let (acts, mut effects) = G::init(flags);
@@ -404,7 +442,7 @@ impl<G: Writes> Program for Paged<G> {
         match &model.0 {
             Life::Running(running) => view! { Div "root" [
                 G::view(&running.known).map(Msg::Act),
-                offline_line(&running.unanswered, running.reach),
+                foot(&running.unanswered, &running.kept, running.unkept.as_deref(), running.reach()),
             ] },
             Life::Broke { words } => el(Tag::P).child(text(words.clone())).node(),
         }
@@ -420,7 +458,11 @@ impl<G: Writes> Program for Paged<G> {
     fn subscriptions(model: &Model<G>) -> Subs<Self::Slot, Self::Sub> {
         match &model.0 {
             Life::Running(running) => {
-                let store = (Slot::Store, Source::Store(running.syncing.clone()));
+                let told = running.telling.iter().map(|(holder, syncing)| {
+                    let (holder, syncing) = (holder.clone(), syncing.clone());
+                    let slot = Slot::Store(holder.clone());
+                    (slot, Source::Store(Telling { holder, syncing }))
+                });
                 let undo = running.offered.as_ref().map(|offered| {
                     let words = offered.undoable.words.clone();
                     (
@@ -428,7 +470,7 @@ impl<G: Writes> Program for Paged<G> {
                         Source::Undo(Undo { words }),
                     )
                 });
-                [store].into_iter().chain(undo).collect()
+                told.chain(undo).collect()
             }
             Life::Broke { .. } => Subs::new(),
         }
@@ -452,7 +494,7 @@ mod hosted {
     use crate::host::Hosted;
     use crate::program::Whose;
     use crate::replica::Store;
-    use crate::state::Shared;
+    use crate::state::{Holder, Shared};
     use crate::{Answerable, Frontier, Handle, Kinded, ReadAt};
 
     pub trait HostedPage:
@@ -481,7 +523,7 @@ mod hosted {
         fn kind(&self) -> &'static str {
             match self {
                 Self::Asked(ask) => ask.kind(),
-                Self::Store => "Store",
+                Self::Store(_) => "Store",
                 Self::Undo(_) => "Undo",
             }
         }
@@ -604,16 +646,19 @@ mod hosted {
         }
     }
 
-    /// Whether the slot is the store's.
-    pub(crate) const fn is_store<A>(slot: Option<&Slot<A>>) -> bool {
-        matches!(slot, Some(Slot::Store))
+    /// The holder whose slot it is.
+    pub(crate) fn holder<A>(slot: Option<Slot<A>>) -> Option<Holder> {
+        match slot {
+            Some(Slot::Store(holder)) => Some(holder),
+            Some(Slot::Asked(_) | Slot::Undo(_)) | None => None,
+        }
     }
 
     /// The page's own ask a handle names; none for the runtime's own slots.
     fn page<A>(slot: Option<Slot<A>>) -> Option<A> {
         match slot {
             Some(Slot::Asked(ask)) => Some(ask),
-            Some(Slot::Store | Slot::Undo(_)) | None => None,
+            Some(Slot::Store(_) | Slot::Undo(_)) | None => None,
         }
     }
 
@@ -629,7 +674,7 @@ mod hosted {
             ask: impl FnOnce(Handle) -> Option<Slot<Ask<G>>>,
         ) -> Option<Msg<G>> {
             match input.heard() {
-                Ok((handle, heard)) => is_store(ask(handle).as_ref()).then_some(Msg::Store(heard)),
+                Ok((handle, heard)) => Some(Msg::Store(holder(ask(handle))?, heard)),
                 Err(Pressed::Undo(handle)) => {
                     matches!(ask(handle), Some(Slot::Undo(_))).then_some(Msg::Undo)
                 }
@@ -647,11 +692,11 @@ mod hosted {
         ) -> Option<Msg<G>> {
             match reply.stored() {
                 // An answer that does not read is no answer: the store was not reached, and the source waits to send again.
-                Ok((handle, _)) => is_store(ask(handle).as_ref()).then(|| {
-                    Msg::Store(
-                        prodrome_json::from_slice(&text).map_or(Heard::Unreached, Heard::Took),
-                    )
-                }),
+                Ok((handle, _)) => {
+                    let heard =
+                        prodrome_json::from_slice(&text).map_or(Heard::Unreached, Heard::Took);
+                    Some(Msg::Store(holder(ask(handle))?, heard))
+                }
                 Err(reply) => G::reply(reply, text, |handle| page(ask(handle))).map(Msg::Act),
             }
         }
