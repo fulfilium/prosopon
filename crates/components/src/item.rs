@@ -137,6 +137,13 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
         words: "The store kept the older copy, which someone else changed first.",
     };
     let drawn = |item: Item<()>, mark| Node::from(rows([("item", item.draw(mark))]));
+    let long = || {
+        item(
+            Title::new("Lemon and chickpea traybake with charred greens and a herb dressing")
+                .facts(["40 min", "Dinner"]),
+        )
+        .opens(Go::Act(()))
+    };
     crate::catalogue::states(
         "item",
         [
@@ -165,18 +172,15 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
             ),
             ("refused", drawn(open().press("Done", ()), refused)),
             (
-                "a long title that wraps",
-                drawn(
-                    item(
-                        Title::new(
-                            "Lemon and chickpea traybake with charred greens and a herb dressing",
-                        )
-                        .facts(["40 min", "Dinner"]),
-                    )
-                    .opens(Go::Act(()))
-                    .press("Done", ()),
-                    Mark::Quiet,
-                ),
+                "opens, and its press is spent",
+                drawn(open().spent("Done"), Mark::Quiet),
+            ),
+            (
+                "a long title that wraps, with its press and with it spent",
+                Node::from(rows([
+                    ("pressed", long().press("Done", ()).draw(Mark::Quiet)),
+                    ("spent", long().spent("Done").draw(Mark::Quiet)),
+                ])),
             ),
             (
                 "opens, with links among its facts",
