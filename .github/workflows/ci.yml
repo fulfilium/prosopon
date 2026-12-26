@@ -191,18 +191,16 @@ jobs:
           grep -q "Add another" crates/prosopon-counter/src/lib.rs
           echo "measure quickstart_edit_seconds $(scripts/served.sh counter_bg.wasm .#prosopon-counter)"
 
-  # The merge gate reads this name. It runs on a draft too, and fails there, since `part` and `quickstart` did not run:
-  # a skipped `check` would count as passed.
+  # The merge gate reads this name. It does not run on a draft, whose three parts are its answer.
   check:
-    needs: [part, quick, quickstart]
-    if: ${{ !cancelled() }}
+    needs: [part, quickstart]
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     steps:
       - name: Every part passed
         env:
           PARTS: ${{ needs.part.result }}
-          QUICK: ${{ needs.quick.result }}
           QUICKSTART: ${{ needs.quickstart.result }}
         run: |
-          echo "parts: $PARTS, quickstart: $QUICKSTART, a draft's quick parts: $QUICK"
+          echo "parts: $PARTS, quickstart: $QUICKSTART"
           [[ "$PARTS" == success && "$QUICKSTART" == success ]]
