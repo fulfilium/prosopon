@@ -1,0 +1,1 @@
+Change(genesis='4124673e15233504743da34e9e998ff944c732eecacb8dbd8e528203b638a444', deps=('8163782a4f12a7b23f92e73cd829a80af4d8387ed2786ec5d709891c630ead22',), event=EffectsRevised(todo='pressspent', at=datetime(2026, 12, 26, 8, 12, 11, 73935), actor='bmabsout', effects=Open(moves=(('handmade', Move(bound=Closes(share=1.0), likelihood=1.0)),)), note='moves +handmade=1'))
