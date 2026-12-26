@@ -10,7 +10,7 @@ use std::fmt::Debug;
 use std::marker::PhantomData;
 
 use crate::gap::Mark;
-use crate::replica::{Reach, Store};
+use crate::replica::{Reach, Store, Writes};
 
 /// Where a part lives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -245,15 +245,21 @@ pub trait Shared: Parts {
     fn shared_event(event: &Self::Event) -> Option<&Self::Write>;
     fn store(replica: &Self::Replica) -> &Self::Store;
     fn store_mut(replica: &mut Self::Replica) -> &mut Self::Store;
-    /// Reads every shared part again from the replica.
+    /// Reads every shared part again from the replica, whose own writes are `writes`.
     ///
     /// # Errors
     /// What the store holds has no honest reading.
-    fn read(replica: &Self::Replica, known: &mut Self::Known, reach: Reach) -> Result<(), String>;
+    fn read(
+        replica: &Self::Replica,
+        writes: &Writes<Self::Write>,
+        known: &mut Self::Known,
+        reach: Reach,
+    ) -> Result<(), String>;
     /// Takes in what a holder said: into the store, then into each part the server computes.
     ///
     /// # Errors
-    /// The answer is not one the replica can take; it may have taken part of it.
+    /// The answer is not one the replica can take, and the replica is as it was; or what the store now holds has no
+    /// honest reading.
     fn join(
         replica: &mut Self::Replica,
         from: &Holder,

@@ -207,7 +207,8 @@ fn a_value_the_store_computed_reads_at_its_heads_with_the_writes_it_does_not_cov
     shelf
         .join(&shelf::server(), &answer)
         .expect("the answer joins");
-    server.heard(&shelf, &answer).expect("the answer reads");
+    let said = server.answered(&answer).expect("the answer reads");
+    server.heard(&shelf, said).expect("the shelf reads");
 
     let read = reading(&shelf, &server);
     assert_eq!(
@@ -286,7 +287,8 @@ fn a_page_that_holds_a_part_of_the_store_says_nothing_more_once_its_write_is_the
     let answer = heard(&office.send(&sends(&shelf, &["titles"])).expect("answers"));
     assert_eq!(answer.letter.0.prints, Vec::<String>::new());
     shelf.join(&shelf::server(), &answer).expect("joins");
-    server.heard(&shelf, &answer).expect("reads");
+    let said = server.answered(&answer).expect("the answer reads");
+    server.heard(&shelf, said).expect("the shelf reads");
     assert_eq!(keys(&shelf), [write]);
     let read = reading(&shelf, &server);
     assert_eq!((read.value.len(), gaps(&read).len()), (1001, 0));
@@ -297,7 +299,8 @@ fn a_page_that_holds_a_part_of_the_store_says_nothing_more_once_its_write_is_the
         assert_eq!(server.asks(), None);
         let answer = heard(&office.send(&sends(&shelf, &[])).expect("answers"));
         shelf.join(&shelf::server(), &answer).expect("joins");
-        server.heard(&shelf, &answer).expect("reads");
+        let said = server.answered(&answer).expect("the answer reads");
+        server.heard(&shelf, said).expect("the shelf reads");
         assert_eq!(letter(&shelf), after);
     }
 }

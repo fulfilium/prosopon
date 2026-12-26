@@ -46,7 +46,7 @@ pub trait Store: Clone {
     /// Takes in what `from` said. The order of the answers, and one that comes again, change nothing that is read.
     ///
     /// # Errors
-    /// The answer is not one this store can take.
+    /// The answer is not one this store can take, and the store is as it was.
     fn join(&mut self, from: &Holder, answer: &Self::Answer) -> Result<(), String>;
     /// The person's own writes, in order. Each comes after the writes it was made over, and two that neither was
     /// made over come in the order of their instants. [`Own::at`] does
@@ -113,7 +113,10 @@ pub enum Newest<V> {
 }
 
 /// How a store finds the answer to one reading in what the store of record sent.
-type Answering<S, V> = fn(&<S as Store>::Answer, &str) -> Result<(Heads, Option<V>), String>;
+type Answering<S, V> = fn(&<S as Store>::Answer, &str) -> Result<Said<V>, String>;
+
+/// What an answer says of one part: the heads it was computed at, and the part's value there, if it holds one.
+type Said<V> = (Heads, Option<V>);
 
 /// Who computes a shared part's `f`, chosen once when the page starts.
 pub enum Computes<S: Store, P: Part<Event = S::Event>> {
@@ -248,22 +251,29 @@ impl<S: Store, P: Part<Event = S::Event>> Computes<S, P> {
         Ok(Reading { value, at, own })
     }
 
-    /// Keeps the value `answer` holds for this part, unless the value kept strictly descends from it. A tab that holds
+    /// What `answer` says of this part; none where the tab computes it.
+    ///
+    /// # Errors
+    /// The answer holds a value for this part that is not one.
+    pub fn answered(&self, answer: &S::Answer) -> Result<Option<Said<P::Value>>, String> {
+        match self {
+            Self::Tab { .. } => Ok(None),
+            Self::Server {
+                reading, answered, ..
+            } => answered(answer, reading).map(Some),
+        }
+    }
+
+    /// Keeps the value `said` holds for this part, unless the value kept strictly descends from it. A tab that holds
     /// a part of the store cannot always tell which of two is later; then it is the one that arrives. An answer
     /// without this value, at heads the value kept does not cover, puts the value kept behind.
     ///
     /// # Errors
-    /// The answer holds a value for this part that is not one, or what the store holds has no honest reading.
-    pub fn heard(&mut self, store: &S, answer: &S::Answer) -> Result<(), String> {
-        let Self::Server {
-            reading,
-            answered,
-            newest,
-        } = self
-        else {
+    /// What the store holds has no honest reading.
+    pub fn heard(&mut self, store: &S, said: Option<Said<P::Value>>) -> Result<(), String> {
+        let (Self::Server { newest, .. }, Some((heads, value))) = (self, said) else {
             return Ok(());
         };
-        let (heads, value) = answered(answer, reading)?;
         let descends =
             |new: &Heads, old: &Heads| Ok::<_, String>(named(old).is_subset(&store.history(new)?));
         let covers = |old: &Answered<P::Value>| descends(&old.heads, &heads);

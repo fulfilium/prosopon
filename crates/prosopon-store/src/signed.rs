@@ -404,8 +404,8 @@ impl<R: Recorded> Shelf<R> {
         self.held.proofs.keys()
     }
 
-    /// Brings each holder's part up to what the holder has. It runs after each change of `held`, of `kept` or of what
-    /// a peer has reached.
+    /// Brings each holder's part up to what the holder has. It runs after each change of `held` or of what a
+    /// peer has reached; what the device took changes the device's part alone.
     fn follow(&mut self) {
         self.device.follow(&self.held.dag, &self.kept, &self.checks);
         for other in self.others.values_mut() {
@@ -615,10 +615,15 @@ impl<R: Recorded> Store for Shelf<R> {
         match (from, answer) {
             (Holder::Device, Line::Opened { things } | Line::Heard { things }) => {
                 self.brought(things);
+                self.follow();
             }
-            (Holder::Device, Line::Took { things }) => self.keep(things),
+            (Holder::Device, Line::Took { things }) => {
+                self.keep(things);
+                self.device.follow(&self.held.dag, &self.kept, &self.checks);
+            }
             (Holder::Other(_), Line::Opened { things } | Line::Heard { things }) => {
                 self.open(from, things);
+                self.follow();
             }
             (Holder::Other(_), Line::Took { things }) => {
                 for letter in things.iter().filter_map(letter) {
@@ -630,7 +635,6 @@ impl<R: Recorded> Store for Shelf<R> {
                 }
             }
         }
-        self.follow();
         Ok(())
     }
 

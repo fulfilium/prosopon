@@ -301,9 +301,9 @@ impl<G: Writes> Running<G> {
     /// Reads the shared parts again from the replica, what to send, and whether the undoable writes still stand.
     fn refresh(&mut self) -> Result<(), String> {
         let reach = self.reach();
-        <G::State as Shared>::read(&self.replica, &mut self.known, reach)?;
         let store = <G::State as Shared>::store(&self.replica);
         let writes = replica::Writes::of(store)?;
+        <G::State as Shared>::read(&self.replica, &writes, &mut self.known, reach)?;
         self.offered = self.offered.take().filter(|offered| {
             writes.stand(&offered.keys, |write| offered.undoable.touched_by(write))
         });
@@ -379,12 +379,8 @@ impl<G: Writes> Running<G> {
                     // The holder answered. An answer the replica cannot take is read as no answer, so the source waits and
                     // sends again, and the replica keeps what it held.
                     Heard::Took(answer) => {
-                        let mut replica = self.replica.clone();
-                        match <G::State as Shared>::join(&mut replica, &from, &answer) {
-                            Ok(()) => {
-                                self.replica = replica;
-                                Reach::Online
-                            }
+                        match <G::State as Shared>::join(&mut self.replica, &from, &answer) {
+                            Ok(()) => Reach::Online,
                             Err(_) => Reach::Offline,
                         }
                     }
