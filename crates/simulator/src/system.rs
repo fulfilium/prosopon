@@ -286,6 +286,11 @@ impl<W: World> System<W> {
             .map_or_else(Vec::new, Store::things)
     }
 
+    /// The time, in epoch ms.
+    pub fn now(&self) -> i64 {
+        self.now
+    }
+
     /// The server's state.
     pub fn world(&self) -> &W {
         &self.world

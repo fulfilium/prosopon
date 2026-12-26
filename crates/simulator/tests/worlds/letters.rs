@@ -8,12 +8,13 @@ use prodrome::event::Hash;
 use prosopon::{Device, Never, Thing};
 use prosopon_talk::letters::{Letters, Msg, message, path};
 use prosopon_talk::pair::{Has, Side};
+use serde::Serialize;
 use serde_json::json;
 use simulator::{Deed, Frame, Pushed, Reads, Request, Served, World};
 use viewtree::{Answer, Moment, Program, Text};
 
 /// `AdaToo` is Ada in a second tab.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub enum Who {
     Ada,
     AdaToo,
@@ -30,7 +31,7 @@ impl Who {
 }
 
 /// The person writes these words and sends them.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Write(pub &'static str);
 
 /// The server, which has no state.

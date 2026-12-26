@@ -1,9 +1,10 @@
 use proptest::prelude::*;
 use prosopon::{Keeping, Never};
+use serde::Serialize;
 
 /// One thing that happens to a system. A move that names what is not there, as a parcel that arrived already or a page
 /// that is closed, changes nothing, so every list of moves is a schedule.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub enum Move<Who, Act, Event = Never> {
     /// The person does something on their page.
     Act(Who, Act),
@@ -31,7 +32,7 @@ pub enum Move<Who, Act, Event = Never> {
 
 /// A thing on its way between a place and the server. Requests, and answers, may overtake each other, so each is named
 /// by how many of that place's are older; frames may not, so only the oldest can arrive.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum Parcel<Who> {
     Request(Who, usize),
     Answer(Who, usize),
