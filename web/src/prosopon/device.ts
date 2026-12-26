@@ -35,6 +35,12 @@ export namespace device {
   // What came and went. `whose` is the person's if any of it is.
   export type Change = Omit<Extract<In, { readonly type: "Changed" }>, "type" | "ask">
 
+  // What a page says when a keep was refused.
+  export const NOT_KEPT: Record<Exclude<Keeping, "Kept">, string> = {
+    NoRoom: "Not kept: this device has no room left.",
+    Barred: "Not kept: this browser does not let the page keep anything.",
+  }
+
   // Adds the roots and takes away those called `instead`, all or nothing, and answers when it is done or cannot be. Things
   // of the person's are named to `writes`. `Lacks`: a thing that was only named is not held, so nothing was done; keep
   // again and bring them all.

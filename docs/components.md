@@ -48,7 +48,7 @@ weakened to look simpler to a person. Two things replace "easy to learn":
 A part over a state `S` is a pair of functions over what the page knows of `S`:
 
 ```
-Known S      each field's value, where it is settled to, and its gap
+Known S      each field's value, the heads it was read at, and own writes
 Act          what the person and the world do
 
 act  : Known S × Act → Update S      Update S: the monoid of events on S (none, then)
@@ -76,7 +76,7 @@ Three facts from `docs/one-machine.md` carry through:
 ### Its states, decided once
 
 A part that writes something the person cares about does not decide, page by page, what each
-standing of that write looks like. Its standing is the gap of its field in `Known` (`mark`, a
+standing of that write looks like. Its field in `Known` reads the standing (`mark`, a
 `gap::Mark`). The structure that embeds the part draws it (§3.4), so no leaf and no page
 handles it. At phone width (390 pt) the person sees:
 
@@ -210,9 +210,9 @@ Each optic carries `Known` along:
 - a prism gives the present case's;
 - a traversal indexes it by key.
 
-So the structure that embeds a part is the one place that reads that part's gap. The traversal draws
+So the structure that embeds a part is the one place that reads that part's standings. The traversal draws
 each row's mark, `over` a lens draws a field's mark, and the root draws the one pinned "kept here"
-line. A leaf takes plain data and never sees a `Gap`.
+line. A leaf takes plain data and never sees a `Standing`.
 
 ### 3.5 Laws, and the theorem that makes composition safe
 
@@ -228,7 +228,7 @@ already holds the start (§7).
 | layout, layers | associative, with unit `empty` / `[]`, the same nodes in the same order |
 | reading | functor and applicative laws: `zip` is associative up to reassociation, `read(())` is its unit |
 | choice | exactly one case is drawn for every state |
-| `Known` lift | the gap a part sees through any optic is its own field's, and no other |
+| `Known` lift | the standings a part sees through any optic are its own field's, and no other |
 
 **The composition theorem.** Suppose the gap laws (G), the cause laws (C, H) and stillness hold for
 parts `p` and `q`. Then they hold for `over o p`, `p × q`, `layers(l, p)` and `zip`. The proof:
@@ -996,8 +996,8 @@ A page with writes uses this axis only after the About test of §13 wins.
 1. **Meaning.** An own write is its event, its name once known, and its standing. It is settled
    when some reading's heads descend from its name. The author decides who gives the name: the tab
    at `seal`, or the door in its answer.
-2. **Already there.** `Store::{seal, own, taken}`, `Stands::Held`, `Computes` as the pattern,
-   `Asking` for the door's ask, and `Gap`.
+2. **Already there.** `Store::{seal, own}`, `Standing`, `Computes` as the pattern,
+   and `Asking` for the door's ask.
 3. **Laws.** Given the same events and door answers, `Tab` and `Door` give the same `Known` once
    every name is known. A write is the person's own from the tap under both, with no flicker.
    Settled is monotone. A write the door never names stays on its way, then kept here, and is

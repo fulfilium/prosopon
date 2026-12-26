@@ -33,8 +33,9 @@ pub enum By {
 
 /// How far a message is.
 /// It is saved, or it is as far as these words say ("With them").
-/// The words are an answer to the reader's write, so a program that says them keeps the message in
-/// [`Program::unanswered`](partnames::Program::unanswered) until it does; otherwise they wait behind "1 update".
+/// The words are an answer to the reader's write, so they do not wait behind "1 update". A
+/// [`Page`](viewtree::page::Page) sees to it; a program without one keeps the message in
+/// [`Program::unanswered`](partnames::Program::unanswered) until it says them.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Reached {
     Saved,

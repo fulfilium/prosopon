@@ -1,5 +1,8 @@
 # One state, composed updates, and where a part lives
 
+The names `Gap`, `Unsettled` and "settled" of this plan are readings of `viewtree::state::Standing` now, which says for
+each holder of the store what it said of a write. `docs/shelf-holders.md` has the meaning.
+
 Status: plan, no code. Written against Prosopon `master` at #54 (`329da22`) and the Prodrome at the
 revision the workspace pins (`95a1525`). It judges one conception and says where it breaks. If the
 verdict holds, it is followed by one experiment (stage 2) and, only if that experiment wins, a

@@ -10,15 +10,18 @@ use prodrome::change::mk_change;
 use prodrome::dag::Dag;
 use prodrome::declared::{Datum, Declaration, Declared};
 use prodrome::event::{Actor, Envelope, Hash, parse_event, seal_hash};
-use prodrome::exchange::Letter;
 use prodrome::fpl::{datetime_of, instant_of};
 use prodrome::genesis::mk_genesis;
-use prodrome::literal::{ProdromeError, Value, print_literal};
+use prodrome::literal::{Datetime, Value, print_literal};
 use prodrome::schema::Schema;
 use prodrome::sign::{PublicKey, Secret};
 use prodrome::snapshot::{Attestation, attest};
-use prosopon_store::signed::{Shelf, added};
+use prosopon::kept::{Line, Thing};
+use prosopon_store::shelf::Recorded;
+use prosopon_store::signed::{Shelf, Writer, added, meet, person};
 use viewtree::optic::All;
+use viewtree::replica::Store as _;
+use viewtree::state::{Holder, Part, Writers};
 use viewtree::{Moment, Node, Program};
 
 /// Each message is a key of its own, so none replaces another.
@@ -30,33 +33,69 @@ const SCHEMA: &str = "Schema(key='id', events=(\
 /// The letters that wait for a press.
 const WAITING: usize = 20;
 
-/// The most bytes of prints a letter of the setup carries: the whole talk.
-const ALL: usize = usize::MAX;
+/// The messages, by their ids.
+struct Said;
 
-/// What one letter carries at most, as a page asks it.
-const LIMIT: usize = 64 << 10;
+impl Part for Said {
+    type Value = BTreeMap<String, String>;
+    /// A message's id, and its words.
+    type Event = (String, String);
+    type Key = String;
+    const WRITERS: Writers = Writers::Commute;
+    fn apply(value: &mut Self::Value, (id, words): &Self::Event) {
+        value.insert(id.clone(), words.clone());
+    }
+    fn key((id, _): &Self::Event) -> String {
+        id.clone()
+    }
+}
+
+impl Recorded for Said {
+    type Kind = Declared;
+    fn vocabulary() -> Result<Declaration, String> {
+        Declaration::admit(SCHEMA).map_err(|refusal| refusal.detail)
+    }
+    fn print((id, words): &Self::Event, at: Datetime, actor: &str) -> Result<String, String> {
+        let at = print_literal(&Value::Datetime(at));
+        let words = print_literal(&Value::str(words.as_str()));
+        Ok(format!(
+            "Said(id='{id}', at={at}, actor='{actor}', words={words})"
+        ))
+    }
+    fn event(said: &Declared) -> Option<Self::Event> {
+        let [Datum::Text(id), _, _, Datum::Text(words)] = said.data() else {
+            return None;
+        };
+        Some((id.clone(), words.clone()))
+    }
+}
 
 /// Ada's copy, and the letters of Bo that have not reached it.
 #[derive(Clone)]
 pub struct Talk {
-    schema: Declaration,
     root: PublicKey,
-    ada: Shelf<Declared>,
-    waiting: VecDeque<String>,
+    ada: Shelf<Said>,
+    bo: Holder,
+    waiting: VecDeque<Vec<Thing>>,
 }
 
 /// Message `n` of the talk. Ada writes the even ones and Bo the odd ones.
-fn said(schema: &Declaration, n: usize) -> Result<Declared, ProdromeError> {
+fn message(n: usize) -> (String, String) {
+    let words = format!("Message {n}: shall we meet by the river on Saturday?");
+    (n.to_string(), words)
+}
+
+/// A message a second, in ms since 1970, from a day that the figures do not depend on.
+fn sent(n: usize) -> u64 {
+    1_800_000_000_000 + 1000 * n as u64
+}
+
+fn said(schema: &Declaration, n: usize) -> Result<Declared, String> {
     let actor = if n.is_multiple_of(2) { "ada" } else { "bo" };
-    // A message a second, from a day that the figures do not depend on.
-    let at = DateTime::from_timestamp(1_800_000_000 + i64::try_from(n).unwrap_or(i64::MAX), 0)
-        .ok_or_else(|| ProdromeError::invalid("past the calendar"))?;
-    let at = print_literal(&Value::Datetime(datetime_of(at.naive_utc())?));
-    let words = print_literal(&Value::str(format!(
-        "Message {n}: shall we meet by the river on Saturday?"
-    )));
-    let event = format!("Said(id='{n}', at={at}, actor='{actor}', words={words})");
-    parse_event::<Declared>(schema, &event)
+    let at = i64::try_from(sent(n)).map_err(words)?;
+    let at = DateTime::from_timestamp_millis(at).ok_or("past the calendar")?;
+    let at = datetime_of(at.naive_utc()).map_err(words)?;
+    parse_event(schema, &Said::print(&message(n), at, actor)?).map_err(words)
 }
 
 /// The talk as [`Shelf::seal`] would have left it: each message a change that replaces nothing, with its writer's
@@ -68,7 +107,7 @@ fn written(
     genesis: Hash,
     writers: [&Secret; 2],
     messages: usize,
-) -> Result<Vec<Envelope<Declared>>, ProdromeError> {
+) -> Result<Vec<Envelope<Declared>>, String> {
     let named = |object: Envelope<Declared>| (seal_hash(&object), object);
     let mut held = Dag::from_iter([]);
     held.grow(first.iter().cloned().map(named).collect());
@@ -80,12 +119,12 @@ fn written(
         name
     };
     for n in 0..messages {
-        let change = mk_change(genesis, Vec::new(), said(schema, n)?)?;
+        let change = mk_change(genesis, Vec::new(), said(schema, n)?).map_err(words)?;
         let change = add(&mut held, Envelope::Change(change));
-        let signed = writers[n % 2].sign_whole(&held, &change)?;
+        let signed = writers[n % 2].sign_whole(&held, &change).map_err(words)?;
         add(&mut held, Envelope::Signed(signed));
         if held.tips().len() > 32
-            && let Attestation::Fresh(snapshot) = attest(&held, genesis)?
+            && let Attestation::Fresh(snapshot) = attest(&held, genesis).map_err(words)?
         {
             add(&mut held, Envelope::Snapshot(snapshot));
         }
@@ -95,103 +134,102 @@ fn written(
 
 impl Talk {
     /// A talk of `messages`, with [`WAITING`] more of Bo's on their way.
-    fn new([root, ada, bo]: &[String; 3], messages: usize) -> Result<Talk, ProdromeError> {
-        let (root, ada, bo) = (Secret::new(root)?, Secret::new(ada)?, Secret::new(bo)?);
-        let schema =
-            Declaration::admit(SCHEMA).map_err(|refusal| ProdromeError::invalid(refusal.detail))?;
-        let start = mk_genesis("talk", &root.public().as_str()[..32])?;
-        let genesis = seal_hash(&Envelope::<Declared>::Genesis(start.clone()));
-        let keys = [
-            (Actor::new("ada")?, ada.public()),
-            (Actor::new("bo")?, bo.public()),
-        ];
-        let first = added::<Declared>(&start, &root, &keys);
-        let talk = written(
-            &schema,
-            [Envelope::Genesis(start.clone())]
-                .into_iter()
-                .chain(first)
-                .collect(),
-            genesis,
+    fn new([root, ada, bo]: &[String; 3], messages: usize) -> Result<Talk, String> {
+        let secret = |seed: &String| Secret::new(seed).map_err(words);
+        let (root, ada, bo) = (secret(root)?, secret(ada)?, secret(bo)?);
+        let start = mk_genesis("talk", &root.public().as_str()[..32]).map_err(words)?;
+        let begins = Envelope::<Declared>::Genesis(start.clone());
+        let actor = |name| Actor::new(name).map_err(words);
+        let keys = [(actor("ada")?, ada.public()), (actor("bo")?, bo.public())];
+        let first = [begins.clone()].into_iter();
+        let first = first.chain(added(&start, &root, &keys)).collect();
+        let whole = written(
+            &Said::vocabulary()?,
+            first,
+            seal_hash(&begins),
             [&ada, &bo],
             messages,
         )?;
-        let copy = |mine: &Secret, other: &Secret| {
-            Shelf::new(
-                schema.clone(),
-                start.clone(),
-                mine.clone(),
-                [root.public()],
-                talk.clone(),
-                [other.public()],
-            )
+        let copy = |name, mine: &Secret, other: &Secret| {
+            let writer = Writer {
+                actor: actor(name)?,
+                secret: mine.clone(),
+                root: root.public(),
+                epoch: 0,
+                letter: 64 << 10,
+            };
+            Shelf::<Said>::new(writer, start.clone(), whole.clone(), [], [other.public()])
         };
-        let (mut ada_side, mut bo_side) = (copy(&ada, &bo), copy(&bo, &ada));
-        // Each says what it has, until neither owes the other: Ada then knows that Bo has the talk.
-        let (mut from, mut to) = (&mut ada_side, &mut bo_side);
-        let mut carried = from.greet(ALL)?;
-        while let Some(letter) = carried.into_values().next() {
-            carried = to.exchange([Letter::parse(&letter.print())?], ALL)?;
-            std::mem::swap(&mut from, &mut to);
-        }
-        let to_ada = ada.public();
+        let (mut ada_side, mut bo_side) = (copy("ada", &ada, &bo)?, copy("bo", &bo, &ada)?);
+        // Ada then knows that Bo has the talk.
+        meet(&mut ada_side, &mut bo_side)?;
+        let to_ada = person(&ada.public());
         let mut waiting = VecDeque::new();
         for n in (messages..).filter(|n| n % 2 == 1).take(WAITING) {
-            let written = bo_side.seal(said(&schema, n)?)?;
-            let letter = bo_side
-                .tell(&written)?
-                .remove(&to_ada)
-                .ok_or_else(|| ProdromeError::invalid("no letter for Ada"))?;
-            waiting.push_back(letter.print());
+            bo_side.seal(&message(n), sent(n))?;
+            let things = said_to(&bo_side, &to_ada)?;
+            let took = things.clone();
+            bo_side.join(&to_ada, &Line::Took { things: took })?;
+            waiting.push_back(things);
         }
-        let new = ada_side.unkept();
-        ada_side.kept(&new);
-        Ok(Talk {
-            schema,
+        let mut talk = Talk {
             root: root.public(),
             ada: ada_side,
+            bo: person(&bo.public()),
             waiting,
-        })
+        };
+        talk.keep()?;
+        Ok(talk)
+    }
+
+    fn keep(&mut self) -> Result<(), String> {
+        let things = said_to(&self.ada, &Holder::Device)?;
+        self.ada.join(&Holder::Device, &Line::Took { things })
     }
 
     /// The next letter comes: it is joined, and what it brought is kept.
-    fn arrive(&mut self) -> Result<(), ProdromeError> {
-        let Some(text) = self.waiting.pop_front() else {
+    fn arrive(&mut self) -> Result<(), String> {
+        let Some(things) = self.waiting.pop_front() else {
             return Ok(());
         };
         mark("exchange:start");
-        self.ada.exchange([Letter::parse(&text)?], LIMIT)?;
-        let new = self.ada.unkept();
-        self.ada.kept(&new);
+        self.ada.join(&self.bo, &Line::Heard { things })?;
+        self.keep()?;
         mark("exchange:end");
         Ok(())
     }
 
-    fn messages(&self) -> Result<BTreeMap<(i64, Hash), Message>, ProdromeError> {
+    fn messages(&self) -> Result<BTreeMap<(i64, Hash), Message>, String> {
         mark("by:start");
-        let writes = self.ada.by(&self.root)?;
+        let writes = self.ada.by(&self.root).map_err(words)?;
         mark("by:end");
-        let mut said = BTreeMap::new();
-        for write in writes {
-            for slot in self.schema.registers() {
-                if let Some(Datum::Text(words)) = write.event.written(slot) {
-                    let at = instant_of(write.event.at()).and_utc().timestamp_millis();
-                    let by = if write.event.actor().as_str() == "ada" {
-                        By::Me(Reached::Saved)
-                    } else {
-                        By::Other("Bo".to_owned())
-                    };
-                    let message = Message {
-                        by,
-                        at: Moment(at),
-                        words: words.clone(),
-                    };
-                    said.insert((at, write.name), message);
-                }
-            }
-        }
-        Ok(said)
+        let said = writes.into_iter().filter_map(|write| {
+            let (_, words) = Said::event(write.event)?;
+            let at = instant_of(write.event.at()).and_utc().timestamp_millis();
+            let by = if write.event.actor().as_str() == "ada" {
+                By::Me(Reached::Saved)
+            } else {
+                By::Other("Bo".to_owned())
+            };
+            let message = Message {
+                by,
+                at: Moment(at),
+                words,
+            };
+            Some(((at, write.name), message))
+        });
+        Ok(said.collect())
     }
+}
+
+/// What `shelf` has to say to `holder`.
+fn said_to(shelf: &Shelf<Said>, holder: &Holder) -> Result<Vec<Thing>, String> {
+    let letters = shelf.letters()?.remove(holder).into_iter().flatten();
+    Ok(letters.map(|letter| letter.thing).collect())
+}
+
+fn words(error: impl std::fmt::Display) -> String {
+    error.to_string()
 }
 
 /// A mark of the page's clock, which the measure reads.
@@ -219,7 +257,7 @@ pub enum Msg {
 }
 
 impl Program for OneTalk {
-    type Model = Result<Talk, ProdromeError>;
+    type Model = Result<Talk, String>;
     type Msg = Msg;
     type Effect = viewtree::node::Never;
     /// The seeds of the root's key, of Ada's and of Bo's, and how many messages the talk has.
@@ -243,8 +281,8 @@ impl Program for OneTalk {
     fn view(model: &Self::Model) -> Node<Msg> {
         let messages = match model.as_ref().map(Talk::messages) {
             Ok(Ok(messages)) => messages,
-            Ok(Err(error)) => return label(error.to_string()),
-            Err(error) => return label(error.to_string()),
+            Ok(Err(error)) => return label(error),
+            Err(error) => return label(error.clone()),
         };
         let said = talk(
             &All::new(),

@@ -123,15 +123,12 @@ impl<K: PartialEq + Clone> Asks<K> {
         self.fresh(ask, Life::Once)
     }
 
-    /// The handle of a source's ask, the same for equal asks while the source runs. A start on a
-    /// slot that runs is a new run of its source, so its first delivery is a first again: the
-    /// answer to what the run was started with, not a later hearing.
+    /// The handle of a source's ask, the same for equal asks while the source runs. The ask names what is listened to, so
+    /// a start on a slot that runs, with something new to say there, goes on listening to it: what it delivers is a
+    /// first delivery only where the program has taken none before.
     pub fn subscribe(&mut self, ask: K) -> Handle {
         match self.source(&ask) {
-            Some(at) => {
-                self.held[at].life = Life::Silent;
-                self.held[at].handle
-            }
+            Some(at) => self.held[at].handle,
             None => self.fresh(ask, Life::Silent),
         }
     }

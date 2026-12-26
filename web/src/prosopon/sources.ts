@@ -3,7 +3,7 @@
 
 import type { Input } from "../wire/generated/prosopon"
 import type host from "./host"
-import type { Fetching, Handle, Source, Syncing, Whose } from "../wire/generated/viewtree"
+import type { Fetching, Handle, Holder, Source, Syncing, Whose } from "../wire/generated/viewtree"
 import effects from "./effects"
 import names from "./names"
 import scroll from "./scroll"
@@ -173,23 +173,24 @@ export namespace sources {
   // A server that others write to as well.
   const shared: Store = { whose: "Outside", pause: later }
 
-  // A conversation with a server: `request` is made, its answer told, and made again when the store's `pause` after each answer is
-  // over, which is how the page hears what another device wrote. A `Wait` tells once, when the browser is online again or
-  // after a while, whichever comes first. A source that is stopped before its answer tells nothing.
-  const converse = (request: ((signal: AbortSignal) => Promise<Response>) | null, ask: Handle, send: (input: Stored) => void, store: Store): (() => void) => {
-    if (request === null) {
-      const stop = (): void => {
-        removeEventListener("online", online)
-        rested()
-      }
-      const online = (): void => {
-        stop()
-        send({ type: "Online", ask })
-      }
-      addEventListener("online", online)
-      const rested = later(online)
-      return stop
+  // A `Wait`: tells once, when the browser is online again or after a while, whichever comes first.
+  export const online = (ask: Handle, send: (input: Stored) => void): (() => void) => {
+    const stop = (): void => {
+      removeEventListener("online", back)
+      rested()
     }
+    const back = (): void => {
+      stop()
+      send({ type: "Online", ask })
+    }
+    addEventListener("online", back)
+    const rested = later(back)
+    return stop
+  }
+
+  // A conversation with a server: `request` is made, its answer told, and made again when the store's `pause` after each answer is
+  // over, which is how the page hears what another device wrote. A source that is stopped before its answer tells nothing.
+  const converse = (request: (signal: AbortSignal) => Promise<Response>, ask: Handle, send: (input: Stored) => void, store: Store): (() => void) => {
     const stop = new AbortController()
     let rested = (): void => {}
     const once = (): void => {
@@ -209,32 +210,43 @@ export namespace sources {
     return () => (stop.abort(), rested())
   }
 
-  // The store's source: a `Send` posts its letter and the readings it asks for to `path`; the answer holds the store of
-  // record's letter back, which has what the page lacks, and the values of those readings.
-  export const store = <L>(path: string, syncing: Syncing<L>, ask: Handle, send: (input: Stored) => void, from: Store = shared): (() => void) =>
-    converse(
+  // What serves one holder of a page's store: it says to it what the program tells it to, and returns what stops that.
+  export type Holds<L> = (syncing: Syncing<L>, ask: Handle, send: (input: Stored) => void) => () => void
+
+  // A server of record as a holder: a `Send` posts its letter and the readings it asks for to `path`; the answer holds the
+  // server's letter back, which has what the page lacks, and the values of those readings.
+  export const store =
+    <L>(path: string, from: Store = shared): Holds<L> =>
+    (syncing, ask, send) =>
       syncing.type === "Wait"
-        ? null
-        : signal => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ letter: syncing.letter, readings: syncing.readings }), signal }),
-      ask,
-      send,
-      from,
-    )
+        ? online(ask, send)
+        : converse(
+            signal => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ letter: syncing.letter, readings: syncing.readings }), signal }),
+            ask,
+            send,
+            from,
+          )
 
   // A press on the notice of an undoable write.
   export type Undone = { readonly type: "Undo"; readonly ask: Handle }
 
-  // The sources of a page that writes, as `listen` takes them: its store at `path`, and the notice of its newest undoable
-  // write, which `toast` draws for as long as the source stands and the notice lasts.
-  export const page =
-    (path: string, toast: effects.Ports["toast"], from?: Store) =>
-    <O>(slot: Handle, source: Source<O>, send: (input: Stored | Undone) => void, at: { readonly root: HTMLElement }): (() => void) =>
+  // The sources of a page that writes, as `listen` takes them: what serves each holder of its store, and the notice of its
+  // newest undoable write, which `toast` draws for as long as the source stands and the notice lasts.
+  export const holders =
+    <L>(holds: (holder: Holder) => Holds<L>, toast: effects.Ports["toast"]) =>
+    (slot: Handle, source: Source<L>, send: (input: Stored | Undone) => void, at: { readonly root: HTMLElement }): (() => void) =>
       source.type === "Undo"
         ? effects.notice(toast, source.words, "Polite", { label: "Undo", onClick: () => send({ type: "Undo", ask: slot }) }, at.root)
-        : store(path, source, slot, send, from)
+        : holds(source.holder)(source, slot, send)
+
+  // The sources of a page whose store is a server at `path`.
+  export const page = <L>(path: string, toast: effects.Ports["toast"], from?: Store) => {
+    const server = store<L>(path, from)
+    return holders(() => server, toast)
+  }
 
   // The source of a page of reads: a `Get` fetches its path, which the host serves as any web host serves a path.
   export const fetching = (syncing: Fetching, ask: Handle, send: (input: Stored) => void): (() => void) =>
-    converse(syncing.type === "Wait" ? null : signal => fetch(syncing.path, { signal }), ask, send, shared)
+    syncing.type === "Wait" ? online(ask, send) : converse(signal => fetch(syncing.path, { signal }), ask, send, shared)
 }
 export default sources

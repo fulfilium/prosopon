@@ -54,7 +54,7 @@ pub fn keeps(event: &Event<Entry>) -> Option<String> {
 mod tests {
     use std::collections::BTreeMap;
 
-    use prosopon_store::shelf::Shelf;
+    use prosopon_store::shelf::{Shelf, server};
     use viewtree::replica::Store as _;
     use viewtree::state::Part as _;
 
@@ -72,7 +72,7 @@ mod tests {
         };
         let mut tab = Shelf::<Book>::new("ada", 0, &office.frame(&[])?)?;
         tab.seal(&removal, 1)?;
-        let sent = tab.letter()?;
+        let sent = tab.letters()?[&server()].clone();
         office.send(&serde_json::json!({ "letter": sent, "readings": [] }).to_string())?;
 
         let mut written = BTreeMap::new();

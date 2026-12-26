@@ -332,14 +332,14 @@ fn shared_impl(of: &Sharing) -> proc_macro2::TokenStream {
             fn store_mut(replica: &mut #replica) -> &mut #store_ty {
                 &mut replica.store
             }
-            fn read(replica: &#replica, known: &mut #known, reach: #r::Reach) -> Result<(), String> {
-                let writes = #r::Writes::of(&replica.store)?;
-                #(known.#shared_names = replica.#shared_names.read(&replica.store, &writes)?.known(reach);)*
+            fn read(replica: &#replica, writes: &#r::Writes<<#store_ty as #r::Store>::Event>, known: &mut #known, reach: #r::Reach) -> Result<(), String> {
+                #(known.#shared_names = replica.#shared_names.read(&replica.store, writes)?.known(reach);)*
                 Ok(())
             }
-            fn join(replica: &mut #replica, answer: &<#store_ty as #r::Store>::Answer) -> Result<(), String> {
-                #r::Store::join(&mut replica.store, answer)?;
-                #(replica.#shared_names.heard(&replica.store, answer)?;)*
+            fn join(replica: &mut #replica, from: &::viewtree::state::Holder, answer: &<#store_ty as #r::Store>::Answer) -> Result<(), String> {
+                #(let #shared_names = replica.#shared_names.answered(answer)?;)*
+                #r::Store::join(&mut replica.store, from, answer)?;
+                #(replica.#shared_names.heard(&replica.store, #shared_names)?;)*
                 Ok(())
             }
             fn readings(replica: &#replica) -> Vec<String> {

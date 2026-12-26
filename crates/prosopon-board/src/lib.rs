@@ -2,21 +2,22 @@
 //! the board's root vouches for, and the Prodrome's exchange joins the copies. `nix run .#prosopon-board` serves it.
 #![forbid(unsafe_code)]
 
-use chrono::DateTime;
 use components::{
     Back, Field, Go, Heard, Keyed, Typed, button, button_unavailable, column, field, instant,
     label, page,
 };
 use prodrome::declared::{Datum, Declaration, Declared};
-use prodrome::event::{Actor, parse_event};
-use prodrome::exchange::Letter;
-use prodrome::fpl::{datetime_of, instant_of};
+use prodrome::event::Actor;
+use prodrome::fpl::instant_of;
 use prodrome::genesis::mk_genesis;
-use prodrome::literal::{ProdromeError, Value, print_literal};
+use prodrome::literal::{Datetime, Value, print_literal};
 use prodrome::schema::Schema;
 use prodrome::sign::{PublicKey, Secret};
-use prosopon_store::signed::{Shelf, added};
+use prosopon_store::shelf::Recorded;
+use prosopon_store::signed::{Shelf, Writer, added, meet};
 use viewtree::node::{Handler, Never, Tag, el};
+use viewtree::replica::Store as _;
+use viewtree::state::{Part, Writers};
 use viewtree::{Moment, Node, Program, When};
 
 /// The type of the board's one event, `Written`, and of the one register it writes. Another program reads the board
@@ -25,6 +26,40 @@ const SCHEMA: &str = "Schema(key='board', events=(\
     Event(name='Written', fields=(Field(name='board', type=Text()), Field(name='at', type=Instant()), \
     Field(name='actor', type=Text()), Field(name='words', type=Text()))),), registers=(\
     Register(name='words', order=Discrete(), inflationary=False, writes=(Write(event='Written', field='words'),)),))";
+
+/// What the board says.
+struct Words;
+
+impl Part for Words {
+    type Value = String;
+    type Event = String;
+    type Key = ();
+    const WRITERS: Writers = Writers::MultiValue;
+    fn apply(value: &mut String, words: &String) {
+        value.clone_from(words);
+    }
+    fn key(_: &String) {}
+}
+
+impl Recorded for Words {
+    type Kind = Declared;
+    fn vocabulary() -> Result<Declaration, String> {
+        Declaration::admit(SCHEMA).map_err(|refusal| refusal.detail)
+    }
+    fn print(words: &String, at: Datetime, actor: &str) -> Result<String, String> {
+        let at = print_literal(&Value::Datetime(at));
+        let words = print_literal(&Value::str(words.as_str()));
+        Ok(format!(
+            "Written(board='board', at={at}, actor='{actor}', words={words})"
+        ))
+    }
+    fn event(written: &Declared) -> Option<String> {
+        let [_, _, _, Datum::Text(words)] = written.data() else {
+            return None;
+        };
+        Some(words.clone())
+    }
+}
 
 /// Which of the two copies.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -37,14 +72,13 @@ pub enum Who {
 #[derive(Clone)]
 pub struct Side {
     actor: &'static str,
-    shelf: Shelf<Declared>,
+    shelf: Shelf<Words>,
     draft: String,
 }
 
 /// The two copies, and what each of them trusts.
 #[derive(Clone)]
 pub struct Board {
-    schema: Declaration,
     /// The one key each copy trusts to say whose a key is.
     root: PublicKey,
     copies: [Side; 2],
@@ -55,81 +89,60 @@ pub struct Board {
 impl Board {
     /// Both copies start from the same three facts: the board exists, and the root says that one key is Ada's and
     /// another is Bo's.
-    fn new([root, ada, bo]: &[String; 3]) -> Result<Board, ProdromeError> {
-        let (root, ada, bo) = (Secret::new(root)?, Secret::new(ada)?, Secret::new(bo)?);
-        let schema =
-            Declaration::admit(SCHEMA).map_err(|refusal| ProdromeError::invalid(refusal.detail))?;
-        let start = mk_genesis("board", &root.public().as_str()[..32])?;
-        let keys = [
-            (Actor::new("ada")?, ada.public()),
-            (Actor::new("bo")?, bo.public()),
-        ];
-        let first = added::<Declared>(&start, &root, &keys);
-        let copy = |actor, mine: &Secret, other: &Secret| Side {
-            actor,
-            shelf: Shelf::new(
-                schema.clone(),
-                start.clone(),
-                mine.clone(),
-                [root.public()],
-                first.clone(),
-                [other.public()],
-            ),
-            draft: String::new(),
+    fn new([root, ada, bo]: &[String; 3]) -> Result<Board, String> {
+        let secret = |seed: &String| Secret::new(seed).map_err(words);
+        let (root, ada, bo) = (secret(root)?, secret(ada)?, secret(bo)?);
+        let start = mk_genesis("board", &root.public().as_str()[..32]).map_err(words)?;
+        let actor = |name| Actor::new(name).map_err(words);
+        let keys = [(actor("ada")?, ada.public()), (actor("bo")?, bo.public())];
+        let copy = |name, mine: &Secret, other: &Secret| {
+            let writer = Writer {
+                actor: actor(name)?,
+                secret: mine.clone(),
+                root: root.public(),
+                // A press says its instant since 1970.
+                epoch: 0,
+                letter: 64 << 10,
+            };
+            let first = added(&start, &root, &keys);
+            Ok::<_, String>(Side {
+                actor: name,
+                shelf: Shelf::new(writer, start.clone(), first, [], [other.public()])?,
+                draft: String::new(),
+            })
         };
         Ok(Board {
             root: root.public(),
-            copies: [copy("ada", &ada, &bo), copy("bo", &bo, &ada)],
-            schema,
+            copies: [copy("ada", &ada, &bo)?, copy("bo", &bo, &ada)?],
             last: Ok(()),
         })
     }
 
     /// A write is an event, a change that rests on the writes it replaces, and the writer's signature of the change.
-    fn write(&mut self, who: Who, pressed: Moment) -> Result<(), ProdromeError> {
+    /// Its stamp says when the writer pressed. It orders nothing: ancestry says which write replaces which.
+    fn write(&mut self, who: Who, pressed: Moment) -> Result<(), String> {
         let copy = &mut self.copies[who as usize];
-        let words = print_literal(&Value::str(copy.draft.trim()));
-        // The stamp says when the writer pressed. It orders nothing: ancestry says which write replaces which.
-        let at = DateTime::from_timestamp_millis(pressed.0)
-            .ok_or_else(|| ProdromeError::invalid("the clock is past the calendar"))?;
-        let at = print_literal(&Value::Datetime(datetime_of(at.naive_utc())?));
-        let event = format!(
-            "Written(board='board', at={at}, actor='{}', words={words})",
-            copy.actor
-        );
-        let event = parse_event::<Declared>(&self.schema, &event)?;
-        copy.shelf.seal(event)?;
+        let at = u64::try_from(pressed.0).map_err(words)?;
+        copy.shelf.seal(&copy.draft.trim().to_owned(), at)?;
         copy.draft.clear();
         Ok(())
     }
 
     /// What a copy shows: each write that no later write replaced, and when. Two where two people wrote apart.
     /// A write counts only where its writer's key, as the root gave it, signed it.
-    fn read(&self, copy: &Side) -> Result<Vec<(String, Moment)>, ProdromeError> {
-        let mut words = Vec::new();
-        for write in copy.shelf.latest(&self.root)? {
-            for slot in self.schema.registers() {
-                if let Some(Datum::Text(said)) = write.event.written(slot) {
-                    let at = instant_of(write.event.at()).and_utc();
-                    words.push((said.clone(), Moment(at.timestamp_millis())));
-                }
-            }
-        }
-        Ok(words)
+    fn read(&self, copy: &Side) -> Result<Vec<(String, Moment)>, String> {
+        let latest = copy.shelf.latest(&self.root).map_err(words)?;
+        let said = latest.into_iter().filter_map(|write| {
+            let at = instant_of(write.event.at()).and_utc();
+            Some((Words::event(write.event)?, Moment(at.timestamp_millis())))
+        });
+        Ok(said.collect())
     }
 
-    /// Ada's copy speaks first, and each answers until neither owes the other anything.
-    fn join(&mut self) -> Result<(), ProdromeError> {
-        const LIMIT: usize = 64 << 10;
-        let [mut from, mut to] = self.copies.each_mut();
-        let mut carried = from.shelf.greet(LIMIT)?;
-        while let Some(letter) = carried.into_values().next() {
-            // A real connection to another person would start here: the text is all that it carries.
-            let letter = Letter::parse(&letter.print())?;
-            carried = to.shelf.exchange([letter], LIMIT)?;
-            std::mem::swap(&mut from, &mut to);
-        }
-        Ok(())
+    /// A real connection to another person would carry the letters that this hands over.
+    fn join(&mut self) -> Result<(), String> {
+        let [ada, bo] = &mut self.copies;
+        meet(&mut ada.shelf, &mut bo.shelf).map(|_| ())
     }
 
     fn section(&self, who: Who) -> Node<Msg> {
@@ -144,7 +157,7 @@ impl Board {
                 .into_iter()
                 .flat_map(|(words, at)| [label(words), instant(at)])
                 .collect(),
-            Err(error) => vec![label(error.to_string())],
+            Err(error) => vec![label(error)],
         };
         let draft = Field::new(
             copy.actor,
@@ -171,6 +184,10 @@ impl Board {
     }
 }
 
+fn words(error: impl std::fmt::Display) -> String {
+    error.to_string()
+}
+
 /// The program.
 pub struct OneBoard;
 
@@ -183,7 +200,7 @@ pub enum Msg {
 }
 
 impl Program for OneBoard {
-    type Model = Result<Board, ProdromeError>;
+    type Model = Result<Board, String>;
     type Msg = Msg;
     type Effect = Never;
     /// The seeds of the root's key, of Ada's and of Bo's. The host draws them (`web/src/board/main.ts`), so the code
@@ -208,14 +225,14 @@ impl Program for OneBoard {
             Msg::Write(who, at) => board.write(who, at),
             Msg::Join => board.join(),
         };
-        board.last = done.map_err(|error| error.to_string());
+        board.last = done;
         Vec::new()
     }
 
     fn view(model: &Self::Model) -> Node<Msg> {
         let board = match model {
             Ok(board) => board,
-            Err(error) => return label(error.to_string()),
+            Err(error) => return label(error.clone()),
         };
         let refused = board.last.clone().err().map(label);
         let body = column(

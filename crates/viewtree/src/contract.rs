@@ -4,13 +4,14 @@
 use crate::{
     Answer, At, Handle, News, Owing, Scroll, SubPatch, Text, Verdict, Verdicts, Whose,
     kit::Reading,
-    page::{Source, Syncing, Undo},
+    page::{Source, Syncing, Telling, Undo},
     reads::Fetching,
+    state::Holder,
 };
 use ts_rs::TS;
 
 /// Each declaration, which names no type but those that follow it or its own parameters.
-fn declared() -> [String; 16] {
+fn declared() -> [String; 18] {
     [
         At::decl(),
         Handle::decl(),
@@ -24,6 +25,8 @@ fn declared() -> [String; 16] {
         Scroll::decl(),
         News::decl(),
         Source::<String>::decl(),
+        Telling::<String>::decl(),
+        Holder::decl(),
         Syncing::<String>::decl(),
         Undo::decl(),
         Fetching::decl(),

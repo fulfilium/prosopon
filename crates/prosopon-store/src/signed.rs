@@ -1,23 +1,28 @@
 //! One set of objects whose writers sign them, and who else has which of them: the device, or another person's program.
-//! [`Shelf`](crate::shelf::Shelf) is the store of a page that a server judges; here nobody judges, and a write counts
-//! where a key that the reader trusts proves it.
+//! [`shelf::Shelf`](crate::shelf::Shelf) is the store of a page that a server judges; here nobody judges, and a write
+//! counts where a key that the reader trusts proves it. Both are a [`Store`], so a page is written in the same way over
+//! either.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use prodrome::change::mk_change;
 use prodrome::dag::Dag;
-use prodrome::event::{Actor, Envelope, Hash, seal_hash};
+use prodrome::event::{Actor, Envelope, Hash, parse_event, seal_hash};
 use prodrome::exchange::{Letter, Peer, Report, SignedReport};
 use prodrome::fold::{Product, read};
 use prodrome::genesis::Genesis;
 use prodrome::literal::ProdromeError;
-use prodrome::policy::{Policy, Standing};
+use prodrome::policy::{Policy, Standing as Bound};
 use prodrome::registers::{deps_for, fold};
 use prodrome::schema::Schema;
 use prodrome::sign::{Checks, KeyAdded, Proof, PublicKey, Registrar, Secret};
 use prodrome::snapshot::{Attestation, attest};
-use prosopon::kept::Thing;
+use prosopon::kept::{Line, Root, Thing};
+use viewtree::replica::{Heads, Own, Store};
+use viewtree::state::{Holder, Kept, ObjectKey, Said, Standing};
+
+use crate::shelf::{Recorded, Written, after, hashes, made, named};
 
 /// How many checked signatures a shelf remembers.
 const CHECKS: usize = 1 << 16;
@@ -26,24 +31,32 @@ const CHECKS: usize = 1 << 16;
 /// that was replaced stays a tip, because no change may rest on it.
 const TIPS: usize = 32;
 
-/// Who can have an object besides this program.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Holder {
-    Device,
-    /// The program that signs its reports with this key.
-    Key(PublicKey),
-}
-
-/// An event that a trusted key proves. A holder is in `with` when what it has proves the event too.
+/// An event that a trusted key proves.
 #[derive(Debug)]
 pub struct Write<'a, E> {
     pub name: Hash,
     pub event: &'a E,
-    pub with: BTreeSet<Holder>,
 }
 
-/// Letters by the key that each is for.
-pub type Letters = BTreeMap<PublicKey, Letter<SignedReport>>;
+/// The person who writes, and how this program speaks for them.
+#[derive(Clone)]
+pub struct Writer {
+    pub actor: Actor,
+    /// It signs the writes and the reports, so the two have one signer.
+    pub secret: Secret,
+    /// The key that proves that `secret` is the actor's.
+    pub root: PublicKey,
+    /// The wall clock, in ms since 1970, when the page's clock read zero.
+    pub epoch: u64,
+    /// The most bytes of objects in one letter to another person. A letter has one object at the least.
+    pub letter: usize,
+}
+
+/// Another person's program, as a holder of the store.
+#[must_use]
+pub fn person(key: &PublicKey) -> Holder {
+    Holder::Other(key.as_str().to_owned())
+}
 
 /// What a device keeps for a shelf is a set of texts. An object is its print, and `has` begins the names that another
 /// program has reported: no print begins with it, because a print is a constructor and its fields.
@@ -115,14 +128,105 @@ impl<E: Schema> Part<E> {
     }
 }
 
-/// Another program, as this one knows it.
+/// What this program and another one have told each other.
+#[derive(Clone)]
+struct Exchange {
+    peer: Peer,
+    carried: Carried,
+}
+
+/// What the line has carried to the other program, which it may not have heard yet.
+#[derive(Clone)]
+enum Carried {
+    /// Nothing since the line opened, so the next letter begins, and its reader forgets what it had sent.
+    Nothing,
+    Since {
+        /// The names in the reports.
+        told: BTreeSet<Hash>,
+        /// The objects.
+        sent: BTreeSet<Hash>,
+    },
+}
+
+impl Exchange {
+    fn new(carried: Carried) -> Self {
+        Self {
+            peer: Peer::new([]),
+            carried,
+        }
+    }
+
+    fn hear(&mut self, report: Report) {
+        match (&report, &self.carried) {
+            // Its writer lost what was on its way.
+            (Report::Begin { .. }, Carried::Since { .. }) => self.carried = Carried::again(),
+            (Report::Begin { .. }, Carried::Nothing) | (Report::Answer { .. }, _) => {}
+        }
+        self.peer.hear(report);
+    }
+
+    /// What the other program lacks and what it was not told, less what the line has carried: none when that is nothing.
+    /// Each letter that is carried says a new name or brings a new object, so an exchange ends.
+    fn letter<E: Schema>(
+        &self,
+        held: &Dag<E>,
+        limit: usize,
+    ) -> Result<Option<Letter>, ProdromeError> {
+        let mut peer = self.peer.clone();
+        let mut whole = peer.begin(held, |name| Some(by_name(name)), usize::MAX)?;
+        let Carried::Since { told, sent } = &self.carried else {
+            return carry(held, whole, limit).map(Some);
+        };
+        let (Report::Begin { both, more } | Report::Answer { both, more }) = whole.report;
+        whole
+            .prints
+            .retain(|name| Hash::new(name.as_str()).is_ok_and(|name| !sent.contains(&name)));
+        if whole.prints.is_empty() && both.union(&more).all(|name| told.contains(name)) {
+            return Ok(None);
+        }
+        let report = Report::Answer { both, more };
+        let prints = whole.prints;
+        carry(held, Letter { report, prints }, limit).map(Some)
+    }
+
+    fn carried(&mut self, report: Report, prints: &[String]) {
+        if let Carried::Nothing = self.carried {
+            self.carried = Carried::again();
+        }
+        let (Report::Begin { both, more } | Report::Answer { both, more }) = report;
+        if let Carried::Since { told, sent } = &mut self.carried {
+            told.extend(both);
+            told.extend(more);
+            sent.extend(prints.iter().map(|print| Hash::of_bytes(print.as_bytes())));
+        }
+    }
+}
+
+impl Carried {
+    fn again() -> Self {
+        Self::Since {
+            told: BTreeSet::new(),
+            sent: BTreeSet::new(),
+        }
+    }
+}
+
+/// Another program whose reports are believed.
 #[derive(Clone)]
 struct Other<E> {
-    peer: Peer,
-    /// The names of `peer` that the device has.
+    exchange: Exchange,
+    /// The names of the peer that the device has.
     kept: BTreeSet<Hash>,
-    /// The objects of the store that it has: those that `peer` has reached.
+    /// The objects of the store that it has: those that the peer has reached.
     part: Part<E>,
+}
+
+/// A program that is answered and not believed: another device of a person says so what it is.
+#[derive(Clone)]
+struct Stranger {
+    /// Whose line its letters come by, and the answers go by.
+    by: Holder,
+    exchange: Exchange,
 }
 
 /// The print of an object while a letter is being made: its name, because the letter is asked for whole, and `carry`
@@ -131,32 +235,12 @@ fn by_name(name: &Hash) -> Vec<u8> {
     name.to_hex().into_bytes()
 }
 
-/// A letter that begins, with names for prints.
-fn begin<E: Schema>(peer: &mut Peer, held: &Dag<E>, limit: usize) -> Result<Letter, ProdromeError> {
-    carry(
-        held,
-        peer.begin(held, |name| Some(by_name(name)), usize::MAX)?,
-        limit,
-    )
-}
-
-/// The answer that `peer` owes to what it heard, if it owes one.
-fn answer<E: Schema>(
-    peer: &mut Peer,
-    held: &Dag<E>,
-    limit: usize,
-) -> Result<Option<Letter>, ProdromeError> {
-    let answer = peer.answer(held, |name| Some(by_name(name)), usize::MAX)?;
-    answer.map(|letter| carry(held, letter, limit)).transpose()
-}
-
 /// The letter that has names for prints, with the prints of those names up to `limit` bytes in total, and one at least.
 /// The keys go first and a signature goes next to its object, so whoever reads this letter can use each change that it
 /// brings.
 ///
 /// The report also states the tips of what goes, as it does when [`Peer::begin`] cuts a letter itself. The reader
-/// reports them back, and the next letter goes on from there. Without them, two that share more than `limit` bytes and
-/// know no tip of each other would send the same first prints for ever.
+/// reports them back, and so this program learns that they arrived, also where the reader's own tips are unknown here.
 fn carry<E: Schema>(held: &Dag<E>, letter: Letter, limit: usize) -> Result<Letter, ProdromeError> {
     let names: Vec<Hash> = letter.prints.iter().flat_map(Hash::new).collect();
     let place: BTreeMap<&Hash, usize> = names.iter().zip(0..).collect();
@@ -215,61 +299,79 @@ pub fn added<E: Schema>(
 }
 
 /// A store whose writers sign. It is the store that one genesis begins, as the holder of one key has it.
-#[derive(Clone)]
-pub struct Shelf<E: Schema> {
-    vocabulary: E::Vocabulary,
+pub struct Shelf<R: Recorded> {
+    vocabulary: <R::Kind as Schema>::Vocabulary,
     genesis: Hash,
-    /// It signs the events and the reports, so the two have one signer.
-    secret: Secret,
-    held: Part<E>,
+    writer: Writer,
+    held: Part<R::Kind>,
     /// The programs whose reports are believed, by the keys that sign them.
-    others: BTreeMap<PublicKey, Other<E>>,
+    others: BTreeMap<PublicKey, Other<R::Kind>>,
+    strangers: BTreeMap<PublicKey, Stranger>,
     /// The names of the objects that the device has.
     kept: BTreeSet<Hash>,
     /// The objects of `held` that `kept` names.
-    device: Part<E>,
+    device: Part<R::Kind>,
     checks: Rc<Checks>,
+}
+
+// By hand: a derive would ask the marker `R` itself to be `Clone`.
+impl<R: Recorded> Clone for Shelf<R> {
+    fn clone(&self) -> Self {
+        Self {
+            vocabulary: self.vocabulary.clone(),
+            genesis: self.genesis,
+            writer: self.writer.clone(),
+            held: self.held.clone(),
+            others: self.others.clone(),
+            strangers: self.strangers.clone(),
+            kept: self.kept.clone(),
+            device: self.device.clone(),
+            checks: Rc::clone(&self.checks),
+        }
+    }
 }
 
 /// Every object that a proof proves binds, and no other.
 struct Under<'p>(&'p Proof);
 
 impl<E: Schema> Policy<E> for Under<'_> {
-    fn standing(&self, object: &Hash, _: &E) -> Standing {
+    fn standing(&self, object: &Hash, _: &E) -> Bound {
         if self.0.proves(object) {
-            Standing::Binds
+            Bound::Binds
         } else {
-            Standing::Claims
+            Bound::Claims
         }
     }
 }
 
-impl<E: Schema> Shelf<E> {
-    /// The store that `genesis` begins. `roots` are the keys that the shelf trusts to say whose a key is, and it reads
-    /// under each of them. `first` has the objects that every program of this person makes again, and `others` the keys
-    /// whose reports are believed.
-    #[must_use]
+impl<R: Recorded> Shelf<R> {
+    /// The store that `genesis` begins, as `writer` has it. `first` has the objects that every program of this person
+    /// makes again. `roots` are the other keys that the shelf trusts to say whose a key is: it reads under each of them
+    /// and under the writer's. `others` are the keys whose reports are believed.
+    ///
+    /// # Errors
+    /// The schema cannot be admitted.
     pub fn new(
-        vocabulary: E::Vocabulary,
+        writer: Writer,
         genesis: Genesis,
-        secret: Secret,
+        first: impl IntoIterator<Item = Envelope<R::Kind>>,
         roots: impl IntoIterator<Item = PublicKey>,
-        first: impl IntoIterator<Item = Envelope<E>>,
         others: impl IntoIterator<Item = PublicKey>,
-    ) -> Self {
+    ) -> Result<Self, String> {
         let genesis = Envelope::Genesis(genesis);
-        let roots: BTreeSet<PublicKey> = roots.into_iter().collect();
+        let roots: BTreeSet<PublicKey> = roots.into_iter().chain([writer.root.clone()]).collect();
         let unheard = || Other {
-            peer: Peer::new([]),
+            exchange: Exchange::new(Carried::Nothing),
             kept: BTreeSet::new(),
             part: Part::new(&roots),
         };
         let mut shelf = Self {
-            vocabulary,
+            vocabulary: R::vocabulary()?,
             genesis: seal_hash(&genesis),
-            secret,
+            writer,
             held: Part::new(&roots),
             others: others.into_iter().map(|key| (key, unheard())).collect(),
+            strangers: BTreeMap::new(),
             kept: BTreeSet::new(),
             device: Part::new(&roots),
             checks: Rc::new(Checks::new(CHECKS)),
@@ -278,21 +380,37 @@ impl<E: Schema> Shelf<E> {
         let first = first.map(|object| (seal_hash(&object), object)).collect();
         shelf.held.grow(first, &shelf.checks);
         shelf.follow();
-        shelf
+        Ok(shelf)
+    }
+
+    /// This program, as a holder of another person's store.
+    fn me(&self) -> Holder {
+        person(&self.writer.secret.public())
     }
 
     #[must_use]
-    pub fn held(&self) -> &Dag<E> {
+    pub fn held(&self) -> &Dag<R::Kind> {
         &self.held.dag
     }
 
-    /// Brings each holder's part up to what the holder has. It runs after each change of `held`, of `kept` or of what
-    /// a peer has reached.
+    /// The writer's own root, under which the shelf reads the person's own writes.
+    #[must_use]
+    pub fn root(&self) -> &PublicKey {
+        &self.writer.root
+    }
+
+    /// Every root that the shelf reads under, the writer's too.
+    pub fn roots(&self) -> impl Iterator<Item = &PublicKey> {
+        self.held.proofs.keys()
+    }
+
+    /// Brings each holder's part up to what the holder has. It runs after each change of `held` or of what a
+    /// peer has reached; what the device took changes the device's part alone.
     fn follow(&mut self) {
         self.device.follow(&self.held.dag, &self.kept, &self.checks);
         for other in self.others.values_mut() {
             // A history with no order has no reach, and `by` refuses it when it asks for the order.
-            if let Ok(reached) = other.peer.reached(&self.held.dag) {
+            if let Ok(reached) = other.exchange.peer.reached(&self.held.dag) {
                 other
                     .part
                     .follow(&self.held.dag, reached.iter(), &self.checks);
@@ -300,7 +418,7 @@ impl<E: Schema> Shelf<E> {
         }
     }
 
-    fn hold(&mut self, object: Envelope<E>) -> Hash {
+    fn hold(&mut self, object: Envelope<R::Kind>) -> Hash {
         let name = seal_hash(&object);
         self.held.grow([(name, object)].into(), &self.checks);
         name
@@ -312,47 +430,34 @@ impl<E: Schema> Shelf<E> {
         self.held.grow(arrived.objects().clone(), &self.checks);
     }
 
-    /// Writes and signs `event`. It stands over the writes that it replaces. The two objects of the write are
-    /// answered: the change, and its signature. Where the store has more than `TIPS` tips then, a snapshot covers
-    /// them.
-    ///
-    /// # Errors
-    /// `event` does not stand on the reading that it supersedes.
-    pub fn seal(&mut self, event: E) -> Result<[Hash; 2], ProdromeError> {
-        let written = self.write(event);
-        // A write that failed can have left its change held.
-        self.follow();
-        written
-    }
-
-    fn write(&mut self, event: E) -> Result<[Hash; 2], ProdromeError> {
+    /// Writes and signs `event`. It stands over the writes that it replaces. Where the store has more than `TIPS` tips
+    /// then, a snapshot covers them.
+    fn write(&mut self, event: R::Kind) -> Result<Hash, ProdromeError> {
         let store = self.held.dag.key(&self.genesis);
         let deps = deps_for(&fold(&self.held.dag.nodes()?), &store, &event)?;
         let change = self.hold(Envelope::Change(mk_change(self.genesis, deps, event)?));
-        let signed = self.secret.sign_whole(&self.held.dag, &change)?;
-        let written = [change, self.hold(Envelope::Signed(signed))];
+        let signed = self.writer.secret.sign_whole(&self.held.dag, &change)?;
+        self.hold(Envelope::Signed(signed));
         if self.held.dag.tips().len() > TIPS
             && let Attestation::Fresh(snapshot) = attest(&self.held.dag, self.genesis)?
         {
             self.hold(Envelope::Snapshot(snapshot));
         }
-        Ok(written)
+        Ok(change)
     }
 
-    /// Joins what the device has. Another run or another page kept it there. A thing that is not of this shelf changes
-    /// nothing.
-    pub fn join(&mut self, things: &[Thing]) {
+    /// Another run or another page kept `things` on the device. One that is not of this shelf changes nothing.
+    fn brought(&mut self, things: &[Thing]) {
         self.take(things.iter().map(Thing::bytes));
         for (key, names) in things.iter().filter_map(reported) {
             if let Some(other) = self.others.get_mut(&key) {
-                other.peer.extend(names);
+                other.exchange.peer.extend(names);
             }
         }
-        self.kept(things);
+        self.keep(things);
     }
 
-    /// The device has `things`.
-    pub fn kept(&mut self, things: &[Thing]) {
+    fn keep(&mut self, things: &[Thing]) {
         for thing in things {
             match reported(thing) {
                 None => {
@@ -365,21 +470,51 @@ impl<E: Schema> Shelf<E> {
                 }
             }
         }
-        self.follow();
     }
 
     /// What the device has not reported. These are the texts of the objects, and what each other program reported.
-    #[must_use]
-    pub fn unkept(&self) -> Vec<Thing> {
+    fn unkept(&self) -> Vec<Root> {
         let names = self.held.dag.objects().keys();
         let texts = names
             .filter(|name| !self.kept.contains(name))
             .filter_map(|name| self.held.dag.print(name).map(Thing::from));
         let reports = self.others.iter().filter_map(|(key, other)| {
-            let new = other.peer.names() - &other.kept;
+            let new = other.exchange.peer.names() - &other.kept;
             (!new.is_empty()).then(|| has(key, &new))
         });
-        texts.chain(reports).collect()
+        texts.chain(reports).map(Root::from).collect()
+    }
+
+    /// Joins letters that came by the line to `by`. A letter that does not read is dropped alone. A report that is
+    /// signed for another reader says nothing.
+    fn open(&mut self, by: &Holder, letters: &[Thing]) {
+        let reader = self.writer.secret.public();
+        for letter in letters.iter().filter_map(letter) {
+            self.take(letter.prints);
+            if let Ok((key, report)) = letter.report.open(&reader) {
+                let exchange = if let Some(other) = self.others.get_mut(&key) {
+                    &mut other.exchange
+                } else {
+                    let stranger = || Stranger {
+                        by: by.clone(),
+                        exchange: Exchange::new(Carried::again()),
+                    };
+                    &mut self.strangers.entry(key).or_insert_with(stranger).exchange
+                };
+                exchange.hear(report);
+            }
+        }
+    }
+
+    /// The programs that are spoken to by the line to `by`.
+    fn exchanges(&mut self, by: &Holder) -> impl Iterator<Item = (&PublicKey, &mut Exchange)> {
+        let others = self.others.iter_mut();
+        let others = others.filter(move |(key, _)| person(key) == *by);
+        let strangers = self.strangers.iter_mut();
+        let strangers = strangers.filter(move |(_, stranger)| stranger.by == *by);
+        others
+            .map(|(key, other)| (key, &mut other.exchange))
+            .chain(strangers.map(|(key, stranger)| (key, &mut stranger.exchange)))
     }
 
     /// The events that `root` proves. A write comes after those that it rests on. One root at a time: with two in one
@@ -387,25 +522,22 @@ impl<E: Schema> Shelf<E> {
     ///
     /// # Errors
     /// None on objects that were read from their texts: no object rests on itself.
-    pub fn by(&self, root: &PublicKey) -> Result<Vec<Write<'_, E>>, ProdromeError> {
-        let device = (Holder::Device, &self.device);
-        let others = self.others.iter();
-        let others = others.map(|(key, other)| (Holder::Key(key.clone()), &other.part));
-        let holders: Vec<(Holder, &Part<E>)> = [device].into_iter().chain(others).collect();
+    pub fn by(&self, root: &PublicKey) -> Result<Vec<Write<'_, R::Kind>>, ProdromeError> {
         let held = &self.held.dag;
         let order = held.linearise()?.iter();
         let proved = order.filter(|name| self.held.proves(root, name));
-        let event = |name| Some((name, held.get(name)?.event()?));
-        let write = |(name, event): (&Hash, _)| Write {
-            name: *name,
-            event,
-            with: holders
-                .iter()
-                .filter(|(_, part)| part.proves(root, name))
-                .map(|(holder, _)| holder.clone())
-                .collect(),
+        let write = |name: &Hash| {
+            let event = held.get(name)?.event()?;
+            Some(Write { name: *name, event })
         };
-        Ok(proved.filter_map(event).map(write).collect())
+        Ok(proved.filter_map(write).collect())
+    }
+
+    /// The person's own writes.
+    fn written(&self) -> Result<Vec<Written<'_, R::Kind>>, String> {
+        made(&self.held.dag, |name, event| {
+            *event.actor() == self.writer.actor && self.held.proves(&self.writer.root, name)
+        })
     }
 
     /// Those of [`Shelf::by`] that stand. No later write that `root` proves replaced them. There are two
@@ -413,7 +545,7 @@ impl<E: Schema> Shelf<E> {
     ///
     /// # Errors
     /// Those of [`Shelf::by`].
-    pub fn latest(&self, root: &PublicKey) -> Result<Vec<Write<'_, E>>, ProdromeError> {
+    pub fn latest(&self, root: &PublicKey) -> Result<Vec<Write<'_, R::Kind>>, ProdromeError> {
         let Some(proof) = self.held.proofs.get(root) else {
             return Ok(Vec::new());
         };
@@ -422,7 +554,7 @@ impl<E: Schema> Shelf<E> {
         let mut read_now = BTreeSet::new();
         for (_, writes) in state.entities() {
             let registers = read(writes, None, &policy);
-            for register in E::registers(&self.vocabulary) {
+            for register in R::Kind::registers(&self.vocabulary) {
                 read_now.extend(registers.reading(register).iter().map(|write| write.name));
             }
         }
@@ -430,93 +562,153 @@ impl<E: Schema> Shelf<E> {
         writes.retain(|write| read_now.contains(&write.name));
         Ok(writes)
     }
+}
 
-    /// Sends each other program the letter that `letter` finds for it, by the key that it is for.
-    fn send(
-        &mut self,
-        mut letter: impl FnMut(&mut Peer, &Dag<E>) -> Result<Option<Letter>, ProdromeError>,
-    ) -> Result<Letters, ProdromeError> {
-        let mut sent = Letters::new();
-        for (key, other) in &mut self.others {
-            if let Some(letter) = letter(&mut other.peer, &self.held.dag)? {
-                sent.insert(key.clone(), letter.sign(&self.secret, key));
+fn words(error: impl std::fmt::Display) -> String {
+    error.to_string()
+}
+
+fn letter(thing: &Thing) -> Option<Letter<SignedReport>> {
+    Letter::parse(thing.text().ok()?).ok()
+}
+
+impl<R: Recorded> Store for Shelf<R> {
+    type Event = R::Event;
+    /// What a holder is to be given and is not known to have. It is empty when there is nothing to say.
+    type Letter = Vec<Root>;
+    type Answer = Line;
+
+    fn seal(&mut self, event: &R::Event, at: u64) -> Result<ObjectKey, String> {
+        let at = after(&self.written()?, self.writer.epoch.saturating_add(at))?;
+        let print = R::print(event, at, self.writer.actor.as_str())?;
+        let event = parse_event(&self.vocabulary, &print).map_err(words)?;
+        let name = self.write(event).map_err(words)?;
+        Ok(ObjectKey(name.to_hex()))
+    }
+
+    fn letters(&self) -> Result<BTreeMap<Holder, Vec<Root>>, String> {
+        let mut letters: BTreeMap<Holder, Vec<Root>> = BTreeMap::new();
+        letters.insert(Holder::Device, self.unkept());
+        let others = self.others.iter();
+        let others = others.map(|(key, other)| (person(key), key, &other.exchange));
+        let strangers = self.strangers.iter();
+        let strangers =
+            strangers.map(|(key, stranger)| (stranger.by.clone(), key, &stranger.exchange));
+        for (by, key, exchange) in others.chain(strangers) {
+            let letter = exchange
+                .letter(&self.held.dag, self.writer.letter)
+                .map_err(words)?;
+            let signed = letter.map(|letter| letter.sign(&self.writer.secret, key).print());
+            let letters = letters.entry(by).or_default();
+            letters.extend(signed.map(|print| Root::from(Thing::from(print))));
+        }
+        Ok(letters)
+    }
+
+    fn join(&mut self, from: &Holder, answer: &Line) -> Result<(), String> {
+        if let Line::Opened { .. } = answer {
+            self.strangers.retain(|_, stranger| stranger.by != *from);
+            for (_, exchange) in self.exchanges(from) {
+                exchange.carried = Carried::Nothing;
             }
         }
-        Ok(sent)
-    }
-
-    /// A letter to each program, owed or not. It has the prints that fit `limit`. A program sends it when its
-    /// connection opens. Each program answers it, so what was lost before goes again, whichever side lost it.
-    ///
-    /// # Errors
-    /// Those of [`Shelf::by`].
-    pub fn greet(&mut self, limit: usize) -> Result<Letters, ProdromeError> {
-        self.send(|peer, held| Ok(Some(begin(peer, held, limit)?)))
-    }
-
-    /// A letter to each program with `written` alone. What waits for a program that is away does not go again with
-    /// each write. Its answer says whether something else is missing.
-    ///
-    /// # Errors
-    /// Those of [`Shelf::by`].
-    pub fn tell(&mut self, written: &[Hash]) -> Result<Letters, ProdromeError> {
-        self.send(|peer, held| {
-            // The report as `begin` of the peer wrote it: it names every tip, and so what was written.
-            let mut letter = peer.begin(held, |name| Some(by_name(name)), usize::MAX)?;
-            let prints = written.iter().filter_map(|name| held.print(name));
-            letter.prints = prints
-                .filter_map(|print| String::from_utf8(print).ok())
-                .collect();
-            Ok(Some(letter))
-        })
-    }
-
-    /// The letters owed at a tick of the clock. A program that owes nothing gets none.
-    ///
-    /// # Errors
-    /// Those of [`Shelf::by`].
-    pub fn due(&mut self, limit: usize) -> Result<Letters, ProdromeError> {
-        self.send(|peer, held| {
-            if peer.owes(held)? {
-                begin(peer, held, limit).map(Some)
-            } else {
-                Ok(None)
+        match (from, answer) {
+            (Holder::Device, Line::Opened { things } | Line::Heard { things }) => {
+                self.brought(things);
+                self.follow();
             }
-        })
+            (Holder::Device, Line::Took { things }) => {
+                self.keep(things);
+                self.device.follow(&self.held.dag, &self.kept, &self.checks);
+            }
+            (Holder::Other(_), Line::Opened { things } | Line::Heard { things }) => {
+                self.open(from, things);
+                self.follow();
+            }
+            (Holder::Other(_), Line::Took { things }) => {
+                for letter in things.iter().filter_map(letter) {
+                    for (reader, exchange) in self.exchanges(from) {
+                        if let Ok((_, report)) = letter.report.clone().open(reader) {
+                            exchange.carried(report, &letter.prints);
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
     }
 
-    /// Joins `letters` and answers them. A letter of [`greet`](Shelf::greet), [`tell`](Shelf::tell) or
-    /// [`due`](Shelf::due) is answered once. Answers to answers end by the rule of
-    /// [`Peer::answer`]. A writer that is not believed here is answered and forgotten, and a report that is signed for
-    /// another reader says nothing.
-    ///
-    /// # Errors
-    /// Those of [`Shelf::by`].
-    pub fn exchange(
-        &mut self,
-        letters: impl IntoIterator<Item = Letter<SignedReport>>,
-        limit: usize,
-    ) -> Result<Letters, ProdromeError> {
-        let reader = self.secret.public();
-        let mut strangers: BTreeMap<PublicKey, Peer> = BTreeMap::new();
-        for letter in letters {
-            self.take(letter.prints);
-            if let Ok((key, report)) = letter.report.open(&reader) {
-                let peer = match self.others.get_mut(&key) {
-                    Some(other) => &mut other.peer,
-                    None => strangers.entry(key).or_insert_with(|| Peer::new([])),
+    fn own(&self) -> Result<Vec<Own<R::Event>>, String> {
+        let root = &self.writer.root;
+        let own = |Written { name, ms, event }: Written<'_, R::Kind>| {
+            // Nobody here judges, so nobody refuses.
+            let others = self.others.iter().map(|(key, other)| {
+                let said = if other.part.proves(root, &name) {
+                    Said::Has
+                } else {
+                    Said::NotYet
                 };
-                peer.hear(report);
-            }
-        }
-        self.follow();
-        let mut sent = self.send(|peer, held| answer(peer, held, limit))?;
-        for (key, mut peer) in strangers {
-            if let Some(letter) = answer(&mut peer, &self.held.dag, limit)? {
-                let letter = letter.sign(&self.secret, &key);
-                sent.insert(key, letter);
-            }
-        }
-        Ok(sent)
+                (key.as_str().to_owned(), said)
+            });
+            Some(Own {
+                key: ObjectKey(name.to_hex()),
+                at: ms.saturating_sub(self.writer.epoch),
+                event: R::event(event)?,
+                standing: Standing {
+                    device: if self.device.proves(root, &name) {
+                        Kept::Has
+                    } else {
+                        Kept::NotYet
+                    },
+                    others: others.collect(),
+                },
+            })
+        };
+        Ok(self.written()?.into_iter().filter_map(own).collect())
     }
+
+    fn heads(&self) -> Result<Heads, String> {
+        Ok(named(self.held.dag.tips()))
+    }
+
+    fn history(&self, heads: &Heads) -> Result<BTreeSet<ObjectKey>, String> {
+        let history = self.held.dag.closure(hashes(heads));
+        Ok(history
+            .iter()
+            .map(|name| ObjectKey(name.to_hex()))
+            .collect())
+    }
+}
+
+/// Opens a line between two shelves that are both here, and carries what each says to the other until neither has more
+/// to say. It gives how many letters went.
+///
+/// # Errors
+/// Those of [`Store::letters`].
+pub fn meet<R: Recorded, S: Recorded>(
+    one: &mut Shelf<R>,
+    other: &mut Shelf<S>,
+) -> Result<usize, String> {
+    let open = || Line::Opened { things: Vec::new() };
+    one.join(&other.me(), &open())?;
+    other.join(&one.me(), &open())?;
+    let mut went = 0;
+    loop {
+        let now = pass(one, other)? + pass(other, one)?;
+        if now == 0 {
+            return Ok(went);
+        }
+        went += now;
+    }
+}
+
+/// Carries what `from` now says to `to`, and gives how many letters that was.
+fn pass<R: Recorded, S: Recorded>(from: &mut Shelf<R>, to: &mut Shelf<S>) -> Result<usize, String> {
+    let letters = from.letters()?.remove(&to.me()).into_iter().flatten();
+    let things: Vec<Thing> = letters.map(|letter| letter.thing).collect();
+    let went = things.len();
+    let took = things.clone();
+    from.join(&to.me(), &Line::Took { things: took })?;
+    to.join(&from.me(), &Line::Heard { things })?;
+    Ok(went)
 }
