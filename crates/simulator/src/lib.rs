@@ -2,8 +2,8 @@
 //! network between them and time, in a plain test on one clock that only a schedule moves.
 //!
 //! A [`System`] is a value and a [`Move`] is one thing that happens to it. [`System::run`] is a left fold of a list of
-//! moves, so two schedules compose by appending, and one schedule gives one run. [`laws`] says what holds of every
-//! schedule; a schedule that breaks a law is printed as Rust, to be pasted into a test that uses
+//! moves, so two schedules compose by appending, and one schedule gives one run. [`laws`] holds
+//! what a test asks of any schedule; one that breaks a law is printed as Rust, to be pasted into a test that uses
 //! [`prelude`].
 //!
 //! An application gives its server and its people as a [`World`]: what a person can do, what the server answers, and what
@@ -19,7 +19,8 @@
 //! takes to keep something (it answers in the same move), a body cut short (HTTP gives a page the whole body or no
 //! answer), a request that is given up because it took too long ([`Move::Lose`] says it), whether a page is shown or
 //! hidden, the page's surroundings (`Input::Context`) other than what comes with a frame of a mailbox, a page's store of
-//! which the server has the record, and a stream's tries before it gives up (the program is told at once).
+//! which the server has the record, a stream's tries before it gives up (the program is told at once), and that the
+//! offer to undo goes after a while.
 #![forbid(unsafe_code)]
 
 pub mod laws;

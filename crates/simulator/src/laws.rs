@@ -1,4 +1,4 @@
-//! What holds of every schedule of a system. Each law panics where it fails, so a property test shrinks the schedule and
+//! What a test asks of any schedule of a system. Each law panics where it fails, so a property test shrinks the schedule and
 //! prints it as Rust.
 
 use std::collections::BTreeSet;
