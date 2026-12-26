@@ -5,12 +5,12 @@
 mod support;
 
 use clocked::laws::{self, Route, Shape};
-use clocked::{Machine, Part, Readout, Reset, Tick};
+use clocked::{Events, Machine, Part, Readout, Reset, Tick};
 use clocked_derive::Part;
 use proptest::prelude::*;
 use support::{
-    Count, Counter, Draft, DraftLent, Event, Inner, Key, Said, Sheet, SheetEv, SheetOut,
-    SheetReading, Store, count, key, sheet, sheet_evs, store,
+    Count, Counter, Draft, DraftLent, Inner, Key, Said, Sheet, SheetEv, SheetOut, SheetReading,
+    Store, count, key, sheet, sheet_evs, store,
 };
 
 #[global_allocator]
@@ -18,7 +18,7 @@ static COUNTING: laws::Counting = laws::Counting;
 
 /// Three fields at one level.
 #[derive(Part)]
-#[part(clock = Event, lent = Store, derive(Clone, Debug, PartialEq))]
+#[part(clock = Events, lent = Store, derive(Clone, Debug, PartialEq))]
 pub struct Flat {
     #[part(lent = |s: &Store| &s.step)]
     a: Counter,
@@ -30,7 +30,7 @@ pub struct Flat {
 
 /// The same three fields, the last two nested in a product of their own, lent its own store.
 #[derive(Part)]
-#[part(clock = Event, lent = Store, derive(Clone, Debug, PartialEq))]
+#[part(clock = Events, lent = Store, derive(Clone, Debug, PartialEq))]
 pub struct Nested {
     #[part(lent = |s: &Store| &s.step)]
     a: Counter,
@@ -39,7 +39,7 @@ pub struct Nested {
 }
 
 #[derive(Part)]
-#[part(clock = Event, lent = Inner, derive(Clone, Debug, PartialEq))]
+#[part(clock = Events, lent = Inner, derive(Clone, Debug, PartialEq))]
 pub struct InnerPart {
     #[part(lent = |i: &Inner| &i.step)]
     c: Counter,
@@ -49,7 +49,7 @@ pub struct InnerPart {
 
 /// One field.
 #[derive(Part)]
-#[part(clock = Event, lent = Store)]
+#[part(clock = Events, lent = Store)]
 pub struct One {
     #[part(lent = |s: &Store| &s.step)]
     a: Counter,
@@ -57,15 +57,15 @@ pub struct One {
 
 /// No fields: the empty product, which no event reaches.
 #[derive(Part)]
-#[part(clock = Event, lent = Store, derive(Debug, PartialEq))]
+#[part(clock = Events, lent = Store, derive(Debug, PartialEq))]
 pub struct Nothing {}
 
 /// Two parts of any type lent a step, under a bound the struct declares.
 #[derive(Part)]
-#[part(clock = Event, lent = Store, derive(Clone, Debug, PartialEq))]
+#[part(clock = Events, lent = Store, derive(Clone, Debug, PartialEq))]
 pub struct Twice<M>
 where
-    M: for<'t> Part<Clock = Event, Lent<'t> = &'t u32>,
+    M: for<'t> Part<Clock = Events, Lent<'t> = &'t u32>,
 {
     #[part(lent = |s: &Store| &s.step)]
     first: M,
@@ -100,7 +100,7 @@ impl<M: Reset> Reset for Lift<M> {
 
 /// The same two fields stepped every tick, each by its own optional input.
 #[derive(Part)]
-#[part(clock = Event, every_tick)]
+#[part(clock = Events, every_tick)]
 struct Tabulated {
     count: Lift<Counter>,
     draft: Lift<Draft>,
@@ -299,7 +299,7 @@ fn a_product_reads_purely_and_resets_fresh() {
 fn a_page_folds_each_fields_decision() {
     let store = store();
     let mut sheet = sheet();
-    let mut runner = clocked::Runner::new(Event);
+    let mut runner = clocked::Runner::new(Events);
     let decide = |out| match out {
         SheetOut::Count(n) => format!("count {n}"),
         SheetOut::Draft(Said::Now(words)) => words,

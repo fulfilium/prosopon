@@ -187,7 +187,7 @@ pub fn replay_is_exact<'a, M, R>(
     tape: &[Recorded<M::In<'a>, M::Out, R>],
 ) where
     M: Machine,
-    M::In<'a>: Copy,
+    M::In<'a>: Clone,
     M::Out: PartialEq + Debug,
     R: PartialEq + Debug,
 {
@@ -195,7 +195,7 @@ pub fn replay_is_exact<'a, M, R>(
     let mut mint = Mint::new();
     for (n, tick) in tape.iter().enumerate() {
         assert_eq!(
-            mint.step(&mut machine, tick.input),
+            mint.step(&mut machine, tick.input.clone()),
             tick.output,
             "output at tick {n}"
         );

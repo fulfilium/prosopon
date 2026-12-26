@@ -9,7 +9,6 @@ pub mod choice;
 pub mod code;
 pub mod contract;
 pub mod disclosure;
-pub mod events;
 pub mod field;
 pub mod film;
 pub mod folds;

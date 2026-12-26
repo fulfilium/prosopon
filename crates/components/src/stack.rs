@@ -2,12 +2,11 @@
 
 use std::marker::PhantomData;
 
-use clocked::Runner;
+use clocked::{Events, Runner};
 use partnames::machine::Stepper;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use ts_rs::TS;
 
-use crate::events::Events;
 use crate::layers::{Event, Key, Layer, LayerId, Layers, Opener, Told};
 use crate::sheet::{Ev, Seat};
 

@@ -4,20 +4,20 @@
 
 mod support;
 
-use clocked::Runner;
+use clocked::{Events, Runner};
 use clocked::laws::{self, Route};
 use clocked_derive::{Part, Views};
 use proptest::prelude::*;
 use proptest::sample::Index;
 use support::{
-    Counter, Draft, DraftLent, Event, Sheet, SheetEv, SheetField, SheetOut, SheetReading, Store,
-    sheet, store,
+    Counter, Draft, DraftLent, Sheet, SheetEv, SheetField, SheetOut, SheetReading, Store, sheet,
+    store,
 };
 use viewtree::View;
 
 /// A choice of one part: counting, lent the step, or drafting, lent the inner store's limit and label.
 #[derive(Part, Views)]
-#[part(clock = Event, lent = Store, derive(Clone, Debug, PartialEq))]
+#[part(clock = Events, lent = Store, derive(Clone, Debug, PartialEq))]
 pub enum Pick {
     #[part(lent = |s: &Store| &s.step)]
     Counting(Counter),
@@ -38,7 +38,7 @@ fn offered(sheet: &Sheet, store: &Store) -> Vec<SheetEv> {
 fn picked(picks: &[Index]) -> Vec<SheetEv> {
     let store = store();
     let mut sheet = sheet();
-    let mut runner = Runner::new(Event);
+    let mut runner = Runner::new(Events);
     picks
         .iter()
         .map(|pick| {
@@ -55,7 +55,7 @@ proptest! {
     fn each_slot_is_its_fields_view_mapped_by_its_variant(picks in prop::collection::vec(any::<Index>(), 0..24)) {
         let store = store();
         let (mut sheet, mut count, mut draft) = (sheet(), Counter(0), Draft(String::new()));
-        let mut runner = Runner::new(Event);
+        let mut runner = Runner::new(Events);
         for event in std::iter::once(None).chain(picked(&picks).into_iter().map(Some)) {
             if let Some(event) = event {
                 runner.step(&mut sheet, (&store, event.clone()));

@@ -1,11 +1,10 @@
 use crate::catalogue::Catalogued;
-use clocked::{Machine, Part, Readout, Reset, Tick};
+use clocked::{Events, Machine, Part, Readout, Reset, Tick};
 use partnames::Attr::{self, AriaControls, AriaExpanded, Class, Id, Type};
 use partnames::node::{El, el};
 use partnames::part::el_for;
 use partnames::{Node, Tag};
 
-use crate::events::Events;
 use crate::label::Shows;
 
 /// Whether a fold shows its body.
