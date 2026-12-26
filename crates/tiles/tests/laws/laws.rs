@@ -15,7 +15,7 @@ use super::check::{
     nothing_between, other, pieces, region, screen,
 };
 use super::page::Pg;
-use super::runs::{Made, ids, measures, page, run, states, viewport};
+use super::runs::{Made, ids, measures, named_apart, page, run, states, viewport};
 
 /// The count a law over runs affords in the suite; `PROPTEST_CASES` raises it for one run. A
 /// failing seed is kept beside this file.
@@ -79,7 +79,7 @@ proptest! {
         }
     }
 
-    /// Every tile and every crumb carries the page of the leaf it names.
+    /// Every tile and every crumb below the root's row carries the page of the leaf it names.
     #[test]
     fn every_tile_and_crumb_carries_its_leafs_page((home, m, first, steps) in run()) {
         for (_, _, t, at) in states(home, first, &steps) {
@@ -87,7 +87,7 @@ proptest! {
             for p in &a.tiles {
                 prop_assert_eq!(t.page(p.id), Some(&p.page));
             }
-            for c in a.rows.iter().flat_map(|r| r.shown.iter().chain(&r.more)) {
+            for c in a.rows.iter().filter(|r| !r.node.is_empty()).flat_map(|r| r.shown.iter().chain(&r.more)) {
                 prop_assert_eq!(t.page(c.to), Some(&c.page));
             }
         }
@@ -170,9 +170,11 @@ proptest! {
         at in viewport(),
         m in measures(),
     ) {
-        let focus = focus.index(pages.len());
-        let mut parts = pages.into_iter().map(|p| Part::new(Share::ONE, Tree::Leaf(p)));
-        let first = parts.next().expect("two pages or more");
+        let parts = pages.into_iter().map(|p| Part::new(Share::ONE, Tree::Leaf(p)));
+        let parts = named_apart(parts.collect());
+        let focus = focus.index(parts.len());
+        let mut parts = parts.into_iter();
+        let first = parts.next().expect("a page");
         let node = Node::new(Axis::Across, Fit::Fits, first, parts.collect(), focus);
         let t = Tiles::new(node, Policy::default()).expect("pages of one node");
         let without = arrange(&t, at, &Measures { tall: Px(0), ..m });
@@ -567,13 +569,18 @@ proptest! {
 proptest! {
     #![proptest_config(cases(256))]
 
-    /// An open of a page the focused workspace shows focuses the first tile showing it and moves
-    /// nothing else, so an open never puts a page in a workspace twice.
+    /// A follow of a page the focused workspace shows, a pinned page with a chain aside, focuses
+    /// the first tile showing it and moves nothing else, so it never puts a page in a workspace
+    /// twice.
     #[test]
     fn an_open_of_a_page_shown_focuses_it((home, _m, first, steps) in run(), i in any::<prop::sample::Index>()) {
         for (_, _, t, _) in states(home, first, &steps) {
             let shown = t.root().focus.tree.leaves();
             let page = shown[i.index(shown.len())].page();
+            // A pinned page's chain opens whether the page shows or not.
+            if page.pin() == Pin::Pinned && !chain(page).is_empty() {
+                continue;
+            }
             let first = shown.iter().find(|l| l.page() == page).map(|l| l.id());
             let opened = follow(t.clone(), page.clone());
             prop_assert_eq!(Some(opened.focused().id()), first);
