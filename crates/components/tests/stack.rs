@@ -1,6 +1,6 @@
 //! The laws of the browser's stack of layers: what it hears is parsed once, and what it answers follows `Layers`.
 
-use clocked::laws::{self, Recorded};
+use clocked::laws;
 use clocked::{Events, Readout, Runner};
 use components::layers::{Key, LayerId, Opener};
 use components::stack::{Heard, Named, Next, Stack};
@@ -118,11 +118,7 @@ proptest! {
     #[test]
     fn the_stack_is_a_machine(told in prop::collection::vec(heard(), 0..20)) {
         laws::reading_is_pure(Panes::default, 2, &told);
-        let (mut s, mut events) = (Panes::default(), Runner::new(Events));
-        let tape: Vec<_> = told
-            .into_iter()
-            .map(|input| Recorded { output: events.step(&mut s, input.clone()), observed: s.reading(), input })
-            .collect();
+        let tape = laws::recorded(Panes::default(), Panes::reading, &told);
         laws::replay_is_exact(Panes::default, Panes::reading, &tape);
     }
 }
