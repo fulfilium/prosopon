@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 use proptest::prelude::*;
 use simulator::prelude::*;
-use simulator::{Move, Reads, System, laws, schedules};
+use simulator::{Line, Move, Reads, System, laws, schedules};
 use worlds::letters::Who::{self, Ada, AdaToo, Bo};
 use worlds::letters::{Relay, Write};
 
@@ -101,6 +101,30 @@ fn a_second_tab_sends_what_a_closed_one_could_not() {
             .collect::<Vec<_>>(),
         ["Hi"]
     );
+}
+
+/// The refusal is in the foot of the page, which [`Reads`] does not read.
+#[test]
+fn a_page_says_that_its_device_kept_nothing() {
+    let warns = |system: &System<Relay>| {
+        let words = b"Not kept: this device has no room left.";
+        let drew = |line: &Line| match line {
+            Line::Drew { patches } => patches.windows(words.len()).any(|part| part == words),
+            Line::Opened { .. }
+            | Line::Acted
+            | Line::Input { .. }
+            | Line::Reply { .. }
+            | Line::Wrote { .. }
+            | Line::Listens { .. }
+            | Line::Asked { .. }
+            | Line::Shown { .. }
+            | Line::Closed => false,
+        };
+        system.log(Bo).iter().any(drew)
+    };
+    let writes = Act(Bo, Write("Hi"));
+    assert!(!warns(&met().run([writes.clone()]).settle()));
+    assert!(warns(&met().run([Device(Bo, NoRoom), writes])));
 }
 
 /// Ada's message reaches the relay before Bo's page is open, so nobody hears it. Bo's first letter says that he has
