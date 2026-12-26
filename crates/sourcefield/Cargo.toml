@@ -12,6 +12,7 @@ name = "sourcefield"
 path = "src/lib.rs"
 
 [dependencies]
+clocked = { path = "../clocked" }
 serde.workspace = true
 serde_json.workspace = true
 ts-rs.workspace = true

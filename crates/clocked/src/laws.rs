@@ -179,6 +179,26 @@ pub struct Recorded<I, O, R> {
     pub observed: R,
 }
 
+/// The tape of `machine` run live from tick 0 on `input`, as [`replay_is_exact`] takes it.
+pub fn recorded<'a, M: Machine, R>(
+    mut machine: M,
+    observe: impl Fn(&M) -> R,
+    input: &[M::In<'a>],
+) -> Vec<Recorded<M::In<'a>, M::Out, R>>
+where
+    M::In<'a>: Clone,
+{
+    let mut mint = Mint::new();
+    input
+        .iter()
+        .map(|x| Recorded {
+            input: x.clone(),
+            output: mint.step(&mut machine, x.clone()),
+            observed: observe(&machine),
+        })
+        .collect()
+}
+
 /// Replay is exact: a machine made as the live one was and stepped on the recorded inputs answers and shows what the
 /// live one did at every tick.
 pub fn replay_is_exact<'a, M, R>(
@@ -187,7 +207,7 @@ pub fn replay_is_exact<'a, M, R>(
     tape: &[Recorded<M::In<'a>, M::Out, R>],
 ) where
     M: Machine,
-    M::In<'a>: Copy,
+    M::In<'a>: Clone,
     M::Out: PartialEq + Debug,
     R: PartialEq + Debug,
 {
@@ -195,7 +215,7 @@ pub fn replay_is_exact<'a, M, R>(
     let mut mint = Mint::new();
     for (n, tick) in tape.iter().enumerate() {
         assert_eq!(
-            mint.step(&mut machine, tick.input),
+            mint.step(&mut machine, tick.input.clone()),
             tick.output,
             "output at tick {n}"
         );

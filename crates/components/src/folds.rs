@@ -2,11 +2,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Display};
 use std::str::FromStr;
 
-use clocked::{Full, Keyed, Readout, Reset, Runner};
+use clocked::{Events, Full, Keyed, Readout, Reset, Runner};
 
 use crate::disclosure::Fold;
 use crate::disclosure::Press;
-use crate::events::Events;
 
 /// The folds of one page: a `Fold` for each key the page has set, up to `N` keys. A key nobody set reads as the
 /// default the reader gives to `of`.

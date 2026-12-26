@@ -149,14 +149,20 @@ one `f32`, and `Readout::reading` gives `Reading { mode, level }`; the audio run
 `reading()` once into a `Latest`. A companion trait, not a method with a unit default, because stable
 Rust has no associated type defaults and most parts (a gain, a smoother) show nothing.
 
-**Three interfaces, one notion.** The repository has three. `viewtree::Program` is a Mealy step on the
-event clock (`update: (Model, Msg) → (Model, Vec<Effect>)`) with two Moore readings, `view` and
-`subscriptions`, and `Runtime` as its runner. `viewtree::machine::Stepper` is a Mealy step (`step(&mut
-self, Event) -> Step`) and a Moore reading (`reading`). `viewtree::machine::Machine` steps by value
-(`step(&self, Event) -> Option<Self>`, `None` when nothing moved) and answers `ask(&self, &Question)`, a
-reading indexed by a question. Each becomes `Machine<Clock = Event> + Readout`: Stepper first (a rename),
-then `machine::Machine` (`&mut self`, the "moved" answer becomes its output, `ask` a reading), then
-`Program` last, since `Runtime`, the diff and the host read its view. Their JSON stays at the host's edge.
+**One notion on every clock.** The event clock is `clocked::Events`: its ticks are the events that came, and
+`Runner<Events>` makes them. A page's machine is an instance as a sound's is, and its tests run `reading_is_pure` and
+`replay_is_exact` of §9:
+
+| machine | input | output | reading |
+|---|---|---|---|
+| `components::stack::Stack` | an event of the page, `Heard<L>` | what the browser does next, `Next<L>` | the layers from the head down |
+| `sourcefield::SourceField` | what the textarea and the worker say, `Event` | what to draw and to ask, `Step` | what is drawn |
+
+`viewtree::export_driven!(Class = Machine)` makes the browser's class, which holds the machine and the runner of its
+events, and speaks JSON. Two interfaces are not yet instances. `viewtree::machine::Machine` steps by value
+(`step(&self, Event) -> Option<Self>`, `None` when nothing moved) and answers `ask(&self, &Question)`, a reading
+indexed by a question. `viewtree::Program` is a Mealy step on the event clock (`update: (Model, Msg) → (Model,
+Vec<Effect>)`) with two Moore readings, `view` and `subscriptions`, and `Runtime` as its runner.
 
 **A tree of machines.** Each clock's program is a tree: the runner is the root, machines own children as
 fields, values flow down as inputs and messages up as outputs; a backward edge between siblings goes
@@ -460,8 +466,8 @@ example can violate today is stated, not built.
 |---|---|
 | pipe associative; product associative, with unit; interchange; a delay slides across a stateless map | built: `pipe_associates`, `delay_slides`, on a level meter in `clocked`'s tests and on the chain; product associativity, one field as its unit and interchange with pipe, on derived every-tick records with `agree` |
 | after any steps, `reset` answers and reads as a new machine, and allocates nothing | built: `reset_is_fresh`, on the level meter and the chain; a forgotten field fails it |
-| Moore purity: `reading` k times between steps changes no reading or later output | built: `reading_is_pure`, on a `Keyed` list and on derived products and sums; a `Cell` in a reading can break it |
-| replay of (start state, recorded crossings) equals the live run | built: `replay_is_exact`, on the level meter from a tape a runner recorded; equal by `PartialEq`, so a sample's sign of zero is not checked |
+| Moore purity: `reading` k times between steps changes no reading or later output | built: `reading_is_pure`, on a `Keyed` list, on derived products and sums, on `Stack` and on `SourceField`; a `Cell` in a reading can break it |
+| replay of (start state, recorded crossings) equals the live run | built: `replay_is_exact`, on the level meter, `Stack` and `SourceField`, from tapes a runner recorded; equal by `PartialEq`, so a sample's sign of zero is not checked |
 | a block may be cut anywhere: running the parts one after another is running the whole | built: `blocks_join`, on the level meter, which overrides `run`; an override that restarts at each block fails it |
 | a run over a timed list is `run` on the input that has at each tick the events of that tick, however it is cut into blocks | built: in `clocked`'s tests, on a machine that keeps `blocks_join` and whose number tells every event, tick and order, for blocks from 0 to 149 ticks |
 | the blocks that a device asks for are places of `run` on the whole input: what it leaves out changes no output that it asks for | built: in `clocked`'s tests, on a machine that keeps `blocks_join`, with events of the left-out ticks in a timed list and in a queue, for a device that began to count before the runner, and one that gives the place of an earlier block again |
@@ -566,8 +572,7 @@ the unmet bound `<Reads as Machine>::In<'t> = u32`, which names the mismatch.
    and its own tests need no Typst.
 3. **The browser host.** Built: a page's program and a machine on the audio thread of the browser, with
    `Sends` and a `Queue` between them (§4, §14); the [looper](https://github.com/fulfilium/flooper) runs so.
-   Not built: `Program` as a machine on the event clock, with `Stepper` and `machine::Machine` migrated
-   before it (§3), and the effect vocabulary of §8 with its one `Decide` seam to the store.
+   Not built: `Program` as a machine on the event clock, with `machine::Machine` migrated before it (§3), and the effect vocabulary of §8 with its one `Decide` seam to the store.
 
 ## 14. How a page and a sound meet
 

@@ -8,7 +8,7 @@ mod runs;
 mod said;
 pub mod wire;
 
-use viewtree::machine::Stepper;
+use clocked::{Events, Machine, Readout, Tick};
 
 pub use said::MAIN;
 use said::{Checked, Heard, Offer, Span};
@@ -286,12 +286,12 @@ impl SourceField {
     }
 }
 
-impl Stepper for SourceField {
-    type Event = Event;
-    type Step = Step;
-    type Reading = Reading;
+impl Machine for SourceField {
+    type Clock = Events;
+    type In<'t> = Event;
+    type Out = Step;
 
-    fn step(&mut self, event: Event) -> Step {
+    fn step(&mut self, _: Tick<Events>, event: Event) -> Step {
         let mut out = Out::default();
         match event {
             Event::Opened { source } => {
@@ -335,6 +335,10 @@ impl Stepper for SourceField {
             effects: out.effects,
         }
     }
+}
+
+impl Readout for SourceField {
+    type Reading = Reading;
 
     fn reading(&self) -> Reading {
         let checked = self.checked();

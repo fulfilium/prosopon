@@ -38,6 +38,10 @@ pub trait Periodic: Clock {
     const RATE: u32;
 }
 
+/// The clock of a page: tick `n` is the `n`th event that a machine hears, at whatever time it came.
+pub struct Events;
+impl Clock for Events {}
+
 /// The `n`th tick of `C`. Only a runner of `C` makes one, so only a machine on `C` can be stepped with it.
 pub struct Tick<C> {
     n: u64,
