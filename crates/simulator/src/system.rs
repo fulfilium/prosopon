@@ -55,7 +55,7 @@ struct Place<W: World> {
     up: VecDeque<Sent<W>>,
     /// The answers on their way, the oldest first.
     back: VecDeque<(Waits, Answer)>,
-    down: VecDeque<(Ear, Coming)>,
+    down: VecDeque<Coming>,
     log: Vec<Line>,
 }
 
@@ -122,24 +122,20 @@ impl Waits {
     const NOBODY: Self = Self::Asks(Vec::new());
 }
 
-/// What hears what comes down.
-#[derive(Clone, PartialEq, Eq)]
-enum Ear {
-    Ask(Handle),
-    Line(Holder),
-}
-
 #[derive(Clone)]
 enum Wants<W: World> {
     Read(String),
     Serve(Request<Body<W>, Own<W>, From<W>>),
 }
 
+/// What comes down, and what hears it.
 #[derive(Clone)]
 enum Coming {
-    Frame(Frame),
+    Frame(Handle, Frame),
     /// What a held path reads now.
-    Reading(Answer),
+    Reading(Handle, Answer),
+    /// A frame on the line to this holder.
+    Letter(Holder, Frame),
 }
 
 enum Word {
@@ -456,8 +452,8 @@ impl<W: World> System<W> {
                 }
             }
             Parcel::Frame(who) => {
-                if let Some((ear, coming)) = self.place(who).down.pop_front() {
-                    self.comes(who, &ear, coming);
+                if let Some(coming) = self.place(who).down.pop_front() {
+                    self.comes(who, coming);
                 }
             }
         }
@@ -478,8 +474,8 @@ impl<W: World> System<W> {
             }
             Parcel::Answer(..) => self.arrive(parcel),
             Parcel::Frame(who) => {
-                if let Some((ear, coming)) = self.place(who).down.front().cloned() {
-                    self.comes(who, &ear, coming);
+                if let Some(coming) = self.place(who).down.front().cloned() {
+                    self.comes(who, coming);
                 }
             }
         }
@@ -513,14 +509,15 @@ impl<W: World> System<W> {
             let streams = place.listeners().filter(|(_, listener)| {
                 matches!(listener, Listener::Stream { from, .. } if *from == push.from)
             });
-            let mut hear: Vec<_> = streams.map(|(ask, _)| Ear::Ask(ask)).collect();
+            let frame = |(ask, _)| Coming::Frame(ask, push.frame.clone());
+            let mut coming: Vec<_> = streams.map(frame).collect();
             if let Some((open, _)) = place.open() {
                 let lines = line::lines(open, |line| line.listens_to(&push.from));
-                hear.extend(lines.into_iter().map(Ear::Line));
+                let letter = |holder| Coming::Letter(holder, push.frame.clone());
+                coming.extend(lines.into_iter().map(letter));
             }
             if let Link::Joined = place.link {
-                let frame = |ear| (ear, Coming::Frame(push.frame.clone()));
-                place.down.extend(hear.into_iter().map(frame));
+                place.down.extend(coming);
             }
         }
         self.look_at_the_server();
@@ -537,7 +534,7 @@ impl<W: World> System<W> {
                     let now = heard(self.world.read(who, path));
                     if *last != now {
                         last.clone_from(&now);
-                        place.down.push_back((Ear::Ask(ask), Coming::Reading(now)));
+                        place.down.push_back(Coming::Reading(ask, now));
                     }
                 }
             }
@@ -562,16 +559,11 @@ impl<W: World> System<W> {
         }
     }
 
-    fn comes(&mut self, who: W::Who, ear: &Ear, coming: Coming) {
-        let ask = match (ear, &coming) {
-            (Ear::Ask(ask), _) => *ask,
-            (Ear::Line(holder), Coming::Frame(frame)) => return self.brings(who, holder, frame),
-            // Only a held path is read.
-            (Ear::Line(_), Coming::Reading(_)) => return,
-        };
+    fn comes(&mut self, who: W::Who, coming: Coming) {
         let told = match coming {
-            Coming::Reading(answer) => Told::held(ask, answer),
-            Coming::Frame(Frame { id, words }) => {
+            Coming::Letter(holder, frame) => return self.brings(who, &holder, &frame),
+            Coming::Reading(ask, answer) => Told::held(ask, answer),
+            Coming::Frame(ask, Frame { id, words }) => {
                 let id = match self.listener(who, ask) {
                     // An event without an id leaves the last one standing, as an `EventSource` has it.
                     Some(Listener::Stream { last, since, .. }) => {
@@ -698,11 +690,9 @@ impl<W: World> System<W> {
             Some(Listener::Stream { from, since, .. }) => match place.link {
                 Link::Joined => {
                     let missed = self.world.missed(who, from, since);
-                    place.down.extend(
-                        missed
-                            .into_iter()
-                            .map(|frame| (Ear::Ask(ask), Coming::Frame(frame))),
-                    );
+                    place
+                        .down
+                        .extend(missed.into_iter().map(|frame| Coming::Frame(ask, frame)));
                     self.tell(who, Told::Input(Input::Opened { ask }));
                 }
                 Link::Cut => self.tell(who, Told::Input(Input::Lost { ask })),
@@ -711,7 +701,7 @@ impl<W: World> System<W> {
                 Link::Joined => {
                     let now = heard(self.world.read(who, path));
                     last.clone_from(&now);
-                    place.down.push_back((Ear::Ask(ask), Coming::Reading(now)));
+                    place.down.push_back(Coming::Reading(ask, now));
                 }
                 Link::Cut => {}
             },
@@ -818,7 +808,10 @@ impl<W: World> System<W> {
         self.alarms
             .retain(|_, alarm| (alarm.who, alarm.ask) != (who, slot));
         let place = self.place(who);
-        place.down.retain(|(ear, _)| *ear != Ear::Ask(slot));
+        place.down.retain(|coming| match coming {
+            Coming::Frame(ask, _) | Coming::Reading(ask, _) => *ask != slot,
+            Coming::Letter(..) => true,
+        });
         let stopped = place
             .open()
             .and_then(|(open, _)| open.listeners.remove(&slot));
@@ -1032,9 +1025,11 @@ impl<W: World> System<W> {
                     | Listener::Undo => {}
                 }
             }
-            let line = place
-                .open()
-                .and_then(|(open, _)| open.lines.get_mut(&Holder::Device));
+            let line = place.open().and_then(|(open, _)| match open.device {
+                Sight::Sees(_) => open.lines.get_mut(&Holder::Device),
+                // Such a page hears nothing of what other tabs keep.
+                Sight::Full | Sight::Barred => None,
+            });
             if let Some(known) = line.and_then(line::Line::device)
                 && let Some(changes) = store.since(known)
             {

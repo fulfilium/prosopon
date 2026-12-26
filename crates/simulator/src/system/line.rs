@@ -1,6 +1,7 @@
 //! What the line to a holder of a page's store means, as `web/src/prosopon/line.ts` gives it in the browser. The page says
-//! what a holder lacks, as one letter that it replaces. One letter is under way at a time, and the newest one goes when
-//! there is word of it. A line that opens again sends again, since nobody knows what became of what went before.
+//! what a holder lacks, as one letter that it replaces. One letter is under way at a time. Once
+//! it is done the newest one goes; after a refusal, or no answer, nothing goes until the page speaks again. A line that
+//! opens again sends again, since nobody knows what became of what went before.
 //!
 //! The device is one holder, and its line is the [`Store`](crate::store::Store). Where a letter to any other goes, and
 //! where that holder's letters come from, is the [`Mail`](crate::Mail) that the application gives.
@@ -10,7 +11,7 @@ use viewtree::page::{Source, Syncing, Telling, Undo};
 use viewtree::state::Holder;
 use viewtree::{Handle, Whose};
 
-use super::{Alarm, Coming, Ear, Link, Listener, Open, Ring, Shown, System, Waits, Wants, Word};
+use super::{Alarm, Coming, Link, Listener, Open, Ring, Shown, System, Waits, Wants, Word};
 use crate::page::{OfHolder, Told};
 use crate::store::{Known, Sight};
 use crate::world::{Brought, Frame, From, Mail, Request, Way, World};
@@ -184,7 +185,7 @@ impl<F> Line<F> {
         }
     }
 
-    /// The connection it needs, if it has one.
+    /// Whether it needs the network.
     pub(super) fn connects(&self) -> bool {
         match (&self.stream, &self.carrier) {
             (Stream::Silent | Stream::Open(_), Carrier::Other(_)) => true,
@@ -309,8 +310,10 @@ impl<W: World> System<W> {
             }
         }
         for holder in closed {
-            let ear = Ear::Line(holder.clone());
-            self.place(who).down.retain(|(at, _)| *at != ear);
+            self.place(who).down.retain(|coming| match coming {
+                Coming::Letter(from, _) => *from != holder,
+                Coming::Frame(..) | Coming::Reading(..) => true,
+            });
             self.mail.retain(|(of, word)| {
                 *of != who || !matches!(word, Word::Line(on, _) if *on == holder)
             });
@@ -335,11 +338,8 @@ impl<W: World> System<W> {
         let hears = match link {
             Link::Joined => {
                 let missed = self.world.missed(who, &mail.from, &mail.after);
-                let ear = || Ear::Line(holder.clone());
-                let missed = missed
-                    .into_iter()
-                    .map(|frame| (ear(), Coming::Frame(frame)));
-                place.down.extend(missed);
+                let letter = |frame| Coming::Letter(holder.clone(), frame);
+                place.down.extend(missed.into_iter().map(letter));
                 Hears::Opened
             }
             Link::Cut => Hears::Lost,
@@ -466,11 +466,11 @@ impl<W: World> System<W> {
             Carrier::Other(mail) => mail.to.clone(),
         };
         let requests = self.world.letters(&letter);
-        assert!(!requests.is_empty(), "a letter goes in no request");
         let Some(line) = self.line(who, holder) else {
             return;
         };
-        let opening = line.goes(nth, &letter, requests.len());
+        // One more than its requests, for that all of them were made: a letter of no request is done by that.
+        let opening = line.goes(nth, &letter, requests.len() + 1);
         for words in requests {
             let to = to.clone();
             let waits = Waits::Letter {
@@ -479,6 +479,8 @@ impl<W: World> System<W> {
             };
             self.send(who, waits, Wants::Serve(Request::Letter { to, words }));
         }
+        let word = Posted::Done;
+        self.tells_line(who, holder, Hears::Posted { opening, word });
     }
 
     fn gives_the_device(&mut self, who: W::Who, opening: usize, letter: &[Root]) {

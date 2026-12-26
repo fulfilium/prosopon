@@ -139,7 +139,9 @@ pub struct Mail<From> {
     pub to: From,
     /// Where the holder's letters come from.
     pub from: From,
-    /// The id of the last frame that the page read before it was opened; empty when it read none.
+    /// The id of the last frame that the page read before it was opened; empty when it read none. The carrier in the
+    /// browser goes on from the last frame it handed over, also on a stream that is made anew. One that forgets it is told
+    /// less than [`World::missed`] gives here.
     pub after: String,
 }
 
@@ -242,9 +244,10 @@ pub trait World: Clone {
     }
 
     /// Where the letters between `who` and the other holder of this name travel, for a page that says `way` of them.
+    /// It is asked at the first letter to that holder, and holds until the page closes.
     fn mail(&self, who: Self::Who, holder: &str, way: &Way<Self>) -> Mail<From<Self>>;
 
-    /// A letter as the bodies of its requests, of which there is at least one. Each arrives or is lost by itself.
+    /// A letter as the bodies of its requests. Each arrives or is lost by itself, and the letter is done when all are.
     fn letters(&self, letter: &[Root]) -> Vec<String> {
         let things: Vec<&Thing> = letter.iter().map(|root| &root.thing).collect();
         vec![printed(&things)]
