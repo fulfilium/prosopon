@@ -267,8 +267,7 @@ const run = async (code: string, seed: number, cases: number): Promise<string | 
           refusals++;
         }
         const answered = kept.keep(
-          op.roots.map(({ root, rests }) => ({ thing: things[root]!, rests: rests.map(id => (op.lent.includes(id) ? things[id]!.name : things[id]!)) })),
-          "Person",
+          op.roots.map(({ root, rests }) => ({ thing: things[root]!, whose: "Person" as const, rests: rests.map(id => (op.lent.includes(id) ? things[id]!.name : things[id]!)) })),
           op.instead.map(id => things[id]!.name),
         );
         return answered.then(said);

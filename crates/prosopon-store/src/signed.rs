@@ -19,6 +19,7 @@ use prodrome::schema::Schema;
 use prodrome::sign::{Checks, KeyAdded, Proof, PublicKey, Registrar, Secret};
 use prodrome::snapshot::{Attestation, attest};
 use prosopon::kept::{Line, Root, Thing};
+use viewtree::Whose;
 use viewtree::replica::{Heads, Own, Store};
 use viewtree::state::{Holder, Kept, ObjectKey, Said, Standing};
 
@@ -475,12 +476,29 @@ impl<R: Recorded> Shelf<R> {
         let names = self.held.dag.objects().keys();
         let texts = names
             .filter(|name| !self.kept.contains(name))
-            .filter_map(|name| self.held.dag.print(name).map(Thing::from));
+            .filter_map(|name| {
+                let print = self.held.dag.print(name)?;
+                Some(Root::of(self.whose(name), print.into()))
+            });
         let reports = self.others.iter().filter_map(|(key, other)| {
             let new = other.exchange.peer.names() - &other.kept;
-            (!new.is_empty()).then(|| has(key, &new))
+            (!new.is_empty()).then(|| Root::of(Whose::Outside, has(key, &new)))
         });
-        texts.chain(reports).map(Root::from).collect()
+        texts.chain(reports).collect()
+    }
+
+    /// The person's are their own writes, and the signatures of those.
+    fn whose(&self, name: &Hash) -> Whose {
+        let object = match self.held.dag.get(name) {
+            Some(Envelope::Signed(signed)) => &signed.object,
+            _ => name,
+        };
+        let event = self.held.dag.get(object).and_then(Envelope::event);
+        if event.is_some_and(|event| self.wrote(object, event)) {
+            Whose::Person
+        } else {
+            Whose::Outside
+        }
     }
 
     /// Joins letters that came by the line to `by`. A letter that does not read is dropped alone. A report that is
@@ -533,9 +551,11 @@ impl<R: Recorded> Shelf<R> {
 
     /// The person's own writes.
     fn written(&self) -> Result<Vec<Written<'_, R::Kind>>, String> {
-        made(&self.held.dag, |name, event| {
-            *event.actor() == self.writer.actor && self.held.proves(&self.writer.root, name)
-        })
+        made(&self.held.dag, |name, event| self.wrote(name, event))
+    }
+
+    fn wrote(&self, name: &Hash, event: &R::Kind) -> bool {
+        *event.actor() == self.writer.actor && self.held.proves(&self.writer.root, name)
     }
 
     /// Those of [`Shelf::by`] that stand. No later write that `root` proves replaced them. There are two
@@ -598,7 +618,7 @@ impl<R: Recorded> Store for Shelf<R> {
                 .map_err(words)?;
             let signed = letter.map(|letter| letter.sign(&self.writer.secret, key).print());
             let letters = letters.entry(by).or_default();
-            letters.extend(signed.map(|print| Root::from(Thing::from(print))));
+            letters.extend(signed.map(|print| Root::of(Whose::Person, print.into())));
         }
         Ok(letters)
     }

@@ -9,7 +9,7 @@ use components::{
 use partnames::gap::Mark;
 use partnames::optic::Optic;
 use prodrome_json::FromJson;
-use prosopon::{Keeping, Never, Reply, Thing};
+use prosopon::{Keeping, Never, Reply, Root, Thing};
 use viewtree::host::Hosted;
 use viewtree::{Answer, Beside, Handle, Moment, Node, Program, Whose};
 
@@ -211,8 +211,7 @@ fn send(n: u32, words: String) -> Vec<Effect> {
     vec![
         Effect::Keep {
             ask: Ask::Kept(n),
-            whose: Whose::Person,
-            roots: vec![Thing::from(words.clone()).into()],
+            roots: vec![Root::of(Whose::Person, Thing::from(words.clone()))],
             instead: Vec::new(),
         },
         Effect::Post {

@@ -713,7 +713,7 @@ impl RecipesOffice {
         json(
             &things
                 .into_iter()
-                .map(prosopon::Root::from)
+                .map(|thing| prosopon::Root::of(viewtree::Whose::Person, thing))
                 .collect::<Vec<_>>(),
         )
     }

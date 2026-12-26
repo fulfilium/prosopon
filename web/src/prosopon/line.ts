@@ -105,8 +105,7 @@ export namespace line {
   export const kept = (device_: device.T): sources.Holds<readonly Root[]> =>
     of({
       post: async roots => {
-        // What a page is to keep holds others' things as well as the person's, so another tab shows it as a reading.
-        const keeping = await device_.keep(roots, "Outside", [])
+        const keeping = await device_.keep(roots, [])
         return keeping === "Kept" ? { type: "Done" } : { type: "Unkept", why: keeping }
       },
       listen: ({ opened, heard }) => {

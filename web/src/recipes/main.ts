@@ -22,7 +22,7 @@ plain.serve("/office", async body => {
     case "refused": await new Promise(answered => setTimeout(answered, 800))
   }
   // A write is in the box once the device keeps it.
-  const keeping = await kept.keep(JSON.parse(office.roots(body)), "Person", [])
+  const keeping = await kept.keep(JSON.parse(office.roots(body)), [])
   return keeping === "Kept" ? office.send(body) : office.refuse(body, JSON.stringify(keeping))
 })
 

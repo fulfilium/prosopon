@@ -14,6 +14,7 @@ use proptest::prelude::*;
 use prosopon::kept::{Line, Thing};
 use prosopon_store::shelf::Recorded;
 use prosopon_store::signed::{Shelf, Writer, added, meet, person};
+use viewtree::Whose;
 use viewtree::replica::Store as _;
 use viewtree::state::{Holder, Kept, ObjectKey, Part, Said, Standing, Writers};
 
@@ -487,6 +488,30 @@ proptest! {
         prop_assert_eq!(again.held(), both[0].held());
         prop_assert_eq!(standings(&again), standings(&both[0]));
         prop_assert!(things.is_empty() || says(&again, &Holder::Device).is_empty());
+    }
+}
+
+/// Another tab of Ada's shows what she wrote as hers, and what Bo wrote as a reading.
+#[test]
+fn what_the_device_is_to_keep_says_whose_it_is() {
+    let (mut ada, mut bo) = (shelf('b', &['c']), shelf('c', &['b']));
+    note(&mut ada, "door", "open");
+    note(&mut bo, "gate", "shut");
+    talk(&mut ada, &mut bo);
+    let own = |shelf: &Here| -> Vec<Thing> {
+        let roots = shelf.letters().expect("read").remove(&Holder::Device);
+        let own = roots
+            .into_iter()
+            .flatten()
+            .filter(|root| root.whose == Whose::Person);
+        own.map(|root| root.thing).collect()
+    };
+    let (ada, bo) = (own(&ada), own(&bo));
+    // A write and its signature.
+    assert_eq!((ada.len(), bo.len()), (2, 2));
+    for (own, words) in [(&ada, "open"), (&bo, "shut")] {
+        let says = |thing: &Thing| thing.text().is_ok_and(|text| text.contains(words));
+        assert!(own.iter().any(says), "{own:?}");
     }
 }
 

@@ -123,7 +123,7 @@ A program has no cause, and no `owes` or `settles`. The runtime works out which 
 
 `viewtree::Runtime<P>` steps a program. `prosopon-slides` and `prosopon-viewer` are programs of this kind.
 
-Write a `Program`, and write a `viewtree::page::Page` only for a page that writes parts kept in a Prodrome store and has the runtime send each write and show where it stands, as the recipe box does: that second form is an experiment and may change ([docs/one-machine.md](docs/one-machine.md)). `Writes` says where those parts are kept, and `prosopon-example` and `prosopon-recipes` are written this way.
+Write a `Program`, and write a `viewtree::page::Page` only for a page that writes parts kept in a Prodrome store and has the runtime send each write and show where it stands, as the recipe box does: that second form is an experiment and may change ([docs/one-machine.md](docs/one-machine.md)). `Writes` says where those parts are kept, and `prosopon-example` and `prosopon-recipes` are written this way. A program whose shared parts exist in some of its cases only, such as a talk that begins after two people met, holds a `viewtree::live::Live` in those cases ([docs/shared-parts-inside.md](docs/shared-parts-inside.md)).
 
 ## Crates
 

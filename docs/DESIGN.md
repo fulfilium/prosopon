@@ -35,8 +35,8 @@ supplies.
   the notice of its newest undoable write (`sources.page`). `device.ts` keeps roots on the device, and
   the things they rest on: what no root names is removed. The effect `Keep` adds roots and takes away those they
   replace, in one write; `Forget` empties the set; and the source `Device` tells what this tab or another added and
-  what is gone. Each keep says whose its things are, the person's or from outside; the device stores that, `Changed`
-  carries it, and a keep of the person's is named to `writes`. `typeset.ts` is a door for blocks that
+  what is gone. Each root says whose its things are, the person's or from outside; the device stores that, `Changed`
+  carries it, and what is kept as the person's is named to `writes`. `typeset.ts` is a door for blocks that
   are pages of one Typst document (below).
 - **`prosopon-slides`**: a slide deck to present from: the deck's pages and their notes, the
   place in it, next and back as steps, a presenter's view, the keys, and the place in the address.
@@ -142,7 +142,7 @@ address made it, as when a page waits a moment before it searches. One that the 
 and neither is what its tick asks for: a page that asks again each minute would otherwise show each change of
 somebody else's as the person's. A source that says it has read
 nothing yet has not loaded. A page that seals its own writes (`page::Paged`) needs no host for
-this: its model knows which of them the store has not answered (`Program::unanswered`), and a
+this, and neither does a program that holds a `live::Live`: its model knows which of them the store has not answered (`Program::unanswered`), and a
 message that answers one, taken or refused, is the person's. A source that only the person writes
 to, on this page or another tab, says so in place of a state (`ReadAt::Own`). A source that others write to as well
 says with each reading who made what changed since its last message (the `whose` of `Input::Held` and
