@@ -45,7 +45,7 @@ match room.talk.known() { Ok(known) => messages(known), Err(words) => stopped(wo
 match room.talk.other(&room.them()) {
     Ok(Reach::Here) | Err(_) => None,
     Ok(Reach::Trying) => Some(line("Trying…", [])),
-    Ok(Reach::Away) => Some(line(AWAY, [try_now()])),
+    Ok(Reach::Away | Reach::Garbled) => Some(line(AWAY, [try_now()])),
     Ok(Reach::Refused(words)) => Some(line(words, [try_now()])),
 }
 ```
@@ -90,24 +90,27 @@ and when a message `j m` changes nothing in a state that has no talk. In words: 
 
 ```rust
 pub enum Reach<W> {
-    /// Nothing has failed since it last answered, or since the page began.
+    /// Nothing has failed since it last answered, or since the page began, or since the letter that it refused became
+    /// another one.
     Here,
     /// It was away or refused, and is asked again.
     Trying,
     Away,
+    /// It answered with what does not read.
+    Garbled,
     /// It answered that it will not take the letter, and why.
     Refused(W),
 }
 ```
 
-`W` differs between the device and the others, because they cannot refuse for the same reasons. The device has `Fault { Unkept(Unkept), Unread }`, where `Unkept { NoRoom, Barred }` is what it can answer and `Unread` is that its answer does not read; another holder has its own words. `Live` holds one `Reach<Fault>` for the device and a `Reach<String>` for each other holder. What a holder says is a `Spoken`: `Device(Heard<A, Unkept>)` or `Other(name, Heard<A, String>)`. So a device that answers with a server's words, or a server that is `Barred`, cannot be written, and no program guesses the kind from the words. A host speaks before anybody knows which holder a source is for, so `live::Slot::hears` is the one place where its reason becomes the holder's own, or nothing.
+`W` differs between the device and the others, because they cannot refuse for the same reasons. The device has `Unkept { NoRoom, Barred }`; another holder has its own words. `Live` holds one `Reach<Unkept>` for the device and a `Reach<String>` for each other holder. What a holder says is a `Spoken`: `Device(Heard<A, Unkept>)` or `Other(name, Heard<A, String>)`. So a device that answers with a server's words, or a server that is `Barred`, cannot be written, and no program guesses the kind from the words. A host speaks before anybody knows which holder a source is for, so `live::Slot::hears` is the one place where its reason becomes the holder's own, or nothing.
 
-**Things of the device that do not read.** They are heard like any answer, and the page goes on. The foot says "This device kept something that this page cannot read, so it may be missing here.", which is not the line for a lost connection. A message written then is not shown as kept until the device took it. `a_device_whose_things_do_not_read_is_told_as_that` in `crates/viewtree/tests/page.rs` holds both. `Unread` comes from an answer whose JSON does not read, and from things that a judged shelf cannot take. A `signed::Shelf` still leaves out, one by one, each thing that is no object of its store, because a device holds the application's own things as well.
+**Things of the device that do not read.** They are heard like any answer, and the page goes on. The foot says "This device kept something that this page cannot read, so it may be missing here.", which is not the line for a lost connection. A message written then is not shown as kept until the device took it. `a_device_whose_things_do_not_read_is_told_as_that` in `crates/viewtree/tests/page.rs` holds both. `Garbled` comes from an answer whose JSON does not read, and from things that a judged shelf cannot take. A `signed::Shelf` still leaves out, one by one, each thing that is no object of its store, because a device holds the application's own things as well.
 
 This replaces the set `away` and the `Option` `unkept`. Everything read from those two today is derived:
 
 - `KnownPart::network`, which rows use, is offline when another holder is `Away` or `Refused`. That is the reading that `KnownPart::reach` had.
-- The foot's line about a refused keep stands while the device's value is `Refused(Unkept)` and one of the person's writes has no holder. That is today's rule too.
+- The foot's line about a refused keep stands while the device's value is `Refused` and one of the person's writes has no holder. That is today's rule too.
 
 `Unkept` lives in `viewtree`, and `prosopon::Keeping` becomes `Kept` or `Unkept(Unkept)`. The words of a refused keep move from `device.NOT_KEPT` in TypeScript to `gap`, next to the other words of the foot.
 
@@ -119,7 +122,11 @@ I read the code for all three.
 
 **(a) A refused letter closes the stream. True.** `Heard::Refused` puts the holder in `away`, its source becomes `Wait`, and `line.of` closes the stream when no letter follows. The phone then hears nothing until `sources.online` speaks.
 
-`Syncing` gets a third case. `Send` stays, `Wait` stays for a holder that is `Away`, and `Listen` is for one that refused: the stream stands, nothing is posted, and `sources.online` runs beside it, so a try comes as often as today. The rule: *a letter that was refused is not posted again until the person or the network asks for a try, and a letter that differs from it is posted at once.* To know that a letter differs, the holder's `Refused` keeps the letter that was refused. For a server that judges there is no stream, so `Listen` is the same as `Wait`.
+`Syncing` gets a third case. `Send` stays, `Wait` stays for a holder that is `Away`, and `Listen` is for one that refused: the stream stands, nothing is posted, and `sources.online` runs beside it, so a try comes as often as today. The rule: *a letter that was refused is not posted again until the person or the network asks for a try, and a letter that differs from it is posted at once.* To know that a letter differs, `Listen` holds the letter that was refused, on the Rust side only. A refusal is of one letter, so when the letter becomes another one the holder is `Here` again, and what the holder brings meanwhile does not take the refusal back. A server that judges brings nothing until it is asked, so its source treats `Listen` as `Wait`; a write made after its refusal is sent at once there too.
+
+*It does not post in a circle.* The number of posts is at most the number of tries and of changes of the letter, also when each answer is a refusal and the stream brings things meanwhile. Two tests hold it: `a_letter_is_sent_once_for_each_change_and_each_try` in `crates/viewtree/tests/live.rs`, for what the program tells the line, and "a refused letter is posted again only for a try" in `web/test/line.test.ts`, for what the line posts, in every order of five steps. A refusal of a letter that the program no longer sends is not told: the line posts the letter that there is now.
+
+A holder whose answer does not read is told `Wait`, because only a new stream brings all of its things again.
 
 **(b) `line.kept` keeps everything as `Outside`. True.** One call of `device.keep` takes one `whose` for all its roots, and a letter to the device holds both persons' writes. Two calls would no longer be one transaction, so `whose` moves from the call to the root: `prosopon::Root` says whose it is, `Shelf` fills it in from the writer, and `Effect::Keep` loses its own `whose`. Another tab then shows my message as mine. A carrier posts `thing` and `rests`, as today, and never `whose`.
 
@@ -182,7 +189,7 @@ An ordinary page: nothing changes, and its words stay the same. In the talk:
 
 ## Two simplicities
 
-*Behavior:* simpler. A refusal no longer makes the phone deaf without saying so, and a message is mine in each tab. No word or state is added. *Code:* the application gets shorter and the library has one structure where it had a private one. `Syncing` gets one case, and `Root` one field.
+*Behavior:* simpler. A refusal no longer makes the phone deaf without saying so, and a message is mine in each tab. The one new line is that of a device whose things do not read. *Code:* the application gets shorter and the library has one structure where it had a private one. `Syncing` gets one case, and `Root` one field.
 
 ## Order of the work
 
@@ -197,7 +204,7 @@ Each is a commit that builds and passes its tests.
 ## Not in it
 
 - A page's own facts in one write with the store's.
-- An act that is refused and leaves the page as it was. A seal that fails still ends the page.
+- An act that is refused and leaves the page as it was. A seal that fails still ends the page, and the documentation of `Page::act` says so.
 - A line that posts what is new while a letter is on its way, and a time limit for a post. The application asks for both. A `Carrier` already promises to settle in limited time, so the limit belongs to it.
 
 ## Three choices, confirmed

@@ -1,6 +1,6 @@
 // The line to one holder of a page's store whose letters are things to hold (`prosopon_store::signed`): this device, or
 // another person's program behind a relay. It keeps one stream open for as long as the program has something to say to the
-// holder, posts the things of each letter over it, and answers with `Line` of `crates/prosopon/src/kept.rs`.
+// holder or to hear from it, posts the things of each letter over it, and answers with `Line` of `crates/prosopon/src/kept.rs`.
 
 import type { Line, Root, Thing } from "../wire/generated/prosopon"
 import type { Handle, Unkept, Whose } from "../wire/generated/viewtree"
@@ -32,7 +32,7 @@ export namespace line {
   const utf8 = new TextEncoder()
 
   export const of = (carrier: Carrier): sources.Holds<readonly Root[]> => {
-    // What the program says now, and nothing while it waits for the network or is gone.
+    // What the program says now, an empty letter while it only listens, and nothing while it waits for the network or is gone.
     let told: Told | undefined
     let close: (() => void) | undefined
     // Replaced at each opening, so what was posted before it is not taken for posted after it.
@@ -55,8 +55,11 @@ export namespace line {
           if (told !== now) void post()
           return
         case "Refused":
+          // It refused a letter that the program no longer sends, which says nothing of the one that it sends now.
+          if (told !== now) return post()
           return told.send({ type: "Refused", ask: told.ask, words: posted.words })
         case "Unkept":
+          if (told !== now) return post()
           return told.send({ type: "Unkept", ask: told.ask, why: posted.why })
         case "Unreached":
           return told.send({ type: "Unreached", ask: told.ask })
@@ -85,11 +88,12 @@ export namespace line {
 
     return (syncing, ask, send) => {
       if (syncing.type === "Wait") return sources.online(ask, send)
-      const now = { letter: syncing.letter, ask, send }
-      told = now
+      told = { letter: syncing.type === "Listen" ? [] : syncing.letter, ask, send }
       close ??= listen()
       void post()
+      const rested = syncing.type === "Listen" ? sources.online(ask, send) : undefined
       return () => {
+        rested?.()
         told = undefined
         // A new letter starts in the same task as the one before it stops, and the stream stands.
         queueMicrotask(() => told === undefined && close?.())

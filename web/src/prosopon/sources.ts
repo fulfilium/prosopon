@@ -174,7 +174,7 @@ export namespace sources {
   // A server that others write to as well.
   const shared: Store = { whose: "Outside", pause: later }
 
-  // A `Wait`: tells once, when the browser is online again or after a while, whichever comes first.
+  // A `Wait` or a `Listen`: tells once, when the browser is online again or after a while, whichever comes first.
   export const online = (ask: Handle, send: (input: Stored) => void): (() => void) => {
     const stop = (): void => {
       removeEventListener("online", back)
@@ -219,7 +219,7 @@ export namespace sources {
   export const store =
     <L>(path: string, from: Store = shared): Holds<L> =>
     (syncing, ask, send) =>
-      syncing.type === "Wait"
+      syncing.type !== "Send"
         ? online(ask, send)
         : converse(
             signal => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ letter: syncing.letter, readings: syncing.readings }), signal }),

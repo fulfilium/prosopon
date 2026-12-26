@@ -5,6 +5,7 @@
 //! 2. A message for it changes nothing in a state that has none.
 //! 3. What was asked for one talk is not heard by the next one, when one message puts the second in the place of the
 //!    first and both speak to a holder of the same name.
+//! 4. A letter that was refused is not sent again until the network asks for a try, and another letter is sent at once.
 
 mod toy;
 
@@ -15,7 +16,7 @@ use proptest::prelude::*;
 use serde_json::{Value, json};
 use viewtree::gap::Unkept;
 use viewtree::host::{Host, Hosted};
-use viewtree::live::{self, Fault, Heard, Live, Reach, Refusal, Source, Spoken};
+use viewtree::live::{self, Heard, Live, Reach, Refusal, Source, Spoken, Syncing};
 use viewtree::node::text;
 use viewtree::page::{Input, Reply};
 use viewtree::replica::{Computes, Store as _};
@@ -252,6 +253,41 @@ proptest! {
     }
 }
 
+proptest! {
+    /// A letter is sent when it differs from the one before it, or when the network asks for a try: a refusal, and what
+    /// the holder brings while it refuses, never send the same one again.
+    #[test]
+    fn a_letter_is_sent_once_for_each_change_and_each_try(steps in prop::collection::vec(step(), 0..40)) {
+        let mut talk = talk();
+        let told = |talk: &Live<Talk>| match talk.sources().get(&live::Slot::Store(record())) {
+            Some(Source::Store(telling)) => telling.syncing.clone(),
+            other => panic!("the record is always told something: {other:?}"),
+        };
+        let mut newest = None;
+        for step in steps {
+            let was = told(&talk);
+            // An answer of a holder that was away shows that it is there.
+            let tried = match &step {
+                Step::Heard(Heard::Online) => true,
+                Step::Heard(Heard::Took(_)) => was == Syncing::Wait,
+                Step::Heard(Heard::Garbled | Heard::Unreached | Heard::Refused(_))
+                | Step::Mark(..)
+                | Step::Undoably(..)
+                | Step::Undo(_) => false,
+            };
+            talk.step(step.msg());
+            let now = told(&talk);
+            if let Syncing::Send { letter, .. } = &now {
+                let stands = matches!(was, Syncing::Send { .. });
+                prop_assert!(stands || tried || newest.as_ref() != Some(letter), "{was:?}, then {now:?}");
+            }
+            if let Syncing::Send { letter, .. } | Syncing::Listen { letter } = now {
+                newest = Some(letter);
+            }
+        }
+    }
+}
+
 /// A holder refuses only for a reason of its own, and this device keeps the reason that it gives.
 #[test]
 fn a_holder_refuses_for_its_own_reasons() {
@@ -266,7 +302,7 @@ fn a_holder_refuses_for_its_own_reasons() {
     for spoken in [device().hears(unkept()), other().hears(words())] {
         talk.step(live::Msg::Heard(spoken.expect("its own reason")));
     }
-    let full = Reach::Refused(Fault::Unkept(Unkept::NoRoom));
+    let full = Reach::Refused(Unkept::NoRoom);
     assert_eq!(talk.device(), Ok(&full));
     assert_eq!(talk.other(RECORD), Ok(&Reach::Refused("No.".to_owned())));
     talk.step(live::Msg::Heard(Spoken::Device(Heard::Online)));

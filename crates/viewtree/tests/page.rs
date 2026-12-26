@@ -141,7 +141,16 @@ struct Account {
     newest: Option<Vec<String>>,
     /// Whether a longer chain came without a tally after that one.
     behind: bool,
-    online: bool,
+    record: Line,
+}
+
+/// Where the record is, as the tab heard it.
+#[derive(Default, PartialEq)]
+enum Line {
+    #[default]
+    Here,
+    Away,
+    Refused(Vec<Entry>),
 }
 
 impl Account {
@@ -157,7 +166,26 @@ impl Account {
             self.newest = Some(names(&answer.log));
             self.behind = false;
         }
-        self.online = true;
+        if self.record == Line::Away {
+            self.record = Line::Here;
+        }
+        self.settle();
+    }
+
+    /// The record refused one letter, and not the next.
+    fn settle(&mut self) {
+        if matches!(&self.record, Line::Refused(letter) if *letter != self.letter()) {
+            self.record = Line::Here;
+        }
+    }
+
+    fn letter(&self) -> Vec<Entry> {
+        let open = self.held().filter(|(key, ..)| !self.taken(key));
+        let entry = |(key, row, _): &(ObjectKey, u8, u64)| Entry {
+            key: key.0.clone(),
+            row: *row,
+        };
+        open.map(entry).collect()
     }
 
     fn taken(&self, key: &ObjectKey) -> bool {
@@ -204,7 +232,7 @@ impl Account {
         };
         match self.refused.get(&key.0) {
             Some(words) => Mark::Refused { words },
-            None if self.online && NOW > at + STILL_TRYING_AFTER => Mark::StillTrying,
+            None if self.record == Line::Here && NOW > at + STILL_TRYING_AFTER => Mark::StillTrying,
             None => Mark::Quiet,
         }
     }
@@ -224,20 +252,15 @@ impl Account {
     }
 
     fn syncing(&self) -> Syncing<Vec<Entry>> {
-        let open = self.held().filter(|(key, ..)| !self.taken(key));
         let asks = self.newest.is_none() || self.behind;
-        if self.online {
-            Syncing::Send {
-                letter: open
-                    .map(|(key, row, _)| Entry {
-                        key: key.0.clone(),
-                        row: *row,
-                    })
-                    .collect(),
+        let letter = self.letter();
+        match self.record {
+            Line::Here => Syncing::Send {
+                letter,
                 readings: asks.then(|| TALLY.to_owned()).into_iter().collect(),
-            }
-        } else {
-            Syncing::Wait
+            },
+            Line::Refused(_) => Syncing::Listen { letter },
+            Line::Away => Syncing::Wait,
         }
     }
 }
@@ -296,7 +319,7 @@ proptest! {
         let (mut runtime, _) = Running::start(());
         let mut record = Record::default();
         let mut sent: Vec<Answer> = Vec::new();
-        let mut account = Account { online: true, ..Account::default() };
+        let mut account = Account::default();
         for step in steps {
             let before = known(&runtime);
             let msg = match &step {
@@ -320,15 +343,15 @@ proptest! {
                     stored(Heard::Took(answer))
                 }
                 Step::Unreached => {
-                    account.online = false;
+                    account.record = Line::Away;
                     stored(Heard::Unreached)
                 }
                 Step::Refused => {
-                    account.online = false;
+                    account.record = Line::Refused(account.letter());
                     stored(Heard::Refused("unreadable".to_owned()))
                 }
                 Step::Online => {
-                    account.online = true;
+                    account.record = Line::Here;
                     stored(Heard::Online)
                 }
             };
@@ -340,6 +363,7 @@ proptest! {
                 Step::Act(Act::Mark(row)) => {
                     let key = ObjectKey(format!("w{:04}", account.writes.len()));
                     account.writes.push((key, *row, before.now.value));
+                    account.settle();
                     let mut marks = before.marks.value.clone();
                     marks.insert(*row);
                     prop_assert_eq!(&after.marks.value, &marks);

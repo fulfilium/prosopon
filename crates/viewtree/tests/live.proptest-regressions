@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc ca85d0c1829007ae867c4c015ea900a5b50c084d715adddc1970dded2b612642 # shrinks to steps = [Heard(Unreached), Heard(Refused("No."))]

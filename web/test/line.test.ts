@@ -3,11 +3,17 @@ import assert from "node:assert/strict"
 import line from "../src/prosopon/line"
 import type sources from "../src/prosopon/sources"
 import type { Root } from "../src/wire/generated/prosopon"
+import type { Syncing } from "../src/wire/generated/viewtree"
 
 const root = (thing: string): Root => ({ thing: { name: thing, thing }, rests: [] })
 const settled = (): Promise<void> => new Promise(done => setTimeout(done, 0))
 
-// A program that has `texts` to say and says again what the line did not take since it opened, as `signed::Shelf` does.
+const network = new EventTarget()
+Object.assign(globalThis, { addEventListener: network.addEventListener.bind(network), removeEventListener: network.removeEventListener.bind(network) })
+const online = (): boolean => network.dispatchEvent(new Event("online"))
+
+// A program that has `texts` to say and says again what the line did not take since it opened, as `signed::Shelf` does. It
+// says a letter that was refused again when the network asks, as `viewtree::live` does.
 const told = (texts: readonly string[]) => {
   const posts: { readonly things: readonly string[]; readonly answer: (posted: line.Posted) => void }[] = []
   const said: string[] = []
@@ -23,11 +29,25 @@ const told = (texts: readonly string[]) => {
   })
   const has = [...texts]
   const took = new Set<string>()
-  let away = false
+  // The letters that differ from the one before, and the letter that was refused.
+  let changes = 1
+  let letter = [...texts]
+  let holder: "Here" | "Away" | "Refused" = "Here"
+  let syncing: Syncing<readonly Root[]> | undefined
   let stop = (): void => {}
   const start = (): void => {
+    const now = has.filter(text => !took.has(text))
+    if (now.join() !== letter.join()) {
+      changes += 1
+      if (holder === "Refused") holder = "Here"
+    }
+    letter = now
+    const next: Syncing<readonly Root[]> = holder === "Away" ? { type: "Wait" } : holder === "Refused" ? { type: "Listen" } : { type: "Send", letter: now.map(root), readings: [] }
+    // The runtime leaves a source alone that is the one before.
+    if (JSON.stringify(next) === JSON.stringify(syncing)) return
+    syncing = next
     stop()
-    stop = holds(away ? { type: "Wait" } : { type: "Send", letter: has.filter(text => !took.has(text)).map(root), readings: [] }, 1 as never, hear)
+    stop = holds(next, 1 as never, hear)
   }
   const hear = (input: sources.Stored): void => {
     if (input.type === "Stored") {
@@ -37,12 +57,12 @@ const told = (texts: readonly string[]) => {
       if (line.type === "Took") line.things.forEach(thing => took.add(thing))
     } else {
       said.push(input.type)
-      away = input.type !== "Online"
+      holder = input.type === "Online" ? "Here" : input.type === "Unreached" ? "Away" : "Refused"
     }
     start()
   }
   start()
-  return { posts, said, streams: () => streams, ear: () => ear, add: (text: string) => (has.push(text), start()), stop: () => stop() }
+  return { posts, said, streams: () => streams, ear: () => ear, changes: () => changes, letter: () => letter, holder: () => holder, add: (text: string) => (has.push(text), start()), stop: () => stop() }
 }
 
 test("a line posts one letter at a time once it is open, and what was said meanwhile goes in the next, on one stream", async () => {
@@ -74,17 +94,56 @@ test("what was posted before a line opened again is not taken for posted after i
 })
 
 test("a line whose post did not arrive closes, and the network's return opens another", async () => {
-  const network = new EventTarget()
-  Object.assign(globalThis, { addEventListener: network.addEventListener.bind(network), removeEventListener: network.removeEventListener.bind(network) })
   const page = told(["a"])
   page.ear()!.opened([])
   page.posts[0]!.answer({ type: "Unreached" })
   await settled()
   assert.equal(page.ear(), undefined)
-  network.dispatchEvent(new Event("online"))
+  online()
   assert.equal(page.streams(), 2)
   page.ear()!.opened([])
   assert.deepEqual([page.posts.map(({ things }) => things), page.said], [[["a"], ["a"]], ["Opened", "Unreached", "Online", "Opened"]])
   page.stop()
   await settled()
+})
+
+// In every order of a few steps, with a holder that refuses each letter.
+test("a refused letter is posted again only for a try, another one is posted, and the stream stands", async () => {
+  const steps = ["Write", "Bring", "Refuse", "Try"] as const
+  const orders = (length: number): (typeof steps)[number][][] => (length === 0 ? [[]] : orders(length - 1).flatMap(order => steps.map(step => [...order, step])))
+  for (const order of orders(5)) {
+    const page = told(["a"])
+    page.ear()!.opened([])
+    let answered = 0
+    let tries = 0
+    const refuse = async (): Promise<void> => {
+      page.posts[answered++]?.answer({ type: "Refused", words: "No." })
+      await settled()
+    }
+    for (const [i, step] of order.entries()) {
+      switch (step) {
+        case "Write":
+          page.add(`b${i}`)
+          break
+        case "Bring":
+          page.ear()!.heard([`x${i}`], "Outside")
+          break
+        case "Refuse":
+          if (answered < page.posts.length) await refuse()
+          break
+        case "Try":
+          tries += 1
+          online()
+          break
+      }
+      assert.ok(page.posts.length <= tries + page.changes(), order.join())
+    }
+    while (answered < page.posts.length) await refuse()
+    assert.ok(page.posts.length <= tries + page.changes(), order.join())
+    assert.deepEqual(page.posts.at(-1)!.things, page.letter(), order.join())
+    assert.equal(page.holder(), "Refused", order.join())
+    assert.equal(page.streams(), 1, order.join())
+    page.stop()
+    await settled()
+  }
 })
