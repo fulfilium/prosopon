@@ -179,6 +179,20 @@ phone.scene("a bar goes to its new place and nothing else on the page moves", as
   assert.ok(moved.part > 0.2 && moved.part < 0.82, `on its way at ${moved.part}`);
 });
 
+phone.scene("an item keeps its height and its title's place when its press is spent", async () => {
+  await phone.page.viewport(PHONE[0], PHONE[1]);
+  await phone.page.navigate(BASE);
+  await phone.page.waitFor(`document.querySelectorAll(".example").length > 0`);
+  const [pressed, spent] = await phone.page.evaluate<number[][]>(`[...document.querySelectorAll(".example > h2")]
+    .find((h) => h.textContent === "item: a long title that wraps, with its press and with it spent")
+    .parentElement.querySelectorAll(".prosopon-item").values().map((item) => {
+      const row = item.getBoundingClientRect();
+      const title = item.querySelector(".prosopon-item-title").getBoundingClientRect();
+      return [row.height, title.x - row.x, title.y - row.y, title.width, title.height];
+    }).toArray()`);
+  assert.deepEqual(spent, pressed);
+});
+
 phone.scene("a press anywhere on a row that opens reaches what opens it, or the row's own press", async () => {
   for (const [width, height] of [PHONE, DESK]) {
     await phone.page.viewport(width, height);
