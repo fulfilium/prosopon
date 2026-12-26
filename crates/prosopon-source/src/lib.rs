@@ -3,4 +3,4 @@
 #![forbid(unsafe_code)]
 
 #[cfg(target_arch = "wasm32")]
-viewtree::export_stepper!(SourceField = sourcefield::SourceField);
+viewtree::export_driven!(SourceField = sourcefield::SourceField);

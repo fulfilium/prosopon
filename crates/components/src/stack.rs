@@ -2,8 +2,7 @@
 
 use std::marker::PhantomData;
 
-use clocked::{Events, Runner};
-use partnames::machine::Stepper;
+use clocked::{Events, Machine, Readout, Tick};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use ts_rs::TS;
 
@@ -61,7 +60,6 @@ pub struct Reading<L> {
 /// goes back to.
 pub struct Stack<L: Named, const N: usize> {
     layers: Layers<Seat, (), N>,
-    run: Runner<Events>,
     names: PhantomData<L>,
 }
 
@@ -69,15 +67,14 @@ impl<L: Named, const N: usize> Default for Stack<L, N> {
     fn default() -> Self {
         Self {
             layers: Layers::new(Seat::default, |(), _| Some(())),
-            run: Runner::new(Events),
             names: PhantomData,
         }
     }
 }
 
 impl<L: Named, const N: usize> Stack<L, N> {
-    fn tell(&mut self, event: Event) -> Next<L> {
-        match self.run.step(&mut self.layers, (&(), event)) {
+    fn tell(&mut self, tick: Tick<Events>, event: Event) -> Next<L> {
+        match self.layers.step(tick, (&(), event)) {
             Told::Layer(id, Some(Ev::Dismiss)) => {
                 Self::named(id).map_or(Next::Nothing, |layer| Next::Dismiss { layer })
             }
@@ -91,21 +88,25 @@ impl<L: Named, const N: usize> Stack<L, N> {
     }
 }
 
-impl<L: Named, const N: usize> Stepper for Stack<L, N> {
-    type Event = Heard<L>;
-    type Step = Next<L>;
-    type Reading = Reading<L>;
+impl<L: Named, const N: usize> Machine for Stack<L, N> {
+    type Clock = Events;
+    type In<'t> = Heard<L>;
+    type Out = Next<L>;
 
-    fn step(&mut self, heard: Heard<L>) -> Next<L> {
+    fn step(&mut self, tick: Tick<Events>, heard: Heard<L>) -> Next<L> {
         match heard {
             Heard::Opened { layer, opener } => {
-                self.tell(Event::Push(layer.id(), Layer::Modal(opener)))
+                self.tell(tick, Event::Push(layer.id(), Layer::Modal(opener)))
             }
-            Heard::Closed { layer } => self.tell(Event::Remove(layer.id())),
-            Heard::Key { key } => self.tell(Event::Key(key)),
-            Heard::Scrim => self.tell(Event::Key(Key::Escape)),
+            Heard::Closed { layer } => self.tell(tick, Event::Remove(layer.id())),
+            Heard::Key { key } => self.tell(tick, Event::Key(key)),
+            Heard::Scrim => self.tell(tick, Event::Key(Key::Escape)),
         }
     }
+}
+
+impl<L: Named, const N: usize> Readout for Stack<L, N> {
+    type Reading = Reading<L>;
 
     fn reading(&self) -> Reading<L> {
         Reading {

@@ -1,6 +1,8 @@
 //! A state a host holds in the module and steps with its events, as one class per machine
-//! (`export_machine!`, `export_stepper!`): JSON in, JSON out.
+//! (`export_machine!`, `export_driven!`): JSON in, JSON out.
 
+#[doc(hidden)]
+pub use clocked;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use ts_rs::{TS, TypeVisitor};
@@ -74,57 +76,37 @@ macro_rules! export_machine {
     };
 }
 
-/// A state stepped by the host's events, each step answering what the host draws and does next;
-/// the host holds nothing of the state.
-pub trait Stepper: Default {
-    type Event: DeserializeOwned;
-    type Step: Serialize;
-    type Reading: Serialize;
-
-    fn step(&mut self, event: Self::Event) -> Self::Step;
-
-    /// What the host draws before any event.
-    fn reading(&self) -> Self::Reading;
-}
-
-/// The stepper's types, for the host's generated declarations.
-pub fn declare_stepper<S>(visit: &mut impl TypeVisitor)
-where
-    S: Stepper,
-    S::Event: TS + 'static,
-    S::Step: TS + 'static,
-{
-    visit.visit::<S::Event>();
-    visit.visit::<S::Step>();
-}
-
-/// A wasm-bindgen class `$class` over a [`Stepper`]: `new()`, `reading()` and `step(event)`, each
-/// printing JSON. Needs `wasm-bindgen` and `serde_json`.
+/// A wasm-bindgen class `$class` over a [`clocked::Machine`] on the event clock with a reading, and the runner that makes
+/// its ticks: `new()`, `reading()` and `step(event)`, each printing JSON. Needs `wasm-bindgen` and
+/// `serde_json`.
 #[macro_export]
-macro_rules! export_stepper {
-    ($class:ident = $stepper:ty) => {
+macro_rules! export_driven {
+    ($class:ident = $machine:ty) => {
         #[wasm_bindgen::prelude::wasm_bindgen]
-        #[derive(Default)]
-        pub struct $class($stepper);
+        pub struct $class {
+            machine: $machine,
+            events: $crate::machine::clocked::Runner<$crate::machine::clocked::Events>,
+        }
 
         #[wasm_bindgen::prelude::wasm_bindgen]
         impl $class {
             #[wasm_bindgen::prelude::wasm_bindgen(constructor)]
             #[must_use]
             pub fn new() -> $class {
-                $class::default()
+                $class {
+                    machine: Default::default(),
+                    events: $crate::machine::clocked::Runner::new($crate::machine::clocked::Events),
+                }
             }
 
             pub fn reading(&self) -> Result<String, wasm_bindgen::JsError> {
-                serde_json::to_string(&$crate::machine::Stepper::reading(&self.0))
+                serde_json::to_string(&$crate::machine::clocked::Readout::reading(&self.machine))
                     .map_err(|e| wasm_bindgen::JsError::new(&format!("reading: {e}")))
             }
 
             pub fn step(&mut self, event: &str) -> Result<String, wasm_bindgen::JsError> {
                 serde_json::from_str(event)
-                    .and_then(|e| {
-                        serde_json::to_string(&$crate::machine::Stepper::step(&mut self.0, e))
-                    })
+                    .and_then(|e| serde_json::to_string(&self.events.step(&mut self.machine, e)))
                     .map_err(|e| wasm_bindgen::JsError::new(&format!("step: {e}")))
             }
         }

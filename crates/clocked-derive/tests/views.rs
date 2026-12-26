@@ -4,8 +4,8 @@
 
 mod support;
 
-use clocked::{Events, Runner};
 use clocked::laws::{self, Route};
+use clocked::{Events, Runner};
 use clocked_derive::{Part, Views};
 use proptest::prelude::*;
 use proptest::sample::Index;
