@@ -2142,7 +2142,6 @@ dependencies = [
 name = "prosopon-board"
 version = "0.0.0"
 dependencies = [
- "chrono",
  "components",
  "prodrome-core",
  "prosopon-store",

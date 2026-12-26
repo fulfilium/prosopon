@@ -4,7 +4,6 @@
 import device from "../prosopon/device"
 import plain from "../prosopon/plain"
 import sources from "../prosopon/sources"
-import type { Keeping } from "../wire/generated/prosopon"
 import type { Source } from "../wire/generated/viewtree"
 import init, { RecipesOffice, RecipesPage, RecipesSheets } from "./recipes.js"
 
@@ -16,10 +15,6 @@ const answer = new URLSearchParams(location.search).get("answer")
 const box = new RecipesOffice(JSON.stringify(kept.held))
 const office = answer === "refused" ? box.keeping() : box
 
-const NOT_KEPT: Record<Exclude<Keeping, "Kept">, string> = {
-  NoRoom: "Not kept: this device has no room left.",
-  Barred: "Not kept: this browser does not let the page keep anything.",
-}
 plain.serve("/office", async body => {
   switch (answer) {
     case "held": return new Promise<string>(() => {})
@@ -28,7 +23,7 @@ plain.serve("/office", async body => {
   }
   // A write is in the box once the device keeps it.
   const keeping = await kept.keep(JSON.parse(office.roots(body)), "Person", [])
-  return keeping === "Kept" ? office.send(body) : office.refuse(body, NOT_KEPT[keeping])
+  return keeping === "Kept" ? office.send(body) : office.refuse(body, device.NOT_KEPT[keeping])
 })
 
 const more = sources.bell()

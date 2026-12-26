@@ -5,6 +5,8 @@
 //!    sends nor asks.
 //! 3. An unreached store turns the send into a wait for the network, and the network's return sends again.
 //! 4. A store input that names a handle the host does not hold steps nothing.
+//! 5. The first answer of a holder is the page's load, also after the network was away, and is shown at once. What the
+//!    holder says later is news and waits, also when a letter went to it in between.
 
 mod toy;
 
@@ -71,10 +73,14 @@ impl Page for Sheet {
     }
 
     fn view(known: &Known<Sheet>) -> Node<Act> {
-        el(Tag::Button)
+        let row = |row: &u8| (row.to_string(), el(Tag::Li).child(row.to_string()).node());
+        let mark = el(Tag::Button)
             .set(Attr::Class, "mark")
             .click(Act::MarkSeven)
-            .child(format!("{:?} {}", known.marks.value, known.tally.value))
+            .child(format!("{:?} {}", known.marks.value, known.tally.value));
+        el(Tag::Div)
+            .child(mark.node())
+            .child(el(Tag::Ul).rows(known.marks.value.iter().map(row)).node())
             .node()
     }
 }
@@ -134,7 +140,7 @@ fn the_store_is_one_source_a_write_starts_and_an_answer_or_the_reach_moves() {
     dom.apply(&patch::decode(&first).expect("patches read back"));
     assert_eq!(
         subs(&mut host)[0]["source"],
-        json!({"type": "Send", "letter": [], "readings": ["tally"]}),
+        json!({"holder": {"Other": "record"}, "type": "Send", "letter": [], "readings": ["tally"]}),
         "nothing to send is a read, and the tally is asked for"
     );
     let button = button(&dom);
@@ -147,7 +153,7 @@ fn the_store_is_one_source_a_write_starts_and_an_answer_or_the_reach_moves() {
     let started = subs(&mut host);
     assert_eq!(
         started[0]["source"],
-        json!({"type": "Send", "letter": [{"key": "w0000", "row": 7}], "readings": ["tally"]})
+        json!({"holder": {"Other": "record"}, "type": "Send", "letter": [{"key": "w0000", "row": 7}], "readings": ["tally"]})
     );
     let store = started[0]["slot"].clone();
     assert_eq!(
@@ -157,13 +163,16 @@ fn the_store_is_one_source_a_write_starts_and_an_answer_or_the_reach_moves() {
 
     let unreached = json!({"type": "Unreached", "ask": store}).to_string();
     assert!(host.input(&unreached).expect("reads").is_some());
-    assert_eq!(subs(&mut host)[0]["source"], json!({"type": "Wait"}));
+    assert_eq!(
+        subs(&mut host)[0]["source"],
+        json!({"holder": {"Other": "record"}, "type": "Wait"})
+    );
     let online = json!({"type": "Online", "ask": store}).to_string();
     assert!(host.input(&online).expect("reads").is_some());
     let resent = subs(&mut host);
     assert_eq!(
         resent[0]["source"],
-        json!({"type": "Send", "letter": [{"key": "w0000", "row": 7}], "readings": ["tally"]})
+        json!({"holder": {"Other": "record"}, "type": "Send", "letter": [{"key": "w0000", "row": 7}], "readings": ["tally"]})
     );
     let store = resent[0]["slot"].clone();
 
@@ -175,7 +184,7 @@ fn the_store_is_one_source_a_write_starts_and_an_answer_or_the_reach_moves() {
     );
     assert_eq!(
         subs(&mut host)[0]["source"],
-        json!({"type": "Wait"}),
+        json!({"holder": {"Other": "record"}, "type": "Wait"}),
         "an answer that does not read is no answer"
     );
     let online = json!({"type": "Online", "ask": store}).to_string();
@@ -193,7 +202,7 @@ fn the_store_is_one_source_a_write_starts_and_an_answer_or_the_reach_moves() {
     assert!(host.reply(&stored, answer).expect("reads").is_some());
     assert_eq!(
         subs(&mut host)[0]["source"],
-        json!({"type": "Send", "letter": [], "readings": []}),
+        json!({"holder": {"Other": "record"}, "type": "Send", "letter": [], "readings": []}),
         "what is taken and answered, the source neither sends nor asks"
     );
 }
@@ -234,5 +243,58 @@ fn a_press_on_undo_is_heard_once_through_the_slot_of_its_notice() {
         host.input(&press(&notice["slot"]))
             .expect("reads")
             .is_none()
+    );
+}
+
+#[test]
+fn another_persons_write_waits_also_after_a_letter_went_to_the_holder() {
+    let (mut host, first) = Host::<Paged<Sheet>>::start("null").expect("flags");
+    let mut dom = Dom::default();
+    dom.apply(&patch::decode(&first).expect("patches read back"));
+    let store = subs(&mut host)[0]["slot"].clone();
+    let look = |host: &mut Host<Paged<Sheet>>, dom: &Dom| {
+        let mut all = Vec::new();
+        dom.ids(ROOT, &mut all);
+        host.look(None, &all);
+    };
+    let heard = |host: &mut Host<Paged<Sheet>>, dom: &mut Dom, log: &[(&str, u8)]| {
+        let log: Vec<Value> = log
+            .iter()
+            .map(|(key, row)| json!({"key": key, "row": row}))
+            .collect();
+        let answer = json!({"log": log, "refused": {}, "values": {}}).to_string();
+        let stored = json!({"type": "Stored", "ask": store, "at": 0, "whose": "Outside"});
+        let patches = host
+            .reply(&stored.to_string(), answer.into_bytes())
+            .expect("reads")
+            .expect("the store's slot is live");
+        dom.apply(&patch::decode(&patches).expect("patches read back"));
+        look(host, dom);
+        serde_json::from_str::<Value>(&host.news().expect("news")).expect("news reads")
+    };
+    look(&mut host, &dom);
+    for reach in ["Unreached", "Online"] {
+        let input = json!({"type": reach, "ask": store}).to_string();
+        let patches = host.input(&input).expect("reads").expect("a live slot");
+        dom.apply(&patch::decode(&patches).expect("patches read back"));
+        look(&mut host, &dom);
+    }
+
+    let none = json!({"type": "None"});
+    assert_eq!(heard(&mut host, &mut dom, &[("x", 5)]), none, "the load");
+    let pressed = host
+        .event(button(&dom), On::Click.code(), String::new(), None)
+        .expect("a press is taken");
+    dom.apply(&patch::decode(&pressed).expect("patches read back"));
+    let letter = subs(&mut host).to_string();
+    assert!(letter.contains("w0000"), "the letter goes: {letter}");
+    look(&mut host, &dom);
+    let took = [("x", 5), ("w0000", 7)];
+    assert_eq!(heard(&mut host, &mut dom, &took), none, "the answer to it");
+    subs(&mut host);
+    let brought = [("x", 5), ("w0000", 7), ("y", 1)];
+    assert_eq!(
+        heard(&mut host, &mut dom, &brought),
+        json!({"type": "New", "rows": 1})
     );
 }

@@ -1,11 +1,13 @@
 //! Every press of the example answers, in a page with no rows, one row and several. A task added while the office is
 //! out of reach counts at once, and the page says that only it holds the task.
 
+use prosopon_example::added::Added;
 use prosopon_example::office::{self, ADDED};
 use prosopon_example::{Act, ExampleProgram};
+use prosopon_store::shelf::server;
 use viewtree::gap::OFFLINE_UNKEPT;
 use viewtree::page::{Heard, Msg};
-use viewtree::state::Gap;
+use viewtree::state::KnownPart;
 use viewtree::{Program, silent_presses};
 
 fn opened() -> <ExampleProgram as Program>::Model {
@@ -50,22 +52,21 @@ fn a_task_added_out_of_reach_counts_at_once_and_waits() {
         .expect("a store")
         .frame(&[ADDED.to_owned()])
         .expect("a frame");
-    ExampleProgram::update(&mut model, Msg::Store(Heard::Took(answer)));
-    ExampleProgram::update(&mut model, Msg::Store(Heard::Unreached));
+    ExampleProgram::update(&mut model, Msg::Store(server(), Heard::Took(answer)));
+    ExampleProgram::update(&mut model, Msg::Store(server(), Heard::Unreached));
     let before = model.known().expect("running").added.clone();
     assert_eq!(before.value, 2, "the office counts its two tasks");
-    assert!(before.gap.is_empty());
+    let waiting = |added: &KnownPart<Added>| {
+        let own = added.own.values().flatten();
+        own.filter(|(_, write)| !write.standing.settled()).count()
+    };
+    assert_eq!(waiting(&before), 0);
 
     ExampleProgram::update(&mut model, Msg::Act(Act::AddTask));
     let after = &model.known().expect("running").added;
     assert_eq!(after.value, 3);
     assert_eq!(after.at, before.at, "no answer came");
-    let gaps: Vec<&Gap> = after
-        .gap
-        .iter()
-        .map(|(_, unsettled)| &unsettled.gap)
-        .collect();
-    assert_eq!(gaps, [&Gap::Going]);
+    assert_eq!(waiting(after), 1, "the store has said nothing of it");
     assert!(
         ExampleProgram::view(&model)
             .words()

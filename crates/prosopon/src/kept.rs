@@ -184,3 +184,17 @@ pub enum Keeping {
     /// The browser does not let the page do it.
     Barred,
 }
+
+/// What the line to a holder of things says: this device, or another person's program behind a relay
+/// (`web/src/prosopon/line.ts`).
+#[derive(Debug, Clone, PartialEq, Eq, FromJson, TS)]
+#[serde(tag = "type")]
+#[ts(tag = "type")]
+pub enum Line {
+    /// The line opened and brings `things`. What went before and did not arrive goes again.
+    Opened { things: Vec<Thing> },
+    /// The holder brings `things`.
+    Heard { things: Vec<Thing> },
+    /// The far end of the line has `things`, which the program gave it.
+    Took { things: Vec<Thing> },
+}

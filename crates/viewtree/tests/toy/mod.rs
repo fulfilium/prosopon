@@ -8,11 +8,26 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_json::FromJson;
 use serde::Serialize;
-use viewtree::replica::{Answers, Folds, Own, Stands, Store};
-use viewtree::state::{ObjectKey, Part, Writers};
+use viewtree::replica::{Answers, Folds, Heads, Own, Store};
+use viewtree::state::{Holder, Kept, ObjectKey, Part, Said, Standing, Writers};
 
 /// The name of the toy store in a set of heads.
 pub const LOG: &str = "log";
+
+/// The holder that judges.
+pub const RECORD: &str = "record";
+
+pub fn record() -> Holder {
+    Holder::Other(RECORD.to_owned())
+}
+
+/// What the store of record has said of a write.
+pub fn standing(said: Said) -> Standing {
+    Standing {
+        device: Kept::NotYet,
+        others: BTreeMap::from([(RECORD.to_owned(), said)]),
+    }
+}
 
 /// The one reading the toy store of record computes.
 pub const TALLY: &str = "tally";
@@ -71,14 +86,26 @@ pub struct Held {
     refused: BTreeMap<String, String>,
 }
 
-fn keys(heads: &BTreeMap<String, Vec<String>>) -> BTreeSet<String> {
+fn keys(heads: &Heads) -> BTreeSet<String> {
     heads.get(LOG).into_iter().flatten().cloned().collect()
 }
 
 /// The heads that name a chain.
-fn chain(log: &[Entry]) -> BTreeMap<String, Vec<String>> {
+fn chain(log: &[Entry]) -> Heads {
     let names = log.iter().map(|entry| entry.key.clone()).collect();
     BTreeMap::from([(LOG.to_owned(), names)])
+}
+
+impl Held {
+    fn said(&self, key: &ObjectKey) -> Said {
+        match self.refused.get(&key.0) {
+            Some(words) => Said::Refused {
+                words: words.clone(),
+            },
+            None if self.log.iter().any(|entry| entry.key == key.0) => Said::Has,
+            None => Said::NotYet,
+        }
+    }
 }
 
 impl Store for Held {
@@ -92,20 +119,18 @@ impl Store for Held {
         Ok(key)
     }
 
-    fn letter(&self) -> Result<Vec<Entry>, String> {
-        let taken = self.taken()?;
-        Ok(self
-            .own
-            .iter()
-            .filter(|(key, ..)| !taken.contains(key) && !self.refused.contains_key(&key.0))
+    fn letters(&self) -> Result<BTreeMap<Holder, Vec<Entry>>, String> {
+        let own = self.own.iter();
+        let letter = own
+            .filter(|(key, ..)| self.said(key) == Said::NotYet)
             .map(|(key, row, _)| Entry {
                 key: key.0.clone(),
                 row: *row,
-            })
-            .collect())
+            });
+        Ok(BTreeMap::from([(record(), letter.collect())]))
     }
 
-    fn join(&mut self, answer: &Answer) -> Result<(), String> {
+    fn join(&mut self, _: &Holder, answer: &Answer) -> Result<(), String> {
         if answer.log.len() > self.log.len() {
             self.log.clone_from(&answer.log);
         }
@@ -121,17 +146,12 @@ impl Store for Held {
                 key: key.clone(),
                 at: *at,
                 event: *row,
-                stands: match self.refused.get(&key.0) {
-                    Some(words) => Stands::Refused {
-                        words: words.clone(),
-                    },
-                    None => Stands::Held,
-                },
+                standing: standing(self.said(key)),
             })
             .collect())
     }
 
-    fn heads(&self) -> Result<BTreeMap<String, Vec<String>>, String> {
+    fn heads(&self) -> Result<Heads, String> {
         let held = self.log.iter().map(|entry| entry.key.clone());
         let own = self
             .own
@@ -144,30 +164,8 @@ impl Store for Held {
         )]))
     }
 
-    fn taken(&self) -> Result<BTreeSet<ObjectKey>, String> {
-        self.under(&chain(&self.log))
-    }
-
-    fn said(answer: &Answer) -> BTreeMap<String, Vec<String>> {
-        chain(&answer.log)
-    }
-
-    fn under(&self, heads: &BTreeMap<String, Vec<String>>) -> Result<BTreeSet<ObjectKey>, String> {
-        let keys = keys(heads);
-        Ok(self
-            .own
-            .iter()
-            .map(|(key, ..)| key.clone())
-            .filter(|key| keys.contains(&key.0))
-            .collect())
-    }
-
-    fn descends(
-        &self,
-        new: &BTreeMap<String, Vec<String>>,
-        old: &BTreeMap<String, Vec<String>>,
-    ) -> Result<bool, String> {
-        Ok(keys(old).is_subset(&keys(new)))
+    fn history(&self, heads: &Heads) -> Result<BTreeSet<ObjectKey>, String> {
+        Ok(keys(heads).into_iter().map(ObjectKey).collect())
     }
 }
 
@@ -184,8 +182,8 @@ impl Folds<Marks> for Held {
 }
 
 impl Answers<Tally> for Held {
-    fn answered(answer: &Answer, reading: &str) -> Result<Option<u64>, String> {
-        Ok(answer.values.get(reading).copied())
+    fn answered(answer: &Answer, reading: &str) -> Result<(Heads, Option<u64>), String> {
+        Ok((chain(&answer.log), answer.values.get(reading).copied()))
     }
 }
 

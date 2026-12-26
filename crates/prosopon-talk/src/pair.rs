@@ -1,24 +1,29 @@
-//! One store of signed messages between Ada and Bo, and what either has of it. The pages of this crate share it.
+//! The store of signed messages that Ada and Bo hold together, and what either has of it. The pages of this crate share it.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
-use chrono::DateTime;
 use prodrome::declared::{Datum, Declaration, Declared};
-use prodrome::event::{Actor, Envelope, Hash, parse_event, seal_hash};
-use prodrome::fpl::{datetime_of, instant_of};
+use prodrome::event::{Actor, Envelope, Hash};
+use prodrome::fpl::instant_of;
 use prodrome::genesis::{Genesis, mk_genesis};
-use prodrome::literal::{ProdromeError, Value, print_literal};
-use prodrome::schema::Schema;
+use prodrome::literal::{Datetime, Value, print_literal};
+use prodrome::schema::Schema as _;
 use prodrome::sign::{PublicKey, Secret};
 use prodrome_json::FromJson;
-use prosopon_store::signed::{Holder, Shelf, added};
+use prosopon_store::shelf::Recorded;
+use prosopon_store::signed::{Shelf, Writer, added};
 use viewtree::Moment;
+use viewtree::replica::Folds;
+use viewtree::state::{Part, Writers};
 
 /// Each message is a key of its own, so none replaces another.
 const SCHEMA: &str = "Schema(key='id', events=(\
     Event(name='Said', fields=(Field(name='id', type=Text()), Field(name='at', type=Instant()), \
     Field(name='actor', type=Text()), Field(name='words', type=Text()))),), registers=(\
     Register(name='words', order=Discrete(), inflationary=False, writes=(Write(event='Said', field='words'),)),))";
+
+/// What one letter carries at most, in bytes of prints.
+const LETTER: usize = 64 << 10;
 
 /// One of the two.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, FromJson)]
@@ -45,7 +50,7 @@ impl Side {
         }
     }
 
-    const fn actor(self) -> &'static str {
+    pub(crate) const fn actor(self) -> &'static str {
         match self {
             Side::Ada => "ada",
             Side::Bo => "bo",
@@ -53,63 +58,93 @@ impl Side {
     }
 }
 
-/// A message of the store, and who has it.
+/// A message's place in the talk, the same for both: when it was written, in epoch ms, and the name of the write.
+pub type Place = (i64, Hash);
+
+/// A message of the talk.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Said {
+pub struct Message {
     pub by: Side,
     pub at: Moment,
     pub words: String,
-    /// The device the page is on has it.
-    pub kept: Has,
-    /// The other side has said that it has it.
-    pub reached: Has,
 }
 
-/// Whether somebody has a message.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Has {
-    It,
-    NotYet,
+/// What the two write.
+pub struct Said;
+
+impl Part for Said {
+    type Value = BTreeMap<Place, Message>;
+    /// A message's id, and its words.
+    type Event = (String, String);
+    type Key = ();
+    const WRITERS: Writers = Writers::Commute;
+    /// The shelf is read whole, with the names and the writers that an event alone does not have.
+    fn apply(_: &mut Self::Value, _: &Self::Event) {}
+    fn key(_: &Self::Event) {}
+}
+
+impl Recorded for Said {
+    type Kind = Declared;
+    fn vocabulary() -> Result<Declaration, String> {
+        Declaration::admit(SCHEMA).map_err(|refusal| refusal.detail)
+    }
+    fn print((id, words): &Self::Event, at: Datetime, actor: &str) -> Result<String, String> {
+        let at = print_literal(&Value::Datetime(at));
+        let words = print_literal(&Value::str(words.as_str()));
+        Ok(format!(
+            "Said(id='{id}', at={at}, actor='{actor}', words={words})"
+        ))
+    }
+    fn event(said: &Declared) -> Option<Self::Event> {
+        let [Datum::Text(id), _, _, Datum::Text(words)] = said.data() else {
+            return None;
+        };
+        Some((id.clone(), words.clone()))
+    }
+}
+
+impl Folds<Said> for Shelf<Said> {
+    fn fold(&self) -> Result<BTreeMap<Place, Message>, String> {
+        let writes = self.by(self.root()).map_err(words)?;
+        let said = writes.into_iter().filter_map(|write| {
+            let (_, words) = Said::event(write.event)?;
+            let at = instant_of(write.event.at()).and_utc().timestamp_millis();
+            let by = if write.event.actor().as_str() == Side::Ada.actor() {
+                Side::Ada
+            } else {
+                Side::Bo
+            };
+            let message = Message {
+                by,
+                at: Moment(at),
+                words,
+            };
+            Some(((at, write.name), message))
+        });
+        Ok(said.collect())
+    }
 }
 
 /// The beginning of the store, and the keys that write to it.
 pub(crate) struct Pair {
-    pub(crate) schema: Declaration,
     pub(crate) start: Genesis,
-    /// The genesis and the keys, which each side makes again.
-    pub(crate) first: Vec<Envelope<Declared>>,
-    pub(crate) root: PublicKey,
+    root: Secret,
     ada: Secret,
     bo: Secret,
 }
 
 impl Pair {
     /// The store whose keys come of these seeds: the root's, Ada's and Bo's.
-    pub(crate) fn new([root, ada, bo]: &[String; 3]) -> Result<Self, ProdromeError> {
-        let (root, ada, bo) = (Secret::new(root)?, Secret::new(ada)?, Secret::new(bo)?);
-        let schema =
-            Declaration::admit(SCHEMA).map_err(|refusal| ProdromeError::invalid(refusal.detail))?;
-        let start = mk_genesis("talk", &root.public().as_str()[..32])?;
-        let keys = [
-            (Actor::new(Side::Ada.actor())?, ada.public()),
-            (Actor::new(Side::Bo.actor())?, bo.public()),
-        ];
-        let first = [Envelope::Genesis(start.clone())]
-            .into_iter()
-            .chain(added::<Declared>(&start, &root, &keys))
-            .collect();
+    pub(crate) fn new([root, ada, bo]: &[String; 3]) -> Result<Self, String> {
+        let secret = |seed: &String| Secret::new(seed).map_err(words);
+        let (root, ada, bo) = (secret(root)?, secret(ada)?, secret(bo)?);
+        let start = mk_genesis("talk", &root.public().as_str()[..32]).map_err(words)?;
         Ok(Self {
-            schema,
             start,
-            first,
-            root: root.public(),
+            root,
             ada,
             bo,
         })
-    }
-
-    pub(crate) fn genesis(&self) -> Hash {
-        seal_hash(&Envelope::<Declared>::Genesis(self.start.clone()))
     }
 
     pub(crate) const fn secret(&self, side: Side) -> &Secret {
@@ -119,69 +154,41 @@ impl Pair {
         }
     }
 
+    pub(crate) fn public(&self, side: Side) -> PublicKey {
+        self.secret(side).public()
+    }
+
+    /// The genesis and the keys, which each side makes again.
+    pub(crate) fn first(&self) -> Result<Vec<Envelope<Declared>>, String> {
+        let key = |side: Side| Ok::<_, String>((actor(side)?, self.public(side)));
+        let keys = [key(Side::Ada)?, key(Side::Bo)?];
+        let begins = [Envelope::Genesis(self.start.clone())].into_iter();
+        Ok(begins.chain(added(&self.start, &self.root, &keys)).collect())
+    }
+
     /// What `side` has when it has `objects`.
-    pub(crate) fn shelf(&self, side: Side, objects: Vec<Envelope<Declared>>) -> Shelf<Declared> {
-        Shelf::new(
-            self.schema.clone(),
-            self.start.clone(),
-            self.secret(side).clone(),
-            [self.root.clone()],
-            objects,
-            [self.secret(side.other()).public()],
-        )
+    pub(crate) fn shelf(
+        &self,
+        side: Side,
+        objects: Vec<Envelope<Declared>>,
+    ) -> Result<Shelf<Said>, String> {
+        let writer = Writer {
+            actor: actor(side)?,
+            secret: self.secret(side).clone(),
+            root: self.root.public(),
+            // A message says its instant since 1970.
+            epoch: 0,
+            letter: LETTER,
+        };
+        let others = [self.public(side.other())];
+        Shelf::new(writer, self.start.clone(), objects, [], others)
     }
 }
 
-/// The message `id`, which `by` writes at `at`, in epoch ms.
-pub(crate) fn said(
-    schema: &Declaration,
-    id: &str,
-    at: i64,
-    by: Side,
-    words: &str,
-) -> Result<Declared, ProdromeError> {
-    let at = DateTime::from_timestamp_millis(at)
-        .ok_or_else(|| ProdromeError::invalid("past the calendar"))?;
-    let at = print_literal(&Value::Datetime(datetime_of(at.naive_utc())?));
-    let words = print_literal(&Value::str(words));
-    let actor = by.actor();
-    let event = format!("Said(id='{id}', at={at}, actor='{actor}', words={words})");
-    parse_event::<Declared>(schema, &event)
+fn actor(side: Side) -> Result<Actor, String> {
+    Actor::new(side.actor()).map_err(words)
 }
 
-/// The messages that `shelf` has, by when each was written.
-pub(crate) fn messages(
-    schema: &Declaration,
-    root: &PublicKey,
-    shelf: &Shelf<Declared>,
-) -> Result<BTreeMap<(i64, Hash), Said>, ProdromeError> {
-    let has = |with: &BTreeSet<Holder>, wanted: fn(&Holder) -> bool| {
-        if with.iter().any(wanted) {
-            Has::It
-        } else {
-            Has::NotYet
-        }
-    };
-    let mut messages = BTreeMap::new();
-    for write in shelf.by(root)? {
-        for slot in schema.registers() {
-            if let Some(Datum::Text(words)) = write.event.written(slot) {
-                let at = instant_of(write.event.at()).and_utc().timestamp_millis();
-                let by = if write.event.actor().as_str() == Side::Ada.actor() {
-                    Side::Ada
-                } else {
-                    Side::Bo
-                };
-                let said = Said {
-                    by,
-                    at: Moment(at),
-                    words: words.clone(),
-                    kept: has(&write.with, |of| matches!(of, Holder::Device)),
-                    reached: has(&write.with, |of| matches!(of, Holder::Key(_))),
-                };
-                messages.insert((at, write.name), said);
-            }
-        }
-    }
-    Ok(messages)
+pub(crate) fn words(error: impl std::fmt::Display) -> String {
+    error.to_string()
 }

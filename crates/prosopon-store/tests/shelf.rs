@@ -16,9 +16,10 @@ use prodrome_wasm_exports::{Opening, Replica, append};
 use proptest::collection::vec;
 use proptest::prelude::*;
 use prosopon_store::office::Office;
-use prosopon_store::shelf::{Folded, Posted, Recorded, Shelf, Stored, Value, genesis};
-use viewtree::replica::{Computes, Reading, Stands, Store as _, Writes};
-use viewtree::state::{Gap, ObjectKey, Part, Writers};
+use prosopon_store::shelf;
+use prosopon_store::shelf::{Folded, Posted, Recorded, SERVER, Shelf, Stored, Value, genesis};
+use viewtree::replica::{Answers, Computes, Reading, Store as _, Writes};
+use viewtree::state::{ObjectKey, Part, Said, Standing, Writers};
 
 type Kind = Composed<Todo>;
 
@@ -97,9 +98,19 @@ fn holding(held: &[&ObjectKey]) -> Stored {
     }
 }
 
+fn letter(shelf: &Shelf<Titles>) -> Posted {
+    let letters = shelf.letters().expect("the shelf reads");
+    letters[&shelf::server()].clone()
+}
+
+/// What the store of record has said of a write.
+fn said_of(own: &Standing) -> &Said {
+    &own.others[SERVER]
+}
+
 /// What a page sends, as its script posts it.
 fn sends(shelf: &Shelf<Titles>, readings: &[&str]) -> String {
-    let letter = shelf.letter().expect("the shelf reads");
+    let letter = letter(shelf);
     serde_json::json!({ "letter": letter, "readings": readings }).to_string()
 }
 
@@ -120,11 +131,11 @@ fn writes_settle_under_the_heads_and_refused_writes_leave_the_value() {
     let first = keys(&shelf)[0].clone();
     let read = reading(&shelf, &tab);
     assert_eq!(read.value, BTreeSet::from(["milk".to_owned()]));
-    let going = |key: &ObjectKey| (key.clone(), Gap::Going);
-    assert_eq!(gaps(&read), [going(&first)]);
+    let going = |key: &ObjectKey| (key.clone(), Said::NotYet);
+    assert_eq!(gaps(&read), BTreeMap::from([going(&first)]));
 
     shelf
-        .join(&holding(&[&first]))
+        .join(&shelf::server(), &holding(&[&first]))
         .expect("the store's report joins");
     assert!(read_own(&shelf, &tab).is_empty(), "the write is settled");
 
@@ -133,23 +144,26 @@ fn writes_settle_under_the_heads_and_refused_writes_leave_the_value() {
     let own = keys(&shelf);
     assert_eq!(own.len(), 3, "each write is stamped after the last");
     shelf
-        .join(&Stored {
-            refused: BTreeMap::from([(own[1].0.clone(), "No such row.".to_owned())]),
-            ..holding(&[])
-        })
+        .join(
+            &shelf::server(),
+            &Stored {
+                refused: BTreeMap::from([(own[1].0.clone(), "No such row.".to_owned())]),
+                ..holding(&[])
+            },
+        )
         .expect("the refusal joins");
     let read = reading(&shelf, &tab);
     assert_eq!(
         gaps(&read),
-        [
+        BTreeMap::from([
             (
                 own[1].clone(),
-                Gap::Refused {
+                Said::Refused {
                     words: "No such row.".to_owned()
                 }
             ),
             going(&own[2])
-        ],
+        ]),
         "the first write stays settled, and a write about another row does not rest on the refused one"
     );
     assert_eq!(
@@ -158,15 +172,16 @@ fn writes_settle_under_the_heads_and_refused_writes_leave_the_value() {
     );
 }
 
-fn gaps(read: &Reading<Titles>) -> Vec<(ObjectKey, Gap)> {
-    let gap = read.gap.iter();
-    gap.map(|(key, write)| (key.clone(), write.gap.clone()))
+/// The writes that the store of record has not said that it has, and what it said of each.
+fn gaps(read: &Reading<Titles>) -> BTreeMap<ObjectKey, Said> {
+    let own = read.own.values().flatten();
+    own.map(|(key, write)| (key.clone(), said_of(&write.standing).clone()))
+        .filter(|(_, said)| *said != Said::Has)
         .collect()
 }
 
 fn read_own(shelf: &Shelf<Titles>, computes: &Computes<Shelf<Titles>, Titles>) -> Vec<ObjectKey> {
-    let gap = reading(shelf, computes).gap;
-    gap.into_iter().map(|(key, _)| key).collect()
+    gaps(&reading(shelf, computes)).into_keys().collect()
 }
 
 #[test]
@@ -189,8 +204,11 @@ fn a_value_the_store_computed_reads_at_its_heads_with_the_writes_it_does_not_cov
     let wire: Stored = prodrome_json::from_str(&serde_json::to_string(&answer).expect("prints"))
         .expect("the answer reads back");
     assert_eq!(wire, answer);
-    shelf.join(&answer).expect("the answer joins");
-    server.heard(&shelf, &answer).expect("the answer reads");
+    shelf
+        .join(&shelf::server(), &answer)
+        .expect("the answer joins");
+    let said = server.answered(&answer).expect("the answer reads");
+    server.heard(&shelf, said).expect("the shelf reads");
 
     let read = reading(&shelf, &server);
     assert_eq!(
@@ -222,7 +240,7 @@ fn a_write_is_still_the_persons_after_a_reload() {
 
     let frame = office.frame(&[]).expect("frames");
     let after: Shelf<Titles> = Shelf::new("bea", 0, &frame).expect("reads");
-    assert_eq!(after.own(), before.own());
+    assert_eq!(keys(&after), keys(&before));
     assert_eq!(read_own(&after, &Computes::tab()), [], "the store has it");
 }
 
@@ -234,14 +252,17 @@ fn writes_from_before_the_page_opened_are_read_in_the_order_they_were_made_in() 
         .iter()
         .map(|title| before.seal(&(*title).to_owned(), 0).expect("seals"))
         .collect();
-    let kept = before.letter().expect("the shelf reads");
+    let kept = letter(&before);
     let opening = genesis::<Titles>("example.test").expect("prints");
     let mut after: Shelf<Titles> = Shelf::new("ada", 1_000_000, &opening).expect("reads");
     after
-        .join(&Stored {
-            letter: kept,
-            ..holding(&[])
-        })
+        .join(
+            &shelf::server(),
+            &Stored {
+                letter: kept,
+                ..holding(&[])
+            },
+        )
         .expect("joins");
     let own = after.own().expect("the shelf reads");
     assert!(own.iter().all(|own| own.at == 0));
@@ -265,20 +286,22 @@ fn a_page_that_holds_a_part_of_the_store_says_nothing_more_once_its_write_is_the
     assert_eq!(server.asks(), Some("titles"));
     let answer = heard(&office.send(&sends(&shelf, &["titles"])).expect("answers"));
     assert_eq!(answer.letter.0.prints, Vec::<String>::new());
-    shelf.join(&answer).expect("joins");
-    server.heard(&shelf, &answer).expect("reads");
-    assert_eq!(shelf.taken(), Ok(BTreeSet::from([write])));
+    shelf.join(&shelf::server(), &answer).expect("joins");
+    let said = server.answered(&answer).expect("the answer reads");
+    server.heard(&shelf, said).expect("the shelf reads");
+    assert_eq!(keys(&shelf), [write]);
     let read = reading(&shelf, &server);
-    assert_eq!((read.value.len(), read.gap.len()), (1001, 0));
+    assert_eq!((read.value.len(), gaps(&read).len()), (1001, 0));
 
-    let after = shelf.letter().expect("reads");
+    let after = letter(&shelf);
     assert_eq!(after.0.prints, Vec::<String>::new());
     for _tick in 0..2 {
         assert_eq!(server.asks(), None);
         let answer = heard(&office.send(&sends(&shelf, &[])).expect("answers"));
-        shelf.join(&answer).expect("joins");
-        server.heard(&shelf, &answer).expect("reads");
-        assert_eq!(shelf.letter().as_ref(), Ok(&after));
+        shelf.join(&shelf::server(), &answer).expect("joins");
+        let said = server.answered(&answer).expect("the answer reads");
+        server.heard(&shelf, said).expect("the shelf reads");
+        assert_eq!(letter(&shelf), after);
     }
 }
 
@@ -363,7 +386,7 @@ proptest! {
         for title in &written {
             tab.seal(title, 1).expect("seals");
         }
-        let mut sent = tab.letter().expect("reads").0.prints;
+        let mut sent = letter(&tab).0.prints;
         sent.extend(genesis::<Titles>("example.test").expect("prints").letter.0.prints);
         let asked = ["titles".to_owned()];
 
@@ -380,12 +403,51 @@ proptest! {
         prop_assert_eq!(&in_batches.send(&sends(&tab, &["titles"])).expect("answers"), &answer);
         let answer = heard(&answer);
         let mut judged = tab.clone();
-        judged.join(&answer).expect("joins");
-        let covered = judged.under(&Shelf::<Titles>::said(&answer)).expect("reads");
+        judged.join(&shelf::server(), &answer).expect("joins");
+        let (heads, _) = <Shelf<Titles> as Answers<Titles>>::answered(&answer, "titles").expect("reads");
+        let covered = judged.history(&heads).expect("reads");
         for own in judged.own().expect("reads") {
-            let refused = matches!(own.stands, Stands::Refused { .. });
+            let refused = own.standing.refused().is_some();
             prop_assert_eq!(covered.contains(&own.key), !refused);
-            prop_assert_eq!(judged.taken().expect("reads").contains(&own.key), !refused);
+            prop_assert_eq!(own.standing.arrived(), !refused);
+        }
+    }
+
+    /// The same answers in any order, and any of them twice, give each write the same standing. A refusal wins over
+    /// "has", whichever came first.
+    #[test]
+    fn a_standing_does_not_know_the_order_of_the_answers(
+        said in vec((0..3_usize, prop::sample::select(vec![None, Some("No bread."), Some("No room.")])), 1..5),
+        order in vec(any::<prop::sample::Index>(), 0..12),
+    ) {
+        let mut one = opened();
+        let own: Vec<ObjectKey> = ["milk", "bread", "eggs"]
+            .map(|title| one.seal(&title.to_owned(), 5).expect("seals"))
+            .into();
+        let answers: Vec<Stored> = said.iter().map(|(at, words)| match words {
+            None => holding(&[&own[*at]]),
+            Some(words) => Stored {
+                refused: [(own[*at].0.clone(), (*words).to_owned())].into(),
+                ..holding(&[])
+            },
+        }).collect();
+        let picked: Vec<usize> = order.iter().map(|pick| pick.index(answers.len())).collect();
+        let once: BTreeSet<usize> = picked.iter().copied().collect();
+        let mut again = one.clone();
+        let mut told: BTreeMap<&ObjectKey, Said> = own.iter().map(|key| (key, Said::NotYet)).collect();
+        for at in &once {
+            again.join(&shelf::server(), &answers[*at]).expect("joins");
+            let (at, words) = &said[*at];
+            let now = words.map_or(Said::Has, |words| Said::Refused { words: words.to_owned() });
+            told.entry(&own[*at]).and_modify(|said| *said = now.clone().max(said.clone()));
+        }
+        for at in picked {
+            one.join(&shelf::server(), &answers[at]).expect("joins");
+        }
+        let own = one.own().expect("reads");
+        prop_assert_eq!(&own, &again.own().expect("reads"));
+        for own in &own {
+            prop_assert_eq!(said_of(&own.standing), &told[&own.key]);
         }
     }
 }

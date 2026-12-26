@@ -1,7 +1,7 @@
-//! The one drawing of a gap, over keyed rows.
+//! The one drawing of a write that has not settled, over keyed rows.
 //!
-//! A tap takes at once, so a row says nothing while its write is on its way. Only a write that has gone on past
-//! ten seconds, or that the store refused, speaks, and it speaks where the row's facts are. Writes that wait for the
+//! A tap takes at once, so a row says nothing while its write is on its way. Only a write that no holder
+//! has after ten seconds, or that one refused, speaks, and it speaks where the row's facts are. Writes that wait for the
 //! connection are one line for the page, and never a mark on a row. The runtime draws it: it is
 //! the root's last child and says it stands at the foot in the `line` layer (`web/src/prosopon/floor.ts`), which places it
 //! and ends the page with room for it, so the line covers nothing once the page is scrolled to its end.
@@ -12,9 +12,9 @@ use crate::Attr::Data;
 use crate::node::{Child, Node};
 use crate::part_view as view;
 use crate::replica::Reach;
-use crate::state::{Gap, ObjectKey, Unsettled};
+use crate::state::{ObjectKey, Written};
 
-/// How long a write may be on its way before its row says so (ms).
+/// How long a write may be with no holder before its row says so (ms).
 pub const STILL_TRYING_AFTER: u64 = 10_000;
 pub const STILL_TRYING: &str = "Not saved yet. Still trying.";
 /// Writes wait for the connection, and the device has said that it holds them.
@@ -35,19 +35,21 @@ pub enum Mark<'a> {
 }
 
 impl<'a> Mark<'a> {
-    /// The mark of a row whose latest unsettled write is `gap`, at `now` on the page's clock.
+    /// The mark of a row whose latest unsettled write is `write`, at `now` on the page's clock.
     #[must_use]
-    pub fn of<K>(gap: Option<&'a Unsettled<K>>, reach: Reach, now: u64) -> Self {
-        let Some(Unsettled { at, gap, .. }) = gap else {
+    pub fn of(write: Option<&'a Written>, reach: Reach, now: u64) -> Self {
+        let Some(Written { at, standing }) = write else {
             return Mark::Quiet;
         };
-        match (gap, reach) {
-            (Gap::Refused { words }, _) => Mark::Refused { words },
-            (Gap::Going, Reach::Online) if now.saturating_sub(*at) > STILL_TRYING_AFTER => {
+        match (standing.refused(), reach) {
+            (Some(words), _) => Mark::Refused { words },
+            (None, Reach::Online)
+                if !standing.saved() && now.saturating_sub(*at) > STILL_TRYING_AFTER =>
+            {
                 Mark::StillTrying
             }
             // Out of reach, the page's line speaks for every row.
-            (Gap::Going, Reach::Online | Reach::Offline) => Mark::Quiet,
+            (None, Reach::Online | Reach::Offline) => Mark::Quiet,
         }
     }
 }
@@ -109,13 +111,18 @@ pub fn offline<K: Ord>(waiting: &BTreeSet<K>, device: &BTreeSet<K>) -> Option<&'
     }
 }
 
-/// The page's line about its writes, which the runtime draws as the last child of the root.
-pub(crate) fn offline_line<M>(waiting: &BTreeSet<ObjectKey>, reach: Reach) -> Node<M> {
-    let words = match reach {
+/// The page's line about its writes, which the runtime draws as the last child of the root. `unkept` says why the device
+/// cannot keep one of them, and speaks before all else, because the person can lose the write.
+pub(crate) fn foot<M>(
+    waiting: &BTreeSet<ObjectKey>,
+    device: &BTreeSet<ObjectKey>,
+    unkept: Option<&str>,
+    reach: Reach,
+) -> Node<M> {
+    let words = unkept.or_else(|| match reach {
         Reach::Online => None,
-        // No device reports to a page, so none of its waiting writes is known to be kept.
-        Reach::Offline => offline(waiting, &BTreeSet::new()),
-    };
+        Reach::Offline => offline(waiting, device),
+    });
     pinned(words.map(|words| view! { P "offline" [words] }))
 }
 

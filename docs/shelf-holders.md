@@ -2,7 +2,8 @@
 
 Design note for row `shelfpeer`. All of it is written. Two shelves hold a store: `prosopon_store::shelf::Shelf` in a
 page with a server, and `prosopon_store::signed::Shelf` where the writers sign and nobody judges. "Where the code
-departs from the first note" says what came out otherwise.
+departs from the first note" says what came out otherwise. "One trait over the two shelves", at the end, says what a page
+reads of them now, and takes back this note's sentence that no trait fits both.
 
 ## The question
 
@@ -15,9 +16,9 @@ three holders, and nobody writes the answer down.
 Two things are different, and stay so:
 
 - **A refusal is not about holding.** The server's words about a write are a judgment. A server can hold a write and
-  refuse it.
-- **The device is not written to by letter.** It gets things with `Effect::Keep` and reports with `Keeping::Kept`. It is
-  a holder when we ask who has a write, and no correspondent when we ask whom to tell.
+  refuse it. A page reads one answer for each holder, `Said`, and in it a refusal is above having.
+- **The device reports by keeping.** A letter to it is the things to keep, and its answer is that it kept them. It signs
+  nothing and says nothing by itself.
 
 ## What it means
 
@@ -59,8 +60,8 @@ drops a text that is no object without dropping the ones beside it.
 **An unknown state is not written as known (King).** The runtime used to break this: `Gap::KeptHere` was computed from
 `Reach::Offline`, and the page then said "Your changes are kept on this device", which no device had reported. The
 line is now a reading of `with(x)`. `gap::offline(waiting, device)` says "kept on this device" only when the device is
-among the holders of every write that waits. A page with a server keeps no unsent write yet (choice 1), so the runtime
-passes an empty set.
+among the holders of every write that waits. A page with a server keeps no unsent write yet (choice 1), so there the
+device never is.
 
 ## A page that holds a part of the store
 
@@ -92,7 +93,7 @@ clock's request goes on as before, because it is the only way a page hears of ot
 | the outbox, own writes not under the frontier | the letter: what the holder's last report lacks, less what it refused |
 | `heads` in an answer | a report |
 | `Object { hash, text, refused }` | a text. The refusals are a map from name to words beside the letter. |
-| `Gap::{Going, KeptHere, Refused}` | `Gap::{Going, Refused}`. Being offline is `Reach`, and `KnownPart::mark` reads both. |
+| `Gap::{Going, KeptHere, Refused}` | `Standing`, which says it for each holder. Being offline is `Reach`, and `KnownPart::mark` reads both. |
 | `Syncing::Send { objects, readings }` | `Syncing::Send { letter, readings }`, and the letter says what this side holds |
 
 `under` and `descends` stay. They ask about the heads a value was computed at, which has nothing to do with holders.
@@ -104,25 +105,24 @@ later write of mine, which it is.
 ## The types
 
 ```rust
-/// Who can have an object besides this program.
-pub enum Holder { Device, Key(PublicKey) }
+/// Who can have an object besides this program: this device, or another by its name (`viewtree::state`).
+pub enum Holder { Device, Other(String) }
 
-/// An event that a trusted key proves, and the holders for whom it is proved.
-pub struct Write<'a, E> { pub name: Hash, pub event: &'a E, pub with: BTreeSet<Holder> }
+/// An event that a trusted key proves.
+pub struct Write<'a, E> { pub name: Hash, pub event: &'a E }
 
 /// The store that one genesis begins, as the holder of one key has it.
-pub struct Shelf<E: Schema> { /* what it holds with its proofs, a Peer and a part for each other program, the secret, the device's part */ }
+pub struct Shelf<R: Recorded> { /* what it holds with its proofs, a Peer and a part for each other program, the secret, the device's part */ }
 ```
 
 What a signing shelf answers:
 
-| To write and read | `seal(event)`, `by(root)`, `latest(root)` |
+| To write and read | `seal(event, at)`, `own()`, `by(root)`, `latest(root)` |
 |---|---|
-| For the other programs | `greet(limit)`, `tell(names)`, `due(limit)`, `exchange(letters, limit)` |
-| For the device | `join(things)`, `kept(things)`, `unkept()` |
+| For the holders, the device among them | `letters()`, `join(holder, line)` |
 
 A write is two objects, the event and the signature on it. A holder has the write when what the holder has proves it:
-the event, a signature on it, and the key that made the signature. So `with(x)` asks the same question of a holder
+the event, a signature on it, and the key that made the signature. So `own()` asks the same question of each holder
 that `by` asks of this program.
 
 **One of the page's own writes over another.** `seal` rests a change on exactly what SPEC §3 says, which is never a
@@ -139,11 +139,10 @@ shelf keeps a proof for each. For another key there is nothing to read.
 **`Recorded` has the way back.** `own` as a reading needs the event out of the stored form, which is
 `Recorded::event`. The law is `event(print(e)) = e`, and it is tested for `Records`.
 
-**A letter says whether it begins or answers.** `greet`, `tell` and `due` begin, and `exchange` answers, by the
+**A letter says whether it begins or answers.** A line that opens begins, and a line that brings things answers, by the
 Prodrome's `Peer::begin` and `Peer::answer`. A letter that begins is always answered, from its report alone, also with a
 letter that was sent before. So a message that was lost goes when either of the two connects again. An answer to answers
-is not repeated, so the letters end. The shelf keeps no rule of its own here. `due` is what a clock asks: it begins to
-each program that the shelf `owes`. The laws of the Prodrome are 279 to 281.
+is not repeated, so the letters end. The shelf keeps no rule of its own here. The laws of the Prodrome are 279 to 281.
 
 **A letter that has no room for everything can still be read.** The keys go first, and each signature goes next to its
 object. A change does not rest on the key that proves it, so in the order of the names alone a first letter could bring
@@ -162,7 +161,7 @@ What goes: `frontier`, `Gap::KeptHere`, and the chat's three sets.
 **What the device keeps**, a set of `prosopon::kept::Thing`s. (1) A pair of sets, the durable part of a shelf. (2)
 `prosopon::kept` already holds a set of byte strings, which only grows for a program that replaces nothing. An object
 is its print there, and a report is `has`, a key and names, so no new type is needed. (3) `join(a); join(b) = join(a ∪ b)`. (4) What to keep is
-`unkept()`, a difference, so no caller threads a list of news. If a `Keep` fails, the next one asks for the same facts
+the letter to the device, a difference, so no caller threads a list of news. If a `Keep` fails, the next one asks for the same facts
 again. (5) The chat's `News`, and its `web/page/device.ts`.
 
 **A part**, some of the objects of the shelf with their proof under each root. (1) A part is the value
@@ -175,7 +174,7 @@ that the shelf uses it rightly is `a_grown_shelf_reads_as_one_made_from_all_it_h
 up to the shelf's `follow`, which each of its methods that adds objects or names calls. (5) The proofs that `by` and
 `latest` made at each call, and the copy of each holder's objects that `by` made with them.
 
-**No second copy of the reports.** The Prodrome's `Peer` holds `R(h)` and gives it out with `names`. `unkept()` is the
+**No second copy of the reports.** The Prodrome's `Peer` holds `R(h)` and gives it out with `names`. The letter to the device is the
 texts and reports the shelf has, less those the device has reported.
 
 ## What the person sees
@@ -200,7 +199,7 @@ The chat. Its screen does not change. One sentence is new, for a message that th
 | just sent, and on its way | the message stands in the talk: "You · Thu 24 Dec, 14:02" |
 | kept on the device, out of reach | the same row, and the line "No connection. What you write is kept here and goes when it is back." beside "Try now" |
 | the device could not keep it, and out of reach | the same row, and the line "No connection. What you wrote goes when it is back. Keep this page open until then." beside "Try now" |
-| the device could not keep it | "This phone could not keep that. Free some space, or it is gone when you close this page." |
+| the device could not keep it | "Not kept: this device has no room left.", until the other person has it |
 | refused | cannot happen: the other program holds or does not hold, and does not judge |
 | done | "You · Thu 24 Dec, 14:02 · arrived" |
 | undone | a sent message cannot be taken back, as today |
@@ -222,20 +221,20 @@ shelf.
 - **Mark Miller** makes the signing key the holder's name, and gives a stranger an answer but no belief.
 - **Alexis King** deletes `KeptHere`, and computes names from texts instead of accepting them.
 - **Justin Le** looks for one trait over the two shelves, finds no function that would be generic in it, and writes
-  none.
+  none. (There is one now: the page runtime. See the end.)
 - **The Rust maintainers** keep `Peer`, `Report` and `Letter` the Prodrome's own types, with no wrapper here.
 
 ## Choices for the reviewer
 
 1. **A page with a server does not start to keep its unsent writes in this change.** The line says so honestly
    instead. Keeping them raises a question of its own: where a write carries a name and no signature, the next person
-   to sign in to the same browser would send the last person's unsent writes. The page's shelf would need the `kept`
-   and `unkept` that the signing shelf has.
+   to sign in to the same browser would send the last person's unsent writes. The page's shelf would need a letter to
+   the device, as the signing shelf has.
 2. **The letter offers everything the server lacks**, also other people's writes, so that a server that lost its store
    gets it back. A server that must not take another person's writes from this page judges the actor of each object.
    It has to do that today too, because a page can post anything.
-3. **A server and a person are not two kinds in one `Holder`.** A page has either a server or other people, so each
-   shelf names only the holders it can have.
+3. **A server and a person are not two kinds in one `Holder`.** Both are `Other`, with a name that the shelf gives:
+   the page asks each the same question. Whether a holder judges is the shelf's to know.
 4. **The chat keeps its own sentence for being offline.** The library's speaks of changes and is there only while a
    write waits. The chat's speaks of messages, and tells a person before they write that it will wait. It says "kept
    here" by the library's rule: only when the device has reported everything.
@@ -311,3 +310,32 @@ The second:
 
 The test was that the chat then has no set of names of its own, no comparison of letters, and no file that writes to the
 browser's storage.
+
+## One trait over the two shelves
+
+The function that is generic in the two shelves is the runtime of a page (`viewtree::page`), and the trait is
+`viewtree::replica::Store`. A page reads the same thing from both, a write's standing:
+
+```text
+has       :  Holder -> Set Event
+standing  :  Event  -> Holder -> Said        Said = NotYet < Has < Refused, and of the device Kept = NotYet < Has
+```
+
+`Standing` is the second function at one write. `kept`, `saved`, `arrived`, `refused` and `settled` are readings of it,
+and no page writes one down. The answers of a holder join to the greater, so the order in which they come, and one that
+comes twice, change nothing.
+
+A store gives a letter for each holder (`letters`) and takes what a holder said (`join`). The runtime keeps one source
+for each holder, and starts it again when its letter changes. So a page never sends, keeps or repeats anything.
+
+| | `shelf::Shelf` | `signed::Shelf` |
+|---|---|---|
+| holders besides this program | the server | the device, and each person whose reports the shelf believes |
+| a letter | what the server's last report lacks | things: for the device those it has not kept, for a person letters of the Prodrome |
+| an answer | the server's letter, and what it refused | `prosopon::Line`: the line opened, brought things, or took things |
+| who refuses | the server | nobody |
+
+What this replaced: `taken`, `said`, `Stands` and `Gap`, which were `Standing` for one judge; and in a program of two
+people, its own code for what to keep, what to post, and what the relay answered. On the page's side of the browser,
+`sources.holders` gives each holder what serves it: `sources.store` for a server of record, `line.kept` for the device,
+and `line.of` for a person behind a relay, whose `Carrier` says how a thing is posted and how one is heard.

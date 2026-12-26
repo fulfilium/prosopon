@@ -13,7 +13,7 @@ use std::marker::PhantomData;
 
 use chrono::DateTime;
 use prodrome::dag::Dag;
-use prodrome::event::{Envelope, Hash, canonical_envelope, seal_hash};
+use prodrome::event::{Envelope, Hash, canonical_envelope, parents_of, seal_hash};
 use prodrome::exchange::{Letter, Peer, Report};
 use prodrome::genesis::mk_genesis;
 use prodrome::literal::Datetime;
@@ -24,11 +24,10 @@ use prodrome_wasm_exports::{Opening, Replica, append};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::json;
-use viewtree::At;
-use viewtree::replica::{Answers, Folds, Own, Stands, Store};
-use viewtree::state::{ObjectKey, Part};
+use viewtree::replica::{Answers, Folds, Heads, Own, Store};
+use viewtree::state::{Holder, Kept, ObjectKey, Part, Said, Standing};
 
-use crate::covers::{covers, refusals};
+use crate::covers::refusals;
 
 /// A shared part whose events are written in a Prodrome schema.
 pub trait Recorded: Part {
@@ -51,6 +50,15 @@ pub trait Folded<R: Recorded>: Part<Event = R::Event> {
     /// # Errors
     /// The replica's objects have no honest reading.
     fn read(replica: &Replica<R::Kind>) -> Result<Self::Value, String>;
+}
+
+/// The holder that judges what the shelf writes.
+pub const SERVER: &str = "server";
+
+/// The store of record, as a holder.
+#[must_use]
+pub fn server() -> Holder {
+    Holder::Other(SERVER.to_owned())
 }
 
 /// A letter as it travels. It is a print, in a JSON string.
@@ -136,7 +144,7 @@ impl FromJson for Value {
 #[derive(Clone)]
 struct Texts<K: Schema> {
     held: BTreeMap<Hash, String>,
-    /// The first words the store of record refused each text in.
+    /// The greatest of the words that the store of record refused each text in: the order of its answers does not matter.
     refused: BTreeMap<Hash, String>,
     /// Every text held, refused ones too.
     all: Replica<K>,
@@ -166,7 +174,7 @@ impl<K: Schema> Texts<K> {
         })
     }
 
-    /// Adds texts, and words of refusal where there are none yet. On an error nothing is added.
+    /// Adds texts, and words of refusal. On an error nothing is added.
     ///
     /// # Errors
     /// The texts have no honest reading.
@@ -182,9 +190,10 @@ impl<K: Schema> Texts<K> {
                 .map(|print| (Hash::of_bytes(print.as_bytes()), print)),
         );
         for (name, words) in words {
-            refused.entry(name).or_insert(words);
+            let held = refused.entry(name).or_default();
+            *held = words.max(std::mem::take(held));
         }
-        if (held.len(), refused.len()) != (self.held.len(), self.refused.len()) {
+        if (held.len(), &refused) != (self.held.len(), &self.refused) {
             *self = Self::of(self.all.schema(), held, refused)?;
         }
         Ok(())
@@ -253,7 +262,7 @@ pub fn genesis<R: Recorded>(store: &str) -> Result<Stored, String> {
 }
 
 /// The instant `ms` after 1970. It is stamped data, and orders nothing.
-fn instant(ms: u64) -> Result<Datetime, String> {
+pub(crate) fn instant(ms: u64) -> Result<Datetime, String> {
     let ms = i64::try_from(ms).map_err(|e| e.to_string())?;
     let when = DateTime::from_timestamp_millis(ms)
         .ok_or("the clock is past the calendar")?
@@ -275,7 +284,7 @@ impl<R: Recorded> Shelf<R> {
             server: Peer::new([]),
             part: PhantomData,
         };
-        shelf.join(opening)?;
+        shelf.join(&server(), opening)?;
         Ok(shelf)
     }
 
@@ -309,54 +318,68 @@ impl<R: Recorded> Shelf<R> {
 
     /// The person's writes among the texts held, refused ones too: every event of `actor`. It is read from the texts,
     /// so a write is still theirs after a reload.
-    ///
-    /// Each comes after the writes it was made over, and two that neither was made over come in the order of their
-    /// instants: a second try does not rest on the write that the store refused.
-    fn written(&self) -> Result<Vec<Written<R::Event>>, String> {
-        let nodes = self.all().read()?.nodes;
-        // The latest instant of a write of the person at or under each object.
-        let mut latest: BTreeMap<&Hash, u64> = BTreeMap::new();
-        let mut written = Vec::new();
-        for node in nodes {
-            let under = node.parents().iter().filter_map(|name| latest.get(name));
-            let under = under.max().copied().unwrap_or(0);
-            let own = node
-                .event()
-                .filter(|record| record.actor().as_str() == self.actor);
-            let ms = own.map_or(under, |record| under.max(milliseconds(record.at())));
-            latest.insert(node.name(), ms);
-            written.extend(own.and_then(R::event).map(|event| Written {
-                name: *node.name(),
-                ms,
-                event,
-            }));
-        }
-        written.sort_by_key(|write| write.ms);
-        Ok(written)
+    fn written(&self) -> Result<Vec<Written<'_, R::Kind>>, String> {
+        let held = self.all().read()?.dag;
+        made(held, |_, event| event.actor().as_str() == self.actor)
     }
 }
 
 /// A write of the person: its name, its instant in ms since 1970, and what it says.
-struct Written<E> {
-    name: Hash,
-    ms: u64,
-    event: E,
+pub(crate) struct Written<'a, E> {
+    pub(crate) name: Hash,
+    pub(crate) ms: u64,
+    pub(crate) event: &'a E,
+}
+
+/// The writes in `held` that are the person's own, in the order they were made in. Each comes after the writes it was
+/// made over, and two that neither was made over come in the order of their instants: a second try does not rest on the
+/// write that was refused, and a phone and a laptop that were apart did not see each other's.
+pub(crate) fn made<E: Schema>(
+    held: &Dag<E>,
+    own: impl Fn(&Hash, &E) -> bool,
+) -> Result<Vec<Written<'_, E>>, String> {
+    // The latest instant of a write of the person at or under each object.
+    let mut latest: BTreeMap<Hash, u64> = BTreeMap::new();
+    let mut written = Vec::new();
+    for name in held.linearise().map_err(|e| e.to_string())? {
+        let object = held.get(name);
+        let parents = object.map(parents_of).unwrap_or_default();
+        let under = parents.iter().filter_map(|name| latest.get(name));
+        let under = under.max().copied().unwrap_or(0);
+        let event = object.and_then(Envelope::event);
+        let event = event.filter(|event| own(name, event));
+        let ms = event.map_or(under, |event| under.max(milliseconds(event.at())));
+        latest.insert(*name, ms);
+        written.extend(event.map(|event| Written {
+            name: *name,
+            ms,
+            event,
+        }));
+    }
+    written.sort_by_key(|write| write.ms);
+    Ok(written)
+}
+
+/// The instant of a write that is made at `ms`. A store names an event by what it says, so two taps that say the same
+/// thing in the same instant would be one event: each is a millisecond after the last of `written`, at the least.
+pub(crate) fn after<E>(written: &[Written<'_, E>], ms: u64) -> Result<Datetime, String> {
+    instant(written.last().map_or(ms, |last| ms.max(last.ms + 1)))
 }
 
 /// The ms since 1970 at `at`, and zero for an instant before it.
-fn milliseconds(at: Datetime) -> u64 {
+pub(crate) fn milliseconds(at: Datetime) -> u64 {
     let ms = prodrome::fpl::instant_of(at).and_utc().timestamp_millis();
     u64::try_from(ms).unwrap_or(0)
 }
 
 /// The heads as a page names them: a shelf is one store.
-fn named(names: impl IntoIterator<Item = Hash>) -> BTreeMap<String, Vec<String>> {
+pub(crate) fn named(names: impl IntoIterator<Item = Hash>) -> Heads {
     let names = names.into_iter().map(Hash::to_hex).collect();
     BTreeMap::from([("store".to_owned(), names)])
 }
 
 /// The names of `heads` that are hashes, which are all the shelf ever writes.
-fn hashes(heads: &BTreeMap<String, Vec<String>>) -> impl Iterator<Item = Hash> + '_ {
+pub(crate) fn hashes(heads: &Heads) -> impl Iterator<Item = Hash> + '_ {
     heads
         .values()
         .flatten()
@@ -369,14 +392,8 @@ impl<R: Recorded> Store for Shelf<R> {
     type Answer = Stored;
 
     fn seal(&mut self, event: &R::Event, at: u64) -> Result<ObjectKey, String> {
-        // The store names an event by what it says, so two taps that say the same thing in the same instant would
-        // be one event. Each write is stamped a millisecond after the person's last, at the least.
-        let ms = self.epoch.saturating_add(at);
-        let ms = match self.written()?.last() {
-            Some(last) => ms.max(last.ms + 1),
-            None => ms,
-        };
-        let print = R::print(event, instant(ms)?, &self.actor)?;
+        let at = after(&self.written()?, self.epoch.saturating_add(at))?;
+        let print = R::print(event, at, &self.actor)?;
         let mut replica = self.texts.history.clone();
         let answer: serde_json::Value = serde_json::from_str(&append(&mut replica, &print, None)?)
             .map_err(|e| e.to_string())?;
@@ -386,17 +403,18 @@ impl<R: Recorded> Store for Shelf<R> {
         Ok(ObjectKey(hash.to_owned()))
     }
 
-    fn letter(&self) -> Result<Posted, String> {
+    fn letters(&self) -> Result<BTreeMap<Holder, Posted>, String> {
         let mine = self.texts.history.read()?.dag;
         // A letter only reads what this shelf heard, and `begin` marks the exchange that neither side keeps.
         let letter = self
             .server
             .clone()
             .begin(mine, |name| Dag::print(mine, name), usize::MAX);
-        letter.map(Posted).map_err(|e| e.to_string())
+        let letter = letter.map(Posted).map_err(|e| e.to_string())?;
+        Ok(BTreeMap::from([(server(), letter)]))
     }
 
-    fn join(&mut self, answer: &Stored) -> Result<(), String> {
+    fn join(&mut self, _: &Holder, answer: &Stored) -> Result<(), String> {
         let Posted(Letter { report, prints }) = &answer.letter;
         let refused = answer
             .refused
@@ -413,68 +431,42 @@ impl<R: Recorded> Store for Shelf<R> {
 
     fn own(&self) -> Result<Vec<Own<R::Event>>, String> {
         let refused = refusals(&self.texts.history)?;
-        Ok(self
-            .written()?
-            .into_iter()
-            .map(|Written { name, ms, event }| Own {
-                key: ObjectKey(name.to_hex()),
-                at: ms.saturating_sub(self.epoch),
-                event,
-                stands: match refused.get(&name) {
-                    Some(words) => Stands::Refused {
-                        words: words.clone(),
-                    },
-                    None => Stands::Held,
-                },
-            })
-            .collect())
-    }
-
-    fn heads(&self) -> Result<BTreeMap<String, Vec<String>>, String> {
-        Ok(named(self.texts.history.read()?.dag.tips()))
-    }
-
-    fn taken(&self) -> Result<BTreeSet<ObjectKey>, String> {
         // A refusal takes a write out of the history, and not out of what the store has said.
         let reached = self
             .server
             .reached(self.all().read()?.dag)
             .map_err(|e| e.to_string())?;
-        Ok(self
-            .written()?
-            .iter()
-            .filter(|write| reached.contains(&write.name))
-            .map(|write| ObjectKey(write.name.to_hex()))
-            .collect())
-    }
-
-    fn said(answer: &Stored) -> BTreeMap<String, Vec<String>> {
-        let (Report::Begin { both, more } | Report::Answer { both, more }) =
-            &answer.letter.0.report;
-        named(both | more)
-    }
-
-    fn under(&self, heads: &BTreeMap<String, Vec<String>>) -> Result<BTreeSet<ObjectKey>, String> {
-        let at = At {
-            read: heads.clone(),
-            waiting: Vec::new(),
-            refused: Vec::new(),
+        let said = |name: &Hash| match refused.get(name) {
+            Some(words) => Said::Refused {
+                words: words.clone(),
+            },
+            None if reached.contains(name) => Said::Has,
+            None => Said::NotYet,
         };
-        let own = self
-            .written()?
-            .iter()
-            .map(|write| ObjectKey(write.name.to_hex()))
-            .collect();
-        Ok(covers(&self.texts.history, Some(&at), &own)?.includes)
+        let own = |Written { name, ms, event }: Written<'_, R::Kind>| {
+            Some(Own {
+                key: ObjectKey(name.to_hex()),
+                at: ms.saturating_sub(self.epoch),
+                event: R::event(event)?,
+                standing: Standing {
+                    device: Kept::NotYet,
+                    others: BTreeMap::from([(SERVER.to_owned(), said(&name))]),
+                },
+            })
+        };
+        Ok(self.written()?.into_iter().filter_map(own).collect())
     }
 
-    fn descends(
-        &self,
-        new: &BTreeMap<String, Vec<String>>,
-        old: &BTreeMap<String, Vec<String>>,
-    ) -> Result<bool, String> {
-        let seen = self.texts.history.read()?.dag.closure(hashes(new));
-        Ok(hashes(old).all(|head| seen.contains(&head)))
+    fn heads(&self) -> Result<Heads, String> {
+        Ok(named(self.texts.history.read()?.dag.tips()))
+    }
+
+    fn history(&self, heads: &Heads) -> Result<BTreeSet<ObjectKey>, String> {
+        let history = self.texts.history.read()?.dag.closure(hashes(heads));
+        Ok(history
+            .iter()
+            .map(|name| ObjectKey(name.to_hex()))
+            .collect())
     }
 }
 
@@ -485,13 +477,16 @@ impl<R: Recorded, P: Folded<R>> Folds<P> for Shelf<R> {
 }
 
 impl<R: Recorded, P: Part<Event = R::Event, Value: DeserializeOwned>> Answers<P> for Shelf<R> {
-    fn answered(answer: &Stored, reading: &str) -> Result<Option<P::Value>, String> {
-        answer
+    fn answered(answer: &Stored, reading: &str) -> Result<(Heads, Option<P::Value>), String> {
+        let (Report::Begin { both, more } | Report::Answer { both, more }) =
+            &answer.letter.0.report;
+        let value = answer
             .values
             .get(reading)
             .map(|value| {
                 serde_json::from_value(value.0.clone()).map_err(|e| format!("{reading}: {e}"))
             })
-            .transpose()
+            .transpose()?;
+        Ok((named(both | more), value))
     }
 }
