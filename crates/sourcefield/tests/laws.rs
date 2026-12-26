@@ -1,9 +1,9 @@
 //! The laws of the machine: what holds whatever the text, the answers and their order.
 
-use clocked::laws::{self, Recorded};
+use clocked::laws;
 use clocked::{Events, Readout, Runner};
 use proptest::prelude::*;
-use sourcefield::{Answer, Ask, Effect, Event, Preview, SourceField};
+use sourcefield::{Answer, Ask, Effect, Event, Key, Preview, SourceField};
 
 const MAIN: &str = "/main.typ";
 
@@ -35,15 +35,64 @@ fn input(source: &str) -> Event {
     }
 }
 
+/// One of a few texts, so that an answer is often about the text that the field holds.
+fn told() -> impl Strategy<Value = String> {
+    proptest::sample::select(vec!["", "#a", "#a b"]).prop_map(str::to_string)
+}
+
+fn ask() -> impl Strategy<Value = Ask> {
+    prop_oneof![
+        told().prop_map(|source| Ask::Compile { source }),
+        (told(), 0u32..5, any::<bool>()).prop_map(|(source, cursor, explicit)| Ask::Complete {
+            source,
+            cursor,
+            explicit
+        }),
+        (told(), 0u32..5).prop_map(|(source, cursor)| Ask::Hover { source, cursor }),
+    ]
+}
+
+fn answer() -> impl Strategy<Value = Answer> {
+    prop_oneof![
+        told().prop_map(|source| Answer::Offered {
+            source,
+            offer: r#"{"from":0,"items":[{"label":"x","insert":"x","cursor":1,"detail":null},{"label":"y","insert":"yy","cursor":2,"detail":"why"}]}"#.into(),
+        }),
+        told().prop_map(|source| Answer::Hovered {
+            source,
+            hover: r#"{"kind":"text","text":"t"}"#.into(),
+        }),
+        ask().prop_map(|ask| Answer::Unanswered {
+            ask,
+            why: "too slow".into(),
+        }),
+    ]
+}
+
+fn key() -> impl Strategy<Value = Key> {
+    proptest::sample::select(vec![
+        Key::Down,
+        Key::Up,
+        Key::Enter,
+        Key::Tab,
+        Key::Escape,
+        Key::Complete,
+    ])
+}
+
 fn event() -> impl Strategy<Value = Event> {
     prop_oneof![
-        source().prop_map(|source| Event::Opened { source }),
-        (source(), 0u32..12).prop_map(|(source, caret)| Event::Input { source, caret }),
-        source().prop_map(|source| compiled(&source, Some("<p/>"))),
-        source().prop_map(|source| compiled(&source, None)),
-        Just(Event::Framed),
+        told().prop_map(|source| Event::Opened { source }),
+        (told(), 0u32..5).prop_map(|(source, caret)| Event::Input { source, caret }),
+        (key(), 0u32..5).prop_map(|(key, caret)| Event::Key { key, caret }),
+        (0u32..5).prop_map(|caret| Event::Clicked { caret }),
+        (0u32..5).prop_map(|caret| Event::Arrowed { caret }),
         Just(Event::Blurred),
-        (0u32..12).prop_map(|caret| Event::Clicked { caret }),
+        (0u32..3, 0u32..5).prop_map(|(item, caret)| Event::Picked { item, caret }),
+        Just(Event::Framed),
+        told().prop_map(|source| compiled(&source, Some("<p/>"))),
+        told().prop_map(|source| compiled(&source, None)),
+        answer().prop_map(|answer| Event::Answered { answer }),
     ]
 }
 
@@ -59,13 +108,9 @@ fn asked(effects: &[Effect]) -> Vec<&Ask> {
 
 proptest! {
     #[test]
-    fn the_field_is_a_machine(told in proptest::collection::vec(event(), 0..12)) {
-        laws::reading_is_pure(SourceField::default, 2, &told);
-        let (mut field, mut events) = (SourceField::default(), Runner::new(Events));
-        let tape: Vec<_> = told
-            .into_iter()
-            .map(|input| Recorded { output: events.step(&mut field, input.clone()), observed: field.clone(), input })
-            .collect();
+    fn the_field_is_a_machine(events in proptest::collection::vec(event(), 0..24)) {
+        laws::reading_is_pure(SourceField::default, 2, &events);
+        let tape = laws::recorded(SourceField::default(), SourceField::clone, &events);
         laws::replay_is_exact(SourceField::default, SourceField::clone, &tape);
     }
 

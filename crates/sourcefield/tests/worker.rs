@@ -1,6 +1,6 @@
 //! The host boundary: the words the real typesetter says are the words the machine reads.
 
-use clocked::{Events, Readout, Runner};
+use clocked::{Events, Runner};
 use sourcefield::{Answer, Effect, Event, Preview, SourceField};
 use typeset::{Library, Typesetter};
 
