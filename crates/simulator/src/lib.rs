@@ -29,7 +29,7 @@ mod world;
 /// The names a printed schedule is written with.
 pub mod prelude {
     pub use crate::{Move::*, Parcel::*};
-    pub use prosopon::Keeping::*;
+    pub use prosopon::Keeping::{Barred, Kept, NoRoom};
 }
 
 pub use moves::{Deed, Move, Parcel, schedules};
