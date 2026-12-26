@@ -18,7 +18,13 @@ pub struct Item<A> {
     title: Title,
     measure: Option<(String, Places)>,
     opens: Option<Go<A>>,
-    press: Option<(String, A)>,
+    press: Option<(String, Press<A>)>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum Press<A> {
+    Sends(A),
+    Spent,
 }
 
 /// An item of a list: a [`Title`], which [`Item::opens`] and [`Item::press`] can make tappable.
@@ -72,7 +78,15 @@ impl<A: Clone + 'static> Item<A> {
     /// A second button, saying `label`, that sends `act`; a tap on it does not open the item.
     #[must_use]
     pub fn press(mut self, label: impl Into<String>, act: A) -> Self {
-        self.press = Some((label.into(), act));
+        self.press = Some((label.into(), Press::Sends(act)));
+        self
+    }
+
+    /// The press once it has nothing left to send: its room stays, so nothing in the list moves, and it is not seen,
+    /// tapped, focused or read aloud. A tap there opens an item that [`Item::opens`].
+    #[must_use]
+    pub fn spent(mut self, label: impl Into<String>) -> Self {
+        self.press = Some((label.into(), Press::Spent));
         self
     }
 
@@ -90,11 +104,15 @@ impl<A: Clone + 'static> Item<A> {
                 |e, _| e,
             ),
         };
-        let press = self.press.map(|(label, act)| {
-            (
-                "press".to_owned(),
-                view! { Button "button item-press tap" {Attr::Type => "button"} @click(act) [label.as_str()] },
-            )
+        let press = self.press.map(|(label, press)| {
+            let (key, class, go) = match press {
+                Press::Sends(act) => ("press", "button item-press tap", Some(Go::Act(act))),
+                // Its own key makes it a new element, without the busy mark a host put on the one that was pressed: that
+                // mark is seen through `visibility: hidden`.
+                Press::Spent => ("spent", "button item-press item-spent tap", None),
+            };
+            let button = Go::tap(go, class, vec![text(label)], |e, _| e);
+            (key.to_owned(), button)
         });
         let measure = self.measure.into_iter().flat_map(|(value, places)| {
             let scale = places.draw().map(|scale| ("scale".to_owned(), scale));

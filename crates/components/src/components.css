@@ -1953,6 +1953,10 @@ body:has(#view.tiled) {
   max-width: calc(100% + var(--s-with)); /* its place in the row, and the margin it takes back */
 }
 
+.item-spent {
+  visibility: hidden;
+}
+
 /* An item that opens in place (`unfolds`): a control at the leading edge, a title over its facts, and the body under
    both. The title's `::after` covers the facts, as an item's covers its row, and the control keeps a column of its
    own. */
