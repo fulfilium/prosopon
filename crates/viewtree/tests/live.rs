@@ -1,0 +1,283 @@
+//! The shared parts of a program that has them in one of its cases only.
+//!
+//! 1. In its case, a `Live` does what it does alone: after each message its readings are the same, the program's
+//!    sources are its sources under the program's slots, and the program's unanswered writes are its own.
+//! 2. A message for it changes nothing in a state that has none.
+//! 3. What was asked for one talk is not heard by the next one, when one message puts the second in the place of the
+//!    first and both speak to a holder of the same name.
+
+mod toy;
+
+use std::collections::BTreeSet;
+
+use prodrome_json::FromJson;
+use proptest::prelude::*;
+use serde_json::{Value, json};
+use viewtree::host::{Host, Hosted};
+use viewtree::live::{self, Heard, Live, Source};
+use viewtree::node::text;
+use viewtree::page::{Input, Reply};
+use viewtree::replica::{Computes, Store as _};
+use viewtree::state::{Known, ObjectKey, Update};
+use viewtree::{Frontier, Handle, Kinded, Node, Parts, Program, ReadAt, Subs};
+
+use toy::{Entry, Held, Marks, REFUSED_FROM, Record, TALLY, Tally, record};
+
+#[derive(Parts)]
+#[store(Held)]
+#[expect(
+    dead_code,
+    reason = "a struct of parts names them; it is never a value"
+)]
+struct Talk {
+    #[place(shared = "toy")]
+    marks: Marks,
+    #[place(shared = "toy")]
+    tally: Tally,
+}
+
+fn talk() -> Live<Talk> {
+    Live::start(TalkReplica {
+        store: Held::default(),
+        marks: Computes::tab(),
+        tally: Computes::server(TALLY),
+    })
+}
+
+/// A program of two cases.
+#[derive(Clone)]
+enum Hall {
+    Street,
+    Room { id: u8, talk: Live<Talk> },
+}
+
+#[derive(Clone)]
+enum Msg {
+    Enter(u8),
+    Leave,
+    Talk(live::Msg<Talk>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum Slot {
+    Talk(u8, live::Slot),
+}
+
+impl Kinded for Slot {
+    fn kind(&self) -> &'static str {
+        match self {
+            Self::Talk(_, slot) => slot.kind(),
+        }
+    }
+}
+
+impl Program for Hall {
+    type Model = Hall;
+    type Msg = Msg;
+    type Effect = ();
+    type Flags = ();
+    type Slot = Slot;
+    type Sub = Source<Vec<Entry>>;
+
+    fn init((): ()) -> (Hall, Vec<()>) {
+        (Hall::Street, Vec::new())
+    }
+
+    fn update(hall: &mut Hall, msg: Msg) -> Vec<()> {
+        match (msg, &mut *hall) {
+            (Msg::Enter(id), _) => *hall = Hall::Room { id, talk: talk() },
+            (Msg::Leave, _) => *hall = Hall::Street,
+            (Msg::Talk(msg), Hall::Room { talk, .. }) => talk.step(msg),
+            (Msg::Talk(_), Hall::Street) => {}
+        }
+        Vec::new()
+    }
+
+    fn view(hall: &Hall) -> Node<Msg> {
+        text(match hall {
+            Hall::Street => "nobody".to_owned(),
+            Hall::Room { talk, .. } => read(talk),
+        })
+    }
+
+    fn unanswered(hall: &Hall) -> BTreeSet<ObjectKey> {
+        match hall {
+            Hall::Street => BTreeSet::new(),
+            Hall::Room { talk, .. } => talk.unanswered(),
+        }
+    }
+
+    fn subscriptions(hall: &Hall) -> Subs<Slot, Self::Sub> {
+        match hall {
+            Hall::Street => Subs::new(),
+            Hall::Room { id, talk } => talk
+                .sources()
+                .map(|slot| Slot::Talk(*id, slot), |source| source),
+        }
+    }
+}
+
+/// The program's own input: to enter a room.
+#[derive(FromJson)]
+struct Enter {
+    enter: u8,
+}
+
+impl Frontier for Enter {
+    fn at(&self) -> ReadAt {
+        ReadAt::Unsaid
+    }
+}
+
+fn hears(slot: Option<Slot>, heard: Heard<toy::Answer>) -> Option<Msg> {
+    match slot? {
+        Slot::Talk(_, live::Slot::Store(holder)) => {
+            Some(Msg::Talk(live::Msg::Heard(holder, heard)))
+        }
+        Slot::Talk(_, live::Slot::Undo(_)) => None,
+    }
+}
+
+impl Hosted for Hall {
+    type Told = ();
+    fn told((): (), _: impl FnMut(Slot) -> Handle) {}
+
+    type Input = Input<Enter>;
+    fn input(input: Self::Input, ask: impl FnOnce(Handle) -> Option<Slot>) -> Option<Msg> {
+        match input.heard() {
+            Ok((handle, heard)) => hears(ask(handle), heard),
+            Err(Enter { enter }) => Some(Msg::Enter(enter)),
+        }
+    }
+
+    type Reply = Reply<Enter>;
+    fn reply(
+        reply: Self::Reply,
+        text: Vec<u8>,
+        ask: impl FnOnce(Handle) -> Option<Slot>,
+    ) -> Option<Msg> {
+        match reply.stored() {
+            Ok((handle, _)) => hears(
+                ask(handle),
+                prodrome_json::from_slice(&text).map_or(Heard::Unreached, Heard::Took),
+            ),
+            Err(Enter { enter }) => Some(Msg::Enter(enter)),
+        }
+    }
+}
+
+fn read(talk: &Live<Talk>) -> String {
+    let known: &Known<Talk> = talk.known().expect("the toy store never fails");
+    format!("{:?} {:?}", known.marks, known.tally)
+}
+
+/// A message for the talk, as proptest prints it.
+#[derive(Debug, Clone)]
+enum Step {
+    Mark(u8, u64),
+    Undoably(u8, u64),
+    Undo(u64),
+    Heard(Heard<toy::Answer>),
+}
+
+impl Step {
+    fn msg(self) -> live::Msg<Talk> {
+        match self {
+            Self::Mark(row, at) => live::Msg::Write(Talk::marks(row), at),
+            Self::Undoably(row, at) => {
+                live::Msg::Write(Update::undoable::<TalkMarks>("Marked.", [(row, row)]), at)
+            }
+            Self::Undo(at) => live::Msg::Undo(at),
+            Self::Heard(heard) => live::Msg::Heard(record(), heard),
+        }
+    }
+}
+
+fn step() -> impl Strategy<Value = Step> {
+    let row = || prop_oneof![0u8..6, REFUSED_FROM..REFUSED_FROM + 2];
+    let answer = prop::collection::vec(row(), 0..4).prop_map(|rows| {
+        let mut held = Held::default();
+        for row in rows {
+            held.seal(&row, 0).expect("the toy store seals");
+        }
+        let mut place = Record::default();
+        let letters = held.letters().expect("the toy store writes letters");
+        place.take(&letters[&record()]);
+        Heard::Took(place.answer(&[TALLY.to_owned()]))
+    });
+    let heard = prop_oneof![
+        3 => answer,
+        1 => Just(Heard::Unreached),
+        1 => Just(Heard::Refused("No.".to_owned())),
+        1 => Just(Heard::Online),
+    ];
+    prop_oneof![
+        3 => (row(), 0u64..99).prop_map(|(row, at)| Step::Mark(row, at)),
+        1 => (row(), 0u64..99).prop_map(|(row, at)| Step::Undoably(row, at)),
+        1 => (0u64..99).prop_map(Step::Undo),
+        3 => heard.prop_map(Step::Heard),
+    ]
+}
+
+proptest! {
+    #[test]
+    fn in_its_case_a_live_does_what_it_does_alone(steps in prop::collection::vec(step(), 0..30)) {
+        let mut alone = talk();
+        let mut hall = Hall::Street;
+        Hall::update(&mut hall, Msg::Enter(3));
+        for step in steps {
+            alone.step(step.clone().msg());
+            Hall::update(&mut hall, Msg::Talk(step.msg()));
+            let Hall::Room { talk, .. } = &hall else { panic!("a message for the talk left the room") };
+            prop_assert_eq!(read(talk), read(&alone));
+            prop_assert_eq!(Hall::unanswered(&hall), alone.unanswered());
+            let own = alone.sources();
+            let sources = Hall::subscriptions(&hall);
+            prop_assert_eq!(sources.iter().count(), own.iter().count());
+            for (slot, source) in own.iter() {
+                prop_assert_eq!(sources.get(&Slot::Talk(3, slot.clone())), Some(source));
+            }
+        }
+    }
+
+    #[test]
+    fn a_message_for_a_live_that_is_not_there_changes_nothing(steps in prop::collection::vec(step(), 0..9)) {
+        let mut hall = Hall::Street;
+        for step in steps {
+            Hall::update(&mut hall, Msg::Talk(step.msg()));
+            prop_assert!(matches!(hall, Hall::Street));
+        }
+    }
+}
+
+fn subs(host: &mut Host<Hall>) -> Value {
+    serde_json::from_str(&host.subs().expect("subs write")).expect("subs read")
+}
+
+/// Both talks speak to a holder of one name, so only the talk's own name in the slot tells them apart. The first one's
+/// source stops, and its handle then names nothing.
+#[test]
+fn what_was_asked_for_one_talk_is_not_heard_by_the_next() {
+    let (mut host, _) = Host::<Hall>::start("null").expect("flags");
+    let enter = |host: &mut Host<Hall>, id: u8| {
+        host.input(&json!({"enter": id}).to_string())
+            .expect("reads");
+        subs(host)
+    };
+    let first = enter(&mut host, 1)[0]["slot"].clone();
+    let next = enter(&mut host, 2);
+    assert_eq!(next[0]["type"], "Stop", "the first talk's source: {next}");
+    let second = next[1]["slot"].clone();
+    assert_ne!(first, second);
+
+    let answer =
+        json!({"log": [{"key": "w0000", "row": 7}], "refused": {}, "values": {"tally": 1}});
+    let mut hears = |slot: &Value| {
+        let stored = json!({"type": "Stored", "ask": slot, "at": 0, "whose": "Outside"});
+        host.reply(&stored.to_string(), answer.to_string().into_bytes())
+            .expect("reads")
+            .is_some()
+    };
+    assert!(!hears(&first), "the answer that came late");
+    assert!(hears(&second), "the answer to the talk that runs");
+}

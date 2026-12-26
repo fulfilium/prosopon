@@ -6,7 +6,8 @@ use prosopon_example::office::{self, ADDED};
 use prosopon_example::{Act, ExampleProgram};
 use prosopon_store::shelf::server;
 use viewtree::gap::OFFLINE_UNKEPT;
-use viewtree::page::{Heard, Msg};
+use viewtree::live::Heard;
+use viewtree::page::Msg;
 use viewtree::state::KnownPart;
 use viewtree::{Program, silent_presses};
 

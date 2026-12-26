@@ -12,7 +12,7 @@ use crate::Attr::Data;
 use crate::node::{Child, Node};
 use crate::part_view as view;
 use crate::replica::Reach;
-use crate::state::{ObjectKey, Written};
+use crate::state::Written;
 
 /// How long a write may be with no holder before its row says so (ms).
 pub const STILL_TRYING_AFTER: u64 = 10_000;
@@ -109,21 +109,6 @@ pub fn offline<K: Ord>(waiting: &BTreeSet<K>, device: &BTreeSet<K>) -> Option<&'
     } else {
         Some(OFFLINE_UNKEPT)
     }
-}
-
-/// The page's line about its writes, which the runtime draws as the last child of the root. `unkept` says why the device
-/// cannot keep one of them, and speaks before all else, because the person can lose the write.
-pub(crate) fn foot<M>(
-    waiting: &BTreeSet<ObjectKey>,
-    device: &BTreeSet<ObjectKey>,
-    unkept: Option<&str>,
-    reach: Reach,
-) -> Node<M> {
-    let words = unkept.or_else(|| match reach {
-        Reach::Online => None,
-        Reach::Offline => offline(waiting, device),
-    });
-    pinned(words.map(|words| view! { P "offline" [words] }))
 }
 
 #[cfg(test)]

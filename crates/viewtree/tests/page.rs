@@ -21,8 +21,9 @@ use std::convert::Infallible;
 use proptest::prelude::*;
 use viewtree::gap::{Mark, OFFLINE_UNKEPT, STILL_TRYING_AFTER};
 use viewtree::laws::lens;
+use viewtree::live::{self, Heard, Source, Syncing, Undo};
 use viewtree::node::{el, text};
-use viewtree::page::{Heard, Msg, Page, Paged, Slot, Source, Syncing, Undo, Writes};
+use viewtree::page::{Msg, Page, Paged, Slot, Writes};
 use viewtree::program::{Covered, Hearing, Program, Whose};
 use viewtree::replica::{Computes, Reach, Store as _};
 use viewtree::state::{Holder, Kept, Known, ObjectKey, Said, Set, Standing, Update, Written};
@@ -255,7 +256,10 @@ fn known(runtime: &Running) -> Known<Board> {
 }
 
 fn syncing(runtime: &Running) -> Option<Syncing<Vec<Entry>>> {
-    match runtime.active().get(&Slot::<Infallible>::Store(record()))? {
+    match runtime
+        .active()
+        .get(&Slot::<Infallible>::Live(live::Slot::Store(record())))?
+    {
         Source::Store(telling) => Some(telling.syncing.clone()),
         Source::Undo(_) => None,
     }
@@ -267,8 +271,10 @@ fn offered(runtime: &Running) -> Option<(Vec<ObjectKey>, Undo)> {
         .active()
         .iter()
         .find_map(|(slot, source)| match (slot, source) {
-            (Slot::Undo(keys), Source::Undo(undo)) => Some((keys.clone(), undo.clone())),
-            (Slot::Undo(_) | Slot::Store(_) | Slot::Asked(_), _) => None,
+            (Slot::Live(live::Slot::Undo(keys)), Source::Undo(undo)) => {
+                Some((keys.clone(), undo.clone()))
+            }
+            (Slot::Live(_) | Slot::Asked(_), _) => None,
         })
 }
 
@@ -366,7 +372,7 @@ proptest! {
             prop_assert_eq!(syncing(&runtime), Some(account.syncing()));
             if matches!(step, Step::Act(Act::Tick(_) | Act::Type(_))) {
                 let moved = frame.subs.iter().any(|p| {
-                    matches!(p, SubPatch::Start { slot: Slot::Store(_), .. } | SubPatch::Stop { slot: Slot::Store(_) })
+                    matches!(p, SubPatch::Start { slot: Slot::Live(live::Slot::Store(_)), .. } | SubPatch::Stop { slot: Slot::Live(live::Slot::Store(_)) })
                 });
                 prop_assert!(!moved);
             }

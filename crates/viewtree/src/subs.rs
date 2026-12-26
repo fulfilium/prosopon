@@ -41,6 +41,17 @@ impl<K: Ord, V> Subs<K, V> {
     pub fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
         self.0.iter()
     }
+
+    /// The same sources under a larger program's slots, for a part of it that has sources of its own. `slot` gives
+    /// different names to different slots, as a case of a sum does. Then `diff` of two maps is the map of the `diff`, so
+    /// being a part starts and stops nothing.
+    #[must_use]
+    pub fn map<L: Ord, W>(self, slot: impl Fn(K) -> L, source: impl Fn(V) -> W) -> Subs<L, W> {
+        self.0
+            .into_iter()
+            .map(|(k, v)| (slot(k), source(v)))
+            .collect()
+    }
 }
 
 impl<K: Ord + Clone, V: Clone + PartialEq> Subs<K, V> {

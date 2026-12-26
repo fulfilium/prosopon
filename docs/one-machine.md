@@ -889,7 +889,7 @@ Answer 6 and "The ideal page" promised four. `Page` today has seven: `State`, `A
   `State`. `#[derive(Parts)]` names the type, as it already names `Known`. `Page::init` still
   chooses, per shared part, whether the tab or the server computes `f`, and returns that value
   without naming its type.
-- **`Slot` and `Sub` belong to the runtime.** It already owns `Slot::Store`, `Sub::Store` and
+- **`Slot` and `Sub` belong to the runtime.** It already owns `Slot::Live`, `Sub::Store` and
   `Msg::Store`. Every page source the count found is a store read, a server reading or a device
   register: (b), (c) or (d), and so a part. The remaining world listeners (keys, the clock, the
   address) are device parts the host writes, as `Page::now` already reads the clock.
