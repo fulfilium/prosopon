@@ -569,13 +569,18 @@ proptest! {
 proptest! {
     #![proptest_config(cases(256))]
 
-    /// An open of a page the focused workspace shows focuses the first tile showing it and moves
-    /// nothing else, so an open never puts a page in a workspace twice.
+    /// A follow of a page the focused workspace shows, a pinned page with a chain aside, focuses
+    /// the first tile showing it and moves nothing else, so it never puts a page in a workspace
+    /// twice.
     #[test]
     fn an_open_of_a_page_shown_focuses_it((home, _m, first, steps) in run(), i in any::<prop::sample::Index>()) {
         for (_, _, t, _) in states(home, first, &steps) {
             let shown = t.root().focus.tree.leaves();
             let page = shown[i.index(shown.len())].page();
+            // A pinned page's chain opens whether the page shows or not.
+            if page.pin() == Pin::Pinned && !chain(page).is_empty() {
+                continue;
+            }
             let first = shown.iter().find(|l| l.page() == page).map(|l| l.id());
             let opened = follow(t.clone(), page.clone());
             prop_assert_eq!(Some(opened.focused().id()), first);

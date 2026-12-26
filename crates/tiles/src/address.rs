@@ -26,18 +26,21 @@ use super::form;
 use super::home::{follow, homes};
 use super::leaf::Leaf;
 use super::node::{Axis, Fit, Node, Part, Share};
-use super::page::{Address, Page};
+use super::page::{Address, Page, Pin};
 use super::switch::switch;
 use super::tree::Tree;
 
 /// The bare head where there is one workspace and both `parse` and `go` read the head as these
 /// tiles: the workspace's home, or the page's `home` chain opened from it. The whole tree
-/// otherwise: with more workspaces, what `go` finds in one of them is not in these tiles to say.
+/// otherwise: with more workspaces, what `go` finds in one of them is not in these tiles to say,
+/// and what `follow` does with a pinned page that has a chain depends on where the focus was.
 #[must_use]
 pub fn print<P: Address>(tiles: &Tiles<P>) -> String {
-    let head = tiles.focused().page().print();
+    let page = tiles.focused().page();
+    let head = page.print();
     let reads_back = |read: Tiles<P>| same(&read, tiles);
     if tiles.root.parts().count() == 1
+        && (page.pin() == Pin::Free || homes(page).is_empty())
         && reads_back(parse(&head, tiles))
         && reads_back(go(&head, tiles))
     {

@@ -79,7 +79,9 @@ crumb row stands.
 ## Three traits
 
 - `Page` is all that `act` and `arrange` need.
-- `Home: Page` adds the page a page is opened from; `follow(tiles, page)` opens that chain first.
+- `Home: Page` adds the page a page is opened from; `follow(tiles, page)` opens that chain first. A
+  free page shown already only takes the focus; a pinned one still has its chain opened, since a
+  host can hold it without anybody having opened it.
 - `Address: Home` adds a printed form; `print` and `parse` then keep the whole tree in a string. A
   share prints as its decimal weight, and one prints nothing.
 
@@ -93,7 +95,7 @@ is read as `parse` reads it, a workspace's page is a switch, any other page is f
 focused workspace, and a string that names no page moves nothing. `parse` reads a bare page as an
 address that stands alone, so it starts from the declared homes. `print` writes a bare page only
 where there is one workspace and `parse` and `go` read it as the same tree, and the whole tree
-otherwise.
+otherwise, and for a pinned page that has a chain.
 
 ## A history of trees
 
