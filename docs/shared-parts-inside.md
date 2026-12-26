@@ -1,0 +1,204 @@
+# A page's shared parts inside a program that has more cases
+
+A design note for the second pull request on holders. No code of it is written yet. It answers three requests: a page inside one case of a sum, what a page knows of each holder, and three faults of the line. It also says where the 18 ms of "device took" go.
+
+## The application first
+
+This is what the author of the talk writes. A person's stage is a sum, and one case has a talk.
+
+```rust
+#[derive(Parts)]
+#[store(Shelf<Said>)]
+pub struct Talk {
+    #[place(shared = "talk")]
+    said: Said,
+}
+
+pub struct Room { seat: Seat, talk: Live<Talk>, typed: String }
+pub enum Stage { Nobody(Fresh), Seated(Box<Room>), /* … */ }
+
+pub enum Msg { Talk(live::Msg<Talk>), Send(Moment), TryNow, /* … */ }
+pub enum Slot { Own(OwnSlot), Talk(live::Slot) }
+pub enum Sub { Own(OwnSub), Talk(Mail, live::Source<Vec<Root>>) }
+
+impl Room {
+    fn enter(seat: Seat, things: Vec<Thing>) -> Self {
+        let talk = Live::start(TalkReplica { store: shelf(&seat), said: Computes::tab() });
+        // The seat says what the store begins with; then the device's things are heard as at any other time.
+        …
+    }
+}
+
+// update
+Msg::Talk(msg) => if let Some(room) = stage.room_mut() { room.talk.step(msg) },
+Msg::Send(at) => room.talk.step(live::Msg::Write(Says::Said { text }, at)),
+Msg::TryNow => room.talk.step(live::Msg::Heard(room.them(), Heard::Online)),
+
+// subscriptions
+own.chain(room.talk.sources().map(Slot::Talk, |source| Sub::Talk(room.seat.mail(), source)))
+
+// unanswered
+room.talk.unanswered()
+
+// view
+match room.talk.known() { Ok(known) => messages(known), Err(words) => stopped(words) }
+match room.talk.reach(&room.them()) {
+    Reach::Here => None,
+    Reach::Trying => Some(line("Trying…", [])),
+    Reach::Away => Some(line(AWAY, [try_now()])),
+    Reach::Refused(words) => Some(line(words, [try_now()])),
+}
+```
+
+What the talk no longer has, compared with the application at the head of its draft: a view that draws nothing, a `now` part, an act that carries the instant into that part, an `init` with nothing in it, a `Network` with its own `after`, a guess at why a keep was refused, and its own reading of five input shapes.
+
+## 1. What an inner page means
+
+**Meaning.** The shared parts of a state, while they run, are a machine:
+
+    start : Replica → Live
+    step  : Live → Msg → Live            Msg = Write(event, instant) + Undo(instant) + Heard(holder, answer)
+    known, sources, unanswered, reach : Live → …     readings
+
+`Live<S>` depends on the state `S: Shared` alone. It has no act, view, effects or clock, because none of them are shared. A write is given with its instant, since the program that holds the clock is the one that writes.
+
+`Paged<G>` then becomes `Live<G::State>` together with what `G` adds: the page's own parts, `init`, `act`, `view`, and the instant that `now` reads. The private `Running` goes, and so does `Life`. So there is one structure, and the page that fills the whole program is built from it. **No declaration of a page changes**: `Page`, `Writes`, `Writing` and `Expresses` stay as they are, and the example and the recipes keep their code.
+
+**The law.** Let `i` put a talk into a case of the outer state, and let `j`, `k` and `l` put its messages, slots and sources into the outer ones. The outer program is right when
+
+    step (i t) (j m)  = i (step t m)
+    sources (i t)     = map k l (sources t)
+    unanswered (i t)  = unanswered t
+
+and when a message `j m` changes nothing in a state that has no talk. In words: the talk inside the case does what it does alone. The property test runs one random list of messages through `Live` alone and through a two-case program, and compares all four readings after each message. `Paged` is checked by the same law, with `i` the page that has only the talk.
+
+**What the maps must be.** `Subs::map(slot, source)` is new. It keeps identity and composition, and `diff (map a) (map b) = map (diff a b)`, so putting a talk into a case never restarts a source. That holds when `slot` is injective, which the constructor of a case always is. Effects are a `Vec` and need no map, and `Node::map` exists.
+
+**Why not `clocked::Machine`.** It is the same idea, and the law above is the one its `Part` has: a parent's event names the child that it is for. But a `Machine` steps once for each tick of a `Clock` and has one output for each input. The shared parts step when a holder answers, and what they ask for is a set of sources that stand, compared with the set before. To make `Live` a `Machine`, its clock would have to be invented and its sources sent as an output that the outer program compares again. `Live` keeps the shape (`start`, `step`, readings) and not the trait.
+
+**A sum, not pages in sequence.** In a sequence, each page ends with the value that starts the next. The application goes back as well as on: a person who leaves can be returned to the talk when the device does not forget it, a link that leads astray keeps the stage below it, and the offer to take someone stands over the same room. Three cases hold the same running talk, so the talk is a value inside cases and no step in a chain. `Parts` on a sum is not needed either. `Live<Talk>` is an ordinary field, and a case that has none cannot name one.
+
+**A talk with no seat.** `Room` has the seat and the talk in one struct, and the one function that makes a `Room` takes a seat. This is a guarantee of the application's module. The library adds that a `Live` cannot be made without its store.
+
+**Reading the host's inputs.** `page::Input::heard` and `page::Reply::stored` exist and are private to the crate. They become public, with one change: each gives the handle and what was heard, or hands back the outer program's own input. `live::Slot::hears` turns the slot and what was heard into a message, or gives nothing for the slot of an Undo. The outer `Hosted` is then one `match` with two arms for inputs and one for replies.
+
+## 2. What is known of each holder
+
+**Meaning.** For each holder there is one value, which is what its line last said:
+
+```rust
+pub enum Reach<W> {
+    /// Nothing has failed since it last answered, or since the page began.
+    Here,
+    /// It was away or refused, and is asked again.
+    Trying,
+    Away,
+    /// It answered that it will not take the letter, and why.
+    Refused(W),
+}
+```
+
+`W` differs between the device and the others, because they cannot refuse for the same reasons. The device has `Unkept { NoRoom, Barred }`; another holder has its own words. `Live` holds one `Reach<Unkept>` for the device and a map from each other holder to a `Reach<String>`. `Heard` takes the same parameter. So a device that answers with a server's words, or a server that is `Barred`, cannot be written, and no program guesses the kind from the words.
+
+This replaces the set `away` and the `Option` `unkept`. Everything read from those two today is derived:
+
+- `KnownPart::reach`, which rows use, is offline when another holder is `Away` or `Refused`. That is today's reading, and its two-valued type gets the name `Network`, since `Reach` is taken by the general one.
+- The foot's line about a refused keep stands while the device's value is `Refused` and one of the person's writes has no holder. That is today's rule too.
+
+`Unkept` lives in `viewtree`, and `prosopon::Keeping` becomes `Kept` or `Unkept(Unkept)`. The words of a refused keep move from `device.NOT_KEPT` in TypeScript to `gap`, next to the other words of the foot.
+
+**The foot.** `Live` has no view, so it draws none. `Paged` draws the foot, as today. A program that holds a `Live` draws its own, with `gap::pinned` and `gap::line`, which are public. There is no switch to turn the foot off.
+
+## 3. The line's faults
+
+I read the code for all three.
+
+**(a) A refused letter closes the stream. True.** `Heard::Refused` puts the holder in `away`, its source becomes `Wait`, and `line.of` closes the stream when no letter follows. The phone then hears nothing until `sources.online` speaks.
+
+`Syncing` gets a third case. `Send` stays, `Wait` stays for a holder that is `Away`, and `Listen` is for one that refused: the stream stands, nothing is posted, and `sources.online` runs beside it, so a try comes as often as today. The rule: *a letter that was refused is not posted again until the person or the network asks for a try, and a letter that differs from it is posted at once.* To know that a letter differs, the holder's `Refused` keeps the letter that was refused. For a server that judges there is no stream, so `Listen` is the same as `Wait`.
+
+**(b) `line.kept` keeps everything as `Outside`. True.** One call of `device.keep` takes one `whose` for all its roots, and a letter to the device holds both persons' writes. Two calls would no longer be one transaction, so `whose` moves from the call to the root: `prosopon::Root` says whose it is, `Shelf` fills it in from the writer, and `Effect::Keep` loses its own `whose`. Another tab then shows my message as mine. A carrier posts `thing` and `rests`, as today, and never `whose`.
+
+**(c) `Shelf::new` can fail only at the vocabulary. True.** Its one `?` is `R::vocabulary()?`. The vocabulary is parsed once, where the program starts, and `Shelf::new` takes the admitted value, so it returns a `Shelf`. `Recorded::vocabulary` goes from the trait. A page with a declared schema admits it when it reads its flags, which can already fail; the application passes `Constructors::default()`. The judged `Shelf` and `Office` take it in the same way.
+
+## 4. "Device took": 18 ms against 3.4
+
+The two figures measure different things. My 3.4 ms is `Paged::update` alone. The application's 18 ms is the whole step of the runtime. Most of the difference **is in the library**.
+
+I timed the parts of one step in the application's own test, at 1,000 messages, native and in a release build. My machine is slower than the one that measured 18, so read the shares and not the sums. "Shared" is the same run with the parts of `signed::Shelf` behind an `Rc`, tried in a scratch copy. Each figure is from two runs.
+
+| part of the step | now, ms | shared, ms | whose |
+|---|---|---|---|
+| the model is copied before the update | 6.2–6.9 | 0.8–1.0 | library |
+| update: letters, own writes, fold | 6.3–6.6 | 8.1–8.4 | both |
+| view | 2.8–3.3 | 2.6–2.7 | application |
+| the rows of the new view are built | 4.8–5.0 | 4.4–5.2 | application, mostly |
+| paint and tell | 1.6–1.8 | 1.7–1.8 | library |
+| the older model is dropped | 5.6–6.3 | 2.2 | library |
+| whole step, as the test reports it | 29–33 | 25.2–25.6 | |
+
+- **The copy and its drop are about 40 % of the step.** `Runtime::heard` keeps the model from before the update, in case the new picture has to wait. Nearly all of the model is the shelf, and a clone of the shelf copies every object and proof.
+- **Repair 1: share what does not change.** The objects and proofs go behind an `Rc`, and a part is copied when it changes. "Device took" leaves the held objects as they were and changes the device's part only, so that one part is still copied. This moves some of the copy into the update, which is why the update grows. In the trial the whole step fell by about a fifth, and the tests of `prosopon-store` pass. To remove the last copy, Prodrome's `Dag` would have to share its structure, which is a change to another repository.
+- **Repair 2: make a letter only for the holder it concerns.** `Store::letters` makes and signs the letter of every holder on each answer. In a profile of 200 messages this was about a sixth of the step. An answer of the device changes no letter to the other person. I have not tried this repair, and I want your view before I choose it: it needs a statement from the store of which holders an answer touched, and I do not want a cache.
+- **The application's own share.** Its row names, made as hexadecimal text for each row on each view, were about a sixth of the step in the same profile.
+
+I do not promise that the step comes down to 5 ms, which is what the build before the page took. Repair 1 is measured; repair 2 is an estimate.
+
+## What goes
+
+`Running`, `Life`, `away`, `unkept`, the public `Model::known` on a page (now `Live::known`), `Recorded::vocabulary`, `whose` on a keep, `device.NOT_KEPT`. In the application: the empty view, `now`, `Write`, `Network` and `after`, the guess at `NoRoom`, and the arms that read the host's inputs.
+
+One thing in the application stays. It hides the device's line until the seat is kept, and it reads whether the device has everything. Both come from the page's own facts that must be written together with the store's, which you keep for a decision of its own.
+
+## The six questions
+
+1. **Meaning.** `Live` is a machine from messages to what is known; `Reach` is the last word of one line.
+2. **Already there.** `Paged` had this machine inside it, private. The kind of a refused keep was known in the browser, and turning it into words lost it.
+3. **Law.** The case is a homomorphism, above. `Subs::map` commutes with `diff`.
+4. **By construction.** A device cannot refuse in a server's words. A case without a `Live` has no sources of one.
+5. **What goes.** The list above.
+6. **Language.** `live::Msg` is the one language of the shared parts, and `step` its one interpreter. `Paged` and the outer program both use it.
+
+## What the person sees
+
+An ordinary page: nothing changes, and its words stay the same. In the talk:
+
+| state | what the person sees |
+|---|---|
+| before | the box and "Send" |
+| just tapped | the message in the list, and the box empty |
+| on its way | the same |
+| kept, and the relay out of reach | "away", in the application's words, with "Try now" |
+| tried again | "Trying…" |
+| the relay refuses the letter | "Not sent." with "Try now"; **new:** the other person's messages still come in |
+| the device keeps nothing | that there is no room, or that the browser does not let it, never the wrong one of the two |
+| done | "Arrived" |
+| undone | a message has no undo |
+| the same talk in a second tab | **new:** my message is mine there too |
+
+## Two simplicities
+
+*Behavior:* simpler. A refusal no longer makes the phone deaf without saying so, and a message is mine in each tab. No word or state is added. *Code:* the application gets shorter and the library has one structure where it had a private one. `Syncing` gets one case, and `Root` one field.
+
+## Order of the work
+
+Each is a commit that builds and passes its tests.
+
+1. `Shelf::new` takes an admitted vocabulary (c).
+2. The shelf shares its parts (repair 1).
+3. `Live<S>` is taken out of `Paged`, with nothing changed for a page; then `Subs::map`, the public readers, and the law as a property test. The application can move at this point.
+4. `Reach` for each holder, and the kind of a refused keep.
+5. `Listen` (a).
+6. `whose` on a root (b).
+
+## Not in it
+
+- A page's own facts in one write with the store's.
+- An act that is refused and leaves the page as it was. A seal that fails still ends the page.
+- A line that posts what is new while a letter is on its way, and a time limit for a post. The application asks for both. A `Carrier` already promises to settle in limited time, so the limit belongs to it.
+
+## Three choices to confirm
+
+1. `Live` as the name, and a sum over a sequence.
+2. The things a device kept are heard like any answer. If they do not read, the device counts as away and the page goes on. Today the application stops there and shows the words.
+3. Repair 2: whether you want it in this pull request.
