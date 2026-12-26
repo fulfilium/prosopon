@@ -9,8 +9,11 @@
 // `--room` is the room the page ends in, so that its last row scrolls clear of the foot.
 //
 // The head is the same at the top edge: what stays there says `data-head`, and `--head`, on the root and on each tile, is
-// how high it stands with its margins. A row behind it is not in view, and the browser, told so by `scroll-padding-top`,
-// scrolls a control that takes the focus clear of it.
+// how high it stands with its margins. A row behind it is not in view.
+//
+// The browser is told both edges by `scroll-padding` (`components.css`) and scrolls a control that takes the focus clear of
+// them.
+//
 // What a reader holds of a page keeps its place above the foot as that changes (`scroll.refit`).
 //
 // On a tiled page each tile scrolls itself and has its own foot: the things drawn in it, the things outside every tile
@@ -190,7 +193,8 @@ export namespace floor {
       { passive: true, capture: true },
     )
     window.addEventListener("resize", publish)
-    // A box to write in that is reached by Tab is scrolled for its caret alone, so the rest may stay under the head.
+    // A box to write in that is reached by Tab is scrolled for its caret alone, so the rest may stay under the head or
+    // the foot.
     window.addEventListener("keyup", e => {
       if (e.key === "Tab" && e.target instanceof HTMLTextAreaElement) e.target.scrollIntoView({ block: "nearest" })
     })
