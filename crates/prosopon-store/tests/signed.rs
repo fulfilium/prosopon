@@ -403,14 +403,13 @@ proptest! {
     }
 }
 
-/// One step of a run of the program that holds `ada`.
+/// How the shelf of Ada grows. A letter that is late, lost or doubled is `simulator`'s, over whole programs.
 #[derive(Debug, Clone)]
-enum Arrival {
+enum Growth {
     Write(usize, &'static str),
-    /// Ada, Bo or Eve sends what it has, at most this much in a letter. Eve's key is one that the root did not give.
-    Greet(usize, usize),
-    /// A letter that is on its way arrives. It can arrive again.
-    Deliver(prop::sample::Index),
+    /// Ada, Bo or Eve sends what it has, at most this much in a letter, and each letter is answered until there is none.
+    /// Eve's key is one that the root did not give.
+    Meet(usize, usize),
     /// One object of Bo's arrives alone, so what it rests on can come after it.
     Hand(prop::sample::Index),
     Keep,
@@ -419,19 +418,18 @@ enum Arrival {
     Junk,
 }
 
-fn arrivals() -> impl Strategy<Value = Vec<Arrival>> {
+fn growths() -> impl Strategy<Value = Vec<Growth>> {
     let place = prop::sample::select(vec!["door", "gate"]);
     let limit = prop::sample::select(vec![700, LIMIT]);
     let step = prop_oneof![
-        4 => (0..3_usize, place).prop_map(|(who, at)| Arrival::Write(who, at)),
-        3 => (0..3_usize, limit).prop_map(|(who, limit)| Arrival::Greet(who, limit)),
-        4 => any::<prop::sample::Index>().prop_map(Arrival::Deliver),
-        2 => any::<prop::sample::Index>().prop_map(Arrival::Hand),
-        2 => Just(Arrival::Keep),
-        1 => Just(Arrival::Revoke),
-        1 => Just(Arrival::Junk),
+        4 => (0..3_usize, place).prop_map(|(who, at)| Growth::Write(who, at)),
+        3 => (0..3_usize, limit).prop_map(|(who, limit)| Growth::Meet(who, limit)),
+        2 => any::<prop::sample::Index>().prop_map(Growth::Hand),
+        2 => Just(Growth::Keep),
+        1 => Just(Growth::Revoke),
+        1 => Just(Growth::Junk),
     ];
-    vec(step, 0..24)
+    vec(step, 0..18)
 }
 
 /// The revocation of Bo's key over what `shelf` has, and the root's signature of it.
@@ -454,52 +452,39 @@ proptest! {
     /// A shelf keeps its proofs and grows them. After each arrival it reads the same as one that is made at once from
     /// everything it has, so the kept proofs are those of what it holds and of what each holder has.
     #[test]
-    fn a_grown_shelf_reads_as_one_made_from_all_it_has(run in arrivals()) {
-        let keys = ['b', 'c', 'd'];
+    fn a_grown_shelf_reads_as_one_made_from_all_it_has(run in growths()) {
         let mut all = [shelf('b', &['c']), shelf('c', &['b']), shelf('d', &['b'])];
-        // The letters on their way, each with the one it is for.
-        let mut mail: Vec<(usize, Letter<SignedReport>)> = Vec::new();
         let mut device: Vec<Thing> = Vec::new();
-        let post = |mail: &mut Vec<_>, letters: Letters| {
-            for (key, letter) in letters {
-                let to_ = keys.iter().position(|of| secret(*of).public() == key);
-                mail.push((to_.expect("one of the three"), letter));
-            }
-        };
         for (at, step) in run.into_iter().enumerate() {
             match step {
-                Arrival::Write(who, place) => {
+                Growth::Write(who, place) => {
                     let actor = ["ada", "bo", "ada"][who];
                     note(&mut all[who], actor, place, &at.to_string());
                 }
-                Arrival::Greet(who, limit) => {
-                    let letters = all[who].greet(limit).expect("letters");
-                    post(&mut mail, letters);
+                Growth::Meet(who, limit) => {
+                    // Ada writes to Bo, and Bo and Eve write to Ada.
+                    let [ada, other] = all.get_disjoint_mut([0, who.max(1)]).expect("two of the three");
+                    let (from, to_) = if who == 0 { (ada, other) } else { (other, ada) };
+                    let letters = from.greet(limit).expect("letters");
+                    talk(from, to_, letters);
                 }
-                Arrival::Deliver(pick) => {
-                    if !mail.is_empty() {
-                        let (to_, letter) = mail[pick.index(mail.len())].clone();
-                        let answers = all[to_].exchange([letter], LIMIT).expect("exchanged");
-                        post(&mut mail, answers);
-                    }
-                }
-                Arrival::Hand(pick) => {
+                Growth::Hand(pick) => {
                     let things = all[1].unkept();
                     let thing = things[pick.index(things.len())].clone();
                     all[0].join(std::slice::from_ref(&thing));
                     device.push(thing);
                 }
-                Arrival::Keep => {
+                Growth::Keep => {
                     let things = all[0].unkept();
                     all[0].kept(&things);
                     device.extend(things);
                 }
-                Arrival::Revoke => {
+                Growth::Revoke => {
                     let things = revoked(&all[0]);
                     all[0].join(&things);
                     device.extend(things);
                 }
-                Arrival::Junk => all[0].join(&[Thing::from(b"no object".to_vec())]),
+                Growth::Junk => all[0].join(&[Thing::from(b"no object".to_vec())]),
             }
             let ada = &all[0];
             let mut everything = device.clone();
