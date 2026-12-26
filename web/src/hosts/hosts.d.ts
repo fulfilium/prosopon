@@ -14,7 +14,8 @@ export class Stacking {
 /** A mark's share and where it settles, as `settled` reads it. */
 export class Settling {
   constructor()
-  step(event: string): string | undefined
-  ask(question: string): string
+  reading(): string
+  step(event: string): string
+  shown(at: string): string
   free(): void
 }

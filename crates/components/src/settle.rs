@@ -1,18 +1,17 @@
 use std::num::NonZeroU32;
 use std::time::Duration;
 
-use clocked::{Periodic, Tick};
-use partnames::machine::Machine;
+use clocked::{Events, Machine, Readout, Tick};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use scene::Share;
 
-/// A share that moves to a new one over a time, as a machine on the display's clock. Its reading,
-/// `shown`, is a closed form of the instant and of the last `set`, so a frame that comes late or never
+/// A share that moves to a new one over a time, as a machine on the clock of the events. Its reading is a function of
+/// time: `shown` is a closed form of the instant and of the last `set`, so a frame that comes late or never
 /// leaves the same picture; the frames only tell the machine that it has arrived.
 ///
-/// An instant is milliseconds from the start of the run, which is where the display's tick 0 falls.
+/// An instant is milliseconds from the start of the page.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, TS)]
 #[serde(tag = "type")]
 #[ts(rename = "Settle")]
@@ -42,18 +41,8 @@ pub enum Event {
         at: u64,
         over: u32,
     },
-    /// One frame, told by a host that has no runner (a browser) with the time it fell at.
+    /// One frame, with the time it fell at.
     Frame {
-        #[ts(type = "number")]
-        at: u64,
-    },
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize, TS)]
-#[serde(tag = "type")]
-#[ts(rename = "SettleQuestion")]
-pub enum Question {
-    Shown {
         #[ts(type = "number")]
         at: u64,
     },
@@ -121,11 +110,6 @@ impl Settle {
         };
     }
 
-    /// One tick of the display clock, which only the display's runner makes: a share that has arrived rests.
-    pub fn frame<C: Periodic>(&mut self, tick: Tick<C>) {
-        self.arrive(tick.n() * 1000 / u64::from(C::RATE));
-    }
-
     /// A share that has spent its time by `at` rests on where it was going.
     fn arrive(&mut self, at: u64) {
         if let Settle::Moving {
@@ -139,23 +123,25 @@ impl Settle {
 }
 
 impl Machine for Settle {
-    type Event = Event;
-    type Question = Question;
-    type Answer = Share;
+    type Clock = Events;
+    type In<'t> = Event;
+    /// The state after the event.
+    type Out = Settle;
 
-    fn step(&self, event: Event) -> Option<Settle> {
-        let mut next = *self;
+    fn step(&mut self, _: Tick<Events>, event: Event) -> Settle {
         match event {
-            Event::Rest { to } => next = Settle::resting(to),
-            Event::Set { to, at, over } => next.set(to, at, over),
-            Event::Frame { at } => next.arrive(at),
+            Event::Rest { to } => *self = Settle::resting(to),
+            Event::Set { to, at, over } => self.set(to, at, over),
+            Event::Frame { at } => self.arrive(at),
         }
-        (next != *self).then_some(next)
+        *self
     }
+}
 
-    fn ask(&self, question: &Question) -> Share {
-        match *question {
-            Question::Shown { at } => self.shown(at),
-        }
+impl Readout for Settle {
+    type Reading = Settle;
+
+    fn reading(&self) -> Settle {
+        *self
     }
 }

@@ -97,8 +97,8 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   press "Play", and one that cannot load says so in its box.
 - `field(&field, act)` draws a `Field` and turns what the control hears, `Heard` or `Typed` by its kind, into the caller's
   message with `act`. `entry(&field, act, remove)` is one of several that the person can take away, with the button beside it.
-- `Settle` moves a `Share` to a new one over a time, as a machine on the host's frame clock. Its reading `shown(at)`
-  is a closed form of the instant and the last `set`, so a late or skipped frame draws the same picture; `moving()`
+- `Settle` moves a `Share` to a new one over a time, as a machine on the event clock that hears each frame. `shown(at)` of its
+  reading is a closed form of the instant and the last `set`, so a late or skipped frame draws the same picture; `moving()`
   says whether the host must keep asking for frames. A `Share` is a number in [0, 1], made once where a number enters.
 - `Layers` is one ordered stack of layers over a `Keyed<LayerId, M>`, which owns focus and keys. A layer is `Modal(opener)`
   or `Floating`; floating layers are always above modal ones, and the head is the topmost modal layer. `Push(id, layer)`,
@@ -169,4 +169,4 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
 
 ## Depends on
 
-`viewtree`, with its `host` feature (the machine door); `clocked` for the machines; `scene` for `Share` and for the scene that `Layers` composes.
+`viewtree`, with its `host` feature; `clocked` for the machines; `scene` for `Share` and for the scene that `Layers` composes.
