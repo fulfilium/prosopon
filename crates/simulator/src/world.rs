@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use prosopon::{Asks, Device, Effect, Never, Sub};
+use prosopon::{Asks, Device, Effect, Never, Sub, Thing};
 use serde::Serialize;
 use viewtree::asks::Handle;
 use viewtree::host::Hosted;
@@ -189,8 +189,12 @@ pub trait Reads: World {
 
     fn reads(&self, model: &Model<Self>) -> Self::Reading;
 
-    /// What a page of `who` reads that has `facts`, and whose device holds `held`. It is written from the facts alone and
+    /// What a page of `who` reads that has `facts`, and that sees these things on its device. It is written from the facts alone and
     /// not with the program's own functions, or the law compares the program with itself.
-    fn meaning(&self, who: Self::Who, facts: &BTreeSet<Self::Fact>, held: &Device)
-    -> Self::Reading;
+    fn meaning(
+        &self,
+        who: Self::Who,
+        facts: &BTreeSet<Self::Fact>,
+        things: &[Thing],
+    ) -> Self::Reading;
 }

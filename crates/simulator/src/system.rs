@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use prosopon::{Asks, Device, Effect, Input, Keeping, Sub};
+use prosopon::{Asks, Device, Effect, Input, Keeping, Sub, Thing};
 use viewtree::asks::Handle;
 use viewtree::{Answer, SubPatch, Text, Whose};
 
@@ -257,6 +257,20 @@ impl<W: World> System<W> {
         self.devices
             .get(&self.world.device(who))
             .map_or_else(|| Store::new().held(), Store::held)
+    }
+
+    /// The things of its device that the open page of `who` may see. It sees none if the device was barred to it when it
+    /// opened; a device that is barred later still shows it what it holds.
+    #[must_use]
+    pub fn seen(&self, who: W::Who) -> Vec<Thing> {
+        let sees = |place: &Place<W>| match &place.page {
+            Shown::Open(open) => matches!(open.device, Sight::Sees(_)),
+            Shown::Closed => false,
+        };
+        self.devices
+            .get(&self.world.device(who))
+            .filter(|_| self.places.get(&who).is_some_and(sees))
+            .map_or_else(Vec::new, Store::things)
     }
 
     /// The server's state.
@@ -710,7 +724,7 @@ impl<W: World> System<W> {
                     let all = roots.iter().flat_map(|root| {
                         std::iter::once(&root.thing)
                             .chain(&root.rests)
-                            .map(prosopon::Thing::name)
+                            .map(Thing::name)
                     });
                     for name in all {
                         self.tell(who, Told::Wrote(name));

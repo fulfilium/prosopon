@@ -56,7 +56,7 @@ fn reads_as<W: Reads>(system: &System<W>, who: W::Who, facts: &BTreeSet<W::Fact>
     let world = system.world();
     assert_eq!(
         world.reads(system.model(who)),
-        world.meaning(who, facts, &system.held(who)),
+        world.meaning(who, facts, &system.seen(who)),
         "{who:?} {when}, on the left, against what it means"
     );
 }

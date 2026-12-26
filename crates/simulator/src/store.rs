@@ -98,13 +98,17 @@ impl Store {
         match self.keeping {
             Keeping::Barred => Device::Barred,
             Keeping::Kept | Keeping::NoRoom => Device::Lasting {
-                things: self
-                    .things
-                    .values()
-                    .map(|(_, thing)| thing.clone())
-                    .collect(),
+                things: self.things(),
             },
         }
+    }
+
+    /// All it holds, also while it lets no page see it.
+    pub(crate) fn things(&self) -> Vec<Thing> {
+        self.things
+            .values()
+            .map(|(_, thing)| thing.clone())
+            .collect()
     }
 
     /// What came and went since `known`, if anything did. A thing the person now keeps as theirs comes again.
