@@ -161,9 +161,39 @@ Rust has no associated type defaults and most parts (a gain, a smoother) show no
 
 `viewtree::export_machine!(Class = Machine)` makes the browser's class, which holds the machine and the runner of its
 events, and speaks JSON. The reading of `Settle` is a function of time, so `export_machine!(Settling = components::Settle,
-shown(at: u64))` gives the class the method `shown` as well. One interface is not yet an instance.
-`viewtree::Program` is a Mealy step on the event clock (`update: (Model, Msg) → (Model,
-Vec<Effect>)`) with two Moore readings, `view` and `subscriptions`, and `Runtime` as its runner.
+shown(at: u64))` gives the class the method `shown` as well.
+
+**`viewtree::Program` has the same meaning and keeps its own trait.** As a machine its state is the `Model`, its input a
+`Msg`, its output the effects, and its readings are functions of the state:
+
+| Of `Program` and `Runtime` | As a machine |
+|---|---|
+| `update` | `step`, with `In<'t> = Msg` and `Out = Vec<Effect>` |
+| `view`, `subscriptions`, `unanswered` | three readings; apart, because a hidden page needs its subscriptions and builds no view |
+| `holds` | no reading: a function of the message alone, which names the source it came from |
+| `init` | the first state, with effects that no event caused; `Machine` has no such output, so it stays |
+| `Runtime` | `Runner<Events>` with the model now and, while the page is behind, an older model: a message that both take is one event, so both step at one tick |
+| `type Model`, `update` and the name `Paged` | deleted: the program is its own state, so a page's `Model` is what `Paged` names today |
+
+This was tried on `viewtree`'s library and on `prosopon-counter`, and `cargo check` passes on both. Tests, examples
+and applications were not moved. It is longer, so it is not built:
+
+| | lines added | lines deleted |
+|---|---|---|
+| `program.rs`, `host.rs`, `presses.rs` | 57 | 41 |
+| `page.rs`, `reads.rs` | 77 | 45 |
+| `prosopon-counter`, with its `Cargo.toml` | 21 | 13 |
+| together | 155 | 99 |
+
+More than half of the 56 lines come from `reads.rs`. The model of a page that only reads is a pair today; as
+its own state the page becomes a struct with a constructor and a `Clone` written by hand, since a derive
+would ask `Clone` of what the page draws. The rest is the second `impl` that each program needs, with a
+clock, an input and an output, and the clock that `Runtime` must hold. Eighteen other programs, those of the
+tests among them, would each gain such an `impl`. Eleven of them have a model whose type another crate
+declares, ten of these the standard library, and each needs a type of its own before `Machine` can be
+written for it. The author of a page would import `clocked` and write `Events` and `Tick`, which say nothing
+about a page. The gain would be that the laws of §9 run on a program. What decides what a reader sees is
+`Runtime`, whose laws are in `viewtree`'s tests and would stay.
 
 **A tree of machines.** Each clock's program is a tree: the runner is the root, machines own children as
 fields, values flow down as inputs and messages up as outputs; a backward edge between siblings goes
@@ -445,7 +475,7 @@ frame's clock and sampled at the frame's time.
 
 ## 8. The page today, and the host's effects
 
-`viewtree::Program` is a machine on the event clock (§3), and **all of it stays**: a part on another
+`viewtree::Program` means a machine on the event clock (§3), and **all of it stays**: a part on another
 clock becomes a buffer end; `Frames` and `At` become behaviours the painter samples; a widget's state
 becomes a private field. The host's effect vocabulary, `Effect<A, P, X>` in
 `crates/prosopon/src/effect.rs`, should become local host verbs plus one seam. **Local verbs:** `Timer`,
@@ -573,7 +603,8 @@ the unmet bound `<Reads as Machine>::In<'t> = u32`, which names the mismatch.
    and its own tests need no Typst.
 3. **The browser host.** Built: a page's program and a machine on the audio thread of the browser, with
    `Sends` and a `Queue` between them (§4, §14); the [looper](https://github.com/fulfilium/flooper) runs so.
-   Not built: `Program` as a machine on the event clock (§3), and the effect vocabulary of §8 with its one `Decide` seam to the store.
+   `Program` keeps its own trait (§3). Not built: the effect vocabulary of §8 with its one `Decide` seam to
+   the store.
 
 ## 14. How a page and a sound meet
 
