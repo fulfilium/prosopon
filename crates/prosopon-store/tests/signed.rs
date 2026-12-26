@@ -2,16 +2,20 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use prodrome::declared::{Declaration, Declared};
-use prodrome::event::{Actor, Envelope, Hash, parse_event, seal_hash};
+use prodrome::declared::{Datum, Declaration, Declared};
+use prodrome::event::{Actor, Envelope, Hash, seal_hash};
 use prodrome::exchange::{Letter, SignedReport};
 use prodrome::genesis::{Genesis, mk_genesis};
+use prodrome::literal::{Datetime, Value, print_literal};
 use prodrome::policy::{Proven, Untrusted};
 use prodrome::sign::{PublicKey, Secret, mk_key_revoked};
 use proptest::collection::vec;
 use proptest::prelude::*;
 use prosopon::kept::Thing;
-use prosopon_store::signed::{Holder, Letters, Shelf, added};
+use prosopon_store::shelf::Recorded;
+use prosopon_store::signed::{Answer, Shelf, Writer, added, meet, person};
+use viewtree::replica::Store as _;
+use viewtree::state::{Holder, ObjectKey, Part, Said, Standing, Writers};
 
 /// A note has a place, and a later note at a place replaces the ones it rests on.
 const SCHEMA: &str = "Schema(key='place', events=(\
@@ -19,78 +23,156 @@ const SCHEMA: &str = "Schema(key='place', events=(\
     Field(name='actor', type=Text()), Field(name='words', type=Text()))),), registers=(\
     Register(name='words', order=Discrete(), inflationary=False, writes=(Write(event='Noted', field='words'),)),))";
 
+/// The notes. A program that is `ELSEWHERE` has another word for one, and reads none of these.
+struct Notes<const ELSEWHERE: bool>;
+
+impl<const ELSEWHERE: bool> Part for Notes<ELSEWHERE> {
+    type Value = BTreeMap<String, String>;
+    /// A place, and the words there.
+    type Event = (String, String);
+    type Key = String;
+    const WRITERS: Writers = Writers::MultiValue;
+    fn apply(value: &mut Self::Value, (place, words): &Self::Event) {
+        value.insert(place.clone(), words.clone());
+    }
+    fn key((place, _): &Self::Event) -> String {
+        place.clone()
+    }
+}
+
+impl<const ELSEWHERE: bool> Notes<ELSEWHERE> {
+    const NOTED: &str = if ELSEWHERE { "Seen" } else { "Noted" };
+}
+
+impl<const ELSEWHERE: bool> Recorded for Notes<ELSEWHERE> {
+    type Kind = Declared;
+    fn vocabulary() -> Result<Declaration, String> {
+        let schema = SCHEMA.replace("Noted", Self::NOTED);
+        Declaration::admit(&schema).map_err(|refusal| refusal.detail)
+    }
+    fn print((place, words): &Self::Event, at: Datetime, actor: &str) -> Result<String, String> {
+        let at = print_literal(&Value::Datetime(at));
+        let noted = Self::NOTED;
+        Ok(format!(
+            "{noted}(place='{place}', at={at}, actor='{actor}', words='{words}')"
+        ))
+    }
+    fn event(noted: &Declared) -> Option<Self::Event> {
+        let [Datum::Text(place), _, _, Datum::Text(words)] = noted.data() else {
+            return None;
+        };
+        Some((place.clone(), words.clone()))
+    }
+}
+
+type Here = Shelf<Notes<false>>;
+
 const LIMIT: usize = 64 << 10;
 
 fn secret(of: char) -> Secret {
     Secret::new(&of.to_string().repeat(64)).expect("a seed")
 }
 
-fn schema() -> Declaration {
-    Declaration::admit(SCHEMA).unwrap_or_else(|refusal| panic!("{}", refusal.detail))
-}
-
 fn begun() -> Genesis {
     mk_genesis("notes", &"0".repeat(32)).expect("a genesis")
-}
-
-/// The shelf of the holder of `me`, who trusts the root `a` and believes the reports of `them`.
-fn shelf(me: char, them: &[char]) -> Shelf<Declared> {
-    let root = secret('a');
-    let keys = [("ada", 'b'), ("bo", 'c')]
-        .map(|(actor, of)| (Actor::new(actor).expect("an actor"), secret(of).public()));
-    let first = added(&begun(), &root, &keys);
-    let others = them.iter().map(|them| secret(*them).public());
-    Shelf::new(
-        schema(),
-        begun(),
-        secret(me),
-        [root.public()],
-        first,
-        others,
-    )
-}
-
-fn note(shelf: &mut Shelf<Declared>, actor: &str, place: &str, words: &str) -> Hash {
-    let text = format!(
-        "Noted(place='{place}', at=datetime(2026, 1, 1, 9, 0, 0), actor='{actor}', words='{words}')"
-    );
-    let event = parse_event::<Declared>(&schema(), &text).expect("a note");
-    shelf.seal(event).expect("sealed")[0]
 }
 
 fn root() -> PublicKey {
     secret('a').public()
 }
 
-fn names(shelf: &Shelf<Declared>) -> Vec<Hash> {
+fn key(of: char) -> Holder {
+    person(&secret(of).public())
+}
+
+/// The holder of `me`. The root gave Ada the key `b` and Bo the key `c`. Everybody else says that they are Ada.
+fn writer(me: char, letter: usize) -> Writer {
+    let actor = if me == 'c' { "bo" } else { "ada" };
+    Writer {
+        actor: Actor::new(actor).expect("an actor"),
+        secret: secret(me),
+        root: root(),
+        epoch: 0,
+        letter,
+    }
+}
+
+/// The shelf of the holder of `me`, who believes the reports of `them`.
+fn cut(me: char, them: &[char], letter: usize) -> Here {
+    let keys = [("ada", 'b'), ("bo", 'c')]
+        .map(|(actor, of)| (Actor::new(actor).expect("an actor"), secret(of).public()));
+    let first = added(&begun(), &secret('a'), &keys);
+    let others = them.iter().map(|them| secret(*them).public());
+    Shelf::new(writer(me, letter), begun(), first, [], others).expect("the schema admits")
+}
+
+fn shelf(me: char, them: &[char]) -> Here {
+    cut(me, them, LIMIT)
+}
+
+fn note(shelf: &mut Here, place: &str, words: &str) -> Hash {
+    let ObjectKey(name) = shelf
+        .seal(&(place.to_owned(), words.to_owned()), 0)
+        .expect("sealed");
+    Hash::new(name.as_str()).expect("a name")
+}
+
+fn names(shelf: &Here) -> Vec<Hash> {
     let writes = shelf.by(&root()).expect("read");
     writes.iter().map(|write| write.name).collect()
 }
 
-fn latest(shelf: &Shelf<Declared>) -> BTreeSet<Hash> {
+fn latest(shelf: &Here) -> BTreeSet<Hash> {
     let writes = shelf.latest(&root()).expect("read");
     writes.iter().map(|write| write.name).collect()
 }
 
-fn with(shelf: &Shelf<Declared>, name: Hash) -> BTreeSet<Holder> {
-    let writes = shelf.by(&root()).expect("read");
-    let write = writes.into_iter().find(|write| write.name == name);
-    write.expect("the write is proved").with
+fn standings(shelf: &Here) -> BTreeMap<ObjectKey, Standing> {
+    let own = shelf.own().expect("read");
+    own.into_iter().map(|own| (own.key, own.standing)).collect()
 }
 
-fn to(letters: Letters) -> Vec<Letter<SignedReport>> {
-    letters.into_values().collect()
+/// Who has said that they have the person's own write `name`.
+fn with(shelf: &Here, name: Hash) -> BTreeSet<Holder> {
+    let standing = standings(shelf).remove(&ObjectKey(name.to_hex()));
+    let Standing { device, others } = standing.expect("the write is the person's own");
+    let others = others.into_iter();
+    let said = others.map(|(key, said)| (Holder::Other(key), said));
+    said.chain([(Holder::Device, device)])
+        .filter(|(_, said)| *said == Said::Has)
+        .map(|(holder, _)| holder)
+        .collect()
 }
 
-/// Carries `letters` to `to`, and each answer back, until nobody answers. It gives how many letters went.
-fn talk(from: &mut Shelf<Declared>, to_: &mut Shelf<Declared>, letters: Letters) -> usize {
-    let (mut carried, mut went, mut here, mut there) = (to(letters), 0, from, to_);
-    while !carried.is_empty() {
-        went += carried.len();
-        assert!(went < 20, "the two answer without end");
-        carried = to(there.exchange(carried, LIMIT).expect("exchanged"));
-        std::mem::swap(&mut here, &mut there);
-    }
+/// What the shelf now says to `holder`.
+fn says<const E: bool>(shelf: &Shelf<Notes<E>>, holder: &Holder) -> Vec<Thing> {
+    let letters = shelf.letters().expect("read").remove(holder);
+    let letters = letters.into_iter().flatten();
+    letters.map(|letter| letter.thing).collect()
+}
+
+/// The line to `holder` takes what the shelf says to it.
+fn posts(shelf: &mut Here, holder: &Holder) -> Vec<Thing> {
+    let things = says(shelf, holder);
+    let took = things.clone();
+    let took = Answer::Took { things: took };
+    shelf.join(holder, &took).expect("joins");
+    things
+}
+
+fn hears(shelf: &mut Here, from: &Holder, things: Vec<Thing>) {
+    shelf.join(from, &Answer::Heard { things }).expect("joins");
+}
+
+fn opens(shelf: &mut Here, holder: &Holder, things: Vec<Thing>) {
+    shelf
+        .join(holder, &Answer::Opened { things })
+        .expect("joins");
+}
+
+fn talk<const E: bool>(one: &mut Here, other: &mut Shelf<Notes<E>>) -> usize {
+    let went = meet(one, other).expect("they talk");
+    assert!(went < 20, "{went} letters");
     went
 }
 
@@ -98,59 +180,38 @@ fn talk(from: &mut Shelf<Declared>, to_: &mut Shelf<Declared>, letters: Letters)
 /// next one goes.
 #[test]
 fn what_a_letter_brought_can_be_read_before_the_next() {
-    let mut ada = shelf('b', &['c']);
-    let mut bo = Shelf::new(
-        schema(),
-        begun(),
-        secret('c'),
-        [root()],
-        [],
-        [secret('b').public()],
-    );
+    let mut ada = cut('b', &['c'], 3 << 10);
+    let them = [secret('b').public()];
+    let mut bo: Here = Shelf::new(writer('c', LIMIT), begun(), [], [], them).expect("admits");
     for n in 0..60 {
-        note(&mut ada, "ada", &format!("place {n}"), &"x".repeat(600));
+        note(&mut ada, &format!("place {n}"), &"x".repeat(600));
     }
-    let mut letters = to(ada.greet(3 << 10).expect("a letter"));
     while names(&bo).len() < 60 {
         let before = names(&bo).len();
-        letters = to(bo.exchange(letters, LIMIT).expect("exchanged"));
+        hears(&mut bo, &key('b'), posts(&mut ada, &key('c')));
         assert!(names(&bo).len() > before, "nothing after {before}");
-        letters = to(ada.exchange(letters, 3 << 10).expect("exchanged"));
     }
 }
 
 /// Ada and Bo had the history from Cy and never from each other, and it is longer than a letter.
 #[test]
 fn two_that_share_a_long_history_through_a_third_get_everything() {
+    let small = 2 << 10;
     let (mut ada, mut bo, mut cy) = (
-        shelf('b', &['c', 'd']),
-        shelf('c', &['b', 'd']),
+        cut('b', &['c', 'd'], small),
+        cut('c', &['b', 'd'], small),
         shelf('d', &['b', 'c']),
     );
     for n in 0..40 {
-        note(&mut ada, "ada", "door", &n.to_string());
+        note(&mut ada, "door", &n.to_string());
     }
-    let greeting = ada.greet(LIMIT).expect("a letter");
-    talk(&mut ada, &mut cy, greeting);
-    let greeting = bo.greet(LIMIT).expect("a letter");
-    talk(&mut bo, &mut cy, greeting);
+    meet(&mut ada, &mut cy).expect("they talk");
+    meet(&mut bo, &mut cy).expect("they talk");
     for n in 0..40 {
-        note(&mut ada, "ada", "gate", &n.to_string());
-        note(&mut bo, "bo", "roof", &n.to_string());
+        note(&mut ada, "gate", &n.to_string());
+        note(&mut bo, "roof", &n.to_string());
     }
-    let limit = 2 << 10;
-    let mut letters = to(ada.greet(limit).expect("a letter"));
-    let (mut here, mut there) = (&mut ada, &mut bo);
-    for _ in 0..100 {
-        if latest(here).len() == 3 && latest(here) == latest(there) {
-            break;
-        }
-        letters = to(there.exchange(letters, limit).expect("exchanged"));
-        std::mem::swap(&mut here, &mut there);
-        if letters.is_empty() {
-            letters = to(here.greet(limit).expect("a letter"));
-        }
-    }
+    meet(&mut ada, &mut bo).expect("they talk");
     assert_eq!(latest(&ada).len(), 3);
     assert_eq!(latest(&ada), latest(&bo));
 }
@@ -158,56 +219,69 @@ fn two_that_share_a_long_history_through_a_third_get_everything() {
 #[test]
 fn a_write_is_with_whoever_has_said_that_they_have_it() {
     let (mut ada, mut bo) = (shelf('b', &['c']), shelf('c', &['b']));
-    let bo_key = Holder::Key(secret('c').public());
-    let name = note(&mut ada, "ada", "door", "closed");
+    let name = note(&mut ada, "door", "closed");
     assert_eq!(with(&ada, name), BTreeSet::new());
 
-    let greeting = ada.greet(LIMIT).expect("a letter");
+    let letters = posts(&mut ada, &key('c'));
+    assert_eq!(says(&ada, &key('c')), [], "it goes once");
     assert_eq!(with(&ada, name), BTreeSet::new(), "sent is not had");
-    talk(&mut ada, &mut bo, greeting);
-    assert_eq!(with(&ada, name), [bo_key.clone()].into());
+    hears(&mut bo, &key('b'), letters);
+    let letters = posts(&mut bo, &key('b'));
+    hears(&mut ada, &key('c'), letters);
+    assert_eq!(with(&ada, name), [key('c')].into());
     assert_eq!(names(&bo), [name]);
 
-    ada.kept(&ada.unkept());
-    assert_eq!(with(&ada, name), [Holder::Device, bo_key.clone()].into());
+    posts(&mut ada, &Holder::Device);
+    assert_eq!(with(&ada, name), [Holder::Device, key('c')].into());
 
     // Bo starts again with nothing: what he has reported once stays reported, and he is given the store again.
     let mut again = shelf('c', &['b']);
-    let greeting = again.greet(LIMIT).expect("a letter");
-    talk(&mut again, &mut ada, greeting);
-    assert_eq!(with(&ada, name), [Holder::Device, bo_key].into());
+    talk(&mut again, &mut ada);
+    assert_eq!(with(&ada, name), [Holder::Device, key('c')].into());
     assert_eq!(names(&again), [name]);
 }
 
 #[test]
 fn a_change_without_its_signature_is_with_nobody() {
     let mut ada = shelf('b', &['c']);
-    let name = note(&mut ada, "ada", "door", "closed");
+    let name = note(&mut ada, "door", "closed");
     let change = ada.held().print(&name).expect("held");
-    ada.kept(&[Thing::from(change)]);
+    let things = vec![Thing::from(change)];
+    ada.join(&Holder::Device, &Answer::Took { things })
+        .expect("joins");
     assert_eq!(with(&ada, name), BTreeSet::new());
 }
 
+/// A letter is taken by the line and never arrives. The write after it goes alone, and when the line of either side
+/// opens again, the lost one goes too.
 #[test]
 fn a_write_that_was_lost_goes_when_either_side_connects_again() {
     for from_ada in [true, false] {
         let (mut ada, mut bo) = (shelf('b', &['c']), shelf('c', &['b']));
-        let greeting = ada.greet(LIMIT).expect("a letter");
-        talk(&mut ada, &mut bo, greeting);
-        let lost = note(&mut ada, "ada", "door", "red");
-        let _: Letters = ada.tell(&[lost]).expect("a letter");
-        let told = note(&mut ada, "ada", "roof", "blue");
-        let letters = ada.tell(&[told]).expect("a letter");
-        assert_eq!(to(letters)[0].prints.len(), 1);
-
-        let (again, other) = if from_ada {
-            (&mut ada, &mut bo)
-        } else {
-            (&mut bo, &mut ada)
+        talk(&mut ada, &mut bo);
+        note(&mut ada, "door", "red");
+        posts(&mut ada, &key('c'));
+        note(&mut ada, "roof", "blue");
+        let [second] = &posts(&mut ada, &key('c'))[..] else {
+            panic!("one letter")
         };
-        let greeting = again.greet(LIMIT).expect("a letter");
-        talk(again, other, greeting);
+        let second = second.text().expect("a text");
+        let second = Letter::<SignedReport>::parse(second).expect("a letter");
+        assert_eq!(second.prints.len(), 2, "the change and its signature");
+
+        if from_ada {
+            opens(&mut ada, &key('c'), Vec::new());
+        } else {
+            opens(&mut bo, &key('b'), Vec::new());
+        }
+        for _ in 0..3 {
+            let letters = posts(&mut ada, &key('c'));
+            hears(&mut bo, &key('b'), letters);
+            let letters = posts(&mut bo, &key('b'));
+            hears(&mut ada, &key('c'), letters);
+        }
         assert_eq!(latest(&bo), latest(&ada), "from ada: {from_ada}");
+        assert_eq!(latest(&bo).len(), 2);
     }
 }
 
@@ -216,56 +290,42 @@ fn a_write_that_was_lost_goes_when_either_side_connects_again() {
 #[test]
 fn a_write_the_device_keeps_goes_after_the_page_is_loaded_again() {
     let (mut ada, mut bo) = (shelf('b', &['c']), shelf('c', &['b']));
-    let name = note(&mut ada, "ada", "door", "closed");
-    let device = ada.unkept();
-    ada.kept(&device);
+    let name = note(&mut ada, "door", "closed");
+    let device = posts(&mut ada, &Holder::Device);
 
-    let greeting = to(ada.greet(LIMIT).expect("a letter"));
-    let new = greeting[0].print();
+    let greeting = &says(&ada, &key('c'))[0];
+    let new = greeting.text().expect("a text");
     let old = new.replace("Begin(", "Report(");
     assert_ne!(old, new);
     Letter::<SignedReport>::parse(&old).expect_err("the word is gone");
 
     let mut again = shelf('b', &['c']);
-    again.join(&device);
+    opens(&mut again, &Holder::Device, device);
     assert_eq!(with(&again, name), [Holder::Device].into());
-    let greeting = again.greet(LIMIT).expect("a letter");
-    talk(&mut again, &mut bo, greeting);
+    talk(&mut again, &mut bo);
     assert_eq!(names(&bo), [name]);
 }
 
 #[test]
 fn two_programs_that_share_nothing_end_each_exchange() {
-    // Eve's program reads no note: the text of each is no object there. Its store has another genesis.
-    let other = Declaration::admit(&SCHEMA.replace("Noted", "Seen"))
-        .unwrap_or_else(|refusal| panic!("{}", refusal.detail));
     let elsewhere = mk_genesis("elsewhere", &"1".repeat(32)).expect("a genesis");
-    let mut eve: Shelf<Declared> = Shelf::new(
-        other,
-        elsewhere,
-        secret('d'),
-        [root()],
-        [],
-        [secret('b').public()],
-    );
+    let them = [secret('b').public()];
+    let mut eve: Shelf<Notes<true>> =
+        Shelf::new(writer('d', LIMIT), elsewhere, [], [], them).expect("admits");
     let mut ada = shelf('b', &['d']);
-    note(&mut ada, "ada", "door", "closed");
-    let greeting = ada.greet(LIMIT).expect("a letter");
-    talk(&mut ada, &mut eve, greeting);
+    note(&mut ada, "door", "closed");
     for _ in 0..3 {
-        let due = ada.due(LIMIT).expect("letters");
-        assert!(talk(&mut ada, &mut eve, due) <= 3);
-        let due = eve.due(LIMIT).expect("letters");
-        assert!(talk(&mut eve, &mut ada, due) <= 3);
+        assert!(talk(&mut ada, &mut eve) <= 6);
+        assert_eq!(says(&ada, &key('d')), []);
+        assert_eq!(says(&eve, &key('b')), []);
     }
 }
 
 #[test]
 fn a_stranger_is_answered_and_not_believed() {
     let (mut ada, mut bo) = (shelf('b', &[]), shelf('c', &['b']));
-    let name = note(&mut ada, "ada", "door", "closed");
-    let greeting = bo.greet(LIMIT).expect("a letter");
-    talk(&mut bo, &mut ada, greeting);
+    let name = note(&mut ada, "door", "closed");
+    talk(&mut bo, &mut ada);
     assert_eq!(names(&bo), [name]);
     assert_eq!(with(&ada, name), BTreeSet::new());
 }
@@ -274,12 +334,10 @@ fn a_stranger_is_answered_and_not_believed() {
 #[test]
 fn a_write_that_the_root_does_not_prove_is_not_read() {
     let (mut eve, mut bo) = (shelf('d', &['c']), shelf('c', &['d']));
-    let kept = note(&mut bo, "bo", "door", "closed");
-    let greeting = bo.greet(LIMIT).expect("a letter");
-    talk(&mut bo, &mut eve, greeting);
-    note(&mut eve, "ada", "door", "open");
-    let greeting = eve.greet(LIMIT).expect("a letter");
-    talk(&mut eve, &mut bo, greeting);
+    let kept = note(&mut bo, "door", "closed");
+    talk(&mut bo, &mut eve);
+    note(&mut eve, "door", "open");
+    talk(&mut eve, &mut bo);
     assert_eq!(bo.held().objects().len(), eve.held().objects().len());
     assert_eq!(names(&bo), [kept]);
     assert_eq!(latest(&bo), [kept].into());
@@ -288,27 +346,17 @@ fn a_write_that_the_root_does_not_prove_is_not_read() {
 #[test]
 fn a_report_does_not_grow_with_the_store() {
     let (mut ada, mut bo) = (shelf('b', &['c']), shelf('c', &['b']));
-    for at in 0..120 {
-        let (mine, actor) = [(&mut ada, "ada"), (&mut bo, "bo")]
-            .into_iter()
-            .nth(at % 2)
-            .expect("two");
-        note(mine, actor, "door", &at.to_string());
-        if at % 10 == 0 {
-            let greeting = ada.greet(LIMIT).expect("a letter");
-            talk(&mut ada, &mut bo, greeting);
+    for at in 0..60 {
+        note(&mut ada, "door", &(2 * at).to_string());
+        note(&mut bo, "door", &(2 * at + 1).to_string());
+        if at % 5 == 0 {
+            talk(&mut ada, &mut bo);
         }
-        assert!(
-            ada.held().tips().len() < 80,
-            "{} tips",
-            ada.held().tips().len()
-        );
+        let tips = ada.held().tips().len();
+        assert!(tips < 80, "{tips} tips");
     }
-    assert_eq!(
-        ada.held()
-            .verify(&Proven::new(Untrusted::none(), [root()], ada.held())),
-        []
-    );
+    let policy = Proven::new(Untrusted::none(), [root()], ada.held());
+    assert_eq!(ada.held().verify(&policy), []);
 }
 
 /// One step of a run: who writes and where, or a join of the two.
@@ -338,13 +386,12 @@ proptest! {
         for (at, step) in run.into_iter().enumerate() {
             match step {
                 Step::Write(who, place) => {
-                    let name = note(&mut both[who], ["ada", "bo"][who], place, &at.to_string());
+                    let name = note(&mut both[who], place, &at.to_string());
                     replaced.extend(seen[who].insert(place, [name].into()).unwrap_or_default());
                 }
                 Step::Join => {
                     let [ada, bo] = &mut both;
-                    let greeting = ada.greet(LIMIT).expect("a letter");
-                    talk(ada, bo, greeting);
+                    talk(ada, bo);
                     let [ada, bo] = &mut seen;
                     for (place, names) in bo.iter() {
                         ada.entry(place).or_default().extend(names);
@@ -375,17 +422,15 @@ proptest! {
         for (at, step) in run.into_iter().enumerate() {
             match step {
                 Step::Write(who, place) => {
-                    note(&mut both[who], ["ada", "bo"][who], place, &at.to_string());
+                    note(&mut both[who], place, &at.to_string());
                 }
                 Step::Join => {
                     let [ada, bo] = &mut both;
-                    let greeting = ada.greet(LIMIT).expect("a letter");
-                    talk(ada, bo, greeting);
+                    talk(ada, bo);
                 }
             }
-            let things = both[0].unkept();
-            both[0].kept(&things);
-            prop_assert!(both[0].unkept().is_empty());
+            let things = posts(&mut both[0], &Holder::Device);
+            prop_assert_eq!(says(&both[0], &Holder::Device), []);
             for thing in things {
                 prop_assert!(device.insert(thing), "a thing is kept once");
             }
@@ -393,13 +438,11 @@ proptest! {
         let things: Vec<Thing> = device.into_iter().collect();
         let (one, two) = things.split_at(cut.min(things.len()));
         let mut again = shelf('b', &['c']);
-        again.join(two);
-        again.join(one);
+        opens(&mut again, &Holder::Device, two.to_vec());
+        opens(&mut again, &Holder::Device, one.to_vec());
         prop_assert_eq!(again.held(), both[0].held());
-        for name in names(&both[0]) {
-            prop_assert_eq!(with(&again, name), with(&both[0], name));
-        }
-        prop_assert!(things.is_empty() || again.unkept().is_empty());
+        prop_assert_eq!(standings(&again), standings(&both[0]));
+        prop_assert!(things.is_empty() || says(&again, &Holder::Device).is_empty());
     }
 }
 
@@ -407,8 +450,10 @@ proptest! {
 #[derive(Debug, Clone)]
 enum Arrival {
     Write(usize, &'static str),
-    /// Ada, Bo or Eve sends what it has, at most this much in a letter. Eve's key is one that the root did not give.
-    Greet(usize, usize),
+    /// The line of Ada, Bo or Eve opens. Eve's key is one that the root did not give.
+    Open(usize),
+    /// The line of one of them takes what it has to say, and it is on its way.
+    Post(usize),
     /// A letter that is on its way arrives. It can arrive again.
     Deliver(prop::sample::Index),
     /// One object of Bo's arrives alone, so what it rests on can come after it.
@@ -421,21 +466,21 @@ enum Arrival {
 
 fn arrivals() -> impl Strategy<Value = Vec<Arrival>> {
     let place = prop::sample::select(vec!["door", "gate"]);
-    let limit = prop::sample::select(vec![700, LIMIT]);
     let step = prop_oneof![
         4 => (0..3_usize, place).prop_map(|(who, at)| Arrival::Write(who, at)),
-        3 => (0..3_usize, limit).prop_map(|(who, limit)| Arrival::Greet(who, limit)),
+        1 => (0..3_usize).prop_map(Arrival::Open),
+        4 => (0..3_usize).prop_map(Arrival::Post),
         4 => any::<prop::sample::Index>().prop_map(Arrival::Deliver),
         2 => any::<prop::sample::Index>().prop_map(Arrival::Hand),
         2 => Just(Arrival::Keep),
         1 => Just(Arrival::Revoke),
         1 => Just(Arrival::Junk),
     ];
-    vec(step, 0..24)
+    vec(step, 0..30)
 }
 
 /// The revocation of Bo's key over what `shelf` has, and the root's signature of it.
-fn revoked(shelf: &Shelf<Declared>) -> [Thing; 2] {
+fn revoked(shelf: &Here) -> [Thing; 2] {
     let genesis = seal_hash(&Envelope::<Declared>::Genesis(begun()));
     let tips = shelf.held().tips().into_iter().collect();
     let actor = Actor::new("bo").expect("an actor");
@@ -449,78 +494,129 @@ fn revoked(shelf: &Shelf<Declared>) -> [Thing; 2] {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(10))]
+    #![proptest_config(ProptestConfig::with_cases(8))]
 
     /// A shelf keeps its proofs and grows them. After each arrival it reads the same as one that is made at once from
-    /// everything it has, so the kept proofs are those of what it holds and of what each holder has.
+    /// everything it has, so the kept proofs are those of what it holds and of what each holder has. What a holder has
+    /// said of a write never shrinks. When the lines open again, whatever was lost arrives.
     #[test]
-    fn a_grown_shelf_reads_as_one_made_from_all_it_has(run in arrivals()) {
+    fn a_shelf_reads_by_what_it_has_and_not_how_it_came(
+        run in arrivals(),
+        limit in prop::sample::select(vec![700, LIMIT]),
+    ) {
         let keys = ['b', 'c', 'd'];
-        let mut all = [shelf('b', &['c']), shelf('c', &['b']), shelf('d', &['b'])];
-        // The letters on their way, each with the one it is for.
-        let mut mail: Vec<(usize, Letter<SignedReport>)> = Vec::new();
+        let mut all = [('b', ['c']), ('c', ['b']), ('d', ['b'])]
+            .map(|(me, them)| cut(me, &them, limit));
+        // The letters on their way, each with who sent it and who it is for.
+        let mut mail: Vec<(usize, usize, Thing)> = Vec::new();
         let mut device: Vec<Thing> = Vec::new();
-        let post = |mail: &mut Vec<_>, letters: Letters| {
-            for (key, letter) in letters {
-                let to_ = keys.iter().position(|of| secret(*of).public() == key);
-                mail.push((to_.expect("one of the three"), letter));
-            }
-        };
         for (at, step) in run.into_iter().enumerate() {
+            let before = standings(&all[0]);
             match step {
                 Arrival::Write(who, place) => {
-                    let actor = ["ada", "bo", "ada"][who];
-                    note(&mut all[who], actor, place, &at.to_string());
+                    note(&mut all[who], place, &at.to_string());
                 }
-                Arrival::Greet(who, limit) => {
-                    let letters = all[who].greet(limit).expect("letters");
-                    post(&mut mail, letters);
+                Arrival::Open(who) => {
+                    for them in keys {
+                        opens(&mut all[who], &key(them), Vec::new());
+                    }
+                }
+                Arrival::Post(who) => {
+                    for (reader, them) in keys.into_iter().enumerate() {
+                        let letters = posts(&mut all[who], &key(them));
+                        mail.extend(letters.into_iter().map(|letter| (who, reader, letter)));
+                    }
                 }
                 Arrival::Deliver(pick) => {
                     if !mail.is_empty() {
-                        let (to_, letter) = mail[pick.index(mail.len())].clone();
-                        let answers = all[to_].exchange([letter], LIMIT).expect("exchanged");
-                        post(&mut mail, answers);
+                        let (from, reader, letter) = mail[pick.index(mail.len())].clone();
+                        hears(&mut all[reader], &key(keys[from]), vec![letter]);
                     }
                 }
                 Arrival::Hand(pick) => {
-                    let things = all[1].unkept();
+                    let things = says(&all[1], &Holder::Device);
                     let thing = things[pick.index(things.len())].clone();
-                    all[0].join(std::slice::from_ref(&thing));
+                    hears(&mut all[0], &Holder::Device, vec![thing.clone()]);
                     device.push(thing);
                 }
-                Arrival::Keep => {
-                    let things = all[0].unkept();
-                    all[0].kept(&things);
-                    device.extend(things);
-                }
+                Arrival::Keep => device.extend(posts(&mut all[0], &Holder::Device)),
                 Arrival::Revoke => {
-                    let things = revoked(&all[0]);
-                    all[0].join(&things);
+                    let things = revoked(&all[0]).to_vec();
+                    hears(&mut all[0], &Holder::Device, things.clone());
                     device.extend(things);
                 }
-                Arrival::Junk => all[0].join(&[Thing::from(b"no object".to_vec())]),
+                Arrival::Junk => {
+                    let junk = Thing::from(b"no object".to_vec());
+                    hears(&mut all[0], &Holder::Device, vec![junk]);
+                }
             }
             let ada = &all[0];
+            let now = standings(ada);
+            for (write, before) in &before {
+                prop_assert!(before.device <= now[write].device);
+                for (holder, said) in &before.others {
+                    prop_assert!(*said <= now[write].others[holder]);
+                }
+            }
             let mut everything = device.clone();
-            everything.extend(ada.unkept());
+            everything.extend(says(ada, &Holder::Device));
             let mut fresh = shelf('b', &['c']);
-            fresh.join(&everything);
+            opens(&mut fresh, &Holder::Device, everything);
             let mut on_device = shelf('b', &['c']);
-            on_device.join(&device);
+            opens(&mut on_device, &Holder::Device, device.clone());
             prop_assert_eq!(names(ada), names(&fresh));
             prop_assert_eq!(latest(ada), latest(&fresh));
-            for name in names(ada) {
-                let mut held = with(ada, name);
-                let here = held.remove(&Holder::Device);
-                let mut read = with(&fresh, name);
-                read.remove(&Holder::Device);
-                prop_assert_eq!(held, read, "who else has {}", name.to_hex());
-                let kept = names(&on_device).contains(&name)
-                    && with(&on_device, name).contains(&Holder::Device);
-                prop_assert_eq!(here, kept, "the device has {}", name.to_hex());
+            let (fresh, on_device) = (standings(&fresh), standings(&on_device));
+            for (write, standing) in now {
+                prop_assert_eq!(&standing.others, &fresh[&write].others);
+                let kept = on_device.get(&write).is_some_and(Standing::kept);
+                prop_assert_eq!(standing.kept(), kept);
             }
         }
+        let [ada, bo, _] = &mut all;
+        meet(ada, bo).expect("they talk");
+        prop_assert_eq!(names(ada), names(bo));
+        prop_assert!(standings(ada).values().all(Standing::arrived));
+        prop_assert!(standings(bo).values().all(Standing::arrived));
+    }
+
+    /// The same answers in any order, and any of them twice, give each write the same standing.
+    #[test]
+    fn a_standing_does_not_know_the_order_of_the_answers(
+        writes in 1..5_usize,
+        order in vec(any::<prop::sample::Index>(), 0..24),
+    ) {
+        let mut ada = cut('b', &['c'], 700);
+        let mut bo = shelf('c', &['b']);
+        for n in 0..writes {
+            note(&mut ada, "door", &n.to_string());
+        }
+        let mut asked = ada.clone();
+        let mut answers = Vec::new();
+        for thing in posts(&mut asked, &Holder::Device) {
+            answers.push((Holder::Device, Answer::Took { things: vec![thing] }));
+        }
+        loop {
+            let letters = posts(&mut asked, &key('c'));
+            if letters.is_empty() {
+                break;
+            }
+            hears(&mut bo, &key('b'), letters);
+            let things = posts(&mut bo, &key('b'));
+            hears(&mut asked, &key('c'), things.clone());
+            answers.push((key('c'), Answer::Heard { things }));
+        }
+        let picked = order.iter().map(|pick| pick.index(answers.len()));
+        let picked: Vec<usize> = picked.collect();
+        let once: BTreeSet<usize> = picked.iter().copied().collect();
+        let mut again = ada.clone();
+        for (shelf, order) in [(&mut ada, picked), (&mut again, once.into_iter().collect())] {
+            for at in order {
+                let (from, answer) = &answers[at];
+                shelf.join(from, answer).expect("joins");
+            }
+        }
+        prop_assert_eq!(standings(&ada), standings(&again));
     }
 }
 
@@ -528,10 +624,9 @@ proptest! {
 #[test]
 fn a_report_is_kept_as_a_line_of_names() {
     let (mut ada, mut bo) = (shelf('b', &['c']), shelf('c', &['b']));
-    ada.kept(&ada.unkept());
-    let greeting = ada.greet(LIMIT).expect("a letter");
-    talk(&mut ada, &mut bo, greeting);
-    let [report] = &ada.unkept()[..] else {
+    posts(&mut ada, &Holder::Device);
+    talk(&mut ada, &mut bo);
+    let [report] = &says(&ada, &Holder::Device)[..] else {
         panic!("one report")
     };
     let line = report.text().expect("a text");
