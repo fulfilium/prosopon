@@ -7,7 +7,7 @@ import grow from "./grow"
 import names from "./names"
 
 export namespace sourcefield {
-  // The class `viewtree::export_driven!` makes of `sourcefield::SourceField`.
+  // The class `viewtree::export_machine!` makes of `sourcefield::SourceField`.
   export type Machine = { reading(): string; step(event: string): string; free(): void }
 
   // Answers an ask. It always answers: a worker that is slow or broken answers `Unanswered`.
