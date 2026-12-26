@@ -94,7 +94,7 @@ clock's request goes on as before, because it is the only way a page hears of ot
 | `heads` in an answer | a report |
 | `Object { hash, text, refused }` | a text. The refusals are a map from name to words beside the letter. |
 | `Gap::{Going, KeptHere, Refused}` | `Standing`, which says it for each holder. Being offline is `Network`, and `KnownPart::mark` reads both. |
-| `Syncing::Send { objects, readings }` | `Syncing::Send { letter, readings }`, and the letter says what this side holds |
+| `Syncing::Send { objects, readings }` | `Syncing::Send { letter, readings }`, and the letter says what this side holds. A holder that refused it is told `Listen` |
 
 `under` and `descends` stay. They ask about the heads a value was computed at, which has nothing to do with holders.
 

@@ -6,7 +6,7 @@
 //! 3. A source that is equal is never started again: a slot's starts are the steps its source moved.
 //! 4. A diff is the stops in slot order, then the starts in slot order, and applied it equals the
 //!    subscriptions it was asked for.
-//! 5. The diff of two maps is the map of the diff, when different slots keep different names, so a program that is a
+//! 5. The diff of two maps is the map of the diff, when different slots and sources stay different and slots keep their order, so a program that is a
 //!    part of a larger one starts and stops what it would alone.
 
 use proptest::prelude::*;

@@ -4,7 +4,7 @@ The design of `viewtree::live`, written before its code and corrected with it. I
 
 ## The application first
 
-This is what the author of the talk writes. A person's stage is a sum, and one case has a talk.
+This is what the author of the talk writes, with `…` for what does not concern the shared part. A person's stage is a sum, and one case has a talk.
 
 ```rust
 #[derive(Parts)]
@@ -31,11 +31,12 @@ impl Room {
 
 // update
 Msg::Talk(msg) => if let Some(room) = stage.room_mut() { room.talk.step(msg) },
-Msg::Send(at) => room.talk.step(live::Msg::Write(Says::Said { text }, at)),
+Msg::Send(at) => room.talk.step(live::Msg::Write(Update::over::<TalkSaid>([Says::Said { text }]), at)),
 Msg::TryNow => room.talk.step(live::Msg::Heard(Spoken::Other(room.them(), Heard::Online))),
 
 // subscriptions
-own.chain(room.talk.sources().map(|slot| Slot::Talk(room.seat.id(), slot), |source| Sub::Talk(room.seat.mail(), source)))
+let talk = room.talk.sources().map(|slot| Slot::Talk(room.seat.id(), slot), |source| Sub::Talk(room.seat.mail(), source));
+own.iter().chain(talk.iter()).map(|(slot, sub)| (slot.clone(), sub.clone())).collect()
 
 // unanswered
 room.talk.unanswered()
@@ -44,9 +45,9 @@ room.talk.unanswered()
 match room.talk.known() { Ok(known) => messages(known), Err(words) => stopped(words) }
 match room.talk.other(&room.them()) {
     Ok(Reach::Here) | Err(_) => None,
-    Ok(Reach::Trying) => Some(line("Trying…", [])),
-    Ok(Reach::Away | Reach::Garbled) => Some(line(AWAY, [try_now()])),
-    Ok(Reach::Refused(words)) => Some(line(words, [try_now()])),
+    Ok(Reach::Trying(_)) => Some(line("Trying…", [])),
+    Ok(Reach::Failed(Fault::Away | Fault::Garbled)) => Some(line(AWAY, [try_now()])),
+    Ok(Reach::Failed(Fault::Refused(words))) => Some(line(words, [try_now()])),
 }
 ```
 
@@ -62,7 +63,7 @@ What the talk no longer has, compared with the application at the head of its dr
 
 `Live<S>` depends on the state `S: Shared` alone. It has no act, view, effects or clock, because none of them are shared. A write is given with its instant, since the program that holds the clock is the one that writes.
 
-`Paged<G>` is `Live<G::State>` together with what `G` adds: the page's own parts, `init`, `act`, `view`, and the instant that `now` reads. The private `Running` and `Life` are gone. So there is one structure, and the page that fills the whole program is built from it. **No declaration of a page changes**: `Page`, `Writes`, `Writing` and `Expresses` stay as they are, and the example and the recipes keep their code.
+`Paged<G>` is `Live<G::State>` together with what `G` adds: the page's own parts, `init`, `act`, `view`, and the instant that `now` reads. So there is one structure, and the page that fills the whole program is built from it. **No declaration of a page changes**: `Page`, `Writes`, `Writing` and `Expresses` stay as they are. The example and the recipes changed in three other places: a store begins with its vocabulary (3c), a kept root says whose it is (3b), and a refused keep is an `Unkept`. The formatter breaks some of those longer lines, so their code is a few lines longer.
 
 **The law.** Let `i` put a talk into a case of the outer state, and let `j`, `k` and `l` put its messages, slots and sources into the outer ones. The outer program is right when
 
@@ -70,11 +71,11 @@ What the talk no longer has, compared with the application at the head of its dr
     sources (i t)     = map k l (sources t)
     unanswered (i t)  = unanswered t
 
-and when a message `j m` changes nothing in a state that has no talk. In words: the talk inside the case does what it does alone. The property test runs one random list of messages through `Live` alone and through a two-case program, and compares all four readings after each message. `Paged` is checked by the same law, with `i` the page that has only the talk.
+and when a message `j m` changes nothing in a state that has no talk. In words: the talk inside the case does what it does alone. The property test runs one random list of messages through `Live` alone and through a two-case program, and compares every reading after each message. The laws of `Paged` in `crates/viewtree/tests/page.rs` are the ones that it had before `Live`.
 
-**Another talk in the same case.** A person leaves a talk and takes another, and an answer that the first one asked for comes while the second runs. It cannot arrive, when the slot names the talk: `Slot::Talk(id, live::Slot)`. Then the two sources have different slots, so `Subs::diff` stops the first one, `Asks::stop` forgets its handle, and `Asks::resolve` finds nothing for that handle from then on, because a number is never given twice. If the slot names only the holder, both talks have one slot and one handle, and the answer would arrive; so the name of the talk belongs in the slot, and the documentation of `viewtree::live` says it. `what_was_asked_for_one_talk_is_not_heard_by_the_next` in `crates/viewtree/tests/live.rs` holds it.
+**Another talk in the same case.** A person leaves a talk and takes another, and an answer that the first one asked for comes while the second runs. It cannot arrive, when the slot names the talk: `Slot::Talk(id, live::Slot)`. Then the two sources have different slots, so `Subs::diff` stops the first one, `Asks::stop` forgets its handle, and `Asks::resolve` finds nothing for that handle from then on, because a number is never given twice. If the slot names only the holder, both talks have one slot and one handle, and the answer would arrive; so the name of the talk belongs in the slot, and the documentation of `viewtree::live` says it. `what_was_asked_for_one_talk_is_not_heard_by_the_next` in `crates/viewtree/tests/live.rs` holds it. The browser's line to a holder can serve both talks with one object, so `line.ts` opens a new stream for a source with another handle, and drops the answer to what was posted before: "the next source has a stream of its own" in `web/test/line.test.ts`.
 
-**What the maps must be.** `Subs::map(slot, source)` keeps identity and composition, and `diff (map a) (map b) = map (diff a b)`, so putting a talk into a case never restarts a source. That holds when `slot` is injective, which the constructor of a case always is. Effects are a `Vec` and need no map, and `Node::map` exists.
+**What the maps must be.** `Subs::map(slot, source)` keeps identity and composition, and `diff (map a) (map b) = map (diff a b)`, so putting a talk into a case never restarts a source. That holds when `slot` and `source` are injective and `slot` keeps the order, as the constructor of a case does. Effects are a `Vec` and need no map, and `Node::map` exists.
 
 **Why not `clocked::Machine`.** It is the same idea, and the law above is the one its `Part` has: a parent's event names the child that it is for. But a `Machine` steps once for each tick of a `Clock` and has one output for each input. The shared parts step when a holder answers, and what they ask for is a set of sources that stand, compared with the set before. To make `Live` a `Machine`, its clock would have to be invented and its sources sent as an output that the outer program compares again. `Live` keeps the shape (`start`, `step`, readings) and not the trait.
 
@@ -89,32 +90,25 @@ and when a message `j m` changes nothing in a state that has no talk. In words: 
 **Meaning.** For each holder there is one value, which is what its line last said:
 
 ```rust
-pub enum Reach<W> {
-    /// Nothing has failed since it last answered, or since the page began, or since the letter that it refused became
-    /// another one.
-    Here,
-    /// It was away or refused, and is asked again.
-    Trying,
-    Away,
-    /// It answered with what does not read.
-    Garbled,
-    /// It answered that it will not take the letter, and why.
-    Refused(W),
-}
+/// What was wrong with a holder. `W` is why it takes nothing.
+pub enum Fault<W> { Away, Garbled, Refused(W) }
+
+/// Where a holder is, as its source last said it.
+pub enum Reach<W> { Here, Failed(Fault<W>), Trying(Fault<W>) }
 ```
 
-`W` differs between the device and the others, because they cannot refuse for the same reasons. The device has `Unkept { NoRoom, Barred }`; another holder has its own words. `Live` holds one `Reach<Unkept>` for the device and a `Reach<String>` for each other holder. What a holder says is a `Spoken`: `Device(Heard<A, Unkept>)` or `Other(name, Heard<A, String>)`. So a device that answers with a server's words, or a server that is `Barred`, cannot be written, and no program guesses the kind from the words. A host speaks before anybody knows which holder a source is for, so `live::Slot::hears` is the one place where its reason becomes the holder's own, or nothing.
+`Here` is a holder of which nothing has failed since it last answered. `Trying` is one that is asked again after a fault, and it keeps the fault. `W` differs between the device and the others, because they cannot refuse for the same reasons. The device has `Unkept { NoRoom, Barred }`; another holder has its own words. `Live` holds one `Reach<Unkept>` for the device and a `Reach<String>` for each other holder. What a holder says is a `Spoken`: `Device(Heard<A, Unkept>)` or `Other(name, Heard<A, String>)`. So a device that answers with a server's words, or a server that is `Barred`, cannot be written, and no program guesses the kind from the words. A host speaks before anybody knows which holder a source is for, so `live::Slot::hears` is the one place where its reason becomes the holder's own, or nothing.
 
 **Things of the device that do not read.** They are heard like any answer, and the page goes on. The foot says "This device kept something that this page cannot read, so it may be missing here.", which is not the line for a lost connection. A message written then is not shown as kept until the device took it. `a_device_whose_things_do_not_read_is_told_as_that` in `crates/viewtree/tests/page.rs` holds both. `Garbled` comes from an answer whose JSON does not read, and from things that a judged shelf cannot take. A `signed::Shelf` still leaves out, one by one, each thing that is no object of its store, because a device holds the application's own things as well.
 
 This replaces the set `away` and the `Option` `unkept`. Everything that was read from those two is derived:
 
-- `KnownPart::network`, which rows use, is offline when another holder is `Away` or `Refused`.
-- The foot's line about a refused keep stands while the device's value is `Refused` and one of the person's writes has no holder.
+- `KnownPart::network`, which rows use, is offline when another holder is `Failed`, for any fault. So an ordinary page says "Offline" also when its server refused the letter, as it did before; a program that wants the server's words reads `other(name)`.
+- The foot's line about a refused keep stands while the device's fault is `Refused`, also while it is asked again, and one of the person's writes has no holder. The line of a device that does not read stands through a try in the same way. So neither line blinks every five seconds.
 
 `Unkept` lives in `viewtree`, and `prosopon::Keeping` is `Kept` or `Unkept(Unkept)`. The words of a refused keep are in `gap`, next to the other words of the foot, and no longer in TypeScript.
 
-**The foot.** `Live` has no view, so it draws none. `Paged` draws the foot. A program that holds a `Live` draws its own, with `gap::pinned` and `gap::line`, which are public. There is no switch to turn the foot off.
+**The foot.** `Live` has no view, so it draws none. `Paged` draws the foot. A program that holds a `Live` draws its own, with `gap::pinned` and `gap::line`, and `Live::waits` gives it the words that a page would say. There is no switch to turn the foot off.
 
 ## 3. Three faults, and their repairs
 
@@ -155,7 +149,7 @@ Neither repair is built. Repair 1 is measured; repair 2 is an estimate. Neither 
 
 ## What went
 
-`Running`, `Life`, `away`, `unkept`, the public `Model::known` on a page (now `Live::known`), `Recorded::vocabulary`, `whose` on a keep, `device.NOT_KEPT`. In the application: the empty view, `now`, `Write`, `Network` and `after`, the guess at `NoRoom`, and the arms that read the host's inputs.
+`Life`, the set `away` and the `Option` `unkept`, the public `Model::known` on a page (now `Live::known`), `Recorded::vocabulary`, `whose` on a keep, `device.NOT_KEPT`. In the application: the empty view, `now`, `Write`, `Network` and `after`, the guess at `NoRoom`, and the arms that read the host's inputs.
 
 One thing in the application stays. It hides the device's line until the seat is kept, and it reads whether the device has everything. Both come from the page's own facts that must be written together with the store's, which is a decision of its own.
 
