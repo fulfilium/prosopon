@@ -210,7 +210,7 @@ app.scene("a control reached with Tab stands clear of the head and the foot, and
   }
 
   // Forwards, each begins 10 px below the top of the foot, or lies half behind it, and ends above it with its ring.
-  for (const [from, to, whole] of [["row", "between", "#between"], ["between", "box", "#box"]]) {
+  for (const [from, to, whole] of [["first", "row", ".prosopon-item"], ["row", "between", "#between"], ["between", "box", "#box"]]) {
     for (const half of [false, true]) {
       await app.page.evaluate(`(() => {
         const at = document.querySelector(${JSON.stringify(whole)}).getBoundingClientRect(), foot = document.querySelector("[data-foot]").getBoundingClientRect()
@@ -219,8 +219,10 @@ app.scene("a control reached with Tab stands clear of the head and the foot, and
       })()`);
       await app.page.press("Tab");
       const [id, clear] = await drawn<[string, number]>(`(() => {
-        const e = document.activeElement, ring = getComputedStyle(e)
-        return [e.id, Math.round(document.querySelector("[data-foot]").getBoundingClientRect().top - e.getBoundingClientRect().bottom - parseFloat(ring.outlineWidth) - parseFloat(ring.outlineOffset))]
+        const e = document.activeElement, whole = document.querySelector(${JSON.stringify(whole)}), ring = getComputedStyle(e)
+        // A row's ring is inside it.
+        const reach = e === whole ? parseFloat(ring.outlineWidth) + parseFloat(ring.outlineOffset) : 0
+        return [e.id, Math.round(document.querySelector("[data-foot]").getBoundingClientRect().top - whole.getBoundingClientRect().bottom - reach)]
       })()`);
       assert.equal(id, to);
       assert.ok(clear >= 0, `${to}, ${half ? "half" : "all"} behind: the ring ends ${-clear} px under the foot`);

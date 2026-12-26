@@ -193,10 +193,13 @@ export namespace floor {
       { passive: true, capture: true },
     )
     window.addEventListener("resize", publish)
-    // A box to write in that is reached by Tab is scrolled for its caret alone, so the rest may stay under the head or
-    // the foot.
+    // The browser scrolls to what takes the focus by Tab, but of a box to write in it shows the caret alone, and a row
+    // draws its ring around all of itself and not around its button: what wears the ring is brought into view whole.
     window.addEventListener("keyup", e => {
-      if (e.key === "Tab" && e.target instanceof HTMLTextAreaElement) e.target.scrollIntoView({ block: "nearest" })
+      if (e.key !== "Tab" || !(e.target instanceof Element)) return
+      const row = e.target.matches(names.at(".item-open, .unfolds-title")) ? e.target.closest(names.at(".item, .unfolds-head")) : null
+      const ringed = e.target instanceof HTMLTextAreaElement ? e.target : row
+      ringed?.scrollIntoView({ block: "nearest" })
     })
     sources.viewport(publish)
     // Read once the caller has drawn what it says it about.
