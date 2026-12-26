@@ -348,16 +348,14 @@ impl<R: Recorded> Shelf<R> {
     /// The store that `genesis` begins, as `writer` has it. `first` has the objects that every program of this person
     /// makes again. `roots` are the other keys that the shelf trusts to say whose a key is: it reads under each of them
     /// and under the writer's. `others` are the keys whose reports are believed.
-    ///
-    /// # Errors
-    /// The schema cannot be admitted.
     pub fn new(
+        vocabulary: <R::Kind as Schema>::Vocabulary,
         writer: Writer,
         genesis: Genesis,
         first: impl IntoIterator<Item = Envelope<R::Kind>>,
         roots: impl IntoIterator<Item = PublicKey>,
         others: impl IntoIterator<Item = PublicKey>,
-    ) -> Result<Self, String> {
+    ) -> Self {
         let genesis = Envelope::Genesis(genesis);
         let roots: BTreeSet<PublicKey> = roots.into_iter().chain([writer.root.clone()]).collect();
         let unheard = || Other {
@@ -366,7 +364,7 @@ impl<R: Recorded> Shelf<R> {
             part: Part::new(&roots),
         };
         let mut shelf = Self {
-            vocabulary: R::vocabulary()?,
+            vocabulary,
             genesis: seal_hash(&genesis),
             writer,
             held: Part::new(&roots),
@@ -380,7 +378,7 @@ impl<R: Recorded> Shelf<R> {
         let first = first.map(|object| (seal_hash(&object), object)).collect();
         shelf.held.grow(first, &shelf.checks);
         shelf.follow();
-        Ok(shelf)
+        shelf
     }
 
     /// This program, as a holder of another person's store.

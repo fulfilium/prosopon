@@ -12,7 +12,7 @@ use viewtree::{Answer, Handle, Node, Parts, Text, view};
 
 use crate::added::Added;
 use crate::row::{Row, RowId, Rows, Said};
-use crate::tasks::{Event, Tasks};
+use crate::tasks::{Event, Tasks, vocabulary};
 use crate::{Ask, Effect, Wire};
 
 /// How long the clock waits between two lines of the feed (ms).
@@ -84,7 +84,7 @@ impl TryFrom<Seed> for Flags {
             store,
         }: Seed,
     ) -> Result<Self, String> {
-        Shelf::new(&actor, epoch, &store).map(Self)
+        Shelf::new(&vocabulary()?, &actor, epoch, &store).map(Self)
     }
 }
 

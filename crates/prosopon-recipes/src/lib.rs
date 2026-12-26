@@ -16,6 +16,7 @@ use components::{
     Inset, Keyed, Opener, Said, Sheet, Tick, Tone, Typed, action_sheet, button, checkbox, chips,
     choice, column, entry, field, halves, item, label, list, numbered, page, row, rows, section,
 };
+use prodrome::schema::headed::Constructors;
 use prodrome_json::FromJson;
 use prosopon::never::Never;
 use prosopon::{Keeping, Reply, ToastKind};
@@ -576,7 +577,12 @@ fn one(known: &Known<Recipes>, id: &str, recipe: &Recipe, over: &Over) -> Node<A
 
 impl Writes for Recipes {
     fn replica(flags: &Flags) -> <Self as Shared>::Replica {
-        let shelf = Shelf::new(&flags.actor, flags.epoch, &flags.store);
+        let shelf = Shelf::new(
+            &Constructors::default(),
+            &flags.actor,
+            flags.epoch,
+            &flags.store,
+        );
         RecipesReplica {
             store: shelf.expect("the page's own objects"),
             book: Computes::tab(),

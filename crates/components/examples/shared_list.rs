@@ -9,7 +9,7 @@ use components::{
 };
 use prodrome::literal::codec::Literal;
 use prodrome::schema::Schema;
-use prodrome::schema::headed::Event;
+use prodrome::schema::headed::{Constructors, Event};
 use prosopon::never::Never;
 use prosopon_store::office::Office;
 use prosopon_store::records::{self, Change, Entry, Kept, Records};
@@ -147,7 +147,7 @@ impl Page for Shop {
 
 impl Writes for Shop {
     fn replica((actor, epoch, store): &Flags) -> <Self as Shared>::Replica {
-        let shelf = Shelf::new(actor, *epoch, store);
+        let shelf = Shelf::new(&Constructors::default(), actor, *epoch, store);
         ShopReplica {
             store: shelf.expect("the page's own objects"),
             items: Computes::tab(),
@@ -197,7 +197,10 @@ fn open() -> Result<Office<Items>, String> {
             count: NonZeroU32::MIN,
         }),
     };
-    Ok(Office::open("shopping", "office", 0, [milk])?.judging(keeps_milk))
+    Ok(
+        Office::open(&Constructors::default(), "shopping", "office", 0, [milk])?
+            .judging(keeps_milk),
+    )
 }
 
 /// The flags a tab starts from, as JSON.

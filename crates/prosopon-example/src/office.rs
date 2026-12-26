@@ -11,7 +11,7 @@ use prodrome::schema::side::Side;
 use prosopon_store::office::Office;
 
 use crate::added::Added;
-use crate::tasks::{Event, Tasks};
+use crate::tasks::{Event, Tasks, vocabulary};
 
 /// When the seed tasks were written, in ms since 1970: the first moment of 2026 in UTC.
 const SEEDED: u64 = 1_767_225_600_000;
@@ -45,9 +45,11 @@ pub fn open() -> Result<Office<Tasks>, String> {
         id: id.to_owned(),
         title: title.to_owned(),
     });
-    Ok(Office::<Tasks>::open("example", "ada", SEEDED, tasks)?
-        .judging(closed)
-        .reading::<Added>(ADDED))
+    Ok(
+        Office::<Tasks>::open(&vocabulary()?, "example", "ada", SEEDED, tasks)?
+            .judging(closed)
+            .reading::<Added>(ADDED),
+    )
 }
 
 /// The office's words for a lifecycle write about the closed task.

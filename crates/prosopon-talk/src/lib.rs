@@ -52,9 +52,6 @@ impl Part for Said {
 
 impl Recorded for Said {
     type Kind = Declared;
-    fn vocabulary() -> Result<Declaration, String> {
-        Declaration::admit(SCHEMA).map_err(|refusal| refusal.detail)
-    }
     fn print((id, words): &Self::Event, at: Datetime, actor: &str) -> Result<String, String> {
         let at = print_literal(&Value::Datetime(at));
         let words = print_literal(&Value::str(words.as_str()));
@@ -143,8 +140,9 @@ impl Talk {
         let keys = [(actor("ada")?, ada.public()), (actor("bo")?, bo.public())];
         let first = [begins.clone()].into_iter();
         let first = first.chain(added(&start, &root, &keys)).collect();
+        let vocabulary = Declaration::admit(SCHEMA).map_err(|refusal| refusal.detail)?;
         let whole = written(
-            &Said::vocabulary()?,
+            &vocabulary,
             first,
             seal_hash(&begins),
             [&ada, &bo],
@@ -158,7 +156,14 @@ impl Talk {
                 epoch: 0,
                 letter: 64 << 10,
             };
-            Shelf::<Said>::new(writer, start.clone(), whole.clone(), [], [other.public()])
+            Ok::<_, String>(Shelf::<Said>::new(
+                vocabulary.clone(),
+                writer,
+                start.clone(),
+                whole.clone(),
+                [],
+                [other.public()],
+            ))
         };
         let (mut ada_side, mut bo_side) = (copy("ada", &ada, &bo)?, copy("bo", &bo, &ada)?);
         // Ada then knows that Bo has the talk.

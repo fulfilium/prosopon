@@ -32,9 +32,6 @@ use crate::covers::refusals;
 /// A shared part whose events are written in a Prodrome schema.
 pub trait Recorded: Part {
     type Kind: Schema;
-    /// # Errors
-    /// The schema cannot be admitted.
-    fn vocabulary() -> Result<<Self::Kind as Schema>::Vocabulary, String>;
     /// The print of `event`, made by `actor` at `at`.
     ///
     /// # Errors
@@ -276,11 +273,16 @@ impl<R: Recorded> Shelf<R> {
     ///
     /// # Errors
     /// The texts have no honest reading.
-    pub fn new(actor: &str, epoch: u64, opening: &Stored) -> Result<Self, String> {
+    pub fn new(
+        vocabulary: &<R::Kind as Schema>::Vocabulary,
+        actor: &str,
+        epoch: u64,
+        opening: &Stored,
+    ) -> Result<Self, String> {
         let mut shelf = Self {
             actor: actor.to_owned(),
             epoch,
-            texts: Texts::of(&R::vocabulary()?, BTreeMap::new(), BTreeMap::new())?,
+            texts: Texts::of(vocabulary, BTreeMap::new(), BTreeMap::new())?,
             server: Peer::new([]),
             part: PhantomData,
         };

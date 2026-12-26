@@ -205,10 +205,6 @@ impl<R: Kept> Part for Records<R> {
 impl<R: Kept> Recorded for Records<R> {
     type Kind = Event<Entry<R>>;
 
-    fn vocabulary() -> Result<<Self::Kind as Schema>::Vocabulary, String> {
-        Ok(<<Self::Kind as Schema>::Vocabulary as Default>::default())
-    }
-
     fn print(change: &Change<R>, at: Datetime, actor: &str) -> Result<String, String> {
         let actor = Actor::new(actor).map_err(|refused| refused.to_string())?;
         let Ok(event) = Event::new(change.id.clone(), at, actor, change.entry.clone());
@@ -237,6 +233,7 @@ impl<R: Kept> Folded<Self> for Records<R> {
 #[cfg(test)]
 mod tests {
     use prodrome::literal::codec::Literal;
+    use prodrome::schema::headed::Constructors;
     use proptest::prelude::*;
     use viewtree::replica::Store;
 
@@ -285,7 +282,7 @@ mod tests {
             at in 0..1000_u64,
         ) {
             let genesis = genesis::<Records<Count>>("example.test").expect("prints");
-            let mut shelf = Shelf::<Records<Count>>::new("ada", 7, &genesis).expect("reads");
+            let mut shelf = Shelf::<Records<Count>>::new(&Constructors::default(), "ada", 7, &genesis).expect("reads");
             let write = Change { id, entry: record.map_or(Entry::Remove, Entry::Put) };
             let key = shelf.seal(&write, at).expect("seals");
             let read: Vec<_> = shelf
