@@ -20,7 +20,8 @@ export namespace line {
   export type Posted = { readonly type: "Done" | "Unreached" } | { readonly type: "Refused"; readonly words: string }
 
   // What brings things to a holder and back. It holds nothing for the page and orders nothing: what is lost is posted
-  // again when the stream opens again, and what comes twice is taken once. `post` does not reject.
+  // again when the stream opens again, and what comes twice is taken once. `post` does not reject, and it settles in a
+  // limited time: one letter is posted at a time, so a request that nobody answers holds back every letter after it.
   export type Carrier = {
     readonly post: (things: readonly Root[]) => Promise<Posted>
     readonly listen: (ear: Ear) => () => void
