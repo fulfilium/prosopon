@@ -99,6 +99,8 @@ interface Link {
   back: ServerResponse[];
   down: string[];
   stream: { readonly from: string; readonly answers: ServerResponse } | null;
+  /** Opens the stream that the page has asked for. */
+  opens: (() => void) | null;
 }
 
 const site = built("talk");
@@ -120,15 +122,22 @@ async function serve(links: Readonly<Record<Who, Link>>): Promise<string> {
     }
     const link = links[new URL(asked.headers.referer ?? "").searchParams.get("place") as Who];
     if (asked.method === "GET") {
-      answers.writeHead(200, { ...ONCE, "content-type": "text/event-stream" });
-      answers.write("retry: 1\n\n");
       const stream = { from: path, answers };
-      link.stream = stream;
-      return answers.on("close", () => void (link.stream === stream && (link.stream = null)));
+      const opens = (): void => {
+        link.opens = null;
+        link.stream = stream;
+        answers.writeHead(200, { ...ONCE, "content-type": "text/event-stream" });
+        answers.write("retry: 1\n\n");
+      };
+      link.opens = opens;
+      return answers.on("close", () => {
+        if (link.stream === stream) link.stream = null;
+        if (link.opens === opens) link.opens = null;
+      });
     }
     let body = "";
     asked.on("data", chunk => (body += chunk.toString()));
-    asked.on("end", () => link.up.push({ to: path, body: JSON.parse(body), answers }));
+    asked.on("end", () => link.up.push({ to: path, body, answers }));
   });
   await new Promise<void>(ready => server.listen(0, "127.0.0.1", ready));
   servers.push(server);
@@ -262,6 +271,11 @@ function read(line: Line): unknown[] {
   return [{ type: type === "Shown" ? "Asked" : type, ...(name === undefined ? {} : { name }), ...Object.fromEntries(parts) }];
 }
 
+// `LettersPage` listens to the device first and to the other person second.
+const OTHER = 1;
+/** The line that says that the stream is open. */
+const isOpen = ({ type, reply, body }: Line): boolean => type === "Reply" && JSON.parse(String(reply)).ask === OTHER && JSON.parse(String(body)).type === "Opened";
+
 const onTheirWay = (links: Readonly<Record<Who, Link>>): readonly string[] =>
   WHO.flatMap(who => [
     ...links[who].up.map((_, n) => JSON.stringify({ Request: [who, n] })),
@@ -278,7 +292,7 @@ async function until(holds: () => boolean, what: () => string): Promise<void> {
 
 for (const [name, steps] of Object.entries(tapes))
   app.scene(name, async () => {
-    const link = (): Link => ({ up: [], back: [], down: [], stream: null });
+    const link = (): Link => ({ up: [], back: [], down: [], stream: null, opens: null });
     const links: Readonly<Record<Who, Link>> = { Ada: link(), AdaToo: link(), Bo: link() };
     const origin = await serve(links);
     for (const who of WHO) await tabs[who].navigate("about:blank");
@@ -291,10 +305,19 @@ for (const [name, steps] of Object.entries(tapes))
       if ("Open" in happens) known[happens.Open] = 0;
       if ("Close" in happens) known[happens.Close] = 0;
       for (const who of WHO) {
-        const expected = (lines[who] ?? []).flatMap(read);
+        const told = (lines[who] ?? []).filter(line => read(line).length > 0);
+        const expected = told.flatMap(read);
         const wanted = known[who] + expected.length;
-        // What is missing or too much shows in the comparison.
-        if (expected.length > 0) await tabs[who].waitFor(`window.heard?.length >= ${wanted}`, { timeout: 4000 }).catch(() => {});
+        // The device answers when it can, and the server opens the stream when the tape says so.
+        for (const [before, line] of told.entries())
+          if (isOpen(line)) {
+            await tabs[who].waitFor(`window.heard?.length >= ${known[who] + before}`, { timeout: 4000 }).catch(() => {});
+            await until(() => links[who].opens !== null, () => `${at}: ${who} asks for no stream`);
+            links[who].opens?.();
+          }
+        // What is missing or too much shows in the comparison. A stream that cannot open is given up after three tries,
+        // which are three seconds apart.
+        if (expected.length > 0) await tabs[who].waitFor(`window.heard?.length >= ${wanted}`, { timeout: 15_000 }).catch(() => {});
         const heard = await tabs[who].evaluate<readonly Line[]>(`(window.heard ?? []).slice(${known[who]})`);
         assert.deepEqual(heard.flatMap(read), expected, `${at}: what ${who} heard and asked`);
         known[who] = wanted;
