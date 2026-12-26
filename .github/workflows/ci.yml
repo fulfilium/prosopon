@@ -1,4 +1,8 @@
 name: CI
+# A pull request's run says which kind it was, so that a count of runs can tell them apart. A push's is empty, which
+# leaves the default name.
+run-name: >-
+  ${{ github.event_name == 'pull_request' && format('{0}: {1}', github.event.pull_request.draft && 'draft parts' || 'whole check', github.event.pull_request.title) || '' }}
 
 on:
   # `ready_for_review` beside the three default ones: a draft that is marked ready gets the whole run on the same head.
