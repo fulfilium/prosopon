@@ -1,6 +1,6 @@
 # A page's shared parts inside a program that has more cases
 
-A design note for the second pull request on holders. No code of it is written yet. It answers three requests: a page inside one case of a sum, what a page knows of each holder, and three faults of the line. It also says where the 18 ms of "device took" go.
+A design note for the second pull request on holders. Its design is accepted, and the pull request builds it commit by commit. It answers three requests: a page inside one case of a sum, what a page knows of each holder, and three faults of the line. It also says where the 18 ms of "device took" go.
 
 ## The application first
 
@@ -18,7 +18,7 @@ pub struct Room { seat: Seat, talk: Live<Talk>, typed: String }
 pub enum Stage { Nobody(Fresh), Seated(Box<Room>), /* … */ }
 
 pub enum Msg { Talk(live::Msg<Talk>), Send(Moment), TryNow, /* … */ }
-pub enum Slot { Own(OwnSlot), Talk(live::Slot) }
+pub enum Slot { Own(OwnSlot), Talk(MailId, live::Slot) }
 pub enum Sub { Own(OwnSub), Talk(Mail, live::Source<Vec<Root>>) }
 
 impl Room {
@@ -32,21 +32,21 @@ impl Room {
 // update
 Msg::Talk(msg) => if let Some(room) = stage.room_mut() { room.talk.step(msg) },
 Msg::Send(at) => room.talk.step(live::Msg::Write(Says::Said { text }, at)),
-Msg::TryNow => room.talk.step(live::Msg::Heard(room.them(), Heard::Online)),
+Msg::TryNow => room.talk.step(live::Msg::Heard(Spoken::Other(room.them(), Heard::Online))),
 
 // subscriptions
-own.chain(room.talk.sources().map(Slot::Talk, |source| Sub::Talk(room.seat.mail(), source)))
+own.chain(room.talk.sources().map(|slot| Slot::Talk(room.seat.id(), slot), |source| Sub::Talk(room.seat.mail(), source)))
 
 // unanswered
 room.talk.unanswered()
 
 // view
 match room.talk.known() { Ok(known) => messages(known), Err(words) => stopped(words) }
-match room.talk.reach(&room.them()) {
-    Reach::Here => None,
-    Reach::Trying => Some(line("Trying…", [])),
-    Reach::Away => Some(line(AWAY, [try_now()])),
-    Reach::Refused(words) => Some(line(words, [try_now()])),
+match room.talk.other(&room.them()) {
+    Ok(Reach::Here) | Err(_) => None,
+    Ok(Reach::Trying) => Some(line("Trying…", [])),
+    Ok(Reach::Away) => Some(line(AWAY, [try_now()])),
+    Ok(Reach::Refused(words)) => Some(line(words, [try_now()])),
 }
 ```
 
@@ -57,8 +57,8 @@ What the talk no longer has, compared with the application at the head of its dr
 **Meaning.** The shared parts of a state, while they run, are a machine:
 
     start : Replica → Live
-    step  : Live → Msg → Live            Msg = Write(event, instant) + Undo(instant) + Heard(holder, answer)
-    known, sources, unanswered, reach : Live → …     readings
+    step  : Live → Msg → Live            Msg = Write(event, instant) + Undo(instant) + Heard(what a holder said)
+    known, sources, unanswered, device, other : Live → …     readings
 
 `Live<S>` depends on the state `S: Shared` alone. It has no act, view, effects or clock, because none of them are shared. A write is given with its instant, since the program that holds the clock is the one that writes.
 
@@ -71,6 +71,8 @@ What the talk no longer has, compared with the application at the head of its dr
     unanswered (i t)  = unanswered t
 
 and when a message `j m` changes nothing in a state that has no talk. In words: the talk inside the case does what it does alone. The property test runs one random list of messages through `Live` alone and through a two-case program, and compares all four readings after each message. `Paged` is checked by the same law, with `i` the page that has only the talk.
+
+**Another talk in the same case.** A person leaves a talk and takes another, and an answer that the first one asked for comes while the second runs. It cannot arrive, when the slot names the talk: `Slot::Talk(id, live::Slot)`. Then the two sources have different slots, so `Subs::diff` stops the first one, `Asks::stop` forgets its handle, and `Asks::resolve` finds nothing for that handle from then on, because a number is never given twice. If the slot names only the holder, both talks have one slot and one handle, and the answer would arrive; so the name of the talk belongs in the slot, and the documentation of `viewtree::live` says it. `what_was_asked_for_one_talk_is_not_heard_by_the_next` in `crates/viewtree/tests/live.rs` holds it.
 
 **What the maps must be.** `Subs::map(slot, source)` is new. It keeps identity and composition, and `diff (map a) (map b) = map (diff a b)`, so putting a talk into a case never restarts a source. That holds when `slot` is injective, which the constructor of a case always is. Effects are a `Vec` and need no map, and `Node::map` exists.
 
@@ -98,12 +100,14 @@ pub enum Reach<W> {
 }
 ```
 
-`W` differs between the device and the others, because they cannot refuse for the same reasons. The device has `Unkept { NoRoom, Barred }`; another holder has its own words. `Live` holds one `Reach<Unkept>` for the device and a map from each other holder to a `Reach<String>`. `Heard` takes the same parameter. So a device that answers with a server's words, or a server that is `Barred`, cannot be written, and no program guesses the kind from the words.
+`W` differs between the device and the others, because they cannot refuse for the same reasons. The device has `Fault { Unkept(Unkept), Unread }`, where `Unkept { NoRoom, Barred }` is what it can answer and `Unread` is that its answer does not read; another holder has its own words. `Live` holds one `Reach<Fault>` for the device and a `Reach<String>` for each other holder. What a holder says is a `Spoken`: `Device(Heard<A, Unkept>)` or `Other(name, Heard<A, String>)`. So a device that answers with a server's words, or a server that is `Barred`, cannot be written, and no program guesses the kind from the words. A host speaks before anybody knows which holder a source is for, so `live::Slot::hears` is the one place where its reason becomes the holder's own, or nothing.
+
+**Things of the device that do not read.** They are heard like any answer, and the page goes on. The foot says "This device kept something that this page cannot read, so it may be missing here.", which is not the line for a lost connection. A message written then is not shown as kept until the device took it. `a_device_whose_things_do_not_read_is_told_as_that` in `crates/viewtree/tests/page.rs` holds both. `Unread` comes from an answer whose JSON does not read, and from things that a judged shelf cannot take. A `signed::Shelf` still leaves out, one by one, each thing that is no object of its store, because a device holds the application's own things as well.
 
 This replaces the set `away` and the `Option` `unkept`. Everything read from those two today is derived:
 
-- `KnownPart::reach`, which rows use, is offline when another holder is `Away` or `Refused`. That is today's reading, and its two-valued type gets the name `Network`, since `Reach` is taken by the general one.
-- The foot's line about a refused keep stands while the device's value is `Refused` and one of the person's writes has no holder. That is today's rule too.
+- `KnownPart::network`, which rows use, is offline when another holder is `Away` or `Refused`. That is the reading that `KnownPart::reach` had.
+- The foot's line about a refused keep stands while the device's value is `Refused(Unkept)` and one of the person's writes has no holder. That is today's rule too.
 
 `Unkept` lives in `viewtree`, and `prosopon::Keeping` becomes `Kept` or `Unkept(Unkept)`. The words of a refused keep move from `device.NOT_KEPT` in TypeScript to `gap`, next to the other words of the foot.
 
@@ -139,7 +143,7 @@ I timed the parts of one step in the application's own test, at 1,000 messages, 
 
 - **The copy and its drop are about 40 % of the step.** `Runtime::heard` keeps the model from before the update, in case the new picture has to wait. Nearly all of the model is the shelf, and a clone of the shelf copies every object and proof.
 - **Repair 1: share what does not change.** The objects and proofs go behind an `Rc`, and a part is copied when it changes. "Device took" leaves the held objects as they were and changes the device's part only, so that one part is still copied. This moves some of the copy into the update, which is why the update grows. In the trial the whole step fell by about a fifth, and the tests of `prosopon-store` pass. To remove the last copy, Prodrome's `Dag` would have to share its structure, which is a change to another repository.
-- **Repair 2: make a letter only for the holder it concerns.** `Store::letters` makes and signs the letter of every holder on each answer. In a profile of 200 messages this was about a sixth of the step. An answer of the device changes no letter to the other person. I have not tried this repair, and I want your view before I choose it: it needs a statement from the store of which holders an answer touched, and I do not want a cache.
+- **Repair 2: make a letter only for the holder it concerns.** `Store::letters` makes and signs the letter of every holder on each answer. In a profile of 200 messages this was about a sixth of the step. An answer of the device changes no letter to the other person. I have not tried this repair: it needs a statement from the store of which holders an answer touched, and I do not want a cache.
 - **The application's own share.** Its row names, made as hexadecimal text for each row on each view, were about a sixth of the step in the same profile.
 
 I do not promise that the step comes down to 5 ms, which is what the build before the page took. Repair 1 is measured; repair 2 is an estimate.
@@ -185,11 +189,10 @@ An ordinary page: nothing changes, and its words stay the same. In the talk:
 Each is a commit that builds and passes its tests.
 
 1. `Shelf::new` takes an admitted vocabulary (c).
-2. The shelf shares its parts (repair 1).
-3. `Live<S>` is taken out of `Paged`, with nothing changed for a page; then `Subs::map`, the public readers, and the law as a property test. The application can move at this point.
-4. `Reach` for each holder, and the kind of a refused keep.
-5. `Listen` (a).
-6. `whose` on a root (b).
+2. `Live<S>` is taken out of `Paged`, with nothing changed for a page; then `Subs::map`, the public readers, and the law as a property test. The application can move at this point.
+3. `Reach` for each holder, and the kind of a refused keep.
+4. `Listen` (a).
+5. `whose` on a root (b).
 
 ## Not in it
 
@@ -197,8 +200,8 @@ Each is a commit that builds and passes its tests.
 - An act that is refused and leaves the page as it was. A seal that fails still ends the page.
 - A line that posts what is new while a letter is on its way, and a time limit for a post. The application asks for both. A `Carrier` already promises to settle in limited time, so the limit belongs to it.
 
-## Three choices to confirm
+## Three choices, confirmed
 
 1. `Live` as the name, and a sum over a sequence.
-2. The things a device kept are heard like any answer. If they do not read, the device counts as away and the page goes on. Today the application stops there and shows the words.
-3. Repair 2: whether you want it in this pull request.
+2. The things a device kept are heard like any answer. If they do not read, the page says so and goes on.
+3. Neither repair of section 4 is in this pull request. The table stays, because it says where the time goes.

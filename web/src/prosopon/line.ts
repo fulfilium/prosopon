@@ -3,8 +3,8 @@
 // holder, posts the things of each letter over it, and answers with `Line` of `crates/prosopon/src/kept.rs`.
 
 import type { Line, Root, Thing } from "../wire/generated/prosopon"
-import type { Handle, Whose } from "../wire/generated/viewtree"
-import device from "./device"
+import type { Handle, Unkept, Whose } from "../wire/generated/viewtree"
+import type device from "./device"
 import sources from "./sources"
 
 export namespace line {
@@ -16,8 +16,8 @@ export namespace line {
     readonly lost: () => void
   }
 
-  // What became of a post: an `Answer` of `effects.heard` is one.
-  export type Posted = { readonly type: "Done" | "Unreached" } | { readonly type: "Refused"; readonly words: string }
+  // What became of a post: an `Answer` of `effects.heard` is one. This device alone answers `Unkept`.
+  export type Posted = { readonly type: "Done" | "Unreached" } | { readonly type: "Refused"; readonly words: string } | { readonly type: "Unkept"; readonly why: Unkept }
 
   // What brings things to a holder and back. It holds nothing for the page and orders nothing: what is lost is posted
   // again when the stream opens again, and what comes twice is taken once. `post` does not reject, and it settles in a
@@ -56,6 +56,8 @@ export namespace line {
           return
         case "Refused":
           return told.send({ type: "Refused", ask: told.ask, words: posted.words })
+        case "Unkept":
+          return told.send({ type: "Unkept", ask: told.ask, why: posted.why })
         case "Unreached":
           return told.send({ type: "Unreached", ask: told.ask })
       }
@@ -101,7 +103,7 @@ export namespace line {
       post: async roots => {
         // What a page is to keep holds others' things as well as the person's, so another tab shows it as a reading.
         const keeping = await device_.keep(roots, "Outside", [])
-        return keeping === "Kept" ? { type: "Done" } : { type: "Refused", words: device.NOT_KEPT[keeping] }
+        return keeping === "Kept" ? { type: "Done" } : { type: "Unkept", why: keeping }
       },
       listen: ({ opened, heard }) => {
         opened(device_.held.type === "Barred" ? [] : device_.held.things)

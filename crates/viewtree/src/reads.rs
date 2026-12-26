@@ -40,12 +40,12 @@ use crate::gap::TRY_AGAIN;
 use crate::host::Hosted;
 use crate::kinded;
 use crate::kit::Reading;
-use crate::live::Heard;
+use crate::live::{Heard, Refusal};
 use crate::node::{Never, Node};
 use crate::page::{Input, Reply};
 use crate::part_view as view;
 use crate::program::Program;
-use crate::replica::Reach;
+use crate::replica::Network;
 use crate::subs::Subs;
 
 /// A question the server answers: the path the host fetches, and the type of the answer.
@@ -93,14 +93,14 @@ enum Held {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Newest {
     held: BTreeMap<String, Held>,
-    reach: Reach,
+    network: Network,
 }
 
 impl Default for Newest {
     fn default() -> Self {
         Self {
             held: BTreeMap::new(),
-            reach: Reach::Online,
+            network: Network::Online,
         }
     }
 }
@@ -109,14 +109,14 @@ impl Newest {
     /// The server answered `path`: the body replaces the one before it, and the server is reached.
     pub fn hear(&mut self, Body { path, body, at }: Body) {
         self.held.insert(path, Held::Body { body, at });
-        self.reach = Reach::Online;
+        self.network = Network::Online;
     }
 
     /// The server answered `path` that it will not, in these words, so the server is reached. They stand in place of
     /// what it said before, and `path` is not asked again while they stand.
     pub fn refuse(&mut self, path: String, words: String) {
         self.held.insert(path, Held::Refused { words });
-        self.reach = Reach::Online;
+        self.network = Network::Online;
     }
 
     fn refused(&self, path: &str) -> bool {
@@ -139,11 +139,11 @@ impl Newest {
 
     /// The server was not reached. The answers held are kept.
     pub fn lose(&mut self) {
-        self.reach = Reach::Offline;
+        self.network = Network::Offline;
     }
 
-    const fn reach(&self) -> Reach {
-        self.reach
+    const fn network(&self) -> Network {
+        self.network
     }
 
     /// The network is back after a loss, or the person asked again: the refusals are forgotten, so their questions are
@@ -153,11 +153,11 @@ impl Newest {
             Held::Body { .. } => true,
             Held::Refused { .. } => false,
         });
-        self.reach = Reach::Online;
+        self.network = Network::Online;
     }
 
     fn standing<A: FromJson>(&self, path: &str) -> Reading<A> {
-        match (self.held.get(path), self.reach) {
+        match (self.held.get(path), self.network) {
             (Some(Held::Body { body, .. }), _) => prodrome_json::from_slice(body).map_or_else(
                 |refused| Reading::Error {
                     e: refused.to_string(),
@@ -165,8 +165,8 @@ impl Newest {
                 |v| Reading::Val { v },
             ),
             (Some(Held::Refused { words }), _) => Reading::Error { e: words.clone() },
-            (None, Reach::Online) => Reading::Loading,
-            (None, Reach::Offline) => Reading::Error {
+            (None, Network::Online) => Reading::Loading,
+            (None, Network::Offline) => Reading::Error {
                 e: NO_ANSWER.to_owned(),
             },
         }
@@ -450,9 +450,9 @@ impl<D: Defines, F: Frame> Program for Reads<D, F> {
             Msg::Refused { path, words } => newest.refuse(path, words),
             Msg::Unreached => newest.lose(),
             // Each source may say the network is back; with no loss before it, there is nothing to take up again.
-            Msg::Online => match newest.reach {
-                Reach::Offline => newest.retry(),
-                Reach::Online => {}
+            Msg::Online => match newest.network {
+                Network::Offline => newest.retry(),
+                Network::Online => {}
             },
             Msg::Again => newest.retry(),
         }
@@ -464,10 +464,10 @@ impl<D: Defines, F: Frame> Program for Reads<D, F> {
         let standing = match reads.stand(newest) {
             Reading::Loading => Standing::Loading,
             Reading::Error { e } => Standing::Refused { words: e },
-            Reading::Val { v } => match newest.reach() {
-                Reach::Online => Standing::Shown(view(&v)),
+            Reading::Val { v } => match newest.network() {
+                Network::Online => Standing::Shown(view(&v)),
                 // Behind is a page that was shown: with no answer ever heard there is nothing to be behind.
-                Reach::Offline => match newest.latest(&reads.questions(newest)) {
+                Network::Offline => match newest.latest(&reads.questions(newest)) {
                     Some(since) => Standing::Behind {
                         body: view(&v),
                         since,
@@ -486,8 +486,8 @@ impl<D: Defines, F: Frame> Program for Reads<D, F> {
     }
 
     fn subscriptions((newest, _): &Self::Model) -> Subs<Slot, Fetching> {
-        match newest.reach {
-            Reach::Online => D::page()
+        match newest.network {
+            Network::Online => D::page()
                 .reads
                 .questions(newest)
                 .iter()
@@ -499,7 +499,7 @@ impl<D: Defines, F: Frame> Program for Reads<D, F> {
                     )
                 })
                 .collect(),
-            Reach::Offline => Subs::new().with(Slot::Network, Fetching::Wait),
+            Network::Offline => Subs::new().with(Slot::Network, Fetching::Wait),
         }
     }
 }
@@ -514,10 +514,13 @@ impl<D: Defines, F: Frame> Hosted for Reads<D, F> {
     fn input(input: Input<Never>, ask: impl FnOnce(crate::Handle) -> Option<Slot>) -> Option<Msg> {
         match input.heard::<Never>() {
             Ok((handle, heard)) => ask(handle).and_then(|slot| match (heard, slot) {
-                (Heard::Refused(words), Slot::Path(path)) => Some(Msg::Refused { path, words }),
-                (Heard::Unreached, _) => Some(Msg::Unreached),
+                (Heard::Refused(Refusal::Words(words)), Slot::Path(path)) => {
+                    Some(Msg::Refused { path, words })
+                }
+                (Heard::Unreached | Heard::Garbled, _) => Some(Msg::Unreached),
                 (Heard::Online, _) => Some(Msg::Online),
-                (Heard::Refused(_), Slot::Network) => None,
+                (Heard::Refused(Refusal::Words(_)), Slot::Network)
+                | (Heard::Refused(Refusal::Unkept(_)), _) => None,
                 (Heard::Took(never), _) => match never {},
             }),
             Err(never) => match never {},

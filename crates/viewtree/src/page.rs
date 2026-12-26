@@ -28,13 +28,13 @@ use std::convert::Infallible;
 use std::marker::PhantomData;
 
 use crate::gap::pinned;
-use crate::live::{self, Heard, Live, Source};
+use crate::live::{self, Live, Source, Spoken};
 use crate::node::{Node, Tag, text};
 use crate::part::el;
 use crate::part_view as view;
 use crate::program::Program;
 use crate::replica::Store;
-use crate::state::{Holder, Known, ObjectKey, Parts, Shared, Update};
+use crate::state::{Known, ObjectKey, Parts, Shared, Update};
 use crate::subs::Subs;
 
 /// A page: what it reads, what the person and the world do, and the world effects it asks.
@@ -48,6 +48,8 @@ pub trait Page: 'static {
 
     /// The acts the page starts with, and the effects it asks first.
     fn init(flags: Self::Flags) -> (Vec<Self::Act>, Vec<Self::Effect>);
+    /// What an act changes. In a page that [`Writes`], a write of it that the store cannot seal ends the page, which then
+    /// shows the store's words.
     fn act(known: &Known<Self::State>, act: Self::Act) -> (Update<Self::State>, Vec<Self::Effect>);
     fn view(known: &Known<Self::State>) -> Node<Self::Act>;
 }
@@ -134,7 +136,7 @@ type Ask<G> = <<G as Page>::Effect as Asking>::Ask;
 
 pub enum Msg<G: Writes> {
     Act(G::Act),
-    Store(Holder, Heard<<Of<G> as Store>::Answer>),
+    Store(Spoken<<Of<G> as Store>::Answer>),
     /// The person pressed Undo.
     Undo,
 }
@@ -144,7 +146,7 @@ impl<G: Writes> Clone for Msg<G> {
     fn clone(&self) -> Self {
         match self {
             Self::Act(act) => Self::Act(act.clone()),
-            Self::Store(from, heard) => Self::Store(from.clone(), heard.clone()),
+            Self::Store(spoken) => Self::Store(spoken.clone()),
             Self::Undo => Self::Undo,
         }
     }
@@ -188,8 +190,8 @@ impl<G: Writes> Program for Paged<G> {
                 live.step(live::Msg::Undo(at));
                 Vec::new()
             }
-            Msg::Store(from, heard) => {
-                live.step(live::Msg::Heard(from, heard));
+            Msg::Store(spoken) => {
+                live.step(live::Msg::Heard(spoken));
                 Vec::new()
             }
         }
@@ -217,23 +219,25 @@ impl<G: Writes> Program for Paged<G> {
 #[cfg(feature = "host")]
 pub use hosted::{HostedPage, Input, Pressed, Reply};
 
-/// A page a host drives over JSON. The store's source talks in three inputs of its own, named by the handle of the
+/// A page a host drives over JSON. The store's source talks in inputs of its own, named by the handle of the
 /// `Store` slot: `{"type": "Stored", "ask", "at", "whose"}` (the instant it was heard, in milliseconds since the
 /// epoch, and `"Person"` when only the person writes to that store, else `"Outside"`) with the holder's answer as its
 /// text, `{"type": "Unreached", "ask"}`, `{"type": "Refused", "ask", "words"}` (the holder, or what carries to it, took
-/// nothing of the letter, and says why) and `{"type": "Online", "ask"}`. A press on Undo is `{"type": "Undo", "ask"}`, with
-/// the handle of the `Undo` slot. A page's own inputs must not use those five names.
+/// nothing of the letter, and says why), `{"type": "Unkept", "ask", "why"}` (the device took nothing, and `why` is an
+/// [`Unkept`](crate::gap::Unkept)) and `{"type": "Online", "ask"}`. A press on Undo is `{"type": "Undo", "ask"}`, with
+/// the handle of the `Undo` slot. A page's own inputs must not use those six names.
 #[cfg(feature = "host")]
 mod hosted {
     use prodrome_json::{At as Json, FromJson, Refused};
     use serde::Serialize;
 
     use super::{Ask, Asking, Msg, Paged, Slot, Writes};
+    use crate::gap::Unkept;
     use crate::host::Hosted;
-    use crate::live::{self, Heard};
+    use crate::live::{self, Heard, Refusal};
     use crate::program::Whose;
     use crate::replica::Store;
-    use crate::state::{Holder, Shared};
+    use crate::state::Shared;
     use crate::{Answerable, Frontier, Handle, Kinded, ReadAt};
 
     pub trait HostedPage:
@@ -281,6 +285,7 @@ mod hosted {
     enum Said {
         Unreached { ask: Handle },
         Refused { ask: Handle, words: String },
+        Unkept { ask: Handle, why: Unkept },
         Online { ask: Handle },
     }
 
@@ -293,7 +298,7 @@ mod hosted {
     /// An input of the store's source, or of the page's.
     pub enum Input<I> {
         Unreached(Handle),
-        Refused(Handle, String),
+        Refused(Handle, Refusal),
         Online(Handle),
         Page(I),
     }
@@ -338,7 +343,8 @@ mod hosted {
             at.read::<Said>()
                 .map(|said| match said {
                     Said::Unreached { ask } => Self::Unreached(ask),
-                    Said::Refused { ask, words } => Self::Refused(ask, words),
+                    Said::Refused { ask, words } => Self::Refused(ask, Refusal::Words(words)),
+                    Said::Unkept { ask, why } => Self::Refused(ask, Refusal::Unkept(why)),
                     Said::Online { ask } => Self::Online(ask),
                 })
                 .or_else(|_| at.read().map(Self::Page))
@@ -374,10 +380,10 @@ mod hosted {
 
     impl<I> Input<I> {
         /// What the store's source heard and the handle of its slot, or the page's own input.
-        pub fn heard<X>(self) -> Result<(Handle, Heard<X>), I> {
+        pub fn heard<X>(self) -> Result<(Handle, Heard<X, Refusal>), I> {
             match self {
                 Self::Unreached(handle) => Ok((handle, Heard::Unreached)),
-                Self::Refused(handle, words) => Ok((handle, Heard::Refused(words))),
+                Self::Refused(handle, why) => Ok((handle, Heard::Refused(why))),
                 Self::Online(handle) => Ok((handle, Heard::Online)),
                 Self::Page(input) => Err(input),
             }
@@ -394,11 +400,11 @@ mod hosted {
         }
     }
 
-    /// The holder whose slot it is.
-    fn holder<A>(slot: Option<Slot<A>>) -> Option<Holder> {
+    /// The runtime's own slot that a handle names; none for the page's asks.
+    fn live<A>(slot: Option<Slot<A>>) -> Option<live::Slot> {
         match slot {
-            Some(Slot::Live(live::Slot::Store(holder))) => Some(holder),
-            Some(Slot::Asked(_) | Slot::Live(live::Slot::Undo(_))) | None => None,
+            Some(Slot::Live(slot)) => Some(slot),
+            Some(Slot::Asked(_)) | None => None,
         }
     }
 
@@ -422,10 +428,9 @@ mod hosted {
             ask: impl FnOnce(Handle) -> Option<Slot<Ask<G>>>,
         ) -> Option<Msg<G>> {
             match input.heard() {
-                Ok((handle, heard)) => Some(Msg::Store(holder(ask(handle))?, heard)),
+                Ok((handle, heard)) => live(ask(handle))?.hears(heard).map(Msg::Store),
                 Err(Pressed::Undo(handle)) => {
-                    matches!(ask(handle), Some(Slot::Live(live::Slot::Undo(_))))
-                        .then_some(Msg::Undo)
+                    matches!(live(ask(handle))?, live::Slot::Undo(_)).then_some(Msg::Undo)
                 }
                 Err(Pressed::Page(input)) => {
                     G::input(input, |handle| page(ask(handle))).map(Msg::Act)
@@ -440,12 +445,7 @@ mod hosted {
             ask: impl FnOnce(Handle) -> Option<Slot<Ask<G>>>,
         ) -> Option<Msg<G>> {
             match reply.stored() {
-                // An answer that does not read is no answer: the store was not reached, and the source waits to send again.
-                Ok((handle, _)) => {
-                    let heard =
-                        prodrome_json::from_slice(&text).map_or(Heard::Unreached, Heard::Took);
-                    Some(Msg::Store(holder(ask(handle))?, heard))
-                }
+                Ok((handle, _)) => live(ask(handle))?.hears(Heard::read(&text)).map(Msg::Store),
                 Err(reply) => G::reply(reply, text, |handle| page(ask(handle))).map(Msg::Act),
             }
         }

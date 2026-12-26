@@ -21,7 +21,7 @@
 // this tab or another, is not finished can still be lost if the tab closes at once; it was then never confirmed.
 
 import type { Device, Effect, Input, Keeping, Name, Named, Root, Thing } from "../wire/generated/prosopon"
-import type { Handle, Whose } from "../wire/generated/viewtree"
+import type { Handle, Unkept, Whose } from "../wire/generated/viewtree"
 import type host from "./host"
 import writes from "./writes"
 
@@ -34,12 +34,6 @@ export namespace device {
 
   // What came and went. `whose` is the person's if any of it is.
   export type Change = Omit<Extract<In, { readonly type: "Changed" }>, "type" | "ask">
-
-  // What a page says when a keep was refused.
-  export const NOT_KEPT: Record<Exclude<Keeping, "Kept">, string> = {
-    NoRoom: "Not kept: this device has no room left.",
-    Barred: "Not kept: this browser does not let the page keep anything.",
-  }
 
   // Adds the roots and takes away those called `instead`, all or nothing, and answers when it is done or cannot be. Things
   // of the person's are named to `writes`. `Lacks`: a thing that was only named is not held, so nothing was done; keep
@@ -197,7 +191,7 @@ export namespace device {
     }
   }
 
-  const refused = (x: unknown): Exclude<Keeping, "Kept"> => (x instanceof DOMException && x.name === "QuotaExceededError" ? "NoRoom" : "Barred")
+  const refused = (x: unknown): Unkept => (x instanceof DOMException && x.name === "QuotaExceededError" ? "NoRoom" : "Barred")
 
   const nameOf = (thing: Named | Name): Name => (typeof thing === "string" ? thing : thing.name)
 
@@ -209,8 +203,8 @@ export namespace device {
 
   // A page that can keep nothing: a private window of some browsers, an address that is neither https nor localhost, or a
   // device too full to make the database.
-  const barred = (why: Exclude<Keeping, "Kept">, name: string, restart: () => void): T => {
-    const keep = (roots: readonly Naming[], whose: Whose): Promise<Exclude<Keeping, "Kept">> => {
+  const barred = (why: Unkept, name: string, restart: () => void): T => {
+    const keep = (roots: readonly Naming[], whose: Whose): Promise<Unkept> => {
       wrote(roots, whose)
       return Promise.resolve(why)
     }

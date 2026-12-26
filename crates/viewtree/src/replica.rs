@@ -18,7 +18,7 @@ pub type Heads = BTreeMap<String, Vec<String>>;
 
 /// Whether every other holder answered the last send.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Reach {
+pub enum Network {
     Online,
     Offline,
 }
@@ -338,13 +338,13 @@ fn over<P: Part>(
 impl<P: Part> Reading<P> {
     /// What the page reads: the value at its heads, and where each own write stands.
     #[must_use]
-    pub fn known(self, reach: Reach) -> KnownPart<P> {
+    pub fn known(self, network: Network) -> KnownPart<P> {
         let Self { value, at, own } = self;
         KnownPart {
             value,
             at,
             own,
-            reach,
+            network,
         }
     }
 }

@@ -19,17 +19,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::convert::Infallible;
 
 use proptest::prelude::*;
-use viewtree::gap::{Mark, OFFLINE_UNKEPT, STILL_TRYING_AFTER};
+use viewtree::gap::{Mark, OFFLINE_UNKEPT, STILL_TRYING_AFTER, UNREAD, Unkept};
 use viewtree::laws::lens;
-use viewtree::live::{self, Heard, Source, Syncing, Undo};
+use viewtree::live::{self, Heard, Source, Spoken, Syncing, Undo};
 use viewtree::node::{el, text};
 use viewtree::page::{Msg, Page, Paged, Slot, Writes};
 use viewtree::program::{Covered, Hearing, Program, Whose};
-use viewtree::replica::{Computes, Reach, Store as _};
-use viewtree::state::{Holder, Kept, Known, ObjectKey, Said, Set, Standing, Update, Written};
+use viewtree::replica::{Computes, Network, Store as _};
+use viewtree::state::{Kept, Known, ObjectKey, Said, Set, Standing, Update, Written};
 use viewtree::{Node, Parts, Runtime, SubPatch, Tag};
 
-use toy::{Answer, Entry, Held, LOG, Marks, REFUSED_FROM, Record, TALLY, Tally, record};
+use toy::{Answer, Entry, Held, LOG, Marks, RECORD, REFUSED_FROM, Record, TALLY, Tally, record};
 
 #[derive(Parts)]
 #[store(Held)]
@@ -278,8 +278,8 @@ fn offered(runtime: &Running) -> Option<(Vec<ObjectKey>, Undo)> {
         })
 }
 
-fn stored(heard: Heard<Answer>) -> Msg<Board> {
-    Msg::Store(record(), heard)
+fn stored(heard: Heard<Answer, String>) -> Msg<Board> {
+    Msg::Store(Spoken::Other(RECORD.to_owned(), heard))
 }
 
 fn names(log: &[Entry]) -> Vec<String> {
@@ -551,10 +551,10 @@ fn the_root_draws_the_offline_line_while_a_write_waits() {
 fn a_device_that_keeps_nothing_is_not_the_connection() {
     let (mut runtime, _) = Running::start(());
     runtime.send(Msg::Act(Act::Mark(1)));
-    let full = "This device has no room.";
-    let refused = Heard::Refused(full.to_owned());
-    runtime.send(Msg::Store(Holder::Device, refused));
-    assert_eq!(known(&runtime).marks.reach, Reach::Online);
+    let full = Unkept::NoRoom.words();
+    let refused = Heard::Refused(Unkept::NoRoom);
+    runtime.send(Msg::Store(Spoken::Device(refused)));
+    assert_eq!(known(&runtime).marks.network, Network::Online);
     assert!(
         drawn(&runtime).contains(full),
         "only the page has the write"
@@ -566,6 +566,28 @@ fn a_device_that_keeps_nothing_is_not_the_connection() {
     record.take(&letter);
     runtime.send(stored(Heard::Took(record.answer(&readings))));
     assert!(!drawn(&runtime).contains(full), "the record has the write");
+}
+
+/// What this device kept does not read. The foot says that, and not that the connection is lost. A write made after it is
+/// not called kept while the device has not taken it, and the line stands until the device answers with what reads.
+#[test]
+fn a_device_whose_things_do_not_read_is_told_as_that() {
+    let device = |heard| Msg::Store(Spoken::Device(heard));
+    let (mut runtime, _) = Running::start(());
+    runtime.send(device(Heard::Garbled));
+    assert!(drawn(&runtime).contains(UNREAD));
+    assert_eq!(known(&runtime).marks.network, Network::Online);
+
+    runtime.send(Msg::Act(Act::Mark(1)));
+    assert!(drawn(&runtime).contains(UNREAD));
+    let own = &known(&runtime).marks.own;
+    let writes: Vec<&Written> = own.values().flatten().map(|(_, write)| write).collect();
+    assert_eq!(writes.len(), 1);
+    assert!(!writes[0].standing.kept());
+
+    let empty = Record::default().answer(&[]);
+    runtime.send(device(Heard::Took(empty)));
+    assert!(!drawn(&runtime).contains(UNREAD));
 }
 
 /// Another device's write that would change a row in view waits. The store's answer to the person's own write, taken or
@@ -610,7 +632,7 @@ fn a_write_that_one_holder_has_is_not_still_trying() {
             at: 0,
             standing: Standing { device, others },
         };
-        Mark::of(Some(&write), Reach::Online, STILL_TRYING_AFTER + 1) == Mark::StillTrying
+        Mark::of(Some(&write), Network::Online, STILL_TRYING_AFTER + 1) == Mark::StillTrying
     };
     assert!(mark(Kept::NotYet, Said::NotYet));
     assert!(!mark(Kept::Has, Said::NotYet));

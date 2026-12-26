@@ -332,8 +332,8 @@ fn shared_impl(of: &Sharing) -> proc_macro2::TokenStream {
             fn store_mut(replica: &mut #replica) -> &mut #store_ty {
                 &mut replica.store
             }
-            fn read(replica: &#replica, writes: &#r::Writes<<#store_ty as #r::Store>::Event>, known: &mut #known, reach: #r::Reach) -> Result<(), String> {
-                #(known.#shared_names = replica.#shared_names.read(&replica.store, writes)?.known(reach);)*
+            fn read(replica: &#replica, writes: &#r::Writes<<#store_ty as #r::Store>::Event>, known: &mut #known, network: #r::Network) -> Result<(), String> {
+                #(known.#shared_names = replica.#shared_names.read(&replica.store, writes)?.known(network);)*
                 Ok(())
             }
             fn join(replica: &mut #replica, from: &::viewtree::state::Holder, answer: &<#store_ty as #r::Store>::Answer) -> Result<(), String> {

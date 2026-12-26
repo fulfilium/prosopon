@@ -16,8 +16,8 @@ export class RecipesOffice {
   /** Takes what the device keeps. */
   receive(things: string): void
   send(body: string): string
-  /** Answers a send that was not kept. */
-  refuse(body: string, words: string): string
+  /** Answers a send that was not kept, for the reason `why`. */
+  refuse(body: string, why: string): string
   free(): void
 }
 

@@ -4,9 +4,9 @@
 use prosopon_example::added::Added;
 use prosopon_example::office::{self, ADDED};
 use prosopon_example::{Act, ExampleProgram};
-use prosopon_store::shelf::server;
+use prosopon_store::shelf::SERVER;
 use viewtree::gap::OFFLINE_UNKEPT;
-use viewtree::live::Heard;
+use viewtree::live::{Heard, Spoken};
 use viewtree::page::Msg;
 use viewtree::state::KnownPart;
 use viewtree::{Program, silent_presses};
@@ -48,13 +48,14 @@ fn every_press_answers() {
 
 #[test]
 fn a_task_added_out_of_reach_counts_at_once_and_waits() {
+    let heard = |heard| Msg::Store(Spoken::Other(SERVER.to_owned(), heard));
     let mut model = opened();
     let answer = office::open()
         .expect("a store")
         .frame(&[ADDED.to_owned()])
         .expect("a frame");
-    ExampleProgram::update(&mut model, Msg::Store(server(), Heard::Took(answer)));
-    ExampleProgram::update(&mut model, Msg::Store(server(), Heard::Unreached));
+    ExampleProgram::update(&mut model, heard(Heard::Took(answer)));
+    ExampleProgram::update(&mut model, heard(Heard::Unreached));
     let before = model.known().expect("running").added.clone();
     assert_eq!(before.value, 2, "the office counts its two tasks");
     let waiting = |added: &KnownPart<Added>| {

@@ -21,6 +21,7 @@ use prodrome_json::{At, FromJson, Refused};
 use serde::{Serialize, Serializer};
 use sha2::{Digest, Sha256};
 use ts_rs::TS;
+use viewtree::gap::Unkept;
 
 /// A text or bytes to keep. Two things with the same bytes are one.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, TS)]
@@ -175,14 +176,25 @@ impl Device {
 }
 
 /// What came of a keep or a forgetting. Each does all it says or nothing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, FromJson, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, TS)]
+#[ts(type = "\"Kept\" | Unkept")]
 pub enum Keeping {
     /// It is done, and stays so after the page is killed.
     Kept,
-    /// The device has no room for it.
-    NoRoom,
-    /// The browser does not let the page do it.
-    Barred,
+    Unkept(Unkept),
+}
+
+#[derive(FromJson)]
+enum Done {
+    Kept,
+}
+
+impl FromJson for Keeping {
+    fn read(at: At<'_>) -> Result<Self, Refused> {
+        at.read::<Done>()
+            .map(|Done::Kept| Self::Kept)
+            .or_else(|_| at.read().map(Self::Unkept))
+    }
 }
 
 /// What the line to a holder of things says: this device, or another person's program behind a relay

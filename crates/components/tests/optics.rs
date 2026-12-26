@@ -10,7 +10,7 @@ use components::laws::{
 use proptest::prelude::*;
 use viewtree::gap::Mark;
 use viewtree::optic::{Each, Only, Optic, Prism, Put, Then, Via};
-use viewtree::replica::Reach;
+use viewtree::replica::Network;
 use viewtree::state::{Kept, KnownPart, ObjectKey, Part, Said, Set, Standing, Writers, Written};
 use viewtree::{Node, Parts};
 
@@ -100,7 +100,7 @@ impl Optic<Tree> for Chain {
     }
     fn mark<'a>(&self, a: &'a Tree, key: &Vec<u8>, now: u64) -> Mark<'a> {
         match self.at(a, key) {
-            Some(Tree::Leaf(item)) => Mark::of(item.pending.as_ref(), Reach::Online, now),
+            Some(Tree::Leaf(item)) => Mark::of(item.pending.as_ref(), Network::Online, now),
             _ => Mark::Quiet,
         }
     }

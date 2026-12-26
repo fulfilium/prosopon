@@ -10,7 +10,7 @@ use std::fmt::Debug;
 use std::marker::PhantomData;
 
 use crate::gap::Mark;
-use crate::replica::{Reach, Store, Writes};
+use crate::replica::{Network, Store, Writes};
 
 /// Where a part lives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -150,7 +150,7 @@ pub struct KnownPart<P: Part> {
     /// The person's own writes by the row they are about, each row's in the order they were made in.
     pub own: BTreeMap<P::Key, Vec<(ObjectKey, Written)>>,
     /// Whether every holder but the device can be reached; `Online` for a view or device part.
-    pub reach: Reach,
+    pub network: Network,
 }
 
 // By hand: a derive would ask the marker type `P` itself to be `Clone`, `Debug` and `PartialEq`.
@@ -160,7 +160,7 @@ impl<P: Part> Clone for KnownPart<P> {
             value: self.value.clone(),
             at: self.at.clone(),
             own: self.own.clone(),
-            reach: self.reach,
+            network: self.network,
         }
     }
 }
@@ -171,7 +171,7 @@ impl<P: Part> Debug for KnownPart<P> {
             .field("value", &self.value)
             .field("at", &self.at)
             .field("own", &self.own)
-            .field("reach", &self.reach)
+            .field("network", &self.network)
             .finish()
     }
 }
@@ -181,7 +181,7 @@ impl<P: Part> PartialEq for KnownPart<P> {
         self.value == other.value
             && self.at == other.at
             && self.own == other.own
-            && self.reach == other.reach
+            && self.network == other.network
     }
 }
 
@@ -199,7 +199,7 @@ impl<P: Part> KnownPart<P> {
             later |= settled;
             speaks
         });
-        Mark::of(speaks.map(|(_, write)| write), self.reach, now)
+        Mark::of(speaks.map(|(_, write)| write), self.network, now)
     }
 
     /// Where the person's latest write about `row` stands, or nothing when they made none.
@@ -216,7 +216,7 @@ impl<P: Part> Default for KnownPart<P> {
             value: P::Value::default(),
             at: None,
             own: BTreeMap::new(),
-            reach: Reach::Online,
+            network: Network::Online,
         }
     }
 }
@@ -253,7 +253,7 @@ pub trait Shared: Parts {
         replica: &Self::Replica,
         writes: &Writes<Self::Write>,
         known: &mut Self::Known,
-        reach: Reach,
+        network: Network,
     ) -> Result<(), String>;
     /// Takes in what a holder said: into the store, then into each part the server computes.
     ///

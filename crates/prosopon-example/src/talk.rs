@@ -123,7 +123,7 @@ impl Program for Talk {
             Msg::Kept(n, keeping) => {
                 if let Some(line) = model.lines.get_mut(&n) {
                     line.way = match (line.way, keeping) {
-                        (Way::Sending, Keeping::NoRoom | Keeping::Barred) => Way::Unkept,
+                        (Way::Sending, Keeping::Unkept(_)) => Way::Unkept,
                         (way @ (Way::Sending | Way::Unkept | Way::Sent | Way::Refused), _) => way,
                     };
                 }

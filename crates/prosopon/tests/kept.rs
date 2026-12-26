@@ -3,6 +3,7 @@
 
 use proptest::prelude::*;
 use prosopon::{Device, Effect, Input, Keeping, Name, Never, Nothing, Root, Thing};
+use viewtree::gap::Unkept;
 use viewtree::host::{Host, Hosted};
 use viewtree::node::{el, text};
 use viewtree::{Beside, Handle, News, Node, Program, Source, Subs, Tag, Whose};
@@ -51,7 +52,7 @@ fn what_the_host_says_is_read_once_and_nothing_else_is() {
         read::<In>(&kept),
         Some(Input::Kept {
             ask: 7,
-            keeping: Keeping::NoRoom
+            keeping: Keeping::Unkept(Unkept::NoRoom)
         })
     ));
 }

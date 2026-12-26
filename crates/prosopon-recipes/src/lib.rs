@@ -23,7 +23,7 @@ use prosopon::{Keeping, Reply, ToastKind};
 use prosopon_store::shelf::{Shelf, Stored};
 use serde::Serialize;
 use viewtree::Handle;
-use viewtree::gap::Mark;
+use viewtree::gap::{Mark, Unkept};
 use viewtree::optic::{Each, Only};
 use viewtree::page::{HostedPage, Page, Writes};
 use viewtree::replica::Computes;
@@ -248,8 +248,10 @@ impl Page for Recipes {
                 let words = match keeping {
                     // Every tab starts again.
                     Keeping::Kept => None,
-                    Keeping::NoRoom => Some("Not forgotten: this device has no room left."),
-                    Keeping::Barred => {
+                    Keeping::Unkept(Unkept::NoRoom) => {
+                        Some("Not forgotten: this device has no room left.")
+                    }
+                    Keeping::Unkept(Unkept::Barred) => {
                         Some("Not forgotten: this browser does not let the page forget.")
                     }
                 };
@@ -727,7 +729,7 @@ impl RecipesOffice {
     }
 
     /// Answers a send that was not kept.
-    pub fn refuse(&self, body: &str, words: &str) -> Result<String, String> {
-        self.office.refuse(body, words)
+    pub fn refuse(&self, body: &str, why: &str) -> Result<String, String> {
+        self.office.refuse(body, told::<Unkept>(why)?.words())
     }
 }

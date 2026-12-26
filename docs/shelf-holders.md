@@ -58,7 +58,7 @@ report cannot be credited to the wrong holder. Nobody is believed about the name
 drops a text that is no object without dropping the ones beside it.
 
 **An unknown state is not written as known (King).** The runtime used to break this: `Gap::KeptHere` was computed from
-`Reach::Offline`, and the page then said "Your changes are kept on this device", which no device had reported. The
+`Network::Offline`, and the page then said "Your changes are kept on this device", which no device had reported. The
 line is now a reading of `with(x)`. `gap::offline(waiting, device)` says "kept on this device" only when the device is
 among the holders of every write that waits. A page with a server keeps no unsent write yet (choice 1), so there the
 device never is.
@@ -93,7 +93,7 @@ clock's request goes on as before, because it is the only way a page hears of ot
 | the outbox, own writes not under the frontier | the letter: what the holder's last report lacks, less what it refused |
 | `heads` in an answer | a report |
 | `Object { hash, text, refused }` | a text. The refusals are a map from name to words beside the letter. |
-| `Gap::{Going, KeptHere, Refused}` | `Standing`, which says it for each holder. Being offline is `Reach`, and `KnownPart::mark` reads both. |
+| `Gap::{Going, KeptHere, Refused}` | `Standing`, which says it for each holder. Being offline is `Network`, and `KnownPart::mark` reads both. |
 | `Syncing::Send { objects, readings }` | `Syncing::Send { letter, readings }`, and the letter says what this side holds |
 
 `under` and `descends` stay. They ask about the heads a value was computed at, which has nothing to do with holders.

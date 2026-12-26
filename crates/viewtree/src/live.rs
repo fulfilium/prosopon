@@ -1,10 +1,10 @@
 //! The shared parts of a state, while they run: [`Live`].
 //!
 //! A [`Live`] is a machine from messages to what is known. It starts from a replica, a [`Msg`] takes it on, and it is
-//! read in three ways: [`Live::known`], [`Live::sources`] and [`Live::unanswered`]. It has no act, no
-//! view, no effect and no clock, because none of those is shared, so whoever writes gives the instant. A page is this
-//! with an act and a view ([`crate::page::Paged`]). A program whose shared parts exist in some of its cases only holds
-//! it as a field of those cases.
+//! read in four ways: [`Live::known`], [`Live::sources`], [`Live::unanswered`], and where each holder is
+//! ([`Live::device`], [`Live::other`]). It has no act, no view, no effect and no clock, because none of those is shared,
+//! so whoever writes gives the instant. A page is this with an act and a view ([`crate::page::Paged`]). A program whose
+//! shared parts exist in some of its cases only holds it as a field of those cases.
 //!
 //! The law of such a case. Let `i` put a `Live` into the case, and let `j`, `k` and `l` put its messages, slots and
 //! sources into the program's own:
@@ -40,8 +40,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::gap::offline;
-use crate::replica::{self, Reach, Store};
+use crate::gap::{UNREAD, Unkept, offline};
+use crate::replica::{self, Network, Store};
 use crate::state::{Change, Holder, Known, ObjectKey, Parts, Shared, Standing, Undoable, Update};
 use crate::subs::Subs;
 
@@ -82,17 +82,109 @@ pub struct Telling<L> {
     pub syncing: Syncing<L>,
 }
 
-/// What the source of a holder says.
+/// What the source of a holder says. `W` is why the holder can refuse.
 #[derive(Debug, Clone, PartialEq)]
-pub enum Heard<A> {
+pub enum Heard<A, W> {
     /// The holder answered.
     Took(A),
+    /// The holder answered with what does not read as an answer.
+    Garbled,
     /// The holder did not answer.
     Unreached,
-    /// The holder answered that it will not, in these words.
-    Refused(String),
+    /// The holder answered that it will not, and why.
+    Refused(W),
     /// The network is back.
     Online,
+}
+
+#[cfg(feature = "host")]
+impl<A: prodrome_json::FromJson, W> Heard<A, W> {
+    /// An answer, from its JSON.
+    #[must_use]
+    pub fn read(answer: &[u8]) -> Self {
+        prodrome_json::from_slice(answer).map_or(Self::Garbled, Self::Took)
+    }
+}
+
+impl<A, W> Heard<A, W> {
+    /// The same with the reason read as another; none when it does not read so.
+    fn refused<V>(self, why: impl FnOnce(W) -> Option<V>) -> Option<Heard<A, V>> {
+        Some(match self {
+            Self::Took(answer) => Heard::Took(answer),
+            Self::Garbled => Heard::Garbled,
+            Self::Unreached => Heard::Unreached,
+            Self::Refused(words) => Heard::Refused(why(words)?),
+            Self::Online => Heard::Online,
+        })
+    }
+}
+
+/// Why something was refused, as a host says it before anybody knows which holder its source is for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Refusal {
+    Unkept(Unkept),
+    Words(String),
+}
+
+/// What one holder says, with the reasons that this holder can have: the device cannot refuse in the words of a server,
+/// and a server has no browser that bars it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Spoken<A> {
+    Device(Heard<A, Unkept>),
+    Other(String, Heard<A, String>),
+}
+
+/// Where a holder is, as its source last said it. `W` is why it takes nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Reach<W> {
+    /// Nothing has failed since it last answered, or since the shared parts began.
+    Here,
+    /// It was away or it refused, and it is asked again.
+    Trying,
+    Away,
+    Refused(W),
+}
+
+/// Why nothing goes to or comes from this device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fault {
+    Unkept(Unkept),
+    /// It answered with what does not read, so what it kept may be missing from what is read here.
+    Unread,
+}
+
+impl<W> Reach<W> {
+    /// Where the holder is after its source said `heard`. `take` takes an answer, and `garbled` is where the holder is
+    /// when its answer does not read or is not taken.
+    fn after<A, V>(
+        &self,
+        heard: Heard<A, V>,
+        take: impl FnOnce(A) -> Result<(), String>,
+        refused: impl FnOnce(V) -> W,
+        garbled: Self,
+    ) -> Self {
+        match heard {
+            Heard::Took(answer) => match take(answer) {
+                Ok(()) => Self::Here,
+                Err(_) => garbled,
+            },
+            Heard::Garbled => garbled,
+            Heard::Unreached => Self::Away,
+            Heard::Refused(why) => Self::Refused(refused(why)),
+            Heard::Online => match self {
+                Self::Here => Self::Here,
+                Self::Trying | Self::Away | Self::Refused(_) => Self::Trying,
+            },
+        }
+    }
+
+    /// What to say to the holder there.
+    fn syncing<L>(&self, letter: L, readings: Vec<String>) -> Syncing<L> {
+        match self {
+            Self::Here | Self::Trying => Syncing::Send { letter, readings },
+            Self::Away | Self::Refused(_) => Syncing::Wait,
+        }
+    }
 }
 
 /// A source that the shared parts listen to: what a holder says, or a press on the Undo of the writes of those names.
@@ -102,13 +194,39 @@ pub enum Slot {
     Undo(Vec<ObjectKey>),
 }
 
+impl Slot {
+    /// What the holder of this slot says when its source hears `heard`; none when the slot is not a holder's, or when the
+    /// holder cannot refuse for that reason.
+    #[must_use]
+    pub fn hears<A>(self, heard: Heard<A, Refusal>) -> Option<Spoken<A>> {
+        let holder = match self {
+            Self::Store(holder) => holder,
+            Self::Undo(_) => return None,
+        };
+        match holder {
+            Holder::Device => heard
+                .refused(|why| match why {
+                    Refusal::Unkept(why) => Some(why),
+                    Refusal::Words(_) => None,
+                })
+                .map(Spoken::Device),
+            Holder::Other(name) => heard
+                .refused(|why| match why {
+                    Refusal::Words(words) => Some(words),
+                    Refusal::Unkept(_) => None,
+                })
+                .map(|heard| Spoken::Other(name, heard)),
+        }
+    }
+}
+
 /// What happens to the shared parts.
 pub enum Msg<S: Shared> {
     /// The person changes something, at this instant.
     Write(Update<S>, u64),
     /// The person takes back the writes that are offered, at this instant.
     Undo(u64),
-    Heard(Holder, Heard<<S::Store as Store>::Answer>),
+    Heard(Spoken<<S::Store as Store>::Answer>),
 }
 
 // By hand, here and below: a derive would ask `S` itself to be `Clone`.
@@ -117,7 +235,7 @@ impl<S: Shared> Clone for Msg<S> {
         match self {
             Self::Write(update, at) => Self::Write(update.clone(), *at),
             Self::Undo(at) => Self::Undo(*at),
-            Self::Heard(from, heard) => Self::Heard(from.clone(), heard.clone()),
+            Self::Heard(spoken) => Self::Heard(spoken.clone()),
         }
     }
 }
@@ -132,14 +250,15 @@ struct Offered<W> {
 struct Running<S: Shared> {
     known: Known<S>,
     replica: S::Replica,
-    /// The holders that cannot be reached.
-    away: BTreeSet<Holder>,
+    device: Reach<Fault>,
+    /// The other holders that have been heard.
+    others: BTreeMap<String, Reach<String>>,
     /// The person's writes that have not settled.
     unanswered: BTreeSet<ObjectKey>,
     /// The person's writes that the device has.
     kept: BTreeSet<ObjectKey>,
-    /// Why the device took nothing when it was last asked, while it lacks one of them.
-    unkept: Option<String>,
+    /// The person's writes that no holder has.
+    unsaved: BTreeSet<ObjectKey>,
     /// What each holder is told, kept with the reading it was made with.
     telling: BTreeMap<Holder, Syncing<<S::Store as Store>::Letter>>,
     /// What the person can undo; `None` once it no longer stands.
@@ -151,10 +270,11 @@ impl<S: Shared> Clone for Running<S> {
         Self {
             known: self.known.clone(),
             replica: self.replica.clone(),
-            away: self.away.clone(),
+            device: self.device.clone(),
+            others: self.others.clone(),
             unanswered: self.unanswered.clone(),
             kept: self.kept.clone(),
-            unkept: self.unkept.clone(),
+            unsaved: self.unsaved.clone(),
             telling: self.telling.clone(),
             offered: self.offered.clone(),
         }
@@ -177,10 +297,11 @@ impl<S: Shared> Live<S> {
         let mut running = Running {
             known: Default::default(),
             replica,
-            away: BTreeSet::new(),
+            device: Reach::Here,
+            others: BTreeMap::new(),
             unanswered: BTreeSet::new(),
             kept: BTreeSet::new(),
-            unkept: None,
+            unsaved: BTreeSet::new(),
             telling: BTreeMap::new(),
             offered: None,
         };
@@ -191,7 +312,7 @@ impl<S: Shared> Live<S> {
         match msg {
             Msg::Write(update, at) => self.write(update, |_| at),
             Msg::Undo(at) => self.run(|running| running.undo(at)),
-            Msg::Heard(from, heard) => self.run(|running| running.heard(from, heard)),
+            Msg::Heard(spoken) => self.run(|running| running.heard(spoken)),
         }
     }
 
@@ -234,32 +355,64 @@ impl<S: Shared> Live<S> {
             .map_or_else(|_| BTreeSet::new(), |running| running.unanswered.clone())
     }
 
+    /// Where this device is.
+    ///
+    /// # Errors
+    /// The replica failed, in these words.
+    pub fn device(&self) -> Result<&Reach<Fault>, &str> {
+        match &self.0 {
+            Ok(running) => Ok(&running.device),
+            Err(words) => Err(words),
+        }
+    }
+
+    /// Where the other holder of this name is, which is `Here` before anything is heard of it.
+    ///
+    /// # Errors
+    /// The replica failed, in these words.
+    pub fn other(&self, name: &str) -> Result<&Reach<String>, &str> {
+        match &self.0 {
+            Ok(running) => Ok(running.other(name)),
+            Err(words) => Err(words),
+        }
+    }
+
     /// The words for the foot of a page: what the person has to know of writes that wait.
-    pub(crate) fn waits(&self) -> Option<&str> {
+    pub(crate) fn waits(&self) -> Option<&'static str> {
         self.0.as_ref().ok().and_then(Running::waits)
     }
 }
 
 impl<S: Shared> Running<S> {
-    /// The connection is to the others. A device that keeps nothing says so in `unkept`.
-    fn reach(&self) -> Reach {
-        let others = |holder: &Holder| match holder {
-            Holder::Device => false,
-            Holder::Other(_) => true,
+    fn other(&self, name: &str) -> &Reach<String> {
+        self.others.get(name).unwrap_or(&Reach::Here)
+    }
+
+    /// The connection is to the others, so a device that keeps nothing is not a lost one.
+    fn network(&self) -> Network {
+        let lost = |reach: &Reach<String>| match reach {
+            Reach::Here | Reach::Trying => false,
+            Reach::Away | Reach::Refused(_) => true,
         };
-        if self.away.iter().any(others) {
-            Reach::Offline
+        if self.others.values().any(lost) {
+            Network::Offline
         } else {
-            Reach::Online
+            Network::Online
         }
     }
 
-    /// That the device cannot keep a write speaks before all else, because the person can lose it.
-    fn waits(&self) -> Option<&str> {
-        self.unkept.as_deref().or_else(|| match self.reach() {
-            Reach::Online => None,
-            Reach::Offline => offline(&self.unanswered, &self.kept),
-        })
+    /// What the device lost, or cannot keep, speaks before all else.
+    fn waits(&self) -> Option<&'static str> {
+        match &self.device {
+            Reach::Refused(Fault::Unread) => Some(UNREAD),
+            Reach::Refused(Fault::Unkept(why)) if !self.unsaved.is_empty() => Some(why.words()),
+            Reach::Here | Reach::Trying | Reach::Away | Reach::Refused(Fault::Unkept(_)) => {
+                match self.network() {
+                    Network::Online => None,
+                    Network::Offline => offline(&self.unanswered, &self.kept),
+                }
+            }
+        }
     }
 
     fn sources(&self) -> impl Iterator<Item = (Slot, Source<<S::Store as Store>::Letter>)> {
@@ -280,27 +433,21 @@ impl<S: Shared> Running<S> {
 
     /// Reads the shared parts again from the replica, what to send, and whether the undoable writes still stand.
     fn refresh(&mut self) -> Result<(), String> {
-        let reach = self.reach();
+        let network = self.network();
         let store = S::store(&self.replica);
         let writes = replica::Writes::of(store)?;
-        S::read(&self.replica, &writes, &mut self.known, reach)?;
+        S::read(&self.replica, &writes, &mut self.known, network)?;
         self.offered = self.offered.take().filter(|offered| {
             writes.stand(&offered.keys, |write| offered.undoable.touched_by(write))
         });
         self.unanswered = writes.that(|standing| !standing.settled());
         self.kept = writes.that(Standing::kept);
-        let lost = !writes.that(|standing| !standing.saved()).is_empty();
-        self.unkept = self.unkept.take().filter(|_| lost);
+        self.unsaved = writes.that(|standing| !standing.saved());
         let tell = |(holder, letter)| {
-            let syncing = if self.away.contains(&holder) {
-                Syncing::Wait
-            } else {
-                let readings = match holder {
-                    // The device computes nothing.
-                    Holder::Device => Vec::new(),
-                    Holder::Other(_) => S::readings(&self.replica),
-                };
-                Syncing::Send { letter, readings }
+            let syncing = match &holder {
+                // The device computes nothing.
+                Holder::Device => self.device.syncing(letter, Vec::new()),
+                Holder::Other(name) => self.other(name).syncing(letter, S::readings(&self.replica)),
             };
             (holder, syncing)
         };
@@ -351,31 +498,22 @@ impl<S: Shared> Running<S> {
         self.refresh()
     }
 
-    fn heard(
-        &mut self,
-        from: Holder,
-        heard: Heard<<S::Store as Store>::Answer>,
-    ) -> Result<(), String> {
-        let reach = match heard {
-            // The holder answered. An answer the replica cannot take is read as no answer, so the source waits and
-            // sends again, and the replica keeps what it held.
-            Heard::Took(answer) => match S::join(&mut self.replica, &from, &answer) {
-                Ok(()) => Reach::Online,
-                Err(_) => Reach::Offline,
-            },
-            Heard::Online => Reach::Online,
-            Heard::Unreached => Reach::Offline,
-            Heard::Refused(words) => {
-                if from == Holder::Device {
-                    self.unkept = Some(words);
-                }
-                Reach::Offline
+    /// An answer that the replica cannot take changes nothing of what it held.
+    fn heard(&mut self, spoken: Spoken<<S::Store as Store>::Answer>) -> Result<(), String> {
+        match spoken {
+            Spoken::Device(heard) => {
+                let take = |answer| S::join(&mut self.replica, &Holder::Device, &answer);
+                let garbled = Reach::Refused(Fault::Unread);
+                self.device = self.device.after(heard, take, Fault::Unkept, garbled);
             }
-        };
-        match reach {
-            Reach::Online => self.away.remove(&from),
-            Reach::Offline => self.away.insert(from),
-        };
+            Spoken::Other(name, heard) => {
+                let was = self.other(&name).clone();
+                let holder = Holder::Other(name.clone());
+                let take = |answer| S::join(&mut self.replica, &holder, &answer);
+                let reach = was.after(heard, take, |words| words, Reach::Away);
+                self.others.insert(name, reach);
+            }
+        }
         self.refresh()
     }
 }

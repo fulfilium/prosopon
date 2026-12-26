@@ -13,15 +13,16 @@ use std::collections::BTreeSet;
 use prodrome_json::FromJson;
 use proptest::prelude::*;
 use serde_json::{Value, json};
+use viewtree::gap::Unkept;
 use viewtree::host::{Host, Hosted};
-use viewtree::live::{self, Heard, Live, Source};
+use viewtree::live::{self, Fault, Heard, Live, Reach, Refusal, Source, Spoken};
 use viewtree::node::text;
 use viewtree::page::{Input, Reply};
 use viewtree::replica::{Computes, Store as _};
-use viewtree::state::{Known, ObjectKey, Update};
+use viewtree::state::{Holder, Known, ObjectKey, Update};
 use viewtree::{Frontier, Handle, Kinded, Node, Parts, Program, ReadAt, Subs};
 
-use toy::{Entry, Held, Marks, REFUSED_FROM, Record, TALLY, Tally, record};
+use toy::{Entry, Held, Marks, RECORD, REFUSED_FROM, Record, TALLY, Tally, record};
 
 #[derive(Parts)]
 #[store(Held)]
@@ -48,7 +49,7 @@ fn talk() -> Live<Talk> {
 #[derive(Clone)]
 enum Hall {
     Street,
-    Room { id: u8, talk: Live<Talk> },
+    Room { id: u8, talk: Box<Live<Talk>> },
 }
 
 #[derive(Clone)]
@@ -85,7 +86,12 @@ impl Program for Hall {
 
     fn update(hall: &mut Hall, msg: Msg) -> Vec<()> {
         match (msg, &mut *hall) {
-            (Msg::Enter(id), _) => *hall = Hall::Room { id, talk: talk() },
+            (Msg::Enter(id), _) => {
+                *hall = Hall::Room {
+                    id,
+                    talk: Box::new(talk()),
+                }
+            }
             (Msg::Leave, _) => *hall = Hall::Street,
             (Msg::Talk(msg), Hall::Room { talk, .. }) => talk.step(msg),
             (Msg::Talk(_), Hall::Street) => {}
@@ -129,13 +135,9 @@ impl Frontier for Enter {
     }
 }
 
-fn hears(slot: Option<Slot>, heard: Heard<toy::Answer>) -> Option<Msg> {
-    match slot? {
-        Slot::Talk(_, live::Slot::Store(holder)) => {
-            Some(Msg::Talk(live::Msg::Heard(holder, heard)))
-        }
-        Slot::Talk(_, live::Slot::Undo(_)) => None,
-    }
+fn hears(slot: Option<Slot>, heard: Heard<toy::Answer, Refusal>) -> Option<Msg> {
+    let Slot::Talk(_, slot) = slot?;
+    slot.hears(heard).map(live::Msg::Heard).map(Msg::Talk)
 }
 
 impl Hosted for Hall {
@@ -157,10 +159,7 @@ impl Hosted for Hall {
         ask: impl FnOnce(Handle) -> Option<Slot>,
     ) -> Option<Msg> {
         match reply.stored() {
-            Ok((handle, _)) => hears(
-                ask(handle),
-                prodrome_json::from_slice(&text).map_or(Heard::Unreached, Heard::Took),
-            ),
+            Ok((handle, _)) => hears(ask(handle), Heard::read(&text)),
             Err(Enter { enter }) => Some(Msg::Enter(enter)),
         }
     }
@@ -177,7 +176,7 @@ enum Step {
     Mark(u8, u64),
     Undoably(u8, u64),
     Undo(u64),
-    Heard(Heard<toy::Answer>),
+    Heard(Heard<toy::Answer, String>),
 }
 
 impl Step {
@@ -188,7 +187,7 @@ impl Step {
                 live::Msg::Write(Update::undoable::<TalkMarks>("Marked.", [(row, row)]), at)
             }
             Self::Undo(at) => live::Msg::Undo(at),
-            Self::Heard(heard) => live::Msg::Heard(record(), heard),
+            Self::Heard(heard) => live::Msg::Heard(Spoken::Other(RECORD.to_owned(), heard)),
         }
     }
 }
@@ -208,6 +207,7 @@ fn step() -> impl Strategy<Value = Step> {
     let heard = prop_oneof![
         3 => answer,
         1 => Just(Heard::Unreached),
+        1 => Just(Heard::Garbled),
         1 => Just(Heard::Refused("No.".to_owned())),
         1 => Just(Heard::Online),
     ];
@@ -243,11 +243,34 @@ proptest! {
     #[test]
     fn a_message_for_a_live_that_is_not_there_changes_nothing(steps in prop::collection::vec(step(), 0..9)) {
         let mut hall = Hall::Street;
+        Hall::update(&mut hall, Msg::Enter(3));
+        Hall::update(&mut hall, Msg::Leave);
         for step in steps {
             Hall::update(&mut hall, Msg::Talk(step.msg()));
             prop_assert!(matches!(hall, Hall::Street));
         }
     }
+}
+
+/// A holder refuses only for a reason of its own, and this device keeps the reason that it gives.
+#[test]
+fn a_holder_refuses_for_its_own_reasons() {
+    let unkept = || Heard::<toy::Answer, _>::Refused(Refusal::Unkept(Unkept::NoRoom));
+    let words = || Heard::<toy::Answer, _>::Refused(Refusal::Words("No.".to_owned()));
+    let device = || live::Slot::Store(Holder::Device);
+    let other = || live::Slot::Store(record());
+    assert_eq!(device().hears(words()), None);
+    assert_eq!(other().hears(unkept()), None);
+
+    let mut talk = talk();
+    for spoken in [device().hears(unkept()), other().hears(words())] {
+        talk.step(live::Msg::Heard(spoken.expect("its own reason")));
+    }
+    let full = Reach::Refused(Fault::Unkept(Unkept::NoRoom));
+    assert_eq!(talk.device(), Ok(&full));
+    assert_eq!(talk.other(RECORD), Ok(&Reach::Refused("No.".to_owned())));
+    talk.step(live::Msg::Heard(Spoken::Device(Heard::Online)));
+    assert_eq!(talk.device(), Ok(&Reach::Trying));
 }
 
 fn subs(host: &mut Host<Hall>) -> Value {
