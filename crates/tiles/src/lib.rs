@@ -63,8 +63,10 @@ pub struct Tiles<P> {
 
 impl<P: Page> Tiles<P> {
     /// The tiles of `home`, which is also what an address leaves out (`print`), grown by
-    /// `policy`. Refused unless `home` is well formed under it (`Unfit`).
+    /// `policy`. Refused unless `home` is well formed under it and names each workspace with its
+    /// own page (`Unfit`).
     pub fn new(home: Node<P>, policy: Policy) -> Result<Tiles<P>, Unfit> {
+        form::named_apart(&home)?;
         form::check(&home, &home, &Page::pin, policy.bound())?;
         let next = Cell::new(0);
         let root = mint(&home, &next);
@@ -107,6 +109,11 @@ impl<P: Page> Tiles<P> {
     pub fn workspace(&self) -> P {
         let home = (*self.home).clone().select(self.root.index());
         home.focus.tree.focused().clone()
+    }
+
+    /// Each workspace's declared home, in the root's order.
+    pub(crate) fn homes(&self) -> impl Iterator<Item = &P> {
+        self.home.parts().map(|p| p.tree.focused())
     }
 
     /// The page of the leaf `id`; `None` where no leaf of these tiles has that id.

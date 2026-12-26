@@ -121,12 +121,23 @@ pub fn home() -> impl Strategy<Value = Home> {
                 None => t,
             });
         let root_fit = prop_oneof![4 => Just(Fit::Never), 1 => Just(Fit::Fits)];
-        node(
-            prop::collection::vec((share(), ws).prop_map(|(s, t)| Part::new(s, t)), 1..7),
-            root_fit,
-        )
-        .prop_map(move |n| (n, policy))
+        let parts = prop::collection::vec((share(), ws).prop_map(|(s, t)| Part::new(s, t)), 1..7);
+        node(parts.prop_map(named_apart), root_fit).prop_map(move |n| (n, policy))
     })
+}
+
+/// The workspaces but for each one declared with a page an earlier one has.
+pub fn named_apart(parts: Vec<Part<Pg>>) -> Vec<Part<Pg>> {
+    let mut names = Vec::new();
+    parts
+        .into_iter()
+        .filter(|part| {
+            let name = part.tree.focused().clone();
+            let new = !names.contains(&name);
+            names.push(name);
+            new
+        })
+        .collect()
 }
 
 pub fn viewport() -> impl Strategy<Value = Viewport> {
