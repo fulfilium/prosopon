@@ -17,13 +17,10 @@
 //!
 //! and `j m` changes nothing in a state that has no `Live`. [`Subs::map`] is the map of the second line.
 //!
-//! **Another `Live` in the same case.** A handle belongs to the slot that asked. [`Asks::stop`] forgets the slot, and
-//! [`Asks::resolve`] then finds nothing at its handle, so what was asked for one talk cannot reach the next one, when
+//! **Another `Live` in the same case.** A handle belongs to the slot that asked. `asks::Asks::stop` forgets the slot, and
+//! `asks::Asks::resolve` then finds nothing at its handle, so what was asked for one talk cannot reach the next one, when
 //! the two have different slots. The holders of two talks can have equal names, so `k` says which talk it is:
 //! `Slot::Talk(TalkId, live::Slot)` and not `Slot::Talk(live::Slot)`.
-//!
-//! [`Asks::stop`]: crate::asks::Asks::stop
-//! [`Asks::resolve`]: crate::asks::Asks::resolve
 //!
 //! Nothing outside holds a write that it could send, because the replica is private:
 //!

@@ -4,18 +4,18 @@
 //! A page that writes also implements [`Writes`], which holds the replica and the clock a write is sealed at, and
 //! only a page that writes is run here as [`Paged`].
 //!
-//! The runtime owns the replica of the page's shared parts: the store they are written to, and who computes each.
-//! An event of a view or device part is applied to what the page reads at once; an event of a shared part is sealed
-//! into the store, and what the page reads of each shared part is its reading, with the [`Standing`] of each of the
-//! person's own writes. The runtime keeps what each [`Holder`] has equal to what the page has, as one source of its own
-//! for each holder that the store speaks to, `Store`: the source is the letter to that holder and the readings it is
-//! asked for. A write starts it, the holder's answer or a change of reach starts it again, and nothing else does. A
-//! source is no press's effect, so sending never draws a control busy.
+//! The runtime owns the replica of the page's shared parts: the store they are written to, and who computes each. An
+//! event of a view or device part is applied to what the page reads at once; an event of a shared part is sealed into
+//! the store, and what the page reads of each shared part is its reading, with the [`Standing`](crate::state::Standing)
+//! of each of the person's own writes. The runtime keeps what each [`Holder`](crate::state::Holder) has equal to what
+//! the page has, as one source of its own for each holder that the store speaks to, `Store`: the source is the letter
+//! to that holder and the readings it is asked for. A write starts it, the holder's answer or a change of reach starts
+//! it again, and nothing else does. A source is no press's effect, so sending never draws a control busy.
 //!
 //! The page's newest [`Update::undoable`] writes are a source too, `Undo`, for as long as they stand: no holder has
 //! refused one of them, and the page has written none of their rows again. A host draws its words with an Undo for as
 //! long as it shows a notice, and takes the notice away when the source stops. A press writes the inverses, as writes
-//! like any other, so what becomes of an undo is read as a [`Standing`] too.
+//! like any other, so what becomes of an undo is read as a [`Standing`](crate::state::Standing) too.
 //!
 //! A page's effects are its own type, and nothing the page is given holds a write it could send: the replica is
 //! moved into the runtime by [`Writes::replica`], [`Page::act`] sees only what the page reads, and a host that holds the
