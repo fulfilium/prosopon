@@ -11,7 +11,7 @@ use crate::world::{MoveOf, Reads, World};
 pub fn replays<W: World>(world: &W, schedule: &[MoveOf<W>]) {
     let run = || System::new(world.clone()).run(schedule.iter().cloned());
     let (one, other) = (run(), run());
-    for (who, _) in one.pages() {
+    for who in one.places() {
         assert_eq!(one.log(who), other.log(who), "{who:?} in two runs");
     }
 }

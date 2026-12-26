@@ -11,7 +11,8 @@ pub enum Move<Who, Act, Event = Never> {
     /// Something happens at the server that no page asked for.
     Happens(Event),
     Arrive(Parcel<Who>),
-    /// The parcel arrives, and a copy of it stays on its way.
+    /// The parcel arrives, and stays on its way. The page hears one answer to a request, that of the last arrival, so
+    /// an answer that arrives again is an answer that arrives.
     Again(Parcel<Who>),
     /// The parcel never arrives. Who waits for the answer of a request is told that nobody was reached. A frame is lost
     /// only with its connection, so everything that comes down to that place is lost, and the browser connects again.

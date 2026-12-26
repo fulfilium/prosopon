@@ -10,8 +10,25 @@ use crate::page::Told;
 #[derive(Clone)]
 pub(crate) struct Store {
     pub(crate) keeping: Keeping,
+    database: Database,
     roots: BTreeMap<Name, BTreeSet<Name>>,
     things: BTreeMap<Name, (Whose, Thing)>,
+}
+
+/// A full device has no room to make a database, and still shows what is in one it made before.
+#[derive(Clone, Copy)]
+enum Database {
+    None,
+    Made,
+}
+
+/// What a page may see of its device, which is settled when it opens.
+pub(crate) enum Sight {
+    /// It may, and the device held this at the opening.
+    Sees(Known),
+    /// The device had no room to make a database.
+    Full,
+    Barred,
 }
 
 /// The things a page knows the device to hold, each with whose it is.
@@ -44,6 +61,7 @@ impl Store {
     pub(crate) fn new() -> Self {
         Self {
             keeping: Keeping::Kept,
+            database: Database::None,
             roots: BTreeMap::new(),
             things: BTreeMap::new(),
         }
@@ -81,9 +99,34 @@ impl Store {
         Keeping::Kept
     }
 
+    /// Lets go all it holds.
     pub(crate) fn clear(&mut self) {
         self.roots.clear();
         self.things.clear();
+    }
+
+    /// Lets go all it holds, and the database.
+    pub(crate) fn remove(&mut self) {
+        self.clear();
+        self.database = Database::None;
+    }
+
+    /// Opens the database for a page, and makes it if it is not there.
+    pub(crate) fn open(&mut self) -> Sight {
+        let sight = self.sight();
+        match sight {
+            Sight::Sees(_) => self.database = Database::Made,
+            Sight::Full | Sight::Barred => {}
+        }
+        sight
+    }
+
+    fn sight(&self) -> Sight {
+        match (self.keeping, self.database) {
+            (Keeping::Barred, _) => Sight::Barred,
+            (Keeping::NoRoom, Database::None) => Sight::Full,
+            (Keeping::NoRoom, Database::Made) | (Keeping::Kept, _) => Sight::Sees(self.known()),
+        }
     }
 
     pub(crate) fn known(&self) -> Known {
@@ -95,9 +138,9 @@ impl Store {
 
     /// What a page that opens is given. The order says nothing, as in the browser, which sorts the printed names.
     pub(crate) fn held(&self) -> Device {
-        match self.keeping {
-            Keeping::Barred => Device::Barred,
-            Keeping::Kept | Keeping::NoRoom => Device::Lasting {
+        match self.sight() {
+            Sight::Full | Sight::Barred => Device::Barred,
+            Sight::Sees(_) => Device::Lasting {
                 things: self.things(),
             },
         }
