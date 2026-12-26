@@ -6,7 +6,7 @@
 //!
 //! ```ignore
 //! #[derive(Part)]
-//! #[part(clock = Event, lent = AddLent, derive(Debug, Clone, PartialEq))]
+//! #[part(clock = Events, lent = AddLent, derive(Debug, Clone, PartialEq))]
 //! pub struct AddSheet {
 //!     #[part(lent = |l: &AddLent| FieldLent { label: "What", text: &l.draft.body })]
 //!     body: Field,

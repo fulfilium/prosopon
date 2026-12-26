@@ -1,16 +1,12 @@
-//! Two leaf parts on a test's own event clock, one lent a borrow and one lent a record of borrows, with their views, a
+//! Two leaf parts on the event clock, one lent a borrow and one lent a record of borrows, with their views, a
 //! sheet of the two, and the strategies that make their events.
 #![allow(dead_code, reason = "each test uses some of the support")]
 
-use clocked::{Clock, Machine, Part, Readout, Reset, Tick};
+use clocked::{Events, Machine, Part, Readout, Reset, Tick};
 use clocked_derive::{Part, Views};
 use proptest::prelude::*;
 use viewtree::node::{el, text};
 use viewtree::{Node, Tag, View};
-
-/// The test's event clock.
-pub struct Event;
-impl Clock for Event {}
 
 /// What a counter is told.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -23,10 +19,10 @@ pub enum Count {
 pub struct Counter(pub u32);
 
 impl Machine for Counter {
-    type Clock = Event;
+    type Clock = Events;
     type In<'t> = (&'t u32, Count);
     type Out = u32;
-    fn step(&mut self, _: Tick<Event>, (step, count): Self::In<'_>) -> u32 {
+    fn step(&mut self, _: Tick<Events>, (step, count): Self::In<'_>) -> u32 {
         self.0 = match count {
             Count::Up => self.0.saturating_add(*step),
             Count::Down => self.0.saturating_sub(*step),
@@ -101,10 +97,10 @@ pub struct DraftLent<'t> {
 pub struct Draft(pub String);
 
 impl Machine for Draft {
-    type Clock = Event;
+    type Clock = Events;
     type In<'t> = (DraftLent<'t>, Key);
     type Out = Said;
-    fn step(&mut self, _: Tick<Event>, (lent, key): Self::In<'_>) -> Said {
+    fn step(&mut self, _: Tick<Events>, (lent, key): Self::In<'_>) -> Said {
         match key {
             Key::Type(letter) if self.0.chars().count() >= lent.limit => Said::Refused(letter),
             Key::Type(letter) => {
@@ -190,7 +186,7 @@ pub fn store() -> Store {
 
 /// A sheet: a counter and a draft, each lent its own part of the store.
 #[derive(Part, Views)]
-#[part(clock = Event, lent = Store, derive(Clone, Debug, PartialEq))]
+#[part(clock = Events, lent = Store, derive(Clone, Debug, PartialEq))]
 pub struct Sheet {
     #[part(lent = |s: &Store| &s.step)]
     count: Counter,

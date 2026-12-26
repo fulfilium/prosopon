@@ -1,11 +1,10 @@
-use clocked::{Machine, Part, Readout, Reset, Tick};
+use clocked::{Events, Machine, Part, Readout, Reset, Tick};
 use partnames::Attr::{AriaModal, Class, Data, Role};
 use partnames::node::{el, slot};
 use partnames::{Node, Tag, view};
 
 use crate::catalogue::Catalogued;
 use crate::disclosure::{Disclosure, Fold};
-use crate::events::Events;
 use crate::go::Go;
 use crate::inset::Inset;
 use crate::label::Shows;

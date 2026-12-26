@@ -5,11 +5,11 @@
 mod support;
 
 use clocked::laws::{self, Route};
-use clocked::{Gone, Part, Readout, Runner};
+use clocked::{Events, Gone, Part, Readout, Runner};
 use clocked_derive::Part;
 use proptest::prelude::*;
 use support::{
-    Count, Counter, Event, Key, Sheet, SheetEv, SheetOut, Store, count, sheet, sheet_ev, store,
+    Count, Counter, Key, Sheet, SheetEv, SheetOut, Store, count, sheet, sheet_ev, store,
 };
 
 #[global_allocator]
@@ -17,7 +17,7 @@ static COUNTING: laws::Counting = laws::Counting;
 
 /// A page in one of two modes: editing a sheet, lent the whole store, or counting, lent the big step.
 #[derive(Part)]
-#[part(clock = Event, lent = Store, derive(Clone, Debug, PartialEq))]
+#[part(clock = Events, lent = Store, derive(Clone, Debug, PartialEq))]
 pub enum Mode {
     #[part(lent = |s: &Store| s)]
     Editing(Sheet),
@@ -27,10 +27,10 @@ pub enum Mode {
 
 /// A sum over a part of any type lent a step, under a bound the enum declares.
 #[derive(Part)]
-#[part(clock = Event, lent = Store, derive(Clone, Debug, PartialEq))]
+#[part(clock = Events, lent = Store, derive(Clone, Debug, PartialEq))]
 pub enum Either<M>
 where
-    M: for<'t> Part<Clock = Event, Lent<'t> = &'t u32>,
+    M: for<'t> Part<Clock = Events, Lent<'t> = &'t u32>,
 {
     #[part(lent = |s: &Store| &s.step)]
     First(M),
@@ -100,7 +100,7 @@ proptest! {
     fn another_variants_event_answers_gone(events in mode_evs()) {
         let store = store();
         let mut mode = Mode::Counting(Counter(0));
-        let mut runner = Runner::new(Event);
+        let mut runner = Runner::new(Events);
         for event in events {
             let editing = matches!(event, ModeEv::Editing(_));
             let before = mode.reading();
@@ -165,7 +165,7 @@ fn a_sum_reads_purely_and_resets_fresh() {
 fn a_change_of_variant_is_the_owners() {
     let store = store();
     let mut mode = Mode::Editing(sheet());
-    let mut runner = Runner::new(Event);
+    let mut runner = Runner::new(Events);
     let out = runner.step(
         &mut mode,
         (&store, ModeEv::Editing(SheetEv::Count(Count::Up))),
@@ -179,5 +179,5 @@ fn a_change_of_variant_is_the_owners() {
 
 /// No variants: the empty sum, which no value inhabits, still expands.
 #[derive(Part)]
-#[part(clock = Event, lent = Store)]
+#[part(clock = Events, lent = Store)]
 pub enum Never {}
