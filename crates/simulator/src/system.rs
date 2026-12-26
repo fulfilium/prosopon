@@ -506,7 +506,10 @@ impl<W: World> System<W> {
     /// Sends what the server pushes once it changed, and what the held paths read since.
     fn push(&mut self, pushed: Vec<Pushed<W::Who, From<W>>>) {
         for push in pushed {
-            let place = self.place(push.to);
+            // Nobody hears it where no page was ever open.
+            let Some(place) = self.places.get_mut(&push.to) else {
+                continue;
+            };
             let streams = place.listeners().filter(|(_, listener)| {
                 matches!(listener, Listener::Stream { from, .. } if *from == push.from)
             });
