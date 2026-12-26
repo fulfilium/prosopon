@@ -2,11 +2,11 @@
 // asking a frame only while it moves. A mark drawn for the first time rests.
 
 import tokens from "./tokens"
-import type { Settle, SettleEvent, SettleQuestion } from "../wire/generated/components"
+import type { Settle, SettleEvent } from "../wire/generated/components"
 
 export namespace settled {
   // The `Settle` the application's wasm exports through `export_machine!`.
-  export type Machine = { step(event: string): string | undefined; ask(question: string): string; free(): void }
+  export type Machine = { step(event: string): string; shown(at: string): string; free(): void }
 
   // Whether a share is followed at once, or settled by a machine made for the move.
   export type Motion = { readonly type: "Follows" } | { readonly type: "Settles"; readonly make: () => Machine }
@@ -21,12 +21,9 @@ export namespace settled {
 
   export const watch = (el: Element, share: number, mark: Mark): void => void held.set(el, { mark, share, moving: null })
 
-  const send = (m: Machine, e: SettleEvent): Settle | undefined => {
-    const next = m.step(JSON.stringify(e))
-    return next === undefined ? undefined : JSON.parse(next)
-  }
+  const send = (m: Machine, e: SettleEvent): Settle => JSON.parse(m.step(JSON.stringify(e)))
 
-  const shown = (m: Machine, at: number): number => JSON.parse(m.ask(JSON.stringify({ type: "Shown", at } satisfies SettleQuestion)))
+  const shown = (m: Machine, at: number): number => JSON.parse(m.shown(JSON.stringify(at)))
 
   // At rest at `share`, as a mark that was drawn there.
   const rested = (make: () => Machine, share: number): Machine => {
@@ -45,8 +42,7 @@ export namespace settled {
   const run = (el: Element, h: Held, machine: Machine): void => {
     const tick = (t: number): void => {
       const at = Math.round(t)
-      const arrived = send(machine, { type: "Frame", at })
-      if (arrived !== undefined) return end(el, h, machine)
+      if (send(machine, { type: "Frame", at }).type === "Resting") return end(el, h, machine)
       h.mark.paint(el, shown(machine, at))
       h.moving = { machine, frame: requestAnimationFrame(tick) }
     }
@@ -64,7 +60,7 @@ export namespace settled {
     const was = h.moving
     const machine = was?.machine ?? rested(motion.make, from)
     const next = send(machine, { type: "Set", to: share, at: Math.round(performance.now()), over: tokens.ms("--m-enter") })
-    if (next === undefined ? was === null : next.type === "Resting") end(el, h, machine)
+    if (next.type === "Resting") end(el, h, machine)
     else if (was === null) run(el, h, machine)
     return true
   }

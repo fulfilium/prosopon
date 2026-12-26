@@ -1,25 +1,17 @@
 //! The laws of `Settle` (§4 of the components plan), over random tick sequences. Run once at
 //! `PROPTEST_CASES=20000` before a change to the machine; the committed count is the default.
 
-use clocked::{Clock, Periodic, Runner, Tick};
+use clocked::{Events, Runner, laws};
+use components::settle::Event;
 use components::{Settle, Share};
 use proptest::prelude::*;
-use viewtree::machine::Machine;
 
-/// A display that ticks once a millisecond, so tick `n` falls at `n` milliseconds.
-struct Millis;
-impl Clock for Millis {}
-impl Periodic for Millis {
-    const RATE: u32 = 1000;
-}
-
-fn tick(ms: u64) -> Tick<Millis> {
-    let block = usize::try_from(ms + 1).expect("an instant fits a block");
-    Runner::new(Millis)
-        .block(block)
-        .into_iter()
-        .next_back()
-        .expect("a block of one or more ticks has a last one")
+/// Tells `s` of a frame at each of `at`.
+fn frames(s: &mut Settle, at: impl IntoIterator<Item = u64>) {
+    let mut events = Runner::new(Events);
+    for at in at {
+        events.step(s, Event::Frame { at });
+    }
 }
 
 /// Rounding of one interpolation step.
@@ -41,6 +33,14 @@ fn ticks(start: u64) -> impl Strategy<Value = Vec<u64>> {
     })
 }
 
+fn event() -> impl Strategy<Value = Event> {
+    prop_oneof![
+        share().prop_map(|to| Event::Rest { to }),
+        (share(), 0u64..5_000, 0u32..2_000).prop_map(|(to, at, over)| Event::Set { to, at, over }),
+        (0u64..5_000).prop_map(|at| Event::Frame { at }),
+    ]
+}
+
 fn moving(from: Share, to: Share, at: u64, over: u32) -> Settle {
     let mut s = Settle::resting(from);
     s.set(to, at, over);
@@ -52,9 +52,7 @@ proptest! {
     #[test]
     fn a_resting_share_stays(s in share(), at in 0u64..10_000, ticks in ticks(0), probe in 0u64..20_000) {
         let mut m = Settle::resting(s);
-        for t in ticks {
-            m.frame(tick(t));
-        }
+        frames(&mut m, ticks);
         prop_assert_eq!(m, Settle::resting(s));
         prop_assert_eq!(m.shown(at.max(probe)), s);
     }
@@ -69,10 +67,8 @@ proptest! {
         early in ticks(0),
     ) {
         let mut m = moving(from, to, at, over);
-        for t in early {
-            m.frame(tick(at + t % u64::from(over)));
-        }
-        m.frame(tick(at + u64::from(over) + late));
+        let before = early.into_iter().map(|t| at + t % u64::from(over));
+        frames(&mut m, before.chain([at + u64::from(over) + late]));
         prop_assert_eq!(m, Settle::resting(to));
     }
 
@@ -88,9 +84,7 @@ proptest! {
         let untouched = moving(from, to, at, over);
         let mut ticked = untouched;
         let t = at + end;
-        for frame in ticks.into_iter().map(|g| at + g).filter(|g| *g <= t) {
-            ticked.frame(tick(frame));
-        }
+        frames(&mut ticked, ticks.into_iter().map(|g| at + g).filter(|g| *g <= t));
         prop_assert_eq!(ticked.shown(t), untouched.shown(t));
     }
 
@@ -139,22 +133,11 @@ proptest! {
         prop_assert!(!m.moving());
     }
 
-    /// Reading purity: asking `shown` any number of times changes no later reading, and the machine's
-    /// own door agrees with the method.
     #[test]
-    fn asking_changes_nothing(
-        (from, to) in (share(), share()),
-        at in 0u64..10_000,
-        over in 1u32..2_000,
-        asked in ticks(0),
-        later in 0u64..3_000,
-    ) {
-        let m = moving(from, to, at, over);
-        let once = m.shown(at + later);
-        for t in asked {
-            let _ = m.shown(at + t);
-        }
-        prop_assert_eq!(m.shown(at + later), once);
-        prop_assert_eq!(m.ask(&components::settle::Question::Shown { at: at + later }), once);
+    fn the_share_is_a_machine(events in proptest::collection::vec(event(), 0..24), cut in 0usize..24) {
+        laws::reading_is_pure(Settle::default, 2, &events);
+        let tape = laws::recorded(Settle::default(), |s| *s, &events);
+        laws::replay_is_exact(Settle::default, |s| *s, &tape);
+        laws::blocks_join(Settle::default, |s| *s, &events, &[cut.min(events.len())]);
     }
 }
