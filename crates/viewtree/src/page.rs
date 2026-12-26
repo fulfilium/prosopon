@@ -226,7 +226,7 @@ pub struct Running<G: Writes> {
     unanswered: BTreeSet<ObjectKey>,
     /// The person's writes that the device has.
     kept: BTreeSet<ObjectKey>,
-    /// Why the device cannot keep one of them.
+    /// Why the device took nothing when it was last asked, while it lacks one of them.
     unkept: Option<String>,
     /// What each holder is told, kept with the reading it was made with.
     telling: BTreeMap<Holder, Syncing<<Of<G> as Store>::Letter>>,
@@ -304,7 +304,8 @@ impl<G: Writes> Running<G> {
         });
         self.unanswered = writes.that(|standing| !standing.settled());
         self.kept = writes.that(Standing::kept);
-        self.unkept = writes.unkept().map(str::to_owned);
+        let lacks = !writes.that(|standing| !standing.kept()).is_empty();
+        self.unkept = self.unkept.take().filter(|_| lacks);
         let tell = |(holder, letter)| {
             let syncing = if self.away.contains(&holder) {
                 Syncing::Wait
@@ -376,7 +377,13 @@ impl<G: Writes> Running<G> {
                         }
                     }
                     Heard::Online => Reach::Online,
-                    Heard::Unreached | Heard::Refused(_) => Reach::Offline,
+                    Heard::Unreached => Reach::Offline,
+                    Heard::Refused(words) => {
+                        if from == Holder::Device {
+                            self.unkept = Some(words);
+                        }
+                        Reach::Offline
+                    }
                 };
                 match reach {
                     Reach::Online => self.away.remove(&from),

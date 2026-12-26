@@ -104,7 +104,7 @@ fn letter(shelf: &Shelf<Titles>) -> Posted {
 }
 
 /// What the store of record has said of a write.
-fn said(own: &Standing) -> &Said {
+fn said_of(own: &Standing) -> &Said {
     &own.others[SERVER]
 }
 
@@ -175,7 +175,7 @@ fn writes_settle_under_the_heads_and_refused_writes_leave_the_value() {
 /// The writes that the store of record has not said that it has, and what it said of each.
 fn gaps(read: &Reading<Titles>) -> BTreeMap<ObjectKey, Said> {
     let own = read.own.values().flatten();
-    own.map(|(key, write)| (key.clone(), said(&write.standing).clone()))
+    own.map(|(key, write)| (key.clone(), said_of(&write.standing).clone()))
         .filter(|(_, said)| *said != Said::Has)
         .collect()
 }
@@ -410,6 +410,44 @@ proptest! {
             let refused = own.standing.refused().is_some();
             prop_assert_eq!(covered.contains(&own.key), !refused);
             prop_assert_eq!(own.standing.arrived(), !refused);
+        }
+    }
+
+    /// The same answers in any order, and any of them twice, give each write the same standing. A refusal wins over
+    /// "has", whichever came first.
+    #[test]
+    fn a_standing_does_not_know_the_order_of_the_answers(
+        said in vec((0..3_usize, prop::sample::select(vec![None, Some("No bread."), Some("No room.")])), 1..5),
+        order in vec(any::<prop::sample::Index>(), 0..12),
+    ) {
+        let mut one = opened();
+        let own: Vec<ObjectKey> = ["milk", "bread", "eggs"]
+            .map(|title| one.seal(&title.to_owned(), 5).expect("seals"))
+            .into();
+        let answers: Vec<Stored> = said.iter().map(|(at, words)| match words {
+            None => holding(&[&own[*at]]),
+            Some(words) => Stored {
+                refused: [(own[*at].0.clone(), (*words).to_owned())].into(),
+                ..holding(&[])
+            },
+        }).collect();
+        let picked: Vec<usize> = order.iter().map(|pick| pick.index(answers.len())).collect();
+        let once: BTreeSet<usize> = picked.iter().copied().collect();
+        let mut again = one.clone();
+        let mut told: BTreeMap<&ObjectKey, Said> = own.iter().map(|key| (key, Said::NotYet)).collect();
+        for at in &once {
+            again.join(&shelf::server(), &answers[*at]).expect("joins");
+            let (at, words) = &said[*at];
+            let now = words.map_or(Said::Has, |words| Said::Refused { words: words.to_owned() });
+            told.entry(&own[*at]).and_modify(|said| *said = now.clone().max(said.clone()));
+        }
+        for at in picked {
+            one.join(&shelf::server(), &answers[at]).expect("joins");
+        }
+        let own = one.own().expect("reads");
+        prop_assert_eq!(&own, &again.own().expect("reads"));
+        for own in &own {
+            prop_assert_eq!(said_of(&own.standing), &told[&own.key]);
         }
     }
 }

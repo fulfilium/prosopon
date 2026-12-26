@@ -73,8 +73,10 @@ pub enum Holder {
     Other(String),
 }
 
-/// What one holder has said of one write.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+/// What one holder has said of one write. The order is that of the variants: what a holder says only goes up, and two
+/// answers together say the greater. A refusal is for ever, so a person who tries again makes another write. A holder
+/// that takes nothing for now, such as a device with no room, has refused no write.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Said {
     NotYet,
     Has,
@@ -106,26 +108,16 @@ impl Standing {
     /// The words of another holder that refused it.
     #[must_use]
     pub fn refused(&self) -> Option<&str> {
-        self.others.values().find_map(refusal)
+        self.others.values().find_map(|said| match said {
+            Said::Refused { words } => Some(words.as_str()),
+            Said::NotYet | Said::Has => None,
+        })
     }
 
     /// Nothing more is waited for: every other holder has it, or one refused it.
     #[must_use]
     pub fn settled(&self) -> bool {
         self.arrived() || self.refused().is_some()
-    }
-
-    /// Why the device cannot keep it.
-    #[must_use]
-    pub fn unkept(&self) -> Option<&str> {
-        refusal(&self.device)
-    }
-}
-
-fn refusal(said: &Said) -> Option<&str> {
-    match said {
-        Said::Refused { words } => Some(words),
-        Said::NotYet | Said::Has => None,
     }
 }
 

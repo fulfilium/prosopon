@@ -144,7 +144,7 @@ impl FromJson for Value {
 #[derive(Clone)]
 struct Texts<K: Schema> {
     held: BTreeMap<Hash, String>,
-    /// The first words the store of record refused each text in.
+    /// The greatest of the words that the store of record refused each text in: the order of its answers does not matter.
     refused: BTreeMap<Hash, String>,
     /// Every text held, refused ones too.
     all: Replica<K>,
@@ -174,7 +174,7 @@ impl<K: Schema> Texts<K> {
         })
     }
 
-    /// Adds texts, and words of refusal where there are none yet. On an error nothing is added.
+    /// Adds texts, and words of refusal. On an error nothing is added.
     ///
     /// # Errors
     /// The texts have no honest reading.
@@ -190,9 +190,10 @@ impl<K: Schema> Texts<K> {
                 .map(|print| (Hash::of_bytes(print.as_bytes()), print)),
         );
         for (name, words) in words {
-            refused.entry(name).or_insert(words);
+            let held = refused.entry(name).or_default();
+            *held = words.max(std::mem::take(held));
         }
-        if (held.len(), refused.len()) != (self.held.len(), self.refused.len()) {
+        if (held.len(), &refused) != (self.held.len(), &self.refused) {
             *self = Self::of(self.all.schema(), held, refused)?;
         }
         Ok(())
@@ -261,7 +262,7 @@ pub fn genesis<R: Recorded>(store: &str) -> Result<Stored, String> {
 }
 
 /// The instant `ms` after 1970. It is stamped data, and orders nothing.
-fn instant(ms: u64) -> Result<Datetime, String> {
+pub(crate) fn instant(ms: u64) -> Result<Datetime, String> {
     let ms = i64::try_from(ms).map_err(|e| e.to_string())?;
     let when = DateTime::from_timestamp_millis(ms)
         .ok_or("the clock is past the calendar")?
@@ -352,19 +353,19 @@ struct Written<E> {
 }
 
 /// The ms since 1970 at `at`, and zero for an instant before it.
-fn milliseconds(at: Datetime) -> u64 {
+pub(crate) fn milliseconds(at: Datetime) -> u64 {
     let ms = prodrome::fpl::instant_of(at).and_utc().timestamp_millis();
     u64::try_from(ms).unwrap_or(0)
 }
 
 /// The heads as a page names them: a shelf is one store.
-fn named(names: impl IntoIterator<Item = Hash>) -> Heads {
+pub(crate) fn named(names: impl IntoIterator<Item = Hash>) -> Heads {
     let names = names.into_iter().map(Hash::to_hex).collect();
     BTreeMap::from([("store".to_owned(), names)])
 }
 
 /// The names of `heads` that are hashes, which are all the shelf ever writes.
-fn hashes(heads: &Heads) -> impl Iterator<Item = Hash> + '_ {
+pub(crate) fn hashes(heads: &Heads) -> impl Iterator<Item = Hash> + '_ {
     heads
         .values()
         .flatten()

@@ -172,11 +172,6 @@ impl<E> Writes<E> {
         own.map(|own| own.key.clone()).collect()
     }
 
-    /// Why the device cannot keep one of them.
-    pub(crate) fn unkept(&self) -> Option<&str> {
-        self.0.iter().find_map(|own| own.standing.unkept())
-    }
-
     /// Whether the writes named `keys` stand: no holder refused one of them, and no later write satisfies `over`.
     pub(crate) fn stand(&self, keys: &[ObjectKey], over: impl Fn(&E) -> bool) -> bool {
         self.0
