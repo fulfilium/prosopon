@@ -86,8 +86,8 @@ pub struct Crumb<L> {
     pub at: Stands,
 }
 
-/// Where a crumb's child stands against the drawn ones; `Back` is the last before them where
-/// Back lands on its page.
+/// Where a crumb's child stands against the drawn ones; `Back` is one before them that Back
+/// lands on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 pub enum Stands {
     Before,
@@ -154,8 +154,8 @@ pub struct Way<'a, P> {
     /// A tree's print, as the application writes it; the host's `Act::Release` first gives the
     /// address.
     pub print: &'a dyn Fn(&Tiles<P>) -> String,
-    /// The focused page of the history's entry before the reader's, where it has one.
-    pub behind: Option<&'a P>,
+    /// The tree of the history's entry before the reader's, where it is known.
+    pub behind: Option<&'a Tiles<P>>,
     /// Pages the application keeps running beside the policy's most.
     pub kept: usize,
 }
@@ -208,6 +208,11 @@ pub fn draw<P: Dressed>(
     let address = |t: &Tiles<P>| (way.print)(&tiles::act(t.clone(), Act::Release));
     let focused_on = |id| address(&tiles::act(tiles.clone(), Act::Focus(id)));
     let drawn: Vec<tiles::Id> = placed.iter().map(|t| t.id).collect();
+    // The page Back lands on, where that is in the workspace in focus.
+    let back = way
+        .behind
+        .filter(|b| b.workspace() == tiles.workspace())
+        .map(|b| b.focused().page());
     let (bar, others): (Vec<_>, Vec<_>) = rows.into_iter().partition(|r| r.node.is_empty());
     let drawing = Drawing {
         scroll: if placed.len() == 1 {
@@ -243,29 +248,8 @@ pub fn draw<P: Dressed>(
         rows: others
             .into_iter()
             .map(|r| {
-                let all: Vec<&tiles::Crumb<P>> = r.shown.iter().chain(&r.more).collect();
-                let last = all.iter().rposition(|c| c.at == At::Before);
-                Crumbs {
-                    rect: area(r.rect),
-                    crumbs: all
-                        .iter()
-                        .enumerate()
-                        .map(|(i, c)| {
-                            let back = Some(i) == last && way.behind.is_none_or(|b| *b == c.page);
-                            Crumb {
-                                leaf: c.page.leaf(),
-                                to: focused_on(c.to),
-                                at: match (c.at, back) {
-                                    (At::Before, true) => Stands::Back,
-                                    (At::Before, false) => Stands::Before,
-                                    (At::Drawn, _) => Stands::Drawn,
-                                    (At::After, _) => Stands::After,
-                                },
-                            }
-                        })
-                        .collect(),
-                    node: r.node,
-                }
+                let back = back.filter(|_| r.node.first() == Some(&tiles.root().index()));
+                crumbs(r, &area, back, &focused_on)
             })
             .collect(),
         dividers: dividers
@@ -276,6 +260,34 @@ pub fn draw<P: Dressed>(
     Painted {
         drawing,
         root: bar.into_iter().next(),
+    }
+}
+
+/// A crumb row as the host draws it, where Back lands on `back` if on a page of the row's workspace.
+fn crumbs<P: Dressed>(
+    row: tiles::Row<P>,
+    area: &dyn Fn(Rect) -> Area,
+    back: Option<&P>,
+    to: &dyn Fn(tiles::Id) -> String,
+) -> Crumbs<P::Leaf> {
+    Crumbs {
+        rect: area(row.rect),
+        crumbs: row
+            .shown
+            .iter()
+            .chain(&row.more)
+            .map(|c| Crumb {
+                leaf: c.page.leaf(),
+                to: to(c.to),
+                at: match c.at {
+                    At::Before if back == Some(&c.page) => Stands::Back,
+                    At::Before => Stands::Before,
+                    At::Drawn => Stands::Drawn,
+                    At::After => Stands::After,
+                },
+            })
+            .collect(),
+        node: row.node,
     }
 }
 

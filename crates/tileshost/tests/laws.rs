@@ -1,12 +1,13 @@
 //! What the host's drawing promises whatever the pages: it draws every leaf of the tree exactly once, either as a
-//! tile or as one behind, and the shares a person set at a divider outlast the pinned leaf docking and leaving.
+//! tile or as one behind, a crumb stands as Back only where Back lands on it, and the shares a person set at a
+//! divider outlast the pinned leaf docking and leaving.
 
 use proptest::prelude::*;
 use tiles::{
     Act, Axis, Fit, Measures, Node, Page, Part, Pin, Policy, Px, RootRow, Shape, Share, Tiles,
     Tree, Viewport, act,
 };
-use tileshost::{Dressed, Pinned, Shares, Way, draw};
+use tileshost::{Dressed, Pinned, Shares, Stands, Way, draw};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Pane {
@@ -107,6 +108,26 @@ fn two_workspaces(fit: Fit) -> Tiles<Pane> {
     Tiles::new(home, Policy::default()).expect("two pages are a well-formed home")
 }
 
+/// Two workspaces side by side where there is room, the first of them tabs, which keep their crumb row
+/// while the other has the focus.
+fn a_workspace_of_tabs() -> Tiles<Pane> {
+    let mut tabs = Node::of(
+        Axis::Across,
+        Fit::Never,
+        Part::new(Share::ONE, Tree::Leaf(Pane::Note(5))),
+    );
+    tabs.before
+        .push(Part::new(Share::ONE, Tree::Leaf(Pane::Notes)));
+    let mut home = Node::of(
+        Axis::Across,
+        Fit::Fits,
+        Part::new(Share::ONE, Tree::Node(tabs)),
+    );
+    home.after
+        .push(Part::new(Share::ONE, Tree::Leaf(Pane::Note(7))));
+    Tiles::new(home, Policy::default()).expect("tabs and a page are a well-formed home")
+}
+
 fn print(tiles: &Tiles<Pane>) -> String {
     format!("{:?}", tiles.focused())
 }
@@ -139,6 +160,7 @@ fn keys_of(tiles: &Tiles<Pane>) -> Vec<u64> {
 #[derive(Debug, Clone)]
 enum Step {
     Open(u32),
+    List,
     Hold,
     Release,
 }
@@ -157,6 +179,7 @@ fn steps() -> impl Strategy<Value = Vec<Step>> {
 fn follow(tiles: Tiles<Pane>, steps: &[Step]) -> Tiles<Pane> {
     steps.iter().fold(tiles, |t, s| match s {
         Step::Open(n) => act(t, Act::Open(Pane::Note(*n))),
+        Step::List => act(t, Act::Open(Pane::Notes)),
         Step::Hold => act(t, Act::Hold(Pane::Outline)),
         Step::Release => act(t, Act::Release),
     })
@@ -199,6 +222,73 @@ proptest! {
                     r.x + r.w <= s.x || s.x + s.w <= r.x || r.y + r.h <= s.y || s.y + s.h <= r.y,
                     "{:?} over {:?}", r, s
                 );
+            }
+        }
+    }
+}
+
+/// Steps in either of two workspaces, so that one page often stands in both.
+fn visits() -> impl Strategy<Value = Vec<(bool, Step)>> {
+    let step = prop_oneof![
+        3 => (0..2u32).prop_map(Step::Open),
+        3 => Just(Step::List),
+        1 => Just(Step::Hold),
+        1 => Just(Step::Release),
+    ];
+    prop::collection::vec((any::<bool>(), step), 0..10)
+}
+
+fn visit(tiles: Tiles<Pane>, visits: &[(bool, Step)]) -> Tiles<Pane> {
+    visits.iter().fold(tiles, |t, (other, step)| {
+        let t = if *other {
+            let next = 1 - t.root().index();
+            let ids: Vec<_> = t.root().parts().map(|p| p.tree.focused().id()).collect();
+            act(t, Act::Focus(ids[next]))
+        } else {
+            t
+        };
+        follow(t, std::slice::from_ref(step))
+    })
+}
+
+proptest! {
+    /// A crumb stands as Back exactly where it is before the drawn pages, in the workspace in focus, and the entry
+    /// behind has its page in focus in that workspace.
+    #[test]
+    fn a_crumb_stands_as_back_where_back_lands_on_it(
+        now in visits(),
+        then in visits(),
+        kept in 0usize..10,
+        elsewhere in any::<bool>(),
+        home in prop_oneof![
+            Just(two_workspaces(Fit::Never)),
+            Just(two_workspaces(Fit::Fits)),
+            Just(a_workspace_of_tabs()),
+        ],
+        w in 300u32..1700,
+    ) {
+        let tiles = visit(home.clone(), &now);
+        // The entry behind shares some of the way here, or is here with the other workspace in focus.
+        let before = if elsewhere {
+            visit(tiles.clone(), &[(true, Step::Release)])
+        } else {
+            visit(visit(home, &now[..kept.min(now.len())]), &then[..then.len().min(2)])
+        };
+        let room = Viewport { w: Px(w), h: Px(800) };
+        for behind in [None, Some(&before)] {
+            let way = Way { measures: MEASURES, print: &print, behind, kept: 0 };
+            let focus = tiles.root().index();
+            for row in draw(&tiles, &Shares::default(), room, &way).drawing.rows {
+                for crumb in row.crumbs {
+                    let lands = behind.is_some_and(|b| {
+                        b.root().index() == focus && b.focused().page().href() == crumb.leaf
+                    });
+                    match crumb.at {
+                        Stands::Back => prop_assert!(lands && row.node.first() == Some(&focus)),
+                        Stands::Before => prop_assert!(!lands || row.node.first() != Some(&focus)),
+                        Stands::Drawn | Stands::After => {}
+                    }
+                }
             }
         }
     }
