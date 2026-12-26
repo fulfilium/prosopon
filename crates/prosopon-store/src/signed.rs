@@ -237,6 +237,14 @@ fn by_name(name: &Hash) -> Vec<u8> {
 }
 
 /// The letter that has names for prints, with the prints of those names up to `limit` bytes in total, and one at least.
+/// What `name` is about: the object that it signs, or itself.
+fn object<'a, E: Schema>(held: &'a Dag<E>, name: &'a Hash) -> &'a Hash {
+    match held.get(name) {
+        Some(Envelope::Signed(signed)) => &signed.object,
+        _ => name,
+    }
+}
+
 /// The keys go first and a signature goes next to its object, so whoever reads this letter can use each change that it
 /// brings.
 ///
@@ -249,10 +257,7 @@ fn carry<E: Schema>(held: &Dag<E>, letter: Letter, limit: usize) -> Result<Lette
     // The names come parents first, and the sort is stable: a signature stays after its object. The object of one whose
     // object went before has no place, and comes first. No change rests on the key that proves it.
     order.sort_by_key(|name| {
-        let object = match held.get(name) {
-            Some(Envelope::Signed(signed)) => &signed.object,
-            _ => *name,
-        };
+        let object = object(held, name);
         let begins = matches!(
             held.get(object),
             Some(Envelope::Genesis(_) | Envelope::KeyAdded(_))
@@ -489,10 +494,7 @@ impl<R: Recorded> Shelf<R> {
 
     /// The person's are their own writes, and the signatures of those.
     fn whose(&self, name: &Hash) -> Whose {
-        let object = match self.held.dag.get(name) {
-            Some(Envelope::Signed(signed)) => &signed.object,
-            _ => name,
-        };
+        let object = object(&self.held.dag, name);
         let event = self.held.dag.get(object).and_then(Envelope::event);
         if event.is_some_and(|event| self.wrote(object, event)) {
             Whose::Person
