@@ -1,4 +1,5 @@
 use prodrome_json::{At as Place, FromJson, Obj, Refused};
+use serde::Serialize;
 use ts_rs::TS;
 use viewtree::asks::Handle;
 use viewtree::kit::Reading;
@@ -11,8 +12,8 @@ use crate::slot::Slot;
 
 /// An input whose answer the host hands over beside it as JSON text (`Hosted::reply`): a held
 /// reading's, or a one-time ask's.
-#[derive(Debug, Clone, TS)]
-#[ts(tag = "type")]
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(tag = "type")]
 pub enum Reply<H, A> {
     Held {
         ask: H,

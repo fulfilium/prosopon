@@ -151,7 +151,7 @@ impl From<Thing> for Root {
 
 /// What the device held when the page opened: a part of the program's flags, so its first picture
 /// is of what is held.
-#[derive(Debug, Clone, PartialEq, Eq, FromJson, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, FromJson, Serialize, TS)]
 #[serde(tag = "type")]
 #[ts(tag = "type")]
 pub enum Device {
@@ -175,7 +175,7 @@ impl Device {
 }
 
 /// What came of a keep or a forgetting. Each does all it says or nothing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, FromJson, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, FromJson, Serialize, TS)]
 pub enum Keeping {
     /// It is done, and stays so after the page is killed.
     Kept,
