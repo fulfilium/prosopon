@@ -1889,6 +1889,13 @@ body:has(#view.tiled) {
   pointer-events: none;
 }
 
+/* The ring is drawn on the row, which starts above its button by the row's padding: a button that is scrolled to
+   brings that much with it. */
+.item-open,
+.unfolds-title {
+  scroll-margin-block-start: calc(var(--s-near) + var(--s-with));
+}
+
 /* `inherit` reaches the row's corners through the button. */
 .item-open {
   border-radius: inherit;
