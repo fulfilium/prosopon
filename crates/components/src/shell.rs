@@ -145,7 +145,7 @@ pub fn page<A: Clone + 'static>(
         Body::Writing(body, Write(write)) => {
             return view! {
                 Section "shell writing" [
-                    view! { Div "shell-bar" [back, title, beside] },
+                    view! { Div "shell-bar" {Attr::Data("head") => ""} [back, title, beside] },
                     body,
                     view! { Div "write-foot" {Attr::Data("foot") => "bar"} [write] },
                 ]

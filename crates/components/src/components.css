@@ -2269,6 +2269,16 @@ body:has(#view.tiled) {
   overflow-wrap: anywhere;
 }
 
+/* What takes the focus, or is scrolled to, stands clear of the head (`floor.ts` says how high that is). */
+:where(:root),
+.tiled > .tile {
+  scroll-padding-top: var(--head, 0px);
+}
+/* What stands in the head is always in view there, so its focus does not scroll. */
+[data-head] * {
+  scroll-margin-top: calc(-1 * var(--head, 0px));
+}
+
 .writing > .shell-bar + * {
   flex: 1;
 }

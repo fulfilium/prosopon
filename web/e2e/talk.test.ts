@@ -26,7 +26,7 @@ writeFileSync(
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="components.css"><style>body { margin: 0 }</style>
 <div id="root"><section class="prosopon-shell prosopon-writing">
-  <div class="prosopon-shell-bar"><div class="prosopon-titled"><h1 class="prosopon-title">Ada</h1></div></div>
+  <div class="prosopon-shell-bar" data-head=""><div class="prosopon-titled"><h1 class="prosopon-title">Ada</h1></div></div>
   <div class="prosopon-talk" role="log"><ul class="prosopon-pile prosopon-said"></ul></div>
   <div class="prosopon-write-foot" data-foot="bar"><div class="prosopon-field"><textarea class="prosopon-tap prosopon-field-input" rows="1" aria-label="Message" placeholder="Message"></textarea></div><button class="prosopon-button prosopon-main prosopon-tap">Send</button></div>
 </section></div>
@@ -156,6 +156,38 @@ app.scene("a message that is higher than the window shows its beginning", async 
   await opened();
   await run(`t.step("Told", ["theirs", "word ".repeat(900)])`);
   assert.equal(await drawn("t.begins()"), 0);
+});
+
+app.scene("a control reached with Shift+Tab stands under the head, whatever the title's lines, and the head's own control scrolls nothing", async () => {
+  await opened();
+  // A way back in the head, and a first control under it, as a page to write on may hold them.
+  await app.page.evaluate(`(() => {
+    const button = id => Object.assign(document.createElement("button"), { id, textContent: id, className: "prosopon-button prosopon-quiet prosopon-tap" })
+    document.querySelector("[data-head]").prepend(button("back"))
+    document.querySelector("[data-head] + *").before(button("first"))
+  })()`);
+  const focused = (): Promise<[string, number, number]> =>
+    drawn(`(() => {
+      const e = document.activeElement, ring = getComputedStyle(e)
+      const reach = parseFloat(ring.outlineWidth) + parseFloat(ring.outlineOffset)
+      return [e.id, Math.round(e.getBoundingClientRect().top - reach - document.querySelector("[data-head]").getBoundingClientRect().bottom), scrollY]
+    })()`);
+  const heights: number[] = [];
+  for (const title of ["Ada", "The kitchen of Ada, and everything that is cooked in it"]) {
+    await app.page.evaluate(`document.querySelector(".prosopon-title").textContent = ${JSON.stringify(title)}`);
+    heights.push(await drawn<number>(`document.querySelector("[data-head]").offsetHeight`));
+    await app.page.evaluate(`(scrollTo(0, 40), document.querySelector("textarea").focus({ preventScroll: true }))`);
+    await app.page.press("Tab", { shift: true });
+    const [id, clear] = await focused();
+    assert.equal(id, "first");
+    assert.ok(clear >= 0, `${title}: the ring begins ${clear} px below the head`);
+
+    await app.page.evaluate(`(scrollTo(0, 300), document.getElementById("first").focus({ preventScroll: true }))`);
+    await app.page.press("Tab", { shift: true });
+    const [back, , at] = await focused();
+    assert.deepEqual([back, at], ["back", 300]);
+  }
+  assert.ok((heights[1] ?? 0) > (heights[0] ?? 0), "the long title wraps");
 });
 
 app.scene("the last message stays above the box to write in when the keyboard opens, by either way to make room for it", async () => {
