@@ -16,9 +16,9 @@ use prodrome::literal::{Datetime, Value, print_literal};
 use prodrome::schema::Schema;
 use prodrome::sign::{PublicKey, Secret};
 use prodrome::snapshot::{Attestation, attest};
-use prosopon::kept::Thing;
+use prosopon::kept::{Line, Thing};
 use prosopon_store::shelf::Recorded;
-use prosopon_store::signed::{Answer, Shelf, Writer, added, meet, person};
+use prosopon_store::signed::{Shelf, Writer, added, meet, person};
 use viewtree::optic::All;
 use viewtree::replica::Store as _;
 use viewtree::state::{Holder, Part, Writers};
@@ -169,7 +169,7 @@ impl Talk {
             bo_side.seal(&message(n), sent(n))?;
             let things = said_to(&bo_side, &to_ada)?;
             let took = things.clone();
-            bo_side.join(&to_ada, &Answer::Took { things: took })?;
+            bo_side.join(&to_ada, &Line::Took { things: took })?;
             waiting.push_back(things);
         }
         let mut talk = Talk {
@@ -184,7 +184,7 @@ impl Talk {
 
     fn keep(&mut self) -> Result<(), String> {
         let things = said_to(&self.ada, &Holder::Device)?;
-        self.ada.join(&Holder::Device, &Answer::Took { things })
+        self.ada.join(&Holder::Device, &Line::Took { things })
     }
 
     /// The next letter comes: it is joined, and what it brought is kept.
@@ -193,7 +193,7 @@ impl Talk {
             return Ok(());
         };
         mark("exchange:start");
-        self.ada.join(&self.bo, &Answer::Heard { things })?;
+        self.ada.join(&self.bo, &Line::Heard { things })?;
         self.keep()?;
         mark("exchange:end");
         Ok(())

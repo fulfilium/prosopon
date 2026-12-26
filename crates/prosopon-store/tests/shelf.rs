@@ -181,10 +181,7 @@ fn gaps(read: &Reading<Titles>) -> BTreeMap<ObjectKey, Said> {
 }
 
 fn read_own(shelf: &Shelf<Titles>, computes: &Computes<Shelf<Titles>, Titles>) -> Vec<ObjectKey> {
-    gaps(&reading(shelf, computes))
-        .into_iter()
-        .map(|(key, _)| key)
-        .collect()
+    gaps(&reading(shelf, computes)).into_keys().collect()
 }
 
 #[test]

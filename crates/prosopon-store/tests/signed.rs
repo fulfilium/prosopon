@@ -11,9 +11,9 @@ use prodrome::policy::{Proven, Untrusted};
 use prodrome::sign::{PublicKey, Secret, mk_key_revoked};
 use proptest::collection::vec;
 use proptest::prelude::*;
-use prosopon::kept::Thing;
+use prosopon::kept::{Line, Thing};
 use prosopon_store::shelf::Recorded;
-use prosopon_store::signed::{Answer, Shelf, Writer, added, meet, person};
+use prosopon_store::signed::{Shelf, Writer, added, meet, person};
 use viewtree::replica::Store as _;
 use viewtree::state::{Holder, ObjectKey, Part, Said, Standing, Writers};
 
@@ -155,19 +155,17 @@ fn says<const E: bool>(shelf: &Shelf<Notes<E>>, holder: &Holder) -> Vec<Thing> {
 fn posts(shelf: &mut Here, holder: &Holder) -> Vec<Thing> {
     let things = says(shelf, holder);
     let took = things.clone();
-    let took = Answer::Took { things: took };
+    let took = Line::Took { things: took };
     shelf.join(holder, &took).expect("joins");
     things
 }
 
 fn hears(shelf: &mut Here, from: &Holder, things: Vec<Thing>) {
-    shelf.join(from, &Answer::Heard { things }).expect("joins");
+    shelf.join(from, &Line::Heard { things }).expect("joins");
 }
 
 fn opens(shelf: &mut Here, holder: &Holder, things: Vec<Thing>) {
-    shelf
-        .join(holder, &Answer::Opened { things })
-        .expect("joins");
+    shelf.join(holder, &Line::Opened { things }).expect("joins");
 }
 
 fn talk<const E: bool>(one: &mut Here, other: &mut Shelf<Notes<E>>) -> usize {
@@ -247,7 +245,7 @@ fn a_change_without_its_signature_is_with_nobody() {
     let name = note(&mut ada, "door", "closed");
     let change = ada.held().print(&name).expect("held");
     let things = vec![Thing::from(change)];
-    ada.join(&Holder::Device, &Answer::Took { things })
+    ada.join(&Holder::Device, &Line::Took { things })
         .expect("joins");
     assert_eq!(with(&ada, name), BTreeSet::new());
 }
@@ -594,7 +592,7 @@ proptest! {
         let mut asked = ada.clone();
         let mut answers = Vec::new();
         for thing in posts(&mut asked, &Holder::Device) {
-            answers.push((Holder::Device, Answer::Took { things: vec![thing] }));
+            answers.push((Holder::Device, Line::Took { things: vec![thing] }));
         }
         loop {
             let letters = posts(&mut asked, &key('c'));
@@ -604,7 +602,7 @@ proptest! {
             hears(&mut bo, &key('b'), letters);
             let things = posts(&mut bo, &key('b'));
             hears(&mut asked, &key('c'), things.clone());
-            answers.push((key('c'), Answer::Heard { things }));
+            answers.push((key('c'), Line::Heard { things }));
         }
         let picked = order.iter().map(|pick| pick.index(answers.len()));
         let picked: Vec<usize> = picked.collect();

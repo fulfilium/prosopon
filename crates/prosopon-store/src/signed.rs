@@ -18,8 +18,7 @@ use prodrome::registers::{deps_for, fold};
 use prodrome::schema::Schema;
 use prodrome::sign::{Checks, KeyAdded, Proof, PublicKey, Registrar, Secret};
 use prodrome::snapshot::{Attestation, attest};
-use prodrome_json::FromJson;
-use prosopon::kept::{Root, Thing};
+use prosopon::kept::{Line, Root, Thing};
 use viewtree::replica::{Heads, Own, Store};
 use viewtree::state::{Holder, ObjectKey, Said, Standing};
 
@@ -51,18 +50,6 @@ pub struct Writer {
     pub epoch: u64,
     /// The most bytes of objects in one letter to another person. A letter has one object at the least.
     pub letter: usize,
-}
-
-/// What a holder says, or the line to it. Things are objects and reports on the device, and letters with another person.
-#[derive(Debug, Clone, PartialEq, Eq, FromJson)]
-#[serde(tag = "type")]
-pub enum Answer {
-    /// The line to the holder opened and brings `things`. What went before and did not arrive goes again.
-    Opened { things: Vec<Thing> },
-    /// The holder brings `things`.
-    Heard { things: Vec<Thing> },
-    /// The far end of the line has `things`, which this store gave it.
-    Took { things: Vec<Thing> },
 }
 
 /// Another person's program, as a holder of the store.
@@ -505,15 +492,14 @@ impl<R: Recorded> Shelf<R> {
         for letter in letters.iter().filter_map(letter) {
             self.take(letter.prints);
             if let Ok((key, report)) = letter.report.open(&reader) {
-                let exchange = match self.others.get_mut(&key) {
-                    Some(other) => &mut other.exchange,
-                    None => {
-                        let stranger = || Stranger {
-                            by: by.clone(),
-                            exchange: Exchange::new(Carried::again()),
-                        };
-                        &mut self.strangers.entry(key).or_insert_with(stranger).exchange
-                    }
+                let exchange = if let Some(other) = self.others.get_mut(&key) {
+                    &mut other.exchange
+                } else {
+                    let stranger = || Stranger {
+                        by: by.clone(),
+                        exchange: Exchange::new(Carried::again()),
+                    };
+                    &mut self.strangers.entry(key).or_insert_with(stranger).exchange
                 };
                 exchange.hear(report);
             }
@@ -547,15 +533,11 @@ impl<R: Recorded> Shelf<R> {
         Ok(proved.filter_map(write).collect())
     }
 
-    /// The person's own writes, and the instant of each in ms since 1970.
-    fn written(&self) -> Result<Vec<(Write<'_, R::Kind>, u64)>, String> {
+    /// The person's own writes.
+    fn written(&self) -> Result<Vec<Write<'_, R::Kind>>, String> {
         let mut writes = self.by(&self.writer.root).map_err(words)?;
         writes.retain(|write| *write.event.actor() == self.writer.actor);
-        let stamped = writes.into_iter().map(|write| {
-            let ms = milliseconds(write.event.at());
-            (write, ms)
-        });
-        Ok(stamped.collect())
+        Ok(writes)
     }
 
     /// What the holder of `part` has said of the write `name`. Nobody here judges, so nobody refuses.
@@ -603,11 +585,15 @@ impl<R: Recorded> Store for Shelf<R> {
     type Event = R::Event;
     /// What a holder is to be given and is not known to have. It is empty when there is nothing to say.
     type Letter = Vec<Root>;
-    type Answer = Answer;
+    type Answer = Line;
 
     fn seal(&mut self, event: &R::Event, at: u64) -> Result<ObjectKey, String> {
         // The store names an event by what it says, so each write is stamped a millisecond after the person's last.
-        let last = self.written()?.into_iter().map(|(_, ms)| ms + 1).max();
+        let written = self.written()?;
+        let last = written
+            .iter()
+            .map(|write| milliseconds(write.event.at()) + 1)
+            .max();
         let ms = self.writer.epoch.saturating_add(at).max(last.unwrap_or(0));
         let print = R::print(event, instant(ms)?, self.writer.actor.as_str())?;
         let event = parse_event(&self.vocabulary, &print).map_err(words)?;
@@ -634,22 +620,22 @@ impl<R: Recorded> Store for Shelf<R> {
         Ok(letters)
     }
 
-    fn join(&mut self, from: &Holder, answer: &Answer) -> Result<(), String> {
-        if let Answer::Opened { .. } = answer {
+    fn join(&mut self, from: &Holder, answer: &Line) -> Result<(), String> {
+        if let Line::Opened { .. } = answer {
             self.strangers.retain(|_, stranger| stranger.by != *from);
             for (_, exchange) in self.exchanges(from) {
                 exchange.carried = Carried::Nothing;
             }
         }
         match (from, answer) {
-            (Holder::Device, Answer::Opened { things } | Answer::Heard { things }) => {
+            (Holder::Device, Line::Opened { things } | Line::Heard { things }) => {
                 self.brought(things);
             }
-            (Holder::Device, Answer::Took { things }) => self.keep(things),
-            (Holder::Other(_), Answer::Opened { things } | Answer::Heard { things }) => {
+            (Holder::Device, Line::Took { things }) => self.keep(things),
+            (Holder::Other(_), Line::Opened { things } | Line::Heard { things }) => {
                 self.open(from, things);
             }
-            (Holder::Other(_), Answer::Took { things }) => {
+            (Holder::Other(_), Line::Took { things }) => {
                 for letter in things.iter().filter_map(letter) {
                     for (reader, exchange) in self.exchanges(from) {
                         if let Ok((_, report)) = letter.report.clone().open(reader) {
@@ -664,13 +650,13 @@ impl<R: Recorded> Store for Shelf<R> {
     }
 
     fn own(&self) -> Result<Vec<Own<R::Event>>, String> {
-        let own = |(Write { name, event }, ms): (Write<'_, R::Kind>, u64)| {
+        let own = |Write { name, event }: Write<'_, R::Kind>| {
             let others = self.others.iter();
             let others =
                 others.map(|(key, other)| (key.as_str().to_owned(), self.said(&other.part, &name)));
             Some(Own {
                 key: ObjectKey(name.to_hex()),
-                at: ms.saturating_sub(self.writer.epoch),
+                at: milliseconds(event.at()).saturating_sub(self.writer.epoch),
                 event: R::event(event)?,
                 standing: Standing {
                     device: self.said(&self.device, &name),
@@ -703,7 +689,7 @@ pub fn meet<R: Recorded, S: Recorded>(
     one: &mut Shelf<R>,
     other: &mut Shelf<S>,
 ) -> Result<usize, String> {
-    let open = || Answer::Opened { things: Vec::new() };
+    let open = || Line::Opened { things: Vec::new() };
     one.join(&other.me(), &open())?;
     other.join(&one.me(), &open())?;
     let mut went = 0;
@@ -722,7 +708,7 @@ fn pass<R: Recorded, S: Recorded>(from: &mut Shelf<R>, to: &mut Shelf<S>) -> Res
     let things: Vec<Thing> = letters.map(|letter| letter.thing).collect();
     let went = things.len();
     let took = things.clone();
-    from.join(&to.me(), &Answer::Took { things: took })?;
-    to.join(&from.me(), &Answer::Heard { things })?;
+    from.join(&to.me(), &Line::Took { things: took })?;
+    to.join(&from.me(), &Line::Heard { things })?;
     Ok(went)
 }
