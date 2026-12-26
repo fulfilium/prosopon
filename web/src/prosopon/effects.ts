@@ -60,12 +60,6 @@ export namespace effects {
     return request.then(response => (reached(response.status) ? answer(response) : unreached())).catch(unreached)
   }
 
-  // Posts `body` as JSON to the server that served the page, which answers with what it says.
-  export const posted = (path: string, body: unknown): Promise<Answer> =>
-    heard(fetch(path, { method: "POST", body: JSON.stringify(body) }), async response =>
-      response.ok ? { type: "Done", body: new Uint8Array(await response.arrayBuffer()) } : { type: "Refused", status: response.status, words: await response.text() },
-    )
-
   // The answer to `ask`, sent to the program, and told to the host as sent.
   export const answered =
     <X>(at: host.At<Answering, X>, ask: Handle) =>

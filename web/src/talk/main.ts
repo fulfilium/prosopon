@@ -23,19 +23,21 @@ function talk(messages: number): void {
 }
 
 // The letters for `to` go to the server, which hands them to whoever listens now, and those for `who` come from it.
-const between = (who: "Ada" | "Bo", to: "Ada" | "Bo"): line.Carrier => ({
-  // The next letter waits for word of this one, so a request that nobody answers is given up.
-  post: letter =>
-    effects.heard(fetch(`/letters/${to}`, { method: "POST", body: JSON.stringify(letter.map(({ thing }) => thing.thing)), signal: AbortSignal.timeout(20_000) }), async response =>
-      response.ok ? effects.done(null) : { type: "Refused", status: response.status, words: await response.text() },
-    ),
-  listen: ear =>
-    stream.open(stream.of(`/letters/${who}`), {
-      frame: things => ear.heard(JSON.parse(things), "Outside"),
-      opened: () => ear.opened([]),
-      gaveUp: ear.lost,
-    }).close,
-})
+function between(who: "Ada" | "Bo", to: "Ada" | "Bo"): line.Carrier {
+  return {
+    // The next letter waits for word of this one, so a request that nobody answers is given up.
+    post: letter =>
+      effects.heard(fetch(`/letters/${to}`, { method: "POST", body: JSON.stringify(letter.map(({ thing }) => thing.thing)), signal: AbortSignal.timeout(20_000) }), async response =>
+        response.ok ? effects.done(null) : { type: "Refused", status: response.status, words: await response.text() },
+      ),
+    listen: ear =>
+      stream.open(stream.of(`/letters/${who}`), {
+        frame: things => ear.heard(JSON.parse(things), "Outside"),
+        opened: () => ear.opened([]),
+        gaveUp: ear.lost,
+      }).close,
+  }
+}
 
 async function letters(who: "Ada" | "Bo"): Promise<void> {
   const kept = await device.open(`letters-${who}`)

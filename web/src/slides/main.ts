@@ -12,7 +12,7 @@ import sources from "../prosopon/sources"
 import typeset from "../prosopon/typeset"
 import type { Input, Sub } from "../wire/generated/prosopon"
 import type { Note, Own } from "../wire/generated/slides"
-import type { Handle } from "../wire/generated/viewtree"
+import type { Answer, Handle } from "../wire/generated/viewtree"
 import init, { SlidesPage } from "./slides.js"
 
 // What the host tells the program, and the keys it names (as `KeyboardEvent.key` spells them).
@@ -27,6 +27,12 @@ const deck = typeset.of({
   fonts: ["DejaVuSans.ttf", "DejaVuSans-Bold.ttf", "DejaVuSansMono.ttf"].map(font => here(`./typst/${font}`)),
 })
 
+// The deck posts its place to the server that served the page, which answers with the place it kept.
+const write = (path: string, body: unknown): Promise<Answer> =>
+  effects.heard(fetch(path, { method: "POST", body: JSON.stringify(body) }), async r =>
+    r.ok ? { type: "Done", body: new Uint8Array(await r.arrayBuffer()) } : { type: "Refused", status: r.status, words: await r.text() },
+  )
+
 // The deck listens to keys, and to the stream of its place.
 const listen = (slot: Handle, source: Source, send: (input: In) => void): (() => void) =>
   source.type === "Keys" ? sources.keys(source.keys, slot, send)
@@ -40,7 +46,7 @@ plain.mount<never, Source, never, Own<Handle>>({
   flags: () => JSON.stringify({ hash: location.hash, search: location.search }),
   make: flags => new SlidesPage(flags),
   door: deck.door,
-  ports: { post: effects.posted },
+  ports: { post: write },
   own: {
     // The values are the source's, which no compiler of this page checks: the program reads each as a `Note` or says why not.
     Pages: () => deck.read("notes").then(({ pages, metadata }) => ({ pages, metadata: metadata as Note[] })),
