@@ -6,6 +6,7 @@ import { VERDICTS } from "../wire/generated/prosopon"
 import type { Effect, Input, Politeness } from "../wire/generated/prosopon"
 import type { Answer, Handle } from "../wire/generated/viewtree"
 import announce from "./announce"
+import floor from "./floor"
 import type host from "./host"
 import scroll from "./scroll"
 
@@ -101,6 +102,7 @@ export namespace effects {
         const busy = document.activeElement
         if (!(target instanceof HTMLElement)) return
         if (busy !== target && (busy instanceof HTMLInputElement || busy instanceof HTMLTextAreaElement)) return
+        floor.read()
         target.focus()
         // A field takes the caret at the end of its words; anything else is brought into sight.
         if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return target.setSelectionRange(target.value.length, target.value.length)

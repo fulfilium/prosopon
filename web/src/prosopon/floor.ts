@@ -9,8 +9,11 @@
 // `--room` is the room the page ends in, so that its last row scrolls clear of the foot.
 //
 // The head is the same at the top edge: what stays there says `data-head`, and `--head`, on the root and on each tile, is
-// how high it stands with its margins. A row behind it is not in view, and the browser, told so by `scroll-padding-top`,
-// scrolls a control that takes the focus clear of it.
+// how high it stands with its margins. A row behind it is not in view.
+//
+// The browser is told both edges by `scroll-padding` (`components.css`) and scrolls a control that takes the focus clear of
+// them.
+//
 // What a reader holds of a page keeps its place above the foot as that changes (`scroll.refit`).
 //
 // On a tiled page each tile scrolls itself and has its own foot: the things drawn in it, the things outside every tile
@@ -91,6 +94,11 @@ export namespace floor {
 
   const answered = new WeakMap<Element, Element>()
   const ANSWERED = "prosopon:answered"
+  const ASKED = "prosopon:asked"
+
+  // Reads the foot now. The observers may not have run since a patch, and a focus given then would scroll clear of a foot
+  // that has gone.
+  export const read = (): void => void document.dispatchEvent(new Event(ASKED))
 
   // `thing` answers `within`, or nothing: it stands in the tile that draws `within`, for as long as that tile draws it.
   export const answer = (thing: Element, within: Element | undefined): void => {
@@ -190,11 +198,16 @@ export namespace floor {
       { passive: true, capture: true },
     )
     window.addEventListener("resize", publish)
-    // A box to write in that is reached by Tab is scrolled for its caret alone, so the rest may stay under the head.
+    // The browser scrolls to what takes the focus by Tab, but of a box to write in it shows the caret alone, and a row
+    // draws its ring around all of itself and not around its button: what wears the ring is brought into view whole.
     window.addEventListener("keyup", e => {
-      if (e.key === "Tab" && e.target instanceof HTMLTextAreaElement) e.target.scrollIntoView({ block: "nearest" })
+      if (e.key !== "Tab" || !(e.target instanceof Element)) return
+      const row = e.target.matches(names.at(".item-open, .unfolds-title")) ? e.target.closest(names.at(".item, .unfolds-head")) : null
+      const ringed = e.target instanceof HTMLTextAreaElement ? e.target : row
+      ringed?.scrollIntoView({ block: "nearest" })
     })
     sources.viewport(publish)
+    document.addEventListener(ASKED, publish)
     // Read once the caller has drawn what it says it about.
     document.addEventListener(ANSWERED, () => queueMicrotask(publish))
     new MutationObserver(publish).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "data-head", "data-foot", "class", "style"] })

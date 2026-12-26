@@ -2276,10 +2276,12 @@ body:has(#view.tiled) {
   overflow-wrap: anywhere;
 }
 
-/* What takes the focus, or is scrolled to, stands clear of the head (`floor.ts` says how high that is). */
+/* What takes the focus, or is scrolled to, stands clear of the head and of the foot (`floor.ts` says how high they are).
+   The browser counts a box without its ring, so the foot's edge is kept the ring's reach further off. */
 :where(:root),
 .tiled > .tile {
   scroll-padding-top: var(--head, 0px);
+  scroll-padding-bottom: calc(var(--floor, 0px) + 4px);
 }
 /* What stands in the head is always in view there, so its focus does not scroll. */
 [data-head] * {

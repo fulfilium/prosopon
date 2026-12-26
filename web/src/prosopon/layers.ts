@@ -5,6 +5,7 @@
 // back. Tab stays inside the head.
 
 import type { Opener, StackEvent, StackReading, StackTold } from "../wire/generated/components"
+import floor from "./floor"
 import focus from "./focus"
 import names from "./names"
 import pull from "./pull"
@@ -40,6 +41,7 @@ export namespace layers {
   // The page's own opener has no name, so it is the element that had the focus as the layer came (`before`).
   const refocus = (opener: Opener, before: Element | null): void => {
     if (!stranded()) return
+    floor.read()
     if (opener.type === "Field") document.querySelector<HTMLElement>(`[data-field="${CSS.escape(opener.name)}"]`)?.focus()
     else if (before instanceof HTMLElement) before.focus({ preventScroll: true })
   }
