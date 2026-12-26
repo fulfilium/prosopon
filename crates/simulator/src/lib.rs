@@ -1,0 +1,26 @@
+//! A second interpreter of what a page asks for, beside the browser's: whole programs on their devices, a server, the
+//! network between them and time, in a plain test on one clock that only a schedule moves.
+//!
+//! A [`System`] is a value and a [`Move`] is one thing that happens to it. [`System::run`] is a left fold of a list of
+//! moves, so two schedules compose by appending, and one schedule gives one run. [`laws`] says what holds of every
+//! schedule; a schedule that breaks a law is printed as Rust, to be pasted into a test.
+//!
+//! A program runs here behind the same JSON as in the browser: it is told inputs as text and its effects and listeners
+//! are read back. `system.rs` says what each effect and each listener means, in two total matches.
+//!
+//! What it leaves out, because no move could tell it apart: how long a request or a frame takes other than its place
+//! among the other moves, a body cut short (HTTP gives a page the whole body or no answer), the page's surroundings
+//! (`Input::Context`), and a stream's tries before it gives up (it is told `Lost` when the connection is cut).
+#![forbid(unsafe_code)]
+
+pub mod laws;
+mod moves;
+mod page;
+mod store;
+mod system;
+mod world;
+
+pub use moves::{Deed, Move, Parcel, schedules};
+pub use page::Line;
+pub use system::System;
+pub use world::{Asking, Frame, Listening, Page, Pushed, Reads, Request, Served, World};

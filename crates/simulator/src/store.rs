@@ -1,0 +1,137 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use prosopon::{Device, Input, Keeping, Name, Root, Thing};
+use viewtree::Whose;
+use viewtree::asks::Handle;
+
+use crate::page::Told;
+
+/// What one device holds, and what it answers when it is to hold more.
+#[derive(Clone)]
+pub(crate) struct Store {
+    pub(crate) keeping: Keeping,
+    roots: BTreeMap<Name, BTreeSet<Name>>,
+    things: BTreeMap<Name, (Whose, Thing)>,
+}
+
+/// The things a page knows the device to hold, each with whose it is.
+pub(crate) type Known = BTreeMap<Name, Whose>;
+
+/// What a device holds more, and less, than a page knows.
+pub(crate) struct Changes {
+    whose: Whose,
+    things: Vec<Thing>,
+    gone: Vec<Name>,
+}
+
+impl Changes {
+    pub(crate) fn told(self, ask: Handle) -> Told {
+        let Self {
+            whose,
+            things,
+            gone,
+        } = self;
+        Told::Input(Input::Changed {
+            ask,
+            whose,
+            things,
+            gone,
+        })
+    }
+}
+
+impl Store {
+    pub(crate) fn new() -> Self {
+        Self {
+            keeping: Keeping::Kept,
+            roots: BTreeMap::new(),
+            things: BTreeMap::new(),
+        }
+    }
+
+    /// Holds `roots`, with what each rests on, and lets go the roots `instead`: all of it or nothing. A full device can
+    /// still let go.
+    pub(crate) fn keep(&mut self, whose: Whose, roots: &[Root], instead: &[Name]) -> Keeping {
+        match (self.keeping, roots, instead) {
+            (_, [], []) => return Keeping::Kept,
+            (Keeping::NoRoom, [], _) | (Keeping::Kept, ..) => {}
+            (refusal @ (Keeping::NoRoom | Keeping::Barred), ..) => return refusal,
+        }
+        for name in instead {
+            self.roots.remove(name);
+        }
+        for Root { thing, rests } in roots {
+            let all: Vec<&Thing> = std::iter::once(thing).chain(rests).collect();
+            self.roots
+                .entry(thing.name())
+                .or_default()
+                .extend(all.iter().map(|thing| thing.name()));
+            for thing in all {
+                let held = self
+                    .things
+                    .entry(thing.name())
+                    .or_insert_with(|| (whose, thing.clone()));
+                if whose == Whose::Person {
+                    held.0 = whose;
+                }
+            }
+        }
+        let named: BTreeSet<Name> = self.roots.values().flatten().copied().collect();
+        self.things.retain(|name, _| named.contains(name));
+        Keeping::Kept
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.roots.clear();
+        self.things.clear();
+    }
+
+    pub(crate) fn known(&self) -> Known {
+        self.things
+            .iter()
+            .map(|(name, (whose, _))| (*name, *whose))
+            .collect()
+    }
+
+    /// What a page that opens is given. The order says nothing, as in the browser, which sorts the printed names.
+    pub(crate) fn held(&self) -> Device {
+        match self.keeping {
+            Keeping::Barred => Device::Barred,
+            Keeping::Kept | Keeping::NoRoom => Device::Lasting {
+                things: self
+                    .things
+                    .values()
+                    .map(|(_, thing)| thing.clone())
+                    .collect(),
+            },
+        }
+    }
+
+    /// What came and went since `known`, if anything did. A thing the person now keeps as theirs comes again.
+    pub(crate) fn since(&self, known: &Known) -> Option<Changes> {
+        let came: Vec<&(Whose, Thing)> = self
+            .things
+            .iter()
+            .filter(|(name, (whose, _))| match (known.get(name), whose) {
+                (None, _) | (Some(Whose::Outside), Whose::Person) => true,
+                (Some(Whose::Person), _) | (Some(Whose::Outside), Whose::Outside) => false,
+            })
+            .map(|(_, held)| held)
+            .collect();
+        let went: Vec<(&Name, &Whose)> = known
+            .iter()
+            .filter(|(name, _)| !self.things.contains_key(name))
+            .collect();
+        let whose = came
+            .iter()
+            .map(|(whose, _)| whose)
+            .chain(went.iter().map(|(_, whose)| *whose))
+            .find(|whose| **whose == Whose::Person)
+            .map_or(Whose::Outside, |_| Whose::Person);
+        (!came.is_empty() || !went.is_empty()).then(|| Changes {
+            whose,
+            things: came.into_iter().map(|(_, thing)| thing.clone()).collect(),
+            gone: went.into_iter().map(|(name, _)| *name).collect(),
+        })
+    }
+}

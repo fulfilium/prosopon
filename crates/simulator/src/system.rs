@@ -1,0 +1,813 @@
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+use prosopon::{Asks, Device, Effect, Input, Keeping, Sub};
+use viewtree::asks::Handle;
+use viewtree::{Answer, SubPatch, Text, Whose};
+
+use crate::moves::{Deed, Move, Parcel};
+use crate::page::{Asked, Line, Page, Source, Step, Told, printed, spelled};
+use crate::store::{Known, Store};
+use crate::world::{Body, Frame, From, Key, Local, Model, Own, Request, Served, World};
+
+/// When every run begins, in epoch ms.
+const BEGINS: i64 = 1_800_000_000_000;
+
+/// Between two animation frames, in ms.
+const FRAME: i64 = 16;
+
+/// How many moves [`System::settle`] makes before it says that the system never rests.
+const RESTLESS: usize = 10_000;
+
+/// A server, its places and their devices, what is on its way between them, and the time.
+pub struct System<W: World> {
+    world: W,
+    now: i64,
+    places: BTreeMap<W::Who, Place<W>>,
+    devices: BTreeMap<W::Who, Store>,
+    /// By when each rings, and then by which was set first.
+    alarms: BTreeMap<(i64, usize), Alarm<W::Who>>,
+    /// How many alarms were ever set.
+    set: usize,
+    /// What pages are to be told, each after the turn it came from.
+    mail: VecDeque<(W::Who, Mail)>,
+}
+
+struct Place<W: World> {
+    page: Shown<W>,
+    link: Link,
+    /// The requests on their way, the oldest first.
+    up: VecDeque<Sent<W>>,
+    /// The answers on their way, the oldest first.
+    back: VecDeque<(Vec<Handle>, Answer)>,
+    down: VecDeque<(Handle, Coming)>,
+    log: Vec<Line>,
+}
+
+enum Shown<W: World> {
+    Open(Box<Open<W>>),
+    Closed,
+}
+
+struct Open<W: World> {
+    page: Page<W>,
+    device: Sight,
+    listeners: BTreeMap<Handle, Listener<W>>,
+}
+
+/// What a page may see of its device, which is settled when it opens.
+enum Sight {
+    /// It may, and the device held this at the opening.
+    Sees(Known),
+    Barred,
+}
+
+enum Listener<W: World> {
+    Hold {
+        path: String,
+        last: Option<Answer>,
+    },
+    Watch {
+        local: Local<W>,
+        last: Answer,
+    },
+    Stream {
+        from: From<W>,
+        /// The last id its server gave.
+        last: String,
+    },
+    Device(Known),
+    Keys(BTreeSet<Key<W>>),
+}
+
+#[derive(Clone, Copy)]
+enum Link {
+    Joined,
+    Cut,
+}
+
+/// A request, and the asks of the page that wait for its answer: none once the page is closed.
+#[derive(Clone)]
+struct Sent<W: World> {
+    asks: Vec<Handle>,
+    wants: Wants<W>,
+}
+
+#[derive(Clone)]
+enum Wants<W: World> {
+    Read(String),
+    Serve(Request<Body<W>, Own<W>>),
+}
+
+#[derive(Clone)]
+enum Coming {
+    Frame(Frame),
+    /// What a held path reads now.
+    Reading(Answer),
+}
+
+enum Mail {
+    Told(Told),
+    /// The set the page's device kept was forgotten, so the page starts again.
+    Restart,
+}
+
+struct Alarm<Who> {
+    who: Who,
+    ask: Handle,
+    ring: Ring,
+}
+
+enum Ring {
+    Once,
+    EachFrame,
+}
+
+/// What a parcel that arrives leaves on its way.
+#[derive(Clone, Copy)]
+enum Leaves {
+    Nothing,
+    Copy,
+}
+
+impl Leaves {
+    fn taken<T: Clone>(self, queue: &mut VecDeque<T>, n: usize) -> Option<T> {
+        match self {
+            Leaves::Nothing => queue.remove(n),
+            Leaves::Copy => queue.get(n).cloned(),
+        }
+    }
+}
+
+impl<W: World> Place<W> {
+    const fn new() -> Self {
+        Self {
+            page: Shown::Closed,
+            link: Link::Joined,
+            up: VecDeque::new(),
+            back: VecDeque::new(),
+            down: VecDeque::new(),
+            log: Vec::new(),
+        }
+    }
+
+    fn open(&mut self) -> Option<(&mut Open<W>, &mut Vec<Line>)> {
+        match &mut self.page {
+            Shown::Open(open) => Some((open, &mut self.log)),
+            Shown::Closed => None,
+        }
+    }
+
+    fn listeners(&mut self) -> impl Iterator<Item = (Handle, &mut Listener<W>)> {
+        self.open()
+            .into_iter()
+            .flat_map(|(open, _)| &mut open.listeners)
+            .map(|(ask, listener)| (*ask, listener))
+    }
+}
+
+impl<W: World> System<W> {
+    /// `world`'s server with every page closed and nothing on any device.
+    pub fn new(world: W) -> Self {
+        Self {
+            world,
+            now: BEGINS,
+            places: BTreeMap::new(),
+            devices: BTreeMap::new(),
+            alarms: BTreeMap::new(),
+            set: 0,
+            mail: VecDeque::new(),
+        }
+    }
+
+    /// The system after `schedule`: a left fold, so running two schedules is running the one that appends them.
+    #[must_use]
+    pub fn run(self, schedule: impl IntoIterator<Item = Move<W::Who, W::Act>>) -> Self {
+        schedule.into_iter().fold(self, Self::after)
+    }
+
+    /// The system once every connection is back, everything on its way has arrived and no timer is left to ring.
+    ///
+    /// # Panics
+    /// It never comes to that, as when each answer makes the program ask again at once.
+    #[must_use]
+    pub fn settle(self) -> Self {
+        let whos: Vec<_> = self.places.keys().copied().collect();
+        let mut system = self.run(whos.into_iter().map(Move::Back));
+        for _ in 0..RESTLESS {
+            match system.due() {
+                Some(due) => system = system.after(due),
+                None => return system,
+            }
+        }
+        panic!("the system still moves after {RESTLESS} moves");
+    }
+
+    /// What happens next by itself.
+    fn due(&self) -> Option<Move<W::Who, W::Act>> {
+        let rings = || {
+            self.alarms
+                .iter()
+                .find(|(_, alarm)| matches!(alarm.ring, Ring::Once))
+                .map(|((at, _), _)| Move::Wait(u32::try_from(at - self.now).unwrap_or(u32::MAX)))
+        };
+        self.on_their_way().next().map(Move::Arrive).or_else(rings)
+    }
+
+    /// The parcels that can arrive now.
+    pub fn on_their_way(&self) -> impl Iterator<Item = Parcel<W::Who>> {
+        self.places.iter().flat_map(|(&who, place)| {
+            let requests = (0..place.up.len()).map(move |n| Parcel::Request(who, n));
+            let answers = (0..place.back.len()).map(move |n| Parcel::Answer(who, n));
+            let frame = place.down.front().map(|_| Parcel::Frame(who));
+            requests.chain(answers).chain(frame)
+        })
+    }
+
+    /// The open pages, each with what its program knows.
+    pub fn pages(&self) -> impl Iterator<Item = (W::Who, &Model<W>)> {
+        self.places
+            .iter()
+            .filter_map(|(&who, place)| match &place.page {
+                Shown::Open(open) => Some((who, open.page.model())),
+                Shown::Closed => None,
+            })
+    }
+
+    /// What the program of `who`'s page knows.
+    ///
+    /// # Panics
+    /// The page is closed.
+    #[must_use]
+    pub fn model(&self, who: W::Who) -> &Model<W> {
+        self.pages().find(|(of, _)| *of == who).map_or_else(
+            || panic!("the page of {who:?} is closed"),
+            |(_, model)| model,
+        )
+    }
+
+    /// All that happened at the place of `who`, over every page that was open there.
+    #[must_use]
+    pub fn log(&self, who: W::Who) -> &[Line] {
+        self.places.get(&who).map_or(&[], |place| &place.log)
+    }
+
+    /// What a page of `who` that opened now would be given of its device.
+    #[must_use]
+    pub fn held(&self, who: W::Who) -> Device {
+        self.devices
+            .get(&self.world.device(who))
+            .map_or_else(|| Store::new().held(), Store::held)
+    }
+
+    /// The server's state.
+    pub fn world(&self) -> &W {
+        &self.world
+    }
+
+    fn after(mut self, happens: Move<W::Who, W::Act>) -> Self {
+        match happens {
+            Move::Act(who, act) => self.act(who, &act),
+            Move::Arrive(parcel) => self.arrive(parcel, Leaves::Nothing),
+            Move::Again(parcel) => self.arrive(parcel, Leaves::Copy),
+            Move::Lose(parcel) => self.lose(parcel),
+            Move::Cut(who) => self.cut(who),
+            Move::Back(who) => {
+                if let Link::Cut = self.place(who).link {
+                    self.place(who).link = Link::Joined;
+                    self.connect(who);
+                }
+            }
+            Move::Wait(ms) => {
+                let until = self.now + i64::from(ms);
+                self.ring(until);
+                self.now = until;
+            }
+            Move::Open(who) => self.start(who),
+            Move::Close(who) => {
+                self.leave(who);
+                self.place(who).log.push(Line::Closed);
+            }
+            Move::Device(who, keeping) => self.device(who).keeping = keeping,
+        }
+        self.read_mail();
+        self.ring(self.now);
+        self
+    }
+
+    fn place(&mut self, who: W::Who) -> &mut Place<W> {
+        self.places.entry(who).or_insert_with(Place::new)
+    }
+
+    fn listener(&mut self, who: W::Who, ask: Handle) -> Option<&mut Listener<W>> {
+        let (open, _) = self.place(who).open()?;
+        open.listeners.get_mut(&ask)
+    }
+
+    fn device(&mut self, who: W::Who) -> &mut Store {
+        let whose = self.world.device(who);
+        self.devices.entry(whose).or_insert_with(Store::new)
+    }
+
+    fn tell(&mut self, who: W::Who, told: Told) {
+        self.mail.push_back((who, Mail::Told(told)));
+    }
+
+    /// Tells each page what waits for it, and does what it asks then.
+    fn read_mail(&mut self) {
+        while let Some((who, mail)) = self.mail.pop_front() {
+            match mail {
+                Mail::Told(told) => {
+                    if let Some((open, log)) = self.place(who).open() {
+                        let step = open.page.tell(told, log);
+                        self.perform(who, step);
+                    }
+                }
+                Mail::Restart => self.start(who),
+            }
+        }
+    }
+
+    fn act(&mut self, who: W::Who, act: &W::Act) {
+        for deed in self.world.acts(who, act) {
+            let Some((open, log)) = self.place(who).open() else {
+                return;
+            };
+            match deed {
+                Deed::Tells(msg) => {
+                    let step = open.page.act(msg, log);
+                    self.perform(who, step);
+                }
+                Deed::Goes(hash) => self.tell(who, Told::Input(Input::Moved { hash })),
+                Deed::Presses(key) => {
+                    let frame = spelled(&key);
+                    let hear: Vec<_> = self
+                        .place(who)
+                        .listeners()
+                        .filter(|(_, listener)| {
+                            matches!(listener, Listener::Keys(keys) if keys.contains(&key))
+                        })
+                        .map(|(ask, _)| ask)
+                        .collect();
+                    for ask in hear {
+                        self.tell(
+                            who,
+                            Told::Input(Input::Heard {
+                                ask,
+                                frame: frame.clone(),
+                                id: String::new(),
+                                at: None,
+                                whose: Whose::Person,
+                            }),
+                        );
+                    }
+                }
+            }
+            self.read_mail();
+        }
+    }
+
+    /// Takes `parcel` where it goes, if it is on its way.
+    fn arrive(&mut self, parcel: Parcel<W::Who>, leaves: Leaves) {
+        match parcel {
+            Parcel::Request(who, n) => {
+                if let Some(sent) = leaves.taken(&mut self.place(who).up, n) {
+                    self.serve(who, sent);
+                }
+            }
+            Parcel::Answer(who, n) => {
+                if let Some((asks, answer)) = leaves.taken(&mut self.place(who).back, n) {
+                    self.answer(who, asks, &answer);
+                }
+            }
+            Parcel::Frame(who) => {
+                if let Some((ask, coming)) = leaves.taken(&mut self.place(who).down, 0) {
+                    self.comes(who, ask, coming);
+                }
+            }
+        }
+    }
+
+    fn serve(&mut self, who: W::Who, Sent { asks, wants }: Sent<W>) {
+        let answer = match wants {
+            Wants::Read(path) => self.world.read(who, &path),
+            Wants::Serve(request) => {
+                let Served { answer, pushed } = self.world.serve(who, self.now, request);
+                for push in pushed {
+                    let place = self.place(push.to);
+                    let hear: Vec<_> = place
+                        .listeners()
+                        .filter(|(_, listener)| {
+                            matches!(listener, Listener::Stream { from, .. } if *from == push.from)
+                        })
+                        .map(|(ask, _)| (ask, Coming::Frame(push.frame.clone())))
+                        .collect();
+                    if let Link::Joined = place.link {
+                        place.down.extend(hear);
+                    }
+                }
+                self.look_at_the_server();
+                answer
+            }
+        };
+        if !asks.is_empty() {
+            self.place(who).back.push_back((asks, answer));
+        }
+    }
+
+    /// Sends each held path that reads otherwise than when it was last sent.
+    fn look_at_the_server(&mut self) {
+        for (&who, place) in &mut self.places {
+            let (Link::Joined, Shown::Open(open)) = (place.link, &mut place.page) else {
+                continue;
+            };
+            for (&ask, listener) in &mut open.listeners {
+                if let Listener::Hold { path, last } = listener {
+                    let now = self.world.read(who, path);
+                    if last.as_ref() != Some(&now) {
+                        *last = Some(now.clone());
+                        place.down.push_back((ask, Coming::Reading(now)));
+                    }
+                }
+            }
+        }
+    }
+
+    fn answer(&mut self, who: W::Who, asks: Vec<Handle>, answer: &Answer) {
+        for ask in asks {
+            self.tell(who, Told::answered(ask, answer.clone()));
+        }
+    }
+
+    fn comes(&mut self, who: W::Who, ask: Handle, coming: Coming) {
+        let told = match coming {
+            Coming::Reading(answer) => Told::held(ask, answer),
+            Coming::Frame(Frame { id, words }) => {
+                let id = match self.listener(who, ask) {
+                    // An event without an id leaves the last one standing, as an `EventSource` has it.
+                    Some(Listener::Stream { last, .. }) => {
+                        if !id.is_empty() {
+                            *last = id;
+                        }
+                        last.clone()
+                    }
+                    Some(
+                        Listener::Hold { .. }
+                        | Listener::Watch { .. }
+                        | Listener::Device(_)
+                        | Listener::Keys(_),
+                    )
+                    | None => return,
+                };
+                Told::Input(Input::Heard {
+                    ask,
+                    frame: words,
+                    id,
+                    at: None,
+                    whose: Whose::Outside,
+                })
+            }
+        };
+        self.tell(who, told);
+    }
+
+    fn lose(&mut self, parcel: Parcel<W::Who>) {
+        match parcel {
+            Parcel::Request(who, n) => {
+                if let Some(Sent { asks, .. }) = self.place(who).up.remove(n) {
+                    self.answer(who, asks, &Answer::Unreached);
+                }
+            }
+            Parcel::Answer(who, n) => {
+                if let Some((asks, _)) = self.place(who).back.remove(n) {
+                    self.answer(who, asks, &Answer::Unreached);
+                }
+            }
+            Parcel::Frame(who) => {
+                if !self.place(who).down.is_empty() {
+                    self.connect(who);
+                }
+            }
+        }
+    }
+
+    fn cut(&mut self, who: W::Who) {
+        let place = self.place(who);
+        if let Link::Cut = place.link {
+            return;
+        }
+        place.link = Link::Cut;
+        place.down.clear();
+        let up = std::mem::take(&mut place.up)
+            .into_iter()
+            .map(|sent| sent.asks);
+        let back = std::mem::take(&mut place.back)
+            .into_iter()
+            .map(|(asks, _)| asks);
+        let waiting: Vec<_> = up.chain(back).flatten().collect();
+        let streams: Vec<_> = place
+            .listeners()
+            .filter(|(_, listener)| matches!(listener, Listener::Stream { .. }))
+            .map(|(ask, _)| ask)
+            .collect();
+        for ask in streams {
+            self.tell(who, Told::Input(Input::Lost { ask }));
+        }
+        self.answer(who, waiting, &Answer::Unreached);
+    }
+
+    /// Makes a new connection for all that comes down to `who`. What was on its way on the old one is lost.
+    fn connect(&mut self, who: W::Who) {
+        self.place(who).down.clear();
+        let asks: Vec<_> = self.place(who).listeners().map(|(ask, _)| ask).collect();
+        for ask in asks {
+            self.join(who, ask);
+        }
+    }
+
+    /// Lets what `ask` listens to at the server come down, from where it was.
+    fn join(&mut self, who: W::Who, ask: Handle) {
+        let Some(place) = self.places.get_mut(&who) else {
+            return;
+        };
+        let Shown::Open(open) = &mut place.page else {
+            return;
+        };
+        match open.listeners.get_mut(&ask) {
+            Some(Listener::Stream { from, last }) => match place.link {
+                Link::Joined => {
+                    let missed = self.world.missed(who, from, last);
+                    place
+                        .down
+                        .extend(missed.into_iter().map(|frame| (ask, Coming::Frame(frame))));
+                    self.tell(who, Told::Input(Input::Opened { ask }));
+                }
+                Link::Cut => self.tell(who, Told::Input(Input::Lost { ask })),
+            },
+            Some(Listener::Hold { path, last }) => match place.link {
+                Link::Joined => {
+                    let now = self.world.read(who, path);
+                    *last = Some(now.clone());
+                    place.down.push_back((ask, Coming::Reading(now)));
+                }
+                Link::Cut => {}
+            },
+            Some(Listener::Watch { .. } | Listener::Device(_) | Listener::Keys(_)) | None => {}
+        }
+    }
+
+    fn leave(&mut self, who: W::Who) {
+        let place = self.place(who);
+        place.page = Shown::Closed;
+        place.up.iter_mut().for_each(|sent| sent.asks.clear());
+        place.back.clear();
+        place.down.clear();
+        self.alarms.retain(|_, alarm| alarm.who != who);
+        self.mail.retain(|(of, _)| *of != who);
+    }
+
+    fn start(&mut self, who: W::Who) {
+        self.leave(who);
+        let held = self.held(who);
+        let device = match &held {
+            Device::Barred => Sight::Barred,
+            Device::Lasting { .. } | Device::Clearable { .. } => {
+                Sight::Sees(self.device(who).known())
+            }
+        };
+        let flags = self.world.flags(who, &held, self.now);
+        let place = self.place(who);
+        let (page, step) = Page::open(flags, &mut place.log);
+        place.page = Shown::Open(Box::new(Open {
+            page,
+            device,
+            listeners: BTreeMap::new(),
+        }));
+        self.perform(who, step);
+    }
+
+    fn alarm(&mut self, at: i64, alarm: Alarm<W::Who>) {
+        self.alarms.insert((at, self.set), alarm);
+        self.set += 1;
+    }
+
+    /// Rings each alarm that is due by `until`, at its own time.
+    fn ring(&mut self, until: i64) {
+        while let Some(first) = self.alarms.first_entry() {
+            let (at, _) = *first.key();
+            if at > until {
+                return;
+            }
+            let Alarm { who, ask, ring } = first.remove();
+            self.now = self.now.max(at);
+            let body = match ring {
+                Ring::Once => Text::printed(&self.now),
+                Ring::EachFrame => {
+                    self.alarm(self.now + FRAME, Alarm { who, ask, ring });
+                    Text::printed(&())
+                }
+            };
+            self.tell(who, Told::answered(ask, Answer::Done { body }));
+            self.read_mail();
+        }
+    }
+
+    /// Changes the listeners and then does the effects, in the order of the browser host (`run.ts`).
+    fn perform(&mut self, who: W::Who, Step { listens, effects }: Step<W>) {
+        for change in listens {
+            match change {
+                SubPatch::Start { slot, source } => self.listen(who, slot, source),
+                SubPatch::Stop { slot } => {
+                    self.alarms
+                        .retain(|_, alarm| (alarm.who, alarm.ask) != (who, slot));
+                    let place = self.place(who);
+                    place.down.retain(|(ask, _)| *ask != slot);
+                    if let Some((open, _)) = place.open() {
+                        open.listeners.remove(&slot);
+                    }
+                }
+            }
+        }
+        for effect in effects {
+            let line = printed(&effect);
+            let line = match self.mean(who, effect) {
+                Meant::Asked => Line::Asked { effect: line },
+                Meant::Shown => Line::Shown { effect: line },
+            };
+            self.place(who).log.push(line);
+        }
+    }
+
+    /// What each listener means.
+    fn listen(&mut self, who: W::Who, ask: Handle, source: Source<W>) {
+        let listener = match source {
+            Sub::Hold { path } => Listener::Hold { path, last: None },
+            Sub::Stream { from } => Listener::Stream {
+                from,
+                last: String::new(),
+            },
+            Sub::Watch { local } => {
+                let last = self.world.local(who, &local, &self.held(who));
+                self.tell(who, Told::held(ask, last.clone()));
+                Listener::Watch { local, last }
+            }
+            Sub::Device => match self.place(who).open() {
+                Some((
+                    Open {
+                        device: Sight::Sees(known),
+                        ..
+                    },
+                    _,
+                )) => Listener::Device(known.clone()),
+                Some(_) | None => return,
+            },
+            Sub::Keys { keys } => Listener::Keys(keys),
+            Sub::At { instant } => {
+                let ring = Ring::Once;
+                return self.alarm(instant, Alarm { who, ask, ring });
+            }
+            Sub::Frames => {
+                let ring = Ring::EachFrame;
+                return self.alarm(self.now + FRAME, Alarm { who, ask, ring });
+            }
+        };
+        if let Some((open, _)) = self.place(who).open() {
+            open.listeners.insert(ask, listener);
+        }
+        self.join(who, ask);
+        self.look_at_the_device(self.world.device(who));
+    }
+
+    /// What each effect means.
+    fn mean(&mut self, who: W::Who, effect: Asked<W>) -> Meant {
+        match effect {
+            Effect::Get { ask, path } | Effect::Again { ask, path } => {
+                self.send(who, vec![ask], Wants::Read(path));
+                Meant::Asked
+            }
+            Effect::Post { ask, path, body } => {
+                let post = Request::Post { path, body };
+                self.send(who, vec![ask], Wants::Serve(post));
+                Meant::Asked
+            }
+            Effect::Other(own) => {
+                let mut asks = Vec::new();
+                let _ = own.clone().map(&mut |ask| asks.push(ask));
+                self.send(who, asks, Wants::Serve(Request::Own(own)));
+                Meant::Asked
+            }
+            Effect::Timer { ask, after } => {
+                let ring = Ring::Once;
+                self.alarm(self.now + i64::from(after), Alarm { who, ask, ring });
+                Meant::Asked
+            }
+            Effect::Keep {
+                ask,
+                whose,
+                roots,
+                instead,
+            } => {
+                if whose == Whose::Person {
+                    let all = roots.iter().flat_map(|root| {
+                        std::iter::once(&root.thing)
+                            .chain(&root.rests)
+                            .map(prosopon::Thing::name)
+                    });
+                    for name in all {
+                        self.tell(who, Told::Wrote(name));
+                    }
+                }
+                let keeping = match &self.place(who).page {
+                    Shown::Open(open) => match open.device {
+                        Sight::Sees(_) => self.device(who).keep(whose, &roots, &instead),
+                        Sight::Barred => Keeping::Barred,
+                    },
+                    Shown::Closed => return Meant::Asked,
+                };
+                self.tell(who, Told::Input(Input::Kept { ask, keeping }));
+                self.look_at_the_device(self.world.device(who));
+                Meant::Asked
+            }
+            Effect::Forget { ask } => {
+                let keeping = match self.device(who).keeping {
+                    Keeping::Barred => Keeping::Barred,
+                    Keeping::Kept | Keeping::NoRoom => {
+                        self.device(who).clear();
+                        Keeping::Kept
+                    }
+                };
+                self.tell(who, Told::Input(Input::Kept { ask, keeping }));
+                if let Keeping::Kept = keeping {
+                    let device = self.world.device(who);
+                    let pages: Vec<_> = self.pages().map(|(who, _)| who).collect();
+                    let of = pages
+                        .into_iter()
+                        .filter(|of| self.world.device(*of) == device);
+                    self.mail.extend(of.map(|of| (of, Mail::Restart)));
+                }
+                Meant::Asked
+            }
+            Effect::Go { href } | Effect::Replace { href } => {
+                if href.starts_with('#') {
+                    self.tell(who, Told::Input(Input::Moved { hash: href }));
+                }
+                Meant::Shown
+            }
+            Effect::Rendered { .. }
+            | Effect::Focus { .. }
+            | Effect::Scroll { .. }
+            | Effect::Copy { .. }
+            | Effect::Leave { .. }
+            | Effect::Back { .. }
+            | Effect::Toast { .. }
+            | Effect::Announce { .. }
+            | Effect::Mark { .. }
+            | Effect::Release => Meant::Shown,
+        }
+    }
+
+    fn send(&mut self, who: W::Who, asks: Vec<Handle>, wants: Wants<W>) {
+        let place = self.place(who);
+        match place.link {
+            Link::Joined => place.up.push_back(Sent { asks, wants }),
+            Link::Cut => self.answer(who, asks, &Answer::Unreached),
+        }
+    }
+
+    /// Tells the pages of `device` what came and went on it.
+    fn look_at_the_device(&mut self, device: W::Who) {
+        let Some(store) = self.devices.get(&device) else {
+            return;
+        };
+        for (&who, place) in &mut self.places {
+            if self.world.device(who) != device {
+                continue;
+            }
+            for (ask, listener) in place.listeners() {
+                match listener {
+                    Listener::Device(known) => {
+                        if let Some(changes) = store.since(known) {
+                            *known = store.known();
+                            self.mail.push_back((who, Mail::Told(changes.told(ask))));
+                        }
+                    }
+                    Listener::Watch { local, last } => {
+                        let now = self.world.local(who, local, &store.held());
+                        if *last != now {
+                            *last = now.clone();
+                            self.mail.push_back((who, Mail::Told(Told::held(ask, now))));
+                        }
+                    }
+                    Listener::Hold { .. } | Listener::Stream { .. } | Listener::Keys(_) => {}
+                }
+            }
+        }
+    }
+}
+
+/// What the interpreter did with an effect.
+enum Meant {
+    /// An answer may come of it.
+    Asked,
+    /// It changed only what the person sees or hears.
+    Shown,
+}

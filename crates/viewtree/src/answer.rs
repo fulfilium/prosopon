@@ -40,7 +40,7 @@ pub enum Beside {}
 /// What a person sees while an answer is missing and the server was not reached.
 pub const NO_ANSWER: &str = "The answer did not come. Check the connection and try again.";
 
-#[derive(Debug, Clone, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "type")]
 #[ts(concrete(B = Text))]
 pub enum Answer<B = Text> {
