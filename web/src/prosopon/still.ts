@@ -14,8 +14,8 @@ export namespace still {
     const out: Seen[] = []
     const walk = (parent: Element, among: scroll.View): void => {
       for (const node of parent.children) {
-        // What stands at the foot covers the rows, and not itself.
-        const view = node.hasAttribute("data-foot") ? scroll.view(box) : among
+        // What stands at the head or the foot covers the rows, and not itself.
+        const view = node.matches("[data-head], [data-foot]") ? scroll.view(box) : among
         const r = node.getBoundingClientRect()
         if (r.bottom <= view.top || r.top >= view.bottom || idOf(node) === undefined) continue
         out.push({ node, top: r.top, offset: r.top + box.scrollTop })

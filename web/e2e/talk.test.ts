@@ -53,7 +53,10 @@ writeFileSync(
     end: () => scroll.move(box, root, { type: "End" }),
     // How far the last message ends above the box to write in, and where it begins below the bar.
     gap: () => Math.round(foot.getBoundingClientRect().top - list.lastElementChild.getBoundingClientRect().bottom),
-    begins: () => Math.round(list.lastElementChild.getBoundingClientRect().top - document.querySelector(".prosopon-shell-bar").getBoundingClientRect().bottom),
+    begins: () => {
+      const head = document.querySelector("[data-head]")
+      return Math.round(list.lastElementChild.getBoundingClientRect().top - head.getBoundingClientRect().bottom - parseFloat(getComputedStyle(head).marginBottom))
+    },
     top: n => Math.round(list.children[n].getBoundingClientRect().top),
     foot: () => Math.round(innerHeight - foot.getBoundingClientRect().bottom),
     // The keyboard as a browser that lays it over the page tells it: only the visual viewport gets lower.
