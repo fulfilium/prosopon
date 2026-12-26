@@ -1889,6 +1889,13 @@ body:has(#view.tiled) {
   pointer-events: none;
 }
 
+/* The ring is drawn on the row, which starts above its button by the row's padding: a button that is scrolled to
+   brings that much with it. */
+.item-open,
+.unfolds-title {
+  scroll-margin-block-start: calc(var(--s-near) + var(--s-with));
+}
+
 /* `inherit` reaches the row's corners through the button. */
 .item-open {
   border-radius: inherit;
@@ -2267,6 +2274,16 @@ body:has(#view.tiled) {
   letter-spacing: normal;
   text-transform: none;
   overflow-wrap: anywhere;
+}
+
+/* What takes the focus, or is scrolled to, stands clear of the head (`floor.ts` says how high that is). */
+:where(:root),
+.tiled > .tile {
+  scroll-padding-top: var(--head, 0px);
+}
+/* What stands in the head is always in view there, so its focus does not scroll. */
+[data-head] * {
+  scroll-margin-top: calc(-1 * var(--head, 0px));
 }
 
 .writing > .shell-bar + * {

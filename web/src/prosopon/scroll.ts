@@ -82,17 +82,18 @@ export namespace scroll {
   const shownAt = (b: Element, n: Element): number => n.getBoundingClientRect().top - top(b)
   const offsetOf = (b: Element, n: Element): number => shownAt(b, n) + b.scrollTop
   const nodeOf = (root: Element, field: string): Element | null => root.querySelector(`[data-field="${CSS.escape(field)}"]`)
-  // What sticks to the top of the page's own box covers it, and no other box: the header, and over a talk the bar of its page.
+  const published = (box: Element, name: "--head" | "--floor"): number => (box instanceof HTMLElement ? parseFloat(box.style.getPropertyValue(name)) || 0 : 0)
+  // How far down the box is covered from its top: by its head (`floor.ts`), and on the page's own box by a header of the
+  // application's, as far as that one still shows.
   const covered = (box: Element): number => {
-    const sticks = page(box) ? [document.querySelector("body > header"), talkOf(box)?.closest(names.at(".writing"))?.querySelector(names.at(":scope > .shell-bar"))] : []
-    return Math.max(0, ...sticks.map(e => e?.getBoundingClientRect().bottom ?? 0))
+    const header = page(box) ? document.querySelector("body > header")?.getBoundingClientRect().bottom : undefined
+    return Math.max(published(box, "--head"), header ?? 0)
   }
 
-  // Where the box shows what it scrolls: under its header, and above what stands at its foot (`floor.ts`).
+  // Where the box shows what it scrolls: under its head, and above what stands at its foot (`floor.ts`).
   export const open = (box: Element): View => {
     const { top, bottom } = view(box)
-    const floor = box instanceof HTMLElement ? parseFloat(box.style.getPropertyValue("--floor")) : 0
-    return { top: top + covered(box), bottom: bottom - (floor || 0) }
+    return { top: top + covered(box), bottom: bottom - published(box, "--floor") }
   }
 
   // Measured against the end of what the box shows, never the room, which goes as soon as the hold does.

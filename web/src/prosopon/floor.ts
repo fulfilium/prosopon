@@ -1,12 +1,16 @@
-// The foot of the window: what stands there, how high each thing is, and which layer it is in. A page says it where it
+// The edges of the window. At the foot: what stands there, how high each thing is, and which layer it is in. A page says it where it
 // draws the thing, `data-foot="bar|dock|line|sheet|notice"`, and everything else is read off that set. The layers run
 // from the bottom up. The phone's keyboard is the lowest, and no page draws it. A thing stands on the layers under its
 // own; a sheet covers them instead, so nothing that stands under it lifts it, and a notice stands on the sheet or on what
 // it covers, whichever reaches higher.
 //
-// `watch` publishes three readings. `--stand`, on each thing, is where its bottom edge is. `--floor`, on the root and on
+// `watch` publishes four readings. `--stand`, on each thing, is where its bottom edge is. `--floor`, on the root and on
 // each tile that scrolls itself, is the top of what stands there: a row that lies behind it is not in view (`scroll.ts`).
 // `--room` is the room the page ends in, so that its last row scrolls clear of the foot.
+//
+// The head is the same at the top edge: what stays there says `data-head`, and `--head`, on the root and on each tile, is
+// how high it stands with its margins. A row behind it is not in view, and the browser, told so by `scroll-padding-top`,
+// scrolls a control that takes the focus clear of it.
 // What a reader holds of a page keeps its place above the foot as that changes (`scroll.refit`).
 //
 // On a tiled page each tile scrolls itself and has its own foot: the things drawn in it, the things outside every tile
@@ -129,11 +133,11 @@ export namespace floor {
     }
 
     // A thing's height with its margins; a sheet's, from the window's bottom to its top, which its slide does not move.
-    const measure = (e: HTMLElement, layer: Layer): number => {
+    const measure = (e: HTMLElement, stands: "On" | "Over"): number => {
       sizes.observe(e, { box: "border-box" })
       if (e.hidden || e.offsetHeight === 0) return 0
       const style = getComputedStyle(e)
-      if (STANDS[layer] === "Over") return parseFloat(style.bottom) + e.offsetHeight
+      if (stands === "Over") return parseFloat(style.bottom) + e.offsetHeight
       return e.offsetHeight + parseFloat(style.marginTop) + parseFloat(style.marginBottom)
     }
 
@@ -143,13 +147,14 @@ export namespace floor {
     const publish = (): void => {
       const things = [...document.querySelectorAll<HTMLElement>("[data-foot]")].flatMap(e => {
         const layer = layerOf(e)
-        return layer === undefined ? [] : [{ e, layer, tile: tileOf(e), height: measure(e, layer) }]
+        return layer === undefined ? [] : [{ e, layer, tile: tileOf(e), height: measure(e, STANDS[layer]) }]
       })
       // A tile that no longer scrolls itself reads the window's foot again.
       for (const alone of document.querySelectorAll<HTMLElement>(names.at(":not(.tiled) > .tile")))
-        for (const name of ["--floor", "--room"]) alone.style.removeProperty(name)
+        for (const name of ["--head", "--floor", "--room"]) alone.style.removeProperty(name)
 
       const tiles = [...document.querySelectorAll<HTMLElement>(scroll.TILE)]
+      const heads = [...document.querySelectorAll<HTMLElement>("[data-head]")].map(e => ({ tile: scroll.tileOf(e), height: measure(e, "On") }))
       const outside = [keyboard(), ...things.filter(t => t.tile === null || STANDS[t.layer] === "Over")]
       const tileAt = (at: HTMLElement): Tile => ({ gap: under(at.getBoundingClientRect()), things: things.filter(t => t.tile === at && STANDS[t.layer] === "On") })
       for (const at of [null, ...tiles]) {
@@ -165,6 +170,7 @@ export namespace floor {
           scroll.set(t.e, "--foot-right", Math.max(0, root.clientWidth - box.right))
         }
         const scroller = at ?? root
+        scroll.set(scroller, "--head", Math.max(0, ...heads.filter(h => h.tile === at).map(h => h.height)))
         const place = placeOf(scroller)
         place.held = held(place.held, now)
         scroll.set(scroller, "--floor", top(place.held))
@@ -184,10 +190,14 @@ export namespace floor {
       { passive: true, capture: true },
     )
     window.addEventListener("resize", publish)
+    // A box to write in that is reached by Tab is scrolled for its caret alone, so the rest may stay under the head.
+    window.addEventListener("keyup", e => {
+      if (e.key === "Tab" && e.target instanceof HTMLTextAreaElement) e.target.scrollIntoView({ block: "nearest" })
+    })
     sources.viewport(publish)
     // Read once the caller has drawn what it says it about.
     document.addEventListener(ANSWERED, () => queueMicrotask(publish))
-    new MutationObserver(publish).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "data-foot", "class", "style"] })
+    new MutationObserver(publish).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "data-head", "data-foot", "class", "style"] })
     publish()
   }
 }
