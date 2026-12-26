@@ -1,5 +1,5 @@
 //! What the host's drawing promises whatever the pages: it draws every leaf of the tree exactly once, either as a
-//! tile or as one behind, a crumb stands as Back only where Back lands on it, and the shares a person set at a
+//! tile or as one behind, a crumb stands as Back only where a press on it goes back, and the shares a person set at a
 //! divider outlast the pinned leaf docking and leaving.
 
 use proptest::prelude::*;
@@ -252,8 +252,8 @@ fn visit(tiles: Tiles<Pane>, visits: &[(bool, Step)]) -> Tiles<Pane> {
 }
 
 proptest! {
-    /// A crumb stands as Back exactly where it is before the drawn pages, in the workspace in focus, and the entry
-    /// behind has its page in focus in that workspace.
+    /// A crumb stands as Back exactly where it is before the drawn pages, in the workspace in focus, and either no
+    /// entry behind is known or that entry has its page in focus in that workspace.
     #[test]
     fn a_crumb_stands_as_back_where_back_lands_on_it(
         now in visits(),
@@ -280,7 +280,7 @@ proptest! {
             let focus = tiles.root().index();
             for row in draw(&tiles, &Shares::default(), room, &way).drawing.rows {
                 for crumb in row.crumbs {
-                    let lands = behind.is_some_and(|b| {
+                    let lands = behind.is_none_or(|b| {
                         b.root().index() == focus && b.focused().page().href() == crumb.leaf
                     });
                     match crumb.at {
