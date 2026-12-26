@@ -30,16 +30,18 @@ use super::page::{Address, Page, Pin};
 use super::switch::switch;
 use super::tree::Tree;
 
-/// The bare head where there is one workspace and both `parse` and `go` read the head as these
-/// tiles: the workspace's home, or the page's `home` chain opened from it. The whole tree
-/// otherwise: with more workspaces, what `go` finds in one of them is not in these tiles to say,
-/// and what `follow` does with a pinned page that has a chain depends on where the focus was.
+/// The bare head where there is one workspace or the root is tabs (`Fit::Never`), and both `parse`
+/// and `go` read the head as these tiles: the workspace's home, or the page's `home` chain opened
+/// from it. The whole tree otherwise: a root that fits draws workspaces side by side, and a crumb
+/// of one out of focus must lead back to it as it stands. A pinned page with a chain is never
+/// bare: `follow` of it opens the rest of the chain after a focused leaf that is on it, so a press of
+/// the bare page from such a focus can open more than the tree it was printed from holds.
 #[must_use]
 pub fn print<P: Address>(tiles: &Tiles<P>) -> String {
     let page = tiles.focused().page();
     let head = page.print();
     let reads_back = |read: Tiles<P>| same(&read, tiles);
-    if tiles.root.parts().count() == 1
+    if (tiles.root.parts().count() == 1 || tiles.root.fit == Fit::Never)
         && (page.pin() == Pin::Free || homes(page).is_empty())
         && reads_back(parse(&head, tiles))
         && reads_back(go(&head, tiles))
@@ -68,8 +70,8 @@ pub fn parse<P: Address>(s: &str, tiles: &Tiles<P>) -> Tiles<P> {
 
 /// `s` asked for by a press outside every page of these tiles. A tree reads as `parse` reads it,
 /// every workspace with it. A workspace's home is a `switch` to that workspace, which puts the
-/// focused one back to its home. Any other page is followed from the focused one (`follow`): where the workspace shows it, it takes
-/// the focus, else it opens there. A string that names no page leaves the tiles as they are.
+/// focused one back to its home. Any other page is followed from the focused one (`follow`): where
+/// the workspace shows it, it takes the focus, else it opens there. A string that names no page leaves the tiles as they are.
 #[must_use]
 pub fn go<P: Address>(s: &str, tiles: &Tiles<P>) -> Tiles<P> {
     match read(s, tiles) {

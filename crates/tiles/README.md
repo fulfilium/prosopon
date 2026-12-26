@@ -93,9 +93,9 @@ workspace. `switch(tiles, page)` goes to the workspace declared with `page`: ano
 left, the focused one back to its home. `go(address, tiles)` is a press outside every page: a tree
 is read as `parse` reads it, a workspace's page is a switch, any other page is followed from the
 focused workspace, and a string that names no page moves nothing. `parse` reads a bare page as an
-address that stands alone, so it starts from the declared homes. `print` writes a bare page only
-where there is one workspace and `parse` and `go` read it as the same tree, and the whole tree
-otherwise, and for a pinned page that has a chain.
+address that stands alone, so it starts from the declared homes. `print` writes a bare page where
+there is one workspace or the root is tabs, `parse` and `go` read it as the same tree, and the page
+is not a pinned one with a chain. It writes the whole tree otherwise.
 
 ## A history of trees
 

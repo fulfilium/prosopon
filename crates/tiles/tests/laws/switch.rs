@@ -2,7 +2,7 @@
 //! focus.
 
 use proptest::prelude::*;
-use tiles::{Act, Address, Leaf, Node, Tiles, act, arrange, follow, go, print, switch};
+use tiles::{Act, Address, Fit, Leaf, Node, Tiles, act, arrange, follow, go, print, switch};
 
 use super::laws::cases;
 use super::page::Pg;
@@ -80,12 +80,16 @@ proptest! {
     }
 
     /// The address a crumb leads by (`tileshost::draw`: the crumb's leaf focused, and what is held
-    /// let go) leads, pressed, to the tree it was printed from, whichever leaf the crumb names.
+    /// let go) leads, pressed, to the tree it was printed from, whichever leaf the crumb names that a
+    /// person can press: of tabs one in the workspace in focus, the only one drawn, and of a root
+    /// that fits any.
     #[test]
     fn a_crumbs_address_leads_where_it_was_printed_from((home, _m, first, steps) in run()) {
         let address = |t: Tiles<Pg>| print(&act(t, Act::Release));
         for (_, _, t, _) in states(home.clone(), first, &steps) {
-            for leaf in t.root().parts().flat_map(|p| p.tree.leaves()) {
+            let drawn = |i: &usize| t.root().fit == Fit::Fits || *i == t.root().index();
+            let parts = t.root().parts().enumerate().filter(|(i, _)| drawn(i));
+            for leaf in parts.flat_map(|(_, p)| p.tree.leaves()) {
                 let printed = address(act(t.clone(), Act::Focus(leaf.id())));
                 prop_assert_eq!(address(go(&printed, &t)), printed);
             }
