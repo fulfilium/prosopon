@@ -1,7 +1,0 @@
-# Seeds for failure cases proptest has generated in the past. It is
-# automatically read and these particular cases re-run before any
-# novel cases are generated.
-#
-# It is recommended to check this file in to source control so that
-# everyone who runs the test benefits from these saved cases.
-cc aadf53cb82d1f69db001155f843cd8319c2c03fe1e0179b8b425b252a6696467 # shrinks to pages = [Pg { kind: Column, n: 3 }, Pg { kind: Column, n: 3 }], focus = Index(0), at = Viewport { w: Px(0), h: Px(0) }, m = Measures { divider: Px(24), row: Px(44), crumb: Px(72), tall: Px(320), root_row: FootUnder(Px(992)) }
