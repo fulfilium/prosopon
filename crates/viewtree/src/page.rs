@@ -629,7 +629,8 @@ mod hosted {
     impl<I: Frontier> Frontier for Input<I> {
         fn at(&self) -> ReadAt {
             match self {
-                Self::Unreached(_) | Self::Refused(..) | Self::Online(_) => ReadAt::Unsaid,
+                // The network speaks here, or a holder that says nothing of what it has, so the source has not loaded.
+                Self::Unreached(_) | Self::Refused(..) | Self::Online(_) => ReadAt::Unread,
                 Self::Page(input) => input.at(),
             }
         }

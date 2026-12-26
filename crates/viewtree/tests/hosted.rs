@@ -5,6 +5,8 @@
 //!    sends nor asks.
 //! 3. An unreached store turns the send into a wait for the network, and the network's return sends again.
 //! 4. A store input that names a handle the host does not hold steps nothing.
+//! 5. The first answer of a holder is the page's load, also after the network was away, and is shown at once. What the
+//!    holder says later is news and waits, also when a letter went to it in between.
 
 mod toy;
 
@@ -71,10 +73,14 @@ impl Page for Sheet {
     }
 
     fn view(known: &Known<Sheet>) -> Node<Act> {
-        el(Tag::Button)
+        let row = |row: &u8| (row.to_string(), el(Tag::Li).child(row.to_string()).node());
+        let mark = el(Tag::Button)
             .set(Attr::Class, "mark")
             .click(Act::MarkSeven)
-            .child(format!("{:?} {}", known.marks.value, known.tally.value))
+            .child(format!("{:?} {}", known.marks.value, known.tally.value));
+        el(Tag::Div)
+            .child(mark.node())
+            .child(el(Tag::Ul).rows(known.marks.value.iter().map(row)).node())
             .node()
     }
 }
@@ -237,5 +243,58 @@ fn a_press_on_undo_is_heard_once_through_the_slot_of_its_notice() {
         host.input(&press(&notice["slot"]))
             .expect("reads")
             .is_none()
+    );
+}
+
+#[test]
+fn another_persons_write_waits_also_after_a_letter_went_to_the_holder() {
+    let (mut host, first) = Host::<Paged<Sheet>>::start("null").expect("flags");
+    let mut dom = Dom::default();
+    dom.apply(&patch::decode(&first).expect("patches read back"));
+    let store = subs(&mut host)[0]["slot"].clone();
+    let look = |host: &mut Host<Paged<Sheet>>, dom: &Dom| {
+        let mut all = Vec::new();
+        dom.ids(ROOT, &mut all);
+        host.look(None, &all);
+    };
+    let heard = |host: &mut Host<Paged<Sheet>>, dom: &mut Dom, log: &[(&str, u8)]| {
+        let log: Vec<Value> = log
+            .iter()
+            .map(|(key, row)| json!({"key": key, "row": row}))
+            .collect();
+        let answer = json!({"log": log, "refused": {}, "values": {}}).to_string();
+        let stored = json!({"type": "Stored", "ask": store, "at": 0, "whose": "Outside"});
+        let patches = host
+            .reply(&stored.to_string(), answer.into_bytes())
+            .expect("reads")
+            .expect("the store's slot is live");
+        dom.apply(&patch::decode(&patches).expect("patches read back"));
+        look(host, dom);
+        serde_json::from_str::<Value>(&host.news().expect("news")).expect("news reads")
+    };
+    look(&mut host, &dom);
+    for reach in ["Unreached", "Online"] {
+        let input = json!({"type": reach, "ask": store}).to_string();
+        let patches = host.input(&input).expect("reads").expect("a live slot");
+        dom.apply(&patch::decode(&patches).expect("patches read back"));
+        look(&mut host, &dom);
+    }
+
+    let none = json!({"type": "None"});
+    assert_eq!(heard(&mut host, &mut dom, &[("x", 5)]), none, "the load");
+    let pressed = host
+        .event(button(&dom), On::Click.code(), String::new(), None)
+        .expect("a press is taken");
+    dom.apply(&patch::decode(&pressed).expect("patches read back"));
+    let letter = subs(&mut host).to_string();
+    assert!(letter.contains("w0000"), "the letter goes: {letter}");
+    look(&mut host, &dom);
+    let took = [("x", 5), ("w0000", 7)];
+    assert_eq!(heard(&mut host, &mut dom, &took), none, "the answer to it");
+    subs(&mut host);
+    let brought = [("x", 5), ("w0000", 7), ("y", 1)];
+    assert_eq!(
+        heard(&mut host, &mut dom, &brought),
+        json!({"type": "New", "rows": 1})
     );
 }
