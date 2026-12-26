@@ -133,7 +133,8 @@ Write a `Program`, and write a `viewtree::page::Page` only for a page that write
 - `crates/prosopon`: the effects a page asks of its host and the inputs the host answers with
 - `crates/prosopon-counter`, `web/src/counter`: the counter, the smallest page
 - `crates/prosopon-board`, `web/src/board`: one board held twice, a signed event of its own joined by the Prodrome's exchange
-- `crates/prosopon-talk`, `web/src/talk`: a long talk of two on a signed shelf, the page that `web/e2e/talk-measure.ts` times
+- `crates/simulator`: whole systems in a plain test: programs on their devices, a server, the network and time, played from a schedule, with the laws that every schedule keeps
+- `crates/prosopon-talk`, `web/src/talk`: a talk of two on a signed shelf: a long one, the page that `web/e2e/talk-measure.ts` times, and `?who=Ada` or `?who=Bo`, one that the two write from their own devices
 - `crates/prosopon-prodrome`, `crates/prosopon-prodrome-json`: the Prodrome this revision is built with, re-exported for an application to depend on
 - `crates/wire`: writes the TypeScript of the contract (`scripts/wire.sh`)
 - `crates/prosopon-example`, `web/src/example`: a counter, a feed a clock adds to, a keyed list and a block, and tasks kept in a store; `?page=about` is a page that only reads, `?page=lines` a list whose place is in the address, `?page=dial` a picture the program draws on a canvas, `?page=films` two films that go on when the person comes back to them, and `?page=talk` a message that is kept on the device and posted in one step
