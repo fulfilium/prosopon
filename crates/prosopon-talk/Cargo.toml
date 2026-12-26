@@ -1,6 +1,6 @@
 [package]
 name = "prosopon-talk"
-description = "A talk of two people on a signed shelf, of any length, for measuring what one more message costs"
+description = "A talk of two people on a signed shelf: one of any length, to measure what a message costs, and one they write"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -17,7 +17,10 @@ crate-type = ["cdylib", "rlib"]
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 components = { path = "../components" }
 prodrome = { workspace = true }
+prodrome_json.workspace = true
+prosopon = { path = "../prosopon" }
 prosopon-store = { path = "../prosopon-store" }
+serde.workspace = true
 viewtree = { path = "../viewtree", features = ["host"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]

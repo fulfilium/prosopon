@@ -2277,7 +2277,10 @@ dependencies = [
  "chrono",
  "components",
  "prodrome-core",
+ "prodrome-json",
+ "prosopon",
  "prosopon-store",
+ "serde",
  "viewtree",
  "wasm-bindgen",
 ]
@@ -2778,8 +2781,12 @@ dependencies = [
 name = "simulator"
 version = "0.0.0"
 dependencies = [
+ "components",
+ "prodrome-core",
  "proptest",
  "prosopon",
+ "prosopon-example",
+ "prosopon-talk",
  "serde",
  "serde_json",
  "viewtree",
