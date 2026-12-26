@@ -16,14 +16,18 @@ export namespace line {
     readonly lost: () => void
   }
 
-  // What became of a post: an `Answer` of `effects.heard` is one. This device alone answers `Unkept`.
-  export type Posted = { readonly type: "Done" | "Unreached" } | { readonly type: "Refused"; readonly words: string } | { readonly type: "Unkept"; readonly why: Unkept }
+  // How another person's program, or what carries to it, refuses a letter, and how this device does.
+  type Refused = { readonly type: "Refused"; readonly words: string }
+  type NotKept = { readonly type: "Unkept"; readonly why: Unkept }
+
+  // What became of a post: an `Answer` of `effects.heard` is one.
+  export type Posted<No = Refused> = { readonly type: "Done" | "Unreached" } | No
 
   // What brings things to a holder and back. It holds nothing for the page and orders nothing: what is lost is posted
   // again when the stream opens again, and what comes twice is taken once. `post` does not reject, and it settles in a
   // limited time: one letter is posted at a time, so a request that nobody answers holds back every letter after it.
-  export type Carrier = {
-    readonly post: (things: readonly Root[]) => Promise<Posted>
+  export type Carrier<No = Refused> = {
+    readonly post: (things: readonly Root[]) => Promise<Posted<No>>
     readonly listen: (ear: Ear) => () => void
   }
 
@@ -31,10 +35,12 @@ export namespace line {
 
   const utf8 = new TextEncoder()
 
-  export const of = (carrier: Carrier): sources.Holds<readonly Root[]> => {
+  const over = <No extends Refused | NotKept>(carrier: Carrier<No>): sources.Holds<readonly Root[]> => {
     // What the program says now, an empty letter while it only listens, and nothing while it waits for the network or is gone.
     let told: Told | undefined
-    let close: (() => void) | undefined
+    // The open stream, and the source that it was opened for. Another source, such as that of the next talk, opens its own:
+    // it has to hear what the holder has, and nothing that was posted for the one before.
+    let stream: { readonly ask: Handle; readonly close: () => void } | undefined
     // Replaced at each opening, so what was posted before it is not taken for posted after it.
     let opening: { posting: boolean } | undefined
 
@@ -45,7 +51,7 @@ export namespace line {
       const [on, now] = [opening, told]
       if (on === undefined || on.posting || now === undefined || now.letter.length === 0) return
       on.posting = true
-      const posted = await carrier.post(now.letter)
+      const posted: Posted<Refused | NotKept> = await carrier.post(now.letter)
       on.posting = false
       if (on !== opening || told === undefined) return
       switch (posted.type) {
@@ -81,7 +87,7 @@ export namespace line {
       })
       return () => {
         opening = undefined
-        close = undefined
+        stream = undefined
         stop()
       }
     }
@@ -89,21 +95,27 @@ export namespace line {
     return (syncing, ask, send) => {
       if (syncing.type === "Wait") return sources.online(ask, send)
       told = { letter: syncing.type === "Listen" ? [] : syncing.letter, ask, send }
-      close ??= listen()
+      if (stream?.ask !== ask) {
+        stream?.close()
+        stream = { ask, close: listen() }
+      }
       void post()
       const rested = syncing.type === "Listen" ? sources.online(ask, send) : undefined
       return () => {
         rested?.()
         told = undefined
         // A new letter starts in the same task as the one before it stops, and the stream stands.
-        queueMicrotask(() => told === undefined && close?.())
+        queueMicrotask(() => told === undefined && stream?.close())
       }
     }
   }
 
+  // Another person's program as a holder.
+  export const of = (carrier: Carrier): sources.Holds<readonly Root[]> => over(carrier)
+
   // This device as a holder. What it keeps comes at each opening, and then what another tab kept.
   export const kept = (device_: device.T): sources.Holds<readonly Root[]> =>
-    of({
+    over<NotKept>({
       post: async roots => {
         const keeping = await device_.keep(roots, [])
         return keeping === "Kept" ? { type: "Done" } : { type: "Unkept", why: keeping }

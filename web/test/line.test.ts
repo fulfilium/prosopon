@@ -107,6 +107,31 @@ test("a line whose post did not arrive closes, and the network's return opens an
   await settled()
 })
 
+test("the next source has a stream of its own, and hears nothing that was posted for the one before", async () => {
+  const opened: line.Ear[] = []
+  const posts: ((posted: line.Posted) => void)[] = []
+  let closed = 0
+  const holds = line.of({ post: () => new Promise(answer => posts.push(answer)), listen: ear => (opened.push(ear), () => void (closed += 1)) })
+  const heard: [number, string][] = []
+  const start = (ask: number): (() => void) =>
+    holds({ type: "Send", letter: [root(`${ask}`)], readings: [] }, ask as never, input => heard.push([ask, input.type === "Stored" ? (JSON.parse(new TextDecoder().decode(input.body)) as { readonly type: string }).type : input.type]))
+  const stop = start(1)
+  opened[0]!.opened([])
+  stop()
+  const last = start(2)
+  assert.deepEqual([opened.length, closed], [2, 1])
+  opened[1]!.opened([])
+  posts[0]!({ type: "Done" })
+  await settled()
+  assert.deepEqual(heard, [[1, "Opened"], [2, "Opened"]])
+  posts[1]!({ type: "Done" })
+  await settled()
+  assert.deepEqual(heard.at(-1), [2, "Took"])
+  last()
+  await settled()
+  assert.equal(closed, 2)
+})
+
 // In every order of a few steps, with a holder that refuses each letter.
 test("a refused letter is posted again only for a try, another one is posted, and the stream stands", async () => {
   const steps = ["Write", "Bring", "Refuse", "Try"] as const
