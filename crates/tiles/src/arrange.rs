@@ -1,5 +1,7 @@
 //! The arrangement: a function of the tiles and the viewport alone.
 
+use std::ops::Range;
+
 use super::arranged::{Arranged, At, Crumb, Divider, Opens, Placed, Row, Stop};
 use super::leaf::{Id, Leaf};
 use super::measures::Measures;
@@ -19,6 +21,7 @@ pub fn arrange<P: Page>(tiles: &Tiles<P>, at: Viewport, m: &Measures) -> Arrange
     let drawn = walk(&tiles.root, at, m);
     let cx = Cx {
         root: &tiles.root,
+        homes: tiles.homes().collect(),
         policy: tiles.policy,
         at,
         m,
@@ -100,6 +103,8 @@ fn binds(sizes: &[Px], kids: &[(Px, u32)]) -> bool {
 
 struct Cx<'t, 'm, P> {
     root: &'t Node<Leaf<P>>,
+    /// Each workspace's declared home.
+    homes: Vec<&'t P>,
     policy: Policy,
     at: Viewport,
     m: &'m Measures,
@@ -123,8 +128,19 @@ fn place<P: Page>(
         Of::Split(s) => {
             let (body, axis) = (s.body, s.axis);
             if let Some(band) = s.band {
-                out.rows
-                    .push(row(s.node, s.first, s.kids.len(), band, axis, path, m));
+                let names = match path[..] {
+                    [] => cx.homes.clone(),
+                    _ => s.node.parts().map(|p| p.tree.focused().page()).collect(),
+                };
+                out.rows.push(row(
+                    s.node,
+                    &names,
+                    s.first..s.first + s.kids.len(),
+                    band,
+                    axis,
+                    path,
+                    m,
+                ));
             }
             let split = Split {
                 start: body.start(axis),
@@ -161,8 +177,8 @@ fn place<P: Page>(
 
 fn row<P: Clone>(
     node: &Node<Leaf<P>>,
-    first: usize,
-    drawn: usize,
+    names: &[&P],
+    drawn: Range<usize>,
     rect: Rect,
     axis: Axis,
     path: &[usize],
@@ -170,19 +186,19 @@ fn row<P: Clone>(
 ) -> Row<P> {
     let crumbs: Vec<Crumb<P>> = node
         .parts()
+        .zip(names)
         .enumerate()
-        .map(|(i, p)| {
-            let at = if i < first {
+        .map(|(i, (p, &page))| {
+            let at = if i < drawn.start {
                 At::Before
-            } else if i < first + drawn {
+            } else if i < drawn.end {
                 At::Drawn
             } else {
                 At::After
             };
-            let leaf = p.tree.focused();
             Crumb {
-                to: leaf.id(),
-                page: leaf.page().clone(),
+                to: p.tree.focused().id(),
+                page: page.clone(),
                 at,
             }
         })

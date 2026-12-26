@@ -12,6 +12,8 @@ use super::tree::Tree;
 pub enum Unfit {
     /// The root's axis, fit or number of workspaces is not the home's.
     Root,
+    /// Two workspaces of the home are declared with one page, which would name both.
+    Twin,
     /// A node below the root has one child.
     Single,
     /// A workspace holds more free leaves than the policy's `most`.
@@ -33,6 +35,15 @@ pub(crate) fn check<L, H>(
         return Err(Unfit::Root);
     }
     root.parts().try_for_each(|w| workspace(&w.tree, pin, most))
+}
+
+/// No two workspaces are declared with one page.
+pub(crate) fn named_apart<P: PartialEq>(home: &Node<P>) -> Result<(), Unfit> {
+    let names: Vec<&P> = home.parts().map(|p| p.tree.focused()).collect();
+    if (1..names.len()).any(|i| names[..i].contains(&names[i])) {
+        return Err(Unfit::Twin);
+    }
+    Ok(())
 }
 
 fn workspace<L>(tree: &Tree<L>, pin: &impl Fn(&L) -> Pin, most: usize) -> Result<(), Unfit> {
@@ -62,6 +73,7 @@ impl fmt::Display for Unfit {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Unfit::Root => "the root's axis, fit or workspaces are not the home's",
+            Unfit::Twin => "two workspaces are declared with one page",
             Unfit::Single => "a node below the root has one child",
             Unfit::Crowded => "a workspace holds more free tiles than it may",
             Unfit::Pin => "a workspace's pinned leaf is not its one end",
