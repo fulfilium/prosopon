@@ -283,6 +283,32 @@ fn a_write_that_was_lost_goes_when_either_side_connects_again() {
     }
 }
 
+/// A phone and a laptop of one person wrote about one row while neither saw the other. Once they have met, the later
+/// write is the last on both, whatever the names of the objects say.
+#[test]
+fn own_writes_made_apart_are_in_the_order_of_their_instants() {
+    for later in 1..8 {
+        let write = |at: u64, words: &str| {
+            let mut one = shelf('b', &['c']);
+            one.seal(&("door".to_owned(), words.to_owned()), at)
+                .expect("sealed");
+            one
+        };
+        let (mut phone, mut laptop) = (write(later, "closed"), write(0, "open"));
+        let (from_phone, from_laptop) = (
+            says(&phone, &Holder::Device),
+            says(&laptop, &Holder::Device),
+        );
+        hears(&mut phone, &Holder::Device, from_laptop);
+        hears(&mut laptop, &Holder::Device, from_phone);
+        for here in [phone, laptop] {
+            let own = here.own().expect("read").into_iter();
+            let words: Vec<String> = own.map(|own| own.event.1).collect();
+            assert_eq!(words, ["open", "closed"], "{later} ms apart");
+        }
+    }
+}
+
 /// A page loaded before an update cannot read a letter of this build. What it was writing is on its device, and goes
 /// once the page is loaded again.
 #[test]

@@ -13,7 +13,7 @@ use std::marker::PhantomData;
 
 use chrono::DateTime;
 use prodrome::dag::Dag;
-use prodrome::event::{Envelope, Hash, canonical_envelope, seal_hash};
+use prodrome::event::{Envelope, Hash, canonical_envelope, parents_of, seal_hash};
 use prodrome::exchange::{Letter, Peer, Report};
 use prodrome::genesis::mk_genesis;
 use prodrome::literal::Datetime;
@@ -318,38 +318,52 @@ impl<R: Recorded> Shelf<R> {
 
     /// The person's writes among the texts held, refused ones too: every event of `actor`. It is read from the texts,
     /// so a write is still theirs after a reload.
-    ///
-    /// Each comes after the writes it was made over, and two that neither was made over come in the order of their
-    /// instants: a second try does not rest on the write that the store refused.
-    fn written(&self) -> Result<Vec<Written<R::Event>>, String> {
-        let nodes = self.all().read()?.nodes;
-        // The latest instant of a write of the person at or under each object.
-        let mut latest: BTreeMap<&Hash, u64> = BTreeMap::new();
-        let mut written = Vec::new();
-        for node in nodes {
-            let under = node.parents().iter().filter_map(|name| latest.get(name));
-            let under = under.max().copied().unwrap_or(0);
-            let own = node
-                .event()
-                .filter(|record| record.actor().as_str() == self.actor);
-            let ms = own.map_or(under, |record| under.max(milliseconds(record.at())));
-            latest.insert(node.name(), ms);
-            written.extend(own.and_then(R::event).map(|event| Written {
-                name: *node.name(),
-                ms,
-                event,
-            }));
-        }
-        written.sort_by_key(|write| write.ms);
-        Ok(written)
+    fn written(&self) -> Result<Vec<Written<'_, R::Kind>>, String> {
+        let held = self.all().read()?.dag;
+        made(held, |_, event| event.actor().as_str() == self.actor)
     }
 }
 
 /// A write of the person: its name, its instant in ms since 1970, and what it says.
-struct Written<E> {
-    name: Hash,
-    ms: u64,
-    event: E,
+pub(crate) struct Written<'a, E> {
+    pub(crate) name: Hash,
+    pub(crate) ms: u64,
+    pub(crate) event: &'a E,
+}
+
+/// The writes in `held` that are the person's own, in the order they were made in. Each comes after the writes it was
+/// made over, and two that neither was made over come in the order of their instants: a second try does not rest on the
+/// write that was refused, and a phone and a laptop that were apart did not see each other's.
+pub(crate) fn made<E: Schema>(
+    held: &Dag<E>,
+    own: impl Fn(&Hash, &E) -> bool,
+) -> Result<Vec<Written<'_, E>>, String> {
+    // The latest instant of a write of the person at or under each object.
+    let mut latest: BTreeMap<Hash, u64> = BTreeMap::new();
+    let mut written = Vec::new();
+    for name in held.linearise().map_err(|e| e.to_string())? {
+        let object = held.get(name);
+        let parents = object.map(parents_of).unwrap_or_default();
+        let under = parents.iter().filter_map(|name| latest.get(name));
+        let under = under.max().copied().unwrap_or(0);
+        let event = object.and_then(Envelope::event);
+        let event = event.filter(|event| own(name, event));
+        let ms = event.map_or(under, |event| under.max(milliseconds(event.at())));
+        latest.insert(*name, ms);
+        written.extend(event.map(|event| Written {
+            name: *name,
+            ms,
+            event,
+        }));
+    }
+    written.sort_by_key(|write| write.ms);
+    Ok(written)
+}
+
+/// The instant of a write that is made at `ms`. A store names an event by what it says, so two taps that say the same
+/// thing in the same instant would be one event: each is a millisecond after the last of `written`, at the least.
+pub(crate) fn after<E>(written: &[Written<'_, E>], ms: u64) -> Result<Datetime, String> {
+    instant(written.last().map_or(ms, |last| ms.max(last.ms + 1)))
 }
 
 /// The ms since 1970 at `at`, and zero for an instant before it.
@@ -378,14 +392,8 @@ impl<R: Recorded> Store for Shelf<R> {
     type Answer = Stored;
 
     fn seal(&mut self, event: &R::Event, at: u64) -> Result<ObjectKey, String> {
-        // The store names an event by what it says, so two taps that say the same thing in the same instant would
-        // be one event. Each write is stamped a millisecond after the person's last, at the least.
-        let ms = self.epoch.saturating_add(at);
-        let ms = match self.written()?.last() {
-            Some(last) => ms.max(last.ms + 1),
-            None => ms,
-        };
-        let print = R::print(event, instant(ms)?, &self.actor)?;
+        let at = after(&self.written()?, self.epoch.saturating_add(at))?;
+        let print = R::print(event, at, &self.actor)?;
         let mut replica = self.texts.history.clone();
         let answer: serde_json::Value = serde_json::from_str(&append(&mut replica, &print, None)?)
             .map_err(|e| e.to_string())?;
@@ -435,19 +443,18 @@ impl<R: Recorded> Store for Shelf<R> {
             None if reached.contains(name) => Said::Has,
             None => Said::NotYet,
         };
-        Ok(self
-            .written()?
-            .into_iter()
-            .map(|Written { name, ms, event }| Own {
+        let own = |Written { name, ms, event }: Written<'_, R::Kind>| {
+            Some(Own {
                 key: ObjectKey(name.to_hex()),
                 at: ms.saturating_sub(self.epoch),
-                event,
+                event: R::event(event)?,
                 standing: Standing {
                     device: Kept::NotYet,
                     others: BTreeMap::from([(SERVER.to_owned(), said(&name))]),
                 },
             })
-            .collect())
+        };
+        Ok(self.written()?.into_iter().filter_map(own).collect())
     }
 
     fn heads(&self) -> Result<Heads, String> {

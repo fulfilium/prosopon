@@ -22,7 +22,7 @@ use prosopon::kept::{Line, Root, Thing};
 use viewtree::replica::{Heads, Own, Store};
 use viewtree::state::{Holder, Kept, ObjectKey, Said, Standing};
 
-use crate::shelf::{Recorded, hashes, instant, milliseconds, named};
+use crate::shelf::{Recorded, Written, after, hashes, made, named};
 
 /// How many checked signatures a shelf remembers.
 const CHECKS: usize = 1 << 16;
@@ -534,19 +534,10 @@ impl<R: Recorded> Shelf<R> {
     }
 
     /// The person's own writes.
-    fn written(&self) -> Result<Vec<Write<'_, R::Kind>>, String> {
-        let mut writes = self.by(&self.writer.root).map_err(words)?;
-        writes.retain(|write| *write.event.actor() == self.writer.actor);
-        Ok(writes)
-    }
-
-    /// What the holder of `part` has said of the write `name`. Nobody here judges, so nobody refuses.
-    fn said(&self, part: &Part<R::Kind>, name: &Hash) -> Said {
-        if part.proves(&self.writer.root, name) {
-            Said::Has
-        } else {
-            Said::NotYet
-        }
+    fn written(&self) -> Result<Vec<Written<'_, R::Kind>>, String> {
+        made(&self.held.dag, |name, event| {
+            *event.actor() == self.writer.actor && self.held.proves(&self.writer.root, name)
+        })
     }
 
     /// Those of [`Shelf::by`] that stand. No later write that `root` proves replaced them. There are two
@@ -588,14 +579,8 @@ impl<R: Recorded> Store for Shelf<R> {
     type Answer = Line;
 
     fn seal(&mut self, event: &R::Event, at: u64) -> Result<ObjectKey, String> {
-        // The store names an event by what it says, so each write is stamped a millisecond after the person's last.
-        let written = self.written()?;
-        let last = written
-            .iter()
-            .map(|write| milliseconds(write.event.at()) + 1)
-            .max();
-        let ms = self.writer.epoch.saturating_add(at).max(last.unwrap_or(0));
-        let print = R::print(event, instant(ms)?, self.writer.actor.as_str())?;
+        let at = after(&self.written()?, self.writer.epoch.saturating_add(at))?;
+        let print = R::print(event, at, self.writer.actor.as_str())?;
         let event = parse_event(&self.vocabulary, &print).map_err(words)?;
         let name = self.write(event).map_err(words)?;
         Ok(ObjectKey(name.to_hex()))
@@ -650,16 +635,23 @@ impl<R: Recorded> Store for Shelf<R> {
     }
 
     fn own(&self) -> Result<Vec<Own<R::Event>>, String> {
-        let own = |Write { name, event }: Write<'_, R::Kind>| {
-            let others = self.others.iter();
-            let others =
-                others.map(|(key, other)| (key.as_str().to_owned(), self.said(&other.part, &name)));
+        let root = &self.writer.root;
+        let own = |Written { name, ms, event }: Written<'_, R::Kind>| {
+            // Nobody here judges, so nobody refuses.
+            let others = self.others.iter().map(|(key, other)| {
+                let said = if other.part.proves(root, &name) {
+                    Said::Has
+                } else {
+                    Said::NotYet
+                };
+                (key.as_str().to_owned(), said)
+            });
             Some(Own {
                 key: ObjectKey(name.to_hex()),
-                at: milliseconds(event.at()).saturating_sub(self.writer.epoch),
+                at: ms.saturating_sub(self.writer.epoch),
                 event: R::event(event)?,
                 standing: Standing {
-                    device: if self.device.proves(&self.writer.root, &name) {
+                    device: if self.device.proves(root, &name) {
                         Kept::Has
                     } else {
                         Kept::NotYet
