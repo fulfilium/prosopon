@@ -2,11 +2,10 @@
 //! only replay holds of it, and what the server has in the end.
 
 use proptest::prelude::*;
-use prosopon::{Device, Never};
+use prosopon::Never;
 use prosopon_example::talk::{Msg, Talk};
 use serde_json::json;
-use simulator::Move::{Act, Arrive, Cut, Lose, Open};
-use simulator::Parcel::{Answer, Request};
+use simulator::prelude::*;
 use simulator::{Deed, MoveOf, Pushed, Served, System, World, laws, schedules};
 use viewtree::Text;
 
@@ -31,7 +30,7 @@ impl World for Book {
     type Act = Does;
     type Event = Never;
 
-    fn flags(&self, Ada: Ada, _: &Device, now: i64) -> String {
+    fn flags(&self, Ada: Ada, _: &prosopon::Device, now: i64) -> String {
         json!({ "now": now }).to_string()
     }
 

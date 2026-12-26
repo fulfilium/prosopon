@@ -4,8 +4,8 @@
 mod station;
 
 use proptest::prelude::*;
-use simulator::Move::{Act, Again, Arrive, Back, Cut, Happens, Lose, Open, Wait};
-use simulator::{MoveOf, Parcel, System, laws, schedules};
+use simulator::prelude::*;
+use simulator::{MoveOf, System, laws, schedules};
 use station::Staff::{Calls, PutUp};
 use station::Who::{Door, Hall, Street};
 use station::{Do, Light, Station};
@@ -52,11 +52,11 @@ fn a_call_that_was_lost_with_its_connection_comes_with_the_next_one() {
         &Station::default(),
         &[
             Open(Hall),
-            Arrive(Parcel::Frame(Hall)),
+            Arrive(Frame(Hall)),
             Happens(Calls("Platform 2")),
-            Again(Parcel::Frame(Hall)),
+            Again(Frame(Hall)),
             Happens(Calls("Late")),
-            Lose(Parcel::Frame(Hall)),
+            Lose(Frame(Hall)),
             Cut(Hall),
             Happens(PutUp("Late")),
             Back(Hall),

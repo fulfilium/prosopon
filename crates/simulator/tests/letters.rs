@@ -3,9 +3,7 @@
 mod worlds;
 
 use proptest::prelude::*;
-use prosopon::Keeping;
-use simulator::Move::{Act, Again, Arrive, Close, Device, Lose, Open};
-use simulator::Parcel::{Frame, Request};
+use simulator::prelude::*;
 use simulator::{Move, Reads, System, laws, schedules};
 use worlds::letters::Who::{self, Ada, AdaToo, Bo};
 use worlds::letters::{Relay, Write};
@@ -95,7 +93,7 @@ fn a_late_letter_does_not_hide_what_a_reload_lost() {
         &Relay,
         &[
             Open(Ada),
-            Device(Bo, Keeping::NoRoom),
+            Device(Bo, NoRoom),
             Open(Bo),
             Act(Bo, Write("Hi")),
             Open(Bo),
