@@ -36,4 +36,4 @@ impl Named for Lifted {
 type Sheets = components::stack::Stack<Lifted, 2>;
 
 #[cfg(target_arch = "wasm32")]
-viewtree::export_driven!(RecipesSheets = Sheets);
+viewtree::export_machine!(RecipesSheets = Sheets);

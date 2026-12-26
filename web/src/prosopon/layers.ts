@@ -11,7 +11,7 @@ import names from "./names"
 import pull from "./pull"
 
 export namespace layers {
-  // The stack the application's wasm exports through `export_driven!`, whose layer names are its own.
+  // The stack the application's wasm exports through `export_machine!`, whose layer names are its own.
   export type Stack = { step(event: string): string; reading(): string }
 
   export type Spec = {

@@ -157,12 +157,43 @@ Rust has no associated type defaults and most parts (a gain, a smoother) show no
 |---|---|---|---|
 | `components::stack::Stack` | an event of the page, `Heard<L>` | what the browser does next, `Next<L>` | the layers from the head down |
 | `sourcefield::SourceField` | what the textarea and the worker say, `Event` | what to draw and to ask, `Step` | what is drawn |
+| `components::Settle` | a new share, or a frame, `Event` | the state after it, `Settle` | the state, and `shown(at)` is its share at each time |
 
-`viewtree::export_driven!(Class = Machine)` makes the browser's class, which holds the machine and the runner of its
-events, and speaks JSON. Two interfaces are not yet instances. `viewtree::machine::Machine` steps by value
-(`step(&self, Event) -> Option<Self>`, `None` when nothing moved) and answers `ask(&self, &Question)`, a reading
-indexed by a question. `viewtree::Program` is a Mealy step on the event clock (`update: (Model, Msg) → (Model,
-Vec<Effect>)`) with two Moore readings, `view` and `subscriptions`, and `Runtime` as its runner.
+`viewtree::export_machine!(Class = Machine)` makes the browser's class, which holds the machine and the runner of its
+events, and speaks JSON. The reading of `Settle` is a function of time, so `export_machine!(Settling = components::Settle,
+shown(at: u64))` gives the class the method `shown` as well.
+
+**`viewtree::Program` has the same meaning and keeps its own trait.** As a machine its state is the `Model`, its input a
+`Msg`, its output the effects, and its readings are functions of the state:
+
+| Of `Program` and `Runtime` | As a machine |
+|---|---|
+| `update` | `step`, with `In<'t> = Msg` and `Out = Vec<Effect>` |
+| `view`, `subscriptions`, `unanswered` | three readings; apart, because a hidden page needs its subscriptions and builds no view |
+| `holds` | no reading: a function of the message alone, which names the source it came from |
+| `init` | the first state, with effects that no event caused; `Machine` has no such output, so it stays |
+| `Runtime` | `Runner<Events>` with the model now and, while the page is behind, an older model: a message that both take is one event, so both step at one tick |
+| `type Model`, `update` and the name `Paged` | deleted: the program is its own state, so a page's `Model` is what `Paged` names today |
+
+This was tried on `viewtree`'s library and on `prosopon-counter`, and `cargo check` passes on both. Tests, examples
+and applications were not moved. It is longer, so it is not built:
+
+| | lines added | lines deleted |
+|---|---|---|
+| `program.rs`, `host.rs`, `presses.rs` | 57 | 41 |
+| `page.rs`, `reads.rs` | 77 | 45 |
+| `prosopon-counter`, with its `Cargo.toml` | 21 | 13 |
+| together | 155 | 99 |
+
+More than half of the 56 lines come from `reads.rs`. The model of a page that only reads is a pair today; as
+its own state the page becomes a struct with a constructor and a `Clone` written by hand, since a derive
+would ask `Clone` of what the page draws. The rest is the second `impl` that each program needs, with a
+clock, an input and an output, and the clock that `Runtime` must hold. Eighteen other programs, those of the
+tests among them, would each gain such an `impl`. Eleven of them have a model whose type another crate
+declares, ten of these the standard library, and each needs a type of its own before `Machine` can be
+written for it. The author of a page would import `clocked` and write `Events` and `Tick`, which say nothing
+about a page. The gain would be that the laws of §9 run on a program. What decides what a reader sees is
+`Runtime`, whose laws are in `viewtree`'s tests and would stay.
 
 **A tree of machines.** Each clock's program is a tree: the runner is the root, machines own children as
 fields, values flow down as inputs and messages up as outputs; a backward edge between siblings goes
@@ -444,7 +475,7 @@ frame's clock and sampled at the frame's time.
 
 ## 8. The page today, and the host's effects
 
-`viewtree::Program` is a machine on the event clock (§3), and **all of it stays**: a part on another
+`viewtree::Program` means a machine on the event clock (§3), and **all of it stays**: a part on another
 clock becomes a buffer end; `Frames` and `At` become behaviours the painter samples; a widget's state
 becomes a private field. The host's effect vocabulary, `Effect<A, P, X>` in
 `crates/prosopon/src/effect.rs`, should become local host verbs plus one seam. **Local verbs:** `Timer`,
@@ -466,9 +497,9 @@ example can violate today is stated, not built.
 |---|---|
 | pipe associative; product associative, with unit; interchange; a delay slides across a stateless map | built: `pipe_associates`, `delay_slides`, on a level meter in `clocked`'s tests and on the chain; product associativity, one field as its unit and interchange with pipe, on derived every-tick records with `agree` |
 | after any steps, `reset` answers and reads as a new machine, and allocates nothing | built: `reset_is_fresh`, on the level meter and the chain; a forgotten field fails it |
-| Moore purity: `reading` k times between steps changes no reading or later output | built: `reading_is_pure`, on a `Keyed` list, on derived products and sums, on `Stack` and on `SourceField`; a `Cell` in a reading can break it |
-| replay of (start state, recorded crossings) equals the live run | built: `replay_is_exact`, on the level meter, `Stack` and `SourceField`, from tapes a runner recorded; equal by `PartialEq`, so a sample's sign of zero is not checked |
-| a block may be cut anywhere: running the parts one after another is running the whole | built: `blocks_join`, on the level meter, which overrides `run`; an override that restarts at each block fails it |
+| Moore purity: `reading` k times between steps changes no reading or later output | built: `reading_is_pure`, on a `Keyed` list, on derived products and sums, on `Stack`, on `SourceField` and on `Settle`; a `Cell` in a reading can break it |
+| replay of (start state, recorded crossings) equals the live run | built: `replay_is_exact`, on the level meter, `Stack`, `SourceField` and `Settle`, from tapes a runner recorded; equal by `PartialEq`, so a sample's sign of zero is not checked |
+| a block may be cut anywhere: running the parts one after another is running the whole | built: `blocks_join`, on the level meter, which overrides `run`, and on `Settle`; an override that restarts at each block fails it |
 | a run over a timed list is `run` on the input that has at each tick the events of that tick, however it is cut into blocks | built: in `clocked`'s tests, on a machine that keeps `blocks_join` and whose number tells every event, tick and order, for blocks from 0 to 149 ticks |
 | the blocks that a device asks for are places of `run` on the whole input: what it leaves out changes no output that it asks for | built: in `clocked`'s tests, on a machine that keeps `blocks_join`, with events of the left-out ticks in a timed list and in a queue, for a device that began to count before the runner, and one that gives the place of an earlier block again |
 | the fixed step steps and drops ⌊E·RATE/10⁹⌋ ticks however E is split | built: `fixed_step_ignores_the_split`; a float accumulator fails it |
@@ -572,7 +603,8 @@ the unmet bound `<Reads as Machine>::In<'t> = u32`, which names the mismatch.
    and its own tests need no Typst.
 3. **The browser host.** Built: a page's program and a machine on the audio thread of the browser, with
    `Sends` and a `Queue` between them (§4, §14); the [looper](https://github.com/fulfilium/flooper) runs so.
-   Not built: `Program` as a machine on the event clock, with `machine::Machine` migrated before it (§3), and the effect vocabulary of §8 with its one `Decide` seam to the store.
+   `Program` keeps its own trait (§3). Not built: the effect vocabulary of §8 with its one `Decide` seam to
+   the store.
 
 ## 14. How a page and a sound meet
 

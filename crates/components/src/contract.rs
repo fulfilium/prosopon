@@ -1,10 +1,10 @@
 //! The wire types of `Settle`, `Share`, `Inset`, `Key` and the layer `Stack` as TypeScript, written by `tests/contract.rs`, for an
-//! application whose page drives a `Settle` through the machine door.
+//! application whose page drives a `Settle` through `export_machine!`.
 
 use partnames::contract::module;
 use ts_rs::TS;
 
-use crate::settle::{Event, Question};
+use crate::settle::Event;
 use crate::stack::{Heard, Next, Reading};
 use crate::{Inset, Key, Opener, Settle, Share};
 
@@ -19,7 +19,6 @@ pub fn typescript() -> String {
             Key::decl(),
             Settle::decl(),
             Event::decl(),
-            Question::decl(),
             Opener::decl(),
             // The layer's name is the application's own type, so each is declared over it.
             Heard::<String>::decl(),
