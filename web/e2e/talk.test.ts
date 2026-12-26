@@ -191,6 +191,23 @@ app.scene("a control reached with Shift+Tab stands under the head, whatever the 
     assert.deepEqual([back, at], ["back", 300]);
   }
   assert.ok((heights[1] ?? 0) > (heights[0] ?? 0), "the long title wraps");
+
+  // A row draws its ring around itself and not around its button, and of a box to write in the browser shows the caret
+  // alone: each begins 10 px under the head and is reached from the button after it.
+  await app.page.evaluate(`document.getElementById("first").insertAdjacentHTML("afterend",
+    '<div class="prosopon-pile"><div><div class="prosopon-item"><button id="row" class="prosopon-item-title prosopon-item-open">Ada</button></div></div></div><button id="between">between</button>' +
+    '<textarea id="box" class="prosopon-field-input" style="height: 120px">Ada</textarea><button id="after">after</button>')`);
+  for (const [from, to, whole] of [["between", "row", ".prosopon-item"], ["after", "box", "#box"]]) {
+    await app.page.evaluate(`(() => {
+      scrollBy(0, document.querySelector(${JSON.stringify(whole)}).getBoundingClientRect().top - document.querySelector("[data-head]").getBoundingClientRect().bottom + 10)
+      document.getElementById(${JSON.stringify(from)}).focus({ preventScroll: true })
+    })()`);
+    await app.page.press("Tab", { shift: true });
+    const [id, clear] = await drawn<[string, number]>(`[document.activeElement.id,
+      Math.round(document.querySelector(${JSON.stringify(whole)}).getBoundingClientRect().top - document.querySelector("[data-head]").getBoundingClientRect().bottom)]`);
+    assert.equal(id, to);
+    assert.ok(clear >= 0, `${to} begins ${clear} px below the head`);
+  }
 });
 
 app.scene("the last message stays above the box to write in when the keyboard opens, by either way to make room for it", async () => {

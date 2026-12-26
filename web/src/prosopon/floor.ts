@@ -1,4 +1,4 @@
-// The foot of the window: what stands there, how high each thing is, and which layer it is in. A page says it where it
+// The edges of the window. At the foot: what stands there, how high each thing is, and which layer it is in. A page says it where it
 // draws the thing, `data-foot="bar|dock|line|sheet|notice"`, and everything else is read off that set. The layers run
 // from the bottom up. The phone's keyboard is the lowest, and no page draws it. A thing stands on the layers under its
 // own; a sheet covers them instead, so nothing that stands under it lifts it, and a notice stands on the sheet or on what
@@ -190,6 +190,10 @@ export namespace floor {
       { passive: true, capture: true },
     )
     window.addEventListener("resize", publish)
+    // A box to write in that is reached by Tab is scrolled for its caret alone, so the rest may stay under the head.
+    window.addEventListener("keyup", e => {
+      if (e.key === "Tab" && e.target instanceof HTMLTextAreaElement) e.target.scrollIntoView({ block: "nearest" })
+    })
     sources.viewport(publish)
     // Read once the caller has drawn what it says it about.
     document.addEventListener(ANSWERED, () => queueMicrotask(publish))
