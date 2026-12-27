@@ -93,7 +93,7 @@ pub fn holds_still<W: Reads>(start: System<W>, schedule: &[MoveOf<W>]) {
             for (who, now) in &after {
                 let was = before.get(who);
                 let own = |was: &Screen| {
-                    theirs(&happens, *who)
+                    theirs(&happens, who)
                         || writes_own == Some(system.world().device(*who))
                         || !was.awaited.is_subset(&now.awaited)
                 };
@@ -183,13 +183,13 @@ fn screens<W: World>(system: &System<W>) -> BTreeMap<W::Who, Screen> {
 }
 
 /// Whether a move is one that the person of `who` makes on this page.
-fn theirs<Who: PartialEq, Act, Event>(happens: &Move<Who, Act, Event>, who: Who) -> bool {
+fn theirs<Who: PartialEq, Act, Event>(happens: &Move<Who, Act, Event>, who: &Who) -> bool {
     match happens {
         Move::Act(of, _)
         | Move::Look(of, _)
         | Move::Apply(of)
         | Move::Open(of)
-        | Move::Close(of) => *of == who,
+        | Move::Close(of) => of == who,
         Move::Arrive(_)
         | Move::Again(_)
         | Move::Happens(_)
