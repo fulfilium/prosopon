@@ -5,8 +5,9 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use prosopon::{Asks, Device, Effect, Input, Keeping, Root, Sub, Thing};
 use viewtree::asks::Handle;
 use viewtree::gap::Unkept;
+use viewtree::host::Host;
 use viewtree::state::Holder;
-use viewtree::{Answer, SubPatch, Text, Whose};
+use viewtree::{Answer, News, Path, SubPatch, Text, Whose};
 
 pub(crate) use self::line::Hears;
 use self::line::Posted;
@@ -296,10 +297,42 @@ impl<W: World> System<W> {
     /// The page is closed.
     #[must_use]
     pub fn model(&self, who: W::Who) -> &Model<W> {
-        self.pages().find(|(of, _)| *of == who).map_or_else(
-            || panic!("the page of {who:?} is closed"),
-            |(_, model)| model,
-        )
+        self.page(who).model()
+    }
+
+    /// The model the lists of `who`'s page are a view of. It is [`System::model`] except while something waits for
+    /// the person.
+    ///
+    /// # Panics
+    /// The page is closed.
+    #[must_use]
+    pub fn seen(&self, who: W::Who) -> &Model<W> {
+        self.page(who).seen()
+    }
+
+    /// What `who`'s page tells its reader of what they cannot see.
+    ///
+    /// # Panics
+    /// The page is closed.
+    #[must_use]
+    pub fn news(&self, who: W::Who) -> News {
+        self.page(who).news()
+    }
+
+    /// The rows `who`'s page draws, in document order, each by its keys. [`Move::Look`] counts these.
+    ///
+    /// # Panics
+    /// The page is closed.
+    #[must_use]
+    pub fn rows(&self, who: W::Who) -> Vec<Path> {
+        self.page(who).rows().into_iter().map(|row| row.1).collect()
+    }
+
+    fn page(&self, who: W::Who) -> &Host<W::Page> {
+        match self.places.get(&who).map(|place| &place.page) {
+            Some(Shown::Open(open)) => open.page.host(),
+            Some(Shown::Closed) | None => panic!("the page of {who:?} is closed"),
+        }
     }
 
     /// All that happened at the place of `who`, over every page that was open there.
@@ -367,6 +400,18 @@ impl<W: World> System<W> {
                 }
             }
             Move::Device(who, keeping) => self.device(who).keeping = keeping,
+            Move::Look(who, rows) => {
+                if let Some((open, log)) = self.place(who).open() {
+                    let step = open.page.look(&rows, log);
+                    self.perform(who, step);
+                }
+            }
+            Move::Apply(who) => {
+                if let Some((open, log)) = self.place(who).open() {
+                    let step = open.page.apply(log);
+                    self.perform(who, step);
+                }
+            }
         }
         self.read_mail();
         self.ring(self.now);
