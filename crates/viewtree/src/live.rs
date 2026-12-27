@@ -38,7 +38,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::gap::{UNREAD, Unkept, offline};
-use crate::replica::{self, Joined, Network, Store};
+use crate::replica::{self, Joined, Keeps, Network, Store};
 use crate::state::{Change, Holder, Known, ObjectKey, Parts, Shared, Standing, Undoable, Update};
 use crate::subs::Subs;
 
@@ -445,6 +445,30 @@ impl<S: Shared> Live<S> {
     #[must_use]
     pub fn waits(&self) -> Option<&str> {
         self.0.as_ref().ok().and_then(Running::waits)
+    }
+}
+
+impl<S: Shared> Live<S>
+where
+    S::Store: Keeps,
+{
+    /// The page's own facts.
+    ///
+    /// # Errors
+    /// The replica failed, in these words.
+    pub fn facts(&self) -> Result<&<S::Store as Keeps>::Facts, &str> {
+        match &self.0 {
+            Ok(running) => Ok(S::store(&running.replica).facts()),
+            Err(words) => Err(words),
+        }
+    }
+
+    /// The page learnt these too. The device is told them in one letter with all else that it lacks.
+    pub fn learn(&mut self, facts: <S::Store as Keeps>::Facts) {
+        self.run(|running| {
+            S::store_mut(&mut running.replica).learn(facts);
+            running.refresh()
+        });
     }
 }
 

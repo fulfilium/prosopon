@@ -89,6 +89,15 @@ pub struct Own<E> {
     pub standing: Standing,
 }
 
+/// A store that holds the page's own facts too, which only the device is told.
+pub trait Keeps: Store {
+    /// All of them, as one value.
+    type Facts;
+    fn facts(&self) -> &Self::Facts;
+    /// Facts in another order, or one that comes again, change nothing that is read.
+    fn learn(&mut self, facts: Self::Facts);
+}
+
 /// A store whose objects the tab can fold into `P`'s value.
 pub trait Folds<P: Part<Event = Self::Event>>: Store {
     /// `f` over what the tab holds, at its own heads.

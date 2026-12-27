@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 pub mod address;
+pub mod alongside;
 pub mod ask;
 pub mod bounds;
 pub mod covers;
@@ -20,6 +21,7 @@ pub mod signed;
 use prosopon::Never;
 
 pub use address::{Address, Refused};
+pub use alongside::Alongside;
 pub use ask::Ask;
 pub use list::{Listing, Row};
 
