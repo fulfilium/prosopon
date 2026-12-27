@@ -85,7 +85,7 @@ mod tests {
         };
         let mut tab =
             Shelf::<Book, _, _>::open(&Constructors::default(), ada.clone(), &office.frame(&[])?)?;
-        tab.seal(&removal, 1)?;
+        tab.seal(&removal, 1, &tab.heads()?)?;
         let sent = tab.letters()?[&server()].clone();
         let body = serde_json::json!({ "letter": sent, "readings": [] }).to_string();
         office.send(&ada.actor, &body)?;

@@ -135,7 +135,11 @@ fn shelf(me: char, them: &[char]) -> Here {
 
 fn note(shelf: &mut Here, place: &str, words: &str) -> Hash {
     let ObjectKey(name) = shelf
-        .seal(&(place.to_owned(), words.to_owned()), 0)
+        .seal(
+            &(place.to_owned(), words.to_owned()),
+            0,
+            &shelf.heads().expect("heads"),
+        )
         .expect("sealed");
     Hash::new(name.as_str()).expect("a name")
 }
@@ -320,8 +324,12 @@ fn own_writes_made_apart_are_in_the_order_of_their_instants() {
     for later in 1..8 {
         let write = |at: u64, words: &str| {
             let mut one = shelf('b', &['c']);
-            one.seal(&("door".to_owned(), words.to_owned()), at)
-                .expect("sealed");
+            one.seal(
+                &("door".to_owned(), words.to_owned()),
+                at,
+                &one.heads().expect("heads"),
+            )
+            .expect("sealed");
             one
         };
         let (mut phone, mut laptop) = (write(later, "closed"), write(0, "open"));
@@ -806,7 +814,11 @@ fn prints<E: Schema>(dag: &Dag<E>) -> Vec<String> {
 
 fn wrote(page: &mut Shelf<Notes<false>, Signed, Server>, words: &str) -> Hash {
     let ObjectKey(name) = page
-        .seal(&("door".to_owned(), words.to_owned()), 0)
+        .seal(
+            &("door".to_owned(), words.to_owned()),
+            0,
+            &page.heads().expect("heads"),
+        )
         .expect("sealed");
     Hash::new(name.as_str()).expect("a name")
 }
@@ -915,7 +927,9 @@ where
             Step::Write(who, place) => {
                 let ms = u64::try_from(at).expect("a short run");
                 let event = ((*place).to_owned(), at.to_string());
-                pages[*who].seal(&event, ms).expect("sealed");
+                pages[*who]
+                    .seal(&event, ms, &pages[*who].heads().expect("heads"))
+                    .expect("sealed");
             }
             Step::Join => {
                 for page in &pages {

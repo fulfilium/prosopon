@@ -322,6 +322,8 @@ struct Running<S: Shared> {
     kept: BTreeSet<ObjectKey>,
     /// The person's writes that no holder has.
     unsaved: BTreeSet<ObjectKey>,
+    /// The heads that what the page shows stands at. A write is made over them.
+    saw: replica::Heads,
     /// What each holder is told, kept with the reading it was made with.
     telling: BTreeMap<Holder, Syncing<<S::Store as Store>::Letter>>,
     /// What the person can undo; `None` once it no longer stands.
@@ -338,6 +340,7 @@ impl<S: Shared> Clone for Running<S> {
             unanswered: self.unanswered.clone(),
             kept: self.kept.clone(),
             unsaved: self.unsaved.clone(),
+            saw: self.saw.clone(),
             telling: self.telling.clone(),
             offered: self.offered.clone(),
         }
@@ -365,6 +368,7 @@ impl<S: Shared> Live<S> {
             unanswered: BTreeSet::new(),
             kept: BTreeSet::new(),
             unsaved: BTreeSet::new(),
+            saw: replica::Heads::new(),
             telling: BTreeMap::new(),
             offered: None,
         };
@@ -575,7 +579,7 @@ impl<S: Shared> Running<S> {
         let network = self.network();
         let store = S::store(&self.replica);
         let writes = replica::Writes::of(store)?;
-        S::read(&self.replica, &writes, &mut self.known, network)?;
+        self.saw = S::read(&self.replica, &writes, &mut self.known, network)?;
         self.offered = self.offered.take().filter(|offered| {
             writes.stand(&offered.keys, |write| offered.undoable.touched_by(write))
         });
@@ -595,7 +599,7 @@ impl<S: Shared> Running<S> {
     }
 
     fn seal(&mut self, write: &S::Write, at: u64) -> Result<ObjectKey, String> {
-        S::store_mut(&mut self.replica).seal(write, at)
+        S::store_mut(&mut self.replica).seal(write, at, &self.saw)
     }
 
     fn write(

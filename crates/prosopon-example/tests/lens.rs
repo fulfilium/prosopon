@@ -45,7 +45,7 @@ proptest! {
         let mut office = office::open(Run::from([1; 32])).expect("an office");
         let mut other = page("bea", &office);
         for (at, event) in log.iter().enumerate() {
-            other.seal(event, at as u64).expect("a write seals");
+            other.seal(event, at as u64, &other.heads().expect("heads")).expect("a write seals");
         }
         let mut own = other.own().expect("own writes");
         own.sort_by_key(|own| own.at);

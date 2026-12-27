@@ -208,7 +208,8 @@ fn heard<W: Clone + std::fmt::Debug + 'static>(
     let answer = prop::collection::vec(row(), 0..4).prop_map(|rows| {
         let mut held = Held::default();
         for row in rows {
-            held.seal(&row, 0).expect("the toy store seals");
+            held.seal(&row, 0, &held.heads().expect("heads"))
+                .expect("the toy store seals");
         }
         let mut place = Record::default();
         let letters = held.letters().expect("the toy store writes letters");

@@ -457,7 +457,7 @@ proptest! {
         record.take(&entries);
         let mut held = Held::default();
         for (at, row) in own.iter().enumerate() {
-            held.seal(row, at as u64).expect("a toy write seals");
+            held.seal(row, at as u64, &held.heads().expect("heads")).expect("a toy write seals");
         }
         let sent = held.letters().expect("a toy letter").remove(&toy::record()).expect("a letter to the record");
         record.take(&sent[..taken.min(sent.len())]);

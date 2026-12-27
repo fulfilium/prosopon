@@ -168,7 +168,8 @@ are there after a reload too. A write over a refused one is refused in the same 
 in every setting. If it sealed over everything, a second yes would rest on
 the refused one, and would be refused with it for good. The rule is the same for anything else that the page holds and
 does not show, such as a change whose signature has not come: piece 3 adds
-that one. `deps` are the heads of the history that the page reads.
+that one. `deps` are the heads of the history that the page showed: what its values were computed from, and its own
+writes.
 
 **A refusal is final.** A device that has read a refusal of a write never offers that write again, to any run of the
 server. So a server from an old backup, which has lost its record too, is not handed what the person was told is
@@ -192,6 +193,11 @@ asks for a signature by this device's key, or for a write that the page or its d
 yet, and for nothing else.
 
 ### 1. A write over a value
+
+The first half is done. A write rests on the heads that the value on the screen names, and on the person's own
+writes that nobody refused. An own write brings what it rests on, which the person saw when they made it. The write
+rests on nothing else that the page holds. A name in those heads that the page does not hold adds nothing to
+`deps`, because the page has no object to read there. The second half brings the objects.
 
 The server sends, with each value, the objects beneath the heads of the entities that the value was computed from. For
 one entity these are its own stream and the genesis. The page then holds a closed part of the store. `deps_for` gives the
@@ -436,9 +442,9 @@ keep that can come too late, a line that says what went, and a record of refusal
 
 1. This note and the world. Done.
 2. Piece 0, with the one shelf. Done. Users: the recipes, the example, the shared list, the talk, the board, and the desk.
-3. The first half of piece 1: a write over a value that was computed elsewhere and is older than the store. The value
-   names the heads it was computed from. The write rests on those, joined with the page's own writes on that thing which
-   are not refused. No object travels. The law: the past of a write is the past of what was on the screen.
+3. The first half of piece 1. Done. A write over a value that was computed elsewhere and is older than the store. The value
+   names the heads it was computed from. The write rests on those, joined with the person's own writes which are
+   not refused. No object travels. The law: the past of a write is the past of what was on the screen.
 4. Piece 3, with the device's key. Users: the desk, and the talk, whose secret leaves the page.
 5. Piece 4. User: the desk. How long a write waits belongs to the write. A page can count what is not sent yet without
    what still waits. A chat in which each message waits ten seconds is worse than one that takes none back.

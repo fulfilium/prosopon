@@ -115,7 +115,7 @@ impl Talk {
         let to_ada = person(&pair.public(Side::Ada));
         let mut waiting = VecDeque::new();
         for n in (messages..).filter(|n| n % 2 == 1).take(WAITING) {
-            bo_side.seal(&message(n), sent(n))?;
+            bo_side.seal(&message(n), sent(n), &bo_side.heads()?)?;
             let things = said_to(&bo_side, &to_ada)?;
             let took = things.clone();
             bo_side.join(&to_ada, &Line::Took { things: took })?;

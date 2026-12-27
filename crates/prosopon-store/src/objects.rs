@@ -182,31 +182,34 @@ impl<E: Schema, P: Proves> Objects<E, P> {
         made(self.held(), |name, event| self.wrote(name, event))
     }
 
-    /// The instant of a write that the writer makes when the page's clock reads `at`.
-    fn instant(&self, at: u64) -> Result<Datetime, String> {
-        after(&self.written()?, self.writer.epoch.saturating_add(at))
-    }
-
     /// Refuses `name` in `words`, before it is held.
     pub(crate) fn refuse(&mut self, name: Hash, words: String) {
         self.refused.insert(name, words);
     }
 
-    /// Writes `event`, made when the page's clock reads `at`.
+    /// Writes `event`, made when the page's clock reads `at`, over what the person saw: the history that `saw` names,
+    /// and their own writes that nobody refused, with what these rest on.
     pub(crate) fn seal<R: Recorded<Kind = E>>(
         &mut self,
         event: &R::Event,
         at: u64,
+        saw: impl IntoIterator<Item = Hash>,
     ) -> Result<Hash, String> {
-        let print = R::print(event, self.instant(at)?, self.writer.actor.as_str())?;
-        self.write(&print).map_err(|e| e.to_string())
+        let written = self.written()?;
+        let instant = after(&written, self.writer.epoch.saturating_add(at))?;
+        let own = written.iter().map(|own| own.name);
+        let saw = self.history.closure(saw.into_iter().chain(own));
+        let print = R::print(event, instant, self.writer.actor.as_str())?;
+        self.write(&print, &saw).map_err(|e| e.to_string())
     }
 
-    /// Writes the event with this print. It stands over the writes of the history that it replaces.
-    fn write(&mut self, print: &str) -> Result<Hash, ProdromeError> {
+    /// Writes the event with this print. It stands over the writes among `saw` that it replaces.
+    fn write(&mut self, print: &str, saw: &BTreeSet<Hash>) -> Result<Hash, ProdromeError> {
         let event: E = parse_event(&self.vocabulary, print)?;
         let store = self.history.key(&self.genesis);
-        let deps = deps_for(&fold(&self.history.nodes()?), &store, &event)?;
+        let mut nodes = self.history.nodes()?;
+        nodes.retain(|node| saw.contains(node.name()));
+        let deps = deps_for(&fold(&nodes), &store, &event)?;
         let change = self.hold(Envelope::Change(mk_change(self.genesis, deps, event)?));
         P::prove(self, &change)?;
         Ok(change)

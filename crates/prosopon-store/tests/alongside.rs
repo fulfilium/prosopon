@@ -120,7 +120,7 @@ impl Store for Words {
     type Letter = Vec<Root>;
     type Answer = Line;
 
-    fn seal(&mut self, event: &u8, _: u64) -> Result<ObjectKey, String> {
+    fn seal(&mut self, event: &u8, _: u64, _: &Heads) -> Result<ObjectKey, String> {
         self.0.entry(word(*event)).or_insert(false);
         Ok(ObjectKey(event.to_string()))
     }
@@ -240,7 +240,8 @@ impl<F: Needed> Desk<F> {
             Step::Learns(tab, at) => {
                 let page = &mut self.tabs[tab].0;
                 page.learn(F::by(at));
-                page.seal(&at, 0).expect("sealed");
+                page.seal(&at, 0, &page.heads().expect("heads"))
+                    .expect("sealed");
             }
             Step::Posts(tab) => {
                 let (page, on_its_way) = &mut self.tabs[tab];

@@ -6,3 +6,4 @@
 - An office keeps what it refused with the words, in its `Record`, and gives the same words to a page that asks later. After a restore from a backup it takes back its own signed writes, and what they rest on, without asking the judge.
 - A shelf leaves out the objects of another store that a letter or a device brings.
 - The example has a page `?page=desk`, where a phone answers requests for money.
+- Breaking: `replica::Store::seal` takes a third argument, the heads that the person saw, and `Shared::read` gives them for a page. A page's write rests on what its screen showed and on the person's own writes, with what these rest on, and not on other texts that the page holds. A page that is written with `Live` changes nothing. A program that seals by hand over all it holds passes `&store.heads()?`.

@@ -16,7 +16,7 @@ pub fn lens<S: Store, P: Part<Event = S::Event>>(
     let mut applied = f(store)?;
     P::apply(&mut applied, event);
     let mut with = store.clone();
-    with.seal(event, 0)?;
+    with.seal(event, 0, &store.heads()?)?;
     let folded = f(&with)?;
     if applied == folded {
         Ok(())
