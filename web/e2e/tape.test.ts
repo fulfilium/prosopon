@@ -4,7 +4,8 @@
  * `EventSource`, and after each move of it each program was told the same and has asked for the same.
  *
  * The network is this file's own server. It holds each request, answer and frame until the schedule says what becomes of
- * it. The clock of a page stands still until the schedule moves it.
+ * it. The clock of a page stands still until the schedule moves it. A write to a device waits until
+ * the log says what became of it.
  */
 
 import assert from "node:assert/strict";
@@ -46,7 +47,8 @@ const tapes: Readonly<Record<string, readonly Step[]>> = JSON.parse(
   execFileSync("cargo", ["run", "--quiet", "-p", "simulator", "--example", "tapes"], { encoding: "utf8" }),
 );
 
-/** What a page runs before its own script: a clock that `ring` moves, and its program's class with each call written down. */
+/** What a page runs before its own script: a clock that `ring` moves, its program's class with each call written down, and in
+ * `keeps` what lets each write to its device go on. */
 const WATCHED = `
 let now = Number(new URLSearchParams(location.search).get("now"));
 const timers = new Map(), soon = window.setTimeout.bind(window), never = window.clearTimeout.bind(window);
@@ -70,6 +72,18 @@ window.ring = until => {
 };
 navigator.storage.persisted = async () => true;
 const heard = (window.heard = []), text = bytes => new TextDecoder().decode(bytes);
+const keeps = (window.keeps = []), commits = IDBTransaction.prototype.commit;
+// The opening of the device writes too, before the program is there. A transaction stays open while it has a request.
+IDBTransaction.prototype.commit = function () {
+  if (heard.length === 0 || this.mode !== "readwrite") return commits.call(this);
+  let held = true;
+  keeps.push(() => void (held = false));
+  const waits = () => {
+    if (held) this.objectStore(this.objectStoreNames[0]).get("").onsuccess = waits;
+    else commits.call(this);
+  };
+  waits();
+};
 class Watched extends LettersPage {
   asks = "[]";
   constructor(flags) { super(flags); heard.push({ type: "Opened", flags }); }
@@ -272,9 +286,16 @@ function read(line: Line): unknown[] {
 }
 
 // `LettersPage` listens to the device first and to the other person second.
+const DEVICE = 0;
 const OTHER = 1;
 /** The line that says that the stream is open. */
 const isOpen = ({ type, reply, body }: Line): boolean => type === "Reply" && JSON.parse(String(reply)).ask === OTHER && JSON.parse(String(body)).type === "Opened";
+
+/** The line that says what became of a write to the device. */
+const isKept = ({ type, reply, input, body }: Line): boolean => {
+  if (type === "Input") return JSON.parse(String(input)).type === "Unkept";
+  return type === "Reply" && JSON.parse(String(reply)).ask === DEVICE && JSON.parse(String(body)).type === "Took";
+};
 
 const onTheirWay = (links: Readonly<Record<Who, Link>>): readonly string[] =>
   WHO.flatMap(who => [
@@ -304,17 +325,25 @@ for (const [name, steps] of Object.entries(tapes))
       await play(happens, now, links, origin);
       if ("Open" in happens) known[happens.Open] = 0;
       if ("Close" in happens) known[happens.Close] = 0;
-      for (const who of WHO) {
-        const told = (lines[who] ?? []).filter(line => read(line).length > 0);
-        const expected = told.flatMap(read);
-        const wanted = known[who] + expected.length;
-        // The device answers when it can, and the server opens the stream when the tape says so.
-        for (const [before, line] of told.entries())
+      const told = (who: Who): readonly Line[] => (lines[who] ?? []).filter(line => read(line).length > 0);
+      // The device answers and the server opens the stream when the tape says so. What one tab writes, another hears.
+      for (const who of WHO)
+        for (const [before, line] of told(who).entries()) {
+          if (!isOpen(line) && !isKept(line)) continue;
+          const heard = known[who] + before;
+          await tabs[who].waitFor(`window.heard?.length >= ${heard}`, { timeout: 4000 }).catch(() => {});
           if (isOpen(line)) {
-            await tabs[who].waitFor(`window.heard?.length >= ${known[who] + before}`, { timeout: 4000 }).catch(() => {});
             await until(() => links[who].opens !== null, () => `${at}: ${who} asks for no stream`);
             links[who].opens?.();
+          } else {
+            // A page that could not open its device is refused without a write.
+            await tabs[who].waitFor(`window.keeps.length > 0 || window.heard.length > ${heard}`, { timeout: 4000 }).catch(() => {});
+            await tabs[who].evaluate("window.keeps.shift()?.()");
           }
+        }
+      for (const who of WHO) {
+        const expected = told(who).flatMap(read);
+        const wanted = known[who] + expected.length;
         // What is missing or too much shows in the comparison. A stream that cannot open is given up after three tries,
         // which are three seconds apart.
         if (expected.length > 0) await tabs[who].waitFor(`window.heard?.length >= ${wanted}`, { timeout: 15_000 }).catch(() => {});

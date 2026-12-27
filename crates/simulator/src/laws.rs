@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::moves::Move;
+use crate::moves::{Move, Parcel};
 use crate::system::System;
 use crate::world::{MoveOf, Reads, World};
 
@@ -39,21 +39,23 @@ pub fn converges<W: Reads>(world: &W, schedule: &[MoveOf<W>]) {
     all_read(&end.settle(), &had);
 }
 
-/// Nothing is lost. On devices that keep what they are given, each fact that any page had at any moment is there once
-/// every page was opened again and everything has arrived, and every page has it. The law leaves the schedule's
-/// [`Move::Device`] out. It does not hold of an act that is meant to forget.
+/// Nothing is lost. On devices that keep what they are given, each fact that a page had at a moment when its device had
+/// written all that it asked for is there once every page was opened again and everything has arrived, and every page
+/// has it. The law leaves the schedule's [`Move::Device`] out. It does not hold of an act that is meant to forget.
 pub fn keeps<W: Reads>(world: &W, schedule: &[MoveOf<W>]) {
     let kept = schedule
         .iter()
         .filter(|happens| !matches!(happens, Move::Device(..)));
-    let (end, had) = kept.cloned().fold(
+    let (end, mut had) = kept.cloned().fold(
         (System::new(world.clone()), BTreeSet::new()),
         |(system, mut had), happens| {
             let system = system.run([happens]);
-            had.extend(known(&system));
+            had.extend(written(&system));
             (system, had)
         },
     );
+    let end = end.settle();
+    had.extend(written(&end));
     let whos = end.places();
     all_read(&end.run(whos.into_iter().map(Move::Open)).settle(), &had);
 }
@@ -72,6 +74,20 @@ fn all_read<W: Reads>(end: &System<W>, had: &BTreeSet<W::Fact>) {
 fn known<W: Reads>(system: &System<W>) -> BTreeSet<W::Fact> {
     system
         .pages()
+        .flat_map(|(_, model)| system.world().facts(model))
+        .collect()
+}
+
+/// What the pages have whose devices have nothing left to write.
+fn written<W: Reads>(system: &System<W>) -> BTreeSet<W::Fact> {
+    let writes = |who| {
+        system
+            .on_their_way()
+            .any(|parcel| parcel == Parcel::Keep(who))
+    };
+    system
+        .pages()
+        .filter(|(who, _)| !writes(*who))
         .flat_map(|(_, model)| system.world().facts(model))
         .collect()
 }

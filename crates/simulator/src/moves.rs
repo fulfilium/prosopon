@@ -13,10 +13,11 @@ pub enum Move<Who, Act, Event = Never> {
     Happens(Event),
     Arrive(Parcel<Who>),
     /// The parcel arrives, and stays on its way. The page hears one answer to a request, that of the last arrival, so
-    /// an answer that arrives again is an answer that arrives.
+    /// an answer that arrives again is an answer that arrives. So is a write to the device.
     Again(Parcel<Who>),
     /// The parcel never arrives. Who waits for the answer of a request is told that nobody was reached. A frame is lost
-    /// only with its connection, so everything that comes down to that place is lost, and the browser connects again.
+    /// only with its connection, so everything that comes down to that place is lost, and the browser connects again. A
+    /// write to the device is lost only with the page that asked for it.
     Lose(Parcel<Who>),
     /// The place has no network from now on, and everything on its way to or from it is lost.
     Cut(Who),
@@ -24,21 +25,25 @@ pub enum Move<Who, Act, Event = Never> {
     Back(Who),
     /// So many milliseconds pass.
     Wait(u32),
-    /// The page is opened, or opened again if it is open.
+    /// The page is opened, or opened again if it is open. The device lost what an earlier page of the place asked it to
+    /// write, unless that arrived before.
     Open(Who),
-    /// The page is closed. The requests it sent stay on their way.
+    /// The page is closed. The requests it sent, and its writes to the device, stay on their way.
     Close(Who),
     /// From now on, what the place's device answers when something is to be kept on it.
     Device(Who, Keeping),
 }
 
-/// A thing on its way between a place and the server. Requests, and answers, may overtake each other, so each is named
-/// by how many of that place's are older; frames may not, so only the oldest can arrive.
+/// A thing on its way between a place and the server, or from a page to its device. Requests, and answers, may overtake
+/// each other, so each is named by how many of that place's are older; frames and writes may not, so only the oldest can
+/// arrive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum Parcel<Who> {
     Request(Who, usize),
     Answer(Who, usize),
     Frame(Who),
+    /// What the page asked its device to keep in one write, or to forget. The device does it whole when it arrives.
+    Keep(Who),
 }
 
 /// What an act of a person is to the program.
@@ -72,6 +77,7 @@ pub fn schedules<
             (who(), 0..3usize).prop_map(|(who, n)| Parcel::Request(who, n)),
             (who(), 0..3usize).prop_map(|(who, n)| Parcel::Answer(who, n)),
             who().prop_map(Parcel::Frame),
+            who().prop_map(Parcel::Keep),
         ]
     };
     let keeping = prop::sample::select(&[

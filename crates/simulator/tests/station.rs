@@ -76,7 +76,7 @@ fn the_minute_the_light_and_the_keys() {
 
 #[test]
 fn what_one_board_pins_the_other_on_its_device_counts() {
-    let end = opened().run([Act(Hall, Do::Pin("Late"))]);
+    let end = opened().run([Act(Hall, Do::Pin("Late")), Arrive(Keep(Hall))]);
     let pinned = [Hall, Door, Street].map(|who| end.model(who).pinned);
     assert_eq!(pinned, [1, 1, 0]);
 }
