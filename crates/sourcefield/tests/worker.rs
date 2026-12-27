@@ -15,6 +15,7 @@ fn typesetter(source: &str) -> Typesetter {
 fn compile(
     field: &mut SourceField,
     events: &mut Runner<Events>,
+    at: u64,
     source: &str,
 ) -> sourcefield::Step {
     let spans = serde_json::to_string(&typeset::highlight(source)).expect("spans encode");
@@ -23,7 +24,7 @@ fn compile(
         field,
         Event::Answered {
             answer: Answer::Compiled {
-                source: source.into(),
+                at,
                 spans,
                 compiled,
             },
@@ -40,7 +41,7 @@ fn a_compiling_text_previews_and_shades() {
             source: "= Ada".into(),
         },
     );
-    let step = compile(&mut field, &mut events, "= Ada");
+    let step = compile(&mut field, &mut events, 1, "= Ada");
     assert!(
         step.effects
             .iter()
@@ -60,7 +61,7 @@ fn a_failing_text_is_a_located_problem_and_keeps_the_page() {
             source: "= Ada".into(),
         },
     );
-    compile(&mut field, &mut events, "= Ada");
+    compile(&mut field, &mut events, 1, "= Ada");
     events.step(
         &mut field,
         Event::Input {
@@ -68,7 +69,8 @@ fn a_failing_text_is_a_located_problem_and_keeps_the_page() {
             caret: 5,
         },
     );
-    let step = compile(&mut field, &mut events, "#nope");
+    events.step(&mut field, Event::Framed);
+    let step = compile(&mut field, &mut events, 2, "#nope");
     let reading = step.reading.expect("drawn");
     assert_eq!(reading.preview, Preview::Stale);
     assert!(
@@ -133,7 +135,7 @@ fn an_unknown_shape_is_a_refused_text() {
         &mut field,
         Event::Answered {
             answer: Answer::Compiled {
-                source: "x".into(),
+                at: 1,
                 spans: "[]".into(),
                 compiled: "{\"what\":1}".into(),
             },
