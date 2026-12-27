@@ -20,8 +20,12 @@
 // enough to travel with the write, all in one transaction. A write that queues behind another transaction is lost too, so
 // the opening ends its own before the program starts. A keep or a forget that is asked for while another transaction, of
 // this tab or another, is not finished can still be lost if the tab closes at once; it was then never confirmed.
+//
+// The device's key stands beside the mark. The browser makes it and no script can read its secret half. A tab that finds
+// no key at its opening puts one, unless another tab did so before it, so all tabs have one key. `forget` deletes it with
+// the rest, so what opens the set next is a new device.
 
-import type { Device, Effect, Input, Keeping, Name, Named, Root, Thing } from "../wire/generated/prosopon"
+import type { Device, Effect, Input, Keeping, Name, Named, Root, Thing, Unsigned } from "../wire/generated/prosopon"
 import type { Handle, Unkept, Whose } from "../wire/generated/viewtree"
 import type host from "./host"
 import writes from "./writes"
@@ -44,7 +48,14 @@ export namespace device {
     (roots: readonly Naming[]): Promise<Keeping | "Lacks">
   }
 
+  // Signs for this device. `key` is the public half in lowercase hex, which tells others who signed. A script that runs in
+  // the page cannot read the secret half, but it can ask for a signature of anything.
+  export type Signer = { readonly type: "Signer"; readonly key: string; readonly sign: (unsigned: Unsigned) => Promise<Thing> }
+  // `words` tell the person why this browser signs nothing, and what to do.
+  export type Cannot = { readonly type: "Cannot"; readonly words: string }
+
   export type T = {
+    readonly signer: Signer | Cannot
     // What was held when it was opened: a part of the program's flags.
     readonly held: Device
     readonly keep: Keep
@@ -64,6 +75,8 @@ export namespace device {
   // The relation, `[mark, root, thing]` for each thing that a root names, and the mark itself under `SET`.
   const ROOTS = "mark"
   const SET = "set"
+  // The device's key, under `KEY` in the same store.
+  const KEY = "key"
   // Chromium sends a value of up to 64 KiB with the write.
   const PIECE = 60_000
 
@@ -76,6 +89,36 @@ export namespace device {
     for (const piece of of) for (let i = 0; i < piece.length; i += 8192) binary += String.fromCharCode(...piece.subarray(i, i + 8192))
     return btoa(binary)
   }
+
+  // What the database holds of the key.
+  type Pair = { readonly key: string; readonly secret: CryptoKey }
+  const ALGORITHM = "Ed25519"
+  const hex = (of: ArrayBuffer): string => Array.from(new Uint8Array(of), byte => byte.toString(16).padStart(2, "0")).join("")
+
+  // `undefined` where the page came over neither https nor localhost, and in a browser without this kind of key.
+  const made = async (): Promise<Pair | undefined> => {
+    if (!isSecureContext) return undefined
+    try {
+      const pair = (await crypto.subtle.generateKey(ALGORITHM, false, ["sign", "verify"])) as CryptoKeyPair
+      return { key: hex(await crypto.subtle.exportKey("raw", pair.publicKey)), secret: pair.privateKey }
+    } catch (x) {
+      if (x instanceof DOMException && x.name === "NotSupportedError") return undefined
+      throw x
+    }
+  }
+
+  const utf8 = new TextEncoder()
+  const signerOf = (pair: Pair | undefined): Signer | Cannot =>
+    pair === undefined
+      ? { type: "Cannot", words: "This browser cannot sign what you write. Open this page in an up-to-date browser, at an https address." }
+      : {
+          type: "Signer",
+          key: pair.key,
+          sign: async ({ says, before, after }) => {
+            const signature = await crypto.subtle.sign(ALGORITHM, pair.secret, utf8.encode(says))
+            return joined([utf8.encode(before + hex(signature) + after)])
+          },
+        }
 
   const got = <V>(request: IDBRequest<V>): Promise<V> =>
     new Promise((done, failed) => {
@@ -120,6 +163,8 @@ export namespace device {
     })
 
   const markIn = (tx: IDBTransaction): IDBRequest<string> => tx.objectStore(ROOTS).get(SET)
+
+  const keyIn = (tx: IDBTransaction): IDBRequest<Pair | undefined> => tx.objectStore(ROOTS).get(KEY)
 
   // The keys that begin with `start`: a list sorts after every text and number.
   const under = (...start: readonly string[]): IDBKeyRange => IDBKeyRange.bound(start, [...start, []])
@@ -208,7 +253,7 @@ export namespace device {
 
   // A page that can keep nothing: a private window of some browsers, an address that is neither https nor localhost, or a
   // device too full to make the database.
-  const barred = (why: Unkept, name: string, restart: () => void): T => {
+  const barred = (why: Unkept, name: string, restart: () => void, signer: T["signer"]): T => {
     const keep = (roots: readonly Naming[]): Promise<Unkept> => {
       wrote(roots)
       return Promise.resolve(why)
@@ -229,15 +274,19 @@ export namespace device {
       restart()
       return "Kept"
     }
-    return { held: { type: "Barred" }, keep, forget, hear: () => () => {}, listen: () => () => {}, performs: performs(keep, forget) }
+    return { signer, held: { type: "Barred" }, keep, forget, hear: () => () => {}, listen: () => () => {}, performs: performs(keep, forget) }
   }
 
   // Opens what this device keeps under `name`, which is the person's, so two people of one device share nothing.
   // `restart` starts the page again after the set was forgotten.
-  export const open = (name: string, restart: () => void = () => location.reload()): Promise<T> =>
-    isSecureContext ? opened(name, restart).catch(x => barred(refused(x), name, restart)) : Promise.resolve(barred("Barred", name, restart))
+  export const open = async (name: string, restart: () => void = () => location.reload()): Promise<T> => {
+    const pair = await made()
+    // A key that is not kept lasts as long as the page.
+    const unable = (why: Unkept): T => barred(why, name, restart, signerOf(pair))
+    return isSecureContext ? opened(name, restart, pair).catch(x => unable(refused(x))) : unable("Barred")
+  }
 
-  const opened = async (name: string, restart: () => void): Promise<T> => {
+  const opened = async (name: string, restart: () => void, fresh: Pair | undefined): Promise<T> => {
     const connect = async (): Promise<IDBDatabase> => {
       const made = await connected(name)
       // The browser closed it: it cleared the site's data, or let go a page in the background.
@@ -257,17 +306,28 @@ export namespace device {
     const reading = async (): Promise<IDBTransaction> => (await db).transaction([THINGS, ROOTS])
 
     const first = await writing()
-    const [old, mark, held] = await whole(first, async () => {
+    const [old, mark, held, found] = await whole(first, async () => {
       const old = await carried(first)
       const mark = await got(markIn(first))
       await swept(first)
       const { came } = await differs(first, mark, new Map())
-      return [old, mark, came] as const
+      return [old, mark, came, await got(keyIn(first))] as const
     }).catch(x => {
       // A connection left open would hold back the removal that `forget` of the barred device asks for.
       first.db.close()
       throw x
     })
+    // In its own transaction, so a device that has no room for the key still shows what it holds. The key then lasts as
+    // long as the page.
+    const keyed = async (): Promise<Pair | undefined> => {
+      const tx = await writing()
+      return whole(tx, async () => {
+        const there = await got(keyIn(tx))
+        if (there === undefined) tx.objectStore(ROOTS).put(fresh, KEY)
+        return there ?? fresh
+      })
+    }
+    const pair = found ?? (fresh === undefined ? undefined : await keyed().catch(() => fresh))
     const lasting = await navigator.storage.persisted()
 
     // Something may have been kept, replaced or forgotten. A tab that slept through the word of it looks when it is shown again.
@@ -364,6 +424,7 @@ export namespace device {
     }
 
     return {
+      signer: signerOf(pair),
       held: { type: lasting ? "Lasting" : "Clearable", things: held.map(([, , of]) => of) },
       keep,
       forget,

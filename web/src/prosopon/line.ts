@@ -2,7 +2,7 @@
 // another person's program behind a relay. It keeps one stream open for as long as the program has something to say to the
 // holder or to hear from it, posts the things of each letter over it, and answers with `Line` of `crates/prosopon/src/kept.rs`.
 
-import type { Line, Root, Thing } from "../wire/generated/prosopon"
+import type { Given, Line, Root, Thing } from "../wire/generated/prosopon"
 import type { Handle, Unkept, Whose } from "../wire/generated/viewtree"
 import type device from "./device"
 import sources from "./sources"
@@ -23,19 +23,23 @@ export namespace line {
   // What became of a post: an `Answer` of `effects.heard` is one.
   export type Posted<No = Refused> = { readonly type: "Done" | "Unreached" } | No
 
-  // What brings things to a holder and back. It holds nothing for the page and orders nothing: what is lost is posted
-  // again when the stream opens again, and what comes twice is taken once. `post` does not reject, and it settles in a
-  // limited time: one letter is posted at a time, so a request that nobody answers holds back every letter after it.
-  export type Carrier<No = Refused> = {
-    readonly post: (things: readonly Root[]) => Promise<Posted<No>>
+  // What brings things to another person's program and back. It holds nothing for the page and orders nothing: what is lost
+  // is posted again when the stream opens again, and what comes twice is taken once. `post` does not reject, and it settles
+  // in a limited time: one letter is posted at a time, so a request that nobody answers holds back every letter after it.
+  export type Carrier = {
+    readonly post: (things: readonly Thing[]) => Promise<Posted>
     readonly listen: (ear: Ear) => () => void
   }
 
-  type Told = { readonly letter: readonly Root[]; readonly ask: Handle; readonly send: (input: sources.Stored) => void }
+  // What became of a letter: what the holder has of it if the post is done, and what this device signed of it.
+  type Sent<No> = { readonly posted: Posted<No>; readonly things: readonly Thing[]; readonly signed: readonly Thing[] }
+  type Holder<No> = { readonly send: (letter: readonly Given[]) => Promise<Sent<No>>; readonly listen: Carrier["listen"] }
+
+  type Told = { readonly letter: readonly Given[]; readonly ask: Handle; readonly send: (input: sources.Stored) => void }
 
   const utf8 = new TextEncoder()
 
-  const over = <No extends Refused | NotKept>(carrier: Carrier<No>): sources.Holds<readonly Root[]> => {
+  const over = <No extends Refused | NotKept>(holder: Holder<No>): sources.Holds<readonly Given[]> => {
     // What the program says now, an empty letter while it only listens, and nothing while it waits for the network or is gone.
     let told: Told | undefined
     // The open stream, and the source that it was opened for. Another source, such as that of the next talk, opens its own:
@@ -51,12 +55,14 @@ export namespace line {
       const [on, now] = [opening, told]
       if (on === undefined || on.posting || now === undefined || now.letter.length === 0) return
       on.posting = true
-      const posted: Posted<Refused | NotKept> = await carrier.post(now.letter)
+      const { posted, things, signed }: Sent<Refused | NotKept> = await holder.send(now.letter)
+      // The program may have a new letter as soon as it hears a signature. That one waits for the word on this one.
+      if (on === opening && signed.length > 0) say({ type: "Signed", things: [...signed] }, "Person")
       on.posting = false
       if (on !== opening || told === undefined) return
       switch (posted.type) {
         case "Done":
-          say({ type: "Took", things: now.letter.map(({ thing }) => thing.thing) }, "Person")
+          say({ type: "Took", things: [...things] }, "Person")
           // The program had more to say while this was on its way.
           if (told !== now) void post()
           return
@@ -73,7 +79,7 @@ export namespace line {
     }
 
     const listen = (): (() => void) => {
-      const stop = carrier.listen({
+      const stop = holder.listen({
         opened: things => {
           opening = { posting: false }
           say({ type: "Opened", things: [...things] }, "Outside")
@@ -110,15 +116,26 @@ export namespace line {
     }
   }
 
-  // Another person's program as a holder.
-  export const of = (carrier: Carrier): sources.Holds<readonly Root[]> => over(carrier)
+  // Another person's program as a holder. The report of each letter to it is signed as the letter goes.
+  export const of = (carrier: Carrier, signer: device.Signer): sources.Holds<readonly Given[]> =>
+    over({
+      send: async letter => {
+        const things = await Promise.all(letter.map(given => (given.type === "Root" ? given.thing.thing : signer.sign(given))))
+        return { posted: await carrier.post(things), things, signed: [] }
+      },
+      listen: carrier.listen,
+    })
 
-  // This device as a holder. What it keeps comes at each opening, and then what another tab kept.
-  export const kept = (device_: device.T): sources.Holds<readonly Root[]> =>
+  // This device as a holder. What it keeps comes at each opening, and then what another tab kept. It keeps first and signs
+  // after, because the page may close between the two: an unsigned write that is kept is signed by the next page. It signs
+  // also what it had no room for.
+  export const kept = (device_: Pick<device.T, "held" | "keep" | "hear">, signer: device.Signer): sources.Holds<readonly Given[]> =>
     over<NotKept>({
-      post: async roots => {
+      send: async letter => {
+        const roots: Root[] = letter.filter(given => given.type === "Root")
         const keeping = await device_.keep(roots)
-        return keeping === "Kept" ? { type: "Done" } : { type: "Unkept", why: keeping }
+        const signed = await Promise.all(letter.filter(given => given.type === "Unsigned").map(signer.sign))
+        return { posted: keeping === "Kept" ? { type: "Done" } : { type: "Unkept", why: keeping }, things: roots.map(({ thing }) => thing.thing), signed }
       },
       listen: ({ opened, heard }) => {
         opened(device_.held.type === "Barred" ? [] : device_.held.things)

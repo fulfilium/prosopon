@@ -1,7 +1,7 @@
 // The talk's page: the framework's painter over its program. `?n=` says how many messages the talk has. `?who=Ada` and
 // `?who=Bo` are the pages of two people who write to each other, each from what this browser keeps for them.
 
-import type { Root } from "../wire/generated/prosopon"
+import type { Given } from "../wire/generated/prosopon"
 import type { Source } from "../wire/generated/viewtree"
 import device from "../prosopon/device"
 import effects from "../prosopon/effects"
@@ -26,8 +26,8 @@ function talk(messages: number): void {
 function between(who: "Ada" | "Bo", to: "Ada" | "Bo"): line.Carrier {
   return {
     // The next letter waits for word of this one, so a request that nobody answers is given up.
-    post: letter =>
-      effects.heard(fetch(`/letters/${to}`, { method: "POST", body: JSON.stringify(letter.map(({ thing }) => thing.thing)), signal: AbortSignal.timeout(20_000) }), async response =>
+    post: things =>
+      effects.heard(fetch(`/letters/${to}`, { method: "POST", body: JSON.stringify(things), signal: AbortSignal.timeout(20_000) }), async response =>
         response.ok ? effects.done(null) : { type: "Refused", status: response.status, words: await response.text() },
       ),
     listen: ear =>
@@ -39,16 +39,25 @@ function between(who: "Ada" | "Bo", to: "Ada" | "Bo"): line.Carrier {
   }
 }
 
+// One browser has the devices of both, so each page reads the other's public key there. How two people learn each other's
+// keys is not a part of this example.
 async function letters(who: "Ada" | "Bo"): Promise<void> {
-  const kept = await device.open(`letters-${who}`)
-  // The keys of an example, which anybody may know.
-  const seeds = ["a", "b", "c"].map(digit => digit.repeat(64))
-  const [device_, other] = [line.kept(kept), line.of(between(who, who === "Ada" ? "Bo" : "Ada"))]
-  plain.mount<sources.Stored | sources.Undone, Source<readonly Root[]>>({
+  // Until the browser made the keys, everybody could sign as Ada or Bo. What was kept then proves nothing.
+  for (const old of ["Ada", "Bo"]) indexedDB.deleteDatabase(`kept letters-${old}`)
+  const [ada, bo] = await Promise.all([device.open("talk-Ada"), device.open("talk-Bo")])
+  const [kept, other, to] = who === "Ada" ? ([ada, bo, "Bo"] as const) : ([bo, ada, "Ada"] as const)
+  const { signer } = kept
+  if (signer.type === "Cannot") return plain.instead(signer.words)
+  if (other.signer.type === "Cannot") return plain.instead(other.signer.words)
+  if (kept.held.type === "Barred" || other.held.type === "Barred")
+    return plain.instead(`This browser keeps nothing for this page, so ${to} could not know that a message is from you. Open the page in a window that is not private.`)
+  const keys = who === "Ada" ? [signer.key, other.signer.key] : [other.signer.key, signer.key]
+  const [here, there] = [line.kept(kept, signer), line.of(between(who, to), signer)]
+  plain.mount<sources.Stored | sources.Undone, Source<readonly Given[]>>({
     page: "letters",
     make: flags => new LettersPage(flags),
-    flags: () => JSON.stringify({ who, run: seed.drawn(), seeds, device: kept.held }),
-    listen: sources.holders(holder => (holder === "Device" ? device_ : other), plain.toast),
+    flags: () => JSON.stringify({ who, run: seed.drawn(), keys, device: kept.held }),
+    listen: sources.holders(holder => (holder === "Device" ? here : there), plain.toast),
     device: kept,
   })
 }

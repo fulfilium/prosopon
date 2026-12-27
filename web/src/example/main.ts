@@ -14,7 +14,7 @@ import plain from "../prosopon/plain"
 import awaited from "../prosopon/awaited"
 import seed from "../prosopon/seed"
 import sources from "../prosopon/sources"
-import type { Root } from "../wire/generated/prosopon"
+import type { Given } from "../wire/generated/prosopon"
 import type { Answer, Fetching, Source } from "../wire/generated/viewtree"
 import init, { AboutPage, DeskOffice, DeskPage, DialPage, ExampleOffice, ExamplePage, FilmsPage, LinesPage, TalkPage, dial } from "./example.js"
 
@@ -77,16 +77,16 @@ const answeredPaths = new Set<string>()
 const CLOSED = "The office is closed to readers today."
 const HELD_CLOSED = "The count of things held is closed to readers today."
 
-// The desk of the Desk page, served at `DESK` in the same way. It knows the phone, except with `?answer=unknown`. The
-// scenes change what it asks for through `window.desk`.
+// The desk of the Desk page, served at `DESK` in the same way. The scenes change what it asks for through `window.desk`.
 const DESK = "/desk"
 const desk = new DeskOffice(seed.drawn())
-if (answering !== "unknown") desk.admits()
 desk.asks("Rent for May", 1200, Date.now())
 desk.asks("Tea for the office", 40, Date.now())
 Object.assign(window, { desk })
+// The key of the device that posts to the desk, which a server would know from the session.
+let phone = ""
 const atDesk = (body: string): Response => {
-  const { status, body: words } = desk.send(body)
+  const { status, body: words } = desk.send(phone, body)
   return new Response(words, { status })
 }
 
@@ -134,16 +134,21 @@ own?.classList.add("own")
 
 const kept = page === "talk" ? await device.open("example-talk") : undefined
 
-// The Desk page alone has two holders: the device keeps each answer, and the desk judges it.
+// The Desk page alone has two holders: the device keeps and signs each answer, and the desk judges it. The desk knows this
+// device's key, except with `?answer=unknown`.
 async function atTheDesk(): Promise<void> {
-  const phone = await device.open("example-desk")
-  const [here, there] = [line.kept(phone), sources.store<readonly Root[]>(DESK)]
-  plain.mount<sources.Stored | sources.Undone, Source<readonly Root[]>>({
+  const kept = await device.open("example-desk")
+  const { signer } = kept
+  if (signer.type === "Cannot") return plain.instead(signer.words)
+  phone = signer.key
+  if (answering !== "unknown") desk.admits(phone)
+  const [here, there] = [line.kept(kept, signer), sources.store<readonly Given[]>(DESK)]
+  plain.mount<sources.Stored | sources.Undone, Source<readonly Given[]>>({
     page: "desk",
     make: flags => new DeskPage(flags),
-    flags: () => JSON.stringify({ machine: "Phone", run: seed.drawn(), now: Date.now(), device: phone.held }),
+    flags: () => JSON.stringify({ machine: "Phone", key: signer.key, run: seed.drawn(), now: Date.now(), device: kept.held }),
     listen: sources.holders(holder => (holder === "Device" ? here : there), plain.toast),
-    device: phone,
+    device: kept,
   })
 }
 
