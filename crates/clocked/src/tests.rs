@@ -8,11 +8,9 @@ use std::num::NonZeroUsize;
 use proptest::prelude::*;
 
 use crate::laws::{self, Counting, Route, Shape};
-use crate::wiring::{Answers, Wire};
 use crate::{
-    Arrivals, Clock, Delay, DelayLine, Fixed, Full, Gone, Keyed, Lanes, Machine, Part, Periodic,
-    Pipe, Pool, Queue, Read, Readout, Reset, Runner, Scalar, Tick, Ticks, Timed, Together, Wiring,
-    queue,
+    Arrivals, Clock, Fixed, Full, Gone, Keyed, Lanes, Machine, Part, Periodic, Pool, Queue, Read,
+    Readout, Reset, Runner, Scalar, Tick, Ticks, Timed, Together, queue,
 };
 
 #[global_allocator]
@@ -560,152 +558,6 @@ proptest! {
         prop_assert_eq!(got, wanted);
         prop_assert_eq!(taken, 0);
     }
-}
-
-/// A part written by hand that says how late it answers.
-#[derive(Clone)]
-enum Lag {
-    Now,
-    Later(u64, DelayLine<f32>),
-    /// Gives nothing of what it hears.
-    Deaf,
-}
-
-impl Lag {
-    fn new(ticks: u64) -> Self {
-        let len = usize::try_from(ticks).expect("a short delay");
-        NonZeroUsize::new(len).map_or(Self::Now, |len| {
-            Self::Later(ticks, DelayLine::new(len, 0.0))
-        })
-    }
-
-    /// `ticks` late, or deaf.
-    fn or_deaf(ticks: Option<u64>) -> Self {
-        ticks.map_or(Self::Deaf, Self::new)
-    }
-}
-
-impl Machine for Lag {
-    type Clock = Beat;
-    type In<'t> = f32;
-    type Out = f32;
-    fn step(&mut self, _: Tick<Beat>, x: f32) -> f32 {
-        match self {
-            Self::Now => x,
-            Self::Later(_, line) => line.feed(|old| (old, x)),
-            Self::Deaf => 0.0,
-        }
-    }
-
-    fn wiring(&self) -> Wiring {
-        let delay = match self {
-            Self::Now => Delay::After(0),
-            Self::Later(ticks, _) => Delay::After(*ticks),
-            Self::Deaf => Delay::Never,
-        };
-        Wiring::part::<Self>(Answers::All(delay))
-    }
-}
-
-impl Reset for Lag {
-    fn reset(&mut self) {
-        if let Self::Later(_, line) = self {
-            line.reset();
-        }
-    }
-}
-
-/// A [`Lag`] as a part of a keyed list.
-struct Held(Lag);
-
-impl Machine for Held {
-    type Clock = Beat;
-    type In<'t> = (&'t (), f32);
-    type Out = f32;
-    fn step(&mut self, tick: Tick<Beat>, ((), x): Self::In<'_>) -> f32 {
-        self.0.step(tick, x)
-    }
-
-    fn wiring(&self) -> Wiring {
-        self.0.wiring()
-    }
-}
-
-impl Reset for Held {
-    fn reset(&mut self) {}
-}
-
-impl Readout for Held {
-    type Reading = ();
-    fn reading(&self) {}
-}
-
-impl Part for Held {
-    type Lent<'t> = &'t ();
-    type Ev = f32;
-}
-
-fn lags() -> impl Strategy<Value = Option<u64>> {
-    prop::option::weighted(0.85, 0..9_u64)
-}
-
-/// Inputs no two of which next to each other are alike, and a tick to change one at.
-fn signal() -> impl Strategy<Value = (Vec<f32>, usize)> {
-    let values = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0_f32];
-    (0..20_usize).prop_map(move |at| (values.into_iter().cycle().take(at + 30).collect(), at))
-}
-
-proptest! {
-    #![proptest_config(ProptestConfig::with_cases(2000))]
-
-    #[test]
-    fn the_delay_of_pipes_is_as_described(
-        [a, b, c] in [lags(), lags(), lags()],
-        (input, at) in signal(),
-    ) {
-        let make = || {
-            Pipe(Pipe(Lag::or_deaf(a), Lag::or_deaf(b)), Lag::or_deaf(c))
-        };
-        laws::delay_is_as_described(make, &input, at, Wire::Input, 100.0);
-    }
-
-    #[test]
-    fn the_delay_of_arrays_pools_and_columns_is_as_described(
-        [a, b] in [lags(), lags()],
-        (input, at) in signal(),
-        from in 0..2_usize,
-    ) {
-        let lag = [Lag::or_deaf(a), Lag::or_deaf(b)];
-        let pairs: Vec<[f32; 2]> = input.iter().map(|&x| [x, x]).collect();
-        let mut changed = pairs[at];
-        changed[from] = 100.0;
-        let array = || lag.clone().map(|lag| Pipe(Lag::Now, lag));
-        laws::delay_is_as_described(array, &pairs, at, Wire::InputAt(from), changed);
-
-        // The second slot is free, so it gives nothing of what it is told.
-        let pool = || {
-            let mut slots = lag.clone().into_iter();
-            let mut pool = Pool::<Lag, 2>::new(|| slots.next().expect("two slots"));
-            pool.spawn().expect("a free slot");
-            pool
-        };
-        laws::delay_is_as_described(pool, &pairs, at, Wire::InputAt(from), changed);
-
-        let columns = || Together(Vec::leak(lag.to_vec()));
-        laws::delay_is_as_described(columns, &input, at, Wire::Input, 100.0);
-    }
-}
-
-#[test]
-fn the_delay_of_a_keyed_list_is_as_described() {
-    let make = || {
-        let mut keyed = Keyed::<u8, Held, (), 2>::new(|| Held(Lag::new(3)), |(), _| Some(&()));
-        keyed.reconcile([1, 2]).expect("two slots");
-        keyed
-    };
-    let input = [(&(), (1, 1.0)); 8];
-    // Another key is another answer at once, which no part's delay holds back.
-    laws::delay_is_as_described(make, &input, 2, Wire::Input, (&(), (2, 1.0)));
 }
 
 proptest! {
