@@ -13,7 +13,7 @@ use crate::link::{Newest, Weather, link};
 use crate::parts::{Angle, LEAN_WITHIN, Push, Told};
 use crate::reading::{Age, DRIFT, Moment, Pair, Reading, Turn};
 use crate::toy::{FASTEST, Move, Now, Shown, Toy, Trouble, Who, acting, part};
-use crate::world::{Body, Cart, Finger, Motor, Pole, Truth, World};
+use crate::world::{Body, Cart, Finger, Motor, Pole, Side, Truth, World};
 
 #[global_allocator]
 static COUNTING: Counting = Counting;
@@ -43,7 +43,12 @@ fn trouble() -> impl Strategy<Value = Trouble> {
 fn finger() -> impl Strategy<Value = Finger> {
     prop_oneof![
         Just(Finger::Away),
-        (-1.0..1.0, 0.0..1.0).prop_map(|(across, up)| Finger::At { across, up }),
+        (
+            -1.0..1.0,
+            0.0..1.0,
+            prop_oneof![Just(Side::Left), Just(Side::Right)]
+        )
+            .prop_map(|(across, up, pushes)| Finger::At { across, up, pushes }),
     ]
 }
 

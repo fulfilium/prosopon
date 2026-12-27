@@ -25,7 +25,8 @@ const BRAKING: f64 = 12.0;
 /// The turn of a uniform rod on a pivot: `3 / 4l`.
 const TURN: f64 = 3.0 / (4.0 * HALF);
 
-/// How far the tip of the finger reaches, and how hard it pushes for each metre that the pole is inside it.
+/// How far the tip of the finger reaches, and how hard it pushes for each metre that the pole is inside it. It pushes no
+/// harder when the pole is further in than that.
 pub const FINGER: f64 = 0.1;
 const FIRM: f64 = 20.0;
 
@@ -65,13 +66,22 @@ impl Motor {
     }
 }
 
+/// The side to which a finger pushes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Side {
+    Left,
+    Right,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Finger {
     Away,
-    /// Its tip, from the middle of the rail to the right and from the cart up.
+    /// Its tip, from the middle of the rail to the right and from the cart up. It keeps its side until it is lifted: a
+    /// quick finger is past the pole before the pole gives way, and has to go on pushing it ahead.
     At {
         across: f64,
         up: f64,
+        pushes: Side,
     },
 }
 
@@ -89,20 +99,49 @@ impl Touch {
     };
 }
 
+/// How far along the pole the point lies, and how far to the right of the point the pole lies.
+fn from_pole(body: &Body, across: f64, up: f64) -> (f64, f64) {
+    let (sin, cos) = body.pole.lean.sin_cos();
+    let from_pivot = across - body.cart.place;
+    (from_pivot * sin + up * cos, up * sin - from_pivot * cos)
+}
+
 impl Finger {
-    /// The pole gives way to the side on which it lies of the tip.
+    /// A finger that comes down here. It pushes to the side on which the pole lies of it.
+    #[must_use]
+    pub fn press(body: &Body, across: f64, up: f64) -> Self {
+        let (_, beside) = from_pole(body, across, up);
+        let pushes = if beside < 0.0 {
+            Side::Left
+        } else {
+            Side::Right
+        };
+        Self::At { across, up, pushes }
+    }
+
+    /// The same finger with its tip here. One that is away stays away.
+    #[must_use]
+    pub const fn slide(self, across: f64, up: f64) -> Self {
+        match self {
+            Self::Away => Self::Away,
+            Self::At { pushes, .. } => Self::At { across, up, pushes },
+        }
+    }
+
     #[must_use]
     pub fn on(self, body: &Body) -> Touch {
         match self {
             Self::Away => Touch::NONE,
-            Self::At { across, up } => {
-                let (sin, cos) = body.pole.lean.sin_cos();
-                let from_pivot = across - body.cart.place;
-                let along = from_pivot * sin + up * cos;
-                let beside = up * sin - from_pivot * cos;
-                if (0.0..=LENGTH).contains(&along) && beside.abs() < FINGER {
+            Self::At { across, up, pushes } => {
+                let (along, beside) = from_pole(body, across, up);
+                let side = match pushes {
+                    Side::Left => -1.0,
+                    Side::Right => 1.0,
+                };
+                let inside = (FINGER - side * beside).min(FINGER);
+                if (0.0..=LENGTH).contains(&along) && inside > 0.0 {
                     Touch {
-                        push: FIRM * (FINGER - beside.abs()).copysign(beside),
+                        push: side * FIRM * inside,
                         along,
                     }
                 } else {
