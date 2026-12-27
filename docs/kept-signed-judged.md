@@ -191,8 +191,14 @@ answer brings the signature, which joins as anything does.
 pub enum Key { Here(Secret), Device(PublicKey) }
 ```
 
-`Here` signs in the step that seals, and `Device` when the answer comes. That is the only difference: a server has
-`Here`, a page has `Device`, and the talk moves from the first to the second. No other function reads this type.
+`Here` signs in the step that seals, and `Device` when the answer comes. A server has `Here`, a page has `Device`, and
+the talk moves from the first to the second.
+
+The secret signs a second thing today: the report of each letter to a person (`signed::Shelf::letters`), so that nobody
+can say in another's name what they hold. A letter to a server needs no such signature, because the session says whose
+it is. A letter to a person does. A report changes with each step, so a signature that joined later would always be
+behind. The page therefore hands the line an unsigned letter and its reader, and the device signs it as it goes out.
+That signature is kept nowhere. Only the setting `Signed, People` has this, so the talk needs it and the desk does not.
 
 - **A write with no proof is not offered.** The letter to `Other` is made from proven writes, whose type
   has the signature. So an offered write without one cannot be written down. This is one line in `letters`.
