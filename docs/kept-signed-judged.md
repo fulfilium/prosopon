@@ -321,7 +321,7 @@ waiting, and the page says that the device can keep nothing.
   opened again, as every kept write does.
 - **A write that rests on a waiting one waits with it.** Taking back the first takes back both, because the second was
   said over something that was never said. Taking back the later takes back the later alone. A write whose rests the
-  device does not have was made in a tab that closed before it heard that they were taken back, so it is taken back too.
+  device does not have was made in a tab that closed before it heard that they were taken back, so it is never shown, signed or sent.
   An object that the page writes to join many heads rests on no waiting write.
 - **`Said::Waits` is the lowest word of a standing.** It says that the other holder was not told on purpose. So a page can
   count what is not sent yet without what can still be taken back.
