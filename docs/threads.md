@@ -279,11 +279,11 @@ reader made it shorter. The first draft sent the newest value again to each new 
 new typesetter, for ever. So:
 
 - *The other end is a function* (a typesetter). "It could not" is an answer, and `sourcefield` has it already: `Answer::Unanswered`, one for each
-  ask that was open. For `Tells` it is an answer to that letter, so only another text goes to the next worker.
+  ask that failed. For `Tells` it is an answer to that letter, so only another text goes to the next worker.
 - *The other end holds state* (a worklet with its loops). A new end knows nothing. The program begins a new crossing and tells it from the start.
 
-A question that hangs the worker takes the open compile with it: a slow `Hover` makes a good text "it could not", until the text changes. That
-is so today. Two workers would end it, and nobody has met the case.
+A question that hangs the worker fails alone. `away` gives the worker one ask at a time, so a compile that waits behind a slow `Hover` stays
+in the page and goes to the next worker. It fails only if that worker does not load.
 
 ### 5. What is forbidden, and by what
 
