@@ -1,6 +1,8 @@
 //! The one module that touches a program's runtime. A page is driven as the browser host drives it: each input and each
 //! reply crosses as JSON, and the effects and the changes to the listeners are taken after every step.
 
+use std::ops::Range;
+
 use prosopon::{Effect, Input, Name, Reply};
 use serde::Serialize;
 use viewtree::asks::Handle;
@@ -147,6 +149,30 @@ impl<W: World> Page<W> {
         let mut page = Self(host);
         let step = page.step(Some(patches), log);
         (page, step)
+    }
+
+    /// The page as the program stands on it.
+    pub(crate) fn host(&self) -> &Host<W::Page> {
+        &self.0
+    }
+
+    /// Reports the rows in view as the browser does: the ids of their elements, and the first of them as the one kept in
+    /// its place, unless the page stands at its start.
+    pub(crate) fn look(&mut self, rows: &Range<usize>, log: &mut Vec<Line>) -> Step<W> {
+        let drawn = self.0.rows();
+        let end = rows.end.min(drawn.len());
+        let start = rows.start.min(end);
+        let ids: Vec<u32> = drawn[start..end].iter().map(|row| row.0).collect();
+        let anchor = ids.first().copied().filter(|_| start > 0);
+        let patches = self.0.look(anchor, &ids);
+        self.step(patches, log)
+    }
+
+    /// The press on what tells the person of what is new.
+    pub(crate) fn apply(&mut self, log: &mut Vec<Line>) -> Step<W> {
+        log.push(Line::Acted);
+        let patches = self.0.show();
+        self.step(patches, log)
     }
 
     pub(crate) fn act(

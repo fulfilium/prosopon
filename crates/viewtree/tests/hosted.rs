@@ -270,7 +270,7 @@ fn another_persons_write_waits_also_after_a_letter_went_to_the_holder() {
             .expect("the store's slot is live");
         dom.apply(&patch::decode(&patches).expect("patches read back"));
         look(host, dom);
-        serde_json::from_str::<Value>(&host.news().expect("news")).expect("news reads")
+        json!(host.news())
     };
     look(&mut host, &dom);
     for reach in ["Unreached", "Online"] {

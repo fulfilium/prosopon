@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use proptest::prelude::*;
 use prosopon::{Keeping, Never};
 use serde::Serialize;
@@ -32,6 +34,12 @@ pub enum Move<Who, Act, Event = Never> {
     Close(Who),
     /// From now on, what the place's device answers when something is to be kept on it.
     Device(Who, Keeping),
+    /// The rows in view of the person's page are those of this range, counted from the first row it draws; rows the
+    /// range names beyond the last are not there. A range that starts after the first row is a page scrolled away
+    /// from its start. A page that nobody looked at since it opened has no row in view.
+    Look(Who, Range<usize>),
+    /// The person presses what tells them of what is new: the page shows all that waits.
+    Apply(Who),
 }
 
 /// A thing on its way between a place and the server, or from a page to its device. Requests, and answers, may overtake
@@ -96,6 +104,10 @@ pub fn schedules<
         2 => who().prop_map(Move::Open),
         1 => who().prop_map(Move::Close),
         1 => (who(), keeping).prop_map(|(who, keeping)| Move::Device(who, keeping)),
+        // Half of the looks are from the top of the page, where a row that arrives late has the most above it.
+        4 => (who(), prop_oneof![Just(0usize), 1..4usize], 1..6usize)
+            .prop_map(|(who, from, rows)| Move::Look(who, from..from + rows)),
+        1 => who().prop_map(Move::Apply),
     ];
     prop::collection::vec(one, 0..most)
 }

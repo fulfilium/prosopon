@@ -14,7 +14,14 @@ use crate::node::{Never, On};
 use crate::patch;
 use crate::program::{Covered, Frame, Hearing, Program, Runtime, Source, Whose};
 use crate::state::ObjectKey;
+use crate::still::{News, Path};
 use crate::subpatch::SubPatch;
+
+/// `value` as the JSON that crosses to the host page; `what` names it in a failure.
+#[doc(hidden)]
+pub fn printed(what: &str, value: &impl Serialize) -> Result<String, String> {
+    serde_json::to_string(value).map_err(|e| format!("{what}: {e}"))
+}
 
 /// The host holds each ask a program wrote, by the program's own `Slot`, and the program gets back
 /// the ask a handle names. An ask is the program's: an effect's asks, a source's slot.
@@ -204,9 +211,33 @@ impl<P: Hosted> Host<P> {
         self.settled((!patches.is_empty()).then_some(patches))
     }
 
-    /// What the reader is told of what they cannot see, as JSON.
-    pub fn news(&self) -> Result<String, String> {
-        serde_json::to_string(&self.runtime.news()).map_err(|e| format!("news: {e}"))
+    /// As [`Runtime::news`].
+    #[must_use]
+    pub fn news(&self) -> News {
+        self.runtime.news()
+    }
+
+    /// As [`Runtime::seen`].
+    pub fn seen(&self) -> &P::Model {
+        self.runtime.seen()
+    }
+
+    /// As [`Runtime::rows`].
+    #[must_use]
+    pub fn rows(&self) -> Vec<(u32, Path)> {
+        self.runtime.rows()
+    }
+
+    /// As [`Runtime::model_rows`].
+    #[must_use]
+    pub fn model_rows(&self) -> Vec<Path> {
+        self.runtime.model_rows()
+    }
+
+    /// The asks of the person's own that wait for their answer. What that answer does to the page is shown at once.
+    #[must_use]
+    pub fn awaited(&self) -> &BTreeSet<Handle> {
+        &self.theirs
     }
 
     /// As [`Runtime::next_new`].
@@ -244,7 +275,7 @@ impl<P: Hosted> Host<P> {
 
     /// The effects since the host last took them, as a JSON array.
     pub fn effects(&mut self) -> Result<String, String> {
-        serde_json::to_string(&self.told()).map_err(|e| format!("effects: {e}"))
+        printed("effects", &self.told())
     }
 
     /// The effects since the host last took them, for a host that is Rust itself.
@@ -254,7 +285,7 @@ impl<P: Hosted> Host<P> {
 
     /// The changes to the listeners since the host last took them, as a JSON array, to be applied before the effects.
     pub fn subs(&mut self) -> Result<String, String> {
-        serde_json::to_string(&self.listeners()).map_err(|e| format!("subs: {e}"))
+        printed("subs", &self.listeners())
     }
 
     /// The changes to the listeners since the host last took them, for a host that is Rust itself.
@@ -556,7 +587,8 @@ macro_rules! export_element {
 
             /// What the reader is told of what they cannot see, as JSON.
             pub fn news(&self) -> Result<String, wasm_bindgen::JsError> {
-                self.host.news().map_err(|e| wasm_bindgen::JsError::new(&e))
+                $crate::host::printed("news", &self.host.news())
+                    .map_err(|e| wasm_bindgen::JsError::new(&e))
             }
 
             /// The element of the first new row out of view, told from then on.

@@ -180,13 +180,12 @@ fn keeps(host: &mut Host<Shelf>, whose: Whose, thing: &str) {
 }
 
 /// What the reader is told when `rows` rows are new.
-fn told(rows: u32) -> String {
-    let news = if rows == 0 {
+fn told(rows: u32) -> News {
+    if rows == 0 {
         News::None
     } else {
         News::New { rows }
-    };
-    serde_json::to_string(&news).expect("news is written")
+    }
 }
 
 /// The same when the thing is the first word of its source, as when a page keeps what it was sent.
@@ -194,7 +193,7 @@ fn told(rows: u32) -> String {
 fn a_page_that_is_scrolled_up_keeps_a_thing_from_outside_and_nothing_moves() {
     let mut host = scrolled_up();
     keeps(&mut host, Whose::Outside, "a letter");
-    assert_eq!(host.news(), Ok(told(1)));
+    assert_eq!(host.news(), told(1));
 }
 
 proptest! {
@@ -207,7 +206,7 @@ proptest! {
             let whose = if theirs { Whose::Person } else { Whose::Outside };
             outside += u32::from(!theirs);
             keeps(&mut host, whose, &n.to_string());
-            prop_assert_eq!(host.news(), Ok(told(outside)));
+            prop_assert_eq!(host.news(), told(outside));
         }
     }
 }
