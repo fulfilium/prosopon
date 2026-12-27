@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome::composed::{self, Composed};
 use prodrome::event::{EventKind, Hash, TodoEvent, canonical, mk_created};
-use prodrome::exchange::{Letter, Report};
+use prodrome::exchange::{Letter, Place, Report};
 use prodrome::literal::Datetime;
 use prodrome::reference::Todo;
 use prodrome::schema::Schema;
@@ -16,6 +16,7 @@ use prodrome_wasm_exports::{Opening, Replica, append};
 use proptest::collection::vec;
 use proptest::prelude::*;
 use prosopon_store::office::Office;
+use prosopon_store::run::Run;
 use prosopon_store::shelf;
 use prosopon_store::shelf::{Folded, Posted, Recorded, SERVER, Shelf, Stored, Value, genesis};
 use viewtree::replica::{Answers, Computes, Reading, Store as _, Writes};
@@ -77,6 +78,7 @@ fn reading(shelf: &Shelf<Titles>, computes: &Computes<Shelf<Titles>, Titles>) ->
 fn opened() -> Shelf<Titles> {
     Shelf::new(
         &vocabulary(),
+        Run::from([1; 32]),
         "ada",
         0,
         &genesis::<Titles>("example.test").expect("a genesis with a plain name prints"),
@@ -90,6 +92,11 @@ fn holding(held: &[&ObjectKey]) -> Stored {
     Stored {
         letter: Posted(Letter {
             report: Report::Begin {
+                place: Place {
+                    run: Hash::of_bytes(format!("{held:?}").as_bytes()),
+                    at: 0,
+                },
+                heard: BTreeMap::new(),
                 both: held.iter().map(name).collect(),
                 more: BTreeSet::new(),
             },
@@ -236,12 +243,14 @@ fn a_value_the_store_computed_reads_at_its_heads_with_the_writes_it_does_not_cov
 fn a_write_is_still_the_persons_after_a_reload() {
     let mut office = office();
     let frame = office.frame(&[]).expect("frames");
-    let mut before: Shelf<Titles> = Shelf::new(&vocabulary(), "bea", 0, &frame).expect("reads");
+    let mut before: Shelf<Titles> =
+        Shelf::new(&vocabulary(), Run::from([1; 32]), "bea", 0, &frame).expect("reads");
     before.seal(&"eggs".to_owned(), 5).expect("seals");
     office.send(&sends(&before, &[])).expect("takes");
 
     let frame = office.frame(&[]).expect("frames");
-    let after: Shelf<Titles> = Shelf::new(&vocabulary(), "bea", 0, &frame).expect("reads");
+    let after: Shelf<Titles> =
+        Shelf::new(&vocabulary(), Run::from([2; 32]), "bea", 0, &frame).expect("reads");
     assert_eq!(keys(&after), keys(&before));
     assert_eq!(read_own(&after, &Computes::tab()), [], "the store has it");
 }
@@ -256,8 +265,14 @@ fn writes_from_before_the_page_opened_are_read_in_the_order_they_were_made_in() 
         .collect();
     let kept = letter(&before);
     let opening = genesis::<Titles>("example.test").expect("prints");
-    let mut after: Shelf<Titles> =
-        Shelf::new(&vocabulary(), "ada", 1_000_000, &opening).expect("reads");
+    let mut after: Shelf<Titles> = Shelf::new(
+        &vocabulary(),
+        Run::from([2; 32]),
+        "ada",
+        1_000_000,
+        &opening,
+    )
+    .expect("reads");
     after
         .join(
             &shelf::server(),
@@ -276,14 +291,22 @@ fn writes_from_before_the_page_opened_are_read_in_the_order_they_were_made_in() 
 /// settles the write, and nothing the page says after it carries a text, asks for a reading or changes.
 #[test]
 fn a_page_that_holds_a_part_of_the_store_says_nothing_more_once_its_write_is_there() {
-    let mut office = Office::<Titles>::open(&vocabulary(), "example.test", "ada", 0, [])
-        .expect("the genesis prints")
-        .reading::<Titles>("titles")
-        .values_only();
+    let mut office = Office::<Titles>::open(
+        &vocabulary(),
+        Run::from([10; 32]),
+        "example.test",
+        "ada",
+        0,
+        [],
+    )
+    .expect("the genesis prints")
+    .reading::<Titles>("titles")
+    .values_only();
     office.receive(thousand()).expect("takes");
 
     let frame = office.frame(&[]).expect("frames");
-    let mut shelf: Shelf<Titles> = Shelf::new(&vocabulary(), "bea", 0, &frame).expect("reads");
+    let mut shelf: Shelf<Titles> =
+        Shelf::new(&vocabulary(), Run::from([1; 32]), "bea", 0, &frame).expect("reads");
     let mut server: Computes<Shelf<Titles>, Titles> = Computes::server("titles");
     let write = shelf.seal(&"milk".to_owned(), 5).expect("seals");
     assert_eq!(server.asks(), Some("titles"));
@@ -338,7 +361,7 @@ fn thousand() -> Vec<String> {
 fn a_letter_in_the_old_word_is_refused_whole_and_its_write_is_not() {
     let mut office = office();
     let frame = office.frame(&[]).expect("frames");
-    let mut shelf = Shelf::new(&vocabulary(), "bea", 0, &frame).expect("reads");
+    let mut shelf = Shelf::new(&vocabulary(), Run::from([1; 32]), "bea", 0, &frame).expect("reads");
     shelf.seal(&"eggs".to_owned(), 5).expect("a write seals");
     let waiting = gaps(&reading(&shelf, &Computes::tab()));
 
@@ -364,10 +387,22 @@ fn no_bread(event: &Kind) -> Option<String> {
 }
 
 fn office() -> Office<Titles> {
-    Office::<Titles>::open(&vocabulary(), "example.test", "ada", 0, ["milk".to_owned()])
-        .expect("the first write prints")
-        .judging(no_bread)
-        .reading::<Titles>("titles")
+    started(Run::from([10; 32]))
+}
+
+/// The store of record of the program that has this name.
+fn started(run: Run) -> Office<Titles> {
+    Office::<Titles>::open(
+        &vocabulary(),
+        run,
+        "example.test",
+        "ada",
+        0,
+        ["milk".to_owned()],
+    )
+    .expect("the first write prints")
+    .judging(no_bread)
+    .reading::<Titles>("titles")
 }
 
 proptest! {
@@ -385,7 +420,7 @@ proptest! {
         batch in 1..4usize,
     ) {
         let mut tab: Shelf<Titles> =
-            Shelf::new(&vocabulary(), "bea", 0, &office().frame(&[]).expect("frames")).expect("reads");
+            Shelf::new(&vocabulary(), Run::from([1; 32]), "bea", 0, &office().frame(&[]).expect("frames")).expect("reads");
         for title in &written {
             tab.seal(title, 1).expect("seals");
         }
@@ -453,4 +488,22 @@ proptest! {
             prop_assert_eq!(said_of(&own.standing), &told[&own.key]);
         }
     }
+}
+
+/// A store that comes back from an old copy lacks a write that it had. The page sends the write again.
+#[test]
+fn a_store_that_comes_back_from_an_old_copy_gets_the_write_again() {
+    let first = office().frame(&[]).expect("frames");
+    let mut tab: Shelf<Titles> =
+        Shelf::new(&vocabulary(), Run::from([1; 32]), "bea", 0, &first).expect("reads");
+    tab.seal(&"tea".to_owned(), 1).expect("seals");
+    let mut asks = |store: &mut Office<Titles>| {
+        let answer = store.send(&sends(&tab, &[])).expect("answers");
+        tab.join(&shelf::server(), &heard(&answer)).expect("joins");
+    };
+    let mut restored = started(Run::from([11; 32]));
+    asks(&mut office());
+    asks(&mut restored);
+    asks(&mut restored);
+    assert!(restored.read::<Titles>().expect("reads").contains("tea"));
 }

@@ -20,6 +20,7 @@ use prodrome::schema::headed::Constructors;
 use prodrome_json::FromJson;
 use prosopon::never::Never;
 use prosopon::{Keeping, Reply, ToastKind};
+use prosopon_store::run::Run;
 use prosopon_store::shelf::{Shelf, Stored};
 use serde::Serialize;
 use viewtree::Handle;
@@ -145,8 +146,8 @@ fn clock() -> Effect {
 pub struct Flags {
     /// Who writes.
     pub actor: String,
-    /// A name no other opening of the page has.
-    pub opening: String,
+    /// The name of this opening of the page.
+    pub run: Run,
     /// When it opened, in ms since 1970.
     pub epoch: u64,
     /// What the person is told of how the device keeps the box.
@@ -164,9 +165,8 @@ impl Page for Recipes {
     type Flags = Flags;
 
     fn init(flags: Flags) -> (Vec<Act>, Vec<Effect>) {
-        let Flags {
-            opening, standing, ..
-        } = flags;
+        let Flags { run, standing, .. } = flags;
+        let opening = run.into();
         (vec![Act::Began { opening, standing }], vec![clock()])
     }
 
@@ -581,6 +581,7 @@ impl Writes for Recipes {
     fn replica(flags: &Flags) -> <Self as Shared>::Replica {
         let shelf = Shelf::new(
             &Constructors::default(),
+            flags.run,
             &flags.actor,
             flags.epoch,
             &flags.store,
@@ -678,10 +679,10 @@ fn json(value: &impl Serialize) -> Result<String, String> {
 impl RecipesOffice {
     /// The box over `device`, which is what the device held when the page opened.
     #[wasm_bindgen(constructor)]
-    pub fn open(device: &str) -> Result<RecipesOffice, String> {
+    pub fn open(run: &str, device: &str) -> Result<RecipesOffice, String> {
         let device: prosopon::Device = told(device)?;
         Ok(RecipesOffice {
-            office: office::open(device.things())?,
+            office: office::open(run.parse()?, device.things())?,
             standing: office::standing(&device),
         })
     }
@@ -696,10 +697,10 @@ impl RecipesOffice {
     }
 
     /// The flags of a tab of `actor`.
-    pub fn flags(&self, actor: String, opening: String, epoch: u64) -> Result<String, String> {
+    pub fn flags(&self, actor: String, run: &str, epoch: u64) -> Result<String, String> {
         json(&Flags {
             actor,
-            opening,
+            run: run.parse()?,
             epoch,
             standing: self.standing.to_owned(),
             store: self.office.frame(&[])?,

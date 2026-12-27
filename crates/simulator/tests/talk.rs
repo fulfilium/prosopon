@@ -35,7 +35,7 @@ impl World for Book {
         match *way {}
     }
 
-    fn flags(&self, Ada: Ada, _: &prosopon::Device, now: i64) -> String {
+    fn flags(&self, Ada: Ada, _: &prosopon::Device, now: i64, _: usize) -> String {
         json!({ "now": now }).to_string()
     }
 

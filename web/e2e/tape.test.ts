@@ -4,8 +4,8 @@
  * `EventSource`, and after each move of it each program was told the same and has asked for the same.
  *
  * The network is this file's own server. It holds each request, answer and frame until the schedule says what becomes of
- * it. The clock of a page stands still until the schedule moves it. A write to a device waits until
- * the log says what became of it.
+ * it. The clock of a page stands still until the schedule moves it, and the page draws the name of its run from the tape.
+ * A write to a device waits until the log says what became of it.
  */
 
 import assert from "node:assert/strict";
@@ -47,10 +47,14 @@ const tapes: Readonly<Record<string, readonly Step[]>> = JSON.parse(
   execFileSync("cargo", ["run", "--quiet", "-p", "simulator", "--example", "tapes"], { encoding: "utf8" }),
 );
 
-/** What a page runs before its own script: a clock that `ring` moves, its program's class with each call written down, and in
- * `keeps` what lets each write to its device go on. */
+/**
+ * What a page runs before its own script: a clock that `ring` moves, the chance that the tape recorded, its program's class
+ * with each call written down, and in `keeps` what lets each write to its device go on.
+ */
 const WATCHED = `
-let now = Number(new URLSearchParams(location.search).get("now"));
+const recorded = new URLSearchParams(location.search);
+let now = Number(recorded.get("now"));
+crypto.getRandomValues = bytes => (bytes.set(recorded.get("run").match(/../g).map(byte => parseInt(byte, 16))), bytes);
 const timers = new Map(), soon = window.setTimeout.bind(window), never = window.clearTimeout.bind(window);
 Date.now = () => now;
 window.setTimeout = (f, after = 0) => {
@@ -210,7 +214,7 @@ async function left(who: Who, links: Readonly<Record<Who, Link>>): Promise<void>
 }
 
 /** What a move means here. */
-async function play(move: Move, now: number, links: Readonly<Record<Who, Link>>, origin: string): Promise<void> {
+async function play({ happens: move, now, lines }: Step, links: Readonly<Record<Who, Link>>, origin: string): Promise<void> {
   if ("Act" in move) {
     const [who, words] = move.Act;
     await tabs[who].type(".prosopon-field-input", words);
@@ -266,7 +270,8 @@ async function play(move: Move, now: number, links: Readonly<Record<Who, Link>>,
   if ("Open" in move) {
     const who = move.Open;
     await left(who, links);
-    return tabs[who].navigate(`${origin}/?who=${who === "Bo" ? "Bo" : "Ada"}&place=${who}&now=${now}`);
+    const { run } = JSON.parse(String(lines[who]?.find(({ type }) => type === "Opened")?.flags));
+    return tabs[who].navigate(`${origin}/?who=${who === "Bo" ? "Bo" : "Ada"}&place=${who}&now=${now}&run=${run}`);
   }
   if ("Close" in move) return left(move.Close, links);
   const tab = tabs[move.Device[0]];
@@ -320,9 +325,10 @@ for (const [name, steps] of Object.entries(tapes))
     // Set before the first write, because the browser remembers for a while how much room it counted.
     await app.page.quota(origin, ROOM);
     const known: Record<Who, number> = { Ada: 0, AdaToo: 0, Bo: 0 };
-    for (const [n, { happens, now, lines, on_their_way }] of steps.entries()) {
+    for (const [n, step] of steps.entries()) {
+      const { happens, lines, on_their_way } = step;
       const at = `move ${n + 1}, ${JSON.stringify(happens)}`;
-      await play(happens, now, links, origin);
+      await play(step, links, origin);
       if ("Open" in happens) known[happens.Open] = 0;
       if ("Close" in happens) known[happens.Close] = 0;
       const told = (who: Who): readonly Line[] => (lines[who] ?? []).filter(line => read(line).length > 0);

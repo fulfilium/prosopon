@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use prodrome_json::FromJson;
 use prosopon::{Device, Facts, Line, Never, Root, Thing};
 use prosopon_store::Alongside;
+use prosopon_store::run::Run;
 use prosopon_store::signed::Shelf;
 use prosopon_talk::letters::whose;
 use prosopon_talk::pair::{Message, Pair, Place, Said, Side};
@@ -93,6 +94,7 @@ pub enum Stage {
 #[derive(Clone)]
 pub struct Page {
     who: Side,
+    run: Run,
     pub stage: Stage,
     /// What it showed when it opened, and after each update since then.
     pub was: Vec<Option<Shown>>,
@@ -118,6 +120,7 @@ pub struct Sub {
 #[derive(FromJson)]
 pub struct Opening {
     who: Side,
+    run: Run,
     device: Device,
 }
 
@@ -132,10 +135,10 @@ fn seeds() -> [String; 3] {
 }
 
 /// The room, for one who sits. The device has `things`.
-fn enter(who: Side, own: Own, things: &[Thing]) -> Stage {
+fn enter(who: Side, run: Run, own: Own, things: &[Thing]) -> Stage {
     let shelf = || {
         let pair = Pair::new(&seeds())?;
-        pair.shelf(who, pair.first()?)
+        pair.shelf(who, run, pair.first()?)
     };
     let mut talk = Live::start(StateReplica {
         store: Alongside::new(shelf().expect("the seeds are three keys"), own),
@@ -165,19 +168,29 @@ impl Program for Room {
     type Slot = live::Slot;
     type Sub = Sub;
 
-    fn init(Opening { who, device }: Opening) -> (Page, Vec<Never>) {
+    fn init(Opening { who, run, device }: Opening) -> (Page, Vec<Never>) {
         let own = Own::of(device.things());
         let stage = match own.seat {
-            Some(_) => enter(who, own, device.things()),
+            Some(_) => enter(who, run, own, device.things()),
             None => Stage::Door,
         };
         let was = vec![shown(&stage)];
-        (Page { who, stage, was }, Vec::new())
+        (
+            Page {
+                who,
+                run,
+                stage,
+                was,
+            },
+            Vec::new(),
+        )
     }
 
     fn update(page: &mut Page, msg: Msg) -> Vec<Never> {
         match (&mut page.stage, msg) {
-            (Stage::Door, Msg::Sit) => page.stage = enter(page.who, Own::sits(Seat::Alone), &[]),
+            (Stage::Door, Msg::Sit) => {
+                page.stage = enter(page.who, page.run, Own::sits(Seat::Alone), &[]);
+            }
             (Stage::Room(talk), Msg::Write(words, at)) => {
                 let id = format!("{at} {} by {}", said(talk).len(), page.who.name());
                 talk.step(live::Msg::Write(State::said((id, words.to_owned())), at));
@@ -284,8 +297,8 @@ impl World for Post {
     type Act = Do;
     type Event = Never;
 
-    fn flags(&self, who: Side, held: &Device, _: i64) -> String {
-        json!({ "who": who, "device": held }).to_string()
+    fn flags(&self, who: Side, held: &Device, _: i64, nth: usize) -> String {
+        json!({ "who": who, "run": format!("{nth:064x}"), "device": held }).to_string()
     }
 
     fn acts(&self, _: Side, act: &Do) -> Vec<Deed<Msg, Never>> {

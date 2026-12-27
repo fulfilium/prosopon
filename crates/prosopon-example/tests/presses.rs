@@ -4,6 +4,7 @@
 use prosopon_example::added::Added;
 use prosopon_example::office::{self, ADDED};
 use prosopon_example::{Act, ExampleProgram};
+use prosopon_store::run::Run;
 use prosopon_store::shelf::SERVER;
 use viewtree::gap::OFFLINE_UNKEPT;
 use viewtree::live::{Heard, Spoken};
@@ -12,11 +13,11 @@ use viewtree::state::KnownPart;
 use viewtree::{Program, silent_presses};
 
 fn opened() -> <ExampleProgram as Program>::Model {
-    let store = office::open()
+    let store = office::open(Run::from([1; 32]))
         .expect("a store")
         .frame(&[])
         .expect("a frame");
-    let flags = serde_json::json!({"actor": "ada", "epoch": 1_800_000_000_000_u64, "store": store});
+    let flags = serde_json::json!({"run": Run::from([2; 32]), "actor": "ada", "epoch": 1_800_000_000_000_u64, "store": store});
     ExampleProgram::init(prodrome_json::from_str(&flags.to_string()).expect("flags")).0
 }
 
@@ -50,7 +51,7 @@ fn every_press_answers() {
 fn a_task_added_out_of_reach_counts_at_once_and_waits() {
     let heard = |heard| Msg::Store(Spoken::Other(SERVER.to_owned(), heard));
     let mut model = opened();
-    let answer = office::open()
+    let answer = office::open(Run::from([1; 32]))
         .expect("a store")
         .frame(&[ADDED.to_owned()])
         .expect("a frame");

@@ -9,6 +9,7 @@ use prodrome::reference::Todo;
 use prodrome::schema::both::Both;
 use prodrome::schema::side::Side;
 use prosopon_store::office::Office;
+use prosopon_store::run::Run;
 
 use crate::added::Added;
 use crate::tasks::{Event, Tasks, vocabulary};
@@ -36,7 +37,7 @@ pub const HELD_AT: &str = "/office/held";
 /// # Errors
 ///
 /// The first objects have no honest print.
-pub fn open() -> Result<Office<Tasks>, String> {
+pub fn open(run: Run) -> Result<Office<Tasks>, String> {
     let tasks = [
         ("report", "Send the report to Ada"),
         (CLOSED, "Close Ada's account"),
@@ -46,7 +47,7 @@ pub fn open() -> Result<Office<Tasks>, String> {
         title: title.to_owned(),
     });
     Ok(
-        Office::<Tasks>::open(&vocabulary()?, "example", "ada", SEEDED, tasks)?
+        Office::<Tasks>::open(&vocabulary()?, run, "example", "ada", SEEDED, tasks)?
             .judging(closed)
             .reading::<Added>(ADDED),
     )
@@ -93,8 +94,11 @@ mod browser {
     #[wasm_bindgen]
     impl ExampleOffice {
         #[wasm_bindgen(constructor)]
-        pub fn new() -> Result<ExampleOffice, JsError> {
-            super::open().map(Self).map_err(|e| JsError::new(&e))
+        pub fn new(run: &str) -> Result<ExampleOffice, JsError> {
+            run.parse()
+                .and_then(super::open)
+                .map(Self)
+                .map_err(|e| JsError::new(&e))
         }
 
         /// What the office holds, as the frame, with no reading.

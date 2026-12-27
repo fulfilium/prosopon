@@ -1,6 +1,7 @@
 use components::lists::{Answered, list};
 use prodrome_json::FromJson;
 use prosopon::{Never, Reply, ToastKind, answered};
+use prosopon_store::run::Run;
 use prosopon_store::shelf::{Shelf, Stored};
 use viewtree::kit::button;
 use viewtree::node::block;
@@ -62,6 +63,8 @@ pub enum Act {
 
 #[derive(Debug, FromJson)]
 struct Seed {
+    /// The name of this opening of the page.
+    run: Run,
     /// Whose writes these are.
     actor: String,
     /// The wall clock, in ms since 1970, when the page's clock read zero.
@@ -79,12 +82,13 @@ impl TryFrom<Seed> for Flags {
     type Error = String;
     fn try_from(
         Seed {
+            run,
             actor,
             epoch,
             store,
         }: Seed,
     ) -> Result<Self, String> {
-        Shelf::new(&vocabulary()?, &actor, epoch, &store).map(Self)
+        Shelf::new(&vocabulary()?, run, &actor, epoch, &store).map(Self)
     }
 }
 

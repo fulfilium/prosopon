@@ -4,6 +4,7 @@
 
 use prosopon_example::ExampleProgram;
 use prosopon_example::office;
+use prosopon_store::run::Run;
 use serde_json::{Value, json};
 use viewtree::On;
 use viewtree::dom::{Dom, Shape};
@@ -18,11 +19,11 @@ struct Browser {
 
 impl Browser {
     fn open() -> Self {
-        let store = office::open()
+        let store = office::open(Run::from([1; 32]))
             .expect("a store")
             .frame(&[])
             .expect("a frame");
-        let flags = json!({"actor": "ada", "epoch": 1_800_000_000_000_u64, "store": store});
+        let flags = json!({"run": Run::from([2; 32]), "actor": "ada", "epoch": 1_800_000_000_000_u64, "store": store});
         let (host, first) = Host::<ExampleProgram>::start(&flags.to_string()).expect("flags");
         let mut browser = Self {
             host,
@@ -160,7 +161,7 @@ fn a_counter_a_typeset_block_and_rows_that_keep_their_fields() {
 /// second press is the one the office refuses, and the row names the words and keeps its press.
 #[test]
 fn a_refused_task_shows_the_office_words_and_keeps_its_press() {
-    let mut office = office::open().expect("a store");
+    let mut office = office::open(Run::from([1; 32])).expect("a store");
     let mut page = Browser::open();
     let texts = |page: &Browser| -> Vec<String> {
         let mut all = Vec::new();

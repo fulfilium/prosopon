@@ -238,6 +238,7 @@ mod tests {
     use viewtree::replica::Store;
 
     use super::*;
+    use crate::run::Run;
     use crate::shelf::{Shelf, genesis};
 
     #[derive(Clone, Debug, PartialEq, Literal)]
@@ -282,7 +283,7 @@ mod tests {
             at in 0..1000_u64,
         ) {
             let genesis = genesis::<Records<Count>>("example.test").expect("prints");
-            let mut shelf = Shelf::<Records<Count>>::new(&Constructors::default(), "ada", 7, &genesis).expect("reads");
+            let mut shelf = Shelf::<Records<Count>>::new(&Constructors::default(), Run::from([1; 32]), "ada", 7, &genesis).expect("reads");
             let write = Change { id, entry: record.map_or(Entry::Remove, Entry::Put) };
             let key = shelf.seal(&write, at).expect("seals");
             let read: Vec<_> = shelf

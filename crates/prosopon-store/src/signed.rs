@@ -9,7 +9,7 @@ use std::rc::Rc;
 use prodrome::change::mk_change;
 use prodrome::dag::Dag;
 use prodrome::event::{Actor, Envelope, Hash, parse_event, seal_hash};
-use prodrome::exchange::{Letter, Peer, Report, SignedReport};
+use prodrome::exchange::{Letter, Peer, Place, Report, SignedReport};
 use prodrome::fold::{Product, read};
 use prodrome::genesis::Genesis;
 use prodrome::literal::ProdromeError;
@@ -23,6 +23,7 @@ use viewtree::Whose;
 use viewtree::replica::{Heads, Joined, Own, Store};
 use viewtree::state::{Holder, Kept, ObjectKey, Said, Standing};
 
+use crate::run::Run;
 use crate::shelf::{Recorded, Written, after, hashes, made, named};
 
 /// How many checked signatures a shelf remembers.
@@ -42,6 +43,7 @@ pub struct Write<'a, E> {
 /// The person who writes, and how this program speaks for them.
 #[derive(Clone)]
 pub struct Writer {
+    pub run: Run,
     pub actor: Actor,
     /// It signs the writes and the reports, so the two have one signer.
     pub secret: Secret,
@@ -134,12 +136,16 @@ impl<E: Schema> Part<E> {
 struct Exchange {
     peer: Peer,
     carried: Carried,
+    /// The number of this program's last letter when the other one last began. A line that opened again gives no word
+    /// about a letter from before, so the number needs no run beside it.
+    after: u64,
 }
 
 /// What the line has carried to the other program, which it may not have heard yet.
 #[derive(Clone)]
 enum Carried {
-    /// Nothing since the line opened, so the next letter begins, and its reader forgets what it had sent.
+    /// Nothing since the line opened, so the next letter begins, and its reader counts nothing
+    /// that it sent before as told.
     Nothing,
     Since {
         /// The names in the reports.
@@ -150,18 +156,24 @@ enum Carried {
 }
 
 impl Exchange {
-    fn new(carried: Carried) -> Self {
+    fn new(run: Hash) -> Self {
         Self {
-            peer: Peer::new([]),
-            carried,
+            peer: Peer::new(run, []),
+            carried: Carried::Nothing,
+            after: 0,
         }
     }
 
     fn hear(&mut self, report: Report) {
+        let now = self.peer.pass().at;
         match (&report, &self.carried) {
-            // Its writer lost what was on its way.
-            (Report::Begin { .. }, Carried::Since { .. }) => self.carried = Carried::again(),
-            (Report::Begin { .. }, Carried::Nothing) | (Report::Answer { .. }, _) => {}
+            // Its writer can have lost what was on its way.
+            (Report::Begin { .. }, Carried::Since { .. }) => {
+                self.carried = Carried::again();
+                self.after = now;
+            }
+            (Report::Begin { .. }, Carried::Nothing) => self.after = now,
+            (Report::Answer { .. }, _) => {}
         }
         self.peer.hear(report);
     }
@@ -178,23 +190,25 @@ impl Exchange {
         let Carried::Since { told, sent } = &self.carried else {
             return carry(held, whole, limit).map(Some);
         };
-        let (Report::Begin { both, more } | Report::Answer { both, more }) = whole.report;
         whole
             .prints
             .retain(|name| Hash::new(name.as_str()).is_ok_and(|name| !sent.contains(&name)));
-        if whole.prints.is_empty() && both.union(&more).all(|name| told.contains(name)) {
+        let (Report::Begin { both, more, .. } | Report::Answer { both, more, .. }) = &whole.report;
+        if whole.prints.is_empty() && both.union(more).all(|name| told.contains(name)) {
             return Ok(None);
         }
-        let report = Report::Answer { both, more };
-        let prints = whole.prints;
-        carry(held, Letter { report, prints }, limit).map(Some)
+        whole.report = follows(whole.report);
+        carry(held, whole, limit).map(Some)
     }
 
     fn carried(&mut self, report: Report, prints: &[String]) {
         if let Carried::Nothing = self.carried {
             self.carried = Carried::again();
         }
-        let (Report::Begin { both, more } | Report::Answer { both, more }) = report;
+        if report.place().at <= self.after {
+            return;
+        }
+        let (Report::Begin { both, more, .. } | Report::Answer { both, more, .. }) = report;
         if let Carried::Since { told, sent } = &mut self.carried {
             told.extend(both);
             told.extend(more);
@@ -209,6 +223,34 @@ impl Carried {
             told: BTreeSet::new(),
             sent: BTreeSet::new(),
         }
+    }
+}
+
+/// `report` for a letter that follows one that was carried. Its reader keeps what it counts as told. It answers one run
+/// that was heard: a run that it does not answer is told more than it needs, and never less. While no run was heard
+/// there is nothing to answer, and it begins.
+fn follows(report: Report) -> Report {
+    match report {
+        Report::Begin {
+            place,
+            heard,
+            both,
+            more,
+        } => match heard.first_key_value() {
+            Some((&run, &at)) => Report::Answer {
+                place,
+                heard: Place { run, at },
+                both,
+                more,
+            },
+            None => Report::Begin {
+                place,
+                heard,
+                both,
+                more,
+            },
+        },
+        answer @ Report::Answer { .. } => answer,
     }
 }
 
@@ -277,7 +319,7 @@ fn carry<E: Schema>(held: &Dag<E>, letter: Letter, limit: usize) -> Result<Lette
     let mut carried = held.reach()?;
     carried.close(sent);
     let mut report = letter.report;
-    let (Report::Begin { both, more } | Report::Answer { both, more }) = &mut report;
+    let (Report::Begin { both, more, .. } | Report::Answer { both, more, .. }) = &mut report;
     more.extend(carried.tips().difference(both).copied());
     Ok(Letter { prints, report })
 }
@@ -309,6 +351,8 @@ pub struct Shelf<R: Recorded> {
     vocabulary: <R::Kind as Schema>::Vocabulary,
     genesis: Hash,
     writer: Writer,
+    /// How many strangers this run has met.
+    met: u64,
     held: Part<R::Kind>,
     /// The programs whose reports are believed, by the keys that sign them.
     others: BTreeMap<PublicKey, Other<R::Kind>>,
@@ -327,6 +371,7 @@ impl<R: Recorded> Clone for Shelf<R> {
             vocabulary: self.vocabulary.clone(),
             genesis: self.genesis,
             writer: self.writer.clone(),
+            met: self.met,
             held: self.held.clone(),
             others: self.others.clone(),
             strangers: self.strangers.clone(),
@@ -364,8 +409,9 @@ impl<R: Recorded> Shelf<R> {
     ) -> Self {
         let genesis = Envelope::Genesis(genesis);
         let roots: BTreeSet<PublicKey> = roots.into_iter().chain([writer.root.clone()]).collect();
+        let run = writer.run;
         let unheard = || Other {
-            exchange: Exchange::new(Carried::Nothing),
+            exchange: Exchange::new(run.name()),
             kept: BTreeSet::new(),
             part: Part::new(&roots),
         };
@@ -373,6 +419,7 @@ impl<R: Recorded> Shelf<R> {
             vocabulary,
             genesis: seal_hash(&genesis),
             writer,
+            met: 0,
             held: Part::new(&roots),
             others: others.into_iter().map(|key| (key, unheard())).collect(),
             strangers: BTreeMap::new(),
@@ -513,14 +560,27 @@ impl<R: Recorded> Shelf<R> {
                 let exchange = if let Some(other) = self.others.get_mut(&key) {
                     &mut other.exchange
                 } else {
-                    let stranger = || Stranger {
-                        by: by.clone(),
-                        exchange: Exchange::new(Carried::again()),
+                    let stranger = || {
+                        self.met += 1;
+                        let run = format!("{} {}", self.writer.run.name(), self.met);
+                        Stranger {
+                            by: by.clone(),
+                            exchange: Exchange::new(Hash::of_bytes(run.as_bytes())),
+                        }
                     };
                     &mut self.strangers.entry(key).or_insert_with(stranger).exchange
                 };
                 exchange.hear(report);
             }
+        }
+    }
+
+    /// A letter that is made from here on is a later one than each before.
+    fn pass(&mut self) {
+        let others = self.others.values_mut().map(|other| &mut other.exchange);
+        let strangers = self.strangers.values_mut();
+        for exchange in others.chain(strangers.map(|stranger| &mut stranger.exchange)) {
+            exchange.peer.pass();
         }
     }
 
@@ -602,6 +662,7 @@ impl<R: Recorded> Store for Shelf<R> {
         let at = after(&self.written()?, self.writer.epoch.saturating_add(at))?;
         let print = R::print(event, at, self.writer.actor.as_str())?;
         let event = parse_event(&self.vocabulary, &print).map_err(words)?;
+        self.pass();
         let name = self.write(event).map_err(words)?;
         Ok(ObjectKey(name.to_hex()))
     }
@@ -630,6 +691,7 @@ impl<R: Recorded> Store for Shelf<R> {
     }
 
     fn join(&mut self, from: &Holder, answer: &Line) -> Result<Joined, String> {
+        self.pass();
         if let Line::Opened { .. } = answer {
             self.strangers.retain(|_, stranger| stranger.by != *from);
             for (_, exchange) in self.exchanges(from) {

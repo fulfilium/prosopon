@@ -9,13 +9,14 @@ use std::collections::BTreeMap;
 
 use prodrome::dag::Dag;
 use prodrome::event::Hash;
-use prodrome::exchange::Peer;
+use prodrome::exchange::{Peer, Place, Report};
 use prodrome::schema::Schema;
 use prodrome_wasm_exports::Replica;
 use serde::{Deserialize, Serialize};
 use viewtree::replica::Store as _;
 
 use crate::covers::refusals;
+use crate::run::Run;
 use crate::shelf::{Folded, Posted, Recorded, Shelf, Stored, Value, genesis};
 
 type Reading<R> = fn(&Replica<<R as Recorded>::Kind>) -> Result<serde_json::Value, String>;
@@ -55,11 +56,11 @@ enum Sends {
 /// ```
 /// # use prodrome::composed::{self, Composed};
 /// # use prodrome::definitions::Definitions as D;
-/// # use prodrome::event::{EventKind, canonical, mk_created};
+/// # use prodrome::event::{EventKind, Hash, canonical, mk_created};
 /// # use prodrome::literal::Datetime;
 /// # use prodrome::reference::Todo;
 /// # use prodrome::schema::{both::Both, side::Side};
-/// # use prosopon_store::{office::Office, shelf::Recorded};
+/// # use prosopon_store::{office::Office, run::Run, shelf::Recorded};
 /// # use viewtree::state::{Part, Writers};
 /// # struct Titles;
 /// # impl Part for Titles {
@@ -87,13 +88,15 @@ enum Sends {
 ///     }
 /// }
 /// let vocabulary = composed::vocabulary::<Todo>().map_err(|e| e.to_string())?;
-/// let mut office = Office::<Titles>::open(&vocabulary, "shop", "ada", 0, ["milk".to_owned()])?;
-/// let empty = "Letter(report=Begin(both=(), more=()), prints=())";
+/// let mut office = Office::<Titles>::open(&vocabulary, Run::from([1; 32]), "shop", "ada", 0, ["milk".to_owned()])?;
+/// let run = "0".repeat(64);
+/// let empty = format!("Letter(report=Begin(place=Place(run='{run}', at=1), heard=(), both=(), more=()), prints=())");
 /// let answer = office.send(&format!(r#"{{"letter":"{empty}","readings":[]}}"#))?;
 /// # assert!(answer.contains("milk"));
 /// # Ok::<(), String>(())
 /// ```
 pub struct Office<R: Recorded> {
+    run: Run,
     /// The texts taken, none of them marked refused.
     taken: Shelf<R>,
     judge: fn(&R::Kind) -> Option<String>,
@@ -102,23 +105,27 @@ pub struct Office<R: Recorded> {
 }
 
 impl<R: Recorded> Office<R> {
-    /// The store named `store`, with `first` as `actor`'s writes at `epoch` ms.
+    /// The store named `store`, with `first` as `actor`'s writes at `epoch` ms, as this `run` of the program has it.
     /// It refuses nothing and computes no reading.
+    ///
+    /// A store that comes back from an old copy is another run, so a page sends it again what the copy lacks.
     ///
     /// # Errors
     /// The first objects have no honest print.
     pub fn open(
         vocabulary: &<R::Kind as Schema>::Vocabulary,
+        run: Run,
         store: &str,
         actor: &str,
         epoch: u64,
         first: impl IntoIterator<Item = R::Event>,
     ) -> Result<Self, String> {
-        let mut taken = Shelf::new(vocabulary, actor, epoch, &genesis::<R>(store)?)?;
+        let mut taken = Shelf::new(vocabulary, run, actor, epoch, &genesis::<R>(store)?)?;
         for event in first {
             taken.seal(&event, 0)?;
         }
         Ok(Self {
+            run,
             taken,
             judge: |_| None,
             readings: BTreeMap::new(),
@@ -198,12 +205,22 @@ impl<R: Recorded> Office<R> {
     /// # Errors
     /// What is held has no honest reading.
     pub fn frame(&self, readings: &[String]) -> Result<Stored, String> {
-        self.tell(Peer::new([]), &self.judged()?, readings)
+        self.tell(Peer::new(self.run.name(), []), &self.judged()?, readings)
+    }
+
+    /// How many texts were taken numbers the answers. Two answers with one number state the same history, for two
+    /// letters: the office remembers no page, so it has no other count.
+    fn place(&self) -> Result<Place, String> {
+        let at = self.taken.all().read()?.dag.objects().len() as u64;
+        Ok(Place {
+            run: self.run.name(),
+            at,
+        })
     }
 
     /// The answer to `sent`, once what it takes of it is taken.
     fn answer(&self, sent: &Sent) -> Result<Stored, String> {
-        let mut page = Peer::new([]);
+        let mut page = Peer::new(self.run.name(), []);
         page.hear(sent.letter.0.report.clone());
         let judged = self.judged()?;
         let mut answer = self.tell(page, &judged, &sent.readings)?;
@@ -225,6 +242,8 @@ impl<R: Recorded> Office<R> {
         let mut letter = page
             .begin(history, |name| Dag::print(history, name), usize::MAX)
             .map_err(|error| error.to_string())?;
+        let (Report::Begin { place, .. } | Report::Answer { place, .. }) = &mut letter.report;
+        *place = self.place()?;
         match self.sends {
             Sends::History => {}
             Sends::Genesis => {

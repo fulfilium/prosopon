@@ -6,6 +6,7 @@ use components::{Answered, Back, Body, By, Field, Go, Heard, Keyed, Reached, Wri
 use components::{page, talk};
 use prodrome_json::FromJson;
 use prosopon::{Device, Input, Line, Never, Reply};
+use prosopon_store::run::Run;
 use prosopon_store::signed::{Shelf, person};
 use viewtree::optic::All;
 use viewtree::page::{Expresses, HostedPage, Writing};
@@ -19,6 +20,8 @@ use crate::pair::{Message, Pair, Said, Side};
 #[derive(FromJson)]
 struct Seed {
     who: Side,
+    /// The name of this opening of the page.
+    run: Run,
     seeds: [String; 3],
     device: Device,
 }
@@ -33,9 +36,16 @@ pub struct Opening {
 
 impl TryFrom<Seed> for Opening {
     type Error = String;
-    fn try_from(Seed { who, seeds, device }: Seed) -> Result<Self, String> {
+    fn try_from(
+        Seed {
+            who,
+            run,
+            seeds,
+            device,
+        }: Seed,
+    ) -> Result<Self, String> {
         let pair = Pair::new(&seeds)?;
-        let mut shelf = pair.shelf(who, pair.first()?)?;
+        let mut shelf = pair.shelf(who, run, pair.first()?)?;
         let things = device.things().to_vec();
         shelf.join(&Holder::Device, &Line::Opened { things })?;
         Ok(Self { who, shelf })

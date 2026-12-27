@@ -13,6 +13,7 @@ use prodrome::genesis::mk_genesis;
 use prodrome::literal::{Datetime, Value, print_literal};
 use prodrome::schema::Schema;
 use prodrome::sign::{PublicKey, Secret};
+use prosopon_store::run::Run;
 use prosopon_store::shelf::Recorded;
 use prosopon_store::signed::{Shelf, Writer, added, meet};
 use viewtree::node::{Handler, Never, Tag, el};
@@ -86,15 +87,16 @@ pub struct Board {
 impl Board {
     /// Both copies start from the same three facts: the board exists, and the root says that one key is Ada's and
     /// another is Bo's.
-    fn new([root, ada, bo]: &[String; 3]) -> Result<Board, String> {
+    fn new([root, ada, bo]: &[String; 3], [here, there]: [Run; 2]) -> Result<Board, String> {
         let secret = |seed: &String| Secret::new(seed).map_err(words);
         let (root, ada, bo) = (secret(root)?, secret(ada)?, secret(bo)?);
         let start = mk_genesis("board", &root.public().as_str()[..32]).map_err(words)?;
         let actor = |name| Actor::new(name).map_err(words);
         let keys = [(actor("ada")?, ada.public()), (actor("bo")?, bo.public())];
         let vocabulary = Declaration::admit(SCHEMA).map_err(|refusal| refusal.detail)?;
-        let copy = |name, mine: &Secret, other: &Secret| {
+        let copy = |name: &'static str, run: Run, mine: &Secret, other: &Secret| {
             let writer = Writer {
+                run,
                 actor: actor(name)?,
                 secret: mine.clone(),
                 root: root.public(),
@@ -118,7 +120,7 @@ impl Board {
         };
         Ok(Board {
             root: root.public(),
-            copies: [copy("ada", &ada, &bo)?, copy("bo", &bo, &ada)?],
+            copies: [copy("ada", here, &ada, &bo)?, copy("bo", there, &bo, &ada)?],
             last: Ok(()),
         })
     }
@@ -208,14 +210,14 @@ impl Program for OneBoard {
     type Model = Result<Board, String>;
     type Msg = Msg;
     type Effect = Never;
-    /// The seeds of the root's key, of Ada's and of Bo's. The host draws them (`web/src/board/main.ts`), so the code
+    /// The seeds of the root's key, of Ada's and of Bo's, and the names of the runs of the two copies. The host draws them (`web/src/board/main.ts`), so the code
     /// holds no secret.
-    type Flags = [String; 3];
+    type Flags = ([String; 3], [Run; 2]);
     type Slot = Never;
     type Sub = Never;
 
-    fn init(seeds: [String; 3]) -> (Self::Model, Vec<Never>) {
-        (Board::new(&seeds), Vec::new())
+    fn init((seeds, runs): Self::Flags) -> (Self::Model, Vec<Never>) {
+        (Board::new(&seeds, runs), Vec::new())
     }
 
     fn update(model: &mut Self::Model, msg: Msg) -> Vec<Never> {

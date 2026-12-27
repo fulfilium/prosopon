@@ -4,9 +4,9 @@
 //! Two shelves that have heard the same texts hold the same, in any order of arrival: a text is named by its bytes, and
 //! taking is union. A write is held at once, and it is settled once a report of the store of record is over it.
 //!
-//! Every letter between a page and its store is a [`Report::Begin`]: neither keeps an exchange, so each letter is read
-//! alone, and replaces what the reader heard before. A page asks, and its store answers that one request. A
-//! [`Report::Answer`] is for a side that kept the exchange it answers, so neither writes one.
+//! Every letter between a page and its store is a [`Report::Begin`]. A page asks, and its store answers that one request.
+//! The page joins what each run of its store reported. The store keeps nothing about a page, so it reads each letter
+//! alone and has no exchange in which it could write a [`Report::Answer`].
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::marker::PhantomData;
@@ -14,7 +14,7 @@ use std::marker::PhantomData;
 use chrono::DateTime;
 use prodrome::dag::Dag;
 use prodrome::event::{Envelope, Hash, canonical_envelope, parents_of, seal_hash};
-use prodrome::exchange::{Letter, Peer, Report};
+use prodrome::exchange::{Letter, Peer, Place, Report};
 use prodrome::genesis::mk_genesis;
 use prodrome::literal::Datetime;
 use prodrome::schema::Schema;
@@ -28,6 +28,7 @@ use viewtree::replica::{Answers, Folds, Heads, Joined, Own, Store};
 use viewtree::state::{Holder, Kept, ObjectKey, Part, Said, Standing};
 
 use crate::covers::refusals;
+use crate::run::Run;
 
 /// A shared part whose events are written in a Prodrome schema.
 pub trait Recorded: Part {
@@ -248,6 +249,11 @@ pub fn genesis<R: Recorded>(store: &str) -> Result<Stored, String> {
     Ok(Stored {
         letter: Posted(Letter {
             report: Report::Begin {
+                place: Place {
+                    run: seal_hash(&genesis),
+                    at: 0,
+                },
+                heard: BTreeMap::new(),
                 both: BTreeSet::new(),
                 more: BTreeSet::from([seal_hash(&genesis)]),
             },
@@ -268,13 +274,14 @@ pub(crate) fn instant(ms: u64) -> Result<Datetime, String> {
 }
 
 impl<R: Recorded> Shelf<R> {
-    /// A shelf that has heard `opening`. Its writes are `actor`'s, and the page's clock read zero at `epoch` ms
-    /// since 1970.
+    /// The shelf of this `run` of the program, which has heard `opening`. Its writes are `actor`'s, and the page's
+    /// clock read zero at `epoch` ms since 1970.
     ///
     /// # Errors
     /// The texts have no honest reading.
     pub fn new(
         vocabulary: &<R::Kind as Schema>::Vocabulary,
+        run: Run,
         actor: &str,
         epoch: u64,
         opening: &Stored,
@@ -283,7 +290,7 @@ impl<R: Recorded> Shelf<R> {
             actor: actor.to_owned(),
             epoch,
             texts: Texts::of(vocabulary, BTreeMap::new(), BTreeMap::new())?,
-            server: Peer::new([]),
+            server: Peer::new(run.name(), []),
             part: PhantomData,
         };
         shelf.join(&server(), opening)?;
@@ -312,6 +319,14 @@ impl<R: Recorded> Shelf<R> {
     /// The texts have no honest reading.
     pub(crate) fn take(&mut self, prints: impl IntoIterator<Item = String>) -> Result<(), String> {
         self.texts.take(prints, BTreeMap::new())
+    }
+
+    /// The letter to the store of record, made on a copy: a letter that is only computed changes nothing.
+    fn letter(&self) -> Result<Letter, String> {
+        let mine = self.texts.history.read()?.dag;
+        let mut peer = self.server.clone();
+        peer.begin(mine, |name| Dag::print(mine, name), usize::MAX)
+            .map_err(|e| e.to_string())
     }
 
     pub(crate) fn holds(&self, name: &Hash) -> bool {
@@ -399,6 +414,7 @@ impl<R: Recorded> Store for Shelf<R> {
         let mut replica = self.texts.history.clone();
         let answer: serde_json::Value = serde_json::from_str(&append(&mut replica, &print, None)?)
             .map_err(|e| e.to_string())?;
+        self.server.pass();
         let hash = answer["hash"].as_str().ok_or("the store named no object")?;
         let objects = answer["objects"].as_array().into_iter().flatten();
         self.take(objects.filter_map(|object| Some(object["text"].as_str()?.to_owned())))?;
@@ -406,14 +422,7 @@ impl<R: Recorded> Store for Shelf<R> {
     }
 
     fn letters(&self) -> Result<BTreeMap<Holder, Posted>, String> {
-        let mine = self.texts.history.read()?.dag;
-        // A letter only reads what this shelf heard, and `begin` marks the exchange that neither side keeps.
-        let letter = self
-            .server
-            .clone()
-            .begin(mine, |name| Dag::print(mine, name), usize::MAX);
-        let letter = letter.map(Posted).map_err(|e| e.to_string())?;
-        Ok(BTreeMap::from([(server(), letter)]))
+        Ok(BTreeMap::from([(server(), Posted(self.letter()?))]))
     }
 
     fn gives(Posted(letter): &Posted) -> bool {
@@ -431,8 +440,16 @@ impl<R: Recorded> Store for Shelf<R> {
                 Ok((name, words.clone()))
             })
             .collect::<Result<_, String>>()?;
+        let before = self.server.clone();
+        let said = self.letter()?;
         self.texts.take(prints.iter().cloned(), refused)?;
         self.server.hear(report.clone());
+        // A letter has a later place where it says something else.
+        if self.letter()? != said {
+            self.server = before;
+            self.server.pass();
+            self.server.hear(report.clone());
+        }
         Ok(Joined::Took)
     }
 
@@ -485,7 +502,7 @@ impl<R: Recorded, P: Folded<R>> Folds<P> for Shelf<R> {
 
 impl<R: Recorded, P: Part<Event = R::Event, Value: DeserializeOwned>> Answers<P> for Shelf<R> {
     fn answered(answer: &Stored, reading: &str) -> Result<(Heads, Option<P::Value>), String> {
-        let (Report::Begin { both, more } | Report::Answer { both, more }) =
+        let (Report::Begin { both, more, .. } | Report::Answer { both, more, .. }) =
             &answer.letter.0.report;
         let value = answer
             .values
