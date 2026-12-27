@@ -14,6 +14,7 @@
 import type { Area, Crumbs, Drawing, Drawn, Line, Notch, Opens, Pinned } from "../wire/generated/tileshost"
 import names from "./names"
 import placing from "./placing"
+import scroll from "./scroll"
 import soon from "./soon"
 
 export namespace tiles {
@@ -107,10 +108,10 @@ export namespace tiles {
     leaf: L
     opens: Opens
     shown: Shown
-    // When it was last drawn, by the host's count of drawings; where its scroller stood as it was hidden, and what in
+    // When it was last drawn, by the host's count of drawings; where its page stood as it was hidden, and what in
     // it had the keyboard.
     seen: number
-    y: number
+    y: scroll.Stood
     focused: Element | null
     // The tile's element, which its page draws into, and its part of the window's layer: never inside the tile, which is
     // a query container, and older engines make such an element the containing block of its fixed children.
@@ -286,7 +287,7 @@ export namespace tiles {
       for (const t of live)
         if (behind(t)) {
           if (t.shown === "Drawn") {
-            t.y = (was === "Document" ? page_() : t.root).scrollTop
+            t.y = scroll.stood(t.root, was === "Document" ? page_() : t.root)
             t.focused = document.activeElement !== null && t.root.contains(document.activeElement) ? document.activeElement : null
           }
           if (show(t, "Hidden")) heard(t)
@@ -353,7 +354,7 @@ export namespace tiles {
       if (!lone() && view.lastElementChild !== lines) view.appendChild(lines)
       for (const e of edits) if (e.type === "Insert") view.insertBefore(e.e, e.before)
       for (const [t, was] of stood) restore(t, was)
-      for (const t of back) box(t)().scrollTop = t.y
+      for (const t of back) scroll.stand(t.root, box(t)(), t.y)
       // Told drawn once in the document, a page does what waited (a focus it asked for among it); then what had the
       // keyboard is put back, only where nothing on screen holds it.
       back.forEach(heard)
@@ -373,7 +374,7 @@ export namespace tiles {
         opens: d.opens,
         shown: "Drawn",
         seen: drawings,
-        y: 0,
+        y: "Top",
         focused: null,
         root: element("div", { class: names.of("tile") }),
         layer: element("div", { class: names.of("tilelayer") }),

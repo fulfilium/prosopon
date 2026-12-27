@@ -532,6 +532,29 @@ app.scene("a new place stands at its top, and each way back stands where the per
   const steps = await app.page.evaluate<number>(`history.length`);
   await app.page.evaluate(moves(`document.querySelector(".prosopon-shell a[href='#']").click(), document.querySelector(".prosopon-shell a[href='#']").click()`));
   assert.deepEqual(await app.page.evaluate(`[location.hash, ${scrolled}, history.length]`), ["", 300, steps], "the list stands where it was left");
+
+  // A notice of the application's own, above the page, comes and goes while the person is away: each way back stands at
+  // the line that was read, and a list left at its top stands at its top, with the notice in view.
+  const line = `document.querySelectorAll(".lines .prosopon-item")[8].getBoundingClientRect().top`;
+  const notice = (shown: boolean): Promise<unknown> =>
+    app.page.evaluate(shown
+      ? `document.body.prepend(Object.assign(document.createElement("div"), { id: "gone", textContent: "The connection is gone.", style: "height: 120px" })); true`
+      : `document.getElementById("gone").remove(); true`);
+  const away = async (meanwhile: () => Promise<unknown>): Promise<void> => {
+    await app.page.evaluate(moves(`location.hash = "#line-9"`));
+    await meanwhile();
+    await app.page.evaluate(moves(`history.back()`));
+  };
+  for (const shown of [true, false]) {
+    const at = await app.page.evaluate<number>(line);
+    await away(() => notice(shown));
+    assert.ok(Math.abs((await app.page.evaluate<number>(line)) - at) < 1, `the line moved as the notice ${shown ? "came" : "went"}`);
+  }
+  await app.page.evaluate(`scrollTo(0, 0); true`);
+  await app.page.scrollSettled();
+  await away(() => notice(true));
+  assert.equal(await app.page.evaluate(scrolled), 0, "the list read at the top is at the top, under the notice");
+  await notice(false);
   await app.page.viewport(...PHONE);
 });
 

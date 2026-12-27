@@ -176,14 +176,21 @@ app.scene("a control reached with Tab stands clear of the head and the foot, and
       return [e.id, Math.round(e.getBoundingClientRect().top - reach - document.querySelector("[data-head]").getBoundingClientRect().bottom), scrollY]
     })()`);
   const heights: number[] = [];
-  for (const title of ["Ada", "The kitchen of Ada, and everything that is cooked in it"]) {
+  const long = "The kitchen of Ada, and everything that is cooked in it";
+  // Last under an application's header, where the head sticks: `--head` counts the header's height with the head's own.
+  for (const [title, above] of [["Ada", 0], [long, 0], [long, 48]] as const) {
     await app.page.evaluate(`document.querySelector(".prosopon-title").textContent = ${JSON.stringify(title)}`);
+    if (above > 0)
+      await app.page.evaluate(`(() => {
+        document.body.prepend(Object.assign(document.createElement("header"), { style: "position: sticky; top: 0; z-index: 2; height: ${above}px; background: Canvas" }))
+        document.querySelector("[data-head]").style.top = "${above}px"
+      })()`);
     heights.push(await drawn<number>(`document.querySelector("[data-head]").offsetHeight`));
     await app.page.evaluate(`(scrollTo(0, 40), document.querySelector("textarea").focus({ preventScroll: true }))`);
     await app.page.press("Tab", { shift: true });
     const [id, clear] = await focused();
     assert.equal(id, "first");
-    assert.ok(clear >= 0, `${title}: the ring begins ${clear} px below the head`);
+    assert.ok(clear >= 0, `${title}, under ${above} px: the ring begins ${clear} px below the head`);
 
     await app.page.evaluate(`(scrollTo(0, 300), document.getElementById("first").focus({ preventScroll: true }))`);
     await app.page.press("Tab", { shift: true });

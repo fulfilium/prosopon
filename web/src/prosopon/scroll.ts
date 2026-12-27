@@ -81,6 +81,16 @@ export namespace scroll {
   export const view = (box: Element): View => (page(box) ? { top: 0, bottom: tall() } : box.getBoundingClientRect())
   const shownAt = (b: Element, n: Element): number => n.getBoundingClientRect().top - top(b)
   const offsetOf = (b: Element, n: Element): number => shownAt(b, n) + b.scrollTop
+  // Where a page stood as the reader left it: how far its own top was above the top of its scroll box. So what stands over
+  // the page (an application's notice) may come or go while the reader is away, and the line they read is where it was.
+  // `Top` is a box at its top, which is put back so: a number there would be less than nothing by what stands over the
+  // page, and would scroll past what has come there since.
+  export type Stood = "Top" | number
+  // A box that is its own page is above its content by what it has scrolled.
+  const risen = (page: Element, box: Element): number => (page === box ? box.scrollTop : -shownAt(box, page))
+  export const stood = (page: Element, box: Element): Stood => (box.scrollTop === 0 ? "Top" : risen(page, box))
+  export const stand = (page: Element, box: Element, at: Stood): void =>
+    box.scrollTo({ top: at === "Top" ? 0 : box.scrollTop + at - risen(page, box), behavior: "instant" })
   const nodeOf = (root: Element, field: string): Element | null => root.querySelector(`[data-field="${CSS.escape(field)}"]`)
   const published = (box: Element, name: "--head" | "--floor"): number => (box instanceof HTMLElement ? parseFloat(box.style.getPropertyValue(name)) || 0 : 0)
   // How far down the box is covered from its top: by its head (`floor.ts`), and on the page's own box by a header of the
@@ -121,7 +131,7 @@ export namespace scroll {
     if (room === null) return void (b.placed.type === "Top" && elsewhere(b), (b.room = 0))
     const held = room.dataset["room"] === "held"
     // A place outlives neither its room nor its page: a root out of the document is a page left, or a tile hidden, whose
-    // box is put back where it stood when it is drawn again, not placed.
+    // page is put back where it stood when it is drawn again, not placed.
     if (held ? b.placed.type === "Top" && !b.placed.root.isConnected : b.placed.type === "Top") elsewhere(b)
     if (!held && b.room === 0) return sized(room, 0)
     const height = b.box.clientHeight
