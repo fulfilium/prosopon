@@ -73,7 +73,7 @@ pub struct Tones {
 pub const PAPER_DARK: f64 = 0.209756;
 
 #[cfg(test)]
-pub const TONES: [Tones; 3] = [
+pub const TONES: [Tones; 5] = [
     Tones {
         ramp: Ramp::between(oklch(0.0, 0.24, 5.0), oklch(1.0, 0.02, 20.0)),
         strong: "#6a001a",
@@ -91,5 +91,17 @@ pub const TONES: [Tones; 3] = [
         strong: "#002b66",
         day: ["#f1f6fc", "#cfe0f6", "#a1c0eb"],
         night: ["#1e242c", "#2c415d", "#3d6dab"],
+    },
+    Tones {
+        ramp: Ramp::through(oklch(0.52, 0.19, 257.0)),
+        strong: "#0063d3",
+        day: ["#f6f8fd", "#e1e8f9", "#c2d2f2"],
+        night: ["#20232c", "#353f57", "#586b94"],
+    },
+    Tones {
+        ramp: Ramp::through(oklch(0.7, 0.05, 140.0)),
+        strong: "#8ea789",
+        day: ["#f9fcf9", "#eaf4eb", "#d7e8d8"],
+        night: ["#1e261f", "#374339", "#617162"],
     },
 ];

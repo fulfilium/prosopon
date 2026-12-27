@@ -125,7 +125,7 @@ impl Srgb {
     }
 }
 
-/// The tones of one colour from dark to light.
+/// A path of tones from dark to light.
 #[derive(Clone, Copy, Debug)]
 pub struct Ramp {
     from: Oklch,
@@ -148,7 +148,8 @@ impl Ramp {
         } else {
             (0.0, colour.l / STRONG)
         };
-        // A near grey whose light end had more chroma would need less than none at its dark end.
+        // A near grey whose light end had more chroma would need less than none at its dark end. `max` takes away the
+        // rounding of that subtraction.
         let pale = PALE_END.min(colour.c / STRONG);
         Ramp::between(
             oklch(
@@ -190,12 +191,16 @@ impl Ramp {
         self.at(STRONG)
     }
 
-    /// The tone of a mark at `t`. By day it is as far from white as the ramp is there. By night it is [`NIGHT`] times as
-    /// far above a paper of lightness `paper`.
+    /// The tone of a mark at `t`. By day it is as far from white as the ramp is there, and no farther than `1 - t`, because
+    /// a ramp through a dark colour ends before white. By night it is [`NIGHT`] times `1 - t` above a paper of lightness
+    /// `paper`.
     fn quiet(self, t: f64, theme: Theme, paper: f64) -> Oklch {
         let tone = self.at(t);
         match theme {
-            Theme::Light => tone.quiet(1.0 - tone.l),
+            Theme::Light => {
+                let l = tone.l.max(t);
+                Oklch { l, ..tone }.quiet(1.0 - l)
+            }
             Theme::Dark => {
                 let above = NIGHT * (1.0 - t);
                 Oklch {
@@ -303,7 +308,7 @@ fn readable(ramp: Ramp, start: f64, theme: Theme, reads: Reads, on: &Grounds) ->
 /// How much darker the main act gets under a finger.
 const HELD: f64 = 0.07;
 
-/// The lightness of the main act. From the chosen colour it goes darker until `words` read on it, and then lighter until
+/// The lightness of the main act. From the strong tone it goes darker until `words` read on it, and then lighter until
 /// it stands off every paper.
 fn stands(ramp: Ramp, start: f64, words: Srgb, papers: [Srgb; 3]) -> f64 {
     let mut l = start;

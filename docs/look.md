@@ -56,9 +56,10 @@ the corners and the marks.
 A tone `d` away from the paper is the ramp at the lightness `paper ∓ d`, with its chroma held under `0.35 · distance from
 white`; on a dark paper the distance is `1.6 · d` and is measured from that paper. Light and dark read the same ramp.
 
-The marks of a look whose titles are on the ramp stand at places on it, which are typst-design's: a mark at 0.97, a rule at
-0.90, a mark's edge at 0.80. So by day they are 3, 10 and 20% from white, whatever the paper is. By night they are 1.6 times
-as far from the paper.
+Diamonds, and the rule of a look with coloured titles, stand at places on the ramp, which are typst-design's: a mark at
+0.97, a rule at 0.90, a mark's edge at 0.80. By day each is as far from white as the ramp is there, whatever the paper is:
+3, 10 and 20% for the maroon, and less for a lighter colour, whose ramp begins above black. By night they are 5, 16 and 32%
+above the paper.
 
 A tone that a screen cannot show has each channel cut off, as Typst does it, so one ramp is one set of colours in both.
 
@@ -402,7 +403,8 @@ The same rules were written twice, and the numbers had come apart:
 
 The first line had two causes, and only one was a number.
 
-- **Two ramps.** `Ramp::through` and typst-design's `ramp-from` are one function. Ours was given a colour read off a
+- **Two ramps.** `Ramp::through` and typst-design's `ramp-from` are one function, except for a near grey (a chroma under
+  0.006), to which ours gives a greyer light end, so that the ramp still goes through it. Ours was given a colour read off a
   picture, `oklch(0.335, 0.134, 14)`; theirs is the ramp itself: chroma 0.24 to 0.02, hue 5° to 20°.
 - **Two ways back into sRGB.** The strong tone of that ramp, `oklch(0.30, 0.174, 9.5)`, is outside sRGB. Typst cuts each
   channel off and shows `#6a001a`. Our `shown` took chroma away and would show `#5b0020`. So one file of numbers did
@@ -423,7 +425,7 @@ chosen there and the tones that come out of them:
 | the turn of the hue and the pale end of a ramp through a colour, 15° and 0.02 | defaults of `ramp-from`. Typst cannot read a default, so the file makes such a ramp and measures it |
 | the factor for quiet tones by night, 1.6 | in the body of `quiet-dark`, measured in the same way |
 | the tracking of a section's title, 0.14 em (with step 3) | the default of `label-text`, to be measured from a label with it and without it |
-| the tones that a ramp must show, by day and by night, for three of its ramps | `shade`, `quiet`, `quiet-dark` |
+| the tones that a ramp must show, by day and by night, for three of its ramps and two made by `ramp-from` | `shade`, `quiet`, `quiet-dark` |
 
 The page tracks its section titles by 0.15 em. We take 0.14, and a change of it is made in typst-design, for paper and
 page together.
@@ -514,7 +516,9 @@ goes and the parts name `ink`.
 
 Those of §2 to §7 stay. New:
 
-- For the same ramp, every tone that both designs have is the same colour, `strong` first. The test compares with the
+- For the same ramp from dark to white, every tone that both designs have is the same colour, `strong` first. A ramp
+  through a colour darker than 0.30 ends before white, and there our marks by day are lighter than typst-design's, which
+  would be mid-grey on a light paper. The test compares with the
   table of tones that the same command wrote.
 - A tone inside sRGB is shown as it is, and one outside is the one that Typst shows. That holds for every ramp that a
   look can be given. Cutting a channel off can turn the hue: the strong tone of the maroon ramp turns towards red, and

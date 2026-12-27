@@ -31,11 +31,11 @@
 #let (dark, pale) = ends(ramp-from(oklch(50%, 0.1, 100deg))).map(c => oklch(c).components())
 #let night = oklch(quiet-dark(ramps.maroon, 50%, ground: black)).components().at(0) / 50%
 
-#let tones(g) = {
+#let tones((g, ramp)) = {
   let each(tone) = "[" + (stops.fill, stops.rule, stops.line).map(t => shown(tone(g, t))).join(", ") + "]"
   (
     "Tones {",
-    "ramp: " + ramp(g) + ",",
+    "ramp: " + ramp + ",",
     "strong: " + shown(shade(g, stops.strong)) + ",",
     "day: " + each(quiet) + ",",
     "night: " + each(quiet-dark) + ",",
@@ -63,7 +63,8 @@
   "pub ramp: Ramp,\npub strong: &'static str,\npub day: [&'static str; 3],\npub night: [&'static str; 3],\n}\n",
   "#[cfg(test)]",
   number("PAPER_DARK", oklch(paper-dark).components().at(0), "The lightness of `paper-dark`, on which `night` stands."),
-  "#[cfg(test)]\npub const TONES: [Tones; 3] = [",
-  ..(ramps.maroon, ramps.sienna, ramps.blue).map(tones),
+  "#[cfg(test)]\npub const TONES: [Tones; 5] = [",
+  ..(ramps.maroon, ramps.sienna, ramps.blue).map(g => (g, ramp(g))).map(tones),
+  ..(oklch(52%, 0.19, 257deg), oklch(70%, 0.05, 140deg)).map(c => (ramp-from(c), "Ramp::through(" + colour(c) + ")")).map(tones),
   "];",
 ).join("\n")) <rust>
