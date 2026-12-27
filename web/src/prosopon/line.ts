@@ -12,11 +12,11 @@ export namespace line {
     // The stream opened, for the first time or again, and brings `things`.
     readonly opened: (things: readonly Thing[]) => void
     readonly heard: (things: readonly Thing[], whose: Whose) => void
-    // Only this device says what it holds no more.
-    readonly gone: (names: readonly Name[], whose: Whose) => void
     // The stream was given up. The program waits for the network and opens another.
     readonly lost: () => void
   }
+  // Only this device says what it holds no more.
+  type Own = Ear & { readonly gone: (names: readonly Name[], whose: Whose) => void }
 
   // How another person's program, or what carries to it, refuses a letter, and how this device does.
   type Refused = { readonly type: "Refused"; readonly words: string }
@@ -35,7 +35,7 @@ export namespace line {
 
   // What became of a letter: what the holder has of it if the post is done, and what this device signed of it.
   type Sent<No> = { readonly posted: Posted<No>; readonly things: readonly Thing[]; readonly signed: readonly Thing[] }
-  type Holder<No> = { readonly send: (letter: readonly Given[]) => Promise<Sent<No>>; readonly listen: Carrier["listen"] }
+  type Holder<No> = { readonly send: (letter: readonly Given[]) => Promise<Sent<No>>; readonly listen: (ear: Own) => () => void }
 
   type Told = { readonly letter: readonly Given[]; readonly ask: Handle; readonly send: (input: sources.Stored) => void }
 

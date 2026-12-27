@@ -283,6 +283,25 @@ browser.scene("with no room for the new beside the old, the old stays; a replace
   assert.deepEqual(await shown(browser.page), ["new"]);
 });
 
+browser.scene("a full device gives the things of a root roots of their own, because it has them", async () => {
+  const { origin } = new URL(BASE);
+  await browser.page.navigate("about:blank");
+  await browser.page.forget(origin);
+  await browser.page.quota(origin, 2000000);
+  await opens(browser.page, "ends");
+  await browser.page.evaluate("window.big = noise(1200000); undefined");
+  assert.equal(
+    await browser.page.evaluate(`(async () => {
+      const [[mark], rests] = [await roots(["mark"]), await named([big])];
+      return kept.keep([{ ...mark, rests }]);
+    })()`),
+    "Kept",
+  );
+  assert.equal(await browser.page.evaluate(`(async () => kept.replace([{ root: (await named(["mark"]))[0].name, by: await roots([big]) }]))()`), "Kept");
+  await browser.page.quota(origin, null);
+  assert.equal(await browser.page.evaluate(`device.open("ends").then(({ held }) => held.things.length === 1 && atob(held.things[0]) === big)`), true);
+});
+
 browser.scene("a replacement or a forgetting whose write the browser refuses as it is asked for leaves the old whole", async () => {
   await opens(browser.page, "refused");
   await browser.page.evaluate(`window.put = IDBObjectStore.prototype.put; window.refuses = (name) => { IDBObjectStore.prototype.put = () => { throw new DOMException("no", name); }; }`);

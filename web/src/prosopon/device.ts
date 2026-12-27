@@ -410,9 +410,11 @@ export namespace device {
         const tx = await writing()
         await changed(tx, true, async relation => {
           for (const { root, by } of replaces) {
-            if ((await got(relation.getKey([mark, root, root]))) === undefined) continue
+            const names = new Set((await got(relation.getAllKeys(under(mark, root)))).map(key => (key as [string, Name, Name])[2]))
+            if (names.size === 0) continue
             relation.delete(under(mark, root))
-            adds(tx, mark, by, bytesOf(by))
+            // What the root named is there, and a full device has no room to put it again.
+            adds(tx, mark, by, new Map([...bytesOf(by)].filter(([name]) => !names.has(name))))
           }
         })
         return "Kept"
