@@ -28,7 +28,7 @@ pub enum Weather {
 }
 
 /// The end at which clock `A` speaks. Time in the air is the world's.
-pub struct Air<A, B, T> {
+pub struct Air<A, T> {
     /// One turn in so many is sent.
     every: u64,
     late: u16,
@@ -39,7 +39,6 @@ pub struct Air<A, B, T> {
     beat: Option<(u64, Time<A>)>,
     beats: Write<Truth, Latest<Time<A>>>,
     letters: Write<Truth, Queue<Reading<A, Turn<T>>, ROOM>>,
-    to: std::marker::PhantomData<fn() -> B>,
 }
 
 /// The end at which clock `B` listens.
@@ -52,7 +51,7 @@ pub struct Ear<A, B, T> {
 
 /// A way from clock `A` to clock `B` that takes `late` milliseconds and carries one turn in `every`.
 #[must_use]
-pub fn link<A, B, T>(late: u16, every: u64) -> (Air<A, B, T>, Ear<A, B, T>)
+pub fn link<A, B, T>(late: u16, every: u64) -> (Air<A, T>, Ear<A, B, T>)
 where
     A: Clock + Copy + Send,
     B: Clock,
@@ -70,7 +69,6 @@ where
             beat: None,
             beats: put_beat,
             letters: put_letter,
-            to: std::marker::PhantomData,
         },
         Ear {
             beats,
@@ -81,7 +79,7 @@ where
     )
 }
 
-impl<A: Periodic + Copy, B, T: Copy> Air<A, B, T> {
+impl<A: Periodic + Copy, T: Copy> Air<A, T> {
     pub const fn turn(&mut self, weather: Weather) {
         match weather {
             Weather::Late(ms) => self.late = ms,
@@ -90,7 +88,8 @@ impl<A: Periodic + Copy, B, T: Copy> Air<A, B, T> {
         }
     }
 
-    /// What a part made of its turn, with the time of it. About eight times a second its time goes along as a beat.
+    /// What a part made of its turn, with the time of it. Eight to ten times a second its time goes along as a
+    /// beat, or at each turn of a slower part.
     pub fn send(&mut self, now: Tick<Truth>, turn: Tick<A>, made: Turn<T>) {
         if !turn.n().is_multiple_of(self.every) {
             return;
@@ -149,6 +148,7 @@ impl<A: Clock + Copy, B: Periodic, T> Ear<A, B, T> {
 pub struct Newest<A, B, T> {
     ear: Ear<A, B, T>,
     map: ClockMap<A, B>,
+    /// A missed turn until the first one comes.
     letter: Reading<A, Turn<T>>,
 }
 
@@ -173,7 +173,7 @@ impl<A: Clock + Copy, B: Periodic + Copy, T: Copy> Machine for Newest<A, B, T> {
             self.map.meet(pair);
         }
         while let Some(letter) = self.ear.next(turn) {
-            if letter.when().at > self.letter.when().at {
+            if letter.when().at >= self.letter.when().at {
                 self.letter = letter;
             }
         }

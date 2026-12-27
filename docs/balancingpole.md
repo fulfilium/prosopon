@@ -21,7 +21,7 @@ is here to show clocks, late readings and replay, and to find out what `clocked`
 ## The types
 
 ```rust
-/// A value with the time at which it was true. The value is private: `within` is the only way to it.
+/// A value with the time at which it was true. The value is private, and `within` is how it is taken out.
 pub struct Reading<C, T> { when: Moment<C>, value: T }
 
 /// What `within` answers. A caller has no value in the second arm, so it cannot use an old one.

@@ -51,30 +51,28 @@ pub(crate) struct Now<'a> {
 pub(crate) type Part = Box<dyn FnMut(&mut Now<'_>)>;
 
 /// A machine that hears something of the world, and whose way carries what it makes to another clock.
-pub(crate) fn part<M, B>(
+pub(crate) fn part<M>(
     who: Who,
     machine: M,
     hears: impl for<'w> Fn(&'w World) -> M::In<'w> + 'static,
-    air: Air<M::Clock, B, M::Out>,
+    air: Air<M::Clock, M::Out>,
 ) -> Part
 where
     M: Machine<Clock: Periodic + Copy + Default, Out: Copy> + 'static,
-    B: 'static,
 {
     acting(who, machine, hears, air, |_, _, _| ())
 }
 
 /// A [`part`] that does something in the world too, at each turn that it does not miss.
-pub(crate) fn acting<M, B>(
+pub(crate) fn acting<M>(
     who: Who,
     mut machine: M,
     hears: impl for<'w> Fn(&'w World) -> M::In<'w> + 'static,
-    mut air: Air<M::Clock, B, M::Out>,
+    mut air: Air<M::Clock, M::Out>,
     acts: impl Fn(&mut Now<'_>, Tick<M::Clock>, M::Out) + 'static,
 ) -> Part
 where
     M: Machine<Clock: Periodic + Copy + Default, Out: Copy> + 'static,
-    B: 'static,
 {
     let mut clock = Fixed::new(Runner::new(M::Clock::default()), MOST);
     let mut miss = 0_u16;
@@ -112,7 +110,7 @@ where
 pub struct Toy {
     world: World,
     said: Reading<Push, Told>,
-    parts: [Part; 4],
+    parts: Vec<Part>,
 }
 
 /// What is true now, and what the push last said.
@@ -141,7 +139,7 @@ impl Toy {
                     sight: Reading::new(Time::ZERO, body.cart.place),
                 },
             ),
-            parts: [
+            parts: vec![
                 part(Who::Angle, Level, |world| &world.body, lean),
                 part(Who::Picture, Camera, |world| &world.body, place),
                 part(Who::Chooser, chooser(hears_told), |_| (), word),

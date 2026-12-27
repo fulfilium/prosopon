@@ -17,7 +17,8 @@ impl<C> Moment<C> {
     }
 }
 
-/// A sample of a function of time: a value, and when it was true. [`Reading::within`] is the only way to the value.
+/// A sample of a function of time: a value, and when it was true. Whoever takes the value out says how
+/// old it may be ([`Reading::within`]); [`Reading::map`] changes it and keeps its time.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Reading<C, T> {
     when: Moment<C>,
@@ -44,10 +45,7 @@ impl<C: Clock + Copy, T> Reading<C, T> {
         Moment { at, off: 0.0 }.of(value)
     }
 
-    pub const fn when(&self) -> Moment<C>
-    where
-        C: Copy,
-    {
+    pub const fn when(&self) -> Moment<C> {
         self.when
     }
 
