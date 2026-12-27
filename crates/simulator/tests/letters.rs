@@ -44,6 +44,16 @@ proptest! {
     }
 }
 
+// A row arrives above what is read in few schedules, so this law takes all the cases.
+proptest! {
+    #[test]
+    fn what_is_in_view_holds_still(schedule in any(&[Ada, AdaToo, Bo])) {
+        let open = System::new(Relay).run([Open(Ada), Open(AdaToo), Open(Bo)]).settle();
+        // A letter is on its way, older than all that the schedule writes.
+        laws::holds_still(open.run([Act(Bo, Write("Hi")), Wait(1_000)]), &schedule);
+    }
+}
+
 /// Both pages are open and have heard each other.
 fn met() -> System<Relay> {
     System::new(Relay).run([Open(Ada), Open(Bo)]).settle()
