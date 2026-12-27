@@ -117,7 +117,14 @@ fn tenths(body: Body, schedule: &[(u64, Move)]) -> impl Iterator<Item = Vec<Show
     })
 }
 
-/// A reading of the lean, of the place or of the motor in the first 600 ms, and when it comes.
+/// What the belief is told: a member of one of its two sets.
+#[derive(Clone, Copy, Debug)]
+enum Fact {
+    Seen(Seen),
+    Met(Met),
+}
+
+/// A fact of the first 600 ms, and when it comes.
 #[derive(Clone, Copy, Debug)]
 struct Late {
     which: usize,
@@ -126,12 +133,34 @@ struct Late {
 }
 
 fn late() -> impl Strategy<Value = Late> {
-    let by = prop_oneof![4 => 1..950_u32, 1 => 1100..2000_u32];
-    (0..180_usize, by).prop_map(|(which, by)| Late { which, by })
+    // Where a clock is known to some milliseconds, so is the end of the window.
+    let by = prop_oneof![4 => 1..985_u32, 1 => 1015..2000_u32];
+    (0..220_usize, by).prop_map(|(which, by)| Late { which, by })
 }
 
-/// What the parts said in 600 ms, with the millisecond in which each was said.
-fn said() -> Vec<(u32, Seen)> {
+/// What a beat of the angle and one of the picture say at a millisecond. Their clocks run a little slow and a little fast.
+fn beats(ms: u32) -> [(u32, Fact); 2] {
+    let to = Time::ZERO + f64::from(ms) / 1000.0;
+    let from = to + -0.005;
+    let there = f64::from(ms.saturating_sub(3)) / 1000.0;
+    let (slow, fast) = (Time::ZERO + there * 0.999, Time::ZERO + there * 1.001);
+    [
+        Met::Angle(Pair {
+            there: slow,
+            from,
+            to,
+        }),
+        Met::Picture(Pair {
+            there: fast,
+            from,
+            to,
+        }),
+    ]
+    .map(|met| (ms, Fact::Met(met)))
+}
+
+/// What there is to hear of 600 ms, with the millisecond in which each was true. A map has more beats than it keeps.
+fn facts() -> Vec<(u32, Fact)> {
     fn at<C: Periodic>(n: u32) -> Time<C> {
         Time::ZERO + f64::from(n) / f64::from(C::RATE)
     }
@@ -142,36 +171,32 @@ fn said() -> Vec<(u32, Seen)> {
         let motor = Motor::Push(50.0 * wave(n));
         (n * 14, Seen::Did(Reading::new(at(n * 14), motor)))
     });
-    leans.chain(places).chain(motors).collect()
+    let seen = leans.chain(places).chain(motors);
+    let beats = (1..=20).flat_map(|n| beats(30 * n));
+    seen.map(|(ms, seen)| (ms, Fact::Seen(seen)))
+        .chain(beats)
+        .collect()
 }
 
-/// The belief after 2.6 s, when the readings come as `comes` says, and how many were refused.
-fn heard(comes: &[(u32, Seen)]) -> (Belief, u64) {
+/// The belief after 2.6 s, when the facts come as `comes` says, and how many were refused.
+fn heard(comes: &[(u32, Fact)]) -> (Belief, u64) {
     let mut estimate = Estimate::new(Body::default());
     let mut belief = estimate.at(Time::ZERO);
     for ms in 0..=2600_u32 {
         let now = Time::ZERO + f64::from(ms) / 1000.0;
-        if ms % 125 == 5 {
-            // The other two clocks run a little slow and a little fast.
-            let there = f64::from(ms - 3) / 1000.0;
-            let (from, to) = (now + -0.005, now);
-            estimate.know(Met::Angle(Pair {
-                there: Time::ZERO + there * 0.999,
-                from,
-                to,
-            }));
-            estimate.know(Met::Picture(Pair {
-                there: Time::ZERO + there * 1.001,
-                from,
-                to,
-            }));
+        let on_time = (ms > 1000 && ms % 125 == 5).then(|| beats(ms));
+        for &(_, fact) in comes
+            .iter()
+            .chain(on_time.iter().flatten())
+            .filter(|&&(at, _)| at == ms)
+        {
+            match fact {
+                Fact::Seen(seen) => estimate.hear(now, seen),
+                Fact::Met(met) => estimate.know(met),
+            }
         }
-        let mut ask = ms % 50 == 0;
-        for (_, seen) in comes.iter().filter(|&&(at, _)| at == ms) {
-            estimate.hear(now, *seen);
-            ask = true;
-        }
-        if ask {
+        // Asking settles, so both runs are asked at the same moments.
+        if ms % 20 == 0 {
             belief = estimate.at(now);
         }
     }
@@ -227,17 +252,21 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(RUNS))]
 
     /// 1. In whatever order the same readings come, inside the window, the belief is the same, bit for bit. One that is
-    /// older than the window is refused and counted once.
+    /// older than the window is refused and counted once. The beats too may come in any order until the first reading
+    /// is settled.
     #[test]
     fn order(late in prop::collection::vec(late(), 0..40)) {
-        let said = said();
-        let margin = 1000.0 * WINDOW + 50.0;
-        let (mut comes, mut in_time) = (said.clone(), said.clone());
+        let facts = facts();
+        let (mut comes, mut in_time) = (facts.clone(), facts.clone());
         for &Late { which, by } in &late {
-            comes[which].0 = said[which].0 + by;
+            let (made, fact) = facts[which];
+            comes[which].0 = match fact {
+                Fact::Seen(_) => made + by,
+                Fact::Met(_) => (made + by).min(1000),
+            };
         }
-        let refused = |which: usize| f64::from(comes[which].0 - said[which].0) > margin;
-        let count = (0..said.len()).map(|which| u64::from(refused(which))).sum::<u64>();
+        let refused = |which: usize| f64::from(comes[which].0 - facts[which].0) > 1000.0 * WINDOW;
+        let count = (0..facts.len()).map(|which| u64::from(refused(which))).sum::<u64>();
         let mut which = 0;
         in_time.retain(|_| {
             which += 1;
@@ -248,7 +277,7 @@ proptest! {
         prop_assert_eq!(refusals, count);
     }
 
-    /// 2. The motor pushes only by a lean that is as young as the push said it takes.
+    /// 2. At each of its turns the push takes only a lean that is as young as it said.
     #[test]
     fn age(body in body(), schedule in schedule()) {
         for (tenth, shown) in tenths(body, &schedule).take(30).enumerate() {
@@ -309,20 +338,17 @@ proptest! {
     /// has stopped coming it is at rest. A pole that stands stays up without the chooser.
     #[test]
     fn rest((end, body, schedule) in run()) {
-        let ends = tenths(body, &schedule)
-            .take(200)
-            .skip(TROUBLED_TENTHS)
-            .scan((0, 0), |(up, still), shown| {
-                *up = if shown.iter().all(is_up) { *up + 1 } else { 0 };
-                *still = if shown.iter().all(is_at_rest) { *still + 1 } else { 0 };
-                Some(match end {
-                    End::Up => *up >= 10,
-                    End::AtRest => *still >= 10,
-                    End::UpOrAtRest => *up >= 10 || *still >= 10,
-                })
-            })
-            .any(|ended| ended);
-        prop_assert!(ends, "not so after 20 s");
+        let (up, still) = tenths(body, &schedule)
+            .take(120)
+            .skip(110)
+            .fold((true, true), |(up, still), shown| {
+                (up && shown.iter().all(is_up), still && shown.iter().all(is_at_rest))
+            });
+        prop_assert!(match end {
+            End::Up => up,
+            End::AtRest => still,
+            End::UpOrAtRest => up || still,
+        }, "not so after 12 s");
     }
 }
 

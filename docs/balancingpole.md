@@ -12,8 +12,9 @@ is here to show clocks, late readings and replay, and to find out what `clocked`
   function of time. When it arrives is not part of it.
 - **The belief** is a function of two sets: the readings so far, and the pairs of times so far. It is the fold of the
   readings in the order of their times. Arrival order does not occur in this sentence, so law 1 says only that the code
-  means it.
-- **The map from one clock to another** is the set of pairs of times seen so far. Each pair allows an interval for every
+  means it. The window bounds what the code can do: a pair counts for the readings that are not settled yet when it comes, and a
+  reading at the very end of the window is taken or refused by what is known of its clock when it comes.
+- **The map from one clock to another** is the set of the newest 16 pairs of times. Each pair allows an interval for every
   mapped time, and the map is the intersection of these intervals: the middle is the time, half the width is the error.
 - **A turn** is one tick of a part. Its value is `Done(what the part made)` or `Missed`. The clock counts both, so a missed
   turn is an element of the stream and not a hole in it.
@@ -53,15 +54,15 @@ known counts as older, never as younger.
 
 ### The map between clocks
 
-A part sends a beat about eight times a second, on a quick lane that takes at most 2 ms or loses it. The receiver
-is promised 4 ms, for the millisecond in which the world does one thing after another and for clocks that run fast. It looks
+A part sends a beat eight to ten times a second (the chooser at each of its four turns), on a quick lane that takes at
+most 2 ms or loses it. The receiver is promised 4 ms, for the millisecond in which the world does one thing after another and for clocks that run fast. It looks
 at every turn. A beat that it sees now and did not see at its last look arrived between the two looks, so it was sent
 between `last look − 4 ms` and `now`. That interval is the pair. It stays true when the receiver itself missed turns: the
 last look is then longer ago and the interval is wider.
 
 From a pair, and a stated bound on the drift, each other moment of the sender has an interval that widens with the distance
 to the pair. The intersection of the intervals of all pairs is a maximum of lower ends and a minimum of upper ends. Both
-are exact in floating point, commute and can be repeated, so the map depends on the set of pairs and not on their order.
+are exact in floating point and commute, so the map depends on the set of pairs and not on their order.
 No rate is estimated, and a rate that wanders inside the bound does no harm.
 
 ### The belief: what was compared
@@ -181,13 +182,17 @@ written: what steps the parts in the tests is the toy itself, the same code that
 
 ## Laws, each a test with this name
 
-1. `order`: the same readings and beats, late by any amount inside the window, give the same belief as in time, bit for bit.
-   A reading older than the window is refused and counted once.
-2. `age`: whenever the motor pushes, the angle it was reckoned from is at most 50 ms old.
-3. `clocks`: a mapped time is wrong by at most the error stated with it, and that error is at most 3 ms and a
-   four-hundredth of the time in which no beat was heard.
-4. `rest`: after the last push of the finger the pole ends up, or the cart ends at rest. When the angle has
-   stopped coming, the cart ends at rest. A pole that stands stays up when only the chooser is in trouble.
+1. `order`: the same readings, late by any amount inside the window, give the same belief as in time, bit for bit, and so do
+   beats that come in another order before a reading is settled. A reading older than the window is refused and counted
+   once. The test leaves out the 15 ms on each side of the window's end, where the error of the clock decides.
+2. `age`: whenever the push part tells the motor to push, the angle it was reckoned from is at most 50 ms old. The motor
+   keeps that push for at most 20 ms when the part then misses its turns.
+3. `clocks`: a mapped time is wrong by at most the error stated with it. From the angle to the push, that error is at most
+   3 ms and a four-hundredth of the time in which no beat was heard. A part that looks less often knows less: the
+   chooser, with four looks a second, knows the push's time to about an eighth of a second.
+4. `rest`: troubles and fingers come in the first two seconds. In the twelfth second the pole is up all the time, or the
+   cart is at rest all the time. When the angle has stopped coming, the cart is at rest. A pole that stands stays up when
+   only the chooser is in trouble.
 5. `replay`: one recording, one run, with `laws::replay_is_exact`.
 6. `nothing_is_allocated` after the start, with `laws::allocations`.
 
@@ -219,8 +224,9 @@ Choosing the lateness: the tapped choice is the marked one at once, and the next
 refused, and is undone by tapping another.
 
 Two simplicities. *Behaviour*: one thing to do, one thing to choose. Drift, loss, swaps and missed turns happen on the page
-all the time and are not shown as settings, because the person need not know them. *Code*: the parts do not know of
-lateness. Only the link, the clock map and the estimate do, and each says its rule once.
+all the time and are not shown as settings, because the person need not know them. *Code*: the angle and the picture say
+nothing of time. The chooser and the push say how old a value they take, and what they do without it. How late, lost or
+badly timed the messages are is said only in the link, the clock map and the estimate, each rule once.
 
 ## Before a concept is added
 
@@ -265,10 +271,11 @@ Its repository could not be read for this. What follows rests on `design-machine
 ## Who would say what
 
 Conal Elliott: say what a belief means without the word "arrive". Edward Kmett: the pairs are a semilattice and the readings
-a set, so repeat and reorder freely. Gérard Berry and Paul Caspi: a missed turn is a value of the stream at that tick, and
+a set, so reorder freely. Gérard Berry and Paul Caspi: a missed turn is a value of the stream at that tick, and
 clocks are types. Alexis King: do not check an age, make the value unreachable without it. Justin Le: one `part` function
-for four parts. The Rust maintainers: enums and private fields, no new trait. Evan Czaplicki: `Steer` should read "if I know
-the lean, push; if not, brake".
+for the three parts that speak, and under it the `acting` that the push shares, since it also moves the motor. The Rust
+maintainers: enums and private fields, no new trait. Evan Czaplicki: `Steer` should read "if I know the lean, push; if not,
+brake".
 
 ## Order of the work
 
