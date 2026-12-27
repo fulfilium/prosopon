@@ -18,11 +18,12 @@ use prodrome::fpl::datetime_of;
 use prodrome::sign::Secret;
 use prodrome::snapshot::{Attestation, attest};
 use prosopon::kept::{Line, Thing};
+use prosopon_store::people::{People, meet, person};
+use prosopon_store::proof::Signed;
 use prosopon_store::run::Run;
-use prosopon_store::shelf::Recorded;
-use prosopon_store::signed::{Shelf, meet, person};
+use prosopon_store::shelf::{Recorded, Shelf};
 use viewtree::optic::All;
-use viewtree::replica::{Folds as _, Store as _};
+use viewtree::replica::{Folds, Store as _};
 use viewtree::state::{Holder, Part};
 use viewtree::{Node, Program};
 
@@ -34,7 +35,7 @@ const WAITING: usize = 20;
 /// Ada's copy, and the letters of Bo that have not reached it.
 #[derive(Clone)]
 pub struct Talk {
-    ada: Shelf<Said>,
+    ada: Shelf<Said, Signed, People>,
     bo: Holder,
     waiting: VecDeque<Vec<Thing>>,
 }
@@ -149,7 +150,7 @@ impl Talk {
 
     fn messages(&self) -> Result<<Said as Part>::Value, String> {
         mark("by:start");
-        let messages = self.ada.fold();
+        let messages = Folds::<Said>::fold(&self.ada);
         mark("by:end");
         messages
     }
@@ -169,7 +170,7 @@ fn row(message: &pair::Message) -> Message {
 }
 
 /// What `shelf` has to say to `holder`.
-fn said_to(shelf: &Shelf<Said>, holder: &Holder) -> Result<Vec<Thing>, String> {
+fn said_to(shelf: &Shelf<Said, Signed, People>, holder: &Holder) -> Result<Vec<Thing>, String> {
     let letters = shelf.letters()?.remove(holder).into_iter().flatten();
     Ok(letters.map(|letter| letter.thing).collect())
 }

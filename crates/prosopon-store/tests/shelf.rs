@@ -2,10 +2,11 @@
 //! leaves the value once the store refuses it. A value the store of record computed reads at the heads it names, with
 //! the person's writes those heads do not cover applied over it.
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome::composed::{self, Composed};
-use prodrome::event::{EventKind, Hash, TodoEvent, canonical, mk_created};
+use prodrome::event::{Actor, EventKind, Hash, TodoEvent, canonical, mk_created};
 use prodrome::exchange::{Letter, Place, Report};
 use prodrome::literal::Datetime;
 use prodrome::reference::Todo;
@@ -15,14 +16,17 @@ use prodrome::schema::side::Side;
 use prodrome_wasm_exports::{Opening, Replica, append};
 use proptest::collection::vec;
 use proptest::prelude::*;
-use prosopon_store::office::Office;
+use prosopon_store::objects::History;
+use prosopon_store::office::{Asks, Office};
+use prosopon_store::proof::{Session, Writer};
 use prosopon_store::run::Run;
-use prosopon_store::shelf;
-use prosopon_store::shelf::{Folded, Posted, Recorded, SERVER, Shelf, Stored, Value, genesis};
+use prosopon_store::server::{self, Posted, SERVER, Server, Stored, Value, genesis};
+use prosopon_store::shelf::{Folded, Recorded, Shelf};
 use viewtree::replica::{Answers, Computes, Reading, Store as _, Writes};
 use viewtree::state::{ObjectKey, Part, Said, Standing, Writers};
 
 type Kind = Composed<Todo>;
+type Page = Shelf<Titles, Session, Server>;
 
 /// The titles of the todos made.
 struct Titles;
@@ -64,23 +68,29 @@ impl Recorded for Titles {
 }
 
 impl Folded<Titles> for Titles {
-    fn read(replica: &Replica<Kind>) -> Result<BTreeSet<String>, String> {
-        Ok(replica.read()?.events().filter_map(Self::event).collect())
+    fn read(history: &History<'_, Kind, Session>) -> Result<BTreeSet<String>, String> {
+        Ok(history.events()?.filter_map(Self::event).collect())
     }
 }
 
-fn reading(shelf: &Shelf<Titles>, computes: &Computes<Shelf<Titles>, Titles>) -> Reading<Titles> {
+fn reading(shelf: &Page, computes: &Computes<Page, Titles>) -> Reading<Titles> {
     computes
         .read(shelf, &Writes::of(shelf).expect("the shelf reads"))
         .expect("the shelf reads")
 }
 
-fn opened() -> Shelf<Titles> {
-    Shelf::new(
+fn ada() -> Actor {
+    writer(0, "ada", 0).actor
+}
+
+fn writer(run: u8, actor: &str, epoch: u64) -> Writer<Session> {
+    Writer::session(Run::from([run; 32]), actor, epoch).expect("an actor")
+}
+
+fn opened() -> Page {
+    Shelf::open(
         &vocabulary(),
-        Run::from([1; 32]),
-        "ada",
-        0,
+        writer(1, "ada", 0),
         &genesis::<Titles>("example.test").expect("a genesis with a plain name prints"),
     )
     .expect("the genesis reads")
@@ -107,9 +117,9 @@ fn holding(held: &[&ObjectKey]) -> Stored {
     }
 }
 
-fn letter(shelf: &Shelf<Titles>) -> Posted {
+fn letter(shelf: &Page) -> Posted {
     let letters = shelf.letters().expect("the shelf reads");
-    letters[&shelf::server()].clone()
+    letters[&server::server()].clone()
 }
 
 /// What the store of record has said of a write.
@@ -118,7 +128,7 @@ fn said_of(own: &Standing) -> &Said {
 }
 
 /// What a page sends, as its script posts it.
-fn sends(shelf: &Shelf<Titles>, readings: &[&str]) -> String {
+fn sends(shelf: &Page, readings: &[&str]) -> String {
     let letter = letter(shelf);
     serde_json::json!({ "letter": letter, "readings": readings }).to_string()
 }
@@ -127,7 +137,7 @@ fn heard(answer: &str) -> Stored {
     prodrome_json::from_str(answer).expect("the answer reads")
 }
 
-fn keys(shelf: &Shelf<Titles>) -> Vec<ObjectKey> {
+fn keys(shelf: &Page) -> Vec<ObjectKey> {
     let own = shelf.own().expect("the shelf reads");
     own.into_iter().map(|own| own.key).collect()
 }
@@ -144,7 +154,7 @@ fn writes_settle_under_the_heads_and_refused_writes_leave_the_value() {
     assert_eq!(gaps(&read), BTreeMap::from([going(&first)]));
 
     shelf
-        .join(&shelf::server(), &holding(&[&first]))
+        .join(&server::server(), &holding(&[&first]))
         .expect("the store's report joins");
     assert!(read_own(&shelf, &tab).is_empty(), "the write is settled");
 
@@ -154,7 +164,7 @@ fn writes_settle_under_the_heads_and_refused_writes_leave_the_value() {
     assert_eq!(own.len(), 3, "each write is stamped after the last");
     shelf
         .join(
-            &shelf::server(),
+            &server::server(),
             &Stored {
                 refused: BTreeMap::from([(own[1].0.clone(), "No such row.".to_owned())]),
                 ..holding(&[])
@@ -189,7 +199,7 @@ fn gaps(read: &Reading<Titles>) -> BTreeMap<ObjectKey, Said> {
         .collect()
 }
 
-fn read_own(shelf: &Shelf<Titles>, computes: &Computes<Shelf<Titles>, Titles>) -> Vec<ObjectKey> {
+fn read_own(shelf: &Page, computes: &Computes<Page, Titles>) -> Vec<ObjectKey> {
     gaps(&reading(shelf, computes)).into_keys().collect()
 }
 
@@ -214,7 +224,7 @@ fn a_value_the_store_computed_reads_at_its_heads_with_the_writes_it_does_not_cov
         .expect("the answer reads back");
     assert_eq!(wire, answer);
     shelf
-        .join(&shelf::server(), &answer)
+        .join(&server::server(), &answer)
         .expect("the answer joins");
     let said = server.answered(&answer).expect("the answer reads");
     server.heard(&shelf, said).expect("the shelf reads");
@@ -243,14 +253,12 @@ fn a_value_the_store_computed_reads_at_its_heads_with_the_writes_it_does_not_cov
 fn a_write_is_still_the_persons_after_a_reload() {
     let mut office = office();
     let frame = office.frame(&[]).expect("frames");
-    let mut before: Shelf<Titles> =
-        Shelf::new(&vocabulary(), Run::from([1; 32]), "bea", 0, &frame).expect("reads");
+    let mut before: Page = Shelf::open(&vocabulary(), writer(1, "bea", 0), &frame).expect("reads");
     before.seal(&"eggs".to_owned(), 5).expect("seals");
-    office.send(&sends(&before, &[])).expect("takes");
+    office.send(&ada(), &sends(&before, &[])).expect("takes");
 
     let frame = office.frame(&[]).expect("frames");
-    let after: Shelf<Titles> =
-        Shelf::new(&vocabulary(), Run::from([2; 32]), "bea", 0, &frame).expect("reads");
+    let after: Page = Shelf::open(&vocabulary(), writer(2, "bea", 0), &frame).expect("reads");
     assert_eq!(keys(&after), keys(&before));
     assert_eq!(read_own(&after, &Computes::tab()), [], "the store has it");
 }
@@ -265,17 +273,11 @@ fn writes_from_before_the_page_opened_are_read_in_the_order_they_were_made_in() 
         .collect();
     let kept = letter(&before);
     let opening = genesis::<Titles>("example.test").expect("prints");
-    let mut after: Shelf<Titles> = Shelf::new(
-        &vocabulary(),
-        Run::from([2; 32]),
-        "ada",
-        1_000_000,
-        &opening,
-    )
-    .expect("reads");
+    let mut after: Page =
+        Shelf::open(&vocabulary(), writer(2, "ada", 1_000_000), &opening).expect("reads");
     after
         .join(
-            &shelf::server(),
+            &server::server(),
             &Stored {
                 letter: kept,
                 ..holding(&[])
@@ -291,28 +293,25 @@ fn writes_from_before_the_page_opened_are_read_in_the_order_they_were_made_in() 
 /// settles the write, and nothing the page says after it carries a text, asks for a reading or changes.
 #[test]
 fn a_page_that_holds_a_part_of_the_store_says_nothing_more_once_its_write_is_there() {
-    let mut office = Office::<Titles>::open(
-        &vocabulary(),
-        Run::from([10; 32]),
-        "example.test",
-        "ada",
-        0,
-        [],
-    )
-    .expect("the genesis prints")
-    .reading::<Titles>("titles")
-    .values_only();
-    office.receive(thousand()).expect("takes");
+    let mut office =
+        Office::<Titles>::open(&vocabulary(), writer(10, "ada", 0), "example.test", [])
+            .expect("the genesis prints")
+            .reading::<Titles>("titles")
+            .values_only();
+    office.receive(&ada(), thousand()).expect("takes");
 
     let frame = office.frame(&[]).expect("frames");
-    let mut shelf: Shelf<Titles> =
-        Shelf::new(&vocabulary(), Run::from([1; 32]), "bea", 0, &frame).expect("reads");
-    let mut server: Computes<Shelf<Titles>, Titles> = Computes::server("titles");
+    let mut shelf: Page = Shelf::open(&vocabulary(), writer(1, "bea", 0), &frame).expect("reads");
+    let mut server: Computes<Page, Titles> = Computes::server("titles");
     let write = shelf.seal(&"milk".to_owned(), 5).expect("seals");
     assert_eq!(server.asks(), Some("titles"));
-    let answer = heard(&office.send(&sends(&shelf, &["titles"])).expect("answers"));
+    let answer = heard(
+        &office
+            .send(&ada(), &sends(&shelf, &["titles"]))
+            .expect("answers"),
+    );
     assert_eq!(answer.letter.0.prints, Vec::<String>::new());
-    shelf.join(&shelf::server(), &answer).expect("joins");
+    shelf.join(&server::server(), &answer).expect("joins");
     let said = server.answered(&answer).expect("the answer reads");
     server.heard(&shelf, said).expect("the shelf reads");
     assert_eq!(keys(&shelf), [write]);
@@ -323,8 +322,8 @@ fn a_page_that_holds_a_part_of_the_store_says_nothing_more_once_its_write_is_the
     assert_eq!(after.0.prints, Vec::<String>::new());
     for _tick in 0..2 {
         assert_eq!(server.asks(), None);
-        let answer = heard(&office.send(&sends(&shelf, &[])).expect("answers"));
-        shelf.join(&shelf::server(), &answer).expect("joins");
+        let answer = heard(&office.send(&ada(), &sends(&shelf, &[])).expect("answers"));
+        shelf.join(&server::server(), &answer).expect("joins");
         let said = server.answered(&answer).expect("the answer reads");
         server.heard(&shelf, said).expect("the shelf reads");
         assert_eq!(letter(&shelf), after);
@@ -361,17 +360,17 @@ fn thousand() -> Vec<String> {
 fn a_letter_in_the_old_word_is_refused_whole_and_its_write_is_not() {
     let mut office = office();
     let frame = office.frame(&[]).expect("frames");
-    let mut shelf = Shelf::new(&vocabulary(), Run::from([1; 32]), "bea", 0, &frame).expect("reads");
+    let mut shelf = Shelf::open(&vocabulary(), writer(1, "bea", 0), &frame).expect("reads");
     shelf.seal(&"eggs".to_owned(), 5).expect("a write seals");
     let waiting = gaps(&reading(&shelf, &Computes::tab()));
 
     let old = sends(&shelf, &[]).replace("Begin(", "Report(");
-    let words = office.send(&old).expect_err("the word is gone");
+    let words = office.send(&ada(), &old).expect_err("the word is gone");
     assert!(words.contains(r#"unknown constructor "Report""#), "{words}");
     assert!(!office.read::<Titles>().expect("reads").contains("eggs"));
     assert_eq!(gaps(&reading(&shelf, &Computes::tab())), waiting);
 
-    office.send(&sends(&shelf, &[])).expect("takes");
+    office.send(&ada(), &sends(&shelf, &[])).expect("takes");
     assert!(office.read::<Titles>().expect("reads").contains("eggs"));
 }
 
@@ -387,62 +386,76 @@ fn no_bread(event: &Kind) -> Option<String> {
 }
 
 fn office() -> Office<Titles> {
-    started(Run::from([10; 32]))
+    started(10)
 }
 
 /// The store of record of the program that has this name.
-fn started(run: Run) -> Office<Titles> {
+fn started(run: u8) -> Office<Titles> {
     Office::<Titles>::open(
         &vocabulary(),
-        run,
+        writer(run, "ada", 0),
         "example.test",
-        "ada",
-        0,
         ["milk".to_owned()],
     )
     .expect("the first write prints")
-    .judging(no_bread)
+    .judging(no_bread as Asks<Titles>)
     .reading::<Titles>("titles")
 }
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(24))]
 
-    /// Two offices that took the same objects in a different order and in different batches answer the same, and no
-    /// refused write is under the heads either answers.
+    /// The writes come in any order and in any batches, and each batch comes until the office has judged all of it. The
+    /// judge is asked once about each write, what the office says then is what it says when all come at once, and no
+    /// refused write is under the heads that it answers. An office that goes on from the record asks about nothing.
     #[test]
-    fn an_office_answers_by_what_it_took_and_not_how(
+    fn an_office_judges_each_write_once_and_answers_by_what_it_judged(
         (written, shuffled) in vec(prop_oneof!["bread", "eggs", "tea"], 1..6)
             .prop_flat_map(|titles| {
-                let order: Vec<usize> = (0..=titles.len()).collect();
+                let order: Vec<usize> = (0..titles.len()).collect();
                 (Just(titles), Just(order).prop_shuffle())
             }),
         batch in 1..4usize,
     ) {
-        let mut tab: Shelf<Titles> =
-            Shelf::new(&vocabulary(), Run::from([1; 32]), "bea", 0, &office().frame(&[]).expect("frames")).expect("reads");
+        let mut tab: Page = Shelf::open(&vocabulary(), writer(1, "bea", 0), &office().frame(&[]).expect("frames")).expect("reads");
         for title in &written {
             tab.seal(title, 1).expect("seals");
         }
-        let mut sent = letter(&tab).0.prints;
-        sent.extend(genesis::<Titles>("example.test").expect("prints").letter.0.prints);
+        let sent = letter(&tab).0.prints;
         let asked = ["titles".to_owned()];
 
         let mut at_once = office();
-        at_once.receive(sent.clone()).expect("takes");
-        let mut in_batches = office();
+        at_once.receive(&ada(), sent.clone()).expect("takes");
+        let asked_about = Cell::new(0);
+        let mut in_batches = office().judging(|event: &Kind| {
+            asked_about.set(asked_about.get() + 1);
+            no_bread(event)
+        });
         let order: Vec<String> = shuffled.iter().map(|&i| sent[i].clone()).collect();
-        for part in order.chunks(batch) {
-            in_batches.receive(part.iter().cloned()).expect("takes");
+        for _each in &sent {
+            for part in order.chunks(batch) {
+                in_batches.receive(&ada(), part.iter().cloned()).expect("takes");
+            }
         }
+        // What rests on a refused write is refused with it, and is not asked about.
+        prop_assert!(asked_about.get() <= sent.len());
 
         prop_assert_eq!(in_batches.frame(&asked), at_once.frame(&asked));
-        let answer = at_once.send(&sends(&tab, &["titles"])).expect("answers");
-        prop_assert_eq!(&in_batches.send(&sends(&tab, &["titles"])).expect("answers"), &answer);
+        let answer = at_once.send(&ada(), &sends(&tab, &["titles"])).expect("answers");
+        prop_assert_eq!(&in_batches.send(&ada(), &sends(&tab, &["titles"])).expect("answers"), &answer);
+
+        let mut again = Office::open(&vocabulary(), writer(10, "ada", 0), "example.test", [])
+            .expect("opens")
+            .judging(|_: &Kind| Some("It is asked again.".to_owned()))
+            .reading::<Titles>("titles");
+        again.restore(&in_batches.record()).expect("reads");
+        prop_assert_eq!(again.record(), in_batches.record());
+        prop_assert_eq!(&again.send(&ada(), &sends(&tab, &["titles"])).expect("answers"), &answer);
+
         let answer = heard(&answer);
         let mut judged = tab.clone();
-        judged.join(&shelf::server(), &answer).expect("joins");
-        let (heads, _) = <Shelf<Titles> as Answers<Titles>>::answered(&answer, "titles").expect("reads");
+        judged.join(&server::server(), &answer).expect("joins");
+        let (heads, _) = <Page as Answers<Titles>>::answered(&answer, "titles").expect("reads");
         let covered = judged.history(&heads).expect("reads");
         for own in judged.own().expect("reads") {
             let refused = own.standing.refused().is_some();
@@ -474,13 +487,13 @@ proptest! {
         let mut again = one.clone();
         let mut told: BTreeMap<&ObjectKey, Said> = own.iter().map(|key| (key, Said::NotYet)).collect();
         for at in &once {
-            again.join(&shelf::server(), &answers[*at]).expect("joins");
+            again.join(&server::server(), &answers[*at]).expect("joins");
             let (at, words) = &said[*at];
             let now = words.map_or(Said::Has, |words| Said::Refused { words: words.to_owned() });
             told.entry(&own[*at]).and_modify(|said| *said = now.clone().max(said.clone()));
         }
         for at in picked {
-            one.join(&shelf::server(), &answers[at]).expect("joins");
+            one.join(&server::server(), &answers[at]).expect("joins");
         }
         let own = one.own().expect("reads");
         prop_assert_eq!(&own, &again.own().expect("reads"));
@@ -494,14 +507,13 @@ proptest! {
 #[test]
 fn a_store_that_comes_back_from_an_old_copy_gets_the_write_again() {
     let first = office().frame(&[]).expect("frames");
-    let mut tab: Shelf<Titles> =
-        Shelf::new(&vocabulary(), Run::from([1; 32]), "bea", 0, &first).expect("reads");
+    let mut tab: Page = Shelf::open(&vocabulary(), writer(1, "bea", 0), &first).expect("reads");
     tab.seal(&"tea".to_owned(), 1).expect("seals");
     let mut asks = |store: &mut Office<Titles>| {
-        let answer = store.send(&sends(&tab, &[])).expect("answers");
-        tab.join(&shelf::server(), &heard(&answer)).expect("joins");
+        let answer = store.send(&ada(), &sends(&tab, &[])).expect("answers");
+        tab.join(&server::server(), &heard(&answer)).expect("joins");
     };
-    let mut restored = started(Run::from([11; 32]));
+    let mut restored = started(11);
     asks(&mut office());
     asks(&mut restored);
     asks(&mut restored);

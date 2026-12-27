@@ -13,7 +13,8 @@ use prodrome::reference::Todo;
 use prodrome::schema::Schema;
 use prodrome::schema::both::Both;
 use prodrome::schema::side::Side;
-use prodrome_wasm_exports::Replica;
+use prosopon_store::objects::History;
+use prosopon_store::proof::Session;
 use prosopon_store::shelf::{Folded, Recorded};
 use viewtree::state::{Part, Writers};
 
@@ -123,11 +124,11 @@ impl Recorded for Tasks {
 impl Folded<Tasks> for Tasks {
     /// A task's title is its creation, and it stands by the latest lifecycle events: those no other lifecycle
     /// event of the task has in its past.
-    fn read(replica: &Replica<Kind>) -> Result<BTreeMap<String, Task>, String> {
-        let read = replica.read()?;
+    fn read(history: &History<'_, Kind, Session>) -> Result<BTreeMap<String, Task>, String> {
+        let nodes = history.dag().nodes().map_err(|e| e.to_string())?;
         let mut titles: BTreeMap<String, String> = BTreeMap::new();
         let mut lifecycle: BTreeMap<String, Vec<(Hash, Standing)>> = BTreeMap::new();
-        for node in read.nodes {
+        for node in &nodes {
             match node.event().and_then(Self::event) {
                 Some(Event::Add { id, title }) => {
                     titles.insert(id, title);
@@ -143,8 +144,7 @@ impl Folded<Tasks> for Tasks {
                 None => {}
             }
         }
-        let parents: BTreeMap<Hash, Vec<Hash>> = read
-            .nodes
+        let parents: BTreeMap<Hash, Vec<Hash>> = nodes
             .iter()
             .map(|n| (*n.name(), n.parents().to_vec()))
             .collect();
@@ -152,7 +152,7 @@ impl Folded<Tasks> for Tasks {
             .into_iter()
             .map(|(id, title)| {
                 let events = lifecycle.remove(&id).unwrap_or_default();
-                let before: BTreeSet<Hash> = read.dag.closure(
+                let before: BTreeSet<Hash> = history.dag().closure(
                     events
                         .iter()
                         .flat_map(|(name, _)| parents.get(name).into_iter().flatten().copied()),

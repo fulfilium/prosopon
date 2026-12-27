@@ -13,7 +13,7 @@ const [kept] = await Promise.all([device.open("recipe-box"), init({ module_or_pa
 // The scene photographs three more stores of record: `?answer=held` never answers, `?answer=offline` cannot be reached, and
 // `?answer=refused` refuses to remove a recipe, after a moment in which the page shows the removal.
 const answer = new URLSearchParams(location.search).get("answer")
-const box = new RecipesOffice(seed.drawn(), JSON.stringify(kept.held))
+const box = new RecipesOffice(seed.drawn(), "ada", JSON.stringify(kept.held))
 const office = answer === "refused" ? box.keeping() : box
 
 plain.serve("/office", async body => {
@@ -36,7 +36,7 @@ kept.hear(({ things }) => {
 plain.mount<sources.Stored | sources.Undone, Source<object>>({
   page: "recipes",
   make: flags => new RecipesPage(flags),
-  flags: () => office.flags("ada", seed.drawn(), BigInt(Date.now())),
+  flags: () => office.flags(seed.drawn(), BigInt(Date.now())),
   listen: sources.page("/office", plain.toast, { whose: "Person", pause: more.pause }),
   device: kept,
   layers: new RecipesSheets(),

@@ -12,7 +12,7 @@ const network = new EventTarget()
 Object.assign(globalThis, { addEventListener: network.addEventListener.bind(network), removeEventListener: network.removeEventListener.bind(network) })
 const online = (): boolean => network.dispatchEvent(new Event("online"))
 
-// A program that has `texts` to say and says again what the line did not take since it opened, as `signed::Shelf` does. It
+// A program that has `texts` to say and says again what the line did not take since it opened, as a shelf of signed writes does. It
 // says a letter that was refused again when the network asks, as `viewtree::live` does.
 const told = (texts: readonly string[]) => {
   const posts: { readonly things: readonly string[]; readonly answer: (posted: line.Posted) => void }[] = []

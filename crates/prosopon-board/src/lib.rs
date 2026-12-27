@@ -2,6 +2,8 @@
 //! the board's root vouches for, and the Prodrome's exchange joins the copies. `nix run .#prosopon-board` serves it.
 #![forbid(unsafe_code)]
 
+use std::collections::BTreeSet;
+
 use components::{
     Back, Field, Go, Heard, Keyed, Typed, button, button_unavailable, column, field, instant,
     label, page,
@@ -13,9 +15,10 @@ use prodrome::genesis::mk_genesis;
 use prodrome::literal::{Datetime, Value, print_literal};
 use prodrome::schema::Schema;
 use prodrome::sign::{PublicKey, Secret};
+use prosopon_store::people::{People, meet};
+use prosopon_store::proof::{Keys, Signed, Writer, added};
 use prosopon_store::run::Run;
-use prosopon_store::shelf::Recorded;
-use prosopon_store::signed::{Shelf, Writer, added, meet};
+use prosopon_store::shelf::{Recorded, Shelf};
 use viewtree::node::{Handler, Never, Tag, el};
 use viewtree::replica::Store as _;
 use viewtree::state::{Part, Writers};
@@ -27,6 +30,9 @@ const SCHEMA: &str = "Schema(key='board', events=(\
     Event(name='Written', fields=(Field(name='board', type=Text()), Field(name='at', type=Instant()), \
     Field(name='actor', type=Text()), Field(name='words', type=Text()))),), registers=(\
     Register(name='words', order=Discrete(), inflationary=False, writes=(Write(event='Written', field='words'),)),))";
+
+/// What one letter carries at most, in bytes of prints.
+const LETTER: usize = 64 << 10;
 
 /// What the board says.
 struct Words;
@@ -70,7 +76,7 @@ pub enum Who {
 #[derive(Clone)]
 pub struct Side {
     actor: &'static str,
-    shelf: Shelf<Words>,
+    shelf: Shelf<Words, Signed, People>,
     draft: String,
 }
 
@@ -98,22 +104,24 @@ impl Board {
             let writer = Writer {
                 run,
                 actor: actor(name)?,
-                secret: mine.clone(),
-                root: root.public(),
+                key: Keys {
+                    secret: mine.clone(),
+                    root: root.public(),
+                    roots: BTreeSet::new(),
+                },
                 // A press says its instant since 1970.
                 epoch: 0,
-                letter: 64 << 10,
             };
             let first = added(&start, &root, &keys);
             Ok::<_, String>(Side {
                 actor: name,
-                shelf: Shelf::new(
-                    vocabulary.clone(),
+                shelf: Shelf::among(
+                    &vocabulary,
                     writer,
                     start.clone(),
                     first,
-                    [],
                     [other.public()],
+                    LETTER,
                 ),
                 draft: String::new(),
             })
@@ -138,7 +146,7 @@ impl Board {
     /// What a copy shows: each write that no later write replaced, and when. Two where two people wrote apart.
     /// A write counts only where its writer's key, as the root gave it, signed it.
     fn read(&self, copy: &Side) -> Result<Vec<(String, Moment)>, String> {
-        let latest = copy.shelf.latest(&self.root).map_err(words)?;
+        let latest = copy.shelf.read().latest(&self.root).map_err(words)?;
         let said = latest.into_iter().filter_map(|write| {
             let at = instant_of(write.event.at()).and_utc();
             Some((Words::event(write.event)?, Moment(at.timestamp_millis())))

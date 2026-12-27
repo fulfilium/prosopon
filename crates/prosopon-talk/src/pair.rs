@@ -1,6 +1,6 @@
 //! The store of signed messages that Ada and Bo hold together, and what either has of it. The pages of this crate share it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome::declared::{Datum, Declaration, Declared};
 use prodrome::event::{Actor, Envelope, Hash};
@@ -10,11 +10,12 @@ use prodrome::literal::{Datetime, Value, print_literal};
 use prodrome::schema::Schema as _;
 use prodrome::sign::{PublicKey, Secret};
 use prodrome_json::FromJson;
+use prosopon_store::objects::History;
+use prosopon_store::people::People;
+use prosopon_store::proof::{Keys, Signed, Writer, added};
 use prosopon_store::run::Run;
-use prosopon_store::shelf::Recorded;
-use prosopon_store::signed::{Shelf, Writer, added};
+use prosopon_store::shelf::{Folded, Recorded, Shelf};
 use viewtree::Moment;
-use viewtree::replica::Folds;
 use viewtree::state::{Part, Writers};
 
 /// Each message is a key of its own, so none replaces another.
@@ -101,9 +102,9 @@ impl Recorded for Said {
     }
 }
 
-impl Folds<Said> for Shelf<Said> {
-    fn fold(&self) -> Result<BTreeMap<Place, Message>, String> {
-        let writes = self.by(self.root()).map_err(words)?;
+impl Folded<Said, Signed> for Said {
+    fn read(history: &History<'_, Declared, Signed>) -> Result<BTreeMap<Place, Message>, String> {
+        let writes = history.by(history.root()).map_err(words)?;
         let said = writes.into_iter().filter_map(|write| {
             let (_, words) = Said::event(write.event)?;
             let at = instant_of(write.event.at()).and_utc().timestamp_millis();
@@ -181,24 +182,26 @@ impl Pair {
         side: Side,
         run: Run,
         objects: Vec<Envelope<Declared>>,
-    ) -> Result<Shelf<Said>, String> {
+    ) -> Result<Shelf<Said, Signed, People>, String> {
         let writer = Writer {
             run,
             actor: actor(side)?,
-            secret: self.secret(side).clone(),
-            root: self.root.public(),
+            key: Keys {
+                secret: self.secret(side).clone(),
+                root: self.root.public(),
+                roots: BTreeSet::new(),
+            },
             // A message says its instant since 1970.
             epoch: 0,
-            letter: LETTER,
         };
         let others = [self.public(side.other())];
-        Ok(Shelf::new(
-            vocabulary()?,
+        Ok(Shelf::among(
+            &vocabulary()?,
             writer,
             self.start.clone(),
             objects,
-            [],
             others,
+            LETTER,
         ))
     }
 }

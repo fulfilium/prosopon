@@ -471,7 +471,7 @@ place and a remove that can be undone.
 *Surface:*
 
 ```rust
-#[derive(Parts)] #[store(Shelf<Books>)]
+#[derive(Parts)] #[store(Shelf<Books, Session, Server>)]
 struct State { #[place(shared = "books")] books: Books, #[place(device)] draft: Set<String> }
 
 enum Act { Draft(String), Add, Flip(BookId), Remove(BookId, Book) }

@@ -12,9 +12,10 @@ use prodrome::literal::codec::{self, Constructor, Fields, Literal, Record};
 use prodrome::literal::{Datetime, ProdromeError, Value};
 use prodrome::schema::Schema;
 use prodrome::schema::headed::{Body, Event, Stored};
-use prodrome_wasm_exports::Replica;
 use viewtree::state::{Part, Writers};
 
+use crate::objects::History;
+use crate::proof::Session;
 use crate::shelf::{Folded, Recorded};
 
 /// A record kept under a name.
@@ -220,10 +221,9 @@ impl<R: Kept> Recorded for Records<R> {
 }
 
 impl<R: Kept> Folded<Self> for Records<R> {
-    fn read(replica: &Replica<Event<Entry<R>>>) -> Result<Self::Value, String> {
-        let read = replica.read().map_err(|refusal| refusal.clone())?;
+    fn read(history: &History<'_, Event<Entry<R>>, Session>) -> Result<Self::Value, String> {
         let mut value = BTreeMap::new();
-        for change in read.events().filter_map(Self::event) {
+        for change in history.events()?.filter_map(Self::event) {
             Self::apply(&mut value, &change);
         }
         Ok(value)
@@ -238,8 +238,10 @@ mod tests {
     use viewtree::replica::Store;
 
     use super::*;
+    use crate::proof::{Session, Writer};
     use crate::run::Run;
-    use crate::shelf::{Shelf, genesis};
+    use crate::server::{Server, genesis};
+    use crate::shelf::Shelf;
 
     #[derive(Clone, Debug, PartialEq, Literal)]
     struct Count {
@@ -283,7 +285,8 @@ mod tests {
             at in 0..1000_u64,
         ) {
             let genesis = genesis::<Records<Count>>("example.test").expect("prints");
-            let mut shelf = Shelf::<Records<Count>>::new(&Constructors::default(), Run::from([1; 32]), "ada", 7, &genesis).expect("reads");
+            let ada = Writer::session(Run::from([1; 32]), "ada", 7).expect("an actor");
+            let mut shelf = Shelf::<Records<Count>, Session, Server>::open(&Constructors::default(), ada, &genesis).expect("reads");
             let write = Change { id, entry: record.map_or(Entry::Remove, Entry::Put) };
             let key = shelf.seal(&write, at).expect("seals");
             let read: Vec<_> = shelf

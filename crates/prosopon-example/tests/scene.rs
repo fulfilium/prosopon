@@ -4,6 +4,7 @@
 
 use prosopon_example::ExampleProgram;
 use prosopon_example::office;
+use prosopon_store::proof::Writer;
 use prosopon_store::run::Run;
 use serde_json::{Value, json};
 use viewtree::On;
@@ -162,6 +163,7 @@ fn a_counter_a_typeset_block_and_rows_that_keep_their_fields() {
 #[test]
 fn a_refused_task_shows_the_office_words_and_keeps_its_press() {
     let mut office = office::open(Run::from([1; 32])).expect("a store");
+    let ada = Writer::session(Run::from([2; 32]), "ada", 0).expect("an actor");
     let mut page = Browser::open();
     let texts = |page: &Browser| -> Vec<String> {
         let mut all = Vec::new();
@@ -180,7 +182,7 @@ fn a_refused_task_shows_the_office_words_and_keeps_its_press() {
     let posted = subs.last().expect("the send");
     let store = &posted["slot"];
     let sent = posted["source"].to_string();
-    let answer = office.send(&sent).expect("the office answers");
+    let answer = office.send(&ada.actor, &sent).expect("the office answers");
     let reply = json!({"type": "Stored", "ask": store, "at": 0, "whose": "Outside"}).to_string();
     let bytes = page
         .host

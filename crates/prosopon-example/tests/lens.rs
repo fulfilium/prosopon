@@ -5,8 +5,11 @@ use proptest::prelude::*;
 use prosopon_example::added::Added;
 use prosopon_example::office::{self, CLOSED};
 use prosopon_example::tasks::{Event, Tasks, vocabulary};
+use prosopon_store::office::Office;
+use prosopon_store::proof::{Session, Writer};
 use prosopon_store::run::Run;
-use prosopon_store::shelf::{Shelf, server};
+use prosopon_store::server::{Server, server};
+use prosopon_store::shelf::Shelf;
 use viewtree::laws::lens;
 use viewtree::replica::{Folds, Store as _};
 
@@ -27,12 +30,20 @@ fn event() -> impl Strategy<Value = Event> {
     ]
 }
 
+type Page = Shelf<Tasks, Session, Server>;
+
+/// The page of `actor`, over what the office holds.
+fn page(actor: &str, office: &Office<Tasks>) -> Page {
+    let writer = Writer::session(Run::from([2; 32]), actor, EPOCH).expect("an actor");
+    let frame = office.frame(&[]).expect("a frame");
+    Shelf::open(&vocabulary().expect("admits"), writer, &frame).expect("a shelf")
+}
+
 proptest! {
     #[test]
     fn law_h_for_added(log in prop::collection::vec(event(), 0..6), id in "[a-z]{1,4}") {
         let mut office = office::open(Run::from([1; 32])).expect("an office");
-        let mut other = Shelf::<Tasks>::new(&vocabulary().expect("admits"), Run::from([2; 32]), "bea", EPOCH, &office.frame(&[]).expect("a frame"))
-            .expect("a shelf");
+        let mut other = page("bea", &office);
         for (at, event) in log.iter().enumerate() {
             other.seal(event, at as u64).expect("a write seals");
         }
@@ -43,12 +54,12 @@ proptest! {
             log
         );
         let written = other.letters().expect("a letter")[&server()].0.prints.clone();
-        office.receive(written).expect("the office takes them");
-        let page = Shelf::<Tasks>::new(&vocabulary().expect("admits"), Run::from([2; 32]), "ada", EPOCH, &office.frame(&[]).expect("a frame"))
-            .expect("a shelf");
+        let bea = Writer::session(Run::from([2; 32]), "bea", EPOCH).expect("an actor");
+        office.receive(&bea.actor, written).expect("the office takes them");
+        let page = page("ada", &office);
         let add = Event::Add { title: format!("Task {id}"), id };
         prop_assert_eq!(
-            lens::<_, Added>(&page, <Shelf<Tasks> as Folds<Added>>::fold, &add),
+            lens::<_, Added>(&page, <Page as Folds<Added>>::fold, &add),
             Ok(())
         );
     }

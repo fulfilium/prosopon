@@ -5,7 +5,7 @@ use prosopon_example::added::Added;
 use prosopon_example::office::{self, ADDED};
 use prosopon_example::{Act, ExampleProgram};
 use prosopon_store::run::Run;
-use prosopon_store::shelf::SERVER;
+use prosopon_store::server::SERVER;
 use viewtree::gap::OFFLINE_UNKEPT;
 use viewtree::live::{Heard, Spoken};
 use viewtree::page::Msg;

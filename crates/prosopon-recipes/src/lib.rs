@@ -20,8 +20,10 @@ use prodrome::schema::headed::Constructors;
 use prodrome_json::FromJson;
 use prosopon::never::Never;
 use prosopon::{Keeping, Reply, ToastKind};
+use prosopon_store::proof::{Session, Writer};
 use prosopon_store::run::Run;
-use prosopon_store::shelf::{Shelf, Stored};
+use prosopon_store::server::{Server, Stored};
+use prosopon_store::shelf::Shelf;
 use serde::Serialize;
 use viewtree::Handle;
 use viewtree::gap::{Mark, Unkept};
@@ -81,7 +83,7 @@ impl Wrote {
     dead_code,
     reason = "a struct of parts names them; it is never a value"
 )]
-#[store(Shelf<Book>)]
+#[store(Shelf<Book, Session, Server>)]
 pub struct Recipes {
     #[place(shared = "book")]
     book: Book,
@@ -579,13 +581,8 @@ fn one(known: &Known<Recipes>, id: &str, recipe: &Recipe, over: &Over) -> Node<A
 
 impl Writes for Recipes {
     fn replica(flags: &Flags) -> <Self as Shared>::Replica {
-        let shelf = Shelf::new(
-            &Constructors::default(),
-            flags.run,
-            &flags.actor,
-            flags.epoch,
-            &flags.store,
-        );
+        let shelf = Writer::session(flags.run, &flags.actor, flags.epoch)
+            .and_then(|writer| Shelf::open(&Constructors::default(), writer, &flags.store));
         RecipesReplica {
             store: shelf.expect("the page's own objects"),
             book: Computes::tab(),
@@ -653,6 +650,9 @@ fn heard(input: &prosopon::Input<Never, Never, Ask, Never>) -> Option<Act> {
 }
 
 #[cfg(target_arch = "wasm32")]
+use prodrome::event::Actor;
+
+#[cfg(target_arch = "wasm32")]
 viewtree::export_element!(RecipesPage = viewtree::page::Paged<Recipes>);
 
 /// The store of record, which the page's script answers the tab with.
@@ -661,6 +661,8 @@ viewtree::export_element!(RecipesPage = viewtree::page::Paged<Recipes>);
 pub struct RecipesOffice {
     office: prosopon_store::office::Office<Book>,
     standing: &'static str,
+    /// The person who is signed in at the tab.
+    actor: Actor,
 }
 
 /// Reads JSON from the page's script.
@@ -677,13 +679,15 @@ fn json(value: &impl Serialize) -> Result<String, String> {
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
 impl RecipesOffice {
-    /// The box over `device`, which is what the device held when the page opened.
+    /// The box over `device`, which is what the device of `actor` held when the page opened.
     #[wasm_bindgen(constructor)]
-    pub fn open(run: &str, device: &str) -> Result<RecipesOffice, String> {
+    pub fn open(run: &str, actor: &str, device: &str) -> Result<RecipesOffice, String> {
+        let actor = Actor::new(actor).map_err(|error| error.to_string())?;
         let device: prosopon::Device = told(device)?;
         Ok(RecipesOffice {
-            office: office::open(run.parse()?, device.things())?,
+            office: office::open(run.parse()?, &actor, device.things())?,
             standing: office::standing(&device),
+            actor,
         })
     }
 
@@ -691,15 +695,17 @@ impl RecipesOffice {
     #[must_use]
     pub fn keeping(self) -> RecipesOffice {
         RecipesOffice {
-            office: self.office.judging(office::keeps),
+            office: self
+                .office
+                .judging(office::keeps as prosopon_store::office::Asks<Book>),
             ..self
         }
     }
 
-    /// The flags of a tab of `actor`.
-    pub fn flags(&self, actor: String, run: &str, epoch: u64) -> Result<String, String> {
+    /// The flags of a tab.
+    pub fn flags(&self, run: &str, epoch: u64) -> Result<String, String> {
         json(&Flags {
-            actor,
+            actor: self.actor.to_string(),
             run: run.parse()?,
             epoch,
             standing: self.standing.to_owned(),
@@ -721,12 +727,14 @@ impl RecipesOffice {
 
     /// Takes what the device keeps.
     pub fn receive(&mut self, things: &str) -> Result<(), String> {
-        self.office
-            .receive(office::texts(&told::<Vec<prosopon::Thing>>(things)?)?)
+        self.office.receive(
+            &self.actor,
+            office::texts(&told::<Vec<prosopon::Thing>>(things)?)?,
+        )
     }
 
     pub fn send(&mut self, body: &str) -> Result<String, String> {
-        self.office.send(body)
+        self.office.send(&self.actor, body)
     }
 
     /// Answers a send that was not kept.

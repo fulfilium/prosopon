@@ -68,7 +68,7 @@ await init({ module_or_path: new URL("./example_bg.wasm", import.meta.url) })
 // a page of reads with a 403 and its words, which is how the page shows the server's own refusal; `?answer=held-closed`
 // does so for one of them alone, the number of things held.
 const OFFICE = "/office"
-const office = new ExampleOffice(seed.drawn())
+const office = new ExampleOffice(seed.drawn(), "ada")
 const reach = globalThis.fetch.bind(globalThis)
 let answered = false
 const answeredPaths = new Set<string>()

@@ -1,9 +1,10 @@
 # A shelf and its holders
 
-Design note for row `shelfpeer`. All of it is written. Two shelves hold a store: `prosopon_store::shelf::Shelf` in a
-page with a server, and `prosopon_store::signed::Shelf` where the writers sign and nobody judges. "Where the code
-departs from the first note" says what came out otherwise. "One trait over the two shelves", at the end, says what a page
-reads of them now, and takes back this note's sentence that no trait fits both.
+All of this is written. One shelf holds a store,
+`prosopon_store::shelf::Shelf<R, P, O>`. `P` says who proves a write, and `O` who is at the other end: a server that
+judges, or people who do not. `docs/kept-signed-judged.md` has the reasons. Below, "a page with a server" is the setting
+`Session, Server`, and "a signing shelf" is `Signed, People`. "What a page reads of a shelf", at the end, says what the
+settings share.
 
 ## The question
 
@@ -60,8 +61,8 @@ drops a text that is no object without dropping the ones beside it.
 **An unknown state is not written as known (King).** The runtime used to break this: `Gap::KeptHere` was computed from
 `Network::Offline`, and the page then said "Your changes are kept on this device", which no device had reported. The
 line is now a reading of `with(x)`. `gap::offline(waiting, device)` says "kept on this device" only when the device is
-among the holders of every write that waits. A page with a server keeps no unsent write yet (choice 1), so there the
-device never is.
+among the holders of every write that waits. A page that writes under a session keeps no unsent write (choice 1), so
+there the device never is.
 
 ## A page that holds a part of the store
 
@@ -112,7 +113,7 @@ pub enum Holder { Device, Other(String) }
 pub struct Write<'a, E> { pub name: Hash, pub event: &'a E }
 
 /// The store that one genesis begins, as the holder of one key has it.
-pub struct Shelf<R: Recorded> { /* what it holds with its proofs, a Peer and a part for each other program, the secret, the device's part */ }
+pub struct Shelf<R: Recorded, P: Proves, O> { /* the writer, what it holds with its proofs, the device's part, what the other end has */ }
 ```
 
 What a signing shelf answers:
@@ -133,7 +134,7 @@ than 32 tips writes a snapshot over them, and its report stays short.
 alone is not enough: a second try does not rest on the write that the server refused, and still it is the later one.
 
 **A reading knows whose words it reads.** `by(root)` gives the events that one root key proves. Each key is read alone,
-because with two in one list each could speak for the other. `new` takes the keys that a shelf reads under, because the
+because with two in one list each could speak for the other. `Keys` has the keys that a shelf reads under, because the
 shelf keeps a proof for each. For another key there is nothing to read.
 
 **`Recorded` has the way back.** `own` as a reading needs the event out of the stored form, which is
@@ -224,8 +225,7 @@ shelf.
 - **Edward Kmett** sees a product of joins, and takes the last report out of it because it can shrink.
 - **Mark Miller** makes the signing key the holder's name, and gives a stranger an answer but no belief.
 - **Alexis King** deletes `KeptHere`, and computes names from texts instead of accepting them.
-- **Justin Le** looks for one trait over the two shelves, finds no function that would be generic in it, and writes
-  none. (There is one now: the page runtime. See the end.)
+- **Justin Le** wants a setting only where a function is generic in it: `seal`, `own`, `letters` and `join` are.
 - **The Rust maintainers** keep `Peer`, `Report` and `Letter` the Prodrome's own types, with no wrapper here.
 
 ## Choices for the reviewer
@@ -245,10 +245,8 @@ shelf.
 
 ## Where the code departs from the first note
 
-- **No `Hand`, and no second type parameter on `Shelf`.** The first note had one shelf over a trait with two
-  instances. Sealing, reading and judging are different in the two, and so is the type of the other program. No
-  function would have been generic in the hand. What the two shelves share is the Prodrome's `Peer`, `Report` and
-  `Letter`, and the meaning of `with(x)`.
+- **The first note's `Hand` is `Proves`.** For a time there were two shelves, because the two letters differ. The letter
+  and the answer now belong to the setting (`Believes`), and the rest is written once.
 - **No `Facts`.** What a device keeps already has a type, `prosopon::kept::Thing`.
 - **The board moved too.** It kept signed events by hand. It now states its schema, its keys and its drafts.
 
@@ -264,8 +262,8 @@ the shelf now keeps its proofs.
 
 ## What one more message costs
 
-The row `shelfreadsnew` asks whether a person feels that a letter with one message makes a long talk read everything
-again. The bar: at 1,000 messages, `by` takes more than 100 ms, in which the page answers no press. It took 292 ms, so
+Does a person feel that a letter with one message makes a long talk read everything
+again? The bar: at 1,000 messages, `by` takes more than 100 ms, in which the page answers no press. It took 292 ms, so
 the shelf now keeps its proofs.
 
 Measured from a press that takes the next letter to the frame that shows its message (`total`), in `prosopon-talk`, in
@@ -315,10 +313,10 @@ The second:
 The test was that the chat then has no set of names of its own, no comparison of letters, and no file that writes to the
 browser's storage.
 
-## One trait over the two shelves
+## What a page reads of a shelf
 
-The function that is generic in the two shelves is the runtime of a page (`viewtree::page`), and the trait is
-`viewtree::replica::Store`. A page reads the same thing from both, a write's standing:
+The runtime of a page (`viewtree::page`) reads any store through the trait `viewtree::replica::Store`. A page reads the
+same thing in each setting, a write's standing:
 
 ```text
 has       :  Holder -> Set Event
@@ -332,12 +330,15 @@ comes twice, change nothing.
 A store gives a letter for each holder (`letters`) and takes what a holder said (`join`). The runtime keeps one source
 for each holder, and starts it again when its letter changes. So a page never sends, keeps or repeats anything.
 
-| | `shelf::Shelf` | `signed::Shelf` |
+| | `Session, Server` | `Signed, People` |
 |---|---|---|
 | holders besides this program | the server | the device, and each person whose reports the shelf believes |
 | a letter | what the server's last report lacks | things: for the device those it has not kept, for a person letters of the Prodrome |
 | an answer | the server's letter, and what it refused | `prosopon::Line`: the line opened, brought things, or took things |
 | who refuses | the server | nobody |
+
+`Signed, Server` has the device's half of the second column and the server's half of the first: the device keeps each
+write, and the server judges it.
 
 What this replaced: `taken`, `said`, `Stands` and `Gap`, which were `Standing` for one judge; and in a program of two
 people, its own code for what to keep, what to post, and what the relay answered. On the page's side of the browser,
