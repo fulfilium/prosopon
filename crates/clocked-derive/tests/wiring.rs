@@ -1,5 +1,5 @@
 //! What a machine says of its wiring is what it does: the delay that it describes from each input is the delay that is
-//! measured, for the derive's forms and for the pieces of `clocked`, over parts of 0 to 8 ticks of delay and parts that
+//! measured, for the derive's forms and for the pieces of `clocked` that take an input, over parts of 0 to 8 ticks of delay and parts that
 //! give nothing of what they hear. A struct whose parts hear each other steps as its equations written by hand.
 
 use std::num::NonZeroUsize;

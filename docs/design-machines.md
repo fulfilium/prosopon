@@ -166,7 +166,8 @@ equations of the step with what the parts do forgotten. A delay is `After(n)` ti
 and of two paths the shorter counts. A machine written by hand says nothing and is a box that answers at once. One that
 holds a `Prev` or a `DelayLine` says its delay in `wiring`, or the description is too short, which
 `laws::delay_is_as_described` finds. The derive writes step and description from one declaration, `Pipe`, arrays,
-`Together`, `Pool`, `Keyed`, `Layers` and `Stack` write theirs beside their step, and the law holds the two together.
+`Together`, `Pool` and `Keyed` write theirs beside their step, and the law holds step and description together for
+those. `Layers` and `Stack` describe what they hold as a router that answers at once, which no test puts to the law.
 With an array or a record on one wire, or a function that ignores a name, the described delay can be shorter than the
 measured one, never longer. A queue's reading end is a machine, and `Arrivals` puts a queue before a machine: at each
 tick the machine hears, as a slice, the oldest values that are due, at most the queue's length of them.

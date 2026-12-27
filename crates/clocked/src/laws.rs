@@ -280,7 +280,9 @@ pub fn fixed_step_ignores_the_split<C: Periodic>(make: impl Fn() -> Fixed<C>, el
 /// `changed` in the place of `input[at]`, and the first output that differs is as many ticks later as
 /// [`Wiring::delay`](crate::Wiring::delay) said of `from`; none differs where it said never, or said a delay that ends
 /// past `input`. Give a change that the machine can hear, and `input` long enough after `at` for the delays that the test
-/// is about.
+/// is about. It asks for the measured delay exactly, and a description can rightly be shorter than that: where an array
+/// or a record goes on one wire, a function ignores a name, or a machine is described as a router. A change that goes
+/// that way fails here.
 pub fn delay_is_as_described<'a, M>(
     mut make: impl FnMut() -> M,
     input: &[M::In<'a>],
