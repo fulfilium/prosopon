@@ -32,7 +32,7 @@ impl Room {
 // update
 Msg::Talk(msg) => if let Some(room) = stage.room_mut() { room.talk.step(msg) },
 Msg::Send(at) => room.talk.step(live::Msg::Write(Update::over::<TalkSaid>([Says::Said { text }]), at)),
-Msg::TryNow => room.talk.step(live::Msg::Heard(Spoken::Other(room.them(), Heard::Online))),
+Msg::TryNow => room.talk.step(live::Msg::Try),
 
 // subscriptions
 let talk = room.talk.sources().map(|slot| Slot::Talk(room.seat.id(), slot), |source| Sub::Talk(room.seat.mail(), source));
@@ -58,7 +58,7 @@ What the talk no longer has, compared with the application at the head of its dr
 **Meaning.** The shared parts of a state, while they run, are a machine:
 
     start : Replica → Live
-    step  : Live → Msg → Live            Msg = Write(event, instant) + Undo(instant) + Heard(what a holder said)
+    step  : Live → Msg → Live            Msg = Write(event, instant) + Undo(instant) + Try + Heard(what a holder said)
     known, sources, unanswered, device, other : Live → …     readings
 
 `Live<S>` depends on the state `S: Shared` alone. It has no act, view, effects or clock, because none of them are shared. A write is given with its instant, since the program that holds the clock is the one that writes.
@@ -77,10 +77,9 @@ and when a message `j m` changes nothing in a state that has no talk. In words: 
 
 **What the maps must be.** `Subs::map(slot, source)` keeps identity and composition, and `diff (map a) (map b) = map (diff a b)`, so putting a talk into a case never restarts a source. That holds when `slot` and `source` are injective and `slot` keeps the order, as the constructor of a case does. Effects are a `Vec` and need no map, and `Node::map` exists.
 
-**Why not `clocked::Machine`: tried and counted.** It is the same idea. Its clock exists: a write, an Undo and a holder's answer are each one tick of `clocked::Events`. Its sources need not be an output, because `Readout` is the trait for what is read between two steps. So I wrote `impl Machine` and `impl Readout for Live<S>` with `Out = ()`, and ran the laws of `clocked` on the toy store of `tests/live.rs`. `replay_is_exact`, `reading_is_pure`, and `locality` on a derived sum all passed. It came out longer and harder to use, so `Live` keeps the shape (`start`, `step`, readings) and not the trait:
+**Why not `clocked::Machine`: a page has no tick to give.** It is the same idea, so I tried it: `impl Machine` and `impl Readout for Live<S>` with `Clock = Events` and `Out = ()`. `replay_is_exact`, `reading_is_pure`, and `locality` on a derived sum all passed on the toy store of `tests/live.rs`. But only a `Runner` makes a tick, and a page cannot own one: `Hosted` asks that a model is `Clone`, and a `Runner` is not, because two copies would both make tick `n`. The trial made a new runner for each step, so every tick was tick 0, and that is not true. The honest place for the tick is `Runtime`, which would hand it to the `update` of every program; that is work of its own. So `Live` keeps the shape (`start`, `step`, readings) and not the trait. What the trial cost beside that:
 
 - **Lines.** `live.rs` and `page.rs` grow by 66 and lose 10. `Machine` alone is 10 of the 56 more. The rest is `Readout`: it answers with one owned value, so it needs a struct of the five readings with `Debug` and `PartialEq` by hand, and it copies what `known` lends.
-- **The tick.** Only a `Runner` makes one, so whoever steps a `Live` owns a `Runner<Events>`. In the model of a page this does not compile: `Hosted` asks that a model is `Clone`, and a `Runner` is not, because two copies would both make tick `n`. The count above makes a new runner for each step, so each tick is tick 0, which is not true. The honest place is `Runtime`, which would hand a tick to the `update` of every program, and `Live` would not read it.
 - **An application** writes `runner.step(&mut talk, msg)` for `talk.step(msg)`, depends on `clocked`, and has the same trouble with its model.
 - **`Paged`** cannot take every step through the trait. A page whose clock is one of its parts reads the instant before each change of one write, and `live::Msg::Write` holds one instant.
 - **The derive.** `#[derive(Part)]` on an enum does not fit here. Each variant must hold one part, so the case with nobody needs a machine that hears nothing (21 lines), and the talk needs a wrapper (25 lines) because a `Part` is lent a store. A `Part` is also a `Reset`, which goes back to rest without an allocation. The rest of a `Live` is the replica it began with, so its reset allocates and `reset_is_fresh` fails. The sum does not have the program's slots, so `locality` does not see the second line of the law, `sources (i t) = map k l (sources t)`, and the test written by hand has to stay.
@@ -93,23 +92,25 @@ and when a message `j m` changes nothing in a state that has no talk. In words: 
 
 ## 2. What is known of each holder
 
-**Meaning.** For each holder there is one value, which is what its line last said:
+**Meaning.** For each holder there is one value, which is what its line last said, and whether the person asked for a try after that:
 
 ```rust
 /// What was wrong with a holder. `W` is why it takes nothing.
 pub enum Fault<W> { Away, Garbled, Refused(W) }
 
-/// Where a holder is, as its source last said it.
+/// Where a holder is, as a page reads it.
 pub enum Reach<W> { Here, Failed(Fault<W>), Trying(Fault<W>) }
 ```
 
-`Here` is a holder of which nothing has failed since it last answered. `Trying` is one that is asked again after a fault, and it keeps the fault. `W` differs between the device and the others, because they cannot refuse for the same reasons. The device has `Unkept { NoRoom, Barred }`; another holder has its own words. `Live` holds one `Reach<Unkept>` for the device and a `Reach<String>` for each other holder. What a holder says is a `Spoken`: `Device(Heard<A, Unkept>)` or `Other(name, Heard<A, String>)`. So a device that answers with a server's words, or a server that is `Barred`, cannot be written, and no program guesses the kind from the words. A host speaks before anybody knows which holder a source is for, so `live::Slot::hears` is the one place where its reason becomes the holder's own, or nothing.
+`Here` is a holder of which nothing has failed since it last answered. `Trying` is one that the person asked to try again after a fault (`live::Msg::Try`, a press on "Try now"), and it keeps the fault. `W` differs between the device and the others, because they cannot refuse for the same reasons. The device has `Unkept { NoRoom, Barred }`; another holder has its own words. `Live::device` reads as a `Reach<Unkept>` and `Live::other(name)` as a `Reach<String>`. What a holder says is a `Spoken`: `Device(Heard<A, Unkept>)` or `Other(name, Heard<A, String>)`. So a device that answers with a server's words, or a server that is `Barred`, cannot be written, and no program guesses the kind from the words. A host speaks before anybody knows which holder a source is for, so `live::Slot::hears` is the one place where its reason becomes the holder's own, or nothing.
+
+**Who asked for a try.** The page tries again by itself every five seconds, and the person can ask with a press. The two post the same letter, but only the press is something that the person waits for. So a try that nobody asked for reads as `Failed` with its fault, and no page has to know that it runs. The law: *from a fault to the holder's next answer, what is read of it changes only by a press.* `what_is_wrong_with_a_holder_stands_until_it_answers` in `crates/viewtree/tests/live.rs` holds it, for the device and for another holder. `Trying` does not carry a `viewtree::Whose`: then each page would have to draw `Trying(Outside, fault)` as `Failed(fault)`, and could forget to. A press asks every holder that failed, since the person knows of no holder by name.
 
 **Things of the device that do not read.** They are heard like any answer, and the page goes on. The foot says "This device kept something that this page cannot read, so it may be missing here.", which is not the line for a lost connection. A message written then is not shown as kept until the device took it. `a_device_whose_things_do_not_read_is_told_as_that` in `crates/viewtree/tests/page.rs` holds both. `Garbled` comes from an answer whose JSON does not read, and from things that a judged shelf cannot take. A `signed::Shelf` still leaves out, one by one, each thing that is no object of its store, because a device holds the application's own things as well.
 
 This replaces the set `away` and the `Option` `unkept`. Everything that was read from those two is derived:
 
-- `KnownPart::network`, which rows use, is offline from when another holder did not answer, or answered with what does not read, until it answers. A try is not an answer, so "Offline" does not leave and come back at each try. `what_is_wrong_with_a_holder_stands_until_it_answers` in `crates/viewtree/tests/live.rs` states it: a try changes nothing that is read.
+- `KnownPart::network`, which rows use, is offline from when another holder did not answer, or answered with what does not read, until it answers. A try is not an answer, so "Offline" does not leave and come back at each try.
 - When a server refuses the whole letter, the foot says the server's own words while a write waits, and not "Offline": the connection works, and only the server knows the reason.
 - The foot's line about a refused keep stands while the device's fault is `Refused`, also while it is asked again, and one of the person's writes has no holder. The line of a device that does not read stands through a try in the same way. So neither line blinks every five seconds.
 
@@ -121,7 +122,7 @@ This replaces the set `away` and the `Option` `unkept`. Everything that was read
 
 **(a) A refused letter closed the stream.** A holder that refused was told `Wait`, and `line.of` closed the stream when no letter followed. The phone then heard nothing until `sources.online` spoke.
 
-`Syncing` has three cases. `Send` posts, `Wait` is for a holder that is `Away`, and `Listen` is for one that refused: the stream stands, nothing is posted, and `sources.online` runs beside it, so a try comes as often as for one that is away. The rule: *a letter that was refused is not posted again until the person or the network asks for a try, and a letter that differs from it is posted at once.* To know that a letter differs, `Listen` holds the letter that was refused, on the Rust side only. A refusal is of one letter, so when the letter becomes another one the holder is `Trying`, and what the holder brings meanwhile does not take the refusal back. A server that judges brings nothing until it is asked, so its source treats `Listen` as `Wait`; a write made after its refusal is sent at once there too.
+`Syncing` has three cases. `Send` posts, `Wait` is for a holder that is `Away`, and `Listen` is for one that refused: the stream stands, nothing is posted, and `sources.online` runs beside it, so a try comes as often as for one that is away. The rule: *a letter that was refused is not posted again until the person or the network asks for a try, and a letter that differs from it is posted at once.* To know that a letter differs, `Listen` holds the letter that was refused, on the Rust side only. A refusal is of one letter, so when the letter becomes another one it is sent, though the holder reads as `Failed` until it answers, and what the holder brings meanwhile does not take the refusal back. A server that judges brings nothing until it is asked, so its source treats `Listen` as `Wait`; a write made after its refusal is sent at once there too.
 
 *It does not post in a circle.* The number of posts is at most the number of tries and of changes of the letter, also when each answer is a refusal and the stream brings things meanwhile. Two tests hold it: `a_letter_is_sent_once_for_each_change_and_each_try` in `crates/viewtree/tests/live.rs`, for what the program tells the line, and "a refused letter is posted again only for a try" in `web/test/line.test.ts`, for what the line posts, in every order of five steps. A refusal of a letter that the program no longer sends is not told: the line posts the letter that there is now.
 
@@ -179,7 +180,8 @@ An ordinary page: "Offline" stands until the server answers, where it left and c
 | just tapped | the message in the list, and the box empty |
 | on its way | the same |
 | kept, and the relay out of reach | "away", in the application's words, with "Try now" |
-| tried again | "Trying…" |
+| tried again by the page itself | the same words, which stand still |
+| "Try now", tapped | "Trying…", until the relay answers or fails |
 | the relay refuses the letter | "Not sent." with "Try now"; **new:** the other person's messages still come in |
 | the device keeps nothing | that there is no room, or that the browser does not let it, never the wrong one of the two |
 | done | "Arrived" |

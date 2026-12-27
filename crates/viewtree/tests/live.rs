@@ -6,8 +6,8 @@
 //! 3. What was asked for one talk is not heard by the next one, when one message puts the second in the place of the
 //!    first and both speak to a holder of the same name.
 //! 4. A letter that was refused is not sent again until the network asks for a try, and another letter is sent at once.
-//! 5. A try changes nothing that is read, and a write does not take the words at the foot away: what was wrong with a
-//!    holder stands until that holder answers.
+//! 5. From a fault to the holder's next answer, what is read changes only by a press: a try that nobody asked for changes
+//!    nothing, a write does not take the words at the foot away, and a press reads as `Trying` with the same fault.
 
 mod toy;
 
@@ -179,6 +179,7 @@ enum Step {
     Mark(u8, u64),
     Undoably(u8, u64),
     Undo(u64),
+    Try,
     Heard(Heard<toy::Answer, String>),
     Device(Heard<toy::Answer, Unkept>),
 }
@@ -191,6 +192,7 @@ impl Step {
                 live::Msg::Write(Update::undoable::<TalkMarks>("Marked.", [(row, row)]), at)
             }
             Self::Undo(at) => live::Msg::Undo(at),
+            Self::Try => live::Msg::Try,
             Self::Heard(heard) => live::Msg::Heard(Spoken::Other(RECORD.to_owned(), heard)),
             Self::Device(heard) => live::Msg::Heard(Spoken::Device(heard)),
         }
@@ -230,6 +232,7 @@ fn step() -> impl Strategy<Value = Step> {
         3 => (row(), 0u64..99).prop_map(|(row, at)| Step::Mark(row, at)),
         1 => (row(), 0u64..99).prop_map(|(row, at)| Step::Undoably(row, at)),
         1 => (0u64..99).prop_map(Step::Undo),
+        1 => Just(Step::Try),
         3 => heard(&WORDS).prop_map(Step::Heard),
         2 => heard(&[Unkept::NoRoom, Unkept::Barred]).prop_map(Step::Device),
     ]
@@ -284,7 +287,7 @@ proptest! {
             let was = told(&talk);
             // An answer of a holder that was away shows that it is there.
             let tried = match &step {
-                Step::Heard(Heard::Online) => true,
+                Step::Heard(Heard::Online) | Step::Try => true,
                 Step::Heard(Heard::Took(_)) => was == Syncing::Wait,
                 Step::Heard(Heard::Garbled | Heard::Unreached | Heard::Refused(_))
                 | Step::Mark(..)
@@ -305,20 +308,40 @@ proptest! {
     }
 }
 
+/// Where a holder is once the person asked for a try.
+fn pressed<W>(reach: Reach<W>) -> Reach<W> {
+    match reach {
+        Reach::Here => Reach::Here,
+        Reach::Failed(fault) | Reach::Trying(fault) => Reach::Trying(fault),
+    }
+}
+
 proptest! {
     #[test]
     fn what_is_wrong_with_a_holder_stands_until_it_answers(steps in prop::collection::vec(step(), 0..40)) {
         let mut talk = talk();
+        let foot = |talk: &Live<Talk>| talk.waits().map(str::to_owned);
+        let device = |talk: &Live<Talk>| talk.device().expect("the toy store never fails");
+        let other = |talk: &Live<Talk>| talk.other(RECORD).expect("the toy store never fails");
         for step in steps {
-            let was = (talk.waits().map(str::to_owned), read(&talk));
+            let (words, shown) = (foot(&talk), read(&talk));
+            let (kept, record) = (device(&talk), other(&talk));
             talk.step(step.clone().msg());
-            let now = (talk.waits().map(str::to_owned), read(&talk));
             match step {
-                Step::Heard(Heard::Online) | Step::Device(Heard::Online) => prop_assert_eq!(now, was),
-                Step::Mark(..) | Step::Undoably(..) | Step::Undo(_) => {
-                    prop_assert!(was.0.is_none() || now.0.is_some(), "{was:?}, then {now:?}");
+                Step::Heard(Heard::Online) | Step::Device(Heard::Online) => {
+                    prop_assert_eq!((foot(&talk), read(&talk)), (words, shown));
+                    prop_assert_eq!((device(&talk), other(&talk)), (kept, record));
                 }
-                Step::Heard(_) | Step::Device(_) => {}
+                Step::Try => {
+                    prop_assert_eq!((foot(&talk), read(&talk)), (words, shown));
+                    prop_assert_eq!((device(&talk), other(&talk)), (pressed(kept), pressed(record)));
+                }
+                Step::Mark(..) | Step::Undoably(..) | Step::Undo(_) => {
+                    prop_assert!(words.is_none() || foot(&talk).is_some(), "{words:?} went");
+                    prop_assert_eq!((device(&talk), other(&talk)), (kept, record));
+                }
+                Step::Heard(_) => prop_assert_eq!(device(&talk), kept),
+                Step::Device(_) => prop_assert_eq!(other(&talk), record),
             }
         }
     }
@@ -339,11 +362,9 @@ fn a_holder_refuses_for_its_own_reasons() {
         talk.step(live::Msg::Heard(spoken.expect("its own reason")));
     }
     let full = || Fault::Refused(Unkept::NoRoom);
-    assert_eq!(talk.device(), Ok(&Reach::Failed(full())));
+    assert_eq!(talk.device(), Ok(Reach::Failed(full())));
     let no = Fault::Refused("No.".to_owned());
-    assert_eq!(talk.other(RECORD), Ok(&Reach::Failed(no)));
-    talk.step(live::Msg::Heard(Spoken::Device(Heard::Online)));
-    assert_eq!(talk.device(), Ok(&Reach::Trying(full())));
+    assert_eq!(talk.other(RECORD), Ok(Reach::Failed(no)));
 }
 
 fn subs(host: &mut Host<Hall>) -> Value {

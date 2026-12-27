@@ -148,37 +148,64 @@ pub enum Fault<W> {
     Refused(W),
 }
 
-/// Where a holder is, as its source last said it.
+/// Where a holder is, as a page reads it. From a fault to the holder's next answer it changes only when the person asks
+/// for a try: one that nobody asked for reads as its fault.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Reach<W> {
     /// Nothing has failed since it last answered, or since the shared parts began.
     Here,
     Failed(Fault<W>),
-    /// It is asked again after this, and has not answered. One that refused a letter is asked again at once when there
-    /// is another letter.
+    /// The person asked for a try ([`Msg::Try`]) after this, and the holder has not answered.
     Trying(Fault<W>),
 }
 
-impl<W> Reach<W> {
-    /// Where the holder is after its source said `heard`. `take` takes an answer. What a holder brings does not take
-    /// back that it refused the letter.
+/// How a holder is spoken to, as its source last said it.
+#[derive(Clone)]
+enum Line<W> {
+    Here,
+    /// It is left alone until a try.
+    Rests(Fault<W>),
+    /// It is asked again after this, and the person did not ask for that. One that refused a letter is asked again at
+    /// once when there is another letter.
+    Retried(Fault<W>),
+    /// The person asked for a try after this.
+    Asked(Fault<W>),
+}
+
+impl<W> Line<W> {
+    /// The line after its source said `heard`. `take` takes an answer. What a holder brings does not take back that it
+    /// refused the letter.
     fn after<A>(self, heard: Heard<A, W>, take: impl FnOnce(A) -> Result<(), String>) -> Self {
         match heard {
             Heard::Took(answer) => match (take(answer), self) {
-                (Ok(()), Self::Failed(Fault::Refused(why))) => Self::Failed(Fault::Refused(why)),
+                (Ok(()), Self::Rests(Fault::Refused(why))) => Self::Rests(Fault::Refused(why)),
                 (
                     Ok(()),
-                    Self::Here | Self::Trying(_) | Self::Failed(Fault::Away | Fault::Garbled),
+                    Self::Here
+                    | Self::Retried(_)
+                    | Self::Asked(_)
+                    | Self::Rests(Fault::Away | Fault::Garbled),
                 ) => Self::Here,
-                (Err(_), _) => Self::Failed(Fault::Garbled),
+                (Err(_), _) => Self::Rests(Fault::Garbled),
             },
-            Heard::Garbled => Self::Failed(Fault::Garbled),
-            Heard::Unreached => Self::Failed(Fault::Away),
-            Heard::Refused(why) => Self::Failed(Fault::Refused(why)),
-            Heard::Online => match self {
-                Self::Here => Self::Here,
-                Self::Trying(fault) | Self::Failed(fault) => Self::Trying(fault),
-            },
+            Heard::Garbled => Self::Rests(Fault::Garbled),
+            Heard::Unreached => Self::Rests(Fault::Away),
+            Heard::Refused(why) => Self::Rests(Fault::Refused(why)),
+            Heard::Online => self.retried(),
+        }
+    }
+
+    fn retried(self) -> Self {
+        match self {
+            Self::Rests(fault) => Self::Retried(fault),
+            Self::Here | Self::Retried(_) | Self::Asked(_) => self,
+        }
+    }
+
+    fn asked(self) -> Self {
+        match self {
+            Self::Here => Self::Here,
+            Self::Rests(fault) | Self::Retried(fault) | Self::Asked(fault) => Self::Asked(fault),
         }
     }
 
@@ -186,16 +213,27 @@ impl<W> Reach<W> {
     fn fault(&self) -> Option<&Fault<W>> {
         match self {
             Self::Here => None,
-            Self::Failed(fault) | Self::Trying(fault) => Some(fault),
+            Self::Rests(fault) | Self::Retried(fault) | Self::Asked(fault) => Some(fault),
+        }
+    }
+
+    fn reach(&self) -> Reach<W>
+    where
+        W: Clone,
+    {
+        match self {
+            Self::Here => Reach::Here,
+            Self::Rests(fault) | Self::Retried(fault) => Reach::Failed(fault.clone()),
+            Self::Asked(fault) => Reach::Trying(fault.clone()),
         }
     }
 
     /// What to say to the holder there.
     fn syncing<L>(&self, letter: L, readings: Vec<String>) -> Syncing<L> {
         match self {
-            Self::Here | Self::Trying(_) => Syncing::Send { letter, readings },
-            Self::Failed(Fault::Refused(_)) => Syncing::Listen { letter },
-            Self::Failed(Fault::Away | Fault::Garbled) => Syncing::Wait,
+            Self::Here | Self::Retried(_) | Self::Asked(_) => Syncing::Send { letter, readings },
+            Self::Rests(Fault::Refused(_)) => Syncing::Listen { letter },
+            Self::Rests(Fault::Away | Fault::Garbled) => Syncing::Wait,
         }
     }
 }
@@ -239,6 +277,8 @@ pub enum Msg<S: Shared> {
     Write(Update<S>, u64),
     /// The person takes back the writes that are offered, at this instant.
     Undo(u64),
+    /// The person asks for a try, now, of each holder that failed.
+    Try,
     Heard(Spoken<<S::Store as Store>::Answer>),
 }
 
@@ -248,6 +288,7 @@ impl<S: Shared> Clone for Msg<S> {
         match self {
             Self::Write(update, at) => Self::Write(update.clone(), *at),
             Self::Undo(at) => Self::Undo(*at),
+            Self::Try => Self::Try,
             Self::Heard(spoken) => Self::Heard(spoken.clone()),
         }
     }
@@ -263,9 +304,9 @@ struct Offered<W> {
 struct Running<S: Shared> {
     known: Known<S>,
     replica: S::Replica,
-    device: Reach<Unkept>,
+    device: Line<Unkept>,
     /// The other holders that have been heard.
-    others: BTreeMap<String, Reach<String>>,
+    others: BTreeMap<String, Line<String>>,
     /// The person's writes that have not settled.
     unanswered: BTreeSet<ObjectKey>,
     /// The person's writes that the device has.
@@ -310,7 +351,7 @@ impl<S: Shared> Live<S> {
         let mut running = Running {
             known: Default::default(),
             replica,
-            device: Reach::Here,
+            device: Line::Here,
             others: BTreeMap::new(),
             unanswered: BTreeSet::new(),
             kept: BTreeSet::new(),
@@ -325,6 +366,7 @@ impl<S: Shared> Live<S> {
         match msg {
             Msg::Write(update, at) => self.write(update, |_| at),
             Msg::Undo(at) => self.run(|running| running.undo(at)),
+            Msg::Try => self.run(Running::asked),
             Msg::Heard(spoken) => self.run(|running| running.heard(spoken)),
         }
     }
@@ -372,9 +414,9 @@ impl<S: Shared> Live<S> {
     ///
     /// # Errors
     /// The replica failed, in these words.
-    pub fn device(&self) -> Result<&Reach<Unkept>, &str> {
+    pub fn device(&self) -> Result<Reach<Unkept>, &str> {
         match &self.0 {
-            Ok(running) => Ok(&running.device),
+            Ok(running) => Ok(running.device.reach()),
             Err(words) => Err(words),
         }
     }
@@ -383,9 +425,9 @@ impl<S: Shared> Live<S> {
     ///
     /// # Errors
     /// The replica failed, in these words.
-    pub fn other(&self, name: &str) -> Result<&Reach<String>, &str> {
+    pub fn other(&self, name: &str) -> Result<Reach<String>, &str> {
         match &self.0 {
-            Ok(running) => Ok(running.other(name)),
+            Ok(running) => Ok(running.other(name).reach()),
             Err(words) => Err(words),
         }
     }
@@ -398,14 +440,14 @@ impl<S: Shared> Live<S> {
 }
 
 impl<S: Shared> Running<S> {
-    fn other(&self, name: &str) -> &Reach<String> {
-        self.others.get(name).unwrap_or(&Reach::Here)
+    fn other(&self, name: &str) -> &Line<String> {
+        self.others.get(name).unwrap_or(&Line::Here)
     }
 
     /// The connection is to the others, so a device that keeps nothing is not a lost one. Neither is a holder that
     /// refuses: it answered. A lost one is lost until it answers, also while it is asked again.
     fn network(&self) -> Network {
-        let lost = |reach: &Reach<String>| match reach.fault() {
+        let lost = |line: &Line<String>| match line.fault() {
             Some(Fault::Away | Fault::Garbled) => true,
             Some(Fault::Refused(_)) | None => false,
         };
@@ -421,7 +463,7 @@ impl<S: Shared> Running<S> {
         if self.unanswered.is_empty() {
             return None;
         }
-        self.others.values().find_map(|reach| match reach.fault() {
+        self.others.values().find_map(|line| match line.fault() {
             Some(Fault::Refused(words)) => Some(words.as_str()),
             Some(Fault::Away | Fault::Garbled) | None => None,
         })
@@ -468,16 +510,16 @@ impl<S: Shared> Running<S> {
             Some(Syncing::Wait) | None => false,
         };
         // A refusal is of one letter, so another one is sent. Why the holder took nothing stands until it answers.
-        if let Reach::Failed(Fault::Refused(why)) = &self.device
+        if let Line::Rests(Fault::Refused(why)) = &self.device
             && is_another(&Holder::Device)
         {
-            self.device = Reach::Trying(Fault::Refused(*why));
+            self.device = Line::Retried(Fault::Refused(*why));
         }
-        for (name, reach) in &mut self.others {
-            if let Reach::Failed(Fault::Refused(why)) = reach
+        for (name, line) in &mut self.others {
+            if let Line::Rests(Fault::Refused(why)) = line
                 && is_another(&Holder::Other(name.clone()))
             {
-                *reach = Reach::Trying(Fault::Refused(why.clone()));
+                *line = Line::Retried(Fault::Refused(why.clone()));
             }
         }
         let network = self.network();
@@ -545,6 +587,14 @@ impl<S: Shared> Running<S> {
         self.refresh()
     }
 
+    fn asked(&mut self) -> Result<(), String> {
+        self.device = self.device.clone().asked();
+        for line in self.others.values_mut() {
+            *line = line.clone().asked();
+        }
+        self.refresh()
+    }
+
     /// An answer that the replica cannot take changes nothing of what it held.
     fn heard(&mut self, spoken: Spoken<<S::Store as Store>::Answer>) -> Result<(), String> {
         match spoken {
@@ -556,8 +606,8 @@ impl<S: Shared> Running<S> {
                 let was = self.other(&name).clone();
                 let holder = Holder::Other(name.clone());
                 let take = |answer| S::join(&mut self.replica, &holder, &answer);
-                let reach = was.after(heard, take);
-                self.others.insert(name, reach);
+                let line = was.after(heard, take);
+                self.others.insert(name, line);
             }
         }
         self.refresh()
