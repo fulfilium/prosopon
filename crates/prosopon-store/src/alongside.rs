@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use prosopon::kept::Line;
+use prosopon::kept::{Given, Line};
 use prosopon::{Facts, Name, Root, Thing};
 use viewtree::replica::{Folds, Heads, Joined, Keeps, Own, Store};
 use viewtree::state::{Holder, ObjectKey, Part};
@@ -105,25 +105,25 @@ impl<S, F: Facts> Alongside<S, F> {
     }
 }
 
-impl<S: Store<Letter = Vec<Root>, Answer = Line>, F: Facts> Store for Alongside<S, F> {
+impl<S: Store<Letter = Vec<Given>, Answer = Line>, F: Facts> Store for Alongside<S, F> {
     type Event = S::Event;
-    type Letter = Vec<Root>;
+    type Letter = Vec<Given>;
     type Answer = Line;
 
     fn seal(&mut self, event: &S::Event, at: u64, saw: &Heads) -> Result<ObjectKey, String> {
         self.store.seal(event, at, saw)
     }
 
-    fn letters(&self) -> Result<BTreeMap<Holder, Vec<Root>>, String> {
+    fn letters(&self) -> Result<BTreeMap<Holder, Vec<Given>>, String> {
         let mut letters = self.store.letters()?;
         letters
             .entry(Holder::Device)
             .or_default()
-            .extend(self.lacking());
+            .extend(self.lacking().into_iter().map(Given::Root));
         Ok(letters)
     }
 
-    fn gives(letter: &Vec<Root>) -> bool {
+    fn gives(letter: &Vec<Given>) -> bool {
         S::gives(letter)
     }
 
@@ -132,7 +132,7 @@ impl<S: Store<Letter = Vec<Root>, Answer = Line>, F: Facts> Store for Alongside<
         match (from, answer) {
             (Holder::Device, Line::Opened { things } | Line::Heard { things }) => self.has(things),
             (Holder::Device, Line::Took { things }) => self.wrote(things),
-            (Holder::Other(_), _) => {}
+            (Holder::Device, Line::Signed { .. }) | (Holder::Other(_), _) => {}
         }
         Ok(joined)
     }
@@ -152,14 +152,14 @@ impl<S: Store<Letter = Vec<Root>, Answer = Line>, F: Facts> Store for Alongside<
 
 impl<P: Part<Event = S::Event>, S, F: Facts> Folds<P> for Alongside<S, F>
 where
-    S: Folds<P> + Store<Letter = Vec<Root>, Answer = Line>,
+    S: Folds<P> + Store<Letter = Vec<Given>, Answer = Line>,
 {
     fn fold(&self) -> Result<P::Value, String> {
         self.store.fold()
     }
 }
 
-impl<S: Store<Letter = Vec<Root>, Answer = Line>, F: Facts> Keeps for Alongside<S, F> {
+impl<S: Store<Letter = Vec<Given>, Answer = Line>, F: Facts> Keeps for Alongside<S, F> {
     type Facts = F;
 
     fn facts(&self) -> &F {

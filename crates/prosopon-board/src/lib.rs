@@ -16,7 +16,7 @@ use prodrome::literal::{Datetime, Value, print_literal};
 use prodrome::schema::Schema;
 use prodrome::sign::{PublicKey, Secret};
 use prosopon_store::people::{People, meet};
-use prosopon_store::proof::{Keys, Signed, Writer, added};
+use prosopon_store::proof::{Keys, Signed, Writer, added, signed_by};
 use prosopon_store::run::Run;
 use prosopon_store::shelf::{Recorded, Shelf};
 use viewtree::node::{Handler, Never, Tag, el};
@@ -77,6 +77,8 @@ pub enum Who {
 pub struct Side {
     actor: &'static str,
     shelf: Shelf<Words, Signed, People>,
+    /// The key of this person's device. This page plays both devices, so it signs for both.
+    secret: Secret,
     draft: String,
 }
 
@@ -100,40 +102,39 @@ impl Board {
         let actor = |name| Actor::new(name).map_err(words);
         let keys = [(actor("ada")?, ada.public()), (actor("bo")?, bo.public())];
         let vocabulary = Declaration::admit(SCHEMA).map_err(|refusal| refusal.detail)?;
-        let copy = |name: &'static str, run: Run, mine: &Secret, other: &Secret| {
+        let copy = |name: &'static str, run: Run, mine: Secret, other: PublicKey| {
             let writer = Writer {
                 run,
                 actor: actor(name)?,
                 key: Keys {
-                    secret: mine.clone(),
+                    key: mine.public(),
                     root: root.public(),
                     roots: BTreeSet::new(),
                 },
                 // A press says its instant since 1970.
                 epoch: 0,
             };
-            let first = added(&start, &root, &keys);
+            let first = signed_by(&root, added(&start, &keys));
             Ok::<_, String>(Side {
                 actor: name,
-                shelf: Shelf::among(
-                    &vocabulary,
-                    writer,
-                    start.clone(),
-                    first,
-                    [other.public()],
-                    LETTER,
-                ),
+                shelf: Shelf::among(&vocabulary, writer, start.clone(), first, [other], LETTER),
+                secret: mine,
                 draft: String::new(),
             })
         };
+        let (for_ada, for_bo) = (bo.public(), ada.public());
         Ok(Board {
             root: root.public(),
-            copies: [copy("ada", here, &ada, &bo)?, copy("bo", there, &bo, &ada)?],
+            copies: [
+                copy("ada", here, ada, for_ada)?,
+                copy("bo", there, bo, for_bo)?,
+            ],
             last: Ok(()),
         })
     }
 
-    /// A write is an event, a change that rests on the writes it replaces, and the writer's signature of the change.
+    /// A write is an event, a change that rests on the writes it replaces, and the writer's signature of the change,
+    /// which the writer's device makes before the change goes to anybody.
     /// Its stamp says when the writer pressed. It orders nothing: ancestry says which write replaces which.
     fn write(&mut self, who: Who, pressed: Moment) -> Result<(), String> {
         let copy = &mut self.copies[who as usize];
@@ -145,7 +146,7 @@ impl Board {
     }
 
     /// What a copy shows: each write that no later write replaced, and when. Two where two people wrote apart.
-    /// A write counts only where its writer's key, as the root gave it, signed it.
+    /// A write of the other person counts only where their key, as the root gave it, signed it.
     fn read(&self, copy: &Side) -> Result<Vec<(String, Moment)>, String> {
         let latest = copy.shelf.read().latest(&self.root).map_err(words)?;
         let said = latest.into_iter().filter_map(|write| {
@@ -158,7 +159,8 @@ impl Board {
     /// A real connection to another person would carry the letters that this hands over.
     fn join(&mut self) -> Result<(), String> {
         let [ada, bo] = &mut self.copies;
-        meet(&mut ada.shelf, &mut bo.shelf).map(|_| ())
+        let (ada, bo) = ((&mut ada.shelf, &ada.secret), (&mut bo.shelf, &bo.secret));
+        meet(ada, bo).map(|_| ())
     }
 
     fn section(&self, who: Who) -> Node<Msg> {
@@ -219,8 +221,8 @@ impl Program for OneBoard {
     type Model = Result<Board, String>;
     type Msg = Msg;
     type Effect = Never;
-    /// The seeds of the root's key, of Ada's and of Bo's, and the names of the runs of the two copies. The host draws them (`web/src/board/main.ts`), so the code
-    /// holds no secret.
+    /// The seeds of the root's key, of Ada's and of Bo's, and the names of the runs of the two copies. The host draws
+    /// them (`web/src/board/main.ts`), so the code holds no secret.
     type Flags = ([String; 3], [Run; 2]);
     type Slot = Never;
     type Sub = Never;

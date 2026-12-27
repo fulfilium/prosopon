@@ -158,6 +158,34 @@ impl Root {
     }
 }
 
+/// A thing that lacks one signature, by the key of the person's device. The program says it before it is signed, because
+/// only the device can use its key, and the device answers later.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct Unsigned {
+    /// What the key signs, as UTF-8.
+    pub says: String,
+    pub before: String,
+    pub after: String,
+}
+
+impl Unsigned {
+    /// The thing with `signature`, in lowercase hex, between `before` and `after`.
+    #[must_use]
+    pub fn with(&self, signature: &str) -> Thing {
+        format!("{}{signature}{}", self.before, self.after).into()
+    }
+}
+
+/// What a program gives to the line of a holder.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(tag = "type")]
+#[ts(tag = "type")]
+pub enum Given {
+    Root(Root),
+    /// The device signs it. Another holder gets it only as a thing with its signature.
+    Unsigned(Unsigned),
+}
+
 /// What a page knows by itself and keeps on its device, beside what it shares, as one value. The value only grows, so a
 /// device that has an earlier fact and a later one reads as the later one, and no program says which replaces which.
 ///
@@ -238,4 +266,6 @@ pub enum Line {
     Heard { things: Vec<Thing> },
     /// The far end of the line has `things`, which the program gave it.
     Took { things: Vec<Thing> },
+    /// The device's key signed what the program asked it to sign: `things`. The device does not keep them by that.
+    Signed { things: Vec<Thing> },
 }

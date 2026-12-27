@@ -13,7 +13,7 @@ use prodrome::genesis::mk_genesis;
 use prodrome::schema::Schema;
 use prodrome_json::FromJson;
 use prodrome_json::{At as Json, Refused};
-use prosopon::kept::{Line, Root};
+use prosopon::kept::{Given, Line};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use viewtree::replica::{Answers, Heads, Joined};
@@ -158,7 +158,8 @@ pub struct Server(Told);
 impl Server {
     /// The letter to the store of record, made on a copy: a letter that is only computed changes nothing.
     fn letter<E: Schema, P: Proves>(&self, objects: &Objects<E, P>) -> Result<Posted, String> {
-        let mine = objects.history();
+        let mine = objects.offered();
+        let mine = mine.as_ref();
         let mut peer = self.0.peer.clone();
         peer.begin(mine, |name| Dag::print(mine, name), usize::MAX)
             .map(Posted)
@@ -196,7 +197,7 @@ impl Server {
         let refused = named_words(&answer.refused)?;
         let before = self.0.peer.clone();
         let said = self.letter(objects)?;
-        objects.join(prints.iter().map(String::as_str), refused);
+        objects.take(prints.iter().map(String::as_str), refused);
         self.0.peer.hear(report.clone());
         // A letter has a later place where it says something else.
         if self.letter(objects)? != said {
@@ -225,7 +226,7 @@ impl Believes<Session> for Server {
     fn letters<E: Schema>(
         &self,
         objects: &Objects<E, Session>,
-        _: impl FnOnce() -> Vec<Root>,
+        _: impl FnOnce() -> Vec<Given>,
     ) -> Result<BTreeMap<Holder, Posted>, String> {
         Ok([(server(), self.letter(objects)?)].into())
     }
@@ -260,8 +261,8 @@ impl Believes<Session> for Server {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum Gives {
-    /// The device is to keep these.
-    Device(Vec<Root>),
+    /// The device is to keep these, or to sign them.
+    Device(Vec<Given>),
     Server(Posted),
 }
 
@@ -298,7 +299,7 @@ impl Believes<Signed> for Server {
     fn letters<E: Schema>(
         &self,
         objects: &Objects<E, Signed>,
-        device: impl FnOnce() -> Vec<Root>,
+        device: impl FnOnce() -> Vec<Given>,
     ) -> Result<BTreeMap<Holder, Gives>, String> {
         Ok([
             (Holder::Device, Gives::Device(device())),
@@ -309,7 +310,7 @@ impl Believes<Signed> for Server {
 
     fn gives(letter: &Gives) -> bool {
         match letter {
-            Gives::Device(roots) => !roots.is_empty(),
+            Gives::Device(given) => !given.is_empty(),
             Gives::Server(Posted(letter)) => !letter.prints.is_empty(),
         }
     }
@@ -349,7 +350,7 @@ where
     /// The opening does not have one genesis, or has an object with no honest reading.
     pub fn open(
         vocabulary: &<R::Kind as Schema>::Vocabulary,
-        writer: Writer<P>,
+        writer: Writer<P::Key>,
         opening: &Stored,
     ) -> Result<Self, String> {
         let prints = opening.letter.0.prints.iter().map(String::as_str);

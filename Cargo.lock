@@ -2269,6 +2269,7 @@ name = "prosopon-store"
 version = "0.0.0"
 dependencies = [
  "chrono",
+ "ed25519-dalek",
  "prodrome-core",
  "prodrome-json",
  "prodrome-wasm-exports",

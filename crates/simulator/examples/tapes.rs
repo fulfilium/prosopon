@@ -6,6 +6,8 @@ use serde::Serialize;
 use simulator::prelude::*;
 use simulator::{Line, Move, Parcel, System};
 
+#[path = "../tests/worlds/keys.rs"]
+mod keys;
 #[allow(dead_code)]
 #[path = "../tests/worlds/letters.rs"]
 mod letters;
@@ -131,13 +133,6 @@ fn main() {
         .all_arrives()
         .then([Open(Ada)])
         .all_arrives();
-    let full = Tape::new()
-        .then([Device(Ada, Unkept(NoRoom)), Open(Ada)])
-        .all_arrives()
-        .then([Act(Ada, Write("Hi"))])
-        .all_arrives()
-        .then([Wait(5_000)])
-        .all_arrives();
 
     let tapes = BTreeMap::from([
         ("a device that keeps, and then has no room", storage.steps),
@@ -147,7 +142,6 @@ fn main() {
             "a letter that comes twice, and a page that closes",
             twice.steps,
         ),
-        ("a device that is full before its first page", full.steps),
     ]);
     println!(
         "{}",

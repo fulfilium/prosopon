@@ -13,13 +13,13 @@ use components::{Answered, Back, By, Go, Message, Reached, button, column, label
 use prodrome::change::mk_change;
 use prodrome::dag::Dag;
 use prodrome::declared::{Declaration, Declared};
-use prodrome::event::{Envelope, Hash, parse_event, seal_hash};
+use prodrome::event::{Envelope, parse_event, seal_hash};
 use prodrome::fpl::datetime_of;
 use prodrome::sign::Secret;
 use prodrome::snapshot::{Attestation, attest};
-use prosopon::kept::{Line, Thing};
+use prosopon::kept::{Given, Line, Thing};
 use prosopon_store::people::{People, meet, person};
-use prosopon_store::proof::Signed;
+use prosopon_store::proof::{Signed, signed, signed_by};
 use prosopon_store::run::Run;
 use prosopon_store::shelf::{Recorded, Shelf};
 use viewtree::optic::All;
@@ -32,9 +32,10 @@ use crate::pair::{Pair, Said, Side, vocabulary, words};
 /// The letters that wait for a press.
 const WAITING: usize = 20;
 
-/// Ada's copy, and the letters of Bo that have not reached it.
+/// Ada's copy, and the letters of Bo that have not reached it. This page plays the devices of both, so it signs for them.
 #[derive(Clone)]
 pub struct Talk {
+    secret: Secret,
     ada: Shelf<Said, Signed, People>,
     bo: Holder,
     waiting: VecDeque<Vec<Thing>>,
@@ -68,11 +69,16 @@ fn said(schema: &Declaration, n: usize) -> Result<Declared, String> {
 /// which is too slow to write thousands with.
 fn written(
     schema: &Declaration,
-    first: Vec<Envelope<Declared>>,
-    genesis: Hash,
+    pair: &Pair,
     writers: [&Secret; 2],
     messages: usize,
 ) -> Result<Vec<Envelope<Declared>>, String> {
+    let genesis = Envelope::<Declared>::Genesis(pair.start.clone());
+    let start = seal_hash(&genesis);
+    let mut first = vec![genesis];
+    for writer in writers {
+        first.extend(signed_by(writer, pair.keys()?));
+    }
     let named = |object: Envelope<Declared>| (seal_hash(&object), object);
     let mut held = Dag::from_iter([]);
     held.grow(first.iter().cloned().map(named).collect());
@@ -84,12 +90,12 @@ fn written(
         name
     };
     for n in 0..messages {
-        let change = mk_change(genesis, Vec::new(), said(schema, n)?).map_err(words)?;
+        let change = mk_change(start, Vec::new(), said(schema, n)?).map_err(words)?;
         let change = add(&mut held, Envelope::Change(change));
         let signed = writers[n % 2].sign_whole(&held, &change).map_err(words)?;
         add(&mut held, Envelope::Signed(signed));
         if held.tips().len() > 32
-            && let Attestation::Fresh(snapshot) = attest(&held, genesis).map_err(words)?
+            && let Attestation::Fresh(snapshot) = attest(&held, start).map_err(words)?
         {
             add(&mut held, Envelope::Snapshot(snapshot));
         }
@@ -99,31 +105,30 @@ fn written(
 
 impl Talk {
     /// A talk of `messages`, with [`WAITING`] more of Bo's on their way.
-    fn new(seeds: &[String; 3], [ada, bo]: [Run; 2], messages: usize) -> Result<Talk, String> {
-        let pair = Pair::new(seeds)?;
-        let whole = written(
-            &vocabulary()?,
-            pair.first()?,
-            seal_hash(&Envelope::<Declared>::Genesis(pair.start.clone())),
-            [pair.secret(Side::Ada), pair.secret(Side::Bo)],
-            messages,
-        )?;
+    fn new(seeds: &[String; 2], [ada, bo]: [Run; 2], messages: usize) -> Result<Talk, String> {
+        let [secret, bos] = seeds;
+        let secret = Secret::new(secret).map_err(words)?;
+        let bos = Secret::new(bos).map_err(words)?;
+        let pair = Pair::new([secret.public(), bos.public()])?;
+        let whole = written(&vocabulary()?, &pair, [&secret, &bos], messages)?;
         let mut ada_side = pair.shelf(Side::Ada, ada, whole.clone())?;
         let mut bo_side = pair.shelf(Side::Bo, bo, whole)?;
         // Ada then knows that Bo has the talk.
-        meet(&mut ada_side, &mut bo_side)?;
-        let to_ada = person(&pair.public(Side::Ada));
+        meet((&mut ada_side, &secret), (&mut bo_side, &bos))?;
+        let to_ada = person(pair.key(Side::Ada));
         let mut waiting = VecDeque::new();
         for n in (messages..).filter(|n| n % 2 == 1).take(WAITING) {
             bo_side.seal(&message(n), sent(n), &bo_side.heads()?)?;
-            let things = said_to(&bo_side, &to_ada)?;
+            bo_side.sign(&bos)?;
+            let things = said_to(&bo_side, &to_ada, &bos)?;
             let took = things.clone();
             bo_side.join(&to_ada, &Line::Took { things: took })?;
             waiting.push_back(things);
         }
         let mut talk = Talk {
+            secret,
             ada: ada_side,
-            bo: person(&pair.public(Side::Bo)),
+            bo: person(pair.key(Side::Bo)),
             waiting,
         };
         talk.keep()?;
@@ -131,7 +136,7 @@ impl Talk {
     }
 
     fn keep(&mut self) -> Result<(), String> {
-        let things = said_to(&self.ada, &Holder::Device)?;
+        let things = said_to(&self.ada, &Holder::Device, &self.secret)?;
         self.ada.join(&Holder::Device, &Line::Took { things })?;
         Ok(())
     }
@@ -169,10 +174,18 @@ fn row(message: &pair::Message) -> Message {
     }
 }
 
-/// What `shelf` has to say to `holder`.
-fn said_to(shelf: &Shelf<Said, Signed, People>, holder: &Holder) -> Result<Vec<Thing>, String> {
+/// What `shelf` has to say to `holder`, once `secret` has signed it.
+fn said_to(
+    shelf: &Shelf<Said, Signed, People>,
+    holder: &Holder,
+    secret: &Secret,
+) -> Result<Vec<Thing>, String> {
     let letters = shelf.letters()?.remove(holder).into_iter().flatten();
-    Ok(letters.map(|letter| letter.thing).collect())
+    let things = letters.map(|given| match given {
+        Given::Root(root) => Ok(root.thing),
+        Given::Unsigned(unsigned) => signed(&unsigned, secret),
+    });
+    things.collect()
 }
 
 /// A mark of the page's clock, which the measure reads.
@@ -203,8 +216,8 @@ impl Program for OneTalk {
     type Model = Result<Talk, String>;
     type Msg = Msg;
     type Effect = viewtree::node::Never;
-    /// The seeds of the root's key, of Ada's and of Bo's, the names of the runs of the two copies, and how many messages the talk has.
-    type Flags = ([String; 3], [Run; 2], usize);
+    /// The seeds of Ada's key and of Bo's, the names of the runs of the two copies, and how many messages the talk has.
+    type Flags = ([String; 2], [Run; 2], usize);
     type Slot = viewtree::node::Never;
     type Sub = viewtree::node::Never;
 

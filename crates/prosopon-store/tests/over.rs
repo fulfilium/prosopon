@@ -121,7 +121,7 @@ fn vocabulary() -> <Kind as Schema>::Vocabulary {
     composed::vocabulary::<Todo>().expect("admits")
 }
 
-fn writer(run: u8, actor: &str) -> Writer<Session> {
+fn writer(run: u8, actor: &str) -> Writer<()> {
     Writer::session(Run::from([run; 32]), actor, 0).expect("an actor")
 }
 

@@ -63,7 +63,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use prodrome::schema::headed::Constructors;
-    use prosopon_store::proof::Writer;
+    use prosopon_store::proof::{Session, Writer};
     use prosopon_store::run::Run;
     use prosopon_store::server::server;
     use prosopon_store::shelf::Shelf;
@@ -83,8 +83,11 @@ mod tests {
             id: "porridge".to_owned(),
             entry: Entry::Remove,
         };
-        let mut tab =
-            Shelf::<Book, _, _>::open(&Constructors::default(), ada.clone(), &office.frame(&[])?)?;
+        let mut tab = Shelf::<Book, Session, _>::open(
+            &Constructors::default(),
+            ada.clone(),
+            &office.frame(&[])?,
+        )?;
         tab.seal(&removal, 1, &tab.heads()?)?;
         let sent = tab.letters()?[&server()].clone();
         let body = serde_json::json!({ "letter": sent, "readings": [] }).to_string();

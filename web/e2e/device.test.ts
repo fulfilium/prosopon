@@ -363,6 +363,47 @@ browser.scene("a loop of 4,000,000 bytes is kept and read again", async () => {
   console.log(`measure device_keep_4mb_ms ${Math.round(spent)}\nmeasure device_open_4mb_ms ${Math.round(read)}`);
 });
 
+/** What a tab does with the key of the set that it opened. */
+const keyOf = (tab: Page): Promise<string> => tab.evaluate("kept.signer().then((signer) => signer.key)");
+const verifies = (tab: Page, by: string): Promise<boolean> =>
+  tab.evaluate(`(async () => {
+    const bytes = (hex) => Uint8Array.from(hex.match(/../g), (pair) => parseInt(pair, 16));
+    const signature = bytes(atob(await (await kept.signer()).sign({ says: "a \u00fc write", before: "", after: "" })));
+    const key = await crypto.subtle.importKey("raw", bytes(${JSON.stringify(by)}), "Ed25519", false, ["verify"]);
+    return crypto.subtle.verify("Ed25519", key, signature, new TextEncoder().encode("a \u00fc write"));
+  })()`);
+
+browser.scene("the tabs that open one set at once have one key, which stays until the set is forgotten and which no script can read", async () => {
+  const tabs = [browser.page, await browser.tab(), await browser.tab()];
+  await Promise.all(tabs.map((tab) => opens(tab, "signs")));
+  const key = await keyOf(browser.page);
+  for (const tab of tabs) assert.equal(await verifies(tab, key), true);
+  await opens(browser.page, "signs");
+  assert.equal(await keyOf(browser.page), key, "opened again");
+  const read = await browser.page.evaluate(`(async () => {
+    const db = await new Promise((done) => { const asked = indexedDB.open("kept signs"); asked.onsuccess = () => done(asked.result); });
+    const pair = await new Promise((done) => { const asked = db.transaction("mark").objectStore("mark").get("key"); asked.onsuccess = () => done(asked.result); });
+    db.close();
+    return Promise.all(["jwk", "pkcs8"].map((form) => crypto.subtle.exportKey(form, pair.secret).then(() => "read", ({ name }) => name)));
+  })()`);
+  assert.deepEqual(read, ["InvalidAccessError", "InvalidAccessError"]);
+  await tabs[1]!.close();
+  await tabs[2]!.close();
+  assert.equal(await browser.page.evaluate("kept.forget()"), "Kept");
+  await opens(browser.page, "signs");
+  assert.notEqual(await keyOf(browser.page), key, "forgotten");
+});
+
+browser.scene("a device that has no room for the key still shows what it holds, and says why it signs nothing", async () => {
+  await opens(browser.page, "no key kept");
+  await keep(browser.page, ["a write"]);
+  const full = await browser.page.beforeEveryDocument(`IDBObjectStore.prototype.put = () => { throw new DOMException("full", "QuotaExceededError"); };`);
+  await opens(browser.page, "no key kept");
+  assert.deepEqual(await shown(browser.page), ["a write"]);
+  assert.match(await browser.page.evaluate("kept.signer().then((signer) => signer.words)"), /no room for the key/);
+  await full();
+});
+
 /** The generated orders that are run: `PROSOPON_LAW_CASES` asks for more than CI runs. */
 const CASES = Number(process.env["PROSOPON_LAW_CASES"] ?? 300);
 

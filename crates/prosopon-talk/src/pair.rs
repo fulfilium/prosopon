@@ -8,7 +8,7 @@ use prodrome::fpl::instant_of;
 use prodrome::genesis::{Genesis, mk_genesis};
 use prodrome::literal::{Datetime, Value, print_literal};
 use prodrome::schema::Schema as _;
-use prodrome::sign::{PublicKey, Secret};
+use prodrome::sign::PublicKey;
 use prodrome_json::FromJson;
 use prosopon_store::objects::History;
 use prosopon_store::people::People;
@@ -124,53 +124,44 @@ impl Folded<Said, Signed> for Said {
     }
 }
 
-/// The beginning of the store, and the keys that write to it.
+/// The beginning of the store, and the keys that write to it. Each of the two trusts the key of their own device, and
+/// with that key says whose the other's is.
 pub struct Pair {
     pub(crate) start: Genesis,
-    root: Secret,
-    ada: Secret,
-    bo: Secret,
+    ada: PublicKey,
+    bo: PublicKey,
 }
 
 impl Pair {
-    /// The store whose keys come of these seeds: the root's, Ada's and Bo's.
+    /// The store of the devices with these keys: Ada's and Bo's. Ada's key names the store.
     ///
     /// # Errors
-    /// A seed is not 64 hex digits.
-    pub fn new([root, ada, bo]: &[String; 3]) -> Result<Self, String> {
-        let secret = |seed: &String| Secret::new(seed).map_err(words);
-        let (root, ada, bo) = (secret(root)?, secret(ada)?, secret(bo)?);
-        let start = mk_genesis("talk", &root.public().as_str()[..32]).map_err(words)?;
-        Ok(Self {
-            start,
-            root,
-            ada,
-            bo,
-        })
+    /// Never, for a key.
+    pub fn new([ada, bo]: [PublicKey; 2]) -> Result<Self, String> {
+        let start = mk_genesis("talk", &ada.as_str()[..32]).map_err(words)?;
+        Ok(Self { start, ada, bo })
     }
 
-    pub(crate) const fn secret(&self, side: Side) -> &Secret {
+    pub(crate) const fn key(&self, side: Side) -> &PublicKey {
         match side {
             Side::Ada => &self.ada,
             Side::Bo => &self.bo,
         }
     }
 
-    pub(crate) fn public(&self, side: Side) -> PublicKey {
-        self.secret(side).public()
+    /// Whose each key is, which nobody has signed yet.
+    pub(crate) fn keys(&self) -> Result<Vec<Envelope<Declared>>, String> {
+        let key = |side: Side| Ok::<_, String>((actor(side)?, self.key(side).clone()));
+        Ok(added(&self.start, &[key(Side::Ada)?, key(Side::Bo)?]))
     }
 
-    /// The genesis and the keys, which each side makes again.
+    /// The genesis and whose each key is, which each side makes again and signs.
     ///
     /// # Errors
-    /// Never, for seeds that gave keys.
+    /// Never, for the names of the two.
     pub fn first(&self) -> Result<Vec<Envelope<Declared>>, String> {
-        let key = |side: Side| Ok::<_, String>((actor(side)?, self.public(side)));
-        let keys = [key(Side::Ada)?, key(Side::Bo)?];
         let begins = [Envelope::Genesis(self.start.clone())].into_iter();
-        Ok(begins
-            .chain(added(&self.start, &self.root, &keys))
-            .collect())
+        Ok(begins.chain(self.keys()?).collect())
     }
 
     /// What `side` has when it has `objects`.
@@ -187,14 +178,14 @@ impl Pair {
             run,
             actor: actor(side)?,
             key: Keys {
-                secret: self.secret(side).clone(),
-                root: self.root.public(),
+                key: self.key(side).clone(),
+                root: self.key(side).clone(),
                 roots: BTreeSet::new(),
             },
             // A message says its instant since 1970.
             epoch: 0,
         };
-        let others = [self.public(side.other())];
+        let others = [self.key(side.other()).clone()];
         Ok(Shelf::among(
             &vocabulary()?,
             writer,

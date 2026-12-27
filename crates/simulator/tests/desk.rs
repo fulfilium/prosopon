@@ -255,7 +255,7 @@ fn goes_forward(mut system: System<Server>, schedule: &[MoveOf<Server>]) {
 }
 
 /// Law 8. A page that opens with no network shows what the last page of its device showed when the device had all of it,
-/// and an answer that was given with no network.
+/// and an answer that was given with no network. It still does when the device has signed that answer.
 fn opens_as_it_was(system: System<Server>, schedule: &[MoveOf<Server>]) {
     let system = system.run(schedule.iter().cloned());
     let keeps = [Open(Phone), Device(Phone, Kept)];
@@ -264,8 +264,13 @@ fn opens_as_it_was(system: System<Server>, schedule: &[MoveOf<Server>]) {
     let system = system.run([Cut(Phone), answers, Arrive(Keep(Phone))]);
     let was = shown(system.model(Phone)).clone();
     let opens = [Close(Phone), Wait(86_400_000), Open(Phone)];
-    let system = system.run(opens);
+    let mut system = system.run(opens);
     assert_eq!(shown(system.model(Phone)), &was);
+    // The device signs what the page asks for, and keeps the signatures.
+    while system.on_their_way().any(|parcel| parcel == Keep(Phone)) {
+        system = system.run([Arrive(Keep(Phone))]);
+        assert_eq!(shown(system.model(Phone)), &was);
+    }
 }
 
 /// Law 9. When everything has arrived, a request that is open can be answered, whatever was refused before.
@@ -407,9 +412,12 @@ fn what_a_person_says_of_an_answer_is_read_off_its_standing() {
     use viewtree::state::Kept::{Has, NotYet};
     let answers = Act(Phone, Answers("rent", Yes));
     let letter = Request(Phone, 0);
+    // The device keeps the answer, then signs it.
+    let keeps = Arrive(Keep(Phone));
+    let signs = Arrive(Keep(Phone));
 
     // It is on my phone, and it has not gone out: the desk is out of reach.
-    let away = asked().run([Cut(Phone), answers.clone(), Arrive(Keep(Phone))]);
+    let away = asked().run([Cut(Phone), answers.clone(), keeps.clone(), signs.clone()]);
     assert_eq!(
         stands(&away),
         (Has, Said::NotYet, Reach::Failed(Fault::Away))
@@ -417,7 +425,7 @@ fn what_a_person_says_of_an_answer_is_read_off_its_standing() {
     assert!(!away.on_their_way().any(|parcel| parcel == letter));
 
     // It is on its way: the same, and a letter is out.
-    let out = asked().run([answers.clone(), Arrive(Keep(Phone))]);
+    let out = asked().run([answers.clone(), keeps.clone(), signs.clone()]);
     assert_eq!(stands(&out), (Has, Said::NotYet, Reach::Here));
     assert!(out.on_their_way().any(|parcel| parcel == letter));
 
@@ -445,12 +453,14 @@ fn what_a_person_says_of_an_answer_is_read_off_its_standing() {
     let fault = unknown.model(Phone).other(SERVER);
     assert_eq!(fault, Ok(Reach::Failed(Fault::Refused(words))));
 
-    // The device cannot keep it, and says so as soon as it is asked.
+    // The device cannot keep it: neither the answer nor, once it is signed, the answer with its signature.
     let full = [
         Cut(Phone),
         Device(Phone, Unkept(NoRoom)),
         answers,
-        Arrive(Keep(Phone)),
+        keeps.clone(),
+        signs,
+        keeps,
     ];
     let full = asked().run(full);
     assert_eq!(stands(&full).0, NotYet);

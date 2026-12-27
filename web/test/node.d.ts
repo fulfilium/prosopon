@@ -17,3 +17,6 @@ declare module "node:crypto" {
   export function generateKeyPairSync(type: "ed25519"): { publicKey: KeyObject; privateKey: KeyObject };
   export function sign(algorithm: null, data: Uint8Array, key: KeyObject): Uint8Array;
 }
+
+/** Runs `then` after the promises that are settled by now were answered. */
+declare function setImmediate(then: () => void): void;

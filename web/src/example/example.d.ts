@@ -18,8 +18,9 @@ export class ExampleOffice {
 export class DeskOffice {
   constructor(run: string)
   asks(id: string, amount: number, at: number): void
-  admits(): void
-  send(body: string): { readonly status: number; readonly body: string }
+  // `phone` is the public key of the phone.
+  admits(phone: string): void
+  send(phone: string, body: string): { readonly status: number; readonly body: string }
   free(): void
 }
 

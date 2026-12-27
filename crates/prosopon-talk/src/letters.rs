@@ -4,6 +4,7 @@
 
 use components::{Answered, Back, Body, By, Field, Go, Heard, Keyed, Reached, Write};
 use components::{page, talk};
+use prodrome::sign::PublicKey;
 use prodrome_json::FromJson;
 use prosopon::{Device, Input, Line, Never, Reply};
 use prosopon_store::people::{People, person};
@@ -16,15 +17,15 @@ use viewtree::replica::{Computes, Store as _};
 use viewtree::state::{Holder, Known, Set, Update};
 use viewtree::{Answer, Beside, Handle, Node, Parts};
 
-use crate::pair::{Message, Pair, Said, Side};
+use crate::pair::{Message, Pair, Said, Side, words};
 
-/// Whose page this is, the seeds of the root's key, of Ada's and of Bo's, and what the device holds.
+/// Whose page this is, the keys of Ada's device and of Bo's, and what the device holds.
 #[derive(FromJson)]
 struct Seed {
     who: Side,
     /// The name of this opening of the page.
     run: Run,
-    seeds: [String; 3],
+    keys: [String; 2],
     device: Device,
 }
 
@@ -42,11 +43,12 @@ impl TryFrom<Seed> for Opening {
         Seed {
             who,
             run,
-            seeds,
+            keys: [ada, bo],
             device,
         }: Seed,
     ) -> Result<Self, String> {
-        let pair = Pair::new(&seeds)?;
+        let key = |hex| PublicKey::new(hex).map_err(words);
+        let pair = Pair::new([key(ada)?, key(bo)?])?;
         let mut shelf = pair.shelf(who, run, pair.first()?)?;
         let things = device.things().to_vec();
         shelf.join(&Holder::Device, &Line::Opened { things })?;
@@ -93,14 +95,12 @@ pub enum Act {
 
 type Effect = prosopon::Effect<Ask, Never, Never>;
 
-/// Which of the two holds the store as `holder`. The host carries a letter to that person.
-///
-/// # Errors
-/// The seeds give no keys.
-pub fn whose(holder: &Holder, seeds: &[String; 3]) -> Result<Option<Side>, String> {
-    let pair = Pair::new(seeds)?;
-    let is = |side: &Side| person(&pair.public(*side)) == *holder;
-    Ok([Side::Ada, Side::Bo].into_iter().find(is))
+/// Which of the two, whose keys these are, holds the store as `holder`. The host carries a letter to that person.
+#[must_use]
+pub fn whose(holder: &Holder, [ada, bo]: &[PublicKey; 2]) -> Option<Side> {
+    let sides = [(Side::Ada, ada), (Side::Bo, bo)];
+    let found = sides.into_iter().find(|(_, key)| person(key) == *holder);
+    found.map(|(side, _)| side)
 }
 
 /// The page.

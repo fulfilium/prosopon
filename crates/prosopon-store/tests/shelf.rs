@@ -83,7 +83,7 @@ fn ada() -> Actor {
     writer(0, "ada", 0).actor
 }
 
-fn writer(run: u8, actor: &str, epoch: u64) -> Writer<Session> {
+fn writer(run: u8, actor: &str, epoch: u64) -> Writer<()> {
     Writer::session(Run::from([run; 32]), actor, epoch).expect("an actor")
 }
 
