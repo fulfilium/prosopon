@@ -117,21 +117,21 @@ Afterwards, a page's parts are as they are over a server, and the worker has one
 tasks: Shared::new(Computes::server("tasks")),
 
 // the worker
-struct Reader { wants: Vec<Reading>, heads: Tells<Heads> }
+struct Reader { wants: Vec<Reading>, seen: Tells<(Heads, Vec<Reading>)> }
 
 Letter { from, writes, wants, read } => {
     self.store.join(writes);                     // a union: a write heard twice is one write
     let page = self.pages.entry(from).or_default();
     page.wants = wants;                          // the whole list of what the page shows, each time
-    page.heads.read(read);
+    page.seen.read(read);
 }
 Closed { page } => self.pages.remove(&page),     // the host ended the page
 
 // at the end of each step
 for (page, reader) in &mut self.pages {
-    reader.heads.set(self.store.heads());
-    if let Some(Versioned { at, value: heads }) = reader.heads.due() {
-        out.letter(page, at, answers(&self.store, &heads, &reader.wants));
+    reader.seen.set((self.store.heads(), reader.wants.clone()));   // another wish is news too, when the store is still
+    if let Some(Versioned { at, value: (heads, wants) }) = reader.seen.due() {
+        out.letter(page, at, answers(&self.store, &heads, &wants));
     }
 }
 ```
@@ -297,7 +297,8 @@ One is only a rule: whoever writes their own JavaScript beside the host can do a
 ### 6. Who decides the places
 
 One value where the program is mounted, read once. It exists: the page of `sourcefield` takes `worker: (ask: SourceAsk) =>
-Promise<SourceAnswer>`. A function in the page's own memory has that type already, so "here" needs no code at all. "Away" is
+Promise<SourceAnswer>`. A function in the page's own memory has that type already, so "here" needs nothing from the host. (`sourcework.serve` holds that function inside itself today,
+and gives it out in step 3.) "Away" is
 `sourcework.client(spawn)`, which is written for one program. It becomes one for all:
 
 ```ts
@@ -317,7 +318,7 @@ worker: away({ spawn: () => new Worker(url, { type: "module" }), limit, unanswer
 
 - A promise is kept after the step that asked has ended, and never inside it. So a program cannot come to rely on an answer in the
   same step, and "here" is a delay like the others.
-- An ask that throws is `Unanswered`, on both.
+- An ask that throws is `Unanswered`, on both: the function says so itself, as the one inside `serve` does.
 - Loading gets a limit of its own. Today the limit starts with the first answer, so a font that never arrives leaves the field without
   a word, for ever.
 - The limit counts only time in which the page ran (see [below](#what-a-browser-gives-a-thread)).
