@@ -23,6 +23,15 @@ pub enum Network {
     Offline,
 }
 
+/// What an answer was to its holder's letter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Joined {
+    /// The holder took the letter that it was given.
+    Took,
+    /// The holder brought something, which says nothing of the letter.
+    Brought,
+}
+
 /// The store's objects as the tab holds them, the person's own writes among them, and what each holder has said that it
 /// has.
 pub trait Store: Clone {
@@ -43,11 +52,15 @@ pub trait Store: Clone {
     /// # Errors
     /// What is held has no honest reading.
     fn letters(&self) -> Result<BTreeMap<Holder, Self::Letter>, String>;
-    /// Takes in what `from` said. The order of the answers, and one that comes again, change nothing that is read.
+    /// Whether the holder that `letter` is for has to take anything of it. A letter that gives nothing only asks what the
+    /// holder has.
+    fn gives(letter: &Self::Letter) -> bool;
+    /// Takes in what `from` said, and says what that was to its letter. The order of the answers, and one that comes again,
+    /// change nothing that is read.
     ///
     /// # Errors
     /// The answer is not one this store can take, and the store is as it was.
-    fn join(&mut self, from: &Holder, answer: &Self::Answer) -> Result<(), String>;
+    fn join(&mut self, from: &Holder, answer: &Self::Answer) -> Result<Joined, String>;
     /// The person's own writes, in order. Each comes after the writes it was made over, and two that neither was
     /// made over come in the order of their instants. [`Own::at`] does
     /// not say this order: it is zero at every write from before the page opened.

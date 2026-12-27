@@ -20,7 +20,7 @@ use prodrome::sign::{Checks, KeyAdded, Proof, PublicKey, Registrar, Secret};
 use prodrome::snapshot::{Attestation, attest};
 use prosopon::kept::{Line, Root, Thing};
 use viewtree::Whose;
-use viewtree::replica::{Heads, Own, Store};
+use viewtree::replica::{Heads, Joined, Own, Store};
 use viewtree::state::{Holder, Kept, ObjectKey, Said, Standing};
 
 use crate::shelf::{Recorded, Written, after, hashes, made, named};
@@ -625,7 +625,11 @@ impl<R: Recorded> Store for Shelf<R> {
         Ok(letters)
     }
 
-    fn join(&mut self, from: &Holder, answer: &Line) -> Result<(), String> {
+    fn gives(letter: &Vec<Root>) -> bool {
+        !letter.is_empty()
+    }
+
+    fn join(&mut self, from: &Holder, answer: &Line) -> Result<Joined, String> {
         if let Line::Opened { .. } = answer {
             self.strangers.retain(|_, stranger| stranger.by != *from);
             for (_, exchange) in self.exchanges(from) {
@@ -655,7 +659,10 @@ impl<R: Recorded> Store for Shelf<R> {
                 }
             }
         }
-        Ok(())
+        Ok(match answer {
+            Line::Took { .. } => Joined::Took,
+            Line::Opened { .. } | Line::Heard { .. } => Joined::Brought,
+        })
     }
 
     fn own(&self) -> Result<Vec<Own<R::Event>>, String> {

@@ -24,7 +24,7 @@ use prodrome_wasm_exports::{Opening, Replica, append};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::json;
-use viewtree::replica::{Answers, Folds, Heads, Own, Store};
+use viewtree::replica::{Answers, Folds, Heads, Joined, Own, Store};
 use viewtree::state::{Holder, Kept, ObjectKey, Part, Said, Standing};
 
 use crate::covers::refusals;
@@ -416,7 +416,12 @@ impl<R: Recorded> Store for Shelf<R> {
         Ok(BTreeMap::from([(server(), letter)]))
     }
 
-    fn join(&mut self, _: &Holder, answer: &Stored) -> Result<(), String> {
+    fn gives(Posted(letter): &Posted) -> bool {
+        !letter.prints.is_empty()
+    }
+
+    /// The server speaks only to answer a letter.
+    fn join(&mut self, _: &Holder, answer: &Stored) -> Result<Joined, String> {
         let Posted(Letter { report, prints }) = &answer.letter;
         let refused = answer
             .refused
@@ -428,7 +433,7 @@ impl<R: Recorded> Store for Shelf<R> {
             .collect::<Result<_, String>>()?;
         self.texts.take(prints.iter().cloned(), refused)?;
         self.server.hear(report.clone());
-        Ok(())
+        Ok(Joined::Took)
     }
 
     fn own(&self) -> Result<Vec<Own<R::Event>>, String> {

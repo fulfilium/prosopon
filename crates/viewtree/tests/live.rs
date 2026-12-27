@@ -8,6 +8,8 @@
 //! 4. A letter that was refused is not sent again until the network asks for a try, and another letter is sent at once.
 //! 5. From a fault to the holder's next answer, what is read changes only by a press: a try that nobody asked for changes
 //!    nothing, a write does not take the words at the foot away, and a press reads as `Trying` with the same fault.
+//! 6. An answer that reads ends every fault but a refusal. A refusal ends when the holder takes the letter, or when nothing
+//!    is left to give it, whoever brought that; until then what the holder brings changes neither the fault nor who asked.
 
 mod toy;
 
@@ -285,10 +287,14 @@ proptest! {
         let mut newest = None;
         for step in steps {
             let was = told(&talk);
-            // An answer of a holder that was away shows that it is there.
+            // An answer of a holder that was away shows that it is there, and one that took what it refused, that it takes.
             let tried = match &step {
                 Step::Heard(Heard::Online) | Step::Try => true,
-                Step::Heard(Heard::Took(_)) => was == Syncing::Wait,
+                Step::Heard(Heard::Took(answer)) => match &was {
+                    Syncing::Wait => true,
+                    Syncing::Listen { letter } => letter.iter().all(|entry| says(answer, entry)),
+                    Syncing::Send { .. } => false,
+                },
                 Step::Heard(Heard::Garbled | Heard::Unreached | Heard::Refused(_))
                 | Step::Mark(..)
                 | Step::Undoably(..)
@@ -305,6 +311,25 @@ proptest! {
                 newest = Some(letter);
             }
         }
+    }
+}
+
+/// Whether the answer says what became of the write.
+fn says(answer: &toy::Answer, entry: &Entry) -> bool {
+    answer.log.iter().any(|held| held.key == entry.key) || answer.refused.contains_key(&entry.key)
+}
+
+/// Where a holder is after `heard` of it, when `waits` says whether a write of the person's still waits for the record.
+fn after<W: Clone>(reach: Reach<W>, heard: Heard<toy::Answer, W>, waits: bool) -> Reach<W> {
+    match heard {
+        Heard::Took(_) => match reach {
+            Reach::Failed(Fault::Refused(_)) | Reach::Trying(Fault::Refused(_)) if waits => reach,
+            Reach::Here | Reach::Failed(_) | Reach::Trying(_) => Reach::Here,
+        },
+        Heard::Garbled => Reach::Failed(Fault::Garbled),
+        Heard::Unreached => Reach::Failed(Fault::Away),
+        Heard::Refused(why) => Reach::Failed(Fault::Refused(why)),
+        Heard::Online => reach,
     }
 }
 
@@ -326,7 +351,9 @@ proptest! {
         for step in steps {
             let (words, shown) = (foot(&talk), read(&talk));
             let (kept, record) = (device(&talk), other(&talk));
+            let waited = !talk.unanswered().is_empty();
             talk.step(step.clone().msg());
+            let waits = !talk.unanswered().is_empty();
             match step {
                 Step::Heard(Heard::Online) | Step::Device(Heard::Online) => {
                     prop_assert_eq!((foot(&talk), read(&talk)), (words, shown));
@@ -340,8 +367,20 @@ proptest! {
                     prop_assert!(words.is_none() || foot(&talk).is_some(), "{words:?} went");
                     prop_assert_eq!((device(&talk), other(&talk)), (kept, record));
                 }
-                Step::Heard(_) => prop_assert_eq!(device(&talk), kept),
-                Step::Device(_) => prop_assert_eq!(other(&talk), record),
+                Step::Heard(heard) => {
+                    prop_assert_eq!(device(&talk), kept);
+                    prop_assert_eq!(other(&talk), after(record, heard, waits));
+                }
+                Step::Device(heard) => {
+                    // The device can bring what the record told another tab, and then nothing is left to give the record.
+                    let given = waited && !waits;
+                    let record = match record {
+                        Reach::Failed(Fault::Refused(_)) | Reach::Trying(Fault::Refused(_)) if given => Reach::Here,
+                        Reach::Here | Reach::Failed(_) | Reach::Trying(_) => record,
+                    };
+                    prop_assert_eq!(other(&talk), record);
+                    prop_assert_eq!(device(&talk), after(kept, heard, waits));
+                }
             }
         }
     }

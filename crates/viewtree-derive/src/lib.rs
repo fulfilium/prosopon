@@ -336,11 +336,11 @@ fn shared_impl(of: &Sharing) -> proc_macro2::TokenStream {
                 #(known.#shared_names = replica.#shared_names.read(&replica.store, writes)?.known(network);)*
                 Ok(())
             }
-            fn join(replica: &mut #replica, from: &::viewtree::state::Holder, answer: &<#store_ty as #r::Store>::Answer) -> Result<(), String> {
+            fn join(replica: &mut #replica, from: &::viewtree::state::Holder, answer: &<#store_ty as #r::Store>::Answer) -> Result<#r::Joined, String> {
                 #(let #shared_names = replica.#shared_names.answered(answer)?;)*
-                #r::Store::join(&mut replica.store, from, answer)?;
+                let answered = #r::Store::join(&mut replica.store, from, answer)?;
                 #(replica.#shared_names.heard(&replica.store, #shared_names)?;)*
-                Ok(())
+                Ok(answered)
             }
             fn readings(replica: &#replica) -> Vec<String> {
                 [#(replica.#shared_names.asks(),)*]

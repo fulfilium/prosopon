@@ -130,7 +130,8 @@ impl Talk {
 
     fn keep(&mut self) -> Result<(), String> {
         let things = said_to(&self.ada, &Holder::Device)?;
-        self.ada.join(&Holder::Device, &Line::Took { things })
+        self.ada.join(&Holder::Device, &Line::Took { things })?;
+        Ok(())
     }
 
     /// The next letter comes: it is joined, and what it brought is kept.

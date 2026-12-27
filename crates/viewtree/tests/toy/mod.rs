@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_json::FromJson;
 use serde::Serialize;
-use viewtree::replica::{Answers, Folds, Heads, Own, Store};
+use viewtree::replica::{Answers, Folds, Heads, Joined, Own, Store};
 use viewtree::state::{Holder, Kept, ObjectKey, Part, Said, Standing, Writers};
 
 /// The name of the toy store in a set of heads.
@@ -130,12 +130,23 @@ impl Store for Held {
         Ok(BTreeMap::from([(record(), letter.collect())]))
     }
 
-    fn join(&mut self, _: &Holder, answer: &Answer) -> Result<(), String> {
+    fn gives(letter: &Vec<Entry>) -> bool {
+        !letter.is_empty()
+    }
+
+    /// An answer took the letter when it leaves no write that nothing was said of. One that was made before the letter
+    /// came leaves some.
+    fn join(&mut self, _: &Holder, answer: &Answer) -> Result<Joined, String> {
         if answer.log.len() > self.log.len() {
             self.log.clone_from(&answer.log);
         }
         self.refused.extend(answer.refused.clone());
-        Ok(())
+        let waits = |(key, ..): &(ObjectKey, u8, u64)| self.said(key) == Said::NotYet;
+        Ok(if self.own.iter().any(waits) {
+            Joined::Brought
+        } else {
+            Joined::Took
+        })
     }
 
     fn own(&self) -> Result<Vec<Own<u8>>, String> {

@@ -168,7 +168,8 @@ impl Account {
             self.newest = Some(names(&answer.log));
             self.behind = false;
         }
-        if matches!(self.record, Line::Away | Line::Trying) {
+        // An answer that leaves nothing to say took the letter, and any answer shows that the record is there.
+        if self.letter().is_empty() || matches!(self.record, Line::Away | Line::Trying) {
             self.record = Line::Here;
         }
         self.settle();

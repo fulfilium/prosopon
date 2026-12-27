@@ -38,7 +38,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::gap::{UNREAD, Unkept, offline};
-use crate::replica::{self, Network, Store};
+use crate::replica::{self, Joined, Network, Store};
 use crate::state::{Change, Holder, Known, ObjectKey, Parts, Shared, Standing, Undoable, Update};
 use crate::subs::Subs;
 
@@ -144,7 +144,8 @@ pub enum Fault<W> {
     Away,
     /// It answered with what does not read, so what it has may be missing from what is read here.
     Garbled,
-    /// It takes nothing of the letter that it has to take now. What it brings is still heard.
+    /// It takes nothing of the letter that it has to take now. What it brings is still heard, and does not end this. It
+    /// ends when the holder takes a letter, or when nothing is left to give it, such as after another tab gave it all.
     Refused(W),
 }
 
@@ -173,25 +174,32 @@ enum Line<W> {
 }
 
 impl<W> Line<W> {
-    /// The line after its source said `heard`. `take` takes an answer. What a holder brings does not take back that it
-    /// refused the letter.
-    fn after<A>(self, heard: Heard<A, W>, take: impl FnOnce(A) -> Result<(), String>) -> Self {
+    /// The line after its source said `heard`. `take` takes an answer. Any answer shows that a holder is there and can be
+    /// read, and only one that took the letter takes back that it was refused.
+    fn after<A>(self, heard: Heard<A, W>, take: impl FnOnce(A) -> Result<Joined, String>) -> Self {
         match heard {
-            Heard::Took(answer) => match (take(answer), self) {
-                (Ok(()), Self::Rests(Fault::Refused(why))) => Self::Rests(Fault::Refused(why)),
-                (
-                    Ok(()),
-                    Self::Here
-                    | Self::Retried(_)
-                    | Self::Asked(_)
-                    | Self::Rests(Fault::Away | Fault::Garbled),
-                ) => Self::Here,
-                (Err(_), _) => Self::Rests(Fault::Garbled),
+            Heard::Took(answer) => match take(answer) {
+                Ok(Joined::Took) => Self::Here,
+                Ok(Joined::Brought) => match self.fault() {
+                    Some(Fault::Refused(_)) => self,
+                    Some(Fault::Away | Fault::Garbled) | None => Self::Here,
+                },
+                Err(_) => Self::Rests(Fault::Garbled),
             },
             Heard::Garbled => Self::Rests(Fault::Garbled),
             Heard::Unreached => Self::Rests(Fault::Away),
             Heard::Refused(why) => Self::Rests(Fault::Refused(why)),
             Heard::Online => self.retried(),
+        }
+    }
+
+    /// The line once the letter is another. A refusal is of one letter, so the other one is sent at once, and why the
+    /// holder took nothing stands until it takes one. When the other letter gives nothing, nothing is refused any more.
+    fn told_another(self, gives: bool) -> Self {
+        match self.fault() {
+            Some(Fault::Refused(_)) if gives => self.retried(),
+            Some(Fault::Refused(_)) => Self::Here,
+            Some(Fault::Away | Fault::Garbled) | None => self,
         }
     }
 
@@ -503,25 +511,25 @@ impl<S: Shared> Running<S> {
     /// Reads the shared parts again from the replica, what to send, and whether the undoable writes still stand.
     fn refresh(&mut self) -> Result<(), String> {
         let letters = S::store(&self.replica).letters()?;
-        let is_another = |holder: &Holder| match self.telling.get(holder) {
-            Some(Syncing::Send { letter, .. } | Syncing::Listen { letter }) => {
-                letters.get(holder) != Some(letter)
-            }
-            Some(Syncing::Wait) | None => false,
+        let told = |holder| match self.telling.get(holder) {
+            Some(Syncing::Send { letter, .. } | Syncing::Listen { letter }) => Some(letter),
+            Some(Syncing::Wait) | None => None,
         };
-        // A refusal is of one letter, so another one is sent. Why the holder took nothing stands until it answers.
-        if let Line::Rests(Fault::Refused(why)) = &self.device
-            && is_another(&Holder::Device)
-        {
-            self.device = Line::Retried(Fault::Refused(*why));
-        }
-        for (name, line) in &mut self.others {
-            if let Line::Rests(Fault::Refused(why)) = line
-                && is_another(&Holder::Other(name.clone()))
-            {
-                *line = Line::Retried(Fault::Refused(why.clone()));
+        for (holder, letter) in &letters {
+            if told(holder).is_none_or(|told| told == letter) {
+                continue;
+            }
+            let gives = <S::Store as Store>::gives(letter);
+            match holder {
+                Holder::Device => self.device = self.device.clone().told_another(gives),
+                Holder::Other(name) => {
+                    if let Some(line) = self.others.get_mut(name) {
+                        *line = line.clone().told_another(gives);
+                    }
+                }
             }
         }
+
         let network = self.network();
         let store = S::store(&self.replica);
         let writes = replica::Writes::of(store)?;
