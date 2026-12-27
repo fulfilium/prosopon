@@ -18,7 +18,7 @@ structs, split borrows, boxed slices and bounded queues, never arrows, lenses or
 |---|---|---|---|
 | Behaviour `B a` | `T → a`, the continuous time of one clock, no state | applicative; sampling at that clock's ticks is an applicative homomorphism | play heads, fades, animation |
 | Causal log | a finite causal partial order of content-addressed changes | join-semilattice, monotone folds, rollback; non-monotone effects explicit as owed, claimed, outcome | decisions from several devices, offline, asynchronous |
-| Machine on clock `C` | a causal transducer `(ℕ → I) → (ℕ → O)` on C's ticks, plus a reading of its state | traced symmetric monoidal category on one clock: pipe, product, feedback through a one-tick delay | local real-time state, replayed bit for bit |
+| Machine on clock `C` | a causal transducer `(ℕ → I) → (ℕ → O)` on C's ticks, plus a reading of its state | a category with products and feedback on one clock (§15): pipe, product, feedback through a one-tick delay | local real-time state, replayed bit for bit |
 | Buffer `A ⇒ B` | a resampling of a stream on A into one on B | latest, queue, interpolated | the only place nondeterminism enters, so what a replay records |
 
 Each domain is one module boundary. A clock is a set of ticks t₀ < t₁ < …, named by a type; a
@@ -604,7 +604,7 @@ frame of 16 ms, so the hash is not cached.
 **Elliott**: behaviours sampled, not integrated (*FRAN*, 1997); decisions pushed, closed forms pulled
 (*Push-Pull FRP*, 2009); each operation's meaning a homomorphism, its laws in §9's kit (*Type Class
 Morphisms*, 2009). **Yampa** and **Rhine**: causal signal functions, clocks in types, buffers named by
-their resampling; we leave a variable `dt`, combinator wiring and schedules as values. **Kmett**: a fold
+their resampling; we leave a variable `dt`, combinator wiring and a schedule as a part of the program (§15). **Kmett**: a fold
 is applicative, its `<*>` our product; a Moore machine always has a reading, a Mealy machine an output a
 tick; we leave `Plan`. **SuperCollider**: decisions as timestamped messages apart from running state.
 **Faust**: one loop per block over one object's state, which plain machines reach once large buffers sit
@@ -706,3 +706,86 @@ the effects, and does not read them. The worklet's module holds the machine and 
 writes each message into the module's memory, and the module pushes it as it comes, at a tick of a runner that is not the machine's (§5). After a block that
 popped something, the script posts `Write::popped` with a reading, and the program gives the count to its `Sends`.
 Nothing in the module allocates in a block. The browser makes an object for each message, and N bounds those on their way.
+
+## 15. The machines as a string diagram
+
+Draw a derived record of parts as its fields say it: a box for each part, a wire for each name. That is a string
+diagram in the exact sense: such diagrams are the arrows of a known kind of category, and the laws of §9 are the moves
+that leave the meaning of a diagram as it is. This section names the category, says what it gives, and says where else the
+same thing is known.
+
+**The category.** On one clock the objects are types and an arrow `A → B` is a machine that hears `A` and puts out `B`
+each tick. Two machines are the same arrow when they put out the same on every input, which is what `laws::agree`
+compares.
+
+| In the diagram | Here | Law |
+|---|---|---|
+| boxes one after another | `Pipe`, or a field that hears a field above it | pipe is associative |
+| boxes beside each other | a derived record, an array | product is associative; interchange: which box is drawn higher says nothing |
+| a wire that splits, and one that ends | a name heard twice, and one ignored | a machine has one answer to an input, so a copy of its output is the output of a copy of it |
+| a wire that goes back | `Prev::feed`, `DelayLine::feed` | the delay slides across a stateless map |
+
+A wire that goes back always passes a delay, so this is a category **with feedback** and not a *traced* one, as this note
+said before. The difference is one law. In a traced category a crossing of two wires with one bent back is the plain
+wire (*yanking*). Here it is `prev.feed(|z| (z, x))`, which gives the `x` of the tick before: it is the delay itself. A
+trace would be a loop within one tick, which needs a fixed point; `derive(Part)` refuses it, since no field hears itself
+or one below it.
+
+**The plain struct is the normal form.** Every diagram of stateless functions, delays and loops equals one stateless
+function `S × A → S × B` with one delay on `S`. Put the delays side by side and pull them all to one place. That is
+`Machine`: `S` is the struct and the function is `step`. So the plain struct of §3 can say each diagram that combinators
+can, and a program needs no language of combinators to be a diagram. It is also why feedback and state are one
+notion: adding feedback freely to the stateless functions gives the machines. (The free construction tells two machines
+apart by their states too, and we compare only what they put out.)
+
+**One diagram, several readings.** `derive(Part)` reads one declaration twice: as the step, and as a `Wiring`, which is
+the diagram with what the boxes do forgotten. `Wiring::delay` is a third reading. It sends a diagram to a table of
+delays, from each input to the output, with `min` for a choice of paths and `+` along a path. Pipe goes to the product of
+two tables, a product to two tables side by side, and a loop never shortens a delay, since it holds one. A new reading, such as a
+drawing or a count of the memory, has to say what it does with a box, with one after another, with one beside another
+and with a delay. Its law is that it may be computed on the parts. A `Wiring` has one wire for an array or a record,
+so its delay can be shorter than the machine's (§3) and the table is a lower bound.
+
+**Several clocks.** A wire then has a type and a clock. Every box keeps the clock, and only a buffer has its ends on two.
+Rhine has the same picture in types:
+
+| Rhine | Here |
+|---|---|
+| `ClSF m cl a b`, a signal function on the clock `cl` | a `Machine` with `Clock = C` |
+| `TimeInfo cl`, which each step may read | `Tick<C>`, a count; a time is a value like others (§4) |
+| `ResamplingBuffer m cla clb a b` | the two ends of a `latest`, a `queue` or a `lerp` |
+| `Schedule`, one clock that ticks when either of two ticks | nothing in a program: the devices decide. In a test of pages and their server it is the `simulator`'s list of moves |
+| a signal network with the clock of the whole | no type: a runner for each clock |
+
+Rhine's schedule makes the whole one signal function. We leave it out because no program chooses when a sound card and a
+display tick, and so a whole program has one meaning *for each schedule*. What should hold for all of them is a law, and
+the simulator looks for a schedule that breaks it.
+
+A stateless function may stand on either side of a `latest` or a `queue`: `f` and then the buffer reads as the buffer,
+begun at `f(first)`, and then `f`. So costly work without state belongs on the side that has time for it. For `lerp` this
+holds only when `f` keeps straight lines straight. A machine with a state does not pass a buffer: it would step at other
+ticks.
+
+**When does the schedule not matter?** There are three known ways, and each part of the framework uses one.
+
+1. *The reader waits.* In Kahn's networks a read of an empty queue waits, and every schedule gives the same streams. A
+   sound cannot wait, so `pop` answers `None`, and a machine can see that a value was not there yet.
+2. *The value says its time.* A value that is applied as of its own time gives the same result whenever it comes, as far back as the
+   reader can still go (§14).
+3. *The values are joined.* The event store's reading is a function of the set of what came, so no order can show.
+
+A `latest` is none of the three: what it reads depends on the schedule, so a replay must hold what was read (§4).
+
+**Where else it is known.** Circuits: a delay is a register, sliding it is *retiming*, and Clash has the clock in the type
+as we do. Lustre: `pre` and `->` are a `Prev` and its first value. Faust: `~` is feedback with one sample of delay. Elliott's
+*Compiling to Categories* (2017): a program with names is read in any category that has products, which is what the derive
+does with the names of fields.
+
+**Not taken.** A type for the whole network, as in Rhine. Lengths of queues computed from the rates of their clocks, as in
+*n*-synchronous Kahn networks (Cohen and others, 2006): ours are chosen by hand, and `push` says `Full`.
+
+To read: Katis, Sabadini and Walters, *Feedback, trace and fixed-point semantics* (2002), the category and the free
+construction; Sprunger and Katsumata, *Differentiable Causal Computations via Delayed Trace* (2019), causal functions and
+the law that is missing; Di Lavore, de Felice and Román, *Monoidal Streams for Dataflow Programming* (2022), the same
+without copying; Liu, Cheng and Hudak, *Causal Commutative Arrows* (2011), the normal form; Bärenz and Perez, *Rhine: FRP
+with Type-Level Clocks* (2018); Kahn, *The semantics of a simple language for parallel programming* (1974).
