@@ -19,7 +19,9 @@ type Op =
   | { readonly type: "Shut" }
   | { readonly type: "Forget" }
   /** `lent` are the rests it only names. `refused`: the browser refuses the next write of the tab as it ends. */
-  | { readonly type: "Keep"; readonly roots: readonly Rooted[]; readonly lent: readonly Id[]; readonly refused: boolean };
+  | { readonly type: "Keep"; readonly roots: readonly Rooted[]; readonly lent: readonly Id[]; readonly refused: boolean }
+  /** Each root is replaced by those of `by`, unless something replaced it before. */
+  | { readonly type: "Replace"; readonly replaces: readonly { readonly root: Id; readonly by: readonly Rooted[] }[]; readonly refused: boolean };
 /** How long after an op the next one comes: in the same task, after `then` tasks, or once every tab is answered. */
 type Step = { readonly tab: number; readonly op: Op; readonly then: number | "Answered" | "Shown" };
 
@@ -39,13 +41,19 @@ const REFUSES = `
 const generated = (below: (n: number) => number): readonly Step[] => {
   const ids = (most: number): Id[] => [...new Set(Array.from({ length: below(most + 1) }, () => below(TEXTS.length)))];
   const op = (): Op => {
-    const drawn = below(12);
+    const drawn = below(16);
     if (drawn < 3) return { type: "Open" };
     if (drawn === 3) return { type: "Forget" };
     if (drawn === 4) return { type: "Shut" };
-    const roots = Array.from({ length: below(3) }, () => ({ root: below(TEXTS.length), rests: ids(3), instead: ids(2) }));
+    const refused = below(12) === 0;
+    const rooted = (instead: readonly Id[]): Rooted => ({ root: below(TEXTS.length), rests: ids(3), instead });
+    if (drawn > 11) {
+      const by = (): Rooted[] => Array.from({ length: below(3) }, () => rooted([]));
+      return { type: "Replace", replaces: Array.from({ length: below(3) }, () => ({ root: below(TEXTS.length), by: by() })), refused };
+    }
+    const roots = Array.from({ length: below(3) }, () => rooted(ids(2)));
     const lent = below(2) === 0 ? [] : roots.flatMap(({ rests }) => rests).filter(id => below(2) === 0 && !roots.some(({ root }) => root === id));
-    return { type: "Keep", roots, lent, refused: below(12) === 0 };
+    return { type: "Keep", roots, lent, refused };
   };
   const then = (): Step["then"] => ([0, 0, 1, 2, 5, "Answered", "Shown"] as const)[below(7)]!;
   return Array.from({ length: 3 + below(10) }, () => ({ tab: below(TABS), op: op(), then: then() }));
@@ -94,6 +102,18 @@ const after = (state: State, { tab, op, answer }: Asked): readonly State[] => {
         case "Barred": return [state];
         default: return [];
       }
+    }
+    case "Replace": {
+      const edges = new Set(state.edges);
+      for (const { root, by } of op.replaces) {
+        if (!edges.has(edge(root, root))) continue;
+        for (const e of [...edges]) if (Number(e.split(" ")[0]) === root) edges.delete(e);
+        for (const { root: next, rests } of by) for (const id of [next, ...rests]) edges.add(edge(next, id));
+      }
+      const replaced = state.tabs[tab] === state.age ? [{ ...state, edges }] : [];
+      if (answer.type === "Unsaid") return [state, ...replaced];
+      if (answer.type !== "Said") return [];
+      return answer.keeping === "Barred" || op.replaces.length === 0 ? [state] : answer.keeping === "Kept" ? replaced : [];
     }
   }
 };
@@ -203,7 +223,7 @@ const run = async (code: string, seed: number, cases: number): Promise<string | 
     };
     const settled = async (): Promise<void> => {
       await Promise.all(waiting);
-      const lost = queues.flat().filter(({ op, answer }) => answer.type === "Unsaid" && (op.type === "Keep" || op.type === "Forget"));
+      const lost = queues.flat().filter(({ op, answer }) => answer.type === "Unsaid" && op.type !== "Open");
       states = outcomes(states, [...queues.map(queue => queue.filter(asked => !lost.includes(asked))), ...unsaid, ...lost.map(asked => [asked])]);
       // Copies: a tab that is starting again may still answer, after this round was judged.
       unsaid = [...unsaid, ...lost.map(({ tab, op }): Asked[] => [{ tab, op, answer: { type: "Unsaid" } }])];
@@ -266,9 +286,10 @@ const run = async (code: string, seed: number, cases: number): Promise<string | 
           (before.frame.contentWindow as unknown as { refuses: boolean }).refuses = true;
           refusals++;
         }
-        const answered = kept.keep(
-          op.roots.map(({ root, rests, instead }) => ({ thing: things[root]!, whose: "Person" as const, rests: rests.map(id => (op.lent.includes(id) ? things[id]!.name : things[id]!)), instead: instead.map(id => things[id]!.name) })),
-        );
+        const rooted = ({ root, instead }: Rooted) => ({ thing: things[root]!, whose: "Person" as const, instead: instead.map(id => things[id]!.name) });
+        const answered = op.type === "Keep"
+          ? kept.keep(op.roots.map(of => ({ ...rooted(of), rests: of.rests.map(id => (op.lent.includes(id) ? things[id]!.name : things[id]!)) })))
+          : kept.replace(op.replaces.map(({ root, by }) => ({ root: things[root]!.name, by: by.map(of => ({ ...rooted(of), rests: of.rests.map(id => things[id]!) })) })));
         return answered.then(said);
       };
       // A program starts once its tab has opened, and then asks in one task.

@@ -58,7 +58,7 @@ What the talk no longer has, compared with the application at the head of its dr
 **Meaning.** The shared parts of a state, while they run, are a machine:
 
     start : Replica → Live
-    step  : Live → Msg → Live            Msg = Write(event, instant) + Undo(instant) + Try + Heard(what a holder said)
+    step  : Live → Msg → Live            Msg = Write(event, instant) + Undo(instant) + End(wait, out or back) + Try + Heard(what a holder said)
     known, sources, unanswered, device, other : Live → …     readings
 
 `Live<S>` depends on the state `S: Shared` alone. It has no act, view, effects or clock, because none of them are shared. A write is given with its instant, since the program that holds the clock is the one that writes.

@@ -2,13 +2,12 @@
 
 The desk of this note is a page of the example, `crates/prosopon-example/src/desk.rs`. The simulator plays it in
 `crates/simulator/tests/worlds/desk.rs`, with its laws in `crates/simulator/tests/desk.rs`. The one shelf, piece 0, the
-first half of piece 1 and piece 3 are written. The other pieces are not, and "What fails today" says which law waits for
-them.
+first half of piece 1, piece 3 and piece 4 are written. The other pieces are not. Every law below holds today.
 
 ## The application, as it should read
 
 A desk collects requests, each with an amount. Ada answers each on a phone or a laptop. A yes pays the amount out, and
-nothing takes a payment back. `Update::held` does not exist yet (piece 4).
+nothing takes a payment back.
 
 ```rust
 #[derive(Parts)]
@@ -19,7 +18,7 @@ struct State {
 }
 
 // The page: one line for a press. The row reads `asked`, and `asked.mark(&id, now)` has the words of a refusal.
-Msg::Answers(id, says) => page.write(Update::held("Answered.", [Event::Answers(id, says)])),
+Msg::Answers(id, says) => page.write(Update::held("Answered.", WAIT, [Event::Answers(id, says)])),
 
 // The desk: `seen` is what the writer had read, and `now` is what the desk has taken.
 impl Judges<Desk, Signed> for Till {
@@ -64,10 +63,10 @@ A write is what was said, by whom, when, and over what the person saw. In the Pr
 
 ```text
 has       :  Holder -> Set Name                     it only grows, for one run of the holder
-standing  :  Name -> Holder -> Said                 Said = NotYet < Has < Refused words
+standing  :  Name -> Holder -> Said                 Said = Waits < NotYet < Has < Refused words
 ```
 
-A write that can still be taken back (piece 4) is the one thing that a page and its device can lose from `has`.
+A write that can still be taken back is the one thing that a page and its device can lose from `has`.
 
 **A write is sealed at the tap, once.** Its signature is another object, and a
 write gains it at any time without another name. So nothing waits to become an object, and two tabs which see the same
@@ -85,11 +84,11 @@ beneath, the page sends the change of the amount too, and the desk can judge.
 
 ### Where a write stands
 
-No new word is needed for what the holders have. The first line is about the page and not about a holder.
+One word is new, `Waits`: the other holder was not told, on purpose.
 
 | what a person would say | in the library's terms | in the world |
 |---|---|---|
-| I can still take it back | the device has it as waiting, and it is in no letter to anybody else | not in the library: piece 4 |
+| I can still take it back | `others[desk]: Waits` | holds |
 | it is on my phone, it hasn't gone out | `device: Kept::Has`, `others[desk]: NotYet`, and `other(desk)` is `Reach::Failed(Fault::Away)` | holds |
 | it's on its way | the same, and `other(desk)` is `Reach::Here` | holds |
 | the server doesn't know this phone yet | `other(desk)` is `Reach::Failed(Fault::Refused(words))`, and the write stays `NotYet` | holds |
@@ -299,8 +298,8 @@ one transaction, and otherwise nothing happens. So the first of two that end one
 earlier text of this note tried to do it with `Root::instead` and the answer `Lacks`. That needs a rule for each of the two
 endings, and `instead` keeps the new root also when the old one is gone.)
 
-Every tab learns the end in the same way, also the tab that asked for it: the line to the device says what came and what
-is gone. When a mark is gone and its writes are there, they went out. When the writes are gone with it, they were taken
+Every tab learns the end in the same way, also the tab that asked for it: `Line::Gone` names what the device no longer
+holds. When a mark is gone and its writes are there, they went out. When the writes are gone with it, they were taken
 back. So a tab that took an offer back a moment after another tab sent it shows the write again.
 
 A write is in a letter to the server only after the device said that its mark is gone. If the device can keep nothing,
@@ -338,7 +337,7 @@ without a view, whose readings are sources of the pages. It comes after pieces 4
 
 ## The laws
 
-Each law that holds is a property over any schedule of the world. The one that fails is a test of one schedule, below.
+Each is a property over any schedule of the world.
 
 | | law | today |
 |---|---|---|
@@ -346,7 +345,7 @@ Each law that holds is a property over any schedule of the world. The one that f
 | 2 | no tap is lost: the server has it, or refused it and says why, or it was taken back, or the device has it | holds |
 | 3 | an answer is acted on at most once | holds, by the record of what was paid |
 | 4 | the server acts on no answer over an amount that its writer did not see | holds, because the judge reads `seen` |
-| 5 | what was taken back in time never reaches the server, and what was not does | **the first half fails**; the second is law 2 |
+| 5 | what was taken back in time never reaches the server, and what was not does | holds; the second half is law 2. "In time" means that the device heard of it before anything else ended the wait |
 | 6 | a server back from an old backup gets the lost writes again, except those whose refusal was read | holds, for the desk's own requests too, except in the one order of piece 0 |
 | 7 | where a write stands never goes backwards for one holder | holds, for one open page |
 | 8 | a page that opens with no network shows what it showed last, and the taps over it | holds, for what the device kept |
@@ -356,22 +355,13 @@ Each law that holds is a property over any schedule of the world. The one that f
 Law 2 begins when the device says that it has the write. A page that closes before that loses the tap, and no
 library can promise more.
 
-### What fails today, with the shortest schedule
-
-The schedule begins where both devices are admitted, there is a request `rent` over 1, and all pages have read it.
-
-| law | schedule | what happens |
-|---|---|---|
-| 5 | the phone says yes, the phone takes it back | the desk has the yes and has paid. The undo wrote an inverse, which came after. |
-
-It is a test with `#[should_panic]`, so it goes red when piece 4 arrives, and then becomes a law of any schedule.
+Two orders bring back an answer that the page showed as taken back. Another tab had sent it first. Or the page closed
+before the device heard of the undo. In both the row shows the answer again, and the next page offers to take it back
+if it still waits.
 
 ### What the world cannot play yet
 
 - **Two different signatures of one write.** The world's device signs in Rust, the same way each time.
-- **A page that is hidden during the wait,** and a page that is frozen between the device's transaction and the letter.
-  The simulator has no move for either. They come with piece 4.
-- **Two tabs open, the tap in one, and that one dies in the wait.** The other tab ends the wait. It comes with piece 4.
 - **A page that knows a value and not its store.** Every page of the world holds the whole store. It comes with piece 1.
 
 ## Law 8 and values
@@ -401,10 +391,10 @@ The letter to the device and `join` carry it. (3) A signature that joins in any 
 has no secret, so it signs nothing, and `Office::admit` cannot be written in it. That an unsigned write is in no letter to others
 is one rule of the shelf and not a type. (5) `Writer::secret`, and the talk's secret in the page. (6) None.
 
-**A waiting root** (piece 4). (1) A write that one holder has and that is offered to no other. (2) `Root::instead` moves
-it on; only the mark and the refusal of a late keep are new. (3) Of "goes out" and "taken back" exactly one happens, in
+**A waiting root** (piece 4). (1) A write that one holder has and that is offered to no other. (2) A root
+of the device is it. The mark and `Given::Replace` are new. (3) Of "goes out" and "taken back" exactly one happens, in
 any order of the tabs. (4) `letters` cannot reach a waiting write. (5) The inverse that an application would write for
-something that has none, and `Says::Nothing` of the world. (6) None.
+something that has none. (6) One word, `Said::Waits`.
 
 **A store without a view** (piece 5). (1) One replica whose readings are sources of several pages. (2) `Live`. (3) Two
 pages of one store read the same value after the same step. (4) A page has no replica, so it cannot differ from
@@ -428,7 +418,7 @@ does not compile, which a `compile_fail` doc test keeps. (5) Both of the older s
 | refused | the row shows the request as it is now, and on it the server's words: "The amount is 2 now." Yes and No are there again if it is open |
 | done | nothing more |
 | undone in time | the row as before the tap |
-| undone too late | today, on the row, the server's words: "This was answered before, on the phone." With the wait of piece 4 the offer to undo is gone by then |
+| undone too late | the offer is gone when the wait is over. If another tab sent the answer in the same instant, the row reads "You said yes" again |
 | answered on another device | the row reads that answer, with no controls |
 
 The person learns one thing, that the tap took. They hear more only when the server says no, or when something is in
@@ -443,7 +433,7 @@ seconds after the tap.
 **Code.** One shelf in place of two, and one judgment that sees what the writer saw. An application of this kind has no
 journal, no copy of the store, no table of names, no counter of tries and no lock, because a write has one name from the
 tap on and the device's transactions order the tabs. The library gains: where the key is, the mark of what waits, a
-keep that can come too late, a line that says what went, and a record of refusals at the server and at the device.
+root that is replaced once, a line that says what went, and a record of refusals at the server and at the device.
 
 ## How they would go about it
 
@@ -465,7 +455,7 @@ keep that can come too late, a line that says what went, and a record of refusal
    names the heads it was computed from. The write rests on those, joined with the person's own writes which are
    not refused. No object travels. The law: the past of a write is the past of what was on the screen.
 4. Piece 3, with the device's key. Done. Users: the desk, the talk and the board.
-5. Piece 4. User: the desk. How long a write waits belongs to the write. A page can count what is not sent yet without
+5. Piece 4. Done. User: the desk. How long a write waits belongs to the write. A page can count what is not sent yet without
    what still waits. A chat in which each message waits ten seconds is worse than one that takes none back.
 6. Piece 2. User: the recipes, which then keep unsent writes. It needs a way in for a store that another program kept:
    objects and refusals, in one transaction. A history that began again is another store, named by its genesis.
