@@ -5,6 +5,7 @@
 
 use std::marker::PhantomData;
 
+mod arrivals;
 mod buffer;
 mod delay;
 mod fixed;
@@ -16,7 +17,9 @@ mod port;
 #[cfg(test)]
 mod tests;
 mod timed;
+pub mod wiring;
 
+pub use arrivals::Arrivals;
 pub use buffer::{
     Ends, Full, Kind, Latest, Lerp, Lerped, Queue, Read, Room, Write, latest, lerp, queue,
 };
@@ -27,6 +30,8 @@ pub use lanes::{Lanes, Scalar, Together};
 pub use pool::{Id, Pool};
 pub use port::{Crosses, Permission, Sends};
 pub use timed::Timed;
+use wiring::{Answers, Hears, Placed, Wire};
+pub use wiring::{Delay, Wiring};
 
 /// A domain of ticks t₀ < t₁ < …, named by a type. Two clocks at one rate are still two clocks: two sound cards at
 /// 48 kHz drift. A value of the type is the clock's driver (a sound card, a display, or a test standing in for one),
@@ -200,6 +205,16 @@ pub trait Machine {
             *out = self.step(tick, *x);
         }
     }
+
+    /// Its parts by name, who hears whom, on which clock and how late. A machine written by hand is a box with the
+    /// name of its type, and its author writes nothing; a joining piece gives its parts.
+    ///
+    /// **A part written by hand that holds a [`Prev`] or a [`DelayLine`] and says nothing is described as answering
+    /// at once, which is too short.** It says its delay with [`Wiring::part`]:
+    /// [`laws::delay_is_as_described`] finds one that does not.
+    fn wiring(&self) -> Wiring {
+        Wiring::part::<Self>(Answers::All(Delay::After(0)))
+    }
 }
 
 /// What a machine shows between its steps: a reading of its state alone, which takes no input and steps nothing, so
@@ -324,6 +339,20 @@ where
         let between = self.0.step(tick, input);
         self.1.step(tick, between)
     }
+
+    fn wiring(&self) -> Wiring {
+        let first = Placed {
+            name: "first".to_owned(),
+            hears: Hears::Same,
+            wiring: self.0.wiring(),
+        };
+        let second = Placed {
+            name: "second".to_owned(),
+            hears: Hears::One(vec![Wire::Part(0)]),
+            wiring: self.1.wiring(),
+        };
+        Wiring::parts::<Self>(&["input"], vec![first, second], vec![Wire::Part(1)])
+    }
 }
 
 impl<A: Reset, B: Reset> Reset for Pipe<A, B> {
@@ -368,6 +397,16 @@ impl<M: Machine, const N: usize> Machine for [M; N] {
             at += 1;
             out
         })
+    }
+
+    fn wiring(&self) -> Wiring {
+        let parts = self.iter().enumerate().map(|(at, part)| Placed {
+            name: at.to_string(),
+            hears: Hears::One(vec![Wire::InputAt(at)]),
+            wiring: part.wiring(),
+        });
+        let out = (0..N).map(Wire::Part).collect();
+        Wiring::parts::<Self>(&[], parts.collect(), out)
     }
 }
 

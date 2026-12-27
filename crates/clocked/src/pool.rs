@@ -1,5 +1,6 @@
 //! The pool: the product whose number of parts changes at run time, within a capacity fixed at start.
 
+use crate::wiring::{Hears, Placed, Wire, Wiring};
 use crate::{Full, Gone, Machine, Reset, Tick};
 
 /// `N` machines made at start, each busy or free. A spawn takes a free one, already at rest; freeing one resets it in
@@ -130,6 +131,20 @@ impl<M: Machine, const N: usize> Machine for Pool<M, N> {
                 Held::Free => None,
             }
         })
+    }
+
+    /// A free slot steps nothing, so it hears nothing.
+    fn wiring(&self) -> Wiring {
+        let parts = self.slots.iter().enumerate().map(|(at, slot)| Placed {
+            name: at.to_string(),
+            hears: match slot.held {
+                Held::Busy => Hears::One(vec![Wire::InputAt(at)]),
+                Held::Free => Hears::Each(Vec::new()),
+            },
+            wiring: slot.machine.wiring(),
+        });
+        let out = (0..N).map(Wire::Part).collect();
+        Wiring::parts::<Self>(&[], parts.collect(), out)
     }
 }
 

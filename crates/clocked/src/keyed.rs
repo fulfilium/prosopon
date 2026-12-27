@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 use std::fmt;
 
+use crate::wiring::Wiring;
 use crate::{Full, Gone, Id, Machine, Part, Pool, Readout, Reset, Tick};
 
 /// A part for each key of a set the owner's store decides, within a capacity of `N`. An event names its key, and
@@ -69,6 +70,12 @@ impl<K: Ord, M: Part, S: ?Sized + 'static, const N: usize> Machine for Keyed<K, 
         let lent = (self.lend)(store, &key).ok_or(Gone)?;
         let out = self.pool.held_mut(id).step(tick, (lent, event));
         Ok((key, out))
+    }
+
+    /// The part of each held key, by its place in the order of the keys.
+    fn wiring(&self) -> Wiring {
+        let held = self.ids.values().enumerate();
+        Wiring::routed::<Self>(held.map(|(at, &id)| (at.to_string(), self.pool.held(id).wiring())))
     }
 }
 
