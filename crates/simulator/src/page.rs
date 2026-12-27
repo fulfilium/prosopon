@@ -51,7 +51,7 @@ pub(crate) enum Told {
         ask: Handle,
         at: i64,
         whose: Whose,
-        line: prosopon::Line,
+        body: Text,
     },
 }
 
@@ -194,10 +194,10 @@ impl<W: World> Page<W> {
                 ask,
                 at,
                 whose,
-                line,
+                body,
             } => {
                 let reply = Reads::Stored { ask, at, whose };
-                self.reply(printed(&reply), printed(&line).as_bytes(), log)
+                self.reply(printed(&reply), body.bytes(), log)
             }
             Told::Wrote(name) => {
                 let name = spelled(&name);

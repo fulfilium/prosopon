@@ -46,6 +46,12 @@ pub enum Listens<Local, Key, From, Way> {
         source: Source<Vec<Root>>,
         way: Way,
     },
+    /// What the page says to a server of record, as `sources.store` carries it: a letter with these words is posted to
+    /// `to`, and posted again a while after each answer.
+    Record {
+        to: From,
+        words: String,
+    },
 }
 
 /// What a program listens to. A program whose sources are a sum gives each of them its meaning here.
@@ -198,6 +204,12 @@ pub trait World: Clone {
     /// What happens at the server by itself, as a job that ends or a person who changes something there. It is
     /// [`Never`] for a server that only answers.
     type Event: Clone + core::fmt::Debug;
+
+    /// What the clock of the device of `who` reads at `now`, both in epoch ms.
+    fn clock(&self, who: Self::Who, now: i64) -> i64 {
+        let _ = who;
+        now
+    }
 
     /// The flags the page is opened with, as JSON. `held` is what the device holds, and `now` the time in epoch ms.
     /// This is the `nth` page that the schedule opens: a page that draws a name at each load takes it from this number.

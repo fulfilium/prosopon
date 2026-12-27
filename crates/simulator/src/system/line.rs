@@ -11,15 +11,16 @@ use prosopon::{Input, Root, Thing};
 use viewtree::gap::Unkept;
 use viewtree::live::{Source, Syncing, Telling, Undo};
 use viewtree::state::Holder;
-use viewtree::{Handle, Whose};
+use viewtree::{Handle, Text, Whose};
 
 use super::{Alarm, Asker, Coming, Link, Listener, Open, Ring, Shown, System, Waits, Wants, Word};
 use crate::page::{OfHolder, Told};
 use crate::store::{Known, Sight};
 use crate::world::{Brought, Frame, From, Mail, Request, Way, World};
 
-/// How long a page that waits for the network waits before it tries again, in ms.
-const TRIES: i64 = 5_000;
+/// How long a page that waits for the network waits before it tries again, and one that heard a server of record before it
+/// asks it again, in ms.
+pub(super) const TRIES: i64 = 5_000;
 
 /// The line of an open page to one holder. It outlives each letter, and closes when the page has nothing to say on it.
 pub(super) struct Line<F> {
@@ -329,7 +330,7 @@ impl<W: World> System<W> {
                     line.opens();
                     self.tell(
                         who,
-                        self.said(ask, prosopon::Line::Opened { things }, Whose::Outside),
+                        self.said(ask, &prosopon::Line::Opened { things }, Whose::Outside),
                     );
                 }
             }
@@ -441,13 +442,13 @@ impl<W: World> System<W> {
                 self.says(
                     who,
                     holder,
-                    prosopon::Line::Opened { things },
+                    &prosopon::Line::Opened { things },
                     Whose::Outside,
                 );
                 self.post(who, holder);
             }
             Hears::Came { things, whose } => {
-                self.says(who, holder, prosopon::Line::Heard { things }, whose);
+                self.says(who, holder, &prosopon::Line::Heard { things }, whose);
             }
             Hears::Lost => {
                 line.loses();
@@ -462,7 +463,7 @@ impl<W: World> System<W> {
                     .is_some_and(|line| line.moved_on(nth));
                 match word {
                     Posted::Done => {
-                        self.says(who, holder, prosopon::Line::Took { things }, Whose::Person);
+                        self.says(who, holder, &prosopon::Line::Took { things }, Whose::Person);
                         if newer {
                             self.post(who, holder);
                         }
@@ -482,13 +483,13 @@ impl<W: World> System<W> {
         }
     }
 
-    fn said(&self, ask: Handle, line: prosopon::Line, whose: Whose) -> Told {
+    fn said(&self, ask: Handle, line: &prosopon::Line, whose: Whose) -> Told {
         let at = self.now;
         Told::Stored {
             ask,
             at,
             whose,
-            line,
+            body: Text::printed(line),
         }
     }
 
@@ -500,7 +501,7 @@ impl<W: World> System<W> {
         }
     }
 
-    fn says(&mut self, who: W::Who, holder: &Holder, line: prosopon::Line, whose: Whose) {
+    fn says(&mut self, who: W::Who, holder: &Holder, line: &prosopon::Line, whose: Whose) {
         if let Some(ask) = self.asks(who, holder) {
             self.hand(who, self.said(ask, line, whose));
         }
