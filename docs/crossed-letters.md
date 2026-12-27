@@ -49,11 +49,11 @@ Until that answer comes, the reader owes the new run what the new run lacks, wha
 Before:
 
 - `Peer::hear` let every report that begins replace what was heard before. That is the fault, in the library.
-- `Report` had no field that states an order, and it is signed as a whole. A place added in `signed.rs` would have been a second report around the first.
+- `Report` had no field that states an order, and it is signed as a whole. A place added in `prosopon-store` would have been a second report around the first.
 - `SPEC.md` §3, law 272 and `docs/design-exchange.md` named the fault and accepted it: "The next letter of either one that begins starts the exchange again."
-- `Exchange::owed` in `signed.rs` asks `Peer` what is lacking. A filter in front of `Peer::hear` would have kept a second account of what the other program said.
+- `Exchange::owed` in `prosopon-store` asks `Peer` what is lacking. A filter in front of `Peer::hear` would have kept a second account of what the other program said.
 
-Fault 1 was in `signed.rs`, but its repair needs the number of a letter, which `Report` did not have.
+Fault 1 was in `prosopon-store`, but its repair needs the number of a letter, which `Report` did not have.
 
 ## 5. The change in the Prodrome
 
@@ -96,9 +96,9 @@ The laws, in the Prodrome's numbering:
 ## 6. What changed here
 
 - `crates/prosopon-store/src/run.rs`: `Run` is the name of a run. A program parses it once, from the flags of the page or from the first argument of the office.
-- `crates/prosopon-store/src/signed.rs`: `Exchange` keeps the number of its own last letter when the other program last began, and `carried` counts a letter only if its number is higher. `Writer` holds the run. A letter that follows one that was carried is an `Answer` to one run that was heard. A run that it does not answer is told more than it needs, and never less. While no run was heard there is nothing to answer, and the letter begins. A program that is not in the shelf's list is forgotten when its line opens again, and the numbers of the letters to it start again, so each such meeting is a run with a name of its own. A program that the shelf does not list is met like any other: the first letter to it begins. Before, the shelf only answered it, so what was lost to it while its line was closed stayed away. `a_write_to_a_stranger_that_was_lost_goes_with_the_next` in `tests/signed.rs` shows that order, because the simulator has no program that is not listed.
+- `crates/prosopon-store/src/people.rs`: `Exchange` keeps the number of its own last letter when the other program last began, and `carried` counts a letter only if its number is higher. `Writer` holds the run. A letter that follows one that was carried is an `Answer` to one run that was heard. A run that it does not answer is told more than it needs, and never less. While no run was heard there is nothing to answer, and the letter begins. A program that is not in the shelf's list is forgotten when its line opens again, and the numbers of the letters to it start again, so each such meeting is a run with a name of its own. A program that the shelf does not list is met like any other: the first letter to it begins. Before, the shelf only answered it, so what was lost to it while its line was closed stayed away. `a_write_to_a_stranger_that_was_lost_goes_with_the_next` in `tests/signed.rs` shows that order, because the simulator has no program that is not listed.
 - `crates/prosopon-store/src/office.rs`: `Office::open` takes its run. An office that comes back from an old copy is a new run, and the pages send it again what the copy lacks. The number of a place is the number of texts that the office holds. Two answers can have the same number and state different names. That does no harm, because an office keeps no `Peer`: it makes one for each request.
-- `crates/prosopon-store/src/shelf.rs`: `Shelf::new` takes its run. A page that would say the same letter again keeps the letter's number.
+- `crates/prosopon-store/src/shelf.rs`: a shelf's `Writer` has its run. A page that would say the same letter again keeps the letter's number.
 - `web/src/prosopon/seed.ts`: `seed.drawn` gives 32 random bytes. Each page draws its run there at each load and does not keep it, and the talk and the board draw the seeds of their keys there too, where each had its own copy.
 - `crates/simulator`: `World::flags` hears which page of the schedule it opens, so the simulated page has a new run at each load, and one schedule is still one run of the test.
 - `crates/prosopon-store/tests/shelf.rs` has one new test: an office that comes back from an old copy gets the write again. No law of `letters.rs` has an office in it.

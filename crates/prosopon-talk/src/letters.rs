@@ -6,8 +6,10 @@ use components::{Answered, Back, Body, By, Field, Go, Heard, Keyed, Reached, Wri
 use components::{page, talk};
 use prodrome_json::FromJson;
 use prosopon::{Device, Input, Line, Never, Reply};
+use prosopon_store::people::{People, person};
+use prosopon_store::proof::Signed;
 use prosopon_store::run::Run;
-use prosopon_store::signed::{Shelf, person};
+use prosopon_store::shelf::Shelf;
 use viewtree::optic::All;
 use viewtree::page::{Expresses, HostedPage, Writing};
 use viewtree::replica::{Computes, Store as _};
@@ -31,7 +33,7 @@ struct Seed {
 #[serde(try_from = "Seed")]
 pub struct Opening {
     who: Side,
-    shelf: Shelf<Said>,
+    shelf: Shelf<Said, Signed, People>,
 }
 
 impl TryFrom<Seed> for Opening {
@@ -54,7 +56,7 @@ impl TryFrom<Seed> for Opening {
 
 /// What the page is made of.
 #[derive(Parts)]
-#[store(Shelf<Said>)]
+#[store(Shelf<Said, Signed, People>)]
 #[expect(dead_code, reason = "a struct of parts is never a value")]
 pub struct State {
     #[place(shared = "talk")]

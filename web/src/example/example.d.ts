@@ -7,12 +7,24 @@ export default function init(input: { readonly module_or_path: URL | string }): 
 
 /** The store of record, kept in the page: a page's send in, the answer to it out. */
 export class ExampleOffice {
-  constructor(run: string)
+  constructor(run: string, actor: string)
   frame(): string
   send(body: string): string
   get(path: string): string
   free(): void
 }
+
+/** The desk, kept in the page: it asks for amounts, and judges the answers that the phone posts. */
+export class DeskOffice {
+  constructor(run: string)
+  asks(id: string, amount: number, at: number): void
+  admits(): void
+  send(body: string): { readonly status: number; readonly body: string }
+  free(): void
+}
+
+/** The Desk page, whose answers the device keeps and signs, and the desk judges. */
+export class DeskPage extends Program {}
 
 /** The example page, which writes tasks to the office. */
 export class ExamplePage extends Program {}

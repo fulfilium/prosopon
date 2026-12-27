@@ -1,14 +1,15 @@
 //! The example's store of record, kept in the browser page: no server runs behind it. It holds two tasks, takes the
-//! texts a page sends and answers with those the page lacks, and with the count of tasks added when the page asks
-//! for the reading `added`, and answers a GET of the paths `ADDED_AT` and `HELD_AT` with a count. It refuses every lifecycle write about the second task in its
-//! words, which is how the page shows a refusal.
+//! texts a page sends and answers with those the page lacks, and with the count of tasks added when the page asks for
+//! the reading `added`, and answers a GET of the paths `ADDED_AT` and `HELD_AT` with a count. It refuses every
+//! lifecycle write about the second task in its words, which is how the page shows a refusal.
 
 use prodrome::composed::Composed;
 use prodrome::event::{EventKind, TodoEvent};
 use prodrome::reference::Todo;
 use prodrome::schema::both::Both;
 use prodrome::schema::side::Side;
-use prosopon_store::office::Office;
+use prosopon_store::office::{Asks, Office};
+use prosopon_store::proof::Writer;
 use prosopon_store::run::Run;
 
 use crate::added::Added;
@@ -46,9 +47,10 @@ pub fn open(run: Run) -> Result<Office<Tasks>, String> {
         id: id.to_owned(),
         title: title.to_owned(),
     });
+    let writer = Writer::session(run, "ada", SEEDED)?;
     Ok(
-        Office::<Tasks>::open(&vocabulary()?, run, "example", "ada", SEEDED, tasks)?
-            .judging(closed)
+        Office::<Tasks>::open(&vocabulary()?, writer, "example", tasks)?
+            .judging(closed as Asks<Tasks>)
             .reading::<Added>(ADDED),
     )
 }
@@ -81,6 +83,7 @@ pub fn get(office: &Office<Tasks>, path: &str) -> Result<String, String> {
 
 #[cfg(target_arch = "wasm32")]
 mod browser {
+    use prodrome::event::Actor;
     use prosopon_store::office::Office;
     use wasm_bindgen::JsError;
     use wasm_bindgen::prelude::wasm_bindgen;
@@ -89,32 +92,38 @@ mod browser {
 
     /// The office as the page's script holds it.
     #[wasm_bindgen]
-    pub struct ExampleOffice(Office<Tasks>);
+    pub struct ExampleOffice {
+        office: Office<Tasks>,
+        /// The person who is signed in at the page.
+        actor: Actor,
+    }
 
     #[wasm_bindgen]
     impl ExampleOffice {
         #[wasm_bindgen(constructor)]
-        pub fn new(run: &str) -> Result<ExampleOffice, JsError> {
-            run.parse()
-                .and_then(super::open)
-                .map(Self)
-                .map_err(|e| JsError::new(&e))
+        pub fn new(run: &str, actor: &str) -> Result<ExampleOffice, JsError> {
+            let actor = Actor::new(actor).map_err(|e| JsError::new(&e.to_string()))?;
+            let office = run.parse().and_then(super::open);
+            let office = office.map_err(|e| JsError::new(&e))?;
+            Ok(Self { office, actor })
         }
 
         /// What the office holds, as the frame, with no reading.
         pub fn frame(&self) -> Result<String, JsError> {
-            let frame = self.0.frame(&[]).map_err(|e| JsError::new(&e))?;
+            let frame = self.office.frame(&[]).map_err(|e| JsError::new(&e))?;
             serde_json::to_string(&frame).map_err(|e| JsError::new(&e.to_string()))
         }
 
         /// The answer at a path, as the page's JSON.
         pub fn get(&self, path: &str) -> Result<String, JsError> {
-            super::get(&self.0, path).map_err(|e| JsError::new(&e))
+            super::get(&self.office, path).map_err(|e| JsError::new(&e))
         }
 
         /// Takes a page's send and answers it.
         pub fn send(&mut self, body: &str) -> Result<String, JsError> {
-            self.0.send(body).map_err(|e| JsError::new(&e))
+            self.office
+                .send(&self.actor, body)
+                .map_err(|e| JsError::new(&e))
         }
     }
 }

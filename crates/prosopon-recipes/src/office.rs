@@ -1,25 +1,25 @@
 //! The box's store of record. Each tab holds one, over the texts the device
 //! keeps, so every tab of the device has the same box.
 
+use prodrome::event::Actor;
 use prodrome::schema::headed::{Constructors, Event};
 use prosopon::{Device, Thing};
 use prosopon_store::office::Office;
+use prosopon_store::proof::Writer;
 use prosopon_store::run::Run;
 
 use crate::book::{Book, Entry};
 use crate::seeds::seeds;
 
 /// A box that holds the invented recipes and what the device keeps.
-pub fn open(run: Run, kept: &[Thing]) -> Result<Office<Book>, String> {
+pub fn open(run: Run, from: &Actor, kept: &[Thing]) -> Result<Office<Book>, String> {
     let mut office = Office::open(
         &Constructors::default(),
-        run,
+        Writer::session(run, "office", 0)?,
         "recipes",
-        "office",
-        0,
         seeds(),
     )?;
-    office.receive(texts(kept)?)?;
+    office.receive(from, texts(kept)?)?;
     Ok(office)
 }
 
@@ -63,8 +63,10 @@ mod tests {
     use std::collections::BTreeMap;
 
     use prodrome::schema::headed::Constructors;
+    use prosopon_store::proof::Writer;
     use prosopon_store::run::Run;
-    use prosopon_store::shelf::{Shelf, server};
+    use prosopon_store::server::server;
+    use prosopon_store::shelf::Shelf;
     use viewtree::replica::Store as _;
     use viewtree::state::Part as _;
 
@@ -75,21 +77,18 @@ mod tests {
     /// The stored form of a write reads back as the write: every field, a time left out, and a removal.
     #[test]
     fn the_box_read_from_its_texts_is_the_writes_folded() -> Result<(), String> {
-        let mut office = open(Run::from([1; 32]), &[])?;
+        let ada = Writer::session(Run::from([3; 32]), "ada", 0)?;
+        let mut office = open(Run::from([1; 32]), &ada.actor, &[])?;
         let removal = Change {
             id: "porridge".to_owned(),
             entry: Entry::Remove,
         };
-        let mut tab = Shelf::<Book>::new(
-            &Constructors::default(),
-            Run::from([3; 32]),
-            "ada",
-            0,
-            &office.frame(&[])?,
-        )?;
+        let mut tab =
+            Shelf::<Book, _, _>::open(&Constructors::default(), ada.clone(), &office.frame(&[])?)?;
         tab.seal(&removal, 1)?;
         let sent = tab.letters()?[&server()].clone();
-        office.send(&serde_json::json!({ "letter": sent, "readings": [] }).to_string())?;
+        let body = serde_json::json!({ "letter": sent, "readings": [] }).to_string();
+        office.send(&ada.actor, &body)?;
 
         let mut written = BTreeMap::new();
         for change in seeds().iter().chain([&removal]) {
@@ -99,7 +98,7 @@ mod tests {
         assert_eq!(read, written);
         assert_eq!(read.len(), 2);
         assert_eq!(
-            open(Run::from([2; 32]), &things(&sent.0.prints))?.read::<Book>()?,
+            open(Run::from([2; 32]), &ada.actor, &things(&sent.0.prints))?.read::<Book>()?,
             read
         );
         Ok(())

@@ -1,13 +1,13 @@
 # A write that the phone keeps and signs, and that a server judges
 
-This note comes before the library's code. The world it speaks of is there: `crates/simulator/tests/worlds/desk.rs`,
-with its laws in `crates/simulator/tests/desk.rs`. "What fails today" says which laws do not hold yet.
+The desk of this note is a page of the example, `crates/prosopon-example/src/desk.rs`. The simulator plays it in
+`crates/simulator/tests/worlds/desk.rs`, with its laws in `crates/simulator/tests/desk.rs`. The one shelf and piece 0
+are written. The other pieces are not, and "What fails today" says which law waits for them.
 
 ## The application, as it should read
 
 A desk collects requests, each with an amount. Ada answers each on a phone or a laptop. A yes pays the amount out, and
-nothing takes a payment back. What does not exist yet: the choices in `Shelf<…>`, `Update::held`, a judge of three
-arguments, and `signs`.
+nothing takes a payment back. What does not exist yet: `Update::held` (piece 4) and `signs` (piece 3).
 
 ```rust
 #[derive(Parts)]
@@ -21,15 +21,17 @@ struct State {
 Msg::Answers(id, says) => page.write(Update::held("Answered.", [Event::Answers(id, says)])),
 
 // The desk: `seen` is what the writer had read, and `now` is what the desk has taken.
-fn judge(event: &Event, seen: &Requests, now: &Requests) -> Result<(), String> {
-    let Event::Answers(id, _) = event else {
-        return Err("Only the desk asks.".into());
-    };
-    match (seen.get(id), now.get(id)) {
-        (_, None) => Err("There is no such request.".into()),
-        (_, Some(now)) if now.closed() => Err("This request was answered before.".into()),
-        (Some(seen), Some(now)) if seen.amount == now.amount => Ok(()),
-        (_, Some(now)) => Err(format!("The amount is {} now.", now.amount)),
+impl Judges<Desk, Signed> for Till {
+    fn judge(&mut self, case: &Case<'_, Desk, Signed>) -> Result<Verdict, String> {
+        …
+        let seen = amount(case.seen::<Desk>()?);
+        let Some(now) = amount(case.now::<Desk>()?) else {
+            return refuses("There is no such request.");
+        };
+        if seen != Some(now) {
+            return refuses(format!("The amount is {now} now."));
+        }
+        …
     }
 }
 ```
@@ -49,7 +51,7 @@ What an application of this kind still writes itself:
   other answer to that request finds it closed. The name of the write alone would not do. After a backup from before the
   phone's yes, a yes of the laptop could come first, and the request would be paid twice.
 
-The last is not in the wanted list. No library can do it, because the record has to be where the payment is.
+No library can do the last one, because the record has to be where the payment is.
 
 ## What it means
 
@@ -64,11 +66,11 @@ standing  :  Name -> Holder -> Said                 Said = NotYet < Has < Refuse
 
 A write that can still be taken back (piece 4) is the one thing that a page and its device can lose from `has`.
 
-**A write is sealed at the tap, once.** That is true today of both shelves. Its signature is another object, and a
-write gains it at any time without another name. So the brief is right that no "decision" waits to become an object, and
-that two tabs which see the same write see the same name.
+**A write is sealed at the tap, once.** Its signature is another object, and a
+write gains it at any time without another name. So nothing waits to become an object, and two tabs which see the same
+write see the same name.
 
-**One correction.** The brief says that a page needs only the *names* of the heads of the thing it answers. Names are
+**Names are not enough to send.** A page could be given only the *names* of the heads of the thing it answers. They are
 enough to seal: `mk_change` takes any names, and the change has the same bytes as one made from the whole store. They
 are not enough to hold it or to send it. A history is a set of objects closed under `deps`. An object whose parent is not
 held waits outside it (`Dag::grow`), so it is in no reading, and `Peer::begin` offers only what is in the history. A
@@ -89,7 +91,7 @@ No new word is needed for what the holders have. The first line is about the pag
 | it's on its way | the same, and `other(desk)` is `Reach::Here` | holds |
 | the server doesn't know this phone yet | `other(desk)` is `Reach::Failed(Fault::Refused(words))`, and the write stays `NotYet` | holds |
 | the server is too busy | the same for a status below 500, such as 429. From 500 on it is `Fault::Away` | not played |
-| the server said no | `Said::Refused { words }` | not said by a signing shelf: piece 0 |
+| the server said no | `Said::Refused { words }` | holds |
 | the server has it | `Said::Has` | holds |
 
 The lines that hold are the test `what_a_person_says_of_an_answer_is_read_off_its_standing`. `Said::Has` means that a run
@@ -98,45 +100,43 @@ goes on saying `Has`.
 
 ## One shelf with choices
 
-The two shelves of today become two settings of one. There are two choices, and each is a type:
+A shelf is a product of two choices, and each is a type:
 
 ```rust
-/// Who proves a write: `Session` (its proof is nothing, and the server believes who is signed in) or `Signed`.
-pub trait Proves { type Proof; }
+/// Who proves a write: `Session` (the server believes who is signed in) or `Signed`.
+pub trait Proves { /* the key, the proof, who brings a letter, and which writes are the holder's own */ }
 /// Who is at the other end: `Server`, which judges, or `People`, who hold and do not judge.
-pub struct Shelf<R: Recorded, P: Proves, O: Believes<P>> { /* the objects, a part for each holder, what was refused */ }
+pub struct Shelf<R: Recorded, P: Proves, O: Believes<P>> { /* the objects, and what the other end has */ }
 
 impl Believes<Session> for Server {}
 impl Believes<Signed> for Server {}
 impl Believes<Signed> for People {}
 ```
 
-| setting | today | user |
-|---|---|---|
-| `Session, Server` | `shelf::Shelf` | the recipes, the example, the shared list |
-| `Signed, People` | `signed::Shelf` | the talk, the board |
-| `Signed, Server` | none | the desk |
-| `Session, People` | cannot be written | a name in a letter from another person's program proves nothing |
+| setting | user |
+|---|---|
+| `Session, Server` | the recipes, the example, the shared list |
+| `Signed, People` | the talk, the board |
+| `Signed, Server` | the desk |
+| `Session, People` | does not compile: a name in a letter from another person's program proves nothing |
 
 - **What the page holds is no third choice.** A page that holds a part has a shelf with fewer objects. The set is closed
   under `deps`, so every law of a shelf is true of it.
-- **The device is no choice either.** Every shelf in a page has the device as a holder.
+- **The device is no choice either.** It follows from who proves the writes. A page that signs has its device as a
+  holder. A page that writes under a session has not: another person may sign in on the same browser.
 - **The map from `Signed` to `Session`** forgets the signatures. The names stay, because a signature is an object beside
   the change. So the writes and where they stand go over unchanged. A letter loses the signatures, and a report loses
   the tips that are signatures. An application that starts to sign keeps its store, and its page believes the server
-  about the older writes (piece 1).
-- **What both share, and is written twice today:** `seal`, `own`, `letters`, `join`, the count of what a holder has, and
-  the fold. One copy of each goes.
-- **What could stop it:** the letters have different types. `shelf::Shelf` posts `{ letter, readings }` and hears values.
-  `signed::Shelf` sends `Root`s and hears `Line`s. I expect one answer, `{ objects, report, refused, values }`, with
-  `refused` and `values` in the `Server` setting only. If that type has a part which one setting must always leave
-  empty, the two shelves do not fit in one, and the pull request says so.
+  about the older writes (piece 1). The law is `a_shelf_without_its_proofs_has_the_same_changes`.
+- **Each end has its own answer type.** A server answers with a report, refusals and values, and a person's program
+  with a line. One type for both would have parts that one setting must always leave empty, so `Believes` names the
+  letter and the answer of its setting. `seal`, `own`, `letters` and `join` are written once over them.
 
 ## The pieces
 
 ### 0. A holder that judges what is signed
 
-The brief lists five pieces, and this one comes before them. A judgment is a function of three things:
+A judgment is a function of three things:
 
 ```text
 judge : event -> what its writer saw -> what the server has taken -> Result<(), Words>
@@ -145,40 +145,51 @@ judge : event -> what its writer saw -> what the server has taken -> Result<(), 
 *What the server has taken* depends on the order in which writes arrive, so the server records what it refused, with its
 words, beside what it took. Without the record this goes wrong: the amount goes from 1 to 2 and back to 1. A yes over 1
 is refused at 2, and one tab reads that. A tab that has not read it offers the same write again, and it is paid. With
-the record a write has one answer for each run of the server. The doc of `Office` says today that an answer does not
-depend on the order, which is true of a judgment that sees the event alone. It changes with this piece.
+the record a write has one answer for each run of the server. `Office` keeps this
+record, and `Office::verdict` reads it.
 
 *What its writer saw* is the fold of the closure of the write's `deps`. The server computes it, so the event does not
-repeat the amount, and no page can say that it saw something else than what it signed. This replaces
-`Office::judging(fn(&Kind) -> Option<String>)`, which sees the event alone.
+repeat the amount, and no page can say that it saw something else than what it signed. `Case` has
+both as readings, `seen` and `now`, beside the event and who signed it.
+
+**A server gets its own writes back.** After a restore a page hands the server a write that the server itself made. In
+the setting `Signed` its own key proves that, so the write is taken before the judge is asked, and so is what it rests
+on: the server writes over what it took, so its write shows that it took that before. In `Session` nothing proves it,
+and the judge is asked as for any other write.
+
+One order is left. The server took an answer, asked again over it, and lost both. The answer comes back alone, and the
+new run refuses it. Then the server's own write comes back, and it rests on a refused one. It is refused in the same
+words, by the server and by every page, because a refusal is final. The server can ask again.
 
 A refusal goes back beside the report, as `refused` does today. The device keeps it as it keeps a report, so its words
 are there after a reload too. A write over a refused one is refused in the same words, which is `covers::refusals`.
 
 **After a refusal a new answer counts.** The shelf seals over the history without what was refused and what rests on it,
-in every setting. `shelf.rs` does this, and `signed.rs` seals over everything it holds. There a second yes would rest on
+in every setting. If it sealed over everything, a second yes would rest on
 the refused one, and would be refused with it for good. The rule is the same for anything else that the page holds and
-does not show, such as a change whose signature has not come. `deps` are the heads of the history that the page reads.
+does not show, such as a change whose signature has not come: piece 3 adds
+that one. `deps` are the heads of the history that the page reads.
 
 **A refusal is final.** A device that has read a refusal of a write never offers that write again, to any run of the
 server. So a server from an old backup, which has lost its record too, is not handed what the person was told is
 refused. The order `NotYet < Has < Refused` is then safe as the join: a holder that has read a no keeps it, whatever a
-later run says. The server also gives a refused write to no other device, so nobody else can offer it. The world's desk
-does give it today.
+later run says. The server also gives a refused write to no other device, so nobody else can offer it.
 
 Two cases are left, both only when the server goes back to a backup from before its no. The new run then judges the
 write afresh and may take it:
 
 - a second tab has not read the no, and its letter is under way in that moment;
-- the device could not keep the no, and the page that had read it is gone.
+- the device could not keep the no, and the page that had read it is gone. Another page of that device that is still
+  open and read the no goes on saying it, until it is opened again.
 
 A server that takes nothing from a device it does not know refuses the *letter*. That is a fault of the holder, and no
 write is judged. When somebody admits the device, the server writes `KeyAdded` and says so to every page that listens.
 
 **The page trusts its own device's key before the server does.** Otherwise the answers of a new phone would not show on
-that phone, and law 1 would fail. The world does it by giving the page its own key as a root. In the library, `own`
-should ask for a signature by this device's key, or for a write that the page or its device has and that is not signed
-yet (piece 3). It should ask for nothing else.
+that phone, and law 1 would fail. `Keys` has this
+device's root for that. With piece 3 `own`
+asks for a signature by this device's key, or for a write that the page or its device has and that is not signed
+yet, and for nothing else.
 
 ### 1. A write over a value
 
@@ -234,7 +245,7 @@ the talk moves from the first to the second.
 The write shows in the page at once, before its signature comes. The device signs also what it has no room to keep: its
 answer says which signatures it made, and whether it kept them. So a full device does not stop a write from going out.
 
-The secret signs a second thing today: the report of each letter to a person (`signed::Shelf::letters`), so that nobody
+The secret signs a second thing today: the report of each letter to a person (in `people.rs`), so that nobody
 can say in another's name what they hold. A letter to a server needs no such signature, because the session says whose
 it is. A letter to a person does. A report changes with each step, so a signature that joined later would always be
 behind. The page therefore hands the line an unsigned letter and its reader, and the device signs it as it goes out.
@@ -296,42 +307,37 @@ In general: a program with no view holds the store, and its readings are sources
 own replica. Tabs hear of each other's writes through the device (`device.ts`, `hear`), so none of the laws needs this
 piece. It is for an application with many pages in one tab, whose store lives in a web worker. `Live` is already a
 machine with no view, no clock and no effects. So the first question is whether the piece is only a host for a `Live`
-without a view, whose readings are sources of the pages. It comes after piece 4 and before piece 1.
+without a view, whose readings are sources of the pages. It comes after pieces 4 and 2.
 
 ## The laws
 
-Each law that holds is a property over any schedule of the world. Each that fails is a test of one schedule, below.
+Each law that holds is a property over any schedule of the world. The one that fails is a test of one schedule, below.
 
 | | law | today |
 |---|---|---|
 | 1 | the tap takes effect in the page at once | holds |
-| 2 | no tap is lost: the server has it, or refused it and says why, or it was taken back, or the device has it | the first and the last hold; **the reason for a refusal does not come** |
+| 2 | no tap is lost: the server has it, or refused it and says why, or it was taken back, or the device has it | holds |
 | 3 | an answer is acted on at most once | holds, by the record of what was paid |
-| 4 | the server acts on no answer over an amount that its writer did not see | holds, because the world judges over `deps` by hand |
+| 4 | the server acts on no answer over an amount that its writer did not see | holds, because the judge reads `seen` |
 | 5 | what was taken back in time never reaches the server, and what was not does | **the first half fails**; the second is law 2 |
-| 6 | a server back from an old backup gets the lost writes again, except those whose refusal was read | holds; the world sends the refused ones again too, because no page reads a refusal |
-| 7 | where a write stands never goes backwards for one holder | holds, for one open page; `Refused` is never reached |
+| 6 | a server back from an old backup gets the lost writes again, except those whose refusal was read | holds, for the desk's own requests too, except in the one order of piece 0 |
+| 7 | where a write stands never goes backwards for one holder | holds, for one open page |
 | 8 | a page that opens with no network shows what it showed last, and the taps over it | holds, for what the device kept |
-| 9 | after a refusal that the page has read, a new answer over the amount shown is taken | **fails** |
-| 10 | what the person was told is refused is never acted on later, except in the two cases of piece 0 | **fails** |
+| 9 | after a refusal that the page has read, a new answer over the amount shown is taken | holds |
+| 10 | what the person was told is refused is never acted on later, except in the two cases of piece 0 | holds |
 
 Law 2 begins when the device says that it has the write. A page that closes before that loses the tap, and no
 library can promise more.
 
 ### What fails today, with the shortest schedule
 
-Every schedule begins where both devices are admitted, there is a request `rent` over 1, and all pages have read it.
+The schedule begins where both devices are admitted, there is a request `rent` over 1, and all pages have read it.
 
 | law | schedule | what happens |
 |---|---|---|
-| 2 | the phone says yes, the laptop says no | the laptop reads `Has`. The desk refused the answer, and nobody says so. The laptop shows "No" for good, though the phone's yes was paid. |
-| 2 | the amount becomes 2, the phone says yes before it hears of that | the same, on the phone |
 | 5 | the phone says yes, the phone takes it back | the desk has the yes and has paid. The undo wrote an inverse, which came after. |
-| 9 | the amount becomes 2, the phone says yes before it hears of that | the page still shows the first yes, and takes no second one. |
-| 9 | the same, and the phone takes the yes back and says yes again | the second yes rests on the first, and is refused with it. |
-| 10 | a backup, the amount becomes 2, the phone says yes over 1, the desk goes back to the backup, the amount is 1 again | the phone offers the yes again, and it is paid. |
 
-They are tests with `#[should_panic]`, so each goes red when its piece arrives, and then becomes a law of any schedule.
+It is a test with `#[should_panic]`, so it goes red when piece 4 arrives, and then becomes a law of any schedule.
 
 ### What the world cannot play yet
 
@@ -344,17 +350,16 @@ They are tests with `#[should_panic]`, so each goes red when its piece arrives, 
 - **Two tabs open, the tap in one, and that one dies in the wait.** The other tab ends the wait. It comes with piece 4.
 - **A page that knows a value and not its store.** Every page of the world holds the whole store. It comes with piece 1.
 
-## Law 8 and the chat
+## Law 8 and values
 
-I know the row `keepsalone` only by the brief's one sentence about it. For a signing shelf law 8 holds already, because
-the device has the store and the page folds it. For a page that is told values it fails, because no value is kept. With
-pieces 1 and 2 it holds for the entities that the page was told of. A value over many entities, such as a total, needs its
-last value kept beside them. If `keepsalone` is about such values, it is that remainder and not this piece.
+For a signing shelf law 8 holds, because the device has the store and the page folds it. For a page that is told values
+it fails, because no value is kept. With pieces 1 and 2 it holds for the entities that the page was told of. A value over
+many entities, such as a total, needs its last value kept beside them, and no piece here does that.
 
 ## Before a concept is added
 
 **A judgment over what was seen** (piece 0). (1) A function of the event, the past of the write, and the store. (2)
-`Office::judging` is it with two arguments missing. (3) Two servers with the same writes in the same order refuse
+The older `Office::judging` was it with two arguments missing. (3) Two servers with the same writes in the same order refuse
 the same ones, and one run gives a write one answer. (4) The server computes `seen`, so no page can claim it. (5) The
 older `judging`. (6) No new language.
 
@@ -362,9 +367,9 @@ older `judging`. (6) No new language.
 byte-identical change. (4) A part is always closed, so there is no write over an unknown name. (5) `Sends`. (6) None.
 
 **The device of a judged store** (piece 2). (1) A holder of what the person wrote, one for each person. (2) It is
-`Holder::Device`, which `signed.rs` has. (3) A page that opens reads what the last page of the person had kept, and
+`Holder::Device`, which the setting `Signed` has. (3) A page that opens reads what the last page of the person had kept, and
 no page reads another person's. (4) The store's name has the person in it, so there is no write of Ada's in Bo's page
-to send. (5) `device: Kept::NotYet` for ever in `shelf.rs`, and "Keep this page open until then" where the device
+to send. (5) `device: Kept::NotYet` for ever in the setting `Session`, and "Keep this page open until then" where the device
 keeps. (6) None.
 
 **Where the key is** (piece 3). (1) A function from a name to its signature, which answers now or later. (2) The letter to
@@ -381,24 +386,24 @@ pages of one store read the same value after the same step. (4) A page has no re
 another's. (5) The replica of each page, and `hear` between pages of one tab. (6) None. This entry is a guess until the
 question in the piece is answered.
 
-**The settings of a shelf.** (1) A product of two choices. (2) The two shelves. (3) The laws of `signed.rs` and `shelf.rs`
-in each setting they are about, and that forgetting the proofs commutes with `seal` and `join`. (4) `Session, People`
-does not compile, which a `compile_fail` doc test keeps. (5) One of the two shelves. (6) None.
+**The settings of a shelf.** (1) A product of two choices. (2) The two shelves there were. (3) The laws of `tests/signed.rs`
+and `tests/shelf.rs`, each in the settings it is about, and that forgetting the proofs commutes with `seal` and `join`. (4) `Session, People`
+does not compile, which a `compile_fail` doc test keeps. (5) Both of the older shelves. (6) None.
 
 ## What the person sees
 
 | State | What they see |
 |---|---|
 | before | the request, its amount, Yes and No |
-| just tapped, within 100 ms | the row reads "Yes", with no controls. At the foot: "Answered." and Undo, for ten seconds |
+| just tapped, within 100 ms | the row reads "You said yes", with no controls. At the foot: "Answered." and Undo, for ten seconds |
 | on its way | nothing more |
 | kept on the device, the server out of reach | the row as above. At the foot: "Offline. Your changes are kept on this device and go when the connection is back." |
-| the device could not keep it | at the foot: "Offline. Your changes go when the connection is back. Keep this page open until then." |
-| the server does not know the phone | at the foot, its words: "The desk does not know this device yet." The row still reads "Yes" |
+| the device could not keep it | at the foot: "Not kept: this device has no room left." |
+| the server does not know the phone | at the foot, its words: "The desk does not know this device yet." The row still reads "You said yes" |
 | refused | the row shows the request as it is now, and on it the server's words: "The amount is 2 now." Yes and No are there again if it is open |
 | done | nothing more |
 | undone in time | the row as before the tap |
-| undone too late | the row reads "Yes" again. The offer to undo is gone |
+| undone too late | today, on the row, the server's words: "This was answered before, on the phone." With the wait of piece 4 the offer to undo is gone by then |
 | answered on another device | the row reads that answer, with no controls |
 
 The person learns one thing, that the tap took. They hear more only when the server says no, or when something is in
@@ -429,17 +434,18 @@ keep that can come too late, a line that says what went, and a record of refusal
 
 ## The order of the work
 
-1. This note and the world.
-2. Piece 0, with the one shelf: a judge in the `Signed` setting is the setting that is missing. Users: the recipes,
-   the example and the shared list, whose servers judge the event alone today. The one shelf grows by what comes, as
-   `signed.rs` does. `Texts::of` in `shelf.rs` reads every text again at each write and each letter. The pull request
-   gives the time of one `seal` and of one `join` over 2,000 objects, before and after. The desk becomes a page that a
-   person can open, beside the other examples. The world then plays that page, and its own copy of the page goes.
-3. Piece 3, with the device's key. Users: the desk, and the talk, whose secret leaves the page.
-4. Piece 4. User: the desk. A chat in which each message waits ten seconds is worse than one that takes none back.
-5. Piece 2. User: the recipes, which then keep unsent writes.
-6. Piece 5. User: pages in one tab over one store.
-7. Piece 1. User: the example, whose server then sends values in place of its history.
+1. This note and the world. Done.
+2. Piece 0, with the one shelf. Done. Users: the recipes, the example, the shared list, the talk, the board, and the desk.
+3. The first half of piece 1: a write over a value that was computed elsewhere and is older than the store. The value
+   names the heads it was computed from. The write rests on those, joined with the page's own writes on that thing which
+   are not refused. No object travels. The law: the past of a write is the past of what was on the screen.
+4. Piece 3, with the device's key. Users: the desk, and the talk, whose secret leaves the page.
+5. Piece 4. User: the desk. How long a write waits belongs to the write. A page can count what is not sent yet without
+   what still waits. A chat in which each message waits ten seconds is worse than one that takes none back.
+6. Piece 2. User: the recipes, which then keep unsent writes. It needs a way in for a store that another program kept:
+   objects and refusals, in one transaction. A history that began again is another store, named by its genesis.
+7. Piece 5. User: pages in one tab over one store. Neither a write nor a report may read the whole store again.
+8. The rest of piece 1. User: the example, whose server then sends values in place of its history.
 
 Each pull request corrects `docs/shelf-holders.md` and `docs/shared-parts-inside.md` where it makes a sentence untrue.
 
@@ -449,4 +455,4 @@ Each pull request corrects `docs/shelf-holders.md` and `docs/shared-parts-inside
 2. **The device decides between going out and being taken back** (piece 4), and no instant is stored.
 3. **A page that opens during the wait offers to take back again.**
 4. **A write over a waiting one is taken back with it.**
-5. **Piece 5 waits until piece 4 is there.**
+5. **Piece 5 waits until pieces 4 and 2 are there.**

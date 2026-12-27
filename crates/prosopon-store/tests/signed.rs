@@ -1,20 +1,26 @@
 //! Two people's shelves of one store of signed notes: what each has of the other, what waits, and what a device keeps.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use prodrome::dag::Dag;
 use prodrome::declared::{Datum, Declaration, Declared};
-use prodrome::event::{Actor, Envelope, Hash, seal_hash};
+use prodrome::event::{Actor, Envelope, Hash, canonical_envelope, seal_hash};
 use prodrome::exchange::{Letter, SignedReport};
 use prodrome::genesis::{Genesis, mk_genesis};
 use prodrome::literal::{Datetime, Value, print_literal};
 use prodrome::policy::{Proven, Untrusted};
+use prodrome::schema::Schema;
 use prodrome::sign::{PublicKey, Secret, mk_key_revoked};
 use proptest::collection::vec;
 use proptest::prelude::*;
 use prosopon::kept::{Line, Thing};
-use prosopon_store::shelf::Recorded;
-use prosopon_store::signed::{Shelf, Writer, added, meet, person};
+use prosopon_store::office::{Case, Judges, Office, Record, Verdict};
+use prosopon_store::people::{People, meet, person};
+use prosopon_store::proof::{Keys, Proves, Session, Signed, Writer, added};
+use prosopon_store::server::{Says, Server, Stored, genesis, server};
+use prosopon_store::shelf::{Believes, Recorded, Shelf};
 use viewtree::Whose;
 use viewtree::replica::Store as _;
 use viewtree::state::{Holder, Kept, ObjectKey, Part, Said, Standing, Writers};
@@ -67,7 +73,8 @@ impl<const ELSEWHERE: bool> Recorded for Notes<ELSEWHERE> {
     }
 }
 
-type Here = Shelf<Notes<false>>;
+type Notebook<const E: bool> = Shelf<Notes<E>, Signed, People>;
+type Here = Notebook<false>;
 
 const LIMIT: usize = 64 << 10;
 
@@ -91,16 +98,18 @@ fn key(of: char) -> Holder {
 static RUN: AtomicU64 = AtomicU64::new(0);
 
 /// The holder of `me`. The root gave Ada the key `b` and Bo the key `c`. Everybody else says that they are Ada.
-fn writer(me: char, letter: usize) -> Writer {
+fn writer(me: char) -> Writer<Signed> {
     let actor = if me == 'c' { "bo" } else { "ada" };
     let run = RUN.fetch_add(1, Ordering::Relaxed);
     Writer {
         run: format!("{run:064x}").parse().expect("a name"),
         actor: Actor::new(actor).expect("an actor"),
-        secret: secret(me),
-        root: root(),
+        key: Keys {
+            secret: secret(me),
+            root: root(),
+            roots: BTreeSet::new(),
+        },
         epoch: 0,
-        letter,
     }
 }
 
@@ -110,13 +119,13 @@ fn cut(me: char, them: &[char], letter: usize) -> Here {
         .map(|(actor, of)| (Actor::new(actor).expect("an actor"), secret(of).public()));
     let first = added(&begun(), &secret('a'), &keys);
     let others = them.iter().map(|them| secret(*them).public());
-    Shelf::new(
-        Notes::<false>::vocabulary(),
-        writer(me, letter),
+    Shelf::among(
+        &Notes::<false>::vocabulary(),
+        writer(me),
         begun(),
         first,
-        [],
         others,
+        letter,
     )
 }
 
@@ -132,12 +141,12 @@ fn note(shelf: &mut Here, place: &str, words: &str) -> Hash {
 }
 
 fn names(shelf: &Here) -> Vec<Hash> {
-    let writes = shelf.by(&root()).expect("read");
+    let writes = shelf.read().by(&root()).expect("read");
     writes.iter().map(|write| write.name).collect()
 }
 
 fn latest(shelf: &Here) -> BTreeSet<Hash> {
-    let writes = shelf.latest(&root()).expect("read");
+    let writes = shelf.read().latest(&root()).expect("read");
     writes.iter().map(|write| write.name).collect()
 }
 
@@ -159,7 +168,7 @@ fn with(shelf: &Here, name: Hash) -> BTreeSet<Holder> {
 }
 
 /// What the shelf now says to `holder`.
-fn says<const E: bool>(shelf: &Shelf<Notes<E>>, holder: &Holder) -> Vec<Thing> {
+fn says<const E: bool>(shelf: &Notebook<E>, holder: &Holder) -> Vec<Thing> {
     let letters = shelf.letters().expect("read").remove(holder);
     let letters = letters.into_iter().flatten();
     letters.map(|letter| letter.thing).collect()
@@ -182,7 +191,7 @@ fn opens(shelf: &mut Here, holder: &Holder, things: Vec<Thing>) {
     shelf.join(holder, &Line::Opened { things }).expect("joins");
 }
 
-fn talk<const E: bool>(one: &mut Here, other: &mut Shelf<Notes<E>>) -> usize {
+fn talk<const E: bool>(one: &mut Here, other: &mut Notebook<E>) -> usize {
     let went = meet(one, other).expect("they talk");
     assert!(went < 20, "{went} letters");
     went
@@ -194,13 +203,13 @@ fn talk<const E: bool>(one: &mut Here, other: &mut Shelf<Notes<E>>) -> usize {
 fn what_a_letter_brought_can_be_read_before_the_next() {
     let mut ada = cut('b', &['c'], 3 << 10);
     let them = [secret('b').public()];
-    let mut bo: Here = Shelf::new(
-        Notes::<false>::vocabulary(),
-        writer('c', LIMIT),
+    let mut bo: Here = Shelf::among(
+        &Notes::<false>::vocabulary(),
+        writer('c'),
         begun(),
         [],
-        [],
         them,
+        LIMIT,
     );
     for n in 0..60 {
         note(&mut ada, &format!("place {n}"), &"x".repeat(600));
@@ -264,7 +273,7 @@ fn a_write_is_with_whoever_has_said_that_they_have_it() {
 fn a_change_without_its_signature_is_with_nobody() {
     let mut ada = shelf('b', &['c']);
     let name = note(&mut ada, "door", "closed");
-    let change = ada.held().print(&name).expect("held");
+    let change = ada.read().dag().print(&name).expect("held");
     let things = vec![Thing::from(change)];
     ada.join(&Holder::Device, &Line::Took { things })
         .expect("joins");
@@ -355,13 +364,13 @@ fn a_write_the_device_keeps_goes_after_the_page_is_loaded_again() {
 fn two_programs_that_share_nothing_end_each_exchange() {
     let elsewhere = mk_genesis("elsewhere", &"1".repeat(32)).expect("a genesis");
     let them = [secret('b').public()];
-    let mut eve: Shelf<Notes<true>> = Shelf::new(
-        Notes::<true>::vocabulary(),
-        writer('d', LIMIT),
+    let mut eve: Notebook<true> = Shelf::among(
+        &Notes::<true>::vocabulary(),
+        writer('d'),
         elsewhere,
         [],
-        [],
         them,
+        LIMIT,
     );
     let mut ada = shelf('b', &['d']);
     note(&mut ada, "door", "closed");
@@ -410,7 +419,10 @@ fn a_write_that_the_root_does_not_prove_is_not_read() {
     talk(&mut bo, &mut eve);
     note(&mut eve, "door", "open");
     talk(&mut eve, &mut bo);
-    assert_eq!(bo.held().objects().len(), eve.held().objects().len());
+    assert_eq!(
+        bo.read().dag().objects().len(),
+        eve.read().dag().objects().len()
+    );
     assert_eq!(names(&bo), [kept]);
     assert_eq!(latest(&bo), [kept].into());
 }
@@ -424,11 +436,11 @@ fn a_report_does_not_grow_with_the_store() {
         if at % 5 == 0 {
             talk(&mut ada, &mut bo);
         }
-        let tips = ada.held().tips().len();
+        let tips = ada.read().dag().tips().len();
         assert!(tips < 80, "{tips} tips");
     }
-    let policy = Proven::new(Untrusted::none(), [root()], ada.held());
-    assert_eq!(ada.held().verify(&policy), []);
+    let policy = Proven::new(Untrusted::none(), [root()], ada.read().dag());
+    assert_eq!(ada.read().dag().verify(&policy), []);
 }
 
 /// One step of a run: who writes and where, or a join of the two.
@@ -472,7 +484,7 @@ proptest! {
                         names.retain(|name| !replaced.contains(name));
                     }
                     bo.clone_from(ada);
-                    prop_assert_eq!(both[0].held(), both[1].held());
+                    prop_assert_eq!(both[0].read().dag(), both[1].read().dag());
                 }
             }
             for (shelf, seen) in both.iter().zip(&seen) {
@@ -481,7 +493,7 @@ proptest! {
             }
         }
         for shelf in &both {
-            prop_assert_eq!(shelf.held().verify(&Proven::new(Untrusted::none(), [root()], shelf.held())), []);
+            prop_assert_eq!(shelf.read().dag().verify(&Proven::new(Untrusted::none(), [root()], shelf.read().dag())), []);
         }
     }
 
@@ -512,7 +524,7 @@ proptest! {
         let mut again = shelf('b', &['c']);
         opens(&mut again, &Holder::Device, two.to_vec());
         opens(&mut again, &Holder::Device, one.to_vec());
-        prop_assert_eq!(again.held(), both[0].held());
+        prop_assert_eq!(again.read().dag(), both[0].read().dag());
         prop_assert_eq!(standings(&again), standings(&both[0]));
         prop_assert!(things.is_empty() || says(&again, &Holder::Device).is_empty());
     }
@@ -578,12 +590,12 @@ fn arrivals() -> impl Strategy<Value = Vec<Arrival>> {
 /// The revocation of Bo's key over what `shelf` has, and the root's signature of it.
 fn revoked(shelf: &Here) -> [Thing; 2] {
     let genesis = seal_hash(&Envelope::<Declared>::Genesis(begun()));
-    let tips = shelf.held().tips().into_iter().collect();
+    let tips = shelf.read().dag().tips().into_iter().collect();
     let actor = Actor::new("bo").expect("an actor");
     let revoked = mk_key_revoked(genesis, tips, actor, secret('c').public()).expect("tips");
     let revoked = Envelope::KeyRevoked(revoked);
     let signed = Envelope::Signed(secret('a').sign(&seal_hash(&revoked)));
-    let mut held = shelf.held().clone();
+    let mut held = shelf.read().dag().clone();
     let both = [revoked, signed].map(|object| (seal_hash(&object), object));
     held.grow(both.clone().into());
     both.map(|(name, _)| held.print(&name).expect("held").into())
@@ -729,6 +741,228 @@ fn a_report_is_kept_as_a_line_of_names() {
     let mut words = line.split(' ');
     assert_eq!(words.next(), Some("has"));
     assert_eq!(words.next(), Some(secret('c').public().as_str()));
-    let tips: Vec<String> = ada.held().tips().into_iter().map(Hash::to_hex).collect();
+    let tips: Vec<String> = ada
+        .read()
+        .dag()
+        .tips()
+        .into_iter()
+        .map(Hash::to_hex)
+        .collect();
     assert_eq!(words.collect::<Vec<_>>(), tips);
+}
+
+/// An office of the notes that the root itself runs. It has met Ada's key `b` and no other. Its judge writes down the
+/// key behind each write, and says the same of all of them.
+type Desk<'a> = Office<Notes<false>, Signed, Asked<'a>>;
+
+struct Asked<'a>(&'a RefCell<BTreeMap<Hash, PublicKey>>, Verdict);
+
+fn no() -> Verdict {
+    let words = "no".to_owned();
+    Verdict::Refuses { words }
+}
+
+impl Judges<Notes<false>, Signed> for Asked<'_> {
+    fn judge(&mut self, case: &Case<'_, Notes<false>, Signed>) -> Result<Verdict, String> {
+        self.0.borrow_mut().insert(case.name, case.by.clone());
+        Ok(self.1.clone())
+    }
+}
+
+fn desk<'a>(store: &str, asked: &'a RefCell<BTreeMap<Hash, PublicKey>>, says: Verdict) -> Desk<'a> {
+    let office = Office::<Notes<false>, Signed>::open(
+        &Notes::<false>::vocabulary(),
+        Writer {
+            actor: Actor::new("desk").expect("an actor"),
+            ..writer('a')
+        },
+        store,
+        [],
+    );
+    let mut office = office.expect("opens");
+    office.admit(Actor::new("ada").expect("an actor"), secret('b').public());
+    office.judging(Asked(asked, says))
+}
+
+/// A page of `me` that holds the first objects of the office's store and what the office has said by now.
+fn page(me: char, office: &Desk<'_>) -> Shelf<Notes<false>, Signed, Server> {
+    let mut page = Shelf::open(
+        &Notes::<false>::vocabulary(),
+        writer(me),
+        &genesis::<Notes<false>>("notes").expect("begins"),
+    )
+    .expect("opens");
+    let first = office.frame(&[]).expect("answers");
+    page.join(&server(), &Says::Server(first)).expect("joins");
+    page
+}
+
+fn prints<E: Schema>(dag: &Dag<E>) -> Vec<String> {
+    dag.objects()
+        .keys()
+        .map(|name| String::from_utf8(dag.print(name).expect("held")).expect("a text"))
+        .collect()
+}
+
+fn wrote(page: &mut Shelf<Notes<false>, Signed, Server>, words: &str) -> Hash {
+    let ObjectKey(name) = page
+        .seal(&("door".to_owned(), words.to_owned()), 0)
+        .expect("sealed");
+    Hash::new(name.as_str()).expect("a name")
+}
+
+/// Ada's laptop `d` says that it is Ada, and nobody has admitted it.
+#[test]
+fn a_judge_is_told_the_key_that_speaks_for_the_writer_and_no_other() {
+    let asked = RefCell::default();
+    let mut office = desk("notes", &asked, no());
+    let mut phone = page('b', &office);
+    let one = wrote(&mut phone, "closed");
+    let laptop = secret('d').sign(&one);
+    let laptop = Envelope::<Declared>::Signed(laptop);
+    let mut laptops = page('d', &office);
+    let unknown = wrote(&mut laptops, "open");
+
+    let mut sent = prints(phone.read().dag());
+    sent.extend(prints(laptops.read().dag()));
+    sent.push(canonical_envelope(&laptop));
+    office.receive(&(), sent).expect("takes");
+    let phone = secret('b').public();
+    assert_eq!(*asked.borrow(), BTreeMap::from([(one, phone)]));
+    assert_eq!(office.verdict(&unknown), None, "it can be admitted later");
+}
+
+/// The office took a write of Ada's, wrote over it, and lost both. It would refuse Ada's write now.
+#[test]
+fn an_office_has_its_own_writes_again_and_what_they_rest_on() {
+    let asked = RefCell::default();
+    let mut office = desk("notes", &asked, Verdict::Takes);
+    let backup = office.record();
+    let mut page = page('b', &office);
+    let first = wrote(&mut page, "open");
+    let sent = prints(page.read().dag());
+    office.receive(&(), sent).expect("takes");
+    let write = ("door".to_owned(), "closed".to_owned());
+    let own = office.write(&write, 0).expect("writes");
+    let answer = office.frame(&[]).expect("answers");
+    page.join(&server(), &Says::Server(answer)).expect("joins");
+    asked.take();
+
+    let mut again = desk("notes", &asked, no());
+    again.restore(&backup).expect("reads");
+    assert_eq!(again.verdict(&own), None);
+    let sent = prints(page.read().dag());
+    again.receive(&(), sent).expect("takes");
+    for name in [first, own] {
+        assert_eq!(again.verdict(&name), Some(Verdict::Takes));
+    }
+    assert_eq!(asked.take(), BTreeMap::new());
+}
+
+/// One key runs two stores. Neither takes what the other wrote, and its pages go on opening.
+#[test]
+fn an_office_takes_nothing_of_another_store() {
+    let asked = RefCell::default();
+    let mut other = desk("elsewhere", &asked, Verdict::Takes);
+    let write = ("door".to_owned(), "closed".to_owned());
+    other.write(&write, 0).expect("writes");
+
+    let mut office = desk("notes", &asked, Verdict::Takes);
+    let before = office.record();
+    let unsigned = |record: Record| -> Vec<String> {
+        let prints = record.prints.into_iter();
+        prints
+            .filter(|print| !print.starts_with("Signed("))
+            .collect()
+    };
+    office
+        .receive(&(), other.record().prints)
+        .expect("goes through");
+    assert_eq!(unsigned(office.record()), unsigned(before));
+    let first = office.frame(&[]).expect("answers");
+    let opens = Shelf::<Notes<false>, Signed, Server>::open(
+        &Notes::<false>::vocabulary(),
+        writer('b'),
+        &first,
+    );
+    assert_eq!(opens.err(), None);
+}
+
+/// The names of the changes that each of two pages and their office have after each step of `run`. In a step a page
+/// writes, or the two pages and the office give each other everything.
+fn changes<P>(
+    run: &[Step],
+    [office, ada, bo]: [Writer<P>; 3],
+    from: &P::Sender,
+    first: Vec<String>,
+    tell: fn(Stored) -> <Server as Believes<P>>::Answer,
+) -> Vec<[BTreeSet<Hash>; 3]>
+where
+    P: Proves,
+    Server: Believes<P, Theirs = Stored>,
+{
+    let vocabulary = Notes::<false>::vocabulary();
+    let begins = genesis::<Notes<false>>("notes").expect("begins");
+    let mut pages = [ada, bo].map(|writer| {
+        Shelf::<Notes<false>, P, Server>::open(&vocabulary, writer, &begins).expect("opens")
+    });
+    let mut office =
+        Office::<Notes<false>, P>::open(&vocabulary, office, "notes", []).expect("opens");
+    office.receive(from, first).expect("takes");
+    let mut after = Vec::new();
+    for (at, step) in run.iter().enumerate() {
+        match step {
+            Step::Write(who, place) => {
+                let ms = u64::try_from(at).expect("a short run");
+                let event = ((*place).to_owned(), at.to_string());
+                pages[*who].seal(&event, ms).expect("sealed");
+            }
+            Step::Join => {
+                for page in &pages {
+                    office
+                        .receive(from, prints(page.read().dag()))
+                        .expect("takes");
+                }
+                for page in &mut pages {
+                    let told = tell(office.frame(&[]).expect("answers"));
+                    page.join(&server(), &told).expect("joins");
+                }
+            }
+        }
+        let names = |dag: &Dag<Declared>| {
+            let changes = dag.objects().iter();
+            changes
+                .filter(|(_, object)| object.event().is_some())
+                .map(|(name, _)| *name)
+                .collect()
+        };
+        let [ada, bo] = &pages;
+        let desk = Dag::from_texts(&vocabulary, office.record().prints);
+        after.push([
+            names(&desk),
+            names(ada.read().dag()),
+            names(bo.read().dag()),
+        ]);
+    }
+    after
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(16))]
+
+    /// A shelf whose objects are signed has the same changes as one that has no proofs, at each step. So who proves a
+    /// write and what a shelf does with one are two choices, and neither is made for the other.
+    #[test]
+    fn a_shelf_without_its_proofs_has_the_same_changes(run in steps()) {
+        let keys = [("ada", 'b'), ("bo", 'c')]
+            .map(|(actor, of)| (Actor::new(actor).expect("an actor"), secret(of).public()));
+        let first = added::<Declared>(&begun(), &secret('a'), &keys);
+        let first = first.iter().map(canonical_envelope).collect();
+        let signed = changes(&run, ['a', 'b', 'c'].map(writer), &(), first, Says::Server);
+        let session = ["desk", "ada", "bo"].map(|actor| {
+            Writer::<Session>::session(writer('a').run, actor, 0).expect("an actor")
+        });
+        let plain = changes(&run, session, &Actor::new("ada").expect("an actor"), Vec::new(), |told| told);
+        prop_assert_eq!(signed, plain);
+    }
 }

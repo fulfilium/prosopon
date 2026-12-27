@@ -1,8 +1,10 @@
 use components::lists::{Answered, list};
 use prodrome_json::FromJson;
 use prosopon::{Never, Reply, ToastKind, answered};
+use prosopon_store::proof::{Session, Writer};
 use prosopon_store::run::Run;
-use prosopon_store::shelf::{Shelf, Stored};
+use prosopon_store::server::{Server, Stored};
+use prosopon_store::shelf::Shelf;
 use viewtree::kit::button;
 use viewtree::node::block;
 use viewtree::optic::{All, Each, Then, Via};
@@ -25,7 +27,7 @@ const FIRST_LINES: u32 = 12;
 /// What the page is made of, and where each part lives: the tasks and the count of tasks added are shared through
 /// the store, the rest is only what this page shows.
 #[derive(Parts)]
-#[store(Shelf<Tasks>)]
+#[store(Shelf<Tasks, Session, Server>)]
 #[expect(
     dead_code,
     reason = "a struct of parts names them; it is never a value"
@@ -76,7 +78,7 @@ struct Seed {
 /// How the host opens the page: the replica of the tasks, read from what the store held.
 #[derive(FromJson)]
 #[serde(try_from = "Seed")]
-pub struct Flags(Shelf<Tasks>);
+pub struct Flags(Shelf<Tasks, Session, Server>);
 
 impl TryFrom<Seed> for Flags {
     type Error = String;
@@ -88,7 +90,8 @@ impl TryFrom<Seed> for Flags {
             store,
         }: Seed,
     ) -> Result<Self, String> {
-        Shelf::new(&vocabulary()?, run, &actor, epoch, &store).map(Self)
+        let writer = Writer::session(run, &actor, epoch)?;
+        Shelf::open(&vocabulary()?, writer, &store).map(Self)
     }
 }
 

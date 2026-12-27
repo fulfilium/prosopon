@@ -2,7 +2,7 @@
 //!
 //! ```ignore
 //! #[derive(Parts)]
-//! #[store(Shelf<Tasks>)]
+//! #[store(Shelf<Tasks, Session, Server>)]
 //! struct State {
 //!     #[place(shared = "tasks")] tasks: Tasks,
 //!     #[place(shared = "tasks")] added: Added,

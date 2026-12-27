@@ -7,8 +7,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use prodrome_json::FromJson;
 use prosopon::{Device, Facts, Line, Never, Root, Thing};
 use prosopon_store::Alongside;
+use prosopon_store::people::People;
+use prosopon_store::proof::Signed;
 use prosopon_store::run::Run;
-use prosopon_store::signed::Shelf;
+use prosopon_store::shelf::Shelf;
 use prosopon_talk::letters::whose;
 use prosopon_talk::pair::{Message, Pair, Place, Said, Side};
 use serde::Serialize;
@@ -78,7 +80,7 @@ impl Facts for Own {
 }
 
 #[derive(Parts)]
-#[store(Alongside<Shelf<Said>, Own>)]
+#[store(Alongside<Shelf<Said, Signed, People>, Own>)]
 #[expect(dead_code, reason = "a struct of parts is never a value")]
 pub struct State {
     #[place(shared = "talk")]

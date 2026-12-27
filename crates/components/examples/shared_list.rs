@@ -11,10 +11,12 @@ use prodrome::literal::codec::Literal;
 use prodrome::schema::Schema;
 use prodrome::schema::headed::{Constructors, Event};
 use prosopon::never::Never;
-use prosopon_store::office::Office;
+use prosopon_store::office::{Asks, Office};
+use prosopon_store::proof::{Session, Writer};
 use prosopon_store::records::{self, Change, Entry, Kept, Records};
 use prosopon_store::run::Run;
-use prosopon_store::shelf::{Shelf, Stored};
+use prosopon_store::server::{Server, Stored};
+use prosopon_store::shelf::Shelf;
 use viewtree::Handle;
 use viewtree::optic::Each;
 use viewtree::page::{HostedPage, Page, Writes};
@@ -45,7 +47,7 @@ type Items = Records<Count>;
     dead_code,
     reason = "a struct of parts names them; it is never a value"
 )]
-#[store(Shelf<Items>)]
+#[store(Shelf<Items, Session, Server>)]
 struct Shop {
     #[place(shared = "items")]
     items: Items,
@@ -81,8 +83,8 @@ impl Page for Shop {
             Act::Heard(Heard::Typed(Typed(words))) => Shop::draft(words),
             Act::Heard(_) => Update::none(),
             Act::Add if draft.is_empty() => Update::none(),
-            // A write to the shared part: the runtime applies it at once and sends it to the store. A name already on
-            // the list is one more of it.
+            // A write to the shared part: the runtime applies it at once and sends it. A name already on the list
+            // is one more of it.
             Act::Add => {
                 let had = known.items.value.get(draft);
                 let count = had.map_or(NonZeroU32::MIN, |had| had.count.saturating_add(1));
@@ -92,7 +94,7 @@ impl Page for Shop {
                 })
                 .then(Shop::draft(String::new()))
             }
-            // The removal beside the put that takes it back, which `undoable` offers on its notice.
+            // `undoable` offers the put that takes the removal back.
             Act::Remove(name) => {
                 let words = format!("Got {name}.");
                 let removal = Change {
@@ -118,8 +120,8 @@ impl Page for Shop {
         } else {
             button("Add", Go::Act(Act::Add))
         };
-        // `Each` over the part gives each row its mark, so a refused write says the store's words on its row. A
-        // refused write is not in the value: a refused new name has no row.
+        // `Each` over the part gives each row its mark, so a refused write says the store's words on its row. It
+        // is not in the value: a refused new name has no row.
         let rows = list(
             &Each::<Items>::new(),
             &known.items,
@@ -148,7 +150,8 @@ impl Page for Shop {
 
 impl Writes for Shop {
     fn replica((run, actor, epoch, store): &Flags) -> <Self as Shared>::Replica {
-        let shelf = Shelf::new(&Constructors::default(), *run, actor, *epoch, store);
+        let shelf = Writer::session(*run, actor, *epoch)
+            .and_then(|writer| Shelf::open(&Constructors::default(), writer, store));
         ShopReplica {
             store: shelf.expect("the page's own objects"),
             items: Computes::tab(),
@@ -200,13 +203,11 @@ fn open(run: Run) -> Result<Office<Items>, String> {
     };
     Ok(Office::open(
         &Constructors::default(),
-        run,
+        Writer::session(run, "office", 0)?,
         "shopping",
-        "office",
-        0,
         [milk],
     )?
-    .judging(keeps_milk))
+    .judging(keeps_milk as Asks<Items>))
 }
 
 /// The flags a tab starts from, as JSON.
@@ -231,8 +232,10 @@ impl ShopOffice {
         flags(&self.0, run.parse()?, actor, u64::from(epoch))
     }
 
-    pub fn send(&mut self, body: &str) -> Result<String, String> {
-        self.0.send(body)
+    /// `actor` is who is signed in.
+    pub fn send(&mut self, actor: &str, body: &str) -> Result<String, String> {
+        let actor = prodrome::event::Actor::new(actor).map_err(|error| error.to_string())?;
+        self.0.send(&actor, body)
     }
 }
 

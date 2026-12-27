@@ -3,10 +3,9 @@
 //! folds it.
 
 use prodrome::event::{EventKind, TodoEvent};
-use prodrome::schema::both::Both;
 use prodrome::schema::side::Side;
-use prodrome_wasm_exports::Replica;
-use prosopon_store::covers::refusals;
+use prosopon_store::objects::History;
+use prosopon_store::proof::Session;
 use prosopon_store::shelf::Folded;
 use viewtree::state::{Part, Writers};
 
@@ -30,20 +29,17 @@ impl Part for Added {
     fn key(_: &Event) {}
 }
 
-/// The server's `f`: every task creation the store has not refused.
+/// The server's `f`: every task creation in the history, which has no refused write.
 impl Folded<Tasks> for Added {
-    fn read(replica: &Replica<Kind>) -> Result<u64, String> {
-        let refused = refusals(replica)?;
-        let read = replica.read()?;
-        let created = read.nodes.iter().filter(|node| {
-            !refused.contains_key(node.name())
-                && matches!(
-                    node.event().map(Both::side),
-                    Some(Side::Left(TodoEvent {
-                        kind: EventKind::Created { .. },
-                        ..
-                    }))
-                )
+    fn read(history: &History<'_, Kind, Session>) -> Result<u64, String> {
+        let created = history.events()?.filter(|event| {
+            matches!(
+                event.side(),
+                Side::Left(TodoEvent {
+                    kind: EventKind::Created { .. },
+                    ..
+                })
+            )
         });
         u64::try_from(created.count()).map_err(|e| e.to_string())
     }

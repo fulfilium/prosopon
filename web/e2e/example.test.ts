@@ -827,3 +827,89 @@ app.scene("a message the device does not keep says so while it is being sent, an
   await app.page.waitFor(`${bubbles}[0].includes("Not sent.")`);
   await app.page.screenshot(join(SHOTS, "talk-8-unreached.png"));
 });
+
+// The Desk page. Its desk starts again at each load and has only what it asks for, so each load is also a desk that came
+// back without the answers; the device has them.
+const DESK = `${BASE}?page=desk`;
+const RENT = "Rent for May";
+const words = (text: string): string => `document.querySelector("#root").innerText.includes(${JSON.stringify(text)})`;
+const yes = `[...document.querySelectorAll("#root button")].find((b) => b.textContent.trim() === "Yes")`;
+const rentAt = (amount: number): Promise<unknown> => app.page.evaluate(`void window.desk.asks(${JSON.stringify(RENT)}, ${amount}, Date.now())`);
+
+/** The Desk page as a phone that never opened it has it, and with the desk answering as `answer` says. */
+async function atTheDesk(answer = ""): Promise<void> {
+  await app.page.navigate("about:blank");
+  await app.page.forget(new URL(BASE).origin);
+  await app.page.navigate(`${DESK}${answer}`);
+}
+
+const shows = (name: string): Promise<void> => app.page.screenshot(join(SHOTS, `desk-${name}.png`));
+
+app.scene("an answer shows at once, and a new load of the page has it", async () => {
+  await atTheDesk();
+  await app.page.waitFor(words(RENT));
+  await shows("1-asked");
+  await app.page.clickNode(yes);
+  assert.equal(await app.page.evaluate(words("You said yes")), true, "it shows at once");
+  await shows("2-just-answered");
+  await app.page.reload();
+  await app.page.waitFor(words("You said yes"));
+  await shows("3-loaded-again");
+});
+
+app.scene("an answer over an old amount is refused in words, and a new one is taken", async () => {
+  await atTheDesk();
+  await app.page.waitFor(words(RENT));
+  await rentAt(1500);
+  await app.page.clickNode(yes);
+  await app.page.waitFor(words("The amount is 1500 now."));
+  await shows("4-refused");
+  await app.page.clickNode(yes);
+  await app.page.waitFor(words("You said yes"));
+  await shows("5-answered-again");
+});
+
+app.scene("a page that opens without a network shows what it showed last, with the answers over it", async () => {
+  await atTheDesk();
+  await app.page.waitFor(words(RENT));
+  await app.page.clickNode(yes);
+  await app.page.waitFor(words("You said yes"));
+  // The answer shows some milliseconds before the device has it.
+  await app.page.evaluate(`new Promise((done) => setTimeout(done, 300))`);
+  await app.page.navigate(`${DESK}&answer=offline`);
+  await app.page.waitFor(words("You said yes"));
+  await app.page.clickNode(yes);
+  await app.page.waitFor(words("Offline. Your changes are kept on this device and go when the connection is back."));
+  assert.equal(await app.page.evaluate(`${yes} === undefined`), true, "both are answered");
+  await shows("6-no-network");
+});
+
+app.scene("a device that nobody admitted reads the desk's words", async () => {
+  await atTheDesk();
+  await app.page.waitFor(words(RENT));
+  await app.page.navigate(`${DESK}&answer=unknown`);
+  await app.page.waitFor(words(RENT));
+  await app.page.clickNode(yes);
+  await app.page.waitFor(words("The desk does not know this device yet."));
+  assert.equal(await app.page.evaluate(words("You said yes")), true, "the answer still shows");
+  await shows("7-not-admitted");
+});
+
+app.scene("a device that cannot keep an answer says so", async () => {
+  await atTheDesk("&answer=drops");
+  await app.page.waitFor(words(RENT));
+  await app.page.evaluate(`IDBObjectStore.prototype.put = () => { throw new DOMException("full", "QuotaExceededError") }`);
+  await app.page.clickNode(yes);
+  await app.page.waitFor(words("Not kept: this device has no room left."));
+  await shows("8-not-kept");
+});
+
+app.scene("an answer that is taken back after the desk acted on it is refused in words", async () => {
+  await atTheDesk();
+  await app.page.waitFor(words(RENT));
+  await app.page.clickNode(yes);
+  await app.page.waitFor(words("You said yes"));
+  await app.page.clickText("button", "Undo");
+  await app.page.waitFor(words("This was answered before, on the phone."));
+  await shows("9-taken-back-too-late");
+});

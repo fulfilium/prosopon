@@ -12,12 +12,15 @@ pub mod fetch;
 pub mod list;
 pub mod names;
 pub mod note;
+pub mod objects;
 pub mod office;
+pub mod people;
+pub mod proof;
 mod read;
 pub mod records;
 pub mod run;
+pub mod server;
 pub mod shelf;
-pub mod signed;
 
 use prosopon::Never;
 

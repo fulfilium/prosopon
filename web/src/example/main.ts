@@ -9,12 +9,14 @@ import canvas from "../prosopon/canvas"
 import device from "../prosopon/device"
 import effects from "../prosopon/effects"
 import painter from "../prosopon/painter"
+import line from "../prosopon/line"
 import plain from "../prosopon/plain"
 import awaited from "../prosopon/awaited"
 import seed from "../prosopon/seed"
 import sources from "../prosopon/sources"
+import type { Root } from "../wire/generated/prosopon"
 import type { Answer, Fetching, Source } from "../wire/generated/viewtree"
-import init, { AboutPage, DialPage, ExampleOffice, ExamplePage, FilmsPage, LinesPage, TalkPage, dial } from "./example.js"
+import init, { AboutPage, DeskOffice, DeskPage, DialPage, ExampleOffice, ExamplePage, FilmsPage, LinesPage, TalkPage, dial } from "./example.js"
 
 const TYPESET = /^\/typeset\/(-?\d+)$/
 
@@ -68,21 +70,36 @@ await init({ module_or_path: new URL("./example_bg.wasm", import.meta.url) })
 // a page of reads with a 403 and its words, which is how the page shows the server's own refusal; `?answer=held-closed`
 // does so for one of them alone, the number of things held.
 const OFFICE = "/office"
-const office = new ExampleOffice(seed.drawn())
+const office = new ExampleOffice(seed.drawn(), "ada")
 const reach = globalThis.fetch.bind(globalThis)
 let answered = false
 const answeredPaths = new Set<string>()
 const CLOSED = "The office is closed to readers today."
 const HELD_CLOSED = "The count of things held is closed to readers today."
+
+// The desk of the Desk page, served at `DESK` in the same way. It knows the phone, except with `?answer=unknown`. The
+// scenes change what it asks for through `window.desk`.
+const DESK = "/desk"
+const desk = new DeskOffice(seed.drawn())
+if (answering !== "unknown") desk.admits()
+desk.asks("Rent for May", 1200, Date.now())
+desk.asks("Tea for the office", 40, Date.now())
+Object.assign(window, { desk })
+const atDesk = (body: string): Response => {
+  const { status, body: words } = desk.send(body)
+  return new Response(words, { status })
+}
+
 globalThis.fetch = (input, init) => {
-  if (typeof input !== "string" || (input !== OFFICE && !input.startsWith(`${OFFICE}/`))) return reach(input, init)
+  if (typeof input !== "string" || (input !== DESK && input !== OFFICE && !input.startsWith(`${OFFICE}/`))) return reach(input, init)
   if (answering === "offline" || (answering === "drops" && answered)) return Promise.reject(new TypeError("offline"))
   if (answering === "gone" && answeredPaths.has(input)) return Promise.reject(new TypeError("offline"))
   answeredPaths.add(input)
-  if (answering === "closed" && input !== OFFICE) return Promise.resolve(new Response(CLOSED, { status: 403 }))
+  if (answering === "closed" && input.startsWith(`${OFFICE}/`)) return Promise.resolve(new Response(CLOSED, { status: 403 }))
   if (answering === "held-closed" && input === `${OFFICE}/held`) return Promise.resolve(new Response(HELD_CLOSED, { status: 403 }))
   answered = true
   if (answering === "stuck") return new Promise<Response>((_, fail) => init?.signal?.addEventListener("abort", () => fail(new DOMException("aborted", "AbortError"))))
+  if (input === DESK) return Promise.resolve(atDesk(String(init?.body)))
   return Promise.resolve(new Response(input === OFFICE ? office.send(String(init?.body)) : office.get(input)))
 }
 
@@ -117,15 +134,32 @@ own?.classList.add("own")
 
 const kept = page === "talk" ? await device.open("example-talk") : undefined
 
-plain.mount<sources.Stored | sources.Undone, Source<string> | Fetching>({
-  page,
-  ...(own === null ? {} : { box: () => own }),
-  standing: { shown: () => (root?.dataset["aside"] === undefined ? "Drawn" : "Hidden"), hear: moved => (addEventListener("aside", moved), () => removeEventListener("aside", moved)) },
-  ...PAGES[page],
-  door,
-  // The page asks no write of the host: the runtime sends the tasks itself.
-  ports: { read: answer, post },
-  ...(kept === undefined ? {} : { device: kept }),
-  handlers: { Rendered: e => blocks.join(e.pairs) },
-  listen: (slot, source, send, at) => (source.type === "Undo" || "holder" in source ? written(slot, source, send, at) : sources.fetching(source, slot, send)),
-})
+// The Desk page alone has two holders: the device keeps each answer, and the desk judges it.
+async function atTheDesk(): Promise<void> {
+  const phone = await device.open("example-desk")
+  const [here, there] = [line.kept(phone), sources.store<readonly Root[]>(DESK)]
+  plain.mount<sources.Stored | sources.Undone, Source<readonly Root[]>>({
+    page: "desk",
+    make: flags => new DeskPage(flags),
+    flags: () => JSON.stringify({ machine: "Phone", run: seed.drawn(), now: Date.now(), device: phone.held }),
+    listen: sources.holders(holder => (holder === "Device" ? here : there), plain.toast),
+    device: phone,
+  })
+}
+
+const others = () =>
+  plain.mount<sources.Stored | sources.Undone, Source<string> | Fetching>({
+    page,
+    ...(own === null ? {} : { box: () => own }),
+    standing: { shown: () => (root?.dataset["aside"] === undefined ? "Drawn" : "Hidden"), hear: moved => (addEventListener("aside", moved), () => removeEventListener("aside", moved)) },
+    ...PAGES[page],
+    door,
+    // The page asks no write of the host: the runtime sends the tasks itself.
+    ports: { read: answer, post },
+    ...(kept === undefined ? {} : { device: kept }),
+    handlers: { Rendered: e => blocks.join(e.pairs) },
+    listen: (slot, source, send, at) => (source.type === "Undo" || "holder" in source ? written(slot, source, send, at) : sources.fetching(source, slot, send)),
+  })
+
+if (asked === "desk") await atTheDesk()
+else others()

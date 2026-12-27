@@ -46,7 +46,7 @@ pub struct System<W: World> {
     alarms: BTreeMap<(i64, usize), Alarm<W::Who>>,
     /// How many pages were opened.
     opened: usize,
-    /// How many alarms were ever set.
+    /// How many alarms and listeners of a server of record were ever set.
     set: usize,
     /// What pages are to be told, each after the turn it came from.
     mail: VecDeque<(W::Who, Word)>,
@@ -101,6 +101,13 @@ enum Listener<W: World> {
     Keys(BTreeSet<Key<W>>),
     /// What the page says to this holder of its store.
     Line(Holder),
+    /// What the page says to a server of record. `nth` is its number among all of them: an answer to an earlier one says
+    /// nothing to it.
+    Record {
+        nth: usize,
+        to: From<W>,
+        words: String,
+    },
     /// The offer to undo.
     Undo,
 }
@@ -122,6 +129,8 @@ enum Waits {
     Asks(Vec<Handle>),
     /// The line to this holder, for the letter that went out in the opening of this number.
     Letter { holder: Holder, opening: usize },
+    /// What the page says to a server of record, by its number.
+    Record { ask: Handle, nth: usize },
 }
 
 impl Waits {
@@ -178,6 +187,8 @@ enum Ring {
     EachFrame,
     /// The network is worth another try.
     Online,
+    /// A server of record is asked again.
+    Record,
 }
 
 /// What the browser makes of a server's answer: one with a status of 500 or more is no verdict.
@@ -575,7 +586,7 @@ impl<W: World> System<W> {
         };
         let awaited = match &waits {
             Waits::Asks(asks) => !asks.is_empty(),
-            Waits::Letter { .. } => true,
+            Waits::Letter { .. } | Waits::Record { .. } => true,
         };
         if awaited {
             self.place(who).back.push_back((waits, heard(answer)));
@@ -639,7 +650,48 @@ impl<W: World> System<W> {
                 };
                 self.tells_line(who, &holder, Hears::Posted { opening, word });
             }
+            Waits::Record { ask, nth } => self.recorded(who, ask, nth, answer),
         }
+    }
+
+    /// Posts what the page of `who` says to a server of record, if `ask` still says it.
+    fn posts(&mut self, who: W::Who, ask: Handle) {
+        let Some(Listener::Record { nth, to, words }) = self.listener(who, ask) else {
+            return;
+        };
+        let waits = Waits::Record { ask, nth: *nth };
+        let letter = Request::Letter {
+            to: to.clone(),
+            words: words.clone(),
+        };
+        self.send(who, waits, Wants::Serve(letter));
+    }
+
+    /// Tells the page of `who` what a server of record answered, if `ask` still says what it answers to. Only after an
+    /// answer that is no refusal is it asked again.
+    fn recorded(&mut self, who: W::Who, ask: Handle, of: usize, answer: &Answer) {
+        let says = self.listener(who, ask);
+        if !says.is_some_and(|says| matches!(says, Listener::Record { nth, .. } if *nth == of)) {
+            return;
+        }
+        let told = match answer {
+            Answer::Done { body } => {
+                let ring = Ring::Record;
+                self.alarm(self.now + line::TRIES, Alarm { who, ask, ring });
+                Told::Stored {
+                    ask,
+                    at: self.now,
+                    whose: Whose::Outside,
+                    body: body.clone(),
+                }
+            }
+            Answer::Refused { words, .. } => Told::Holder(OfHolder::Refused {
+                ask,
+                words: words.clone(),
+            }),
+            Answer::Unreached => Told::Holder(OfHolder::Unreached { ask }),
+        };
+        self.tell(who, told);
     }
 
     fn comes(&mut self, who: W::Who, coming: Coming) {
@@ -662,6 +714,7 @@ impl<W: World> System<W> {
                         | Listener::Device(_)
                         | Listener::Keys(_)
                         | Listener::Line(_)
+                        | Listener::Record { .. }
                         | Listener::Undo,
                     )
                     | None => return,
@@ -799,6 +852,7 @@ impl<W: World> System<W> {
                 | Listener::Device(_)
                 | Listener::Keys(_)
                 | Listener::Line(_)
+                | Listener::Record { .. }
                 | Listener::Undo,
             )
             | None => {}
@@ -861,12 +915,17 @@ impl<W: World> System<W> {
             self.now = self.now.max(at);
             let done = |body| Told::answered(ask, Answer::Done { body });
             let told = match ring {
-                Ring::Once => done(Text::printed(&self.now)),
+                Ring::Once => done(Text::printed(&self.world.clock(who, self.now))),
                 Ring::EachFrame => {
                     self.alarm(self.now + FRAME, Alarm { who, ask, ring });
                     done(Text::printed(&()))
                 }
                 Ring::Online => Told::Holder(OfHolder::Online { ask }),
+                Ring::Record => {
+                    self.posts(who, ask);
+                    self.read_mail();
+                    continue;
+                }
             };
             self.tell(who, told);
             self.read_mail();
@@ -916,6 +975,15 @@ impl<W: World> System<W> {
         let sub = match source {
             Listens::Sub(sub) => sub,
             Listens::Store { source, way } => return self.source(who, ask, source, &way),
+            Listens::Record { to, words } => {
+                self.set += 1;
+                let nth = self.set;
+                if let Some((open, _)) = self.place(who).open() {
+                    open.listeners
+                        .insert(ask, Listener::Record { nth, to, words });
+                }
+                return self.posts(who, ask);
+            }
         };
         let listener = match sub {
             Sub::Hold { path } => Listener::Hold {
@@ -1133,6 +1201,7 @@ impl<W: World> System<W> {
                     | Listener::Stream { .. }
                     | Listener::Keys(_)
                     | Listener::Line(_)
+                    | Listener::Record { .. }
                     | Listener::Undo => {}
                 }
             }

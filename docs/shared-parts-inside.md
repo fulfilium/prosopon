@@ -8,7 +8,7 @@ This is what the author of the talk writes, with `…` for what does not concern
 
 ```rust
 #[derive(Parts)]
-#[store(Shelf<Said>)]
+#[store(Shelf<Said, Signed, People>)]
 pub struct Talk {
     #[place(shared = "talk")]
     said: Said,
@@ -106,7 +106,7 @@ pub enum Reach<W> { Here, Failed(Fault<W>), Trying(Fault<W>) }
 
 **Who asked for a try.** The page tries again by itself every five seconds, and the person can ask with a press. The two post the same letter, but only the press is something that the person waits for. So a try that nobody asked for reads as `Failed` with its fault, and no page has to know that it runs. The law: *from a fault to the answer that ends it, what is read of it changes only by a press.* `what_is_wrong_with_a_holder_stands_until_it_answers` in `crates/viewtree/tests/live.rs` holds it, for the device and for another holder. `Trying` does not carry a `viewtree::Whose`: then each page would have to draw `Trying(Outside, fault)` as `Failed(fault)`, and could forget to. A press asks every holder that failed, since the person knows of no holder by name.
 
-**Things of the device that do not read.** They are heard like any answer, and the page goes on. The foot says "This device kept something that this page cannot read, so it may be missing here.", which is not the line for a lost connection. A message written then is not shown as kept until the device took it. `a_device_whose_things_do_not_read_is_told_as_that` in `crates/viewtree/tests/page.rs` holds both. `Garbled` comes from an answer whose JSON does not read, and from things that a judged shelf cannot take. A `signed::Shelf` still leaves out, one by one, each thing that is no object of its store, because a device holds the application's own things as well.
+**Things of the device that do not read.** They are heard like any answer, and the page goes on. The foot says "This device kept something that this page cannot read, so it may be missing here.", which is not the line for a lost connection. A message written then is not shown as kept until the device took it. `a_device_whose_things_do_not_read_is_told_as_that` in `crates/viewtree/tests/page.rs` holds both. `Garbled` comes from an answer whose JSON does not read, and from things that a judged shelf cannot take. A shelf still leaves out, one by one, each thing that is no object of its store, because a device holds the application's own things as well.
 
 This replaces the set `away` and the `Option` `unkept`. Everything that was read from those two is derived:
 
@@ -126,19 +126,19 @@ This replaces the set `away` and the `Option` `unkept`. Everything that was read
 
 *It does not post in a circle.* The number of posts is at most the number of tries and of changes of the letter, also when each answer is a refusal and the stream brings things meanwhile. Two tests hold it: `a_letter_is_sent_once_for_each_change_and_each_try` in `crates/viewtree/tests/live.rs`, for what the program tells the line, and "a refused letter is posted again only for a try" in `web/test/line.test.ts`, for what the line posts, in every order of five steps. A refusal of a letter that the program no longer sends is not told: the line posts the letter that there is now.
 
-*What ends a refusal.* The holder takes a letter, or nothing is left to give it. What the holder brings meanwhile, such as the other person's message, ends an `Away` or a `Garbled`, because it shows that somebody is there and can be read, but it does not end a refusal. That holds while the letter rests, while the page asks again, and while the person's press waits. The store knows which kind of answer came, so `Store::join` returns `Joined::Took` or `Joined::Brought`. Whether anything is left to give is `Store::gives` of the letter: for `signed::Shelf` a letter that names no thing gives nothing, and for the judged `Shelf` one with no write. Another holder can bring that about, such as this device when another tab gave the same writes, so it is read from the letter and not from the answer. Without it a refusal could stand for ever, because an empty letter is not posted and gets no answer. A later fault takes the place of a refusal, as it does of any fault: when the connection then drops, the holder is `Away`, and the refusal is read again when the holder refuses again. `what_is_wrong_with_a_holder_stands_until_it_answers` holds all of this.
+*What ends a refusal.* The holder takes a letter, or nothing is left to give it. What the holder brings meanwhile, such as the other person's message, ends an `Away` or a `Garbled`, because it shows that somebody is there and can be read, but it does not end a refusal. That holds while the letter rests, while the page asks again, and while the person's press waits. The store knows which kind of answer came, so `Store::join` returns `Joined::Took` or `Joined::Brought`. Whether anything is left to give is `Store::gives` of the letter: for a person or a device a letter that names no thing gives nothing, and for a server one with no write. Another holder can bring that about, such as this device when another tab gave the same writes, so it is read from the letter and not from the answer. Without it a refusal could stand for ever, because an empty letter is not posted and gets no answer. A later fault takes the place of a refusal, as it does of any fault: when the connection then drops, the holder is `Away`, and the refusal is read again when the holder refuses again. `what_is_wrong_with_a_holder_stands_until_it_answers` holds all of this.
 
 A holder whose answer does not read is told `Wait`, because only a new stream brings all of its things again.
 
 **(b) `line.kept` kept everything as `Outside`.** One call of `device.keep` took one `whose` for all its roots, and a letter to the device holds both persons' writes. Two calls would not be one transaction. So `prosopon::Root` says whose it is, `Shelf` fills it in, and neither `Effect::Keep` nor `device.keep` takes a `whose`. The person's are the writes that `Shelf` counts as their own, with the signatures of those, and another tab shows them as theirs. `what_the_device_is_to_keep_says_whose_it_is` in `crates/prosopon-store/tests/signed.rs` holds it. A letter to another person is signed by this program, so it says `Person`; a `Carrier` chooses what it posts, and `whose` is for the device alone.
 
-**(c) `Shelf::new` could fail only at the vocabulary.** The vocabulary is parsed once, where the program starts, and `Shelf::new` takes the admitted value, so it returns a `Shelf`. A page with a declared schema admits it when it reads its flags, which can already fail; the application passes `Constructors::default()`. The judged `Shelf` and `Office` take it in the same way.
+**(c) A shelf among people cannot fail to open.** The vocabulary is parsed once, where the program starts, and `Shelf::among` takes the admitted value, so it returns a `Shelf`. A page with a declared schema admits it when it reads its flags, which can already fail; the application passes `Constructors::default()`. `Shelf::open`, for a page with a server, and `Office` take it in the same way.
 
 ## 4. "Device took": 18 ms against 3.4
 
 The two figures measure different things. The 3.4 ms are of `Paged::update` alone. The application's 18 ms is the whole step of the runtime. Most of the difference **is in the library**.
 
-The parts of one step were timed in the application's own test, at 1,000 messages, native and in a release build. That machine is slower than the one that measured 18, so read the shares and not the sums. "Shared" is the same run with the parts of `signed::Shelf` behind an `Rc`, tried in a scratch copy. Each figure is from two runs.
+The parts of one step were timed in the application's own test, at 1,000 messages, native and in a release build. That machine is slower than the one that measured 18, so read the shares and not the sums. "Shared" is the same run with the parts of the signed shelf behind an `Rc`, tried in a scratch copy. Each figure is from two runs.
 
 | part of the step | now, ms | shared, ms | whose |
 |---|---|---|---|
