@@ -7,6 +7,7 @@ import device from "../prosopon/device"
 import effects from "../prosopon/effects"
 import line from "../prosopon/line"
 import plain from "../prosopon/plain"
+import seed from "../prosopon/seed"
 import sources from "../prosopon/sources"
 import stream from "../prosopon/stream"
 import init, { LettersPage, TalkPage } from "./talk.js"
@@ -18,8 +19,7 @@ if (who === "Ada" || who === "Bo") await letters(who)
 else talk(Number(asked.get("n") ?? 200))
 
 function talk(messages: number): void {
-  const seed = (): string => Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("")
-  plain.mount({ page: "talk", make: flags => new TalkPage(flags), flags: () => JSON.stringify([[seed(), seed(), seed()], messages]) })
+  plain.mount({ page: "talk", make: flags => new TalkPage(flags), flags: () => JSON.stringify([[seed.drawn(), seed.drawn(), seed.drawn()], messages]) })
 }
 
 // The letters for `to` go to the server, which hands them to whoever listens now, and those for `who` come from it.
