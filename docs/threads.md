@@ -6,137 +6,166 @@ program means, where it may be cut, and what crosses the cut. It is a design. No
 The answer in three lines:
 
 - `Sends` and `Queue` are right and stay. A program keeps them where every value counts.
-- **One piece is missing: the newest value, for a reader in another memory.** It is called `Tells` here, it is about thirty
-  lines, and it goes beside `Sends` in `clocked::port`. It takes the place of `sourcefield`'s `enum Worker`.
-- One host script opens the threads. A program names its places in one value where it is mounted. "Here" is one of them.
+- **One piece is missing: the newest value, for a reader in another memory.** It is called `Tells` here, and it goes beside
+  `Sends` in `clocked::port`. It takes the place of `sourcefield`'s `enum Worker`.
+- The host needs no new kind of thing. A page is given a function from an ask to an answer, as `sourcefield`'s is today. That
+  function runs here or on a worker, and the program cannot tell. The script that makes it for a worker becomes one for all programs.
 
-And two sentences of the brief are not true as they stand. "Moving a part changes when, never what" holds for what is
-*known at the end*, and not for the log of what crossed ([the law](#the-law-corrected)). And a part that was moved can be
-*gone*, which a part in the same memory cannot. A place adds that one answer.
+Two sentences of the brief are not true as they stand. "Moving a part changes when, never what" holds for what is *known at
+the end*, and not for the log of what crossed ([the law](#the-law-corrected)). And a part that was moved can be *gone*. The
+program must have an answer for that before anybody moves it: "it could not".
 
 ## Three programs, as they should read
 
 ### `sourcefield` and its worker
 
-The field shows a text. The typesetter works out the page of a text, in up to two seconds, on a worker.
+The field shows a text. The typesetter works out the page of a text, in up to two seconds, on a worker. Today:
+
+```rust
+enum Worker { Idle, Compiling, CompilingThenAgain }
+
+fn compile(&mut self, out: &mut Out) {
+    self.worker = match self.worker {
+        Worker::Idle => { out.ask(Ask::Compile { source: self.source.clone() }); Worker::Compiling }
+        Worker::Compiling | Worker::CompilingThenAgain => Worker::CompilingThenAgain,
+    };
+}
+// and when the answer comes, a second match that sets `Idle` and may compile again
+```
+
+Afterwards:
 
 ```rust
 struct SourceField {
-    /// The text, told to the typesetter.
+    /// The text, told to the typesetter. Version 0 is the empty text, and nobody asks about it.
     text: Tells<String>,
     …
 }
 
+fn compile(&mut self, out: &mut Out) {
+    if let Some(Versioned { at, value }) = self.text.due() {
+        out.ask(Ask::Compile { at, source: value });
+    }
+}
+
 // in the step
-Event::Input { source, .. } => self.text.set(source),
-Event::Compiled { at, spans, checked } => {
+Event::Input { source, .. } => self.text.set(source),      // and asks for a frame, as today
+Event::Opened { .. } | Event::Framed => self.compile(&mut out),
+Heard::Compiled { at, spans, checked } => {                 // "it could not" comes as this too, as today
     self.text.read(at);
-    if at == self.text.at() { /* show it, as today */ }
-}
-Event::Stopped { why } => if let Some(at) = self.text.gone() { /* say why, at version `at` */ },
-
-// at the end of the step, whatever the event was
-if let Some(Told { at, value }) = self.text.due() {
-    out.ask(Ask::Compile { at, source: value });
+    if at == self.text.at() { /* show it */ }
+    self.compile(&mut out);
 }
 ```
 
-```ts
-// where the field is mounted
-typesetter: away(() => new Worker(new URL("./worker.js", import.meta.url), { type: "module" }), { limit: 2000 })
-// in a test, and on a page whose texts are short
-typesetter: here(typesetter)
-```
+The letters of one frame are still one compile, because `due` is called at the frame and not at the letter.
 
-**No longer written by hand:** `enum Worker { Idle, Compiling, CompilingThenAgain }` and its two matches; the text sent back
-in each `Compiled`, which is there only to say which text it is about; in `sourcework.ts`, the map of numbered promises, since
-the answer names its own version.
+**No longer written by hand:** `enum Worker` and its two matches, and the text sent back in each `Compiled`, which is there
+only to say which text it is about.
 
-**What a reader sees:** the text is *told* to somebody. Whether a compile must start is not a state. It is computed from
-"newest version" and "version under way", so nobody can forget to set it or to clear it.
+**What a reader sees:** the text is *told* to somebody. "A newer text waits" is not a state. It is computed from the newest
+version and the version under way, so nobody can forget to set it or to clear it.
 
 **Does it get clearer?** Yes, by one state and one kind of mistake. It is not a large gain for this one crate.
 
 **What stays:** `Complete` and `Hover` are questions about one caret. They are asked at once, beside a compile, and an answer
-about another text changes nothing. They carry the version in place of the text. They could be told as a second newest value;
-that would hold a question back while an old one is answered, so it is not done here.
+about another text changes nothing. They carry the version beside the text.
 
 ### The looper's page and worklet
+
+Today, from `docs/design-machines.md` §14, and afterwards:
 
 ```rust
 struct Looper {
     log: Vec<Decision>,
     /// Every decision counts, so it is a queue.
     out: Sends<Decision, 32>,
-    /// Nothing before the first block that popped.
-    sound: Option<Told<Heard>>,
+    /// What the worklet said last: the newest reading, and how many decisions it has popped.
+    sound: Option<Heard>,
 }
 
 Event::Pressed { at } => match self.out.reserve() {
-    Some(permission) => { /* decide, stamp, log, send: as in design-machines.md §14 */ }
+    Some(permission) => { /* decide, stamp, log, send */ }
     None => self.line = Line::NoAnswer,
 },
-Event::Sounded(told) => {
-    self.out.popped(told.value.popped);
-    self.sound = Some(told);
-}
 ```
 
-**No longer written by hand:** the script on each side that carries bytes, and the message kinds between them. The host has
-one for every program.
+**No longer written by hand:** nothing, in the first steps of this work. The scripts on both sides are written by hand still. The
+looper's own session can take them out when a second program has a worklet and shows what they share.
 
-**What a reader sees:** two lines in the model say what crosses: a queue out, a newest value back. The count that frees
-the queue is a field of that value, as it is today.
+**Does it get clearer?** No. It has the right shape already, and this note takes it as the example. It gains a test that plays
+the worklet's turns in any order.
 
-**Does it get clearer?** The program: hardly. `docs/design-machines.md` §14 has the right shape already, and this note
-takes it as the example. The gain is the script that goes, and a test that plays the worklet's turns in any order.
+**When the worklet is gone** the page starts a new one. It must start a new `Sends` with it, because the counts of the old one speak of a queue that
+no longer exists. The new worklet is told the loops from the log. A press that was sent and not popped is in the log, with its sample in the past; it
+is part of the loop and is not sounded late.
 
 ### One store, two pages
 
 This is piece 5 of [kept-signed-judged.md](kept-signed-judged.md). A worker holds the store and has no view. Two pages in one
-tab read it.
+tab read it. Today an application writes something like this, once for each reading:
 
-```rust
-// each page: the parts as they are today; only who computes them changes
-tasks: Shared::new(Computes::server("tasks")),
-
-// where the pages are mounted
-let holder = Holder::Other("store".into());   // the worker, in the place of a server
+```ts
+worker.onmessage = () => { if (asked) again = true; else { asked = true; ask() } }     // "something moved"
+const answered = () => { asked = false; if (again) { again = false; asked = true; ask() } }
 ```
 
+Afterwards, a page's parts are as they are over a server, and the worker has one line for each page:
+
 ```rust
-// the worker: one step for a letter, from either page
-Letter { from, writes, readings } => {
-    self.live.take(writes);                    // a union: a write heard twice is one write
-    self.pages[from].wants = readings;         // the newest wish of that page
-    for page in &mut self.pages {
-        page.answers.set(self.live.read(&page.wants));   // worked out once for each (reading, heads)
+// the page
+tasks: Shared::new(Computes::server("tasks")),
+
+// the worker
+struct Reader { wants: Vec<Reading>, heads: Tells<Heads> }
+
+Letter { from, writes, wants, read } => {
+    self.store.join(writes);                     // a union: a write heard twice is one write
+    let page = self.pages.entry(from).or_default();
+    page.wants = wants;                          // the whole list of what the page shows, each time
+    page.heads.read(read);
+}
+Closed { page } => self.pages.remove(&page),     // the host ended the page
+
+// at the end of each step
+for (page, reader) in &mut self.pages {
+    reader.heads.set(self.store.heads());
+    if let Some(Versioned { at, value: heads }) = reader.heads.due() {
+        out.letter(page, at, answers(&self.store, &heads, &reader.wants));
     }
 }
 ```
 
-The library has nearly all of this. `Computes::server` holds a value that a holder computed, with the heads it was computed
-at, and applies the person's own writes that those heads do not cover (`crates/viewtree/src/replica.rs`). It was written for a
-server. A worker is a server that is very near. `Live` (`crates/viewtree/src/live.rs`) has no view, no clock and no effects, and
-its letters already name the readings that the page wants.
+This is a sketch: `join`, `answers` and the list of wants are new work of that piece. What exists is the page's half.
+`Computes::server` holds a value that a holder computed, with the heads it was computed at, and applies the person's own writes that
+those heads do not cover (`crates/viewtree/src/replica.rs`). In the page's script the worker is one more `Holds` beside `store` in
+`web/src/prosopon/sources.ts`, which posts to a worker in the place of a `fetch`.
 
-**No longer written by hand:** in an application, the flag for "asked" and the one for "asked again meanwhile", and the message
-that says only that something moved. The value crosses, with its heads.
+**No longer written by hand:** the flag for "asked" and the one for "asked again meanwhile", and the message that says only
+that something moved. The value crosses, with its heads.
+
+**The answer worked out fifty times.** Fifty changes arrive while one letter is on its way. The worker only sets the heads fifty times. The
+readings are worked out when `due` gives a letter: once for the first change, and once for the newest when the page has answered. The page
+works out nothing. Two pages that want the same reading cost two, unless the worker keeps the last answer by its reading and heads.
 
 **What a reader sees:** a page over a worker and a page over a server are one program.
 
-**Does it get clearer?** Yes, and it is the case that gains most. Four things the store's session must know:
+**Does it get clearer?** Yes, and it is the case that gains most. Six things the store's session must know:
 
 1. That note guesses "a page has no replica". It cannot be so together with its first law, that a tap takes effect in the page
    at once. Between the tap and the worker's answer somebody must hold the write, and it is the page. The page holds its own
    writes that no answer covers yet, and a value with its heads. It does not hold the store.
-2. When the heads move and a reading does not, the page must hear the new heads, or its own write stays "not settled" for
-   ever. `Said` is `(Heads, Option<V>)`, and `None` there means "this answer has no value", which makes the kept value `Behind` and
-   so asked for again. "The same value, at these heads" cannot be said today. It is a third case and that work needs it.
-3. A worker that goes takes with it what the device had not kept. The page has its writes still, since no answer covered them, and sends them
+2. When the heads move and a reading does not, the page must hear the new heads. If it does not, its own write is applied on top of
+   the value again and again, also after somebody else undid it. `Said` is `(Heads, Option<V>)`, and `None` there means "this answer has no
+   value", so the kept value becomes `Behind` and is asked for again. "The same value, at these heads" is a third case and cannot be said today.
+3. `Computes::asks` names a reading only while its value is missing or behind. A worker that speaks unasked needs the standing list of what the page
+   shows. That list is new.
+4. A worker that goes takes with it what the device had not kept. The page has its writes still, since no answer covered them, and sends them
    again. That is safe: they join by union.
-4. `Computes::read` calls `store.history(&answer.heads)`. The page's store must answer that for heads whose events it does not
+5. `Computes::read` calls `store.history(&answer.heads)`. The page's store must answer that for heads whose events it does not
    hold. A page over a server has the same need today.
+6. A page inside a tab is closed by the host, which says so. A tab that closes takes its worker with it. A worker shared by *tabs* would need another way
+   to know that a reader is gone, because the browser does not say it.
 
 ## What it means
 
@@ -147,10 +176,13 @@ and the program does not say how long. Write `⟦P⟧` for the set of all runs o
 Write `σ` for a placement: a map from parts to threads. Then:
 
 ```text
-forget(P at σ) = P                 a placement adds nothing to the program
+forget(P at σ) = P                 a placement changes no line of the program
 ⟦P at σ⟧ ⊆ ⟦P⟧                     each run on threads is a run that the program allowed already
 ⟦P at here⟧ ⊆ ⟦P⟧                  one thread is a placement like the others
 ```
+
+The runs of `P` include those in which a part stops and the program hears "it could not". `here` never picks one of those, so a test of them
+needs a schedule that does.
 
 So a program with a crossing means many runs *before* anybody chooses a thread. A thread picks among them. This is why the
 test on one thread is a real test, if it tries many delays, and why it is no test if it tries only "at once".
@@ -185,7 +217,7 @@ the compiler cannot keep.
 
 ### 3. The crossings are one thing, with three edges
 
-Let each writer number its values from 1. A state is a set of numbered values, `{(writer, number) ↦ value}`. Two states join
+Let each writer number its values from 1; 0 is the value that both ends begin with. A state is a set of numbered values, `{(writer, number) ↦ value}`. Two states join
 by union. One writer never gives a number twice, so a union never holds two values at one number.
 
 | crossing | the state | what is left of it | join |
@@ -226,10 +258,12 @@ says the same of edge 3: what only grows needs no coordination, and a bound is n
 | fact | where | the type says | the reader or writer does |
 | --- | --- | --- | --- |
 | may be full | queue | `Sends::reserve` gives `None` | decides nothing, and says so in one line |
-| nothing came yet | newest | `Option<Told<T>>` | draws "loading", or its own first value |
-| has an age | newest | `Told::at`: the writer's version, or the heads | compares it with what it asked for |
-| the other end is gone | both | the event `Stopped { why }` | keeps the last value, says why, and see below |
-| an audio thread neither waits nor allocates | queue to it | `T: Crosses`, whose length is fixed | |
+| nothing came yet | newest | `Option<Versioned<T>>` | draws "loading", or its own first value |
+| has an age | newest | `Versioned::at`: the writer's version, or the heads | compares it with what it asked for |
+| the other end is gone, a function | newest | the answer `Unanswered { ask, why }`, as today | keeps the last value and says why |
+| the other end is gone, with its state | both | a new `Tells`, a new `Sends` | tells the new end everything, from the start |
+| the other end is held (frozen) | both | nothing: it looks like a slow one | keeps drawing the last value; at most one version waits for it |
+| an audio thread neither waits nor allocates | queue to it | `T: Crosses`, whose length is fixed | plays what is there, and silence or the held note when nothing is |
 | away for days | store | `Holder`, `Telling` | what `viewtree::live` does today; no crossing of this note |
 
 **A thread that is slow and one that is stopped look the same from outside.** The browser tells nobody that a worker hangs, and
@@ -237,14 +271,16 @@ nobody that a port's other end is gone: a message to it [is dropped without a wo
 [Waldo and others](https://dthain.github.io/distsys-fa21/papers/Waldo1997_Chapter_ANoteOnDistributedComputing.pdf) name this as the difference
 that no interface may hide. So the limit in time is a decision, and it stands where the place is chosen.
 
-**What "gone" means depends on what the reader did with the value.** The trial below corrected this note here. The first
-draft sent the newest value again to each new worker. For a text that hangs the typesetter, that hangs every new typesetter, for
-ever. So:
+**What "gone" means depends on what the reader did with the value.** The trial corrected this note here, and then a second
+reader made it shorter. The first draft sent the newest value again to each new worker. For a text that hangs the typesetter, that hangs every
+new typesetter, for ever. So:
 
-- *The other end is a function* (a typesetter). "It could not" is an answer. `Tells::gone` counts the version as read and gives
-  its number, and only a newer text goes to the next worker.
-- *The other end holds state* (a worklet with its settings). A new end knows nothing. The program tells it from the start, with a
-  new `Tells::new(value)`.
+- *The other end is a function* (a typesetter). "It could not" is an answer, and `sourcefield` has it already: `Answer::Unanswered`, one for each
+  ask that was open. For `Tells` it is an answer to that version, so only a newer text goes to the next worker.
+- *The other end holds state* (a worklet with its loops). A new end knows nothing. The program begins a new crossing and tells it from the start.
+
+A question that hangs the worker takes the open compile with it: a slow `Hover` makes a good text "it could not", until the text changes. That
+is so today. Two workers would end it, and nobody has met the case.
 
 ### 5. What is forbidden, and by what
 
@@ -253,58 +289,65 @@ ever. So:
 | memory that two threads write | **the browser**: a page and its workers are each a module with its own memory, and [`SharedArrayBuffer` crosses only on a page that is cross-origin isolated](https://html.spec.whatwg.org/multipage/structured-data.html#structuredserializeinternal), by [two headers](https://html.spec.whatwg.org/multipage/browsers.html#coop-same-origin-plus-coep) that we do not send. Inside one memory, **the types**: `Write` and `Read` are each owned by one end |
 | a lock | **the types**: `clocked` has none, and without shared memory a lock has nothing to hold |
 | waiting for another thread | **the types**: every read gives what is there, `Option` or `Full`. In a page and in a worklet **the browser** too: [their agents may not block](https://html.spec.whatwg.org/multipage/webappapis.html#obtain-a-worklet-agent). In a worker it may, so there it is the first reason alone |
-| a call that hides a crossing | **the shape**: `due` gives a letter and no result. The answer comes as an event. `Promise` goes from the host's script |
+| a call that hides a crossing | **the shape**: `due` gives a letter and no result, and a program's step cannot wait. The answer comes as an event. The host's script holds a `Promise`; no program sees it |
 | a program that knows its place | **the shape**: the place is an argument where the program is mounted, and no event names it |
 
 One is only a rule: whoever writes their own JavaScript beside the host can do all of this. We do not try to stop them.
 
 ### 6. Who decides the places
 
-One value where the program is mounted, read once. `sourcework.client(spawn)` is that value today, for one program:
+One value where the program is mounted, read once. It exists: the page of `sourcefield` takes `worker: (ask: SourceAsk) =>
+Promise<SourceAnswer>`. A function in the page's own memory has that type already, so "here" needs no code at all. "Away" is
+`sourcework.client(spawn)`, which is written for one program. It becomes one for all:
 
 ```ts
-export type Thread = { readonly post: (letter: Uint8Array) => void; readonly end: () => void }
-/** Opens a thread; `heard` gets each letter, and `stopped` the reason when it is gone. */
-export type Place = (heard: (letter: Uint8Array) => void, stopped: (why: string) => void) => Thread
-
-/** What runs there. Each letter gets one letter back, and `limit` is for that answer, once the thread has loaded. */
-export type Part = (letter: Uint8Array) => Promise<Uint8Array>
-
-export const here: (part: Part) => Place
-export const away: (spawn: () => Worker, how: { limit: number }) => Place
-export const worklet: (context: AudioContext, name: string) => Place
+export const away: <Ask, Answer>(how: {
+  readonly spawn: () => Worker
+  /** How long this ask may take, once the worker has loaded. */
+  readonly limit: (ask: Ask) => number | "none"
+  /** What the program hears when the worker stopped, or took too long. */
+  readonly unanswered: (ask: Ask, why: string) => Answer
+}) => (ask: Ask) => Promise<Answer>
 ```
 
-The pages of `sourcefield` have this argument already: `worker: (ask) => Promise<SourceAnswer>`. After `stopped`, the next letter opens a new
-thread, as today. A worker that speaks unasked, as a store does when another page wrote, gets no `limit` from its place.
+```ts
+worker: typeset                                                                     // here
+worker: away({ spawn: () => new Worker(url, { type: "module" }), limit, unanswered })   // on a worker
+```
 
-`here` answers after the step that asked has ended, not inside it. So a program cannot come to rely on an answer in the
-same step, and "here" is a delay like the others.
+- A promise is kept after the step that asked has ended, and never inside it. So a program cannot come to rely on an answer in the
+  same step, and "here" is a delay like the others.
+- An ask that throws is `Unanswered`, on both.
+- Loading gets a limit of its own. Today the limit starts with the first answer, so a font that never arrives leaves the field without
+  a word, for ever.
+- The limit counts only time in which the page ran (see [below](#what-a-browser-gives-a-thread)).
+
+A worklet and a store do not fit this type, because they speak unasked. The looper has its two scripts, and a store has `Holds`. One type for
+all three would be a channel with two ends and no law, which is what the browser gives already.
 
 ## The one missing piece
 
 ```rust
-/// A value and its version: the first is 1, and each change adds one.
-pub struct Told<T> { pub at: u64, pub value: T }
+/// A value and its version.
+pub struct Versioned<T> { pub at: u64, pub value: T }
 
-/// The writer of a newest value in another memory. A plain value, as `Sends` is.
-pub struct Tells<T> { now: Told<T>, way: Way }
+/// The writer of a newest value in another memory. A plain value, as `Sends` is. One for each reader.
+pub struct Tells<T> { at: u64, value: T, way: Way }
 
-/// The newest version that left, and whether the other end is known to have read it.
+/// The newest version that left, and whether it was answered.
 enum Way { Read(u64), Sent(u64) }
 
 impl<T: Clone + PartialEq> Tells<T> {
+    /// Version 0: what both ends begin with. It is never sent.
     pub fn new(value: T) -> Self;
-    /// An equal value is no new version.
+    /// A changed value is the next version. An equal one is none.
     pub fn set(&mut self, value: T);
     /// The version of the value now.
     pub fn at(&self) -> u64;
-    /// What to send: nothing while a version is on its way, or when the newest was read.
-    pub fn due(&mut self) -> Option<Told<T>>;
-    /// The other end says that it read version `at`.
+    /// What to send: nothing while a version is on its way, or when the newest was answered.
+    pub fn due(&mut self) -> Option<Versioned<T>>;
+    /// The other end answered version `at`. An answer to any version but the one on its way changes nothing.
     pub fn read(&mut self, at: u64);
-    /// The other end is gone: the version it had not answered, which counts as read.
-    pub fn gone(&mut self) -> Option<u64>;
 }
 ```
 
@@ -313,19 +356,20 @@ things are missing in it: it holds no value, so somebody must remember that ther
 nothing, so the reader cannot say which value it read; and its values have a fixed length, which a text has not.
 A press in the looper stays on `Sends`.
 
-**The reader has no type.** It keeps `Option<Told<T>>`. On a port each letter is news, because the writer sends no version twice.
+**The reader has no type.** It keeps `Option<Versioned<T>>`. On a port each letter is news, because the writer sends no version twice.
 Over a network the reader would join by the greater version; no program of ours needs it, so it is not built.
 
-**A life is a port.** When a *writer* dies, its versions start again at 1, and a reader that kept version 5 would hear nothing
+**A life is a port.** When a *writer* dies, its versions start again, and a reader that kept version 5 would hear nothing
 more. So the reader forgets the version when it gets a new thread, and the host drops the old thread's port with the thread. No
 number for lives is needed, as long as no letter of the dead one is heard. The browser promises that for a worker that is
 [terminated](https://html.spec.whatwg.org/multipage/workers.html#terminate-a-worker): what waits in its port is emptied.
 
-**It is the fourth "newest" in this repository.** `viewtree::replica` keeps the newer by heads, `viewtree::reads` the last answer for
-each path, `prosopon-balancingpole` the letter with the greatest time. All three are *readers*, each with its own order, and
-the shared part is one comparison, so no type is taken out of them. The *writer's* half is what was written again and again: `Worker`
-here, two flags in an application, `Quiet`/`Rung` in `sources.ts` (`bell`). `Tells` is that half. `bell` stays: it guards
-no value, it only says "look again" at the device's store.
+**It is the fifth "newest" in this repository.** `viewtree::replica` keeps the newer by heads, `viewtree::reads` the last answer for
+each path, `prosopon-balancingpole` the letter with the greatest time. These three are *readers*, each with its own order, and
+the shared part is one comparison, so no type is taken out of them. `viewtree::live` is a writer: what it tells each holder is
+computed from the store's heads and from what that holder last said, over a network that loses letters. It needs no version, because heads are one, and
+it sends again after a time. It cannot serve a text, which has no heads. What is left is the *writer's* half for a plain value:
+`Worker` here, two flags in an application. `Tells` is that. `bell` in `sources.ts` stays: it guards no value, it only says "look again".
 
 ## The law, corrected
 
@@ -335,45 +379,55 @@ The brief's law has two halves, and the first needs a condition.
    A replay needs nothing else. (`clocked` promises this for one thread already.)
 2. **It ends in the same place.** For two placements and the same inputs from outside, the readings are equal once everything has
    arrived, *or a part was gone and the reading says so*. It needs a program whose reading is a function of the joined state.
-3. **The logs of what crossed are equal only without a "newest".** A newest value skips. The same changes of the text are three compiles on one
-   schedule and one on another. With queues alone they are equal: that is a
-   [Kahn network](https://users.soe.ucsc.edu/~lkuper/papers/lvars-fhpc13.pdf), where each part reads one queue and never asks whether it
+3. **The logs of what crossed are equal only without a "newest", and while no queue is full.** A newest value skips. The same three changes of the text are three compiles on one
+   schedule and two on another. With queues alone they are equal: that is a
+   [Kahn network](https://en.wikipedia.org/wiki/Kahn_process_networks), where each part reads one queue and never asks whether it
    is empty. The looper reads two inputs, and is still equal because each decision carries its sample.
+   A queue with room for `N` is no such network when its writer asks "is it full?": one schedule takes the press and another refuses it. The refusal is said to the
+   person, and what was refused is not in the log.
 4. **What a person decides rests on what they saw.** If a page shows a reading that came late, the person may press something
    else. No law can make those two logs equal. The write must say what it rested on, and the store's writes do (their `deps`).
 
+5. **No order of threads breaks a law of the application**, if the law was true for every run in `⟦P⟧`. That is not a gift of the threads. It is
+   what the application must show, and the simulator is how: it tries the runs. A law that says "after this press, that reading"
+   is false for some run as soon as a crossing lies between them. It must say "once all has arrived", and allow the two exceptions: a press that was
+   refused, and a part that could not.
+
 And the others of the brief:
 
-5. **A reader never waits, and never sees half a value.** A letter is whole or it has not come. Two newest values can still be from two
-   moments. What must be read together is *one* value: the looper's count and its reading are one `Told`.
-6. **What did not change costs nothing at the reader.** `set` with an equal value makes no version, so nothing is sent.
-7. **At most one version is on its way**, so a page that is held for an hour finds one letter, not ten thousand.
+6. **A reader never waits, and never sees half a value.** A letter is whole or it has not come. Two newest values can still be from two
+   moments. What must be read together is *one* value: the looper's count and its reading are one letter.
+7. **What did not change costs nothing at the reader.** `set` with an equal value makes no version, so nothing is sent.
+8. **At most one version is on its way**, so a page that is held for an hour finds one letter, not ten thousand.
 
 ## The trial
 
-A scratch program of 400 lines, not in the repository, plays *every* order of up to 9 turns between a page and a typesetter in two
+A scratch program, not in the repository, plays *every* order of turns, up to the number shown, between a page and a typesetter in two
 memories. After each it lets everything arrive, and compares with the text set in the page's own memory. The pull request has its source.
 
-| what may happen besides typing and arriving | orders | end elsewhere |
-| --- | --- | --- |
-| nothing more | 349,525 | 0 |
-| the worker dies, and hears the newest text again | 488,281 | 0 |
-| a text is too slow | 488,281 | 0 (133,336 end with "it could not", for the text now shown) |
-| letters come twice and out of order | 335,923 | 0 |
-| a letter is lost | 97,656 | 54,442, all with an older value and none with a wrong one |
-| lost, twice, out of order, and sent again | 960,800 | 0 |
-| the *writer* dies, the reader keeps its version | 488,281 | 123,798 |
-| the *writer* dies, the reader begins anew | 488,281 | 0 |
-| the same, and late letters of the dead one are heard | 488,281 | 116,620 |
+| what may happen besides typing and arriving | turns | orders | end elsewhere |
+| --- | --- | --- | --- |
+| nothing more | 9 | 349,525 | 0 |
+| the worker stops, or a text is too slow | 8 | 488,281 | 0 (149,288 end with "it could not", for the text now shown) |
+| the same, and late letters of the dead worker are heard | 8 | 488,281 | 0 (149,392) |
+| letters come twice and out of order | 7 | 335,923 | 0 |
+| a letter is lost | 7 | 97,656 | 41,414, all with an older value and none with a wrong one |
+| lost, twice, out of order, and sent again | 7 | 960,800 | 0 |
+| the *writer* dies, the reader keeps its version | 8 | 488,281 | 38,982 |
+| the *writer* dies, the reader begins anew | 8 | 488,281 | 0 |
+| the same, and late letters of the dead one are heard | 8 | 488,281 | 51,072 |
 
-- On the plain port, at most one letter was on its way in all orders.
+- On the plain port, at most one letter was on its way in all orders. No version was sent twice.
 - Every replay from the recorded events gave the same log of asks and the same reading.
-- The log of asks for three changes of the text had 2, 3 or 4 entries (the first text is one of them). This is what corrected the law.
+- The log of asks for three changes of the text had 2 or 3 entries. This is what corrected the law.
 - A lost letter is safe and stuck. So `Tells` is for a port. A network needs an alarm that sends again, and `viewtree::live` has one.
 
 A second trial, in Chromium 159, held the page's thread for 400 ms while messages went to a worklet every 10 ms. Through a port that
 joins a worker to the worklet directly, the longest silence was 20 ms. From the page it was 398 ms. In the same browser a worker that had posted two
 letters, and was terminated before the page came to read them, was not heard at all.
+
+A third pressed a real key in Chromium 159, eight times each. With a frame that took 200 ms to draw after the key, the worklet had the key at the same
+reading of the audio clock at which the page sent it, and the frame was done 200 ms later. With a task of 200 ms already running, the key waited about 160 ms for that task.
 
 ## What each costs
 
@@ -382,9 +436,9 @@ letters, and was terminated before the page came to read them, was not heard at 
 - A key comes to the page's thread and to no other: [`KeyboardEvent` is exposed to `Window` only](https://w3c.github.io/uievents/#idl-keyboardevent).
 - The step for the key ends in a `postMessage`, before the page is painted. So it waits for no frame. It waits for the *task that is
   running*. No crossing removes that wait, and a worker between the key and the sound would only add to it.
-- So the long task must leave the page, not the key: the compiler, the store, a large fold. This is what places are for.
+- So the long task must leave the page, not the key: the compiler, the store, a large fold. This is what threads are for.
 - What is left is a late arrival, and `design-machines.md` §14 has the answer: the decision carries the sample that the person heard.
-  A place changes when it is heard, and not where it sits in the loop.
+  A thread changes when it is heard, and not where it sits in the loop.
 - MIDI could go round the page. The specification lets a [`MIDIAccess`](https://webaudio.github.io/web-midi-api/#MIDIAccess) move to a worker, though
   only the page can ask for it. Chromium 159 had no `MIDIAccess` in a worker. A port can go from a worker straight to the worklet,
   as the trial did. Nothing here is built for it.
@@ -395,9 +449,9 @@ the module's memory. The message itself is made by the browser and by JavaScript
 held note costs no message. `Tells` compares and clones, so it stays on the page's side. If a worklet ever tells a newest value, its value must be `Copy`.
 
 **A text.** `set` compares two strings and `due` copies one, for each compile. Today the text is copied for the compile and
-comes back with the answer. It comes back no more.
+comes back with the answer. It comes back no more. For `Complete` and `Hover` it still goes there.
 
-**A store.** The worker works a reading out once for each change of the store, however many pages want it. What crosses is
+**A store.** The worker works a reading out when a letter may leave, for each page that wants it. What crosses is
 copied, and reading the copy is work on the page's thread. If a reading is large, that cost is real. It must be measured in piece 5 before anything is done about it.
 
 ## What a browser gives a thread
@@ -409,37 +463,42 @@ copied, and reading the copy is work on the page's thread. If a reading is large
 | `requestAnimationFrame` | yes | [yes, if a page owns it](https://html.spec.whatwg.org/multipage/imagebitmap-and-animations.html#animation-frames) | no |
 | may block | no | [yes](https://html.spec.whatwg.org/multipage/webappapis.html#obtain-a-dedicated/shared-worker-agent) | [no](https://html.spec.whatwg.org/multipage/webappapis.html#obtain-a-worklet-agent) |
 | shared memory with the page | | [with two headers](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/SharedArrayBuffer#security_requirements) | the same |
-| when the page is frozen | stops | [stops too](https://wicg.github.io/page-lifecycle/#worklets-workers) | see there |
+| when the page is frozen | stops | [stops too](https://wicg.github.io/page-lifecycle/#worklets-workers) | not measured |
 
 - A port [keeps the order](https://html.spec.whatwg.org/multipage/web-messaging.html#port-message-queue) of its messages. It has no bound, and tells nobody that a message was read.
 - The specification advises [an acknowledgement of one's own](https://html.spec.whatwg.org/multipage/web-messaging.html#broadcasting-to-many-ports) to know that the other end lives. `read` is that.
 - A page that wakes after a hold may hear its alarm before the letter that waits: they come from two task sources, and the specification
-  gives no order between them. Then a good worker is stopped as too slow. `sourcework.ts` can do this today. Step 3 answers it: an alarm that
-  comes much too late says that the page was held, and starts again.
+  gives no order between them. Then a good worker is stopped as too slow. `sourcework.ts` can do this today. Step 3 answers it: the alarm runs in
+  short pieces, and a piece that ended late does not count, because the page was held in it. So the worker is stopped only after a piece in which the page
+  ran, and the page has heard what waited by then.
 
 **Shared memory is left out.** It would save a copy and a message. It needs two headers from everybody who serves a page of ours, and they
 change what else that page may embed. No measurement asks for it.
 
 ## The simulator
 
-Step 3 of the work. `simulator` runs pages, devices, a server and a network from one list of moves. For threads it needs:
+`sourcefield` does not need it. It is one `Machine` with a wire of its own, and `simulator` runs whole programs of `prosopon` in a `World`. Its law
+runs in its own tests, over every order of few turns, as the trial does.
+
+Piece 5 needs it, because its pages are such programs and its store is one. For threads the simulator then needs:
 
 - **Two more ways for a parcel**: from a page to its thread, and back. On each, only the oldest arrives, as for a device's `Keep`.
   *A thread's turn is the arrival of its oldest letter*, so no move says "now thread X runs".
 - **One more move: a thread is gone.** Its letters are lost both ways, and the next one starts empty.
 - **Nothing for "held"**: a schedule in which its letters do not arrive is a thread that is held.
 - **Nothing for the limit in time**: it is an alarm, and `Wait` passes time.
-- **For a worklet, one move: a block is due.** Its clock does not follow from letters.
+
+The looper would need one move more, "a block is due", because the worklet's clock does not follow from letters. Its own session decides that.
 
 The laws are those that are there, `replays` and `converges`, with "or it says that a part is gone" added to the second.
 As before, a move that names what is not there changes nothing, so every list of moves is a schedule.
 
 `converges` over orders of *few* turns should be complete, as in the trial. All orders of eight turns take
-seconds: the whole trial takes three, and each fault in its table shows first within three turns.
+seconds: the whole trial takes under three, and each fault in its table shows first within four turns.
 
 ## What the person sees
 
-For `sourcefield`, step 2 of the work. The looper and piece 5 write theirs with their own work.
+For `sourcefield`, steps 2 and 3 of the work. The looper and piece 5 write theirs with their own work.
 
 - **Before.** The text, and the page of that text.
 - **A letter typed, within 100 ms.** The letter stands in the text. The page is the one of the text before.
@@ -448,6 +507,8 @@ For `sourcefield`, step 2 of the work. The looper and piece 5 write theirs with 
 - **Kept, with the box out of reach.** Does not arise: the typesetter is in the browser.
 - **Refused, too slow.** The last page stays. "This text took too long to set, so the last page is kept."
 - **Refused, the worker broke.** The last page stays. "the typesetter stopped"
+- **Refused, the typesetter did not load.** Today nothing is said. After step 3, a line says that it did not load.
+- **The page was held and wakes.** The page of the newest text, after at most one compile more. A good worker is not stopped for the time of the hold.
 - **Undone.** Undo gives a text as typing does. If a text comes back while its first compile is under way, its page shows after the
   second compile. Today it shows after the first, and is then compiled again all the same.
 
@@ -459,27 +520,20 @@ The last line is a small loss, seen for as long as one compile, when a person ty
 
 1. **Meaning.** The writer's half of "the greatest version and its value".
 2. **Already there.** `Sends<T, 1>` has the permission only. `clocked::latest` is for two runners in *one* memory, and its value is `Copy`.
-3. **Law.** Laws 2, 6 and 7 above, over every order of turns.
+3. **Law.** Laws 2, 7 and 8 above, over every order of turns.
 4. **By construction.** "Something newer waits" is not stored, so it cannot be wrong. Two versions on the way cannot be written.
-5. **What goes.** `enum Worker`; the text in `Compiled`; the numbered promises of `sourcework.ts`; in applications, the two flags.
+5. **What goes.** `enum Worker`; the text in `Compiled`; in applications, the two flags.
 6. **Language.** No sum of commands hides here.
 
-`Place`:
-
-1. **Meaning.** None: it chooses among the runs that the program has.
-2. **Already there.** `sourcework.client(spawn)`, for one program and one kind of thread.
-3. **Law.** Law 2, for `here` and for `away`.
-4. **By construction.** A program gets no word that says where its part is.
-5. **What goes.** `client` and `serve` in `sourcework.ts`, and the looper's two scripts.
-6. **Language.** No.
+`away` is no new concept. It is `sourcework.client` with its three facts about the typesetter as arguments, and `client` goes.
 
 ## What the abstraction is worth
 
 - **Said once now:** at most one on its way, and the newest next.
-- **Nobody can write any more:** a newer text that is known and marked nowhere; two texts under way; an answer taken for another text's. One mistake stays possible: a program that hears `Stopped` and does not call `gone` sends nothing more. The simulator's law finds it.
-- **Possible now:** the same page tested with its worker in the test's own thread, over all orders; a second reader of a worker's value; one page over a worker or over a server.
+- **Nobody can write any more:** a newer text that is known and marked nowhere; two texts under way; an answer taken for another text's. One mistake stays possible: a program that hears an answer and does not call `read` sends nothing more. The first test with two texts finds it.
+- **Possible then:** a second program with a worker, without a second script; a worker that pushes the newest value to several pages.
 - **What the next author must know:** two questions. *Does every value count?* Then `Sends`. *Only the newest?* Then `Tells`. And: say what the person reads when it is gone.
-- **What a reader must hold in mind:** that a `Told` is from some time ago.
+- **What a reader must hold in mind:** that a `Versioned` is from some time ago.
 
 Refused, with the form that was tried:
 
@@ -487,12 +541,14 @@ Refused, with the form that was tried:
   one refuses the *person*, the other keeps the value. A common type would have to hide that, and it is the fact that matters most.
 - **A derive that makes the crossing from a machine's `In`, `Out` and `Reading`.** It is tempting: an input is a queue, an output is a queue, and a reading is a newest value.
   Three programs are too few to know that it is always so. `sourcefield`'s text is an input, and is a newest value.
+- **A type `Place` for every kind of thread**, with an event `Stopped` for the program. The first draft had it. It said less than `Unanswered`, which names the ask, and
+  it fitted neither the store nor the looper.
 
 ## Two simplicities
 
 **Behaviour.** For the person nothing gets more complicated. One thing gets slower: the page of a text that was left and came back at once.
 
-**Code.** One state fewer in `sourcefield`, and one script for all threads in place of one for each program. More complicated: a `Compiled` names a
+**Code.** One state fewer in `sourcefield`, and one script for all workers that answer asks. More complicated: a `Compiled` names a
 number, and a reader must look up which text had it. A test in `sourcefield` reads less plainly for that.
 
 ## What is taken, and what is left
@@ -502,14 +558,14 @@ number, and a reader must look up which text had it. A test in `sourcefield` rea
   streams over many machines. We have three crossings.
 - **LVars**: the join is taken, the read that waits is left.
 - **Retiming**: taken for what it does not say.
-- **Kahn**: taken for law 3.
+- **Kahn**: taken for law 3, with its limit at a full queue.
 - **Actors**: left. A mailbox takes every message of every kind and has no bound. Here each crossing says what it carries.
 
 ## How they would go about it
 
 - **Conal Elliott** writes the program's meaning first, and finds that the delays are in it before the threads are.
-- **Leslie Lamport** strikes "the same log" and asks: which log? He numbers what each writer writes, and needs no common clock.
-- **Edward Kmett** shows that the newest is the image of the queue, and that the map keeps joins. He also asks for one writer.
+- **Leslie Lamport** strikes "the same log" and asks: which log? They number what each writer writes, and need no common clock.
+- **Edward Kmett** shows that the newest is the image of the queue, and that the map keeps joins. They also ask for one writer.
 - **Joe Hellerstein** marks the bound of the queue as the only thing that waits for an answer.
 - **Joe Armstrong** asks what the second worker does with the text that killed the first. The first draft had no good answer.
 - **Aaron Turon** gives the writer's end to one owner and wants no type for the reader's, because it would own nothing.
@@ -521,10 +577,11 @@ number, and a reader must look up which text had it. A test in `sourcefield` rea
 ## The order of the work
 
 1. This note. Then stop until it is read.
-2. `Tells` and `Told` in `clocked::port`, with laws 2, 6 and 7 over every order of few turns; `sourcefield` on them; `enum Worker` goes. The sentence in
-   `design-machines.md` §4 about `N = 1` is then half true. That file belongs to another session, so that session corrects it.
-3. `Place`, `here` and `away`, in the place of `sourcework.ts`; the simulator's parcels and its move; `sourcefield`'s pages run in both places.
-4. The looper, in its repository, with `worklet`. Piece 5, in the store, after its pieces 4 and 2.
+2. `Tells` and `Versioned` in `clocked::port`, with laws 2, 7 and 8 over every order of few turns; `sourcefield` on them; `enum Worker` goes. The host still
+   sends `Unanswered`, so nothing in it changes but the version in place of a text. The sentence in `design-machines.md` §4 about `N = 1` is then half true.
+   That file belongs to another session, so that session corrects it.
+3. `away` in the place of `sourcework.client`, with the limit for loading and the hold; the simulator's two ways and its move, for piece 5.
+4. The looper, in its repository. Piece 5, in the store, after its pieces 4 and 2.
 
 ## What was chosen
 
@@ -532,5 +589,6 @@ number, and a reader must look up which text had it. A test in `sourcefield` rea
 2. **The program holds the writer's end**, not the host. Then a test needs no host, and the model says what is on its way.
 3. **`Tells` is for ports.** A network has `viewtree::live`.
 4. **A version is a `u64`** and does not wrap, so "greater" is always right.
-5. **"It could not" is an answer.** A value that broke a thread is not sent to the next one.
-6. **`worklet` waits for step 4**, because the looper is its first user.
+5. **"It could not" is an answer.** A value that broke a thread is not sent to the next one. The answer that exists, `Unanswered`, serves.
+6. **No common script for worklets.** The looper is the only program that has one.
+7. **The names.** `Told`, `Place` and `Part` are public in our crates already and mean other things, so the pair is `Tells` and `Versioned`.
