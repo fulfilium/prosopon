@@ -1,13 +1,14 @@
 # A write that the phone keeps and signs, and that a server judges
 
 The desk of this note is a page of the example, `crates/prosopon-example/src/desk.rs`. The simulator plays it in
-`crates/simulator/tests/worlds/desk.rs`, with its laws in `crates/simulator/tests/desk.rs`. The one shelf and piece 0
-are written. The other pieces are not, and "What fails today" says which law waits for them.
+`crates/simulator/tests/worlds/desk.rs`, with its laws in `crates/simulator/tests/desk.rs`. The one shelf, piece 0, the
+first half of piece 1 and piece 3 are written. The other pieces are not, and "What fails today" says which law waits for
+them.
 
 ## The application, as it should read
 
 A desk collects requests, each with an amount. Ada answers each on a phone or a laptop. A yes pays the amount out, and
-nothing takes a payment back. What does not exist yet: `Update::held` (piece 4) and `signs` (piece 3).
+nothing takes a payment back. `Update::held` does not exist yet (piece 4).
 
 ```rust
 #[derive(Parts)]
@@ -37,15 +38,17 @@ impl Judges<Desk, Signed> for Till {
 ```
 
 ```ts
-// The browser: where the device's key is.
-const signs = (bytes: Uint8Array) => crypto.subtle.sign("Ed25519", key.privateKey, bytes)
-line.kept(await device.open(`desk-${person}`), { signs })
+// The browser: the device has the key, and keeps and signs what the page writes.
+const kept = await device.open(`desk-${person}`)
+const { signer } = kept
+if (signer.type === "Cannot") plain.instead(signer.words)
+else line.kept(kept, signer)
 ```
 
 What an application of this kind still writes itself:
 
 - its events, its page, and its server's judgment;
-- where the device's key is, and how a person admits a device;
+- how a person admits a device, which it knows by `signer.key`;
 - the record of what the server did outside its store: which request was paid, and by which write. A server that begins
   from a backup reads this record before it judges. A write that is in the record is taken without a judgment, and every
   other answer to that request finds it closed. The name of the write alone would not do. After a backup from before the
@@ -166,9 +169,7 @@ are there after a reload too. A write over a refused one is refused in the same 
 
 **After a refusal a new answer counts.** The shelf seals over the history without what was refused and what rests on it,
 in every setting. If it sealed over everything, a second yes would rest on
-the refused one, and would be refused with it for good. The rule is the same for anything else that the page holds and
-does not show, such as a change whose signature has not come: piece 3 adds
-that one. `deps` are the heads of the history that the page showed: what its values were computed from, and its own
+the refused one, and would be refused with it for good. `deps` are the heads of the history that the page showed: what its values were computed from, and its own
 writes.
 
 **A refusal is final.** A device that has read a refusal of a write never offers that write again, to any run of the
@@ -187,10 +188,8 @@ A server that takes nothing from a device it does not know refuses the *letter*.
 write is judged. When somebody admits the device, the server writes `KeyAdded` and says so to every page that listens.
 
 **The page trusts its own device's key before the server does.** Otherwise the answers of a new phone would not show on
-that phone, and law 1 would fail. `Keys` has this
-device's root for that. With piece 3 `own`
-asks for a signature by this device's key, or for a write that the page or its device has and that is not signed
-yet, and for nothing else.
+that phone, and law 1 would fail. `Keys` has this device's root for that. A write is the person's own when this device's
+key signed it, or when the page wrote it or its device brought it and it is not signed yet.
 
 ### 1. A write over a value
 
@@ -238,34 +237,45 @@ What goes: the sentence "Keep this page open until then", except where the devic
 
 ### 3. The proof comes from outside the program
 
-The key is at the device, so the device is asked. The letter to the device holds a write with no signature, and the
-answer brings the signature, which joins as anything does.
+The key is at the device, so the device is asked. A thing that needs a signature is a text with a hole:
 
 ```rust
-pub enum Key { Here(Secret), Device(PublicKey) }
+pub struct Unsigned { says: String, before: String, after: String }
 ```
 
-`Here` signs in the step that seals, and `Device` when the answer comes. A server has `Here`, a page has `Device`, and
-the talk moves from the first to the second.
+The device signs `says` and puts the signature between `before` and `after`, so it knows no format of the store. Two
+things are signed this way. The first is the name of a write, once. The letter to the device brings the write to be kept
+and asks for its signature, and `Line::Signed` answers. The signature is then an object like any other, and the next letter
+to the device keeps it. The second is the report of each letter to a person, so that nobody can say in another's
+name what they hold. `line.of` has the device sign it as the letter goes, and it is kept nowhere. A letter to a server
+needs none, because the session says whose it is.
 
-The write shows in the page at once, before its signature comes. The device signs also what it has no room to keep: its
-answer says which signatures it made, and whether it kept them. So a full device does not stop a write from going out.
+A page's `Keys` has the public key and no secret. A store of record has `Keys<Secret>` and signs in the step that seals.
+`Office::admit` exists only there. A program that plays a device in Rust, as the board does, calls
+`Shelf::sign` with the secret, and the simulator fills what the page asks with `proof::signed`.
 
-The secret signs a second thing today: the report of each letter to a person (in `people.rs`), so that nobody
-can say in another's name what they hold. A letter to a server needs no such signature, because the session says whose
-it is. A letter to a person does. A report changes with each step, so a signature that joined later would always be
-behind. The page therefore hands the line an unsigned letter and its reader, and the device signs it as it goes out.
-That signature is kept nowhere. Only the setting `Signed, People` has this, so the talk needs it and the desk does not.
+The write shows in the page at once, before its signature comes. The device signs also what it has no room to keep, so
+a full device does not stop a write from going out. The page says "Not kept" when the signature could not be kept either.
 
-- **A write with no proof is not offered.** The letter to `Other` is made from proven writes, whose type
-  has the signature. So an offered write without one cannot be written down. This is one line in `letters`.
-- **A crash between the two costs nothing.** The next page finds the write at the device with no signature, and its letter
-  asks again.
+- **A write with no signature is offered to nobody.** `Shelf` leaves it, and what rests on it, out of each letter to the
+  other end, as objects and under the tips of the report.
+- **A crash between the two costs nothing.** The device keeps a write before it signs it. The next page finds the write
+  there with no signature, and its letter asks for one.
 - **Two proofs of one write are harmless.** Two tabs may both ask, and some platforms put randomness into a signature,
-  so the two can differ. A write is proven when one of them is held, and a report says that the write is there when
-  either is. The world will sign with a random part.
+  so the two can differ. A write is proven when one of them is held.
 - **An unsigned write at the device is the person's own.** The device is believed about this, because it has the key.
-  Nobody else is, and whoever can write to its storage is believed as the device.
+  An object without a signature is taken from nobody else. Otherwise a server could send a write in Ada's name, and Ada's
+  device would sign it.
+
+**What the key's storage protects.** The browser makes the key (Ed25519), stores it in the site's IndexedDB, and
+gives its secret half to no script. So a script cannot send the key away or use it after the visit. It can ask for a signature of
+anything while it runs. Whoever uses the unlocked browser can sign too, and whoever can write to the site's storage can put
+a write there that the next page has signed. Whether the browser keeps the key in hardware is not known to the page.
+
+**When there is no key.** `device.open` gives `Cannot`, with words, in a browser that makes no such key and for a page
+that came over neither https nor localhost. A device that can keep nothing has a key that lasts as long as the page. A
+desk then does not know it. The talk of two people does not start there, because the other person could not know the key.
+When the site's data is cleared, the key and what was kept go together, and the next page is a new device.
 
 ### 4. Taking back what has no inverse
 
@@ -347,10 +357,7 @@ It is a test with `#[should_panic]`, so it goes red when piece 4 arrives, and th
 
 ### What the world cannot play yet
 
-- **A reload between a write and its signature.** The page has the secret today, so nothing is between them. It comes
-  with piece 3.
-- **Two different signatures of one write.** The library signs in the page, the same way each time. It comes with
-  piece 3, where the world's device signs with a random part.
+- **Two different signatures of one write.** The world's device signs in Rust, the same way each time.
 - **A page that is hidden during the wait,** and a page that is frozen between the device's transaction and the letter.
   The simulator has no move for either. They come with piece 4.
 - **Two tabs open, the tap in one, and that one dies in the wait.** The other tab ends the wait. It comes with piece 4.
@@ -378,9 +385,10 @@ no page reads another person's. (4) The store's name has the person in it, so th
 to send. (5) `device: Kept::NotYet` for ever in the setting `Session`, and "Keep this page open until then" where the device
 keeps. (6) None.
 
-**Where the key is** (piece 3). (1) A function from a name to its signature, which answers now or later. (2) The letter to
-the device and `join` carry it. (3) `join(signature)` in any order gives the same shelf. (4) Only a proven write has the
-type that a letter takes. (5) `Writer::secret`, and the talk's secret in the page. (6) None.
+**Where the key is** (piece 3). (1) A text with a hole for a signature, which the holder of the key fills now or later. (2)
+The letter to the device and `join` carry it. (3) A signature that joins in any order gives the same shelf. (4) A page
+has no secret, so it signs nothing, and `Office::admit` cannot be written in it. That an unsigned write is in no letter to others
+is one rule of the shelf and not a type. (5) `Writer::secret`, and the talk's secret in the page. (6) None.
 
 **A waiting root** (piece 4). (1) A write that one holder has and that is offered to no other. (2) `Root::instead` moves
 it on; only the mark and the refusal of a late keep are new. (3) Of "goes out" and "taken back" exactly one happens, in
@@ -445,7 +453,7 @@ keep that can come too late, a line that says what went, and a record of refusal
 3. The first half of piece 1. Done. A write over a value that was computed elsewhere and is older than the store. The value
    names the heads it was computed from. The write rests on those, joined with the person's own writes which are
    not refused. No object travels. The law: the past of a write is the past of what was on the screen.
-4. Piece 3, with the device's key. Users: the desk, and the talk, whose secret leaves the page.
+4. Piece 3, with the device's key. Done. Users: the desk, the talk and the board.
 5. Piece 4. User: the desk. How long a write waits belongs to the write. A page can count what is not sent yet without
    what still waits. A chat in which each message waits ten seconds is worse than one that takes none back.
 6. Piece 2. User: the recipes, which then keep unsent writes. It needs a way in for a store that another program kept:
