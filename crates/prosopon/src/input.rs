@@ -1,4 +1,5 @@
 use prodrome_json::{At as Place, Claimed, FromJson, FromMembers, Obj, Refused, View};
+use serde::Serialize;
 use ts_rs::TS;
 use viewtree::asks::Handle;
 use viewtree::kit::Reading;
@@ -12,8 +13,9 @@ use crate::slot::Slot;
 use viewtree::{At, Frontier, ReadAt};
 
 /// What the host tells a page: its context `C`, a move of its address, a held reading, an answer, or a stream's frame.
-#[derive(Debug, Clone, TS)]
-#[ts(tag = "type", concrete(B = Text))]
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(tag = "type")]
+#[ts(concrete(B = Text))]
 pub enum Input<C, H, A, S = Never, B = Text> {
     /// What is around the page and is not the person's doing, such as the viewport or the colour scheme.
     Context(C),

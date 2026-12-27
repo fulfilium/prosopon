@@ -157,7 +157,7 @@ impl Root {
 
 /// What the device held when the page opened: a part of the program's flags, so its first picture
 /// is of what is held.
-#[derive(Debug, Clone, PartialEq, Eq, FromJson, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, FromJson, Serialize, TS)]
 #[serde(tag = "type")]
 #[ts(tag = "type")]
 pub enum Device {
@@ -181,11 +181,12 @@ impl Device {
 }
 
 /// What came of a keep or a forgetting. Each does all it says or nothing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[ts(type = "\"Kept\" | Unkept")]
 pub enum Keeping {
     /// It is done, and stays so after the page is killed.
     Kept,
+    #[serde(untagged)]
     Unkept(Unkept),
 }
 
@@ -204,7 +205,7 @@ impl FromJson for Keeping {
 
 /// What the line to a holder of things says: this device, or another person's program behind a relay
 /// (`web/src/prosopon/line.ts`).
-#[derive(Debug, Clone, PartialEq, Eq, FromJson, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 #[serde(tag = "type")]
 #[ts(tag = "type")]
 pub enum Line {

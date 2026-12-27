@@ -30,8 +30,11 @@ pub const UNREAD: &str =
 pub const TRY_AGAIN: &str = "Try again";
 
 /// Why this device took nothing of what it was to keep.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "host", derive(prodrome_json::FromJson, ts_rs::TS))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg_attr(
+    feature = "host",
+    derive(prodrome_json::FromJson, serde::Serialize, ts_rs::TS)
+)]
 pub enum Unkept {
     /// The device has no room for it.
     NoRoom,
