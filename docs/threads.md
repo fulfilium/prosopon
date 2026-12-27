@@ -299,34 +299,38 @@ One is only a rule: whoever writes their own JavaScript beside the host can do a
 
 ### 6. Who decides the places
 
-One value where the program is mounted, read once. It exists: the page of `sourcefield` takes `worker: (ask: SourceAsk) =>
-Promise<SourceAnswer>`. A function in the page's own memory has that type already, so "here" needs nothing from the host. (`sourcework.serve` holds that function inside itself today,
-and gives it out in step 3.) "Away" is
-`sourcework.client(spawn)`, which is written for one program. It becomes one for all:
+One value where the program is mounted, read once: the page of `sourcefield` takes `worker: (ask: SourceAsk) =>
+Promise<SourceAnswer>`. A function in the page's own memory has that type already, so "here" needs nothing from the host. "Away" is one
+function for every program (`web/src/prosopon/away.ts`), and `serve` is the whole script of its worker:
 
 ```ts
 export const away: <Ask, Answer>(how: {
   readonly spawn: () => Worker
-  /** How long this ask may take, once the worker has loaded. */
-  readonly limit: (ask: Ask) => number | "none"
-  /** What the program hears when the worker stopped, or took too long. */
-  readonly unanswered: (ask: Ask, why: string) => Answer
+  readonly loading: number
+  readonly limit: number
+  readonly unanswered: (ask: Ask, why: "Unloaded" | "Slow" | "Broke") => Answer
 }) => (ask: Ask) => Promise<Answer>
+export const serve: <Ask, Answer>(loading: Promise<(ask: Ask) => Promise<Answer>>) => void
 ```
 
 ```ts
-worker: typeset                                                                     // here
-worker: away({ spawn: () => new Worker(url, { type: "module" }), limit, unanswered })   // on a worker
+serve(sourcework.load(assets))                                                              // the worker's script
+
+worker: await sourcework.load(assets)                                                       // here
+worker: away({ spawn: () => new Worker(url, { type: "module" }), ...sourcework.waits })     // on a worker
 ```
 
 - A promise is kept after the step that asked has ended, and never inside it. So a program cannot come to rely on an answer in the
   same step, and "here" is a delay like the others.
-- An ask that throws is `Unanswered`, on both: the function says so itself, as the one inside `serve` does.
-- Loading gets a limit of its own. Today the limit starts with the first answer, so a font that never arrives leaves the field without
-  a word, for ever.
-- A worker that could not load is stopped, so the next ask starts a new one. Today it stays, and `serve` loads only once. So after one
-  failed fetch every later ask is `Unanswered` too, until the page is loaded again.
-- The limit counts only time in which the page ran (see [below](#what-a-browser-gives-a-thread)).
+- The program says the words for each `why`, because the person reads them.
+- An ask that throws broke the worker, so it is stopped and the next ask starts a new one. This note said first that the function answers such an ask itself and goes on.
+  The browser showed why it may not: after a text that crashed the compiler, every later text failed too, until the page was loaded
+  again. "Here" has no thread to start anew, so a function that can crash belongs away.
+- Loading has a limit of its own, `loading`. The worker gets one ask at a time and the others wait in the page, so the limit of an ask
+  starts when the worker begins it, and a slow ask fails alone.
+- A worker that could not load is stopped, so the next ask starts a new one.
+- Neither limit counts time in which the page was held (see [below](#what-a-browser-gives-a-thread)). In a hidden page the browser
+  makes every timer late, so there a slow worker is stopped only once the page is seen again.
 
 A worklet and a store do not fit this type, because they speak unasked. The looper has its two scripts, and a store has `Holds`. One type for
 all three would be a channel with two ends and no law, which is what the browser gives already.
@@ -507,7 +511,7 @@ copied, and reading the copy is work on the page's thread. If a reading is large
 - A port [keeps the order](https://html.spec.whatwg.org/multipage/web-messaging.html#port-message-queue) of its messages. It has no bound, and tells nobody that a message was read.
 - The specification advises [an acknowledgement of one's own](https://html.spec.whatwg.org/multipage/web-messaging.html#broadcasting-to-many-ports) to know that the other end lives. `read` is that.
 - A page that wakes after a hold may hear its alarm before the letter that waits: they come from two task sources, and the specification
-  gives no order between them. Then a good worker is stopped as too slow. `sourcework.ts` can do this today. Step 3 answers it: the alarm runs in
+  gives no order between them. Then a good worker would be stopped as too slow. So the alarm of `away` runs in
   short pieces, and a piece that ended late does not count, because the page was held in it. So the worker is stopped only after a piece in which the page
   ran, and the page has heard what waited by then.
 
@@ -544,10 +548,11 @@ For `sourcefield`, steps 2 and 3 of the work. The looper and piece 5 write their
 - **On its way.** The same. More letters can be typed, and none waits.
 - **Done.** The page of the newest text. The page of a text that is gone is not shown.
 - **Kept, with the box out of reach.** Does not arise: the typesetter is in the browser.
-- **Refused, too slow.** The last page stays. "This text took too long to set, so the last page is kept."
-- **Refused, the worker broke.** The last page stays. "the typesetter stopped"
-- **Refused, the typesetter did not load.** Today nothing is said. After step 3, a line says that it did not load and that typing tries again,
-  and the next text starts a new worker.
+- **Refused, too slow.** The last page stays. "This text took too long to set."
+- **Loading.** The text without colours, and an empty page. More letters can be typed. After a minute it counts as not loaded.
+- **Refused, the worker broke.** The last page stays. "The typesetter stopped. It is started again when the text changes."
+- **Refused, the typesetter did not load.** "The typesetter did not load. It is tried again when the text changes."
+  The next text starts a new worker.
 - **The page was held and wakes.** The page of the newest text, after at most one compile more. A good worker is not stopped for the time of the hold.
 - **Undone.** Undo gives a text as typing does. If the page of that text still stands, it is right again at once, as today. If the text comes back while its own
   compile is under way, its page shows when that compile ends, as today, and it is not compiled again. If that compile fails, the line says so, and the text is tried again once another text was answered between.
@@ -563,7 +568,7 @@ For `sourcefield`, steps 2 and 3 of the work. The looper and piece 5 write their
 5. **What goes.** `enum Worker` and the text in `Compiled`, which are gone; in applications, the two flags.
 6. **Language.** No sum of commands hides here.
 
-`away` is no new concept. It is `sourcework.client` with its three facts about the typesetter as arguments, and `client` goes.
+`away` is no new concept. It is what `sourcework.client` was, with the facts about the typesetter as arguments, and `client` is gone.
 
 ## What the abstraction is worth
 
@@ -586,7 +591,7 @@ Refused, with the form that was tried:
 
 **Behaviour.** For the person nothing gets more complicated, and nothing gets slower. A text that came back while its compile was under way, and whose compile fails, is tried once and not twice.
 
-**Code.** One state fewer in `sourcefield`, and after step 3 one script for all workers that answer asks. `Said { source, said }` stays, and a `Compiled` names a number and not its text. More complicated: the rule about `due` in the step of an answer, which an author must know.
+**Code.** One state fewer in `sourcefield`, and one script for all workers that answer asks. `Said { source, said }` stays, and a `Compiled` names a number and not its text. More complicated: the rule about `due` in the step of an answer, which an author must know.
 
 ## What is taken, and what is left
 
@@ -617,8 +622,8 @@ Refused, with the form that was tried:
 2. Done: `Tells` and `Versioned` in `clocked::port`, with laws 2, 7 and 8 over every order of few turns; `sourcefield` on them; `enum Worker` is gone. The host still
    sends `Unanswered`, so nothing in it changed but the number in place of a text.
    `design-machines.md` §4 has still to name `Tells` where it says `N = 1`. That file belongs to another session.
-3. `away` in the place of `sourcework.client`, with the limit for loading, the end of a worker that could not load, and the hold; the simulator's two ways and its move, for piece 5.
-4. The looper, in its repository. Piece 5, in the store, after its pieces 4 and 2.
+3. Done: `away` in the place of `sourcework.client`, with the limit for loading, the end of a worker that could not load or broke, and the hold.
+4. The looper, in its repository. Piece 5, in the store, after its pieces 4 and 2, with the simulator's two ways and its move, which nothing uses before it.
 
 ## What was chosen
 

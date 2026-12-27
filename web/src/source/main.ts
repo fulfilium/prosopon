@@ -1,6 +1,7 @@
 // The source field alone on a page: the machine of `crates/prosopon-source`, the host of `prosopon/sourcefield.ts` and the
 // typesetter in `worker.ts`. It reaches the framework alone.
 
+import away from "../prosopon/away"
 import sourcefield from "../prosopon/sourcefield"
 import sourcework from "../prosopon/sourcework"
 import init, { SourceField } from "./source.js"
@@ -22,6 +23,6 @@ const source = new URLSearchParams(location.search).get("text") ?? SAMPLE
 
 sourcefield.mount(root, {
   machine: new SourceField(),
-  worker: sourcework.client(() => new Worker(new URL("./worker.js", import.meta.url), { type: "module" })),
+  worker: away({ spawn: () => new Worker(new URL("./worker.js", import.meta.url), { type: "module" }), ...sourcework.waits }),
   source,
 })
