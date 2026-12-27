@@ -2,6 +2,7 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::{Deref, DerefMut};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use prodrome::dag::Dag;
@@ -15,10 +16,10 @@ use prodrome::schema::Schema;
 use prodrome::sign::{PublicKey, Secret, mk_key_revoked};
 use proptest::collection::vec;
 use proptest::prelude::*;
-use prosopon::kept::{Line, Thing};
+use prosopon::kept::{Given, Line, Thing};
 use prosopon_store::office::{Case, Judges, Office, Record, Verdict};
 use prosopon_store::people::{People, meet, person};
-use prosopon_store::proof::{Keys, Proves, Session, Signed, Writer, added};
+use prosopon_store::proof::{Keys, Proves, Session, Signed, Writer, added, signed, signed_by};
 use prosopon_store::server::{Says, Server, Stored, genesis, server};
 use prosopon_store::shelf::{Believes, Recorded, Shelf};
 use viewtree::Whose;
@@ -73,7 +74,26 @@ impl<const ELSEWHERE: bool> Recorded for Notes<ELSEWHERE> {
     }
 }
 
-type Notebook<const E: bool> = Shelf<Notes<E>, Signed, People>;
+/// The program of a person, and the secret that their device has.
+#[derive(Clone)]
+struct Notebook<const E: bool> {
+    shelf: Shelf<Notes<E>, Signed, People>,
+    secret: Secret,
+}
+
+impl<const E: bool> Deref for Notebook<E> {
+    type Target = Shelf<Notes<E>, Signed, People>;
+    fn deref(&self) -> &Self::Target {
+        &self.shelf
+    }
+}
+
+impl<const E: bool> DerefMut for Notebook<E> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.shelf
+    }
+}
+
 type Here = Notebook<false>;
 
 const LIMIT: usize = 64 << 10;
@@ -98,16 +118,31 @@ fn key(of: char) -> Holder {
 static RUN: AtomicU64 = AtomicU64::new(0);
 
 /// The holder of `me`. The root gave Ada the key `b` and Bo the key `c`. Everybody else says that they are Ada.
-fn writer(me: char) -> Writer<Signed> {
+fn writer(me: char) -> Writer<Keys> {
     let actor = if me == 'c' { "bo" } else { "ada" };
     let run = RUN.fetch_add(1, Ordering::Relaxed);
     Writer {
         run: format!("{run:064x}").parse().expect("a name"),
         actor: Actor::new(actor).expect("an actor"),
         key: Keys {
-            secret: secret(me),
+            key: secret(me).public(),
             root: root(),
             roots: BTreeSet::new(),
+        },
+        epoch: 0,
+    }
+}
+
+/// The writer of a program that has the secret `me` itself.
+fn with_secret(me: char, actor: &str) -> Writer<Keys<Secret>> {
+    let Writer { run, key, .. } = writer(me);
+    Writer {
+        run,
+        actor: Actor::new(actor).expect("an actor"),
+        key: Keys {
+            key: secret(me),
+            root: key.root,
+            roots: key.roots,
         },
         epoch: 0,
     }
@@ -117,31 +152,43 @@ fn writer(me: char) -> Writer<Signed> {
 fn cut(me: char, them: &[char], letter: usize) -> Here {
     let keys = [("ada", 'b'), ("bo", 'c')]
         .map(|(actor, of)| (Actor::new(actor).expect("an actor"), secret(of).public()));
-    let first = added(&begun(), &secret('a'), &keys);
+    let first = signed_by(&secret('a'), added(&begun(), &keys));
     let others = them.iter().map(|them| secret(*them).public());
-    Shelf::among(
+    let shelf = Shelf::among(
         &Notes::<false>::vocabulary(),
         writer(me),
         begun(),
         first,
         others,
         letter,
-    )
+    );
+    let secret = secret(me);
+    Notebook { shelf, secret }
 }
 
 fn shelf(me: char, them: &[char]) -> Here {
     cut(me, them, LIMIT)
 }
 
-fn note(shelf: &mut Here, place: &str, words: &str) -> Hash {
+/// A note that the device has not signed yet.
+fn unsigned(shelf: &mut Here, place: &str, words: &str) -> Hash {
+    let heads = shelf.heads().expect("heads");
     let ObjectKey(name) = shelf
-        .seal(
-            &(place.to_owned(), words.to_owned()),
-            0,
-            &shelf.heads().expect("heads"),
-        )
+        .seal(&(place.to_owned(), words.to_owned()), 0, &heads)
         .expect("sealed");
     Hash::new(name.as_str()).expect("a name")
+}
+
+fn note(shelf: &mut Here, place: &str, words: &str) -> Hash {
+    let name = unsigned(shelf, place, words);
+    signs(shelf);
+    name
+}
+
+/// The device signs what the shelf asks it to.
+fn signs(shelf: &mut Here) {
+    let Notebook { shelf, secret } = shelf;
+    shelf.sign(secret).expect("signs");
 }
 
 fn names(shelf: &Here) -> Vec<Hash> {
@@ -175,7 +222,11 @@ fn with(shelf: &Here, name: Hash) -> BTreeSet<Holder> {
 fn says<const E: bool>(shelf: &Notebook<E>, holder: &Holder) -> Vec<Thing> {
     let letters = shelf.letters().expect("read").remove(holder);
     let letters = letters.into_iter().flatten();
-    letters.map(|letter| letter.thing).collect()
+    let thing = |given| match given {
+        Given::Root(root) => root.thing,
+        Given::Unsigned(unsigned) => signed(&unsigned, &shelf.secret).expect("signs"),
+    };
+    letters.map(thing).collect()
 }
 
 /// The line to `holder` takes what the shelf says to it.
@@ -195,8 +246,16 @@ fn opens(shelf: &mut Here, holder: &Holder, things: Vec<Thing>) {
     shelf.join(holder, &Line::Opened { things }).expect("joins");
 }
 
+fn meets<const E: bool>(one: &mut Here, other: &mut Notebook<E>) -> usize {
+    let went = meet(
+        (&mut one.shelf, &one.secret),
+        (&mut other.shelf, &other.secret),
+    );
+    went.expect("they talk")
+}
+
 fn talk<const E: bool>(one: &mut Here, other: &mut Notebook<E>) -> usize {
-    let went = meet(one, other).expect("they talk");
+    let went = meets(one, other);
     assert!(went < 20, "{went} letters");
     went
 }
@@ -207,7 +266,7 @@ fn talk<const E: bool>(one: &mut Here, other: &mut Notebook<E>) -> usize {
 fn what_a_letter_brought_can_be_read_before_the_next() {
     let mut ada = cut('b', &['c'], 3 << 10);
     let them = [secret('b').public()];
-    let mut bo: Here = Shelf::among(
+    let shelf = Shelf::among(
         &Notes::<false>::vocabulary(),
         writer('c'),
         begun(),
@@ -215,13 +274,18 @@ fn what_a_letter_brought_can_be_read_before_the_next() {
         them,
         LIMIT,
     );
+    let secret = secret('c');
+    let mut bo: Here = Notebook { shelf, secret };
     for n in 0..60 {
         note(&mut ada, &format!("place {n}"), &"x".repeat(600));
     }
     while names(&bo).len() < 60 {
-        let before = names(&bo).len();
+        let before = bo.read().dag().objects().len();
         hears(&mut bo, &key('b'), posts(&mut ada, &key('c')));
-        assert!(names(&bo).len() > before, "nothing after {before}");
+        let objects = bo.read().dag().objects();
+        assert!(objects.len() > before, "nothing after {before}");
+        let notes = objects.values().filter(|object| object.event().is_some());
+        assert_eq!(names(&bo).len(), notes.count());
     }
 }
 
@@ -237,13 +301,13 @@ fn two_that_share_a_long_history_through_a_third_get_everything() {
     for n in 0..40 {
         note(&mut ada, "door", &n.to_string());
     }
-    meet(&mut ada, &mut cy).expect("they talk");
-    meet(&mut bo, &mut cy).expect("they talk");
+    meets(&mut ada, &mut cy);
+    meets(&mut bo, &mut cy);
     for n in 0..40 {
         note(&mut ada, "gate", &n.to_string());
         note(&mut bo, "roof", &n.to_string());
     }
-    meet(&mut ada, &mut bo).expect("they talk");
+    meets(&mut ada, &mut bo);
     assert_eq!(latest(&ada).len(), 3);
     assert_eq!(latest(&ada), latest(&bo));
 }
@@ -273,15 +337,94 @@ fn a_write_is_with_whoever_has_said_that_they_have_it() {
     assert_eq!(names(&again), [name]);
 }
 
+/// A write counts for its writer before the device has signed it, and nobody else hears of it. What was written over
+/// it waits with it.
 #[test]
-fn a_change_without_its_signature_is_with_nobody() {
+fn a_write_goes_to_nobody_before_it_is_signed() {
+    let (mut ada, mut bo) = (shelf('b', &['c']), shelf('c', &['b']));
+    let first = note(&mut ada, "door", "open");
+    let second = unsigned(&mut ada, "door", "closed");
+    assert_eq!(latest(&ada), [second].into());
+    for _ in 0..3 {
+        let letters = posts(&mut ada, &key('c'));
+        let named = |thing: &Thing| {
+            let text = thing.text().expect("a text");
+            text.contains(&second.to_hex()) || text.contains("closed")
+        };
+        assert!(!letters.iter().any(named), "{letters:?}");
+        hears(&mut bo, &key('b'), letters);
+        let letters = posts(&mut bo, &key('b'));
+        hears(&mut ada, &key('c'), letters);
+    }
+    assert_eq!(names(&bo), [first]);
+
+    signs(&mut ada);
+    signs(&mut ada);
+    talk(&mut ada, &mut bo);
+    assert_eq!(latest(&bo), [second].into());
+}
+
+/// The device stopped after it kept a write and before it signed it. The page that opens again asks for the signature.
+#[test]
+fn a_write_that_was_kept_without_its_signature_is_signed_later() {
     let mut ada = shelf('b', &['c']);
-    let name = note(&mut ada, "door", "closed");
+    let name = unsigned(&mut ada, "door", "closed");
     let change = ada.read().dag().print(&name).expect("held");
-    let things = vec![Thing::from(change)];
-    ada.join(&Holder::Device, &Line::Took { things })
-        .expect("joins");
-    assert_eq!(with(&ada, name), BTreeSet::new());
+    let mut again = shelf('b', &['c']);
+    opens(&mut again, &Holder::Device, vec![change.into()]);
+    assert_eq!(with(&again, name), [Holder::Device].into());
+    signs(&mut again);
+    let mut bo = shelf('c', &['b']);
+    talk(&mut again, &mut bo);
+    assert_eq!(names(&bo), [name]);
+}
+
+/// Somebody sends a write that says it is Ada's and that nobody signed. Ada's device is not asked to sign it.
+#[test]
+fn a_write_that_nobody_signed_is_not_taken_from_another_holder() {
+    let mut eve = shelf('b', &['c']);
+    let name = unsigned(&mut eve, "door", "open");
+    let change = eve.read().dag().print(&name).expect("held");
+    let change = String::from_utf8(change).expect("a text");
+    let mut bo = shelf('c', &['b']);
+    let greeting = posts(&mut bo, &key('b'));
+    let greeting = greeting[0].text().expect("a text");
+    let mut letter = Letter::<SignedReport>::parse(greeting).expect("a letter");
+    letter.prints = vec![change];
+    let mut ada = shelf('b', &['c']);
+    hears(&mut ada, &key('c'), vec![letter.print().into()]);
+    assert_eq!(names(&ada), []);
+    let given = ada.letters().expect("read").remove(&Holder::Device);
+    let asks = |given: &Given| matches!(given, Given::Unsigned(_));
+    assert!(!given.into_iter().flatten().any(|given| asks(&given)));
+}
+
+/// Ada trusts her own key and nobody else's. Somebody else has said already, in the same words, that the key is hers.
+#[test]
+fn a_writer_says_whose_their_key_is_though_somebody_else_said_it() {
+    let ada = Actor::new("ada").expect("an actor");
+    let says = signed_by(
+        &secret('d'),
+        added(&begun(), &[(ada, secret('b').public())]),
+    );
+    let mut ada = writer('b');
+    ada.key.root = secret('b').public();
+    let vocabulary = Notes::<false>::vocabulary();
+    let shelf = Shelf::among(&vocabulary, ada, begun(), says, [], LIMIT);
+    let secret = secret('b');
+    let own = secret.public();
+    let mut ada: Here = Notebook { shelf, secret };
+    let name = note(&mut ada, "door", "closed");
+    let proven = |here: &Here| -> Vec<Hash> {
+        let writes = here.read().by(&own).expect("read");
+        writes.iter().map(|write| write.name).collect()
+    };
+    assert_eq!(proven(&ada), [name]);
+    let device = posts(&mut ada, &Holder::Device);
+    let texts = device.iter().map(Thing::bytes);
+    let dag: Dag<Declared> = Dag::from_texts(&vocabulary, texts);
+    let policy = Proven::new(Untrusted::none(), [own], &dag);
+    assert_eq!(dag.verify(&policy), []);
 }
 
 /// A letter is taken by the line and never arrives. The write after it goes alone, and when the line of either side
@@ -324,12 +467,9 @@ fn own_writes_made_apart_are_in_the_order_of_their_instants() {
     for later in 1..8 {
         let write = |at: u64, words: &str| {
             let mut one = shelf('b', &['c']);
-            one.seal(
-                &("door".to_owned(), words.to_owned()),
-                at,
-                &one.heads().expect("heads"),
-            )
-            .expect("sealed");
+            let heads = one.heads().expect("heads");
+            one.seal(&("door".to_owned(), words.to_owned()), at, &heads)
+                .expect("sealed");
             one
         };
         let (mut phone, mut laptop) = (write(later, "closed"), write(0, "open"));
@@ -372,7 +512,7 @@ fn a_write_the_device_keeps_goes_after_the_page_is_loaded_again() {
 fn two_programs_that_share_nothing_end_each_exchange() {
     let elsewhere = mk_genesis("elsewhere", &"1".repeat(32)).expect("a genesis");
     let them = [secret('b').public()];
-    let mut eve: Notebook<true> = Shelf::among(
+    let eve = Shelf::among(
         &Notes::<true>::vocabulary(),
         writer('d'),
         elsewhere,
@@ -380,6 +520,10 @@ fn two_programs_that_share_nothing_end_each_exchange() {
         them,
         LIMIT,
     );
+    let mut eve = Notebook::<true> {
+        shelf: eve,
+        secret: secret('d'),
+    };
     let mut ada = shelf('b', &['d']);
     note(&mut ada, "door", "closed");
     for _ in 0..3 {
@@ -546,12 +690,12 @@ fn what_the_device_is_to_keep_says_whose_it_is() {
     note(&mut bo, "gate", "shut");
     talk(&mut ada, &mut bo);
     let own = |shelf: &Here| -> Vec<Thing> {
-        let roots = shelf.letters().expect("read").remove(&Holder::Device);
-        let own = roots
-            .into_iter()
-            .flatten()
-            .filter(|root| root.whose == Whose::Person);
-        own.map(|root| root.thing).collect()
+        let given = shelf.letters().expect("read").remove(&Holder::Device);
+        let own = given.into_iter().flatten().filter_map(|given| match given {
+            Given::Root(root) if root.whose == Whose::Person => Some(root.thing),
+            Given::Root(_) | Given::Unsigned(_) => None,
+        });
+        own.collect()
     };
     let (ada, bo) = (own(&ada), own(&bo));
     // A write and its signature.
@@ -690,7 +834,7 @@ proptest! {
             }
         }
         let [ada, bo, _] = &mut all;
-        meet(ada, bo).expect("they talk");
+        meets(ada, bo);
         prop_assert_eq!(names(ada), names(bo));
         prop_assert!(standings(ada).values().all(Standing::arrived));
         prop_assert!(standings(bo).values().all(Standing::arrived));
@@ -780,15 +924,12 @@ impl Judges<Notes<false>, Signed> for Asked<'_> {
 fn desk<'a>(store: &str, asked: &'a RefCell<BTreeMap<Hash, PublicKey>>, says: Verdict) -> Desk<'a> {
     let office = Office::<Notes<false>, Signed>::open(
         &Notes::<false>::vocabulary(),
-        Writer {
-            actor: Actor::new("desk").expect("an actor"),
-            ..writer('a')
-        },
+        with_secret('a', "desk"),
         store,
         [],
     );
     let mut office = office.expect("opens");
-    office.admit(Actor::new("ada").expect("an actor"), secret('b').public());
+    office.admit(&Actor::new("ada").expect("an actor"), &secret('b').public());
     office.judging(Asked(asked, says))
 }
 
@@ -812,7 +953,7 @@ fn prints<E: Schema>(dag: &Dag<E>) -> Vec<String> {
         .collect()
 }
 
-fn wrote(page: &mut Shelf<Notes<false>, Signed, Server>, words: &str) -> Hash {
+fn wrote(page: &mut Shelf<Notes<false>, Signed, Server>, by: char, words: &str) -> Hash {
     let ObjectKey(name) = page
         .seal(
             &("door".to_owned(), words.to_owned()),
@@ -820,6 +961,7 @@ fn wrote(page: &mut Shelf<Notes<false>, Signed, Server>, words: &str) -> Hash {
             &page.heads().expect("heads"),
         )
         .expect("sealed");
+    page.sign(&secret(by)).expect("signs");
     Hash::new(name.as_str()).expect("a name")
 }
 
@@ -829,11 +971,11 @@ fn a_judge_is_told_the_key_that_speaks_for_the_writer_and_no_other() {
     let asked = RefCell::default();
     let mut office = desk("notes", &asked, no());
     let mut phone = page('b', &office);
-    let one = wrote(&mut phone, "closed");
+    let one = wrote(&mut phone, 'b', "closed");
     let laptop = secret('d').sign(&one);
     let laptop = Envelope::<Declared>::Signed(laptop);
     let mut laptops = page('d', &office);
-    let unknown = wrote(&mut laptops, "open");
+    let unknown = wrote(&mut laptops, 'd', "open");
 
     let mut sent = prints(phone.read().dag());
     sent.extend(prints(laptops.read().dag()));
@@ -851,7 +993,7 @@ fn an_office_has_its_own_writes_again_and_what_they_rest_on() {
     let mut office = desk("notes", &asked, Verdict::Takes);
     let backup = office.record();
     let mut page = page('b', &office);
-    let first = wrote(&mut page, "open");
+    let first = wrote(&mut page, 'b', "open");
     let sent = prints(page.read().dag());
     office.receive(&(), sent).expect("takes");
     let write = ("door".to_owned(), "closed".to_owned());
@@ -904,7 +1046,9 @@ fn an_office_takes_nothing_of_another_store() {
 /// writes, or the two pages and the office give each other everything.
 fn changes<P>(
     run: &[Step],
-    [office, ada, bo]: [Writer<P>; 3],
+    office: Writer<P::Secret>,
+    pages: [Writer<P::Key>; 2],
+    sign: fn(usize, &mut Shelf<Notes<false>, P, Server>),
     from: &P::Sender,
     first: Vec<String>,
     tell: fn(Stored) -> <Server as Believes<P>>::Answer,
@@ -915,7 +1059,7 @@ where
 {
     let vocabulary = Notes::<false>::vocabulary();
     let begins = genesis::<Notes<false>>("notes").expect("begins");
-    let mut pages = [ada, bo].map(|writer| {
+    let mut pages = pages.map(|writer| {
         Shelf::<Notes<false>, P, Server>::open(&vocabulary, writer, &begins).expect("opens")
     });
     let mut office =
@@ -930,6 +1074,7 @@ where
                 pages[*who]
                     .seal(&event, ms, &pages[*who].heads().expect("heads"))
                     .expect("sealed");
+                sign(*who, &mut pages[*who]);
             }
             Step::Join => {
                 for page in &pages {
@@ -970,13 +1115,17 @@ proptest! {
     fn a_shelf_without_its_proofs_has_the_same_changes(run in steps()) {
         let keys = [("ada", 'b'), ("bo", 'c')]
             .map(|(actor, of)| (Actor::new(actor).expect("an actor"), secret(of).public()));
-        let first = added::<Declared>(&begun(), &secret('a'), &keys);
+        let first = signed_by::<Declared>(&secret('a'), added(&begun(), &keys));
         let first = first.iter().map(canonical_envelope).collect();
-        let signed = changes(&run, ['a', 'b', 'c'].map(writer), &(), first, Says::Server);
-        let session = ["desk", "ada", "bo"].map(|actor| {
-            Writer::<Session>::session(writer('a').run, actor, 0).expect("an actor")
-        });
-        let plain = changes(&run, session, &Actor::new("ada").expect("an actor"), Vec::new(), |told| told);
+        let sign = |who: usize, page: &mut Shelf<Notes<false>, Signed, Server>| {
+            page.sign(&secret(['b', 'c'][who])).expect("signs");
+        };
+        let desk = with_secret('a', "desk");
+        let signed = changes(&run, desk, ['b', 'c'].map(writer), sign, &(), first, Says::Server);
+        let session = |actor| Writer::session(writer('a').run, actor, 0).expect("an actor");
+        let ada = Actor::new("ada").expect("an actor");
+        let pages = ["ada", "bo"].map(session);
+        let plain = changes::<Session>(&run, session("desk"), pages, |_, _| (), &ada, Vec::new(), |told| told);
         prop_assert_eq!(signed, plain);
     }
 }

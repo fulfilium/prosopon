@@ -7,7 +7,7 @@ use proptest::collection::vec;
 use proptest::prelude::*;
 use proptest::test_runner::TestCaseResult;
 use prosopon::kept::Line;
-use prosopon::{Facts, Name, Root, Thing};
+use prosopon::{Facts, Given, Name, Root, Thing};
 use prosopon_store::Alongside;
 use viewtree::Whose;
 use viewtree::replica::{Heads, Joined, Keeps as _, Own, Store};
@@ -117,23 +117,26 @@ fn word(at: u8) -> Thing {
 
 impl Store for Words {
     type Event = u8;
-    type Letter = Vec<Root>;
+    type Letter = Vec<Given>;
     type Answer = Line;
 
     fn seal(&mut self, event: &u8, _: u64, _: &Heads) -> Result<ObjectKey, String> {
         self.0.entry(word(*event)).or_insert(false);
         Ok(ObjectKey(event.to_string()))
     }
-    fn letters(&self) -> Result<BTreeMap<Holder, Vec<Root>>, String> {
+    fn letters(&self) -> Result<BTreeMap<Holder, Vec<Given>>, String> {
         let lacks = self.0.iter().filter(|(_, has)| !**has);
-        let roots = lacks.map(|(word, _)| Root::of(Whose::Person, word.clone()));
+        let roots = lacks.map(|(word, _)| Given::Root(Root::of(Whose::Person, word.clone())));
         Ok(BTreeMap::from([(Holder::Device, roots.collect())]))
     }
-    fn gives(letter: &Vec<Root>) -> bool {
+    fn gives(letter: &Vec<Given>) -> bool {
         !letter.is_empty()
     }
     fn join(&mut self, _: &Holder, answer: &Line) -> Result<Joined, String> {
-        let (Line::Opened { things } | Line::Heard { things } | Line::Took { things }) = answer;
+        let (Line::Opened { things }
+        | Line::Heard { things }
+        | Line::Took { things }
+        | Line::Signed { things }) = answer;
         let words = things
             .iter()
             .filter(|thing| thing.text().is_ok_and(|text| text.starts_with("word")));
@@ -167,7 +170,12 @@ fn hears<F: Facts>(page: &mut Page<F>, line: &Line) {
 
 fn letter<F: Facts>(page: &Page<F>) -> Vec<Root> {
     let mut letters = page.letters().expect("read");
-    letters.remove(&Holder::Device).expect("the device's")
+    let given = letters.remove(&Holder::Device).expect("the device's");
+    let roots = given.into_iter().map(|given| match given {
+        Given::Root(root) => root,
+        Given::Unsigned(unsigned) => panic!("{unsigned:?}"),
+    });
+    roots.collect()
 }
 
 /// The device's one write.

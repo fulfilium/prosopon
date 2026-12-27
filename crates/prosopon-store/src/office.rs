@@ -15,7 +15,7 @@ use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
 
 use crate::objects::{History, Objects};
-use crate::proof::{Proves, Session, Signed, Writer, vouched};
+use crate::proof::{Proves, Session, Signed, Writer, signed_by, speaks_for};
 use crate::server::{Posted, Stored, Value, first_of, named_words};
 use crate::shelf::{Folded, Recorded};
 
@@ -101,6 +101,8 @@ enum Sends {
 pub struct Office<R: Recorded, P: Proves = Session, J = Asks<R>> {
     /// The history, and the words of each object that was refused.
     objects: Objects<R::Kind, P>,
+    /// It proves what the office writes.
+    secret: P::Secret,
     judge: J,
     readings: BTreeMap<&'static str, Reading<R, P>>,
     sends: Sends,
@@ -111,6 +113,7 @@ impl<R: Recorded, P: Proves, J: Clone> Clone for Office<R, P, J> {
     fn clone(&self) -> Self {
         Self {
             objects: self.objects.clone(),
+            secret: self.secret.clone(),
             judge: self.judge.clone(),
             readings: self.readings.clone(),
             sends: self.sends,
@@ -198,18 +201,32 @@ impl<R: Recorded, P: Proves> Office<R, P> {
     /// The first objects have no honest print.
     pub fn open(
         vocabulary: &<R::Kind as Schema>::Vocabulary,
-        writer: Writer<P>,
+        writer: Writer<P::Secret>,
         store: &str,
         first: impl IntoIterator<Item = R::Event>,
     ) -> Result<Self, String> {
         let genesis = first_of::<R>(store)?;
+        let Writer {
+            run,
+            actor,
+            key: secret,
+            epoch,
+        } = writer;
+        let writer = Writer {
+            run,
+            actor,
+            key: P::key(&secret),
+            epoch,
+        };
         let mut objects = Objects::new(vocabulary.clone(), writer, seal_hash(&genesis));
         objects.hold(genesis);
         for event in first {
             objects.seal::<R>(&event, 0, objects.history().tips())?;
         }
+        objects.sign(&secret);
         Ok(Self {
             objects,
+            secret,
             judge: |_| None,
             readings: BTreeMap::new(),
             sends: Sends::History,
@@ -243,6 +260,7 @@ impl<R: Recorded, P: Proves, J: Judges<R, P>> Office<R, P, J> {
     pub fn judging<K: Judges<R, P>>(self, judge: K) -> Office<R, P, K> {
         Office {
             objects: self.objects,
+            secret: self.secret,
             judge,
             readings: self.readings,
             sends: self.sends,
@@ -286,7 +304,9 @@ impl<R: Recorded, P: Proves, J: Judges<R, P>> Office<R, P, J> {
     /// The event has no honest print, or what is held has no honest reading.
     pub fn write(&mut self, event: &R::Event, at: u64) -> Result<Hash, String> {
         let saw = self.objects.history().tips();
-        self.objects.seal::<R>(event, at, saw)
+        let name = self.objects.seal::<R>(event, at, saw)?;
+        self.objects.sign(&self.secret);
+        Ok(name)
     }
 
     /// Goes on from `record`: what was judged is not judged again.
@@ -296,7 +316,8 @@ impl<R: Recorded, P: Proves, J: Judges<R, P>> Office<R, P, J> {
     pub fn restore(&mut self, record: &Record) -> Result<(), String> {
         let refused = named_words(&record.refused)?;
         self.objects
-            .join(record.prints.iter().map(String::as_str), refused);
+            .restore(record.prints.iter().map(String::as_str), refused);
+        self.objects.sign(&self.secret);
         Ok(())
     }
 
@@ -332,7 +353,7 @@ impl<R: Recorded, P: Proves, J: Judges<R, P>> Office<R, P, J> {
     ) -> Result<(), String> {
         // Whether a write is proven is asked of all that arrived: a signature comes after its write.
         let mut arrived = self.objects.clone();
-        arrived.take(prints);
+        arrived.take(prints, BTreeMap::new());
         let held = arrived.held();
         let new = held.objects().keys().filter(|name| {
             !self.objects.history().holds(name) && !self.objects.refused().contains_key(name)
@@ -467,9 +488,9 @@ impl<R: Recorded, P: Proves, J: Judges<R, P>> Office<R, P, J> {
 impl<R: Recorded, J> Office<R, Signed, J> {
     /// Says that `key` signs for `actor`. The office's own key is the root that says it, so its pages have to trust that
     /// key.
-    pub fn admit(&mut self, actor: Actor, key: PublicKey) {
-        let root = self.objects.writer().key.secret.clone();
-        for object in vouched(*self.objects.genesis(), &root, &[(actor, key)]) {
+    pub fn admit(&mut self, actor: &Actor, key: &PublicKey) {
+        let says = speaks_for(*self.objects.genesis(), actor, key);
+        for object in signed_by(&self.secret.key, vec![says]) {
             self.objects.hold(object);
         }
     }

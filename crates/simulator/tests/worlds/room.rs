@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_json::FromJson;
-use prosopon::{Device, Facts, Line, Never, Root, Thing};
+use prosopon::{Device, Facts, Given, Line, Never, Root, Thing, Unsigned};
 use prosopon_store::Alongside;
 use prosopon_store::people::People;
 use prosopon_store::proof::Signed;
@@ -23,6 +23,8 @@ use viewtree::live::{self, Live, Spoken};
 use viewtree::replica::Computes;
 use viewtree::state::Holder;
 use viewtree::{Answer, Beside, Handle, Node, Parts, Program, Subs, Text, Whose, page};
+
+use super::keys::{keys, signed};
 
 /// How a person sits. A later state says more than an earlier one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, FromJson)]
@@ -116,7 +118,7 @@ pub enum Msg {
 pub struct Sub {
     read: usize,
     #[serde(flatten)]
-    source: live::Source<Vec<Root>>,
+    source: live::Source<Vec<Given>>,
 }
 
 #[derive(FromJson)]
@@ -132,18 +134,14 @@ pub struct Upto {
     read: usize,
 }
 
-fn seeds() -> [String; 3] {
-    ["a", "b", "c"].map(|seed| seed.repeat(64))
-}
-
 /// The room, for one who sits. The device has `things`.
 fn enter(who: Side, run: Run, own: Own, things: &[Thing]) -> Stage {
     let shelf = || {
-        let pair = Pair::new(&seeds())?;
+        let pair = Pair::new(keys())?;
         pair.shelf(who, run, pair.first()?)
     };
     let mut talk = Live::start(StateReplica {
-        store: Alongside::new(shelf().expect("the seeds are three keys"), own),
+        store: Alongside::new(shelf().expect("the talk begins"), own),
         said: Computes::tab(),
     });
     let things = things.to_vec();
@@ -310,9 +308,12 @@ impl World for Post {
         })]
     }
 
+    fn signs(&self, who: Side, unsigned: &Unsigned) -> Thing {
+        signed(who, unsigned)
+    }
+
     fn mail(&self, who: Side, holder: &str, read: &usize) -> Mail<Side> {
-        let to = whose(&Holder::Other(holder.to_owned()), &seeds())
-            .expect("the seeds are three keys")
+        let to = whose(&Holder::Other(holder.to_owned()), &keys())
             .expect("the holder is one of the two");
         Mail {
             to,

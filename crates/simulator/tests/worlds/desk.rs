@@ -5,11 +5,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome::event::Hash;
-use prosopon::{Device, Never, Root};
+use prodrome::sign::Secret;
+use prosopon::{Device, Given, Never, Thing, Unsigned};
 use prosopon_example::desk::{
     Act, Answering, Asked, Backup, Closed, Counter, Desk, Machine, Says, Till,
 };
 use prosopon_store::office::Verdict;
+use prosopon_store::proof::signed;
 use prosopon_store::run::Run;
 use prosopon_store::server::Gives;
 use serde_json::json;
@@ -45,6 +47,15 @@ impl Who {
             Who::Phone | Who::Tab => Machine::Phone,
             Who::Laptop => Machine::Laptop,
         }
+    }
+
+    /// The key that the device of this place holds.
+    fn secret(self) -> Secret {
+        let seed = match self.machine() {
+            Machine::Phone => "b",
+            Machine::Laptop => "c",
+        };
+        Secret::new(&seed.repeat(64)).expect("64 hex digits")
     }
 }
 
@@ -141,7 +152,7 @@ impl Listening for Hears {
     type Way = ();
 
     fn source(self) -> Listens<Never, Never, &'static str, ()> {
-        let store = |source: Source<Vec<Root>>| Listens::Store { source, way: () };
+        let store = |source: Source<Vec<Given>>| Listens::Store { source, way: () };
         let Telling { holder, syncing } = match self.0 {
             Source::Undo(undo) => return store(Source::Undo(undo)),
             Source::Store(telling) => telling,
@@ -186,7 +197,8 @@ impl World for Server {
     fn flags(&self, who: Who, held: &Device, now: i64, nth: usize) -> String {
         let run = format!("{nth:064x}");
         let now = self.clock(who, now);
-        json!({ "machine": who.machine(), "run": run, "now": now, "device": held }).to_string()
+        let key = who.secret().public();
+        json!({ "machine": who.machine(), "key": key.as_str(), "run": run, "now": now, "device": held }).to_string()
     }
 
     fn acts(&self, _: Who, act: &Do) -> Vec<Deed<Msg<Answering>, Never>> {
@@ -198,6 +210,10 @@ impl World for Server {
 
     fn device(&self, who: Who) -> Who {
         who.device()
+    }
+
+    fn signs(&self, who: Who, unsigned: &Unsigned) -> Thing {
+        signed(unsigned, &who.secret()).expect("the page asks for a signature of an object")
     }
 
     /// The desk is a server of record, so no letter goes by a mailbox.
@@ -222,7 +238,7 @@ impl World for Server {
         Served {
             answer: self
                 .desk
-                .send(who.machine(), &words)
+                .send(&who.secret().public(), &words)
                 .expect("a letter that reads"),
             pushed: Vec::new(),
         }
@@ -235,7 +251,10 @@ impl World for Server {
                 let name = self.desk.asks(id, amount, at).expect("a sum of money");
                 self.asked.insert(name);
             }
-            Happen::Admits(who) => self.desk.admits(who.machine()).expect("Ada has a name"),
+            Happen::Admits(who) => {
+                let admits = self.desk.admits(who.machine(), who.secret().public());
+                admits.expect("each device has a name");
+            }
             Happen::Saves => self.saved = self.desk.backup(),
             Happen::Restores => {
                 self.runs -= 1;

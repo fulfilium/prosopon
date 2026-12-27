@@ -407,9 +407,12 @@ fn what_a_person_says_of_an_answer_is_read_off_its_standing() {
     use viewtree::state::Kept::{Has, NotYet};
     let answers = Act(Phone, Answers("rent", Yes));
     let letter = Request(Phone, 0);
+    // The device keeps the answer, then signs it.
+    let keeps = Arrive(Keep(Phone));
+    let signs = Arrive(Keep(Phone));
 
     // It is on my phone, and it has not gone out: the desk is out of reach.
-    let away = asked().run([Cut(Phone), answers.clone(), Arrive(Keep(Phone))]);
+    let away = asked().run([Cut(Phone), answers.clone(), keeps.clone(), signs.clone()]);
     assert_eq!(
         stands(&away),
         (Has, Said::NotYet, Reach::Failed(Fault::Away))
@@ -417,7 +420,7 @@ fn what_a_person_says_of_an_answer_is_read_off_its_standing() {
     assert!(!away.on_their_way().any(|parcel| parcel == letter));
 
     // It is on its way: the same, and a letter is out.
-    let out = asked().run([answers.clone(), Arrive(Keep(Phone))]);
+    let out = asked().run([answers.clone(), keeps.clone(), signs.clone()]);
     assert_eq!(stands(&out), (Has, Said::NotYet, Reach::Here));
     assert!(out.on_their_way().any(|parcel| parcel == letter));
 
@@ -445,12 +448,14 @@ fn what_a_person_says_of_an_answer_is_read_off_its_standing() {
     let fault = unknown.model(Phone).other(SERVER);
     assert_eq!(fault, Ok(Reach::Failed(Fault::Refused(words))));
 
-    // The device cannot keep it, and says so as soon as it is asked.
+    // The device cannot keep it: neither the answer nor, once it is signed, the answer with its signature.
     let full = [
         Cut(Phone),
         Device(Phone, Unkept(NoRoom)),
         answers,
-        Arrive(Keep(Phone)),
+        keeps.clone(),
+        signs,
+        keeps,
     ];
     let full = asked().run(full);
     assert_eq!(stands(&full).0, NotYet);

@@ -77,10 +77,15 @@ fn met() -> System<Relay> {
 fn a_letter_that_arrives_twice_is_read_once_also_after_a_reload() {
     let end = met().run([
         Act(Ada, Write("Tea?")),
+        // Ada's device keeps the message, then signs it.
+        Arrive(Keep(Ada)),
+        Arrive(Keep(Ada)),
         Again(Request(Ada, 0)),
         Arrive(Request(Ada, 0)),
         Arrive(Frame(Bo)),
         Arrive(Frame(Bo)),
+        // Bo's device keeps the message and what Bo has read, then signs what Bo has read.
+        Arrive(Keep(Bo)),
         Arrive(Keep(Bo)),
         Open(Bo),
     ]);
@@ -134,6 +139,9 @@ fn a_page_says_that_its_device_kept_nothing() {
     assert!(warns(&met().run([
         Device(Bo, Unkept(NoRoom)),
         writes,
+        // The device has no room for the message, signs it all the same, and has no room for it then.
+        Arrive(Keep(Bo)),
+        Arrive(Keep(Bo)),
         Arrive(Keep(Bo))
     ])));
 }

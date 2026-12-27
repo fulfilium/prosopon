@@ -2,7 +2,7 @@ mod line;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use prosopon::{Asks, Device, Effect, Input, Keeping, Root, Sub, Thing};
+use prosopon::{Asks, Device, Effect, Input, Keeping, Root, Sub, Thing, Unsigned};
 use viewtree::asks::Handle;
 use viewtree::gap::Unkept;
 use viewtree::host::Host;
@@ -139,16 +139,28 @@ impl Waits {
 
 /// What a page that sees its device asked of it, and what waits for the answer.
 enum Write {
-    Keep { roots: Vec<Root>, asker: Asker },
-    Forget { ask: Handle },
+    Keep {
+        roots: Vec<Root>,
+        asker: Asker,
+    },
+    /// Signs what the page gave it with the roots of a letter, once those are kept or are not. A page that closes before
+    /// that leaves its writes without a signature.
+    Sign {
+        unsigned: Vec<Unsigned>,
+        opening: usize,
+        word: Posted,
+    },
+    Forget {
+        ask: Handle,
+    },
 }
 
-#[derive(Clone, Copy)]
 enum Asker {
     Program(Handle),
     /// The line to the device, for the letter that went out in the opening of this number.
     Line {
         opening: usize,
+        unsigned: Vec<Unsigned>,
     },
 }
 
@@ -345,7 +357,8 @@ impl<W: World> System<W> {
         match next {
             Some(Write::Keep { roots, .. }) => roots.iter().any(|root| root.whose == Whose::Person),
             Some(Write::Forget { .. }) => true,
-            None => false,
+            // Its page hears the signatures, and nothing on it changes by them.
+            Some(Write::Sign { .. }) | None => false,
         }
     }
 
@@ -1118,6 +1131,11 @@ impl<W: World> System<W> {
                 self.kept(who, asker, keeping);
                 self.look_at_the_device(self.world.device(who));
             }
+            Write::Sign {
+                unsigned,
+                opening,
+                word,
+            } => self.signs(who, &unsigned, opening, word),
             Write::Forget { ask } => {
                 let asker = Asker::Program(ask);
                 match self.device(who).keeping {
@@ -1152,14 +1170,31 @@ impl<W: World> System<W> {
     fn kept(&mut self, who: W::Who, asker: Asker, keeping: Keeping) {
         match asker {
             Asker::Program(ask) => self.tell(who, Told::Input(Input::Kept { ask, keeping })),
-            Asker::Line { opening } => {
+            Asker::Line { opening, unsigned } => {
                 let word = match keeping {
                     Keeping::Kept => Posted::Done,
                     Keeping::Unkept(why) => Posted::Unkept(why),
                 };
-                self.tells_line(who, &Holder::Device, Hears::Posted { opening, word });
+                if unsigned.is_empty() {
+                    self.tells_line(who, &Holder::Device, Hears::Posted { opening, word });
+                } else {
+                    self.place(who).writes.push_back(Write::Sign {
+                        unsigned,
+                        opening,
+                        word,
+                    });
+                }
             }
         }
+    }
+
+    /// The device of `who` signs `unsigned`, whether or not it had room for them. The page hears the signatures before it
+    /// hears what became of the letter.
+    fn signs(&mut self, who: W::Who, unsigned: &[Unsigned], opening: usize, word: Posted) {
+        let things = unsigned.iter().map(|one| self.world.signs(who, one));
+        let things = things.collect();
+        self.tells_line(who, &Holder::Device, Hears::Signed { things });
+        self.tells_line(who, &Holder::Device, Hears::Posted { opening, word });
     }
 
     fn send(&mut self, who: W::Who, waits: Waits, asked: Wants<W>) {

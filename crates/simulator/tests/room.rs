@@ -1,5 +1,7 @@
 //! A page that keeps facts of its own beside its talk, and that closes at any moment.
 
+#[path = "worlds/keys.rs"]
+mod keys;
 #[path = "worlds/room.rs"]
 mod room;
 

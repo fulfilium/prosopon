@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use components::{By, Message, Reached};
-use prosopon::{Device, Never, Root, Thing};
+use prosopon::{Device, Given, Never, Thing, Unsigned};
 use prosopon_talk::letters::{Act, Letters, State, row, whose};
 use prosopon_talk::pair::Side;
 use serde::Serialize;
@@ -14,6 +14,8 @@ use viewtree::live::{Live, Source};
 use viewtree::page::{Msg, Paged};
 use viewtree::state::{Holder, Known};
 use viewtree::{Answer, Moment, Text};
+
+use super::keys::{keys, signed};
 
 /// `AdaToo` is Ada in a second tab.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -36,10 +38,6 @@ impl Who {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Write(pub &'static str);
 
-fn seeds() -> [String; 3] {
-    ["a", "b", "c"].map(|seed| seed.repeat(64))
-}
-
 /// Where the letters to this side go, as `web/src/talk/main.ts` has it.
 fn path(to: Side) -> String {
     format!("/letters/{}", to.name())
@@ -51,14 +49,15 @@ pub struct Relay;
 
 impl World for Relay {
     type Page = Paged<Letters>;
-    type Hears = Source<Vec<Root>>;
+    type Hears = Source<Vec<Given>>;
     type Who = Who;
     type Act = Write;
     type Event = Never;
 
     fn flags(&self, who: Who, held: &Device, _: i64, nth: usize) -> String {
-        json!({ "who": who.side(), "run": format!("{nth:064x}"), "seeds": seeds(), "device": held })
-            .to_string()
+        let run = format!("{nth:064x}");
+        let keys = keys().map(|key| key.as_str().to_owned());
+        json!({ "who": who.side(), "run": run, "keys": keys, "device": held }).to_string()
     }
 
     fn acts(&self, _: Who, Write(words): &Write) -> Vec<Deed<Msg<Letters>, Never>> {
@@ -75,9 +74,12 @@ impl World for Relay {
         }
     }
 
+    fn signs(&self, who: Who, unsigned: &Unsigned) -> Thing {
+        signed(who.side(), unsigned)
+    }
+
     fn mail(&self, who: Who, holder: &str, (): &()) -> Mail<String> {
-        let other = whose(&Holder::Other(holder.to_owned()), &seeds())
-            .expect("the seeds are three keys")
+        let other = whose(&Holder::Other(holder.to_owned()), &keys())
             .expect("the holder is one of the two");
         Mail {
             to: path(other),

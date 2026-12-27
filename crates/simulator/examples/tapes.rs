@@ -6,6 +6,8 @@ use serde::Serialize;
 use simulator::prelude::*;
 use simulator::{Line, Move, Parcel, System};
 
+#[path = "../tests/worlds/keys.rs"]
+mod keys;
 #[allow(dead_code)]
 #[path = "../tests/worlds/letters.rs"]
 mod letters;
