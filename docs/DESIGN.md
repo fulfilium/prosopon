@@ -22,6 +22,8 @@ supplies.
   readings and keys its host keeps), the pure parts of reading an answer, and what a device keeps for a page
   (`Device`, `Thing`, `Root`, `Keeping`).
 - **`prosopon-counter`**: a counter, the smallest page and the README's first command.
+- **`prosopon-balancingpole`**: a toy pole on a cart, whose four parts run on clocks that drift apart. It depends on
+  `clocked` and `scene` for the toy, and on `viewtree` and `components` for its page ([balancingpole.md](balancingpole.md)).
 - **`prosopon-example`**: a counter, a feed a clock adds to, a keyed list with a field per row, a Typst block, and tasks kept in a store,
   and beside it a page that only reads (`about`) and a list that keeps its place in the address (`lines`).
   It depends on `viewtree`, `prosopon` and the Prodrome's JSON crate alone. Its scene test
