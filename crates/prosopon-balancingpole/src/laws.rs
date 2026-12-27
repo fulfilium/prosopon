@@ -80,18 +80,26 @@ fn body() -> impl Strategy<Value = Body> {
 #[derive(Clone, Copy, Debug)]
 enum End {
     Up,
+    AtRest,
     UpOrAtRest,
 }
 
-/// Anything may happen, or the pole stands and only the chooser, which it does not need, is in trouble.
+/// Anything may happen, or the angle stops coming too, or the pole stands and only the chooser, which it does not need,
+/// is in trouble.
 fn run() -> impl Strategy<Value = (End, Body, Vec<(u64, Move)>)> {
     let stands = (-0.5..0.5, -0.2..0.2).prop_map(|(place, lean)| Body {
         cart: Cart { place, speed: 0.0 },
         pole: Pole { lean, spin: 0.0 },
     });
+    let silent = schedule().prop_map(|mut schedule| {
+        let lose = Trouble::Way(Weather::Lose(u16::MAX));
+        schedule.push((TROUBLED - 1, Move::To(Who::Angle, lose)));
+        schedule
+    });
     let chooser = trouble().prop_map(|trouble| Move::To(Who::Chooser, trouble));
     prop_oneof![
         3 => (Just(End::UpOrAtRest), body(), schedule()),
+        1 => (Just(End::AtRest), body(), silent),
         1 => (Just(End::Up), stands, prop::collection::vec((0..TROUBLED, chooser), 0..12)),
     ]
 }
@@ -297,8 +305,8 @@ proptest! {
         }
     }
 
-    /// 4. From every state the pole is up, or the cart is at rest, for a whole second at the end. A pole that stands
-    /// stays up without the chooser.
+    /// 4. From every state the pole is up, or the cart is at rest, for a whole second at the end. When the angle
+    /// has stopped coming it is at rest. A pole that stands stays up without the chooser.
     #[test]
     fn rest((end, body, schedule) in run()) {
         let ends = tenths(body, &schedule)
@@ -309,6 +317,7 @@ proptest! {
                 *still = if shown.iter().all(is_at_rest) { *still + 1 } else { 0 };
                 Some(match end {
                     End::Up => *up >= 10,
+                    End::AtRest => *still >= 10,
                     End::UpOrAtRest => *up >= 10 || *still >= 10,
                 })
             })
