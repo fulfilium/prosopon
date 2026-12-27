@@ -1,0 +1,22 @@
+[package]
+name = "prosopon-balancingpole"
+description = "A balancing toy that shows clocks, late readings and replay: a pole on a cart, kept up by parts on four clocks"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "prosopon_balancingpole"
+path = "src/lib.rs"
+
+[dependencies]
+clocked = { path = "../clocked" }
+scene = { path = "../scene" }
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true
