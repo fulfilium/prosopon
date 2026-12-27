@@ -24,8 +24,8 @@ enum There {
 pub struct Alongside<S, F> {
     store: S,
     facts: F,
-    /// Every fact that the device has or may have. Each says no more than `facts`, so one that is not among the roots of
-    /// `facts` is not needed.
+    /// The facts that this page knows the device to have, or that it may have. Each says no more than `facts`, so one that
+    /// is not among the roots of `facts` is not needed.
     there: BTreeMap<Name, There>,
 }
 
@@ -91,13 +91,16 @@ impl<S, F: Facts> Alongside<S, F> {
         self.tells();
     }
 
-    /// A write brought these things. One that brought the last of what was lacking took away what is not needed; what
-    /// another tab brought back since then stays on the device, and says nothing new.
+    /// A write brought these things. One that brought the last of what was lacking took away what is not needed, but for
+    /// what it brought itself: that is not needed when another tab had a later fact meanwhile, and the next write takes it
+    /// away. What another tab brought back since the letter left stays on the device, and says nothing new.
     fn wrote(&mut self, things: &[Thing]) {
         self.has(things);
         let needed = self.needed();
-        if self.lacking().is_empty() && things.iter().any(|thing| needed.contains(&thing.name())) {
-            self.there.retain(|name, _| needed.contains(name));
+        let brought: BTreeSet<Name> = things.iter().map(Thing::name).collect();
+        if self.lacking().is_empty() && !needed.is_disjoint(&brought) {
+            self.there
+                .retain(|name, _| needed.contains(name) || brought.contains(name));
         }
     }
 }

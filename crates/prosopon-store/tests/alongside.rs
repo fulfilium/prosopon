@@ -305,8 +305,11 @@ fn the_device_has_what_the_tabs_have<F: Needed>(steps: &[Step]) -> TestCaseResul
 }
 
 /// The page asks once more for what is needed, and the device has nothing else of the facts.
-fn later_facts_take_the_place_of_every_earlier_one<F: Needed>(steps: &[Step]) -> TestCaseResult {
-    let mut desk = Desk::<F>::new(1);
+fn later_facts_take_the_place_of_every_earlier_one<F: Needed>(
+    tabs: usize,
+    steps: &[Step],
+) -> TestCaseResult {
+    let mut desk = Desk::<F>::new(tabs);
     desk.steps(steps);
     desk.settle();
     desk.step(Step::Learns(0, 9));
@@ -323,15 +326,26 @@ proptest! {
     fn of_a_seat_and_a_place(two in steps(2), one in steps(1)) {
         a_word_is_never_kept_without_its_facts::<Held>(&two)?;
         the_device_has_what_the_tabs_have::<Held>(&two)?;
-        later_facts_take_the_place_of_every_earlier_one::<Held>(&one)?;
+        later_facts_take_the_place_of_every_earlier_one::<Held>(1, &one)?;
     }
 
     #[test]
     fn of_numbers_in_pairs(two in steps(2), one in steps(1)) {
         a_word_is_never_kept_without_its_facts::<Pairs>(&two)?;
         the_device_has_what_the_tabs_have::<Pairs>(&two)?;
-        later_facts_take_the_place_of_every_earlier_one::<Pairs>(&one)?;
+        later_facts_take_the_place_of_every_earlier_one::<Pairs>(1, &one)?;
     }
+}
+
+/// A page's letter arrives after another tab's later one. A part of it is needed still and a part is not, and the page's
+/// next write takes that part away.
+#[test]
+fn what_a_late_letter_brought_goes_with_the_next() -> TestCaseResult {
+    let early = [3, 4, 5].map(|at| Step::Learns(0, at));
+    let later = [2, 3, 4, 5].map(|at| Step::Learns(1, at));
+    let keeps = [Step::Posts(1), Step::Keeps(1), Step::Keeps(0)];
+    let late = [&early[..], &[Step::Posts(0)], &later, &keeps].concat();
+    later_facts_take_the_place_of_every_earlier_one::<Pairs>(2, &late)
 }
 
 /// A fact is the page's own: another person who sends one is not believed.
