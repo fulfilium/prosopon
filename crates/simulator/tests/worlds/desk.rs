@@ -68,12 +68,6 @@ pub enum Says {
     Nothing,
 }
 
-const SAYS: [(Says, &str); 3] = [
-    (Says::Yes, "yes"),
-    (Says::No, "no"),
-    (Says::Nothing, "nothing"),
-];
-
 impl Says {
     fn word(self) -> &'static str {
         match self {
@@ -84,9 +78,9 @@ impl Says {
     }
 
     fn read(word: &str) -> Option<Self> {
-        SAYS.into_iter()
-            .find(|(_, name)| *name == word)
-            .map(|(says, _)| says)
+        [Says::Yes, Says::No, Says::Nothing]
+            .into_iter()
+            .find(|says| says.word() == word)
     }
 }
 
@@ -482,6 +476,12 @@ impl Server {
 
     pub fn holds(&self, name: &Hash) -> bool {
         self.shelf.held().holds(name)
+    }
+
+    /// The amount that the desk asks for now.
+    pub fn amount(&self, id: &str) -> Option<i64> {
+        let writes = self.shelf.by(self.shelf.root());
+        amount(id, &writes.expect("the desk reads its store"))
     }
 
     /// Judges each answer that was not judged. An answer counts over what its writer saw, which is what it rests on. One

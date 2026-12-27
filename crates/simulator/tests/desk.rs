@@ -137,8 +137,7 @@ fn arrives(system: System<Server>, schedule: &[MoveOf<Server>]) {
 fn acts_once_on_what_was_seen(mut system: System<Server>, schedule: &[MoveOf<Server>]) {
     let mut closed = system.world().closed.clone();
     let mut saw = BTreeMap::new();
-    let ends = PLACES.iter().map(|&who| Open(who));
-    for happens in schedule.iter().cloned().chain(ends) {
+    for happens in schedule.iter().cloned() {
         let act = match &happens {
             Act(who, Answers(id, ..)) if system.pages().any(|(open, _)| open == *who) => {
                 let page = system.model(*who);
@@ -158,10 +157,16 @@ fn acts_once_on_what_was_seen(mut system: System<Server>, schedule: &[MoveOf<Ser
             assert_eq!(system.world().closed.get(id), Some(was), "{id}");
         }
         closed = system.world().closed.clone();
-        for (id, closed) in &closed {
-            if let Some(amount) = saw.get(&closed.by) {
-                assert_eq!(closed.amount, *amount, "{id}");
-            }
+    }
+    // What was still on its way is judged too.
+    let end = ends(system);
+    let last = &end.world().closed;
+    for (id, was) in &closed {
+        assert_eq!(last.get(id), Some(was), "{id}");
+    }
+    for (id, closed) in last {
+        if let Some(amount) = saw.get(&closed.by) {
+            assert_eq!(closed.amount, *amount, "{id}");
         }
     }
 }
@@ -225,13 +230,16 @@ fn goes_forward(mut system: System<Server>, schedule: &[MoveOf<Server>]) {
     }
 }
 
-/// Law 8. A page that opens with no network shows what the last page of its device showed when the device had all of it.
+/// Law 8. A page that opens with no network shows what the last page of its device showed when the device had all of it,
+/// and an answer that was given with no network.
 fn opens_as_it_was(system: System<Server>, schedule: &[MoveOf<Server>]) {
     let system = system.run(schedule.iter().cloned());
     let keeps = [Open(Phone), Device(Phone, Kept)];
     let system = system.run(keeps).settle();
+    let answers = Act(Phone, Answers("rent", Yes, 100_000));
+    let system = system.run([Cut(Phone), answers, Arrive(Keep(Phone))]);
     let was = shown(system.model(Phone)).clone();
-    let opens = [Cut(Phone), Close(Phone), Wait(86_400_000), Open(Phone)];
+    let opens = [Close(Phone), Wait(86_400_000), Open(Phone)];
     let system = system.run(opens);
     assert_eq!(shown(system.model(Phone)), &was);
 }
@@ -252,10 +260,15 @@ fn can_be_answered(system: System<Server>, schedule: &[MoveOf<Server>]) {
     }
 }
 
-/// Law 10. An answer that was refused, and whose page has had time to hear of it, closes no request later.
+/// Law 10. An answer of an open page that was refused, and that the page has had time to hear of, closes no request
+/// later.
 fn stays_refused(system: System<Server>, before: &[MoveOf<Server>], after: &[MoveOf<Server>]) {
     let told = system.run(before.iter().cloned()).settle();
-    let refused: BTreeSet<_> = told.world().refused.keys().copied().collect();
+    let answers = told.pages().flat_map(|(who, _)| standings(&told, who));
+    let refused: BTreeSet<_> = answers
+        .map(|(name, _)| name)
+        .filter(|name| told.world().refused.contains_key(name))
+        .collect();
     let end = ends(told.run(after.iter().cloned()));
     for (id, closed) in &end.world().closed {
         assert!(!refused.contains(&closed.by), "{id} was closed by a no");
@@ -264,7 +277,7 @@ fn stays_refused(system: System<Server>, before: &[MoveOf<Server>], after: &[Mov
 
 proptest! {
     // Each run signs and checks some dozens of letters. `PROPTEST_CASES` still asks for more.
-    #![proptest_config(ProptestConfig::with_cases(ProptestConfig::default().cases / 16))]
+    #![proptest_config(ProptestConfig::with_cases(ProptestConfig::default().cases.div_ceil(16)))]
 
     #[test]
     fn an_answer_shows_at_once(schedule in any()) {
@@ -296,6 +309,17 @@ proptest! {
         opens_as_it_was(System::new(Server::new()), &schedule);
         opens_as_it_was(asked(), &schedule);
     }
+}
+
+/// A desk from a backup learns its own lost change of the amount from a page that had read it.
+#[test]
+fn a_desk_from_a_backup_gets_its_own_amount_again() {
+    let end = asked()
+        .run([Happens(Saves), Happens(Asks("rent", 2))])
+        .settle()
+        .run([Happens(Restores)]);
+    assert_eq!(end.world().amount("rent"), Some(1));
+    assert_eq!(ends(end).world().amount("rent"), Some(2));
 }
 
 /// The laws below fail today, each with the shortest schedule that shows it. `docs/kept-signed-judged.md` says
@@ -388,10 +412,12 @@ fn what_a_person_says_of_an_answer_is_read_off_its_standing() {
     let answers = Act(Phone, Answers("rent", Yes, 1));
     let letter = Request(Phone, 0);
 
-    // It is on my phone, and it has not gone out.
+    // It is on my phone, and it has not gone out: the desk is out of reach.
     let away = asked().run([Cut(Phone), answers.clone(), Arrive(Keep(Phone))]);
-    assert_eq!(stands(&away).0, Has);
-    assert_eq!(stands(&away).1, Said::NotYet);
+    assert_eq!(
+        stands(&away),
+        (Has, Said::NotYet, Reach::Failed(Fault::Away))
+    );
     assert!(!away.on_their_way().any(|parcel| parcel == letter));
 
     // It is on its way: the same, and a letter is out.
@@ -410,7 +436,15 @@ fn what_a_person_says_of_an_answer_is_read_off_its_standing() {
         Open(Phone),
     ];
     let words = "The desk does not know this device yet.".to_owned();
-    let unknown = System::new(Server::new()).run(unknown).settle();
+    let unknown = System::new(Server::new())
+        .run(unknown)
+        .settle()
+        .run([answers.clone()])
+        .settle();
+    assert_eq!(
+        (stands(&unknown).0, stands(&unknown).1),
+        (Has, Said::NotYet)
+    );
     let fault = unknown.model(Phone).0.other(&at_desk());
     assert_eq!(fault, Ok(Reach::Failed(Fault::Refused(words))));
 
