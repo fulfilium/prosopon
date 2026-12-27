@@ -4,6 +4,7 @@
 //! since its reader may read one slot again; a queue's payload moves through it, so it may own storage, such as a
 //! typeset layer.
 
+use crate::{Clock, Machine};
 use std::cell::UnsafeCell;
 use std::marker::PhantomData;
 use std::mem::MaybeUninit;
@@ -227,6 +228,17 @@ impl<T, const N: usize> Room<'_, T, N> {
         unsafe { (*end.ring.slots[end.tail % N].get()).write(value) };
         end.tail = end.tail.wrapping_add(1);
         end.ring.tail.store(end.tail, Ordering::Release);
+    }
+}
+
+/// The reading end of a queue is a source: each tick it gives the oldest value, if there is one.
+impl<C: Clock, T, const N: usize> Machine for Read<C, Queue<T, N>> {
+    type Clock = C;
+    type In<'t> = ();
+    type Out = Option<T>;
+
+    fn step(&mut self, tick: Tick<C>, (): ()) -> Option<T> {
+        self.pop(tick)
     }
 }
 

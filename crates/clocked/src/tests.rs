@@ -8,9 +8,10 @@ use std::num::NonZeroUsize;
 use proptest::prelude::*;
 
 use crate::laws::{self, Counting, Route, Shape};
+use crate::wiring::Wire;
 use crate::{
-    Clock, Fixed, Full, Gone, Keyed, Lanes, Machine, Part, Periodic, Pool, Queue, Read, Readout,
-    Reset, Runner, Scalar, Tick, Ticks, Timed, Together, queue,
+    Arrivals, Clock, Fixed, Full, Gone, Keyed, Lanes, Machine, Part, Periodic, Pool, Prev, Queue,
+    Read, Readout, Reset, Runner, Scalar, Tick, Ticks, Timed, Together, queue,
 };
 
 #[global_allocator]
@@ -339,6 +340,25 @@ fn a_run_that_restarts_at_each_block_fails_the_cut() {
     laws::blocks_join(|| Restarts(Level::default()), |_| (), &[1.0, 0.0], &[1]);
 }
 
+/// One tick late, and says nothing of it.
+struct SilentlyLate(Prev<f32>);
+
+impl Machine for SilentlyLate {
+    type Clock = Beat;
+    type In<'t> = f32;
+    type Out = f32;
+    fn step(&mut self, _: Tick<Beat>, x: f32) -> f32 {
+        self.0.feed(|last| (last, x))
+    }
+}
+
+#[test]
+#[should_panic(expected = "described as")]
+fn a_part_that_holds_a_delay_and_says_nothing_fails_its_description() {
+    let late = || SilentlyLate(Prev::new(0.0));
+    laws::delay_is_as_described(late, &[0.0; 4], 1, Wire::Input, 1.0);
+}
+
 #[test]
 fn a_level_meter_keeps_the_laws_of_a_machine() {
     let input = [0.5, -1.0, 0.0, 0.25, 0.0, 0.9, -0.1, 0.0];
@@ -558,4 +578,46 @@ proptest! {
         prop_assert_eq!(got, wanted);
         prop_assert_eq!(taken, 0);
     }
+}
+
+proptest! {
+    /// What is written is in the order of its ticks.
+    #[test]
+    fn a_queue_before_a_machine_gives_it_what_is_due_at_each_tick(
+        mut due in prop::collection::vec(0..40_u8, 0..30),
+    ) {
+        due.sort_unstable();
+        let (mut write, read) = queue::<Beat, Beat, u8, 40>();
+        let mut writer = Runner::new(Beat);
+        for (t, &value) in writer.block(due.len()).into_iter().zip(&due) {
+            write.push(t, value).expect("room for every value");
+        }
+        let now = |&value: &u8, tick: Tick<Beat>| u64::from(value) <= tick.n();
+        let mut arrivals = Arrivals::<Beat, u8, 40, Heard>::new(read, now, Heard(0));
+
+        let (mut got, mut wanted) = (vec![0; 60], vec![0; 60]);
+        let ((), taken) = laws::allocations(|| {
+            Runner::new(Beat).run(&mut arrivals, &[(); 60], &mut got);
+        });
+        prop_assert_eq!(taken, 0);
+
+        let (mut heard, mut left) = (Heard(0), &due[..]);
+        for (tick, out) in Runner::new(Beat).block(60).into_iter().zip(&mut wanted) {
+            let ready = left.iter().take_while(|&&value| now(&value, tick)).count();
+            let (first, rest) = left.split_at(ready);
+            (*out, left) = (heard.step(tick, first), rest);
+        }
+        prop_assert_eq!(got, wanted);
+    }
+}
+
+#[test]
+fn the_reading_end_of_a_queue_gives_one_value_a_tick() {
+    let (mut write, mut read) = queue::<Beat, Beat, u8, 4>();
+    for (t, value) in Runner::new(Beat).block(3).into_iter().zip([7, 8, 9]) {
+        write.push(t, value).expect("room for every value");
+    }
+    let mut got = [None; 5];
+    Runner::new(Beat).run(&mut read, &[(); 5], &mut got);
+    assert_eq!(got, [Some(7), Some(8), Some(9), None, None]);
 }

@@ -4,6 +4,7 @@
 use std::iter::Sum;
 use std::ops::{Add, AddAssign, Mul, MulAssign, Sub, SubAssign};
 
+use crate::wiring::{Hears, Placed, Wire, Wiring};
 use crate::{Machine, Tick};
 
 /// What a machine that is written once for one and for eight computes with, as `f32` and [`Lanes`]. It has no way to
@@ -85,5 +86,15 @@ where
             .iter_mut()
             .map(|machine| machine.step(tick, input))
             .sum()
+    }
+
+    fn wiring(&self) -> Wiring {
+        let parts = self.0.iter().enumerate().map(|(at, part)| Placed {
+            name: at.to_string(),
+            hears: Hears::Same,
+            wiring: part.wiring(),
+        });
+        let out = (0..self.0.len()).map(Wire::Part).collect();
+        Wiring::parts::<Self>(&[], parts.collect(), out)
     }
 }

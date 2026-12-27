@@ -42,8 +42,32 @@
 //! `AddSheetReading` name it at the fields' inputs, outputs and readings. It writes `Machine`, `Readout` and `Reset`,
 //! and not `Part`, since a `Part` takes one event. A missing field is a missing field of the input record.
 //!
+//! **A struct whose parts hear each other** says on each field what it is given, `#[part(from(..))]`: inputs, fields
+//! above it, or functions of them. The type names its inputs and its answer:
+//!
+//! ```ignore
+//! #[derive(Part)]
+//! #[part(clock = Audio, every_tick, input(dry: f32), out = |dry, echo| -> f32 { dry + echo })]
+//! pub struct Echo {
+//!     #[part(from(|dry, echo| dry + 0.5 * echo, dry))]
+//!     mix: Gate,
+//!     #[part(from(mix))]
+//!     echo: Line,
+//! }
+//! ```
+//!
+//! The step is these equations in the order of the fields. A part that is given one value takes it as it is, one that
+//! is given several takes a tuple, and `from()` takes `()`. It writes `Machine` alone, whose input is the one input,
+//! or a tuple of them in their order, and whose [`wiring`] is read from the same text as the step. An input's type may
+//! borrow for `'tick`. A part that hears one below it or itself, an input that nobody hears, a part that nobody hears
+//! and that gives anything but `()`, and a function that uses a wire it does not name do not compile. A value that several hear is `Copy`.
+//!
+//! [`wiring`]: ../clocked/trait.Machine.html#method.wiring
+//!
 //! In a type with generics, build and match through the shapes (`AddSheetField::Body`), since a projection in an alias
 //! cannot be inferred back.
+
+mod wired;
 
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as Tokens;
@@ -62,6 +86,7 @@ pub fn derive_part(input: TokenStream) -> TokenStream {
         .map_or_else(Error::into_compile_error, |parsed| match parsed {
             Parsed::Routed(composite) => composite.part(),
             Parsed::Every(every) => every.part(),
+            Parsed::Wired(wired) => wired.part(),
         })
         .into()
 }
@@ -73,7 +98,7 @@ pub fn derive_views(input: TokenStream) -> TokenStream {
     Parsed::parse(&input)
         .and_then(|parsed| match parsed {
             Parsed::Routed(composite) => Ok(composite.views()),
-            Parsed::Every(_) => Err(Error::new_spanned(
+            Parsed::Every(_) | Parsed::Wired(_) => Err(Error::new_spanned(
                 &input.ident,
                 "#[derive(Views)] takes a routed part: a struct on every tick has no events to place",
             )),
@@ -82,20 +107,38 @@ pub fn derive_views(input: TokenStream) -> TokenStream {
         .into()
 }
 
-/// A declaration read as one of the two forms it can take.
+/// A declaration read as one of the forms it can take.
 enum Parsed {
     Routed(Box<Composite>),
     Every(Box<Every>),
+    Wired(Box<wired::Wired>),
 }
 
 impl Parsed {
     fn parse(input: &DeriveInput) -> Result<Self> {
         let container = container(input)?;
+        let wires = !container.inputs.is_empty() || container.out.is_some();
         match container.form {
+            Form::Routed if wires => Err(Error::new_spanned(
+                &input.ident,
+                "`input` and `out` go with `every_tick`",
+            )),
             Form::Routed => Composite::parse(input, container).map(|c| Self::Routed(Box::new(c))),
+            Form::EveryTick if wires || hears(input) => {
+                wired::Wired::parse(input, container).map(|w| Self::Wired(Box::new(w)))
+            }
             Form::EveryTick => Every::parse(input, container).map(|e| Self::Every(Box::new(e))),
         }
     }
+}
+
+/// Whether some field has a `#[part(..)]`, which on every tick says what it hears.
+fn hears(input: &DeriveInput) -> bool {
+    let Data::Struct(data) = &input.data else {
+        return false;
+    };
+    let mut attributes = data.fields.iter().flat_map(|field| &field.attrs);
+    attributes.any(|attr| attr.path().is_ident("part"))
 }
 
 /// A struct of machines stepped every tick, read from its declaration: the names it gives, its clock and its fields.
@@ -443,6 +486,35 @@ impl Composite {
         }
     }
 
+    /// What a routed product or a sum says it holds: each child's name and wiring, of a sum the variant in use.
+    fn held(&self) -> Tokens {
+        let Self {
+            name,
+            kind,
+            children,
+            ..
+        } = self;
+        let members: Vec<&Ident> = children.iter().map(|c| &c.member).collect();
+        let tags: Vec<&Ident> = children.iter().map(|c| &c.tag).collect();
+        let called = members.iter().map(ToString::to_string);
+        match kind {
+            Kind::Product => quote! {
+                [#((
+                    ::std::string::String::from(#called),
+                    ::clocked::Machine::wiring(&self.#members),
+                )),*]
+            },
+            Kind::Sum => quote! {
+                [match *self {
+                    #(#name::#tags(ref part) => (
+                        ::std::string::String::from(#called),
+                        ::clocked::Machine::wiring(part),
+                    ),)*
+                }]
+            },
+        }
+    }
+
     /// `Machine`, `Readout`, `Reset` and `Part`: an event steps the child it names, lent its part of the store.
     fn machine(&self) -> Tokens {
         let Self {
@@ -460,6 +532,7 @@ impl Composite {
         let members: Vec<&Ident> = children.iter().map(|c| &c.member).collect();
         let tags: Vec<&Ident> = children.iter().map(|c| &c.tag).collect();
         let getters: Vec<&Ident> = children.iter().map(|c| &c.getter_name).collect();
+        let held = self.held();
         let (answer, step, read, reset) = match kind {
             Kind::Product => (
                 quote!(#out #of),
@@ -508,6 +581,10 @@ impl Composite {
                     (lent, event): Self::In<'_>,
                 ) -> Self::Out {
                     #step
+                }
+
+                fn wiring(&self) -> ::clocked::Wiring {
+                    ::clocked::Wiring::routed::<Self>(#held)
                 }
             }
 
@@ -617,12 +694,6 @@ impl Every {
             .named
             .iter()
             .map(|field| {
-                if let Some(attr) = field.attrs.iter().find(|a| a.path().is_ident("part")) {
-                    return Err(Error::new_spanned(
-                        attr,
-                        "a field on every tick has no `#[part(..)]`: it is lent nothing",
-                    ));
-                }
                 let name = field.ident.clone().expect("a named field has a name");
                 let tag = Ident::new(&camel(&name.to_string()), name.span());
                 Ok((name, tag, field.ty.clone()))
@@ -702,6 +773,7 @@ impl Every {
             let used = params(generics, false);
             quote!(<'tick, #(#used),*>)
         };
+        let wiring = beside_wiring(&members);
         quote! {
             #[doc = #record_doc]
             #derives
@@ -725,6 +797,8 @@ impl Every {
                         #(#members: ::clocked::Machine::step(&mut self.#members, tick, input.#members),)*
                     }
                 }
+
+                #wiring
             }
 
             #[automatically_derived]
@@ -745,12 +819,14 @@ impl Every {
     }
 }
 
-/// The container's `#[part(clock = .., lent = .., derive(..), every_tick)]`.
+/// The container's `#[part(clock = .., lent = .., derive(..), every_tick, input(..), out = ..)]`.
 struct Container {
     clock: Option<Type>,
     lent: Option<Type>,
     derives: Vec<Path>,
     form: Form,
+    inputs: Vec<(Ident, Type)>,
+    out: Option<ExprClosure>,
 }
 
 /// How a struct is stepped: by the events that name a field, or every field each tick.
@@ -759,12 +835,35 @@ enum Form {
     EveryTick,
 }
 
+/// The wiring of a record of fields: each hears its own input, and the answer is all of them.
+fn beside_wiring(members: &[&Ident]) -> Tokens {
+    let called = members.iter().map(ToString::to_string);
+    let (places, answered) = (0..members.len(), 0..members.len());
+    quote! {
+        fn wiring(&self) -> ::clocked::Wiring {
+            ::clocked::Wiring::parts::<Self>(
+                &[],
+                ::std::vec![#(::clocked::wiring::Placed {
+                    name: ::std::string::String::from(#called),
+                    hears: ::clocked::wiring::Hears::One(::std::vec![
+                        ::clocked::wiring::Wire::InputAt(#places),
+                    ]),
+                    wiring: ::clocked::Machine::wiring(&self.#members),
+                }),*],
+                ::std::vec![#(::clocked::wiring::Wire::Part(#answered)),*],
+            )
+        }
+    }
+}
+
 fn container(input: &DeriveInput) -> Result<Container> {
     let mut found = Container {
         clock: None,
         lent: None,
         derives: Vec::new(),
         form: Form::Routed,
+        inputs: Vec::new(),
+        out: None,
     };
     for attr in input.attrs.iter().filter(|a| a.path().is_ident("part")) {
         attr.parse_nested_meta(|meta| {
@@ -774,6 +873,19 @@ fn container(input: &DeriveInput) -> Result<Container> {
                 found.lent = Some(meta.value()?.parse()?);
             } else if meta.path.is_ident("every_tick") {
                 found.form = Form::EveryTick;
+            } else if meta.path.is_ident("input") {
+                let content;
+                syn::parenthesized!(content in meta.input);
+                let named = |content: syn::parse::ParseStream| {
+                    let name: Ident = content.parse()?;
+                    content.parse::<Token![:]>()?;
+                    Ok((name, content.parse::<Type>()?))
+                };
+                found
+                    .inputs
+                    .extend(Punctuated::<_, Token![,]>::parse_terminated_with(&content, named)?);
+            } else if meta.path.is_ident("out") {
+                found.out = Some(meta.value()?.parse()?);
             } else if meta.path.is_ident("derive") {
                 let content;
                 syn::parenthesized!(content in meta.input);
@@ -781,9 +893,9 @@ fn container(input: &DeriveInput) -> Result<Container> {
                     .derives
                     .extend(Punctuated::<Path, Token![,]>::parse_terminated(&content)?);
             } else {
-                return Err(
-                    meta.error("expected `clock = ..`, `lent = ..`, `derive(..)` or `every_tick`")
-                );
+                return Err(meta.error(
+                    "expected `clock = ..`, `lent = ..`, `derive(..)`, `every_tick`, `input(..)` or `out = ..`",
+                ));
             }
             Ok(())
         })?;

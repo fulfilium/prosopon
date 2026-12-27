@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use clocked::{Full, Keyed, Machine, Part, Readout, Reset, Tick};
+use clocked::{Full, Keyed, Machine, Part, Readout, Reset, Tick, Wiring};
 use scene::Scene;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -200,6 +200,10 @@ where
                     .map_or(Told::Nothing, |(id, out)| Told::Layer(id, out))
             }),
         }
+    }
+
+    fn wiring(&self) -> Wiring {
+        Wiring::routed::<Self>([("parts".into(), self.parts.wiring())])
     }
 }
 

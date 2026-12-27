@@ -14,6 +14,7 @@ use std::convert::identity;
 use std::fmt::Debug;
 use std::hint::black_box;
 
+use crate::wiring::{Delay, Wire};
 use crate::{Fixed, Full, Keyed, Machine, Mint, Part, Periodic, Pipe, Prev, Readout, Reset};
 
 /// The system allocator, counting the allocations and reallocations made on each thread.
@@ -273,6 +274,51 @@ pub fn fixed_step_ignores_the_split<C: Periodic>(make: impl Fn() -> Fixed<C>, el
     #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
     let left = ((owed % 1_000_000_000) as f64 / 1e9) as f32;
     assert_eq!(alpha.to_bits(), left.to_bits(), "alpha for {sum} ns");
+}
+
+/// The delay that a machine describes is the delay it has: after the ticks before `at`, a second machine hears
+/// `changed` in the place of `input[at]`, and the first output that differs is as many ticks later as
+/// [`Wiring::delay`](crate::Wiring::delay) said of `from`; none differs where it said never, or said a delay that ends
+/// past `input`. Give a change that the machine can hear, and `input` long enough after `at` for the delays that the test
+/// is about. It asks for the measured delay exactly, and a description can rightly be shorter than that: where an array
+/// or a record goes on one wire, a function ignores a name, or a machine is described as a router. A change that goes
+/// that way fails here.
+pub fn delay_is_as_described<'a, M>(
+    mut make: impl FnMut() -> M,
+    input: &[M::In<'a>],
+    at: usize,
+    from: Wire,
+    changed: M::In<'a>,
+) where
+    M: Machine,
+    M::In<'a>: Clone,
+    M::Out: PartialEq,
+{
+    let (mut kept, mut other) = (make(), make());
+    let mut run = Mint::new();
+    let mut beside = Mint::new();
+    for x in &input[..at] {
+        run.step(&mut kept, x.clone());
+        beside.step(&mut other, x.clone());
+    }
+    let described = kept.wiring().delay(from);
+    let mut heard = Delay::Never;
+    for (after, x) in (0..).zip(&input[at..]) {
+        let x_or_changed = if after == 0 { &changed } else { x };
+        let left = run.step(&mut kept, x.clone());
+        if left != beside.step(&mut other, x_or_changed.clone()) {
+            heard = Delay::After(after);
+            break;
+        }
+    }
+    let within = match described {
+        Delay::After(ticks) if ticks >= (input.len() - at) as u64 => Delay::Never,
+        within => within,
+    };
+    assert_eq!(
+        within, heard,
+        "the delay from {from:?}, described as {described:?}: within the input, heard"
+    );
 }
 
 /// After any steps, `reset` makes no allocation and gives a machine that answers as one just made: the same outputs,
