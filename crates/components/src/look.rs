@@ -440,23 +440,37 @@ pub enum Group {
     Raised,
 }
 
+/// Where what is said of an item stands, from its title: level with it, or in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hang {
+    Level,
+    In,
+}
+
 /// The sizes of type. A title that is not larger than its text fails to compile where a look is a `const`.
 #[derive(Clone, Copy, Debug)]
 pub struct Sizes {
     body: f64,
     ratio: f64,
+    item: f64,
     title: f64,
 }
 
 impl Sizes {
     /// Words to read are `body` px (14 to 22) at the browser's own setting, each step of type is `ratio` (1.1 to 1.5) times
-    /// the one before, and a page's title stands `title` steps (3 to 5) above its text.
+    /// the one before. The title of an item stands `item` steps (0 to 1) above its text, and a page's `title` steps (3 to 5).
     #[must_use]
-    pub const fn new(body: f64, ratio: f64, title: f64) -> Sizes {
+    pub const fn new(body: f64, ratio: f64, item: f64, title: f64) -> Sizes {
         assert!(body >= 14.0 && body <= 22.0);
         assert!(ratio >= 1.1 && ratio <= 1.5);
+        assert!(item >= 0.0 && item <= 1.0);
         assert!(title >= 3.0 && title <= 5.0);
-        Sizes { body, ratio, title }
+        Sizes {
+            body,
+            ratio,
+            item,
+            title,
+        }
     }
 }
 
@@ -485,6 +499,7 @@ pub struct Look {
     pub heading: Naming,
     /// The title of one item in a list.
     pub item: Voice,
+    pub hang: Hang,
     /// Words to read.
     pub read: Voice,
     /// Words to press, and the notes beside them.
@@ -507,7 +522,7 @@ const CRIMSON: Family = Family::Served(Face {
 const SERIF: Family = Family::Served(Face {
     name: "Prosopon Serif",
     file: "prosopon-serif.woff2",
-    weights: (400, 600),
+    weights: (400, 700),
     without: "Georgia, serif",
 });
 const SANS: Family = Family::Served(Face {
@@ -534,9 +549,10 @@ pub const PLAIN: Look = Look {
         case: Case::AsWritten,
     },
     item: Voice::new(SYSTEM, 600),
+    hang: Hang::Level,
     read: Voice::new(SYSTEM, 400),
     control: Voice::new(SYSTEM, 400),
-    sizes: Sizes::new(16.0, RATIO, 3.0),
+    sizes: Sizes::new(16.0, RATIO, 0.5, 3.0),
     unit: Unit::px(4.0),
     corner: 12,
     between: Between::HairlinesAndDots,
@@ -559,10 +575,11 @@ pub const WARM: Look = Look {
         tracking: TRACKING,
         case: Case::Capitals,
     },
-    item: Voice::new(SERIF, 500),
+    item: Voice::new(SERIF, 700), // `h3, h4` in the `page.css` of resume_typst
+    hang: Hang::In,
     read: Voice::new(SERIF, 400),
     control: Voice::new(SANS, 400),
-    sizes: Sizes::new(17.0, RATIO, 4.0),
+    sizes: Sizes::new(17.0, RATIO, 0.0, 4.0),
     unit: Unit::px(4.0),
     corner: 6,
     between: Between::DashesAndDiamonds,
@@ -787,7 +804,7 @@ fn measures(look: &Look) -> Vec<Token> {
     out.extend(naming("layer", look.title, look.sizes.title - 2.0));
     out.extend(naming("heading", look.heading, 0.0));
     out.extend([
-        font("item", look.item, 0.5),
+        font("item", look.item, look.sizes.item),
         font("read", look.read, 0.0),
         font("control", look.control, 0.0),
         font(
@@ -811,6 +828,11 @@ fn measures(look: &Look) -> Vec<Token> {
             format!("{}px", look.space_scale().at(step)),
         )
     }));
+    let hang = match look.hang {
+        Hang::Level => "0px",
+        Hang::In => "calc(var(--s-near) + var(--s-with))",
+    };
+    out.push(("hang".to_owned(), hang.to_owned()));
     out.push(("r-control".to_owned(), format!("{}px", look.corner)));
     out.push((
         "r-sheet".to_owned(),
@@ -988,15 +1010,15 @@ mod tests {
     fn look() -> impl Strategy<Value = Look> {
         let day = (Day::DARKEST..=1.0, 0.0..=PALE, 0.0..360.0);
         let night = (0.0..=Night::LIGHTEST, 0.0..=PALE, 0.0..360.0);
-        let measures = (14.0..=22.0, 1.1..=1.5, 3.0..=5.0, 2.0..=8.0);
+        let measures = (14.0..=22.0, 1.1..=1.5, 0.0..=1.0, 3.0..=5.0, 2.0..=8.0);
         let titles = prop_oneof![Just(Titles::Coloured), Just(Titles::Ink)];
         (colour(), titles, day, night, measures).prop_map(
-            |(colour, titles, day, night, (body, ratio, title, unit))| Look {
+            |(colour, titles, day, night, (body, ratio, item, title, unit))| Look {
                 ramp: Ramp::through(colour),
                 titles,
                 day: Day::paper(day.0, day.1, day.2),
                 night: Night::paper(night.0, night.1, night.2),
-                sizes: Sizes::new(body, ratio, title),
+                sizes: Sizes::new(body, ratio, item, title),
                 unit: Unit::px(unit),
                 ..PLAIN
             },

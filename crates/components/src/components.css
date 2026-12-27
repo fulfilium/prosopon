@@ -1617,9 +1617,11 @@ body:has(#view.tiled) {
   max-width: 74rem;
 }
 
-/* A title's facts (`Title`): the look's mark stands between two, and a reader hears a comma there. */
+/* A title's facts (`Title`): the look's mark stands between two, and a reader hears a comma there. Under the title of an
+   item they hang in from it. */
 .facts {
   margin: 0;
+  margin-inline-start: var(--in, 0px);
   min-width: 0;
 }
 
@@ -1668,7 +1670,7 @@ body:has(#view.tiled) {
    facts on one line, and none begins or ends a line where the run wraps. */
 .facts:has(> .fact) {
   --lead: calc(var(--mark-size) + 0.9em);
-  margin-inline-start: calc(-1 * var(--lead));
+  margin-inline-start: calc(var(--in, 0px) - var(--lead));
   clip-path: inset(0 0 0 var(--lead));
 }
 
@@ -1816,6 +1818,11 @@ body:has(#view.tiled) {
   column-gap: var(--s-apart);
   min-height: var(--tap);
   overflow-wrap: anywhere;
+}
+
+.item,
+.unfolds-head {
+  --in: var(--hang);
 }
 
 .item > .facts {
@@ -2039,6 +2046,7 @@ body:has(#view.tiled) {
 }
 
 .unfolds-fact {
+  margin-inline-start: var(--in);
   font: var(--t-note);
   color: var(--note);
 }
