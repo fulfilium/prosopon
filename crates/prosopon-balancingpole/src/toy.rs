@@ -21,8 +21,9 @@ pub enum Who {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Trouble {
     Way(Weather),
-    /// Its clock runs so many millionths fast.
-    Drift(i16),
+    /// Its clock runs so many times eight millionths fast. So no clock drifts by much more than a thousandth, and
+    /// [`crate::reading::DRIFT`] is more than two of them can differ by.
+    Drift(i8),
     /// It misses so many turns.
     Miss(u16),
 }
@@ -33,10 +34,6 @@ pub enum Move {
     Finger(Finger),
     To(Who, Trouble),
 }
-
-/// The most by which a clock may drift, in millionths. [`crate::reading::DRIFT`] is what two such clocks may differ by, and
-/// a little more.
-pub const FASTEST: i16 = 1000;
 
 /// No part is owed more turns than this in one millisecond.
 const MOST: NonZeroUsize = NonZeroUsize::new(4).unwrap();
@@ -83,13 +80,13 @@ where
     let mut miss = 0_u16;
     // A `Fixed` gives a tick when it is over. One whole tick is over at the start, so the first turn is at time zero.
     let mut elapsed = 1_000_000_000_u64.div_ceil(u64::from(M::Clock::RATE));
-    let mut fast = 0_i16;
+    let mut fast = 0_i64;
     Box::new(move |now| {
         for &happens in now.moves {
             match happens {
                 Move::To(to, trouble) if to == who => match trouble {
                     Trouble::Way(weather) => air.turn(weather),
-                    Trouble::Drift(millionths) => fast = millionths,
+                    Trouble::Drift(eights) => fast = 8 * i64::from(eights),
                     Trouble::Miss(turns) => miss = turns,
                 },
                 Move::To(..) | Move::Finger(_) => {}
@@ -106,7 +103,7 @@ where
             };
             air.send(now.tick, turn, made);
         }
-        elapsed = MILLISECOND.saturating_add_signed(i64::from(fast));
+        elapsed = MILLISECOND.saturating_add_signed(fast);
         air.pass(now.tick);
     })
 }

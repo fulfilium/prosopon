@@ -156,7 +156,7 @@ pub enum Move {
 }
 pub enum Trouble {
     Way(Weather),         // of the messages of this part
-    Drift(i16),           // its clock runs so many millionths fast
+    Drift(i8),            // its clock runs so many times eight millionths fast: about a thousandth at most
     Miss(u16),            // it misses its next turns
 }
 pub enum Weather {

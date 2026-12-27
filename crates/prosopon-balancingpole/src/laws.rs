@@ -12,7 +12,7 @@ use crate::belief::{Belief, Estimate, Met, Seen, WINDOW};
 use crate::link::{Newest, Weather, link};
 use crate::parts::{Angle, LEAN_WITHIN, Push, Told};
 use crate::reading::{Age, DRIFT, Moment, Pair, Reading, Turn};
-use crate::toy::{FASTEST, Move, Now, Shown, Toy, Trouble, Who, acting, part};
+use crate::toy::{Move, Now, Shown, Toy, Trouble, Who, acting, part};
 use crate::world::{Body, Cart, Finger, Motor, Pole, Side, Truth, World};
 
 #[global_allocator]
@@ -35,7 +35,7 @@ fn weather() -> impl Strategy<Value = Weather> {
 fn trouble() -> impl Strategy<Value = Trouble> {
     prop_oneof![
         3 => weather().prop_map(Trouble::Way),
-        1 => (-FASTEST..=FASTEST).prop_map(Trouble::Drift),
+        1 => any::<i8>().prop_map(Trouble::Drift),
         1 => prop_oneof![0..300_u16, Just(u16::MAX)].prop_map(Trouble::Miss),
     ]
 }
@@ -196,10 +196,10 @@ fn shows(who: Who, schedule: &[(u64, Move)], until: u64) -> Vec<f64> {
         .map(|ms| {
             let now = shows;
             for &(_, happens) in schedule.iter().filter(|&&(at, _)| at == ms) {
-                if let Move::To(to, Trouble::Drift(millionths)) = happens
+                if let Move::To(to, Trouble::Drift(eights)) = happens
                     && to == who
                 {
-                    fast = f64::from(millionths) / 1e6;
+                    fast = 8.0 * f64::from(eights) / 1e6;
                 }
             }
             shows += (1.0 + fast) / 1000.0;
@@ -262,7 +262,7 @@ proptest! {
         }
     }
 
-    /// 3. Two clocks that each drift by up to a thousandth: a time that is brought from one to the other is wrong by at
+    /// 3. Two clocks that each drift by a thousandth or so: a time that is brought from one to the other is wrong by at
     /// most what the reader is told, and that is at most 3 ms and a four-hundredth of the time in which no beat was heard.
     #[test]
     fn clocks(schedule in schedule()) {

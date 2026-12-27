@@ -22,9 +22,9 @@ const LIES: u32 = 2000;
 
 /// What goes wrong on the page while nobody asks for it: in each so many milliseconds, at that one of them.
 const TROUBLES: [(u64, u64, Who, Trouble); 7] = [
-    (u64::MAX, 0, Who::Angle, Trouble::Drift(300)),
-    (u64::MAX, 0, Who::Picture, Trouble::Drift(-800)),
-    (u64::MAX, 0, Who::Push, Trouble::Drift(500)),
+    (u64::MAX, 0, Who::Angle, Trouble::Drift(38)),
+    (u64::MAX, 0, Who::Picture, Trouble::Drift(-100)),
+    (u64::MAX, 0, Who::Push, Trouble::Drift(62)),
     // One picture is overtaken by the next three.
     (900, 400, Who::Picture, Trouble::Way(Weather::Hold(120))),
     (1300, 700, Who::Picture, Trouble::Way(Weather::Lose(2))),
