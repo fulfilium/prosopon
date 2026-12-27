@@ -236,7 +236,6 @@ fn by_name(name: &Hash) -> Vec<u8> {
     name.to_hex().into_bytes()
 }
 
-/// The letter that has names for prints, with the prints of those names up to `limit` bytes in total, and one at least.
 /// What `name` is about: the object that it signs, or itself.
 fn object<'a, E: Schema>(held: &'a Dag<E>, name: &'a Hash) -> &'a Hash {
     match held.get(name) {
@@ -245,6 +244,7 @@ fn object<'a, E: Schema>(held: &'a Dag<E>, name: &'a Hash) -> &'a Hash {
     }
 }
 
+/// The letter that has names for prints, with the prints of those names up to `limit` bytes in total, and one at least.
 /// The keys go first and a signature goes next to its object, so whoever reads this letter can use each change that it
 /// brings.
 ///
