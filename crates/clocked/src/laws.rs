@@ -51,6 +51,38 @@ pub fn allocations<T>(f: impl FnOnce() -> T) -> (T, usize) {
     (out, TAKEN.with(Cell::get) - before)
 }
 
+/// Plays every order of at most `turns` of the `moves` from `state`. `check` sees each state with the moves that led to
+/// it, and `state` first, with none.
+pub fn every_order<S: Clone, T: Copy>(
+    state: &S,
+    moves: &[T],
+    turns: usize,
+    play: &impl Fn(&mut S, T),
+    check: &mut impl FnMut(&S, &[T]),
+) {
+    fn from<S: Clone, T: Copy>(
+        state: &S,
+        moves: &[T],
+        turns: usize,
+        play: &impl Fn(&mut S, T),
+        check: &mut impl FnMut(&S, &[T]),
+        played: &mut Vec<T>,
+    ) {
+        check(state, played);
+        if played.len() == turns {
+            return;
+        }
+        for &turn in moves {
+            let mut next = state.clone();
+            played.push(turn);
+            play(&mut next, turn);
+            from(&next, moves, turns, play, check, played);
+            played.pop();
+        }
+    }
+    from(state, moves, turns, play, check, &mut Vec::new());
+}
+
 /// One side of [`agree`]: a machine, how the common input becomes its input, and how its output and what is observed
 /// of it become the common ones.
 pub struct Shape<M, I, O, V> {
