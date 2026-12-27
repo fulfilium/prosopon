@@ -1,13 +1,15 @@
 //! What the line to a holder of a page's store means, as `web/src/prosopon/line.ts` gives it in the browser. The page says
 //! what a holder lacks, as one letter that it replaces. One letter is under way at a time. Once
-//! it is done the newest one goes; after a refusal, or no answer, nothing goes until the page speaks again. A line that
-//! opens again sends again, since nobody knows what became of what went before.
+//! it is done, or refused when the page says something newer, the newest one goes; after a refusal of what the page still
+//! says, or no answer, nothing goes until the page speaks again. A line that opens again sends again, since nobody knows
+//! what became of what went before. Another source for the same holder opens a line of its own.
 //!
 //! The device is one holder, and its line is the [`Store`](crate::store::Store). Where a letter to any other goes, and
 //! where that holder's letters come from, is the [`Mail`](crate::Mail) that the application gives.
 
 use prosopon::{Input, Keeping, Root, Thing};
-use viewtree::page::{Source, Syncing, Telling, Undo};
+use viewtree::gap::Unkept;
+use viewtree::live::{Source, Syncing, Telling, Undo};
 use viewtree::state::Holder;
 use viewtree::{Handle, Whose};
 
@@ -50,9 +52,9 @@ enum Letter {
 
 enum Stream {
     Closed,
-    /// It listens, and is not open yet or was lost.
-    Silent,
-    Open(Post),
+    /// It listens for this source, and is not open yet or was lost.
+    Silent(Handle),
+    Open(Handle, Post),
 }
 
 enum Post {
@@ -73,6 +75,7 @@ enum Post {
 pub(crate) enum Posted {
     Done,
     Refused(String),
+    Unkept(Unkept),
     Unreached,
 }
 
@@ -110,18 +113,42 @@ impl<F> Line<F> {
     }
 
     fn opens(&mut self) {
-        self.openings += 1;
-        self.stream = Stream::Open(Post::Idle);
+        match self.stream {
+            Stream::Silent(ask) | Stream::Open(ask, _) => {
+                self.openings += 1;
+                self.stream = Stream::Open(ask, Post::Idle);
+            }
+            Stream::Closed => {}
+        }
+    }
+
+    fn loses(&mut self) {
+        match self.stream {
+            Stream::Silent(ask) | Stream::Open(ask, _) => self.stream = Stream::Silent(ask),
+            Stream::Closed => {}
+        }
+    }
+
+    /// Whether it listens for another source than `ask`.
+    fn listens_for_another(&self, ask: Handle) -> bool {
+        match self.stream {
+            Stream::Silent(of) | Stream::Open(of, _) => of != ask,
+            Stream::Closed => false,
+        }
     }
 
     /// The letter that goes next and which it is, if none is under way and the page says anything.
     fn next(&self) -> Option<(usize, Vec<Root>)> {
         match (&self.stream, &self.told) {
-            (Stream::Open(Post::Idle), Letter::Tells { nth, letter, .. }) if !letter.is_empty() => {
+            (Stream::Open(_, Post::Idle), Letter::Tells { nth, letter, .. })
+                if !letter.is_empty() =>
+            {
                 Some((*nth, letter.clone()))
             }
             (
-                Stream::Open(Post::Idle | Post::Going { .. }) | Stream::Closed | Stream::Silent,
+                Stream::Open(_, Post::Idle | Post::Going { .. })
+                | Stream::Closed
+                | Stream::Silent(_),
                 _,
             ) => None,
         }
@@ -129,23 +156,28 @@ impl<F> Line<F> {
 
     /// The letter `nth` goes in so many requests, in the opening that it returns.
     fn goes(&mut self, nth: usize, letter: &[Root], left: usize) -> usize {
-        self.stream = Stream::Open(Post::Going {
-            nth,
-            things: letter.iter().map(|root| root.thing.clone()).collect(),
-            left,
-            word: Posted::Done,
-        });
+        if let Stream::Open(_, post) = &mut self.stream {
+            *post = Post::Going {
+                nth,
+                things: letter.iter().map(|root| root.thing.clone()).collect(),
+                left,
+                word: Posted::Done,
+            };
+        }
         self.openings
     }
 
     /// Hears word of one request of the letter that went out in `opening`. Word from an earlier opening says nothing.
     fn hears(&mut self, opening: usize, heard: Posted) -> Option<Settled> {
-        let Stream::Open(Post::Going {
+        let Stream::Open(_, post) = &mut self.stream else {
+            return None;
+        };
+        let Post::Going {
             nth,
             things,
             left,
             word,
-        }) = &mut self.stream
+        } = post
         else {
             return None;
         };
@@ -162,7 +194,7 @@ impl<F> Line<F> {
             things: std::mem::take(things),
             word: word.clone(),
         };
-        self.stream = Stream::Open(Post::Idle);
+        *post = Post::Idle;
         Some(settled)
     }
 
@@ -180,7 +212,7 @@ impl<F> Line<F> {
         F: PartialEq,
     {
         match (&self.stream, &self.carrier) {
-            (Stream::Silent | Stream::Open(_), Carrier::Other(mail)) => mail.from == *from,
+            (Stream::Silent(_) | Stream::Open(..), Carrier::Other(mail)) => mail.from == *from,
             (Stream::Closed, _) | (_, Carrier::Device(_)) => false,
         }
     }
@@ -188,7 +220,7 @@ impl<F> Line<F> {
     /// Whether it needs the network.
     pub(super) fn connects(&self) -> bool {
         match (&self.stream, &self.carrier) {
-            (Stream::Silent | Stream::Open(_), Carrier::Other(_)) => true,
+            (Stream::Silent(_) | Stream::Open(..), Carrier::Other(_)) => true,
             (Stream::Closed, _) | (_, Carrier::Device(_)) => false,
         }
     }
@@ -196,7 +228,7 @@ impl<F> Line<F> {
     /// What it told the page of its device, while it listens to it.
     pub(super) fn device(&mut self) -> Option<&mut Known> {
         match (&self.stream, &mut self.carrier) {
-            (Stream::Silent | Stream::Open(_), Carrier::Device(known)) => Some(known),
+            (Stream::Silent(_) | Stream::Open(..), Carrier::Device(known)) => Some(known),
             (Stream::Closed, _) | (_, Carrier::Other(_)) => None,
         }
     }
@@ -238,6 +270,15 @@ impl<W: World> System<W> {
                 self.tells(who, ask, &holder, letter, way);
                 Listener::Line(holder)
             }
+            Source::Store(Telling {
+                holder,
+                syncing: Syncing::Listen { letter: _ },
+            }) => {
+                self.tells(who, ask, &holder, Vec::new(), way);
+                let ring = Ring::Online;
+                self.alarm(self.now + TRIES, Alarm { who, ask, ring });
+                Listener::Line(holder)
+            }
         };
         if let Some((open, _)) = self.place(who).open() {
             open.listeners.insert(ask, listener);
@@ -252,6 +293,12 @@ impl<W: World> System<W> {
         letter: Vec<Root>,
         way: &Way<W>,
     ) {
+        if self
+            .line(who, holder)
+            .is_some_and(|line| line.listens_for_another(ask))
+        {
+            self.closes(who, holder);
+        }
         let carrier = |world: &W| match holder {
             Holder::Device => Carrier::Device(Known::new()),
             Holder::Other(name) => Carrier::Other(world.mail(who, name, way)),
@@ -271,7 +318,7 @@ impl<W: World> System<W> {
             letter,
         };
         if let Stream::Closed = line.stream {
-            line.stream = Stream::Silent;
+            line.stream = Stream::Silent(ask);
             match (&mut line.carrier, &open.device) {
                 (Carrier::Other(_), _) => self.dial(who, holder),
                 (Carrier::Device(known), sight) => {
@@ -303,21 +350,28 @@ impl<W: World> System<W> {
             return;
         };
         let mut closed = Vec::new();
-        for (holder, line) in &mut open.lines {
-            if let (Letter::None, Stream::Silent | Stream::Open(_)) = (&line.told, &line.stream) {
-                line.stream = Stream::Closed;
+        for (holder, line) in &open.lines {
+            if let (Letter::None, Stream::Silent(_) | Stream::Open(..)) = (&line.told, &line.stream)
+            {
                 closed.push(holder.clone());
             }
         }
         for holder in closed {
-            self.place(who).down.retain(|coming| match coming {
-                Coming::Letter(from, _) => *from != holder,
-                Coming::Frame(..) | Coming::Reading(..) => true,
-            });
-            self.mail.retain(|(of, word)| {
-                *of != who || !matches!(word, Word::Line(on, _) if *on == holder)
-            });
+            self.closes(who, &holder);
         }
+    }
+
+    /// Closes the line to `holder`, and drops what was on its way on it.
+    fn closes(&mut self, who: W::Who, holder: &Holder) {
+        if let Some(line) = self.line(who, holder) {
+            line.stream = Stream::Closed;
+        }
+        self.place(who).down.retain(|coming| match coming {
+            Coming::Letter(from, _) => from != holder,
+            Coming::Frame(..) | Coming::Reading(..) => true,
+        });
+        self.mail
+            .retain(|(of, word)| *of != who || !matches!(word, Word::Line(on, _) if on == holder));
     }
 
     /// Makes the connection on which the letters of `holder` come.
@@ -393,25 +447,29 @@ impl<W: World> System<W> {
                 self.says(who, holder, prosopon::Line::Heard { things }, whose);
             }
             Hears::Lost => {
-                line.stream = Stream::Silent;
+                line.loses();
                 self.fails(who, holder, |ask| OfHolder::Unreached { ask });
             }
             Hears::Posted { opening, word } => {
                 let Some(Settled { nth, things, word }) = line.hears(opening, word) else {
                     return;
                 };
+                let newer = self
+                    .line(who, holder)
+                    .is_some_and(|line| line.moved_on(nth));
                 match word {
                     Posted::Done => {
                         self.says(who, holder, prosopon::Line::Took { things }, Whose::Person);
-                        if self
-                            .line(who, holder)
-                            .is_some_and(|line| line.moved_on(nth))
-                        {
+                        if newer {
                             self.post(who, holder);
                         }
                     }
+                    Posted::Refused(_) | Posted::Unkept(_) if newer => self.post(who, holder),
                     Posted::Refused(words) => {
                         self.fails(who, holder, |ask| OfHolder::Refused { ask, words });
+                    }
+                    Posted::Unkept(why) => {
+                        self.fails(who, holder, |ask| OfHolder::Unkept { ask, why });
                     }
                     Posted::Unreached => {
                         self.fails(who, holder, |ask| OfHolder::Unreached { ask });
@@ -484,17 +542,12 @@ impl<W: World> System<W> {
     }
 
     fn gives_the_device(&mut self, who: W::Who, opening: usize, letter: &[Root]) {
-        let Some(keeping) = self.keep(who, Whose::Outside, letter, &[]) else {
+        let Some(keeping) = self.keep(who, letter, &[]) else {
             return;
         };
         let word = match keeping {
             Keeping::Kept => Posted::Done,
-            Keeping::NoRoom => {
-                Posted::Refused("Not kept: this device has no room left.".to_owned())
-            }
-            Keeping::Barred => Posted::Refused(
-                "Not kept: this browser does not let the page keep anything.".to_owned(),
-            ),
+            Keeping::Unkept(why) => Posted::Unkept(why),
         };
         self.tells_line(who, &Holder::Device, Hears::Posted { opening, word });
         self.look_at_the_device(self.world.device(who));

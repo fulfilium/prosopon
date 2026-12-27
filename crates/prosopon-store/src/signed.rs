@@ -19,7 +19,8 @@ use prodrome::schema::Schema;
 use prodrome::sign::{Checks, KeyAdded, Proof, PublicKey, Registrar, Secret};
 use prodrome::snapshot::{Attestation, attest};
 use prosopon::kept::{Line, Root, Thing};
-use viewtree::replica::{Heads, Own, Store};
+use viewtree::Whose;
+use viewtree::replica::{Heads, Joined, Own, Store};
 use viewtree::state::{Holder, Kept, ObjectKey, Said, Standing};
 
 use crate::shelf::{Recorded, Written, after, hashes, made, named};
@@ -235,6 +236,14 @@ fn by_name(name: &Hash) -> Vec<u8> {
     name.to_hex().into_bytes()
 }
 
+/// What `name` is about: the object that it signs, or itself.
+fn object<'a, E: Schema>(held: &'a Dag<E>, name: &'a Hash) -> &'a Hash {
+    match held.get(name) {
+        Some(Envelope::Signed(signed)) => &signed.object,
+        _ => name,
+    }
+}
+
 /// The letter that has names for prints, with the prints of those names up to `limit` bytes in total, and one at least.
 /// The keys go first and a signature goes next to its object, so whoever reads this letter can use each change that it
 /// brings.
@@ -248,10 +257,7 @@ fn carry<E: Schema>(held: &Dag<E>, letter: Letter, limit: usize) -> Result<Lette
     // The names come parents first, and the sort is stable: a signature stays after its object. The object of one whose
     // object went before has no place, and comes first. No change rests on the key that proves it.
     order.sort_by_key(|name| {
-        let object = match held.get(name) {
-            Some(Envelope::Signed(signed)) => &signed.object,
-            _ => *name,
-        };
+        let object = object(held, name);
         let begins = matches!(
             held.get(object),
             Some(Envelope::Genesis(_) | Envelope::KeyAdded(_))
@@ -348,16 +354,14 @@ impl<R: Recorded> Shelf<R> {
     /// The store that `genesis` begins, as `writer` has it. `first` has the objects that every program of this person
     /// makes again. `roots` are the other keys that the shelf trusts to say whose a key is: it reads under each of them
     /// and under the writer's. `others` are the keys whose reports are believed.
-    ///
-    /// # Errors
-    /// The schema cannot be admitted.
     pub fn new(
+        vocabulary: <R::Kind as Schema>::Vocabulary,
         writer: Writer,
         genesis: Genesis,
         first: impl IntoIterator<Item = Envelope<R::Kind>>,
         roots: impl IntoIterator<Item = PublicKey>,
         others: impl IntoIterator<Item = PublicKey>,
-    ) -> Result<Self, String> {
+    ) -> Self {
         let genesis = Envelope::Genesis(genesis);
         let roots: BTreeSet<PublicKey> = roots.into_iter().chain([writer.root.clone()]).collect();
         let unheard = || Other {
@@ -366,7 +370,7 @@ impl<R: Recorded> Shelf<R> {
             part: Part::new(&roots),
         };
         let mut shelf = Self {
-            vocabulary: R::vocabulary()?,
+            vocabulary,
             genesis: seal_hash(&genesis),
             writer,
             held: Part::new(&roots),
@@ -380,7 +384,7 @@ impl<R: Recorded> Shelf<R> {
         let first = first.map(|object| (seal_hash(&object), object)).collect();
         shelf.held.grow(first, &shelf.checks);
         shelf.follow();
-        Ok(shelf)
+        shelf
     }
 
     /// This program, as a holder of another person's store.
@@ -477,12 +481,26 @@ impl<R: Recorded> Shelf<R> {
         let names = self.held.dag.objects().keys();
         let texts = names
             .filter(|name| !self.kept.contains(name))
-            .filter_map(|name| self.held.dag.print(name).map(Thing::from));
+            .filter_map(|name| {
+                let print = self.held.dag.print(name)?;
+                Some(Root::of(self.whose(name), print.into()))
+            });
         let reports = self.others.iter().filter_map(|(key, other)| {
             let new = other.exchange.peer.names() - &other.kept;
-            (!new.is_empty()).then(|| has(key, &new))
+            (!new.is_empty()).then(|| Root::of(Whose::Outside, has(key, &new)))
         });
-        texts.chain(reports).map(Root::from).collect()
+        texts.chain(reports).collect()
+    }
+
+    /// The person's are their own writes, and the signatures of those.
+    fn whose(&self, name: &Hash) -> Whose {
+        let object = object(&self.held.dag, name);
+        let event = self.held.dag.get(object).and_then(Envelope::event);
+        if event.is_some_and(|event| self.wrote(object, event)) {
+            Whose::Person
+        } else {
+            Whose::Outside
+        }
     }
 
     /// Joins letters that came by the line to `by`. A letter that does not read is dropped alone. A report that is
@@ -535,9 +553,11 @@ impl<R: Recorded> Shelf<R> {
 
     /// The person's own writes.
     fn written(&self) -> Result<Vec<Written<'_, R::Kind>>, String> {
-        made(&self.held.dag, |name, event| {
-            *event.actor() == self.writer.actor && self.held.proves(&self.writer.root, name)
-        })
+        made(&self.held.dag, |name, event| self.wrote(name, event))
+    }
+
+    fn wrote(&self, name: &Hash, event: &R::Kind) -> bool {
+        *event.actor() == self.writer.actor && self.held.proves(&self.writer.root, name)
     }
 
     /// Those of [`Shelf::by`] that stand. No later write that `root` proves replaced them. There are two
@@ -600,12 +620,16 @@ impl<R: Recorded> Store for Shelf<R> {
                 .map_err(words)?;
             let signed = letter.map(|letter| letter.sign(&self.writer.secret, key).print());
             let letters = letters.entry(by).or_default();
-            letters.extend(signed.map(|print| Root::from(Thing::from(print))));
+            letters.extend(signed.map(|print| Root::of(Whose::Person, print.into())));
         }
         Ok(letters)
     }
 
-    fn join(&mut self, from: &Holder, answer: &Line) -> Result<(), String> {
+    fn gives(letter: &Vec<Root>) -> bool {
+        !letter.is_empty()
+    }
+
+    fn join(&mut self, from: &Holder, answer: &Line) -> Result<Joined, String> {
         if let Line::Opened { .. } = answer {
             self.strangers.retain(|_, stranger| stranger.by != *from);
             for (_, exchange) in self.exchanges(from) {
@@ -635,7 +659,10 @@ impl<R: Recorded> Store for Shelf<R> {
                 }
             }
         }
-        Ok(())
+        Ok(match answer {
+            Line::Took { .. } => Joined::Took,
+            Line::Opened { .. } | Line::Heard { .. } => Joined::Brought,
+        })
     }
 
     fn own(&self) -> Result<Vec<Own<R::Event>>, String> {

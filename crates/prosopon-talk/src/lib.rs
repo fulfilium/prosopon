@@ -25,7 +25,7 @@ use viewtree::replica::{Folds as _, Store as _};
 use viewtree::state::{Holder, Part};
 use viewtree::{Node, Program};
 
-use crate::pair::{Pair, Said, Side, words};
+use crate::pair::{Pair, Said, Side, vocabulary, words};
 
 /// The letters that wait for a press.
 const WAITING: usize = 20;
@@ -100,7 +100,7 @@ impl Talk {
     fn new(seeds: &[String; 3], messages: usize) -> Result<Talk, String> {
         let pair = Pair::new(seeds)?;
         let whole = written(
-            &Said::vocabulary()?,
+            &vocabulary()?,
             pair.first()?,
             seal_hash(&Envelope::<Declared>::Genesis(pair.start.clone())),
             [pair.secret(Side::Ada), pair.secret(Side::Bo)],
@@ -130,7 +130,8 @@ impl Talk {
 
     fn keep(&mut self) -> Result<(), String> {
         let things = said_to(&self.ada, &Holder::Device)?;
-        self.ada.join(&Holder::Device, &Line::Took { things })
+        self.ada.join(&Holder::Device, &Line::Took { things })?;
+        Ok(())
     }
 
     /// The next letter comes: it is joined, and what it brought is kept.

@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use prosopon::{Device, Input, Keeping, Name, Root, Thing};
 use viewtree::Whose;
 use viewtree::asks::Handle;
+use viewtree::gap::Unkept;
 
 use crate::page::Told;
 use crate::system::Hears;
@@ -76,16 +77,21 @@ impl Store {
 
     /// Holds `roots`, with what each rests on, and lets go the roots `instead`: all of it or nothing. A full device can
     /// still let go.
-    pub(crate) fn keep(&mut self, whose: Whose, roots: &[Root], instead: &[Name]) -> Keeping {
+    pub(crate) fn keep(&mut self, roots: &[Root], instead: &[Name]) -> Keeping {
         match (self.keeping, roots, instead) {
             (_, [], []) => return Keeping::Kept,
-            (Keeping::NoRoom, [], _) | (Keeping::Kept, ..) => {}
-            (refusal @ (Keeping::NoRoom | Keeping::Barred), ..) => return refusal,
+            (Keeping::Unkept(Unkept::NoRoom), [], _) | (Keeping::Kept, ..) => {}
+            (refusal @ Keeping::Unkept(_), ..) => return refusal,
         }
         for name in instead {
             self.roots.remove(name);
         }
-        for Root { thing, rests } in roots {
+        for Root {
+            thing,
+            whose,
+            rests,
+        } in roots
+        {
             let all: Vec<&Thing> = std::iter::once(thing).chain(rests).collect();
             self.roots
                 .entry(thing.name())
@@ -95,9 +101,9 @@ impl Store {
                 let held = self
                     .things
                     .entry(thing.name())
-                    .or_insert_with(|| (whose, thing.clone()));
-                if whose == Whose::Person {
-                    held.0 = whose;
+                    .or_insert_with(|| (*whose, thing.clone()));
+                if *whose == Whose::Person {
+                    held.0 = Whose::Person;
                 }
             }
         }
@@ -130,9 +136,11 @@ impl Store {
 
     fn sight(&self) -> Sight {
         match (self.keeping, self.database) {
-            (Keeping::Barred, _) => Sight::Barred,
-            (Keeping::NoRoom, Database::None) => Sight::Full,
-            (Keeping::NoRoom, Database::Made) | (Keeping::Kept, _) => Sight::Sees(self.known()),
+            (Keeping::Unkept(Unkept::Barred), _) => Sight::Barred,
+            (Keeping::Unkept(Unkept::NoRoom), Database::None) => Sight::Full,
+            (Keeping::Unkept(Unkept::NoRoom), Database::Made) | (Keeping::Kept, _) => {
+                Sight::Sees(self.known())
+            }
         }
     }
 

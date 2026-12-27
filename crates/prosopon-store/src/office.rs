@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use prodrome::dag::Dag;
 use prodrome::event::Hash;
 use prodrome::exchange::Peer;
+use prodrome::schema::Schema;
 use prodrome_wasm_exports::Replica;
 use serde::{Deserialize, Serialize};
 use viewtree::replica::Store as _;
@@ -57,7 +58,7 @@ enum Sends {
 /// # use prodrome::event::{EventKind, canonical, mk_created};
 /// # use prodrome::literal::Datetime;
 /// # use prodrome::reference::Todo;
-/// # use prodrome::schema::{Schema, both::Both, side::Side};
+/// # use prodrome::schema::{both::Both, side::Side};
 /// # use prosopon_store::{office::Office, shelf::Recorded};
 /// # use viewtree::state::{Part, Writers};
 /// # struct Titles;
@@ -71,9 +72,6 @@ enum Sends {
 /// # }
 /// impl Recorded for Titles {
 ///     type Kind = Composed<Todo>;
-///     fn vocabulary() -> Result<<Self::Kind as Schema>::Vocabulary, String> {
-///         composed::vocabulary::<Todo>().map_err(|e| e.to_string())
-///     }
 ///     fn print(title: &String, at: Datetime, by: &str) -> Result<String, String> {
 ///         let made = mk_created::<Todo>(title, at, by, title, "").map_err(|e| e.to_string())?;
 ///         Ok(canonical(&Both::<_, D>::of(Side::Left(made))))
@@ -88,7 +86,8 @@ enum Sends {
 ///         }
 ///     }
 /// }
-/// let mut office = Office::<Titles>::open("shop", "ada", 0, ["milk".to_owned()])?;
+/// let vocabulary = composed::vocabulary::<Todo>().map_err(|e| e.to_string())?;
+/// let mut office = Office::<Titles>::open(&vocabulary, "shop", "ada", 0, ["milk".to_owned()])?;
 /// let empty = "Letter(report=Begin(both=(), more=()), prints=())";
 /// let answer = office.send(&format!(r#"{{"letter":"{empty}","readings":[]}}"#))?;
 /// # assert!(answer.contains("milk"));
@@ -109,12 +108,13 @@ impl<R: Recorded> Office<R> {
     /// # Errors
     /// The first objects have no honest print.
     pub fn open(
+        vocabulary: &<R::Kind as Schema>::Vocabulary,
         store: &str,
         actor: &str,
         epoch: u64,
         first: impl IntoIterator<Item = R::Event>,
     ) -> Result<Self, String> {
-        let mut taken = Shelf::new(actor, epoch, &genesis::<R>(store)?)?;
+        let mut taken = Shelf::new(vocabulary, actor, epoch, &genesis::<R>(store)?)?;
         for event in first {
             taken.seal(&event, 0)?;
         }

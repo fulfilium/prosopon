@@ -38,7 +38,7 @@ fn declared() -> [String; 17] {
 #[must_use]
 pub fn typescript() -> String {
     let mut out = module(
-        "// GENERATED FROM crates/prosopon BY `cargo test -p prosopon --test contract`. DO NOT EDIT.\nimport type { Answer, At, Reading, Scroll, Verdicts, Whose } from \"./viewtree\"\n",
+        "// GENERATED FROM crates/prosopon BY `cargo test -p prosopon --test contract`. DO NOT EDIT.\nimport type { Answer, At, Reading, Scroll, Unkept, Verdicts, Whose } from \"./viewtree\"\n",
         declared(),
     );
     out.push_str(&crate::verdict::typescript());

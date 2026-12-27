@@ -85,9 +85,6 @@ impl Part for Said {
 
 impl Recorded for Said {
     type Kind = Declared;
-    fn vocabulary() -> Result<Declaration, String> {
-        Declaration::admit(SCHEMA).map_err(|refusal| refusal.detail)
-    }
     fn print((id, words): &Self::Event, at: Datetime, actor: &str) -> Result<String, String> {
         let at = print_literal(&Value::Datetime(at));
         let words = print_literal(&Value::str(words.as_str()));
@@ -183,8 +180,19 @@ impl Pair {
             letter: LETTER,
         };
         let others = [self.public(side.other())];
-        Shelf::new(writer, self.start.clone(), objects, [], others)
+        Ok(Shelf::new(
+            vocabulary()?,
+            writer,
+            self.start.clone(),
+            objects,
+            [],
+            others,
+        ))
     }
+}
+
+pub(crate) fn vocabulary() -> Result<Declaration, String> {
+    Declaration::admit(SCHEMA).map_err(|refusal| refusal.detail)
 }
 
 fn actor(side: Side) -> Result<Actor, String> {

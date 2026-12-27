@@ -4,6 +4,7 @@
 use prosopon::{Effect, Input, Name, Reply};
 use serde::Serialize;
 use viewtree::asks::Handle;
+use viewtree::gap::Unkept;
 use viewtree::host::Host;
 use viewtree::kit::Reading;
 use viewtree::{Answer, Beside, SubPatch, Text, Whose};
@@ -58,6 +59,7 @@ pub(crate) enum Told {
 pub(crate) enum OfHolder {
     Unreached { ask: Handle },
     Refused { ask: Handle, words: String },
+    Unkept { ask: Handle, why: Unkept },
     Online { ask: Handle },
     Undo { ask: Handle },
 }

@@ -3,7 +3,7 @@
 
 import type { Input } from "../wire/generated/prosopon"
 import type host from "./host"
-import type { Fetching, Handle, Holder, Source, Syncing, Whose } from "../wire/generated/viewtree"
+import type { Fetching, Handle, Holder, Source, Syncing, Unkept, Whose } from "../wire/generated/viewtree"
 import effects from "./effects"
 import names from "./names"
 import scroll from "./scroll"
@@ -131,9 +131,10 @@ export namespace sources {
   }
 
   // What the source of a page runtime (`viewtree::page`, `viewtree::reads`) says: an answer, with its text beside it and the
-  // instant it was heard; the server answering that it will not, in its words (a status below 500); the server not
-  // answering (a status of 500 or more, or no response); and the network coming back.
-  export type Stored = { readonly type: "Stored"; readonly ask: Handle; readonly body: Uint8Array; readonly at: number; readonly whose: Store["whose"] } | { readonly type: "Refused"; readonly ask: Handle; readonly words: string } | { readonly type: "Unreached" | "Online"; readonly ask: Handle }
+  // instant it was heard; the server answering that it will not, in its words (a status below 500); this device taking
+  // nothing of what it was to keep, and why; the server not answering (a status of 500 or more, or no response); and the
+  // network coming back.
+  export type Stored = { readonly type: "Stored"; readonly ask: Handle; readonly body: Uint8Array; readonly at: number; readonly whose: Store["whose"] } | { readonly type: "Refused"; readonly ask: Handle; readonly words: string } | { readonly type: "Unkept"; readonly ask: Handle; readonly why: Unkept } | { readonly type: "Unreached" | "Online"; readonly ask: Handle }
 
   // Calls its argument once there may be something new to read, and returns what cancels that.
   export type Pause = (then: () => void) => () => void
@@ -173,7 +174,7 @@ export namespace sources {
   // A server that others write to as well.
   const shared: Store = { whose: "Outside", pause: later }
 
-  // A `Wait`: tells once, when the browser is online again or after a while, whichever comes first.
+  // A `Wait` or a `Listen`: tells once, when the browser is online again or after a while, whichever comes first.
   export const online = (ask: Handle, send: (input: Stored) => void): (() => void) => {
     const stop = (): void => {
       removeEventListener("online", back)
@@ -218,7 +219,7 @@ export namespace sources {
   export const store =
     <L>(path: string, from: Store = shared): Holds<L> =>
     (syncing, ask, send) =>
-      syncing.type === "Wait"
+      syncing.type !== "Send"
         ? online(ask, send)
         : converse(
             signal => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ letter: syncing.letter, readings: syncing.readings }), signal }),

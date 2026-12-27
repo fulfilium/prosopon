@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use prosopon::{Asks, Device, Effect, Input, Keeping, Name, Root, Sub, Thing};
 use viewtree::asks::Handle;
+use viewtree::gap::Unkept;
 use viewtree::state::Holder;
 use viewtree::{Answer, SubPatch, Text, Whose};
 
@@ -893,21 +894,10 @@ impl<W: World> System<W> {
             }
             Effect::Keep {
                 ask,
-                whose,
                 roots,
                 instead,
             } => {
-                if whose == Whose::Person {
-                    let all = roots.iter().flat_map(|root| {
-                        std::iter::once(&root.thing)
-                            .chain(&root.rests)
-                            .map(Thing::name)
-                    });
-                    for name in all {
-                        self.tell(who, Told::Wrote(name));
-                    }
-                }
-                let Some(keeping) = self.keep(who, whose, &roots, &instead) else {
+                let Some(keeping) = self.keep(who, &roots, &instead) else {
                     return Meant::Asked;
                 };
                 self.tell(who, Told::Input(Input::Kept { ask, keeping }));
@@ -918,8 +908,8 @@ impl<W: World> System<W> {
                 let keeping = match &self.place(who).page {
                     Shown::Open(open) => match open.device {
                         Sight::Sees(_) => match self.device(who).keeping {
-                            Keeping::Barred => Keeping::Barred,
-                            Keeping::Kept | Keeping::NoRoom => {
+                            barred @ Keeping::Unkept(Unkept::Barred) => barred,
+                            Keeping::Kept | Keeping::Unkept(Unkept::NoRoom) => {
                                 self.device(who).clear();
                                 Keeping::Kept
                             }
@@ -967,19 +957,19 @@ impl<W: World> System<W> {
         }
     }
 
-    /// What the device of `who` answers when their open page keeps `roots` on it.
-    fn keep(
-        &mut self,
-        who: W::Who,
-        whose: Whose,
-        roots: &[Root],
-        instead: &[Name],
-    ) -> Option<Keeping> {
+    /// What the device of `who` answers when their open page keeps `roots` on it. The page is told the name of each thing
+    /// that is the person's.
+    fn keep(&mut self, who: W::Who, roots: &[Root], instead: &[Name]) -> Option<Keeping> {
+        for root in roots.iter().filter(|root| root.whose == Whose::Person) {
+            for thing in std::iter::once(&root.thing).chain(&root.rests) {
+                self.tell(who, Told::Wrote(thing.name()));
+            }
+        }
         let (open, _) = self.place(who).open()?;
         Some(match open.device {
-            Sight::Sees(_) => self.device(who).keep(whose, roots, instead),
-            Sight::Full => Keeping::NoRoom,
-            Sight::Barred => Keeping::Barred,
+            Sight::Sees(_) => self.device(who).keep(roots, instead),
+            Sight::Full => Keeping::Unkept(Unkept::NoRoom),
+            Sight::Barred => Keeping::Unkept(Unkept::Barred),
         })
     }
 

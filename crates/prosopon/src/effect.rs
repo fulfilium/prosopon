@@ -50,11 +50,9 @@ pub enum Effect<A, P, X> {
     },
     /// Keep `roots` on this device, and no longer the roots called `instead`, as one write: all of it or nothing.
     /// `Input::Kept` answers through `ask` once it is done or cannot be. What no root rests on any more is removed.
-    /// `whose` says what the things are: the person's own, or from outside, as what another sent. The host names a
-    /// thing of the person's to the pages as a write of theirs.
+    /// The host names a thing of the person's to the pages as a write of theirs.
     Keep {
         ask: A,
-        whose: Whose,
         roots: Vec<Root>,
         instead: Vec<Name>,
     },
@@ -140,12 +138,10 @@ impl<A, P, X> Effect<A, P, X> {
             },
             Effect::Keep {
                 ask,
-                whose,
                 roots,
                 instead,
             } => Effect::Keep {
                 ask: f(ask),
-                whose,
                 roots,
                 instead,
             },
@@ -179,15 +175,13 @@ impl<P, X> Answerable for Effect<Handle, P, X> {
     fn answerer(&self) -> Option<Answerer> {
         match self {
             Effect::Timer { ask, .. } => Some(Answerer::Clock(*ask)),
-            Effect::Keep {
-                ask,
-                whose: Whose::Person,
-                ..
-            } => Some(Answerer::Keeping(*ask)),
-            Effect::Keep {
-                whose: Whose::Outside,
-                ..
+            // A keep that only removes is awaited too.
+            Effect::Keep { ask, roots, .. }
+                if roots.is_empty() || roots.iter().any(|root| root.whose == Whose::Person) =>
+            {
+                Some(Answerer::Keeping(*ask))
             }
+            Effect::Keep { .. }
             | Effect::Again { .. }
             | Effect::Rendered { .. }
             | Effect::Get { .. }

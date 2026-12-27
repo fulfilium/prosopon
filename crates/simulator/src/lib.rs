@@ -12,7 +12,7 @@
 //!
 //! A program runs here behind the same JSON as in the browser: it is told inputs as text and its effects and listeners
 //! are read back. `system.rs` says what each effect and each listener of `prosopon` means, in two total matches, and
-//! `system/line.rs` what the line to a holder means, for a page whose state the library keeps ([`viewtree::page`]). A
+//! `system/line.rs` what the line to a holder means, for a page whose state the library keeps ([`viewtree::live`]). A
 //! program with both kinds of source says which of its sources is which with [`Listening`].
 //!
 //! What it leaves out: how long a request or a frame takes other than its place among the other moves, how long a device
@@ -33,7 +33,8 @@ mod world;
 /// The names a printed schedule is written with.
 pub mod prelude {
     pub use crate::{Move::*, Parcel::*};
-    pub use prosopon::Keeping::{Barred, Kept, NoRoom};
+    pub use prosopon::Keeping::{Kept, Unkept};
+    pub use viewtree::gap::Unkept::{Barred, NoRoom};
 }
 
 pub use moves::{Deed, Move, Parcel, schedules};

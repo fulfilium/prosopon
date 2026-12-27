@@ -21,7 +21,7 @@
 // this tab or another, is not finished can still be lost if the tab closes at once; it was then never confirmed.
 
 import type { Device, Effect, Input, Keeping, Name, Named, Root, Thing } from "../wire/generated/prosopon"
-import type { Handle, Whose } from "../wire/generated/viewtree"
+import type { Handle, Unkept, Whose } from "../wire/generated/viewtree"
 import type host from "./host"
 import writes from "./writes"
 
@@ -30,23 +30,17 @@ export namespace device {
   type In = Extract<Input<never, Handle, Handle, Handle>, { readonly type: "Kept" | "Changed" }>
 
   // A root that brings its own bytes, and brings or only names what it rests on.
-  export type Naming = { readonly thing: Named; readonly rests: readonly (Named | Name)[] }
+  export type Naming = { readonly thing: Named; readonly whose: Whose; readonly rests: readonly (Named | Name)[] }
 
   // What came and went. `whose` is the person's if any of it is.
   export type Change = Omit<Extract<In, { readonly type: "Changed" }>, "type" | "ask">
-
-  // What a page says when a keep was refused.
-  export const NOT_KEPT: Record<Exclude<Keeping, "Kept">, string> = {
-    NoRoom: "Not kept: this device has no room left.",
-    Barred: "Not kept: this browser does not let the page keep anything.",
-  }
 
   // Adds the roots and takes away those called `instead`, all or nothing, and answers when it is done or cannot be. Things
   // of the person's are named to `writes`. `Lacks`: a thing that was only named is not held, so nothing was done; keep
   // again and bring them all.
   type Keep = {
-    (roots: readonly Root[], whose: Whose, instead: readonly Name[]): Promise<Keeping>
-    (roots: readonly Naming[], whose: Whose, instead: readonly Name[]): Promise<Keeping | "Lacks">
+    (roots: readonly Root[], instead: readonly Name[]): Promise<Keeping>
+    (roots: readonly Naming[], instead: readonly Name[]): Promise<Keeping | "Lacks">
   }
 
   export type T = {
@@ -192,26 +186,30 @@ export namespace device {
       at.answered()
     }
     return {
-      Keep: (e, at) => void answers(keep(e.roots, e.whose, e.instead), e.ask, at),
+      Keep: (e, at) => void answers(keep(e.roots, e.instead), e.ask, at),
       Forget: (e, at) => void answers(forget(), e.ask, at),
     }
   }
 
-  const refused = (x: unknown): Exclude<Keeping, "Kept"> => (x instanceof DOMException && x.name === "QuotaExceededError" ? "NoRoom" : "Barred")
+  const refused = (x: unknown): Unkept => (x instanceof DOMException && x.name === "QuotaExceededError" ? "NoRoom" : "Barred")
 
   const nameOf = (thing: Named | Name): Name => (typeof thing === "string" ? thing : thing.name)
 
+  // The things that `roots` say are the person's.
+  const persons = (roots: readonly Naming[]): readonly (Named | Name)[] =>
+    roots.flatMap(({ thing, whose, rests }) => (whose === "Person" ? [thing, ...rests] : []))
+
   // Names what the person keeps, so what a box or another source holds of it lets in what waited. After the write is
   // asked for, which the pages that hear the name must not delay.
-  const wrote = (roots: readonly Naming[], whose: Whose): void => {
-    if (whose === "Person") for (const { thing, rests } of roots) [thing, ...rests].forEach(of => writes.wrote(nameOf(of)))
+  const wrote = (roots: readonly Naming[]): void => {
+    for (const of of persons(roots)) writes.wrote(nameOf(of))
   }
 
   // A page that can keep nothing: a private window of some browsers, an address that is neither https nor localhost, or a
   // device too full to make the database.
-  const barred = (why: Exclude<Keeping, "Kept">, name: string, restart: () => void): T => {
-    const keep = (roots: readonly Naming[], whose: Whose): Promise<Exclude<Keeping, "Kept">> => {
-      wrote(roots, whose)
+  const barred = (why: Unkept, name: string, restart: () => void): T => {
+    const keep = (roots: readonly Naming[]): Promise<Unkept> => {
+      wrote(roots)
       return Promise.resolve(why)
     }
     // Nothing was read, but an earlier visit may have left something, so the database is removed, which needs no room.
@@ -284,7 +282,7 @@ export namespace device {
     // For what another tab did since `first`.
     void stirred()
 
-    const write = async (roots: readonly Naming[], whose: Whose, instead: readonly Name[]): Promise<Keeping | "Lacks"> => {
+    const write = async (roots: readonly Naming[], instead: readonly Name[]): Promise<Keeping | "Lacks"> => {
       if (roots.length === 0 && instead.length === 0) return "Kept"
       const all = roots.flatMap(({ thing, rests }) => [thing, ...rests])
       const brought = new Map(all.flatMap(of => (typeof of === "string" ? [] : [[of.name, pieces(bytes(of.thing))]] as const)))
@@ -300,7 +298,7 @@ export namespace device {
           for (const root of instead) relation.delete(under(mark, root))
           for (const { thing, rests } of roots) for (const of of [thing, ...rests]) relation.put(true, [mark, thing.name, nameOf(of)])
           for (const [name, of] of brought) of.forEach((piece, place) => things.put(piece, [mark, name, place]))
-          if (whose === "Person") for (const of of all) things.put(true, [mark, nameOf(of), "person"])
+          for (const of of persons(roots)) things.put(true, [mark, nameOf(of), "person"])
           return markIn(tx)
         })
         if (now.result !== mark) {
@@ -319,11 +317,11 @@ export namespace device {
       void stirred()
       return "Kept"
     }
-    function keep(roots: readonly Root[], whose: Whose, instead: readonly Name[]): Promise<Keeping>
-    function keep(roots: readonly Naming[], whose: Whose, instead: readonly Name[]): Promise<Keeping | "Lacks">
-    function keep(roots: readonly Naming[], whose: Whose, instead: readonly Name[]): Promise<Keeping | "Lacks"> {
-      const kept = write(roots, whose, instead)
-      wrote(roots, whose)
+    function keep(roots: readonly Root[], instead: readonly Name[]): Promise<Keeping>
+    function keep(roots: readonly Naming[], instead: readonly Name[]): Promise<Keeping | "Lacks">
+    function keep(roots: readonly Naming[], instead: readonly Name[]): Promise<Keeping | "Lacks"> {
+      const kept = write(roots, instead)
+      wrote(roots)
       return kept
     }
 

@@ -14,6 +14,7 @@ use proptest::prelude::*;
 use prosopon::kept::{Line, Thing};
 use prosopon_store::shelf::Recorded;
 use prosopon_store::signed::{Shelf, Writer, added, meet, person};
+use viewtree::Whose;
 use viewtree::replica::Store as _;
 use viewtree::state::{Holder, Kept, ObjectKey, Part, Said, Standing, Writers};
 
@@ -42,14 +43,14 @@ impl<const ELSEWHERE: bool> Part for Notes<ELSEWHERE> {
 
 impl<const ELSEWHERE: bool> Notes<ELSEWHERE> {
     const NOTED: &str = if ELSEWHERE { "Seen" } else { "Noted" };
+
+    fn vocabulary() -> Declaration {
+        Declaration::admit(&SCHEMA.replace("Noted", Self::NOTED)).expect("admits")
+    }
 }
 
 impl<const ELSEWHERE: bool> Recorded for Notes<ELSEWHERE> {
     type Kind = Declared;
-    fn vocabulary() -> Result<Declaration, String> {
-        let schema = SCHEMA.replace("Noted", Self::NOTED);
-        Declaration::admit(&schema).map_err(|refusal| refusal.detail)
-    }
     fn print((place, words): &Self::Event, at: Datetime, actor: &str) -> Result<String, String> {
         let at = print_literal(&Value::Datetime(at));
         let noted = Self::NOTED;
@@ -103,7 +104,14 @@ fn cut(me: char, them: &[char], letter: usize) -> Here {
         .map(|(actor, of)| (Actor::new(actor).expect("an actor"), secret(of).public()));
     let first = added(&begun(), &secret('a'), &keys);
     let others = them.iter().map(|them| secret(*them).public());
-    Shelf::new(writer(me, letter), begun(), first, [], others).expect("the schema admits")
+    Shelf::new(
+        Notes::<false>::vocabulary(),
+        writer(me, letter),
+        begun(),
+        first,
+        [],
+        others,
+    )
 }
 
 fn shelf(me: char, them: &[char]) -> Here {
@@ -180,7 +188,14 @@ fn talk<const E: bool>(one: &mut Here, other: &mut Shelf<Notes<E>>) -> usize {
 fn what_a_letter_brought_can_be_read_before_the_next() {
     let mut ada = cut('b', &['c'], 3 << 10);
     let them = [secret('b').public()];
-    let mut bo: Here = Shelf::new(writer('c', LIMIT), begun(), [], [], them).expect("admits");
+    let mut bo: Here = Shelf::new(
+        Notes::<false>::vocabulary(),
+        writer('c', LIMIT),
+        begun(),
+        [],
+        [],
+        them,
+    );
     for n in 0..60 {
         note(&mut ada, &format!("place {n}"), &"x".repeat(600));
     }
@@ -334,8 +349,14 @@ fn a_write_the_device_keeps_goes_after_the_page_is_loaded_again() {
 fn two_programs_that_share_nothing_end_each_exchange() {
     let elsewhere = mk_genesis("elsewhere", &"1".repeat(32)).expect("a genesis");
     let them = [secret('b').public()];
-    let mut eve: Shelf<Notes<true>> =
-        Shelf::new(writer('d', LIMIT), elsewhere, [], [], them).expect("admits");
+    let mut eve: Shelf<Notes<true>> = Shelf::new(
+        Notes::<true>::vocabulary(),
+        writer('d', LIMIT),
+        elsewhere,
+        [],
+        [],
+        them,
+    );
     let mut ada = shelf('b', &['d']);
     note(&mut ada, "door", "closed");
     for _ in 0..3 {
@@ -467,6 +488,30 @@ proptest! {
         prop_assert_eq!(again.held(), both[0].held());
         prop_assert_eq!(standings(&again), standings(&both[0]));
         prop_assert!(things.is_empty() || says(&again, &Holder::Device).is_empty());
+    }
+}
+
+/// Another tab of Ada's shows what she wrote as hers, and what Bo wrote as a reading.
+#[test]
+fn what_the_device_is_to_keep_says_whose_it_is() {
+    let (mut ada, mut bo) = (shelf('b', &['c']), shelf('c', &['b']));
+    note(&mut ada, "door", "open");
+    note(&mut bo, "gate", "shut");
+    talk(&mut ada, &mut bo);
+    let own = |shelf: &Here| -> Vec<Thing> {
+        let roots = shelf.letters().expect("read").remove(&Holder::Device);
+        let own = roots
+            .into_iter()
+            .flatten()
+            .filter(|root| root.whose == Whose::Person);
+        own.map(|root| root.thing).collect()
+    };
+    let (ada, bo) = (own(&ada), own(&bo));
+    // A write and its signature.
+    assert_eq!((ada.len(), bo.len()), (2, 2));
+    for (own, words) in [(&ada, "open"), (&bo, "shut")] {
+        let says = |thing: &Thing| thing.text().is_ok_and(|text| text.contains(words));
+        assert!(own.iter().any(says), "{own:?}");
     }
 }
 

@@ -75,7 +75,7 @@ fn main() {
         .all_arrives()
         .then([Act(Ada, Write("Hi"))])
         .all_arrives()
-        .then([Device(Ada, NoRoom), Act(Ada, Write("Tea?"))])
+        .then([Device(Ada, Unkept(NoRoom)), Act(Ada, Write("Tea?"))])
         .all_arrives()
         .then([Open(Ada)])
         .all_arrives();
@@ -123,9 +123,11 @@ fn main() {
         .then([Open(Ada)])
         .all_arrives();
     let full = Tape::new()
-        .then([Device(Ada, NoRoom), Open(Ada)])
+        .then([Device(Ada, Unkept(NoRoom)), Open(Ada)])
         .all_arrives()
         .then([Act(Ada, Write("Hi"))])
+        .all_arrives()
+        .then([Wait(5_000)])
         .all_arrives();
 
     let tapes = BTreeMap::from([

@@ -43,9 +43,6 @@ impl Part for Words {
 
 impl Recorded for Words {
     type Kind = Declared;
-    fn vocabulary() -> Result<Declaration, String> {
-        Declaration::admit(SCHEMA).map_err(|refusal| refusal.detail)
-    }
     fn print(words: &String, at: Datetime, actor: &str) -> Result<String, String> {
         let at = print_literal(&Value::Datetime(at));
         let words = print_literal(&Value::str(words.as_str()));
@@ -95,6 +92,7 @@ impl Board {
         let start = mk_genesis("board", &root.public().as_str()[..32]).map_err(words)?;
         let actor = |name| Actor::new(name).map_err(words);
         let keys = [(actor("ada")?, ada.public()), (actor("bo")?, bo.public())];
+        let vocabulary = Declaration::admit(SCHEMA).map_err(|refusal| refusal.detail)?;
         let copy = |name, mine: &Secret, other: &Secret| {
             let writer = Writer {
                 actor: actor(name)?,
@@ -107,7 +105,14 @@ impl Board {
             let first = added(&start, &root, &keys);
             Ok::<_, String>(Side {
                 actor: name,
-                shelf: Shelf::new(writer, start.clone(), first, [], [other.public()])?,
+                shelf: Shelf::new(
+                    vocabulary.clone(),
+                    writer,
+                    start.clone(),
+                    first,
+                    [],
+                    [other.public()],
+                ),
                 draft: String::new(),
             })
         };

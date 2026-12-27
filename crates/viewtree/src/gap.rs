@@ -11,8 +11,8 @@ use std::collections::BTreeSet;
 use crate::Attr::Data;
 use crate::node::{Child, Node};
 use crate::part_view as view;
-use crate::replica::Reach;
-use crate::state::{ObjectKey, Written};
+use crate::replica::Network;
+use crate::state::Written;
 
 /// How long a write may be with no holder before its row says so (ms).
 pub const STILL_TRYING_AFTER: u64 = 10_000;
@@ -23,8 +23,35 @@ pub const OFFLINE_KEPT: &str =
 /// Writes wait for the connection, and only the page holds some of them.
 pub const OFFLINE_UNKEPT: &str =
     "Offline. Your changes go when the connection is back. Keep this page open until then.";
+/// The device answered with what does not read as things of the page's store.
+pub const UNREAD: &str =
+    "This device kept something that this page cannot read, so it may be missing here.";
 /// The press that asks a refused question again, where asking is all it does.
 pub const TRY_AGAIN: &str = "Try again";
+
+/// Why this device took nothing of what it was to keep.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg_attr(
+    feature = "host",
+    derive(prodrome_json::FromJson, serde::Serialize, ts_rs::TS)
+)]
+pub enum Unkept {
+    /// The device has no room for it.
+    NoRoom,
+    /// The browser does not let the page do it.
+    Barred,
+}
+
+impl Unkept {
+    /// What a page says of a write that the device did not take.
+    #[must_use]
+    pub const fn words(self) -> &'static str {
+        match self {
+            Self::NoRoom => "Not kept: this device has no room left.",
+            Self::Barred => "Not kept: this browser does not let the page keep anything.",
+        }
+    }
+}
 
 /// What a row says of its latest write.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,19 +64,19 @@ pub enum Mark<'a> {
 impl<'a> Mark<'a> {
     /// The mark of a row whose latest unsettled write is `write`, at `now` on the page's clock.
     #[must_use]
-    pub fn of(write: Option<&'a Written>, reach: Reach, now: u64) -> Self {
+    pub fn of(write: Option<&'a Written>, network: Network, now: u64) -> Self {
         let Some(Written { at, standing }) = write else {
             return Mark::Quiet;
         };
-        match (standing.refused(), reach) {
+        match (standing.refused(), network) {
             (Some(words), _) => Mark::Refused { words },
-            (None, Reach::Online)
+            (None, Network::Online)
                 if !standing.saved() && now.saturating_sub(*at) > STILL_TRYING_AFTER =>
             {
                 Mark::StillTrying
             }
             // Out of reach, the page's line speaks for every row.
-            (None, Reach::Online | Reach::Offline) => Mark::Quiet,
+            (None, Network::Online | Network::Offline) => Mark::Quiet,
         }
     }
 }
@@ -109,21 +136,6 @@ pub fn offline<K: Ord>(waiting: &BTreeSet<K>, device: &BTreeSet<K>) -> Option<&'
     } else {
         Some(OFFLINE_UNKEPT)
     }
-}
-
-/// The page's line about its writes, which the runtime draws as the last child of the root. `unkept` says why the device
-/// cannot keep one of them, and speaks before all else, because the person can lose the write.
-pub(crate) fn foot<M>(
-    waiting: &BTreeSet<ObjectKey>,
-    device: &BTreeSet<ObjectKey>,
-    unkept: Option<&str>,
-    reach: Reach,
-) -> Node<M> {
-    let words = unkept.or_else(|| match reach {
-        Reach::Online => None,
-        Reach::Offline => offline(waiting, device),
-    });
-    pinned(words.map(|words| view! { P "offline" [words] }))
 }
 
 #[cfg(test)]

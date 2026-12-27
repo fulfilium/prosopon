@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use prosopon::{Device, Effect, Input, Never, Reply, Slot, Thing, sub};
+use prosopon::{Device, Effect, Input, Never, Reply, Root, Slot, Thing, sub};
 use serde::Serialize;
 use serde_json::from_slice;
 use simulator::{Deed, Frame, Mail, Model, Pushed, Reads, World};
@@ -113,8 +113,7 @@ impl Program for Board {
             Msg::Pin(words) => {
                 return vec![Effect::Keep {
                     ask: Asked::Pinned,
-                    whose: Whose::Person,
-                    roots: vec![Thing::from(words.to_owned()).into()],
+                    roots: vec![Root::of(Whose::Person, Thing::from(words.to_owned()))],
                     instead: Vec::new(),
                 }];
             }

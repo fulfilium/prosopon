@@ -1,6 +1,7 @@
 use proptest::prelude::*;
 use prosopon::{Keeping, Never};
 use serde::Serialize;
+use viewtree::gap::Unkept;
 
 /// One thing that happens to a system. A move that names what is not there, as a parcel that arrived already or a page
 /// that is closed, changes nothing, so every list of moves is a schedule.
@@ -73,8 +74,11 @@ pub fn schedules<
             who().prop_map(Parcel::Frame),
         ]
     };
-    let keeping =
-        prop::sample::select(&[Keeping::Kept, Keeping::NoRoom, Keeping::Barred] as &'static [_]);
+    let keeping = prop::sample::select(&[
+        Keeping::Kept,
+        Keeping::Unkept(Unkept::NoRoom),
+        Keeping::Unkept(Unkept::Barred),
+    ] as &'static [_]);
     let one = prop_oneof![
         6 => own,
         12 => parcel().prop_map(Move::Arrive),

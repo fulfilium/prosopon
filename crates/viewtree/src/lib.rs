@@ -13,10 +13,10 @@ pub mod contract;
 pub mod dom;
 pub mod gap;
 #[cfg(feature = "host")]
-#[cfg(feature = "host")]
 pub mod host;
 pub mod kit;
 pub mod laws;
+pub mod live;
 #[cfg(feature = "host")]
 pub mod machine;
 pub mod node;

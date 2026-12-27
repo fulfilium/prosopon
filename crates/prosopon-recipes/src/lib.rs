@@ -16,13 +16,14 @@ use components::{
     Inset, Keyed, Opener, Said, Sheet, Tick, Tone, Typed, action_sheet, button, checkbox, chips,
     choice, column, entry, field, halves, item, label, list, numbered, page, row, rows, section,
 };
+use prodrome::schema::headed::Constructors;
 use prodrome_json::FromJson;
 use prosopon::never::Never;
 use prosopon::{Keeping, Reply, ToastKind};
 use prosopon_store::shelf::{Shelf, Stored};
 use serde::Serialize;
 use viewtree::Handle;
-use viewtree::gap::Mark;
+use viewtree::gap::{Mark, Unkept};
 use viewtree::optic::{Each, Only};
 use viewtree::page::{HostedPage, Page, Writes};
 use viewtree::replica::Computes;
@@ -247,8 +248,10 @@ impl Page for Recipes {
                 let words = match keeping {
                     // Every tab starts again.
                     Keeping::Kept => None,
-                    Keeping::NoRoom => Some("Not forgotten: this device has no room left."),
-                    Keeping::Barred => {
+                    Keeping::Unkept(Unkept::NoRoom) => {
+                        Some("Not forgotten: this device has no room left.")
+                    }
+                    Keeping::Unkept(Unkept::Barred) => {
                         Some("Not forgotten: this browser does not let the page forget.")
                     }
                 };
@@ -576,7 +579,12 @@ fn one(known: &Known<Recipes>, id: &str, recipe: &Recipe, over: &Over) -> Node<A
 
 impl Writes for Recipes {
     fn replica(flags: &Flags) -> <Self as Shared>::Replica {
-        let shelf = Shelf::new(&flags.actor, flags.epoch, &flags.store);
+        let shelf = Shelf::new(
+            &Constructors::default(),
+            &flags.actor,
+            flags.epoch,
+            &flags.store,
+        );
         RecipesReplica {
             store: shelf.expect("the page's own objects"),
             book: Computes::tab(),
@@ -705,7 +713,7 @@ impl RecipesOffice {
         json(
             &things
                 .into_iter()
-                .map(prosopon::Root::from)
+                .map(|thing| prosopon::Root::of(viewtree::Whose::Person, thing))
                 .collect::<Vec<_>>(),
         )
     }
@@ -721,7 +729,7 @@ impl RecipesOffice {
     }
 
     /// Answers a send that was not kept.
-    pub fn refuse(&self, body: &str, words: &str) -> Result<String, String> {
-        self.office.refuse(body, words)
+    pub fn refuse(&self, body: &str, why: &str) -> Result<String, String> {
+        self.office.refuse(body, told::<Unkept>(why)?.words())
     }
 }

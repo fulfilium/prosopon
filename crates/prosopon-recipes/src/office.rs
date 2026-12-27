@@ -1,7 +1,7 @@
 //! The box's store of record. Each tab holds one, over the texts the device
 //! keeps, so every tab of the device has the same box.
 
-use prodrome::schema::headed::Event;
+use prodrome::schema::headed::{Constructors, Event};
 use prosopon::{Device, Thing};
 use prosopon_store::office::Office;
 
@@ -10,7 +10,7 @@ use crate::seeds::seeds;
 
 /// A box that holds the invented recipes and what the device keeps.
 pub fn open(kept: &[Thing]) -> Result<Office<Book>, String> {
-    let mut office = Office::open("recipes", "office", 0, seeds())?;
+    let mut office = Office::open(&Constructors::default(), "recipes", "office", 0, seeds())?;
     office.receive(texts(kept)?)?;
     Ok(office)
 }
@@ -54,6 +54,7 @@ pub fn keeps(event: &Event<Entry>) -> Option<String> {
 mod tests {
     use std::collections::BTreeMap;
 
+    use prodrome::schema::headed::Constructors;
     use prosopon_store::shelf::{Shelf, server};
     use viewtree::replica::Store as _;
     use viewtree::state::Part as _;
@@ -70,7 +71,7 @@ mod tests {
             id: "porridge".to_owned(),
             entry: Entry::Remove,
         };
-        let mut tab = Shelf::<Book>::new("ada", 0, &office.frame(&[])?)?;
+        let mut tab = Shelf::<Book>::new(&Constructors::default(), "ada", 0, &office.frame(&[])?)?;
         tab.seal(&removal, 1)?;
         let sent = tab.letters()?[&server()].clone();
         office.send(&serde_json::json!({ "letter": sent, "readings": [] }).to_string())?;

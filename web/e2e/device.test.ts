@@ -31,8 +31,8 @@ const opens = async (tab: Page, name: string): Promise<void> => {
       const hash = await crypto.subtle.digest("SHA-256", Uint8Array.from(t, (c) => c.charCodeAt(0)));
       return { name: btoa(String.fromCharCode(...new Uint8Array(hash))), thing: btoa(t) };
     }));
-    window.roots = async (texts) => (await named(texts)).map((thing) => ({ thing, rests: [] }));
-    window.keep = async (texts, whose = "Person") => kept.keep(await roots(texts), whose, []);
+    window.roots = async (texts, whose = "Person") => (await named(texts)).map((thing) => ({ thing, whose, rests: [] }));
+    window.keep = async (texts, whose) => kept.keep(await roots(texts, whose), []);
     // Bytes that do not compress, as a recording's do not.
     window.noise = (length) => Array.from({ length }, () => String.fromCharCode(Math.random() * 256)).join("");
     window.said = [];
@@ -45,7 +45,7 @@ const opens = async (tab: Page, name: string): Promise<void> => {
 const keep = (tab: Page, things: readonly string[]): Promise<string> => tab.evaluate(`keep(${JSON.stringify(things)})`);
 /** Keeps `text` as a root, in place of the roots of `instead`. */
 const replace = (tab: Page, text: string, instead: string): Promise<string> =>
-  tab.evaluate(`(async () => kept.keep(await roots([${text}]), "Person", (await named(${instead})).map(({ name }) => name)))()`);
+  tab.evaluate(`(async () => kept.keep(await roots([${text}]), (await named(${instead})).map(({ name }) => name)))()`);
 const shown = (tab: Page): Promise<string[]> => tab.evaluate("[...shown].sort()");
 
 browser.scene("any order and repeat of adds from three tabs is one set, and each tab hears each thing once", async () => {
@@ -115,7 +115,7 @@ browser.scene("an add is there after its tab is closed at once", async () => {
       await opens(tab, "closed");
       await tab.evaluate(`roots([${JSON.stringify(name)} + noise(${length})]).then((things) => { window.things = things; })`);
       // Closed as soon as the task that asks has ended.
-      await tab.evaluate(`new Promise((done) => { void kept.keep(things, "Person", []); setTimeout(done); })`);
+      await tab.evaluate(`new Promise((done) => { void kept.keep(things, []); setTimeout(done); })`);
       await tab.close();
     }
     await opens(browser.page, "closed");
@@ -301,7 +301,7 @@ browser.scene("a replacement is there, and the old is not, after its tab is clos
     await opens(tab, "replaced");
     await tab.evaluate(`(async () => { window.next = await roots(["${n} " + noise(1000000)]); window.old = (await named([...shown])).map(({ name }) => name); })()`);
     // Closed as soon as the task that asks has ended.
-    await tab.evaluate(`new Promise((done) => { void kept.keep(next, "Person", old); setTimeout(done); })`);
+    await tab.evaluate(`new Promise((done) => { void kept.keep(next, old); setTimeout(done); })`);
     await tab.close();
     await opens(browser.page, "replaced");
     assert.deepEqual(await browser.page.evaluate("[...shown].map((t) => [parseInt(t), t.length])"), [[n, 1000002]]);
@@ -344,9 +344,9 @@ browser.scene("what a device kept before there were roots is held, whole and who
 browser.scene("a loop of 4,000,000 bytes is kept and read again", async () => {
   await opens(browser.page, "loop");
   const [spent, kept] = await browser.page.evaluate<[number, string]>(`(async () => {
-    const loop = await roots([noise(4000000)]);
+    const loop = await roots([noise(4000000)], "Outside");
     const from = performance.now();
-    if ((await kept.keep(loop, "Outside", [])) !== "Kept") throw new Error("not kept");
+    if ((await kept.keep(loop, [])) !== "Kept") throw new Error("not kept");
     return [performance.now() - from, loop[0].thing.name];
   })()`);
   await opens(browser.page, "nothing");

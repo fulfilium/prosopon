@@ -6,6 +6,8 @@
 //! 3. A source that is equal is never started again: a slot's starts are the steps its source moved.
 //! 4. A diff is the stops in slot order, then the starts in slot order, and applied it equals the
 //!    subscriptions it was asked for.
+//! 5. The diff of two maps is the map of the diff, when different slots and sources stay different and slots keep their order, so a program that is a
+//!    part of a larger one starts and stops what it would alone.
 
 use proptest::prelude::*;
 use viewtree::node::text;
@@ -87,6 +89,17 @@ proptest! {
             prop_assert_eq!(&host, &Listening::subscriptions(rt.model()));
             prop_assert_eq!(&host, rt.active());
         }
+    }
+
+    #[test]
+    fn a_map_commutes_with_a_diff(one in listeners(), next in listeners()) {
+        let slot = |slot: u8| ("part", slot);
+        let source = |source: u8| u16::from(source) + 1;
+        let alone = one.diff(&next).into_iter().map(|patch| match patch {
+            SubPatch::Start { slot: at, source: from } => SubPatch::Start { slot: slot(at), source: source(from) },
+            SubPatch::Stop { slot: at } => SubPatch::Stop { slot: slot(at) },
+        });
+        prop_assert_eq!(one.clone().map(slot, source).diff(&next.map(slot, source)), alone.collect::<Vec<_>>());
     }
 
     #[test]

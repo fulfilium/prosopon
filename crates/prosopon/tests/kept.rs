@@ -3,6 +3,7 @@
 
 use proptest::prelude::*;
 use prosopon::{Device, Effect, Input, Keeping, Name, Never, Nothing, Root, Thing};
+use viewtree::gap::Unkept;
 use viewtree::host::{Host, Hosted};
 use viewtree::node::{el, text};
 use viewtree::{Beside, Handle, News, Node, Program, Source, Subs, Tag, Whose};
@@ -51,7 +52,7 @@ fn what_the_host_says_is_read_once_and_nothing_else_is() {
         read::<In>(&kept),
         Some(Input::Kept {
             ask: 7,
-            keeping: Keeping::NoRoom
+            keeping: Keeping::Unkept(Unkept::NoRoom)
         })
     ));
 }
@@ -62,17 +63,18 @@ fn a_thing_goes_to_the_host_under_its_sha_256() {
     assert_eq!(
         serde_json::json!(Effect::<u32, serde_json::Value, Never>::Keep {
             ask: 7,
-            whose: Whose::Person,
             roots: vec![Root {
                 thing: Thing::from("abc".to_owned()),
+                whose: Whose::Person,
                 rests: vec![Thing::from(String::new())],
             }],
             instead: vec![Thing::from("abc".to_owned()).name()],
         }),
         serde_json::json!({
-            "type": "Keep", "ask": 7, "whose": "Person",
+            "type": "Keep", "ask": 7,
             "roots": [{
                 "thing": { "name": "ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0=", "thing": "YWJj" },
+                "whose": "Person",
                 "rests": [{ "name": "47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=", "thing": "" }]
             }],
             "instead": ["ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0="]

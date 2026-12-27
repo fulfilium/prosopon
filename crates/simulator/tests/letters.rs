@@ -124,7 +124,7 @@ fn a_page_says_that_its_device_kept_nothing() {
     };
     let writes = Act(Bo, Write("Hi"));
     assert!(!warns(&met().run([writes.clone()]).settle()));
-    assert!(warns(&met().run([Device(Bo, NoRoom), writes])));
+    assert!(warns(&met().run([Device(Bo, Unkept(NoRoom)), writes])));
 }
 
 /// Ada's message reaches the relay before Bo's page is open, so nobody hears it. Bo's first letter says that he has
@@ -156,7 +156,7 @@ fn a_late_letter_does_not_hide_what_a_reload_lost() {
         &Relay,
         &[
             Open(Ada),
-            Device(Bo, NoRoom),
+            Device(Bo, Unkept(NoRoom)),
             Open(Bo),
             Arrive(Request(Bo, 0)),
             Arrive(Answer(Bo, 0)),

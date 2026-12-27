@@ -1,10 +1,10 @@
 // The line to one holder of a page's store whose letters are things to hold (`prosopon_store::signed`): this device, or
 // another person's program behind a relay. It keeps one stream open for as long as the program has something to say to the
-// holder, posts the things of each letter over it, and answers with `Line` of `crates/prosopon/src/kept.rs`.
+// holder or to hear from it, posts the things of each letter over it, and answers with `Line` of `crates/prosopon/src/kept.rs`.
 
 import type { Line, Root, Thing } from "../wire/generated/prosopon"
-import type { Handle, Whose } from "../wire/generated/viewtree"
-import device from "./device"
+import type { Handle, Unkept, Whose } from "../wire/generated/viewtree"
+import type device from "./device"
 import sources from "./sources"
 
 export namespace line {
@@ -16,14 +16,18 @@ export namespace line {
     readonly lost: () => void
   }
 
+  // How another person's program, or what carries to it, refuses a letter, and how this device does.
+  type Refused = { readonly type: "Refused"; readonly words: string }
+  type NotKept = { readonly type: "Unkept"; readonly why: Unkept }
+
   // What became of a post: an `Answer` of `effects.heard` is one.
-  export type Posted = { readonly type: "Done" | "Unreached" } | { readonly type: "Refused"; readonly words: string }
+  export type Posted<No = Refused> = { readonly type: "Done" | "Unreached" } | No
 
   // What brings things to a holder and back. It holds nothing for the page and orders nothing: what is lost is posted
   // again when the stream opens again, and what comes twice is taken once. `post` does not reject, and it settles in a
   // limited time: one letter is posted at a time, so a request that nobody answers holds back every letter after it.
-  export type Carrier = {
-    readonly post: (things: readonly Root[]) => Promise<Posted>
+  export type Carrier<No = Refused> = {
+    readonly post: (things: readonly Root[]) => Promise<Posted<No>>
     readonly listen: (ear: Ear) => () => void
   }
 
@@ -31,10 +35,12 @@ export namespace line {
 
   const utf8 = new TextEncoder()
 
-  export const of = (carrier: Carrier): sources.Holds<readonly Root[]> => {
-    // What the program says now, and nothing while it waits for the network or is gone.
+  const over = <No extends Refused | NotKept>(carrier: Carrier<No>): sources.Holds<readonly Root[]> => {
+    // What the program says now, an empty letter while it only listens, and nothing while it waits for the network or is gone.
     let told: Told | undefined
-    let close: (() => void) | undefined
+    // The open stream, and the source that it was opened for. Another source, such as that of the next talk, opens its own:
+    // it has to hear what the holder has, and nothing that was posted for the one before.
+    let stream: { readonly ask: Handle; readonly close: () => void } | undefined
     // Replaced at each opening, so what was posted before it is not taken for posted after it.
     let opening: { posting: boolean } | undefined
 
@@ -45,7 +51,7 @@ export namespace line {
       const [on, now] = [opening, told]
       if (on === undefined || on.posting || now === undefined || now.letter.length === 0) return
       on.posting = true
-      const posted = await carrier.post(now.letter)
+      const posted: Posted<Refused | NotKept> = await carrier.post(now.letter)
       on.posting = false
       if (on !== opening || told === undefined) return
       switch (posted.type) {
@@ -55,7 +61,12 @@ export namespace line {
           if (told !== now) void post()
           return
         case "Refused":
+          // It refused a letter that the program no longer sends, which says nothing of the one that it sends now.
+          if (told !== now) return post()
           return told.send({ type: "Refused", ask: told.ask, words: posted.words })
+        case "Unkept":
+          if (told !== now) return post()
+          return told.send({ type: "Unkept", ask: told.ask, why: posted.why })
         case "Unreached":
           return told.send({ type: "Unreached", ask: told.ask })
       }
@@ -76,32 +87,38 @@ export namespace line {
       })
       return () => {
         opening = undefined
-        close = undefined
+        stream = undefined
         stop()
       }
     }
 
     return (syncing, ask, send) => {
       if (syncing.type === "Wait") return sources.online(ask, send)
-      const now = { letter: syncing.letter, ask, send }
-      told = now
-      close ??= listen()
+      told = { letter: syncing.type === "Listen" ? [] : syncing.letter, ask, send }
+      if (stream?.ask !== ask) {
+        stream?.close()
+        stream = { ask, close: listen() }
+      }
       void post()
+      const rested = syncing.type === "Listen" ? sources.online(ask, send) : undefined
       return () => {
+        rested?.()
         told = undefined
         // A new letter starts in the same task as the one before it stops, and the stream stands.
-        queueMicrotask(() => told === undefined && close?.())
+        queueMicrotask(() => told === undefined && stream?.close())
       }
     }
   }
 
+  // Another person's program as a holder.
+  export const of = (carrier: Carrier): sources.Holds<readonly Root[]> => over(carrier)
+
   // This device as a holder. What it keeps comes at each opening, and then what another tab kept.
   export const kept = (device_: device.T): sources.Holds<readonly Root[]> =>
-    of({
+    over<NotKept>({
       post: async roots => {
-        // What a page is to keep holds others' things as well as the person's, so another tab shows it as a reading.
-        const keeping = await device_.keep(roots, "Outside", [])
-        return keeping === "Kept" ? { type: "Done" } : { type: "Refused", words: device.NOT_KEPT[keeping] }
+        const keeping = await device_.keep(roots, [])
+        return keeping === "Kept" ? { type: "Done" } : { type: "Unkept", why: keeping }
       },
       listen: ({ opened, heard }) => {
         opened(device_.held.type === "Barred" ? [] : device_.held.things)

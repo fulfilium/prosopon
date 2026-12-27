@@ -5,12 +5,13 @@ use std::collections::BTreeSet;
 
 use components::{By, Message, Reached};
 use prosopon::{Device, Never, Root, Thing};
-use prosopon_talk::letters::{Act, Letters, row, whose};
+use prosopon_talk::letters::{Act, Letters, State, row, whose};
 use prosopon_talk::pair::Side;
 use serde::Serialize;
 use serde_json::json;
 use simulator::{Deed, Frame, Mail, Pushed, Reads, Request, Served, World};
-use viewtree::page::{self, Msg, Paged, Source};
+use viewtree::live::{Live, Source};
+use viewtree::page::{Msg, Paged};
 use viewtree::state::{Holder, Known};
 use viewtree::{Answer, Moment, Text};
 
@@ -126,7 +127,7 @@ pub struct Said {
     words: String,
 }
 
-fn known(model: &page::Model<Letters>) -> &Known<prosopon_talk::letters::State> {
+fn known(model: &Live<State>) -> &Known<State> {
     model.known().expect("the page opened")
 }
 
@@ -134,7 +135,7 @@ impl Reads for Relay {
     type Fact = Said;
     type Reading = Vec<Message>;
 
-    fn facts(&self, model: &page::Model<Letters>) -> BTreeSet<Said> {
+    fn facts(&self, model: &Live<State>) -> BTreeSet<Said> {
         let said = known(model).said.value.iter();
         said.map(|((at, name), said)| Said {
             at: *at,
@@ -145,7 +146,7 @@ impl Reads for Relay {
         .collect()
     }
 
-    fn reads(&self, model: &page::Model<Letters>) -> Vec<Message> {
+    fn reads(&self, model: &Live<State>) -> Vec<Message> {
         let known = known(model);
         let said = known.said.value.iter();
         said.map(|(key, said)| row(key, said, &known.with.value))

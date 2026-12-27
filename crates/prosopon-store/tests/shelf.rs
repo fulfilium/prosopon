@@ -39,11 +39,12 @@ impl Part for Titles {
     }
 }
 
+fn vocabulary() -> <Kind as Schema>::Vocabulary {
+    composed::vocabulary::<Todo>().expect("admits")
+}
+
 impl Recorded for Titles {
     type Kind = Kind;
-    fn vocabulary() -> Result<<Kind as Schema>::Vocabulary, String> {
-        composed::vocabulary::<Todo>().map_err(|e| e.to_string())
-    }
     fn print(event: &String, at: Datetime, actor: &str) -> Result<String, String> {
         let made = mk_created::<Todo>(event, at, actor, event, "").map_err(|e| e.to_string())?;
         Ok(canonical(
@@ -75,6 +76,7 @@ fn reading(shelf: &Shelf<Titles>, computes: &Computes<Shelf<Titles>, Titles>) ->
 
 fn opened() -> Shelf<Titles> {
     Shelf::new(
+        &vocabulary(),
         "ada",
         0,
         &genesis::<Titles>("example.test").expect("a genesis with a plain name prints"),
@@ -234,12 +236,12 @@ fn a_value_the_store_computed_reads_at_its_heads_with_the_writes_it_does_not_cov
 fn a_write_is_still_the_persons_after_a_reload() {
     let mut office = office();
     let frame = office.frame(&[]).expect("frames");
-    let mut before: Shelf<Titles> = Shelf::new("bea", 0, &frame).expect("reads");
+    let mut before: Shelf<Titles> = Shelf::new(&vocabulary(), "bea", 0, &frame).expect("reads");
     before.seal(&"eggs".to_owned(), 5).expect("seals");
     office.send(&sends(&before, &[])).expect("takes");
 
     let frame = office.frame(&[]).expect("frames");
-    let after: Shelf<Titles> = Shelf::new("bea", 0, &frame).expect("reads");
+    let after: Shelf<Titles> = Shelf::new(&vocabulary(), "bea", 0, &frame).expect("reads");
     assert_eq!(keys(&after), keys(&before));
     assert_eq!(read_own(&after, &Computes::tab()), [], "the store has it");
 }
@@ -254,7 +256,8 @@ fn writes_from_before_the_page_opened_are_read_in_the_order_they_were_made_in() 
         .collect();
     let kept = letter(&before);
     let opening = genesis::<Titles>("example.test").expect("prints");
-    let mut after: Shelf<Titles> = Shelf::new("ada", 1_000_000, &opening).expect("reads");
+    let mut after: Shelf<Titles> =
+        Shelf::new(&vocabulary(), "ada", 1_000_000, &opening).expect("reads");
     after
         .join(
             &shelf::server(),
@@ -273,14 +276,14 @@ fn writes_from_before_the_page_opened_are_read_in_the_order_they_were_made_in() 
 /// settles the write, and nothing the page says after it carries a text, asks for a reading or changes.
 #[test]
 fn a_page_that_holds_a_part_of_the_store_says_nothing_more_once_its_write_is_there() {
-    let mut office = Office::<Titles>::open("example.test", "ada", 0, [])
+    let mut office = Office::<Titles>::open(&vocabulary(), "example.test", "ada", 0, [])
         .expect("the genesis prints")
         .reading::<Titles>("titles")
         .values_only();
     office.receive(thousand()).expect("takes");
 
     let frame = office.frame(&[]).expect("frames");
-    let mut shelf: Shelf<Titles> = Shelf::new("bea", 0, &frame).expect("reads");
+    let mut shelf: Shelf<Titles> = Shelf::new(&vocabulary(), "bea", 0, &frame).expect("reads");
     let mut server: Computes<Shelf<Titles>, Titles> = Computes::server("titles");
     let write = shelf.seal(&"milk".to_owned(), 5).expect("seals");
     assert_eq!(server.asks(), Some("titles"));
@@ -309,7 +312,7 @@ fn a_page_that_holds_a_part_of_the_store_says_nothing_more_once_its_write_is_the
 fn thousand() -> Vec<String> {
     let genesis = genesis::<Titles>("example.test").expect("prints").letter.0;
     let mut replica = Replica::<Kind>::at(
-        Titles::vocabulary().expect("admits"),
+        vocabulary(),
         Opening::stranger(&serde_json::json!(genesis.prints).to_string()).expect("reads"),
     );
     let at = |n: i64| {
@@ -335,7 +338,7 @@ fn thousand() -> Vec<String> {
 fn a_letter_in_the_old_word_is_refused_whole_and_its_write_is_not() {
     let mut office = office();
     let frame = office.frame(&[]).expect("frames");
-    let mut shelf = Shelf::new("bea", 0, &frame).expect("reads");
+    let mut shelf = Shelf::new(&vocabulary(), "bea", 0, &frame).expect("reads");
     shelf.seal(&"eggs".to_owned(), 5).expect("a write seals");
     let waiting = gaps(&reading(&shelf, &Computes::tab()));
 
@@ -361,7 +364,7 @@ fn no_bread(event: &Kind) -> Option<String> {
 }
 
 fn office() -> Office<Titles> {
-    Office::<Titles>::open("example.test", "ada", 0, ["milk".to_owned()])
+    Office::<Titles>::open(&vocabulary(), "example.test", "ada", 0, ["milk".to_owned()])
         .expect("the first write prints")
         .judging(no_bread)
         .reading::<Titles>("titles")
@@ -382,7 +385,7 @@ proptest! {
         batch in 1..4usize,
     ) {
         let mut tab: Shelf<Titles> =
-            Shelf::new("bea", 0, &office().frame(&[]).expect("frames")).expect("reads");
+            Shelf::new(&vocabulary(), "bea", 0, &office().frame(&[]).expect("frames")).expect("reads");
         for title in &written {
             tab.seal(title, 1).expect("seals");
         }

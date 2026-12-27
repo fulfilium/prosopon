@@ -12,8 +12,8 @@
 //! It is not a store of the Prodrome: such a store only grows, and what nothing rests on is one of its heads, while a kept
 //! set exists to let go of what no root names.
 //!
-//! Each keep says whose its things are ([`Whose`](viewtree::Whose)). A thing that any keep said is the person's stays
-//! theirs for as long as it is held.
+//! Each root says whose its things are ([`Whose`]). A thing that any root said is the person's stays theirs for as long
+//! as it is held.
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -21,6 +21,8 @@ use prodrome_json::{At, FromJson, Refused};
 use serde::{Serialize, Serializer};
 use sha2::{Digest, Sha256};
 use ts_rs::TS;
+use viewtree::Whose;
+use viewtree::gap::Unkept;
 
 /// A text or bytes to keep. Two things with the same bytes are one.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, TS)]
@@ -134,16 +136,20 @@ pub struct Root {
     #[serde(serialize_with = "named")]
     #[ts(as = "Named<'_>")]
     pub thing: Thing,
+    /// Whose the thing and those it rests on are: the person's own, or from outside, as what another sent.
+    pub whose: Whose,
     #[serde(serialize_with = "each_named")]
     #[ts(as = "Vec<Named<'_>>")]
     pub rests: Vec<Thing>,
 }
 
-/// A root that rests on nothing else.
-impl From<Thing> for Root {
-    fn from(thing: Thing) -> Self {
+impl Root {
+    /// One that rests on nothing else.
+    #[must_use]
+    pub fn of(whose: Whose, thing: Thing) -> Self {
         Self {
             thing,
+            whose,
             rests: Vec::new(),
         }
     }
@@ -175,14 +181,26 @@ impl Device {
 }
 
 /// What came of a keep or a forgetting. Each does all it says or nothing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, FromJson, Serialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[ts(type = "\"Kept\" | Unkept")]
 pub enum Keeping {
     /// It is done, and stays so after the page is killed.
     Kept,
-    /// The device has no room for it.
-    NoRoom,
-    /// The browser does not let the page do it.
-    Barred,
+    #[serde(untagged)]
+    Unkept(Unkept),
+}
+
+#[derive(FromJson)]
+enum Done {
+    Kept,
+}
+
+impl FromJson for Keeping {
+    fn read(at: At<'_>) -> Result<Self, Refused> {
+        at.read::<Done>()
+            .map(|Done::Kept| Self::Kept)
+            .or_else(|_| at.read().map(Self::Unkept))
+    }
 }
 
 /// What the line to a holder of things says: this device, or another person's program behind a relay

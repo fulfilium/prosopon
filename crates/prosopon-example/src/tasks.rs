@@ -77,12 +77,14 @@ fn stand(value: &mut BTreeMap<String, Task>, id: &str, standing: Standing) {
     }
 }
 
+/// # Errors
+/// The reference todo schema is not admitted.
+pub fn vocabulary() -> Result<<Kind as Schema>::Vocabulary, String> {
+    composed::vocabulary::<Todo>().map_err(|e| e.to_string())
+}
+
 impl Recorded for Tasks {
     type Kind = Kind;
-
-    fn vocabulary() -> Result<<Kind as Schema>::Vocabulary, String> {
-        composed::vocabulary::<Todo>().map_err(|e| e.to_string())
-    }
 
     fn print(event: &Event, at: Datetime, actor: &str) -> Result<String, String> {
         let made = match event {

@@ -19,16 +19,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::convert::Infallible;
 
 use proptest::prelude::*;
-use viewtree::gap::{Mark, OFFLINE_UNKEPT, STILL_TRYING_AFTER};
+use viewtree::gap::{Mark, OFFLINE_UNKEPT, STILL_TRYING_AFTER, UNREAD, Unkept};
 use viewtree::laws::lens;
+use viewtree::live::{self, Heard, Source, Spoken, Syncing, Undo};
 use viewtree::node::{el, text};
-use viewtree::page::{Heard, Msg, Page, Paged, Slot, Source, Syncing, Undo, Writes};
+use viewtree::page::{Msg, Page, Paged, Slot, Writes};
 use viewtree::program::{Covered, Hearing, Program, Whose};
-use viewtree::replica::{Computes, Reach, Store as _};
-use viewtree::state::{Holder, Kept, Known, ObjectKey, Said, Set, Standing, Update, Written};
+use viewtree::replica::{Computes, Network, Store as _};
+use viewtree::state::{Kept, Known, ObjectKey, Said, Set, Standing, Update, Written};
 use viewtree::{Node, Parts, Runtime, SubPatch, Tag};
 
-use toy::{Answer, Entry, Held, LOG, Marks, REFUSED_FROM, Record, TALLY, Tally, record};
+use toy::{Answer, Entry, Held, LOG, Marks, RECORD, REFUSED_FROM, Record, TALLY, Tally, record};
 
 #[derive(Parts)]
 #[store(Held)]
@@ -140,7 +141,18 @@ struct Account {
     newest: Option<Vec<String>>,
     /// Whether a longer chain came without a tally after that one.
     behind: bool,
-    online: bool,
+    record: Line,
+}
+
+/// Where the record is, as the tab heard it.
+#[derive(Default, PartialEq)]
+enum Line {
+    #[default]
+    Here,
+    Away,
+    /// It was away, and is asked again.
+    Trying,
+    Refused(Vec<Entry>),
 }
 
 impl Account {
@@ -156,7 +168,27 @@ impl Account {
             self.newest = Some(names(&answer.log));
             self.behind = false;
         }
-        self.online = true;
+        // An answer that leaves nothing to say took the letter, and any answer shows that the record is there.
+        if self.letter().is_empty() || matches!(self.record, Line::Away | Line::Trying) {
+            self.record = Line::Here;
+        }
+        self.settle();
+    }
+
+    /// The record refused one letter, and not the next.
+    fn settle(&mut self) {
+        if matches!(&self.record, Line::Refused(letter) if *letter != self.letter()) {
+            self.record = Line::Here;
+        }
+    }
+
+    fn letter(&self) -> Vec<Entry> {
+        let open = self.held().filter(|(key, ..)| !self.taken(key));
+        let entry = |(key, row, _): &(ObjectKey, u8, u64)| Entry {
+            key: key.0.clone(),
+            row: *row,
+        };
+        open.map(entry).collect()
     }
 
     fn taken(&self, key: &ObjectKey) -> bool {
@@ -203,8 +235,10 @@ impl Account {
         };
         match self.refused.get(&key.0) {
             Some(words) => Mark::Refused { words },
-            None if self.online && NOW > at + STILL_TRYING_AFTER => Mark::StillTrying,
-            None => Mark::Quiet,
+            None => match self.record {
+                Line::Here | Line::Refused(_) if NOW > at + STILL_TRYING_AFTER => Mark::StillTrying,
+                Line::Here | Line::Refused(_) | Line::Away | Line::Trying => Mark::Quiet,
+            },
         }
     }
 
@@ -223,20 +257,15 @@ impl Account {
     }
 
     fn syncing(&self) -> Syncing<Vec<Entry>> {
-        let open = self.held().filter(|(key, ..)| !self.taken(key));
         let asks = self.newest.is_none() || self.behind;
-        if self.online {
-            Syncing::Send {
-                letter: open
-                    .map(|(key, row, _)| Entry {
-                        key: key.0.clone(),
-                        row: *row,
-                    })
-                    .collect(),
+        let letter = self.letter();
+        match self.record {
+            Line::Here | Line::Trying => Syncing::Send {
+                letter,
                 readings: asks.then(|| TALLY.to_owned()).into_iter().collect(),
-            }
-        } else {
-            Syncing::Wait
+            },
+            Line::Refused(_) => Syncing::Listen { letter },
+            Line::Away => Syncing::Wait,
         }
     }
 }
@@ -255,7 +284,10 @@ fn known(runtime: &Running) -> Known<Board> {
 }
 
 fn syncing(runtime: &Running) -> Option<Syncing<Vec<Entry>>> {
-    match runtime.active().get(&Slot::<Infallible>::Store(record()))? {
+    match runtime
+        .active()
+        .get(&Slot::<Infallible>::Live(live::Slot::Store(record())))?
+    {
         Source::Store(telling) => Some(telling.syncing.clone()),
         Source::Undo(_) => None,
     }
@@ -267,13 +299,15 @@ fn offered(runtime: &Running) -> Option<(Vec<ObjectKey>, Undo)> {
         .active()
         .iter()
         .find_map(|(slot, source)| match (slot, source) {
-            (Slot::Undo(keys), Source::Undo(undo)) => Some((keys.clone(), undo.clone())),
-            (Slot::Undo(_) | Slot::Store(_) | Slot::Asked(_), _) => None,
+            (Slot::Live(live::Slot::Undo(keys)), Source::Undo(undo)) => {
+                Some((keys.clone(), undo.clone()))
+            }
+            (Slot::Live(_) | Slot::Asked(_), _) => None,
         })
 }
 
-fn stored(heard: Heard<Answer>) -> Msg<Board> {
-    Msg::Store(record(), heard)
+fn stored(heard: Heard<Answer, String>) -> Msg<Board> {
+    Msg::Store(Spoken::Other(RECORD.to_owned(), heard))
 }
 
 fn names(log: &[Entry]) -> Vec<String> {
@@ -290,7 +324,7 @@ proptest! {
         let (mut runtime, _) = Running::start(());
         let mut record = Record::default();
         let mut sent: Vec<Answer> = Vec::new();
-        let mut account = Account { online: true, ..Account::default() };
+        let mut account = Account::default();
         for step in steps {
             let before = known(&runtime);
             let msg = match &step {
@@ -314,15 +348,18 @@ proptest! {
                     stored(Heard::Took(answer))
                 }
                 Step::Unreached => {
-                    account.online = false;
+                    account.record = Line::Away;
                     stored(Heard::Unreached)
                 }
                 Step::Refused => {
-                    account.online = false;
+                    account.record = Line::Refused(account.letter());
                     stored(Heard::Refused("unreadable".to_owned()))
                 }
                 Step::Online => {
-                    account.online = true;
+                    account.record = match account.record {
+                        Line::Away | Line::Trying => Line::Trying,
+                        Line::Here | Line::Refused(_) => Line::Here,
+                    };
                     stored(Heard::Online)
                 }
             };
@@ -334,6 +371,7 @@ proptest! {
                 Step::Act(Act::Mark(row)) => {
                     let key = ObjectKey(format!("w{:04}", account.writes.len()));
                     account.writes.push((key, *row, before.now.value));
+                    account.settle();
                     let mut marks = before.marks.value.clone();
                     marks.insert(*row);
                     prop_assert_eq!(&after.marks.value, &marks);
@@ -366,7 +404,7 @@ proptest! {
             prop_assert_eq!(syncing(&runtime), Some(account.syncing()));
             if matches!(step, Step::Act(Act::Tick(_) | Act::Type(_))) {
                 let moved = frame.subs.iter().any(|p| {
-                    matches!(p, SubPatch::Start { slot: Slot::Store(_), .. } | SubPatch::Stop { slot: Slot::Store(_) })
+                    matches!(p, SubPatch::Start { slot: Slot::Live(live::Slot::Store(_)), .. } | SubPatch::Stop { slot: Slot::Live(live::Slot::Store(_)) })
                 });
                 prop_assert!(!moved);
             }
@@ -518,7 +556,8 @@ fn drawn(runtime: &Running) -> String {
     Paged::<Board>::view(runtime.model()).words()
 }
 
-/// The root says to keep the page open while a write waits for the connection, and says nothing before it and after it.
+/// The root says to keep the page open while a write waits for the connection, also while the store is asked again, and
+/// says nothing before it and after it.
 #[test]
 fn the_root_draws_the_offline_line_while_a_write_waits() {
     let (mut runtime, _) = Running::start(());
@@ -534,9 +573,42 @@ fn the_root_draws_the_offline_line_while_a_write_waits() {
     );
     runtime.send(stored(Heard::Online));
     assert!(
-        !drawn(&runtime).contains(OFFLINE_UNKEPT),
-        "back online: going, no line"
+        drawn(&runtime).contains(OFFLINE_UNKEPT),
+        "a try is not an answer"
     );
+    let empty = Record::default().answer(&[]);
+    runtime.send(stored(Heard::Took(empty)));
+    assert!(
+        !drawn(&runtime).contains(OFFLINE_UNKEPT),
+        "it answered: going, no line"
+    );
+}
+
+/// A server that refuses what is sent is not out of reach. The foot says its words while a write waits, also while the
+/// server is asked again.
+#[test]
+fn a_server_that_refuses_is_not_the_connection() {
+    let words = "The office is closed today.";
+    let (mut runtime, _) = Running::start(());
+    runtime.send(stored(Heard::Refused(words.to_owned())));
+    assert!(!drawn(&runtime).contains(words), "no write waits");
+    runtime.send(Msg::Act(Act::Mark(1)));
+    for msg in [
+        stored(Heard::Refused(words.to_owned())),
+        stored(Heard::Online),
+        Msg::Act(Act::Mark(2)),
+    ] {
+        runtime.send(msg);
+        assert!(drawn(&runtime).contains(words));
+        assert_eq!(known(&runtime).marks.network, Network::Online);
+    }
+    let Some(Syncing::Send { letter, readings }) = syncing(&runtime) else {
+        panic!("the server is asked again");
+    };
+    let mut record = Record::default();
+    record.take(&letter);
+    runtime.send(stored(Heard::Took(record.answer(&readings))));
+    assert!(!drawn(&runtime).contains(words));
 }
 
 /// A device with no room is not the connection: the page still reaches the others. The foot says why the device keeps
@@ -545,21 +617,53 @@ fn the_root_draws_the_offline_line_while_a_write_waits() {
 fn a_device_that_keeps_nothing_is_not_the_connection() {
     let (mut runtime, _) = Running::start(());
     runtime.send(Msg::Act(Act::Mark(1)));
-    let full = "This device has no room.";
-    let refused = Heard::Refused(full.to_owned());
-    runtime.send(Msg::Store(Holder::Device, refused));
-    assert_eq!(known(&runtime).marks.reach, Reach::Online);
+    let full = Unkept::NoRoom.words();
+    let refused = Heard::Refused(Unkept::NoRoom);
+    runtime.send(Msg::Store(Spoken::Device(refused)));
+    assert_eq!(known(&runtime).marks.network, Network::Online);
     assert!(
         drawn(&runtime).contains(full),
         "only the page has the write"
     );
+    for msg in [
+        Msg::Store(Spoken::Device(Heard::Online)),
+        Msg::Store(Spoken::Device(Heard::Refused(Unkept::NoRoom))),
+        Msg::Act(Act::Mark(2)),
+    ] {
+        runtime.send(msg);
+        assert!(drawn(&runtime).contains(full), "it is asked again");
+    }
     let Some(Syncing::Send { letter, readings }) = syncing(&runtime) else {
         panic!("the others are still told");
     };
     let mut record = Record::default();
     record.take(&letter);
     runtime.send(stored(Heard::Took(record.answer(&readings))));
-    assert!(!drawn(&runtime).contains(full), "the record has the write");
+    assert!(!drawn(&runtime).contains(full), "the record has the writes");
+}
+
+/// What this device kept does not read. The foot says that, and not that the connection is lost. A write made after it is
+/// not called kept while the device has not taken it, and the line stands until the device answers with what reads.
+#[test]
+fn a_device_whose_things_do_not_read_is_told_as_that() {
+    let device = |heard| Msg::Store(Spoken::Device(heard));
+    let (mut runtime, _) = Running::start(());
+    runtime.send(device(Heard::Garbled));
+    assert!(drawn(&runtime).contains(UNREAD));
+    assert_eq!(known(&runtime).marks.network, Network::Online);
+
+    runtime.send(Msg::Act(Act::Mark(1)));
+    assert!(drawn(&runtime).contains(UNREAD));
+    let own = &known(&runtime).marks.own;
+    let writes: Vec<&Written> = own.values().flatten().map(|(_, write)| write).collect();
+    assert_eq!(writes.len(), 1);
+    assert!(!writes[0].standing.kept());
+    runtime.send(device(Heard::Online));
+    assert!(drawn(&runtime).contains(UNREAD), "it is asked again");
+
+    let empty = Record::default().answer(&[]);
+    runtime.send(device(Heard::Took(empty)));
+    assert!(!drawn(&runtime).contains(UNREAD));
 }
 
 /// Another device's write that would change a row in view waits. The store's answer to the person's own write, taken or
@@ -604,7 +708,7 @@ fn a_write_that_one_holder_has_is_not_still_trying() {
             at: 0,
             standing: Standing { device, others },
         };
-        Mark::of(Some(&write), Reach::Online, STILL_TRYING_AFTER + 1) == Mark::StillTrying
+        Mark::of(Some(&write), Network::Online, STILL_TRYING_AFTER + 1) == Mark::StillTrying
     };
     assert!(mark(Kept::NotYet, Said::NotYet));
     assert!(!mark(Kept::Has, Said::NotYet));
