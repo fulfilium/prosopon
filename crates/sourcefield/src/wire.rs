@@ -70,13 +70,15 @@ pub enum Effect {
     Preview { html: String },
 }
 
-/// What the worker is asked; each answer names the text it is about.
+/// What the worker is asked. `Complete` and `Hover` are answered with the same `source`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "type")]
 #[ts(rename = "SourceAsk")]
 pub enum Ask {
-    /// Shade and check the text, answered with `Compiled`.
+    /// Shade and check the text, answered with `Compiled` and the same `at`.
     Compile {
+        #[ts(type = "number")]
+        at: u64,
         source: String,
     },
     Complete {
@@ -98,7 +100,8 @@ pub enum Ask {
 pub enum Answer {
     /// `spans` is the typesetter's `highlight` and `compiled` its `compile_html`.
     Compiled {
-        source: String,
+        #[ts(type = "number")]
+        at: u64,
         spans: String,
         compiled: String,
     },

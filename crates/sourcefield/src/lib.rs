@@ -1,14 +1,14 @@
 //! A field of Typst source as a machine: the text, what the worker said of that very text, the completions on offer and the
 //! compile in flight. The host (`web/src/prosopon/sourcefield.ts`) hands in what the textarea and the worker say and
 //! performs the effects a step returns; the worker answers with the words of `typeset`'s `highlight`, `compile_html`,
-//! `complete` and `hover`. An answer about another text changes nothing.
+//! `complete` and `hover`. An answer about another text changes nothing that is shown.
 #![forbid(unsafe_code)]
 
 mod runs;
 mod said;
 pub mod wire;
 
-use clocked::{Events, Machine, Readout, Tick};
+use clocked::{Events, Machine, Readout, Tells, Tick, Versioned};
 
 pub use said::MAIN;
 use said::{Checked, Heard, Offer, Span};
@@ -17,7 +17,8 @@ pub use wire::*;
 /// The field: see the crate's documentation.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SourceField {
-    source: String,
+    /// The text, told to the typesetter. The empty text that a field begins with is not compiled.
+    text: Tells<String>,
     shade: Option<Said<Vec<Span>>>,
     check: Option<Said<Checked>>,
     /// The last page that compiled, kept while a later text does not, so the preview never empties under the caret.
@@ -27,7 +28,6 @@ pub struct SourceField {
     /// Where the caret was when the hover was last asked, so the answer can name the word under it.
     hovered_at: u32,
     frame: Frame,
-    worker: Worker,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -53,16 +53,6 @@ enum Frame {
     #[default]
     Idle,
     Awaited,
-}
-
-/// At most one compile is in flight; the newest text waits behind it and older ones are dropped.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-enum Worker {
-    #[default]
-    Idle,
-    Compiling,
-    /// The text moved while compiling: the text held when the answer comes compiles next.
-    CompilingThenAgain,
 }
 
 /// How many completions the menu lists.
@@ -97,7 +87,7 @@ impl SourceField {
     fn key(&mut self, key: Key, caret: u32, out: &mut Out) {
         match (key, &self.offer) {
             (Key::Complete, _) => out.ask(Ask::Complete {
-                source: self.source.clone(),
+                source: self.text.value().clone(),
                 cursor: caret,
                 explicit: true,
             }),
@@ -125,7 +115,7 @@ impl SourceField {
     fn describe(&mut self, caret: u32, out: &mut Out) {
         self.hovered_at = caret;
         out.ask(Ask::Hover {
-            source: self.source.clone(),
+            source: self.text.value().clone(),
             cursor: caret,
         });
     }
@@ -138,26 +128,18 @@ impl SourceField {
     }
 
     fn compile(&mut self, out: &mut Out) {
-        self.worker = match self.worker {
-            Worker::Idle => {
-                out.ask(Ask::Compile {
-                    source: self.source.clone(),
-                });
-                Worker::Compiling
-            }
-            Worker::Compiling | Worker::CompilingThenAgain => Worker::CompilingThenAgain,
-        };
+        if let Some(Versioned { at, value }) = self.text.due() {
+            out.ask(Ask::Compile { at, source: value });
+        }
     }
 
     fn heard(&mut self, heard: Heard, out: &mut Out) {
-        let same = |s: &str| s == self.source;
+        let same = |s: &str| s == self.text.value();
         match heard {
-            Heard::Compiled {
-                source,
-                spans,
-                checked,
-            } => {
-                if same(&source) {
+            Heard::Compiled { at, spans, checked } => {
+                if let Some(source) = self.text.read(at)
+                    && source == *self.text.value()
+                {
                     if let Checked::Html { html, .. } = &checked {
                         self.shown = Some(html.clone());
                         out.effects.push(Effect::Preview { html: html.clone() });
@@ -172,10 +154,7 @@ impl SourceField {
                     });
                     out.drawn = true;
                 }
-                match std::mem::take(&mut self.worker) {
-                    Worker::CompilingThenAgain => self.compile(out),
-                    Worker::Idle | Worker::Compiling => {}
-                }
+                self.compile(out);
             }
             Heard::Offered { source, offer } if same(&source) => {
                 self.offer = match offer {
@@ -197,7 +176,12 @@ impl SourceField {
 
     /// The text before a caret at UTF-16 offset `caret`.
     fn before(&self, caret: u32) -> String {
-        let units: Vec<u16> = self.source.encode_utf16().take(caret as usize).collect();
+        let units: Vec<u16> = self
+            .text
+            .value()
+            .encode_utf16()
+            .take(caret as usize)
+            .collect();
         String::from_utf16_lossy(&units)
     }
 
@@ -206,7 +190,7 @@ impl SourceField {
         if said.is_empty() {
             return said;
         }
-        let units: Vec<u16> = self.source.encode_utf16().collect();
+        let units: Vec<u16> = self.text.value().encode_utf16().collect();
         let at = (self.hovered_at as usize).min(units.len());
         let word = |u: &u16| {
             char::from_u32(u32::from(*u))
@@ -227,10 +211,10 @@ impl SourceField {
     }
 
     fn typed(&mut self, source: String) -> bool {
-        if source == self.source {
+        if source == *self.text.value() {
             return false;
         }
-        self.source = source;
+        self.text.set(source);
         self.hover.clear();
         true
     }
@@ -259,7 +243,7 @@ impl SourceField {
             return None;
         };
         let item = offer.items.get(item)?;
-        let units: Vec<u16> = self.source.encode_utf16().collect();
+        let units: Vec<u16> = self.text.value().encode_utf16().collect();
         let from = (offer.from as usize).min(units.len());
         let caret = (caret as usize).clamp(from, units.len());
         let mut text = units[..from].to_vec();
@@ -275,7 +259,7 @@ impl SourceField {
     fn checked(&self) -> Option<&Checked> {
         self.check
             .as_ref()
-            .filter(|c| c.source == self.source)
+            .filter(|c| c.source == *self.text.value())
             .map(|c| &c.said)
     }
 
@@ -305,7 +289,7 @@ impl Machine for SourceField {
                 self.await_frame(&mut out);
                 if asks(&self.before(caret)) {
                     out.ask(Ask::Complete {
-                        source: self.source.clone(),
+                        source: self.text.value().clone(),
                         cursor: caret,
                         explicit: false,
                     });
@@ -350,10 +334,10 @@ impl Readout for SourceField {
         let spans = self
             .shade
             .as_ref()
-            .filter(|s| s.source == self.source)
+            .filter(|s| s.source == *self.text.value())
             .map_or(&[][..], |s| s.said.as_slice());
         Reading {
-            runs: runs::runs(&self.source, spans, problems),
+            runs: runs::runs(self.text.value(), spans, problems),
             problems: problems.iter().map(said::Problem::line).collect(),
             dropped: dropped.iter().map(said::Problem::line).collect(),
             menu: match &self.offer {
