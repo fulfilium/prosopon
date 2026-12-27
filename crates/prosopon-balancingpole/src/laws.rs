@@ -1,14 +1,108 @@
-//! The laws, each as the test with its name.
+//! The six laws, each as the test with its name. A run that breaks one is printed as its shrunk schedule.
 
-use clocked::Periodic;
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use clocked::laws::{Counting, allocations, recorded, replay_is_exact};
+use clocked::{Machine, Periodic, Runner, Tick, Timed};
 use proptest::prelude::*;
 use scene::Time;
 
 use crate::belief::{Belief, Estimate, Met, Seen, WINDOW};
-use crate::reading::{Pair, Reading};
-use crate::world::{Body, Motor};
+use crate::link::{Newest, Weather, link};
+use crate::parts::{Angle, LEAN_WITHIN, Push, Told};
+use crate::reading::{Age, DRIFT, Moment, Pair, Reading, Turn};
+use crate::toy::{FASTEST, Move, Now, Shown, Toy, Trouble, Who, acting, part};
+use crate::world::{Body, Cart, Finger, Motor, Pole, Truth, World};
+
+#[global_allocator]
+static COUNTING: Counting = Counting;
 
 const RUNS: u32 = 10_000;
+
+/// Troubles and fingers come in the first two seconds of a run. What a trouble leaves behind stays.
+const TROUBLED_TENTHS: usize = 20;
+const TROUBLED: u64 = 100 * TROUBLED_TENTHS as u64;
+
+fn weather() -> impl Strategy<Value = Weather> {
+    prop_oneof![
+        (0..2000_u16).prop_map(Weather::Late),
+        (0..500_u16).prop_map(Weather::Hold),
+        prop_oneof![0..300_u16, Just(u16::MAX)].prop_map(Weather::Lose),
+    ]
+}
+
+fn trouble() -> impl Strategy<Value = Trouble> {
+    prop_oneof![
+        3 => weather().prop_map(Trouble::Way),
+        1 => (-FASTEST..=FASTEST).prop_map(Trouble::Drift),
+        1 => prop_oneof![0..300_u16, Just(u16::MAX)].prop_map(Trouble::Miss),
+    ]
+}
+
+fn finger() -> impl Strategy<Value = Finger> {
+    prop_oneof![
+        Just(Finger::Away),
+        (-1.0..1.0, 0.0..1.0).prop_map(|(across, up)| Finger::At { across, up }),
+    ]
+}
+
+fn who() -> impl Strategy<Value = Who> {
+    prop_oneof![
+        Just(Who::Angle),
+        Just(Who::Picture),
+        Just(Who::Chooser),
+        Just(Who::Push),
+    ]
+}
+
+fn schedule() -> impl Strategy<Value = Vec<(u64, Move)>> {
+    let happens = prop_oneof![
+        finger().prop_map(Move::Finger),
+        (who(), trouble()).prop_map(|(who, trouble)| Move::To(who, trouble)),
+    ];
+    prop::collection::vec((0..TROUBLED, happens), 0..12)
+}
+
+fn body() -> impl Strategy<Value = Body> {
+    (-1.2..1.2, -1.5..1.5, -1.5..1.5, -4.0..4.0).prop_map(|(place, speed, lean, spin)| Body {
+        cart: Cart { place, speed },
+        pole: Pole { lean, spin },
+    })
+}
+
+/// How a run has to end.
+#[derive(Clone, Copy, Debug)]
+enum End {
+    Up,
+    UpOrAtRest,
+}
+
+/// Anything may happen, or the pole stands and only the chooser, which it does not need, is in trouble.
+fn run() -> impl Strategy<Value = (End, Body, Vec<(u64, Move)>)> {
+    let stands = (-0.5..0.5, -0.2..0.2).prop_map(|(place, lean)| Body {
+        cart: Cart { place, speed: 0.0 },
+        pole: Pole { lean, spin: 0.0 },
+    });
+    let chooser = trouble().prop_map(|trouble| Move::To(Who::Chooser, trouble));
+    prop_oneof![
+        3 => (Just(End::UpOrAtRest), body(), schedule()),
+        1 => (Just(End::Up), stands, prop::collection::vec((0..TROUBLED, chooser), 0..12)),
+    ]
+}
+
+/// The shows of a toy that starts as `body`, a tenth of a second at a time.
+fn tenths(body: Body, schedule: &[(u64, Move)]) -> impl Iterator<Item = Vec<Shown>> {
+    let mut toy = Toy::new(body);
+    let mut runner = Runner::new(Truth);
+    let away = (TROUBLED, Move::Finger(Finger::Away));
+    let schedule: Timed<Move> = schedule.iter().copied().chain([away]).collect();
+    std::iter::from_fn(move || {
+        let mut shown = vec![toy.shown(); 100];
+        runner.run_timed(&mut toy, &schedule, &mut shown);
+        Some(shown)
+    })
+}
 
 /// A reading of the lean, of the place or of the motor in the first 600 ms, and when it comes.
 #[derive(Clone, Copy, Debug)]
@@ -71,6 +165,51 @@ fn heard(comes: &[(u32, Seen)]) -> (Belief, u64) {
     (belief, estimate.refused())
 }
 
+/// It says when its turn is.
+struct Watch<C>(C);
+impl<C: Periodic + Copy> Machine for Watch<C> {
+    type Clock = C;
+    type In<'t> = ();
+    type Out = Time<C>;
+    fn step(&mut self, turn: Tick<C>, (): ()) -> Time<C> {
+        Time::of(turn)
+    }
+}
+
+/// What a clock shows after each millisecond, by the drifts that a schedule gives it.
+fn shows(who: Who, schedule: &[(u64, Move)], until: u64) -> Vec<f64> {
+    let (mut shows, mut fast) = (0.0, 0.0);
+    (0..until)
+        .map(|ms| {
+            let now = shows;
+            for &(_, happens) in schedule.iter().filter(|&&(at, _)| at == ms) {
+                if let Move::To(to, Trouble::Drift(millionths)) = happens
+                    && to == who
+                {
+                    fast = f64::from(millionths) / 1e6;
+                }
+            }
+            shows += (1.0 + fast) / 1000.0;
+            now
+        })
+        .collect()
+}
+
+/// What the clock of the push shows when the clock of the angle shows `there`.
+fn exactly(there: f64, angle: &[f64], push: &[f64]) -> f64 {
+    let after = angle.partition_point(|&shown| shown < there).max(1);
+    let part = (there - angle[after - 1]) / (angle[after] - angle[after - 1]);
+    push[after - 1] + part * (push[after] - push[after - 1])
+}
+
+fn is_up(shown: &Shown) -> bool {
+    shown.world.body.pole.lean.abs() < 0.2
+}
+
+fn is_at_rest(shown: &Shown) -> bool {
+    shown.world.body.cart.speed == 0.0
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(RUNS))]
 
@@ -94,5 +233,104 @@ proptest! {
         let (belief, refusals) = heard(&comes);
         prop_assert_eq!(belief, heard(&in_time).0);
         prop_assert_eq!(refusals, count);
+    }
+
+    /// 2. The motor pushes only by a lean that is as young as the push said it takes.
+    #[test]
+    fn age(body in body(), schedule in schedule()) {
+        for (tenth, shown) in tenths(body, &schedule).take(30).enumerate() {
+            for (ms, Shown { said, .. }) in shown.into_iter().enumerate() {
+                let now = said.when().at;
+                if let Age::Fresh(Told { motor: Motor::Push(_), seen, .. }) = said.within(now, 0.0) {
+                    let old = now - seen.at + seen.off;
+                    prop_assert!(old <= LEAN_WITHIN, "{old} s old at {} ms", tenth * 100 + ms);
+                }
+            }
+        }
+    }
+
+    /// 3. Two clocks that each drift by up to a thousandth: a time that is brought from one to the other is wrong by at
+    /// most what the reader is told, and that is at most 3 ms and a four-hundredth of the time in which no beat was heard.
+    #[test]
+    fn clocks(schedule in schedule()) {
+        let (air, ear) = link::<Angle, Push, Time<Angle>>(4, 1);
+        let (away, _nobody) = link::<Push, Angle, Reading<Push, Turn<Time<Angle>>>>(1, 1);
+        let heard = Rc::new(RefCell::new(Vec::new()));
+        let hears = heard.clone();
+        let mut parts = [
+            part(Who::Angle, Watch(Angle), |_| (), air),
+            acting(Who::Push, Newest::new(ear), |_| (), away, move |_, _, newest| {
+                hears.borrow_mut().push(newest);
+            }),
+        ];
+        let until = 3000;
+        let timed: Timed<Move> = schedule.iter().copied().collect();
+        let mut world = World::new(Body::default());
+        let mut said = Toy::new(Body::default()).shown().said;
+        let mut runner = Runner::new(Truth);
+        for _ in 0..until {
+            let tick = runner.tick();
+            for part in &mut parts {
+                part(&mut Now { tick, moves: timed.at(tick), world: &mut world, said: &mut said });
+            }
+        }
+        let silent: f64 = schedule.iter().map(|&(_, happens)| match happens {
+            Move::To(Who::Angle, Trouble::Way(Weather::Lose(count))) => f64::from(count) / 200.0,
+            Move::To(Who::Push, Trouble::Miss(count)) => f64::from(count) / 1000.0,
+            Move::To(..) | Move::Finger(_) => 0.0,
+        }).sum();
+        // The run ends after three seconds, whatever was to be lost after that.
+        let most = 0.003 + DRIFT * (0.125 + silent.min(3.0));
+        let angle = shows(Who::Angle, &schedule, until);
+        let push = shows(Who::Push, &schedule, until);
+        for newest in heard.borrow().iter().filter_map(|newest| newest.done()) {
+            let Moment { at, off } = newest.when();
+            let Age::Fresh(there) = newest.within(at, f64::INFINITY) else { unreachable!() };
+            let wrong = (at - Time::ZERO) - exactly(there - Time::ZERO, &angle, &push);
+            prop_assert!(wrong.abs() <= off + 1e-9, "{there:?} is wrong by {wrong}, and was said to be by {off}");
+            prop_assert!(off <= most, "{there:?} may be wrong by {off}, more than {most}");
+        }
+    }
+
+    /// 4. From every state the pole is up, or the cart is at rest, for a whole second at the end. A pole that stands
+    /// stays up without the chooser.
+    #[test]
+    fn rest((end, body, schedule) in run()) {
+        let ends = tenths(body, &schedule)
+            .take(200)
+            .skip(TROUBLED_TENTHS)
+            .scan((0, 0), |(up, still), shown| {
+                *up = if shown.iter().all(is_up) { *up + 1 } else { 0 };
+                *still = if shown.iter().all(is_at_rest) { *still + 1 } else { 0 };
+                Some(match end {
+                    End::Up => *up >= 10,
+                    End::UpOrAtRest => *up >= 10 || *still >= 10,
+                })
+            })
+            .any(|ended| ended);
+        prop_assert!(ends, "not so after 20 s");
+    }
+}
+
+proptest! {
+    /// 5. One recording is one run.
+    #[test]
+    fn replay(body in body(), schedule in schedule()) {
+        let timed: Timed<Move> = schedule.into_iter().collect();
+        let mut runner = Runner::new(Truth);
+        let moves: Vec<&[Move]> = (0..3000).map(|_| timed.at(runner.tick())).collect();
+        let tape = recorded(Toy::new(body), Toy::shown, &moves);
+        replay_is_exact(|| Toy::new(body), Toy::shown, &tape);
+    }
+
+    /// 6. After the start nothing is allocated.
+    #[test]
+    fn nothing_is_allocated(body in body(), schedule in schedule()) {
+        let mut toy = Toy::new(body);
+        let mut shown = vec![toy.shown(); 3000];
+        let timed: Timed<Move> = schedule.into_iter().collect();
+        let mut runner = Runner::new(Truth);
+        let ((), taken) = allocations(|| runner.run_timed(&mut toy, &timed, &mut shown));
+        prop_assert_eq!(taken, 0);
     }
 }

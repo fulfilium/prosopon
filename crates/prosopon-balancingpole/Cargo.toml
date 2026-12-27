@@ -13,6 +13,7 @@ path = "src/lib.rs"
 
 [dependencies]
 clocked = { path = "../clocked" }
+clocked-derive = { path = "../clocked-derive" }
 scene = { path = "../scene" }
 
 [dev-dependencies]
