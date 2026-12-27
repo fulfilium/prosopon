@@ -7,7 +7,8 @@
 /// A number as a Rust `f64`.
 #let f64(x) = {
   let digits = str(calc.round(float(x), digits: 6))
-  if digits.contains(".") { digits } else { digits + ".0" }
+  let decimal = if digits.contains(".") { digits } else { digits + ".0" }
+  decimal.replace(regex("(\.\d{3})(\d+)"), m => m.captures.join("_"))
 }
 
 #let colour(c) = {

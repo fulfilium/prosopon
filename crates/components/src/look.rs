@@ -9,7 +9,7 @@ use crate::typst_design::{
     STRONG, SUBHEAD, TURN,
 };
 
-/// A colour by its lightness (0 to 1), its chroma and its hue in degrees.
+/// A colour in OKLCH. It has a lightness from 0 to 1, a chroma, and a hue in degrees.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Oklch {
     l: f64,
@@ -17,7 +17,7 @@ pub struct Oklch {
     h: f64,
 }
 
-/// The colour of lightness `l` (0 to 1), chroma `c` and hue `h` in degrees.
+/// `l` is from 0 to 1, and `h` in degrees.
 #[must_use]
 pub const fn oklch(l: f64, c: f64, h: f64) -> Oklch {
     Oklch { l, c, h }
@@ -139,8 +139,8 @@ impl Ramp {
         Ramp { from, to }
     }
 
-    /// The ramp on which `colour` is the strong tone, 30% of the way. It goes on to white, or comes from black when the
-    /// colour is darker than that.
+    /// The ramp whose strong tone is `colour`. That tone stands 30% of the way. The ramp goes on to white, or comes from
+    /// black when the colour is darker than 0.30.
     #[must_use]
     pub const fn through(colour: Oklch) -> Ramp {
         let (dark, light) = if colour.l >= STRONG {
@@ -325,11 +325,11 @@ fn stands(ramp: Ramp, start: f64, words: Srgb, papers: [Srgb; 3]) -> f64 {
     l
 }
 
-/// A light ground that leaves room for ink. One that does not fails to compile where a look is a `const`.
+/// A paper light enough for ink. One that is not fails to compile where a look is a `const`.
 #[derive(Clone, Copy, Debug)]
 pub struct Day(Oklch);
 
-/// A dark ground that leaves room for light words. One that does not fails to compile where a look is a `const`.
+/// A paper dark enough for light words. One that is not fails to compile where a look is a `const`.
 #[derive(Clone, Copy, Debug)]
 pub struct Night(Oklch);
 
@@ -358,7 +358,7 @@ impl Night {
     }
 }
 
-/// Whether titles, headings and rules take the ramp, or leave it to the acts.
+/// Whether titles, headings and rules take the ramp. If not, the acts alone have it.
 #[derive(Clone, Copy, Debug)]
 pub enum Titles {
     Coloured,
@@ -372,7 +372,7 @@ pub enum Case {
     Capitals,
 }
 
-/// A typeface that the page serves: the file stands beside `tokens.css`, which names it.
+/// A typeface that the page serves. The file stands beside `tokens.css`, which names it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Face {
     pub name: &'static str,
@@ -415,7 +415,7 @@ impl Voice {
     }
 }
 
-/// The voice of words that name what is under them.
+/// The voice of a title, which names what is under it.
 #[derive(Clone, Copy, Debug)]
 pub struct Naming {
     pub voice: Voice,
@@ -517,7 +517,7 @@ const SANS: Family = Family::Served(Face {
     without: "system-ui, sans-serif",
 });
 
-/// Calm and plain, in the device's own typeface: the look of `tokens.css`.
+/// Calm, in the device's own typeface. It is the look of `tokens.css`.
 pub const PLAIN: Look = Look {
     ramp: Ramp::through(oklch(0.52, 0.19, 257.0)),
     titles: Titles::Ink,
@@ -543,7 +543,7 @@ pub const PLAIN: Look = Look {
     group: Group::Raised,
 };
 
-/// Warm paper, maroon, and a serif for what is read: the look of `web/looks/warm/`, with its three typefaces.
+/// Warm paper, maroon, and a serif to read. It is the look of `web/looks/warm/`, with its three typefaces.
 pub const WARM: Look = Look {
     ramp: MAROON,
     titles: Titles::Coloured,
@@ -932,8 +932,8 @@ fn faces(look: &Look) -> String {
     faces.into_iter().map(|face| rule(face) + "\n").collect()
 }
 
-/// The stylesheet of custom properties that `components.css` reads: the look's served faces, the look by day and by night,
-/// and the durations of [`motion`], which are 0 under reduced motion.
+/// The custom properties that `components.css` reads. They are the look's served faces, the look by day and by night, and
+/// the durations of [`motion`], which are 0 under reduced motion.
 ///
 /// The look follows the system. `data-theme="light"` or `data-theme="dark"` on the root element makes it that theme,
 /// with the browser's own controls and scrollbars (`color-scheme`); any other value is as none. A page that has colours

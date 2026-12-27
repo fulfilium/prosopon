@@ -70,7 +70,7 @@ pub struct Tones {
 
 #[cfg(test)]
 /// The lightness of `paper-dark`, on which `night` stands.
-pub const PAPER_DARK: f64 = 0.209756;
+pub const PAPER_DARK: f64 = 0.209_756;
 
 #[cfg(test)]
 pub const TONES: [Tones; 5] = [
