@@ -117,7 +117,7 @@ export namespace line {
   export const kept = (device_: device.T): sources.Holds<readonly Root[]> =>
     over<NotKept>({
       post: async roots => {
-        const keeping = await device_.keep(roots, [])
+        const keeping = await device_.keep(roots)
         return keeping === "Kept" ? { type: "Done" } : { type: "Unkept", why: keeping }
       },
       listen: ({ opened, heard }) => {

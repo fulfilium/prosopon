@@ -4,7 +4,7 @@ use viewtree::Scroll;
 use viewtree::Whose;
 use viewtree::asks::{Answerable, Answerer, Handle};
 
-use crate::kept::{Name, Root};
+use crate::kept::Root;
 use crate::never::Never;
 use crate::slot::Slot;
 
@@ -48,13 +48,12 @@ pub enum Effect<A, P, X> {
         #[ts(type = "unknown")]
         body: P,
     },
-    /// Keep `roots` on this device, and no longer the roots called `instead`, as one write: all of it or nothing.
+    /// Keep `roots` on this device, and no longer those whose place they take, as one write: all of it or nothing.
     /// `Input::Kept` answers through `ask` once it is done or cannot be. What no root rests on any more is removed.
     /// The host names a thing of the person's to the pages as a write of theirs.
     Keep {
         ask: A,
         roots: Vec<Root>,
-        instead: Vec<Name>,
     },
     /// Forget all this device keeps for the page. Each tab then starts again; where the browser refuses, no tab does, and
     /// `Input::Kept` answers why through `ask`. A page that could keep nothing starts again too, unless a database is
@@ -136,15 +135,7 @@ impl<A, P, X> Effect<A, P, X> {
                 path,
                 body,
             },
-            Effect::Keep {
-                ask,
-                roots,
-                instead,
-            } => Effect::Keep {
-                ask: f(ask),
-                roots,
-                instead,
-            },
+            Effect::Keep { ask, roots } => Effect::Keep { ask: f(ask), roots },
             Effect::Forget { ask } => Effect::Forget { ask: f(ask) },
             Effect::Timer { ask, after } => Effect::Timer { ask: f(ask), after },
             Effect::Focus { field } => Effect::Focus { field },
@@ -176,7 +167,7 @@ impl<P, X> Answerable for Effect<Handle, P, X> {
         match self {
             Effect::Timer { ask, .. } => Some(Answerer::Clock(*ask)),
             // A keep that only removes is awaited too.
-            Effect::Keep { ask, roots, .. }
+            Effect::Keep { ask, roots }
                 if roots.is_empty() || roots.iter().any(|root| root.whose == Whose::Person) =>
             {
                 Some(Answerer::Keeping(*ask))

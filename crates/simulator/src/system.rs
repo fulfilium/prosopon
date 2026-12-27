@@ -892,12 +892,8 @@ impl<W: World> System<W> {
                 self.alarm(self.now + i64::from(after), Alarm { who, ask, ring });
                 Meant::Asked
             }
-            Effect::Keep {
-                ask,
-                roots,
-                instead,
-            } => {
-                let Some(keeping) = self.keep(who, &roots, &instead) else {
+            Effect::Keep { ask, roots } => {
+                let Some(keeping) = self.keep(who, &roots) else {
                     return Meant::Asked;
                 };
                 self.tell(who, Told::Input(Input::Kept { ask, keeping }));
@@ -959,7 +955,7 @@ impl<W: World> System<W> {
 
     /// What the device of `who` answers when their open page keeps `roots` on it. The page is told the name of each thing
     /// that is the person's.
-    fn keep(&mut self, who: W::Who, roots: &[Root], instead: &[Name]) -> Option<Keeping> {
+    fn keep(&mut self, who: W::Who, roots: &[Root]) -> Option<Keeping> {
         for root in roots.iter().filter(|root| root.whose == Whose::Person) {
             for thing in std::iter::once(&root.thing).chain(&root.rests) {
                 self.tell(who, Told::Wrote(thing.name()));
@@ -967,7 +963,7 @@ impl<W: World> System<W> {
         }
         let (open, _) = self.place(who).open()?;
         Some(match open.device {
-            Sight::Sees(_) => self.device(who).keep(roots, instead),
+            Sight::Sees(_) => self.device(who).keep(roots),
             Sight::Full => Keeping::Unkept(Unkept::NoRoom),
             Sight::Barred => Keeping::Unkept(Unkept::Barred),
         })

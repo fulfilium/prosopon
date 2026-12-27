@@ -2,8 +2,8 @@
 //! keep that replaces a root also removes what only that root needed. `web/src/prosopon/device.ts` holds it in the
 //! browser's database.
 //!
-//! A root is on the device exactly when a keep of any tab brought it, no later [`Effect::Keep`](crate::Effect::Keep)
-//! named it in `instead`, and no later [`Effect::Forget`](crate::Effect::Forget) ran. A keep of a tab that had opened before
+//! A root is on the device exactly when a keep of any tab brought it, no later keep brought
+//! a root that takes its place ([`Root::instead`]), and no later [`Effect::Forget`](crate::Effect::Forget) ran. A keep of a tab that had opened before
 //! a forgetting, and comes after it, brings nothing: that tab starts again. A set that is
 //! [`Device::Clearable`](crate::Device::Clearable) can also be cleared by the browser. Two keeps of two tabs give the same
 //! in either order, unless one replaces what the other brings. So a program joins what it reads, takes away what is said
@@ -130,7 +130,7 @@ fn each_named<S: Serializer>(things: &[Thing], to: S) -> Result<S::Ok, S::Error>
     to.collect_seq(things.iter().map(Named::from))
 }
 
-/// A thing held until it is replaced. The things it rests on are held as long as a root rests on them.
+/// A thing held until another root takes its place. The things it rests on are held as long as a root rests on them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 pub struct Root {
     #[serde(serialize_with = "named")]
@@ -141,16 +141,19 @@ pub struct Root {
     #[serde(serialize_with = "each_named")]
     #[ts(as = "Vec<Named<'_>>")]
     pub rests: Vec<Thing>,
+    /// The roots that it takes the place of. They go in the write that brings it, and a root of the same keep stays.
+    pub instead: Vec<Name>,
 }
 
 impl Root {
-    /// One that rests on nothing else.
+    /// One that rests on nothing else and takes no other's place.
     #[must_use]
     pub fn of(whose: Whose, thing: Thing) -> Self {
         Self {
             thing,
             whose,
             rests: Vec::new(),
+            instead: Vec::new(),
         }
     }
 }

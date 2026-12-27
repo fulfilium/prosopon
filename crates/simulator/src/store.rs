@@ -75,21 +75,21 @@ impl Store {
         }
     }
 
-    /// Holds `roots`, with what each rests on, and lets go the roots `instead`: all of it or nothing. A full device can
-    /// still let go.
-    pub(crate) fn keep(&mut self, roots: &[Root], instead: &[Name]) -> Keeping {
-        match (self.keeping, roots, instead) {
-            (_, [], []) => return Keeping::Kept,
-            (Keeping::Unkept(Unkept::NoRoom), [], _) | (Keeping::Kept, ..) => {}
-            (refusal @ Keeping::Unkept(_), ..) => return refusal,
+    /// Holds `roots`, with what each rests on, and lets go the roots whose place they take: all of it or nothing.
+    pub(crate) fn keep(&mut self, roots: &[Root]) -> Keeping {
+        match (self.keeping, roots) {
+            (_, []) => return Keeping::Kept,
+            (Keeping::Kept, _) => {}
+            (refusal @ Keeping::Unkept(_), _) => return refusal,
         }
-        for name in instead {
+        for name in roots.iter().flat_map(|root| &root.instead) {
             self.roots.remove(name);
         }
         for Root {
             thing,
             whose,
             rests,
+            instead: _,
         } in roots
         {
             let all: Vec<&Thing> = std::iter::once(thing).chain(rests).collect();

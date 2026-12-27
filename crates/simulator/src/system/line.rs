@@ -542,7 +542,7 @@ impl<W: World> System<W> {
     }
 
     fn gives_the_device(&mut self, who: W::Who, opening: usize, letter: &[Root]) {
-        let Some(keeping) = self.keep(who, letter, &[]) else {
+        let Some(keeping) = self.keep(who, letter) else {
             return;
         };
         let word = match keeping {

@@ -2,9 +2,10 @@
 // each name. Every tab that opens the same name shows the same set.
 //
 // The database holds the relation "this root names that thing", in which a root names itself, and the bytes of the things.
-// A thing is held when a root names it. A keep is one transaction: it takes away what it replaces and adds what it brings,
-// so no tab ever finds a root without its things, or neither the old root nor the new one. The bytes that no root names
-// any more are deleted by a second transaction, `swept`. If the tab closes before it, the next opening does it.
+// A thing is held when a root names it. A keep is one transaction: it takes away what its roots take the place of and
+// adds what they bring, so no tab ever finds a root without its things, or neither the old root nor the new one. The bytes
+// that no root names any more are deleted by a second transaction, `swept`. If the tab closes before it, the next opening
+// does it.
 //
 // A thing is stored under its hash, so the same thing twice is one entry and tabs need no lock. A thing that was kept as
 // the person's has one more entry that says so, which goes only with the thing, so it stays theirs whichever keep came
@@ -30,17 +31,17 @@ export namespace device {
   type In = Extract<Input<never, Handle, Handle, Handle>, { readonly type: "Kept" | "Changed" }>
 
   // A root that brings its own bytes, and brings or only names what it rests on.
-  export type Naming = { readonly thing: Named; readonly whose: Whose; readonly rests: readonly (Named | Name)[] }
+  export type Naming = Pick<Root, "thing" | "whose" | "instead"> & { readonly rests: readonly (Named | Name)[] }
 
   // What came and went. `whose` is the person's if any of it is.
   export type Change = Omit<Extract<In, { readonly type: "Changed" }>, "type" | "ask">
 
-  // Adds the roots and takes away those called `instead`, all or nothing, and answers when it is done or cannot be. Things
+  // Adds the roots and takes away those whose place they take, all or nothing, and answers when it is done or cannot be. Things
   // of the person's are named to `writes`. `Lacks`: a thing that was only named is not held, so nothing was done; keep
   // again and bring them all.
   type Keep = {
-    (roots: readonly Root[], instead: readonly Name[]): Promise<Keeping>
-    (roots: readonly Naming[], instead: readonly Name[]): Promise<Keeping | "Lacks">
+    (roots: readonly Root[]): Promise<Keeping>
+    (roots: readonly Naming[]): Promise<Keeping | "Lacks">
   }
 
   export type T = {
@@ -186,7 +187,7 @@ export namespace device {
       at.answered()
     }
     return {
-      Keep: (e, at) => void answers(keep(e.roots, e.instead), e.ask, at),
+      Keep: (e, at) => void answers(keep(e.roots), e.ask, at),
       Forget: (e, at) => void answers(forget(), e.ask, at),
     }
   }
@@ -282,9 +283,10 @@ export namespace device {
     // For what another tab did since `first`.
     void stirred()
 
-    const write = async (roots: readonly Naming[], instead: readonly Name[]): Promise<Keeping | "Lacks"> => {
-      if (roots.length === 0 && instead.length === 0) return "Kept"
+    const write = async (roots: readonly Naming[]): Promise<Keeping | "Lacks"> => {
+      if (roots.length === 0) return "Kept"
       const all = roots.flatMap(({ thing, rests }) => [thing, ...rests])
+      const gone = roots.flatMap(({ instead }) => instead)
       const brought = new Map(all.flatMap(of => (typeof of === "string" ? [] : [[of.name, pieces(bytes(of.thing))]] as const)))
       const lent = all.map(nameOf).filter(name => !brought.has(name))
       try {
@@ -295,7 +297,7 @@ export namespace device {
         }
         const now = await whole(tx, () => {
           const [things, relation] = [tx.objectStore(THINGS), tx.objectStore(ROOTS)]
-          for (const root of instead) relation.delete(under(mark, root))
+          for (const root of gone) relation.delete(under(mark, root))
           for (const { thing, rests } of roots) for (const of of [thing, ...rests]) relation.put(true, [mark, thing.name, nameOf(of)])
           for (const [name, of] of brought) of.forEach((piece, place) => things.put(piece, [mark, name, place]))
           for (const of of persons(roots)) things.put(true, [mark, nameOf(of), "person"])
@@ -313,14 +315,14 @@ export namespace device {
       if (!lasting) void navigator.storage.persist()
       tabs.postMessage(null)
       // The keep is done whatever comes of this: what it leaves, the next opening deletes.
-      if (instead.length > 0) await writing().then(tx => whole(tx, () => swept(tx))).catch(() => {})
+      if (gone.length > 0) await writing().then(tx => whole(tx, () => swept(tx))).catch(() => {})
       void stirred()
       return "Kept"
     }
-    function keep(roots: readonly Root[], instead: readonly Name[]): Promise<Keeping>
-    function keep(roots: readonly Naming[], instead: readonly Name[]): Promise<Keeping | "Lacks">
-    function keep(roots: readonly Naming[], instead: readonly Name[]): Promise<Keeping | "Lacks"> {
-      const kept = write(roots, instead)
+    function keep(roots: readonly Root[]): Promise<Keeping>
+    function keep(roots: readonly Naming[]): Promise<Keeping | "Lacks">
+    function keep(roots: readonly Naming[]): Promise<Keeping | "Lacks"> {
+      const kept = write(roots)
       wrote(roots)
       return kept
     }
