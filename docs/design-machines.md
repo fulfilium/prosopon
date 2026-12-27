@@ -683,7 +683,8 @@ One that comes early waits in the queue. One that comes late, which is the usual
 had come in time. How far back that reaches is the application's own choice. Where a position is a function of
 time, it costs nothing: a loop that began at `from` is at `(n - from) mod len`, also when `from` is in the
 past. Where the machine wrote something since, it needs what it replaced: the looper keeps the last second.
-Beyond that, something is lost, and the page should say so.
+Beyond that, something is lost, and the page should say so. Where every later value depends on the late one, it
+folds again from what is settled: [balancingpole.md](balancingpole.md) compares the ways.
 
 **The program does not hear of each frame.** It hears of decisions, a few in a minute. What moves is a
 function of time (`scene`'s behaviours), and the canvas samples it at each frame from the last reading.

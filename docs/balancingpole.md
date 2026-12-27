@@ -22,7 +22,7 @@ is here to show clocks, late readings and replay, and to find out what `clocked`
 
 ```rust
 /// A value with the time at which it was true. The value is private: `within` is the only way to it.
-pub struct Reading<C, T> { at: Time<C>, off: f64, value: T }
+pub struct Reading<C, T> { when: Moment<C>, value: T }
 
 /// What `within` answers. A caller has no value in the second arm, so it cannot use an old one.
 pub enum Age<T> { Fresh(T), TooOld }
@@ -32,8 +32,8 @@ impl<C, T> Reading<C, T> { pub fn within(self, now: Time<C>, most: f64) -> Age<T
 /// One turn of a part.
 pub enum Turn<T> { Done(T), Missed }
 
-/// A moment of clock `A` as clock `B` knows it: `at`, give or take `off` seconds.
-pub struct Moment<B> { at: Time<B>, off: f64 }
+/// A moment as clock `C` knows it: `at`, give or take `off` seconds. `off` is 0 on the clock that made the reading.
+pub struct Moment<C> { pub at: Time<C>, pub off: f64 }
 
 /// What `B` knows of `A`'s time: the pairs it keeps, never none, because both clocks are started together.
 pub struct ClockMap<A, B> { .. }
@@ -41,7 +41,11 @@ impl<A, B> ClockMap<A, B> { pub fn meet(&mut self, pair: Pair<A, B>); pub fn mom
 
 /// The belief: the readings of the last second in the order of their times, and the state that those before them left.
 pub struct Estimate { .. }
-impl Estimate { pub fn hear(&mut self, seen: Seen); pub fn know(&mut self, maps: Maps); pub fn at(&mut self, now: Time<Push>) -> Belief; }
+impl Estimate { 
+    pub fn hear(&mut self, now: Time<Push>, seen: Seen);
+    pub fn know(&mut self, met: Met); // a pair of times, with one of the two clocks that it hears
+    pub fn at(&mut self, now: Time<Push>) -> Belief;
+}
 ```
 
 `Time<C>` is `scene::Time`, which exists. `within` adds the error of the clock map to the age, so a time that is badly
@@ -49,7 +53,8 @@ known counts as older, never as younger.
 
 ### The map between clocks
 
-A part sends a beat about eight times a second, on a quick lane that takes at most 4 ms or loses it. The receiver looks
+A part sends a beat about eight times a second, on a quick lane that takes at most 2 ms or loses it. The receiver
+is promised 4 ms, for the millisecond in which the world does one thing after another and for clocks that run fast. It looks
 at every turn. A beat that it sees now and did not see at its last look arrived between the two looks, so it was sent
 between `last look − 4 ms` and `now`. That interval is the pair. It stays true when the receiver itself missed turns: the
 last look is then longer ago and the interval is wider.
@@ -110,16 +115,18 @@ pub struct Camera;
 impl Machine for Camera {
     type Clock = Picture;
     type In<'t> = &'t Body;
-    type Out = Place;
-    fn step(&mut self, _: Tick<Picture>, body: &Body) -> Place {
-        Place((body.place * 200.0).round() / 200.0)
+    type Out = f64;
+    fn step(&mut self, _: Tick<Picture>, body: &Body) -> f64 {
+        (body.cart.place * 200.0).round() / 200.0
     }
 }
 ```
 
-and its line in the wiring: `part(Who::Picture, Camera, |world| &world.body, to_push(100))`. It says nothing of time,
-lateness, drift or missed turns. The clock stamps its output, the link makes it late, and the push reads it by its age. A
-part at a fifth speed is one more such machine and one more such line.
+and its line in the wiring: `part(Who::Picture, Camera, |world| &world.body, place)`. It says nothing of time, lateness,
+drift or missed turns. The clock stamps its output, the link makes it late, and the push reads it by its age.
+
+A part at a fifth speed is one more such machine and one more such line. It also needs its name in `Who`, so that a schedule
+can trouble it, and a `link(ms, every)`, whose far end goes to the part that hears it.
 
 The parts:
 
@@ -132,9 +139,10 @@ The parts:
 
 The motor keeps its last push through a missed turn of the push part, and brakes after 20 of them.
 
-The toy does not feel the finger. It learns of the lean at once, and of where the cart went only from a picture. So the
-later the picture, the further the believed cart stands from the true one after a push, and the person sees the belief jump
-to the truth when the picture comes. That is the lesson of the page.
+The toy does not feel the finger. It learns of the lean at once, and of where the cart went only from a picture. Until then
+it reckons the cart's place from what its motor did. So its belief stays close to the truth although its last picture is
+far from it: the later the picture, the further the last picture stands behind, and the belief a little. That is the lesson
+of the page.
 
 ## A schedule
 
@@ -143,12 +151,18 @@ happens then:
 
 ```rust
 pub enum Move {
-    Finger(Finger),       // away, or at a place and a height
-    Late(Who, u16),       // from now on this part's messages take so many ms
-    Hold(Who, u16),       // its next message takes so many ms more, so later ones overtake it
-    Lose(Who, u16),       // its next messages are lost
-    Drift(Who, i16),      // its clock runs so many millionths fast
-    Miss(Who, u16),       // it misses its next turns
+    Finger(Finger),       // away, or at a place and a height, and the side to which it pushes
+    To(Who, Trouble),
+}
+pub enum Trouble {
+    Way(Weather),         // of the messages of this part
+    Drift(i16),           // its clock runs so many millionths fast
+    Miss(u16),            // it misses its next turns
+}
+pub enum Weather {
+    Late(u16),            // from now on every message takes so many ms
+    Hold(u16),            // the next one takes so many ms more, so later ones overtake it
+    Lose(u16),            // the next ones are lost
 }
 ```
 
@@ -166,26 +180,33 @@ written: what steps the parts in the tests is the toy itself, the same code that
 1. `order`: the same readings and beats, late by any amount inside the window, give the same belief as in time, bit for bit.
    A reading older than the window is refused and counted once.
 2. `age`: whenever the motor pushes, the angle it was reckoned from is at most 50 ms old.
-3. `clocks`: a mapped time is wrong by at most the error stated with it, and that error is under 5 ms while beats come.
-4. `rest`: after the last push of the finger the pole ends up, or the cart ends at rest.
+3. `clocks`: a mapped time is wrong by at most the error stated with it, and that error is at most 3 ms and a
+   four-hundredth of the time in which no beat was heard.
+4. `rest`: after the last push of the finger the pole ends up, or the cart ends at rest. When the angle has
+   stopped coming, the cart ends at rest. A pole that stands stays up when only the chooser is in trouble.
 5. `replay`: one recording, one run, with `laws::replay_is_exact`.
 6. `nothing_is_allocated` after the start, with `laws::allocations`.
 
-`order` needs no world. `age`, `clocks` and `rest` are asked of ten thousand random schedules each.
+`order`, `age`, `clocks` and `rest` are asked ten thousand times each. `order` needs no world, only readings and the
+moments at which they come; the others play random schedules.
 
 ## What the person sees
 
-The pole and the cart in full ink, the same pair drawn faintly where the toy believes them to be, one sentence that says
-which is which, and one control: how late the picture comes.
+Three things in one picture, a sentence that says which is which, and one control: how late the picture comes.
+
+- **what is true**, in full ink: the pole and the cart;
+- **the last picture**, a grey cart: where the toy last saw it;
+- **what the toy believes**, a wider blue pole and cart behind the true ones, so that an edge of it shows on the side to
+  which it is wrong.
 
 Pushing the pole:
 
 | state | what the person sees |
 |---|---|
-| before | the pole stands, and the faint one lies exactly behind it |
+| before | the pole stands, and the grey and the blue lie behind it |
 | just touched | the pole gives way under the finger at the next frame, and a dot shows where the finger presses |
-| on its way | the pole leans and the cart runs; the faint cart stays where the toy still thinks it is |
-| done | a picture arrives, the faint one jumps onto the true one, and the cart brings the pole back to the middle |
+| on its way | the pole leans and the cart runs; the grey cart stays where the toy last saw it, and the blue one runs along with the true one, a little beside it |
+| done | the pictures arrive, the grey cart comes after the true one, and the cart has brought the pole back to the middle |
 | out of reach | nothing here leaves the device, so there is no such state |
 | refused | pushed too hard, the pole falls and the cart brakes: "It fell. It will stand again in a moment." |
 | undone | two seconds later it stands in the middle again. There is no button |
@@ -208,8 +229,34 @@ lateness. Only the link, the clock map and the estimate do, and each says its ru
 
 ## What goes into the library
 
-To be decided when the code is there, by the rule that two programs would otherwise both write it. The expectation is
-that nothing does yet: these types have one user.
+Nothing. The rule is that two programs would otherwise both write it, and each piece here has one user.
+
+| piece | the rule that it states once | why it stays here |
+|---|---|---|
+| `Reading`, `Moment`, `Age` | nobody has the value without its age | the looper never asks how old a press is; it asks where the press belongs |
+| `Turn` | a missed turn is a value | the looper's clock can leave out blocks, and `Runner::catch_up` says that already |
+| `ClockMap` | a time of another clock comes with its error | the looper asks its browser for a fresh pair at each press, so it has nothing to intersect |
+| `Estimate` | arrival order is not part of the belief | its fold is this pole's; what is left without it is a sorted list |
+| `link` | none: it is the bad weather of the tests | no program wants it |
+
+When a second program reads values that come late from a clock it does not share, `Reading` with `Age`, and `ClockMap`, are
+the first to move, because they name nothing of the pole.
+
+### The looper, read again
+
+Its repository could not be read for this. What follows rests on `design-machines.md` §14, which describes it.
+
+- **A late press** is applied as of its own sample. That is law 1, and the looper has it: a position is a function of
+  time, so the press costs nothing; and where sound was recorded since, it keeps the last second of what it replaced. That
+  is the second row of the table above with "undo" for "fold again". `Estimate` would make it longer, and slower: it would
+  fold a second of samples inside one block. Not shorter, not truer.
+- **A press from more than a second ago** loses something, "and the page should say so". An `Age` would make that sentence a
+  match arm. It would be a little truer and not shorter: it is one place in one program.
+- **The page's clock and the speaker's** are joined by one pair from `getOutputTimestamp`, with equal seconds. A fresh
+  pair for each press leaves drift no time to grow, so the interval would be nearly a point. The looper also needs a map
+  that never goes back when headphones connect. `ClockMap` keeps the order of times between two pairs, and not when a new
+  pair comes, so it would be worse there.
+- **The microphone's clock**: §14 does not say how it is joined to the speaker's, so nothing is claimed of it.
 
 ## Who would say what
 
