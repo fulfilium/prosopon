@@ -46,8 +46,8 @@ const foot = (root: HTMLElement): (() => void) => {
   line.className = names.of("pinned")
   line.dataset["foot"] = "line"
   line.append(text("p", "Offline. Writes are kept on this device."))
-  // Takes back the note's last notice, whose Undo would open a composer for a note that is gone.
-  let withdraw = (): void => {}
+  // Each takes back a notice of the note, whose Undo would open a composer for a note that is gone.
+  const withdraws: (() => void)[] = []
   let sheet: HTMLElement | null = null
   const close = (): void => {
     if (sheet !== null) leaving.leave(sheet)
@@ -57,17 +57,17 @@ const foot = (root: HTMLElement): (() => void) => {
     close()
     sheet = composer(draft, close, words => {
       // A refusal leaves the sheet and its words as they are.
-      if (words.trim() === "") return void (withdraw = notices.act("Refused: the comment is empty.", undefined, handle))
+      if (words.trim() === "") return void withdraws.push(notices.act("Refused: the comment is empty.", undefined, handle))
       close()
       // Undo takes the comment back into the composer.
-      withdraw = notices.act("Comment kept on this device.", { label: "Undo", onClick: () => open(words), lasts: 60_000 }, handle)
+      withdraws.push(notices.act("Comment kept on this device.", { label: "Undo", onClick: () => open(words), lasts: 60_000 }, handle))
     })
     layers.append(sheet)
   }
   handle.addEventListener("click", () => open(""))
   root.append(handle, line)
   return () => {
-    withdraw()
+    withdraws.forEach(withdraw => withdraw())
     ;[handle, line, sheet].forEach(e => e?.remove())
   }
 }
