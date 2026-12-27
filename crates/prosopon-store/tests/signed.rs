@@ -87,11 +87,12 @@ fn key(of: char) -> Holder {
     person(&secret(of).public())
 }
 
+/// Counts the shelves, because each shelf of a test is a run of its own.
+static RUN: AtomicU64 = AtomicU64::new(0);
+
 /// The holder of `me`. The root gave Ada the key `b` and Bo the key `c`. Everybody else says that they are Ada.
 fn writer(me: char, letter: usize) -> Writer {
     let actor = if me == 'c' { "bo" } else { "ada" };
-    // Each shelf of a test is a run of its own.
-    static RUN: AtomicU64 = AtomicU64::new(0);
     let run = RUN.fetch_add(1, Ordering::Relaxed);
     Writer {
         run: format!("{run:064x}").parse().expect("a name"),
@@ -378,6 +379,27 @@ fn a_stranger_is_answered_and_not_believed() {
     talk(&mut bo, &mut ada);
     assert_eq!(names(&bo), [name]);
     assert_eq!(with(&ada, name), BTreeSet::new());
+}
+
+/// Bo does not know Ada, and forgets her when his line opens again. Her next letter brings what was lost, too.
+#[test]
+fn a_write_to_a_stranger_that_was_lost_goes_with_the_next() {
+    let (mut ada, mut bo) = (shelf('b', &['c']), shelf('c', &[]));
+    talk(&mut ada, &mut bo);
+    note(&mut ada, "door", "red");
+    posts(&mut ada, &key('c'));
+    opens(&mut bo, &key('b'), Vec::new());
+    note(&mut ada, "roof", "blue");
+    for _ in 0..3 {
+        let letters = posts(&mut ada, &key('c'));
+        hears(&mut bo, &key('b'), letters);
+        let letters = posts(&mut bo, &key('b'));
+        hears(&mut ada, &key('c'), letters);
+    }
+    assert_eq!(latest(&bo), latest(&ada));
+    assert_eq!(latest(&bo).len(), 2);
+    assert_eq!(says(&ada, &key('c')), []);
+    assert_eq!(says(&bo, &key('b')), []);
 }
 
 /// Someone who does not have a key that the root gave can write, and nobody reads it.

@@ -136,7 +136,8 @@ impl<E: Schema> Part<E> {
 struct Exchange {
     peer: Peer,
     carried: Carried,
-    /// The number of this program's last letter when the other one last began.
+    /// The number of this program's last letter when the other one last began. A line that opened again gives no word
+    /// about a letter from before, so the number needs no run beside it.
     after: u64,
 }
 
@@ -155,10 +156,10 @@ enum Carried {
 }
 
 impl Exchange {
-    fn new(run: Hash, carried: Carried) -> Self {
+    fn new(run: Hash) -> Self {
         Self {
             peer: Peer::new(run, []),
-            carried,
+            carried: Carried::Nothing,
             after: 0,
         }
     }
@@ -410,7 +411,7 @@ impl<R: Recorded> Shelf<R> {
         let roots: BTreeSet<PublicKey> = roots.into_iter().chain([writer.root.clone()]).collect();
         let run = writer.run;
         let unheard = || Other {
-            exchange: Exchange::new(run.name(), Carried::Nothing),
+            exchange: Exchange::new(run.name()),
             kept: BTreeSet::new(),
             part: Part::new(&roots),
         };
@@ -564,10 +565,7 @@ impl<R: Recorded> Shelf<R> {
                         let run = format!("{} {}", self.writer.run.name(), self.met);
                         Stranger {
                             by: by.clone(),
-                            exchange: Exchange::new(
-                                Hash::of_bytes(run.as_bytes()),
-                                Carried::again(),
-                            ),
+                            exchange: Exchange::new(Hash::of_bytes(run.as_bytes())),
                         }
                     };
                     &mut self.strangers.entry(key).or_insert_with(stranger).exchange

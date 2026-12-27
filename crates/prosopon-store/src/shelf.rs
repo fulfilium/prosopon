@@ -4,9 +4,9 @@
 //! Two shelves that have heard the same texts hold the same, in any order of arrival: a text is named by its bytes, and
 //! taking is union. A write is held at once, and it is settled once a report of the store of record is over it.
 //!
-//! Every letter between a page and its store is a [`Report::Begin`]: neither keeps an exchange, so each letter is read
-//! alone, and replaces what the reader heard before. A page asks, and its store answers that one request. A
-//! [`Report::Answer`] is for a side that kept the exchange it answers, so neither writes one.
+//! Every letter between a page and its store is a [`Report::Begin`]. A page asks, and its store answers that one request.
+//! The page joins what each run of its store reported. The store keeps nothing about a page, so it reads each letter
+//! alone and has no exchange in which it could write a [`Report::Answer`].
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::marker::PhantomData;
@@ -321,7 +321,7 @@ impl<R: Recorded> Shelf<R> {
         self.texts.take(prints, BTreeMap::new())
     }
 
-    /// The letter to the store of record, made on a copy: `begin` marks the exchange, which neither side keeps.
+    /// The letter to the store of record, made on a copy: a letter that is only computed changes nothing.
     fn letter(&self) -> Result<Letter, String> {
         let mine = self.texts.history.read()?.dag;
         let mut peer = self.server.clone();

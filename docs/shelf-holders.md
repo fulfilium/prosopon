@@ -139,11 +139,13 @@ shelf keeps a proof for each. For another key there is nothing to read.
 **`Recorded` has the way back.** `own` as a reading needs the event out of the stored form, which is
 `Recorded::event`. The law is `event(print(e)) = e`, and it is tested for `Records`.
 
-**A letter says whether it begins or answers.** A line that opens begins, and a line that brings things answers, by the
-Prodrome's `Peer::begin` and `Peer::answer`. A letter that begins is always answered, from its report alone, also with a
-letter that was sent before. So a message that was lost goes when either of the two connects again. An answer to answers
-is not repeated, so the letters end. The shelf keeps no rule of its own here. The laws of the
-Prodrome are 279 to 281, and 285 says that the order in which letters arrive does not matter.
+**A letter says whether it begins or answers.** The first letter after a line opens begins, and those after it answer. The
+shelf computes each with the Prodrome's `Peer::begin`, and turns one that follows into an answer. It counts what the line
+took since the other program last began, and sends again what was taken before that. So a message that was lost goes when
+either of the two connects again. A program that the shelf does not list is forgotten when its line opens again, and then
+the message goes with the next letter that comes from there. Each letter that follows says a new name or brings a new
+object, so the letters end. The laws of the Prodrome are 279 to 281, and 285 says that the order in which letters arrive
+does not matter.
 
 **A letter that has no room for everything can still be read.** The keys go first, and each signature goes next to its
 object. A change does not rest on the key that proves it, so in the order of the names alone a first letter could bring
