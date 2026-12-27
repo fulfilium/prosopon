@@ -88,7 +88,7 @@ One word is new, `Waits`: the other holder was not told, on purpose.
 
 | what a person would say | in the library's terms | in the world |
 |---|---|---|
-| I can still take it back | `others[desk]: Waits` | holds |
+| it is not told yet, on purpose: I can still take it back | `others[desk]: Waits` | holds |
 | it is on my phone, it hasn't gone out | `device: Kept::Has`, `others[desk]: NotYet`, and `other(desk)` is `Reach::Failed(Fault::Away)` | holds |
 | it's on its way | the same, and `other(desk)` is `Reach::Here` | holds |
 | the server doesn't know this phone yet | `other(desk)` is `Reach::Failed(Fault::Refused(words))`, and the write stays `NotYet` | holds |
@@ -304,7 +304,8 @@ back. So a tab that took an offer back a moment after another tab sent it shows 
 
 A write is in a letter to the server only after the device said that its mark is gone. If the device can keep nothing,
 the page alone has the write, and the page decides. If the device kept the mark and refuses to end it, the write goes on
-waiting, and the page says that the device can keep nothing.
+waiting, and the page says why the device refuses. A device that is only full still ends it: the writes are there, and
+only their roots are new.
 
 - **The length belongs to the write.** The page's author gives it, and the mark carries it, so the next page waits as
   long. No instant is stored, and a clock that jumps changes nothing.
@@ -417,6 +418,7 @@ does not compile, which a `compile_fail` doc test keeps. (5) Both of the older s
 | the server does not know the phone | at the foot, its words: "The desk does not know this device yet." The row still reads "You said yes" |
 | refused | the row shows the request as it is now, and on it the server's words: "The amount is 2 now." Yes and No are there again if it is open |
 | done | nothing more |
+| two requests answered within ten seconds | the notice of the second, and after it that of the first for the time that is left |
 | undone in time | the row as before the tap |
 | undone too late | the offer is gone when the wait is over. If another tab sent the answer in the same instant, the row reads "You said yes" again |
 | answered on another device | the row reads that answer, with no controls |
