@@ -9,7 +9,8 @@
 // `--room` is the room the page ends in, so that its last row scrolls clear of the foot.
 //
 // The head is the same at the top edge: what stays there says `data-head`, and `--head`, on the root and on each tile, is
-// how high it stands with its margins. A row behind it is not in view.
+// how far down the heads reach: their height with their margins, and for one that sticks, where it sticks. A row behind one
+// is not in view.
 //
 // The browser is told both edges by `scroll-padding` (`components.css`) and scrolls a control that takes the focus clear of
 // them.
@@ -149,6 +150,14 @@ export namespace floor {
       return e.offsetHeight + parseFloat(style.marginTop) + parseFloat(style.marginBottom)
     }
 
+    // How far down its box a head reaches. `top` says where only a head that sticks stays: a static one does not move by
+    // it, and a relative one scrolls away with its offset.
+    const reaches = (e: HTMLElement): number => {
+      const height = measure(e, "On")
+      const { position, top } = getComputedStyle(e)
+      return height > 0 && (position === "sticky" || position === "fixed") ? height + (parseFloat(top) || 0) : height
+    }
+
     // How far above the window's bottom a box ends.
     const under = (box: DOMRect): number => Math.max(0, root.clientHeight - box.bottom)
 
@@ -162,7 +171,7 @@ export namespace floor {
         for (const name of ["--head", "--floor", "--room"]) alone.style.removeProperty(name)
 
       const tiles = [...document.querySelectorAll<HTMLElement>(scroll.TILE)]
-      const heads = [...document.querySelectorAll<HTMLElement>("[data-head]")].map(e => ({ tile: scroll.tileOf(e), height: measure(e, "On") }))
+      const heads = [...document.querySelectorAll<HTMLElement>("[data-head]")].map(e => ({ tile: scroll.tileOf(e), height: reaches(e) }))
       const outside = [keyboard(), ...things.filter(t => t.tile === null || STANDS[t.layer] === "Over")]
       const tileAt = (at: HTMLElement): Tile => ({ gap: under(at.getBoundingClientRect()), things: things.filter(t => t.tile === at && STANDS[t.layer] === "On") })
       for (const at of [null, ...tiles]) {

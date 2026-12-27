@@ -52,6 +52,33 @@ app.scene("a page hidden keeps what was typed in it, and has it again when it is
   await app.page.click(`.prosopon-crumbs a:nth-child(2)`);
   await app.page.waitFor(`document.querySelector("textarea") !== null`);
   assert.equal(await app.page.evaluate<string>(`document.querySelector("textarea").value`), "Ada was here");
+
+  // A notice of the application's own, above the page, comes and goes while the note is hidden: the line read stays where
+  // it was, and a note left at its top comes back with the notice in view.
+  const line = `document.querySelectorAll(".prosopon-tile .page p")[20].getBoundingClientRect().top`;
+  const notice = (shown: boolean): Promise<unknown> =>
+    app.page.evaluate(shown
+      ? `document.body.prepend(Object.assign(document.createElement("div"), { id: "gone", textContent: "The connection is gone.", style: "height: 120px" })); true`
+      : `document.getElementById("gone").remove(); true`);
+  // Followed where it stands: a driven click first scrolls the crumb into view, and the note would be left at its top.
+  const follow = (crumb: string): Promise<unknown> => app.page.evaluate(`document.querySelector(".prosopon-crumbs a:${crumb}").click(); true`);
+  const away = async (meanwhile: () => Promise<unknown>): Promise<void> => {
+    await follow("first-child");
+    await app.page.waitFor(`document.querySelector("textarea") === null`);
+    await meanwhile();
+    await follow("nth-child(2)");
+    await app.page.waitFor(`document.querySelector("textarea") !== null`);
+  };
+  await app.page.evaluate(`scrollTo(0, 500); true`);
+  for (const shown of [true, false]) {
+    const at = await app.page.evaluate<number>(line);
+    await away(() => notice(shown));
+    assert.ok(Math.abs((await app.page.evaluate<number>(line)) - at) < 1, `the line moved as the notice ${shown ? "came" : "went"}`);
+  }
+  await app.page.evaluate(`scrollTo(0, 0); true`);
+  await away(() => notice(true));
+  assert.equal(await app.page.evaluate(`scrollY`), 0, "the note read at the top is at the top, under the notice");
+  await notice(false);
   await app.page.viewport(...WIDE);
 });
 
