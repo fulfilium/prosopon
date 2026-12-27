@@ -18,7 +18,7 @@ struct State {
 }
 
 // The page: one line for a press. The row reads `asked`, and `asked.mark(&id, now)` has the words of a refusal.
-Msg::Answers(id, says) => page.write(Update::held("Answered.", WAIT, [Event::Answers(id, says)])),
+Msg::Answers(id, says) => page.write(Update::held(format!("Answered: {id}"), WAIT, [Event::Answers(id, says)])),
 
 // The desk: `seen` is what the writer had read, and `now` is what the desk has taken.
 impl Judges<Desk, Signed> for Till {
@@ -411,7 +411,7 @@ does not compile, which a `compile_fail` doc test keeps. (5) Both of the older s
 | State | What they see |
 |---|---|
 | before | the request, its amount, Yes and No |
-| just tapped, within 100 ms | the row reads "You said yes", with no controls. At the foot: "Answered." and Undo, for ten seconds |
+| just tapped, within 100 ms | the row reads "You said yes", with no controls. At the foot: "Answered: Rent for May" and Undo, for ten seconds |
 | on its way | nothing more |
 | kept on the device, the server out of reach | the row as above. At the foot: "Offline. Your changes are kept on this device and go when the connection is back." |
 | the device could not keep it | at the foot: "Not kept: this device has no room left." |

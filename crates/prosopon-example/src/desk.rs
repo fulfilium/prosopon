@@ -440,8 +440,9 @@ fn act(known: &Known<State>, act: Act) -> (Update<State>, Vec<Effect>) {
             if asked.is_none_or(|asked| asked.says.is_some()) {
                 return (Update::none(), Vec::new());
             }
+            let words = format!("Answered: {id}");
             let answers = Event::Answers(id, says);
-            (Update::held("Answered.", WAIT, [answers]), Vec::new())
+            (Update::held(words, WAIT, [answers]), Vec::new())
         }
         Act::Reads(now) => {
             let ask = Ask::Time;
