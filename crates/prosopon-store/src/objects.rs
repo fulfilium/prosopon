@@ -248,14 +248,16 @@ impl<E: Schema, P: Proves> Objects<E, P> {
         self.join(arrived, refused);
     }
 
-    /// Joins `texts` from where only this person writes, and the words that holders refused objects in.
+    /// Joins `texts` from where only this person writes, and the words that holders refused objects in. Whose a key is,
+    /// this person says when they open the store, so one here that has no signature is somebody else's.
     pub(crate) fn restore(
         &mut self,
         texts: impl IntoIterator<Item = impl Into<Vec<u8>>>,
         refused: BTreeMap<Hash, String>,
     ) {
-        let arrived = self.new_of(texts);
+        let mut arrived = self.new_of(texts);
         self.join(arrived.clone(), refused);
+        arrived.retain(|_, object| object.event().is_some());
         self.says(&arrived);
     }
 

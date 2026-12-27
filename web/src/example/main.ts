@@ -138,7 +138,7 @@ const kept = page === "talk" ? await device.open("example-talk") : undefined
 // device's key, except with `?answer=unknown`.
 async function atTheDesk(): Promise<void> {
   const kept = await device.open("example-desk")
-  const { signer } = kept
+  const signer = await kept.signer()
   if (signer.type === "Cannot") return plain.instead(signer.words)
   phone = signer.key
   if (answering !== "unknown") desk.admits(phone)

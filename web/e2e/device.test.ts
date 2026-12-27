@@ -364,11 +364,11 @@ browser.scene("a loop of 4,000,000 bytes is kept and read again", async () => {
 });
 
 /** What a tab does with the key of the set that it opened. */
-const keyOf = (tab: Page): Promise<string> => tab.evaluate("kept.signer.key");
+const keyOf = (tab: Page): Promise<string> => tab.evaluate("kept.signer().then((signer) => signer.key)");
 const verifies = (tab: Page, by: string): Promise<boolean> =>
   tab.evaluate(`(async () => {
     const bytes = (hex) => Uint8Array.from(hex.match(/../g), (pair) => parseInt(pair, 16));
-    const signature = bytes(atob(await kept.signer.sign({ says: "a \u00fc write", before: "", after: "" })));
+    const signature = bytes(atob(await (await kept.signer()).sign({ says: "a \u00fc write", before: "", after: "" })));
     const key = await crypto.subtle.importKey("raw", bytes(${JSON.stringify(by)}), "Ed25519", false, ["verify"]);
     return crypto.subtle.verify("Ed25519", key, signature, new TextEncoder().encode("a \u00fc write"));
   })()`);
@@ -394,20 +394,13 @@ browser.scene("the tabs that open one set at once have one key, which stays unti
   assert.notEqual(await keyOf(browser.page), key, "forgotten");
 });
 
-browser.scene("a device that has no room for the key signs with one for as long as the page is open", async () => {
+browser.scene("a device that has no room for the key still shows what it holds, and says why it signs nothing", async () => {
   await opens(browser.page, "no key kept");
   await keep(browser.page, ["a write"]);
-  await browser.page.evaluate(`(async () => {
-    const db = await new Promise((done) => { const asked = indexedDB.open("kept no key kept"); asked.onsuccess = () => done(asked.result); });
-    const tx = db.transaction("mark", "readwrite");
-    tx.objectStore("mark").delete("key");
-    await new Promise((done) => { tx.oncomplete = done; });
-    db.close();
-  })()`);
   const full = await browser.page.beforeEveryDocument(`IDBObjectStore.prototype.put = () => { throw new DOMException("full", "QuotaExceededError"); };`);
   await opens(browser.page, "no key kept");
   assert.deepEqual(await shown(browser.page), ["a write"]);
-  assert.equal(await verifies(browser.page, await keyOf(browser.page)), true);
+  assert.match(await browser.page.evaluate("kept.signer().then((signer) => signer.words)"), /no room for the key/);
   await full();
 });
 

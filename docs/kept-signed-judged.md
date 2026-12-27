@@ -40,7 +40,7 @@ impl Judges<Desk, Signed> for Till {
 ```ts
 // The browser: the device has the key, and keeps and signs what the page writes.
 const kept = await device.open(`desk-${person}`)
-const { signer } = kept
+const signer = await kept.signer()
 if (signer.type === "Cannot") plain.instead(signer.words)
 else line.kept(kept, signer)
 ```
@@ -264,18 +264,22 @@ a full device does not stop a write from going out. The page says "Not kept" whe
 - **Two proofs of one write are harmless.** Two tabs may both ask, and some platforms put randomness into a signature,
   so the two can differ. A write is proven when one of them is held.
 - **An unsigned write at the device is the person's own.** The device is believed about this, because it has the key.
-  An object without a signature is taken from nobody else. Otherwise a server could send a write in Ada's name, and Ada's
-  device would sign it.
+  An object with no signature beside it is taken from nobody else. Otherwise a server could send a write in Ada's name,
+  and Ada's device would sign it. Only the presence of the signature is asked for here. A false one proves nothing, so
+  the write that it names is nobody's. Whose a key is, a person says when they open the store, and never because the
+  device had it.
 
 **What the key's storage protects.** The browser makes the key (Ed25519), stores it in the site's IndexedDB, and
 gives its secret half to no script. So a script cannot send the key away or use it after the visit. It can ask for a signature of
 anything while it runs. Whoever uses the unlocked browser can sign too, and whoever can write to the site's storage can put
 a write there that the next page has signed. Whether the browser keeps the key in hardware is not known to the page.
 
-**When there is no key.** `device.open` gives `Cannot`, with words, in a browser that makes no such key and for a page
-that came over neither https nor localhost. A device that can keep nothing has a key that lasts as long as the page. A
-desk then does not know it. The talk of two people does not start there, because the other person could not know the key.
-When the site's data is cleared, the key and what was kept go together, and the next page is a new device.
+**When there is no key.** `kept.signer()` gives `Cannot`, with words, in a browser that makes no such key and for a page
+that came over neither https nor localhost. It does so too where the device keeps things and has no room for the key,
+because the person's writes would not be theirs in the next page. A device that can keep nothing has a key that lasts as
+long as the page. A desk then does not know it. The talk of two people does not start there, because the other person
+could not know the key. When the site's data is cleared, the key and what was kept go together, and the next page is a
+new device.
 
 ### 4. Taking back what has no inverse
 

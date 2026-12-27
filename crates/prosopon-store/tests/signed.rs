@@ -20,7 +20,7 @@ use prosopon::kept::{Given, Line, Thing};
 use prosopon_store::office::{Case, Judges, Office, Record, Verdict};
 use prosopon_store::people::{People, meet, person};
 use prosopon_store::proof::{Keys, Proves, Session, Signed, Writer, added, signed, signed_by};
-use prosopon_store::server::{Says, Server, Stored, genesis, server};
+use prosopon_store::server::{Gives, Says, Server, Stored, genesis, server};
 use prosopon_store::shelf::{Believes, Recorded, Shelf};
 use viewtree::Whose;
 use viewtree::replica::Store as _;
@@ -984,6 +984,48 @@ fn a_judge_is_told_the_key_that_speaks_for_the_writer_and_no_other() {
     let phone = secret('b').public();
     assert_eq!(*asked.borrow(), BTreeMap::from([(one, phone)]));
     assert_eq!(office.verdict(&unknown), None, "it can be admitted later");
+}
+
+/// Somebody said that their key is Ada's, and nobody signed it. A record or a device from before can hold that.
+#[test]
+fn nobody_signs_whose_a_key_is_when_they_find_it_among_what_was_kept() {
+    let asked = RefCell::default();
+    let mut office = desk("notes", &asked, Verdict::Takes);
+    let mut eve = page('d', &office);
+    let ada = Actor::new("ada").expect("an actor");
+    let begun = eve
+        .read()
+        .dag()
+        .held()
+        .find_map(|(_, object)| match object {
+            Envelope::Genesis(begun) => Some(begun.clone()),
+            _ => None,
+        });
+    let said: Vec<Envelope<Declared>> =
+        added(&begun.expect("begins"), &[(ada, secret('d').public())]);
+    let said: Vec<String> = said.iter().map(canonical_envelope).collect();
+    let mut record = office.record();
+    record.prints.extend(said.clone());
+    office.restore(&record).expect("reads");
+    let write = wrote(&mut eve, 'd', "open");
+    let sent = said.iter().cloned().chain(prints(eve.read().dag()));
+    office.receive(&(), sent).expect("takes");
+    assert_eq!(asked.take(), BTreeMap::new());
+    assert_eq!(office.verdict(&write), None);
+
+    let mut phone = page('b', &office);
+    phone.sign(&secret('b')).expect("signs");
+    let kept = said.into_iter().map(Thing::from).collect();
+    phone
+        .join(&Holder::Device, &Says::Device(Line::Heard { things: kept }))
+        .expect("joins");
+    let given = phone.letters().expect("read").remove(&Holder::Device);
+    let given = match given {
+        Some(Gives::Device(given)) => given,
+        Some(Gives::Server(_)) | None => vec![],
+    };
+    let asks = |given: &Given| matches!(given, Given::Unsigned(_));
+    assert!(!given.iter().any(asks));
 }
 
 /// The office took a write of Ada's, wrote over it, and lost both. It would refuse Ada's write now.

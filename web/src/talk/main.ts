@@ -46,12 +46,12 @@ async function letters(who: "Ada" | "Bo"): Promise<void> {
   for (const old of ["Ada", "Bo"]) indexedDB.deleteDatabase(`kept letters-${old}`)
   const [ada, bo] = await Promise.all([device.open("talk-Ada"), device.open("talk-Bo")])
   const [kept, other, to] = who === "Ada" ? ([ada, bo, "Bo"] as const) : ([bo, ada, "Ada"] as const)
-  const { signer } = kept
+  const [signer, others] = await Promise.all([kept.signer(), other.signer()])
   if (signer.type === "Cannot") return plain.instead(signer.words)
-  if (other.signer.type === "Cannot") return plain.instead(other.signer.words)
+  if (others.type === "Cannot") return plain.instead(others.words)
   if (kept.held.type === "Barred" || other.held.type === "Barred")
     return plain.instead(`This browser keeps nothing for this page, so ${to} could not know that a message is from you. Open the page in a window that is not private.`)
-  const keys = who === "Ada" ? [signer.key, other.signer.key] : [other.signer.key, signer.key]
+  const keys = who === "Ada" ? [signer.key, others.key] : [others.key, signer.key]
   const [here, there] = [line.kept(kept, signer), line.of(between(who, to), signer)]
   plain.mount<sources.Stored | sources.Undone, Source<readonly Given[]>>({
     page: "letters",

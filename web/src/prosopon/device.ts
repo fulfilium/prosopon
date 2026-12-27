@@ -21,8 +21,8 @@
 // the opening ends its own before the program starts. A keep or a forget that is asked for while another transaction, of
 // this tab or another, is not finished can still be lost if the tab closes at once; it was then never confirmed.
 //
-// The device's key stands beside the mark. The browser makes it and no script can read its secret half. A tab that finds
-// no key at its opening puts one, unless another tab did so before it, so all tabs have one key. `forget` deletes it with
+// The device's key stands beside the mark. The browser makes it and no script can read its secret half. It is made when a
+// page first asks for it, and put unless another tab did so before, so all tabs have one key. `forget` deletes it with
 // the rest, so what opens the set next is a new device.
 
 import type { Device, Effect, Input, Keeping, Name, Named, Root, Thing, Unsigned } from "../wire/generated/prosopon"
@@ -55,7 +55,9 @@ export namespace device {
   export type Cannot = { readonly type: "Cannot"; readonly words: string }
 
   export type T = {
-    readonly signer: Signer | Cannot
+    // The key of this device, made if there is none. Where things are kept but the key is not, it `Cannot`: the person's
+    // own writes would not be theirs in the next page. A device that keeps nothing has a key for as long as the page.
+    readonly signer: () => Promise<Signer | Cannot>
     // What was held when it was opened: a part of the program's flags.
     readonly held: Device
     readonly keep: Keep
@@ -90,35 +92,39 @@ export namespace device {
     return btoa(binary)
   }
 
-  // What the database holds of the key.
+  // The device's key, as the database holds it.
   type Pair = { readonly key: string; readonly secret: CryptoKey }
   const ALGORITHM = "Ed25519"
   const hex = (of: ArrayBuffer): string => Array.from(new Uint8Array(of), byte => byte.toString(16).padStart(2, "0")).join("")
 
-  // `undefined` where the page came over neither https nor localhost, and in a browser without this kind of key.
-  const made = async (): Promise<Pair | undefined> => {
-    if (!isSecureContext) return undefined
+  const cannot = (words: string): Cannot => ({ type: "Cannot", words })
+  const KEYLESS = cannot("This browser cannot sign what you write. Open this page in an up-to-date browser, at an https address.")
+  const UNKEPT: Readonly<Record<Unkept, Cannot>> = {
+    NoRoom: cannot("This device has no room for the key that signs what you write. Make some room, and open this page again."),
+    Barred: cannot("This browser does not keep the key that signs what you write. Open this page in another browser."),
+  }
+
+  // `KEYLESS` where the page came over neither https nor localhost, and in a browser that makes no key of this kind.
+  const made = async (): Promise<Pair | Cannot> => {
+    if (!isSecureContext) return KEYLESS
     try {
       const pair = (await crypto.subtle.generateKey(ALGORITHM, false, ["sign", "verify"])) as CryptoKeyPair
       return { key: hex(await crypto.subtle.exportKey("raw", pair.publicKey)), secret: pair.privateKey }
     } catch (x) {
-      if (x instanceof DOMException && x.name === "NotSupportedError") return undefined
+      if (x instanceof DOMException) return KEYLESS
       throw x
     }
   }
 
   const utf8 = new TextEncoder()
-  const signerOf = (pair: Pair | undefined): Signer | Cannot =>
-    pair === undefined
-      ? { type: "Cannot", words: "This browser cannot sign what you write. Open this page in an up-to-date browser, at an https address." }
-      : {
-          type: "Signer",
-          key: pair.key,
-          sign: async ({ says, before, after }) => {
-            const signature = await crypto.subtle.sign(ALGORITHM, pair.secret, utf8.encode(says))
-            return joined([utf8.encode(before + hex(signature) + after)])
-          },
-        }
+  const signerOf = ({ key, secret }: Pair): Signer => ({
+    type: "Signer",
+    key,
+    sign: async ({ says, before, after }) => {
+      const signature = await crypto.subtle.sign(ALGORITHM, secret, utf8.encode(says))
+      return joined([utf8.encode(before + hex(signature) + after)])
+    },
+  })
 
   const got = <V>(request: IDBRequest<V>): Promise<V> =>
     new Promise((done, failed) => {
@@ -253,7 +259,7 @@ export namespace device {
 
   // A page that can keep nothing: a private window of some browsers, an address that is neither https nor localhost, or a
   // device too full to make the database.
-  const barred = (why: Unkept, name: string, restart: () => void, signer: T["signer"]): T => {
+  const barred = (why: Unkept, name: string, restart: () => void): T => {
     const keep = (roots: readonly Naming[]): Promise<Unkept> => {
       wrote(roots)
       return Promise.resolve(why)
@@ -274,19 +280,22 @@ export namespace device {
       restart()
       return "Kept"
     }
+    let pair: Promise<Pair | Cannot> | undefined
+    const signer: T["signer"] = async () => {
+      const its = await (pair ??= made())
+      return "words" in its ? its : signerOf(its)
+    }
     return { signer, held: { type: "Barred" }, keep, forget, hear: () => () => {}, listen: () => () => {}, performs: performs(keep, forget) }
   }
 
   // Opens what this device keeps under `name`, which is the person's, so two people of one device share nothing.
   // `restart` starts the page again after the set was forgotten.
   export const open = async (name: string, restart: () => void = () => location.reload()): Promise<T> => {
-    const pair = await made()
-    // A key that is not kept lasts as long as the page.
-    const unable = (why: Unkept): T => barred(why, name, restart, signerOf(pair))
-    return isSecureContext ? opened(name, restart, pair).catch(x => unable(refused(x))) : unable("Barred")
+    const unable = (why: Unkept): T => barred(why, name, restart)
+    return isSecureContext ? opened(name, restart).catch(x => unable(refused(x))) : unable("Barred")
   }
 
-  const opened = async (name: string, restart: () => void, fresh: Pair | undefined): Promise<T> => {
+  const opened = async (name: string, restart: () => void): Promise<T> => {
     const connect = async (): Promise<IDBDatabase> => {
       const made = await connected(name)
       // The browser closed it: it cleared the site's data, or let go a page in the background.
@@ -306,28 +315,17 @@ export namespace device {
     const reading = async (): Promise<IDBTransaction> => (await db).transaction([THINGS, ROOTS])
 
     const first = await writing()
-    const [old, mark, held, found] = await whole(first, async () => {
+    const [old, mark, held] = await whole(first, async () => {
       const old = await carried(first)
       const mark = await got(markIn(first))
       await swept(first)
       const { came } = await differs(first, mark, new Map())
-      return [old, mark, came, await got(keyIn(first))] as const
+      return [old, mark, came] as const
     }).catch(x => {
       // A connection left open would hold back the removal that `forget` of the barred device asks for.
       first.db.close()
       throw x
     })
-    // In its own transaction, so a device that has no room for the key still shows what it holds. The key then lasts as
-    // long as the page.
-    const keyed = async (): Promise<Pair | undefined> => {
-      const tx = await writing()
-      return whole(tx, async () => {
-        const there = await got(keyIn(tx))
-        if (there === undefined) tx.objectStore(ROOTS).put(fresh, KEY)
-        return there ?? fresh
-      })
-    }
-    const pair = found ?? (fresh === undefined ? undefined : await keyed().catch(() => fresh))
     const lasting = await navigator.storage.persisted()
 
     // Something may have been kept, replaced or forgotten. A tab that slept through the word of it looks when it is shown again.
@@ -403,6 +401,24 @@ export namespace device {
       return "Kept"
     }
 
+    const signer: T["signer"] = async () => {
+      try {
+        const found = await got(keyIn(await reading()))
+        if (found !== undefined) return signerOf(found)
+        const fresh = await made()
+        if ("words" in fresh) return fresh
+        const tx = await writing()
+        const pair = await whole(tx, async () => {
+          const there = await got(keyIn(tx))
+          if (there === undefined) tx.objectStore(ROOTS).put(fresh, KEY)
+          return there ?? fresh
+        })
+        return signerOf(pair)
+      } catch (x) {
+        return UNKEPT[refused(x)]
+      }
+    }
+
     const hear: T["hear"] = more => {
       const known = new Map(held.map(([name, whose]) => [name, whose]))
       const looked = async (): Promise<void> => {
@@ -424,7 +440,7 @@ export namespace device {
     }
 
     return {
-      signer: signerOf(pair),
+      signer,
       held: { type: lasting ? "Lasting" : "Clearable", things: held.map(([, , of]) => of) },
       keep,
       forget,

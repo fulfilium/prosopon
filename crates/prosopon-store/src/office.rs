@@ -309,15 +309,15 @@ impl<R: Recorded, P: Proves, J: Judges<R, P>> Office<R, P, J> {
         Ok(name)
     }
 
-    /// Goes on from `record`: what was judged is not judged again.
+    /// Goes on from `record`: what was judged is not judged again. What nobody signed is dropped, also where the record
+    /// has it, because the office's own writes are signed before a record can hold them.
     ///
     /// # Errors
     /// A name in the record is not a name.
     pub fn restore(&mut self, record: &Record) -> Result<(), String> {
         let refused = named_words(&record.refused)?;
         self.objects
-            .restore(record.prints.iter().map(String::as_str), refused);
-        self.objects.sign(&self.secret);
+            .take(record.prints.iter().map(String::as_str), refused);
         Ok(())
     }
 

@@ -906,6 +906,21 @@ app.scene("a browser that can make no key says so before the person answers anyt
   await without();
 });
 
+app.scene("a device that has no room for its key says so before the person answers anything", async () => {
+  const full = await app.page.beforeEveryDocument(`{
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (value.secret instanceof CryptoKey) throw new DOMException("full", "QuotaExceededError");
+      return put.call(this, value, key);
+    };
+  }`);
+  await atTheDesk();
+  await app.page.waitFor(words("This device has no room for the key that signs what you write."));
+  assert.equal(await app.page.evaluate(`document.querySelector("#root button")`), null);
+  await shows("11-no-room-for-the-key");
+  await full();
+});
+
 app.scene("a device that cannot keep an answer says so", async () => {
   await atTheDesk("&answer=drops");
   await app.page.waitFor(words(RENT));
