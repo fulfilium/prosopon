@@ -49,8 +49,11 @@ phone.scene("a pushed pole gets its balance back", async () => {
   // The cart is away from the middle, and the last picture still shows it there.
   assert.equal(await phone.page.evaluate<boolean>(middle), true);
   await shot("on-its-way");
-  await wait(8000);
-  await phone.page.waitFor(`${says} === ""`);
+  // A pole that fell would say so for two seconds.
+  for (let half = 0; half < 16; half++) {
+    await wait(500);
+    assert.equal(await phone.page.evaluate<string>(says), "");
+  }
   await shot("done");
 });
 

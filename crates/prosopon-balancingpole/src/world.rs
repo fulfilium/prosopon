@@ -77,7 +77,7 @@ pub enum Side {
 pub enum Finger {
     Away,
     /// Its tip, from the middle of the rail to the right and from the cart up. It keeps its side until it is lifted: a
-    /// quick finger is past the pole before the pole gives way, and has to go on pushing it ahead.
+    /// quick finger is past the pole before the pole gives way, and goes on pushing it, however far ahead it is.
     At {
         across: f64,
         up: f64,
@@ -128,9 +128,20 @@ impl Finger {
         }
     }
 
+    /// The same finger on another body, as if it came down now.
+    #[must_use]
+    pub fn again(self, body: &Body) -> Self {
+        match self {
+            Self::Away => Self::Away,
+            Self::At { across, up, .. } => Self::press(body, across, up),
+        }
+    }
+
+    /// A pole that lies is not lifted.
     #[must_use]
     pub fn on(self, body: &Body) -> Touch {
         match self {
+            Self::At { .. } if body.lies() => Touch::NONE,
             Self::Away => Touch::NONE,
             Self::At { across, up, pushes } => {
                 let (along, beside) = from_pole(body, across, up);

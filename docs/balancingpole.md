@@ -209,7 +209,7 @@ Pushing the pole:
 | done | the pictures arrive, the grey cart comes after the true one, and the cart has brought the pole back to the middle |
 | out of reach | nothing here leaves the device, so there is no such state |
 | refused | pushed too hard, the pole falls and the cart brakes: "It fell. It will stand again in a moment." |
-| undone | two seconds later it stands in the middle again. There is no button |
+| undone | two seconds later it stands in the middle again. There is no button. A finger cannot lift a pole that lies; one that is still down pushes the new pole |
 
 Choosing the lateness: the tapped choice is the marked one at once, and the next pictures come that late. It cannot be
 refused, and is undone by tapping another.

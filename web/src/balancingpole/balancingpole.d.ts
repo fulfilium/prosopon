@@ -12,9 +12,9 @@ export class BalancingPage extends Program {}
 export class Play {
   constructor(now: number)
   draw(late: string, now: number, wide: number, high: number, rail: number, sight: number, thought: number, truth: number): Uint32Array
-  press(x: number, y: number, wide: number, high: number): void
-  slide(x: number, y: number, wide: number, high: number): void
-  lift(): void
+  press(now: number, x: number, y: number, wide: number, high: number): void
+  slide(now: number, x: number, y: number, wide: number, high: number): void
+  lift(now: number): void
   says(): string
   free(): void
 }

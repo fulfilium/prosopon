@@ -19,13 +19,13 @@ const pole: canvas.Reading = {
 
 // One finger pushes at a time, and the finger that came down first is the one.
 let finger: number | undefined
-const point = (event: PointerEvent, box: Element): readonly [number, number, number, number] => {
+const point = (event: PointerEvent, box: Element): readonly [number, number, number, number, number] => {
   const { left, top, width, height } = box.getBoundingClientRect()
-  return [event.clientX - left, event.clientY - top, width, height]
+  return [event.timeStamp, event.clientX - left, event.clientY - top, width, height]
 }
 addEventListener("pointerdown", event => {
   const box = event.target instanceof Element ? event.target.closest(".pole") : null
-  if (box === null || finger !== undefined) return
+  if (box === null || finger !== undefined || event.button !== 0) return
   finger = event.pointerId
   box.setPointerCapture(finger)
   play.press(...point(event, box))
@@ -33,12 +33,11 @@ addEventListener("pointerdown", event => {
 addEventListener("pointermove", event => {
   if (event.pointerId === finger) play.slide(...point(event, document.querySelector(".pole")!))
 })
-const lift = (event: PointerEvent): void => {
+// The browser takes the capture back in every way in which a push ends: lifted, cancelled, or interrupted by a menu.
+addEventListener("lostpointercapture", event => {
   if (event.pointerId !== finger) return
   finger = undefined
-  play.lift()
-}
-addEventListener("pointerup", lift)
-addEventListener("pointercancel", lift)
+  play.lift(event.timeStamp)
+})
 
 plain.mount({ page: "balancingpole", make: flags => new BalancingPage(flags), parts: canvas.parts({ pole }) })

@@ -100,12 +100,15 @@ struct Life {
 }
 
 impl Life {
-    fn new(late: Late) -> Self {
+    /// The pole stands in the middle, and the finger that is on the glass is where it is.
+    fn new(late: Late, finger: Finger) -> Self {
+        let body = Body::default();
+        let finger = finger.again(&body);
         Self {
-            toy: Toy::new(Body::default()),
+            toy: Toy::new(body),
             clock: Fixed::new(Runner::new(Truth), MOST),
-            moves: vec![comes(late)],
-            finger: Finger::Away,
+            moves: vec![comes(late), Move::Finger(finger)],
+            finger,
             lain: 0,
         }
     }
@@ -140,50 +143,58 @@ const fn comes(late: Late) -> Move {
 pub struct Play {
     life: Life,
     late: Late,
-    /// The time of the last frame, in milliseconds.
-    drawn: f64,
+    /// The time up to which it is played, in milliseconds.
+    played: f64,
 }
 
 impl Play {
     #[must_use]
     pub fn new(now: f64) -> Self {
         Self {
-            life: Life::new(Late::Little),
+            life: Life::new(Late::Little, Finger::Away),
             late: Late::Little,
-            drawn: now,
+            played: now,
         }
     }
 
-    /// The time goes on to `now`, with a picture that comes so late.
-    pub fn pass(&mut self, late: Late, now: f64) {
-        if self.life.lain > LIES {
-            self.life = Life::new(late);
-        } else if late != self.late {
+    /// From now on the picture comes so late.
+    pub fn choose(&mut self, late: Late) {
+        if late != self.late {
             self.life.moves.push(comes(late));
+            self.late = late;
         }
-        self.late = late;
+    }
+
+    /// The time goes on to `now`. A frame has the time at which it began, and a finger may have moved after that.
+    pub fn pass(&mut self, now: f64) {
+        if self.life.lain > LIES {
+            self.life = Life::new(self.late, self.life.finger);
+        }
         #[expect(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
             reason = "a time that goes back is none"
         )]
-        self.life.pass(((now - self.drawn) * 1e6) as u64);
-        self.drawn = now;
+        self.life.pass(((now - self.played) * 1e6) as u64);
+        self.played = self.played.max(now);
     }
 
-    /// A finger comes down on a point of a picture that is so wide and so high.
-    pub fn press(&mut self, x: f64, y: f64, wide: f64, high: f64) {
+    /// A finger comes down at `now` on a point of a picture that is so wide and so high.
+    pub fn press(&mut self, now: f64, x: f64, y: f64, wide: f64, high: f64) {
+        self.pass(now);
         let (across, up) = Frame::of(wide, high).metres(x, y);
         let finger = Finger::press(&self.life.toy.shown().world.body, across, up);
         self.life.put(finger);
     }
 
-    pub fn slide(&mut self, x: f64, y: f64, wide: f64, high: f64) {
+    pub fn slide(&mut self, now: f64, x: f64, y: f64, wide: f64, high: f64) {
+        self.pass(now);
         let (across, up) = Frame::of(wide, high).metres(x, y);
         self.life.put(self.life.finger.slide(across, up));
     }
 
-    pub fn lift(&mut self) {
+    pub fn lift(&mut self, now: f64) {
+        self.pass(now);
         self.life.put(Finger::Away);
     }
 
@@ -305,7 +316,8 @@ mod browser {
             truth: u32,
         ) -> Result<Vec<u32>, JsError> {
             let late = late.parse().map_err(|e: String| JsError::new(&e))?;
-            self.0.pass(late, now);
+            self.0.choose(late);
+            self.0.pass(now);
             let inks = Inks {
                 rail,
                 sight,
@@ -315,16 +327,16 @@ mod browser {
             Ok(self.0.picture(wide, high, inks).fills())
         }
 
-        pub fn press(&mut self, x: f64, y: f64, wide: f64, high: f64) {
-            self.0.press(x, y, wide, high);
+        pub fn press(&mut self, now: f64, x: f64, y: f64, wide: f64, high: f64) {
+            self.0.press(now, x, y, wide, high);
         }
 
-        pub fn slide(&mut self, x: f64, y: f64, wide: f64, high: f64) {
-            self.0.slide(x, y, wide, high);
+        pub fn slide(&mut self, now: f64, x: f64, y: f64, wide: f64, high: f64) {
+            self.0.slide(now, x, y, wide, high);
         }
 
-        pub fn lift(&mut self) {
-            self.0.lift();
+        pub fn lift(&mut self, now: f64) {
+            self.0.lift(now);
         }
 
         #[must_use]
