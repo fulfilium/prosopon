@@ -206,7 +206,7 @@ impl<R: Recorded, P: Proves> Office<R, P> {
         let mut objects = Objects::new(vocabulary.clone(), writer, seal_hash(&genesis));
         objects.hold(genesis);
         for event in first {
-            objects.seal::<R>(&event, 0)?;
+            objects.seal::<R>(&event, 0, objects.history().tips())?;
         }
         Ok(Self {
             objects,
@@ -285,7 +285,8 @@ impl<R: Recorded, P: Proves, J: Judges<R, P>> Office<R, P, J> {
     /// # Errors
     /// The event has no honest print, or what is held has no honest reading.
     pub fn write(&mut self, event: &R::Event, at: u64) -> Result<Hash, String> {
-        self.objects.seal::<R>(event, at)
+        let saw = self.objects.history().tips();
+        self.objects.seal::<R>(event, at, saw)
     }
 
     /// Goes on from `record`: what was judged is not judged again.

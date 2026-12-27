@@ -340,10 +340,10 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Store for Shelf<R, P, O> {
     type Letter = O::Letter;
     type Answer = O::Answer;
 
-    fn seal(&mut self, event: &R::Event, at: u64) -> Result<ObjectKey, String> {
+    fn seal(&mut self, event: &R::Event, at: u64, saw: &Heads) -> Result<ObjectKey, String> {
         let mut sealed = Err("nothing was written".to_owned());
         self.others.change(&mut self.objects, |_, objects| {
-            sealed = objects.seal::<R>(event, at);
+            sealed = objects.seal::<R>(event, at, hashes(saw));
         })?;
         Ok(ObjectKey(sealed?.to_hex()))
     }

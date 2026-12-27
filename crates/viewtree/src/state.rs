@@ -10,7 +10,7 @@ use std::fmt::Debug;
 use std::marker::PhantomData;
 
 use crate::gap::Mark;
-use crate::replica::{Joined, Network, Store, Writes};
+use crate::replica::{Heads, Joined, Network, Store, Writes};
 
 /// Where a part lives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -245,7 +245,8 @@ pub trait Shared: Parts {
     fn shared_event(event: &Self::Event) -> Option<&Self::Write>;
     fn store(replica: &Self::Replica) -> &Self::Store;
     fn store_mut(replica: &mut Self::Replica) -> &mut Self::Store;
-    /// Reads every shared part again from the replica, whose own writes are `writes`.
+    /// Reads every shared part again from the replica, whose own writes are `writes`. It gives the heads that all of them
+    /// together stand at, which is what the person sees: a page is seen as a whole, and not part by part.
     ///
     /// # Errors
     /// What the store holds has no honest reading.
@@ -254,7 +255,7 @@ pub trait Shared: Parts {
         writes: &Writes<Self::Write>,
         known: &mut Self::Known,
         network: Network,
-    ) -> Result<(), String>;
+    ) -> Result<Heads, String>;
     /// Takes in what a holder said: into the store, then into each part the server computes. It gives what the store says
     /// of the answer.
     ///

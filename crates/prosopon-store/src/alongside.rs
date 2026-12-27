@@ -110,8 +110,8 @@ impl<S: Store<Letter = Vec<Root>, Answer = Line>, F: Facts> Store for Alongside<
     type Letter = Vec<Root>;
     type Answer = Line;
 
-    fn seal(&mut self, event: &S::Event, at: u64) -> Result<ObjectKey, String> {
-        self.store.seal(event, at)
+    fn seal(&mut self, event: &S::Event, at: u64, saw: &Heads) -> Result<ObjectKey, String> {
+        self.store.seal(event, at, saw)
     }
 
     fn letters(&self) -> Result<BTreeMap<Holder, Vec<Root>>, String> {

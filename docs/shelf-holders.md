@@ -118,13 +118,20 @@ pub struct Shelf<R: Recorded, P: Proves, O> { /* the writer, what it holds with 
 
 What a signing shelf answers:
 
-| To write and read | `seal(event, at)`, `own()`, `by(root)`, `latest(root)` |
+| To write and read | `seal(event, at, saw)`, `own()`, `by(root)`, `latest(root)` |
 |---|---|
 | For the holders, the device among them | `letters()`, `join(holder, line)` |
 
 A write is two objects, the event and the signature on it. A holder has the write when what the holder has proves it:
 the event, a signature on it, and the key that made the signature. So `own()` asks the same question of each holder
 that `by` asks of this program.
+
+**What a write is made over.** `saw` is the heads that the screen stood at. A page that folds its store stands at all it
+holds; a value that a server computed stands at the heads that the server gave with it, and the page can hold texts that
+are newer. The write rests on the history of `saw` and on the person's own writes that nobody refused, because the page
+shows those over the value. What such a write rests on comes with it, also when this screen does not show it yet: the
+person saw it when they made the write, on another device or before the server was restored. A page is seen as a whole:
+if one of its parts folds the store, a write rests on all that the store holds. `Live` keeps `saw`, so the author of a page names no heads.
 
 **One of the page's own writes over another.** `seal` rests a change on exactly what SPEC §3 says, which is never a
 signature. So the signature of a change that was replaced stays a tip, and a report names every tip. A shelf with more

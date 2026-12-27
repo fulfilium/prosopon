@@ -138,7 +138,8 @@ impl Board {
     fn write(&mut self, who: Who, pressed: Moment) -> Result<(), String> {
         let copy = &mut self.copies[who as usize];
         let at = u64::try_from(pressed.0).map_err(words)?;
-        copy.shelf.seal(&copy.draft.trim().to_owned(), at)?;
+        copy.shelf
+            .seal(&copy.draft.trim().to_owned(), at, &copy.shelf.heads()?)?;
         copy.draft.clear();
         Ok(())
     }

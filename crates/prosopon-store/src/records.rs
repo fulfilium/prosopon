@@ -288,7 +288,7 @@ mod tests {
             let ada = Writer::session(Run::from([1; 32]), "ada", 7).expect("an actor");
             let mut shelf = Shelf::<Records<Count>, Session, Server>::open(&Constructors::default(), ada, &genesis).expect("reads");
             let write = Change { id, entry: record.map_or(Entry::Remove, Entry::Put) };
-            let key = shelf.seal(&write, at).expect("seals");
+            let key = shelf.seal(&write, at, &shelf.heads().expect("heads")).expect("seals");
             let read: Vec<_> = shelf
                 .own()
                 .expect("reads")

@@ -113,7 +113,7 @@ impl Store for Held {
     type Letter = Vec<Entry>;
     type Answer = Answer;
 
-    fn seal(&mut self, row: &u8, at: u64) -> Result<ObjectKey, String> {
+    fn seal(&mut self, row: &u8, at: u64, _: &Heads) -> Result<ObjectKey, String> {
         let key = ObjectKey(format!("w{:04}", self.own.len()));
         self.own.push((key.clone(), *row, at));
         Ok(key)

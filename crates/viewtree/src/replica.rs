@@ -41,11 +41,13 @@ pub trait Store: Clone {
     type Letter: Clone + PartialEq;
     /// What a holder says.
     type Answer: Clone;
-    /// Writes `event` over everything held, at `at` ms on the page's clock, and names the write.
+    /// Writes `event` at `at` ms on the page's clock, and names the write. It is made over what the person saw: the
+    /// history that `saw` names, and their own writes that nobody refused. What those writes
+    /// rest on is seen too. What else is held is not claimed as seen.
     ///
     /// # Errors
     /// The event has no write the store could take.
-    fn seal(&mut self, event: &Self::Event, at: u64) -> Result<ObjectKey, String>;
+    fn seal(&mut self, event: &Self::Event, at: u64, saw: &Heads) -> Result<ObjectKey, String>;
     /// What to say to each holder that the store speaks to, by what the tab holds and what that holder last said. The
     /// holders are the same for as long as the store lives. A holder is told again when its letter changes.
     ///
@@ -335,6 +337,14 @@ impl<S: Store, P: Part<Event = S::Event>> Computes<S, P> {
                 ..
             } => Some(*reading),
         }
+    }
+}
+
+/// Adds what a part stands at to what a page stands at.
+pub fn stands(page: &mut Heads, part: Option<&Heads>) {
+    for (store, heads) in part.into_iter().flatten() {
+        let all = page.entry(store.clone()).or_default();
+        all.extend_from_slice(heads);
     }
 }
 
