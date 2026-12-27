@@ -283,41 +283,48 @@ new device.
 
 ### 4. Taking back what has no inverse
 
-`Update::held(words, writes)` stands beside `Update::undoable`. The page offers to take the writes back for some seconds,
-and until then they are in no letter to `Other`, neither as objects nor under a tip of the report.
+`Update::held(words, wait, writes)` stands beside `Update::undoable`. The page offers to take the writes back until the
+wait is over, and until then they are in no letter to `Other`, neither as objects nor under a tip of the report, and the
+device's key does not sign them.
 
-Two tabs share the device, so the device decides between them. A waiting write is a root that is marked as waiting. Two
-things can happen to it, each in one transaction:
+Two tabs share the device, so the device decides between them. What it holds for one offer is one root, the **mark**. The
+mark says how long to wait and with which words, and it rests on the writes of the offer. The writes are no roots
+themselves, so an offer of three writes has one decision. A mark ends in one of two ways:
 
-- **It goes out:** a root without the mark takes its place (`Root::instead`).
-- **It is taken back:** the root goes.
+- **It goes out:** the writes become roots in its place.
+- **It is taken back:** nothing takes its place, and the writes go with it.
 
-Whichever comes first wins, and the other finds no waiting root. For that a keep has to fail when what it takes the
-place of is gone. A keep does not look at `instead` today. It does answer `Lacks` when a thing that is only named is not
-held, so the root without the mark should name the write and not bring it. Piece 4 checks first whether that is enough.
+Both are one operation of the device, `Given::Replace { root, by }`: if `root` is still a root, `by` takes its place, in
+one transaction, and otherwise nothing happens. So the first of two that end one mark wins, whichever tab it is in. (An
+earlier text of this note tried to do it with `Root::instead` and the answer `Lacks`. That needs a rule for each of the two
+endings, and `instead` keeps the new root also when the old one is gone.)
 
-A write is in a letter to the server only after the device said that it goes out. If the device could not keep the
-write, the page alone has it, and the page decides. If the device kept it and cannot take the mark off, the write goes
-on waiting, and the page says that the device can keep nothing.
+Every tab learns the end in the same way, also the tab that asked for it: the line to the device says what came and what
+is gone. When a mark is gone and its writes are there, they went out. When the writes are gone with it, they were taken
+back. So a tab that took an offer back a moment after another tab sent it shows the write again.
 
-The other tabs have to hear of both. The line to the device says today what came and not what went, so it has to say
-that too, and a tab then forgets the write. A second write of such a tab, made over the first before it heard, names the
-first. Its keep answers `Lacks`, and it is taken back with the first.
+A write is in a letter to the server only after the device said that its mark is gone. If the device can keep nothing,
+the page alone has the write, and the page decides. If the device kept the mark and refuses to end it, the write goes on
+waiting, and the page says that the device can keep nothing.
 
-- **No instant is stored.** The wait is a source of the page that shows the offer. A clock that jumps changes nothing.
-- **Each page that is in view and knows of a waiting root runs a wait for it, and the first wait that ends sends it.** A
-  page that opens and finds one offers to take it back too, until one of the waits ends. When a tab dies, another tab in
-  view or the next page that comes into view ends the wait.
+- **The length belongs to the write.** The page's author gives it, and the mark carries it, so the next page waits as
+  long. No instant is stored, and a clock that jumps changes nothing.
+- **Each page that is in view and knows of a mark runs a wait for it, and the first wait that ends sends it.** A page that
+  opens and finds one offers to take it back too, until one of the waits ends. When a tab dies, another tab in view or the
+  next page that comes into view ends the wait.
 - **A page that goes out of view ends the waits that it runs, at once.** A tab that was out of view all the time runs
   none. On a phone there is nearly always such a tab, and if it sent what it hears of, the person in the other tab
   would have no time to take it back. The end is two steps, a transaction at the device and then a letter, and a phone
-  may freeze the page between them. Then the root has no mark and nobody has the letter. The next page sends it and does
-  not offer to take it back. That is acceptable, because the person had left the page.
+  may freeze the page between them. Then the device has no mark and nobody has the letter. The next page sends it and
+  does not offer to take it back. That is acceptable, because the person had left the page.
 - **With no page there is no sending.** If every page of the device dies during the wait, the write waits until one is
   opened again, as every kept write does.
 - **A write that rests on a waiting one waits with it.** Taking back the first takes back both, because the second was
-  said over something that was never said. The page offers this in one press. Taking back the later takes back the later
-  alone. An object that the page writes to join many heads rests on no waiting write.
+  said over something that was never said. Taking back the later takes back the later alone. A write whose rests the
+  device does not have was made in a tab that closed before it heard that they were taken back, so it is taken back too.
+  An object that the page writes to join many heads rests on no waiting write.
+- **`Said::Waits` is the lowest word of a standing.** It says that the other holder was not told on purpose. So a page can
+  count what is not sent yet without what can still be taken back.
 - **What is seen:** taking back shows at once. If another tab had sent the write in that instant, it comes back on the
   row. The page must not say that a payment was stopped when it was not.
 
