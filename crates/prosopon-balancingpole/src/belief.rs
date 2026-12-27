@@ -35,7 +35,7 @@ const PLACE: Trust = Trust {
 /// What a reading says, each on the clock of the part that made it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Seen {
-    /// From now on the motor does this.
+    /// From then on the motor did this.
     Did(Reading<Push, Motor>),
     Lean(Reading<Angle, f64>),
     Place(Reading<Picture, f64>),

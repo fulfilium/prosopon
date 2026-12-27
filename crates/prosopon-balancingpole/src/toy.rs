@@ -148,7 +148,7 @@ impl Toy {
                 part(Who::Angle, Level, |world| &world.body, lean),
                 part(Who::Picture, Camera, |world| &world.body, place),
                 part(Who::Chooser, chooser(hears_told), |_| (), word),
-                acting(Who::Push, pusher, World::motor, told, |now, turn, told| {
+                acting(Who::Push, pusher, World::told, told, |now, turn, told| {
                     now.world.tell(told.motor);
                     *now.said = Reading::new(Time::of(turn), told);
                 }),

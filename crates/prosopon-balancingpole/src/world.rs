@@ -227,9 +227,14 @@ impl World {
         self.since = 0;
     }
 
-    /// What the motor does now.
+    /// What the motor was last told.
     #[must_use]
-    pub fn motor(&self) -> Motor {
+    pub const fn told(&self) -> Motor {
+        self.told
+    }
+
+    /// What the motor does now.
+    fn motor(&self) -> Motor {
         self.told.after(f64::from(self.since) / 1000.0)
     }
 

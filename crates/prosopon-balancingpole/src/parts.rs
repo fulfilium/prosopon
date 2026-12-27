@@ -1,4 +1,5 @@
-//! The four parts, each on its own clock. None of them says anything of lateness, drift or loss.
+//! The four parts, each on its own clock. The angle and the picture say nothing of time. The chooser and the push say how
+//! old a value they take. None of them says how late, lost or badly timed the messages are.
 
 use clocked::{Clock, Machine, Periodic, Pipe, Tick};
 use clocked_derive::Part;
@@ -110,8 +111,10 @@ pub struct Told {
     pub sight: Reading<Push, f64>,
 }
 
-/// It hears the lean, the place and what the motor does, and keeps the belief.
+/// It hears the lean, the place and what the motor was told at the last turn, and keeps the belief.
 pub struct Mind {
+    /// When it had its last turn, once it has had one.
+    turned: Option<Time<Push>>,
     lean: Ear<Angle, Push, f64>,
     place: Ear<Picture, Push, f64>,
     estimate: Estimate,
@@ -130,7 +133,9 @@ impl Machine for Mind {
         if let Some(pair) = self.place.look(turn) {
             self.estimate.know(Met::Picture(pair));
         }
-        self.estimate.hear(now, Seen::Did(Reading::new(now, did)));
+        if let Some(then) = self.turned.replace(now) {
+            self.estimate.hear(now, Seen::Did(Reading::new(then, did)));
+        }
         while let Some(lean) = self.lean.next(turn) {
             if let Some(lean) = lean.done() {
                 self.estimate.hear(now, Seen::Lean(lean));
@@ -203,7 +208,7 @@ fn hold_up(pole: Pole, away: f64, speed: f64) -> f64 {
         .clamp(-STRONGEST, STRONGEST)
 }
 
-/// It hears what the motor does now.
+/// It hears what the motor was last told.
 #[derive(Part)]
 #[part(clock = Push, every_tick, input(did: Motor), out = |steer| -> Told { steer })]
 pub struct Pusher {
@@ -226,6 +231,7 @@ impl Pusher {
     ) -> Self {
         Self {
             mind: Mind {
+                turned: None,
                 lean,
                 place,
                 estimate: Estimate::new(body),
