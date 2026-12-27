@@ -5,8 +5,8 @@ use crate::{Attr, view};
 
 /// Printed the same way as the web's `lo`, so a host hands one over as it holds it.
 #[cfg(feature = "host")]
-#[derive(Debug, Clone, PartialEq, ts_rs::TS)]
-#[ts(tag = "type")]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, ts_rs::TS)]
+#[serde(tag = "type")]
 pub enum Reading<T> {
     Loading,
     Error { e: String },

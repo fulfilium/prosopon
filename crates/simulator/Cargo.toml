@@ -1,0 +1,29 @@
+[package]
+name = "simulator"
+description = "Whole systems in a plain test: devices, a server, the network and time, played from a schedule"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "simulator"
+path = "src/lib.rs"
+
+[dependencies]
+prosopon = { path = "../prosopon" }
+prodrome_json.workspace = true
+proptest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+viewtree = { path = "../viewtree", features = ["host"] }
+
+[dev-dependencies]
+components = { path = "../components" }
+prodrome.workspace = true
+prosopon-example = { path = "../prosopon-example" }
+prosopon-talk = { path = "../prosopon-talk" }
+
+[lints]
+workspace = true

@@ -99,6 +99,32 @@ declare module "node:path" {
   export function dirname(path: string): string;
   export function basename(path: string, suffix?: string): string;
   export function normalize(path: string): string;
+  export function extname(path: string): string;
+}
+
+declare module "node:http" {
+  export interface IncomingMessage {
+    readonly method: string;
+    readonly url: string;
+    readonly headers: { readonly referer?: string };
+    on(event: "data", listener: (chunk: { toString: () => string }) => void): void;
+    on(event: "end", listener: () => void): void;
+  }
+  export interface ServerResponse {
+    writeHead(status: number, headers: Record<string, string>): void;
+    write(chunk: string): void;
+    end(chunk?: string | Uint8Array): void;
+    /** Breaks the connection off, so who waits for the answer never gets it. */
+    destroy(): void;
+    on(event: "close", listener: () => void): void;
+  }
+  export interface Server {
+    listen(port: number, host: string, ready: () => void): void;
+    address(): { readonly port: number };
+    close(): void;
+    closeAllConnections(): void;
+  }
+  export function createServer(answer: (asked: IncomingMessage, answers: ServerResponse) => void): Server;
 }
 
 declare const process: {

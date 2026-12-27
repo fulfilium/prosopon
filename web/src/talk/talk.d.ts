@@ -7,3 +7,6 @@ export default function init(input: { readonly module_or_path: URL | string }): 
 
 /** The talk's page. */
 export class TalkPage extends Program {}
+
+/** What Ada and Bo write to each other. */
+export class LettersPage extends Program {}

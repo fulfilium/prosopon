@@ -8,16 +8,20 @@ import { join } from "node:path";
 import { serveSite, servedForSuite } from "../harness/harness";
 
 /**
- * Serves the application `app` as it is shipped, `nix build .#prosopon-<app>`, which leaves out any file git does not
- * track. With nothing to add, the flake's own app serves it. `prepare` adds what the scene reads from the same host, to a
- * copy of the built page, because the store is read-only.
+ * The directory of the application `app` as it is shipped, `nix build .#prosopon-<app>`, which leaves out any file git does
+ * not track. It is read-only.
+ */
+export const built = (app: string): string =>
+  execFileSync("nix", ["build", `.#prosopon-${app}`, "--no-link", "--print-out-paths"], { encoding: "utf8" }).trim();
+
+/**
+ * Serves the application `app` as it is shipped (`built`). With nothing to add, the flake's own app serves it. `prepare`
+ * adds what the scene reads from the same host, to a copy of the built page.
  */
 export async function serve(app: string, prepare?: (site: string) => void): Promise<string> {
-  const flake = `.#prosopon-${app}`;
-  if (prepare === undefined) return servedForSuite("nix", ["run", flake, "--", "0"]);
-  const built = execFileSync("nix", ["build", flake, "--no-link", "--print-out-paths"], { encoding: "utf8" }).trim();
+  if (prepare === undefined) return servedForSuite("nix", ["run", `.#prosopon-${app}`, "--", "0"]);
   const site = mkdtempSync(join(tmpdir(), `prosopon-${app}-`));
-  execFileSync("cp", ["-r", "--no-preserve=mode", `${built}/.`, site], { encoding: "utf8" });
+  execFileSync("cp", ["-r", "--no-preserve=mode", `${built(app)}/.`, site], { encoding: "utf8" });
   prepare(site);
   return serveSite(site);
 }

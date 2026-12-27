@@ -244,13 +244,28 @@ impl<P: Hosted> Host<P> {
 
     /// The effects since the host last took them, as a JSON array.
     pub fn effects(&mut self) -> Result<String, String> {
-        serde_json::to_string(&std::mem::take(&mut self.effects))
-            .map_err(|e| format!("effects: {e}"))
+        serde_json::to_string(&self.told()).map_err(|e| format!("effects: {e}"))
+    }
+
+    /// The effects since the host last took them, for a host that is Rust itself.
+    pub fn told(&mut self) -> Vec<P::Told> {
+        std::mem::take(&mut self.effects)
     }
 
     /// The changes to the listeners since the host last took them, as a JSON array, to be applied before the effects.
     pub fn subs(&mut self) -> Result<String, String> {
-        serde_json::to_string(&std::mem::take(&mut self.subs)).map_err(|e| format!("subs: {e}"))
+        serde_json::to_string(&self.listeners()).map_err(|e| format!("subs: {e}"))
+    }
+
+    /// The changes to the listeners since the host last took them, for a host that is Rust itself.
+    pub fn listeners(&mut self) -> Vec<SubPatch<Handle, P::Sub>> {
+        std::mem::take(&mut self.subs)
+    }
+
+    /// What the program knows, with every message it heard.
+    #[must_use]
+    pub fn model(&self) -> &P::Model {
+        self.runtime.model()
     }
 
     /// The name of the ask `handle` stands for, for a log line; none if it stands for nothing.
@@ -273,7 +288,8 @@ impl<P: Hosted> Host<P> {
         self.asks.live()
     }
 
-    fn sent(&mut self, msg: P::Msg) -> Vec<u8> {
+    /// The person did what the program calls `msg`, for a host that has no elements to press. The patches of the step.
+    pub fn sent(&mut self, msg: P::Msg) -> Vec<u8> {
         let frame = self.runtime.own(msg);
         self.took(frame, Asker::Step).0
     }
