@@ -6,6 +6,8 @@
 //! 3. What was asked for one talk is not heard by the next one, when one message puts the second in the place of the
 //!    first and both speak to a holder of the same name.
 //! 4. A letter that was refused is not sent again until the network asks for a try, and another letter is sent at once.
+//! 5. A try changes nothing that is read, and a write does not take the words at the foot away: what was wrong with a
+//!    holder stands until that holder answers.
 
 mod toy;
 
@@ -298,6 +300,25 @@ proptest! {
             }
             if let Syncing::Send { letter, .. } | Syncing::Listen { letter } = now {
                 newest = Some(letter);
+            }
+        }
+    }
+}
+
+proptest! {
+    #[test]
+    fn what_is_wrong_with_a_holder_stands_until_it_answers(steps in prop::collection::vec(step(), 0..40)) {
+        let mut talk = talk();
+        for step in steps {
+            let was = (talk.waits().map(str::to_owned), read(&talk));
+            talk.step(step.clone().msg());
+            let now = (talk.waits().map(str::to_owned), read(&talk));
+            match step {
+                Step::Heard(Heard::Online) | Step::Device(Heard::Online) => prop_assert_eq!(now, was),
+                Step::Mark(..) | Step::Undoably(..) | Step::Undo(_) => {
+                    prop_assert!(was.0.is_none() || now.0.is_some(), "{was:?}, then {now:?}");
+                }
+                Step::Heard(_) | Step::Device(_) => {}
             }
         }
     }

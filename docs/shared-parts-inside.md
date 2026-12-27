@@ -109,7 +109,8 @@ pub enum Reach<W> { Here, Failed(Fault<W>), Trying(Fault<W>) }
 
 This replaces the set `away` and the `Option` `unkept`. Everything that was read from those two is derived:
 
-- `KnownPart::network`, which rows use, is offline when another holder is `Failed`, for any fault. So an ordinary page says "Offline" also when its server refused the letter, as it did before; a program that wants the server's words reads `other(name)`.
+- `KnownPart::network`, which rows use, is offline from when another holder did not answer, or answered with what does not read, until it answers. A try is not an answer, so "Offline" does not leave and come back at each try. `what_is_wrong_with_a_holder_stands_until_it_answers` in `crates/viewtree/tests/live.rs` states it: a try changes nothing that is read.
+- When a server refuses the whole letter, the foot says the server's own words while a write waits, and not "Offline": the connection works, and only the server knows the reason.
 - The foot's line about a refused keep stands while the device's fault is `Refused`, also while it is asked again, and one of the person's writes has no holder. The line of a device that does not read stands through a try in the same way. So neither line blinks every five seconds.
 
 `Unkept` lives in `viewtree`, and `prosopon::Keeping` is `Kept` or `Unkept(Unkept)`. The words of a refused keep are in `gap`, next to the other words of the foot, and no longer in TypeScript.
@@ -120,7 +121,7 @@ This replaces the set `away` and the `Option` `unkept`. Everything that was read
 
 **(a) A refused letter closed the stream.** A holder that refused was told `Wait`, and `line.of` closed the stream when no letter followed. The phone then heard nothing until `sources.online` spoke.
 
-`Syncing` has three cases. `Send` posts, `Wait` is for a holder that is `Away`, and `Listen` is for one that refused: the stream stands, nothing is posted, and `sources.online` runs beside it, so a try comes as often as for one that is away. The rule: *a letter that was refused is not posted again until the person or the network asks for a try, and a letter that differs from it is posted at once.* To know that a letter differs, `Listen` holds the letter that was refused, on the Rust side only. A refusal is of one letter, so when the letter becomes another one the holder is `Here` again, and what the holder brings meanwhile does not take the refusal back. A server that judges brings nothing until it is asked, so its source treats `Listen` as `Wait`; a write made after its refusal is sent at once there too.
+`Syncing` has three cases. `Send` posts, `Wait` is for a holder that is `Away`, and `Listen` is for one that refused: the stream stands, nothing is posted, and `sources.online` runs beside it, so a try comes as often as for one that is away. The rule: *a letter that was refused is not posted again until the person or the network asks for a try, and a letter that differs from it is posted at once.* To know that a letter differs, `Listen` holds the letter that was refused, on the Rust side only. A refusal is of one letter, so when the letter becomes another one the holder is `Trying`, and what the holder brings meanwhile does not take the refusal back. A server that judges brings nothing until it is asked, so its source treats `Listen` as `Wait`; a write made after its refusal is sent at once there too.
 
 *It does not post in a circle.* The number of posts is at most the number of tries and of changes of the letter, also when each answer is a refusal and the stream brings things meanwhile. Two tests hold it: `a_letter_is_sent_once_for_each_change_and_each_try` in `crates/viewtree/tests/live.rs`, for what the program tells the line, and "a refused letter is posted again only for a try" in `web/test/line.test.ts`, for what the line posts, in every order of five steps. A refusal of a letter that the program no longer sends is not told: the line posts the letter that there is now.
 
@@ -170,7 +171,7 @@ One thing in the application stays. It hides the device's line until the seat is
 
 ## What the person sees
 
-An ordinary page: nothing changes, and its words stay the same. In the talk:
+An ordinary page: "Offline" stands until the server answers, where it left and came back at each try, and a server that refuses the whole letter is told in its own words at the foot, where the page said "Offline". The rest is as before. In the talk:
 
 | state | what the person sees |
 |---|---|

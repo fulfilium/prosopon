@@ -187,6 +187,7 @@ A page with a server:
 | just tapped | the row is changed at once |
 | on its way | nothing more. After 10 seconds, on the row: "Not saved yet. Still trying." |
 | the server out of reach | one line at the foot: "Offline. Your changes go when the connection is back. Keep this page open until then." |
+| the server refuses all that is sent | its words, on one line at the foot, until it answers |
 | refused | the server's words, on the row |
 | done | nothing more |
 | undone | as today: the undo is a write, and takes at once |

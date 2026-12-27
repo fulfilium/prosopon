@@ -150,6 +150,8 @@ enum Line {
     #[default]
     Here,
     Away,
+    /// It was away, and is asked again.
+    Trying,
     Refused(Vec<Entry>),
 }
 
@@ -166,7 +168,7 @@ impl Account {
             self.newest = Some(names(&answer.log));
             self.behind = false;
         }
-        if self.record == Line::Away {
+        if matches!(self.record, Line::Away | Line::Trying) {
             self.record = Line::Here;
         }
         self.settle();
@@ -232,8 +234,10 @@ impl Account {
         };
         match self.refused.get(&key.0) {
             Some(words) => Mark::Refused { words },
-            None if self.record == Line::Here && NOW > at + STILL_TRYING_AFTER => Mark::StillTrying,
-            None => Mark::Quiet,
+            None => match self.record {
+                Line::Here | Line::Refused(_) if NOW > at + STILL_TRYING_AFTER => Mark::StillTrying,
+                Line::Here | Line::Refused(_) | Line::Away | Line::Trying => Mark::Quiet,
+            },
         }
     }
 
@@ -255,7 +259,7 @@ impl Account {
         let asks = self.newest.is_none() || self.behind;
         let letter = self.letter();
         match self.record {
-            Line::Here => Syncing::Send {
+            Line::Here | Line::Trying => Syncing::Send {
                 letter,
                 readings: asks.then(|| TALLY.to_owned()).into_iter().collect(),
             },
@@ -351,7 +355,10 @@ proptest! {
                     stored(Heard::Refused("unreadable".to_owned()))
                 }
                 Step::Online => {
-                    account.record = Line::Here;
+                    account.record = match account.record {
+                        Line::Away | Line::Trying => Line::Trying,
+                        Line::Here | Line::Refused(_) => Line::Here,
+                    };
                     stored(Heard::Online)
                 }
             };
@@ -548,7 +555,8 @@ fn drawn(runtime: &Running) -> String {
     Paged::<Board>::view(runtime.model()).words()
 }
 
-/// The root says to keep the page open while a write waits for the connection, and says nothing before it and after it.
+/// The root says to keep the page open while a write waits for the connection, also while the store is asked again, and
+/// says nothing before it and after it.
 #[test]
 fn the_root_draws_the_offline_line_while_a_write_waits() {
     let (mut runtime, _) = Running::start(());
@@ -564,9 +572,42 @@ fn the_root_draws_the_offline_line_while_a_write_waits() {
     );
     runtime.send(stored(Heard::Online));
     assert!(
-        !drawn(&runtime).contains(OFFLINE_UNKEPT),
-        "back online: going, no line"
+        drawn(&runtime).contains(OFFLINE_UNKEPT),
+        "a try is not an answer"
     );
+    let empty = Record::default().answer(&[]);
+    runtime.send(stored(Heard::Took(empty)));
+    assert!(
+        !drawn(&runtime).contains(OFFLINE_UNKEPT),
+        "it answered: going, no line"
+    );
+}
+
+/// A server that refuses what is sent is not out of reach. The foot says its words while a write waits, also while the
+/// server is asked again.
+#[test]
+fn a_server_that_refuses_is_not_the_connection() {
+    let words = "The office is closed today.";
+    let (mut runtime, _) = Running::start(());
+    runtime.send(stored(Heard::Refused(words.to_owned())));
+    assert!(!drawn(&runtime).contains(words), "no write waits");
+    runtime.send(Msg::Act(Act::Mark(1)));
+    for msg in [
+        stored(Heard::Refused(words.to_owned())),
+        stored(Heard::Online),
+        Msg::Act(Act::Mark(2)),
+    ] {
+        runtime.send(msg);
+        assert!(drawn(&runtime).contains(words));
+        assert_eq!(known(&runtime).marks.network, Network::Online);
+    }
+    let Some(Syncing::Send { letter, readings }) = syncing(&runtime) else {
+        panic!("the server is asked again");
+    };
+    let mut record = Record::default();
+    record.take(&letter);
+    runtime.send(stored(Heard::Took(record.answer(&readings))));
+    assert!(!drawn(&runtime).contains(words));
 }
 
 /// A device with no room is not the connection: the page still reaches the others. The foot says why the device keeps

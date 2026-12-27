@@ -151,11 +151,11 @@ pub enum Fault<W> {
 /// Where a holder is, as its source last said it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Reach<W> {
-    /// Nothing has failed since it last answered, or since the shared parts began. Another holder than this device is
-    /// also here once the letter that it refused became another one, which is sent at once.
+    /// Nothing has failed since it last answered, or since the shared parts began.
     Here,
     Failed(Fault<W>),
-    /// It is asked again after this, and has not answered.
+    /// It is asked again after this, and has not answered. One that refused a letter is asked again at once when there
+    /// is another letter.
     Trying(Fault<W>),
 }
 
@@ -392,7 +392,7 @@ impl<S: Shared> Live<S> {
 
     /// The words for the foot of a page ([`crate::gap::pinned`]): what the person has to know of writes that wait.
     #[must_use]
-    pub fn waits(&self) -> Option<&'static str> {
+    pub fn waits(&self) -> Option<&str> {
         self.0.as_ref().ok().and_then(Running::waits)
     }
 }
@@ -402,11 +402,12 @@ impl<S: Shared> Running<S> {
         self.others.get(name).unwrap_or(&Reach::Here)
     }
 
-    /// The connection is to the others, so a device that keeps nothing is not a lost one.
+    /// The connection is to the others, so a device that keeps nothing is not a lost one. Neither is a holder that
+    /// refuses: it answered. A lost one is lost until it answers, also while it is asked again.
     fn network(&self) -> Network {
-        let lost = |reach: &Reach<String>| match reach {
-            Reach::Here | Reach::Trying(_) => false,
-            Reach::Failed(_) => true,
+        let lost = |reach: &Reach<String>| match reach.fault() {
+            Some(Fault::Away | Fault::Garbled) => true,
+            Some(Fault::Refused(_)) | None => false,
         };
         if self.others.values().any(lost) {
             Network::Offline
@@ -415,15 +416,29 @@ impl<S: Shared> Running<S> {
         }
     }
 
-    /// What the device lost, or cannot keep, speaks before all else, and goes on while the device is asked again.
-    fn waits(&self) -> Option<&'static str> {
+    /// What another holder said when it refused the letter, while a write waits.
+    fn refusal(&self) -> Option<&str> {
+        if self.unanswered.is_empty() {
+            return None;
+        }
+        self.others.values().find_map(|reach| match reach.fault() {
+            Some(Fault::Refused(words)) => Some(words.as_str()),
+            Some(Fault::Away | Fault::Garbled) | None => None,
+        })
+    }
+
+    /// What the device lost, or cannot keep, speaks before all else, then what another holder refused. Each stands until
+    /// that holder answers, also while it is asked again.
+    fn waits(&self) -> Option<&str> {
         match self.device.fault() {
             Some(Fault::Garbled) => Some(UNREAD),
             Some(Fault::Refused(why)) if !self.unsaved.is_empty() => Some(why.words()),
-            Some(Fault::Away | Fault::Refused(_)) | None => match self.network() {
-                Network::Online => None,
-                Network::Offline => offline(&self.unanswered, &self.kept),
-            },
+            Some(Fault::Away | Fault::Refused(_)) | None => {
+                self.refusal().or_else(|| match self.network() {
+                    Network::Online => None,
+                    Network::Offline => offline(&self.unanswered, &self.kept),
+                })
+            }
         }
     }
 
@@ -452,17 +467,17 @@ impl<S: Shared> Running<S> {
             }
             Some(Syncing::Wait) | None => false,
         };
-        // A refusal is of one letter, so another one is sent. Why the device keeps nothing stands until it keeps this one.
+        // A refusal is of one letter, so another one is sent. Why the holder took nothing stands until it answers.
         if let Reach::Failed(Fault::Refused(why)) = &self.device
             && is_another(&Holder::Device)
         {
             self.device = Reach::Trying(Fault::Refused(*why));
         }
         for (name, reach) in &mut self.others {
-            if let Reach::Failed(Fault::Refused(_)) = reach
+            if let Reach::Failed(Fault::Refused(why)) = reach
                 && is_another(&Holder::Other(name.clone()))
             {
-                *reach = Reach::Here;
+                *reach = Reach::Trying(Fault::Refused(why.clone()));
             }
         }
         let network = self.network();
