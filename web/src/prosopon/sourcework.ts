@@ -43,7 +43,7 @@ export namespace sourcework {
       typesetter.set_file(MAIN, ask.source)
       switch (ask.type) {
         case "Compile":
-          return { type: "Compiled", source: ask.source, spans: module.Typesetter.highlight(ask.source), compiled: typesetter.compile_html(MAIN) }
+          return { type: "Compiled", at: ask.at, spans: module.Typesetter.highlight(ask.source), compiled: typesetter.compile_html(MAIN) }
         case "Complete":
           return { type: "Offered", source: ask.source, offer: typesetter.complete(MAIN, ask.cursor, ask.explicit) }
         case "Hover":
