@@ -166,29 +166,29 @@ impl Proves for Signed {
         (): &(),
     ) -> BTreeMap<Hash, PublicKey> {
         let held = objects.held().objects();
-        let mut signatures: BTreeMap<Hash, BTreeMap<Hash, PublicKey>> = BTreeMap::new();
+        let mut signers: BTreeMap<Hash, BTreeMap<PublicKey, BTreeSet<Hash>>> = BTreeMap::new();
         for (name, object) in held {
             if let Envelope::Signed(signed) = object
                 && names.contains(&signed.object)
                 && objects.proves(&signed.object)
             {
-                let of = signatures.entry(signed.object).or_default();
-                of.insert(*name, signed.key.clone());
+                let keys = signers.entry(signed.object).or_default();
+                keys.entry(signed.key.clone()).or_default().insert(*name);
             }
         }
-        // A proof says that some signature speaks for the actor, and not which. With one signature it is that one. With
-        // more, each is asked alone, in the order of their names, until one does.
-        let speaks = |write: &Hash, one: &Hash, all: &BTreeMap<Hash, PublicKey>| {
+        // A proof says that some key speaks for the actor, and not which. With one key it is that one, however many
+        // signatures it made. With more, each is asked alone, in their order, until one does.
+        let speaks = |write: &Hash, one: &PublicKey, keys: &BTreeMap<_, BTreeSet<Hash>>| {
             let mut alone = objects.none().clone();
-            let others = |name: &Hash| name != one && all.contains_key(name);
-            let rest = held.iter().filter(|(name, _)| !others(name));
+            let others = keys.iter().filter(|(key, _)| *key != one);
+            let others: BTreeSet<&Hash> = others.flat_map(|(_, signatures)| signatures).collect();
+            let rest = held.iter().filter(|(name, _)| !others.contains(name));
             alone.grow(rest.map(|(name, object)| (*name, object.clone())).collect());
             alone.proves(&objects.writer().key, write)
         };
-        let by = signatures.iter().filter_map(|(write, all)| {
-            let (_, key) = all
-                .iter()
-                .find(|(one, _)| all.len() == 1 || speaks(write, one, all))?;
+        let by = signers.iter().filter_map(|(write, keys)| {
+            let mut asked = keys.keys();
+            let key = asked.find(|key| keys.len() == 1 || speaks(write, key, keys))?;
             Some((*write, key.clone()))
         });
         by.collect()
