@@ -171,16 +171,9 @@ impl Root {
 pub struct Unsigned {
     /// What the key signs, as UTF-8.
     pub says: String,
+    /// The signature, in lowercase hex, stands between `before` and `after`.
     pub before: String,
     pub after: String,
-}
-
-impl Unsigned {
-    /// The thing with `signature`, in lowercase hex, between `before` and `after`.
-    #[must_use]
-    pub fn with(&self, signature: &str) -> Thing {
-        format!("{}{signature}{}", self.before, self.after).into()
-    }
 }
 
 /// What a program gives to the line of a holder.

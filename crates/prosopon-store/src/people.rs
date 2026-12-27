@@ -15,7 +15,7 @@ use viewtree::replica::{Joined, Store as _};
 use viewtree::state::Holder;
 
 use crate::objects::Objects;
-use crate::proof::{Keys, Signed, Writer, signed, unsigned_letter};
+use crate::proof::{Keys, Signed, Writer, signed, told};
 use crate::run::Run;
 use crate::shelf::{Believes, Heard, Recorded, Shelf, Told, object};
 
@@ -307,7 +307,7 @@ impl Believes<Signed> for People {
             strangers.map(|(key, stranger)| (stranger.by.clone(), key, &stranger.exchange));
         for (by, key, exchange) in others.chain(strangers) {
             let letter = exchange.letter(&offered, self.limit).map_err(words)?;
-            let unsigned = letter.map(|letter| unsigned_letter(&letter, me, key));
+            let unsigned = letter.map(|letter| told(&letter.unsigned(me.clone(), key)));
             let letters = letters.entry(by).or_default();
             letters.extend(unsigned.map(Given::Unsigned));
         }

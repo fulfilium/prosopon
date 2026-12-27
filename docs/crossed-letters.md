@@ -2,7 +2,7 @@
 
 Design note. The exchange between two programs took the order in which letters arrive for the order in which they were written, so a message could stay away until somebody opened the page again. This note says what a report means, what a reader can know about the order of two reports, and where the repair is.
 
-The repair is in the Prodrome, from revision `7228b7a21179b530ed0c3ec4302b356f19797dcb`, which this repository pins (entry 30 of its `docs/UPGRADING.md`). "Before" in this note is revision `204835c29139afb3cd29beeb871690ad62fd21b8` and the code here that stood on it.
+The repair is in the Prodrome, from revision `7228b7a21179b530ed0c3ec4302b356f19797dcb` (entry 30 of its `docs/UPGRADING.md`). "Before" in this note is revision `204835c29139afb3cd29beeb871690ad62fd21b8` and the code here that stood on it.
 
 ## 1. The fault
 
