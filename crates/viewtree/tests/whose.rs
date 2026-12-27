@@ -11,8 +11,8 @@ use serde_json::{Value, json};
 use viewtree::host::{Host, Hosted};
 use viewtree::node::{el, text};
 use viewtree::{
-    Answerable, Answerer, At, Attr, Frontier, Handle, Node, Program, ReadAt, Source, Subs, Tag,
-    Whose,
+    Answerable, Answerer, At, Attr, Frontier, Handle, News, Node, Program, ReadAt, Source, Subs,
+    Tag, Whose,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -301,10 +301,6 @@ fn press(host: &mut Host<List>, ids: impl IntoIterator<Item = u32>) {
         .expect("a button takes the press");
 }
 
-fn nothing_new() -> String {
-    json!({"type": "None"}).to_string()
-}
-
 fn opened(opening: &str) -> Host<List> {
     let (host, _) = Host::<List>::start(&json!(opening).to_string()).expect("it starts");
     host
@@ -338,7 +334,7 @@ fn a_reading_of_their_write_is_let_in_whenever_the_write_is_named() {
     for (held, refused) in [(&["w"][..], &[][..]), (&[][..], &["w"][..])] {
         let mut host = loaded();
         read(&mut host, &[1, 2, 9], held, refused);
-        assert_ne!(host.news(), Ok(nothing_new()));
+        assert_ne!(host.news(), News::None);
         host.wrote("w".to_owned());
         assert_eq!(host.show(), None);
 
@@ -354,7 +350,7 @@ fn a_reading_of_their_write_is_let_in_whenever_the_write_is_named() {
 fn what_only_the_person_wrote_never_waits() {
     let mut host = loaded();
     read(&mut host, &[1, 2, 9], &[], &[]);
-    assert_ne!(host.news(), Ok(nothing_new()));
+    assert_ne!(host.news(), News::None);
     input(
         &mut host,
         &json!({"type": "Own", "ask": 0, "rows": [1, 2, 3, 9]}),
@@ -385,13 +381,12 @@ fn what_the_person_did_elsewhere_never_waits_and_another_s_row_it_brings_is_stil
     };
     let mut host = loaded();
     own(&mut host, &[1, 2, 9]);
-    assert_eq!(host.news(), Ok(nothing_new()));
+    assert_eq!(host.news(), News::None);
 
     let mut host = loaded();
     read(&mut host, &[1, 2, 9], &[], &[]);
     own(&mut host, &[1, 2, 3, 9]);
-    let news: Value = serde_json::from_str(&host.news().expect("news")).expect("JSON");
-    assert_eq!(news, json!({"type": "New", "rows": 1}));
+    assert_eq!(host.news(), News::New { rows: 1 });
 }
 
 #[test]
@@ -400,7 +395,7 @@ fn the_answer_to_an_ask_of_the_opening_is_not_news_nor_is_the_answer_it_leads_to
     for rows in [&[1, 2, 9][..], &[3]] {
         let ask = asked(&mut host).pop().expect("an ask");
         answered(&mut host, ask, rows);
-        assert_eq!(host.news(), Ok(nothing_new()));
+        assert_eq!(host.news(), News::None);
     }
 }
 
@@ -414,7 +409,7 @@ fn what_a_clock_asks_is_the_persons_only_if_their_step_began_the_clock() {
         answered(&mut host, tick, &[]);
         let ask = asked(&mut host)[0];
         answered(&mut host, ask, &[1, 2, 9]);
-        assert_eq!(host.news() == Ok(nothing_new()), theirs);
+        assert_eq!(host.news() == News::None, theirs);
     }
 }
 
@@ -476,7 +471,7 @@ fn the_answer_to_the_person_is_shown_with_what_it_was_made_from() {
                     }
                 }
             }
-            assert_ne!(host.news(), Ok(nothing_new()), "it waits: {steps:?}");
+            assert_ne!(host.news(), News::None, "it waits: {steps:?}");
             let ask = asked(&mut host).pop().expect("an ask");
             let words = if refused {
                 input(&mut host, &json!({"type": "Loading", "ask": ask}));
@@ -509,7 +504,7 @@ fn an_answer_that_changes_nothing_lets_in_nothing() {
             assert!(shows(&host, "s4"));
         }
         let news = host.news();
-        assert_ne!(news, Ok(nothing_new()));
+        assert_ne!(news, News::None);
         answered(&mut host, asks[late], &[5]);
         assert_eq!(host.news(), news);
         assert!(!shows(&host, "s5"));
@@ -570,7 +565,6 @@ fn what_an_answer_lets_in_is_told_as_new() {
     press(&mut host, 0..20);
     let ask = asked(&mut host).pop().expect("an ask");
     answered(&mut host, ask, &[1, 2, 9, 7]);
-    let news: Value = serde_json::from_str(&host.news().expect("news")).expect("json");
-    assert_eq!(news, json!({"type": "New", "rows": 1}));
+    assert_eq!(host.news(), News::New { rows: 1 });
     assert_eq!(host.show(), None);
 }

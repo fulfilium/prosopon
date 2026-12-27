@@ -249,10 +249,16 @@ impl<P: Program> Runtime<P> {
     /// The element of the first new row the page draws out of view, for the host to take the reader to. It is told from
     /// then on, so a row that can never come into view does not hold the ones after it back.
     pub fn next_new(&mut self) -> Option<u32> {
-        let mut rows = self.painter.rows().into_iter();
+        let mut rows = self.rows().into_iter();
         let (id, path) = rows.find(|(_, path)| self.unseen.contains(path))?;
         self.unseen.remove(&path);
         Some(id)
+    }
+
+    /// Every row the page draws that is in no other row, in document order: the id of its element and its path.
+    #[must_use]
+    pub fn rows(&self) -> Vec<(u32, Path)> {
+        self.painter.rows()
     }
 
     /// The rows in view, as last reported.
