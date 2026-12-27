@@ -323,18 +323,15 @@ mod tests {
 
         fn hear(&mut self, at: u64, known: impl Fn(u8) -> Known) {
             let before = self.value.clone();
-            match self.value.read(at) {
-                Some(about) => {
-                    self.answered = Versioned { at, value: about };
-                    assert_eq!(self.open.take().as_ref(), Some(&self.answered));
-                    if about == *self.value.value() {
-                        self.known = known(about);
-                    }
+            if let Some(about) = self.value.read(at) {
+                self.answered = Versioned { at, value: about };
+                assert_eq!(self.open.take().as_ref(), Some(&self.answered));
+                if about == *self.value.value() {
+                    self.known = known(about);
                 }
-                None => {
-                    assert!(self.open.as_ref().is_none_or(|open| open.at != at));
-                    assert_eq!(self.value, before);
-                }
+            } else {
+                assert!(self.open.as_ref().is_none_or(|open| open.at != at));
+                assert_eq!(self.value, before);
             }
             self.send();
         }
