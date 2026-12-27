@@ -14,6 +14,8 @@ prosopon = { path = "../prosopon" }
 prodrome = { workspace = true, features = ["reference"] }
 prodrome_wasm_exports.workspace = true
 prodrome_json.workspace = true
+# For a program that has the secret itself and signs what a shelf gives its device.
+ed25519-dalek = { version = "2", default-features = false }
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 serde.workspace = true
 serde_json.workspace = true

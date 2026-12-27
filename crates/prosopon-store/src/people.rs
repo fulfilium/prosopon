@@ -9,14 +9,13 @@ use prodrome::exchange::{Letter, Peer, Place, Report, SignedReport};
 use prodrome::genesis::Genesis;
 use prodrome::literal::ProdromeError;
 use prodrome::schema::Schema;
-use prodrome::sign::PublicKey;
-use prosopon::kept::{Line, Root, Thing};
-use viewtree::Whose;
+use prodrome::sign::{PublicKey, Secret};
+use prosopon::kept::{Given, Line, Thing};
 use viewtree::replica::{Joined, Store as _};
 use viewtree::state::Holder;
 
 use crate::objects::Objects;
-use crate::proof::{Signed, Writer};
+use crate::proof::{Keys, Signed, Writer, signed, unsigned_letter};
 use crate::run::Run;
 use crate::shelf::{Believes, Heard, Recorded, Shelf, Told, object};
 
@@ -163,7 +162,7 @@ fn by_name(name: &Hash) -> Vec<u8> {
     name.to_hex().into_bytes()
 }
 
-/// The letter that has names for prints, with the prints of those names up to `limit` bytes in total, and one at least.
+/// The letter that has names for prints, with the prints of those names up to `limit` bytes in total, and one object at least.
 /// The keys go first and a signature goes next to its object, so whoever reads this letter can use each change that it
 /// brings.
 ///
@@ -187,12 +186,16 @@ fn carry<E: Schema>(held: &Dag<E>, letter: Letter, limit: usize) -> Result<Lette
         let print = held.print(name)?;
         Some((name, String::from_utf8(print).ok()?))
     });
+    // A reader takes nothing that nobody signed, so an object and its signatures go in one letter.
+    let prints: Vec<(&Hash, String)> = prints.collect();
+    let together = prints.chunk_by(|(one, _), (next, _)| object(held, one) == object(held, next));
     let mut bytes = 0;
-    let fits = prints.enumerate().take_while(|(n, (_, print))| {
-        bytes += print.len();
+    let fits = together.enumerate().take_while(|(n, carried)| {
+        bytes += carried.iter().map(|(_, print)| print.len()).sum::<usize>();
         *n == 0 || bytes <= limit
     });
-    let (sent, prints): (Vec<&Hash>, Vec<String>) = fits.map(|(_, carried)| carried).unzip();
+    let fits = fits.flat_map(|(_, carried)| carried.iter().cloned());
+    let (sent, prints): (Vec<&Hash>, Vec<String>) = fits.unzip();
     let mut carried = held.reach()?;
     carried.close(sent);
     let mut report = letter.report;
@@ -223,9 +226,9 @@ impl People {
         by: &Holder,
         letters: &[Thing],
     ) {
-        let reader = objects.writer().key.secret.public();
+        let reader = objects.writer().key.key.clone();
         for letter in letters.iter().filter_map(letter) {
-            objects.take(letter.prints);
+            objects.take(letter.prints, BTreeMap::new());
             if let Ok((key, report)) = letter.report.open(&reader) {
                 let exchange = if let Some(other) = self.others.get_mut(&key) {
                     other
@@ -274,7 +277,7 @@ fn letter(thing: &Thing) -> Option<Letter<SignedReport>> {
 
 impl Believes<Signed> for People {
     /// What a holder is to be given and is not known to have. It is empty when there is nothing to say.
-    type Letter = Vec<Root>;
+    type Letter = Vec<Given>;
     type Answer = Line;
     type Theirs = Line;
 
@@ -291,9 +294,11 @@ impl Believes<Signed> for People {
     fn letters<E: Schema>(
         &self,
         objects: &Objects<E, Signed>,
-        device: impl FnOnce() -> Vec<Root>,
-    ) -> Result<BTreeMap<Holder, Vec<Root>>, String> {
-        let mut letters: BTreeMap<Holder, Vec<Root>> = BTreeMap::new();
+        device: impl FnOnce() -> Vec<Given>,
+    ) -> Result<BTreeMap<Holder, Vec<Given>>, String> {
+        let mut letters: BTreeMap<Holder, Vec<Given>> = BTreeMap::new();
+        let offered = objects.offered();
+        let me = &objects.writer().key.key;
         letters.insert(Holder::Device, device());
         let others = self.others.iter();
         let others = others.map(|(key, exchange)| (person(key), key, exchange));
@@ -301,18 +306,15 @@ impl Believes<Signed> for People {
         let strangers =
             strangers.map(|(key, stranger)| (stranger.by.clone(), key, &stranger.exchange));
         for (by, key, exchange) in others.chain(strangers) {
-            let letter = exchange
-                .letter(objects.history(), self.limit)
-                .map_err(words)?;
-            let secret = &objects.writer().key.secret;
-            let signed = letter.map(|letter| letter.sign(secret, key).print());
+            let letter = exchange.letter(&offered, self.limit).map_err(words)?;
+            let unsigned = letter.map(|letter| unsigned_letter(&letter, me, key));
             let letters = letters.entry(by).or_default();
-            letters.extend(signed.map(|print| Root::of(Whose::Person, print.into())));
+            letters.extend(unsigned.map(Given::Unsigned));
         }
         Ok(letters)
     }
 
-    fn gives(letter: &Vec<Root>) -> bool {
+    fn gives(letter: &Vec<Given>) -> bool {
         !letter.is_empty()
     }
 
@@ -364,17 +366,19 @@ impl Believes<Signed> for People {
                 }
                 Ok(Joined::Took)
             }
+            // Only the device signs for this person.
+            Line::Signed { .. } => Ok(Joined::Took),
         }
     }
 }
 
 impl<R: Recorded> Shelf<R, Signed, People> {
     /// The store that `genesis` begins, as `writer` has it. `first` has the objects that every program of this person
-    /// makes again. `others` are the keys whose reports are believed. A letter to one of them has at most `limit` bytes
-    /// of objects, and one object at the least.
+    /// makes again. The writer says those that nobody signed. `others` are the keys whose reports are believed. A letter
+    /// to one of them has at most `limit` bytes of objects, and one object at the least.
     pub fn among(
         vocabulary: &<R::Kind as Schema>::Vocabulary,
-        writer: Writer<Signed>,
+        writer: Writer<Keys>,
         genesis: Genesis,
         first: impl IntoIterator<Item = Envelope<R::Kind>>,
         others: impl IntoIterator<Item = PublicKey>,
@@ -391,33 +395,34 @@ impl<R: Recorded> Shelf<R, Signed, People> {
             strangers: BTreeMap::new(),
         };
         let mut objects = Objects::new(vocabulary.clone(), writer, seal_hash(&genesis));
-        for object in [genesis].into_iter().chain(first) {
-            objects.hold(object);
-        }
+        let first = [genesis].into_iter().chain(first);
+        objects.believe(&first.map(|object| (seal_hash(&object), object)).collect());
         Self::of(objects, people)
     }
 
     /// This program, as a holder of another person's store.
     fn me(&self) -> Holder {
-        person(&self.writer().key.secret.public())
+        person(&self.writer().key.key)
     }
 }
 
-/// Opens a line between two shelves that are both here, and carries what each says to the other until neither has more
-/// to say. It gives how many letters went.
+/// Opens a line between two shelves that are both here, each with the secret of its person, and carries what each says
+/// to the other until neither has more to say. It gives how many letters went.
 ///
 /// # Errors
-/// Those of [`Store::letters`].
+/// Those of [`Shelf::sign`].
 pub fn meet<R: Recorded, S: Recorded>(
-    one: &mut Shelf<R, Signed, People>,
-    other: &mut Shelf<S, Signed, People>,
+    (one, ones): (&mut Shelf<R, Signed, People>, &Secret),
+    (other, others): (&mut Shelf<S, Signed, People>, &Secret),
 ) -> Result<usize, String> {
+    one.sign(ones)?;
+    other.sign(others)?;
     let open = || Line::Opened { things: Vec::new() };
     one.join(&other.me(), &open())?;
     other.join(&one.me(), &open())?;
     let mut went = 0;
     loop {
-        let now = pass(one, other)? + pass(other, one)?;
+        let now = pass(one, ones, other)? + pass(other, others, one)?;
         if now == 0 {
             return Ok(went);
         }
@@ -428,10 +433,15 @@ pub fn meet<R: Recorded, S: Recorded>(
 /// Carries what `from` now says to `to`, and gives how many letters that was.
 fn pass<R: Recorded, S: Recorded>(
     from: &mut Shelf<R, Signed, People>,
+    secret: &Secret,
     to: &mut Shelf<S, Signed, People>,
 ) -> Result<usize, String> {
     let letters = from.letters()?.remove(&to.me()).into_iter().flatten();
-    let things: Vec<Thing> = letters.map(|letter| letter.thing).collect();
+    let things = letters.filter_map(|given| match given {
+        Given::Root(_) => None,
+        Given::Unsigned(unsigned) => Some(signed(&unsigned, secret)),
+    });
+    let things: Vec<Thing> = things.collect::<Result<_, _>>()?;
     let went = things.len();
     let took = things.clone();
     from.join(&to.me(), &Line::Took { things: took })?;

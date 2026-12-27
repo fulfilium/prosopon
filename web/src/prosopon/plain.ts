@@ -162,6 +162,12 @@ export namespace plain {
   export const toast: effects.Ports["toast"] = (words, action, within) =>
     noticesIn(within).act(words, action && { ...action, lasts: tokens.ms("--m-toast") })
 
+  // The words that stand in the page's `#root` when the page cannot open, as where `device.Cannot` signs nothing.
+  export const instead = (words: string): void => {
+    const said = Object.assign(document.createElement("p"), { className: names.of("instead"), textContent: words })
+    document.getElementById("root")?.replaceChildren(said)
+  }
+
   export const refused = (path: string): Answer => ({ type: "Refused", status: 404, words: `no such path: ${path}` })
 
   // The handler of an effect the page has no use for: it tells the reader which one was asked.

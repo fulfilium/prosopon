@@ -1356,6 +1356,12 @@ body:has(#view.tiled) {
   height: var(--room, 0px);
 }
 
+/* The words in place of a page that cannot open (`plain.ts`). */
+.instead {
+  max-width: 40rem;
+  padding: var(--gutter);
+}
+
 /* A notice (`toast.ts`, and `plain.ts`'s standing "N new"): one bar over the foot of the page, its words and at most
    one press. It is fixed, so it moves nothing. Its colours are the text's and the surface's, changed over. */
 .toast {

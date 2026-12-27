@@ -13,13 +13,14 @@ use prodrome::event::{Envelope, Hash};
 use prodrome::exchange::Peer;
 use prodrome::literal::Datetime;
 use prodrome::schema::Schema;
-use prosopon::kept::{Line, Root, Thing};
+use prodrome::sign::Secret;
+use prosopon::kept::{Given, Line, Root, Thing};
 use viewtree::Whose;
 use viewtree::replica::{Folds, Heads, Joined, Own, Store};
 use viewtree::state::{Holder, Kept, ObjectKey, Part, Said, Standing};
 
 use crate::objects::{History, Objects, Written};
-use crate::proof::{Proven, Proves, Session, Writer};
+use crate::proof::{Proven, Proves, Session, Signed, Writer, signed};
 
 /// A shared part whose events are written in a Prodrome schema.
 pub trait Recorded: Part {
@@ -91,7 +92,7 @@ pub trait Believes<P: Proves>: Clone {
     fn letters<E: Schema>(
         &self,
         objects: &Objects<E, P>,
-        device: impl FnOnce() -> Vec<Root>,
+        device: impl FnOnce() -> Vec<Given>,
     ) -> Result<BTreeMap<Holder, Self::Letter>, String>;
 
     fn gives(letter: &Self::Letter) -> bool;
@@ -173,8 +174,6 @@ pub struct Shelf<R: Recorded, P: Proves, O> {
     objects: Objects<R::Kind, P>,
     /// The names of the texts that the device has.
     kept: BTreeSet<Hash>,
-    /// The objects held that `kept` names.
-    device: Proven<R::Kind, P>,
     others: O,
     /// The objects held that each of `others` has reached.
     have: BTreeMap<String, Proven<R::Kind, P>>,
@@ -187,7 +186,6 @@ impl<R: Recorded, P: Proves, O: Clone> Clone for Shelf<R, P, O> {
         Self {
             objects: self.objects.clone(),
             kept: self.kept.clone(),
-            device: self.device.clone(),
             others: self.others.clone(),
             have: self.have.clone(),
             part: PhantomData,
@@ -199,7 +197,6 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
     pub(crate) fn of(objects: Objects<R::Kind, P>, others: O) -> Self {
         let mut shelf = Self {
             kept: BTreeSet::new(),
-            device: objects.none().clone(),
             objects,
             others,
             have: BTreeMap::new(),
@@ -209,7 +206,7 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
         shelf
     }
 
-    pub(crate) fn writer(&self) -> &Writer<P> {
+    pub(crate) fn writer(&self) -> &Writer<P::Key> {
         self.objects.writer()
     }
 
@@ -222,7 +219,6 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
     /// Brings each holder's part up to what the holder has.
     fn follow(&mut self) {
         let held = self.objects.held();
-        self.device.follow(held, &self.kept);
         for (name, told) in self.others.holders() {
             // A history with no order has no reach, and a fold refuses it when it asks for the order.
             if let Ok(reached) = told.peer.reached(held) {
@@ -256,7 +252,7 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
                             }
                         }
                     }
-                    objects.join(things.iter().map(Thing::bytes), refused);
+                    objects.restore(things.iter().map(Thing::bytes), refused);
                 })?;
                 self.keep(things);
                 Ok(Joined::Brought)
@@ -264,6 +260,13 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
             Line::Took { things } => {
                 self.keep(things);
                 Ok(Joined::Took)
+            }
+            Line::Signed { things } => {
+                self.others.change(&mut self.objects, |_, objects| {
+                    objects.take(things.iter().map(Thing::bytes), BTreeMap::new());
+                })?;
+                self.follow();
+                Ok(Joined::Brought)
             }
         }
     }
@@ -284,8 +287,9 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
         self.follow();
     }
 
-    /// What the device has not reported. These are the texts of the objects, and what each holder said of them.
-    fn unkept(&self) -> Vec<Root> {
+    /// What the device has not reported, and what its key is to sign. The first are the texts of the objects, and what
+    /// each holder said of them.
+    fn asks(&self) -> Vec<Given> {
         let held = self.objects.held();
         let names = held.objects().keys();
         let texts = names
@@ -299,9 +303,9 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
         let refused = refused.map(|(name, words)| Note::No(*name, words.clone()).thing());
         let refused = refused.filter(|note| !self.kept.contains(&Hash::of_bytes(note.bytes())));
         let notes = reports.chain(refused);
-        texts
-            .chain(notes.map(|note| Root::of(Whose::Outside, note)))
-            .collect()
+        let roots = texts.chain(notes.map(|note| Root::of(Whose::Outside, note)));
+        let unsigned = self.objects.unsigned().map(Given::Unsigned);
+        roots.map(Given::Root).chain(unsigned).collect()
     }
 
     /// The person's are their own writes, and the signatures of those.
@@ -313,6 +317,20 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
         } else {
             Whose::Outside
         }
+    }
+}
+
+impl<R: Recorded, O: Believes<Signed>> Shelf<R, Signed, O> {
+    /// Signs with `secret` what this shelf gives its device to sign, in a program that has the secret itself.
+    ///
+    /// # Errors
+    /// Those of [`signed`], and the history has no honest reading.
+    pub fn sign(&mut self, secret: &Secret) -> Result<(), String> {
+        let unsigned = self.objects.unsigned();
+        let things = unsigned.map(|unsigned| signed(&unsigned, secret));
+        let things = things.collect::<Result<_, _>>()?;
+        self.device(&Line::Signed { things })?;
+        Ok(())
     }
 }
 
@@ -349,7 +367,7 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Store for Shelf<R, P, O> {
     }
 
     fn letters(&self) -> Result<BTreeMap<Holder, O::Letter>, String> {
-        self.others.letters(&self.objects, || self.unkept())
+        self.others.letters(&self.objects, || self.asks())
     }
 
     fn gives(letter: &O::Letter) -> bool {
@@ -381,7 +399,8 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Store for Shelf<R, P, O> {
                 at: ms.saturating_sub(self.writer().epoch),
                 event: R::event(event)?,
                 standing: Standing {
-                    device: if self.device.proves(key, &name) {
+                    // The device signs again what it has without a signature, so to have the write is enough.
+                    device: if self.kept.contains(&name) {
                         Kept::Has
                     } else {
                         Kept::NotYet

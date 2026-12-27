@@ -1,6 +1,6 @@
 //! A page on which a person answers requests, each with a yes or a no, and the desk that asks. A yes pays the amount
-//! out, and nothing takes a payment back. The page keeps an answer on its device and signs it there. The desk says who
-//! signed it, takes one answer to a request, and only over the amount that it asks for now.
+//! out, and nothing takes a payment back. The device keeps an answer and signs it with a key that the page never has. The
+//! desk says which device signed it, takes one answer to a request, and only over the amount that it asks for now.
 //!
 //! The simulator plays this page and this desk under any order of events (`crates/simulator/tests/desk.rs`).
 
@@ -145,7 +145,7 @@ impl Folded<Desk, Signed> for Desk {
     /// stand the answers of this device, which its own key proves before the desk knows it.
     fn read(history: &History<'_, Declared, Signed>) -> Result<BTreeMap<String, Asked>, String> {
         let by = |root: &PublicKey| history.by(root).map_err(|e| e.to_string());
-        let desk = by(&KEYS.desk.public())?;
+        let desk = by(&KEY.public())?;
         let own = by(history.root())?;
         let mut requests = BTreeMap::new();
         for write in &desk {
@@ -177,18 +177,10 @@ pub enum Machine {
 impl Machine {
     pub const ALL: [Self; 2] = [Machine::Phone, Machine::Laptop];
 
-    fn secret(self) -> &'static Secret {
-        match self {
-            Machine::Phone => &KEYS.phone,
-            Machine::Laptop => &KEYS.laptop,
-        }
-    }
-
-    /// The device whose key this is.
-    fn of(key: &PublicKey) -> Option<Self> {
-        Self::ALL
-            .into_iter()
-            .find(|machine| *key == machine.secret().public())
+    /// The device that writes under this name.
+    fn of(actor: &Actor) -> Option<Self> {
+        let is = |machine: &Self| machine.word() == actor.as_str();
+        Self::ALL.into_iter().find(is)
     }
 
     fn word(self) -> &'static str {
@@ -199,36 +191,24 @@ impl Machine {
     }
 }
 
-/// Who signs. The seeds are in the source, so these keys protect nothing: this is an example.
-struct Secrets {
-    desk: Secret,
-    phone: Secret,
-    laptop: Secret,
-}
-
-/// Made once, because to make a key takes some milliseconds and the judge compares them at each letter.
-static KEYS: LazyLock<Secrets> = LazyLock::new(|| {
-    let [desk, phone, laptop] =
-        ["a", "b", "c"].map(|seed| Secret::new(&seed.repeat(64)).expect("64 hex digits"));
-    Secrets {
-        desk,
-        phone,
-        laptop,
-    }
-});
+/// The desk's key, which a page knows the public half of. The seed is in the source, so it protects nothing: this is an
+/// example. It is made once, because to make a key takes some milliseconds.
+static KEY: LazyLock<Secret> =
+    LazyLock::new(|| Secret::new(&"a".repeat(64)).expect("64 hex digits"));
 
 fn vocabulary() -> Result<Declaration, String> {
     Declaration::admit(SCHEMA).map_err(|no| no.detail)
 }
 
-fn writer(run: Run, name: &str, secret: &Secret) -> Result<Writer<Signed>, String> {
+/// Who writes under this name with `key`, whose public half is `root`.
+fn writer<K>(run: Run, name: &str, key: K, root: PublicKey) -> Result<Writer<Keys<K>>, String> {
     Ok(Writer {
         run,
         actor: Actor::new(name).map_err(|e| e.to_string())?,
         key: Keys {
-            secret: secret.clone(),
-            root: secret.public(),
-            roots: [KEYS.desk.public()].into(),
+            key,
+            root,
+            roots: [KEY.public()].into(),
         },
         epoch: 0,
     })
@@ -256,7 +236,7 @@ impl Till {
         let Some(Event::Answers(id, says)) = Desk::event(case.event) else {
             return Ok(Some("Only the desk asks.".to_owned()));
         };
-        let Some(on) = Machine::of(case.by) else {
+        let Some(on) = Machine::of(case.event.actor()) else {
             return Ok(Some("Only a phone or a laptop answers.".to_owned()));
         };
         match self.closed.get(&id) {
@@ -307,14 +287,14 @@ pub const UNKNOWN: &str = "The desk does not know this device yet.";
 #[derive(Clone)]
 pub struct Counter {
     pub office: Office<Desk, Signed, Till>,
-    admitted: BTreeSet<Machine>,
+    admitted: BTreeSet<PublicKey>,
 }
 
 /// What a backup of the desk holds. What was paid is not in it, because the bank knows that.
 #[derive(Clone, Default)]
 pub struct Backup {
     record: Record,
-    admitted: BTreeSet<Machine>,
+    admitted: BTreeSet<PublicKey>,
 }
 
 impl Counter {
@@ -323,7 +303,7 @@ impl Counter {
     /// # Errors
     /// The backup is of another program.
     pub fn open(run: Run, till: Till, backup: &Backup) -> Result<Self, String> {
-        let writer = writer(run, "desk", &KEYS.desk)?;
+        let writer = writer(run, "desk", KEY.clone(), KEY.public())?;
         let office = Office::<Desk, Signed>::open(&vocabulary()?, writer, DESK, [])?;
         let mut office = office.judging(till);
         office.restore(&backup.record)?;
@@ -347,23 +327,23 @@ impl Counter {
         self.office.write(&Event::Asks(id.to_owned(), amount), at)
     }
 
-    /// Takes the letters of `machine` from now on.
+    /// Takes the letters of `machine`, whose key this is, from now on.
     ///
     /// # Errors
-    /// The desk has no honest name for Ada.
-    pub fn admits(&mut self, machine: Machine) -> Result<(), String> {
-        let ada = Actor::new("ada").map_err(|e| e.to_string())?;
-        self.office.admit(ada, machine.secret().public());
-        self.admitted.insert(machine);
+    /// Never, for the names of the two devices.
+    pub fn admits(&mut self, machine: Machine, key: PublicKey) -> Result<(), String> {
+        let actor = Actor::new(machine.word()).map_err(|e| e.to_string())?;
+        self.office.admit(&actor, &key);
+        self.admitted.insert(key);
         Ok(())
     }
 
-    /// Takes a letter that `machine` posts, and answers it.
+    /// Takes a letter that the device with this key posts, and answers it.
     ///
     /// # Errors
     /// The letter does not read.
-    pub fn send(&mut self, machine: Machine, body: &str) -> Result<Answer<Text>, String> {
-        if !self.admitted.contains(&machine) {
+    pub fn send(&mut self, key: &PublicKey, body: &str) -> Result<Answer<Text>, String> {
+        if !self.admitted.contains(key) {
             return Ok(Answer::Refused {
                 status: 403,
                 words: UNKNOWN.to_owned(),
@@ -389,6 +369,8 @@ pub struct State {
 #[derive(FromJson)]
 struct Seed {
     machine: Machine,
+    /// The public half of the device's key.
+    key: String,
     /// The name of this opening of the page.
     run: Run,
     /// The clock of the device, in epoch ms.
@@ -407,7 +389,8 @@ pub struct Opening {
 impl TryFrom<Seed> for Opening {
     type Error = String;
     fn try_from(seed: Seed) -> Result<Self, String> {
-        let writer = writer(seed.run, "ada", seed.machine.secret())?;
+        let key = PublicKey::new(seed.key).map_err(|e| e.to_string())?;
+        let writer = writer(seed.run, seed.machine.word(), key.clone(), key)?;
         let mut shelf = Shelf::open(&vocabulary()?, writer, &genesis::<Desk>(DESK)?)?;
         let things = seed.device.things().to_vec();
         shelf.join(&Holder::Device, &Said::Device(Line::Opened { things }))?;
@@ -564,12 +547,17 @@ impl HostedPage for Answering {
 
 #[cfg(target_arch = "wasm32")]
 mod browser {
+    use prodrome::sign::PublicKey;
     use prosopon_store::run::Run;
     use viewtree::Answer;
     use wasm_bindgen::JsError;
     use wasm_bindgen::prelude::wasm_bindgen;
 
     use super::{Backup, Counter, Machine, Till};
+
+    fn key(hex: &str) -> Result<PublicKey, JsError> {
+        PublicKey::new(hex).map_err(|e| JsError::new(&e.to_string()))
+    }
 
     /// The desk as the page's script holds it. The phone posts the letters.
     #[wasm_bindgen]
@@ -597,18 +585,16 @@ mod browser {
             asks.map(drop).map_err(|e| JsError::new(&e))
         }
 
-        /// Takes the letters of the phone from now on.
-        pub fn admits(&mut self) -> Result<(), JsError> {
-            self.0.admits(Machine::Phone).map_err(|e| JsError::new(&e))
+        /// Takes the letters of the phone, whose key this is, from now on.
+        pub fn admits(&mut self, phone: &str) -> Result<(), JsError> {
+            let admits = self.0.admits(Machine::Phone, key(phone)?);
+            admits.map_err(|e| JsError::new(&e))
         }
 
-        /// Takes a letter of the phone and answers it.
-        pub fn send(&mut self, body: &str) -> Result<DeskAnswer, JsError> {
-            match self
-                .0
-                .send(Machine::Phone, body)
-                .map_err(|e| JsError::new(&e))?
-            {
+        /// Takes a letter of the phone, whose key this is, and answers it.
+        pub fn send(&mut self, phone: &str, body: &str) -> Result<DeskAnswer, JsError> {
+            let answer = self.0.send(&key(phone)?, body);
+            match answer.map_err(|e| JsError::new(&e))? {
                 Answer::Done { body } => Ok(DeskAnswer {
                     status: 200,
                     body: String::from_utf8(body.bytes().to_vec())?,

@@ -5,7 +5,7 @@
  *
  * The network is this file's own server. It holds each request, answer and frame until the schedule says what becomes of
  * it. The clock of a page stands still until the schedule moves it, and the page draws the name of its run from the tape.
- * A write to a device waits until the log says what became of it.
+ * A write to a device waits until the log says what became of it, and so does each object that the device signs.
  */
 
 import assert from "node:assert/strict";
@@ -17,7 +17,7 @@ import { extname, join } from "node:path";
 import { after } from "node:test";
 
 import type { Page } from "../harness/cdp";
-import { suite } from "../harness/harness";
+import { SHOTS, suite } from "../harness/harness";
 import { built } from "./apps";
 
 const WHO = ["Ada", "AdaToo", "Bo"] as const;
@@ -48,14 +48,26 @@ const tapes: Readonly<Record<string, readonly Step[]>> = JSON.parse(
 );
 
 /**
- * What a page runs before its own script: a clock that `ring` moves, the chance that the tape recorded, its program's class
- * with each call written down, and in `keeps` what lets each write to its device go on.
+ * What a page runs before its own script: a clock that `ring` moves, the chance that the tape recorded, the keys of the
+ * simulator's devices (`worlds/keys.rs`), which the page asks for in the order Ada, Bo, its program's class
+ * with each call written down, in `keeps` what lets each write to its device go on, and in `signs` what lets each
+ * signature of an object. A report is signed as its letter goes, and no line of the log says so.
  */
 const WATCHED = `
 const recorded = new URLSearchParams(location.search);
 let now = Number(recorded.get("now"));
 crypto.getRandomValues = bytes => (bytes.set(recorded.get("run").match(/../g).map(byte => parseInt(byte, 16))), bytes);
 const timers = new Map(), soon = window.setTimeout.bind(window), never = window.clearTimeout.bind(window);
+const { subtle } = crypto, seeds = ["b", "c"].map(digit => digit.repeat(64));
+subtle.generateKey = async (algorithm, extractable) => {
+  const der = Uint8Array.from(("302e020100300506032b657004220420" + seeds.shift()).match(/../g).map(byte => parseInt(byte, 16)));
+  const read = await subtle.importKey("pkcs8", der, algorithm, true, ["sign"]);
+  const { kty, crv, x } = await subtle.exportKey("jwk", read);
+  return {
+    privateKey: await subtle.importKey("pkcs8", der, algorithm, extractable, ["sign"]),
+    publicKey: await subtle.importKey("jwk", { kty, crv, x }, algorithm, true, ["verify"]),
+  };
+};
 Date.now = () => now;
 window.setTimeout = (f, after = 0) => {
   if (after === 0) return soon(f, 0);
@@ -87,6 +99,11 @@ IDBTransaction.prototype.commit = function () {
     else commits.call(this);
   };
   waits();
+};
+const signs = (window.signs = []), sign = subtle.sign.bind(subtle);
+subtle.sign = async (algorithm, key, said) => {
+  if (text(said).startsWith("prodrome object ")) await new Promise(go => signs.push(go));
+  return sign(algorithm, key, said);
 };
 class Watched extends LettersPage {
   asks = "[]";
@@ -296,10 +313,12 @@ const OTHER = 1;
 /** The line that says that the stream is open. */
 const isOpen = ({ type, reply, body }: Line): boolean => type === "Reply" && JSON.parse(String(reply)).ask === OTHER && JSON.parse(String(body)).type === "Opened";
 
-/** The line that says what became of a write to the device. */
-const isKept = ({ type, reply, input, body }: Line): boolean => {
-  if (type === "Input") return JSON.parse(String(input)).type === "Unkept";
-  return type === "Reply" && JSON.parse(String(reply)).ask === DEVICE && JSON.parse(String(body)).type === "Took";
+/** What a line says of the device after the page asked something of it: the write is through, or the objects are signed. */
+const didOf = ({ type, reply, input, body }: Line): "Kept" | "Signed" | null => {
+  if (type === "Input") return JSON.parse(String(input)).type === "Unkept" ? "Kept" : null;
+  if (type !== "Reply" || JSON.parse(String(reply)).ask !== DEVICE) return null;
+  const said = JSON.parse(String(body)).type;
+  return said === "Signed" ? "Signed" : said === "Heard" || said === "Took" ? "Kept" : null;
 };
 
 const onTheirWay = (links: Readonly<Record<Who, Link>>): readonly string[] =>
@@ -335,16 +354,20 @@ for (const [name, steps] of Object.entries(tapes))
       // The device answers and the server opens the stream when the tape says so. What one tab writes, another hears.
       for (const who of WHO)
         for (const [before, line] of told(who).entries()) {
-          if (!isOpen(line) && !isKept(line)) continue;
+          const did = didOf(line);
+          if (!isOpen(line) && did === null) continue;
           const heard = known[who] + before;
           await tabs[who].waitFor(`window.heard?.length >= ${heard}`, { timeout: 4000 }).catch(() => {});
           if (isOpen(line)) {
             await until(() => links[who].opens !== null, () => `${at}: ${who} asks for no stream`);
             links[who].opens?.();
           } else {
-            // A page that could not open its device is refused without a write.
-            await tabs[who].waitFor(`window.keeps.length > 0 || window.heard.length > ${heard}`, { timeout: 4000 }).catch(() => {});
+            // What another tab keeps is heard without a write here.
+            await tabs[who].waitFor(`window.keeps.length > 0 || window.signs.length > 0 || window.heard.length > ${heard}`, { timeout: 4000 }).catch(() => {});
             await tabs[who].evaluate("window.keeps.shift()?.()");
+            if (did === "Kept") continue;
+            await tabs[who].waitFor("window.signs.length > 0", { timeout: 4000 }).catch(() => {});
+            await tabs[who].evaluate("window.signs.splice(0).forEach(go => go())");
           }
         }
       for (const who of WHO) {
@@ -362,3 +385,16 @@ for (const [name, steps] of Object.entries(tapes))
       await until(same, () => `${at}: on their way are ${onTheirWay(links).join()} and not ${expected.join()}`);
     }
   });
+
+app.scene("a browser that has no room for what it keeps says why no message can be written", async () => {
+  const link = (): Link => ({ up: [], back: [], down: [], stream: null, opens: null });
+  const origin = await serve({ Ada: link(), AdaToo: link(), Bo: link() });
+  await app.page.navigate(`${origin}/talk.js`);
+  await app.page.quota(origin, ROOM);
+  await app.page.evaluate(FILLED);
+  await app.page.viewport(390, 844);
+  await app.page.navigate(`${origin}/?who=Ada&place=Ada&now=0&run=${"00".repeat(16)}`);
+  await app.page.waitFor(`document.querySelector("#root").innerText.includes("This browser keeps nothing for this page")`);
+  assert.equal(await app.page.evaluate(`document.querySelector("textarea")`), null);
+  await app.page.screenshot(join(SHOTS, "letters-keeps-nothing.png"));
+});

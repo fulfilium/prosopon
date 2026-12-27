@@ -18,8 +18,8 @@ Two things are different, and stay so:
 
 - **A refusal is not about holding.** The server's words about a write are a judgment. A server can hold a write and
   refuse it. A page reads one answer for each holder, `Said`, and in it a refusal is above having.
-- **The device reports by keeping.** A letter to it is the things to keep, and its answer is that it kept them. It signs
-  nothing and says nothing by itself.
+- **The device reports by keeping.** A letter to it is the things to keep, and its answer is that it kept them. It has
+  the person's key and signs what the page asks it to, and it says nothing by itself.
 
 ## What it means
 
@@ -49,7 +49,7 @@ server. In the chat there is no server, and the word "arrived" is `has(them, x)`
 
 | Who speaks | Believed about | Not believed about |
 |---|---|---|
-| the device | what it was holding when it said `Kept`, or handed over at opening | whether the browser has cleared it since |
+| the device | what it was holding when it said `Kept`, or handed over at opening, and that a write it brings with no signature is the person's own | whether the browser has cleared it since |
 | the server | what it holds, what it refuses, the values it computes and the heads it read them at | the name of a text |
 | the other person | what their own program holds, in a report they signed for me | what anyone else holds, or who wrote an event |
 | a stranger | nothing: they are answered and forgotten | |

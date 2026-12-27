@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use prosopon::{Asks, Device, Effect, Never, Root, Sub, Thing};
+use prosopon::{Asks, Device, Effect, Given, Never, Sub, Thing, Unsigned};
 use serde::Serialize;
 use viewtree::asks::Handle;
 use viewtree::host::Hosted;
@@ -43,7 +43,7 @@ pub enum Listens<Local, Key, From, Way> {
     Sub(Sub<Local, Key, From>),
     /// A source of the page's store. `way` is what the program says beside it of how its letters travel.
     Store {
-        source: Source<Vec<Root>>,
+        source: Source<Vec<Given>>,
         way: Way,
     },
     /// What the page says to a server of record, as `sources.store` carries it: a letter with these words is posted to
@@ -77,7 +77,7 @@ impl<L: Clone, K: Clone + Ord + Serialize, F: Clone + PartialEq> Listening for S
     }
 }
 
-impl Listening for Source<Vec<Root>> {
+impl Listening for Source<Vec<Given>> {
     type Local = Never;
     type Key = Never;
     /// A path.
@@ -261,9 +261,19 @@ pub trait World: Clone {
     fn mail(&self, who: Self::Who, holder: &str, way: &Way<Self>) -> Mail<From<Self>>;
 
     /// A letter as the bodies of its requests. Each arrives or is lost by itself, and the letter is done when all are.
-    fn letters(&self, letter: &[Root]) -> Vec<String> {
-        let things: Vec<&Thing> = letter.iter().map(|root| &root.thing).collect();
-        vec![printed(&things)]
+    fn letters(&self, letter: &[Thing]) -> Vec<String> {
+        vec![printed(&letter)]
+    }
+
+    /// What `unsigned` is once the device of `who` has signed it with its key.
+    ///
+    /// # Panics
+    /// The page asks for a signature, and the world gives its devices no key.
+    fn signs(&self, who: Self::Who, unsigned: &Unsigned) -> Thing {
+        panic!(
+            "the device of {who:?} has no key to sign {} with",
+            unsigned.says
+        )
     }
 
     /// What `frame` brings to `who` from the mailbox of the holder of this name.

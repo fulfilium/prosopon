@@ -7,7 +7,7 @@
 //! The device is one holder, and its line is the [`Store`](crate::store::Store). Where a letter to any other goes, and
 //! where that holder's letters come from, is the [`Mail`](crate::Mail) that the application gives.
 
-use prosopon::{Input, Root, Thing};
+use prosopon::{Given, Input, Root, Thing, Unsigned};
 use viewtree::gap::Unkept;
 use viewtree::live::{Source, Syncing, Telling, Undo};
 use viewtree::state::Holder;
@@ -47,7 +47,7 @@ enum Letter {
         ask: Handle,
         /// Which of the letters it is.
         nth: usize,
-        letter: Vec<Root>,
+        letter: Vec<Given>,
     },
 }
 
@@ -88,6 +88,10 @@ pub(crate) enum Hears {
         whose: Whose,
     },
     Lost,
+    /// The device signed what the page gave it to sign.
+    Signed {
+        things: Vec<Thing>,
+    },
     /// Word of a request of the letter that went out in the opening of this number.
     Posted {
         opening: usize,
@@ -139,7 +143,7 @@ impl<F> Line<F> {
     }
 
     /// The letter that goes next and which it is, if none is under way and the page says anything.
-    fn next(&self) -> Option<(usize, Vec<Root>)> {
+    fn next(&self) -> Option<(usize, Vec<Given>)> {
         match (&self.stream, &self.told) {
             (Stream::Open(_, Post::Idle), Letter::Tells { nth, letter, .. })
                 if !letter.is_empty() =>
@@ -156,11 +160,11 @@ impl<F> Line<F> {
     }
 
     /// The letter `nth` goes in so many requests, in the opening that it returns.
-    fn goes(&mut self, nth: usize, letter: &[Root], left: usize) -> usize {
+    fn goes(&mut self, nth: usize, things: Vec<Thing>, left: usize) -> usize {
         if let Stream::Open(_, post) = &mut self.stream {
             *post = Post::Going {
                 nth,
-                things: letter.iter().map(|root| root.thing.clone()).collect(),
+                things,
                 left,
                 word: Posted::Done,
             };
@@ -246,7 +250,7 @@ impl<W: World> System<W> {
         &mut self,
         who: W::Who,
         ask: Handle,
-        source: Source<Vec<Root>>,
+        source: Source<Vec<Given>>,
         way: &Way<W>,
     ) {
         let listener = match source {
@@ -291,7 +295,7 @@ impl<W: World> System<W> {
         who: W::Who,
         ask: Handle,
         holder: &Holder,
-        letter: Vec<Root>,
+        letter: Vec<Given>,
         way: &Way<W>,
     ) {
         if self
@@ -450,6 +454,10 @@ impl<W: World> System<W> {
             Hears::Came { things, whose } => {
                 self.says(who, holder, &prosopon::Line::Heard { things }, whose);
             }
+            Hears::Signed { things } => {
+                let whose = Whose::Person;
+                self.says(who, holder, &prosopon::Line::Signed { things }, whose);
+            }
             Hears::Lost => {
                 line.loses();
                 self.fails(who, holder, |ask| OfHolder::Unreached { ask });
@@ -522,17 +530,24 @@ impl<W: World> System<W> {
         };
         let to = match &line.carrier {
             Carrier::Device(_) => {
-                let opening = line.goes(nth, &letter, 1);
-                return self.keep(who, letter, Asker::Line { opening });
+                let (roots, unsigned) = parted(letter);
+                let things = roots.iter().map(|root| root.thing.clone()).collect();
+                let opening = line.goes(nth, things, 1);
+                return self.keep(who, roots, Asker::Line { opening, unsigned });
             }
             Carrier::Other(mail) => mail.to.clone(),
         };
+        let thing = |given| match given {
+            Given::Root(root) => root.thing,
+            Given::Unsigned(unsigned) => self.world.signs(who, &unsigned),
+        };
+        let letter: Vec<Thing> = letter.into_iter().map(thing).collect();
         let requests = self.world.letters(&letter);
         let Some(line) = self.line(who, holder) else {
             return;
         };
         // One more than its requests, for that all of them were made: a letter of no request is done by that.
-        let opening = line.goes(nth, &letter, requests.len() + 1);
+        let opening = line.goes(nth, letter, requests.len() + 1);
         for words in requests {
             let to = to.clone();
             let waits = Waits::Letter {
@@ -544,6 +559,18 @@ impl<W: World> System<W> {
         let word = Posted::Done;
         self.tells_line(who, holder, Hears::Posted { opening, word });
     }
+}
+
+/// What of `letter` is to be kept, and what is to be signed.
+fn parted(letter: Vec<Given>) -> (Vec<Root>, Vec<Unsigned>) {
+    let (mut roots, mut unsigned) = (Vec::new(), Vec::new());
+    for given in letter {
+        match given {
+            Given::Root(root) => roots.push(root),
+            Given::Unsigned(one) => unsigned.push(one),
+        }
+    }
+    (roots, unsigned)
 }
 
 /// The lines of `open` that `is` holds of.
