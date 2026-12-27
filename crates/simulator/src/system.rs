@@ -319,7 +319,7 @@ impl<W: World> System<W> {
     /// The things of its device that the open page of `who` may see. It sees none if the device was barred to it when it
     /// opened; a device that is barred later still shows it what it holds.
     #[must_use]
-    pub fn seen(&self, who: W::Who) -> Vec<Thing> {
+    pub fn things(&self, who: W::Who) -> Vec<Thing> {
         let sees = |place: &Place<W>| match &place.page {
             Shown::Open(open) => matches!(open.device, Sight::Sees(_)),
             Shown::Closed => false,
