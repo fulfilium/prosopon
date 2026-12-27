@@ -299,12 +299,16 @@ impl Proves for Signed {
         objects.wrote(name, event)
     }
 
-    /// Where the history has more than `TIPS` tips, a snapshot covers them.
+    /// Where the history has more than `TIPS` tips, a snapshot covers them. What waits is not among them: a snapshot over a
+    /// write that is taken back would go with it.
     fn covers<E: Schema>(objects: &mut Objects<E, Self>) -> Result<(), ProdromeError> {
-        if objects.history().tips().len() > TIPS
-            && let Attestation::Fresh(snapshot) = attest(objects.history(), *objects.genesis())?
+        let open = objects.open();
+        if open.tips().len() > TIPS
+            && let Attestation::Fresh(snapshot) = attest(&open, *objects.genesis())?
         {
-            objects.say(Envelope::Snapshot(snapshot));
+            let snapshot = Envelope::Snapshot(snapshot);
+            drop(open);
+            objects.say(snapshot);
         }
         Ok(())
     }

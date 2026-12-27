@@ -13,7 +13,7 @@ pub(crate) use self::line::Hears;
 use self::line::Posted;
 use crate::moves::{Deed, Move, Parcel};
 use crate::page::{Asked, Line, OfHolder, Page, Source, Step, Told, printed, spelled};
-use crate::store::{Known, Sight, Store};
+use crate::store::{Known, Replace, Sight, Store};
 use crate::world::{
     Body, Frame, From, Key, Listens, Local, Model, MoveOf, Own, Pushed, Request, Served, World,
 };
@@ -72,6 +72,7 @@ enum Shown<W: World> {
 
 struct Open<W: World> {
     page: Page<W>,
+    view: View,
     device: Sight,
     /// What the device held when the page was opened.
     held: Vec<Thing>,
@@ -110,6 +111,15 @@ enum Listener<W: World> {
     },
     /// The offer to undo.
     Undo,
+    /// A write that waits before it goes out, for so many milliseconds once the page is in view.
+    Waits(u32),
+}
+
+/// Whether the person has the page in front of them.
+#[derive(Clone, Copy)]
+enum View {
+    Front,
+    Hidden,
 }
 
 #[derive(Clone, Copy)]
@@ -143,6 +153,13 @@ enum Write {
         roots: Vec<Root>,
         asker: Asker,
     },
+    /// Ends waits, once the roots of the same letter are kept or are not, as `word` says.
+    Replace {
+        replaces: Vec<Replace>,
+        unsigned: Vec<Unsigned>,
+        opening: usize,
+        word: Posted,
+    },
     /// Signs what the page gave it with the roots of a letter, once those are kept or are not. A page that closes before
     /// that leaves its writes without a signature.
     Sign {
@@ -160,6 +177,7 @@ enum Asker {
     /// The line to the device, for the letter that went out in the opening of this number.
     Line {
         opening: usize,
+        replaces: Vec<Replace>,
         unsigned: Vec<Unsigned>,
     },
 }
@@ -201,6 +219,8 @@ enum Ring {
     Online,
     /// A server of record is asked again.
     Record,
+    /// The time to take a write back is over.
+    Waited,
 }
 
 /// What the browser makes of a server's answer: one with a status of 500 or more is no verdict.
@@ -356,7 +376,7 @@ impl<W: World> System<W> {
         let next = self.places.get(&who).and_then(|place| place.writes.front());
         match next {
             Some(Write::Keep { roots, .. }) => roots.iter().any(|root| root.whose == Whose::Person),
-            Some(Write::Forget { .. }) => true,
+            Some(Write::Replace { .. } | Write::Forget { .. }) => true,
             // Its page hears the signatures, and nothing on it changes by them.
             Some(Write::Sign { .. }) | None => false,
         }
@@ -433,6 +453,8 @@ impl<W: World> System<W> {
                     self.leave(who);
                 }
             }
+            Move::Hide(who) => self.turns(who, View::Hidden),
+            Move::Show(who) => self.turns(who, View::Front),
             Move::Device(who, keeping) => self.device(who).keeping = keeping,
             Move::Look(who, rows) => {
                 if let Some((open, log)) = self.place(who).open() {
@@ -505,9 +527,9 @@ impl<W: World> System<W> {
                 Deed::Goes(hash) => self.tell(who, Told::Input(Input::Moved { hash })),
                 Deed::Undoes => {
                     let offers = |(_, listener): &(Handle, &mut Listener<W>)| {
-                        matches!(listener, Listener::Undo)
+                        matches!(listener, Listener::Undo | Listener::Waits(_))
                     };
-                    let offer = self.place(who).listeners().find(offers);
+                    let offer = self.place(who).listeners().filter(offers).last();
                     if let Some(ask) = offer.map(|(ask, _)| ask) {
                         self.tell(who, Told::Holder(OfHolder::Undo { ask }));
                     }
@@ -728,7 +750,8 @@ impl<W: World> System<W> {
                         | Listener::Keys(_)
                         | Listener::Line(_)
                         | Listener::Record { .. }
-                        | Listener::Undo,
+                        | Listener::Undo
+                        | Listener::Waits(_),
                     )
                     | None => return,
                 };
@@ -866,7 +889,8 @@ impl<W: World> System<W> {
                 | Listener::Keys(_)
                 | Listener::Line(_)
                 | Listener::Record { .. }
-                | Listener::Undo,
+                | Listener::Undo
+                | Listener::Waits(_),
             )
             | None => {}
         }
@@ -896,12 +920,50 @@ impl<W: World> System<W> {
         let (page, step) = Page::open(flags, &mut place.log);
         place.page = Shown::Open(Box::new(Open {
             page,
+            view: View::Front,
             device,
             held: held.things().to_vec(),
             listeners: BTreeMap::new(),
             lines: BTreeMap::new(),
         }));
         self.perform(who, step);
+    }
+
+    /// The page of `who` comes in view or is put away. Each wait begins with the one and is over with the other, as in
+    /// `sources.ts`.
+    fn turns(&mut self, who: W::Who, view: View) {
+        let waits: Vec<_> = match self.place(who).open() {
+            Some((open, _)) => match (core::mem::replace(&mut open.view, view), view) {
+                (View::Front, View::Hidden) | (View::Hidden, View::Front) => open
+                    .listeners
+                    .iter()
+                    .filter_map(|(ask, listener)| match listener {
+                        Listener::Waits(ms) => Some((*ask, *ms)),
+                        Listener::Hold { .. }
+                        | Listener::Watch { .. }
+                        | Listener::Stream { .. }
+                        | Listener::Device(_)
+                        | Listener::Keys(_)
+                        | Listener::Line(_)
+                        | Listener::Record { .. }
+                        | Listener::Undo => None,
+                    })
+                    .collect(),
+                (View::Front, View::Front) | (View::Hidden, View::Hidden) => return,
+            },
+            None => return,
+        };
+        for (ask, ms) in waits {
+            match view {
+                View::Front => self.waits(who, ask, ms),
+                View::Hidden => self.tell(who, Told::Holder(OfHolder::Waited { ask })),
+            }
+        }
+    }
+
+    fn waits(&mut self, who: W::Who, ask: Handle, ms: u32) {
+        let ring = Ring::Waited;
+        self.alarm(self.now + i64::from(ms), Alarm { who, ask, ring });
     }
 
     fn alarm(&mut self, at: i64, alarm: Alarm<W::Who>) {
@@ -934,6 +996,7 @@ impl<W: World> System<W> {
                     done(Text::printed(&()))
                 }
                 Ring::Online => Told::Holder(OfHolder::Online { ask }),
+                Ring::Waited => Told::Holder(OfHolder::Waited { ask }),
                 Ring::Record => {
                     self.posts(who, ask);
                     self.read_mail();
@@ -1131,6 +1194,16 @@ impl<W: World> System<W> {
                 self.kept(who, asker, keeping);
                 self.look_at_the_device(self.world.device(who));
             }
+            Write::Replace {
+                replaces,
+                unsigned,
+                opening,
+                word,
+            } => {
+                let keeping = self.device(who).replace(&replaces);
+                self.replaced(who, unsigned, opening, word.and(keeping));
+                self.look_at_the_device(self.world.device(who));
+            }
             Write::Sign {
                 unsigned,
                 opening,
@@ -1170,21 +1243,36 @@ impl<W: World> System<W> {
     fn kept(&mut self, who: W::Who, asker: Asker, keeping: Keeping) {
         match asker {
             Asker::Program(ask) => self.tell(who, Told::Input(Input::Kept { ask, keeping })),
-            Asker::Line { opening, unsigned } => {
-                let word = match keeping {
-                    Keeping::Kept => Posted::Done,
-                    Keeping::Unkept(why) => Posted::Unkept(why),
-                };
-                if unsigned.is_empty() {
-                    self.tells_line(who, &Holder::Device, Hears::Posted { opening, word });
+            Asker::Line {
+                opening,
+                replaces,
+                unsigned,
+            } => {
+                let word = Posted::Done.and(keeping);
+                if replaces.is_empty() {
+                    self.replaced(who, unsigned, opening, word);
                 } else {
-                    self.place(who).writes.push_back(Write::Sign {
+                    self.place(who).writes.push_back(Write::Replace {
+                        replaces,
                         unsigned,
                         opening,
                         word,
                     });
                 }
             }
+        }
+    }
+
+    /// The device has done with what a letter keeps and replaces, and signs what the letter gave it to sign.
+    fn replaced(&mut self, who: W::Who, unsigned: Vec<Unsigned>, opening: usize, word: Posted) {
+        if unsigned.is_empty() {
+            self.tells_line(who, &Holder::Device, Hears::Posted { opening, word });
+        } else {
+            self.place(who).writes.push_back(Write::Sign {
+                unsigned,
+                opening,
+                word,
+            });
         }
     }
 
@@ -1237,7 +1325,8 @@ impl<W: World> System<W> {
                     | Listener::Keys(_)
                     | Listener::Line(_)
                     | Listener::Record { .. }
-                    | Listener::Undo => {}
+                    | Listener::Undo
+                    | Listener::Waits(_) => {}
                 }
             }
             let line = place.open().and_then(|(open, _)| match open.device {
@@ -1249,9 +1338,9 @@ impl<W: World> System<W> {
                 && let Some(changes) = store.since(known)
             {
                 *known = store.known();
-                let hears = changes.heard();
+                let hears = changes.heard().into_iter();
                 self.mail
-                    .push_back((who, Word::Line(Holder::Device, hears)));
+                    .extend(hears.map(|hears| (who, Word::Line(Holder::Device, hears))));
             }
         }
     }

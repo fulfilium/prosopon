@@ -55,7 +55,7 @@ pub(crate) enum Told {
     },
 }
 
-/// What a page of `viewtree::page` is told beside the inputs of `prosopon`: as its `Input` and its `Press` read it.
+/// What a page of `viewtree::page` is told beside the inputs of `prosopon`: as its `Input` and its `Offer` read it.
 #[derive(Serialize)]
 #[serde(tag = "type")]
 pub(crate) enum OfHolder {
@@ -64,6 +64,7 @@ pub(crate) enum OfHolder {
     Unkept { ask: Handle, why: Unkept },
     Online { ask: Handle },
     Undo { ask: Handle },
+    Waited { ask: Handle },
 }
 
 /// As the `Reply` of `viewtree::page` reads it.

@@ -181,9 +181,10 @@ fn said_to(
     secret: &Secret,
 ) -> Result<Vec<Thing>, String> {
     let letters = shelf.letters()?.remove(holder).into_iter().flatten();
-    let things = letters.map(|given| match given {
-        Given::Root(root) => Ok(root.thing),
-        Given::Unsigned(unsigned) => signed(&unsigned, secret),
+    let things = letters.filter_map(|given| match given {
+        Given::Root(root) => Some(Ok(root.thing)),
+        Given::Replace { .. } => None,
+        Given::Unsigned(unsigned) => Some(signed(&unsigned, secret)),
     });
     things.collect()
 }

@@ -21,6 +21,7 @@ pub mod records;
 pub mod run;
 pub mod server;
 pub mod shelf;
+mod waits;
 
 use prosopon::Never;
 

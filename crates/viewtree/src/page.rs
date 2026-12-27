@@ -17,6 +17,10 @@
 //! long as it shows a notice, and takes the notice away when the source stops. A press writes the inverses, as writes
 //! like any other, so what becomes of an undo is read as a [`Standing`](crate::state::Standing) too.
 //!
+//! Each [`Update::held`] is a source as well, `Waits`, until its wait is over. A host draws its words with an Undo and
+//! says when the time is over. It counts only while the page is in view, and a page that is put away says so at once,
+//! because it may never run again.
+//!
 //! A page's effects are its own type, and nothing the page is given holds a write it could send: the replica is
 //! moved into the runtime by [`Writes::replica`], [`Page::act`] sees only what the page reads, and a host that holds the
 //! runtime cannot reach the replica either ([`crate::live`]).
@@ -33,7 +37,7 @@ use crate::node::{Node, Tag, text};
 use crate::part::el;
 use crate::part_view as view;
 use crate::program::Program;
-use crate::replica::Store;
+use crate::replica::{End, Store};
 use crate::state::{Known, ObjectKey, Parts, Shared, Update};
 use crate::subs::Subs;
 
@@ -139,6 +143,8 @@ pub enum Msg<G: Writes> {
     Store(Spoken<<Of<G> as Store>::Answer>),
     /// The person pressed Undo.
     Undo,
+    /// A wait ends.
+    End(ObjectKey, End),
 }
 
 // By hand: a derive would ask `G` itself to be `Clone`.
@@ -148,6 +154,7 @@ impl<G: Writes> Clone for Msg<G> {
             Self::Act(act) => Self::Act(act.clone()),
             Self::Store(spoken) => Self::Store(spoken.clone()),
             Self::Undo => Self::Undo,
+            Self::End(wait, end) => Self::End(wait.clone(), *end),
         }
     }
 }
@@ -190,6 +197,10 @@ impl<G: Writes> Program for Paged<G> {
                 live.step(live::Msg::Undo(at));
                 Vec::new()
             }
+            Msg::End(wait, end) => {
+                live.step(live::Msg::End(wait, end));
+                Vec::new()
+            }
             Msg::Store(spoken) => {
                 live.step(live::Msg::Heard(spoken));
                 Vec::new()
@@ -217,7 +228,7 @@ impl<G: Writes> Program for Paged<G> {
 }
 
 #[cfg(feature = "host")]
-pub use hosted::{HostedPage, Input, Pressed, Reply};
+pub use hosted::{HostedPage, Input, Offer, Pressed, Reply};
 
 /// A page a host drives over JSON. The store's source talks in inputs of its own, named by the handle of the
 /// `Store` slot: `{"type": "Stored", "ask", "at", "whose"}` (the instant it was heard, in milliseconds since the
@@ -225,7 +236,8 @@ pub use hosted::{HostedPage, Input, Pressed, Reply};
 /// text, `{"type": "Unreached", "ask"}`, `{"type": "Refused", "ask", "words"}` (the holder, or what carries to it, took
 /// nothing of the letter, and says why), `{"type": "Unkept", "ask", "why"}` (the device took nothing, and `why` is an
 /// [`Unkept`](crate::gap::Unkept)) and `{"type": "Online", "ask"}`. A press on Undo is `{"type": "Undo", "ask"}`, with
-/// the handle of the `Undo` slot. A page's own inputs must not use those six names.
+/// the handle of the `Undo` slot or of a `Waits` slot, and the end of a wait's time is `{"type": "Waited", "ask"}`. A
+/// page's own inputs must not use those seven names.
 #[cfg(feature = "host")]
 mod hosted {
     use prodrome_json::{At as Json, FromJson, Refused};
@@ -236,7 +248,7 @@ mod hosted {
     use crate::host::Hosted;
     use crate::live::{self, Heard, Refusal};
     use crate::program::Whose;
-    use crate::replica::Store;
+    use crate::replica::{End, Store};
     use crate::state::Shared;
     use crate::{Answerable, Frontier, Handle, Kinded, ReadAt};
 
@@ -276,6 +288,7 @@ mod hosted {
             match self {
                 Self::Store(_) => "Store",
                 Self::Undo(_) => "Undo",
+                Self::Waits(_) => "Waits",
             }
         }
     }
@@ -305,20 +318,21 @@ mod hosted {
 
     #[derive(FromJson)]
     #[serde(tag = "type")]
-    enum Press {
+    pub enum Offer {
         Undo { ask: Handle },
+        Waited { ask: Handle },
     }
 
-    /// A press on Undo, or an input of the page's own.
+    /// What became of an offer to undo, or an input of the page's own.
     pub enum Pressed<I> {
-        Undo(Handle),
+        Offer(Offer),
         Page(I),
     }
 
     impl<I: FromJson> FromJson for Pressed<I> {
         fn read(at: Json<'_>) -> Result<Self, Refused> {
-            at.read::<Press>()
-                .map(|Press::Undo { ask }| Self::Undo(ask))
+            at.read()
+                .map(Self::Offer)
                 .or_else(|_| at.read().map(Self::Page))
         }
     }
@@ -326,7 +340,7 @@ mod hosted {
     impl<I: Frontier> Frontier for Pressed<I> {
         fn at(&self) -> ReadAt {
             match self {
-                Self::Undo(_) => ReadAt::Unsaid,
+                Self::Offer(_) => ReadAt::Unsaid,
                 Self::Page(input) => input.at(),
             }
         }
@@ -429,9 +443,15 @@ mod hosted {
         ) -> Option<Msg<G>> {
             match input.heard() {
                 Ok((handle, heard)) => live(ask(handle))?.hears(heard).map(Msg::Store),
-                Err(Pressed::Undo(handle)) => {
-                    matches!(live(ask(handle))?, live::Slot::Undo(_)).then_some(Msg::Undo)
-                }
+                Err(Pressed::Offer(Offer::Undo { ask: handle })) => match live(ask(handle))? {
+                    live::Slot::Undo(_) => Some(Msg::Undo),
+                    live::Slot::Waits(wait) => Some(Msg::End(wait, End::Back)),
+                    live::Slot::Store(_) => None,
+                },
+                Err(Pressed::Offer(Offer::Waited { ask: handle })) => match live(ask(handle))? {
+                    live::Slot::Waits(wait) => Some(Msg::End(wait, End::Out)),
+                    live::Slot::Undo(_) | live::Slot::Store(_) => None,
+                },
                 Err(Pressed::Page(input)) => {
                     G::input(input, |handle| page(ask(handle))).map(Msg::Act)
                 }

@@ -2,7 +2,7 @@
 // another person's program behind a relay. It keeps one stream open for as long as the program has something to say to the
 // holder or to hear from it, posts the things of each letter over it, and answers with `Line` of `crates/prosopon/src/kept.rs`.
 
-import type { Given, Line, Root, Thing } from "../wire/generated/prosopon"
+import type { Given, Line, Name, Root, Thing } from "../wire/generated/prosopon"
 import type { Handle, Unkept, Whose } from "../wire/generated/viewtree"
 import type device from "./device"
 import sources from "./sources"
@@ -12,6 +12,8 @@ export namespace line {
     // The stream opened, for the first time or again, and brings `things`.
     readonly opened: (things: readonly Thing[]) => void
     readonly heard: (things: readonly Thing[], whose: Whose) => void
+    // Only this device says what it holds no more.
+    readonly gone: (names: readonly Name[], whose: Whose) => void
     // The stream was given up. The program waits for the network and opens another.
     readonly lost: () => void
   }
@@ -86,6 +88,7 @@ export namespace line {
           void post()
         },
         heard: (things, whose) => say({ type: "Heard", things: [...things] }, whose),
+        gone: (names, whose) => say({ type: "Gone", names: [...names] }, whose),
         lost: () => {
           opening = undefined
           told?.send({ type: "Unreached", ask: told.ask })
@@ -120,7 +123,9 @@ export namespace line {
   export const of = (carrier: Carrier, signer: device.Signer): sources.Holds<readonly Given[]> =>
     over({
       send: async letter => {
-        const things = await Promise.all(letter.map(given => (given.type === "Root" ? given.thing.thing : signer.sign(given))))
+        // Only this device's line is given what replaces a root.
+        const says = letter.filter(given => given.type !== "Replace")
+        const things = await Promise.all(says.map(given => (given.type === "Root" ? given.thing.thing : signer.sign(given))))
         return { posted: await carrier.post(things), things, signed: [] }
       },
       listen: carrier.listen,
@@ -129,17 +134,24 @@ export namespace line {
   // This device as a holder. What it keeps comes at each opening, and then what another tab kept. It keeps first and signs
   // after, because the page may close between the two: an unsigned write that is kept is signed by the next page. It signs
   // also what it had no room for.
-  export const kept = (device_: Pick<device.T, "held" | "keep" | "hear">, signer: device.Signer): sources.Holds<readonly Given[]> =>
+  export const kept = (device_: Pick<device.T, "held" | "keep" | "replace" | "hear">, signer: device.Signer): sources.Holds<readonly Given[]> =>
     over<NotKept>({
       send: async letter => {
         const roots: Root[] = letter.filter(given => given.type === "Root")
-        const keeping = await device_.keep(roots)
+        // Both are asked for at once, so that neither is lost when the page closes.
+        const keeps = device_.keep(roots)
+        const replaced = await device_.replace(letter.filter(given => given.type === "Replace"))
+        const kept = await keeps
+        const keeping = kept === "Kept" ? replaced : kept
         const signed = await Promise.all(letter.filter(given => given.type === "Unsigned").map(signer.sign))
         return { posted: keeping === "Kept" ? { type: "Done" } : { type: "Unkept", why: keeping }, things: roots.map(({ thing }) => thing.thing), signed }
       },
-      listen: ({ opened, heard }) => {
+      listen: ({ opened, heard, gone }) => {
         opened(device_.held.type === "Barred" ? [] : device_.held.things)
-        return device_.hear(({ things, whose }) => heard(things, whose))
+        return device_.hear(({ things, gone: names, whose }) => {
+          if (things.length > 0) heard(things, whose)
+          if (names.length > 0) gone(names, whose)
+        })
       },
     })
 }

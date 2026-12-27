@@ -223,10 +223,11 @@ fn says<const E: bool>(shelf: &Notebook<E>, holder: &Holder) -> Vec<Thing> {
     let letters = shelf.letters().expect("read").remove(holder);
     let letters = letters.into_iter().flatten();
     let thing = |given| match given {
-        Given::Root(root) => root.thing,
-        Given::Unsigned(unsigned) => signed(&unsigned, &shelf.secret).expect("signs"),
+        Given::Root(root) => Some(root.thing),
+        Given::Unsigned(unsigned) => Some(signed(&unsigned, &shelf.secret).expect("signs")),
+        Given::Replace { .. } => None,
     };
-    letters.map(thing).collect()
+    letters.filter_map(thing).collect()
 }
 
 /// The line to `holder` takes what the shelf says to it.
@@ -723,7 +724,7 @@ fn what_the_device_is_to_keep_says_whose_it_is() {
         let given = shelf.letters().expect("read").remove(&Holder::Device);
         let own = given.into_iter().flatten().filter_map(|given| match given {
             Given::Root(root) if root.whose == Whose::Person => Some(root.thing),
-            Given::Root(_) | Given::Unsigned(_) => None,
+            Given::Root(_) | Given::Unsigned(_) | Given::Replace { .. } => None,
         });
         own.collect()
     };

@@ -138,7 +138,7 @@ fn letter(page: &Live<State>) -> Posted {
             Syncing::Send { letter, .. } => letter.clone(),
             Syncing::Listen { .. } | Syncing::Wait => panic!("the server is in reach"),
         },
-        Some(Source::Undo(_)) | None => panic!("the page speaks to its server"),
+        Some(Source::Undo(_) | Source::Waits(_)) | None => panic!("the page speaks to its server"),
     }
 }
 

@@ -38,8 +38,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::gap::{UNREAD, Unkept, offline};
-use crate::replica::{self, Joined, Keeps, Network, Store};
-use crate::state::{Change, Holder, Known, ObjectKey, Parts, Shared, Standing, Undoable, Update};
+use crate::replica::{self, End, Joined, Keeps, Network, Store};
+use crate::state::{
+    Change, Holder, Known, ObjectKey, Parts, Shared, Standing, Undoable, Update, Wait,
+};
 use crate::subs::Subs;
 
 /// What to do with a holder.
@@ -67,13 +69,14 @@ pub struct Undo {
     pub words: String,
 }
 
-/// What the shared parts listen to: a holder of the store, or a press on Undo.
+/// What the shared parts listen to: a holder of the store, a press on Undo, or the end of a wait.
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "host", derive(serde::Serialize, ts_rs::TS))]
 #[cfg_attr(feature = "host", serde(untagged))]
 pub enum Source<L> {
     Store(Telling<L>),
     Undo(Undo),
+    Waits(Wait),
 }
 
 /// What to say to one holder of the store.
@@ -247,11 +250,13 @@ impl<W> Line<W> {
     }
 }
 
-/// A source that the shared parts listen to: what a holder says, or a press on the Undo of the writes of those names.
+/// A source that the shared parts listen to: what a holder says, a press on the Undo of the writes of those names, or
+/// how the wait of that name ends.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Slot {
     Store(Holder),
     Undo(Vec<ObjectKey>),
+    Waits(ObjectKey),
 }
 
 impl Slot {
@@ -261,7 +266,7 @@ impl Slot {
     pub fn hears<A>(self, heard: Heard<A, Refusal>) -> Option<Spoken<A>> {
         let holder = match self {
             Self::Store(holder) => holder,
-            Self::Undo(_) => return None,
+            Self::Undo(_) | Self::Waits(_) => return None,
         };
         match holder {
             Holder::Device => heard
@@ -286,6 +291,8 @@ pub enum Msg<S: Shared> {
     Write(Update<S>, u64),
     /// The person takes back the writes that are offered, at this instant.
     Undo(u64),
+    /// The wait of this name is over, or the person takes back the writes that waited.
+    End(ObjectKey, End),
     /// The person asks for a try, now, of each holder that failed.
     Try,
     Heard(Spoken<<S::Store as Store>::Answer>),
@@ -297,6 +304,7 @@ impl<S: Shared> Clone for Msg<S> {
         match self {
             Self::Write(update, at) => Self::Write(update.clone(), *at),
             Self::Undo(at) => Self::Undo(*at),
+            Self::End(wait, end) => Self::End(wait.clone(), *end),
             Self::Try => Self::Try,
             Self::Heard(spoken) => Self::Heard(spoken.clone()),
         }
@@ -396,6 +404,7 @@ impl<S: Shared> Live<S> {
         match msg {
             Msg::Write(update, at) => self.write(update, |_| at),
             Msg::Undo(at) => self.run(|running| running.undo(at)),
+            Msg::End(wait, end) => self.run(|running| running.end(&wait, end)),
             Msg::Try => self.run(Running::asked),
             Msg::Heard(spoken) => self.run(|running| running.heard(spoken)),
         }
@@ -426,7 +435,7 @@ impl<S: Shared> Live<S> {
         }
     }
 
-    /// What to listen to: each holder that the store speaks to, and the Undo that is offered.
+    /// What to listen to: each holder that the store speaks to, the Undo that is offered, and each wait.
     #[must_use]
     pub fn sources(&self) -> Subs<Slot, Source<<S::Store as Store>::Letter>> {
         self.0.iter().flat_map(Running::sources).collect()
@@ -551,11 +560,23 @@ impl<S: Shared> Running<S> {
                 Source::Undo(Undo { words }),
             )
         });
-        told.chain(undo)
+        let waits = S::store(&self.replica).waits().into_iter();
+        let waits = waits.map(|(key, wait)| (Slot::Waits(key), Source::Waits(wait)));
+        told.chain(undo).chain(waits)
+    }
+
+    /// Whether no device takes what it is given.
+    fn alone(&self) -> Result<bool, String> {
+        let letters = S::store(&self.replica).letters()?;
+        Ok(!letters.contains_key(&Holder::Device)
+            || matches!(self.device.fault(), Some(Fault::Refused(_))))
     }
 
     /// Reads the shared parts again from the replica, what to send, and whether the undoable writes still stand.
     fn refresh(&mut self) -> Result<(), String> {
+        if self.alone()? {
+            S::store_mut(&mut self.replica).alone()?;
+        }
         let letters = S::store(&self.replica).letters()?;
         let told = |holder| match self.telling.get(holder) {
             Some(Syncing::Send { letter, .. } | Syncing::Listen { letter }) => Some(letter),
@@ -627,6 +648,10 @@ impl<S: Shared> Running<S> {
                     self.offered = Some(Offered { keys, undoable });
                     sealed = true;
                 }
+                Change::Held(wait, writes) => {
+                    S::store_mut(&mut self.replica).hold(&writes, at, &self.saw, &wait)?;
+                    sealed = true;
+                }
             }
         }
         // What wrote nothing, such as a typed letter, changes nothing that is read from the store.
@@ -638,6 +663,11 @@ impl<S: Shared> Running<S> {
         for (_, inverse) in undone.into_iter().flatten().rev() {
             self.seal(&inverse, at)?;
         }
+        self.refresh()
+    }
+
+    fn end(&mut self, wait: &ObjectKey, end: End) -> Result<(), String> {
+        S::store_mut(&mut self.replica).end(wait, end)?;
         self.refresh()
     }
 

@@ -368,6 +368,8 @@ impl Believes<Signed> for People {
             }
             // Only the device signs for this person.
             Line::Signed { .. } => Ok(Joined::Took),
+            // Another person's device can let go of what this one keeps.
+            Line::Gone { .. } => Ok(Joined::Brought),
         }
     }
 }
@@ -438,7 +440,7 @@ fn pass<R: Recorded, S: Recorded>(
 ) -> Result<usize, String> {
     let letters = from.letters()?.remove(&to.me()).into_iter().flatten();
     let things = letters.filter_map(|given| match given {
-        Given::Root(_) => None,
+        Given::Root(_) | Given::Replace { .. } => None,
         Given::Unsigned(unsigned) => Some(signed(&unsigned, secret)),
     });
     let things: Vec<Thing> = things.collect::<Result<_, _>>()?;

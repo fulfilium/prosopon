@@ -16,11 +16,12 @@ use prodrome::schema::Schema;
 use prodrome::sign::Secret;
 use prosopon::kept::{Given, Line, Root, Thing};
 use viewtree::Whose;
-use viewtree::replica::{Folds, Heads, Joined, Own, Store};
-use viewtree::state::{Holder, Kept, ObjectKey, Part, Said, Standing};
+use viewtree::replica::{End, Folds, Heads, Joined, Own, Store};
+use viewtree::state::{Holder, Kept, ObjectKey, Part, Said, Standing, Wait};
 
 use crate::objects::{History, Objects, Written};
 use crate::proof::{Proven, Proves, Session, Signed, Writer, signed};
+use crate::waits::{Held, Stage};
 
 /// A shared part whose events are written in a Prodrome schema.
 pub trait Recorded: Part {
@@ -126,6 +127,8 @@ enum Note {
     Has(String, BTreeSet<Hash>),
     /// `no <name> <words>`: the object is refused in these words.
     No(Hash, String),
+    /// `waits <ms> <names> <words>`: these writes wait together. It is the root of their texts.
+    Waits(Wait, BTreeSet<Hash>),
 }
 
 impl Note {
@@ -140,7 +143,15 @@ impl Note {
                 words.join(" ").into()
             }
             Self::No(name, words) => format!("no {} {words}", name.to_hex()).into(),
+            Self::Waits(Wait { words, ms }, writes) => {
+                let writes: Vec<String> = writes.iter().copied().map(Hash::to_hex).collect();
+                format!("waits {ms} {} {words}", writes.join(",")).into()
+            }
         }
+    }
+
+    fn name(&self) -> Hash {
+        Hash::of_bytes(self.thing().bytes())
     }
 
     fn read(thing: &Thing) -> Option<Self> {
@@ -155,6 +166,13 @@ impl Note {
             "no" => {
                 let (name, words) = rest.split_once(' ')?;
                 Some(Self::No(Hash::new(name).ok()?, words.to_owned()))
+            }
+            "waits" => {
+                let (ms, rest) = rest.split_once(' ')?;
+                let (names, words) = rest.split_once(' ')?;
+                let writes = names.split(',').map(Hash::new).collect::<Result<_, _>>();
+                let (ms, words) = (ms.parse().ok()?, words.to_owned());
+                Some(Self::Waits(Wait { words, ms }, writes.ok()?))
             }
             _ => None,
         }
@@ -250,6 +268,20 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
                             Note::No(name, words) => {
                                 refused.insert(name, words);
                             }
+                            Note::Waits(wait, writes) => {
+                                let mark = Note::Waits(wait.clone(), writes.clone()).name();
+                                let stage = Stage::Open;
+                                objects.wait(|waits| {
+                                    waits.begin(
+                                        mark,
+                                        Held {
+                                            wait,
+                                            writes,
+                                            stage,
+                                        },
+                                    );
+                                });
+                            }
                         }
                     }
                     objects.restore(things.iter().map(Thing::bytes), refused);
@@ -268,6 +300,16 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
                 self.follow();
                 Ok(Joined::Brought)
             }
+            Line::Gone { names } => {
+                let gone = names.iter().map(|name| Hash::new(name.to_hex()));
+                let gone: BTreeSet<Hash> =
+                    gone.collect::<Result<_, _>>().map_err(|e| e.to_string())?;
+                self.kept.retain(|name| !gone.contains(name));
+                self.others.change(&mut self.objects, |_, objects| {
+                    objects.wait(|waits| waits.went(&gone));
+                })?;
+                Ok(Joined::Brought)
+            }
         }
     }
 
@@ -279,6 +321,10 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
                         told.kept.extend(names);
                     }
                 }
+                Some(Note::Waits(_, writes)) => {
+                    self.kept.insert(Hash::of_bytes(thing.bytes()));
+                    self.kept.extend(writes);
+                }
                 Some(Note::No(..)) | None => {
                     self.kept.insert(Hash::of_bytes(thing.bytes()));
                 }
@@ -287,14 +333,71 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
         self.follow();
     }
 
-    /// What the device has not reported, and what its key is to sign. The first are the texts of the objects, and what
-    /// each holder said of them.
+    fn root(&self, name: &Hash) -> Option<Root> {
+        let text = self.objects.held().print(name)?;
+        Some(Root::of(self.whose(name), text.into()))
+    }
+
+    /// The marks that the device is to keep, and the roots that it is to replace.
+    fn ends(&self) -> Vec<Given> {
+        let (held, waits) = (self.objects.held(), self.objects.waits());
+        let (marked, lost) = (waits.marked(), held.above(waits.lost()));
+        let own = |of: &Held| -> Vec<Root> {
+            let writes = of.writes.iter();
+            writes.filter_map(|name| self.root(name)).collect()
+        };
+        let of_marks = waits.iter().filter_map(|(mark, of)| {
+            let gone = !of.writes.is_disjoint(&lost);
+            let thing = Note::Waits(of.wait.clone(), of.writes.clone()).thing();
+            if !self.kept.contains(mark) {
+                let keeps = !gone && matches!(of.stage, Stage::Open | Stage::Asked(End::Out));
+                return keeps.then(|| {
+                    Given::Root(Root {
+                        rests: own(of).into_iter().map(|root| root.thing).collect(),
+                        ..Root::of(Whose::Person, thing)
+                    })
+                });
+            }
+            let by = match (gone, of.stage) {
+                (true, Stage::Open | Stage::Asked(_) | Stage::Ended(_))
+                | (false, Stage::Asked(End::Back) | Stage::Ended(End::Back)) => Vec::new(),
+                (false, Stage::Open) => return None,
+                (false, Stage::Asked(End::Out) | Stage::Ended(End::Out)) => {
+                    // A write goes out after those that it rests on, so while one of these can be taken back it waits too.
+                    let rests = held.closure(of.writes.iter().copied());
+                    let mut others = marked.difference(&of.writes);
+                    if others.any(|name| rests.contains(name)) {
+                        return None;
+                    }
+                    own(of)
+                }
+            };
+            let root = thing.name();
+            Some(Given::Replace { root, by })
+        });
+        let over = lost.difference(&marked);
+        let over = over.filter(|name| self.kept.contains(name));
+        let over = over.filter_map(|name| {
+            let (root, by) = (self.root(name)?.thing.name(), Vec::new());
+            Some(Given::Replace { root, by })
+        });
+        of_marks.chain(over).collect()
+    }
+
+    /// What the device has not reported, what it is to end, and what its key is to sign. The first are the texts of the
+    /// objects, and what each holder said of them.
     fn asks(&self) -> Vec<Given> {
         let held = self.objects.held();
+        let waits = self.objects.waits();
+        let (marked, lost) = (waits.marked(), held.above(waits.lost()));
         let names = held.objects().keys();
         let texts = names
-            .filter(|name| !self.kept.contains(name))
-            .filter_map(|name| Some(Root::of(self.whose(name), held.print(name)?.into())));
+            .filter(|name| {
+                ![&self.kept, &marked, &lost]
+                    .iter()
+                    .any(|of| of.contains(name))
+            })
+            .filter_map(|name| self.root(name));
         let reports = self.others.holders().filter_map(|(by, told)| {
             let new = told.peer.names() - &told.kept;
             (!new.is_empty()).then(|| Note::Has(by, new).thing())
@@ -304,8 +407,9 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
         let refused = refused.filter(|note| !self.kept.contains(&Hash::of_bytes(note.bytes())));
         let notes = reports.chain(refused);
         let roots = texts.chain(notes.map(|note| Root::of(Whose::Outside, note)));
-        let unsigned = self.objects.unsigned().map(Given::Unsigned);
-        roots.map(Given::Root).chain(unsigned).collect()
+        let unsigned = self.objects.unsigned().into_iter().map(Given::Unsigned);
+        let roots = roots.map(Given::Root).chain(self.ends());
+        roots.chain(unsigned).collect()
     }
 
     /// The person's are their own writes, and the signatures of those.
@@ -326,7 +430,7 @@ impl<R: Recorded, O: Believes<Signed>> Shelf<R, Signed, O> {
     /// # Errors
     /// Those of [`signed`], and the history has no honest reading.
     pub fn sign(&mut self, secret: &Secret) -> Result<(), String> {
-        let unsigned = self.objects.unsigned();
+        let unsigned = self.objects.unsigned().into_iter();
         let things = unsigned.map(|unsigned| signed(&unsigned, secret));
         let things = things.collect::<Result<_, _>>()?;
         self.device(&Line::Signed { things })?;
@@ -366,6 +470,46 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Store for Shelf<R, P, O> {
         Ok(ObjectKey(sealed?.to_hex()))
     }
 
+    fn hold(
+        &mut self,
+        events: &[R::Event],
+        at: u64,
+        saw: &Heads,
+        wait: &Wait,
+    ) -> Result<ObjectKey, String> {
+        let mark = |writes: &BTreeSet<Hash>| Note::Waits(wait.clone(), writes.clone()).name();
+        let mut held = Err("nothing was written".to_owned());
+        self.others.change(&mut self.objects, |_, objects| {
+            held = objects.seal_held::<R>(events, at, &hashes(saw).collect(), wait, mark);
+        })?;
+        Ok(ObjectKey(held?.to_hex()))
+    }
+
+    fn waits(&self) -> Vec<(ObjectKey, Wait)> {
+        let history = self.objects.history();
+        let waits = self.objects.waits().iter().filter(|(_, held)| {
+            let here = held.writes.iter().all(|name| history.get(name).is_some());
+            held.stage == Stage::Open && here
+        });
+        waits
+            .map(|(mark, held)| (ObjectKey(mark.to_hex()), held.wait.clone()))
+            .collect()
+    }
+
+    fn end(&mut self, wait: &ObjectKey, end: End) -> Result<(), String> {
+        let mark = Hash::new(wait.0.as_str()).map_err(|e| e.to_string())?;
+        self.others.change(&mut self.objects, |_, objects| {
+            objects.wait(|waits| waits.ask(&mark, end));
+        })
+    }
+
+    fn alone(&mut self) -> Result<(), String> {
+        let kept = &self.kept;
+        self.others.change(&mut self.objects, |_, objects| {
+            objects.wait(|waits| waits.alone(kept));
+        })
+    }
+
     fn letters(&self) -> Result<BTreeMap<Holder, O::Letter>, String> {
         self.others.letters(&self.objects, || self.asks())
     }
@@ -383,6 +527,7 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Store for Shelf<R, P, O> {
 
     fn own(&self) -> Result<Vec<Own<R::Event>>, String> {
         let refused = self.objects.refusals();
+        let (history, open) = (self.objects.history(), self.objects.open());
         let key = &self.writer().key;
         let own = |Written { name, ms, event }: Written<'_, R::Kind>| {
             // A refusal takes a write out of the history, and not out of what a holder has said that it has.
@@ -391,6 +536,7 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Store for Shelf<R, P, O> {
                     words: words.clone(),
                 },
                 None if has.proves(key, &name) => Said::Has,
+                None if open.get(&name).is_none() => Said::Waits,
                 None => Said::NotYet,
             };
             let others = self.have.iter();
@@ -410,7 +556,11 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Store for Shelf<R, P, O> {
             })
         };
         let written = self.objects.written()?;
-        Ok(written.into_iter().filter_map(own).collect())
+        // What was taken back was never written.
+        let written = written.into_iter().filter(|Written { name, .. }| {
+            history.get(name).is_some() || refused.contains_key(name)
+        });
+        Ok(written.filter_map(own).collect())
     }
 
     fn heads(&self) -> Result<Heads, String> {

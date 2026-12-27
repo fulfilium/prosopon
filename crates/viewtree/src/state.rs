@@ -77,9 +77,13 @@ pub enum Holder {
 /// answers together say the greater. A refusal is for ever, so a person who tries again makes another write.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Said {
+    /// Nothing, because it is told of the write only when a [`Wait`] is over, of this write or of one that it rests on.
+    Waits,
     NotYet,
     Has,
-    Refused { words: String },
+    Refused {
+        words: String,
+    },
 }
 
 /// What the device has said of one write. It judges none: a device with no room for now says so of itself, and may keep
@@ -123,7 +127,7 @@ impl Standing {
     pub fn refused(&self) -> Option<&str> {
         self.others.values().find_map(|said| match said {
             Said::Refused { words } => Some(words.as_str()),
-            Said::NotYet | Said::Has => None,
+            Said::Waits | Said::NotYet | Said::Has => None,
         })
     }
 
@@ -291,6 +295,18 @@ pub struct Update<S: Parts>(pub(crate) Vec<Change<S::Event, S::Write>>);
 pub(crate) enum Change<E, W> {
     Event(E),
     Undoable(Undoable<W>),
+    Held(Wait, Vec<W>),
+}
+
+/// How long writes wait on the device before any other holder hears of them, and what a notice says beside the Undo that
+/// takes them back.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "host", derive(serde::Serialize, ts_rs::TS))]
+#[cfg_attr(feature = "host", serde(tag = "type", rename = "Waits"))]
+pub struct Wait {
+    pub words: String,
+    /// In milliseconds, of a page that is in view.
+    pub ms: u32,
 }
 
 /// Writes of one part, each with its inverse, and the words that say what they did.
@@ -368,6 +384,26 @@ impl<S: Parts> Update<S> {
 }
 
 impl<S: Shared> Update<S> {
+    /// Writes that have no inverse, such as one that a server pays by. They take effect here at once, and no holder but
+    /// the device hears of them for `ms` milliseconds. Until then a notice says `words` beside an Undo that takes them
+    /// back: then they were never written.
+    ///
+    /// The wait ends early when the page is put away, because a page that nobody looks at may never run again. One that
+    /// was cut short begins again when the page next opens.
+    #[must_use]
+    pub fn held(
+        words: impl Into<String>,
+        ms: u32,
+        writes: impl IntoIterator<Item = S::Write>,
+    ) -> Self {
+        let writes: Vec<_> = writes.into_iter().collect();
+        if writes.is_empty() {
+            return Self::none();
+        }
+        let words = words.into();
+        Self(vec![Change::Held(Wait { words, ms }, writes)])
+    }
+
     /// Writes that the page offers to undo, each with its inverse: a notice says `words` beside an Undo that writes the
     /// inverses, and it goes when the store refuses one of the writes or the page writes one of their rows again.
     ///

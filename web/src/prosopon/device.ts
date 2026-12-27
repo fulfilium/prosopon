@@ -15,7 +15,8 @@
 //
 // A keep and a forget are written and committed in the task that asks for them. The browser finishes such a write also
 // when the tab closes at once; a write that first waits for an answer is lost with the tab. A keep that names things
-// without bringing them waits so, because it must first see that they are held. So is a large value, whose
+// without bringing them waits so, because it must first see that they are held, and so does one that replaces a root, because
+// it must first see that it is one. Such a write is lost whole, so the root is still there. So is a large value, whose
 // bytes Chromium takes from the page after the write was asked for. A thing is therefore written in pieces that are small
 // enough to travel with the write, all in one transaction. A write that queues behind another transaction is lost too, so
 // the opening ends its own before the program starts. A keep or a forget that is asked for while another transaction, of
@@ -25,7 +26,7 @@
 // page first asks for it, and put unless another tab did so before, so all tabs have one key. `forget` deletes it with
 // the rest, so what opens the set next is a new device.
 
-import type { Device, Effect, Input, Keeping, Name, Named, Root, Thing, Unsigned } from "../wire/generated/prosopon"
+import type { Device, Effect, Given, Input, Keeping, Name, Named, Root, Thing, Unsigned } from "../wire/generated/prosopon"
 import type { Handle, Unkept, Whose } from "../wire/generated/viewtree"
 import type host from "./host"
 import writes from "./writes"
@@ -36,6 +37,9 @@ export namespace device {
 
   // A root that brings its own bytes, and brings or only names what it rests on.
   export type Naming = Pick<Root, "thing" | "whose" | "instead"> & { readonly rests: readonly (Named | Name)[] }
+
+  // `by` takes the place of `root` if that is still a root, and otherwise nothing happens.
+  export type Replace = Pick<Extract<Given, { readonly type: "Replace" }>, "root" | "by">
 
   // What came and went. `whose` is the person's if any of it is.
   export type Change = Omit<Extract<In, { readonly type: "Changed" }>, "type" | "ask">
@@ -61,6 +65,8 @@ export namespace device {
     // What was held when it was opened: a part of the program's flags.
     readonly held: Device
     readonly keep: Keep
+    // Does each in one transaction, all or none. It is apart from `keep`, so a device with no room for more still does it.
+    readonly replace: (replaces: readonly Replace[]) => Promise<Keeping>
     // Forgets everything and starts every tab again, or says why it cannot, and then every tab goes on. A page that could
     // keep nothing starts again too, unless a database is there and cannot be removed.
     readonly forget: () => Promise<Keeping>
@@ -247,6 +253,17 @@ export namespace device {
 
   const nameOf = (thing: Named | Name): Name => (typeof thing === "string" ? thing : thing.name)
 
+  // The bytes that `roots` bring, in pieces.
+  const bytesOf = (roots: readonly Naming[]): ReadonlyMap<Name, readonly Uint8Array[]> =>
+    new Map(roots.flatMap(({ thing, rests }) => [thing, ...rests]).flatMap(of => (typeof of === "string" ? [] : [[of.name, pieces(bytes(of.thing))]] as const)))
+
+  const adds = (tx: IDBTransaction, mark: string, roots: readonly Naming[], brought: ReadonlyMap<Name, readonly Uint8Array[]>): void => {
+    const [things, relation] = [tx.objectStore(THINGS), tx.objectStore(ROOTS)]
+    for (const { thing, rests } of roots) for (const of of [thing, ...rests]) relation.put(true, [mark, thing.name, nameOf(of)])
+    for (const [name, of] of brought) of.forEach((piece, place) => things.put(piece, [mark, name, place]))
+    for (const of of persons(roots)) things.put(true, [mark, nameOf(of), "person"])
+  }
+
   // The things that `roots` say are the person's.
   const persons = (roots: readonly Naming[]): readonly (Named | Name)[] =>
     roots.flatMap(({ thing, whose, rests }) => (whose === "Person" ? [thing, ...rests] : []))
@@ -285,7 +302,7 @@ export namespace device {
       const its = await (pair ??= made())
       return "words" in its ? its : signerOf(its)
     }
-    return { signer, held: { type: "Barred" }, keep, forget, hear: () => () => {}, listen: () => () => {}, performs: performs(keep, forget) }
+    return { signer, held: { type: "Barred" }, keep, replace: () => Promise.resolve(why), forget, hear: () => () => {}, listen: () => () => {}, performs: performs(keep, forget) }
   }
 
   // Opens what this device keeps under `name`, which is the person's, so two people of one device share nothing.
@@ -341,11 +358,33 @@ export namespace device {
     // For what another tab did since `first`.
     void stirred()
 
+    // What this tab kept, for those who `hear`: another tab can replace it before they look, and it is gone then too.
+    const ours = new Map<Name, Whose>()
+
+    // Runs `asks` over the set and tells every tab. What no root names after it is deleted if it takes any root away.
+    const changed = async (tx: IDBTransaction, takes: boolean, asks: (relation: IDBObjectStore) => void | Promise<void>): Promise<void> => {
+      const now = await whole(tx, async () => {
+        await asks(tx.objectStore(ROOTS))
+        return markIn(tx)
+      })
+      if (now.result !== mark) {
+        restart()
+        // The page starts again, so nobody waits for this answer.
+        await new Promise<never>(() => {})
+      }
+      // Asked now that there is something to lose, and not waited for: a browser may ask the person.
+      if (!lasting) void navigator.storage.persist()
+      tabs.postMessage(null)
+      // It is done whatever comes of this: what it leaves, the next opening deletes.
+      if (takes) await writing().then(tx => whole(tx, () => swept(tx))).catch(() => {})
+      void stirred()
+    }
+
     const write = async (roots: readonly Naming[]): Promise<Keeping | "Lacks"> => {
       if (roots.length === 0) return "Kept"
       const all = roots.flatMap(({ thing, rests }) => [thing, ...rests])
       const gone = roots.flatMap(({ instead }) => instead)
-      const brought = new Map(all.flatMap(of => (typeof of === "string" ? [] : [[of.name, pieces(bytes(of.thing))]] as const)))
+      const brought = bytesOf(roots)
       const lent = all.map(nameOf).filter(name => !brought.has(name))
       try {
         const tx = await writing()
@@ -353,29 +392,33 @@ export namespace device {
           const [there, names] = await Promise.all([got(markIn(tx)), named(tx, mark)])
           if (there === mark && lent.some(name => !names.has(name))) return "Lacks"
         }
-        const now = await whole(tx, () => {
-          const [things, relation] = [tx.objectStore(THINGS), tx.objectStore(ROOTS)]
-          for (const root of gone) relation.delete(under(mark, root))
-          for (const { thing, rests } of roots) for (const of of [thing, ...rests]) relation.put(true, [mark, thing.name, nameOf(of)])
-          for (const [name, of] of brought) of.forEach((piece, place) => things.put(piece, [mark, name, place]))
-          for (const of of persons(roots)) things.put(true, [mark, nameOf(of), "person"])
-          return markIn(tx)
+        tx.addEventListener("complete", () => {
+          for (const { thing, whose, rests } of roots) for (const of of [thing, ...rests]) ours.set(nameOf(of), whose)
         })
-        if (now.result !== mark) {
-          restart()
-          // The page starts again, so nobody waits for this answer.
-          return await new Promise<never>(() => {})
-        }
+        await changed(tx, gone.length > 0, relation => {
+          for (const root of gone) relation.delete(under(mark, root))
+          adds(tx, mark, roots, brought)
+        })
+        return "Kept"
       } catch (x) {
         return refused(x)
       }
-      // Asked now that there is something to lose, and not waited for: a browser may ask the person.
-      if (!lasting) void navigator.storage.persist()
-      tabs.postMessage(null)
-      // The keep is done whatever comes of this: what it leaves, the next opening deletes.
-      if (gone.length > 0) await writing().then(tx => whole(tx, () => swept(tx))).catch(() => {})
-      void stirred()
-      return "Kept"
+    }
+    const replace: T["replace"] = async replaces => {
+      if (replaces.length === 0) return "Kept"
+      try {
+        const tx = await writing()
+        await changed(tx, true, async relation => {
+          for (const { root, by } of replaces) {
+            if ((await got(relation.getKey([mark, root, root]))) === undefined) continue
+            relation.delete(under(mark, root))
+            adds(tx, mark, by, bytesOf(by))
+          }
+        })
+        return "Kept"
+      } catch (x) {
+        return refused(x)
+      }
     }
     function keep(roots: readonly Root[]): Promise<Keeping>
     function keep(roots: readonly Naming[]): Promise<Keeping | "Lacks">
@@ -421,14 +464,20 @@ export namespace device {
 
     const hear: T["hear"] = more => {
       const known = new Map(held.map(([name, whose]) => [name, whose]))
+      // What was told as gone, and has not come again.
+      const lost = new Set<Name>()
       const looked = async (): Promise<void> => {
+        // Read before the transaction starts, so that it finds what is in here, unless that is gone.
+        const mine = [...ours].filter(([name]) => !known.has(name) && !lost.has(name))
         const tx = await reading()
         // Another tab forgot the set, and `stirred` starts this one again.
         if ((await got(markIn(tx))) !== mark) return
-        const { came, went } = await differs(tx, mark, known)
-        const theirs = [...came.map(([, whose]) => whose), ...went.map(name => known.get(name))].includes("Person")
-        came.forEach(([name, whose]) => known.set(name, whose))
-        went.forEach(name => known.delete(name))
+        const { came, went: left } = await differs(tx, mark, known)
+        const unseen = await named(tx, mark).then(names => mine.filter(([name]) => !names.has(name)))
+        const went = [...left, ...unseen.map(([name]) => name)]
+        const theirs = [...came.map(([, whose]) => whose), ...left.map(name => known.get(name)), ...unseen.map(([, whose]) => whose)].includes("Person")
+        for (const [name, whose] of came) known.set(name, whose), lost.delete(name)
+        for (const name of went) known.delete(name), lost.add(name)
         if (came.length + went.length > 0 && hearing.has(look)) more({ things: came.map(([, , of]) => of), gone: [...went], whose: theirs ? "Person" : "Outside" })
       }
       // One look at a time, so what one tells the next one knows.
@@ -443,6 +492,7 @@ export namespace device {
       signer,
       held: { type: lasting ? "Lasting" : "Clearable", things: held.map(([, , of]) => of) },
       keep,
+      replace,
       forget,
       hear,
       listen: (ask, send) => hear(change => send({ type: "Changed", ask, ...change })),
