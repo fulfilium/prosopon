@@ -2,7 +2,7 @@
 //! machine's description.
 
 use proc_macro2::{Span, TokenStream as Tokens};
-use quote::{format_ident, quote};
+use quote::{format_ident, quote, quote_spanned};
 use syn::punctuated::Punctuated;
 use syn::{
     Data, DeriveInput, Error, Expr, ExprClosure, Field, Fields, Generics, Ident, Pat, Result,
@@ -135,6 +135,12 @@ fn from(field: &Field, name: &Ident) -> Result<Vec<Source>> {
     })
 }
 
+/// Whether a part or `out` takes the wire that is called `name`.
+fn heard(parts: &[Part], out: &Function, name: &Ident) -> bool {
+    let sources = parts.iter().flat_map(|part| &part.from);
+    sources.flat_map(Source::takes).any(|wire| wire == name) || out.takes.contains(name)
+}
+
 impl Wired {
     pub(crate) fn parse(input: &DeriveInput, container: Container) -> Result<Self> {
         let Container {
@@ -213,11 +219,7 @@ impl Wired {
                 format!("`{unknown}` is not an input or a field"),
             ));
         }
-        let heard = |name: &Ident| {
-            let sources = parts.iter().flat_map(|part| &part.from);
-            sources.flat_map(Source::takes).any(|wire| wire == name) || out.takes.contains(name)
-        };
-        if let Some(unheard) = above.iter().find(|name| !heard(name)) {
+        if let Some((unheard, _)) = inputs.iter().find(|(name, _)| !heard(&parts, &out, name)) {
             return Err(Error::new_spanned(
                 unheard,
                 format!("nobody hears `{unheard}`"),
@@ -280,8 +282,12 @@ impl Wired {
             } else {
                 quote!((#(#values),*))
             };
-            quote! {
-                let #name = ::clocked::Machine::step(&mut self.#name, #tick, #given);
+            let step = quote!(::clocked::Machine::step(&mut self.#name, #tick, #given));
+            if heard(parts, out, name) {
+                quote!(let #name = #step;)
+            } else {
+                // Only the compiler knows what the part gives, so it is the one to refuse it.
+                quote_spanned!(name.span()=> ::clocked::wiring::unheard(#step);)
             }
         });
         let answer = out.apply();

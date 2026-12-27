@@ -9,6 +9,19 @@ use std::ops::Add;
 
 use crate::Machine;
 
+/// What a part that nobody hears may give: nothing. A struct that derives its wiring asks it of each such part.
+#[doc(hidden)]
+#[diagnostic::on_unimplemented(
+    message = "nobody hears this part, and it gives a `{Self}`",
+    label = "name it in the `from(..)` of a field below, or in `out`"
+)]
+pub trait Unheard {}
+
+impl Unheard for () {}
+
+#[doc(hidden)]
+pub fn unheard<T: Unheard>(_: T) {}
+
 /// How many ticks pass before a change of an input can be heard in an output. The order puts `Never` above every count,
 /// so `min` is the choice between two paths.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

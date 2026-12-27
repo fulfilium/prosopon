@@ -59,8 +59,8 @@
 //! The step is these equations in the order of the fields. A part that is given one value takes it as it is, one that
 //! is given several takes a tuple, and `from()` takes `()`. It writes `Machine` alone, whose input is the one input,
 //! or a tuple of them in their order, and whose [`wiring`] is read from the same text as the step. An input's type may
-//! borrow for `'tick`. A part that hears one below it or itself, a part or input that nobody hears, and a function
-//! that uses a wire it does not name do not compile. A value that several hear is `Copy`.
+//! borrow for `'tick`. A part that hears one below it or itself, an input that nobody hears, a part that nobody hears
+//! and that gives anything but `()`, and a function that uses a wire it does not name do not compile. A value that several hear is `Copy`.
 //!
 //! [`wiring`]: ../clocked/trait.Machine.html#method.wiring
 //!

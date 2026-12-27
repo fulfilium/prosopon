@@ -157,7 +157,7 @@ pub struct Echo {
 ```
 
 The step is one `let` a field, in the fields' order, so it is the one a person would write. A field that hears itself or
-one below is refused, as is a part or an input that nobody hears: feedback is still a `Prev` inside one part. A function
+one below is refused, as is an input that nobody hears, or a part that nobody hears and that gives anything but `()`: feedback is still a `Prev` inside one part. A function
 takes the wires it names and captures nothing. Such a struct writes `Machine` alone: no `Readout`, `Reset` or `derive(..)`.
 
 **A description of a machine.** `Machine::wiring` gives a `Wiring`: a machine's name and clock, and either a box with how

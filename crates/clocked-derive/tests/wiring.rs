@@ -171,6 +171,16 @@ impl Machine for Heard {
     }
 }
 
+/// A part that listens and gives nothing, which nobody has to hear.
+struct Listens;
+
+impl Machine for Listens {
+    type Clock = Beat;
+    type In<'t> = f32;
+    type Out = ();
+    fn step(&mut self, _: Tick<Beat>, _: f32) {}
+}
+
 /// One borrowed input, and a struct whose parts hear each other as a part.
 #[derive(Part)]
 #[part(clock = Beat, every_tick, input(values: &'tick [f32]), out = |mesh| -> [f32; 3] { mesh })]
@@ -179,6 +189,8 @@ struct Outer {
     heard: Heard,
     #[part(from(heard, |heard| heard))]
     mesh: Mesh,
+    #[part(from(|mesh| mesh[0]))]
+    listens: Listens,
 }
 
 #[derive(Part)]
@@ -254,7 +266,11 @@ proptest! {
         laws::delay_is_as_described(make, &pairs, at, Wire::InputAt(from), changed);
 
         let slices: Vec<&[f32]> = input.iter().map(std::slice::from_ref).collect();
-        let outer = || Outer { heard: Heard, mesh: Mesh::new(lag) };
+        let outer = || Outer {
+            heard: Heard,
+            mesh: Mesh::new(lag),
+            listens: Listens,
+        };
         laws::delay_is_as_described(outer, &slices, at, Wire::Input, &[100.0]);
     }
 
