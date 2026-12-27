@@ -52,7 +52,8 @@ pub struct Frame {
     middle: (f64, f64),
 }
 
-/// Metres above and below the pivot, and to each side of the middle. A pole that lies at the end of the rail is still seen.
+/// Metres above and below the pivot, and to each side of the middle. On a phone, about half of a
+/// pole that lies at the end of the rail is seen.
 const ABOVE: f64 = LENGTH + 0.15;
 const BELOW: f64 = 0.2;
 const ASIDE: f64 = RAIL + 0.45;

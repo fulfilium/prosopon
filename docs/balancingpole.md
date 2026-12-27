@@ -305,11 +305,3 @@ clocks are types. Alexis King: do not check an age, make the value unreachable w
 for the three parts that speak, and under it the `acting` that the push shares, since it also moves the motor. The Rust
 maintainers: enums and private fields, no new trait. Evan Czaplicki: `Steer` should read "if I know the lean, push; if not,
 brake".
-
-## Order of the work
-
-1. This note.
-2. The world and the parts, with the six laws, in plain Rust.
-3. The page, joined to the pages that are already served.
-4. What goes into the library, and the text of `design-machines.md` that this changes.
-5. The three planted faults, each on a scratch branch, with their shrunk runs in the pull request.
