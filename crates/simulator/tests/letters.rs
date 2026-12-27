@@ -2,8 +2,6 @@
 
 mod worlds;
 
-use std::collections::BTreeSet;
-
 use proptest::prelude::*;
 use simulator::prelude::*;
 use simulator::{Line, Move, Reads, System, laws, schedules};
@@ -20,17 +18,6 @@ fn any(whos: &'static [Who]) -> impl Strategy<Value = Vec<Move<Who, Write>>> {
     )
 }
 
-/// `schedule`, in which the answer to a letter comes, or is lost, before anything else happens. The moves between a
-/// letter and its answer are left out because [`a_letter_that_crossed_the_opening_of_its_reader_is_sent_again`] fails.
-fn answered_at_once(schedule: Vec<Move<Who, Write>>) -> Vec<Move<Who, Write>> {
-    let moves = schedule.into_iter().flat_map(|happens| match happens {
-        Arrive(Request(who, nth)) => vec![Arrive(Request(who, nth)), Arrive(Answer(who, 0))],
-        Lose(Answer(who, nth)) => vec![Arrive(Request(who, nth)), Lose(Answer(who, 0))],
-        other => vec![other],
-    });
-    moves.collect()
-}
-
 proptest! {
     // Each run signs and checks some dozens of letters. `PROPTEST_CASES` still asks for more.
     #![proptest_config(ProptestConfig::with_cases(ProptestConfig::default().cases / 4))]
@@ -41,18 +28,13 @@ proptest! {
     }
 
     #[test]
-    fn all_read_the_same_once_everything_arrived(schedule in any(&[Ada, AdaToo, Bo])) {
-        let mut schedule = answered_at_once(schedule);
+    fn all_read_the_same_once_everything_arrived(mut schedule in any(&[Ada, AdaToo, Bo])) {
         schedule.retain(|happens| !matches!(happens, Device(..)));
         laws::converges(&Relay, &schedule);
     }
 
-    /// A page is opened once here: [`a_late_letter_does_not_hide_what_a_reload_lost`] needs a reload.
     #[test]
     fn all_read_the_same_also_on_a_device_that_refuses(schedule in any(&[Ada, Bo])) {
-        let mut opened = BTreeSet::new();
-        let mut schedule = answered_at_once(schedule);
-        schedule.retain(|happens| !matches!(happens, Open(who) if !opened.insert(*who)));
         laws::converges(&Relay, &schedule);
     }
 
@@ -130,7 +112,6 @@ fn a_page_says_that_its_device_kept_nothing() {
 /// Ada's message reaches the relay before Bo's page is open, so nobody hears it. Bo's first letter says that he has
 /// nothing, and it comes to Ada before the word that her own letter was taken.
 #[test]
-#[ignore = "`Took` of a letter that was sent before the reader began counts as told since: `Exchange::carried` in signed.rs"]
 fn a_letter_that_crossed_the_opening_of_its_reader_is_sent_again() {
     laws::converges(
         &Relay,
@@ -150,7 +131,6 @@ fn a_letter_that_crossed_the_opening_of_its_reader_is_sent_again() {
 /// The letter that Bo's page sent before the reload arrives after the one it sent since. It says that Bo has the
 /// message, which the device refused and the reload lost.
 #[test]
-#[ignore = "a report that comes late counts as what its writer has now: `Exchange::hear` in signed.rs"]
 fn a_late_letter_does_not_hide_what_a_reload_lost() {
     laws::converges(
         &Relay,
