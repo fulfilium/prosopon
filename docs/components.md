@@ -341,7 +341,7 @@ read. Each case's cost is held down by the diagnostic of §3.6.
 | Kind | Tokens |
 |---|---|
 | grounds | `--ground`, `--raised`, `--sheet`, `--fill`, `--chosen`, `--scrim` |
-| words | `--ink`, `--note`, `--title`, `--heading`, `--act`, `--on-main`, `--danger` |
+| words | `--ink`, `--note`, `--heading`, `--act`, `--on-main`, `--danger` |
 | the main act, lines | `--main`, `--main-held`; `--rule`, `--edge` |
 | type, each a whole `font` | `--t-title`, `--t-layer`, `--t-heading` (each with a `-tracking` and a `-case`), `--t-item`, `--t-read`, `--t-control`, `--t-strong`, `--t-note`, `--t-code` |
 | space | `--s-near`, `--s-with`, `--s-apart`, `--s-section`, `--gutter` (a page's and a sheet's sides), `--tap` (44 px) |

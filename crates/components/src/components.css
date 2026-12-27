@@ -689,7 +689,6 @@
   align-items: flex-start; /* the cross stands on the title's first line */
   padding: var(--s-with) var(--gutter) var(--s-apart);
   margin-top: calc(-1 * var(--s-with));
-  color: var(--title);
   font: var(--t-layer);
   letter-spacing: var(--t-layer-tracking);
   text-transform: var(--t-layer-case);
@@ -2244,7 +2243,6 @@ body:has(#view.tiled) {
   font: var(--t-title);
   letter-spacing: var(--t-title-tracking);
   text-transform: var(--t-title-case);
-  color: var(--title);
   text-wrap: balance;
 }
 
@@ -2594,7 +2592,7 @@ body:has(#view.tiled) {
 }
 
 .item .place.bar {
-  background: var(--title);
+  background: var(--heading);
 }
 
 .item .place.short {
@@ -2777,7 +2775,7 @@ body:has(#view.tiled) {
   content: "";
   position: absolute;
   inset-inline-start: -1px;
-  border: 0 solid var(--title);
+  border: 0 solid var(--heading);
   transition-property: bottom, height;
   transition-duration: var(--m-enter);
   transition-timing-function: var(--c-enter);

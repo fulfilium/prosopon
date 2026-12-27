@@ -6,7 +6,7 @@
 use crate::motion;
 use crate::typst_design::{
     BODY, FILL, HEADLINE, LEGIBILITY, LINE, MAROON, NIGHT, PALE_END, QUIETNESS, RATIO, RULE, SMALL,
-    STRONG, SUBHEAD, TURN,
+    STRONG, SUBHEAD, TRACKING, TURN,
 };
 
 /// A colour in OKLCH. It has a lightness from 0 to 1, a chroma, and a hue in degrees.
@@ -358,7 +358,7 @@ impl Night {
     }
 }
 
-/// Whether titles, headings and rules take the ramp. If not, the acts alone have it.
+/// Whether section titles and rules take the ramp. If not, the acts alone have it. A page's own title is ink.
 #[derive(Clone, Copy, Debug)]
 pub enum Titles {
     Coloured,
@@ -556,7 +556,7 @@ pub const WARM: Look = Look {
     },
     heading: Naming {
         voice: Voice::new(SANS, 600),
-        tracking: 0.12,
+        tracking: TRACKING,
         case: Case::Capitals,
     },
     item: Voice::new(SERIF, 500),
@@ -580,7 +580,6 @@ struct Palette {
     chosen: Srgb,
     ink: Srgb,
     note: Srgb,
-    title: Srgb,
     heading: Srgb,
     act: Srgb,
     main: Srgb,
@@ -638,13 +637,12 @@ fn palette(look: &Look, theme: Theme) -> Palette {
     let ink = readable(grey, theme.pick(0.25, 0.93), theme, INK, &on);
     let act = readable(ramp, theme.pick(strong, 0.78), theme, ACT, &on);
     let edge = readable(grey, theme.pick(0.66, 0.55), theme, EDGE, &on);
-    let (title, heading, rule) = match look.titles {
+    let (heading, rule) = match look.titles {
         Titles::Coloured => (
-            act,
             readable(ramp, theme.pick(strong, 0.74), theme, NOTE, &on),
             mark_at(RULE),
         ),
-        Titles::Ink => (ink, ink, greyed(0.10, 0.15, 1.0)),
+        Titles::Ink => (ink, greyed(0.10, 0.15, 1.0)),
     };
     let note = readable(grey, theme.pick(0.52, 0.68), theme, NOTE, &on);
     let (mark, mark_edge) = match look.between {
@@ -661,7 +659,6 @@ fn palette(look: &Look, theme: Theme) -> Palette {
         chosen,
         ink,
         note,
-        title,
         heading,
         act,
         main: ramp.tone(main).shown(),
@@ -738,7 +735,6 @@ fn colours(look: &Look, theme: Theme) -> Vec<Token> {
         ("chosen", p.chosen),
         ("ink", p.ink),
         ("note", p.note),
-        ("title", p.title),
         ("heading", p.heading),
         ("act", p.act),
         ("main", p.main),
@@ -1015,7 +1011,6 @@ mod tests {
             ("note", p.note, NOTE),
             ("danger", p.danger, NOTE),
             ("heading", p.heading, NOTE),
-            ("title", p.title, ACT),
             ("act", p.act, ACT),
             ("edge", p.edge, EDGE),
         ] {

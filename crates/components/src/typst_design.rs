@@ -59,6 +59,9 @@ pub const HEADLINE: Need = Need {
 /// `ratio`
 pub const RATIO: f64 = 1.2;
 
+/// The space after each letter of a `label-text`, in em.
+pub const TRACKING: f64 = 0.14;
+
 /// What Typst shows of one ramp: `shade` at `STRONG`, then `quiet` and `quiet-dark` at `FILL`, `RULE` and `LINE`.
 #[cfg(test)]
 pub struct Tones {

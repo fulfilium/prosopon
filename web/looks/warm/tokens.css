@@ -29,7 +29,6 @@
   --chosen: #f3cfcf;
   --ink: #24211c;
   --note: #56524d;
-  --title: #6a001a;
   --heading: #6a001a;
   --act: #6a001a;
   --main: #6a001a;
@@ -48,7 +47,7 @@
   --t-layer-tracking: -0.005em;
   --t-layer-case: none;
   --t-heading: 600 0.8854rem / 1.600 "Prosopon Sans", system-ui, sans-serif;
-  --t-heading-tracking: 0.12em;
+  --t-heading-tracking: 0.14em;
   --t-heading-case: uppercase;
   --t-item: 500 1.1639rem / 1.456 "Prosopon Serif", Georgia, serif;
   --t-read: 400 1.0625rem / 1.500 "Prosopon Serif", Georgia, serif;
@@ -96,7 +95,6 @@
     --chosen: #6e3b42;
     --ink: #f2e9e8;
     --note: #dbd2d1;
-    --title: #edbdbd;
     --heading: #f3c8c8;
     --act: #edbdbd;
     --main: #af5662;
@@ -119,7 +117,6 @@
   --chosen: #6e3b42;
   --ink: #f2e9e8;
   --note: #dbd2d1;
-  --title: #edbdbd;
   --heading: #f3c8c8;
   --act: #edbdbd;
   --main: #af5662;
