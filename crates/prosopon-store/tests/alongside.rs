@@ -1,9 +1,11 @@
 //! A page's own facts beside a store of words, in tabs that close at any moment, on one device.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Debug;
 
 use proptest::collection::vec;
 use proptest::prelude::*;
+use proptest::test_runner::TestCaseResult;
 use prosopon::kept::Line;
 use prosopon::{Facts, Name, Root, Thing};
 use prosopon_store::Alongside;
@@ -11,29 +13,20 @@ use viewtree::Whose;
 use viewtree::replica::{Heads, Joined, Keeps as _, Own, Store};
 use viewtree::state::{Holder, ObjectKey};
 
+/// Facts that the words of a page rest on.
+trait Needed: Facts + PartialEq + Debug {
+    fn by(word: u8) -> Self;
+
+    fn has(&self, other: &Self) -> bool {
+        self.clone().join(other.clone()) == *self
+    }
+}
+
 /// The page's seat and its place, of which the later replaces the earlier.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 struct Held {
     seat: Option<u8>,
     place: Option<u8>,
-}
-
-impl Held {
-    fn both(at: u8) -> Self {
-        Self {
-            seat: Some(at),
-            place: Some(at),
-        }
-    }
-
-    fn of<'a>(things: impl IntoIterator<Item = &'a Thing>) -> Self {
-        let facts = things.into_iter().filter_map(Self::read);
-        facts.fold(Self::default(), Self::join)
-    }
-
-    fn has(&self, other: &Self) -> bool {
-        self.clone().join(other.clone()) == *self
-    }
 }
 
 impl Facts for Held {
@@ -68,6 +61,52 @@ impl Facts for Held {
     }
 }
 
+impl Needed for Held {
+    fn by(at: u8) -> Self {
+        Self {
+            seat: Some(at),
+            place: Some(at),
+        }
+    }
+}
+
+/// Numbers, kept two in a thing from the greatest down. A number more moves the cuts, so the things that a set is kept as
+/// are not among those of a greater set.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Pairs(BTreeSet<u8>);
+
+impl Facts for Pairs {
+    fn read(thing: &Thing) -> Option<Self> {
+        let numbers = thing.text().ok()?.strip_prefix("pair ")?.split(' ');
+        numbers
+            .map(str::parse)
+            .collect::<Result<_, _>>()
+            .ok()
+            .map(Self)
+    }
+
+    fn join(mut self, other: Self) -> Self {
+        self.0.extend(other.0);
+        self
+    }
+
+    fn roots(&self) -> Vec<Root> {
+        let numbers: Vec<String> = self.0.iter().map(u8::to_string).collect();
+        let pairs = numbers
+            .rchunks(2)
+            .map(|pair| format!("pair {}", pair.join(" ")));
+        pairs
+            .map(|pair| Root::of(Whose::Person, pair.into()))
+            .collect()
+    }
+}
+
+impl Needed for Pairs {
+    fn by(at: u8) -> Self {
+        Self(BTreeSet::from([at]))
+    }
+}
+
 /// Words, and which of them the device has.
 #[derive(Clone, Default)]
 struct Words(BTreeMap<Thing, bool>);
@@ -95,7 +134,9 @@ impl Store for Words {
     }
     fn join(&mut self, _: &Holder, answer: &Line) -> Result<Joined, String> {
         let (Line::Opened { things } | Line::Heard { things } | Line::Took { things }) = answer;
-        let words = things.iter().filter(|thing| Held::read(thing).is_none());
+        let words = things
+            .iter()
+            .filter(|thing| thing.text().is_ok_and(|text| text.starts_with("word")));
         self.0.extend(words.map(|word| (word.clone(), true)));
         Ok(Joined::Brought)
     }
@@ -110,21 +151,21 @@ impl Store for Words {
     }
 }
 
-type Page = Alongside<Words, Held>;
+type Page<F> = Alongside<Words, F>;
 
 /// A page that has written nothing keeps nothing yet.
-fn open(kept: &BTreeMap<Name, Thing>) -> Page {
-    let mut page = Page::new(Words::default(), Held::default());
+fn open<F: Facts>(kept: &BTreeMap<Name, Thing>) -> Page<F> {
+    let mut page = Page::new(Words::default(), F::default());
     let things = kept.values().cloned().collect();
-    hears(&mut page, Line::Opened { things });
+    hears(&mut page, &Line::Opened { things });
     page
 }
 
-fn hears(page: &mut Page, line: Line) {
-    page.join(&Holder::Device, &line).expect("joins");
+fn hears<F: Facts>(page: &mut Page<F>, line: &Line) {
+    page.join(&Holder::Device, line).expect("joins");
 }
 
-fn letter(page: &Page) -> Vec<Root> {
+fn letter<F: Facts>(page: &Page<F>) -> Vec<Root> {
     let mut letters = page.letters().expect("read");
     letters.remove(&Holder::Device).expect("the device's")
 }
@@ -146,7 +187,7 @@ enum Step {
     Posts(usize),
     /// The device writes the letter that is on its way, and all tabs are told.
     Keeps(usize),
-    /// The same, but a reader is told nothing.
+    /// The device writes it, and only the tab that asked is told.
     KeepsUntold(usize),
     Refuses(usize),
     /// The tab is loaded again. The letter on its way is lost whole.
@@ -166,12 +207,12 @@ fn steps(tabs: usize) -> impl Strategy<Value = Vec<Step>> {
     vec(step, 0..40)
 }
 
-struct Desk {
+struct Desk<F> {
     kept: BTreeMap<Name, Thing>,
-    tabs: Vec<(Page, Option<Vec<Root>>)>,
+    tabs: Vec<(Page<F>, Option<Vec<Root>>)>,
 }
 
-impl Desk {
+impl<F: Needed> Desk<F> {
     fn new(tabs: usize) -> Self {
         let kept = BTreeMap::new();
         let tabs = (0..tabs).map(|_| (open(&kept), None)).collect();
@@ -187,9 +228,9 @@ impl Desk {
         for (nth, (page, _)) in self.tabs.iter_mut().enumerate() {
             let things = things.clone();
             if nth == tab {
-                hears(page, Line::Took { things });
+                hears(page, &Line::Took { things });
             } else if told {
-                hears(page, Line::Heard { things });
+                hears(page, &Line::Heard { things });
             }
         }
     }
@@ -198,7 +239,7 @@ impl Desk {
         match step {
             Step::Learns(tab, at) => {
                 let page = &mut self.tabs[tab].0;
-                page.learn(Held::both(at));
+                page.learn(F::by(at));
                 page.seal(&at, 0).expect("sealed");
             }
             Step::Posts(tab) => {
@@ -215,67 +256,88 @@ impl Desk {
         }
     }
 
+    fn steps(&mut self, steps: &[Step]) {
+        for &step in steps {
+            self.step(step);
+        }
+    }
+
+    /// Twice, since a tab may hear from a later one what neither has written yet.
     fn settle(&mut self) {
-        for tab in 0..self.tabs.len() {
+        let tabs = 0..self.tabs.len();
+        for tab in tabs.clone().chain(tabs) {
             self.writes(tab, true);
             self.step(Step::Posts(tab));
             self.writes(tab, true);
         }
     }
 
-    fn read(&self) -> Held {
-        Held::of(self.kept.values())
+    fn read(&self) -> F {
+        F::of(self.kept.values())
     }
 }
 
-proptest! {
-    /// No write leaves the device with a word whose seat it does not have, or with less than it had.
-    #[test]
-    fn a_word_is_never_kept_without_its_facts(steps in steps(2)) {
-        let mut desk = Desk::new(2);
-        for step in steps {
-            let before = desk.read();
-            desk.step(step);
-            let now = desk.read();
-            prop_assert!(now.has(&before));
-            for at in 0..9 {
-                if desk.kept.contains_key(&word(at).name()) {
-                    prop_assert!(now.has(&Held::both(at)), "word {at} with {now:?}");
-                }
+fn a_word_is_never_kept_without_its_facts<F: Needed>(steps: &[Step]) -> TestCaseResult {
+    let mut desk = Desk::<F>::new(2);
+    for &step in steps {
+        let before = desk.read();
+        desk.step(step);
+        let now = desk.read();
+        prop_assert!(now.has(&before), "{before:?}, then {now:?}");
+        for at in 0..9 {
+            if desk.kept.contains_key(&word(at).name()) {
+                prop_assert!(now.has(&F::by(at)), "word {at} with {now:?}");
             }
         }
     }
+    Ok(())
+}
 
+fn the_device_has_what_the_tabs_have<F: Needed>(steps: &[Step]) -> TestCaseResult {
+    let mut desk = Desk::<F>::new(2);
+    desk.steps(steps);
+    desk.settle();
+    for (page, _) in &desk.tabs {
+        prop_assert!(letter(page).is_empty());
+        prop_assert!(desk.read().has(page.facts()));
+    }
+    Ok(())
+}
+
+/// The page asks once more for what is needed, and the device has nothing else of the facts.
+fn later_facts_take_the_place_of_every_earlier_one<F: Needed>(steps: &[Step]) -> TestCaseResult {
+    let mut desk = Desk::<F>::new(1);
+    desk.steps(steps);
+    desk.settle();
+    desk.step(Step::Learns(0, 9));
+    desk.settle();
+    let facts = desk.kept.values().filter(|thing| F::read(thing).is_some());
+    let facts: BTreeSet<Name> = facts.map(Thing::name).collect();
+    let roots = desk.tabs[0].0.facts().roots();
+    prop_assert_eq!(facts, roots.iter().map(|root| root.thing.name()).collect());
+    Ok(())
+}
+
+proptest! {
     #[test]
-    fn the_device_has_what_the_tabs_have(steps in steps(2)) {
-        let mut desk = Desk::new(2);
-        steps.into_iter().for_each(|step| desk.step(step));
-        desk.settle();
-        for (page, _) in &desk.tabs {
-            prop_assert!(letter(page).is_empty());
-            prop_assert!(desk.read().has(page.facts()));
-        }
+    fn of_a_seat_and_a_place(two in steps(2), one in steps(1)) {
+        a_word_is_never_kept_without_its_facts::<Held>(&two)?;
+        the_device_has_what_the_tabs_have::<Held>(&two)?;
+        later_facts_take_the_place_of_every_earlier_one::<Held>(&one)?;
     }
 
-    /// The page asks once more for what is needed, and the device has nothing else of the facts.
     #[test]
-    fn a_later_fact_takes_the_place_of_every_earlier_one(steps in steps(1)) {
-        let mut desk = Desk::new(1);
-        steps.into_iter().for_each(|step| desk.step(step));
-        desk.settle();
-        desk.step(Step::Learns(0, 9));
-        desk.settle();
-        let facts = desk.kept.values().filter(|thing| Held::read(thing).is_some());
-        let facts: BTreeSet<Name> = facts.map(Thing::name).collect();
-        let roots = Held::both(9).roots();
-        prop_assert_eq!(facts, roots.iter().map(|root| root.thing.name()).collect());
+    fn of_numbers_in_pairs(two in steps(2), one in steps(1)) {
+        a_word_is_never_kept_without_its_facts::<Pairs>(&two)?;
+        the_device_has_what_the_tabs_have::<Pairs>(&two)?;
+        later_facts_take_the_place_of_every_earlier_one::<Pairs>(&one)?;
     }
 }
 
 /// A fact is the page's own: another person who sends one is not believed.
 #[test]
 fn only_the_device_tells_a_fact() {
-    let mut page = open(&BTreeMap::new());
+    let mut page: Page<Held> = open(&BTreeMap::new());
     let bo = Holder::Other("bo".to_owned());
     let things = vec![Thing::from("seat 7".to_owned())];
     page.join(&bo, &Line::Heard { things }).expect("joins");

@@ -60,16 +60,19 @@ impl<S, F: Facts> Alongside<S, F> {
         roots.iter().map(|root| root.thing.name()).collect()
     }
 
-    /// The roots that the device is not known to have. Each takes the place of all that is not needed any more: the write
-    /// that brings one brings all.
+    /// All the roots, if there is one that the device is not known to have. They take the place of every fact that is not
+    /// needed any more. What a write removes is always covered by what the same write brings, so a page may be wrong about
+    /// what the device has: another tab may have removed a root that this one was told of.
     fn lacking(&self) -> Vec<Root> {
         let needed = self.needed();
+        let has = |name: &Name| self.there.get(name) == Some(&There::Has);
+        if needed.iter().all(has) {
+            return Vec::new();
+        }
         let there = self.there.keys().copied();
         let instead: Vec<Name> = there.filter(|name| !needed.contains(name)).collect();
-        let lacks = |root: &Root| self.there.get(&root.thing.name()) != Some(&There::Has);
         let roots = self.facts.roots().into_iter();
         roots
-            .filter(lacks)
             .map(|root| Root {
                 instead: instead.clone(),
                 ..root

@@ -161,14 +161,19 @@ impl Root {
 /// What a page knows by itself and keeps on its device, beside what it shares, as one value. The value only grows, so a
 /// device that has an earlier fact and a later one reads as the later one, and no program says which replaces which.
 ///
-/// Laws: [`join`](Self::join) is associative and commutative, and a value joined with itself is that value. The values
-/// that a value's [`roots`](Self::roots) read as join to that value.
-pub trait Facts: Clone {
+/// Laws: [`join`](Self::join) is associative and commutative, a value joined with itself is that value, and so is a value
+/// joined with the default. The things of a value's [`roots`](Self::roots) say that value.
+pub trait Facts: Clone + Default {
     /// What `thing` says, if it is one of these facts. Any thing on the device is asked.
     fn read(thing: &Thing) -> Option<Self>;
     /// All that both say.
     #[must_use]
     fn join(self, other: Self) -> Self;
+    /// What these things say together. No things say the default.
+    fn of<'a>(things: impl IntoIterator<Item = &'a Thing>) -> Self {
+        let facts = things.into_iter().filter_map(Self::read);
+        facts.fold(Self::default(), Self::join)
+    }
     /// How the value is kept. A root needs no [`instead`](Root::instead): what holds the value fills it in.
     fn roots(&self) -> Vec<Root>;
 }

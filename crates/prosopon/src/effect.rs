@@ -166,10 +166,7 @@ impl<P, X> Answerable for Effect<Handle, P, X> {
     fn answerer(&self) -> Option<Answerer> {
         match self {
             Effect::Timer { ask, .. } => Some(Answerer::Clock(*ask)),
-            // A keep that only removes is awaited too.
-            Effect::Keep { ask, roots }
-                if roots.is_empty() || roots.iter().any(|root| root.whose == Whose::Person) =>
-            {
+            Effect::Keep { ask, roots } if roots.iter().any(|root| root.whose == Whose::Person) => {
                 Some(Answerer::Keeping(*ask))
             }
             Effect::Keep { .. }
