@@ -97,7 +97,8 @@ pub struct Offer {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Heard {
     Compiled {
-        source: String,
+        /// The letter it answers.
+        at: u64,
         spans: Vec<Span>,
         checked: Checked,
     },
@@ -208,7 +209,7 @@ impl Answer {
     pub fn heard(self) -> Heard {
         match self {
             Answer::Compiled {
-                source,
+                at,
                 spans,
                 compiled,
             } => {
@@ -216,12 +217,12 @@ impl Answer {
                     .and_then(|s| Ok((s, serde_json::from_str::<Compiled>(&compiled)?)));
                 match read {
                     Ok((spans, compiled)) => Heard::Compiled {
-                        source,
+                        at,
                         spans,
                         checked: checked(compiled),
                     },
                     Err(e) => Heard::Compiled {
-                        source,
+                        at,
                         spans: Vec::new(),
                         checked: unexpected(&e),
                     },
@@ -238,8 +239,8 @@ impl Answer {
                     .map_or_else(String::new, |h| h.text),
             },
             Answer::Unanswered { ask, why } => match ask {
-                Ask::Compile { source } => Heard::Compiled {
-                    source,
+                Ask::Compile { at, .. } => Heard::Compiled {
+                    at,
                     spans: Vec::new(),
                     checked: Checked::refused(why),
                 },

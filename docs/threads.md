@@ -1,25 +1,27 @@
 # A part runs on any thread
 
 This note is for whoever writes a program that has a sound, a compiler or a store beside its page. It says what such a
-program means, where it may be cut, and what crosses the cut. It is a design. No library code follows it yet.
+program means, where it may be cut, and what crosses the cut. The newest value is built
+(`clocked::port::Tells`, and `sourcefield` uses it). The rest is a design; [the order of the work](#the-order-of-the-work) says what is left.
 
 The answer in three lines:
 
 - `Sends` and `Queue` are right and stay. A program keeps them where every value counts.
-- **One piece is missing: the newest value, for a reader in another memory.** It is called `Tells` here, and it goes beside
-  `Sends` in `clocked::port`. It takes the place of `sourcefield`'s `enum Worker`.
+- **One piece was missing: the newest value, for a reader in another memory.** It is `Tells`, beside `Sends` in
+  `clocked::port`. It took the place of `sourcefield`'s `enum Worker`.
 - The host needs no new kind of thing. A page is given a function from an ask to an answer, as `sourcefield`'s is today. That
   function runs here or on a worker, and the program cannot tell. The script that makes it for a worker becomes one for all programs.
 
-Two sentences of the brief are not true as they stand. "Moving a part changes when, never what" holds for what is *known at
-the end*, and not for the log of what crossed ([the law](#the-law-corrected)). And a part that was moved can be *gone*. The
-program must have an answer for that before anybody moves it: "it could not".
+One would expect that moving a part changes when, and never what. That holds for what is *known at the end*, and not for the
+log of what crossed: a newest value skips, and how often it skips depends on the threads ([the law](#the-laws)). It also
+needs a part that is still there, and a part that was moved can be *gone*. The program must have an answer for that before
+anybody moves it: "it could not".
 
-## Three programs, as they should read
+## Three programs
 
 ### `sourcefield` and its worker
 
-The field shows a text. The typesetter works out the page of a text, in up to two seconds, on a worker. Today:
+The field shows a text. The typesetter works out the page of a text, in up to two seconds, on a worker. Before `Tells`:
 
 ```rust
 enum Worker { Idle, Compiling, CompilingThenAgain }
@@ -33,7 +35,7 @@ fn compile(&mut self, out: &mut Out) {
 // and when the answer comes, a second match that sets `Idle` and may compile again
 ```
 
-Afterwards:
+With it:
 
 ```rust
 struct SourceField {
@@ -49,19 +51,19 @@ fn compile(&mut self, out: &mut Out) {
 }
 
 // in the step
-Event::Input { source, .. } => self.text.set(source),      // and asks for a frame, as today
+Event::Input { source, .. } => self.text.set(source),      // and asks for a frame
 Event::Opened { .. } | Event::Framed => self.compile(&mut out),
-Heard::Compiled { at, spans, checked } => {                 // "it could not" comes as this too, as today
+Heard::Compiled { at, spans, checked } => {                 // "it could not" comes as this too
     if let Some(source) = self.text.read(at) && source == *self.text.value() {
-        /* keep `Said { source, said }` and show the page, as today */
+        /* keep `Said { source, said }` and show the page */
     }
-    self.compile(&mut out);                                 // in the same step, see "The one missing piece"
+    self.compile(&mut out);                                 // in the same step, see "The newest value"
 }
 ```
 
 The letters of one frame are still one compile, because `due` is called at the frame and not at the letter.
 
-**No longer written by hand:** `enum Worker` and its two matches, and the text sent back in each `Compiled`, which is there
+**No longer written by hand:** `enum Worker` and its two matches, and the text sent back in each `Compiled`, which was there
 only to say which text it is about. `Tells` kept the letter, so `read` says it.
 
 **What a reader sees:** the text is *told* to somebody. "A newer text waits" is not a state. It is computed from the text
@@ -70,7 +72,7 @@ now and the last letter, so nobody can forget to set it or to clear it.
 **Does it get clearer?** Yes, by one state and one kind of mistake. It is not a large gain for this one crate.
 
 **What stays:** `Complete` and `Hover` are questions about one caret. They are asked at once, beside a compile, and an answer
-about another text changes nothing. They send the text and hear it back, as today.
+about another text changes nothing. They send the text and hear it back.
 
 ### The looper's page and worklet
 
@@ -329,7 +331,7 @@ worker: away({ spawn: () => new Worker(url, { type: "module" }), limit, unanswer
 A worklet and a store do not fit this type, because they speak unasked. The looper has its two scripts, and a store has `Holds`. One type for
 all three would be a channel with two ends and no law, which is what the browser gives already.
 
-## The one missing piece
+## The newest value
 
 ```rust
 /// A value and the number of the letter that carries it.
@@ -342,7 +344,7 @@ pub struct Tells<T> { value: T, way: Way<T> }
 enum Way<T> { Read(Versioned<T>), Sent(Versioned<T>) }
 
 impl<T: Clone + PartialEq> Tells<T> {
-    /// What both ends begin with. It counts as letter 0, answered, and is never sent.
+    /// What both ends begin with. It counts as letter 0, answered, and is not sent.
     pub fn new(value: T) -> Self;
     pub fn set(&mut self, value: T);
     /// The value now.
@@ -360,12 +362,12 @@ came back was compiled twice. The letter costs one more copy of the value, for a
 
 **An answer that is not kept needs `due` in the same step.** `due` gives nothing for the value that was answered last. So a program that
 drops an answer, because the text has moved on, and calls `due` only at the next frame, can wait for ever: type `a`, frame, type `b`, the answer
-for `a` is dropped, type `a` again, and nothing is due. `sourcefield` calls `compile` in the step of the answer, today and after, and then `b` is
+for `a` is dropped, type `a` again, and nothing is due. `sourcefield` calls `compile` in the step of the answer, and then `b` is
 on its way at once. A program that cannot do so keeps each answer with the value it was about. No type holds this rule. The trial finds the fault
-in six turns, so the test of step 2 plays six turns or more, with the frame as one of them.
+in six turns. The test of `Tells` plays every order of six, and the test of `sourcefield` every order of seven, with the frame as one of them.
 
-`design-machines.md` §4 says a newest value across a port is `Sends` with `N = 1`. For the *permission* that is true. Three
-things are missing in it: it holds no value, so somebody must remember that there is a newer one (`CompilingThenAgain`); it numbers
+[design-machines.md](design-machines.md) §4 says a newest value across a port is `Sends` with `N = 1`. For the *permission* that is true. Three
+things are missing in it: it holds no value, so somebody must remember that there is a newer one (`CompilingThenAgain`, in the old `enum Worker`); it numbers
 nothing, so the reader cannot say which value it read; and its values have a fixed length, which a text has not.
 A press in the looper stays on `Sends`.
 
@@ -380,12 +382,18 @@ number for lives is needed, as long as no letter of the dead one is heard. The b
 **It is the fifth "newest" in this repository.** `viewtree::replica` keeps the newer by heads, `viewtree::reads` the last answer for
 each path, `prosopon-balancingpole` the letter with the greatest time. These three are *readers*, each with its own order, and
 the shared part is one comparison, so no type is taken out of them. `viewtree::live` is a writer, and nearly the same one:
-its value is the heads, and it has an alarm that sends again, because a network loses letters. It cannot serve a text, which has no heads. What is left is the *writer's* half for a plain value:
-`Worker` here, two flags in an application. `Tells` is that. `bell` in `sources.ts` stays: it guards no value, it only says "look again".
+its value is the heads, and it has an alarm that sends again, because a network loses letters. It cannot serve a text, which has no heads. What was left is the *writer's* half for a plain value:
+the old `enum Worker` in `sourcefield`, two flags in an application. `Tells` is that. `bell` in `sources.ts` stays: it guards no value, it only says "look again".
 
-## The law, corrected
+## The laws
 
-The brief's law has two halves, and the first needs a condition.
+One would expect one law with two halves: on any threads the logs are equal, and so are the readings. The logs are not (3), and the
+readings are equal only at the end, and only while no part is gone (2).
+
+[design-machines.md](design-machines.md) §15 asks the same question for clocks: when does the schedule not matter? It names three ways: the
+reader waits, the value says its time, or the values are joined. It says that a `latest` is none of the three. Both notes are right, about two moments. What a reader
+finds *on the way* depends on the schedule, so a replay holds what was read (1). What it has *at the end* does not, because the letters of a newest value join by the
+greater number (2).
 
 1. **Replay.** With the same inputs and the same reads at each crossing, the logs and the readings are equal, on any number of threads.
    A replay needs nothing else. (`clocked` promises this for one thread already.)
@@ -405,7 +413,7 @@ The brief's law has two halves, and the first needs a condition.
    is false for some run as soon as a crossing lies between them. It must say "once all has arrived", and allow the two exceptions: a press that was
    refused, and a part that could not.
 
-And the others of the brief:
+And three laws about what crosses:
 
 6. **A reader never waits, and never sees half a value.** A letter is whole or it has not come. Two newest values can still be from two
    moments. What must be read together is *one* value: the looper's count and its reading are one letter.
@@ -432,7 +440,7 @@ memories. After each it lets everything arrive, and compares with the text set i
 
 - On the plain port, at most one letter was on its way in all orders. No letter was sent twice.
 - Every replay from the recorded events gave the same log of asks and the same reading.
-- The log of asks for three changes of the text had 1 or 3 entries. This is what corrected the law.
+- The log of asks for three changes of the text had 1 or 3 entries. This is why law 3 has its condition.
 - A lost letter is safe and stuck. So `Tells` is for a port. A network needs an alarm that sends again, and `viewtree::live` has one.
 
 The two forms of `Tells` were then played side by side, on the same orders. All compiles that finished, and all turns after which the person has neither a page
@@ -480,7 +488,7 @@ the module's memory. The message itself is made by the browser and by JavaScript
 held note costs no message. `Tells` compares and clones, so it stays on the page's side. If a worklet ever tells a newest value, its value must be `Copy`.
 
 **A text.** `due` compares two strings, and copies the text twice for each compile: one for the letter, one to keep. `read` copies it once more, for
-`Said`. Today it is copied for the compile and comes back with the answer. It comes back no more. For `Complete` and `Hover` it still goes there.
+`Said`. Before `Tells` it was copied for the compile and came back with the answer. For `Complete` and `Hover` it still does.
 
 **A store.** The worker works a reading out when a letter may leave, for each page that wants it. What crosses is
 copied, and reading the copy is work on the page's thread. If a reading is large, that cost is real. It must be measured in piece 5 before anything is done about it.
@@ -509,7 +517,7 @@ change what else that page may embed. No measurement asks for it.
 ## The simulator
 
 `sourcefield` does not need it. It is one `Machine` with a wire of its own, and `simulator` runs whole programs of `prosopon` in a `World`. Its law
-runs in its own tests, over every order of few turns, as the trial does.
+runs in its own tests, over every order of few turns (`clocked::laws::every_order`), as the trial does.
 
 Piece 5 needs it, because its pages are such programs and its store is one. For threads the simulator then needs:
 
@@ -542,7 +550,7 @@ For `sourcefield`, steps 2 and 3 of the work. The looper and piece 5 write their
   and the next text starts a new worker.
 - **The page was held and wakes.** The page of the newest text, after at most one compile more. A good worker is not stopped for the time of the hold.
 - **Undone.** Undo gives a text as typing does. If the page of that text still stands, it is right again at once, as today. If the text comes back while its own
-  compile is under way, its page shows when that compile ends, as today, and it is not compiled again. If that compile fails, the line says so, and typing tries again.
+  compile is under way, its page shows when that compile ends, as today, and it is not compiled again. If that compile fails, the line says so, and the text is tried again once another text was answered between.
 
 ## The questions before a new concept
 
@@ -552,7 +560,7 @@ For `sourcefield`, steps 2 and 3 of the work. The looper and piece 5 write their
 2. **Already there.** `Sends<T, 1>` has the permission only. `clocked::latest` is for two runners in *one* memory, and its value is `Copy`.
 3. **Law.** Laws 2, 7 and 8 above, over every order of turns.
 4. **By construction.** "Something newer waits" is not stored, so it cannot be wrong. Two letters on the way cannot be written, and neither can a number without its value.
-5. **What goes.** `enum Worker`; the text in `Compiled`; in applications, the two flags.
+5. **What goes.** `enum Worker` and the text in `Compiled`, which are gone; in applications, the two flags.
 6. **Language.** No sum of commands hides here.
 
 `away` is no new concept. It is `sourcework.client` with its three facts about the typesetter as arguments, and `client` goes.
@@ -578,8 +586,7 @@ Refused, with the form that was tried:
 
 **Behaviour.** For the person nothing gets more complicated, and nothing gets slower. A text that came back while its compile was under way, and whose compile fails, is tried once and not twice.
 
-**Code.** One state fewer in `sourcefield`, and one script for all workers that answer asks. `Said { source, said }` stays, so its tests read as they do now, except that
-a `Compiled` names a number and not its text. More complicated: the rule about `due` in the step of an answer, which an author must know.
+**Code.** One state fewer in `sourcefield`, and after step 3 one script for all workers that answer asks. `Said { source, said }` stays, and a `Compiled` names a number and not its text. More complicated: the rule about `due` in the step of an answer, which an author must know.
 
 ## What is taken, and what is left
 
@@ -606,10 +613,10 @@ a `Compiled` names a number and not its text. More complicated: the rule about `
 
 ## The order of the work
 
-1. This note. Then stop until it is read.
-2. `Tells` and `Versioned` in `clocked::port`, with laws 2, 7 and 8 over every order of few turns; `sourcefield` on them; `enum Worker` goes. The host still
-   sends `Unanswered`, so nothing in it changes but the number in place of a text. The sentence in `design-machines.md` §4 about `N = 1` is then half true.
-   That file belongs to another session, so that session corrects it.
+1. Done: this note.
+2. Done: `Tells` and `Versioned` in `clocked::port`, with laws 2, 7 and 8 over every order of few turns; `sourcefield` on them; `enum Worker` is gone. The host still
+   sends `Unanswered`, so nothing in it changed but the number in place of a text.
+   `design-machines.md` §4 has still to name `Tells` where it says `N = 1`. That file belongs to another session.
 3. `away` in the place of `sourcework.client`, with the limit for loading, the end of a worker that could not load, and the hold; the simulator's two ways and its move, for piece 5.
 4. The looper, in its repository. Piece 5, in the store, after its pieces 4 and 2.
 
