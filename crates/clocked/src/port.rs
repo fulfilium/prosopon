@@ -1,10 +1,14 @@
-//! A queue whose two ends are in two memories, as a page and the audio thread of a browser are. Between them is a port,
-//! which carries bytes, keeps their order and loses none. It has no capacity and tells nobody when it is full.
+//! A queue and a newest value whose two ends are in two memories, as a page and the audio thread of a browser are. Between
+//! them is a port, which carries messages, keeps their order and loses none. It has no capacity and tells nobody when it is
+//! full.
 //!
-//! The reader's memory has the whole of a [`Queue`](crate::Queue): whoever hears the port pushes each value that comes.
+//! **Every value counts: a queue.** The reader's memory has the whole of a [`Queue`](crate::Queue): whoever hears the port pushes each value that comes.
 //! The writer has [`Sends`], which is the two counts of a queue's writer, with the count of values popped as the port last
 //! told it ([`Write::popped`](crate::Write::popped)). That count is late and never too high, so the queue has a place for
 //! every value sent, and what the reader pops is what was sent, in order.
+//!
+//! **Only the newest counts.** The writer has [`Tells`]. The reader has no type: every letter that comes is news, and it
+//! answers each with the letter's number.
 
 use std::marker::PhantomData;
 
@@ -71,8 +75,7 @@ impl<T, const N: usize> Default for Sends<T, N> {
 }
 
 impl<T: Crosses, const N: usize> Sends<T, N> {
-    /// Permission to send one value, unless `N` are not known to be popped. One dropped unused sends nothing. With one
-    /// place, a writer that makes its value when it has the permission sends the latest.
+    /// Permission to send one value, unless `N` are not known to be popped. One dropped unused sends nothing.
     pub fn reserve(&mut self) -> Option<Permission<'_, T, N>> {
         ((self.sent.wrapping_sub(self.popped) as usize) < N).then_some(Permission { end: self })
     }
@@ -99,6 +102,91 @@ impl<T: Crosses, const N: usize> Permission<'_, T, N> {
     }
 }
 
+/// A value and the number of the letter that carries it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Versioned<T> {
+    pub at: u64,
+    pub value: T,
+}
+
+/// The writer of a newest value for one reader in another memory. It is a plain value, as [`Sends`] is. At most one letter
+/// is on its way: a value that comes meanwhile waits, and a newer one takes its place.
+///
+/// A program that uses an answer only while it is about the value now has to call [`due`](Self::due) in the step of each
+/// answer. The value that was answered last is never due, so without that call a value that was left and came back can wait
+/// for ever.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tells<T> {
+    value: T,
+    way: Way<T>,
+}
+
+/// The last letter, and whether it was answered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Way<T> {
+    Read(Versioned<T>),
+    Sent(Versioned<T>),
+}
+
+impl<T: Clone + PartialEq> Tells<T> {
+    /// What both ends begin with. It counts as letter 0, answered, and is not sent.
+    pub fn new(value: T) -> Self {
+        Self {
+            way: Way::Read(Versioned {
+                at: 0,
+                value: value.clone(),
+            }),
+            value,
+        }
+    }
+
+    pub fn set(&mut self, value: T) {
+        self.value = value;
+    }
+
+    /// The value now.
+    pub fn value(&self) -> &T {
+        &self.value
+    }
+
+    /// The letter to send: none while one is on its way, or when the last answer was about this value.
+    #[must_use = "the letter counts as sent"]
+    pub fn due(&mut self) -> Option<Versioned<T>> {
+        let Way::Read(last) = &self.way else {
+            return None;
+        };
+        if last.value == self.value {
+            return None;
+        }
+        let letter = Versioned {
+            at: last.at + 1,
+            value: self.value.clone(),
+        };
+        self.way = Way::Sent(letter.clone());
+        Some(letter)
+    }
+
+    /// The reader answered letter `at`, or can never answer it: the value that the answer is about. None, and no change,
+    /// for any letter but the one on its way.
+    pub fn read(&mut self, at: u64) -> Option<T> {
+        let Way::Sent(letter) = &self.way else {
+            return None;
+        };
+        if letter.at != at {
+            return None;
+        }
+        let letter = letter.clone();
+        self.way = Way::Read(letter.clone());
+        Some(letter.value)
+    }
+}
+
+impl<T: Clone + PartialEq + Default> Default for Tells<T> {
+    fn default() -> Self {
+        Self::new(T::default())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::VecDeque;
@@ -106,7 +194,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
-    use crate::{Clock, Runner, queue};
+    use crate::{Clock, Runner, laws, queue};
 
     struct Port;
     impl Clock for Port {}
@@ -173,6 +261,129 @@ mod tests {
         }
         prop_assert_eq!(popped, sent);
         Ok(())
+    }
+
+    /// A turn of a page that tells its value to a function in another memory.
+    #[derive(Clone, Copy, Debug)]
+    enum Told {
+        Set(u8),
+        Frame,
+        /// The function hears the oldest letter and answers it.
+        There,
+        /// The page hears the oldest answer.
+        Back,
+        /// The function's thread ends. The page hears that the open letter has no answer, and still hears what the thread
+        /// said before.
+        Gone,
+    }
+
+    /// What the page knows of a value: the function's answer to it, or that there is none.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Known {
+        Answer(u8),
+        CouldNot(u8),
+    }
+
+    #[derive(Clone)]
+    struct Page {
+        value: Tells<u8>,
+        known: Known,
+        there: VecDeque<Versioned<u8>>,
+        back: VecDeque<Versioned<u8>>,
+        /// The letter that has no answer yet.
+        open: Option<Versioned<u8>>,
+        /// The last letter that was answered.
+        answered: Versioned<u8>,
+    }
+
+    impl Page {
+        fn new() -> Self {
+            Self {
+                value: Tells::new(0),
+                known: Known::Answer(0),
+                there: VecDeque::new(),
+                back: VecDeque::new(),
+                open: None,
+                answered: Versioned { at: 0, value: 0 },
+            }
+        }
+
+        fn send(&mut self) {
+            if let Some(letter) = self.value.due() {
+                assert_eq!(self.open, None, "one letter at a time");
+                assert_ne!(
+                    letter.value, self.answered.value,
+                    "what was answered last is not sent"
+                );
+                assert_eq!(letter.at, self.answered.at + 1);
+                self.open = Some(letter.clone());
+                self.there.push_back(letter);
+            }
+        }
+
+        fn hear(&mut self, at: u64, known: impl Fn(u8) -> Known) {
+            let before = self.value.clone();
+            match self.value.read(at) {
+                Some(about) => {
+                    self.answered = Versioned { at, value: about };
+                    assert_eq!(self.open.take().as_ref(), Some(&self.answered));
+                    if about == *self.value.value() {
+                        self.known = known(about);
+                    }
+                }
+                None => {
+                    assert!(self.open.as_ref().is_none_or(|open| open.at != at));
+                    assert_eq!(self.value, before);
+                }
+            }
+            self.send();
+        }
+
+        fn play(&mut self, turn: Told) {
+            match turn {
+                Told::Set(value) => self.value.set(value),
+                Told::Frame => self.send(),
+                Told::There => self.back.extend(self.there.pop_front()),
+                Told::Back => {
+                    if let Some(answer) = self.back.pop_front() {
+                        self.hear(answer.at, |_| Known::Answer(answer.value));
+                    }
+                }
+                Told::Gone => {
+                    self.there.clear();
+                    if let Some(open) = self.open.clone() {
+                        self.hear(open.at, Known::CouldNot);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Over every order of turns: one letter at a time is on its way, the value that was answered last is not sent, an
+    /// answer is about the value of its letter, and once everything has arrived the page has the answer for the value
+    /// now, as with the function in its own memory, or knows that the function could not.
+    #[test]
+    fn a_newest_value_ends_as_in_one_memory() {
+        use Told::{Back, Frame, Gone, Set, There};
+        laws::every_order(
+            &Page::new(),
+            &[Set(0), Set(1), Set(2), Frame, There, Back, Gone],
+            6,
+            &Page::play,
+            &mut |page, turns| {
+                let mut end = page.clone();
+                for turn in [Frame, There, Back].repeat(turns.len() + 1) {
+                    end.play(turn);
+                }
+                let now = *end.value.value();
+                let gone = turns.iter().any(|turn| matches!(turn, Gone));
+                assert!(
+                    end.known == Known::Answer(now) || gone && end.known == Known::CouldNot(now),
+                    "{turns:?} ends with {:?} for {now}",
+                    end.known
+                );
+            },
+        );
     }
 
     proptest! {

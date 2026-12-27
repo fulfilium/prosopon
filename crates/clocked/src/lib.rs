@@ -28,7 +28,7 @@ pub use fixed::{Alpha, Due, Fixed};
 pub use keyed::Keyed;
 pub use lanes::{Lanes, Scalar, Together};
 pub use pool::{Id, Pool};
-pub use port::{Crosses, Permission, Sends};
+pub use port::{Crosses, Permission, Sends, Tells, Versioned};
 pub use timed::Timed;
 use wiring::{Answers, Hears, Placed, Wire};
 pub use wiring::{Delay, Wiring};
