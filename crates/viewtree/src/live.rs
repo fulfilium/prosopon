@@ -330,6 +330,8 @@ struct Running<S: Shared> {
     kept: BTreeSet<ObjectKey>,
     /// The person's writes that no holder has.
     unsaved: BTreeSet<ObjectKey>,
+    /// The person's writes that go out only when the device ends a wait that is over.
+    held_back: BTreeSet<ObjectKey>,
     /// The heads that what the page shows stands at. A write is made over them.
     saw: replica::Heads,
     /// What each holder is told, kept with the reading it was made with.
@@ -348,6 +350,7 @@ impl<S: Shared> Clone for Running<S> {
             unanswered: self.unanswered.clone(),
             kept: self.kept.clone(),
             unsaved: self.unsaved.clone(),
+            held_back: self.held_back.clone(),
             saw: self.saw.clone(),
             telling: self.telling.clone(),
             offered: self.offered.clone(),
@@ -376,6 +379,7 @@ impl<S: Shared> Live<S> {
             unanswered: BTreeSet::new(),
             kept: BTreeSet::new(),
             unsaved: BTreeSet::new(),
+            held_back: BTreeSet::new(),
             saw: replica::Heads::new(),
             telling: BTreeMap::new(),
             offered: None,
@@ -537,7 +541,9 @@ impl<S: Shared> Running<S> {
     fn waits(&self) -> Option<&str> {
         match self.device.fault() {
             Some(Fault::Garbled) => Some(UNREAD),
-            Some(Fault::Refused(why)) if !self.unsaved.is_empty() => Some(why.words()),
+            Some(Fault::Refused(why)) if !self.unsaved.is_empty() || !self.held_back.is_empty() => {
+                Some(why.words())
+            }
             Some(Fault::Away | Fault::Refused(_)) | None => {
                 self.refusal().or_else(|| match self.network() {
                     Network::Online => None,
@@ -565,11 +571,11 @@ impl<S: Shared> Running<S> {
         told.chain(undo).chain(waits)
     }
 
-    /// Whether no device takes what it is given.
+    /// Whether no device takes what it is given. One that is asked again after it refused may take it.
     fn alone(&self) -> Result<bool, String> {
         let letters = S::store(&self.replica).letters()?;
         Ok(!letters.contains_key(&Holder::Device)
-            || matches!(self.device.fault(), Some(Fault::Refused(_))))
+            || matches!(self.device, Line::Rests(Fault::Refused(_))))
     }
 
     /// Reads the shared parts again from the replica, what to send, and whether the undoable writes still stand.
@@ -607,6 +613,11 @@ impl<S: Shared> Running<S> {
         self.unanswered = writes.that(|standing| !standing.settled());
         self.kept = writes.that(Standing::kept);
         self.unsaved = writes.that(|standing| !standing.saved());
+        self.held_back = if store.waits().is_empty() {
+            writes.that(Standing::waits)
+        } else {
+            BTreeSet::new()
+        };
         let tell = |(holder, letter)| {
             let syncing = match &holder {
                 // The device computes nothing.

@@ -110,6 +110,12 @@ impl Standing {
         self.device == Kept::Has
     }
 
+    /// Another holder is not told of it yet, on purpose.
+    #[must_use]
+    pub fn waits(&self) -> bool {
+        self.others.values().any(|said| *said == Said::Waits)
+    }
+
     /// Some holder has it, so nothing is lost when the page is closed.
     #[must_use]
     pub fn saved(&self) -> bool {

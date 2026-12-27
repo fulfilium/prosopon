@@ -368,7 +368,7 @@ impl Believes<Signed> for People {
             }
             // Only the device signs for this person.
             Line::Signed { .. } => Ok(Joined::Took),
-            // Another person's device can let go of what this one keeps.
+            // Only the device says what it holds no more.
             Line::Gone { .. } => Ok(Joined::Brought),
         }
     }

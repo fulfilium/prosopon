@@ -106,7 +106,7 @@ impl<E: Schema, P: Proves> Objects<E, P> {
     pub(crate) fn offered(&self) -> Cow<'_, Dag<E>> {
         let mut without = self.unsigned.clone();
         if !without.is_empty() {
-            // This person's key is not the only one that signs whose their key is.
+            // Another key may have signed the object that says whose this key is.
             for signed in self.held().held().filter_map(|(_, object)| signs(object)) {
                 without.remove(&signed);
             }

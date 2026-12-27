@@ -322,6 +322,7 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
                     }
                 }
                 Some(Note::Waits(_, writes)) => {
+                    // Also a mark that is over: a letter from before its end can put it back, and then it is replaced again.
                     self.kept.insert(Hash::of_bytes(thing.bytes()));
                     self.kept.extend(writes);
                 }

@@ -99,7 +99,7 @@ impl Waits {
         self.writes(|stage| stage == Stage::Ended(End::Back))
     }
 
-    /// Those that have no root of their own.
+    /// All but those that went out.
     pub(crate) fn marked(&self) -> BTreeSet<Hash> {
         self.writes(|stage| stage != Stage::Ended(End::Out))
     }
