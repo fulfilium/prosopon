@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PHONE, SHOTS, suite } from "../harness/harness";
 import type { Page } from "../harness/cdp";
+import stay from "../src/prosopon/stay";
 import { serve } from "./apps";
 
 const app = await suite("example", PHONE);
@@ -940,7 +941,7 @@ const listens = (tab: Page): Promise<unknown> => tab.evaluate(`{
 const answersAt = (tab: Page): Promise<number> => tab.evaluate(`posted.filter((letter) => letter.includes("Answers(")).length`);
 const undo = `[...document.querySelectorAll("button")].find((b) => b.checkVisibility() && b.textContent.trim() === "Undo")`;
 /** An answer waits for ten seconds. */
-const waits = (): Promise<void> => new Promise((done) => setTimeout(done, 11_000));
+const waits = (ms = 11_000): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
 app.scene("an answer that is taken back in time never reaches the desk", async () => {
   await atTheDesk();
@@ -973,10 +974,27 @@ app.scene("two answers in a row can both be taken back, the later one first", as
   await app.page.waitFor(`${answered} === 1`);
   await app.page.waitFor(undo);
   await shows("14-the-first-can-still-be-taken-back");
+  await waits(stay.WINDOW_MS);
   await app.page.clickNode(undo);
   await app.page.waitFor(`${answered} === 0`);
   await waits();
   assert.equal(await answersAt(app.page), 0);
+});
+
+app.scene("a double tap on Undo takes back the later of two answers and not the other", async () => {
+  const answered = `document.querySelector("#root").innerText.split("You said yes").length - 1`;
+  await atTheDesk();
+  await app.page.waitFor(words(RENT));
+  await listens(app.page);
+  await app.page.clickNode(yes);
+  await app.page.waitFor(`${answered} === 1`);
+  await app.page.clickNode(yes);
+  await app.page.waitFor(`${answered} === 2`);
+  await app.page.waitFor(undo);
+  // Twice in one task, each tap on the Undo that then stands there.
+  await app.page.evaluate(`[1, 2].forEach((detail) => (${undo}).dispatchEvent(new MouseEvent("click", { bubbles: true, detail })))`);
+  await app.page.waitFor("posted.some((letter) => letter.includes('Answers('))");
+  assert.equal(await app.page.evaluate(answered), 1);
 });
 
 app.scene("an answer goes to the desk when its wait is over, and then nobody offers to take it back", async () => {
