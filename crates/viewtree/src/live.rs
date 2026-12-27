@@ -146,6 +146,7 @@ pub enum Fault<W> {
     Garbled,
     /// It takes nothing of the letter that it has to take now. What it brings is still heard, and does not end this. It
     /// ends when the holder takes a letter, or when nothing is left to give it, such as after another tab gave it all.
+    /// A later fault, such as a lost connection, takes its place.
     Refused(W),
 }
 
