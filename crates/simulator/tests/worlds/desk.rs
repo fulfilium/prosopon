@@ -426,16 +426,25 @@ pub struct Closed {
     pub says: Says,
 }
 
-/// The server. The store and the devices are in a backup, and what was paid out is not: the bank knows it.
+/// The server. The store, what it refused and the devices are in a backup, and what was paid out is not: the bank knows
+/// it.
 #[derive(Clone)]
 pub struct Server {
     shelf: Shelf<Desk>,
     runs: u8,
     admitted: BTreeSet<Who>,
-    saved: Option<(Vec<Thing>, BTreeSet<Who>)>,
+    saved: Backup,
     pub closed: BTreeMap<String, Closed>,
     /// The answers that the desk refused, and why. No page hears of them today.
     pub refused: BTreeMap<Hash, String>,
+}
+
+/// What a backup of the desk holds. One that was never made is empty.
+#[derive(Clone, Default)]
+struct Backup {
+    things: Vec<Thing>,
+    admitted: BTreeSet<Who>,
+    refused: BTreeMap<Hash, String>,
 }
 
 /// The shelf of the desk's run of this number, over `things`.
@@ -465,7 +474,7 @@ impl Server {
             shelf: begin(255, Vec::new()),
             runs: 255,
             admitted: BTreeSet::new(),
-            saved: None,
+            saved: Backup::default(),
             closed: BTreeMap::new(),
             refused: BTreeMap::new(),
         }
@@ -475,7 +484,8 @@ impl Server {
         self.shelf.held().holds(name)
     }
 
-    /// Judges each answer that was not judged. An answer counts over what its writer saw, which is what it rests on.
+    /// Judges each answer that was not judged. An answer counts over what its writer saw, which is what it rests on. One
+    /// that rests on a refused answer is refused in the same words.
     fn judge(&mut self) {
         let writes = self
             .shelf
@@ -493,12 +503,15 @@ impl Server {
                 continue;
             };
             let seen = held.closure(change.deps.iter().copied());
+            let under = self.refused.iter().find(|(name, _)| seen.contains(name));
+            let under = under.map(|(_, words)| words.clone());
             let seen = amount(
                 &id,
                 writes.iter().filter(|write| seen.contains(&write.name)),
             );
             let refused = match (self.closed.get(&id), amount(&id, &writes)) {
                 (Some(closed), _) if closed.by == write.name => continue,
+                _ if let Some(words) = under => words,
                 (Some(_), _) => "This request was answered before.".to_owned(),
                 (None, Some(now)) if seen == Some(now) => {
                     let by = write.name;
@@ -618,14 +631,18 @@ impl World for Server {
                 let mut letters = self.shelf.letters().expect("the desk reads its store");
                 let whole = letters.remove(&Holder::Device).unwrap_or_default();
                 let things = whole.into_iter().map(|root| root.thing).collect();
-                self.saved = Some((things, self.admitted.clone()));
+                self.saved = Backup {
+                    things,
+                    admitted: self.admitted.clone(),
+                    refused: self.refused.clone(),
+                };
             }
             Happen::Restores => {
-                let (things, admitted) = self.saved.clone().unwrap_or_default();
+                let saved = self.saved.clone();
                 self.runs -= 1;
-                self.shelf = begin(self.runs, things);
-                self.admitted = admitted;
-                self.refused.clear();
+                self.shelf = begin(self.runs, saved.things);
+                self.admitted = saved.admitted;
+                self.refused = saved.refused;
                 self.judge();
             }
         }

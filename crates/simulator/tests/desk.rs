@@ -236,6 +236,32 @@ fn opens_as_it_was(system: System<Server>, schedule: &[MoveOf<Server>]) {
     assert_eq!(shown(system.model(Phone)), &was);
 }
 
+/// Law 9. When everything has arrived, a request that is open can be answered, whatever was refused before.
+fn can_be_answered(system: System<Server>, schedule: &[MoveOf<Server>]) {
+    let mut end = ends(system.run(schedule.iter().cloned()));
+    let asked: Vec<_> = ["rent", "tea"]
+        .into_iter()
+        .filter(|id| shown(end.model(Phone)).contains_key(*id))
+        .collect();
+    for id in asked {
+        if !end.world().closed.contains_key(id) {
+            end = end.run([Act(Phone, Answers(id, Yes, 100_000))]).settle();
+        }
+        let closed = &end.world().closed;
+        assert!(closed.contains_key(id), "{id} is open for good");
+    }
+}
+
+/// Law 10. An answer that was refused, and whose page has had time to hear of it, closes no request later.
+fn stays_refused(system: System<Server>, before: &[MoveOf<Server>], after: &[MoveOf<Server>]) {
+    let told = system.run(before.iter().cloned()).settle();
+    let refused: BTreeSet<_> = told.world().refused.keys().copied().collect();
+    let end = ends(told.run(after.iter().cloned()));
+    for (id, closed) in &end.world().closed {
+        assert!(!refused.contains(&closed.by), "{id} was closed by a no");
+    }
+}
+
 proptest! {
     // Each run signs and checks some dozens of letters. `PROPTEST_CASES` still asks for more.
     #![proptest_config(ProptestConfig::with_cases(ProptestConfig::default().cases / 16))]
@@ -272,7 +298,7 @@ proptest! {
     }
 }
 
-/// The three laws below fail today, each with the shortest schedule that shows it. `docs/kept-signed-judged.md` says
+/// The laws below fail today, each with the shortest schedule that shows it. `docs/kept-signed-judged.md` says
 /// what is missing. When the library has it, each becomes a law of any schedule, as those above.
 #[test]
 #[should_panic(expected = "Laptop")]
@@ -302,6 +328,42 @@ fn what_was_taken_back_at_once_arrives() {
         Act(Phone, TakesBack(2)),
     ];
     takes_back(asked(), &back);
+}
+
+/// The page does not hear of the refusal, so it still shows the first answer and takes no other.
+#[test]
+#[should_panic(expected = "rent is open for good")]
+fn a_request_whose_answer_was_refused_cannot_be_answered_again() {
+    let old = [
+        Happens(Asks("rent", 2)),
+        Act(Phone, Answers("rent", Yes, 1)),
+    ];
+    can_be_answered(asked(), &old);
+}
+
+/// The page takes a second answer here, over the right amount. It rests on the first, and is refused with it.
+#[test]
+#[should_panic(expected = "rent is open for good")]
+fn a_second_answer_rests_on_the_refused_one() {
+    let old = [
+        Happens(Asks("rent", 2)),
+        Act(Phone, Answers("rent", Yes, 1)),
+        Act(Phone, TakesBack(2)),
+    ];
+    can_be_answered(asked(), &old);
+}
+
+/// The desk forgets with its store that it said no, and the amount is again what it was when the answer was given.
+#[test]
+#[should_panic(expected = "rent was closed by a no")]
+fn a_desk_from_a_backup_pays_what_it_refused() {
+    let before = [
+        Happens(Saves),
+        Happens(Asks("rent", 2)),
+        Act(Phone, Answers("rent", Yes, 1)),
+    ];
+    let after = [Happens(Restores), Wait(1), Happens(Asks("rent", 1))];
+    stays_refused(asked(), &before, &after);
 }
 
 /// The one answer that the phone's page has, where it stands, and where the page has the desk.
