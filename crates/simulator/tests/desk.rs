@@ -11,6 +11,7 @@ use desk::Who::{Laptop, Phone, Tab};
 use desk::{PLACES, Server, Who, shown};
 use prodrome::event::Hash;
 use proptest::prelude::*;
+use prosopon::Keeping;
 use prosopon_example::desk::Says::{No, Yes};
 use prosopon_example::desk::{UNKNOWN, WAIT};
 use prosopon_store::office::Verdict;
@@ -42,6 +43,10 @@ fn any() -> impl Strategy<Value = Schedule> {
         1 => happens.prop_map(Happens),
     ];
     schedules(PLACES, own, 40)
+}
+
+fn keeping() -> impl Strategy<Value = Keeping> {
+    prop::sample::select(&[Kept, Unkept(NoRoom), Unkept(Barred)] as &'static [_])
 }
 
 /// Both devices are admitted, there is one request, and every page has read it.
@@ -118,8 +123,15 @@ fn arrives(system: System<Server>, schedule: &[MoveOf<Server>]) {
     let mut system = system;
     for happens in schedule {
         let (after, taken) = step(system, happens.clone());
-        back.extend(taken);
         system = after;
+        // One that a page shows again after it was taken back there is an answer again.
+        back.retain(|(name, who)| {
+            let open = system.pages().any(|(open, _)| open == *who);
+            !open || !standings(&system, *who).contains_key(name)
+        });
+        if let Act(who, _) = happens {
+            back.extend(taken.into_iter().map(|name| (name, *who)));
+        }
         let whos: Vec<_> = system.pages().map(|(who, _)| who).collect();
         for who in whos {
             let has = standings(&system, who)
@@ -129,6 +141,7 @@ fn arrives(system: System<Server>, schedule: &[MoveOf<Server>]) {
         }
     }
     let end = ends(system);
+    let back = back.into_iter().map(|(name, _)| name).collect();
     for name in kept.difference(&back) {
         assert!(end.world().verdict(name).is_some(), "{name} was kept");
     }
@@ -211,34 +224,53 @@ fn step(system: System<Server>, happens: MoveOf<Server>) -> (System<Server>, BTr
     (system, back)
 }
 
-/// Law 5. The desk never acts on an answer that was taken back. An answer comes back to the pages of its device when
-/// the device had let it out before it heard that it was taken back: another tab ended the wait, or the page died before
-/// it could say so.
+/// Law 5. An answer that was taken back never reaches the desk while the page that took it back stays open and no other
+/// tab of its device can have ended the wait. In every other order the desk has it only if the pages show it again.
 fn takes_back(mut system: System<Server>, schedule: &[MoveOf<Server>]) {
-    let mut back = BTreeSet::new();
-    let mut again = BTreeSet::new();
-    for happens in schedule
-        .iter()
-        .cloned()
-        .chain(PLACES.iter().map(|&who| Open(who)))
-    {
+    let tabs = |who| match who {
+        Phone | Tab => vec![Phone, Tab],
+        Laptop => vec![Laptop],
+    };
+    let mut back = Vec::new();
+    let mut never = BTreeMap::<Hash, Who>::new();
+    for happens in schedule.iter().cloned() {
+        if let Open(who) | Close(who) = happens {
+            never.retain(|_, of| !tabs(*of).contains(&who));
+        }
+        let by = match happens {
+            Act(who, _) => Some(who),
+            _ => None,
+        };
         let (after, taken) = step(system, happens);
         system = after;
-        let has = system.pages();
-        let has: BTreeSet<_> = has
-            .flat_map(|(who, _)| standings(&system, who).into_keys())
-            .collect();
-        again.extend(back.intersection(&has).copied());
-        back.extend(taken);
+        let Some(who) = by else { continue };
+        back.extend(taken.iter().map(|name| (*name, who)));
+        let open = system.pages().filter(|(of, _)| tabs(who).contains(of));
+        if open.count() == 1 {
+            never.extend(taken.into_iter().map(|name| (name, who)));
+        }
     }
     let end = ends(system);
-    for name in back.difference(&again) {
-        assert!(end.world().verdict(name).is_none(), "the desk has {name}");
+    for (name, who) in back {
+        if end.world().verdict(&name).is_none() {
+            continue;
+        }
+        assert!(!never.contains_key(&name), "the desk has {name}");
+        for tab in tabs(who) {
+            let shows = standings(&end, tab).contains_key(&name);
+            assert!(shows, "the desk has {name}, and {tab:?} does not say so");
+        }
     }
 }
 
 /// Law 5 for the person: Undo takes an answer back at once for as long as the wait lasts, on a page that stays in view.
-fn can_be_taken_back(system: System<Server>, schedule: &[MoveOf<Server>], after: u32) {
+/// It does so whatever the device answers then, and beside another tab that nobody looks at.
+fn can_be_taken_back(
+    system: System<Server>,
+    schedule: &[MoveOf<Server>],
+    after: u32,
+    [given, undone]: [Keeping; 2],
+) {
     let system = ends(system.run(schedule.iter().cloned()));
     let Some(id) = ["rent", "tea"].into_iter().find(|id| {
         let asked = shown(system.model(Phone)).get(*id);
@@ -248,7 +280,8 @@ fn can_be_taken_back(system: System<Server>, schedule: &[MoveOf<Server>], after:
     };
     let was = shown(system.model(Phone)).clone();
     let before = standings(&system, Phone);
-    let system = system.run([Close(Tab), Show(Phone), Act(Phone, Answers(id, Yes))]);
+    let answers = Act(Phone, Answers(id, Yes));
+    let system = system.run([Hide(Tab), Show(Phone), Device(Phone, given), answers]);
     let given: Vec<_> = standings(&system, Phone)
         .into_keys()
         .filter(|name| !before.contains_key(name))
@@ -256,7 +289,8 @@ fn can_be_taken_back(system: System<Server>, schedule: &[MoveOf<Server>], after:
     let [name] = given.as_slice() else {
         panic!("one answer was given: {given:?}");
     };
-    let system = system.run([Wait(after), Act(Phone, TakesBack)]);
+    let undoes = [Wait(after), Device(Phone, undone), Act(Phone, TakesBack)];
+    let system = system.run(undoes);
     assert_eq!(shown(system.model(Phone)), &was);
     let end = ends(system);
     assert!(end.world().verdict(name).is_none(), "the desk has {name}");
@@ -403,9 +437,13 @@ proptest! {
     }
 
     #[test]
-    fn an_answer_can_be_taken_back_while_it_waits(schedule in any(), after in 0..WAIT) {
-        can_be_taken_back(System::new(Server::new()), &schedule, after);
-        can_be_taken_back(asked(), &schedule, after);
+    fn an_answer_can_be_taken_back_while_it_waits(
+        schedule in any(),
+        after in 0..WAIT,
+        keeping in [keeping(), keeping()],
+    ) {
+        can_be_taken_back(System::new(Server::new()), &schedule, after, keeping);
+        can_be_taken_back(asked(), &schedule, after, keeping);
     }
 
     #[test]
