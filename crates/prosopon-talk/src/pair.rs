@@ -10,6 +10,7 @@ use prodrome::literal::{Datetime, Value, print_literal};
 use prodrome::schema::Schema as _;
 use prodrome::sign::{PublicKey, Secret};
 use prodrome_json::FromJson;
+use prosopon_store::run::Run;
 use prosopon_store::shelf::Recorded;
 use prosopon_store::signed::{Shelf, Writer, added};
 use viewtree::Moment;
@@ -169,9 +170,11 @@ impl Pair {
     pub(crate) fn shelf(
         &self,
         side: Side,
+        run: Run,
         objects: Vec<Envelope<Declared>>,
     ) -> Result<Shelf<Said>, String> {
         let writer = Writer {
+            run,
             actor: actor(side)?,
             secret: self.secret(side).clone(),
             root: self.root.public(),

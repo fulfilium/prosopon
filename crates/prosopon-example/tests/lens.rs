@@ -5,6 +5,7 @@ use proptest::prelude::*;
 use prosopon_example::added::Added;
 use prosopon_example::office::{self, CLOSED};
 use prosopon_example::tasks::{Event, Tasks, vocabulary};
+use prosopon_store::run::Run;
 use prosopon_store::shelf::{Shelf, server};
 use viewtree::laws::lens;
 use viewtree::replica::{Folds, Store as _};
@@ -29,8 +30,8 @@ fn event() -> impl Strategy<Value = Event> {
 proptest! {
     #[test]
     fn law_h_for_added(log in prop::collection::vec(event(), 0..6), id in "[a-z]{1,4}") {
-        let mut office = office::open().expect("an office");
-        let mut other = Shelf::<Tasks>::new(&vocabulary().expect("admits"), "bea", EPOCH, &office.frame(&[]).expect("a frame"))
+        let mut office = office::open(Run::from([1; 32])).expect("an office");
+        let mut other = Shelf::<Tasks>::new(&vocabulary().expect("admits"), Run::from([2; 32]), "bea", EPOCH, &office.frame(&[]).expect("a frame"))
             .expect("a shelf");
         for (at, event) in log.iter().enumerate() {
             other.seal(event, at as u64).expect("a write seals");
@@ -43,7 +44,7 @@ proptest! {
         );
         let written = other.letters().expect("a letter")[&server()].0.prints.clone();
         office.receive(written).expect("the office takes them");
-        let page = Shelf::<Tasks>::new(&vocabulary().expect("admits"), "ada", EPOCH, &office.frame(&[]).expect("a frame"))
+        let page = Shelf::<Tasks>::new(&vocabulary().expect("admits"), Run::from([2; 32]), "ada", EPOCH, &office.frame(&[]).expect("a frame"))
             .expect("a shelf");
         let add = Event::Add { title: format!("Task {id}"), id };
         prop_assert_eq!(

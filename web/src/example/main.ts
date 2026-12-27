@@ -11,6 +11,7 @@ import effects from "../prosopon/effects"
 import painter from "../prosopon/painter"
 import plain from "../prosopon/plain"
 import awaited from "../prosopon/awaited"
+import seed from "../prosopon/seed"
 import sources from "../prosopon/sources"
 import type { Answer, Fetching, Source } from "../wire/generated/viewtree"
 import init, { AboutPage, DialPage, ExampleOffice, ExamplePage, FilmsPage, LinesPage, TalkPage, dial } from "./example.js"
@@ -67,7 +68,7 @@ await init({ module_or_path: new URL("./example_bg.wasm", import.meta.url) })
 // a page of reads with a 403 and its words, which is how the page shows the server's own refusal; `?answer=held-closed`
 // does so for one of them alone, the number of things held.
 const OFFICE = "/office"
-const office = new ExampleOffice()
+const office = new ExampleOffice(seed.drawn())
 const reach = globalThis.fetch.bind(globalThis)
 let answered = false
 const answeredPaths = new Set<string>()
@@ -94,7 +95,7 @@ const drawn: canvas.Picture = ({ props, wide, high, now, ink }) => dial(props, n
 // time zone. The Lines page keeps its place in the address. The Dial page shows one picture twice: for show, and as
 // a clock, which is a reading. The Films page keeps its place in the address too.
 const PAGES = {
-  example: { make: (flags: string) => new ExamplePage(flags), flags: () => JSON.stringify({ actor: "ada", epoch: Date.now(), store: JSON.parse(office.frame()) }) },
+  example: { make: (flags: string) => new ExamplePage(flags), flags: () => JSON.stringify({ run: seed.drawn(), actor: "ada", epoch: Date.now(), store: JSON.parse(office.frame()) }) },
   about: { make: (flags: string) => new AboutPage(flags), flags: () => JSON.stringify(-new Date().getTimezoneOffset()) },
   lines: { make: (flags: string) => new LinesPage(flags), flags: () => JSON.stringify({ hash: location.hash }), address: sources.address },
   dial: {

@@ -4,13 +4,21 @@
 use prodrome::schema::headed::{Constructors, Event};
 use prosopon::{Device, Thing};
 use prosopon_store::office::Office;
+use prosopon_store::run::Run;
 
 use crate::book::{Book, Entry};
 use crate::seeds::seeds;
 
 /// A box that holds the invented recipes and what the device keeps.
-pub fn open(kept: &[Thing]) -> Result<Office<Book>, String> {
-    let mut office = Office::open(&Constructors::default(), "recipes", "office", 0, seeds())?;
+pub fn open(run: Run, kept: &[Thing]) -> Result<Office<Book>, String> {
+    let mut office = Office::open(
+        &Constructors::default(),
+        run,
+        "recipes",
+        "office",
+        0,
+        seeds(),
+    )?;
     office.receive(texts(kept)?)?;
     Ok(office)
 }
@@ -55,6 +63,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use prodrome::schema::headed::Constructors;
+    use prosopon_store::run::Run;
     use prosopon_store::shelf::{Shelf, server};
     use viewtree::replica::Store as _;
     use viewtree::state::Part as _;
@@ -66,12 +75,18 @@ mod tests {
     /// The stored form of a write reads back as the write: every field, a time left out, and a removal.
     #[test]
     fn the_box_read_from_its_texts_is_the_writes_folded() -> Result<(), String> {
-        let mut office = open(&[])?;
+        let mut office = open(Run::from([1; 32]), &[])?;
         let removal = Change {
             id: "porridge".to_owned(),
             entry: Entry::Remove,
         };
-        let mut tab = Shelf::<Book>::new(&Constructors::default(), "ada", 0, &office.frame(&[])?)?;
+        let mut tab = Shelf::<Book>::new(
+            &Constructors::default(),
+            Run::from([3; 32]),
+            "ada",
+            0,
+            &office.frame(&[])?,
+        )?;
         tab.seal(&removal, 1)?;
         let sent = tab.letters()?[&server()].clone();
         office.send(&serde_json::json!({ "letter": sent, "readings": [] }).to_string())?;
@@ -83,7 +98,10 @@ mod tests {
         let read = office.read::<Book>()?;
         assert_eq!(read, written);
         assert_eq!(read.len(), 2);
-        assert_eq!(open(&things(&sent.0.prints))?.read::<Book>()?, read);
+        assert_eq!(
+            open(Run::from([2; 32]), &things(&sent.0.prints))?.read::<Book>()?,
+            read
+        );
         Ok(())
     }
 }

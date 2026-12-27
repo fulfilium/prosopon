@@ -240,7 +240,7 @@ impl World for Station {
         match *way {}
     }
 
-    fn flags(&self, _: Who, _: &Device, now: i64) -> String {
+    fn flags(&self, _: Who, _: &Device, now: i64, _: usize) -> String {
         now.to_string()
     }
 

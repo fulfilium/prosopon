@@ -7,7 +7,7 @@ export default function init(input: { readonly module_or_path: URL | string }): 
 
 /** The store of record, kept in the page: a page's send in, the answer to it out. */
 export class ExampleOffice {
-  constructor()
+  constructor(run: string)
   frame(): string
   send(body: string): string
   get(path: string): string

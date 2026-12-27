@@ -36,9 +36,9 @@ that this device could not keep.
 join too, and `with(x)` only grows. Opening from the device, hearing another tab and hearing a letter are the same join.
 The order does not matter and a repeat adds nothing.
 
-**The last report is not part of the join.** A report that begins replaces the one before and may report less, because
-a holder can lose its store. The answers after it add their names (`Peer::hear`). The last report decides only what to
-send. `R` decides only what to say. So when a server loses its store, the page sends the
+**What to send is a join too, for each run.** A run is one life of a program, and its reports add up in any order
+(`Peer::hear`). A holder that loses its store is a new run from then on, and may report less. What the living runs
+reported decides only what to send. `R` decides only what to say. So when a server loses its store, the page sends the
 write again, and a message that has arrived does not stop having arrived.
 
 **"Settled" (Elliott)** has no meaning alone. It is `has(h, x)` for a named `h`. In a page with a server, `h` is the
@@ -139,10 +139,13 @@ shelf keeps a proof for each. For another key there is nothing to read.
 **`Recorded` has the way back.** `own` as a reading needs the event out of the stored form, which is
 `Recorded::event`. The law is `event(print(e)) = e`, and it is tested for `Records`.
 
-**A letter says whether it begins or answers.** A line that opens begins, and a line that brings things answers, by the
-Prodrome's `Peer::begin` and `Peer::answer`. A letter that begins is always answered, from its report alone, also with a
-letter that was sent before. So a message that was lost goes when either of the two connects again. An answer to answers
-is not repeated, so the letters end. The shelf keeps no rule of its own here. The laws of the Prodrome are 279 to 281.
+**A letter says whether it begins or answers.** The first letter after a line opens begins, and those after it answer. The
+shelf computes each with the Prodrome's `Peer::begin`, and turns one that follows into an answer. It counts what the line
+took since the other program last began, and sends again what was taken before that. So a message that was lost goes when
+either of the two connects again. A program that the shelf does not list is forgotten when its line opens again, and then
+the message goes with the next letter that comes from there. Each letter that follows says a new name or brings a new
+object, so the letters end. The laws of the Prodrome are 279 to 281, and 285 says that the order in which letters arrive
+does not matter.
 
 **A letter that has no room for everything can still be read.** The keys go first, and each signature goes next to its
 object. A change does not rest on the key that proves it, so in the order of the names alone a first letter could bring

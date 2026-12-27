@@ -43,6 +43,8 @@ pub struct System<W: World> {
     devices: BTreeMap<W::Who, Store>,
     /// By when each rings, and then by which was set first.
     alarms: BTreeMap<(i64, usize), Alarm<W::Who>>,
+    /// How many pages were opened.
+    opened: usize,
     /// How many alarms were ever set.
     set: usize,
     /// What pages are to be told, each after the turn it came from.
@@ -204,6 +206,7 @@ impl<W: World> System<W> {
             places: BTreeMap::new(),
             devices: BTreeMap::new(),
             alarms: BTreeMap::new(),
+            opened: 0,
             set: 0,
             mail: VecDeque::new(),
         }
@@ -732,9 +735,10 @@ impl<W: World> System<W> {
 
     fn start(&mut self, who: W::Who) {
         self.leave(who);
+        self.opened += 1;
         let held = self.held(who);
         let device = self.device(who).open();
-        let flags = self.world.flags(who, &held, self.now);
+        let flags = self.world.flags(who, &held, self.now, self.opened);
         let place = self.place(who);
         let (page, step) = Page::open(flags, &mut place.log);
         place.page = Shown::Open(Box::new(Open {
