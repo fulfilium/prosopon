@@ -2,7 +2,7 @@
 
 Status: built (§9). The functions and their laws are in `components::look`, every part is in roles, the recipe box
 (`web/recipes`) stands in the warm look and the gallery (`web/gallery`) in the default one. The source field still has its own
-boxes.
+boxes. §11 is a design that is not built: what the look takes from the page its rules come from.
 
 ## 1. What a look means
 
@@ -291,4 +291,209 @@ proportion to their distance from white, the 1.2 scale, the dashed rule and the 
 Rust. Nothing depends on that repository.
 
 The looks depart from it in two things. Notes on a tone need Lc 60 and not 75: they are short and stand beside words that
-pass 75. The dashed rule has dashes 4 px long, where typst-design has round dots 6 pt apart.
+pass 75. The dashed rule has square dashes 4 px long, 8 px from one to the next, where typst-design has capsules 6 pt long,
+9 pt from one to the next. §11 ends the second departure.
+
+## 11. What the look learns from its original
+
+Status: designed and drawn, not built. The pictures are drawings: the built pages of today with a stylesheet laid over them.
+
+The rules of §10 were read from a Typst package. Its author has since set a web page with it,
+[resume_typst](https://github.com/bmabsout/resume_typst) (branch `one-source`, `src/design/page.typ` and `page.css`), and that page
+settles things that the package leaves open. Beside it `WARM` is paler where it should be firm, and busier where it should be
+quiet.
+
+### Drawn
+
+In every picture the left of a pair is today and the right is the design.
+
+The recipe box on a phone, by day and by night:
+
+![The list and a recipe, 390 points, light](look-from-page/recipes-390-light.png)
+![The list and a recipe, 390 points, dark](look-from-page/recipes-390-dark.png)
+
+The gallery's rows, sections and talk in `WARM`, on a phone:
+
+![The gallery in WARM, 390 points, light](look-from-page/gallery-390-light.png)
+![The gallery in WARM, 390 points, dark](look-from-page/gallery-390-dark.png)
+
+Wide: [a recipe](look-from-page/recipes-1280.png), [the same by night](look-from-page/recipes-1280-dark.png),
+[the list](look-from-page/recipes-list-1280.png), [the gallery in `WARM`](look-from-page/gallery-1280.png),
+[the same by night](look-from-page/gallery-1280-dark.png).
+
+The gallery stands in `PLAIN`. [On a phone](look-from-page/gallery-plain-390.png) nothing in it changes, by day or by night;
+[on a wide page](look-from-page/gallery-plain-1280.png) a date goes to the end of its title's line.
+
+### What each rule is
+
+A rule is a new value of a role, a new role, or a law on how two roles stand together. All of them fit one of the three.
+
+| Rule of the page | There | `WARM` today | What it is | The design |
+|---|---|---|---|---|
+| a section's title | sans 600, capitals, 0.85 of body, tracking 0.15 em, the strong tone | 0.83, 0.12 em, a lighter tone | values of `heading` | tracking 0.15 em, and by day the strong tone. The size stays the scale's step −1 (0.83): 0.85 is no step, and nobody sees the difference |
+| an entry's title | body's size, 700, ink | 1.10, 500 | values of `item` | step 0, 700 |
+| what stands under it | hangs in by 12 px | no hang | a law on two roles, and one value, `hang` | 12 px, which is `near` and `with` together. `PLAIN` has 0 |
+| when | serif, small capitals, old-style figures, 0.9 of body, muted, at the end of the title's line, never broken | a fact like the others | **a new role**: a sixth voice, `when` | step −½ (0.91), the note's tone |
+| the rule | capsules 8 px long, 4 px thick, 12 px from one to the next, under a section's title | square dashes 4 by 2, every 8 px, between any two rows | a value of the mark, and a law on where it stands | capsules, once, under a section's title |
+| the diamond | may end a line, never starts one | does neither | the law holds already | the shape and the place stay. The tones change |
+| the ramp is for section titles, links and stressed words | not for the page's title | the page's title is on it | the value of `title` | `ink`, in every look |
+
+The page also puts on the ramp the one name that matters in a list of names, and stressed words. No part of ours says either of them today, so
+there is no role to change and none is added.
+
+### Where the design departs from the page
+
+A part that a rule makes worse keeps what it has. Four rules were drawn as the page has them, and changed.
+
+- **The capsules do not stand between rows.** [The first drawing](look-from-page/first-round.png) (left; its sans is a fallback, because the
+  typeface came late) had them there, as the dashes are now. Under a bar they read as a second bar, and in a list of short names they were louder
+  than the names. On the page they stand under section titles alone, where they say "here begins". Between rows space is
+  enough. The rule under a page's head goes too, because the first section draws its own. So a page that is one list has no rule.
+  This is the largest change that a person will see.
+- **On a phone, when is the first thing on the facts' line**, in its own voice. On the page it has a line of its own there. In a list that made
+  every dated row one line taller and told nothing more.
+- **The diamond never ends a line.** One at the end of a line was noise where each fact has its own line, and it made a long
+  fact break.
+- **The diamond keeps its corner.** At this size the page's rounder corner made it a circle.
+
+A measured row keeps the `read` voice for its name. There the number and its bar lead, and a bold name fought them. Its bar and the line
+of `steps` name `title` today and would turn to ink, so they take `heading`.
+
+Quiet tones by day are measured from white, so a mark can be a little lighter than a dim paper. Its edge parts it from the paper then.
+
+By night the page has no design to learn from. The words keep the tones that §3 walks to. The marks take typst-design's quiet
+tones on a dark paper.
+
+### Small capitals need glyphs
+
+The served cut of Source Serif has neither small capitals nor old-style figures, and stops at weight 600. The page's own font lacks
+them too, so its small capitals are capitals that the browser shrinks, thinner than the words beside them. Source Serif itself has both. Cut
+again with both, up to 700, the file is 47,416 bytes where it was 33,888, and the typefaces of `WARM` come to 81,520 bytes from
+67,992. The drawings use that cut. In `PLAIN`, `when` is the note's own voice, so no file is added.
+
+### Who writes the numbers
+
+The same rules are written twice, and the numbers have come apart:
+
+| | typst-design | here |
+|---|---|---|
+| the strong tone | `#6a001a` | `#6b0021` |
+| the pale end of the ramp | chroma 0.02, always | 0.02 at most |
+| quiet tones by day | 3, 10 and 20% from white | 5, 12 and 20% from the paper |
+
+The first line has two causes, and only one is a number.
+
+- **Two ramps.** `Ramp::through` and typst-design's `ramp-from` are one function. Ours was given a colour read off a
+  picture, `oklch(0.335, 0.134, 14)`; theirs is the ramp itself: chroma 0.24 to 0.02, hue 5° to 20°.
+- **Two ways back into sRGB.** The strong tone of that ramp, `oklch(0.30, 0.174, 9.5)`, is outside sRGB. Typst cuts each channel off and
+  shows `#6a001a`. Our `shown` takes chroma away and would show `#5b0020`. So one file of numbers does not make one colour. Ours will cut off each
+  channel as well, because that is the colour of the page. The other tones of the maroon ramp that both have are inside sRGB and come out equal.
+
+**typst-design writes the chosen numbers, in one file, and everything else belongs to nobody.** Typst reads the file with `json()`.
+
+```json
+{
+  "ramp":     { "chroma": [0.24, 0.02], "hue": [5, 20] },
+  "strong":   0.30,
+  "turn":     15,
+  "quiet":    { "fill": 0.03, "rule": 0.10, "line": 0.20, "chroma": 0.35, "dark": 1.6 },
+  "needs":    { "small": [90, 7], "body": [75, 7], "subhead": [60, 4.5], "headline": [45, 3] },
+  "ratio":    1.2,
+  "tracking": 0.15,
+  "weights":  { "section": 600, "entry": 700 },
+  "capsule":  { "long": 2, "thick": 1, "apart": 1 }
+}
+```
+
+The capsule is in units of its own thickness: 3 pt on paper and 4 px here give the same drawing.
+
+| | Which | Who has it |
+|---|---|---|
+| chosen, shared | what the file holds | typst-design |
+| chosen, ours | the two papers, the typefaces, the body's size, the unit, the corners, `Group`, the diamond's shape, `hang` | a `Look` |
+| derived | every tone, every size, every walk to a tone that reads | nobody: no file holds one |
+
+**How it gets here.** We cannot write to that repository, so the first copy is ours: `crates/components/looks/typst-design.json`, beside
+the revision it is meant for. Once typst-design has the file, a change is made there and copied here whole. The contract test that writes
+`tokens.css` reads the copy, parses it once, and writes a Rust module of constants, which it checks as it checks `tokens.css`. So `WARM` stays a `const`: a
+weight that a face lacks still does not compile, no crate parses JSON when it runs, and nothing depends on a Typst package.
+
+`Look` then takes a ramp where it took a colour. `PLAIN` says `Ramp::through(blue)`, `WARM` says the ramp of the file. An
+application still picks a look with one argument.
+
+### Types
+
+```rust
+// look.rs
+pub struct Look { pub ramp: Ramp, pub heading: Naming, pub when: Voice, pub hang: Hang, pub marks: Marks, /* … */ }
+pub enum Marks { CapsulesAndDiamonds, HairlinesAndDots }   // was Between
+pub enum Case  { AsWritten, Capitals, SmallCapitals }      // one more
+
+// title.rs
+Title::new("Pan lent to Grace").when(day).facts(["Kitchen", "Cast iron"])
+```
+
+`Marks` says which marks a look has, and the place follows from the mark: capsules stand under a section's title, hairlines between two
+rows. A look with capsules between its rows cannot be written.
+
+A title has at most one when, so it is not one fact among many. It belongs to the line under the title, with the facts: a
+refusal or "still trying" takes the place of both, as it does today. A when is a `Sentence`, because "3–5 May" and "since May" are whens and not
+instants. A length of time, "15 min", is a fact. "Due Friday" is a when. The caller says which, because the words cannot. An
+instant is set in the `when` voice wherever it stands, in a talk also.
+
+It is drawn once. The line holds the when and a run of the other facts. On a narrow list the line is a paragraph and they
+flow. Where the list is 32 rem or wider, both are cells of the item's grid: the when on the title's line, the facts under it. The width is the list's own and
+not the window's.
+
+### Each concept
+
+| Concept | Meaning | Already there? | Law | Wrong state unwritable? | What goes |
+|---|---|---|---|---|---|
+| `when`, the voice | how a point in time is set | no: a date was a fact, and the talk had its own `.when` in the note's voice | reads as a note does, on every ground | a face without the weight does not compile | the talk's own rule |
+| `Title::when` | the one time that a thing has | no | in every width it is drawn once and never broken | one place, so never two | the date as the first of the facts |
+| `hang` | how far what is said of a thing stands in from its name | no | it is under `apart`, so it never reads as a level of a tree | two values, not a length | – |
+| `Marks` | the marks of a look | `Between` | every choice gives every token | closed | `Between`, `--head-rule`, `--head-gap`, the rule under a page's head |
+| the shared numbers | what both designs choose | written twice | below | parsed once, into constants | `STRONG`, `TURN`, the colour `0.335, 0.134, 14`, three tones, the needs, as literals here |
+
+`Titles` says "coloured" or "ink" for the names of a page and of a group together. It keeps its name and speaks for section titles
+alone. With the page's title in ink, the role `title` has the value of `ink` in both looks, so its token goes and the parts name `ink`.
+
+### Laws
+
+Those of §2 to §7 stay. New:
+
+- For the same ramp, every tone that both designs have is the same colour, `strong` first. The test reads a table that Typst wrote
+  from the same file, with the command that writes it at its head.
+- A rule begins and ends on a whole capsule, at every width from 320 to 1280 points. Tried in the browser.
+- No line begins with a diamond, at every width from 320 to 1280 points. Tried in the browser.
+- A when never breaks, and is on the title's line or under it, never over it. Tried at the same widths.
+
+### What the person sees
+
+Nothing that is tapped, typed or waited for changes what it does or how it answers. A row that opens must stay 44 points tall or more without
+the rule; step 4 tries that in the browser.
+
+- A list is a column of bold names with space between them. The eye runs down the names, because what is said of each stands in from
+  them. "The lemon tree moved to the balcony" takes one line of a phone where it took two.
+- A section begins with a firm title and a row of capsules, once. Colour now says two things only: "a part begins here" and "this can be
+  pressed".
+- A date can be told from the facts at a glance, and on a wide page the dates stand under one another at the end of the line.
+
+### Two simplicities
+
+What a person learns gets simpler: one mark for the start of a section, one voice for time, no colour on a page's title. The
+author of a page has one more word to know, `when`.
+
+The code gets simpler in the look: three tokens and two rules of the stylesheet go, and no number is written in two places. It gets longer by
+a file, its parser in the contract test, and the item's second arrangement. The file is worth that only if typst-design takes it. If it does not,
+the ramp and its numbers are still better as one block of constants, and the parser should not be built.
+
+### The order
+
+1. This section, and its pictures.
+2. **The numbers with one owner**: the file, the constants, the ramp as an argument, one way back into sRGB. The tones move in this step and nothing else.
+3. **When, the entry's title and its hang**: the voice, `Title::when`, the new cut of the serif. Every caller that gives a date as a fact moves:
+   the viewer, the board, the gallery and the talk.
+4. **The rule and the diamond**: `Marks`, the capsules under a section's title, no rule between open rows.
+
+Each step moves every use and deletes the old value.
