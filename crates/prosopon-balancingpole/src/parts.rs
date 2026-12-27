@@ -106,6 +106,8 @@ pub struct Told {
     pub thinks: Age<Body>,
     /// When the pole's lean was last seen.
     pub seen: Moment<Push>,
+    /// Where the cart was in the last picture.
+    pub sight: Reading<Push, f64>,
 }
 
 /// It hears the lean, the place and what the motor does, and keeps the belief.
@@ -163,6 +165,7 @@ impl Machine for Steer {
     fn step(&mut self, turn: Tick<Push>, (belief, word): Self::In<'_>) -> Told {
         let now = Time::of(turn);
         let seen = belief.pole.when();
+        let sight = belief.sight;
         match (
             belief.pole.within(now, LEAN_WITHIN),
             belief.cart.within(now, PLACE_WITHIN),
@@ -180,12 +183,14 @@ impl Machine for Steer {
                     },
                     thinks: Age::Fresh(Body { cart, pole }),
                     seen,
+                    sight,
                 }
             }
             (Age::TooOld, _) | (Age::Fresh(_), Age::TooOld) => Told {
                 motor: Motor::Brake,
                 thinks: Age::TooOld,
                 seen,
+                sight,
             },
         }
     }

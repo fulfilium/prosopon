@@ -141,6 +141,7 @@ impl Toy {
                     motor: Motor::Brake,
                     thinks: Age::Fresh(body),
                     seen: Reading::new(Time::ZERO, ()).when(),
+                    sight: Reading::new(Time::ZERO, body.cart.place),
                 },
             ),
             parts: [

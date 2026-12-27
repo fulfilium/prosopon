@@ -53,6 +53,8 @@ pub enum Met {
 pub struct Belief {
     pub pole: Reading<Push, Pole>,
     pub cart: Reading<Push, Cart>,
+    /// What the newest of the pictures heard so far showed: where the cart was.
+    pub sight: Reading<Push, f64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -76,7 +78,7 @@ struct State {
     motor: Motor,
     told: Time<Push>,
     lean_seen: Moment<Push>,
-    place_seen: Moment<Push>,
+    sight: Reading<Push, f64>,
 }
 
 impl Entry {
@@ -118,12 +120,12 @@ impl State {
                 state.body.pole = Pole { lean, spin };
                 state.lean_seen = when;
             }
-            Age::Fresh(What::Place(place)) => {
+            Age::Fresh(What::Place(seen)) => {
                 let Cart { place: was, speed } = state.body.cart;
                 let (place, speed) =
-                    PLACE.correct(was, speed, place, when.at - state.place_seen.at);
+                    PLACE.correct(was, speed, seen, when.at - state.sight.when().at);
                 state.body.cart = Cart { place, speed };
-                state.place_seen = when;
+                state.sight = when.of(seen);
             }
             Age::TooOld => {}
         }
@@ -187,7 +189,7 @@ impl Estimate {
                 motor: Motor::Brake,
                 told: start.at,
                 lean_seen: start,
-                place_seen: start,
+                sight: start.of(body.cart.place),
             },
             window: VecDeque::with_capacity(ROOM),
             folded: 0,
@@ -267,12 +269,13 @@ impl Estimate {
         let State {
             body: Body { cart, pole },
             lean_seen,
-            place_seen,
+            sight,
             ..
         } = last.until(now);
         Belief {
             pole: lean_seen.of(pole),
-            cart: place_seen.of(cart),
+            cart: sight.when().of(cart),
+            sight,
         }
     }
 }
