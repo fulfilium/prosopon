@@ -1,9 +1,9 @@
 //! The one module that touches a program's runtime. A page is driven as the browser host drives it: each input and each
 //! reply crosses as JSON, and the effects and the changes to the listeners are taken after every step.
 
-use prosopon::{Effect, Input, Name, Reply};
 use std::ops::Range;
 
+use prosopon::{Effect, Input, Name, Reply};
 use serde::Serialize;
 use viewtree::asks::Handle;
 use viewtree::gap::Unkept;
