@@ -140,8 +140,36 @@ let LoopsFields { kick, bass, voice } = self.loops.step(t, LoopsFields { kick: (
 It writes one record generic in a type for each field, `LoopsFields<Kick, Bass, Voice>`, named at the fields' inputs
 (`LoopsIn<'t>`), outputs (`LoopsOut`) and readings (`LoopsReading`), with the step, the reading and the reset; a
 missing field is ``missing field `bass` in initializer of `LoopsFields` ``. It takes no lent store, and writes no
-`Part`, since a `Part` takes one event. Pipes stay plain structs with steps written by
-hand; routing on the event clock is derived (below). The form generic over a shape through a GAT went: it wrote the same step by hand.
+`Part`, since a `Part` takes one event. Routing on the event clock is derived (below). The form generic over a shape through a GAT went: it wrote the same step by hand.
+
+**Parts that hear each other.** The record above and `Pipe` are two cases of one struct: each field says what it hears,
+the inputs of the struct and fields above it, or a function of them, and the struct says its output.
+
+```rust
+#[derive(Part)]
+#[part(clock = Audio, every_tick, input(dry: f32), out = |dry, echo| -> f32 { dry + echo })]
+pub struct Echo {
+    #[part(from(dry))]
+    line: Held,
+    #[part(from(line))]
+    echo: Quieter,
+}
+```
+
+The step is one `let` a field, in the fields' order, so it is the one a person would write. A field that hears itself or
+one below is refused, as is a part or an input that nobody hears: feedback is still a `Prev` inside one part. A function
+takes the wires it names and captures nothing. Such a struct writes `Machine` alone: no `Readout`, `Reset` or `derive(..)`.
+
+**A description of a machine.** `Machine::wiring` gives a `Wiring`: a machine's name and clock, and either a box with how
+late its answer is from each input, or its parts by name, who hears whom, and what the answer is made of. It is the
+equations of the step with what the parts do forgotten. A delay is `After(n)` ticks or `Never`; along a path delays add,
+and of two paths the shorter counts. A machine written by hand says nothing and is a box that answers at once. One that
+holds a `Prev` or a `DelayLine` says its delay in `wiring`, or the description is too short, which
+`laws::delay_is_as_described` finds. The derive writes step and description from one declaration, `Pipe`, arrays,
+`Together`, `Pool`, `Keyed`, `Layers` and `Stack` write theirs beside their step, and the law holds the two together.
+With an array or a record on one wire, or a function that ignores a name, the described delay can be shorter than the
+measured one, never longer. A queue's reading end is a machine, and `Arrivals` puts a queue before a machine: at each
+tick the machine hears, as a slice, the oldest values that are due, at most the queue's length of them.
 
 **The Moore reading apart from the Mealy output.** The looper used to output `Played { out, reading }`
 at each of 48,000 ticks a second, though the frame clock samples the reading 60 times. Now it outputs
@@ -496,6 +524,7 @@ example can violate today is stated, not built.
 | Law | State |
 |---|---|
 | pipe associative; product associative, with unit; interchange; a delay slides across a stateless map | built: `pipe_associates`, `delay_slides`, on a level meter in `clocked`'s tests and on the chain; product associativity, one field as its unit and interchange with pipe, on derived every-tick records with `agree` |
+| the delay that a machine describes from an input is the delay that is measured by changing that input | built: `delay_is_as_described`, on the derive's four forms, `Pipe`, arrays, `Pool`, `Together` and `Keyed`, over parts of 0 to 8 ticks of delay and parts that give nothing; not on `Layers` or `Stack` |
 | after any steps, `reset` answers and reads as a new machine, and allocates nothing | built: `reset_is_fresh`, on the level meter and the chain; a forgotten field fails it |
 | Moore purity: `reading` k times between steps changes no reading or later output | built: `reading_is_pure`, on a `Keyed` list, on derived products and sums, on `Stack`, on `SourceField` and on `Settle`; a `Cell` in a reading can break it |
 | replay of (start state, recorded crossings) equals the live run | built: `replay_is_exact`, on the level meter, `Stack`, `SourceField` and `Settle`, from tapes a runner recorded; equal by `PartialEq`, so a sample's sign of zero is not checked |

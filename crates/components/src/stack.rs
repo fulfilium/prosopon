@@ -2,7 +2,7 @@
 
 use std::marker::PhantomData;
 
-use clocked::{Events, Machine, Readout, Tick};
+use clocked::{Events, Machine, Readout, Tick, Wiring};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use ts_rs::TS;
 
@@ -102,6 +102,10 @@ impl<L: Named, const N: usize> Machine for Stack<L, N> {
             Heard::Key { key } => self.tell(tick, Event::Key(key)),
             Heard::Scrim => self.tell(tick, Event::Key(Key::Escape)),
         }
+    }
+
+    fn wiring(&self) -> Wiring {
+        Wiring::routed::<Self>([("layers".into(), self.layers.wiring())])
     }
 }
 
