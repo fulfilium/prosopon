@@ -60,14 +60,15 @@ export namespace sources {
   // The address of a page that keeps its place in the fragment, for its host's `address`; it is not a source of a program's
   // `Sub`. A move is told as the input `Moved`, which is the person's, so the page shows the place at once. The browser is
   // told that the page draws the place itself, so it scrolls after the drawing, and a new place stands at its top.
-  // Where a place stood is kept with its entry in the history, and one the person goes back to stands there. The browser
-  // keeps that too, but a page that measures as it draws makes Chromium keep where the page before it stood.
+  // Where a place stood is kept with its entry in the history, and one the person goes back to stands there, from the
+  // page's own top (`scroll.stood`). The browser keeps a place too, from the document's top,
+  // and a page that measures as it draws makes Chromium keep where the page before it stood.
   // A press on a link is a new visit, which stands at its top, also when the person has been to that place before. A press
   // on a page's way back (`components::page`) returns to the visit nearest to this one, so the place stands where it was
   // left and the history does not grow; with no visit to return to it is a new one.
   export const address: host.Address<Extract<Input<never, never, never>, { readonly type: "Moved" }>> = {
     input: () => ({ type: "Moved", hash: location.hash }),
-    hear: moved => {
+    hear: (moved, page) => {
       const moves = (e: NavigateEvent): void => {
         if (!e.hashChange) return
         const visited = e.navigationType === "push" && e.sourceElement?.matches(names.at(".button.back")) ? visit(e.destination.url) : undefined
@@ -78,15 +79,16 @@ export namespace sources {
           return
         }
         // A reader who leaves at the end of a talk comes back to its end, wherever that is then.
-        navigation.updateCurrentEntry({ state: scroll.ended(document.documentElement) ? null : window.scrollY })
+        const at = scroll.ended(document.documentElement) ? null : scroll.stood(page, document.documentElement)
+        navigation.updateCurrentEntry({ state: at })
         const left: unknown = e.destination.getState()
         // A place whose talk opened at its end stays there.
         const arrive = async (): Promise<void> => {
           moved()
           if (!scroll.ended(document.documentElement)) e.scroll()
         }
-        if (typeof left !== "number") return e.intercept({ scroll: "manual", handler: arrive })
-        e.intercept({ scroll: "manual", handler: async () => (moved(), window.scrollTo({ top: left, behavior: "instant" })) })
+        if (left !== "Top" && typeof left !== "number") return e.intercept({ scroll: "manual", handler: arrive })
+        e.intercept({ scroll: "manual", handler: async () => (moved(), scroll.stand(page, document.documentElement, left)) })
       }
       navigation.addEventListener("navigate", moves)
       return () => navigation.removeEventListener("navigate", moves)
