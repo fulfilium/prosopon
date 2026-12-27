@@ -296,8 +296,8 @@ pass 75. The dashed rule has square dashes 4 px long, 8 px from one to the next,
 
 ## 11. What the look learns from its original
 
-Status: designed and drawn, not built. The pictures are drawings: the built pages of today with a stylesheet laid over
-them.
+Status: designed, drawn and accepted, not built. The pictures are drawings: the built pages of today with a stylesheet
+laid over them.
 
 The rules of §10 were read from a Typst package. Its author has since set a web page with it,
 [resume_typst](https://github.com/bmabsout/resume_typst) (branch `one-source`, `src/design/page.typ` and `page.css`),
@@ -306,7 +306,8 @@ where it should be quiet.
 
 ### Drawn
 
-In every picture the left of a pair is today and the right is the design.
+In every picture the left of a pair is today and the right is the design. They were drawn with a tracking of 0.15 em in
+section titles, not 0.14, and with a talk's times at step −½.
 
 The recipe box on a phone, by day and by night:
 
@@ -331,10 +332,10 @@ A rule is a new value of a role, a new role, or a law on how two roles stand tog
 
 | Rule of the page | There | `WARM` today | What it is | The design |
 |---|---|---|---|---|
-| a section's title | sans 600, capitals, 0.85 of body, tracking 0.15 em, the strong tone | 0.83, 0.12 em, a lighter tone | values of `heading` | tracking 0.15 em, and by day the strong tone. The size stays the scale's step −1 (0.83): 0.85 is no step, and the two differ by a third of a pixel |
+| a section's title | sans 600, capitals, 0.85 of body, tracking 0.15 em, the strong tone | 0.83, 0.12 em, a lighter tone | values of `heading` | tracking 0.14 em, which is typst-design's own number, and by day the strong tone. The size stays the scale's step −1 (0.83): 0.85 is no step, and the two differ by a third of a pixel |
 | an entry's title | body's size, 700, ink | 1.10, 500 | values of `item` | step 0, 700 |
 | what stands under it | hangs in by 12 px | no hang | a law on two roles, and one value, `hang` | 12 px, which is `near` and `with` together. `PLAIN` has 0 |
-| when | serif, small capitals, old-style figures, 0.9 of body, muted, at the end of the title's line, never broken; under the title on a phone | a fact like the others | **a new role**: a sixth voice, `when` | step −½ (0.91), the note's tone |
+| when | serif, small capitals, old-style figures, 0.9 of body, tracking 0.02 em, muted, at the end of the title's line, never broken; under the title on a phone | a fact like the others | **a new role**: a sixth voice, `when` | serif 400, step −½ (0.91), tracking 0.02 em, all small capitals, the note's tone |
 | the rule | capsules 8 px long, 4 px thick, 12 px from one to the next, under a section's title | square dashes 4 by 2, every 8 px, between any two rows | a value of the mark, and a law on where it stands | capsules, once, under a section's title |
 | the diamond | may end a line, never starts one | does neither | the law holds already | the shape and the place stay. The tones change |
 | the ramp is for section titles, links and stressed words | not for the page's title | the page's title is on it | the value of `title` | `ink`, in every look |
@@ -375,9 +376,11 @@ quiet tones on a dark paper.
 
 The served cut of Source Serif has neither small capitals nor old-style figures, and stops at weight 600. The page's own
 font lacks them too, so its small capitals are capitals that the browser shrinks, thinner than the words beside them.
-Source Serif itself has both. Cut again with both, up to 700, the file is 47,416 bytes where it was 33,888, and the
-typefaces of `WARM` come to 81,520 bytes from 67,992. The drawings use that cut. In `PLAIN`, `when` is the note's own
-voice, so no file is added.
+Source Serif itself has both. Every letter of a when is small, also the first of a month, so the word has one height.
+The look says it with `font-variant-caps: all-small-caps`: the text stays as it was written, and a screen reader gets
+that text. It needs the small capitals of capitals too (`c2sc`). Cut again with these three, up to 700, the file is
+49,856 bytes where it was 33,888, and the typefaces of `WARM` come to 83,960 bytes from 67,992. In `PLAIN`, `when` is
+the note's own voice, so no file is added.
 
 ### Who writes the numbers
 
@@ -398,39 +401,38 @@ The first line has two causes, and only one is a number.
   not make one colour. Ours will cut off each channel as well, because that is the colour of the page. The other tones
   of the maroon ramp that both have are inside sRGB and come out equal.
 
-**typst-design writes the chosen numbers, in one file, and everything else belongs to nobody.** Typst reads the file
-with `json()`.
+**typst-design is the owner, and Typst says its numbers.** A small Typst file here,
+`crates/components/looks/typst-design.typ`, imports typst-design at a pinned revision and gives the numbers that were
+chosen there and the tones that come out of them:
 
-```json
-{
-  "ramp":     { "chroma": [0.24, 0.02], "hue": [5, 20] },
-  "strong":   0.30,
-  "turn":     15,
-  "quiet":    { "fill": 0.03, "rule": 0.10, "line": 0.20, "chroma": 0.35, "dark": 1.6 },
-  "needs":    { "small": [90, 7], "body": [75, 7], "subhead": [60, 4.5], "headline": [45, 3] },
-  "ratio":    1.2,
-  "tracking": 0.15,
-  "weights":  { "section": 600, "entry": 700 },
-  "capsule":  { "long": 2, "thick": 1, "apart": 1 }
-}
-```
+| From typst-design | Its name there |
+|---|---|
+| the ramp: chroma 0.24 to 0.02, hue 5° to 20° | `ramps.maroon` |
+| where the strong tone and the quiet tones stand: 30, 80, 90 and 97% | `stops` |
+| the caps on chroma, 0.35 near the paper and 0.4 in small text | `quietness`, `legibility` |
+| the four needs | `text-needs` |
+| the ratio of the type scale, 1.2 | `ratio` |
+| the tracking of a section's title, 0.14 em | the default of `label-text`. Typst cannot read a default, so the file measures a label with it and without it |
+| the tones that `WARM` must show, by day and by night | `shade`, `quiet`, `quiet-dark` |
 
-The capsule is in units of its own thickness: 3 pt on paper and 4 px here give the same drawing.
+The page tracks its section titles by 0.15 em. We take 0.14, and a change of it is made in typst-design, for paper and
+page together.
+
+A command runs Typst on that file and writes `crates/components/src/typst_design.rs`, constants and a table of tones,
+which is checked in as `tokens.css` is. A check makes it again from the pinned revision and compares the two. Nobody
+copies a number by hand, nothing waits for another repository, and no crate depends on a Typst package or on Typst.
+Typst writes the lines of Rust itself, so nothing is parsed. `WARM` stays a `const`, and a weight that a face lacks
+still does not compile.
 
 | | Which | Who has it |
 |---|---|---|
-| chosen, shared | what the file holds | typst-design |
-| chosen, ours | the two papers, the typefaces, the body's size, the unit, the corners, `Group`, the diamond's shape, `hang` | a `Look` |
-| derived | every tone, every size, every walk to a tone that reads | nobody: no file holds one |
+| chosen there | the table above | typst-design |
+| chosen there or on the page, without a name | the weights 600 and 700, the capsule, the factor 1.6 for quiet tones by night, the 0.02 em of a when | a constant here, which names beside it the line that it follows |
+| chosen here | the two papers, the typefaces, the body's size, the unit, the corners, `Group`, the diamond's shape, `hang` | a `Look` |
+| derived | every tone, every size, every walk to a tone that reads | nobody. The table of tones is an answer to compare with, and no look reads it |
 
-**How it gets here.** We cannot write to that repository, so the first copy is ours:
-`crates/components/looks/typst-design.json`, beside the revision it is meant for. Once typst-design has the file, a
-change is made there and copied here whole. The contract test that writes `tokens.css` reads the copy, parses it once,
-and writes a Rust module of constants, which it checks as it checks `tokens.css`. So `WARM` stays a `const`: a weight
-that a face lacks still does not compile, no crate parses JSON when it runs, and nothing depends on a Typst package.
-
-`Look` then takes a ramp where it took a colour. `PLAIN` says `Ramp::through(blue)`, `WARM` says the ramp of the file.
-An application still picks a look with one argument.
+`Look` then takes a ramp where it took a colour. `PLAIN` says `Ramp::through(blue)`, `WARM` says the ramp of
+typst-design. An application still picks a look with one argument.
 
 ### Types
 
@@ -455,6 +457,10 @@ and "since May" are whens too. It is no `Sentence`, because a `Sentence` can hol
 a fact. "Due Friday" is a when. The caller says which, because the words cannot. An instant is set in the `when` voice
 wherever it stands: in a talk, in a sentence, on the board.
 
+**A talk sets its times one half step lower**, at the note's size (step −1). At step −½ a time was 205 points wide where
+it is 164 today, and it led the words under it. At step −1 it is 187 points and stands back ([today, step −½ and step
+−1](look-from-page/talk-390.png), each by day and by night).
+
 Where it stands:
 
 | Part | When | The hang |
@@ -468,7 +474,8 @@ Where it stands:
 
 It is drawn once. The line holds the when and a run of the other facts, and in a wide list both become cells of the
 item's grid. The width is the list's own and not the window's, so every list becomes a container, as a measured one is
-today. An item outside a list has no such width, and keeps the narrow form.
+today. That can cost layout time, so step 3 measures the longest list that a scene has, before and after, and gives both
+numbers in its pull request. An item outside a list has no such width, and keeps the narrow form.
 
 A when that fits its line is never broken. Words longer than the line break as other words do, because a time that is
 cut off is worse than one that breaks. At the end of a title's line it takes half the row at most.
@@ -487,7 +494,7 @@ rows called "item: with a when", because the drawing changed styles and not word
 | `When` | the one time that a thing has | `Moment`, for an instant; words had no type | at every width it is drawn once | one place, so never two; no link in it | the date as the first of the facts |
 | `hang` | how far what is said of a thing stands in from its name | no | it is under `apart`, so it never reads as a level of a tree | two values, not a length | – |
 | `Marks` | the marks of a look | `Between` | every choice gives every token | closed | `Between`, `--head-rule`, `--head-gap`, the rule under a page's head |
-| the shared numbers | what both designs choose | written twice | below | parsed once, into constants | `STRONG`, `TURN`, the colour `0.335, 0.134, 14`, three tones, the needs, as literals here |
+| the shared numbers | what typst-design chose | written twice | below | written by Typst, and compared by a check | `STRONG`, `TURN`, the colour `0.335, 0.134, 14`, three tones, the needs, as literals here |
 
 `Titles` says "coloured" or "ink" for the names of a page and of a group together. It keeps its name and speaks for
 section titles alone. With the page's title in ink, the role `title` has the value of `ink` in both looks, so its token
@@ -497,8 +504,12 @@ goes and the parts name `ink`.
 
 Those of §2 to §7 stay. New:
 
-- For the same ramp, every tone that both designs have is the same colour, `strong` first. The test reads a table that
-  Typst wrote from the same file, with the command that writes it at its head.
+- For the same ramp, every tone that both designs have is the same colour, `strong` first. The test compares with the
+  table of tones that the same command wrote.
+- A tone inside sRGB is shown as it is, and one outside is the one that Typst shows. That holds for every ramp that a
+  look can be given. Cutting a channel off can turn the hue: the strong tone of the maroon ramp turns towards red, and
+  that is the colour of the page. In `PLAIN` the main act (lightness 0.52) turns by half a degree. A darker blue turns
+  towards violet, by 6° at 0.45, which a held act has, and by 11° at 0.34, which no part of `PLAIN` shows.
 - A rule begins and ends on a whole capsule, at every width from 320 to 1280 points. Tried in the browser.
 - No line begins with a diamond, at every width from 320 to 1280 points. Tried in the browser.
 - A when that fits its line never breaks, and is on the title's line or under it, never over it. Tried at the same
@@ -523,18 +534,17 @@ The author of a page has one more word to know, `when`.
 
 The code gets longer. Three tokens go (`--title`, `--head-rule`, `--head-gap`), with the talk's own rule for a date and
 the second copy of each number. In their place come the tokens of the `when` voice and of the hang, the type `When`, the
-item's second arrangement, a file, and its parser in the contract test. The gain is not in length: a date is told apart
-by its type, and a number is changed in one place. The file is worth that only if typst-design takes it. If it does not,
-the ramp and its numbers are still better as one block of constants, and the parser should not be built.
+item's second arrangement, and a Typst file with the command that runs it. The gain is not in length: a date is told
+apart by its type, and a number is changed in one place.
 
 ### The order
 
 1. This section, and its pictures.
-2. **The numbers with one owner**: the file, the constants, the ramp as an argument, one way back into sRGB. The tones
-   move in this step and nothing else.
+2. **The numbers with one owner**: the Typst file, the constants it gives, the check, the ramp as an argument, one way
+   back into sRGB. The tones move in this step and nothing else.
 3. **When, the entry's title and its hang**: the voice, `Title::when`, the new cut of the serif. The viewer's rows and
    the gallery's examples give a date as a fact, and they move. The talk and the board draw an instant by itself, and
    get the voice with it.
 4. **The rule and the diamond**: `Marks`, the capsules under a section's title, no rule between open rows.
 
-Each step moves every use and deletes the old value.
+Each of steps 2 to 4 is a pull request of its own. Each step moves every use and deletes the old value.
