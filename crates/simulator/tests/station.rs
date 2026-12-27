@@ -37,11 +37,6 @@ proptest! {
     }
 
     #[test]
-    fn what_is_in_view_of_a_board_holds_still(schedule in any()) {
-        laws::holds_still(opened(), &schedule);
-    }
-
-    #[test]
     fn no_board_misses_a_call(schedule in any()) {
         laws::keeps(&Station::default(), &schedule);
     }

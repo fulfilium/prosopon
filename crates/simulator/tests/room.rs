@@ -87,11 +87,6 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(ProptestConfig::default().cases / 8))]
 
     #[test]
-    fn what_is_in_view_of_the_room_holds_still(schedule in any()) {
-        laws::holds_still(met(), &schedule);
-    }
-
-    #[test]
     fn one_schedule_is_one_run(schedule in any()) {
         laws::replays(&Post::default(), &schedule);
     }

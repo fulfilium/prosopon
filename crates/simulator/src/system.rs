@@ -328,7 +328,17 @@ impl<W: World> System<W> {
         self.page(who).rows().into_iter().map(|row| row.1).collect()
     }
 
-    fn page(&self, who: W::Who) -> &Host<W::Page> {
+    /// Whether the write of `who`'s page that reaches the device next holds something the person wrote.
+    pub(crate) fn writes_own(&self, who: W::Who) -> bool {
+        let next = self.places.get(&who).and_then(|place| place.writes.front());
+        match next {
+            Some(Write::Keep { roots, .. }) => roots.iter().any(|root| root.whose == Whose::Person),
+            Some(Write::Forget { .. }) => true,
+            None => false,
+        }
+    }
+
+    pub(crate) fn page(&self, who: W::Who) -> &Host<W::Page> {
         match self.places.get(&who).map(|place| &place.page) {
             Some(Shown::Open(open)) => open.page.host(),
             Some(Shown::Closed) | None => panic!("the page of {who:?} is closed"),

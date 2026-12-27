@@ -228,6 +228,18 @@ impl<P: Hosted> Host<P> {
         self.runtime.rows()
     }
 
+    /// As [`Runtime::model_rows`].
+    #[must_use]
+    pub fn model_rows(&self) -> Vec<Path> {
+        self.runtime.model_rows()
+    }
+
+    /// The asks of the person's own that wait for their answer. What that answer does to the page is shown at once.
+    #[must_use]
+    pub fn awaited(&self) -> &BTreeSet<Handle> {
+        &self.theirs
+    }
+
     /// As [`Runtime::next_new`].
     pub fn next_new(&mut self) -> Option<u32> {
         self.runtime.next_new()

@@ -261,6 +261,13 @@ impl<P: Program> Runtime<P> {
         self.painter.rows()
     }
 
+    /// The rows of a view of the model now, in document order: what [`Runtime::rows`] reads once nothing waits.
+    #[must_use]
+    pub fn model_rows(&self) -> Vec<Path> {
+        let (painter, _) = Painter::start(P::view(&self.model));
+        painter.rows().into_iter().map(|row| row.1).collect()
+    }
+
     /// The rows in view, as last reported.
     pub fn window(&self) -> &Window {
         &self.window

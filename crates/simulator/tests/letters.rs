@@ -42,16 +42,30 @@ proptest! {
     fn nothing_is_lost(schedule in any(&[Ada, AdaToo, Bo])) {
         laws::keeps(&Relay, &schedule);
     }
+
+    #[test]
+    fn what_is_in_view_holds_still(schedule in reading()) {
+        let open = System::new(Relay).run([Open(Ada), Open(AdaToo), Open(Bo)]).settle();
+        // A letter of Bo's is on its way to Ada, older than the last row that she reads.
+        let read = open.run([Act(Ada, Write("Lunch?"))]).settle();
+        let sent = read.run([Act(Bo, Write("Hi")), Arrive(Keep(Bo)), Arrive(Request(Bo, 0))]);
+        laws::holds_still(sent.run([Wait(1_000), Act(Ada, Write("At one"))]), &schedule);
+    }
 }
 
-// A row arrives above what is read in few schedules, so this law takes all the cases.
-proptest! {
-    #[test]
-    fn what_is_in_view_holds_still(schedule in any(&[Ada, AdaToo, Bo])) {
-        let open = System::new(Relay).run([Open(Ada), Open(AdaToo), Open(Bo)]).settle();
-        // A letter is on its way, older than all that the schedule writes.
-        laws::holds_still(open.run([Act(Bo, Write("Hi")), Wait(1_000)]), &schedule);
-    }
+/// As [`any`], with more of what brings Ada a row she did not write while she reads.
+fn reading() -> impl Strategy<Value = Vec<Move<Who, Write>>> {
+    let whos = &[Ada, AdaToo, Bo];
+    let word = prop::sample::select(&["Tea?", "At five", "Yes"] as &'static [_]);
+    let reader = || prop::sample::select(&[Ada, AdaToo] as &'static [_]);
+    let own = prop_oneof![
+        2 => (prop::sample::select(whos), word).prop_map(|(who, word)| Act(who, Write(word))),
+        4 => prop_oneof![Just(Keep(Bo)), Just(Request(Bo, 0)), Just(Frame(Ada)), Just(Frame(AdaToo))]
+            .prop_map(Arrive),
+        4 => (reader(), 0..3usize, 1..4usize)
+            .prop_map(|(who, from, rows)| Look(who, from..from + rows)),
+    ];
+    schedules(whos, own, 16)
 }
 
 /// Both pages are open and have heard each other.
