@@ -155,8 +155,8 @@ export namespace floor {
       return e.offsetHeight + parseFloat(style.marginTop) + parseFloat(style.marginBottom)
     }
 
-    // How far down its box a head reaches with the margin under it, and without. `top` says where only a head that sticks stays: a static one does not move by
-    // it, and a relative one scrolls away with its offset.
+    // How far down its box a head reaches with the margin under it, and without. `top` says where only a head that
+    // sticks stays: a static one does not move by it, and a relative one scrolls away with its offset.
     const reaches = (e: HTMLElement): { readonly clear: number; readonly edge: number } => {
       const height = measure(e, "On")
       if (height === 0) return { clear: 0, edge: 0 }
