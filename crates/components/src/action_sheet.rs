@@ -4,8 +4,9 @@ use partnames::node::{el, slot};
 use partnames::{Node, Tag, view};
 
 use crate::button::Tone;
+use crate::inset::Inset;
 use crate::label::Label;
-use crate::sheet::Sheet;
+use crate::sheet::{Edge, Sheet};
 
 /// One thing a sheet offers. It has its words, its tone, and the caller's value, which the page is told when chosen.
 #[derive(Debug, Clone)]
@@ -90,8 +91,9 @@ impl<T> Actions<T> {
 /// press on the header sends `dismiss`; the page shuts the sheet with `Sheet::step`.
 ///
 /// ```
-/// use components::{Action, Actions, Fold, Inset, LayerId, Opener, Sheet, Tone, action_sheet};
-/// let sheet = Sheet::new(LayerId("actions"), "Ada's list", Fold::Open, "actions-body", Inset::NONE, Opener::Page);
+/// use components::{Action, Actions, Edge, Fold, Inset, LayerId, Opener, Sheet, Tone, action_sheet};
+/// let foot = Edge::Foot(Inset::NONE);
+/// let sheet = Sheet::new(LayerId("actions"), "Ada's list", Fold::Open, "actions-body", foot, Opener::Page);
 /// let actions = Actions::new(
 ///     Action::new("Rename", Tone::Quiet, "rename"),
 ///     vec![Action::new("Delete", Tone::Destructive, "delete")],
@@ -140,30 +142,36 @@ pub fn action_sheet<T, A: Clone + 'static>(
     }))
 }
 
-/// The sheet of actions, open: shut, it draws nothing.
+/// The sheet of actions at each edge, open: shut, it draws nothing.
 #[must_use]
 pub(crate) fn catalogue() -> Vec<Catalogued> {
-    let sheet = Sheet::open("actions", "Ada's list", "actions-body");
-    let actions = Actions::new(
-        Action::new("Rename", Tone::Quiet, ()),
-        vec![Action::new("Delete", Tone::Destructive, ())],
-    )
-    .expect("two actions are within the most a sheet offers");
-    let question = Sheet::open("asked", "Delete this list?", "asked-body");
-    let delete = Action::new("Delete", Tone::Destructive, ());
-    let asked = Actions::new(delete, Vec::new())
-        .expect("one action is within the most a sheet offers")
-        .asked("It goes for everyone who shares it.", "Keep it");
+    let delete = || Action::new("Delete", Tone::Destructive, ());
+    let menu = |layer, edge| {
+        let actions = Actions::new(Action::new("Rename", Tone::Quiet, ()), vec![delete()])
+            .expect("two actions are within the most a sheet offers");
+        let sheet = Sheet::open(layer, "Ada's list", edge);
+        action_sheet(&sheet, &actions, |()| (), ())
+    };
+    let question = |layer, edge| {
+        let asked = Actions::new(delete(), Vec::new())
+            .expect("one action is within the most a sheet offers")
+            .asked("It goes for everyone who shares it.", "Keep it");
+        let sheet = Sheet::open(layer, "Delete this list?", edge);
+        action_sheet(&sheet, &asked, |()| (), ())
+    };
+    let foot = Edge::Foot(Inset::NONE);
     crate::catalogue::states(
         "action_sheet",
         [
+            ("open, quiet and destructive", menu("actions", foot)),
+            ("open, a question and what follows", question("asked", foot)),
             (
-                "open, quiet and destructive",
-                action_sheet(&sheet, &actions, |()| (), ()),
+                "open at the head, quiet and destructive",
+                menu("actions-head", Edge::Head),
             ),
             (
-                "open, a question and what follows",
-                action_sheet(&question, &asked, |()| (), ()),
+                "open at the head, a question and what follows",
+                question("asked-head", Edge::Head),
             ),
         ],
     )

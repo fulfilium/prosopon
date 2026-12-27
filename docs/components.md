@@ -613,7 +613,7 @@ surface function defined on a structure of §3.
 - a row with slots: row 6;
 - a list with groups: row 2;
 - wait, refused and empty marks: row 3;
-- an inline confirm, because `ActionSheet` is modal: `confirm_inline(words, act)`, held as a prism's
+- an inline confirm, because an `ActionSheet` covers the page: `confirm_inline(words, act)`, held as a prism's
   case in the row's own state (a `view` field), not a layer;
 - a fold over sibling children: `disclosure(State::x, header, body: Node<A>)` (§4), and `folds`
   as its keyed traversal;

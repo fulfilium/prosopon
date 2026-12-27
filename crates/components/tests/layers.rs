@@ -66,7 +66,7 @@ fn opener() -> impl Strategy<Value = Opener> {
 }
 
 fn layer() -> impl Strategy<Value = Layer> {
-    prop_oneof![opener().prop_map(Layer::Modal), Just(Layer::Floating)]
+    prop_oneof![opener().prop_map(Layer::Focused), Just(Layer::Floating)]
 }
 
 fn key() -> impl Strategy<Value = Key> {
@@ -96,7 +96,7 @@ fn run(events: &[Event]) -> (Stack, Runner<Events>) {
 
 proptest! {
     /// Laws 1 and 3: a key reaches the head and no other layer, and focus is the head's alone, so a layer below a
-    /// modal head, and a floating one, hears nothing and holds nothing.
+    /// focused head, and a floating one, hears nothing and holds nothing.
     #[test]
     fn a_key_goes_to_the_head_alone(before in events(), key in key()) {
         let (mut s, mut r) = run(&before);
@@ -114,7 +114,7 @@ proptest! {
         prop_assert_eq!(s.focus(), head.map_or(Focus::Page, Focus::On));
     }
 
-    /// Law 2: a modal layer's pop gives focus back to its opener and leaves the stack as it was.
+    /// Law 2: a focused layer's pop gives focus back to its opener and leaves the stack as it was.
     #[test]
     fn push_then_pop_is_the_identity_on_focus(before in events(), id in id(), opener in opener()) {
         let (mut s, mut r) = run(&before);
@@ -123,14 +123,14 @@ proptest! {
             return Ok(());
         }
         let (order, focus, parts) = (s.order(), s.focus(), s.parts());
-        step(&mut s, &mut r, Event::Push(id, Layer::Modal(opener.clone())));
+        step(&mut s, &mut r, Event::Push(id, Layer::Focused(opener.clone())));
         prop_assert_eq!(s.focus(), Focus::On(id));
         let told = step(&mut s, &mut r, Event::Pop);
         prop_assert_eq!(told, Told::Focus(opener));
         prop_assert_eq!((s.order(), s.focus(), s.parts()), (order, focus, parts));
     }
 
-    /// Law 4: floating layers are above modal ones, and where a floating layer's region lies over a target of the head's,
+    /// Law 4: floating layers are above focused ones, and where a floating layer's region lies over a target of the head's,
     /// a press lands on the head's.
     #[test]
     fn a_toast_claims_nothing_over_the_head(

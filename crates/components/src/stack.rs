@@ -1,4 +1,4 @@
-//! The stack of modal layers a page keeps, as one machine the browser host drives (`web/src/prosopon/layers.ts`).
+//! The stack of focused layers a page keeps, as one machine the browser host drives (`web/src/prosopon/layers.ts`).
 
 use std::marker::PhantomData;
 
@@ -56,7 +56,7 @@ pub struct Reading<L> {
     pub layers: Vec<L>,
 }
 
-/// The modal layers of a page, at most `N`, in the order they stand, with which of them has the keys and where focus
+/// The focused layers of a page, at most `N`, in the order they stand, with which of them has the keys and where focus
 /// goes back to.
 pub struct Stack<L: Named, const N: usize> {
     layers: Layers<Seat, (), N>,
@@ -96,7 +96,7 @@ impl<L: Named, const N: usize> Machine for Stack<L, N> {
     fn step(&mut self, tick: Tick<Events>, heard: Heard<L>) -> Next<L> {
         match heard {
             Heard::Opened { layer, opener } => {
-                self.tell(tick, Event::Push(layer.id(), Layer::Modal(opener)))
+                self.tell(tick, Event::Push(layer.id(), Layer::Focused(opener)))
             }
             Heard::Closed { layer } => self.tell(tick, Event::Remove(layer.id())),
             Heard::Key { key } => self.tell(tick, Event::Key(key)),

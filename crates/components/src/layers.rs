@@ -20,11 +20,12 @@ pub enum Opener {
     Field(String),
 }
 
-/// How a layer stands in the stack. A modal layer takes the keys and the focus, and holds what is below it inert, so it
-/// knows what to give focus back to. A floating layer, such as a toast, takes neither and blocks nothing.
+/// How a layer stands in the stack. A focused layer takes the keys and the focus from what is below it, so it knows what
+/// to give the focus back to. How much of the page it covers is not said here: it follows from where it stands
+/// (`sheet::Edge`). A floating layer, such as a toast, takes neither.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Layer {
-    Modal(Opener),
+    Focused(Opener),
     Floating,
 }
 
@@ -40,7 +41,7 @@ pub enum Key {
 pub enum Event {
     /// A layer on top of those of its own standing. One already in the stack stays where it is.
     Push(LayerId, Layer),
-    /// The head goes. Nothing happens when no layer is modal.
+    /// The head goes. Nothing happens when no layer is focused.
     Pop,
     Remove(LayerId),
     /// For the head alone.
@@ -59,21 +60,21 @@ pub enum Told<O> {
     Full(Full<LayerId>),
 }
 
-/// Who holds focus: the head, or the page when no layer is modal.
+/// Who holds focus: the head, or the page when no layer is focused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Focus {
     Page,
     On(LayerId),
 }
 
-/// The layers of a page, each a part `M` kept by its id. Floating layers are always above modal ones, so a toast
-/// sits above a sheet whichever opened first. The head is the topmost modal layer.
+/// The layers of a page, each a part `M` kept by its id. Floating layers are always above focused ones, so a toast
+/// sits above a sheet whichever opened first. The head is the topmost focused layer.
 pub struct Layers<M: Part, S: ?Sized, const N: usize> {
     parts: Keyed<LayerId, M, S, N>,
     /// Top first.
     floating: Vec<LayerId>,
     /// Top first, each with where its focus goes back to.
-    modals: Vec<(LayerId, Opener)>,
+    focused: Vec<(LayerId, Opener)>,
 }
 
 impl<M: Part, S: ?Sized, const N: usize> Layers<M, S, N> {
@@ -85,7 +86,7 @@ impl<M: Part, S: ?Sized, const N: usize> Layers<M, S, N> {
         Self {
             parts: Keyed::new(make, lend),
             floating: Vec::new(),
-            modals: Vec::new(),
+            focused: Vec::new(),
         }
     }
 
@@ -95,7 +96,7 @@ impl<M: Part, S: ?Sized, const N: usize> Layers<M, S, N> {
         self.floating
             .iter()
             .copied()
-            .chain(self.modals.iter().map(|&(id, _)| id))
+            .chain(self.focused.iter().map(|&(id, _)| id))
             .collect()
     }
 
@@ -107,7 +108,7 @@ impl<M: Part, S: ?Sized, const N: usize> Layers<M, S, N> {
 
     #[must_use]
     pub fn head(&self) -> Option<LayerId> {
-        self.modals.first().map(|&(id, _)| id)
+        self.focused.first().map(|&(id, _)| id)
     }
 
     #[must_use]
@@ -120,7 +121,7 @@ impl<M: Part, S: ?Sized, const N: usize> Layers<M, S, N> {
         ids.push(id);
         self.parts.reconcile(ids)?;
         match layer {
-            Layer::Modal(opener) => self.modals.insert(0, (id, opener)),
+            Layer::Focused(opener) => self.focused.insert(0, (id, opener)),
             Layer::Floating => self.floating.insert(0, id),
         }
         Ok(())
@@ -129,8 +130,8 @@ impl<M: Part, S: ?Sized, const N: usize> Layers<M, S, N> {
     /// Takes `id` out, and answers the focus it owes when it was the head.
     fn remove(&mut self, id: LayerId) -> Option<Opener> {
         self.floating.retain(|&f| f != id);
-        let owed = (self.head() == Some(id)).then(|| self.modals.remove(0).1);
-        self.modals.retain(|&(m, _)| m != id);
+        let owed = (self.head() == Some(id)).then(|| self.focused.remove(0).1);
+        self.focused.retain(|&(m, _)| m != id);
         self.parts.retain(|&k| k != id);
         owed
     }
@@ -156,7 +157,7 @@ where
     ) {
         into.clear();
         let bottom_up = self
-            .modals
+            .focused
             .iter()
             .rev()
             .map(|&(id, _)| id)
@@ -212,6 +213,6 @@ impl<M: Part, S: ?Sized, const N: usize> Reset for Layers<M, S, N> {
     fn reset(&mut self) {
         self.parts.reset();
         self.floating.clear();
-        self.modals.clear();
+        self.focused.clear();
     }
 }
