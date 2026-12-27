@@ -132,6 +132,7 @@ Write a `Program`, and write a `viewtree::page::Page` only for a page that write
 - `crates/tiles`: a tree of pages arranged for a viewport
 - `crates/prosopon`: the effects a page asks of its host and the inputs the host answers with
 - `crates/prosopon-counter`, `web/src/counter`: the counter, the smallest page
+- `crates/prosopon-balancingpole`, `web/src/balancingpole`: a pole that keeps itself up on a cart: a toy with four clocks, readings that come late and an exact replay ([what it means](docs/balancingpole.md))
 - `crates/prosopon-board`, `web/src/board`: one board held twice, a signed event of its own joined by the Prodrome's exchange
 - `crates/simulator`: whole systems in a plain test: programs on their devices, a server, the network and time, played from a schedule, with the laws that a test asks of any schedule
 - `crates/prosopon-talk`, `web/src/talk`: a talk of two on a signed shelf: a long one, the page that `web/e2e/talk-measure.ts` times, and `?who=Ada` or `?who=Bo`, one that the two write from their own devices

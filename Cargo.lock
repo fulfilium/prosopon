@@ -2139,6 +2139,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "prosopon-balancingpole"
+version = "0.0.0"
+dependencies = [
+ "clocked",
+ "clocked-derive",
+ "components",
+ "proptest",
+ "scene",
+ "viewtree",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "prosopon-board"
 version = "0.0.0"
 dependencies = [

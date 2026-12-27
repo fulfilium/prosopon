@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="components.css">
+<title>Balancing pole</title>
+<style>
+  body { margin: 0 auto; max-width: 32rem; }
+  /* The last picture of the cart, and what the toy believes. */
+  :root { --sight: color-mix(in srgb, var(--ink) 30%, transparent); --thought: color-mix(in srgb, var(--act) 55%, transparent); }
+  .pole { aspect-ratio: 3.3 / 2; margin-inline: calc(-1 * var(--gutter)); touch-action: none; user-select: none; }
+  #says { margin: 0; padding: var(--s-apart) var(--gutter); text-align: center; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<p id="says" role="status"></p>
+<script type="module" src="./main.js"></script>
+</body>
+</html>

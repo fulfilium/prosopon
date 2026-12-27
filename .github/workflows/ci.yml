@@ -91,9 +91,10 @@ jobs:
               done
               echo "processor: $(grep -m1 'model name' /proc/cpuinfo), $(nproc) of them"
               scripts/web-test.sh web/e2e/viewer-measure.ts
-          - name: scenes of counter board field talk hosts device gallery and recipes
+          - name: scenes of counter balancingpole board field talk hosts device gallery and recipes
             keep: >-
               .#prosopon-ts .#prosopon-counter-wasm .#prosopon-counter-wasm.cargoArtifacts
+              .#prosopon-balancingpole-wasm .#prosopon-balancingpole-wasm.cargoArtifacts
               .#prosopon-board-wasm .#prosopon-board-wasm.cargoArtifacts
               .#prosopon-talk-wasm .#prosopon-talk-wasm.cargoArtifacts
               .#prosopon-hosts-wasm .#prosopon-hosts-wasm.cargoArtifacts
@@ -102,7 +103,7 @@ jobs:
               .#prosopon-tiles-wasm .#prosopon-tiles-wasm.cargoArtifacts
             run: |
               scripts/wire.sh
-              scripts/web-test.sh web/e2e/counter.test.ts web/e2e/board.test.ts web/e2e/harness.test.ts web/e2e/press.test.ts web/e2e/field.test.ts web/e2e/talk.test.ts web/e2e/tape.test.ts web/e2e/hosts.test.ts web/e2e/device.test.ts web/e2e/gallery.test.ts web/e2e/recipes.test.ts web/e2e/tiles.test.ts
+              scripts/web-test.sh web/e2e/counter.test.ts web/e2e/balancingpole.test.ts web/e2e/board.test.ts web/e2e/harness.test.ts web/e2e/press.test.ts web/e2e/field.test.ts web/e2e/talk.test.ts web/e2e/tape.test.ts web/e2e/hosts.test.ts web/e2e/device.test.ts web/e2e/gallery.test.ts web/e2e/recipes.test.ts web/e2e/tiles.test.ts
           # No scene opens the source field's page, so it is built, served by its one command and fetched here.
           - name: source is served
             keep: >-
