@@ -278,8 +278,9 @@ pub fn fixed_step_ignores_the_split<C: Periodic>(make: impl Fn() -> Fixed<C>, el
 
 /// The delay that a machine describes is the delay it has: after the ticks before `at`, a second machine hears
 /// `changed` in the place of `input[at]`, and the first output that differs is as many ticks later as
-/// [`Wiring::delay`](crate::Wiring::delay) said of `from`; none differs where it said never. Give a change that the
-/// machine can hear, and `input` long enough after `at` to hear it.
+/// [`Wiring::delay`](crate::Wiring::delay) said of `from`; none differs where it said never, or said a delay that ends
+/// past `input`. Give a change that the machine can hear, and `input` long enough after `at` for the delays that the test
+/// is about.
 pub fn delay_is_as_described<'a, M>(
     mut make: impl FnMut() -> M,
     input: &[M::In<'a>],
@@ -308,9 +309,13 @@ pub fn delay_is_as_described<'a, M>(
             break;
         }
     }
+    let within = match described {
+        Delay::After(ticks) if ticks >= (input.len() - at) as u64 => Delay::Never,
+        within => within,
+    };
     assert_eq!(
-        described, heard,
-        "the delay from {from:?}: described, heard"
+        within, heard,
+        "the delay from {from:?}, described as {described:?}: within the input, heard"
     );
 }
 

@@ -308,6 +308,9 @@ proptest! {
 fn the_delay_of_the_derives_other_forms_and_of_a_keyed_list_is_as_described() {
     let lag = || Lag::new(Some(3));
 
+    // A delay that ends past the input has nothing to be heard in.
+    laws::delay_is_as_described(lag, &[1.0; 4], 2, Wire::Input, 2.0);
+
     let beside = || Beside { a: lag(), b: lag() };
     let pairs: Vec<BesideIn> = vec![BesideFields { a: 1.0, b: 1.0 }; 8];
     let changed = BesideFields { a: 1.0, b: 2.0 };
