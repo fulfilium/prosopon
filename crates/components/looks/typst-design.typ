@@ -1,0 +1,69 @@
+// The numbers of typst-design that a look here follows, as the Rust of `src/typst_design.rs`.
+// `nix run .#typst-design` writes that file, and `nix flake check` compares it with what this one says.
+#import "@local/typst-design:0.1.0": (
+  legibility, paper-dark, quiet, quiet-dark, quietness, ramp-from, ramps, ratio, shade, stops, text-needs,
+)
+
+/// A number as a Rust `f64`.
+#let f64(x) = {
+  let digits = str(calc.round(float(x), digits: 6))
+  if digits.contains(".") { digits } else { digits + ".0" }
+}
+
+#let colour(c) = {
+  let (l, c, h, ..) = oklch(c).components()
+  "oklch(" + (l, c, h.deg()).map(f64).join(", ") + ")"
+}
+
+#let ends(g) = g.stops().map(((c, _)) => c)
+
+#let ramp(g) = "Ramp::between(" + ends(g).map(colour).join(", ") + ")"
+
+#let shown(c) = "\"" + rgb(c).to-hex() + "\""
+
+#let need((lc, ratio)) = "Need { lc: " + f64(lc) + ", ratio: " + f64(ratio) + " }"
+
+#let const(name, type, value, says) = "/// " + says + "\npub const " + name + ": " + type + " = " + value + ";\n"
+#let number(name, value, says) = const(name, "f64", f64(value), says)
+
+// `ramp-from` has its turn and its pale end as defaults, and `quiet-dark` has its factor in its body. Typst reads
+// neither, so they are measured.
+#let (dark, pale) = ends(ramp-from(oklch(50%, 0.1, 100deg))).map(c => oklch(c).components())
+#let night = oklch(quiet-dark(ramps.maroon, 50%, ground: black)).components().at(0) / 50%
+
+#let tones(g) = {
+  let each(tone) = "[" + (stops.fill, stops.rule, stops.line).map(t => shown(tone(g, t))).join(", ") + "]"
+  (
+    "Tones {",
+    "ramp: " + ramp(g) + ",",
+    "strong: " + shown(shade(g, stops.strong)) + ",",
+    "day: " + each(quiet) + ",",
+    "night: " + each(quiet-dark) + ",",
+    "},",
+  ).join("\n")
+}
+
+#metadata((
+  "//! Written by Typst from `looks/typst-design.typ`; do not edit. `nix run .#typst-design` writes it again.\n",
+  "use crate::look::{Need, Ramp, oklch};\n",
+  const("MAROON", "Ramp", ramp(ramps.maroon), "`ramps.maroon`"),
+  number("TURN", (pale.at(2) - dark.at(2)).deg(), "How far the hue of a `ramp-from` turns, in degrees."),
+  number("PALE_END", pale.at(1), "The chroma at the light end of a `ramp-from`."),
+  number("STRONG", stops.strong, "`stops.strong`"),
+  number("LINE", stops.line, "`stops.line`"),
+  number("RULE", stops.rule, "`stops.rule`"),
+  number("FILL", stops.fill, "`stops.fill`"),
+  number("QUIETNESS", quietness, "`quietness`"),
+  number("NIGHT", night, "How many times farther `quiet-dark` stands from its paper than `quiet` from white."),
+  number("LEGIBILITY", legibility, "`legibility`"),
+  ..text-needs.pairs().map(((name, it)) => const(upper(name), "Need", need(it), "`text-needs." + name + "`")),
+  number("RATIO", ratio, "`ratio`"),
+  "/// What Typst shows of one ramp: `shade` at `STRONG`, then `quiet` and `quiet-dark` at `FILL`, `RULE` and `LINE`.",
+  "#[cfg(test)]\npub struct Tones {",
+  "pub ramp: Ramp,\npub strong: &'static str,\npub day: [&'static str; 3],\npub night: [&'static str; 3],\n}\n",
+  "#[cfg(test)]",
+  number("PAPER_DARK", oklch(paper-dark).components().at(0), "The lightness of `paper-dark`, on which `night` stands."),
+  "#[cfg(test)]\npub const TONES: [Tones; 3] = [",
+  ..(ramps.maroon, ramps.sienna, ramps.blue).map(tones),
+  "];",
+).join("\n")) <rust>
