@@ -5,3 +5,4 @@
 - Breaking: `Office::send` and `Office::receive` take first who brings the letter: the signed-in actor for `Session`, and `&()` for `Signed`. A judge is `office::Judges`. It is given a `Case`: the write, who proved it, what its writer saw and what the server has now. A function of the event alone is a judge as before: write `closed as Asks<Tasks>` where you wrote `closed`. `Office::refuse` is for `Session` only.
 - An office keeps what it refused with the words, in its `Record`, and gives the same words to a page that asks later. After a restore from a backup it takes back its own signed writes, and what they rest on, without asking the judge.
 - A shelf leaves out the objects of another store that a letter or a device brings.
+- The example has a page `?page=desk`, where a phone answers requests for money.

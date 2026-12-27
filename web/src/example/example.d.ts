@@ -14,6 +14,18 @@ export class ExampleOffice {
   free(): void
 }
 
+/** The desk, kept in the page: it asks for amounts, and judges the answers that the phone posts. */
+export class DeskOffice {
+  constructor(run: string)
+  asks(id: string, amount: number, at: number): void
+  admits(): void
+  send(body: string): { readonly status: number; readonly body: string }
+  free(): void
+}
+
+/** The Desk page, whose answers the device keeps and signs, and the desk judges. */
+export class DeskPage extends Program {}
+
 /** The example page, which writes tasks to the office. */
 export class ExamplePage extends Program {}
 
