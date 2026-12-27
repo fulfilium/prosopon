@@ -1,8 +1,8 @@
 diff --git a/SPEC.md b/SPEC.md
-index cf8ef10..b463a37 100644
+index cf8ef10..685de12 100644
 --- a/SPEC.md
 +++ b/SPEC.md
-@@ -1053,14 +1053,28 @@ since this grammar has tuples and no mapping.
+@@ -1053,14 +1053,30 @@ since this grammar has tuples and no mapping.
    Each sends the other LETTERS. A letter is a report and prints. A *report*
    states what its writer holds, as two lists of names, and each name speaks
    for its object and all that the object rests on. `both` covers what the
@@ -19,13 +19,15 @@ index cf8ef10..b463a37 100644
 +  run, and every name that a report stated: the *reached* names.
 +  - A RUN is one life of a program, from its start until it ends or loses its
 +    store. A run only gains objects, so what one of its reports states stays
-+    true of it. A run has a name that no earlier run of its holder had. The
++    true of it. A program that drops an object is a new run from then on. A
++    run has a name that no earlier run of its holder had. The
 +    caller gives the name, because a program that lost all that it had cannot
 +    know that it ran before. A *place* is the name of a run and the number of
 +    one of its letters: `Place(run=…, at=…)`, where the first letter has the
-+    number 1. A report states its own place, and in `heard` the newest place
-+    that its writer has heard of each run of the reader that the letter is
-+    for. No two different reports have one place.
++    number 1. A report states its own place, and in `heard` the newest letter
++    of the reader that its writer has heard: one that begins has a number for
++    each run that it is for, and an answer has the place that it answers. No
++    two different reports to a reader that keeps what it heard have one place.
 +  - A reader takes the order of two reports from the reports and not from
 +    their arrival. Two reports of one run are ordered by their numbers. A
 +    report of run `v` is known to be later than one of run `w` where `v` has
@@ -34,7 +36,7 @@ index cf8ef10..b463a37 100644
    - What a holder OWES is a function of its set and of what it heard. It owes
      nothing where the report covers, with `both` alone, everything that the
      holder can send and everything that it holds under the report's names, and
-@@ -1072,14 +1086,19 @@ since this grammar has tuples and no mapping.
+@@ -1072,14 +1088,19 @@ since this grammar has tuples and no mapping.
      cover, parents first, up to a number of bytes that the caller gives, and
      at least one where one is lacking. The number does not count the report.
      Before a report is heard, the reached names stand in for it.
@@ -62,7 +64,7 @@ index cf8ef10..b463a37 100644
    - A program begins when its transport connects and when it wrote, owed or
      not. It begins when its own clock says so, if it owes a letter. After it
      hears a letter it sends the answer, if there is one.
-@@ -1091,10 +1110,10 @@ since this grammar has tuples and no mapping.
+@@ -1091,10 +1112,10 @@ since this grammar has tuples and no mapping.
      exchange. So the answers end, also where each holder refuses objects of
      the other (law 280). Two holders that refuse keep owing each other what
      the other does not take.
@@ -77,23 +79,25 @@ index cf8ef10..b463a37 100644
    - A report can be SIGNED by its writer for one reader. It then states its
      key, and only the reader that it was signed for can open it (law 273). The
      binding to a reader is needed because `both` is a statement about one
-@@ -1102,11 +1121,11 @@ since this grammar has tuples and no mapping.
+@@ -1102,11 +1123,12 @@ since this grammar has tuples and no mapping.
      for another reader would believe something false about what the writer
      knows of it.
    - The canonical print of a letter is `Letter(report=…, prints=(…))`, where
 -    the report is `Begin(both=(…), more=(…))`, `Answer(both=(…), more=(…))`,
 -    or `SignedReport(report=…, key=…, signature=…)` over one of these. The
 -    signature covers the word. A text that is not the canonical print is no
-+    the report is `Begin(place=…, heard=(…), both=(…), more=(…))`, the same
-+    with the word `Answer`, or `SignedReport(report=…, key=…, signature=…)`
-+    over one of these. The signature covers the word and the places. A text that is not the canonical print is no
-     letter (law 281). No letter is stored.
+-    letter (law 281). No letter is stored.
 -  - The exchange has no clock, counter or list of what was sent. The writer
++    the report is `Begin(place=…, heard=((…, …),), both=(…), more=(…))`,
++    `Answer(place=…, heard=Place(…), both=(…), more=(…))`, or
++    `SignedReport(report=…, key=…, signature=…)` over one of these. The
++    signature covers the word and the places. A text that is not the canonical
++    print is no letter (law 281). No letter is stored.
 +  - The exchange has no clock and no list of what was sent. The writer
      of the last letter can owe it still, until it hears again. The caller
      decides when to begin again. Where neither holder refuses an object, one
      letter that begins and arrives ends what is owed.
-@@ -6936,10 +6955,9 @@ change to the wanted order.
+@@ -6936,10 +6958,9 @@ change to the wanted order.
  272. **A lost store is sent again.** When a holder loses its store and
      starts empty, its next report says less. Once the letters arrive, it holds
      again each object that the other can send. An old letter that arrives
@@ -106,7 +110,7 @@ index cf8ef10..b463a37 100644
  
  273. **A signed report opens for its reader and names its writer.** It opens
      with the key of the reader that it was signed for, and with no other. A
-@@ -6993,7 +7011,7 @@ change to the wanted order.
+@@ -6993,7 +7014,7 @@ change to the wanted order.
      `plan_laws.rs::law_278_no_miss_raises_the_reading_of_a_goal`.
  
  279. **One that begins gets what is owed.** Take two holders as in law 269
@@ -115,7 +119,7 @@ index cf8ef10..b463a37 100644
      either holder begin, or both at one moment, one time or more. Once no more
      letters are lost, and those still on their way have arrived in any order,
      each holds what law 269 says. In particular, a letter that was lost is
-@@ -7041,6 +7059,12 @@ change to the wanted order.
+@@ -7041,6 +7062,12 @@ change to the wanted order.
      does not change. To put an object that the replica holds changes nothing.
      `replica.rs::law_283_an_object_put_is_an_object_received`.
  
@@ -130,24 +134,24 @@ index cf8ef10..b463a37 100644
  A clock in the merge; a second evaluator; a rendering as a source of truth;
 diff --git a/changelog.d/claude-crossed-letters-ordering-utogu7.md b/changelog.d/claude-crossed-letters-ordering-utogu7.md
 new file mode 100644
-index 0000000..616e474
+index 0000000..98b64c4
 --- /dev/null
 +++ b/changelog.d/claude-crossed-letters-ordering-utogu7.md
 @@ -0,0 +1,12 @@
 +### Changed: an old letter hides no loss
 +
 +- **Breaking: a report of `exchange` states its place in the history of its
-+  writer, and the places of the reader that its writer had heard.** A holder
-+  took the order in which reports arrived for the order in which they were
-+  written. So a letter from before the loss of a store could arrive after the
-+  loss and hide it, and an object stayed away until somebody began again. The
-+  reports of one run of a program now add up in any order, and a holder knows
-+  from its own letters which of two runs is the later one (SPEC §3, "An
++  writer, and the newest letter of the reader that its writer had heard.** A
++  holder took the order in which reports arrived for the order in which they
++  were written. So a letter from before the loss of a store could arrive after
++  the loss and hide it, and an object stayed away until somebody began again.
++  The reports of one run of a program now add up in any order, and a holder
++  knows from its own letters which of two runs is the later one (SPEC §3, "An
 +  exchange", laws 272, 279 and 284). `Peer::new` takes a name for the run, and
 +  `Peer::answer` takes the run that it answers. See `docs/UPGRADING.md`, entry
 +  28.
 diff --git a/core/tests/all/exchange.rs b/core/tests/all/exchange.rs
-index 79b0221..5e124f3 100644
+index 79b0221..a6226ff 100644
 --- a/core/tests/all/exchange.rs
 +++ b/core/tests/all/exchange.rs
 @@ -1,5 +1,5 @@
@@ -272,7 +276,7 @@ index 79b0221..5e124f3 100644
              all += 1;
              since_begin += 1;
              since_text += 1;
-@@ -461,18 +482,33 @@ fn learn(
+@@ -461,18 +482,32 @@ fn learn(
      script: &[Learned],
  ) -> (Peer, BTreeSet<Hash>) {
      let mut given = named(objects, first);
@@ -284,7 +288,6 @@ index 79b0221..5e124f3 100644
 +            run: run_name(0),
 +            at,
 +        };
-+        let heard = BTreeSet::new();
          match step {
              Learned::Began { both, more } => {
                  let [both, more] = [both, more].map(|mask| named(objects, mask));
@@ -292,7 +295,7 @@ index 79b0221..5e124f3 100644
 -                peer.hear(Report::Begin { both, more });
 +                peer.hear(Report::Begin {
 +                    place,
-+                    heard,
++                    heard: BTreeMap::new(),
 +                    both,
 +                    more,
 +                });
@@ -303,14 +306,14 @@ index 79b0221..5e124f3 100644
 -                peer.hear(Report::Answer { both, more });
 +                peer.hear(Report::Answer {
 +                    place,
-+                    heard,
++                    heard: Place { at: 0, ..place },
 +                    both,
 +                    more,
 +                });
              }
              Learned::Extended(mask) => {
                  let added = named(objects, mask);
-@@ -525,10 +561,10 @@ proptest! {
+@@ -525,10 +560,10 @@ proptest! {
          let mut sides = [held.clone(), held].map(Holder::new);
          let first = sides[0].begin(usize::MAX);
          sides[1].hear(first);
@@ -323,7 +326,7 @@ index 79b0221..5e124f3 100644
          prop_assert!(!sides[0].owes());
      }
  
-@@ -563,7 +599,7 @@ proptest! {
+@@ -563,7 +598,7 @@ proptest! {
              prop_assert_eq!(beside.reached(), after.reached());
  
              // The device's names give the same marks after a restart.
@@ -332,7 +335,7 @@ index 79b0221..5e124f3 100644
              prop_assert_eq!(again.reached(), after.reached());
              Ok(())
          })?;
-@@ -582,18 +618,16 @@ proptest! {
+@@ -582,18 +617,16 @@ proptest! {
      }
  
      /// Law 271: a peer made with the names of another reaches what that one
@@ -354,7 +357,7 @@ index 79b0221..5e124f3 100644
          prop_assert_eq!(again.names(), peer.names());
  
          let dag = open(&share(&objects, mine));
-@@ -604,12 +638,31 @@ proptest! {
+@@ -604,12 +637,31 @@ proptest! {
          if script.iter().all(|step| matches!(step, Learned::Extended(_))) {
              prop_assert_eq!(&again, &peer);
          }
@@ -391,7 +394,7 @@ index 79b0221..5e124f3 100644
      }
  
      /// Law 272: a holder that lost its store gets again what the other can
-@@ -625,34 +678,22 @@ proptest! {
+@@ -625,34 +677,22 @@ proptest! {
          let mut sides = [a, b].map(|masks| Holder::new(share(&objects, masks)));
          connect(objects.len(), &mut sides, 0, limit)?;
          let reached = sides[0].reached();
@@ -435,7 +438,7 @@ index 79b0221..5e124f3 100644
          prop_assert_eq!(&sides[0].held, &whole);
      }
  
-@@ -674,7 +715,7 @@ proptest! {
+@@ -674,7 +714,7 @@ proptest! {
          let letter = if swap {
              let letter = sides[1].begin(usize::MAX);
              sides[0].hear(letter);
@@ -444,23 +447,27 @@ index 79b0221..5e124f3 100644
          } else {
              Some(sides[0].begin(usize::MAX))
          };
-@@ -704,13 +745,13 @@ proptest! {
+@@ -702,15 +742,16 @@ proptest! {
+         prop_assert_eq!(opens(&forged, &bo_key), None);
+ 
          // The signature of this report under another report: the lists
-         // change places, or the word changes.
+-        // change places, or the word changes.
++        // change places, or the word changes, with what each word states as
++        // heard.
          let (swapped, reworded) = match report.clone() {
 -            Report::Begin { both, more } => (
 -                Report::Begin { both: more.clone(), more: both.clone() },
 -                Report::Answer { both, more },
 +            Report::Begin { place, heard, both, more } => (
-+                Report::Begin { place, heard: heard.clone(), both: more.clone(), more: both.clone() },
-+                Report::Answer { place, heard, both, more },
++                Report::Begin { place, heard, both: more.clone(), more: both.clone() },
++                Report::Answer { place, heard: place, both, more },
              ),
 -            Report::Answer { both, more } => (
 -                Report::Answer { both: more.clone(), more: both.clone() },
 -                Report::Begin { both, more },
 +            Report::Answer { place, heard, both, more } => (
-+                Report::Answer { place, heard: heard.clone(), both: more.clone(), more: both.clone() },
-+                Report::Begin { place, heard, both, more },
++                Report::Answer { place, heard, both: more.clone(), more: both.clone() },
++                Report::Begin { place, heard: [(heard.run, heard.at)].into(), both, more },
              ),
          };
          let inner = |report: &Report| {
@@ -569,7 +576,7 @@ index 964699c..8fc6b60 100644
      /// The members that no member names as a parent.
      #[doc(hidden)]
 diff --git a/dag/src/exchange.rs b/dag/src/exchange.rs
-index ab7d822..1700585 100644
+index ab7d822..9e1e4b2 100644
 --- a/dag/src/exchange.rs
 +++ b/dag/src/exchange.rs
 @@ -8,8 +8,12 @@
@@ -586,7 +593,7 @@ index ab7d822..1700585 100644
  use std::mem;
  
  use crate::dag::{read_canonical, Dag, Reach};
-@@ -20,31 +24,70 @@ use prodrome_data::literal::{print_literal, ProdromeError, Table};
+@@ -20,31 +24,74 @@ use prodrome_data::literal::{print_literal, ProdromeError, Table};
  use prodrome_data::schema::Schema;
  use prodrome_data::sign::{PublicKey, Said, Signature};
  
@@ -600,9 +607,10 @@ index ab7d822..1700585 100644
 +///
 +/// A *run* is one life of a program, from its start until it ends or loses
 +/// its store. A run only gains objects, so what one of its reports states
-+/// stays true of it. Its later letters have higher numbers. Two runs of one
-+/// holder have two names, and their names say nothing of which came first: a
-+/// run that lost all that it had cannot know that there was one before it.
++/// stays true of it. A program that drops an object from its store is a new
++/// run from then on. Later letters of a run have higher numbers. Two runs of
++/// one holder have two names, and their names say nothing of which came first:
++/// a run that lost all that it had cannot know that there was one before it.
 +#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Literal)]
 +#[literal(crate = prodrome_data)]
 +pub struct Place {
@@ -617,10 +625,11 @@ index ab7d822..1700585 100644
 -/// `both` has the names that the writer knows the reader to hold also, by
 -/// what the reader reported. It is empty where the writer has no report.
 -/// `more` has the other names.
-+/// `heard` has the newest place that the writer has heard of each run of the
-+/// reader that the report is for: one run in an answer. `both` has the names
-+/// that the writer knows each of these runs to hold also. It is empty where
-+/// the writer has no report. `more` has the other names.
++/// `heard` states the newest letter that the writer has heard of the reader:
++/// the number of one for each run that a letter that begins is for, and the
++/// one place that an answer answers. `both` has the names that the writer
++/// knows each of these runs to hold also. It is empty where the writer has no
++/// report. `more` has the other names.
  #[derive(Debug, Clone, PartialEq, Eq, Literal)]
  #[literal(crate = prodrome_data)]
  pub enum Report {
@@ -630,7 +639,7 @@ index ab7d822..1700585 100644
 +    /// also with a letter that it sent before.
      Begin {
 +        place: Place,
-+        heard: BTreeSet<Place>,
++        heard: BTreeMap<Hash, u64>,
          both: BTreeSet<Hash>,
          more: BTreeSet<Hash>,
      },
@@ -639,7 +648,7 @@ index ab7d822..1700585 100644
 +    /// the reader that `heard` does not name can read it also.
      Answer {
 +        place: Place,
-+        heard: BTreeSet<Place>,
++        heard: Place,
          both: BTreeSet<Hash>,
          more: BTreeSet<Hash>,
      },
@@ -657,15 +666,17 @@ index ab7d822..1700585 100644
 +    /// the writer had heard when it wrote this report. It is 0 where the
 +    /// writer had heard none.
 +    fn heard(&self, run: Hash) -> u64 {
-+        let (Report::Begin { heard, .. } | Report::Answer { heard, .. }) = self;
-+        let of_run = heard.iter().filter(|place| place.run == run);
-+        of_run.map(|place| place.at).max().unwrap_or(0)
++        let of_run = match self {
++            Report::Begin { heard, .. } => heard.get(&run).copied(),
++            Report::Answer { heard, .. } => (heard.run == run).then_some(heard.at),
++        };
++        of_run.unwrap_or(0)
 +    }
 +
      fn both(&self) -> &BTreeSet<Hash> {
          let (Report::Begin { both, .. } | Report::Answer { both, .. }) = self;
          both
-@@ -52,33 +95,9 @@ impl Report {
+@@ -52,33 +99,9 @@ impl Report {
  
      /// Every name that the report states.
      fn names(&self) -> impl Iterator<Item = &Hash> {
@@ -700,7 +711,7 @@ index ab7d822..1700585 100644
  }
  
  /// A report that only [`SignedReport::open`] gives, because anyone who can
-@@ -151,6 +170,7 @@ const LETTER: Table = Table(&[
+@@ -151,6 +174,7 @@ const LETTER: Table = Table(&[
      <Letter<Report> as Record>::CONSTRUCTOR,
      Report::CONSTRUCTORS[0],
      Report::CONSTRUCTORS[1],
@@ -708,7 +719,7 @@ index ab7d822..1700585 100644
      SignedReport::CONSTRUCTOR,
  ]);
  
-@@ -174,49 +194,78 @@ impl<R: Literal> Letter<R> {
+@@ -174,49 +198,78 @@ impl<R: Literal> Letter<R> {
  /// What one holder knows of another.
  #[derive(Debug, Clone, PartialEq, Eq)]
  pub struct Peer {
@@ -807,7 +818,7 @@ index ab7d822..1700585 100644
      /// Whether this holder, whose objects are `mine`, owes the other a
      /// letter: the other has not reported all that a letter can tell. A caller
      /// whose clock runs asks this, and sends [`Peer::begin`] where it is so.
-@@ -228,10 +277,12 @@ impl Peer {
+@@ -228,10 +281,12 @@ impl Peer {
      ///
      /// The errors of [`Dag::linearise`].
      pub fn owes<E: Schema>(&self, mine: &Dag<E>) -> Result<bool, ProdromeError> {
@@ -823,7 +834,7 @@ index ab7d822..1700585 100644
      }
  
      /// The letter that begins an exchange, owed or not. A caller sends it
-@@ -256,28 +307,48 @@ impl Peer {
+@@ -256,28 +311,47 @@ impl Peer {
          print_of: impl Fn(&Hash) -> Option<Vec<u8>>,
          limit: usize,
      ) -> Result<Letter, ProdromeError> {
@@ -855,8 +866,7 @@ index ab7d822..1700585 100644
 -        let letter = write(begins, mine, &known, &lack.objects, print_of, limit)?;
 -        if let Last::Heard { then, .. } = &mut self.last {
 -            *then = Then::Began;
-+        let heard = self.runs().map(|(&run, one)| Place { run, at: one.at });
-+        let heard = heard.collect();
++        let heard = self.runs().map(|(&run, one)| (run, one.at)).collect();
 +        for run in self.heard.values_mut() {
 +            run.then = Then::Began;
          }
@@ -889,7 +899,7 @@ index ab7d822..1700585 100644
      ///
      /// Two holders that each refuse an object of the other owe each other a
      /// letter always. Their answers end, because none is sent twice in one
-@@ -289,60 +360,84 @@ impl Peer {
+@@ -289,60 +363,83 @@ impl Peer {
      /// The errors of [`Peer::begin`].
      pub fn answer<E: Schema>(
          &mut self,
@@ -934,11 +944,10 @@ index ab7d822..1700585 100644
 -        *then = said;
 -        Ok(Some(letter))
 +        run.then = said;
-+        let heard = [Place {
++        let heard = Place {
 +            run: to,
 +            at: run.at,
-+        }]
-+        .into();
++        };
 +        let place = self.pass();
 +        Ok(Some(Letter {
 +            report: Report::Answer {
@@ -1007,7 +1016,7 @@ index ab7d822..1700585 100644
          }
      }
  
-@@ -384,41 +479,45 @@ fn under<'d, 'n, E: Schema>(
+@@ -384,41 +481,45 @@ fn under<'d, 'n, E: Schema>(
      Ok(reach)
  }
  
@@ -1076,7 +1085,7 @@ index ab7d822..1700585 100644
  
  /// The first of `objects` whose prints fit in `limit` bytes, and at least
 diff --git a/docs/UPGRADING.md b/docs/UPGRADING.md
-index 366f6b0..1e100bc 100644
+index 366f6b0..14c690d 100644
 --- a/docs/UPGRADING.md
 +++ b/docs/UPGRADING.md
 @@ -64,6 +64,7 @@ A program that links the library also reads these entries:
@@ -1087,7 +1096,7 @@ index 366f6b0..1e100bc 100644
  | Any version before entry 21, and the program prints the prices or the levels of a plan | 21, for the stores that entry 21 names |
  
  A program that calls the WebAssembly module of 0.14.0 or earlier, or
-@@ -1226,6 +1227,42 @@ the number of new objects can call `Proof::through` for the first proof and
+@@ -1226,6 +1227,45 @@ the number of new objects can call `Proof::through` for the first proof and
  needs a new proof: a history lost an object, or holds as a husk one that was
  whole.
  
@@ -1095,7 +1104,8 @@ index 366f6b0..1e100bc 100644
 +
 +**What changed.** A report of `prodrome::exchange` states its `Place`: the name
 +of the run that wrote it, and the number of the letter. It also states `heard`,
-+the newest places of the reader that its writer had heard. An earlier build took
++the newest letter of the reader that its writer had heard: a number for each run
++in one that begins, and one place in an answer. An earlier build took
 +the order in which reports arrived for the order in which they were written. So
 +a letter from before the loss of a store could hide the loss (`SPEC.md` §3, laws
 +272 and 284). No release holds `Peer`.
@@ -1125,13 +1135,15 @@ index 366f6b0..1e100bc 100644
 +
 +A program that computes its letters on a copy of the `Peer` calls `Peer::pass` on
 +the `Peer` itself at each change of its state. A program that builds a `Report`
-+by hand states `place` and `heard`, and gives no two different reports one place.
++by hand states `place` and `heard`, and gives no two different reports to one
++reader one place. A program that drops objects from its store makes a new `Peer`
++with a new name.
 +
  ## What did not break
  
  - Each verb of v0.12.0 and of v0.13.0 takes the same arguments. For a store
 diff --git a/docs/design-exchange.md b/docs/design-exchange.md
-index 32a8491..ad2c864 100644
+index 32a8491..8fcab35 100644
 --- a/docs/design-exchange.md
 +++ b/docs/design-exchange.md
 @@ -22,8 +22,8 @@ What is left is knowledge. To send only what the other lacks, a holder must
@@ -1161,7 +1173,7 @@ index 32a8491..ad2c864 100644
 +| `both` | The objects that the writer knows both hold: `mine ∩ ↓(what the reader reported)`. |
  | `more` | Other names whose objects the writer holds: the tips of its set, and the tips of the objects in this letter. |
 +| `place` | The point of the writer's history where it said this: the name of its run, and the number of the letter. |
-+| `heard` | The newest place of the reader that the writer had heard then. |
++| `heard` | The newest letter of the reader that the writer had heard then: a number for each run in a letter that begins, and one place in an answer. |
  
  The writer holds `↓(both ∪ more)`. We call it what the report *holds*.
  
@@ -1174,16 +1186,17 @@ index 32a8491..ad2c864 100644
  
  - If I have heard nothing, I owe a letter. It says what I hold.
  - If the other's report names objects and has an empty `both`, its writer knows
-@@ -128,7 +131,7 @@ same letter for ever, and each letter that arrives would cause the next. An
+@@ -128,7 +131,8 @@ same letter for ever, and each letter that arrives would cause the next. An
  equal answer to an answer tells the other nothing new.
  
  A letter that begins opens a new exchange. The `Peer` forgets its last answer
 -when it hears one, so the reader answers what it owes, whatever it sent before.
-+to that run when it hears one, so the reader answers what it owes, whatever it sent before.
++to that run when it hears one, so the reader answers what it owes, whatever it
++sent before.
  A letter that was lost thus goes again as soon as *either* side begins.
  
  After a program began, it waits for the first answer. `answer` gives nothing
-@@ -151,18 +154,58 @@ What the other lacks is a residual: `sendable(mine) \ ↓said`. It is antitone i
+@@ -151,18 +155,60 @@ What the other lacks is a residual: `sendable(mine) \ ↓said`. It is antitone i
  what the other said. A report that says less than the other holds makes me send
  too much, and never too little.
  
@@ -1214,7 +1227,8 @@ index 32a8491..ad2c864 100644
 +A *run* is one life of a program, from its start until it ends or loses its
 +store. Two facts order the reports of one holder:
 +
-+1. *Within a run.* A run only gains objects. So each of its reports stays true
++1. *Within a run.* A run only gains objects: a program that drops one is a new
++   run from then on. So each of its reports stays true
 +   of it, and its reports are a join: the union of the names. A late report of
 +   the same run changes nothing. The run counts its letters, so its reports
 +   also have an order.
@@ -1247,14 +1261,15 @@ index 32a8491..ad2c864 100644
 +the living one gains objects. The answer was then equal to the last one, so it
 +did not go, and the dead run was never left out. The runs of law 279 found it.
 +
-+A run that was left out keeps its entry for the life of the program: its names
-+and four numbers. A holder that runs for months and hears a page that starts
-+each day keeps some hundred entries. Without the entry, a late letter of a dead run would
-+count as the first letter of a new one, and that run could be alive.
++A run that was left out keeps its entry for the life of the program: its names,
++three numbers and my last answer to it. A holder that runs for months and hears
++a page that starts each day keeps some hundred entries. Without the entry, a
++late letter of a dead run would count as the first letter of a new one, and that
++run could be alive.
  
  ### Why the answers end
  
-@@ -183,38 +226,32 @@ each answer after the first one needs that one of the two sets grew.
+@@ -183,38 +229,32 @@ each answer after the first one needs that one of the two sets grew.
    times. The letter that begins and the first answer of each side add three:
    `3n + 3` letters.
  
@@ -1275,8 +1290,8 @@ index 32a8491..ad2c864 100644
  pub enum Report {
 -    Begin { both: BTreeSet<Hash>, more: BTreeSet<Hash> },
 -    Answer { both: BTreeSet<Hash>, more: BTreeSet<Hash> },
-+    Begin { place: Place, heard: BTreeSet<Place>, both: BTreeSet<Hash>, more: BTreeSet<Hash> },
-+    Answer { place: Place, heard: BTreeSet<Place>, both: BTreeSet<Hash>, more: BTreeSet<Hash> },
++    Begin { place: Place, heard: BTreeMap<Hash, u64>, both: BTreeSet<Hash>, more: BTreeSet<Hash> },
++    Answer { place: Place, heard: Place, both: BTreeSet<Hash>, more: BTreeSet<Hash> },
  }
  
 +/// The letter number `at` of the run `run`.
@@ -1304,13 +1319,14 @@ index 32a8491..ad2c864 100644
      pub fn hear(&mut self, report: Report);
      pub fn names(&self) -> &BTreeSet<Hash>;   // every name given or heard
      pub fn reached(&self, mine: &Dag<E>) -> Result<Reach, _>;
-@@ -236,12 +273,12 @@ carries at least one object, so an object larger than the limit still arrives.
+@@ -236,12 +276,12 @@ carries at least one object, so an object larger than the limit still arrives.
  The limit does not count the report. A transport with a largest message needs
  room for both.
  
 -`new` takes the names that the other said before the program started. A program
-+`new` takes a name for this run, and the names that the other said before the program started. A program
- that keeps them shows "arrived" at once, and its first letter leaves out what
+-that keeps them shows "arrived" at once, and its first letter leaves out what
++`new` takes a name for this run, and the names that the other said before the
++program started. A program that keeps them shows "arrived" at once, and its first letter leaves out what
  they cover. They are a guess about today, and the first report replaces it.
  
 -A letter of an earlier build has the word `Report` and does not state what caused
@@ -1320,7 +1336,7 @@ index 32a8491..ad2c864 100644
  
  ## Who may say what another holds
  
-@@ -264,9 +301,16 @@ third program, its `both` is not about bo, and bo sends ada objects and answers
+@@ -264,9 +304,16 @@ third program, its `both` is not about bo, and bo sends ada objects and answers
  that ada did not ask for, or holds back what ada lacks. With the binding, bo
  ignores that report, and the objects of the letter still join.
  
@@ -1338,7 +1354,7 @@ index 32a8491..ad2c864 100644
  
  A program can also send before it knows any reader, as one that invites a person
  does: it signs the report for its own key, so that the report opens for no other
-@@ -278,7 +322,8 @@ its name. No text begins with both words, so no signature serves as the other. T
+@@ -278,7 +325,8 @@ its name. No text begins with both words, so no signature serves as the other. T
  same function signs bytes of the application, under the word `prodrome bytes `.
  
  A signed report has no protection against a repeat: a third program can send an
@@ -1347,6 +1363,79 @@ index 32a8491..ad2c864 100644
 +later report of that holder does not repair.
  
  ## Three users of one type
+ 
+@@ -431,8 +479,8 @@ SPEC section 9 states them, with the test of each:
+ - **271.** What is reached only grows. It does not depend on whether a report or
+   the objects that it names came first. To hear a letter twice, with no answer
+   between, is to hear it once.
+-- **272.** What the other reported can shrink. When the other lost its store, it
+-  gets again what it lacks, once either side begins.
++- **272.** When the other lost its store, it gets again what it lacks, once
++  either side begins. A letter from before the loss does not hide it.
+ - **273.** A signed report opens for its reader alone and names its writer. So a
+   report by a third writer changes nothing that is known of the other.
+ - **274.** A stranger's text is an object only in its canonical form, and the
+@@ -447,31 +495,36 @@ SPEC section 9 states them, with the test of each:
+   nothing else is on its way, at most `3n + 3` letters go.
+ - **281.** The word of a letter costs no byte, and a letter with the word
+   `Report` is refused.
+-
+-### An old letter that hides a loss
+-
+-The runs of law 269 found this case. Ada holds an object, and bo has said that
+-bo holds it. Bo loses the store. Then an old letter arrives, which ada wrote
+-when ada held nothing. Bo now holds nothing, and hears that ada holds nothing,
+-so bo owes nothing. The old letter begins, so bo answers it with a report that
+-has no name. For ada this is one more answer of the exchange before the loss, and
+-it adds no name. So ada owes nothing. Both are silent.
+-
+-An answer that bo wrote before the loss can do the same. If it arrives at ada
+-after the loss, ada adds its names to what bo reported, and does not send the
+-objects that they name.
+-
+-No function of the set and the letters can tell this from two empty holders
+-that are done, because bo has the same set and has heard the same letter in
+-both cases. A name for each run of a program would tell them apart, but each
+-report would then need two more fields, and each program a source of names.
+-A letter that begins ends the silence instead. A program that lost its store has
+-started again, so its transport connects, and it begins. If the old letter
+-arrives after that, the next letter of either program that begins ends the
+-silence.
+-
+-For the same reason a program keeps one `Peer` for each store of the other
+-holder. Two programs of one holder with two stores are two peers.
++- **284.** Reports that a holder hears one after another, with no letter of its
++  own between, give one state in any order.
++
++### An old letter that hides no loss
++
++The runs of law 269 found this case in the first form. Ada holds an object, and
++bo has said that bo holds it. Bo loses the store. Then an old letter arrives,
++which ada wrote when ada held nothing. Bo holds nothing, hears that ada holds
++nothing, and answers with a report that has no name. That was one more answer of
++the exchange before the loss, so ada owed nothing, and both were silent. An
++answer that bo wrote before the loss did the same where it arrived after it.
++
++The first form could not tell this from two empty holders that are done. The
++name of the run tells them apart. The answer comes from a run that ada has not
++heard before, and that run has reported no object. So ada owes it the object. A
++late answer from before the loss adds to the run that wrote it, and to no other
++(laws 272 and 284).
++
++### Two runs that both live
++
++One holder can have two programs open at once, each with a run of its own, such
++as two tabs with one key. If only one of them hears my letter and answers, the
++other is left out. Left out does not mean dead: it means that I have a later
++word from another run. I owe it nothing until its next letter. If it lives, it
++begins when its transport connects, when it writes, and when its clock finds
++that it owes a letter, and then it is in again. If it owes nothing itself and
++hears none of my letters, it lacks what I wrote until it begins.
++
++So where two programs of one holder have two stores that both live for long, and
++the transport can tell them apart, the reader keeps one `Peer` for each.
+ 
+ ## What it does not do
  
 diff --git a/docs/guide-a-store-you-can-share-later.md b/docs/guide-a-store-you-can-share-later.md
 index 8728c9b..db46a72 100644
