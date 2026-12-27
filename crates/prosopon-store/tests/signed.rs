@@ -379,6 +379,36 @@ fn a_write_that_was_kept_without_its_signature_is_signed_later() {
     assert_eq!(names(&bo), [name]);
 }
 
+/// Ada trusts her own key. The page closed after the device kept her first write and before the device signed it. The
+/// next page has the write, and has it still when the device has signed what that page asks for.
+#[test]
+fn a_first_write_stays_after_a_crash() {
+    let own = secret('b').public();
+    let open = || -> Shelf<Notes<false>, Signed, Server> {
+        let mut writer = writer('b');
+        writer.key.root = own.clone();
+        let vocabulary = Notes::<false>::vocabulary();
+        let begun = genesis::<Notes<false>>("notes").expect("begins");
+        Shelf::open(&vocabulary, writer, &begun).expect("opens")
+    };
+    let count = |page: &Shelf<_, Signed, Server>| page.read().by(&own).expect("read").len();
+    let mut first = open();
+    let write = ("door".to_owned(), "closed".to_owned());
+    let heads = first.heads().expect("heads");
+    first.seal(&write, 0, &heads).expect("sealed");
+    let things = prints(first.read().dag())
+        .into_iter()
+        .map(Thing::from)
+        .collect();
+    let mut again = open();
+    again
+        .join(&Holder::Device, &Says::Device(Line::Opened { things }))
+        .expect("joins");
+    assert_eq!(count(&again), 1);
+    again.sign(&secret('b')).expect("signs");
+    assert_eq!(count(&again), 1);
+}
+
 /// Somebody sends a write that says it is Ada's and that nobody signed. Ada's device is not asked to sign it.
 #[test]
 fn a_write_that_nobody_signed_is_not_taken_from_another_holder() {

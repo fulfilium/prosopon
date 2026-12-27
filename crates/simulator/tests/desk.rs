@@ -255,7 +255,7 @@ fn goes_forward(mut system: System<Server>, schedule: &[MoveOf<Server>]) {
 }
 
 /// Law 8. A page that opens with no network shows what the last page of its device showed when the device had all of it,
-/// and an answer that was given with no network.
+/// and an answer that was given with no network. It still does when the device has signed that answer.
 fn opens_as_it_was(system: System<Server>, schedule: &[MoveOf<Server>]) {
     let system = system.run(schedule.iter().cloned());
     let keeps = [Open(Phone), Device(Phone, Kept)];
@@ -264,8 +264,13 @@ fn opens_as_it_was(system: System<Server>, schedule: &[MoveOf<Server>]) {
     let system = system.run([Cut(Phone), answers, Arrive(Keep(Phone))]);
     let was = shown(system.model(Phone)).clone();
     let opens = [Close(Phone), Wait(86_400_000), Open(Phone)];
-    let system = system.run(opens);
+    let mut system = system.run(opens);
     assert_eq!(shown(system.model(Phone)), &was);
+    // The device signs what the page asks for, and keeps the signatures.
+    while system.on_their_way().any(|parcel| parcel == Keep(Phone)) {
+        system = system.run([Arrive(Keep(Phone))]);
+        assert_eq!(shown(system.model(Phone)), &was);
+    }
 }
 
 /// Law 9. When everything has arrived, a request that is open can be answered, whatever was refused before.

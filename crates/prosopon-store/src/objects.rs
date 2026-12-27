@@ -158,15 +158,21 @@ impl<E: Schema, P: Proves> Objects<E, P> {
         self.says(said);
     }
 
-    /// Of `said`, what this person's key has not signed is to be signed.
+    /// Of `said`, what this person's key has not signed is to be signed. A write is said by its actor and by nobody else.
+    /// With a write of this person, what says whose their key is is held and is to be signed too, unless it is signed.
     fn says(&mut self, said: &BTreeMap<Hash, Envelope<E>>) {
         let signed = self.signed(said);
+        let mine = |event: &E| *event.actor() == self.writer.actor;
         let lacks = said.iter().filter(|(name, object)| {
-            let signed = signed.contains(name);
-            P::lacks(self, object, signed)
+            P::needs(object) && !signed.contains(name) && object.event().is_none_or(mine)
         });
         let lacks: Vec<Hash> = lacks.map(|(name, _)| *name).collect();
+        let writes = said.values().filter_map(Envelope::event).any(mine);
         self.unsigned.extend(lacks);
+        if writes && let Some(object) = P::introduces(self) {
+            let name = self.hold(object);
+            self.unsigned.insert(name);
+        }
     }
 
     /// Those of `arrived` that need a signature and have one, beside them or here.
@@ -248,8 +254,8 @@ impl<E: Schema, P: Proves> Objects<E, P> {
         self.join(arrived, refused);
     }
 
-    /// Joins `texts` from where only this person writes, and the words that holders refused objects in. Whose a key is,
-    /// this person says when they open the store, so one here that has no signature is somebody else's.
+    /// Joins `texts` from where only this person writes, and the words that holders refused objects in. Of what has no
+    /// signature, only the writes are surely this person's: somebody else can have said whose a key is.
     pub(crate) fn restore(
         &mut self,
         texts: impl IntoIterator<Item = impl Into<Vec<u8>>>,
@@ -322,7 +328,7 @@ impl<E: Schema, P: Proves> Objects<E, P> {
         nodes.retain(|node| saw.contains(node.name()));
         let deps = deps_for(&fold(&nodes), &store, &event)?;
         let change = self.say(Envelope::Change(mk_change(self.genesis, deps, event)?));
-        P::prove(self)?;
+        P::covers(self)?;
         Ok(change)
     }
 }

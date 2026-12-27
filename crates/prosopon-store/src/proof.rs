@@ -43,9 +43,8 @@ pub trait Proves: Sized + 'static {
     /// Whether `object` says nothing until somebody signs it.
     fn needs<E: Schema>(object: &Envelope<E>) -> bool;
 
-    /// Whether `object`, which the writer of `objects` says, still lacks the signature of the writer's key. `signed`
-    /// says that a signature of it is held.
-    fn lacks<E: Schema>(objects: &Objects<E, Self>, object: &Envelope<E>, signed: bool) -> bool;
+    /// What the writer of `objects` has to sign beside their writes, so that these prove whose they are.
+    fn introduces<E: Schema>(objects: &Objects<E, Self>) -> Option<Envelope<E>>;
 
     /// The one of `asked` that `object` is a signature of by `key`.
     fn signs<E: Schema>(
@@ -78,12 +77,11 @@ pub trait Proves: Sized + 'static {
     /// Whether `objects` proves that its own writer made the write `name`.
     fn own<E: Schema>(objects: &Objects<E, Self>, name: &Hash, event: &E) -> bool;
 
-    /// Adds to `objects`, after a write of its writer, what else the writer says so that the write is proven once it is
-    /// signed.
+    /// Adds to `objects`, after a write of its writer, what keeps the tips of the history few.
     ///
     /// # Errors
     /// The history has no honest reading.
-    fn prove<E: Schema>(objects: &mut Objects<E, Self>) -> Result<(), ProdromeError>;
+    fn covers<E: Schema>(objects: &mut Objects<E, Self>) -> Result<(), ProdromeError>;
 }
 
 /// The server knows who is signed in, so a write has its actor's name and no proof.
@@ -105,8 +103,8 @@ impl Proves for Session {
         false
     }
 
-    fn lacks<E: Schema>(_: &Objects<E, Self>, _: &Envelope<E>, _: bool) -> bool {
-        false
+    fn introduces<E: Schema>(_: &Objects<E, Self>) -> Option<Envelope<E>> {
+        None
     }
 
     fn signs<E: Schema>((): &(), _: &BTreeSet<Hash>, _: &Envelope<E>) -> Option<Hash> {
@@ -142,7 +140,7 @@ impl Proves for Session {
         false
     }
 
-    fn prove<E: Schema>(_: &mut Objects<E, Self>) -> Result<(), ProdromeError> {
+    fn covers<E: Schema>(_: &mut Objects<E, Self>) -> Result<(), ProdromeError> {
         Ok(())
     }
 }
@@ -208,15 +206,14 @@ impl Proves for Signed {
         }
     }
 
-    /// A write is said by its actor and by nobody else. Two people can say whose a key is in the same words, which are
-    /// one object, so what says whose the writer's own key is needs the writer's own signature.
-    fn lacks<E: Schema>(objects: &Objects<E, Self>, object: &Envelope<E>, signed: bool) -> bool {
-        if *object == introduced(objects) {
-            introduces(objects)
-        } else {
-            let mine = |event: &E| *event.actor() == objects.writer().actor;
-            Self::needs(object) && !signed && object.event().is_none_or(mine)
-        }
+    /// A writer who trusts their own key says whose it is, until that key has signed it. Somebody else can have said and
+    /// signed the same words, which are one object, so the proof is asked and not whether the object has a signature.
+    fn introduces<E: Schema>(objects: &Objects<E, Self>) -> Option<Envelope<E>> {
+        let Writer { actor, key, .. } = objects.writer();
+        let genesis = *objects.genesis();
+        let proof = objects.proof().under(&key.root);
+        let keyed = proof.is_some_and(|proof| proof.keyed(&Some(genesis), actor));
+        (key.key == key.root && !keyed).then(|| speaks_for(genesis, actor, &key.key))
     }
 
     fn signs<E: Schema>(keys: &Keys, asked: &BTreeSet<Hash>, object: &Envelope<E>) -> Option<Hash> {
@@ -302,12 +299,8 @@ impl Proves for Signed {
         objects.wrote(name, event)
     }
 
-    /// A writer who trusts their own key also says whose key it is, the first time. Where the history has more than
-    /// `TIPS` tips then, a snapshot covers them.
-    fn prove<E: Schema>(objects: &mut Objects<E, Self>) -> Result<(), ProdromeError> {
-        if introduces(objects) {
-            objects.say(introduced(objects));
-        }
+    /// Where the history has more than `TIPS` tips, a snapshot covers them.
+    fn covers<E: Schema>(objects: &mut Objects<E, Self>) -> Result<(), ProdromeError> {
         if objects.history().tips().len() > TIPS
             && let Attestation::Fresh(snapshot) = attest(objects.history(), *objects.genesis())?
         {
@@ -315,20 +308,6 @@ impl Proves for Signed {
         }
         Ok(())
     }
-}
-
-/// What says that the writer's key is the writer's.
-fn introduced<E: Schema>(objects: &Objects<E, Signed>) -> Envelope<E> {
-    let Writer { actor, key, .. } = objects.writer();
-    speaks_for(*objects.genesis(), actor, &key.key)
-}
-
-/// Whether the writer trusts their own key, and that key has not said yet whose it is.
-fn introduces<E: Schema>(objects: &Objects<E, Signed>) -> bool {
-    let Writer { actor, key, .. } = objects.writer();
-    let genesis = Some(*objects.genesis());
-    let proof = objects.proof().under(&key.root);
-    key.key == key.root && !proof.is_some_and(|proof| proof.keyed(&genesis, actor))
 }
 
 /// `letter`, whose report `key` has to sign for the holder of `reader`.
