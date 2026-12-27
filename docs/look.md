@@ -307,24 +307,25 @@ where it should be quiet.
 ### Drawn
 
 In every picture the left of a pair is today and the right is the design. They were drawn with a tracking of 0.15 em in
-section titles, not 0.14, and with a talk's times at step −½.
+section titles, not 0.14, and with a talk's times at step −½. They are not in the tree: the links lead to the
+commit that had them.
 
 The recipe box on a phone, by day and by night:
 
-![The list and a recipe, 390 points, light](look-from-page/recipes-390-light.png)
-![The list and a recipe, 390 points, dark](look-from-page/recipes-390-dark.png)
+![The list and a recipe, 390 points, light][recipes-390-light]
+![The list and a recipe, 390 points, dark][recipes-390-dark]
 
 The gallery's rows, sections and talk in `WARM`, on a phone:
 
-![The gallery in WARM, 390 points, light](look-from-page/gallery-390-light.png)
-![The gallery in WARM, 390 points, dark](look-from-page/gallery-390-dark.png)
+![The gallery in WARM, 390 points, light][gallery-390-light]
+![The gallery in WARM, 390 points, dark][gallery-390-dark]
 
-Wide: [a recipe](look-from-page/recipes-1280.png), [the same by night](look-from-page/recipes-1280-dark.png), [the
-list](look-from-page/recipes-list-1280.png), [the gallery in `WARM`](look-from-page/gallery-1280.png), [the same by
-night](look-from-page/gallery-1280-dark.png).
+Wide: [a recipe][recipes-1280], [the same by night][recipes-1280-dark], [the
+list][recipes-list-1280], [the gallery in `WARM`][gallery-1280], [the same by
+night][gallery-1280-dark].
 
-The gallery stands in `PLAIN`. [On a phone](look-from-page/gallery-plain-390.png) nothing in it changes, by day or by
-night; [on a wide page](look-from-page/gallery-plain-1280.png) a date goes to the end of its title's line.
+The gallery stands in `PLAIN`. [On a phone][gallery-plain-390] nothing in it changes, by day or by
+night; [on a wide page][gallery-plain-1280] a date goes to the end of its title's line.
 
 ### What each rule is
 
@@ -347,7 +348,7 @@ either of them today, so there is no role to change and none is added.
 
 A part that a rule makes worse keeps what it has. Four rules were drawn as the page has them, and changed.
 
-- **The capsules do not stand between rows.** [The first drawing](look-from-page/first-round.png) (left; its sans is a
+- **The capsules do not stand between rows.** [The first drawing][first-round] (left; its sans is a
   fallback, because the typeface came late) had them there, as the dashes are now. Under a bar they read as a second
   bar, and in a list of short names they were louder than the names. On the page they stand under section titles alone,
   where they say "here begins". Between rows space is enough. The rule under a page's head goes too, because the first
@@ -459,7 +460,7 @@ wherever it stands: in a talk, in a sentence, on the board.
 
 **A talk sets its times one half step lower**, at the note's size (step −1). At step −½ a time was 205 points wide where
 it is 164 today, and it led the words under it. At step −1 it is 187 points and stands back ([today, step −½ and step
-−1](look-from-page/talk-390.png), each by day and by night).
+−1][talk-390], each by day and by night).
 
 Where it stands:
 
@@ -548,3 +549,17 @@ apart by its type, and a number is changed in one place.
 4. **The rule and the diamond**: `Marks`, the capsules under a section's title, no rule between open rows.
 
 Each of steps 2 to 4 is a pull request of its own. Each step moves every use and deletes the old value.
+
+[first-round]: https://raw.githubusercontent.com/fulfilium/prosopon/a92e4df184595d526566cbddf9a6b99d3afcf17b/docs/look-from-page/first-round.png
+[gallery-1280]: https://raw.githubusercontent.com/fulfilium/prosopon/a92e4df184595d526566cbddf9a6b99d3afcf17b/docs/look-from-page/gallery-1280.png
+[gallery-1280-dark]: https://raw.githubusercontent.com/fulfilium/prosopon/a92e4df184595d526566cbddf9a6b99d3afcf17b/docs/look-from-page/gallery-1280-dark.png
+[gallery-390-dark]: https://raw.githubusercontent.com/fulfilium/prosopon/a92e4df184595d526566cbddf9a6b99d3afcf17b/docs/look-from-page/gallery-390-dark.png
+[gallery-390-light]: https://raw.githubusercontent.com/fulfilium/prosopon/a92e4df184595d526566cbddf9a6b99d3afcf17b/docs/look-from-page/gallery-390-light.png
+[gallery-plain-1280]: https://raw.githubusercontent.com/fulfilium/prosopon/a92e4df184595d526566cbddf9a6b99d3afcf17b/docs/look-from-page/gallery-plain-1280.png
+[gallery-plain-390]: https://raw.githubusercontent.com/fulfilium/prosopon/a92e4df184595d526566cbddf9a6b99d3afcf17b/docs/look-from-page/gallery-plain-390.png
+[recipes-1280]: https://raw.githubusercontent.com/fulfilium/prosopon/a92e4df184595d526566cbddf9a6b99d3afcf17b/docs/look-from-page/recipes-1280.png
+[recipes-1280-dark]: https://raw.githubusercontent.com/fulfilium/prosopon/a92e4df184595d526566cbddf9a6b99d3afcf17b/docs/look-from-page/recipes-1280-dark.png
+[recipes-390-dark]: https://raw.githubusercontent.com/fulfilium/prosopon/a92e4df184595d526566cbddf9a6b99d3afcf17b/docs/look-from-page/recipes-390-dark.png
+[recipes-390-light]: https://raw.githubusercontent.com/fulfilium/prosopon/a92e4df184595d526566cbddf9a6b99d3afcf17b/docs/look-from-page/recipes-390-light.png
+[recipes-list-1280]: https://raw.githubusercontent.com/fulfilium/prosopon/a92e4df184595d526566cbddf9a6b99d3afcf17b/docs/look-from-page/recipes-list-1280.png
+[talk-390]: https://raw.githubusercontent.com/fulfilium/prosopon/a92e4df184595d526566cbddf9a6b99d3afcf17b/docs/look-from-page/talk-390.png
