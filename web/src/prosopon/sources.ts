@@ -78,6 +78,8 @@ export namespace sources {
           navigation.traverseTo(visited.key)
           return
         }
+        // A page its host has out of the document has no place to keep or to put back.
+        if (!page.isConnected) return e.intercept({ handler: async () => moved() })
         // A reader who leaves at the end of a talk comes back to its end, wherever that is then.
         const at = scroll.ended(document.documentElement) ? null : scroll.stood(page, document.documentElement)
         navigation.updateCurrentEntry({ state: at })

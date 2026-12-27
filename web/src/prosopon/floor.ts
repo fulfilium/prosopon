@@ -9,7 +9,8 @@
 // `--room` is the room the page ends in, so that its last row scrolls clear of the foot.
 //
 // The head is the same at the top edge: what stays there says `data-head`, and `--head`, on the root and on each tile, is
-// how far down it reaches while it stays: where it sticks, and its height with its margins. A row behind it is not in view.
+// how far down the heads reach: their height with their margins, and for one that sticks, where it sticks. A row behind one
+// is not in view.
 //
 // The browser is told both edges by `scroll-padding` (`components.css`) and scrolls a control that takes the focus clear of
 // them.

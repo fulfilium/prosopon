@@ -87,7 +87,7 @@ export namespace scroll {
   // page, and would scroll past what has come there since.
   export type Stood = "Top" | number
   // A box that is its own page is above its content by what it has scrolled.
-  const risen = (page: Element, box: Element): number => (page === box ? box.scrollTop : top(box) - page.getBoundingClientRect().top)
+  const risen = (page: Element, box: Element): number => (page === box ? box.scrollTop : -shownAt(box, page))
   export const stood = (page: Element, box: Element): Stood => (box.scrollTop === 0 ? "Top" : risen(page, box))
   export const stand = (page: Element, box: Element, at: Stood): void =>
     box.scrollTo({ top: at === "Top" ? 0 : box.scrollTop + at - risen(page, box), behavior: "instant" })
