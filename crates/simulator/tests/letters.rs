@@ -57,6 +57,7 @@ fn a_letter_that_arrives_twice_is_read_once_also_after_a_reload() {
         Arrive(Request(Ada, 0)),
         Arrive(Frame(Bo)),
         Arrive(Frame(Bo)),
+        Arrive(Keep(Bo)),
         Open(Bo),
     ]);
     let read = end.world().reads(end.model(Bo));
@@ -106,7 +107,11 @@ fn a_page_says_that_its_device_kept_nothing() {
     };
     let writes = Act(Bo, Write("Hi"));
     assert!(!warns(&met().run([writes.clone()]).settle()));
-    assert!(warns(&met().run([Device(Bo, Unkept(NoRoom)), writes])));
+    assert!(warns(&met().run([
+        Device(Bo, Unkept(NoRoom)),
+        writes,
+        Arrive(Keep(Bo))
+    ])));
 }
 
 /// Ada's message reaches the relay before Bo's page is open, so nobody hears it. Bo's first letter says that he has

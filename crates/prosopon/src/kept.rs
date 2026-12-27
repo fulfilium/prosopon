@@ -2,9 +2,9 @@
 //! keep that replaces a root also removes what only that root needed. `web/src/prosopon/device.ts` holds it in the
 //! browser's database.
 //!
-//! A root is on the device exactly when a keep of any tab brought it, no later [`Effect::Keep`](crate::Effect::Keep)
-//! named it in `instead`, and no later [`Effect::Forget`](crate::Effect::Forget) ran. A keep of a tab that had opened before
-//! a forgetting, and comes after it, brings nothing: that tab starts again. A set that is
+//! A root is on the device exactly when a keep of any tab brought it, no later keep brought a root that takes its place
+//! ([`Root::instead`]), and no later [`Effect::Forget`](crate::Effect::Forget) ran. A keep of a tab that had opened
+//! before a forgetting, and comes after it, brings nothing: that tab starts again. A set that is
 //! [`Device::Clearable`](crate::Device::Clearable) can also be cleared by the browser. Two keeps of two tabs give the same
 //! in either order, unless one replaces what the other brings. So a program joins what it reads, takes away what is said
 //! to be gone, and needs no lock and no version. A program that replaces nothing keeps a set that only grows.
@@ -130,7 +130,7 @@ fn each_named<S: Serializer>(things: &[Thing], to: S) -> Result<S::Ok, S::Error>
     to.collect_seq(things.iter().map(Named::from))
 }
 
-/// A thing held until it is replaced. The things it rests on are held as long as a root rests on them.
+/// A thing held until another root takes its place. The things it rests on are held as long as a root rests on them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 pub struct Root {
     #[serde(serialize_with = "named")]
@@ -141,18 +141,41 @@ pub struct Root {
     #[serde(serialize_with = "each_named")]
     #[ts(as = "Vec<Named<'_>>")]
     pub rests: Vec<Thing>,
+    /// The roots that it takes the place of. They go in the write that brings it, and a root of the same keep stays.
+    pub instead: Vec<Name>,
 }
 
 impl Root {
-    /// One that rests on nothing else.
+    /// One that rests on nothing else and takes no other's place.
     #[must_use]
     pub fn of(whose: Whose, thing: Thing) -> Self {
         Self {
             thing,
             whose,
             rests: Vec::new(),
+            instead: Vec::new(),
         }
     }
+}
+
+/// What a page knows by itself and keeps on its device, beside what it shares, as one value. The value only grows, so a
+/// device that has an earlier fact and a later one reads as the later one, and no program says which replaces which.
+///
+/// Laws: [`join`](Self::join) is associative and commutative, a value joined with itself is that value, and so is a value
+/// joined with the default. The things of a value's [`roots`](Self::roots) say that value.
+pub trait Facts: Clone + Default {
+    /// What `thing` says, if it is one of these facts. Any thing on the device is asked.
+    fn read(thing: &Thing) -> Option<Self>;
+    /// All that both say.
+    #[must_use]
+    fn join(self, other: Self) -> Self;
+    /// What these things say together. No things say the default.
+    fn of<'a>(things: impl IntoIterator<Item = &'a Thing>) -> Self {
+        let facts = things.into_iter().filter_map(Self::read);
+        facts.fold(Self::default(), Self::join)
+    }
+    /// How the value is kept. A root needs no [`instead`](Root::instead): what holds the value fills it in.
+    fn roots(&self) -> Vec<Root>;
 }
 
 /// What the device held when the page opened: a part of the program's flags, so its first picture

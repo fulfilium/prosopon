@@ -41,6 +41,10 @@ impl Tape {
         for happens in moves {
             let before = [Ada, AdaToo, Bo].map(|who| (who, self.system.log(who).len()));
             self.system = self.system.run([happens.clone()]);
+            // The device answers within the move. The browser's test answers when the lines say so.
+            while let Some(write) = self.write() {
+                self.system = self.system.run([Arrive(write)]);
+            }
             let lines = before
                 .into_iter()
                 .map(|(who, heard)| (who, self.system.log(who)[heard..].to_vec()))
@@ -62,6 +66,11 @@ impl Tape {
             self = self.then([Arrive(parcel)]);
         }
         self
+    }
+
+    fn write(&self) -> Option<Parcel<Who>> {
+        let mut parcels = self.system.on_their_way();
+        parcels.find(|parcel| matches!(parcel, Keep(_)))
     }
 
     fn next(&self) -> Option<Parcel<Who>> {

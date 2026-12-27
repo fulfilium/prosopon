@@ -5,7 +5,7 @@ import type sources from "../src/prosopon/sources"
 import type { Root } from "../src/wire/generated/prosopon"
 import type { Syncing } from "../src/wire/generated/viewtree"
 
-const root = (thing: string): Root => ({ thing: { name: thing, thing }, whose: "Person", rests: [] })
+const root = (thing: string): Root => ({ thing: { name: thing, thing }, whose: "Person", rests: [], instead: [] })
 const settled = (): Promise<void> => new Promise(done => setTimeout(done, 0))
 
 const network = new EventTarget()

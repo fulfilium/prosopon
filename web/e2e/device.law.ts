@@ -13,13 +13,13 @@ import { numbers } from "./numbers";
 type Id = number;
 const TEXTS = ["", "a", "b", "c", "d", "e", "long ".repeat(25000)];
 
-type Rooted = { readonly root: Id; readonly rests: readonly Id[] };
+type Rooted = { readonly root: Id; readonly rests: readonly Id[]; readonly instead: readonly Id[] };
 type Op =
   | { readonly type: "Open" }
   | { readonly type: "Shut" }
   | { readonly type: "Forget" }
   /** `lent` are the rests it only names. `refused`: the browser refuses the next write of the tab as it ends. */
-  | { readonly type: "Keep"; readonly roots: readonly Rooted[]; readonly lent: readonly Id[]; readonly instead: readonly Id[]; readonly refused: boolean };
+  | { readonly type: "Keep"; readonly roots: readonly Rooted[]; readonly lent: readonly Id[]; readonly refused: boolean };
 /** How long after an op the next one comes: in the same task, after `then` tasks, or once every tab is answered. */
 type Step = { readonly tab: number; readonly op: Op; readonly then: number | "Answered" | "Shown" };
 
@@ -43,9 +43,9 @@ const generated = (below: (n: number) => number): readonly Step[] => {
     if (drawn < 3) return { type: "Open" };
     if (drawn === 3) return { type: "Forget" };
     if (drawn === 4) return { type: "Shut" };
-    const roots = Array.from({ length: below(3) }, () => ({ root: below(TEXTS.length), rests: ids(3) }));
+    const roots = Array.from({ length: below(3) }, () => ({ root: below(TEXTS.length), rests: ids(3), instead: ids(2) }));
     const lent = below(2) === 0 ? [] : roots.flatMap(({ rests }) => rests).filter(id => below(2) === 0 && !roots.some(({ root }) => root === id));
-    return { type: "Keep", roots, lent, instead: ids(2), refused: below(12) === 0 };
+    return { type: "Keep", roots, lent, refused: below(12) === 0 };
   };
   const then = (): Step["then"] => ([0, 0, 1, 2, 5, "Answered", "Shown"] as const)[below(7)]!;
   return Array.from({ length: 3 + below(10) }, () => ({ tab: below(TABS), op: op(), then: then() }));
@@ -83,13 +83,13 @@ const after = (state: State, { tab, op, answer }: Asked): readonly State[] => {
       const current = state.tabs[tab] === state.age;
       const there = new Set(image(state));
       const lacks = op.lent.some(id => !there.has(id));
-      const edges = new Set([...state.edges].filter(e => !op.instead.includes(Number(e.split(" ")[0]))));
+      const edges = new Set([...state.edges].filter(e => !op.roots.some(({ instead }) => instead.includes(Number(e.split(" ")[0])))));
       for (const { root, rests } of op.roots) for (const id of [root, ...rests]) edges.add(edge(root, id));
       const kept = current && !lacks ? [{ ...state, edges }] : [];
       if (answer.type === "Unsaid") return [state, ...kept];
       if (answer.type !== "Said") return [];
       switch (answer.keeping) {
-        case "Kept": return op.roots.length + op.instead.length === 0 ? [state] : kept;
+        case "Kept": return op.roots.length === 0 ? [state] : kept;
         case "Lacks": return current && lacks ? [state] : [];
         case "Barred": return [state];
         default: return [];
@@ -267,8 +267,7 @@ const run = async (code: string, seed: number, cases: number): Promise<string | 
           refusals++;
         }
         const answered = kept.keep(
-          op.roots.map(({ root, rests }) => ({ thing: things[root]!, whose: "Person" as const, rests: rests.map(id => (op.lent.includes(id) ? things[id]!.name : things[id]!)) })),
-          op.instead.map(id => things[id]!.name),
+          op.roots.map(({ root, rests, instead }) => ({ thing: things[root]!, whose: "Person" as const, rests: rests.map(id => (op.lent.includes(id) ? things[id]!.name : things[id]!)), instead: instead.map(id => things[id]!.name) })),
         );
         return answered.then(said);
       };

@@ -67,17 +67,17 @@ fn a_thing_goes_to_the_host_under_its_sha_256() {
                 thing: Thing::from("abc".to_owned()),
                 whose: Whose::Person,
                 rests: vec![Thing::from(String::new())],
+                instead: vec![Thing::from("abc".to_owned()).name()],
             }],
-            instead: vec![Thing::from("abc".to_owned()).name()],
         }),
         serde_json::json!({
             "type": "Keep", "ask": 7,
             "roots": [{
                 "thing": { "name": "ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0=", "thing": "YWJj" },
                 "whose": "Person",
-                "rests": [{ "name": "47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=", "thing": "" }]
-            }],
-            "instead": ["ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0="]
+                "rests": [{ "name": "47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=", "thing": "" }],
+                "instead": ["ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0="]
+            }]
         })
     );
 }

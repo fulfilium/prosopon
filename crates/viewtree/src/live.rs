@@ -38,7 +38,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::gap::{UNREAD, Unkept, offline};
-use crate::replica::{self, Joined, Network, Store};
+use crate::replica::{self, Joined, Keeps, Network, Store};
 use crate::state::{Change, Holder, Known, ObjectKey, Parts, Shared, Standing, Undoable, Update};
 use crate::subs::Subs;
 
@@ -371,6 +371,23 @@ impl<S: Shared> Live<S> {
         Self(running.refresh().map(|()| running))
     }
 
+    /// These parts on the device where `before` ran, for a program that puts one talk in the place of another. The device
+    /// is the same one, so what it last said stands until it takes a letter of these parts: a full phone does not become a
+    /// new fault. Their letter is another than the one that it refused, so it is sent at once.
+    #[must_use]
+    pub fn on_the_device_of(mut self, before: &Self) -> Self {
+        if let Ok(before) = &before.0 {
+            self.run(|running| {
+                let letters = S::store(&running.replica).letters()?;
+                let letter = letters.get(&Holder::Device);
+                let gives = letter.is_some_and(<S::Store as Store>::gives);
+                running.device = before.device.clone().retried().told_another(gives);
+                running.refresh()
+            });
+        }
+        self
+    }
+
     pub fn step(&mut self, msg: Msg<S>) {
         match msg {
             Msg::Write(update, at) => self.write(update, |_| at),
@@ -445,6 +462,30 @@ impl<S: Shared> Live<S> {
     #[must_use]
     pub fn waits(&self) -> Option<&str> {
         self.0.as_ref().ok().and_then(Running::waits)
+    }
+}
+
+impl<S: Shared> Live<S>
+where
+    S::Store: Keeps,
+{
+    /// The page's own facts.
+    ///
+    /// # Errors
+    /// The replica failed, in these words.
+    pub fn facts(&self) -> Result<&<S::Store as Keeps>::Facts, &str> {
+        match &self.0 {
+            Ok(running) => Ok(S::store(&running.replica).facts()),
+            Err(words) => Err(words),
+        }
+    }
+
+    /// The page learnt these too. The device is told them in one letter with all else that it lacks.
+    pub fn learn(&mut self, facts: <S::Store as Keeps>::Facts) {
+        self.run(|running| {
+            S::store_mut(&mut running.replica).learn(facts);
+            running.refresh()
+        });
     }
 }
 

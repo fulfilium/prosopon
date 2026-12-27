@@ -2,7 +2,7 @@ mod line;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use prosopon::{Asks, Device, Effect, Input, Keeping, Name, Root, Sub, Thing};
+use prosopon::{Asks, Device, Effect, Input, Keeping, Root, Sub, Thing};
 use viewtree::asks::Handle;
 use viewtree::gap::Unkept;
 use viewtree::state::Holder;
@@ -59,6 +59,8 @@ struct Place<W: World> {
     /// The answers on their way, the oldest first.
     back: VecDeque<(Waits, Answer)>,
     down: VecDeque<Coming>,
+    /// What the device is to do, the oldest first.
+    writes: VecDeque<Write>,
     log: Vec<Line>,
 }
 
@@ -125,6 +127,21 @@ impl Waits {
     const NOBODY: Self = Self::Asks(Vec::new());
 }
 
+/// What a page that sees its device asked of it, and what waits for the answer.
+enum Write {
+    Keep { roots: Vec<Root>, asker: Asker },
+    Forget { ask: Handle },
+}
+
+#[derive(Clone, Copy)]
+enum Asker {
+    Program(Handle),
+    /// The line to the device, for the letter that went out in the opening of this number.
+    Line {
+        opening: usize,
+    },
+}
+
 #[derive(Clone)]
 enum Wants<W: World> {
     Read(String),
@@ -178,6 +195,7 @@ impl<W: World> Place<W> {
             up: VecDeque::new(),
             back: VecDeque::new(),
             down: VecDeque::new(),
+            writes: VecDeque::new(),
             log: Vec::new(),
         }
     }
@@ -257,7 +275,8 @@ impl<W: World> System<W> {
             let requests = (0..place.up.len()).map(move |n| Parcel::Request(who, n));
             let answers = (0..place.back.len()).map(move |n| Parcel::Answer(who, n));
             let frame = place.down.front().map(|_| Parcel::Frame(who));
-            requests.chain(answers).chain(frame)
+            let write = place.writes.front().map(|_| Parcel::Keep(who));
+            requests.chain(answers).chain(frame).chain(write)
         })
     }
 
@@ -460,6 +479,11 @@ impl<W: World> System<W> {
                     self.comes(who, coming);
                 }
             }
+            Parcel::Keep(who) => {
+                if let Some(write) = self.place(who).writes.pop_front() {
+                    self.write(who, write);
+                }
+            }
         }
     }
 
@@ -476,7 +500,7 @@ impl<W: World> System<W> {
                     self.serve(who, copy);
                 }
             }
-            Parcel::Answer(..) => self.arrive(parcel),
+            Parcel::Answer(..) | Parcel::Keep(_) => self.arrive(parcel),
             Parcel::Frame(who) => {
                 if let Some(coming) = self.place(who).down.front().cloned() {
                     self.comes(who, coming);
@@ -616,6 +640,12 @@ impl<W: World> System<W> {
                     self.connect(who);
                 }
             }
+            Parcel::Keep(who) => {
+                let place = self.place(who);
+                if let Shown::Closed = place.page {
+                    place.writes.pop_front();
+                }
+            }
         }
     }
 
@@ -735,6 +765,7 @@ impl<W: World> System<W> {
 
     fn start(&mut self, who: W::Who) {
         self.leave(who);
+        self.place(who).writes.clear();
         self.opened += 1;
         let held = self.held(who);
         let device = self.device(who).open();
@@ -896,49 +927,23 @@ impl<W: World> System<W> {
                 self.alarm(self.now + i64::from(after), Alarm { who, ask, ring });
                 Meant::Asked
             }
-            Effect::Keep {
-                ask,
-                roots,
-                instead,
-            } => {
-                let Some(keeping) = self.keep(who, &roots, &instead) else {
-                    return Meant::Asked;
-                };
-                self.tell(who, Told::Input(Input::Kept { ask, keeping }));
-                self.look_at_the_device(self.world.device(who));
+            Effect::Keep { ask, roots } => {
+                self.keep(who, roots, Asker::Program(ask));
                 Meant::Asked
             }
             Effect::Forget { ask } => {
-                let keeping = match &self.place(who).page {
-                    Shown::Open(open) => match open.device {
-                        Sight::Sees(_) => match self.device(who).keeping {
-                            barred @ Keeping::Unkept(Unkept::Barred) => barred,
-                            Keeping::Kept | Keeping::Unkept(Unkept::NoRoom) => {
-                                self.device(who).clear();
-                                Keeping::Kept
-                            }
-                        },
-                        // Nothing was read, but an earlier page may have left something. A removal needs no room.
-                        Sight::Full | Sight::Barred => {
-                            self.device(who).remove();
-                            Keeping::Kept
-                        }
-                    },
-                    Shown::Closed => return Meant::Asked,
+                let Some((open, _)) = self.place(who).open() else {
+                    return Meant::Asked;
                 };
-                self.tell(who, Told::Input(Input::Kept { ask, keeping }));
-                if let Keeping::Kept = keeping {
-                    let device = self.world.device(who);
-                    // Nothing tells a page that does not see the device.
-                    let again = |(&of, place): (&W::Who, &Place<W>)| match &place.page {
-                        Shown::Open(open) => match open.device {
-                            Sight::Sees(_) => self.world.device(of) == device,
-                            Sight::Full | Sight::Barred => of == who,
-                        }
-                        .then_some((of, Word::Restart)),
-                        Shown::Closed => None,
-                    };
-                    self.mail.extend(self.places.iter().filter_map(again));
+                match open.device {
+                    Sight::Sees(_) => self.place(who).writes.push_back(Write::Forget { ask }),
+                    // Nothing was read, but an earlier page may have left something. A removal needs no room.
+                    Sight::Full | Sight::Barred => {
+                        self.device(who).remove();
+                        self.kept(who, Asker::Program(ask), Keeping::Kept);
+                        self.mail.push_back((who, Word::Restart));
+                        self.forgotten(self.world.device(who));
+                    }
                 }
                 Meant::Asked
             }
@@ -961,20 +966,77 @@ impl<W: World> System<W> {
         }
     }
 
-    /// What the device of `who` answers when their open page keeps `roots` on it. The page is told the name of each thing
-    /// that is the person's.
-    fn keep(&mut self, who: W::Who, roots: &[Root], instead: &[Name]) -> Option<Keeping> {
+    /// The page of `who` asks its device to keep `roots`. It is told the name of each thing that is the person's.
+    fn keep(&mut self, who: W::Who, roots: Vec<Root>, asker: Asker) {
         for root in roots.iter().filter(|root| root.whose == Whose::Person) {
             for thing in std::iter::once(&root.thing).chain(&root.rests) {
                 self.tell(who, Told::Wrote(thing.name()));
             }
         }
-        let (open, _) = self.place(who).open()?;
-        Some(match open.device {
-            Sight::Sees(_) => self.device(who).keep(roots, instead),
-            Sight::Full => Keeping::Unkept(Unkept::NoRoom),
-            Sight::Barred => Keeping::Unkept(Unkept::Barred),
-        })
+        let Some((open, _)) = self.place(who).open() else {
+            return;
+        };
+        let why = match open.device {
+            Sight::Sees(_) => {
+                let write = Write::Keep { roots, asker };
+                return self.place(who).writes.push_back(write);
+            }
+            Sight::Full => Unkept::NoRoom,
+            Sight::Barred => Unkept::Barred,
+        };
+        self.kept(who, asker, Keeping::Unkept(why));
+    }
+
+    /// The device of `who` does what their page asked of it. The page may be closed since.
+    fn write(&mut self, who: W::Who, write: Write) {
+        match write {
+            Write::Keep { roots, asker } => {
+                let keeping = self.device(who).keep(&roots);
+                self.kept(who, asker, keeping);
+                self.look_at_the_device(self.world.device(who));
+            }
+            Write::Forget { ask } => {
+                let asker = Asker::Program(ask);
+                match self.device(who).keeping {
+                    barred @ Keeping::Unkept(Unkept::Barred) => self.kept(who, asker, barred),
+                    Keeping::Kept | Keeping::Unkept(Unkept::NoRoom) => {
+                        self.device(who).clear();
+                        self.kept(who, asker, Keeping::Kept);
+                        self.forgotten(self.world.device(who));
+                    }
+                }
+            }
+        }
+    }
+
+    /// Each page that sees `device` starts again, and what was asked of it before brings nothing.
+    fn forgotten(&mut self, device: W::Who) {
+        for (&who, place) in &mut self.places {
+            if self.world.device(who) != device {
+                continue;
+            }
+            match &place.page {
+                Shown::Open(open) => match open.device {
+                    Sight::Sees(_) => self.mail.push_back((who, Word::Restart)),
+                    // Nothing tells a page that does not see the device.
+                    Sight::Full | Sight::Barred => {}
+                },
+                Shown::Closed => place.writes.clear(),
+            }
+        }
+    }
+
+    fn kept(&mut self, who: W::Who, asker: Asker, keeping: Keeping) {
+        match asker {
+            Asker::Program(ask) => self.tell(who, Told::Input(Input::Kept { ask, keeping })),
+            Asker::Line { opening } => {
+                let word = match keeping {
+                    Keeping::Kept => Posted::Done,
+                    Keeping::Unkept(why) => Posted::Unkept(why),
+                };
+                self.tells_line(who, &Holder::Device, Hears::Posted { opening, word });
+            }
+        }
     }
 
     fn send(&mut self, who: W::Who, waits: Waits, asked: Wants<W>) {

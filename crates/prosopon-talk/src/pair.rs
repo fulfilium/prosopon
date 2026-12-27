@@ -124,7 +124,7 @@ impl Folds<Said> for Shelf<Said> {
 }
 
 /// The beginning of the store, and the keys that write to it.
-pub(crate) struct Pair {
+pub struct Pair {
     pub(crate) start: Genesis,
     root: Secret,
     ada: Secret,
@@ -133,7 +133,10 @@ pub(crate) struct Pair {
 
 impl Pair {
     /// The store whose keys come of these seeds: the root's, Ada's and Bo's.
-    pub(crate) fn new([root, ada, bo]: &[String; 3]) -> Result<Self, String> {
+    ///
+    /// # Errors
+    /// A seed is not 64 hex digits.
+    pub fn new([root, ada, bo]: &[String; 3]) -> Result<Self, String> {
         let secret = |seed: &String| Secret::new(seed).map_err(words);
         let (root, ada, bo) = (secret(root)?, secret(ada)?, secret(bo)?);
         let start = mk_genesis("talk", &root.public().as_str()[..32]).map_err(words)?;
@@ -157,7 +160,10 @@ impl Pair {
     }
 
     /// The genesis and the keys, which each side makes again.
-    pub(crate) fn first(&self) -> Result<Vec<Envelope<Declared>>, String> {
+    ///
+    /// # Errors
+    /// Never, for seeds that gave keys.
+    pub fn first(&self) -> Result<Vec<Envelope<Declared>>, String> {
         let key = |side: Side| Ok::<_, String>((actor(side)?, self.public(side)));
         let keys = [key(Side::Ada)?, key(Side::Bo)?];
         let begins = [Envelope::Genesis(self.start.clone())].into_iter();
@@ -167,7 +173,10 @@ impl Pair {
     }
 
     /// What `side` has when it has `objects`.
-    pub(crate) fn shelf(
+    ///
+    /// # Errors
+    /// Never, for objects of this pair.
+    pub fn shelf(
         &self,
         side: Side,
         run: Run,

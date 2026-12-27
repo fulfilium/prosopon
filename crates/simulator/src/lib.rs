@@ -15,12 +15,11 @@
 //! `system/line.rs` what the line to a holder means, for a page whose state the library keeps ([`viewtree::live`]). A
 //! program with both kinds of source says which of its sources is which with [`Listening`].
 //!
-//! What it leaves out: how long a request or a frame takes other than its place among the other moves, how long a device
-//! takes to keep something (it answers in the same move), a body cut short (HTTP gives a page the whole body or no
-//! answer), a request that is given up because it took too long ([`Move::Lose`] says it), whether a page is shown or
-//! hidden, the page's surroundings (`Input::Context`) other than what comes with a frame of a mailbox, a page's store of
-//! which the server has the record, a stream's tries before it gives up (the program is told at once), and that the
-//! offer to undo goes after a while.
+//! What it leaves out: how long a request, a frame or a write of the device takes other than its place among the other
+//! moves, a body cut short (HTTP gives a page the whole body or no answer), a request that is given up because it took
+//! too long ([`Move::Lose`] says it), whether a page is shown or hidden, the page's surroundings (`Input::Context`) other
+//! than what comes with a frame of a mailbox, a page's store of which the server has the record, a stream's tries before
+//! it gives up (the program is told at once), and that the offer to undo goes after a while.
 #![forbid(unsafe_code)]
 
 pub mod laws;

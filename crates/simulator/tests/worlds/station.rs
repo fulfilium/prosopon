@@ -114,7 +114,6 @@ impl Program for Board {
                 return vec![Effect::Keep {
                     ask: Asked::Pinned,
                     roots: vec![Root::of(Whose::Person, Thing::from(words.to_owned()))],
-                    instead: Vec::new(),
                 }];
             }
         }

@@ -7,13 +7,13 @@
 //! The device is one holder, and its line is the [`Store`](crate::store::Store). Where a letter to any other goes, and
 //! where that holder's letters come from, is the [`Mail`](crate::Mail) that the application gives.
 
-use prosopon::{Input, Keeping, Root, Thing};
+use prosopon::{Input, Root, Thing};
 use viewtree::gap::Unkept;
 use viewtree::live::{Source, Syncing, Telling, Undo};
 use viewtree::state::Holder;
 use viewtree::{Handle, Whose};
 
-use super::{Alarm, Coming, Link, Listener, Open, Ring, Shown, System, Waits, Wants, Word};
+use super::{Alarm, Asker, Coming, Link, Listener, Open, Ring, Shown, System, Waits, Wants, Word};
 use crate::page::{OfHolder, Told};
 use crate::store::{Known, Sight};
 use crate::world::{Brought, Frame, From, Mail, Request, Way, World};
@@ -408,17 +408,20 @@ impl<W: World> System<W> {
 
     /// A frame came on the line of `holder`.
     pub(super) fn brings(&mut self, who: W::Who, holder: &Holder, frame: &Frame) {
-        let Some(Line {
-            carrier: Carrier::Other(mail),
-            ..
-        }) = self.line(who, holder)
+        let (
+            Holder::Other(name),
+            Some(Line {
+                carrier: Carrier::Other(mail),
+                ..
+            }),
+        ) = (holder, self.line(who, holder))
         else {
             return;
         };
         if !frame.id.is_empty() {
             mail.after.clone_from(&frame.id);
         }
-        let Brought { things, context } = self.world.brings(who, frame);
+        let Brought { things, context } = self.world.brings(who, name, frame);
         let whose = Whose::Outside;
         self.tells_line(who, holder, Hears::Came { things, whose });
         if let Some(context) = context {
@@ -519,7 +522,7 @@ impl<W: World> System<W> {
         let to = match &line.carrier {
             Carrier::Device(_) => {
                 let opening = line.goes(nth, &letter, 1);
-                return self.gives_the_device(who, opening, &letter);
+                return self.keep(who, letter, Asker::Line { opening });
             }
             Carrier::Other(mail) => mail.to.clone(),
         };
@@ -539,18 +542,6 @@ impl<W: World> System<W> {
         }
         let word = Posted::Done;
         self.tells_line(who, holder, Hears::Posted { opening, word });
-    }
-
-    fn gives_the_device(&mut self, who: W::Who, opening: usize, letter: &[Root]) {
-        let Some(keeping) = self.keep(who, letter, &[]) else {
-            return;
-        };
-        let word = match keeping {
-            Keeping::Kept => Posted::Done,
-            Keeping::Unkept(why) => Posted::Unkept(why),
-        };
-        self.tells_line(who, &Holder::Device, Hears::Posted { opening, word });
-        self.look_at_the_device(self.world.device(who));
     }
 }
 

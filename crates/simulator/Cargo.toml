@@ -23,6 +23,7 @@ viewtree = { path = "../viewtree", features = ["host"] }
 components = { path = "../components" }
 prodrome.workspace = true
 prosopon-example = { path = "../prosopon-example" }
+prosopon-store = { path = "../prosopon-store" }
 prosopon-talk = { path = "../prosopon-talk" }
 
 [lints]

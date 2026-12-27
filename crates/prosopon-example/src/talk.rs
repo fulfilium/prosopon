@@ -212,7 +212,6 @@ fn send(n: u32, words: String) -> Vec<Effect> {
         Effect::Keep {
             ask: Ask::Kept(n),
             roots: vec![Root::of(Whose::Person, Thing::from(words.clone()))],
-            instead: Vec::new(),
         },
         Effect::Post {
             ask: Ask::Posted(n),

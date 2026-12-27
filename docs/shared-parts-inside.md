@@ -161,7 +161,17 @@ Neither repair is built. Repair 1 is measured; repair 2 is an estimate. Neither 
 
 `Life`, the set `away` and the `Option` `unkept`, the public `Model::known` on a page (now `Live::known`), `Recorded::vocabulary`, `whose` on a keep, `device.NOT_KEPT`. In the application: the empty view, `now`, `Write`, `Network` and `after`, the guess at `NoRoom`, and the arms that read the host's inputs.
 
-One thing in the application stays. It hides the device's line until the seat is kept, and it reads whether the device has everything. Both come from the page's own facts that must be written together with the store's, which is a decision of its own.
+What hid the device's line until the seat was kept goes as well, since the seat and the talk are now one letter.
+
+## A page's own facts
+
+Some things belong to one page and are not shared: whose seat it is in a talk, and how far it has read its mailbox. All of them together are one value with a join and a least value (`prosopon::Facts`). A device holds a set of things, and `Facts::of` reads the value from it: the value of two sets together is the join of their values. So a device with an earlier seat and a later one reads as the later one, and removing the earlier one only frees space.
+
+`prosopon_store::Alongside` is the product of a store and such a value. The second half has one holder, the device. The device's letter holds what the store says that it lacks, and all the roots of the value if it is not known to have every one. `Live` handles it like any letter, so there is one write, one refusal and one word about it. `Live::facts` reads the value, and `Live::learn` joins more in. What another tab kept is joined in when the device says it, and nobody is told separately: a program that must act on it compares the value with what it was built from.
+
+The page that opens again is as it was after one of its updates. `crates/simulator/tests/room.rs` closes such a page at any point of a schedule and checks this. A delivery can reach a page as two updates, its letters and then its place in the mailbox, and the device may keep the state between them. The place is then the earlier one, and the letter comes again.
+
+What a full phone refuses, it refuses whole. A small seat used to be kept also when the talk was refused. A program that puts one talk in the place of another begins the second with `Live::on_the_device_of` the first: the device is the same one, so its refusal stands until it takes something of the second, and the person is told once.
 
 ## The six questions
 
@@ -196,6 +206,5 @@ An ordinary page: "Offline" stands until the server answers, where it left and c
 
 ## Not in it
 
-- A page's own facts in one write with the store's.
 - An act that is refused and leaves the page as it was. A seal that fails still ends the page, and the documentation of `Page::act` says so.
 - A line that posts what is new while a letter is on its way, and a time limit for a post. The application asks for both. A `Carrier` already promises to settle in limited time, so the limit belongs to it.
