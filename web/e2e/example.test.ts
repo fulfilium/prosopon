@@ -959,6 +959,26 @@ app.scene("an answer that is taken back in time never reaches the desk", async (
   assert.equal(await app.page.evaluate(words("You said yes")), false, "the device has it no more");
 });
 
+app.scene("two answers in a row can both be taken back, the later one first", async () => {
+  const answered = `document.querySelector("#root").innerText.split("You said yes").length - 1`;
+  await atTheDesk();
+  await app.page.waitFor(words(RENT));
+  await listens(app.page);
+  await app.page.clickNode(yes);
+  await app.page.waitFor(`${answered} === 1`);
+  await app.page.clickNode(yes);
+  await app.page.waitFor(`${answered} === 2`);
+  await shows("13-two-answers");
+  await app.page.clickNode(undo);
+  await app.page.waitFor(`${answered} === 1`);
+  await app.page.waitFor(undo);
+  await shows("14-the-first-can-still-be-taken-back");
+  await app.page.clickNode(undo);
+  await app.page.waitFor(`${answered} === 0`);
+  await waits();
+  assert.equal(await answersAt(app.page), 0);
+});
+
 app.scene("an answer goes to the desk when its wait is over, and then nobody offers to take it back", async () => {
   await atTheDesk();
   await app.page.waitFor(words(RENT));
