@@ -343,7 +343,7 @@ impl World for Post {
             .collect()
     }
 
-    fn brings(&self, _: Side, frame: &Frame) -> Brought {
+    fn brings(&self, _: Side, _: &str, frame: &Frame) -> Brought {
         Brought {
             things: prodrome_json::from_str(&frame.words).expect("a letter is things"),
             context: Some(json!({ "read": number(&frame.id) })),

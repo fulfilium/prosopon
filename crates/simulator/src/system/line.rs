@@ -408,17 +408,20 @@ impl<W: World> System<W> {
 
     /// A frame came on the line of `holder`.
     pub(super) fn brings(&mut self, who: W::Who, holder: &Holder, frame: &Frame) {
-        let Some(Line {
-            carrier: Carrier::Other(mail),
-            ..
-        }) = self.line(who, holder)
+        let (
+            Holder::Other(name),
+            Some(Line {
+                carrier: Carrier::Other(mail),
+                ..
+            }),
+        ) = (holder, self.line(who, holder))
         else {
             return;
         };
         if !frame.id.is_empty() {
             mail.after.clone_from(&frame.id);
         }
-        let Brought { things, context } = self.world.brings(who, frame);
+        let Brought { things, context } = self.world.brings(who, name, frame);
         let whose = Whose::Outside;
         self.tells_line(who, holder, Hears::Came { things, whose });
         if let Some(context) = context {

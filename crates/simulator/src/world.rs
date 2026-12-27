@@ -253,12 +253,12 @@ pub trait World: Clone {
         vec![printed(&things)]
     }
 
-    /// What `frame` brings to `who` from a mailbox.
+    /// What `frame` brings to `who` from the mailbox of the holder of this name.
     ///
     /// # Panics
     /// The frame is not what [`World::letters`] prints when it is not given.
-    fn brings(&self, who: Self::Who, frame: &Frame) -> Brought {
-        let _ = who;
+    fn brings(&self, who: Self::Who, holder: &str, frame: &Frame) -> Brought {
+        let _ = (who, holder);
         let things = prodrome_json::from_str(&frame.words)
             .unwrap_or_else(|refused| panic!("{refused}, in {}", frame.words));
         Brought {
