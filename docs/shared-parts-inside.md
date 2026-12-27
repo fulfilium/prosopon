@@ -171,7 +171,7 @@ Some things belong to one page and are not shared: whose seat it is in a talk, a
 
 The page that opens again is as it was after one of its updates. `crates/simulator/tests/room.rs` closes such a page at any point of a schedule and checks this. A delivery can reach a page as two updates, its letters and then its place in the mailbox, and the device may keep the state between them. The place is then the earlier one, and the letter comes again.
 
-What a full phone refuses, it refuses whole. A small seat used to be kept also when the talk was refused.
+What a full phone refuses, it refuses whole. A small seat used to be kept also when the talk was refused. A program that puts one talk in the place of another begins the second with `Live::on_the_device_of` the first: the device is the same one, so its refusal stands until it takes something of the second, and the person is told once.
 
 ## The six questions
 

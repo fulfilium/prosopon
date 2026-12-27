@@ -11,7 +11,8 @@ use room::Do::{Sits, Writes};
 use room::Post;
 use simulator::prelude::*;
 use simulator::{MoveOf, System, laws, schedules};
-use viewtree::live::Reach;
+use viewtree::live::{Fault, Live, Reach, Slot, Source, Syncing};
+use viewtree::state::Holder;
 
 fn any() -> impl Strategy<Value = Vec<MoveOf<Post>>> {
     let whos = &[Ada, Bo];
@@ -22,6 +23,15 @@ fn any() -> impl Strategy<Value = Vec<MoveOf<Post>>> {
     ];
     let own = (prop::sample::select(whos), does).prop_map(|(who, act)| Act(who, act));
     schedules(whos, own, 40)
+}
+
+/// Both sit at the end: a page at the door hears nobody.
+fn both_sit() -> impl Strategy<Value = Vec<MoveOf<Post>>> {
+    let sit = [Open(Ada), Open(Bo), Act(Ada, Sits), Act(Bo, Sits)];
+    any().prop_map(move |mut schedule| {
+        schedule.extend(sit.clone());
+        schedule
+    })
 }
 
 /// Whether the device of `who` has all that its page has.
@@ -90,8 +100,45 @@ proptest! {
     }
 
     #[test]
-    fn who_sits_reads_all_once_everything_arrived(mut schedule in any()) {
-        schedule.extend([Open(Ada), Open(Bo), Act(Ada, Sits), Act(Bo, Sits)]);
+    fn who_sits_reads_all_once_everything_arrived(schedule in both_sit()) {
         laws::converges(&Post::default(), &schedule);
     }
+
+    #[test]
+    fn nothing_that_a_device_kept_is_lost(schedule in both_sit()) {
+        laws::keeps(&Post::default(), &schedule);
+    }
+}
+
+/// Ada's phone is full, and another talk takes the place of hers on it. It is as full as it was, nobody hears of a second
+/// fault, and what it lacks of the new talk is still asked for at once.
+#[test]
+fn a_full_device_is_the_same_one_for_the_next_talk() {
+    let sat = [
+        Open(Ada),
+        Open(Bo),
+        Device(Ada, Unkept(NoRoom)),
+        Act(Ada, Sits),
+    ];
+    let full = System::new(Post::default()).run(sat).settle();
+    let system = full.run([Act(Bo, Sits)]);
+    let talk = |who| match &system.model(who).stage {
+        room::Stage::Room(talk) => (**talk).clone(),
+        room::Stage::Door => panic!("{who:?} sat down"),
+    };
+    let refused = || Ok(Reach::Failed(Fault::Refused(NoRoom)));
+    assert_eq!(
+        (talk(Ada).device(), talk(Bo).device()),
+        (refused(), Ok(Reach::Here))
+    );
+
+    let next = talk(Bo).on_the_device_of(&talk(Ada));
+    assert_eq!(next.device(), refused());
+    let asked = |talk: &Live<room::State>| match talk.sources().get(&Slot::Store(Holder::Device)) {
+        Some(Source::Store(telling)) => telling.syncing.clone(),
+        other => panic!("a device is always told something: {other:?}"),
+    };
+    assert!(matches!(asked(&talk(Ada)), Syncing::Listen { .. }));
+    assert!(matches!(asked(&next), Syncing::Send { .. }));
+    assert_eq!(asked(&next), asked(&talk(Bo)));
 }

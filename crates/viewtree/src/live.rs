@@ -371,6 +371,23 @@ impl<S: Shared> Live<S> {
         Self(running.refresh().map(|()| running))
     }
 
+    /// These parts on the device where `before` ran, for a program that puts one talk in the place of another. The device
+    /// is the same one, so what it last said stands until it takes a letter of these parts: a full phone does not become a
+    /// new fault. Their letter is another than the one that it refused, so it is sent at once.
+    #[must_use]
+    pub fn on_the_device_of(mut self, before: &Self) -> Self {
+        if let Ok(before) = &before.0 {
+            self.run(|running| {
+                let letters = S::store(&running.replica).letters()?;
+                let letter = letters.get(&Holder::Device);
+                let gives = letter.is_some_and(<S::Store as Store>::gives);
+                running.device = before.device.clone().retried().told_another(gives);
+                running.refresh()
+            });
+        }
+        self
+    }
+
     pub fn step(&mut self, msg: Msg<S>) {
         match msg {
             Msg::Write(update, at) => self.write(update, |_| at),
