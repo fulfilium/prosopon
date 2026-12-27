@@ -31,7 +31,7 @@ missing_panics_doc = "allow"
 [workspace.lints.rust]
 missing_docs = "allow"
 
-# Its laws are asked of ten thousand runs each.
+# One case of its law `rest` is twelve seconds of the toy, a step for each millisecond.
 [profile.test.package.prosopon-balancingpole]
 opt-level = 3
 

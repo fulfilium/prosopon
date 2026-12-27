@@ -18,8 +18,6 @@ use crate::world::{Body, Cart, Finger, Motor, Pole, Side, Truth, World};
 #[global_allocator]
 static COUNTING: Counting = Counting;
 
-const RUNS: u32 = 10_000;
-
 /// Troubles and fingers come in the first two seconds of a run. What a trouble leaves behind stays.
 const TROUBLED_TENTHS: usize = 20;
 const TROUBLED: u64 = 100 * TROUBLED_TENTHS as u64;
@@ -249,7 +247,8 @@ fn is_at_rest(shown: &Shown) -> bool {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(RUNS))]
+    // `PROPTEST_CASES=2500` asks for ten thousand, as a change to the belief or the parts should.
+    #![proptest_config(ProptestConfig::with_cases(ProptestConfig::default().cases * 4))]
 
     /// 1. In whatever order the same readings come, inside the window, the belief is the same, bit for bit. One that is
     /// older than the window is refused and counted once. The beats too may come in any order until the first reading

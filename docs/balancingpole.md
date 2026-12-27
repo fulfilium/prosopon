@@ -196,7 +196,7 @@ written: what steps the parts in the tests is the toy itself, the same code that
 5. `replay`: one recording, one run, with `laws::replay_is_exact`.
 6. `nothing_is_allocated` after the start, with `laws::allocations`.
 
-`order`, `age`, `clocks` and `rest` are asked ten thousand times each. `order` needs no world, only readings and the
+`order`, `age`, `clocks` and `rest` are asked of 1,024 cases each, and of ten thousand with `PROPTEST_CASES=2500`. `order` needs no world, only readings and the
 moments at which they come; the others play random schedules.
 
 ## What the person sees
