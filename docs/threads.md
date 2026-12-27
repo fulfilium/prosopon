@@ -2,7 +2,7 @@
 
 This note is for whoever writes a program that has a sound, a compiler or a store beside its page. It says what such a
 program means, where it may be cut, and what crosses the cut. The newest value is built
-(`clocked::port::Tells`, and `sourcefield` uses it). The rest is a design; [the order of the work](#the-order-of-the-work) says what is left.
+(`clocked::port::Tells`, and `sourcefield` uses it), and so is `away`, which runs a function on a worker. The rest is a design; [the order of the work](#the-order-of-the-work) says what is left.
 
 The answer in three lines:
 
@@ -10,7 +10,7 @@ The answer in three lines:
 - **One piece was missing: the newest value, for a reader in another memory.** It is `Tells`, beside `Sends` in
   `clocked::port`. It took the place of `sourcefield`'s `enum Worker`.
 - The host needs no new kind of thing. A page is given a function from an ask to an answer, as `sourcefield`'s is today. That
-  function runs here or on a worker, and the program cannot tell. The script that makes it for a worker becomes one for all programs.
+  function runs here or on a worker, and the program cannot tell. `away` is the one script that makes it for a worker, for all programs.
 
 One would expect that moving a part changes when, and never what. That holds for what is *known at the end*, and not for the
 log of what crossed: a newest value skips, and how often it skips depends on the threads ([the law](#the-laws)). It also
@@ -370,7 +370,7 @@ for `a` is dropped, type `a` again, and nothing is due. `sourcefield` calls `com
 on its way at once. A program that cannot do so keeps each answer with the value it was about. No type holds this rule. The trial finds the fault
 in six turns. The test of `Tells` plays every order of six, and the test of `sourcefield` every order of seven, with the frame as one of them.
 
-[design-machines.md](design-machines.md) §4 says a newest value across a port is `Sends` with `N = 1`. For the *permission* that is true. Three
+`Sends` with `N = 1` gives the *permission* that a newest value needs: at most one on its way. Three
 things are missing in it: it holds no value, so somebody must remember that there is a newer one (`CompilingThenAgain`, in the old `enum Worker`); it numbers
 nothing, so the reader cannot say which value it read; and its values have a fixed length, which a text has not.
 A press in the looper stays on `Sends`.
@@ -621,7 +621,6 @@ Refused, with the form that was tried:
 1. Done: this note.
 2. Done: `Tells` and `Versioned` in `clocked::port`, with laws 2, 7 and 8 over every order of few turns; `sourcefield` on them; `enum Worker` is gone. The host still
    sends `Unanswered`, so nothing in it changed but the number in place of a text.
-   `design-machines.md` §4 has still to name `Tells` where it says `N = 1`. That file belongs to another session.
 3. Done: `away` in the place of `sourcework.client`, with the limit for loading, the end of a worker that could not load or broke, and the hold.
 4. The looper, in its repository. Piece 5, in the store, after its pieces 4 and 2, with the simulator's two ways and its move, which nothing uses before it.
 
