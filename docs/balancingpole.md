@@ -1,0 +1,228 @@
+# balancingpole: a pole that keeps itself up, even when what it sees comes late
+
+A toy. A pole stands on a cart, the cart moves left and right to keep it up, and a person pushes the pole with a finger.
+Its four parts run at four speeds, on clocks that drift apart, over links that are late, lose messages and swap them. It
+is here to show clocks, late readings and replay, and to find out what `clocked` does not say about them.
+
+## What it means
+
+- **The world** is a function of time. `World::after(self) -> World` is one millisecond of it: a pure step of the cart
+  and the pole under the push of the motor and of the finger.
+- **A reading** is a value with the time at which it was true, on the clock of the part that made it. It is a sample of a
+  function of time. When it arrives is not part of it.
+- **The belief** is a function of two sets: the readings so far, and the pairs of times so far. It is the fold of the
+  readings in the order of their times. Arrival order does not occur in this sentence, so law 1 says only that the code
+  means it.
+- **The map from one clock to another** is the set of pairs of times seen so far. Each pair allows an interval for every
+  mapped time, and the map is the intersection of these intervals: the middle is the time, half the width is the error.
+- **A turn** is one tick of a part. Its value is `Done(what the part made)` or `Missed`. The clock counts both, so a missed
+  turn is an element of the stream and not a hole in it.
+
+## The types
+
+```rust
+/// A value with the time at which it was true. The value is private: `within` is the only way to it.
+pub struct Reading<C, T> { at: Time<C>, off: f64, value: T }
+
+/// What `within` answers. A caller has no value in the second arm, so it cannot use an old one.
+pub enum Age<T> { Fresh(T), TooOld }
+
+impl<C, T> Reading<C, T> { pub fn within(self, now: Time<C>, most: f64) -> Age<T>; }
+
+/// One turn of a part.
+pub enum Turn<T> { Done(T), Missed }
+
+/// A moment of clock `A` as clock `B` knows it: `at`, give or take `off` seconds.
+pub struct Moment<B> { at: Time<B>, off: f64 }
+
+/// What `B` knows of `A`'s time: the pairs it keeps, never none, because both clocks are started together.
+pub struct ClockMap<A, B> { .. }
+impl<A, B> ClockMap<A, B> { pub fn meet(&mut self, pair: Pair<A, B>); pub fn moment(&self, there: Time<A>) -> Moment<B>; }
+
+/// The belief: the readings of the last second in the order of their times, and the state that those before them left.
+pub struct Estimate { .. }
+impl Estimate { pub fn hear(&mut self, seen: Seen); pub fn know(&mut self, maps: Maps); pub fn at(&mut self, now: Time<Push>) -> Belief; }
+```
+
+`Time<C>` is `scene::Time`, which exists. `within` adds the error of the clock map to the age, so a time that is badly
+known counts as older, never as younger.
+
+### The map between clocks
+
+A part sends a beat about eight times a second, on a quick lane that takes at most 4 ms or loses it. The receiver looks
+at every turn. A beat that it sees now and did not see at its last look arrived between the two looks, so it was sent
+between `last look − 4 ms` and `now`. That interval is the pair. It stays true when the receiver itself missed turns: the
+last look is then longer ago and the interval is wider.
+
+From a pair, and a stated bound on the drift, each other moment of the sender has an interval that widens with the distance
+to the pair. The intersection of the intervals of all pairs is a maximum of lower ends and a minimum of upper ends. Both
+are exact in floating point, commute and can be repeated, so the map depends on the set of pairs and not on their order.
+No rate is estimated, and a rate that wanders inside the bound does no harm.
+
+### The belief: what was compared
+
+| way | law 1, bit for bit | why |
+|---|---|---|
+| **Keep the readings of the window in time order, fold again from the last settled state** | holds | the fold sees only the sorted set |
+| the same, with the state kept beside each reading | holds | the same function; the fold restarts at the place where the late reading goes in |
+| correct the present state by a late reading, moved forward | fails | the state depends on what came between |
+| add up what each reading says (least squares, an information filter) | fails | sums of floating-point numbers depend on their order, and the pole is not linear |
+| take only the newest reading of each part | holds | but a late picture that was overtaken is lost, and so is the speed that it would have told |
+
+The second row is built. The readings of the window are the monoid (a union of sets), the belief is a fold of it, and what
+is older than a second is settled into one state and forgotten.
+
+The map changes when a pair comes, and with it the time of every reading in the window. A time that was fixed on arrival
+would bring the arrival order back in. So a reading keeps its own clock's time, and `know` places the readings again and
+folds again. That happens about twenty times a second and costs about a thousand steps each.
+
+## Which of the five needs is new
+
+| need | what `clocked` and `scene` say already | what is new |
+|---|---|---|
+| how old a value is | `scene::Time<C>`. `design-machines.md` says "a value with its time is a pair" | the value cannot be had without its age |
+| late values in order | `pop_if` and `Arrivals` hold back a value until it is due, for values that come early | a value that is due in the past: the fold over the window |
+| two drifting clocks | `Time::across`, from one pair, with equal seconds | many pairs, a stated drift, and the error |
+| a missed turn | `Fixed::advance` counts `dropped`; `Runner::catch_up` passes ticks with an input of rest | the missed turn is the part's output at that tick, and the next part matches on it |
+| several parts read one value | `#[derive(Part)]` with `every_tick`, on one clock | nothing on one clock. Between clocks each reader needs its own buffer, because a buffer has one reading end |
+
+### The wiring, and a link between two clocks
+
+`#[derive(Part)]` serves the parts of one clock: the push is such a struct. It cannot serve parts on different clocks. Its
+step takes one `Tick<C>`, and a struct whose fields tick at different moments has no such step. That is the right refusal:
+two clocks are joined only by buffers.
+
+`Machine::wiring` of the push names the ears as a part that hears nothing. That is all it can say. `Wiring` has one clock,
+and `Delay` counts ticks of it. The other clock, the lateness and the loss of the link are not described. This toy does not
+need them described, so nothing is added.
+
+## One part in full
+
+This is all that the author writes for the picture:
+
+```rust
+/// Thirty times a second: where the cart is, to half a centimetre.
+pub struct Picture;
+impl Clock for Picture {}
+impl Periodic for Picture { const RATE: u32 = 30; }
+
+pub struct Camera;
+impl Machine for Camera {
+    type Clock = Picture;
+    type In<'t> = &'t Body;
+    type Out = Place;
+    fn step(&mut self, _: Tick<Picture>, body: &Body) -> Place {
+        Place((body.place * 200.0).round() / 200.0)
+    }
+}
+```
+
+and its line in the wiring: `part(Who::Picture, Camera, |world| &world.body, to_push(100))`. It says nothing of time,
+lateness, drift or missed turns. The clock stamps its output, the link makes it late, and the push reads it by its age. A
+part at a fifth speed is one more such machine and one more such line.
+
+The parts:
+
+- **the angle** (200 a second) tells how far the pole leans, almost at once;
+- **the picture** (30 a second) tells where the cart is, about 100 ms ago or as late as the person chooses;
+- **the chooser** (4 a second) reads the belief and says where the cart should be: a step towards the middle;
+- **the push** (1000 a second) folds the belief, and pushes the cart so that the pole stays up and the cart goes to the
+  chosen place. It balances on an angle no older than 50 ms, and otherwise puts the brake on. When the chooser missed its
+  turn or its word is old, the push only stops the cart from rolling.
+
+The motor keeps its last push through a missed turn of the push part, and brakes after 20 of them.
+
+The toy does not feel the finger. It learns of the lean at once, and of where the cart went only from a picture. So the
+later the picture, the further the believed cart stands from the true one after a push, and the person sees the belief jump
+to the truth when the picture comes. That is the lesson of the page.
+
+## A schedule
+
+The whole toy is one machine on the clock of the truth, 1000 ticks a second. Its input at a tick is the slice of what
+happens then:
+
+```rust
+pub enum Move {
+    Finger(Finger),       // away, or at a place and a height
+    Late(Who, u16),       // from now on this part's messages take so many ms
+    Hold(Who, u16),       // its next message takes so many ms more, so later ones overtake it
+    Lose(Who, u16),       // its next messages are lost
+    Drift(Who, i16),      // its clock runs so many millionths fast
+    Miss(Who, u16),       // it misses its next turns
+}
+```
+
+So a schedule is a `clocked::Timed<Move>`, a recording is the same list, and `Runner::run_timed` plays it. There is no
+second format. A clock that drifts is a `clocked::Fixed` that is given `1_000_000 + drift` nanoseconds for each millisecond.
+
+**Can `crates/simulator` hold this?** No. Its world is people, devices, a server and a network, and time passes only by the
+move `Wait(ms)`. A device hosts a page's `Program`, which acts when a message comes. Missing are: a thing that steps
+because time passed, at its own rate; a clock that differs from the schedule's; and a world with a state between events.
+Its idea is used here (a run is the left fold of a list of moves, and proptest shrinks that list), and no second simulator is
+written: what steps the parts in the tests is the toy itself, the same code that the page runs.
+
+## Laws, each a test with this name
+
+1. `order`: the same readings and beats, late by any amount inside the window, give the same belief as in time, bit for bit.
+   A reading older than the window is refused and counted once.
+2. `age`: whenever the motor pushes, the angle it was reckoned from is at most 50 ms old.
+3. `clocks`: a mapped time is wrong by at most the error stated with it, and that error is under 5 ms while beats come.
+4. `rest`: after the last push of the finger the pole ends up, or the cart ends at rest.
+5. `replay`: one recording, one run, with `laws::replay_is_exact`.
+6. `nothing_is_allocated` after the start, with `laws::allocations`.
+
+`order` needs no world. `age`, `clocks` and `rest` are asked of ten thousand random schedules each.
+
+## What the person sees
+
+The pole and the cart in full ink, the same pair drawn faintly where the toy believes them to be, one sentence that says
+which is which, and one control: how late the picture comes.
+
+Pushing the pole:
+
+| state | what the person sees |
+|---|---|
+| before | the pole stands, and the faint one lies exactly behind it |
+| just touched | the pole gives way under the finger at the next frame, and a dot shows where the finger presses |
+| on its way | the pole leans and the cart runs; the faint cart stays where the toy still thinks it is |
+| done | a picture arrives, the faint one jumps onto the true one, and the cart brings the pole back to the middle |
+| out of reach | nothing here leaves the device, so there is no such state |
+| refused | pushed too hard, the pole falls and the cart brakes: "It fell. It will stand again in a moment." |
+| undone | two seconds later it stands in the middle again. There is no button |
+
+Choosing the lateness: the tapped choice is the marked one at once, and the next pictures come that late. It cannot be
+refused, and is undone by tapping another.
+
+Two simplicities. *Behaviour*: one thing to do, one thing to choose. Drift, loss, swaps and missed turns happen on the page
+all the time and are not shown as settings, because the person need not know them. *Code*: the parts do not know of
+lateness. Only the link, the clock map and the estimate do, and each says its rule once.
+
+## Before a concept is added
+
+1. **Meaning**: above, for each type, as a value or a function.
+2. **Already there**: `scene::Time`, `clocked::{Fixed, Timed, queue, latest, laws}` and the `Part` derive are used as they are.
+3. **Law**: the belief is a homomorphism from the union of sets of readings; the clock map is a meet.
+4. **By construction**: no value without its age; no output without its turn; no clock map without a pair.
+5. **What goes**: nothing is replaced, since no program did this. No list has to be kept right by a caller.
+6. **Language**: `Move` is the language. It has one interpreter, which the tests and the page share.
+
+## What goes into the library
+
+To be decided when the code is there, by the rule that two programs would otherwise both write it. The expectation is
+that nothing does yet: these types have one user.
+
+## Who would say what
+
+Conal Elliott: say what a belief means without the word "arrive". Edward Kmett: the pairs are a semilattice and the readings
+a set, so repeat and reorder freely. Gérard Berry and Paul Caspi: a missed turn is a value of the stream at that tick, and
+clocks are types. Alexis King: do not check an age, make the value unreachable without it. Justin Le: one `part` function
+for four parts. The Rust maintainers: enums and private fields, no new trait. Evan Czaplicki: `Steer` should read "if I know
+the lean, push; if not, brake".
+
+## Order of the work
+
+1. This note.
+2. The world and the parts, with the six laws, in plain Rust.
+3. The page, joined to the pages that are already served.
+4. What goes into the library, and the text of `design-machines.md` that this changes.
+5. The three planted faults, each on a scratch branch, with their shrunk runs in the pull request.
