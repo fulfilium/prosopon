@@ -6,11 +6,11 @@ export default function init(input: { readonly module_or_path: URL | string }): 
 
 /** The store of record of a tab. The arguments and answers are the JSON of the types of `crates/prosopon-recipes`. */
 export class RecipesOffice {
-  /** The box over what the device held when the page opened. */
-  constructor(device: string)
+  /** The box of this run of the page, over what the device held when the page opened. */
+  constructor(run: string, device: string)
   /** The box, which refuses to remove a recipe. It takes this one's place. */
   keeping(): RecipesOffice
-  flags(actor: string, opening: string, epoch: bigint): string
+  flags(actor: string, run: string, epoch: bigint): string
   /** What to keep of a send. */
   roots(body: string): string
   /** Takes what the device keeps. */

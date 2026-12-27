@@ -19,7 +19,7 @@ if (who === "Ada" || who === "Bo") await letters(who)
 else talk(Number(asked.get("n") ?? 200))
 
 function talk(messages: number): void {
-  plain.mount({ page: "talk", make: flags => new TalkPage(flags), flags: () => JSON.stringify([[seed.drawn(), seed.drawn(), seed.drawn()], messages]) })
+  plain.mount({ page: "talk", make: flags => new TalkPage(flags), flags: () => JSON.stringify([[seed.drawn(), seed.drawn(), seed.drawn()], [seed.drawn(), seed.drawn()], messages]) })
 }
 
 // The letters for `to` go to the server, which hands them to whoever listens now, and those for `who` come from it.
@@ -47,7 +47,7 @@ async function letters(who: "Ada" | "Bo"): Promise<void> {
   plain.mount<sources.Stored | sources.Undone, Source<readonly Root[]>>({
     page: "letters",
     make: flags => new LettersPage(flags),
-    flags: () => JSON.stringify({ who, seeds, device: kept.held }),
+    flags: () => JSON.stringify({ who, run: seed.drawn(), seeds, device: kept.held }),
     listen: sources.holders(holder => (holder === "Device" ? device_ : other), plain.toast),
     device: kept,
   })

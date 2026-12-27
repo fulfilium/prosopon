@@ -56,8 +56,9 @@ impl World for Relay {
     type Act = Write;
     type Event = Never;
 
-    fn flags(&self, who: Who, held: &Device, _: i64) -> String {
-        json!({ "who": who.side(), "seeds": seeds(), "device": held }).to_string()
+    fn flags(&self, who: Who, held: &Device, _: i64, nth: usize) -> String {
+        json!({ "who": who.side(), "run": format!("{nth:064x}"), "seeds": seeds(), "device": held })
+            .to_string()
     }
 
     fn acts(&self, _: Who, Write(words): &Write) -> Vec<Deed<Msg<Letters>, Never>> {

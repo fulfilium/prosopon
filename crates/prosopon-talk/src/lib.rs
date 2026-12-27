@@ -18,6 +18,7 @@ use prodrome::fpl::datetime_of;
 use prodrome::sign::Secret;
 use prodrome::snapshot::{Attestation, attest};
 use prosopon::kept::{Line, Thing};
+use prosopon_store::run::Run;
 use prosopon_store::shelf::Recorded;
 use prosopon_store::signed::{Shelf, meet, person};
 use viewtree::optic::All;
@@ -97,7 +98,7 @@ fn written(
 
 impl Talk {
     /// A talk of `messages`, with [`WAITING`] more of Bo's on their way.
-    fn new(seeds: &[String; 3], messages: usize) -> Result<Talk, String> {
+    fn new(seeds: &[String; 3], [ada, bo]: [Run; 2], messages: usize) -> Result<Talk, String> {
         let pair = Pair::new(seeds)?;
         let whole = written(
             &vocabulary()?,
@@ -106,8 +107,8 @@ impl Talk {
             [pair.secret(Side::Ada), pair.secret(Side::Bo)],
             messages,
         )?;
-        let mut ada_side = pair.shelf(Side::Ada, whole.clone())?;
-        let mut bo_side = pair.shelf(Side::Bo, whole)?;
+        let mut ada_side = pair.shelf(Side::Ada, ada, whole.clone())?;
+        let mut bo_side = pair.shelf(Side::Bo, bo, whole)?;
         // Ada then knows that Bo has the talk.
         meet(&mut ada_side, &mut bo_side)?;
         let to_ada = person(&pair.public(Side::Ada));
@@ -201,13 +202,13 @@ impl Program for OneTalk {
     type Model = Result<Talk, String>;
     type Msg = Msg;
     type Effect = viewtree::node::Never;
-    /// The seeds of the root's key, of Ada's and of Bo's, and how many messages the talk has.
-    type Flags = ([String; 3], usize);
+    /// The seeds of the root's key, of Ada's and of Bo's, the names of the runs of the two copies, and how many messages the talk has.
+    type Flags = ([String; 3], [Run; 2], usize);
     type Slot = viewtree::node::Never;
     type Sub = viewtree::node::Never;
 
-    fn init((seeds, messages): Self::Flags) -> (Self::Model, Vec<Self::Effect>) {
-        (Talk::new(&seeds, messages), Vec::new())
+    fn init((seeds, runs, messages): Self::Flags) -> (Self::Model, Vec<Self::Effect>) {
+        (Talk::new(&seeds, runs, messages), Vec::new())
     }
 
     fn update(model: &mut Self::Model, msg: Msg) -> Vec<Self::Effect> {

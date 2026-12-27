@@ -200,7 +200,7 @@ pub trait World: Clone {
     type Event: Clone + core::fmt::Debug;
 
     /// The flags the page is opened with, as JSON. `held` is what the device holds, and `now` the time in epoch ms.
-    fn flags(&self, who: Self::Who, held: &Device, now: i64) -> String;
+    fn flags(&self, who: Self::Who, held: &Device, now: i64, nth: usize) -> String;
 
     /// What `act` is to the program, one after the other.
     fn acts(

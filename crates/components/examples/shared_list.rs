@@ -13,6 +13,7 @@ use prodrome::schema::headed::{Constructors, Event};
 use prosopon::never::Never;
 use prosopon_store::office::Office;
 use prosopon_store::records::{self, Change, Entry, Kept, Records};
+use prosopon_store::run::Run;
 use prosopon_store::shelf::{Shelf, Stored};
 use viewtree::Handle;
 use viewtree::optic::Each;
@@ -60,7 +61,7 @@ enum Act {
 }
 
 /// Who writes, the number of this opening of the page, and the objects the store holds.
-type Flags = (String, u64, Stored);
+type Flags = (Run, String, u64, Stored);
 
 type Effect = prosopon::Effect<Never, (), Never>;
 
@@ -146,8 +147,8 @@ impl Page for Shop {
 }
 
 impl Writes for Shop {
-    fn replica((actor, epoch, store): &Flags) -> <Self as Shared>::Replica {
-        let shelf = Shelf::new(&Constructors::default(), actor, *epoch, store);
+    fn replica((run, actor, epoch, store): &Flags) -> <Self as Shared>::Replica {
+        let shelf = Shelf::new(&Constructors::default(), *run, actor, *epoch, store);
         ShopReplica {
             store: shelf.expect("the page's own objects"),
             items: Computes::tab(),
@@ -190,22 +191,28 @@ fn keeps_milk(event: &Event<Entry<Count>>) -> Option<String> {
         .then(|| "Milk stays on the list.".to_owned())
 }
 
-fn open() -> Result<Office<Items>, String> {
+fn open(run: Run) -> Result<Office<Items>, String> {
     let milk = Change {
         id: "milk".to_owned(),
         entry: Entry::Put(Count {
             count: NonZeroU32::MIN,
         }),
     };
-    Ok(
-        Office::open(&Constructors::default(), "shopping", "office", 0, [milk])?
-            .judging(keeps_milk),
-    )
+    Ok(Office::open(
+        &Constructors::default(),
+        run,
+        "shopping",
+        "office",
+        0,
+        [milk],
+    )?
+    .judging(keeps_milk))
 }
 
 /// The flags a tab starts from, as JSON.
-fn flags(office: &Office<Items>, actor: &str, epoch: u64) -> Result<String, String> {
-    serde_json::to_string(&(actor, epoch, office.frame(&[])?)).map_err(|error| error.to_string())
+fn flags(office: &Office<Items>, run: Run, actor: &str, epoch: u64) -> Result<String, String> {
+    serde_json::to_string(&(run, actor, epoch, office.frame(&[])?))
+        .map_err(|error| error.to_string())
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -216,12 +223,12 @@ pub struct ShopOffice(Office<Items>);
 #[wasm_bindgen::prelude::wasm_bindgen]
 impl ShopOffice {
     #[wasm_bindgen(constructor)]
-    pub fn open() -> Result<ShopOffice, String> {
-        open().map(ShopOffice)
+    pub fn open(run: &str) -> Result<ShopOffice, String> {
+        open(run.parse()?).map(ShopOffice)
     }
 
-    pub fn flags(&self, actor: &str, epoch: u32) -> Result<String, String> {
-        flags(&self.0, actor, u64::from(epoch))
+    pub fn flags(&self, run: &str, actor: &str, epoch: u32) -> Result<String, String> {
+        flags(&self.0, run.parse()?, actor, u64::from(epoch))
     }
 
     pub fn send(&mut self, body: &str) -> Result<String, String> {
@@ -230,8 +237,8 @@ impl ShopOffice {
 }
 
 fn main() -> Result<(), String> {
-    let office = open()?;
-    let started = flags(&office, "ada", 1)?;
+    let office = open(Run::from([1; 32]))?;
+    let started = flags(&office, Run::from([2; 32]), "ada", 1)?;
     assert!(started.contains("milk"));
     let (acts, effects) = Shop::init(serde_json::from_str(&started).map_err(|e| e.to_string())?);
     assert!(acts.is_empty() && effects.is_empty());

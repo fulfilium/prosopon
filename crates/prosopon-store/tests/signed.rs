@@ -1,6 +1,7 @@
 //! Two people's shelves of one store of signed notes: what each has of the other, what waits, and what a device keeps.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use prodrome::declared::{Datum, Declaration, Declared};
 use prodrome::event::{Actor, Envelope, Hash, seal_hash};
@@ -89,7 +90,11 @@ fn key(of: char) -> Holder {
 /// The holder of `me`. The root gave Ada the key `b` and Bo the key `c`. Everybody else says that they are Ada.
 fn writer(me: char, letter: usize) -> Writer {
     let actor = if me == 'c' { "bo" } else { "ada" };
+    // Each shelf of a test is a run of its own.
+    static RUN: AtomicU64 = AtomicU64::new(0);
+    let run = RUN.fetch_add(1, Ordering::Relaxed);
     Writer {
+        run: format!("{run:064x}").parse().expect("a name"),
         actor: Actor::new(actor).expect("an actor"),
         secret: secret(me),
         root: root(),
