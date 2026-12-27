@@ -159,7 +159,9 @@ impl Maps {
     }
 }
 
-/// Two sets of which it is a function: the pairs of times, and the readings.
+/// It is a function of two sets, the pairs of times and the readings, and hears each member once. A pair has to come before
+/// the readings that it places are settled. A clock from which no pair came for twenty seconds is known so badly that
+/// the next pair may move a reading by more than [`SLACK`], and then the order counts.
 pub struct Estimate {
     maps: Maps,
     settled: State,
@@ -223,21 +225,26 @@ impl Estimate {
         self.refused
     }
 
-    /// Take a pair of times into its set. It moves every reading that came over that clock, so all are placed again.
+    /// Take a pair of times into its set. It may move each reading that came over that clock, so all are placed again,
+    /// and folded again from the first that moved.
     pub fn know(&mut self, met: Met) {
         match met {
             Met::Angle(pair) => self.maps.angle.meet(pair),
             Met::Picture(pair) => self.maps.picture.meet(pair),
         }
         for at in 0..self.window.len() {
-            self.window[at].placed = self.maps.place(self.window[at].seen);
+            let placed = self.maps.place(self.window[at].seen);
+            let moved = placed != self.window[at].placed;
+            self.window[at].placed = placed;
             let mut to = at;
             while to > 0 && self.window[to].order() < self.window[to - 1].order() {
                 self.window.swap(to, to - 1);
                 to -= 1;
             }
+            if moved || to < at {
+                self.folded = self.folded.min(to);
+            }
         }
-        self.folded = 0;
     }
 
     /// The belief at `now`. Ask at no earlier time later: what is older than the window is settled and forgotten.

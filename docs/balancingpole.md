@@ -79,7 +79,11 @@ is older than a second is settled into one state and forgotten.
 
 The map changes when a pair comes, and with it the time of every reading in the window. A time that was fixed on arrival
 would bring the arrival order back in. So a reading keeps its own clock's time, and `know` places the readings again and
-folds again. That happens about twenty times a second and costs about a thousand steps each.
+folds again from the first that moved. That happens about twenty times a second and costs at most about a thousand steps.
+
+Two limits. A set has each member once, and the code does not look for a repeat, because a link never repeats a message.
+And settling waits 50 ms after the window, which is enough while a clock is known to 50 ms, that is, for twenty seconds
+without a beat. The link would have to lose every beat for so long.
 
 ## Which of the five needs is new
 
