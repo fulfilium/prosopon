@@ -196,8 +196,8 @@ written: what steps the parts in the tests is the toy itself, the same code that
 5. `replay`: one recording, one run, with `laws::replay_is_exact`.
 6. `nothing_is_allocated` after the start, with `laws::allocations`.
 
-`order`, `age`, `clocks` and `rest` are asked of 1,024 cases each, and of ten thousand with `PROPTEST_CASES=2500`. `order` needs no world, only readings and the
-moments at which they come; the others play random schedules.
+`order`, `age`, `clocks` and `rest` are asked of 1,024 cases each, and of ten thousand with `PROPTEST_CASES=2500`. `order`
+needs no world, only readings and the moments at which they come; the others play random schedules.
 
 ## What the person sees
 
@@ -243,9 +243,9 @@ Nothing. The rule is that two programs would otherwise both write it, and each p
 
 | piece | the rule that it states once | why it stays here |
 |---|---|---|
-| `Reading`, `Moment`, `Age` | nobody has the value without its age | the looper never asks how old a press is; it asks where the press belongs |
-| `Turn` | a missed turn is a value | the looper's clock can leave out blocks, and `Runner::catch_up` says that already |
-| `ClockMap` | a time of another clock comes with its error | the looper asks its browser for a fresh pair at each press, so it has nothing to intersect |
+| `Reading`, `Moment`, `Age` | nobody has the value without its age | the looper asks where a press belongs, not how old it is; for its microphone, see below |
+| `Turn` | a missed turn is a value | the looper's clock can leave out blocks, and `Runner::catch_up` says that already; an empty queue of its microphone is counted |
+| `ClockMap` | a time of another clock comes with its error | the looper must give one answer for a moment asked twice, and a new pair here changes the answer; for its microphone, a count is enough |
 | `Estimate` | arrival order is not part of the belief | its fold is this pole's; what is left without it is a sorted list |
 | `link` | none: it is the bad weather of the tests | no program wants it |
 
@@ -254,19 +254,48 @@ the first to move, because they name nothing of the pole.
 
 ### The looper, read again
 
-Its repository could not be read for this. What follows rests on `design-machines.md` §14, which describes it.
+The files named here are in [fulfilium/flooper](https://github.com/fulfilium/flooper).
 
-- **A late press** is applied as of its own sample. That is law 1, and the looper has it: a position is a function of
-  time, so the press costs nothing; and where sound was recorded since, it keeps the last second of what it replaced. That
-  is the second row of the table above with "undo" for "fold again". `Estimate` would make it longer, and slower: it would
-  fold a second of samples inside one block. Not shorter, not truer.
-- **A press from more than a second ago** loses something, "and the page should say so". An `Age` would make that sentence a
-  match arm. It would be a little truer and not shorter: it is one place in one program.
-- **The page's clock and the speaker's** are joined by one pair from `getOutputTimestamp`, with equal seconds. A fresh
-  pair for each press leaves drift no time to grow, so the interval would be nearly a point. The looper also needs a map
-  that never goes back when headphones connect. `ClockMap` keeps the order of times between two pairs, and not when a new
-  pair comes, so it would be worse there.
-- **The microphone's clock**: §14 does not say how it is joined to the speaker's, so nothing is claimed of it.
+**A late press.** One press that is up to a second late leaves the same tape, bit for bit. But the looper does not have law 1:
+its state is a function of the list of what was told, and not of the set (`docs/late.md`). `Session::press` lets a decision
+stand no earlier than the one before it, so of two presses told in the wrong order, the second stands at the sample of the
+first. That is on purpose. A person presses what the picture offers, and the picture is that of the decisions told so far. A
+reading of the pole means the same whatever came before it, and a press does not. So `Estimate` would be wrong there.
+
+**A press older than a second.** `lost.forgotten` counts samples, and sometimes more than were lost. An `Age` would say that
+the press is too old, and not how much was lost, so it would not mend the count.
+
+**The page's clock and the speaker's** (`crates/flooper/src/heard.rs`). The looper takes a pair at each press. It also keeps
+the moments asked in the last second, each with its answer, and reads an older moment off the line between two of them. The
+driver's clock may jump back and forward; still a later moment never gets an earlier sample, and a moment asked twice gets one
+answer. `ClockMap` promises neither once a new pair has come, and a clock that jumps breaks its bound on the drift. It
+would be worse there.
+
+**The microphone's clock and the speaker's** (`crates/flooper-linux/src/device.rs`, `wire.rs`, and `Delivered` in
+`crates/flooper/src/sound.rs`). In the Linux program these are two clocks, `Capture` and `Card`, joined by one queue of 2048
+samples. The samples carry no time, and no rate is mapped. An empty queue gives a silent sample, which is counted. A full
+one drops the sample, which is not counted. In between, the number that wait is a lateness of up to 43 ms that nothing states.
+(In the browser one worklet has both ends, so the question does not arise.) What each piece would do there:
+
+| piece | truer | shorter | cost at 48,000 samples a second |
+|---|---|---|---|
+| `Reading` with `Age` | the lateness is stated, and a dropped sample shows as a gap between two times. The arm `TooOld` has no use: a late sample is still the sound, and the looper wants it | no | with each sample, 24 bytes in place of 4. With each block, one time of 16 bytes, but then the queue holds blocks |
+| `Turn` | an empty queue is `Missed`, and not a silence that looks like sound. The tape needs a sample there all the same, so it is folded to silence and counted, as now. A full queue is the writer's loss, and the reader's `Turn` cannot tell it | no | a tag with each sample |
+| `ClockMap` | the time of a sample is known on the speaker's clock, with its error. One pair is only as good as the time that a block takes to come; many pairs together can be better | no | one pair with each block, and 16 pairs to intersect at each time that is asked |
+
+No, for all three, because the queue already holds the number that is missing. How many samples wait, when one is taken out, is
+exactly how far that one lies behind the newest that has come. What this leaves out is how long ago the newest came, which is
+at most one block of the device. So the looper lacks two counts: how many wait, and how many a full queue dropped. Each is one
+number at a place that exists.
+
+None of the three would keep the queue from running empty or full. Two clocks that differ by a ten-thousandth move the number
+that wait by about five samples a second, so a queue that starts half full reaches an end in about three and a half minutes.
+Mending that needs the ratio of the two rates, and `ClockMap` gives times, not a ratio.
+
+The answer would change if the looper had to place what it recorded more closely than one block. Then it would be the second
+user of `Reading` and `ClockMap`. It would need one time for each block, a bound on the drift that belongs to the two clocks
+(here it is one constant, a four-hundredth, which is far too wide for sound cards), and a way to take a reading's value at any
+age, since a late sample is still wanted.
 
 ## Who would say what
 
