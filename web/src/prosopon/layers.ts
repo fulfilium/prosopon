@@ -2,13 +2,14 @@
 // `data-layer` (its name) and `data-opener` (the `data-field` that had the focus before it, none for the page), as
 // `Sheet::drawn` does. The stack orders the layers, and this file does the two things it tells: Escape, a tap on the
 // scrim and a pull on the grabber (`pull.ts`) ask the head to shut itself, and a layer that has gone gives its focus
-// back. Tab stays inside the head.
+// back. Tab stays in the head and in what the head leaves free to press.
 
 import type { Opener, StackEvent, StackReading, StackTold } from "../wire/generated/components"
 import floor from "./floor"
 import focus from "./focus"
 import names from "./names"
 import pull from "./pull"
+import scroll from "./scroll"
 
 export namespace layers {
   // The stack the application's wasm exports through `export_machine!`, whose layer names are its own.
@@ -46,21 +47,24 @@ export namespace layers {
     else if (before instanceof HTMLElement) before.focus({ preventScroll: true })
   }
 
-  // Tab goes to the head alone: it stays inside the head's own controls.
-  const trap = (event: KeyboardEvent, root: HTMLElement): void => {
-    const list = focus.focusables(root)
-    const first = list[0]
-    const last = list[list.length - 1]
-    if (first === undefined || last === undefined) return void event.preventDefault()
+  // What stays at an edge of the window under every layer (`floor.ts`).
+  const stays = (edge: "[data-head]" | "[data-foot]"): readonly HTMLElement[] =>
+    [...document.querySelectorAll<HTMLElement>(edge)].filter(e => scroll.tileOf(e) === null && e.closest("[data-layer]") === null)
+
+  // What can be pressed while `root` is the head, from the top of the window down. A sheet at the foot covers the window,
+  // and one at the head leaves both edges free.
+  export const free = (root: HTMLElement): readonly HTMLElement[] =>
+    root.dataset.edge === "head" ? [...stays("[data-head]"), root, ...stays("[data-foot]")] : [root]
+
+  // Tab goes round the controls of what is free, and never to the page under the scrim. The browser moves inside a part.
+  const tab = (event: KeyboardEvent, root: HTMLElement): void => {
+    const parts = free(root).map(focus.focusables).filter(controls => controls.length > 0)
+    const [step, first, last] = event.shiftKey ? [-1, -1, 0] : [1, 0, -1]
     const active = document.activeElement
-    const inside = active instanceof Node && root.contains(active)
-    if (event.shiftKey && (!inside || active === first)) {
-      event.preventDefault()
-      last.focus()
-    } else if (!event.shiftKey && (!inside || active === last)) {
-      event.preventDefault()
-      first.focus()
-    }
+    const at = parts.findIndex(controls => controls.some(control => control === active))
+    if (at >= 0 && parts[at]?.at(last) !== active) return
+    event.preventDefault()
+    parts.at(at < 0 ? first : (at + step) % parts.length)?.at(first)?.focus()
   }
 
   export const install = (stack: Stack, spec: Spec): void => {
@@ -108,7 +112,7 @@ export namespace layers {
         } else if (event.key === "Tab") {
           const head = order()[0]
           const root = head === undefined ? null : named(head)
-          if (root !== null) trap(event, root)
+          if (root !== null) tab(event, root)
         }
       },
       true,

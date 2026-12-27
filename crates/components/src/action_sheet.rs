@@ -124,7 +124,7 @@ pub fn action_sheet<T, A: Clone + 'static>(
             .map(|action| item(&action.label, action.tone, pick(&action.value)))
             .chain(asked.map(|asked| item(&asked.keep, Tone::Quiet, dismiss)))
             .collect();
-        let told = format!("{}-told", sheet.layer.0);
+        let told = format!("{}-told", sheet.body_id());
         let words = asked.map(|asked| {
             el(Tag::P)
                 .set(Class, "actions-told")
@@ -146,32 +146,35 @@ pub fn action_sheet<T, A: Clone + 'static>(
 #[must_use]
 pub(crate) fn catalogue() -> Vec<Catalogued> {
     let delete = || Action::new("Delete", Tone::Destructive, ());
-    let menu = |layer, edge| {
+    let menu = |body_id, edge| {
         let actions = Actions::new(Action::new("Rename", Tone::Quiet, ()), vec![delete()])
             .expect("two actions are within the most a sheet offers");
-        let sheet = Sheet::open(layer, "Ada's list", edge);
+        let sheet = Sheet::open(body_id, "Ada's list", edge);
         action_sheet(&sheet, &actions, |()| (), ())
     };
-    let question = |layer, edge| {
+    let question = |body_id, edge| {
         let asked = Actions::new(delete(), Vec::new())
             .expect("one action is within the most a sheet offers")
             .asked("It goes for everyone who shares it.", "Keep it");
-        let sheet = Sheet::open(layer, "Delete this list?", edge);
+        let sheet = Sheet::open(body_id, "Delete this list?", edge);
         action_sheet(&sheet, &asked, |()| (), ())
     };
     let foot = Edge::Foot(Inset::NONE);
     crate::catalogue::states(
         "action_sheet",
         [
-            ("open, quiet and destructive", menu("actions", foot)),
-            ("open, a question and what follows", question("asked", foot)),
+            ("open, quiet and destructive", menu("actions-body", foot)),
+            (
+                "open, a question and what follows",
+                question("asked-body", foot),
+            ),
             (
                 "open at the head, quiet and destructive",
-                menu("actions-head", Edge::Head),
+                menu("actions-head-body", Edge::Head),
             ),
             (
                 "open at the head, a question and what follows",
-                question("asked-head", Edge::Head),
+                question("asked-head-body", Edge::Head),
             ),
         ],
     )

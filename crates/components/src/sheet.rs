@@ -55,7 +55,7 @@ pub enum Out {
 /// keeps the picture of one that is gone until it has left (`web/src/prosopon/leaving.ts`).
 #[derive(Debug, Clone)]
 pub struct Sheet {
-    pub(crate) layer: LayerId,
+    layer: LayerId,
     disclosure: Disclosure,
     edge: Edge,
     opener: Opener,
@@ -138,9 +138,17 @@ impl Sheet {
         }
     }
 
-    /// A sheet of the catalogue: open, over the page. Its body's id is its layer's name.
-    pub(crate) fn open(layer: &'static str, title: &str, edge: Edge) -> Self {
-        let body_id = format!("{layer}-body");
+    /// The id of its body, which ids inside the body start with.
+    pub(crate) fn body_id(&self) -> &str {
+        self.disclosure.body_id()
+    }
+
+    /// A sheet of the catalogue: open, over the page, in the one layer that the catalogue's sheets at its edge share.
+    pub(crate) fn open(body_id: &str, title: &str, edge: Edge) -> Self {
+        let layer = match edge {
+            Edge::Foot(_) => "sheet",
+            Edge::Head => "panel",
+        };
         Self::new(
             LayerId(layer),
             title,
@@ -186,8 +194,8 @@ impl Part for Seat {
 /// The sheet at each edge, with its main act at its end, when it can be done and when it cannot yet.
 #[must_use]
 pub(crate) fn catalogue() -> Vec<Catalogued> {
-    let acting = |layer, edge, go: Result<Go<()>, String>| {
-        slot(Sheet::open(layer, "New recipe", edge).drawn((), || {
+    let acting = |body_id, edge, go: Result<Go<()>, String>| {
+        slot(Sheet::open(body_id, "New recipe", edge).drawn((), || {
             Body::Acting(
                 crate::sentence(crate::Telling::Read, "Two cups of flour, one egg."),
                 "Save".into(),
@@ -203,19 +211,19 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
         [
             (
                 "open, with its main act",
-                acting("sheet-ready", foot, ready()),
+                acting("sheet-ready-body", foot, ready()),
             ),
             (
                 "open, with a main act that cannot be done yet",
-                acting("sheet-waits", foot, waits()),
+                acting("sheet-waits-body", foot, waits()),
             ),
             (
                 "open at the head, with its main act",
-                acting("sheet-head-ready", Edge::Head, ready()),
+                acting("sheet-head-ready-body", Edge::Head, ready()),
             ),
             (
                 "open at the head, with a main act that cannot be done yet",
-                acting("sheet-head-waits", Edge::Head, waits()),
+                acting("sheet-head-waits-body", Edge::Head, waits()),
             ),
         ],
     )

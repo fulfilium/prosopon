@@ -365,7 +365,8 @@ pub fn catalogue() -> Vec<Catalogued>;
 
   The gallery draws the list, the laws run over it, and the picture gate screenshots it at
   390 × 844 and 1280 × 800, with the pictures checked in under `web/e2e/gallery/`. A missing state
-  is missing from all three.
+  is missing from all three. The same page at `?sheets` opens each sheet of the list over a page to write on, and
+  `web/e2e/sheets.test.ts` holds every one of them, at both edges, to the same rules.
 
 - **The catalogue: the interface to the agent.** It is computed from the sources by the
   generator of #71, `crates/catalogue` (`syn` and `prettyplease`, stable Rust, deterministic).
