@@ -8,9 +8,10 @@ use std::num::NonZeroUsize;
 use proptest::prelude::*;
 
 use crate::laws::{self, Counting, Route, Shape};
+use crate::wiring::Wire;
 use crate::{
-    Arrivals, Clock, Fixed, Full, Gone, Keyed, Lanes, Machine, Part, Periodic, Pool, Queue, Read,
-    Readout, Reset, Runner, Scalar, Tick, Ticks, Timed, Together, queue,
+    Arrivals, Clock, Fixed, Full, Gone, Keyed, Lanes, Machine, Part, Periodic, Pool, Prev, Queue,
+    Read, Readout, Reset, Runner, Scalar, Tick, Ticks, Timed, Together, queue,
 };
 
 #[global_allocator]
@@ -337,6 +338,25 @@ proptest! {
 #[should_panic(expected = "outputs of the parts and of the whole")]
 fn a_run_that_restarts_at_each_block_fails_the_cut() {
     laws::blocks_join(|| Restarts(Level::default()), |_| (), &[1.0, 0.0], &[1]);
+}
+
+/// One tick late, and says nothing of it.
+struct SilentlyLate(Prev<f32>);
+
+impl Machine for SilentlyLate {
+    type Clock = Beat;
+    type In<'t> = f32;
+    type Out = f32;
+    fn step(&mut self, _: Tick<Beat>, x: f32) -> f32 {
+        self.0.feed(|last| (last, x))
+    }
+}
+
+#[test]
+#[should_panic(expected = "described as")]
+fn a_part_that_holds_a_delay_and_says_nothing_fails_its_description() {
+    let late = || SilentlyLate(Prev::new(0.0));
+    laws::delay_is_as_described(late, &[0.0; 4], 1, Wire::Input, 1.0);
 }
 
 #[test]
