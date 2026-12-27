@@ -145,11 +145,18 @@ impl Wired {
     pub(crate) fn parse(input: &DeriveInput, container: Container) -> Result<Self> {
         let Container {
             clock,
+            lent,
             derives,
             inputs,
             out,
             ..
         } = container;
+        if lent.is_some() {
+            return Err(Error::new_spanned(
+                &input.ident,
+                "`lent` has no meaning with `every_tick`: no store is lent, the struct names its inputs",
+            ));
+        }
         if !derives.is_empty() {
             return Err(Error::new_spanned(
                 &input.ident,
