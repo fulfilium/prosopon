@@ -9,7 +9,9 @@ use ts_rs::TS;
 use crate::layers::{Event, Key, Layer, LayerId, Layers, Opener, Told};
 use crate::sheet::{Ev, Seat};
 
-/// The layers an application has, each by a name the browser spells the same way. A name the application does not
+/// The names of an application's layers.
+///
+/// The browser spells each the same way. A name the application does not
 /// list is refused when the browser's message is parsed, so a layer that is not one of these cannot be pushed.
 pub trait Named: Copy + Serialize + DeserializeOwned + 'static {
     /// Every layer, so a name that comes back from the stack is looked up and not parsed again.
@@ -56,8 +58,9 @@ pub struct Reading<L> {
     pub layers: Vec<L>,
 }
 
-/// The focused layers of a page, at most `N`, in the order they stand, with which of them has the keys and where focus
-/// goes back to.
+/// The focused layers of a page, at most `N`.
+///
+/// They are kept in the order they stand, with which of them has the keys and where focus goes back to.
 pub struct Stack<L: Named, const N: usize> {
     layers: Layers<Seat, (), N>,
     names: PhantomData<L>,

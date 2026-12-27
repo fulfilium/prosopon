@@ -48,10 +48,10 @@ pub enum Out {
     Focus(Opener),
 }
 
-/// A disclosure that stands above the page, in a layer at one `Edge` of the window. The page keeps the `Fold` and lends
-/// it for a draw.
+/// A disclosure in a layer over the page.
 ///
-/// It is drawn while its fold is open. How it moves is not the page's: the browser lets a sheet that is drawn enter, and
+/// It stands at one `Edge` of the window. The page keeps the `Fold` and lends it for a draw, and the sheet is drawn
+/// while its fold is open. How it moves is not the page's: the browser lets a sheet that is drawn enter, and
 /// keeps the picture of one that is gone until it has left (`web/src/prosopon/leaving.ts`).
 #[derive(Debug, Clone)]
 pub struct Sheet {
@@ -79,8 +79,9 @@ impl Sheet {
         }
     }
 
-    /// The scrim over the page and the sheet, with a grabber when it stands at the foot, none of it when it is shut. A
-    /// press on the header is `flip`, the caller's own message for it, and `body` fills the region of an open sheet. Its
+    /// The scrim and the sheet, while it is open.
+    ///
+    /// The sheet has a grabber when it stands at the foot. A press on the header is `flip`, the caller's own message for it, and `body` fills the region of an open sheet. Its
     /// main act stays at the sheet's foot while the rest scrolls.
     #[must_use]
     pub fn drawn<M: Clone + 'static, B: Into<Body<M>>>(
@@ -125,8 +126,9 @@ impl Sheet {
         })
     }
 
-    /// What the page is told of an `ev`: it shuts an open sheet and sends focus back to its opener, and has nothing to
-    /// say of a shut one.
+    /// What the page is told of an `ev`.
+    ///
+    /// It shuts an open sheet and sends focus back to its opener, and has nothing to say of a shut one.
     #[must_use]
     pub fn step(&self, ev: Ev) -> Vec<Out> {
         match (self.disclosure.fold(), ev) {

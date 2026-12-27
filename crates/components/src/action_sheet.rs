@@ -92,8 +92,7 @@ impl<T> Actions<T> {
 ///
 /// ```
 /// use components::{Action, Actions, Edge, Fold, Inset, LayerId, Opener, Sheet, Tone, action_sheet};
-/// let foot = Edge::Foot(Inset::NONE);
-/// let sheet = Sheet::new(LayerId("actions"), "Ada's list", Fold::Open, "actions-body", foot, Opener::Page);
+/// let sheet = Sheet::new(LayerId("actions"), "Ada's list", Fold::Open, "actions-body", Edge::Foot(Inset::NONE), Opener::Page);
 /// let actions = Actions::new(
 ///     Action::new("Rename", Tone::Quiet, "rename"),
 ///     vec![Action::new("Delete", Tone::Destructive, "delete")],
