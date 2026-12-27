@@ -561,8 +561,8 @@
    hands the CSS `--inset`, the keyboard's height. `--away` is where the panel is before it enters and after it leaves,
    and `--clear` the part of the screen's foot that is not for controls. A sheet that is drawn enters, one that is pulled
    is `--pulled` of its height down (`pull.ts`), and one that the page took away leaves from where it is (`leaving.ts`).
-   The layer covers what stands at the foot (`floor.ts`). The panel stands above the keyboard, and it leaves over it the
-   room of a notice, which stands on the sheet: a body that grows scrolls in the panel. */
+   At the foot the layer covers what stands there (`floor.ts`). The panel stands above the keyboard, and it leaves over
+   it the room of a notice, which stands on the sheet. A body that grows scrolls in the panel. */
 .sheet-layer {
   position: fixed;
   inset: 0;
@@ -616,11 +616,12 @@
   }
 }
 
-/* Its panel hangs under the bar at every width, and leaves room under itself to press the scrim. */
+/* Its panel hangs under the bar at every width, and leaves room under itself to press the scrim. In a window too low for
+   both, the panel takes the room, since the bar can still be pressed. */
 .sheet-layer[data-edge="head"] > .sheet {
   top: 0;
   bottom: auto;
-  max-height: calc(100% - 2 * var(--tap));
+  max-height: max(100% - 2 * var(--tap), min(100%, 4 * var(--tap)));
   padding-top: var(--gutter);
   border-radius: 0 0 var(--r-sheet) var(--r-sheet);
 }

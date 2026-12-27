@@ -20,9 +20,9 @@ pub enum Opener {
     Field(String),
 }
 
-/// How a layer stands in the stack. A focused layer takes the keys and the focus from what is below it, so it knows what
-/// to give the focus back to. How much of the page it covers is not said here: it follows from where it stands
-/// (`sheet::Edge`). A floating layer, such as a toast, takes neither.
+/// How a layer stands in the stack. A focused layer takes the focus and Escape from what is below it, so it knows what to
+/// give the focus back to. How much of the page it covers is not said here: it follows from where it stands
+/// (`sheet::Edge`), and the focus may go on to what it leaves free. A floating layer, such as a toast, takes neither.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Layer {
     Focused(Opener),
@@ -60,7 +60,7 @@ pub enum Told<O> {
     Full(Full<LayerId>),
 }
 
-/// Who holds focus: the head, or the page when no layer is focused.
+/// Who the stack gives the focus to: the head, or the page when no layer is focused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Focus {
     Page,

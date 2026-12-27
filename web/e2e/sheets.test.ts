@@ -22,7 +22,6 @@ const page = phone.page;
 const LAYER = `document.querySelector("[data-layer]")`;
 const BAR = `document.querySelector("[data-head] button")`;
 const SEND = `[...document.querySelectorAll("[data-foot] button")].find((b) => b.textContent === "Send" && b.closest("[data-layer]") === null)`;
-const still = (): Promise<void> => page.waitFor(`document.getAnimations().every((a) => a.effect.getComputedTiming().iterations === Infinity)`);
 const layers = (): Promise<string[]> => page.evaluate(`[...document.querySelectorAll("[data-layer]")].map((e) => e.dataset.layer)`);
 const focused = (): Promise<string> => page.evaluate(`document.activeElement.textContent`);
 const inside = (): Promise<boolean> => page.evaluate(`${LAYER}.contains(document.activeElement)`);
@@ -64,7 +63,7 @@ phone.scene("each sheet of the catalogue, at the foot and at the head, takes the
     for (const way of ways) {
       await page.clickText("#root button", name);
       await page.waitFor(`${LAYER} !== null`);
-      await still();
+      await page.still();
       assert.ok(await inside(), `${name}: the focus goes in`);
       const edge = await page.evaluate<string>(`${LAYER}.dataset.edge ?? "foot"`);
       assert.equal(edge === "head", name.includes("at the head"), name);
@@ -87,7 +86,7 @@ phone.scene("two presses on the bar give back the page with its scroll and its f
   for (let times = 0; times < 2; times += 1) {
     await pressBar();
     await page.waitFor(`${LAYER} !== null`);
-    await still();
+    await page.still();
     assert.equal(await page.evaluate(`scrollY`), scroll, "the page stands still under the panel");
     await pressBar();
     await gone();
@@ -101,7 +100,7 @@ phone.scene("the bar and the foot are free under a panel: a press, a key, Tab, a
     await open(size);
     await page.clickNode(BAR);
     await page.waitFor(`${LAYER} !== null`);
-    await still();
+    await page.still();
     const [head, top, bottom, foot, modal] = await page.evaluate<readonly [number, number, number, number, string | null]>(`(() => {
       const scrim = document.querySelector("[data-layer] > .prosopon-scrim").getBoundingClientRect();
       const stands = [...document.querySelectorAll("[data-foot]")].filter((e) => e.closest("[data-layer]") === null);
@@ -127,6 +126,10 @@ phone.scene("the bar and the foot are free under a panel: a press, a key, Tab, a
       const from = round.indexOf(met[0] ?? "");
       assert.ok(met.length > 3, `Tab goes round: ${met.join()}`);
       assert.deepEqual(met, met.map((_, n) => round[(from + n) % round.length]));
+
+      await page.evaluate(`document.activeElement.blur()`);
+      await page.press("Tab", { shift });
+      assert.equal(await page.evaluate(where), "panel", "from plain words Tab goes into the panel");
     }
 
     await page.clickNode(`document.querySelector("textarea, [contenteditable]")`);
@@ -134,7 +137,7 @@ phone.scene("the bar and the foot are free under a panel: a press, a key, Tab, a
     assert.deepEqual(await layers(), ["panel"]);
     await page.clickNode(SEND);
     await page.waitFor(`document.querySelectorAll("[data-layer]").length === 2`);
-    await still();
+    await page.still();
     await page.press("Escape");
     await page.waitFor(`document.querySelectorAll(".prosopon-sheet-layer").length === 1`);
     assert.deepEqual(await layers(), ["panel"], "Escape shuts the sheet on top alone");
@@ -145,13 +148,27 @@ phone.scene("the bar and the foot are free under a panel: a press, a key, Tab, a
   }
 });
 
+phone.scene("in a low window the panel takes the room between the bar and the foot", async () => {
+  await open([740, 260]);
+  await pressBar();
+  await page.waitFor(`${LAYER} !== null`);
+  await page.still();
+  const [room, panel, scrolled] = await page.evaluate<readonly [number, number, number]>(`(() => {
+    const panel = ${LAYER}.querySelector("[role=dialog]");
+    return [${LAYER}.clientHeight, panel.offsetHeight, panel.scrollTop];
+  })()`);
+  assert.ok(room < 176 && panel === room, `${panel} of ${room}`);
+  assert.equal(scrolled, 0, "it opens at its title");
+  await page.screenshot(join(PICTURES, "panel-low.png"));
+});
+
 phone.scene("a panel under the bar at a phone's width and at a desk's, in both themes, and with text twice as large", async () => {
   const shoot = async (name: string, size: readonly [number, number], scheme: "light" | "dark"): Promise<void> => {
     await page.colorScheme(scheme);
     await open(size);
     await page.clickNode(BAR);
     await page.waitFor(`${LAYER} !== null`);
-    await still();
+    await page.still();
     await page.screenshot(join(PICTURES, `panel-${name}.png`));
   };
   for (const scheme of ["light", "dark"] as const) {

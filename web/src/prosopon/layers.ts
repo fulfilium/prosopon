@@ -47,24 +47,27 @@ export namespace layers {
     else if (before instanceof HTMLElement) before.focus({ preventScroll: true })
   }
 
-  // What stays at an edge of the window under every layer (`floor.ts`).
-  const stays = (edge: "[data-head]" | "[data-foot]"): readonly HTMLElement[] =>
-    [...document.querySelectorAll<HTMLElement>(edge)].filter(e => scroll.tileOf(e) === null && e.closest("[data-layer]") === null)
+  // What stands at an edge of the window and is in no layer. As in `floor.ts`, a tile's head is not the window's, and the
+  // window's foot is that of every tile too.
+  const stands = (edge: "[data-head]" | "[data-foot]"): readonly HTMLElement[] =>
+    [...document.querySelectorAll<HTMLElement>(edge)].filter(e => e.closest("[data-layer]") === null)
 
-  // What can be pressed while `root` is the head, from the top of the window down. A sheet at the foot covers the window,
-  // and one at the head leaves both edges free.
+  // What can be pressed while `root` is the head: the things at the window's head, `root`, the things at its foot. A
+  // sheet at the foot covers the window, and one at the head leaves both edges free.
   export const free = (root: HTMLElement): readonly HTMLElement[] =>
-    root.dataset.edge === "head" ? [...stays("[data-head]"), root, ...stays("[data-foot]")] : [root]
+    root.dataset.edge === "head" ? [...stands("[data-head]").filter(e => scroll.tileOf(e) === null), root, ...stands("[data-foot]")] : [root]
 
   // Tab goes round the controls of what is free, and never to the page under the scrim. The browser moves inside a part.
+  // From elsewhere, as after a press on plain words, it goes into the head.
   const tab = (event: KeyboardEvent, root: HTMLElement): void => {
-    const parts = free(root).map(focus.focusables).filter(controls => controls.length > 0)
     const [step, first, last] = event.shiftKey ? [-1, -1, 0] : [1, 0, -1]
+    const parts = free(root).map(focus.focusables).filter(controls => controls.length > 0)
     const active = document.activeElement
     const at = parts.findIndex(controls => controls.some(control => control === active))
     if (at >= 0 && parts[at]?.at(last) !== active) return
     event.preventDefault()
-    parts.at(at < 0 ? first : (at + step) % parts.length)?.at(first)?.focus()
+    const next = at < 0 ? focus.focusables(root) : parts.at((at + step) % parts.length)
+    next?.at(first)?.focus()
   }
 
   export const install = (stack: Stack, spec: Spec): void => {
@@ -95,8 +98,8 @@ export namespace layers {
         if (up.has(layer)) continue
         up.set(layer, document.activeElement)
         step({ type: "Opened", layer, opener: opening(root) })
-        // The head takes the focus; a layer that put it in a field of its own already has it.
-        if (!root.contains(document.activeElement)) focus.focusables(root)[0]?.focus()
+        // The head takes the focus and stays at its top; a layer that put it in a field of its own already has it.
+        if (!root.contains(document.activeElement)) focus.focusables(root)[0]?.focus({ preventScroll: true })
       }
     }
     new MutationObserver(look).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-layer"] })

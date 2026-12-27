@@ -107,12 +107,15 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   was. `compose` draws the layers into one scene: a layer below the head claims no region, and a floating layer's regions
   lie under the head's, so a toast covers none of its targets. `reset` empties the stack, leaving focus on the page.
 - `Sheet` is a `Disclosure` in a layer: it is lent its `Fold`, its `Edge` and the opener, and draws a scrim and the
-  panel exactly while the fold is open. `Edge::Foot(inset)` stands on the keyboard and has a grabber, and it covers the
-  whole window. `Edge::Head` hangs under what stays at the head of the page (`data-head`) and ends above what stays at its
-  foot (`data-foot`), so a bar and tabs stay free to press while it is open. Everything else is the same at both. How it moves is the browser's: it enters when it is drawn, follows
-  a pull on its grabber (`pull.ts`: let go past `0.4` of its height, or flicked down, it is asked to shut), and leaves as a
-  picture when it is gone (`leaving.ts`). `Seat` is its place in `Layers`: Escape is `Dismiss`. Its answers are
-  `Became(Fold)`, and on shutting `Focus(opener)`.
+  panel exactly while the fold is open. `Edge::Foot(inset)` stands on the keyboard and has a grabber, and it covers
+  the whole window. `Edge::Head` hangs under what stays at the head of the page (`data-head`) and ends above what
+  stays at its foot (`data-foot`), so a bar and tabs stay free to press while it is open. It is therefore not
+  `aria-modal`, and Tab and the shortcuts reach the bar and the foot too. A bar inside a tile is a part of the page,
+  and the panel covers it. Escape, the scrim, the focus that goes in and comes back, and the way out are the same at
+  both edges. How it moves is the browser's: it enters when it is drawn, follows a pull on its grabber (`pull.ts`: let
+  go past `0.4` of its height, or flicked down, it is asked to shut), and leaves as a picture when it is gone
+  (`leaving.ts`). `Seat` is its place in `Layers`: Escape is `Dismiss`. Its answers are `Became(Fold)`, and on
+  shutting `Focus(opener)`.
 - `page(title, bar, body)` is the frame of a page. `Back::To(label, go)` is its way back, whose link returns to the
   place as the person left it (`sources.address`), and `.beside(label, go)` puts one act at the other end of the same
   line. `Body::Acting(node, label, act)` gives the page its one main act: `Ok(go)` when it can be done, `Err(why)`
