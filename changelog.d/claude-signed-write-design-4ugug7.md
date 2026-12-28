@@ -31,3 +31,4 @@
 - A shelf offers no other person a write that it holds without a signature, until the signature is there. The other person dropped it, and got it only when the line opened again.
 - A write stands as kept on the device when the device also has the writes that it rests on. Without them the next page could not read it back.
 - Breaking: `History::events` is there only for a store whose writes are said over a session (`Session`). A signed store holds events that nobody trusted has signed, and `events` gave them too. In a signed store read `history.by(root)` for each root that you trust.
+- A shelf does not ask the device to sign who its key belongs to when it holds that signature already. It asked once more, for good, when the signature had come before the statement.

@@ -230,7 +230,10 @@ impl<E: Schema, P: Proves> Objects<E, P> {
         self.unsigned.extend(lacks);
         if writes && let Some(object) = P::introduces(self) {
             let name = self.hold(object);
-            self.unsigned.insert(name);
+            // Its signature can have come before it.
+            if P::introduces(self).is_some() {
+                self.unsigned.insert(name);
+            }
         }
     }
 
