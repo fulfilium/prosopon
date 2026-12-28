@@ -124,8 +124,8 @@ impl Believes<Signed> for People {}
 
 - **What the page holds is no third choice.** A page that holds a part has a shelf with fewer objects. The set is closed
   under `deps`, so every law of a shelf is true of it.
-- **The device is no choice either.** It follows from who proves the writes. A page that signs has its device as a
-  holder. A page that writes under a session has not: another person may sign in on the same browser.
+- **The device is no choice either.** It is a holder of every store (piece 2). What it keeps is one person's, so
+  another person who signs in on the same browser has another store there.
 - **The map from `Signed` to `Session`** forgets the signatures. The names stay, because a signature is an object beside
   the change. So the writes and where they stand go over unchanged. A letter loses the signatures, and a report loses
   the tips that are signatures. An application that starts to sign keeps its store, and its page believes the server
@@ -225,14 +225,23 @@ With these a page could hold names in place of long streams. It would give up la
 This reopens choice 1 of `docs/shelf-holders.md`. The reason was that the next person to sign in would send the last
 person's unsent writes.
 
-- **The device's store is named by the person** in both settings. A page opened for Bo does not open Ada's store, so it
-  has none of Ada's writes to send. They go when Ada signs in again.
+- **What the device holds.** Every object that the page holds, the server's reports, and its refusals with their words. It
+  holds no value that the server computed (piece 1).
+- **The device's store is one person's** in both settings. The host names it when it opens it (`device.open`). A page
+  opened for Bo does not open Ada's store, so it has none of Ada's writes to send. They go when Ada signs in again.
 - **With a key**, nobody without this device's key can send a write as Ada's. Whoever can write to the browser's storage
   can still put an unsigned write there, and the next page has it signed (piece 3).
 - **With no key**, the server believes who is signed in when the letter comes, and not who tapped. Whoever can write to
   the browser's storage can put words in Ada's mouth. That is as true today of whoever can use Ada's session.
+- **What another program kept comes in as a `Record`**, the texts and refusals that an office keeps itself in. The shelf
+  turns it into the roots that it would have asked the device to keep, and the host keeps them in one transaction. It
+  gets back the texts that were left out, so it does not delete what did not come in.
+- **A history that began again is another store**, named by its genesis. A page reads from the device only the objects
+  of the genesis it opened with, so its letters carry no others. A page that opens with no network names the genesis
+  itself, so a store that begins again needs another name.
 
-What goes: the sentence "Keep this page open until then", except where the device cannot keep.
+What goes: the sentence "Keep this page open until then", except where the device cannot keep, and the disk that the
+recipes' office had of its own.
 
 ### 3. The proof comes from outside the program
 
