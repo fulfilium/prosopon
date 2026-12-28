@@ -597,6 +597,11 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Store for Shelf<R, P, O> {
         let refused = self.objects.refusals();
         let (history, open) = (self.objects.history(), self.objects.open());
         let key = &self.writer().key;
+        // The device cannot read a write back without what the write rests on. Every program makes the genesis again.
+        let (held, genesis) = (self.objects.held(), self.objects.genesis());
+        let lacks = held.objects().keys();
+        let lacks = lacks.filter(|name| *name != genesis && !self.kept.contains(name));
+        let lacks = held.above(lacks.copied());
         let own = |Written { name, ms, event }: Written<'_, R::Kind>| {
             // A refusal takes a write out of the history, and not out of what a holder has said that it has.
             let said = |has: &Proven<R::Kind, P>| match refused.get(&name) {
@@ -614,10 +619,10 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Store for Shelf<R, P, O> {
                 event: R::event(event)?,
                 standing: Standing {
                     // The device signs again what it has without a signature, so to have the write is enough.
-                    device: if self.kept.contains(&name) {
-                        Kept::Has
-                    } else {
+                    device: if lacks.contains(&name) {
                         Kept::NotYet
+                    } else {
+                        Kept::Has
                     },
                     others: others.map(|(by, has)| (by.clone(), said(has))).collect(),
                 },

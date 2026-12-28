@@ -28,3 +28,5 @@
 - `sources.over(posts)` is the line to a holder that judges, for one that is not reached by a `fetch`.
 - `plain.mount` takes a `root`, for a tab that draws several programs.
 - The example has a page `?page=tally`: two programs in one tab, over one store that a worker holds.
+- A shelf offers no other person a write that it holds without a signature, until the signature is there. The other person dropped it, and got it only when the line opened again.
+- A write stands as kept on the device when the device also has the writes that it rests on. Without them the next page could not read it back.

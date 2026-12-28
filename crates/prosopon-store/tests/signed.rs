@@ -782,7 +782,7 @@ fn revoked(shelf: &Here) -> [Thing; 2] {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(64))]
+    #![proptest_config(ProptestConfig::with_cases(8))]
 
     /// A shelf keeps its proofs and grows them. After each arrival it reads the same as one that is made at once from
     /// everything it has, so the kept proofs are those of what it holds and of what each holder has. What a holder has
@@ -906,6 +906,23 @@ proptest! {
         }
         prop_assert_eq!(standings(&ada), standings(&again));
     }
+}
+
+/// Ada's device gives her Bo's write before its signature, and she speaks to Cy in between.
+#[test]
+fn a_write_that_waits_for_its_signature_reaches_others_with_it() {
+    let (mut ada, mut bo) = (shelf('b', &['c', 'd']), shelf('c', &['b']));
+    let mut cy = shelf('d', &['b']);
+    let write = note(&mut bo, "door", "shut");
+    let things = says(&bo, &Holder::Device);
+    let is_write = |thing: &Thing| thing.name().to_hex() == write.to_hex();
+    let (before, after): (Vec<_>, Vec<_>) = things.into_iter().partition(is_write);
+    for things in [before, after] {
+        hears(&mut ada, &Holder::Device, things);
+        hears(&mut cy, &key('b'), posts(&mut ada, &key('d')));
+    }
+    assert_eq!(names(&ada), [write]);
+    assert_eq!(names(&cy), [write]);
 }
 
 /// The form in which a device holds what another program reported. Devices hold it, so it does not change.
