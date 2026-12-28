@@ -125,8 +125,7 @@ impl Store for Held {
             Over::Named(heads) => heads
                 .values()
                 .flatten()
-                .map(|head| format!(" over {head}"))
-                .collect(),
+                .fold(String::new(), |under, head| under + " over " + head),
         };
         let key = ObjectKey(format!("w{:04}{under}", self.sealed));
         self.sealed += 1;
