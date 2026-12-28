@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use prosopon::kept::{Given, Line};
 use prosopon::{Facts, Name, Root, Thing};
-use viewtree::replica::{End, Folds, Heads, Joined, Keeps, Own, Store};
+use viewtree::replica::{End, Folds, Heads, Joined, Keeps, Own, Since, Store};
 use viewtree::state::{Holder, ObjectKey, Part, Wait};
 
 /// Whether the device has a fact of the page's.
@@ -170,6 +170,10 @@ impl<S: Store<Letter = Vec<Given>, Answer = Line>, F: Facts> Store for Alongside
 
     fn history(&self, heads: &Heads) -> Result<BTreeSet<ObjectKey>, String> {
         self.store.history(heads)
+    }
+
+    fn since(&self, old: &Heads, new: &Heads) -> Result<Since<S::Event>, String> {
+        self.store.since(old, new)
     }
 }
 

@@ -137,10 +137,8 @@ struct Account {
     /// The longest chain heard.
     log: Vec<Entry>,
     refused: BTreeMap<String, String>,
-    /// The longest chain that a tally came with.
+    /// The longest chain since a tally came: that tally goes on over the rows that come after it.
     newest: Option<Vec<String>>,
-    /// Whether a longer chain came without a tally after that one.
-    behind: bool,
     record: Line,
 }
 
@@ -162,11 +160,9 @@ impl Account {
         }
         self.refused.extend(answer.refused.clone());
         let kept = self.newest.as_ref().map_or(0, Vec::len);
-        if !answer.values.contains_key(TALLY) {
-            self.behind |= answer.log.len() > kept;
-        } else if self.newest.is_none() || answer.log.len() >= kept {
+        let first = self.newest.is_none() && answer.values.contains_key(TALLY);
+        if first || (self.newest.is_some() && answer.log.len() >= kept) {
             self.newest = Some(names(&answer.log));
-            self.behind = false;
         }
         // An answer that leaves nothing to say took the letter, and any answer shows that the record is there.
         if self.letter().is_empty() || matches!(self.record, Line::Away | Line::Trying) {
@@ -257,7 +253,7 @@ impl Account {
     }
 
     fn syncing(&self) -> Syncing<Vec<Entry>> {
-        let asks = self.newest.is_none() || self.behind;
+        let asks = self.newest.is_none();
         let letter = self.letter();
         match self.record {
             Line::Here | Line::Trying => Syncing::Send {

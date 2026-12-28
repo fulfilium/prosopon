@@ -1,17 +1,18 @@
 //! Law H for the count of tasks added, by `viewtree::laws::lens`: over any office log of tasks, some of its writes
-//! refused, one own add counts one.
+//! refused, one own add counts one. And over any history of two writers, the count and the tasks that a page got once
+//! move on, by `viewtree::laws::moves_on`.
 
 use proptest::prelude::*;
 use prosopon::Device;
 use prosopon_example::added::Added;
 use prosopon_example::office::{self, CLOSED};
-use prosopon_example::tasks::{Event, Tasks, vocabulary};
+use prosopon_example::tasks::{Event, Standing, Tasks, vocabulary};
 use prosopon_store::office::Office;
 use prosopon_store::proof::{Session, Writer};
 use prosopon_store::run::Run;
-use prosopon_store::server::{Gives, Server, server};
+use prosopon_store::server::{Gives, Says, Server, server};
 use prosopon_store::shelf::Shelf;
-use viewtree::laws::lens;
+use viewtree::laws::{lens, moves_on};
 use viewtree::replica::{Folds, Store as _};
 
 /// When the page's clock read zero, in ms since 1970: the first moment of 2027 in UTC.
@@ -71,5 +72,55 @@ proptest! {
             lens::<_, Added>(&page, <Page as Folds<Added>>::fold, &add),
             Ok(())
         );
+    }
+}
+
+/// Bo's page and Ada's. Each writes over what it has, and at times they meet at the office.
+fn histories() -> impl Strategy<Value = Vec<(bool, bool, bool)>> {
+    prop::collection::vec(any::<(bool, bool, bool)>(), 1..12)
+}
+
+/// The page tells the office all it has, and hears all that the office has.
+fn meet(page: &mut Page, office: &mut Office<Tasks>) {
+    let mut letters = page.letters().expect("a letter");
+    if let Some(Gives::Server(posted)) = letters.remove(&server()) {
+        let ada = Writer::session(Run::from([2; 32]), "ada", EPOCH).expect("an actor");
+        office
+            .receive(&ada.actor, posted.0.prints)
+            .expect("the office takes them");
+    }
+    let frame = office.frame(&[]).expect("a frame");
+    page.join(&server(), &Says::Server(frame))
+        .expect("the page takes them");
+}
+
+proptest! {
+    #[test]
+    fn a_value_moves_on(steps in histories()) {
+        let mut office = office::open(Run::from([1; 32])).expect("an office");
+        let mut pages = [page("ada", &office), page("bea", &office)];
+        let mut held = vec![pages[0].clone()];
+        for (at, (bea, other, meets)) in steps.into_iter().enumerate() {
+            let page = &mut pages[usize::from(bea)];
+            let id = if other { "report" } else { "one" }.to_owned();
+            let tasks = <Page as Folds<Tasks>>::fold(page).expect("reads");
+            let event = match tasks.get(&id).map(|task| task.standing) {
+                None => Event::Add { title: format!("Task {id}"), id },
+                Some(Standing::Open) => Event::Take { id },
+                Some(Standing::Done | Standing::Disputed) => Event::Undo { id },
+            };
+            page.seal(&event, at as u64, &page.heads().expect("heads")).expect("a write seals");
+            if meets {
+                for page in &mut pages {
+                    meet(page, &mut office);
+                }
+            }
+            held.push(pages[0].clone());
+        }
+        let now = &pages[0];
+        for was in &held {
+            prop_assert_eq!(moves_on::<_, Added>(was, now, <Page as Folds<Added>>::fold), Ok(()));
+            prop_assert_eq!(moves_on::<_, Tasks>(was, now, <Page as Folds<Tasks>>::fold), Ok(()));
+        }
     }
 }

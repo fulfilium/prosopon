@@ -9,14 +9,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::marker::PhantomData;
 
 use prodrome::dag::Dag;
-use prodrome::event::{Envelope, Hash};
+use prodrome::event::{Envelope, Hash, parents_of};
 use prodrome::exchange::Peer;
 use prodrome::literal::Datetime;
 use prodrome::schema::Schema;
 use prodrome::sign::Secret;
 use prosopon::kept::{Given, Line, Root, Thing};
 use viewtree::Whose;
-use viewtree::replica::{End, Folds, Heads, Joined, Own, Store};
+use viewtree::replica::{End, Folds, Heads, Joined, Own, Since, Store};
 use viewtree::state::{Holder, Kept, ObjectKey, Part, Said, Standing, Wait};
 
 use crate::objects::{History, Objects, Written};
@@ -621,6 +621,61 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Store for Shelf<R, P, O> {
 
     fn history(&self, heads: &Heads) -> Result<BTreeSet<ObjectKey>, String> {
         Ok(keys(self.objects.history().closure(hashes(heads))))
+    }
+
+    fn since(&self, old: &Heads, new: &Heads) -> Result<Since<R::Event>, String> {
+        let history = self.objects.history();
+        let (was, is) = (history.closure(hashes(old)), history.closure(hashes(new)));
+        if !was.is_subset(&is) || !is.iter().all(|name| history.holds(name)) {
+            return Ok(Since::Unknown);
+        }
+        let event = |name: &Hash| history.get(name).and_then(Envelope::event);
+        let fresh = history
+            .order_among(&is.difference(&was).collect())
+            .map_err(|e| e.to_string())?;
+        // Of each entity that has a new event: its events that no later one of its own names as a parent.
+        let mut last: BTreeMap<&<R::Kind as Schema>::Key, BTreeSet<Hash>> = fresh
+            .iter()
+            .filter_map(|name| Some((event(name)?.key(), BTreeSet::new())))
+            .collect();
+        let mut named: BTreeSet<Hash> = BTreeSet::new();
+        for name in &was {
+            let Some(object) = history.get(name) else {
+                continue;
+            };
+            if let Some(last) = object.event().and_then(|event| last.get_mut(event.key())) {
+                last.insert(*name);
+                named.extend(parents_of(object));
+            }
+        }
+        for last in last.values_mut() {
+            last.retain(|name| !named.contains(name));
+        }
+        let (mut events, mut apart) = (Vec::new(), false);
+        for name in fresh {
+            let Some(written) = event(&name) else {
+                continue;
+            };
+            let Some(said) = R::event(written) else {
+                return Ok(Since::Unknown);
+            };
+            let last = last.entry(written.key()).or_default();
+            let parents: BTreeSet<Hash> = history
+                .get(&name)
+                .map(parents_of)
+                .into_iter()
+                .flatten()
+                .collect();
+            apart |= !last.is_subset(&parents) && !last.is_subset(&history.closure([name]));
+            last.retain(|name| !parents.contains(name));
+            last.insert(name);
+            events.push(said);
+        }
+        Ok(if apart {
+            Since::Apart(events)
+        } else {
+            Since::Over(events)
+        })
     }
 }
 

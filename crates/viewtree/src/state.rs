@@ -30,7 +30,8 @@ pub enum Writers {
     One,
     /// Any two events give the same value in either order.
     Commute,
-    /// Concurrent events are both kept, and a reading says so (the store's own register).
+    /// Concurrent events about one thing are both kept, and a reading says so (the store's own register). Events about
+    /// two things give the same value in either order.
     MultiValue,
 }
 
