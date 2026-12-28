@@ -84,7 +84,8 @@ impl<K: Ord + Copy, E: PartialEq, S: Copy> Log<K, E, S> {
         Ok(())
     }
 
-    /// The log of what `place` makes of each event. It takes no step, and looks at each event once.
+    /// The log of what `place` makes of each event. It takes no step. Its cost grows with how
+    /// many events change places, and how far.
     pub fn moved(&mut self, place: impl Fn(&E) -> (K, E)) {
         for at in 0..self.slots.len() {
             let slot = &mut self.slots[at];
@@ -95,8 +96,8 @@ impl<K: Ord + Copy, E: PartialEq, S: Copy> Log<K, E, S> {
             let mut to = at;
             while to > 0 && self.slots[to].key < self.slots[to - 1].key {
                 self.slots.swap(to, to - 1);
-                if to < self.front {
-                    // Each place keeps the state that was there.
+                if !late {
+                    // Each place keeps the state that was there. An event that is not folded yet has none to leave.
                     let (one, other) = (self.slots[to].after, self.slots[to - 1].after);
                     self.slots[to].after = other;
                     self.slots[to - 1].after = one;

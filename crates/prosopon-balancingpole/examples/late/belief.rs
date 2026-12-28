@@ -137,7 +137,8 @@ impl Estimate {
         };
         match done {
             Ok(()) => {
-                let wrong = self.log.left() - left;
+                // The reading itself is one of those left.
+                let wrong = self.log.left() - left - 1;
                 match seen {
                     Seen::Lean(_) => self.turn.leans += wrong,
                     Seen::Did(_) | Seen::Place(_) => self.turn.others += wrong,
