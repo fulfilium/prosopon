@@ -265,7 +265,7 @@ It breaks at four edges. None is forced into the table:
 3. **A queue with room for `N`.** Popping is no break: how far the reader got is a number with one writer, the reader. But the writer
    must *know* it before it may write again. This is the one crossing that waits for an answer to go on, and that is why it
    can be full. A newest value never needs it.
-4. **`Lerp` and `pop_if`** give an answer that depends on the reader's clock. They are not joins. They are functions
+4. **`pop_if`** gives an answer that depends on the reader's clock. It is not a join. It is a function
    of a joined state *and a time*, and a replay records the time as it records every tick.
 
 [LVars](https://users.soe.ucsc.edu/~lkuper/papers/lvars-fhpc13.pdf) have the join, and histories under "is a beginning of" as one of
