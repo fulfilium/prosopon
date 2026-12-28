@@ -343,8 +343,8 @@ read. Each case's cost is held down by the diagnostic of §3.6.
 | grounds | `--ground`, `--raised`, `--sheet`, `--fill`, `--chosen`, `--scrim` |
 | words | `--ink`, `--note`, `--heading`, `--act`, `--on-main`, `--danger` |
 | the main act, lines | `--main`, `--main-held`; `--rule`, `--edge` |
-| type, each a whole `font` | `--t-title`, `--t-layer`, `--t-heading` (each with a `-tracking` and a `-case`), `--t-item`, `--t-read`, `--t-control`, `--t-strong`, `--t-note`, `--t-code` |
-| space | `--s-near`, `--s-with`, `--s-apart`, `--s-section`, `--gutter` (a page's and a sheet's sides), `--tap` (44 px) |
+| type, each a whole `font` | `--t-title`, `--t-layer`, `--t-heading`, `--t-when` (each with a `-tracking`, a `-case` and a `-variant`), `--t-item`, `--t-read`, `--t-control`, `--t-strong`, `--t-note`, `--t-code` |
+| space | `--s-near`, `--s-with`, `--s-apart`, `--s-section`, `--gutter` (a page's and a sheet's sides), `--tap` (44 px), `--hang` (how far what is said of an item stands in from its title) |
 | lists | `--head-rule` and `--head-gap`, the rule under a page's head and the room after it, in a look whose lists stand on no ground |
 | shape, layer | `--r-control`, `--r-sheet`, `--r-bubble`, `--r-round`, `--z-foot`, `--z-sheet`, `--z-toast` |
 | motion | `--m-answer` (120 ms), `--m-leave` (180 ms), `--m-enter` (270 ms), `--m-toast` (5 s); `--c-enter`, `--c-leave` |

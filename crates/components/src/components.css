@@ -1618,6 +1618,13 @@ body:has(#view.tiled) {
   max-width: 74rem;
 }
 
+/* A length, so that a time in a run of facts keeps the run's lead and not one in the em of its own type. */
+@property --lead {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
 /* A title's facts (`Title`): the look's mark stands between two, and a reader hears a comma there. Under the title of an
    item they hang in from it. */
 .facts {
@@ -1638,9 +1645,9 @@ body:has(#view.tiled) {
   display: none;
 }
 
-/* A date or a time, wherever it stands. */
+/* A date or a time. Within a paragraph of the page's own words it keeps their type. */
 .when,
-.instant {
+.instant:not(.sentence:not(.small) .instant) {
   color: var(--note);
   font: var(--t-when);
   font-variant: var(--t-when-variant);
@@ -2294,7 +2301,7 @@ body:has(#view.tiled) {
 .masthead:has(> .button) > .titled > * {
   width: min-content;
   max-width: 100%;
-  min-width: calc(100% + var(--lead, 0px)); /* a run of facts hangs out by its lead */
+  min-width: calc(100% + var(--lead)); /* a run of facts hangs out by its lead */
 }
 
 .shell .title {

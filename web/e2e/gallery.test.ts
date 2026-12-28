@@ -230,7 +230,7 @@ phone.scene("from 320 to 1280 px, a time keeps to its row's words, and no line s
   const beside = new Set<number>();
   for (let width = 320; width <= 1280; width += 32) {
     await phone.page.viewport(width, 800);
-    const { rows, wrong } = await phone.page.evaluate<{ rows: { title: string; beside: boolean }[]; wrong: string[] }>(`(() => {
+    const { rows, runs, wrong } = await phone.page.evaluate<{ rows: { title: string; beside: boolean }[]; runs: number; wrong: string[] }>(`(() => {
       const box = (e) => e.getBoundingClientRect();
       const words = (e) => { const range = document.createRange(); range.selectNodeContents(e); return range.getClientRects(); };
       const wrong = [];
@@ -250,10 +250,15 @@ phone.scene("from 320 to 1280 px, a time keeps to its row's words, and no line s
         if (lines > 1 && whole < box(row).width / 2 - 24) wrong.push(name + ": the time is broken");
         return [{ title: name, beside }];
       });
+      let runs = 0;
       for (const run of document.querySelectorAll(".prosopon-facts:has(> .prosopon-fact, > .prosopon-when), .prosopon-run")) {
-        const cut = getComputedStyle(run).clipPath.match(/[\\d.]+px\\)$/);
-        if (!cut) continue;
+        const style = getComputedStyle(run);
+        const cut = style.clipPath.match(/[\\d.]+px\\)$/);
+        if (!cut || style.display === "contents") continue;
+        runs += 1;
         const start = box(run).left + parseFloat(cut[0]);
+        const when = run.querySelector(":scope > .prosopon-when");
+        if (when && Math.abs(words(when)[0].left - start) > 0.5) wrong.push(when.textContent + ": it starts beside the facts' edge");
         for (const fact of run.querySelectorAll(".prosopon-fact")) {
           if (getComputedStyle(fact, "::before").content === "none") continue;
           const lead = parseFloat(getComputedStyle(fact).paddingInlineStart);
@@ -262,10 +267,10 @@ phone.scene("from 320 to 1280 px, a time keeps to its row's words, and no line s
           if (!follows && box(fact).left + lead > start + 1) wrong.push(fact.textContent + ": its mark starts a line");
         }
       }
-      return { rows, wrong };
+      return { rows, runs, wrong };
     })()`);
     assert.deepEqual(wrong, [], `at ${width} px`);
-    assert.ok(rows.length >= 5, "the rows with a time");
+    assert.ok(rows.length >= 5 && runs >= 5, "the rows with a time, and the runs of facts");
     if (rows.some((row) => row.beside)) beside.add(width);
   }
   assert.ok(!beside.has(320) && beside.has(1280), "a time stands under its title on a phone and on its line at a desk");
