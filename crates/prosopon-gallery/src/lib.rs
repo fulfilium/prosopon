@@ -9,7 +9,10 @@ use std::num::NonZeroU8;
 use components::catalogue::{self, Catalogued};
 use components::layers::LayerId;
 use components::stack::{Named, Stack};
-use components::{Back, Body, Field, Go, Typed, Unkeyed, Write, button, column, label, page};
+use components::{
+    Back, Bar, Body, Field, Fold, Go, News, Shell, Topline, Typed, Unkeyed, Write, button, column,
+    label, row,
+};
 use serde::{Deserialize, Serialize};
 use viewtree::node::{El, Never, Tag, el, text};
 use viewtree::{Attr, Node, Program};
@@ -73,19 +76,22 @@ impl Program for Gallery {
 
 impl viewtree::host::Silent for Gallery {}
 
-/// The layers of the catalogue's sheets: one at the head of the window and one at the foot, which can stand over it.
+/// The layers of the page: the panel of its bar, and one for the catalogue's sheets at the head of the window and one for
+/// those at the foot, which can stand over the other two.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Pane {
+    News,
     Panel,
     Sheet,
 }
 
 impl Named for Pane {
-    const ALL: &'static [Pane] = &[Pane::Panel, Pane::Sheet];
+    const ALL: &'static [Pane] = &[Pane::News, Pane::Panel, Pane::Sheet];
 
     fn id(self) -> LayerId {
         LayerId(match self {
+            Pane::News => "news",
             Pane::Panel => "panel",
             Pane::Sheet => "sheet",
         })
@@ -93,7 +99,7 @@ impl Named for Pane {
 }
 
 /// The stack the page's layers keep.
-pub type Panes = Stack<Pane, 2>;
+pub type Panes = Stack<Pane, 3>;
 
 /// Every entry of the catalogue that is a sheet, with the layer it is drawn in.
 fn sheets() -> impl Iterator<Item = (Pane, Catalogued)> {
@@ -112,20 +118,105 @@ fn sheets() -> impl Iterator<Item = (Pane, Catalogued)> {
 }
 
 /// A page to write on that opens each sheet of the catalogue: the ones at the head hang under its bar, and the ones at
-/// the foot cover its field.
+/// the foot cover its field. Its bar takes each thing that it can hold, and its panel opens another page.
 pub struct Sheets;
 
-/// What is open in each layer, by its number among the sheets of that layer, and what the field holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Place {
+    #[default]
+    Sheets,
+    Grace,
+}
+
+/// What the bar can change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Part {
+    Way,
+    Tabs,
+    News,
+    Act,
+}
+
+impl Part {
+    const ALL: [Part; 4] = [Part::Way, Part::Tabs, Part::News, Part::Act];
+
+    fn turns(self) -> &'static str {
+        match self {
+            Part::Way => "Change the way back",
+            Part::Tabs => "Change the tabs",
+            Part::News => "Change what is said",
+            Part::Act => "Change the act",
+        }
+    }
+}
+
+/// What the page shows: what is open in each layer, by its number among the sheets of that layer, how often each part of
+/// the bar was changed, and what the field holds.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Shown {
+    place: Place,
     open: BTreeMap<Pane, usize>,
+    turned: BTreeMap<Part, usize>,
     words: String,
+}
+
+impl Shown {
+    fn turned<T: Copy, const N: usize>(&self, part: Part, states: [T; N]) -> Option<T> {
+        let turned = self.turned.get(&part).copied().unwrap_or(0);
+        states.get(turned % (N + 1)).copied()
+    }
+
+    fn ends(&self) -> Bar<Msg> {
+        let back = match self.turned(Part::Way, ["Everything Ada wrote in the spring", "Talks"]) {
+            None => Back::Nowhere,
+            Some(words) => Back::To(words.into(), Go::Act(Msg::Open(Place::Sheets))),
+        };
+        match self.turned(Part::Act, ["More"]) {
+            None => back.into(),
+            Some(words) => back.beside(words, Go::Act(Msg::Turn(Part::Act))),
+        }
+    }
+
+    fn topline(&self) -> Topline<Msg> {
+        let said = [
+            ["3 letters were not sent", "3 not sent", "3"],
+            [
+                "The letter to Grace was not sent",
+                "1 letter was not sent",
+                "1 not sent",
+            ],
+        ];
+        let news = match self.turned(Part::News, said) {
+            None => News::Quiet("Nothing needs you".to_owned()),
+            Some([longest, shorter @ ..]) => News::Said {
+                longest: longest.to_owned(),
+                shorter: shorter.map(str::to_owned).into(),
+            },
+        };
+        let fold = if self.open.contains_key(&Pane::News) {
+            Fold::Open
+        } else {
+            Fold::Shut
+        };
+        let line = Topline::new(Pane::News.id(), news, fold, Msg::Flip(Pane::News, 0));
+        match self.turned(Part::Tabs, ["Talks"]) {
+            Some(words) => {
+                let tab =
+                    |words: &'static str| (words, button(words, Go::Act(Msg::Open(Place::Sheets))));
+                line.with_tabs(row([tab(words), tab("People")]))
+            }
+            None => line,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Msg {
     /// Opens this sheet of the layer, or shuts what the layer holds.
     Flip(Pane, usize),
+    Turn(Part),
+    /// Opens a page, and shuts the panel that led to it.
+    Open(Place),
     Wrote(String),
 }
 
@@ -147,6 +238,11 @@ impl Program for Sheets {
                 if shown.open.remove(&pane).is_none() {
                     shown.open.insert(pane, nth);
                 }
+            }
+            Msg::Turn(part) => *shown.turned.entry(part).or_default() += 1,
+            Msg::Open(place) => {
+                shown.place = place;
+                shown.open.remove(&Pane::News);
             }
             Msg::Wrote(words) => shown.words = words,
         }
@@ -171,16 +267,32 @@ impl Program for Sheets {
             })
         });
         let rows = (1..=ROWS).map(|n| (format!("row {n}"), label(format!("Recipe {n}"))));
+        let turns = Part::ALL.map(|part| {
+            let words = part.turns();
+            (words.to_owned(), button(words, Go::Act(Msg::Turn(part))))
+        });
+        let (place, shell) = match shown.place {
+            Place::Sheets => {
+                let body = Body::Writing(column(openers.chain(turns).chain(rows)), send);
+                ("sheets", Shell::new("Sheets", shown.ends(), body))
+            }
+            Place::Grace => ("grace", Shell::new("Grace", shown.ends(), column(rows))),
+        };
+        let inside = || {
+            column([
+                ("words", label("What was not sent is listed here.")),
+                (
+                    "grace",
+                    button("Open Grace", Go::Act(Msg::Open(Place::Grace))),
+                ),
+            ])
+        };
         let sheets = shown.open.iter().filter_map(|(&pane, &nth)| {
             let entry = of(pane).nth(nth)?;
             Some(entry.node.map(move |()| Msg::Flip(pane, nth)))
         });
         el(Tag::Div)
-            .child(page(
-                "Sheets",
-                Back::Nowhere.beside("Panel", Go::Act(Msg::Flip(Pane::Panel, 0))),
-                Body::Writing(column(openers.chain(rows)), send),
-            ))
+            .child(shown.topline().over(place, shell, inside))
             .child(sheets.collect::<Vec<_>>())
             .node()
     }

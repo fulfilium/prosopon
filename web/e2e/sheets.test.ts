@@ -1,7 +1,7 @@
 /**
  * The gallery's page of live sheets (`web/run.sh gallery`, at `?sheets`): each sheet of the catalogue, opened over a page
  * to write on. A sheet at the head of the window keeps every law of one at the foot, and leaves the bar and what stands
- * at the foot free.
+ * at the foot free. The page's bar (`Topline`) opens one of them, and takes each thing that it can hold.
  */
 
 import assert from "node:assert/strict";
@@ -20,7 +20,7 @@ const phone = await suite("sheets", PHONE);
 const page = phone.page;
 
 const LAYER = `document.querySelector("[data-layer]")`;
-const BAR = `document.querySelector("[data-head] button")`;
+const BAR = `document.querySelector("[data-head] [aria-controls]")`;
 const SEND = `[...document.querySelectorAll("[data-foot] button")].find((b) => b.textContent === "Send" && b.closest("[data-layer]") === null)`;
 const layers = (): Promise<string[]> => page.evaluate(`[...document.querySelectorAll("[data-layer]")].map((e) => e.dataset.layer)`);
 const focused = (): Promise<string> => page.evaluate(`document.activeElement.textContent`);
@@ -46,6 +46,17 @@ const pressScrim = async (): Promise<void> => {
   })()`);
   await page.drag([at], "Mouse");
 };
+
+phone.scene("a scroll moves nothing under the finger, so both presses that follow it at once count", async () => {
+  await open();
+  await page.wheel(200);
+  await page.scrollSettled();
+  assert.ok(await page.evaluate<boolean>(`document.scrollingElement.scrollTop > 0`), "the page is scrolled");
+  await pressBar();
+  await page.waitFor(`${LAYER} !== null`);
+  await pressBar();
+  await gone();
+});
 
 phone.scene("each sheet of the catalogue, at the foot and at the head, takes the focus, shuts by Escape and by its scrim, leaves as it came and gives the focus back", async () => {
   await open();
@@ -77,22 +88,122 @@ phone.scene("each sheet of the catalogue, at the foot and at the head, takes the
   assert.deepEqual([...edges].sort(), ["foot", "head"]);
 });
 
-phone.scene("two presses on the bar give back the page with its scroll and its focus", async () => {
+phone.scene("two presses on the middle give back the page with its scroll and its focus, in a field too", async () => {
   await open();
   await page.wheel(500);
   await page.scrollSettled();
-  const scroll = await page.evaluate<number>(`scrollY`);
-  assert.ok(scroll > 0);
-  for (let times = 0; times < 2; times += 1) {
-    await pressBar();
-    await page.waitFor(`${LAYER} !== null`);
-    await page.still();
-    assert.equal(await page.evaluate(`scrollY`), scroll, "the page stands still under the panel");
-    await pressBar();
-    await gone();
-    assert.equal(await page.evaluate(`scrollY`), scroll);
-    assert.equal(await focused(), "Panel");
+  const at = `[scrollY, document.activeElement.tagName]`;
+  for (const field of [false, true]) {
+    if (field) await page.clickNode(`document.querySelector("textarea")`);
+    const before = await page.evaluate<readonly [number, string]>(at);
+    assert.ok(before[0] > 0 && before[1] === (field ? "TEXTAREA" : "BODY"), before.join());
+    for (let times = 0; times < 2; times += 1) {
+      await pressBar();
+      await page.waitFor(`${LAYER} !== null`);
+      await page.still();
+      assert.equal(await page.evaluate(`scrollY`), before[0], "the page stands still under the panel");
+      assert.equal(await page.evaluate(`${BAR}.getAttribute("aria-expanded")`), "true");
+      assert.equal(await page.evaluate(`document.activeElement.matches(":focus-visible")`), false, "a press of the hand draws no ring");
+      assert.ok(await inside());
+      await pressBar();
+      await gone();
+      assert.deepEqual(await page.evaluate(at), before);
+      assert.equal(await page.evaluate(`${BAR}.getAttribute("aria-expanded")`), "false");
+    }
   }
+});
+
+/** Presses the button with these words, which the page draws to change its bar. */
+const turn = (words: string): Promise<void> =>
+  page.evaluate(`new Promise((done) => { [...document.querySelectorAll("#root button")].find((b) => b.textContent === ${JSON.stringify(words)}).click(); requestAnimationFrame(() => requestAnimationFrame(() => done())); })`);
+
+/** The form of the middle that is drawn, by its place in the list, and whether its words are cut. */
+const says = (): Promise<{ readonly words: string; readonly cut: boolean } | null> =>
+  page.evaluate(`(() => {
+    const line = ${BAR}.getBoundingClientRect();
+    const shown = [...${BAR}.querySelectorAll(".prosopon-news-words")].filter((words) => {
+      const at = words.getBoundingClientRect();
+      return at.width > 2 && at.top >= line.top - 1 && at.bottom <= line.bottom + 1;
+    });
+    if (shown.length > 1) throw new Error("two forms are drawn: " + shown.map((e) => e.textContent).join());
+    return shown.length === 0 ? null : { words: shown[0].textContent, cut: shown[0].scrollWidth > shown[0].clientWidth };
+  })()`);
+
+phone.scene("what one part of the bar holds moves no other part", async () => {
+  const sizes: readonly (readonly [size: typeof NARROW, text: number])[] = [[NARROW, 16], [NARROW, 32], [PHONE, 16], [DESK, 16]];
+  for (const [size, text] of sizes) {
+    await page.textSize(text);
+    await open(size);
+    const stands = new Map<string, Set<number>>();
+    for (let news = 0; news < 3; news += 1) {
+      for (let way = 0; way < 3; way += 1) {
+        for (let act = 0; act < 2; act += 1) {
+          for (let tabs = 0; tabs < 2; tabs += 1) {
+            const now = await page.evaluate<Record<string, number>>(`(() => {
+              const of = (part) => document.querySelector("[data-head] " + part)?.getBoundingClientRect();
+              const [way, news, act] = [of(".prosopon-topline-way > *"), of("[aria-controls]"), of(".prosopon-topline-act > *")];
+              const touch = (a, b) => a !== undefined && a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
+              if (touch(way, news) || touch(act, news)) throw new Error("an end touches the middle");
+              return { ...(way && { "the way back": way.left }), "the middle's left": news.left, "the middle's right": news.right, "the middle's top": news.top, ...(act && { "the act": act.right }) };
+            })()`);
+            for (const [part, at] of Object.entries(now)) stands.set(part, (stands.get(part) ?? new Set()).add(at));
+            await turn("Change the tabs");
+          }
+          await turn("Change the act");
+        }
+        await turn("Change the way back");
+      }
+      await turn("Change what is said");
+    }
+    assert.equal(stands.size, 5);
+    for (const [part, places] of stands) assert.equal(places.size, 1, `${part} at ${size[0]}, text ${text}: ${[...places].join()}`);
+  }
+  await page.textSize(16);
+});
+
+phone.scene("a wider bar never says less, and cuts no form but the shortest", async () => {
+  const met = new Set<number>();
+  for (const text of [16, 32]) {
+    await page.textSize(text);
+    await open(NARROW);
+    await turn("Change what is said");
+    const forms = ["1 not sent", "1 letter was not sent", "The letter to Grace was not sent"];
+    let least = 0;
+    for (let width = 200; width <= 1400; width += 20) {
+      await page.viewport(width, 740);
+      const now = await says();
+      const at = forms.indexOf(now?.words ?? "");
+      assert.ok(at >= least && (at === 0 || now?.cut === false), `${width}: ${JSON.stringify(now)} after ${forms[least]}`);
+      least = at;
+      met.add(at);
+    }
+  }
+  assert.equal(met.size, 3, `every form is met: ${[...met].join()}`);
+  await page.textSize(16);
+});
+
+phone.scene("a row of the panel opens another page, and the panel leaves from where it hung", async () => {
+  await open();
+  await turn("Change the way back");
+  await pressBar();
+  await page.waitFor(`${LAYER} !== null`);
+  await page.still();
+  const hung = await page.evaluate<number>(`${LAYER}.getBoundingClientRect().top`);
+  await page.evaluate(`(() => {
+    window.tops = [];
+    const look = () => {
+      const layer = document.querySelector(".prosopon-leaving");
+      if (layer !== null) window.tops.push(layer.getBoundingClientRect().top);
+      requestAnimationFrame(look);
+    };
+    look();
+  })()`);
+  await page.clickText("[data-layer] button", "Open Grace");
+  await gone();
+  const tops = await page.evaluate<number[]>(`window.tops`);
+  assert.ok(tops.length > 1 && tops.every((top) => top === hung), `${hung}: ${tops.join()}`);
+  assert.equal(await page.evaluate(`document.querySelector("h1").textContent`), "Grace");
+  assert.ok(await page.evaluate<boolean>(`document.querySelector("[data-head]").getBoundingClientRect().bottom < ${hung}`), "the new page's bar is lower than the old one's");
 });
 
 phone.scene("the bar and the foot are free under a panel: a press, a key, Tab, and a sheet over it", async () => {
@@ -134,13 +245,13 @@ phone.scene("the bar and the foot are free under a panel: a press, a key, Tab, a
 
     await page.clickNode(`document.querySelector("textarea, [contenteditable]")`);
     await page.type("textarea, [contenteditable]", "Lunch?");
-    assert.deepEqual(await layers(), ["panel"]);
+    assert.deepEqual(await layers(), ["news"]);
     await page.clickNode(SEND);
     await page.waitFor(`document.querySelectorAll("[data-layer]").length === 2`);
     await page.still();
     await page.press("Escape");
     await page.waitFor(`document.querySelectorAll(".prosopon-sheet-layer").length === 1`);
-    assert.deepEqual(await layers(), ["panel"], "Escape shuts the sheet on top alone");
+    assert.deepEqual(await layers(), ["news"], "Escape shuts the sheet on top alone");
 
     await page.evaluate(`(${BAR}.setAttribute("aria-keyshortcuts", "p"), document.activeElement.blur())`);
     await page.press("p");
@@ -166,7 +277,12 @@ phone.scene("a panel under the bar at a phone's width and at a desk's, in both t
   const shoot = async (name: string, size: readonly [number, number], scheme: "light" | "dark"): Promise<void> => {
     await page.colorScheme(scheme);
     await open(size);
-    await page.clickNode(BAR);
+    await turn("Change what is said");
+    await page.screenshot(join(PICTURES, `bar-${name}.png`));
+    await turn("Change the tabs");
+    await page.screenshot(join(PICTURES, `tabs-${name}.png`));
+    await turn("Change the tabs");
+    await pressBar();
     await page.waitFor(`${LAYER} !== null`);
     await page.still();
     await page.screenshot(join(PICTURES, `panel-${name}.png`));
