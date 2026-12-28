@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome::event::Hash;
-use prodrome::exchange::{Place, Report};
+use prodrome::exchange::Place;
 use prosopon::kept::{Line, Thing};
 use prosopon::letters::{Answered, Letter};
 use viewtree::Answer;
@@ -18,8 +18,8 @@ use viewtree::subs::Subs;
 
 use crate::proof::{Proves, Session};
 use crate::server::{Gives, SERVER, Says, Server, Stored, server};
-use crate::shelf::{Recorded, Shelf};
-use crate::tells::{Readings, Sent, To, tell};
+use crate::shelf::{Had, Recorded, Shelf};
+use crate::tells::{Readings, Sent, To, names, tell};
 
 /// A store that several pages read.
 ///
@@ -29,8 +29,9 @@ use crate::tells::{Readings, Sent, To, tell};
 pub struct Thread<R: Recorded + 'static, P: Proves + 'static = Session> {
     live: Live<Unread<Shelf<R, P, Server>>>,
     readings: Readings<R, P>,
-    /// How often the server began to answer: at first, and after each time that it was not reached.
-    begun: u64,
+    /// The numbers of what the thread said first when the server began to answer: at first, and after each time that it was
+    /// not reached.
+    begun: BTreeSet<u64>,
     held: BTreeMap<Letter, Sent>,
 }
 
@@ -41,7 +42,7 @@ impl<R: Recorded + 'static, P: Proves + 'static> Thread<R, P> {
         Self {
             live: Live::start(store),
             readings,
-            begun: 0,
+            begun: BTreeSet::new(),
             held: BTreeMap::new(),
         }
     }
@@ -59,10 +60,14 @@ impl<R: Recorded + 'static, P: Proves + 'static> Thread<R, P> {
 
     pub fn heard(&mut self, spoken: Spoken<Says>) {
         let answers = matches!(&spoken, Spoken::Other(name, Heard::Took(_)) if name == SERVER);
-        let silent = self.begun == 0 || self.live.other(SERVER) != Ok(Reach::Here);
+        let silent = self.begun.is_empty() || self.live.other(SERVER) != Ok(Reach::Here);
         self.live.step(Msg::Heard(spoken));
         if answers && silent && self.live.other(SERVER) == Ok(Reach::Here) {
-            self.begun += 1;
+            // A store that failed says so in each answer.
+            if let Ok(store) = self.live.store() {
+                let had = store.reached_by(SERVER).came().len() as u64;
+                self.begun.insert(had + self.begun.len() as u64 + 1);
+            }
         }
     }
 
@@ -116,19 +121,24 @@ impl<R: Recorded + 'static, P: Proves + 'static> Thread<R, P> {
     /// The answer to `sent`, or none while there is nothing to say to it.
     fn answer(&self, sent: &Sent) -> Result<Option<Answer<Stored>>, String> {
         let store = self.live.store()?;
-        let had = store.reached_by(SERVER).objects().len();
-        // Every store has its genesis, so that alone is no word of the server.
-        if self.begun > 0 || had > 1 {
+        let came = store.reached_by(SERVER).came();
+        // A device that had a part of what the server has cannot speak for it.
+        if !self.begun.is_empty() || store.others().told().had() == Had::Whole {
             // It grows with what the server has, and each time that the server is reached again. So a page that was told that the
             // server is not reached hears that it is, also when the server has nothing new.
             let place = Place {
                 run: store.writer().run.name(),
-                at: had as u64 + self.begun,
+                at: (came.len() + self.begun.len()) as u64,
             };
             let refused = store.refuses(sent);
-            let news = heard(&sent.letter.0.report, &place.run) != place.at;
+            let heard = sent.heard(&place.run);
+            let news = heard != Some(place.at);
             if news || !refused.is_empty() || self.readings.asked(sent) {
-                let body = store.tells(sent, refused, place, &self.readings)?;
+                let since = heard.and_then(|at| {
+                    let began = self.begun.range(..=at).count() as u64;
+                    came.get(usize::try_from(at.checked_sub(began)?).ok()?..)
+                });
+                let body = store.tells(sent, refused, place, since, &self.readings)?;
                 return Ok(Some(Answer::Done { body }));
             }
         }
@@ -148,7 +158,7 @@ impl<R: Recorded + 'static, P: Proves + 'static> Clone for Thread<R, P> {
         Self {
             live: self.live.clone(),
             readings: self.readings.clone(),
-            begun: self.begun,
+            begun: self.begun.clone(),
             held: self.held.clone(),
         }
     }
@@ -174,13 +184,15 @@ impl<R: Recorded, P: Proves> Shelf<R, P, Server> {
         sent: &Sent,
         refused: BTreeSet<Hash>,
         place: Place,
+        since: Option<&[Hash]>,
         readings: &Readings<R, P>,
     ) -> Result<Stored, String> {
-        let part = self.objects().taken(self.reached_by(SERVER));
+        let part = self.objects().taken(self.reached_by(SERVER).dag());
         tell(
             self.objects(),
             &part,
             place,
+            since,
             readings,
             &To::Writer(sent, refused),
         )
@@ -190,19 +202,4 @@ impl<R: Recorded, P: Proves> Shelf<R, P, Server> {
 /// The answer to a letter that is not taken, for the reason in `words`.
 pub(crate) fn closed<B>(words: String) -> Answer<B> {
     Answer::Refused { status: 403, words }
-}
-
-/// The number of the newest letter of `run` that the writer of `report` had heard. It is 0 where there was none.
-fn heard(report: &Report, run: &Hash) -> u64 {
-    let heard = match report {
-        Report::Begin { heard, .. } => heard.get(run).copied(),
-        Report::Answer { heard, .. } => (heard.run == *run).then_some(heard.at),
-    };
-    heard.unwrap_or(0)
-}
-
-/// Every name that `report` states.
-fn names(report: &Report) -> impl Iterator<Item = &Hash> {
-    let (Report::Begin { both, more, .. } | Report::Answer { both, more, .. }) = report;
-    both.iter().chain(more)
 }

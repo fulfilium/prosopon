@@ -16,12 +16,13 @@ use prodrome_json::{At as Json, Refused};
 use prosopon::kept::{Device, Given, Line};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use viewtree::replica::{Answers, Heads, Joined, Store as _};
+use viewtree::replica::{Answers, Computed, Joined, Store as _};
 use viewtree::state::{Holder, Part};
 
 use crate::objects::Objects;
 use crate::proof::{Proves, Writer};
-use crate::shelf::{Believes, Heard, Recorded, Shelf, Told, named};
+use crate::shelf::{Believes, Had, Heard, Recorded, Shelf, Told, named};
+use crate::tells::names;
 
 /// The holder that judges what the shelf writes.
 pub const SERVER: &str = "server";
@@ -67,6 +68,9 @@ pub struct Stored {
     pub refused: BTreeMap<String, String>,
     #[serde(default)]
     pub values: BTreeMap<String, Value>,
+    /// Of the things whose objects the letter brings: the last objects that the holder had when it answered before.
+    #[serde(default)]
+    pub before: BTreeSet<String>,
 }
 
 /// A JSON value, read whole. Which part's value it is, only the part that asked for it knows.
@@ -148,6 +152,7 @@ pub fn genesis<R: Recorded>(store: &str) -> Result<Stored, String> {
         }),
         refused: BTreeMap::new(),
         values: BTreeMap::new(),
+        before: BTreeSet::new(),
     })
 }
 
@@ -160,6 +165,10 @@ pub struct Server {
 }
 
 impl Server {
+    pub(crate) fn told(&self) -> &Told {
+        &self.told
+    }
+
     fn new<E: Schema, P: Proves>(objects: &Objects<E, P>) -> Result<Self, String> {
         let told = Told::new(Peer::new(objects.writer().run.name(), []));
         let says = Self::letter(&told.peer, objects)?;
@@ -217,6 +226,17 @@ impl Server {
             self.told.peer.pass();
             self.told.peer.hear(report.clone());
             self.says = Self::letter(&self.told.peer, objects)?;
+        }
+        let names = || names(report).copied();
+        if self.told.had() < Had::Whole && names().any(|name| name != *objects.genesis()) {
+            let held = objects.held();
+            let mut reached = held.closure(names()).into_iter();
+            self.told
+                .holds(if reached.all(|name| held.get(&name).is_some()) {
+                    Had::Whole
+                } else {
+                    Had::Part
+                });
         }
         Ok(Joined::Took)
     }
@@ -338,7 +358,7 @@ impl<R: Recorded, P: Proves, F: Part<Event = R::Event, Value: DeserializeOwned>>
     for Shelf<R, P, Server>
 {
     /// The device computes no value.
-    fn answered(answer: &Says, reading: &str) -> Result<Option<(Heads, Option<F::Value>)>, String> {
+    fn answered(answer: &Says, reading: &str) -> Result<Option<Computed<F::Value>>, String> {
         let Says::Server(answer) = answer else {
             return Ok(None);
         };
@@ -351,6 +371,14 @@ impl<R: Recorded, P: Proves, F: Part<Event = R::Event, Value: DeserializeOwned>>
                 serde_json::from_value(value.0.clone()).map_err(|e| format!("{reading}: {e}"))
             })
             .transpose()?;
-        Ok(Some((named(both | more), value)))
+        let before = answer.before.iter().map(|name| Hash::new(name.as_str()));
+        let before = before
+            .collect::<Result<BTreeSet<_>, _>>()
+            .map_err(|e| e.to_string())?;
+        Ok(Some(Computed {
+            heads: named(both | more),
+            before: named(before),
+            value,
+        }))
     }
 }

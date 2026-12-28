@@ -29,7 +29,7 @@ use prosopon_store::tells::{Readings, Sent};
 use prosopon_store::thread::Thread;
 use support::{Kind, Of, Setting, Tab, keep_all, shelf, signature, vocabulary};
 use viewtree::live::{Heard, Live, Msg, Spoken, Syncing};
-use viewtree::replica::{Computes, Heads, Store as _, stands};
+use viewtree::replica::{Computes, Heads, Needs, Store as _, stands};
 use viewtree::state::{Known, KnownPart, ObjectKey, Part, Said, Shared, Update, Writers};
 use viewtree::{Answer, Parts};
 
@@ -64,6 +64,9 @@ impl Part for Open {
     fn key((thing, _): &Done) -> String {
         thing.clone()
     }
+    fn shows(value: &Self::Value, thing: &String) -> bool {
+        value.contains_key(thing)
+    }
 }
 
 /// How often a thing was opened.
@@ -78,6 +81,10 @@ impl Part for Count {
         *value += opens(act);
     }
     fn key(_: &Done) {}
+    /// A count shows no thing.
+    fn shows(_: &usize, (): &()) -> bool {
+        false
+    }
 }
 
 fn opens(act: &Act) -> usize {
@@ -270,11 +277,11 @@ struct World<P: Pages> {
     ms: u64,
 }
 
-fn answer(sent: &Gives, readings: &[String], mut answers: impl FnMut(&str) -> Stored) -> Stored {
+fn answer(sent: &Gives, needs: &Needs, mut answers: impl FnMut(&str) -> Stored) -> Stored {
     let Gives::Server(letter) = sent else {
         panic!("the server is given a letter");
     };
-    answers(&serde_json::json!({ "letter": letter, "readings": readings }).to_string())
+    answers(&serde_json::json!({ "letter": letter, "needs": needs }).to_string())
 }
 
 fn sends<P: Setting>(office: &mut Office<Open, P>, body: &str) -> Stored {
@@ -384,6 +391,7 @@ impl<P: Pages> World<P> {
             letter: Posted(letter),
             refused: BTreeMap::new(),
             values: BTreeMap::new(),
+            before: BTreeSet::new(),
         });
         holder.join(&server(), &says).expect("joins");
         holder
@@ -456,8 +464,8 @@ impl<P: Pages> World<P> {
 
     fn meet(&mut self) {
         let says = self.laptop.says(&server());
-        if let Some(Syncing::Send { letter, readings }) = says {
-            let stored = answer(&letter, &readings, |body| sends(&mut self.office, body));
+        if let Some(Syncing::Send { letter, needs }) = says {
+            let stored = answer(&letter, &needs, |body| sends(&mut self.office, body));
             self.laptop.hears(from_server(Some(stored)));
         }
     }
@@ -471,11 +479,11 @@ impl<P: Pages> World<P> {
     fn speak(&mut self, hears: bool) {
         let online = || Spoken::Other(SERVER.to_owned(), Heard::Online);
         self.page.hears(online());
-        let Some(Syncing::Send { letter, readings }) = self.page.says(&server()) else {
+        let Some(Syncing::Send { letter, needs }) = self.page.says(&server()) else {
             return;
         };
         let stored = match &mut self.thread {
-            None => answer(&letter, &readings, |body| sends(&mut self.office, body)),
+            None => answer(&letter, &needs, |body| sends(&mut self.office, body)),
             Some(thread) => {
                 let number = letters::Letter(1);
                 let mut stored = None;
@@ -483,7 +491,7 @@ impl<P: Pages> World<P> {
                 let Gives::Server(posted) = &letter else {
                     panic!("the server is given a letter");
                 };
-                let body = serde_json::json!({ "letter": posted, "readings": readings });
+                let body = serde_json::json!({ "letter": posted, "needs": needs });
                 thread.asked(number, sent(&body.to_string()));
                 for answered in thread.answers() {
                     match answered.answer {
@@ -507,8 +515,8 @@ impl<P: Pages> World<P> {
         let Some(thread) = &mut self.thread else {
             return;
         };
-        if let Some(Syncing::Send { letter, readings }) = thread.says(&server()) {
-            let stored = answer(&letter, &readings, |body| sends(&mut self.office, body));
+        if let Some(Syncing::Send { letter, needs }) = thread.says(&server()) {
+            let stored = answer(&letter, &needs, |body| sends(&mut self.office, body));
             thread.hears(from_server(Some(stored)));
         }
     }
@@ -581,7 +589,7 @@ fn plays<P: Pages>(threaded: bool, steps: &[Step]) -> Result<(), TestCaseError> 
     prop_assert_eq!(count.value, world.office.read::<Count>().expect("reads"));
     let asks = world.page.says(&server());
     prop_assert!(
-        matches!(asks, Some(Syncing::Send { readings, .. }) if readings.is_empty()),
+        matches!(asks, Some(Syncing::Send { needs, .. }) if needs.readings.is_empty()),
         "it asks for a value that it has: {:?}",
         world.page.says(&server())
     );

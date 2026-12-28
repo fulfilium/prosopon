@@ -9,13 +9,14 @@ use prosopon_store::server::{SERVER, Says};
 use viewtree::gap::OFFLINE_UNKEPT;
 use viewtree::live::{Heard, Spoken};
 use viewtree::page::Msg;
+use viewtree::replica::{Holds, Needs};
 use viewtree::state::KnownPart;
 use viewtree::{Program, silent_presses};
 
 fn opened() -> <ExampleProgram as Program>::Model {
     let store = office::open(Run::from([1; 32]))
         .expect("a store")
-        .frame(&[])
+        .frame(&viewtree::replica::Needs::everything())
         .expect("a frame");
     let flags = serde_json::json!({"run": Run::from([2; 32]), "actor": "ada", "epoch": 1_800_000_000_000_u64, "store": store, "device": {"type": "Barred"}});
     ExampleProgram::init(prodrome_json::from_str(&flags.to_string()).expect("flags")).0
@@ -53,7 +54,10 @@ fn a_task_added_out_of_reach_counts_at_once_and_waits() {
     let mut model = opened();
     let answer = office::open(Run::from([1; 32]))
         .expect("a store")
-        .frame(&[ADDED.to_owned()])
+        .frame(&Needs {
+            readings: vec![ADDED.to_owned()],
+            holds: Holds::Everything,
+        })
         .expect("a frame");
     ExampleProgram::update(&mut model, heard(Heard::Took(Says::Server(answer))));
     ExampleProgram::update(&mut model, heard(Heard::Unreached));

@@ -185,7 +185,7 @@ impl<P: Part<Event = S::Event>, S, F: Facts> Folds<P> for Alongside<S, F>
 where
     S: Folds<P> + Store<Letter = Vec<Given>, Answer = Line>,
 {
-    fn fold(&self) -> Result<P::Value, String> {
+    fn fold(&self) -> Result<Option<P::Value>, String> {
         self.store.fold()
     }
 }

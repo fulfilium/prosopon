@@ -22,7 +22,7 @@ use prosopon_store::server::{Gives, Posted, SERVER, Says, Server, Stored, server
 use prosopon_store::shelf::{Folded, Recorded, Shelf};
 use viewtree::Parts;
 use viewtree::live::{Heard, Live, Msg, Slot, Source, Spoken, Syncing};
-use viewtree::replica::{Computes, Own, Store as _};
+use viewtree::replica::{Computes, Holds, Own, Store as _};
 use viewtree::state::{Holder, ObjectKey, Part, Update, Writers};
 
 type Kind = Composed<Todo>;
@@ -167,7 +167,7 @@ type Desk = Office<Notes, Session, Asks<Notes>>;
 
 fn post(office: &mut Desk, letter: &Posted, readings: &[&str]) -> Stored {
     let bea = Actor::new("bea").expect("an actor");
-    let body = serde_json::json!({ "letter": letter, "readings": readings }).to_string();
+    let body = serde_json::json!({ "letter": letter, "needs": { "readings": readings, "holds": Holds::Everything } }).to_string();
     let answer = office.send(&bea, &body).expect("answers");
     prodrome_json::from_str(&answer).expect("reads")
 }
@@ -189,7 +189,7 @@ proptest! {
             .expect("the genesis prints")
             .judging(no_bad as Asks<Notes>)
             .reading::<Notes>("notes");
-        let frame = office.frame(&[]).expect("frames");
+        let frame = office.frame(&viewtree::replica::Needs::everything()).expect("frames");
         let open = || Page::open(&vocabulary(), writer(1, "bea"), &frame, &Device::Barred).expect("reads");
         let mut page = Live::<State>::start(StateReplica { store: open(), notes: Computes::server("notes") });
 
@@ -203,10 +203,10 @@ proptest! {
                 Step::Elsewhere(thing) => {
                     let name = office.write(&((*thing).to_owned(), format!("other {n}")), n as u64).expect("seals");
                     entries.insert(ObjectKey(name.to_hex()), format!("{thing} other {n}"));
-                    whole.join(&server(), &Says::Server(office.frame(&[]).expect("frames"))).expect("joins");
+                    whole.join(&server(), &Says::Server(office.frame(&viewtree::replica::Needs::everything()).expect("frames"))).expect("joins");
                 }
                 Step::Laptop(thing) => {
-                    laptop.join(&server(), &Says::Server(office.frame(&[]).expect("frames"))).expect("joins");
+                    laptop.join(&server(), &Says::Server(office.frame(&viewtree::replica::Needs::everything()).expect("frames"))).expect("joins");
                     let before = <Notes as Folded<Notes>>::read(&laptop.read()).expect("reads");
                     let words = format!("laptop {n}");
                     let entry = format!("{thing} {words}");
@@ -215,7 +215,7 @@ proptest! {
                     laptop.seal(&((*thing).to_owned(), words), n as u64, &all).expect("seals");
                     let letters = laptop.letters().expect("writes");
                     post(&mut office, server_letter(&letters[&server()]), &[]);
-                    whole.join(&server(), &Says::Server(office.frame(&[]).expect("frames"))).expect("joins");
+                    whole.join(&server(), &Says::Server(office.frame(&viewtree::replica::Needs::everything()).expect("frames"))).expect("joins");
                 }
                 Step::Press(writes) => {
                     let mut before = shown(&page);
@@ -230,7 +230,7 @@ proptest! {
                     let press = events.into_iter().map(State::notes).fold(Update::none(), Update::then);
                     page.step(Msg::Write(press, n as u64));
                     prop_assert_eq!(shown(&page), before, "a write is shown at once");
-                    let texts = Stored { letter: letter(&page), refused: BTreeMap::new(), values: BTreeMap::new() };
+                    let texts = Stored { letter: letter(&page), refused: BTreeMap::new(), values: BTreeMap::new(), before: BTreeSet::new() };
                     whole.join(&server(), &Says::Server(texts)).expect("joins");
                 }
                 Step::Speak { value } => {

@@ -347,12 +347,8 @@ fn shared_impl(of: &Sharing) -> proc_macro2::TokenStream {
                 #(replica.#shared_names.heard(&replica.store, #shared_names)?;)*
                 Ok(answered)
             }
-            fn readings(replica: &#replica) -> Vec<String> {
-                [#(replica.#shared_names.asks(),)*]
-                    .into_iter()
-                    .flatten()
-                    .map(str::to_owned)
-                    .collect()
+            fn needs(replica: &#replica) -> #r::Needs {
+                #r::Needs::default()#(.and(replica.#shared_names.needs()))*
             }
         }
     }

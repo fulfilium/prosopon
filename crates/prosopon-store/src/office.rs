@@ -13,21 +13,13 @@ use prodrome::schema::Schema;
 use prodrome::sign::PublicKey;
 use prodrome_json::FromJson;
 use serde::Serialize;
+use viewtree::replica::Needs;
 
 use crate::objects::Objects;
 use crate::proof::{Proves, Session, Signed, Writer, signed_by, speaks_for};
 use crate::server::{Stored, first_of, named_words};
 use crate::shelf::{Folded, Recorded};
 use crate::tells::{Readings, Sent, To, tell};
-
-/// Which texts an office puts in a letter. What the letter reports is the same.
-#[derive(Clone, Copy)]
-enum Sends {
-    /// Every text the page lacks.
-    History,
-    /// Of those, the genesis, which a page needs to write over.
-    Genesis,
-}
 
 /// A store of record: a history, a judge and readings.
 ///
@@ -71,7 +63,7 @@ enum Sends {
 /// let mut office = Office::<Titles>::open(&vocabulary, writer, "shop", ["milk".to_owned()])?;
 /// let run = "0".repeat(64);
 /// let empty = format!("Letter(report=Begin(place=Place(run='{run}', at=1), heard=(), both=(), more=()), prints=())");
-/// let answer = office.send(&ada, &format!(r#"{{"letter":"{empty}","readings":[]}}"#))?;
+/// let answer = office.send(&ada, &format!(r#"{{"letter":"{empty}","needs":{{"readings":[],"holds":"everything"}}}}"#))?;
 /// # assert!(answer.contains("milk"));
 /// # Ok::<(), String>(())
 /// ```
@@ -82,7 +74,6 @@ pub struct Office<R: Recorded, P: Proves = Session, J = Asks<R>> {
     secret: P::Secret,
     judge: J,
     readings: Readings<R, P>,
-    sends: Sends,
 }
 
 // By hand: a derive would ask the markers `R` and `P` themselves to be `Clone`.
@@ -93,7 +84,6 @@ impl<R: Recorded, P: Proves, J: Clone> Clone for Office<R, P, J> {
             secret: self.secret.clone(),
             judge: self.judge.clone(),
             readings: self.readings.clone(),
-            sends: self.sends,
         }
     }
 }
@@ -206,7 +196,6 @@ impl<R: Recorded, P: Proves> Office<R, P> {
             secret,
             judge: |_| None,
             readings: Readings::default(),
-            sends: Sends::History,
         })
     }
 }
@@ -220,7 +209,6 @@ impl<R: Recorded, P: Proves, J: Judges<R, P>> Office<R, P, J> {
             secret: self.secret,
             judge,
             readings: self.readings,
-            sends: self.sends,
         }
     }
 
@@ -243,13 +231,6 @@ impl<R: Recorded, P: Proves, J: Judges<R, P>> Office<R, P, J> {
     #[must_use]
     pub fn reading<F: Folded<R, P, Value: Serialize>>(mut self, name: &'static str) -> Self {
         self.readings = self.readings.reading::<F>(name);
-        self
-    }
-
-    /// Sends pages values, and no texts. The values are those that a page asks for.
-    #[must_use]
-    pub fn values_only(mut self) -> Self {
-        self.sends = Sends::Genesis;
         self
     }
 
@@ -370,34 +351,29 @@ impl<R: Recorded, P: Proves, J: Judges<R, P>> Office<R, P, J> {
         F::read(&self.objects.read())
     }
 
-    /// Its first answer to a page. It has the history and `readings`.
+    /// Its first answer to a page that `needs` this.
     ///
     /// # Errors
     /// What is held has no honest reading.
-    pub fn frame(&self, readings: &[String]) -> Result<Stored, String> {
-        self.tell(&To::First(readings))
+    pub fn frame(&self, needs: &Needs) -> Result<Stored, String> {
+        self.tell(&To::First(needs))
     }
 
     /// What it says to a page: of the whole history, numbered by its size, because it only grows.
     fn tell(&self, to: &To<'_>) -> Result<Stored, String> {
         let history = self.objects.history();
+        let came = self.objects.came();
         let place = Place {
             run: self.objects.writer().run.name(),
-            at: history.objects().len() as u64,
+            at: came.len() as u64,
         };
-        let mut told = tell(&self.objects, history, place, &self.readings, to)?;
-        match self.sends {
-            Sends::History => {}
-            Sends::Genesis => {
-                let geneses = history.geneses();
-                let prints = &mut told.letter.0.prints;
-                prints.retain(|print| geneses.contains(&Hash::of_bytes(print.as_bytes())));
-            }
-        }
-        Ok(told)
+        let since = to
+            .heard(&place.run)
+            .and_then(|at| came.get(usize::try_from(at).ok()?..));
+        tell(&self.objects, history, place, since, &self.readings, to)
     }
 
-    /// Takes `{letter, readings}` that `from` brings; answers in JSON.
+    /// Takes `{letter, needs}` that `from` brings; answers in JSON.
     ///
     /// # Errors
     /// The body is not a send, or its texts have no honest reading.

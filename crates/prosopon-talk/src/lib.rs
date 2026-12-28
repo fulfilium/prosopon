@@ -157,7 +157,7 @@ impl Talk {
         mark("by:start");
         let messages = Folds::<Said>::fold(&self.ada);
         mark("by:end");
-        messages
+        messages?.ok_or_else(|| "this device holds a part of the talk".to_owned())
     }
 }
 

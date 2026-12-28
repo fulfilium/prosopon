@@ -70,6 +70,10 @@ impl Part for Tasks {
             Event::Add { id, .. } | Event::Take { id } | Event::Undo { id } => id.clone(),
         }
     }
+
+    fn shows(tasks: &Self::Value, id: &String) -> bool {
+        tasks.contains_key(id)
+    }
 }
 
 fn stand(value: &mut BTreeMap<String, Task>, id: &str, standing: Standing) {

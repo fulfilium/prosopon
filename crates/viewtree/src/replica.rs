@@ -157,21 +157,22 @@ pub trait Keeps: Store {
 
 /// A store whose objects the tab can fold into `P`'s value.
 pub trait Folds<P: Part<Event = Self::Event>>: Store {
-    /// `f` over what the tab holds, at its own heads.
+    /// `f` over what the tab holds, at its own heads. `None` while the tab holds only a part of what a holder has: that
+    /// part is not shown as the whole.
     ///
     /// # Errors
     /// What is held has no honest reading.
-    fn fold(&self) -> Result<P::Value, String>;
+    fn fold(&self) -> Result<Option<P::Value>, String>;
 }
 
 /// A store whose answers carry values of `P` that the server computes.
 pub trait Answers<P: Part<Event = Self::Event>>: Store {
-    /// The heads that `answer` was computed at, and the value of `reading` that it holds, if it holds one. `None` where
-    /// `answer` is from a holder that computes no value.
+    /// What `answer` says of `reading`. `None` where `answer` is from a holder that computes no value.
     ///
     /// # Errors
     /// The answer holds a value for `reading` that is not one of `P`.
-    fn answered(answer: &Self::Answer, reading: &str) -> Result<Option<Said<P::Value>>, String>;
+    fn answered(answer: &Self::Answer, reading: &str)
+    -> Result<Option<Computed<P::Value>>, String>;
 }
 
 /// A value the server computed, and the heads it computed it at.
@@ -193,16 +194,70 @@ pub enum Newest<V> {
 }
 
 /// How a store finds the answer to one reading in what the store of record sent.
-type Answering<S, V> = fn(&<S as Store>::Answer, &str) -> Result<Option<Said<V>>, String>;
+type Answering<S, V> = fn(&<S as Store>::Answer, &str) -> Result<Option<Computed<V>>, String>;
 
-/// What an answer says of one part: the heads it was computed at, and the part's value there, if it holds one.
-pub type Said<V> = (Heads, Option<V>);
+/// What an answer says of one part.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Computed<V> {
+    /// The heads it was computed at.
+    pub heads: Heads,
+    /// Of what the answer brings: the last objects that the holder had when it answered before.
+    pub before: Heads,
+    /// The part's value at `heads`, if the answer holds it.
+    pub value: Option<V>,
+}
+
+/// Which objects a page needs of a store.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+#[cfg_attr(
+    feature = "host",
+    derive(serde::Serialize, serde::Deserialize, ts_rs::TS)
+)]
+#[cfg_attr(feature = "host", serde(rename_all = "lowercase"))]
+pub enum Holds {
+    /// What was written about each thing that a value shows ([`Part::shows`]), or that has something new.
+    #[default]
+    Shown,
+    /// All of them, because the tab folds them.
+    Everything,
+}
+
+/// What a page asks a holder for beside its letter.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[cfg_attr(
+    feature = "host",
+    derive(serde::Serialize, serde::Deserialize, ts_rs::TS)
+)]
+pub struct Needs {
+    /// The names of the values to compute.
+    pub readings: Vec<String>,
+    pub holds: Holds,
+}
+
+impl Needs {
+    /// No value, and all the objects.
+    #[must_use]
+    pub fn everything() -> Self {
+        Self {
+            readings: Vec::new(),
+            holds: Holds::Everything,
+        }
+    }
+
+    /// What two parts of one page need.
+    #[must_use]
+    pub fn and(mut self, other: Self) -> Self {
+        self.readings.extend(other.readings);
+        self.holds = self.holds.max(other.holds);
+        self
+    }
+}
 
 /// Who computes a shared part's `f`, chosen once when the page starts.
 pub enum Computes<S: Store, P: Part<Event = S::Event>> {
     /// The tab folds what it holds.
     Tab {
-        fold: fn(&S) -> Result<P::Value, String>,
+        fold: fn(&S) -> Result<Option<P::Value>, String>,
     },
     /// The server answers the reading of this name, and the tab keeps the newest answer.
     Server {
@@ -234,7 +289,7 @@ impl<S: Store, P: Part<Event = S::Event>> Clone for Computes<S, P> {
 /// write stands.
 pub struct Reading<P: Part> {
     pub value: P::Value,
-    /// The heads the value stands at; `None` while no answer has come.
+    /// The heads the value stands at; `None` while no answer has come, or while the tab holds a part of the store.
     pub at: Option<Heads>,
     /// The own writes by the row they are about, each row's in the order they were made in.
     pub own: BTreeMap<P::Key, Vec<(ObjectKey, Written)>>,
@@ -272,7 +327,7 @@ impl<E> Writes<E> {
 }
 
 impl<S: Store, P: Part<Event = S::Event>> Computes<S, P> {
-    /// Read by the tab, at once: never loading.
+    /// Read by the tab from what it holds: loading only where it holds a part of the store, until it holds the rest.
     #[must_use]
     pub fn tab() -> Self
     where
@@ -299,16 +354,17 @@ impl<S: Store, P: Part<Event = S::Event>> Computes<S, P> {
     /// # Errors
     /// What the store holds has no honest reading.
     pub fn read(&self, store: &S, writes: &Writes<S::Event>) -> Result<Reading<P>, String> {
+        let unheard = || over::<P>(P::Value::default(), &writes.0, &BTreeSet::new());
         let (value, at) = match self {
             // The tab's own heads descend from every own write, so nothing is left to apply.
-            Self::Tab { fold } => (fold(store)?, Some(store.heads()?)),
+            Self::Tab { fold } => match fold(store)? {
+                Some(value) => (value, Some(store.heads()?)),
+                None => (unheard(), None),
+            },
             Self::Server {
                 newest: Newest::Unheard,
                 ..
-            } => (
-                over::<P>(P::Value::default(), &writes.0, &BTreeSet::new()),
-                None,
-            ),
+            } => (unheard(), None),
             Self::Server {
                 newest: Newest::Current(answer) | Newest::Behind(answer),
                 ..
@@ -338,7 +394,7 @@ impl<S: Store, P: Part<Event = S::Event>> Computes<S, P> {
     ///
     /// # Errors
     /// The answer holds a value for this part that is not one.
-    pub fn answered(&self, answer: &S::Answer) -> Result<Option<Said<P::Value>>, String> {
+    pub fn answered(&self, answer: &S::Answer) -> Result<Option<Computed<P::Value>>, String> {
         match self {
             Self::Tab { .. } => Ok(None),
             Self::Server {
@@ -354,10 +410,15 @@ impl<S: Store, P: Part<Event = S::Event>> Computes<S, P> {
     ///
     /// # Errors
     /// What the store holds has no honest reading.
-    pub fn heard(&mut self, store: &S, said: Option<Said<P::Value>>) -> Result<(), String> {
-        let (Self::Server { newest, .. }, Some((heads, value))) = (self, said) else {
+    pub fn heard(&mut self, store: &S, said: Option<Computed<P::Value>>) -> Result<(), String> {
+        let (Self::Server { newest, .. }, Some(said)) = (self, said) else {
             return Ok(());
         };
+        let Computed {
+            heads,
+            before,
+            value,
+        } = said;
         let descends = |new: &Heads, old: &Heads| {
             let old = named(old);
             Ok::<_, String>(store.under(new, &old)? == old)
@@ -369,7 +430,12 @@ impl<S: Store, P: Part<Event = S::Event>> Computes<S, P> {
                 if covers(old)? {
                     return Ok(());
                 }
-                match onward::<S, P>(store, &old.value, &old.heads, &heads)? {
+                let mut from = old.heads.clone();
+                // A value that is behind stands at something older than `before`.
+                if matches!(newest, Newest::Current(_)) {
+                    stands(&mut from, Some(&before));
+                }
+                match onward::<S, P>(store, &old.value, &from, &heads)? {
                     Some(value) => Newest::Current(Answered { heads, value }),
                     None => Newest::Behind(old.clone()),
                 }
@@ -387,20 +453,26 @@ impl<S: Store, P: Part<Event = S::Event>> Computes<S, P> {
         Ok(())
     }
 
-    /// The name of the reading to ask the server for: while no answer has come, or while the answer kept is behind.
+    /// What to ask the server for. Its value: while no answer has come, or while the answer kept is behind.
     #[must_use]
-    pub fn asks(&self) -> Option<&'static str> {
+    pub fn needs(&self) -> Needs {
         match self {
-            Self::Tab { .. }
-            | Self::Server {
+            Self::Tab { .. } => Needs {
+                readings: Vec::new(),
+                holds: Holds::Everything,
+            },
+            Self::Server {
                 newest: Newest::Current(_),
                 ..
-            } => None,
+            } => Needs::default(),
             Self::Server {
                 reading,
                 newest: Newest::Unheard | Newest::Behind(_),
                 ..
-            } => Some(*reading),
+            } => Needs {
+                readings: vec![(*reading).to_owned()],
+                holds: Holds::Shown,
+            },
         }
     }
 }

@@ -9,7 +9,7 @@
 //! the store, and what the page reads of each shared part is its reading, with the [`Standing`](crate::state::Standing)
 //! of each of the person's own writes. The runtime keeps what each [`Holder`](crate::state::Holder) has equal to what
 //! the page has, as one source of its own for each holder that the store speaks to, `Store`: the source is the letter
-//! to that holder and the readings it is asked for. A write starts it, the holder's answer or a change of reach starts
+//! to that holder and what the page needs of it. A write starts it, the holder's answer or a change of reach starts
 //! it again, and nothing else does. A source is no press's effect, so sending never draws a control busy.
 //!
 //! The page's newest [`Update::undoable`] writes are a source too, `Undo`, for as long as they stand: no holder has

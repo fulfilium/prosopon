@@ -20,11 +20,11 @@ const pages = () => {
   return {
     made,
     heard,
-    asks: (page: number, letter: string) => over({ type: "Send", letter, readings: [] }, page, tell(page)),
+    asks: (page: number, letter: string) => over({ type: "Send", letter, needs: { readings: [], holds: "shown" } }, page, tell(page)),
     says: (worker: number, letter: number, answer: unknown) => made[worker]!.onmessage?.({ data: { letter, answer } }),
   }
 }
-const asked = (letter: number, said: string): unknown => ({ type: "Asked", letter, body: JSON.stringify({ letter: said, readings: [] }) })
+const asked = (letter: number, said: string): unknown => ({ type: "Asked", letter, body: JSON.stringify({ letter: said, needs: { readings: [], holds: "shown" } }) })
 
 test("each page hears the answer to its own letter", async () => {
   const p = pages()

@@ -93,6 +93,11 @@ impl<E: Schema, P: Proves> Objects<E, P> {
         &self.genesis
     }
 
+    /// The names of the objects held, in the order in which they came.
+    pub(crate) fn came(&self) -> &[Hash] {
+        self.held.came()
+    }
+
     /// The part of no objects.
     pub(crate) fn none(&self) -> &Proven<E, P> {
         &self.none

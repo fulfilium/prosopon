@@ -422,10 +422,10 @@ impl<P: Pages> World<P> {
         }
         if let Some(Syncing::Send {
             letter: Gives::Server(posted),
-            readings,
+            needs,
         }) = &now
         {
-            let body = serde_json::json!({ "letter": posted, "readings": readings }).to_string();
+            let body = serde_json::json!({ "letter": posted, "needs": needs }).to_string();
             self.letters += 1;
             let letter = Letter(self.letters);
             let sent = Sent::read(body.as_bytes()).expect("a send");
@@ -435,11 +435,11 @@ impl<P: Pages> World<P> {
     }
 
     fn send(&mut self) {
-        let Some(Syncing::Send { letter, .. }) = self.thread.says(&server()) else {
+        let Some(Syncing::Send { letter, needs }) = self.thread.says(&server()) else {
             return;
         };
         let heard = if self.network {
-            let body = serde_json::json!({ "letter": letter, "readings": [] }).to_string();
+            let body = serde_json::json!({ "letter": letter, "needs": needs }).to_string();
             Heard::read(
                 self.office
                     .send(&P::sender(), &body)
