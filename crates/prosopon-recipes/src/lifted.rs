@@ -10,6 +10,7 @@ pub enum Lifted {
     More,
     Confirm,
     Forgetting,
+    Panel,
 }
 
 impl Named for Lifted {
@@ -18,6 +19,7 @@ impl Named for Lifted {
         Lifted::More,
         Lifted::Confirm,
         Lifted::Forgetting,
+        Lifted::Panel,
     ];
 
     fn id(self) -> LayerId {
@@ -26,12 +28,13 @@ impl Named for Lifted {
             Lifted::More => "more",
             Lifted::Confirm => "confirm",
             Lifted::Forgetting => "forgetting",
+            Lifted::Panel => "panel",
         })
     }
 }
 
-/// One sheet is up at a time. "Delete" on the menu puts another in its place, and the stack hears of the one that came
-/// before it hears of the one that went.
+/// One sheet is up at a time. "Delete" on the menu and a row of the panel put another in its place, and the stack hears
+/// of the one that came before it hears of the one that went.
 #[cfg(target_arch = "wasm32")]
 type Sheets = components::stack::Stack<Lifted, 2>;
 

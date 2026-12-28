@@ -34,6 +34,28 @@ const everywhere = async (name: string): Promise<void> => {
   await shot(`${name}-desk`);
   await page.viewport(PHONE[0], PHONE[1]);
 };
+/** `everywhere`, and on the narrowest phone, there also in the dark and with text at twice its size. */
+const everyWidth = async (name: string): Promise<void> => {
+  await everywhere(name);
+  await page.viewport(360, 740);
+  await shot(`${name}-narrow`);
+  await page.colorScheme("dark");
+  await shot(`${name}-narrow-dark`);
+  await page.colorScheme("light");
+  await page.textSize(32);
+  await shot(`${name}-narrow-large`);
+  await page.textSize(16);
+  await page.viewport(PHONE[0], PHONE[1]);
+};
+const MIDDLE = `document.querySelector(".prosopon-news")`;
+/** The middle of the bar says `words` to a screen reader. */
+const middle = (words: string): Promise<void> => page.waitFor(`${MIDDLE}?.getAttribute("aria-label") === ${JSON.stringify(words)}`);
+const pressMiddle = async (): Promise<void> => {
+  await page.clickNode(MIDDLE);
+  await still();
+};
+const QUIET = "Nothing needs you";
+const shut = (tab: Page = page): Promise<void> => tab.waitFor(`document.querySelector(".prosopon-sheet-layer") === null`);
 const tap = (text: string, tab: Page = page): Promise<void> => tab.clickText("button", text);
 const visit = async (tab: Page, query = ""): Promise<void> => {
   await tab.navigate("about:blank");
@@ -74,7 +96,13 @@ const remove = async (tab: Page = page): Promise<void> => {
 
 phone.scene("the list, searched, and narrowed to nothing", async () => {
   await open();
-  await everywhere("list");
+  await middle(QUIET);
+  await everyWidth("list");
+  await pressMiddle();
+  await says("A change that is not kept is listed here.");
+  await everywhere("panel-quiet");
+  await pressMiddle();
+  await shut();
   const unlit = await width("Breakfast");
   await tap("Breakfast");
   await page.waitFor(`document.querySelector("[aria-pressed=true]") !== null`);
@@ -239,6 +267,7 @@ phone.scene("removed and refused: the recipe is back with the store's words, and
   // Well before its five seconds are over.
   await gone(1000);
   await says("Pear porridge");
+  await middle("1 change was not kept");
   await shot("removed-refused");
   await page.viewport(1280, 800);
   await shot("removed-refused-desk");
@@ -305,6 +334,9 @@ const fill = async (tab: Page, title: string): Promise<void> => {
   await tab.type("#ingredient-0", "200 g flour");
 };
 const save = (tab: Page): Promise<void> => tab.clickText(".prosopon-sheet button", "Save");
+/** Presses the row of the open panel that names `title`. */
+const openUnkept = (title: string): Promise<void> =>
+  page.clickNode(`[...document.querySelectorAll(".prosopon-sheet .prosopon-item-open")].find((b) => b.textContent.includes(${JSON.stringify(title)}))`);
 const add = async (tab: Page, title: string): Promise<void> => {
   await fill(tab, title);
   await save(tab);
@@ -397,35 +429,58 @@ phone.scene("no room: the recipe says it is not kept, its form is still there, a
       fill(60000);
     };
   })`);
-  await add(page, "Ada's flatbread");
-  await says("Not kept: this device has no room left.");
+  await fill(page, "Ada's flatbread");
+  await save(page);
+  await middle("1 change was not kept");
   await shot("no-room");
+  await openPorridge();
+  await middle("1 change was not kept");
+  await pressMiddle();
+  await says("Not kept: this device has no room left.");
+  await shot("no-room-panel");
   await page.quota(origin, null);
-  await page.clickNode(`[...document.querySelectorAll(".prosopon-item-open")].find((b) => b.textContent.includes("flatbread"))`);
+  await openUnkept("flatbread");
   await says("Add ingredient");
   await still();
   assert.equal(await page.evaluate(`document.querySelector("#ingredient-0").value`), "200 g flour");
   await shot("no-room-again");
   await save(page);
-  await page.waitFor(`!document.body.innerText.includes("Not kept") && document.querySelector(".prosopon-sheet-layer") === null`);
+  await middle(QUIET);
+  await shut();
   await says("Ada's flatbread");
   await page.reload();
   await says("Ada's flatbread");
 });
 
-phone.scene("a page that may keep nothing says so at the write and under More", async () => {
+phone.scene("a page that may keep nothing says so on every page, and a row of the panel opens what was written", async () => {
   const undo = await page.beforeEveryDocument(`indexedDB.open = () => { throw new DOMException("not here", "SecurityError"); };`);
   await open();
-  await add(page, "Ada's flatbread");
-  await says("Not kept: this browser does not let the page keep anything.");
-  await shot("not-allowed");
+  await fill(page, "Ada's flatbread");
+  await save(page);
+  await middle("1 change was not kept");
+  await shut();
   await openPorridge();
   await edit();
+  await page.evaluate(`document.querySelector("#title").select()`);
   await page.type("#title", "Plum porridge");
   await save(page);
   await page.waitFor(`document.querySelector(".prosopon-sheet-layer") === null`);
   await says("Not kept: this browser");
+  await middle("2 changes were not kept");
   await shot("not-allowed-edit");
+  await tap("Recipes");
+  await page.clickNode(`[...document.querySelectorAll(".prosopon-item-open")].find((b) => b.textContent.includes("Rhubarb fool"))`);
+  await page.waitFor(`document.querySelector("h1").textContent === "Rhubarb fool"`);
+  await middle("2 changes were not kept");
+  await everyWidth("said-elsewhere");
+  await pressMiddle();
+  await says("Not kept: this browser does not let the page keep anything.");
+  await everyWidth("said-panel");
+  await openUnkept("Plum porridge");
+  await page.waitFor(`document.querySelector("#title")?.value.includes("Plum porridge")`);
+  await still();
+  assert.equal(await page.evaluate(`document.querySelectorAll(".prosopon-sheet").length`), 1, "the panel is shut under the form");
+  await shot("said-opened");
   await undo();
 });
 
