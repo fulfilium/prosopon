@@ -192,7 +192,8 @@ key signed it, or when the page wrote it or its device brought it and it is not 
 ### 1. A write over a value
 
 Done. A write rests on the heads that the value on the screen names, and on the person's own writes that nobody refused.
-An own write brings what it rests on, which the person saw when they made it. A page may hold the value and not the store
+An own write brings what it rests on, which the person saw when they made it. A row that was drawn elsewhere names its own heads
+instead (`Update::made_over`). A page may hold the value and not the store
 that it was computed from, so the holder that gives the value has to give those objects too.
 
 > A holder that tells a page of a thing gives the whole stream of that thing, with its proofs, less what the page has.
