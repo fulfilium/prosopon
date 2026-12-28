@@ -543,8 +543,9 @@ proptest! {
         let mut judged = tab.clone();
         judged.join(&server::server(), &Says::Server(answer.clone())).expect("joins");
         let (heads, _) = <Page as Answers<Titles>>::answered(&Says::Server(answer), "titles").expect("reads").expect("the server computes");
-        let covered = judged.history(&heads).expect("reads");
-        for own in judged.own().expect("reads") {
+        let own = judged.own().expect("reads");
+        let covered = judged.under(&heads, &own.iter().map(|own| own.key.clone()).collect()).expect("reads");
+        for own in own {
             let refused = own.standing.refused().is_some();
             prop_assert_eq!(covered.contains(&own.key), !refused);
             prop_assert_eq!(own.standing.arrived(), !refused);

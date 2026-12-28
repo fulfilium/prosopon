@@ -364,9 +364,18 @@ with values that it computed itself at what the server has. It never says that t
 - **The thread answers when it has news.** It keeps the page's letter until what the server has, or what it refused, differs from what the
   letter says the page heard. A page that writes or asks sends a new letter in its place. So the thread has no list of pages and no
   list of what each one shows. A page that is closed is a letter that nobody waits for.
+- **The thread speaks for itself.** Its letters carry its own run, and count the objects that the server was ever known to have,
+  also from what the device kept. So a page that opens with no network is told what the server had, and nothing goes backwards when the
+  server comes back from an old backup: the thread gives it the lost writes. A new thread is a new run, and the pages tell it their
+  writes again.
 
-**The bound.** Neither a write nor a report from the server reads the whole store again. A reading is computed from the whole store
-when a page opens, and in the two cases above. A test counts the events that the readings are given.
+**The bound.** It is about the readings: neither a write nor a report from the server gives a reading the whole store again. A reading
+is computed from the whole store when a page opens, and in the two cases above. A test counts the events that the readings are given.
+The names are another matter. A step still goes through the names of all that the store holds, to see what is new and what each
+holder lacks. In a store of 2,000 writes, all by the person at the page, a page took 16 to 18 ms to take a report from the server, on a
+desktop processor and outside a browser. That was 25 to 34 ms before two costs went that no reader needs: the letter to the server
+was computed about seven times in a step, and each name was spelled out by a slow function. What is left is many small walks.
+To walk only from the new names down to the old ones would save one of them, for a second way to compare two histories.
 
 **The user.** The example. Its list and its count become two pages in one tab, over one store in a web worker.
 

@@ -218,8 +218,14 @@ impl Store for Held {
         )]))
     }
 
-    fn history(&self, heads: &Heads) -> Result<BTreeSet<ObjectKey>, String> {
-        Ok(keys(heads).into_iter().map(ObjectKey).collect())
+    fn under(
+        &self,
+        heads: &Heads,
+        names: &BTreeSet<ObjectKey>,
+    ) -> Result<BTreeSet<ObjectKey>, String> {
+        let keys = keys(heads);
+        let under = names.iter().filter(|name| keys.contains(&name.0));
+        Ok(under.cloned().collect())
     }
 
     /// The record's chain has one order.

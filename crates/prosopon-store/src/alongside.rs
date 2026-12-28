@@ -168,8 +168,12 @@ impl<S: Store<Letter = Vec<Given>, Answer = Line>, F: Facts> Store for Alongside
         self.store.heads()
     }
 
-    fn history(&self, heads: &Heads) -> Result<BTreeSet<ObjectKey>, String> {
-        self.store.history(heads)
+    fn under(
+        &self,
+        heads: &Heads,
+        names: &BTreeSet<ObjectKey>,
+    ) -> Result<BTreeSet<ObjectKey>, String> {
+        self.store.under(heads, names)
     }
 
     fn since(&self, old: &Heads, new: &Heads) -> Result<Since<S::Event>, String> {

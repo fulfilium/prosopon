@@ -109,11 +109,15 @@ pub trait Store: Clone {
     /// # Errors
     /// What is held has no honest reading.
     fn heads(&self) -> Result<Heads, String>;
-    /// Everything that is held in the history that `heads` names, the heads among it.
+    /// Those of `names` that are held in the history of `heads`, the heads among it.
     ///
     /// # Errors
     /// What is held has no honest reading.
-    fn history(&self, heads: &Heads) -> Result<BTreeSet<ObjectKey>, String>;
+    fn under(
+        &self,
+        heads: &Heads,
+        names: &BTreeSet<ObjectKey>,
+    ) -> Result<BTreeSet<ObjectKey>, String>;
     /// What was written in the history of `new` and not in the history of `old`.
     ///
     /// # Errors
@@ -312,7 +316,10 @@ impl<S: Store, P: Part<Event = S::Event>> Computes<S, P> {
                 over::<P>(
                     answer.value.clone(),
                     &writes.0,
-                    &store.history(&answer.heads)?,
+                    &store.under(
+                        &answer.heads,
+                        &writes.that(|write| write.refused().is_none()),
+                    )?,
                 ),
                 Some(answer.heads.clone()),
             ),
@@ -351,8 +358,10 @@ impl<S: Store, P: Part<Event = S::Event>> Computes<S, P> {
         let (Self::Server { newest, .. }, Some((heads, value))) = (self, said) else {
             return Ok(());
         };
-        let descends =
-            |new: &Heads, old: &Heads| Ok::<_, String>(named(old).is_subset(&store.history(new)?));
+        let descends = |new: &Heads, old: &Heads| {
+            let old = named(old);
+            Ok::<_, String>(store.under(new, &old)? == old)
+        };
         let covers = |old: &Answered<P::Value>| descends(&old.heads, &heads);
         let next = match (&*newest, value) {
             (Newest::Unheard, None) => return Ok(()),

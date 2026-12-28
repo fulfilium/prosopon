@@ -501,8 +501,20 @@ impl<R: Recorded, O: Believes<Signed>> Shelf<R, Signed, O> {
 
 /// The heads as a page names them: a shelf is one store.
 pub(crate) fn named(names: impl IntoIterator<Item = Hash>) -> Heads {
-    let names = names.into_iter().map(Hash::to_hex).collect();
+    let names = names.into_iter().map(|name| key_of(name).0).collect();
     BTreeMap::from([("store".to_owned(), names)])
+}
+
+/// The text of [`Hash::to_hex`]. A page is given the names of all that its person wrote at each step, and `to_hex` goes
+/// through a formatter for each byte.
+fn key_of(name: Hash) -> ObjectKey {
+    let digit = |half: u8| char::from(b"0123456789abcdef"[usize::from(half)]);
+    let bytes = name.to_digest().into_iter();
+    ObjectKey(
+        bytes
+            .flat_map(|byte| [digit(byte >> 4), digit(byte & 15)])
+            .collect(),
+    )
 }
 
 /// The names of `heads` that are hashes, which are all the shelf ever writes.
@@ -511,11 +523,6 @@ pub(crate) fn hashes(heads: &Heads) -> impl Iterator<Item = Hash> + '_ {
         .values()
         .flatten()
         .filter_map(|head| Hash::new(head.as_str()).ok())
-}
-
-fn keys(names: impl IntoIterator<Item = Hash>) -> BTreeSet<ObjectKey> {
-    let names = names.into_iter().map(Hash::to_hex);
-    names.map(ObjectKey).collect()
 }
 
 impl<R: Recorded, P: Proves, O: Believes<P>> Store for Shelf<R, P, O> {
@@ -528,7 +535,7 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Store for Shelf<R, P, O> {
         self.others.change(&mut self.objects, |_, objects| {
             sealed = objects.seal::<R>(event, at, hashes(saw));
         })?;
-        Ok(ObjectKey(sealed?.to_hex()))
+        Ok(key_of(sealed?))
     }
 
     fn hold(
@@ -543,7 +550,7 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Store for Shelf<R, P, O> {
         self.others.change(&mut self.objects, |_, objects| {
             held = objects.seal_held::<R>(events, at, &hashes(saw).collect(), wait, mark);
         })?;
-        Ok(ObjectKey(held?.to_hex()))
+        Ok(key_of(held?))
     }
 
     fn waits(&self) -> Vec<(ObjectKey, Wait)> {
@@ -553,7 +560,7 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Store for Shelf<R, P, O> {
             held.stage == Stage::Open && here
         });
         waits
-            .map(|(mark, held)| (ObjectKey(mark.to_hex()), held.wait.clone()))
+            .map(|(mark, held)| (key_of(*mark), held.wait.clone()))
             .collect()
     }
 
@@ -602,7 +609,7 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Store for Shelf<R, P, O> {
             };
             let others = self.have.iter();
             Some(Own {
-                key: ObjectKey(name.to_hex()),
+                key: key_of(name),
                 at: ms.saturating_sub(self.writer().epoch),
                 event: R::event(event)?,
                 standing: Standing {
@@ -628,8 +635,14 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Store for Shelf<R, P, O> {
         Ok(named(self.objects.history().tips()))
     }
 
-    fn history(&self, heads: &Heads) -> Result<BTreeSet<ObjectKey>, String> {
-        Ok(keys(self.objects.history().closure(hashes(heads))))
+    fn under(
+        &self,
+        heads: &Heads,
+        names: &BTreeSet<ObjectKey>,
+    ) -> Result<BTreeSet<ObjectKey>, String> {
+        let under = self.objects.history().closure(hashes(heads));
+        let holds = |name: &&ObjectKey| Hash::new(&name.0).is_ok_and(|name| under.contains(&name));
+        Ok(names.iter().filter(holds).cloned().collect())
     }
 
     fn since(&self, old: &Heads, new: &Heads) -> Result<Since<R::Event>, String> {
