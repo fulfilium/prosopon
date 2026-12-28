@@ -2,7 +2,6 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import stay from "../src/prosopon/stay";
 import still from "../src/prosopon/still";
 import random from "./random";
 
