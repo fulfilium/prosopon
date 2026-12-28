@@ -167,7 +167,7 @@ where it stands; a page that opens does not, and what a person removed is gone a
   list and on its page, and a refusal stands in the same place in both.
 - **A list draws its own edges**: `rows(parts)` and `numbered(parts)` give each part a row, and the look says whether a
   hairline or space parts two rows (`Marks`) and whether a list stands on a raised ground or on the page (`Group`).
-  `section(heading, body)` sets a heading nearer to what it names than to what comes before. In a form that heading is a
+  `section(heading, body)` sets a heading nearer to what it names than to what comes before. In a sheet that heading is a
   label. A look with capsules draws a row of them under the heading, and not under a label.
 - **Tiles have two widths**, and a page gives no number: `tiles` for small things, `wide_tiles` for things that are read.
   [Pictures](wide-tiles/) at 390, 844 and 1280 points.
@@ -361,8 +361,8 @@ A part that a rule makes worse keeps what it has. Four rules were drawn as the p
   bar, and in a list of short names they were louder than the names. On the page they stand under section titles alone,
   where they say "here begins". Between rows space is enough. The rule under a page's head goes too, because the first
   section draws its own. So a page that is one list has no rule. This is the largest change that a person sees. Without the
-  rule, the text of a row that is open stood as near to the next row as to its own title, so it has 16 px under it
-  where it had 8, in both looks.
+  rule, the text of a row that is open stood too near to the title of the next row, so it has 16 px under it where
+  it had 8, in both looks.
 - **On a phone, when is the first thing on the facts' line**, in its own voice. On the page it has a line of its own
   there. In a list that made every dated row one line taller and told nothing more.
 - **The diamond never ends a line.** One at the end of a line was noise where each fact has its own line, and it made a
@@ -370,7 +370,7 @@ A part that a rule makes worse keeps what it has. Four rules were drawn as the p
 - **The diamond keeps its corner.** At this size the page's rounder corner made it a circle.
 
 A measured row keeps the `read` voice for its name. There the number and its bar lead, and a bold name fought them. Its
-bar and the line of `steps` name `title` today and would turn to ink, so they take `heading`.
+bar and the line of `steps` named `title` and would have turned to ink, so they take `heading`.
 
 **The strong tone has to be let through.** `readable` takes chroma away from any tone that must read as body text, and a
 section's title must. It would turn `#6a001a` into `#5a0020`. The strong tone reads on every paper as it is (Lc 92 on
@@ -442,7 +442,7 @@ still does not compile.
 | | Which | Who has it |
 |---|---|---|
 | chosen there | the table above | typst-design |
-| chosen there or on the page, without a name | the weights 600 and 700, the 0.02 em of a when, the capsule | a constant here (the capsule is in `components.css`), which names beside it the line that it follows |
+| chosen there or on the page, without a name | the weights 600 and 700, the 0.02 em of a when, the capsule | a constant here, or in `components.css` for the capsule, which names beside it the rule that it follows |
 | chosen here | the two papers, the typefaces, the body's size, the unit, the corners, `Group`, the diamond's shape, `hang` | a `Look` |
 | derived | every tone, every size, every walk to a tone that reads | nobody. The table of tones is an answer to compare with, and no look reads it |
 
@@ -532,8 +532,8 @@ Those of §2 to §7 stay. New:
   look can be given. Cutting a channel off can turn the hue: the strong tone of the maroon ramp turns towards red, and
   that is the colour of the page. In `PLAIN` the main act (lightness 0.52) turns by half a degree. A darker blue turns
   towards violet, by 6° at 0.45, which a held act has, and by 11° at 0.34, which no part of `PLAIN` shows.
-- A rule begins and ends on a whole capsule, at every width: `background-repeat: round` fits a whole number of them. Looked at
-  in the browser at every width from 320 to 1280 points, by hand.
+- A rule begins and ends on a whole capsule, at every width: its mask repeats `round`, which fits a whole number of them.
+  Looked at in the browser at every width from 320 to 1280 points, by hand.
 - No line begins with a diamond, at every width from 320 to 1280 points. Tried in the browser.
 - A when that fits its line never breaks, and is on the title's line or under it, never over it. Tried at the same
   widths.

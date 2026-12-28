@@ -2141,7 +2141,7 @@ body:has(#view.tiled) {
 .unfolds-body {
   grid-area: body;
   min-width: 0;
-  padding: 0 var(--group-inset) var(--s-apart); /* further from the next row than from its own title: a look may draw no rule there */
+  padding: 0 var(--group-inset) var(--s-apart); /* a look may draw no rule before the next row */
 }
 
 /* The padding is the space around the body, so its first and last node keep none there. */
@@ -2173,26 +2173,28 @@ body:has(#view.tiled) {
   text-transform: var(--t-heading-case);
 }
 
-/* A row of capsules 8px long and 4px high, 4px apart. `round` fits a whole number of them to the width, and half a gap at
-   each end lies outside the words, so the row begins and ends on a whole one. */
+/* A row of capsules 8px long and 4px high, 4px apart, as `.card > h2::after` draws in the `page.css` of resume_typst.
+   `round` fits a whole number of them to the width, and half a gap at each end lies outside the words, so the row begins
+   and ends on a whole one. */
 .group > .heading::after {
   content: var(--heading-rule);
   display: block;
   height: 4px;
   margin: var(--s-with) -2px 0;
-  background:
-    radial-gradient(circle at 4px, var(--rule) 1.75px, transparent 2.25px),
-    radial-gradient(circle at 8px, var(--rule) 1.75px, transparent 2.25px),
-    linear-gradient(90deg, transparent 4px, var(--rule) 0 8px, transparent 0);
-  background-repeat: round no-repeat;
-  background-size: 12px 100%;
+  background: var(--rule);
+  --capsules:
+    radial-gradient(circle at 4px, black 1.75px, transparent 2.25px) 0 0 / 12px 100% round no-repeat,
+    radial-gradient(circle at 8px, black 1.75px, transparent 2.25px) 0 0 / 12px 100% round no-repeat,
+    linear-gradient(90deg, transparent 4px, black 0 8px, transparent 0) 0 0 / 12px 100% round no-repeat;
+  -webkit-mask: var(--capsules);
+  mask: var(--capsules);
 }
 
 .layout-column:has(> .group) {
   gap: var(--s-section);
 }
 
-/* In a form a heading is the label of what it names. */
+/* In a sheet a heading is the label of what it names. */
 .sheet .group {
   gap: var(--s-near);
 }
