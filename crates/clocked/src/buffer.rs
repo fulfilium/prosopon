@@ -104,10 +104,18 @@ impl<T: Copy> LatestWriter<T> {
 }
 
 impl<T: Copy> LatestReader<T> {
-    fn read(&mut self) -> T {
-        if self.triple.back.load(Ordering::Relaxed) & FRESH != 0 {
+    fn take(&mut self) -> Option<T> {
+        (self.triple.back.load(Ordering::Relaxed) & FRESH != 0).then(|| {
             self.at = self.triple.back.swap(self.at, Ordering::AcqRel) & INDEX;
-        }
+            self.last()
+        })
+    }
+
+    fn read(&mut self) -> T {
+        self.take().unwrap_or_else(|| self.last())
+    }
+
+    fn last(&self) -> T {
         // SAFETY: the reader owns slot `at`.
         unsafe { *self.triple.slots[usize::from(self.at)].get() }
     }
@@ -122,6 +130,11 @@ impl<C, T: Copy> Write<C, Latest<T>> {
 impl<C, T: Copy> Read<C, Latest<T>> {
     pub fn read(&mut self, _: Tick<C>) -> T {
         self.end.read()
+    }
+
+    /// The last value written since the last `read` or `take`, if one was.
+    pub fn take(&mut self, _: Tick<C>) -> Option<T> {
+        self.end.take()
     }
 }
 
