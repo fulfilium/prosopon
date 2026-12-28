@@ -573,8 +573,8 @@ fn parts<P: Pages>(page: &Live<P::State>) -> (&KnownPart<Open>, &KnownPart<Count
 /// The person's writes that nobody refused, as the page knows them, in the order they were made in.
 fn own<P: Pages>(page: &Live<P::State>) -> Vec<Hash> {
     let own = parts::<P>(page).0.own.values().flatten();
-    let own = own
-        .filter(|(_, written)| !matches!(written.standing.others[SERVER], Said::Refused { .. }));
+    let own =
+        own.filter(|(_, written)| !matches!(written.standing.others[SERVER], Said::Refused { .. }));
     let mut own: Vec<(u64, Hash)> = own.map(|(key, own)| (own.at, hash(key))).collect();
     own.sort_unstable();
     own.into_iter().map(|(_, name)| name).collect()
@@ -690,7 +690,7 @@ fn brings_what_is_shown<P: Setting>() {
     office.write(&open("old-3"), 2).expect("writes");
     let news = asks(&mut office, &page).1;
     assert_eq!(brings(&office, &news).0, names(&["old-3"]));
-    }
+}
 
 /// What the page gives the server, and what it is told for it.
 fn asks<P: Setting>(office: &mut Office<Open, P>, page: &Store<P>) -> (Letter, Stored) {

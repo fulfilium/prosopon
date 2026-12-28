@@ -13,7 +13,7 @@ export const KEPT = `example-tally-${PERSON}`
 
 // How each of the three opens the store: as it is before any write, with what the device kept.
 export const flags = (device: Device): string =>
-  JSON.stringify({ run: seed.drawn(), actor: PERSON, epoch: Date.now(), store: JSON.parse(opening()), device })
+  JSON.stringify({ run: seed.drawn(), actor: PERSON, epoch: Date.now(), store: JSON.parse(opening()), device, holder: "Thread" })
 
 // The name of a post is drawn, so that a new worker does not take the answer to a post of the one before.
 type Post = { readonly post: string; readonly body: string }

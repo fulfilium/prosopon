@@ -17,13 +17,18 @@ use crate::office::ADDED;
 use crate::page::{Example, Flags};
 use crate::tasks::Tasks;
 
+/// The reading of the tasks, which the page of tasks asks the thread for.
+pub(crate) const TASKS: &str = "tasks";
+
 /// What the thread of the two pages holds.
 impl Threaded for Example {
     type Recorded = Tasks;
     type Proves = Session;
     type Flags = Flags;
     fn readings() -> Readings<Tasks, Session> {
-        Readings::default().reading::<Added>(ADDED)
+        Readings::default()
+            .reading::<Added>(ADDED)
+            .reading::<Tasks>(TASKS)
     }
 }
 

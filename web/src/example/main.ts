@@ -116,7 +116,7 @@ const kept = await device.open(asked === "tally" ? KEPT : `example-${asked === "
 // time zone. The Lines page keeps its place in the address. The Dial page shows one picture twice: for show, and as
 // a clock, which is a reading. The Films page keeps its place in the address too.
 const PAGES = {
-  example: { make: (flags: string) => new ExamplePage(flags), flags: () => JSON.stringify({ run: seed.drawn(), actor: PERSON, epoch: Date.now(), store: JSON.parse(office.frame()), device: kept.held }) },
+  example: { make: (flags: string) => new ExamplePage(flags), flags: () => JSON.stringify({ run: seed.drawn(), actor: PERSON, epoch: Date.now(), store: JSON.parse(office.frame()), device: kept.held, holder: "Office" }) },
   about: { make: (flags: string) => new AboutPage(flags), flags: () => JSON.stringify(-new Date().getTimezoneOffset()) },
   lines: { make: (flags: string) => new LinesPage(flags), flags: () => JSON.stringify({ hash: location.hash }), address: sources.address },
   dial: {

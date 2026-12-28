@@ -16,13 +16,14 @@ use prodrome::schema::side::Side;
 use prosopon_store::objects::History;
 use prosopon_store::proof::Session;
 use prosopon_store::shelf::{Folded, Recorded};
+use serde::{Deserialize, Serialize};
 use viewtree::state::{Part, Writers};
 
 /// The schema the tasks are written in.
 pub type Kind = Composed<Todo>;
 
 /// Where a task stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Standing {
     Open,
     Done,
@@ -30,7 +31,7 @@ pub enum Standing {
     Disputed,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Task {
     pub title: String,
     pub standing: Standing,
