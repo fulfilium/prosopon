@@ -208,11 +208,22 @@
         # What the deck's page and the list's page serve besides their programs and their own files: the typesetter, which is
         # the `typeset` crate's module, and the fonts.
         typesetter = { crate = "typeset"; features = [ ]; };
-        typesetWasm = wasmOf typesetter;
+        typesetWasm = ofTypeset (wasmOf typesetter);
         # The same crate with the HTML export and the editor, which the viewer does not carry: an application that typesets
         # with Prosopon alone serves this module.
         typesetterFull = { crate = "typeset"; features = [ "html" "ide" ]; };
-        typesetFullWasm = wasmOf (typesetterFull // { name = "typeset-full"; });
+        typesetFullWasm = ofTypeset (wasmOf (typesetterFull // { name = "typeset-full"; }));
+        # `typeset` depends on no other crate of the workspace, so its modules are built from its own source, with crane's empty
+        # crates in the place of the others: a change of those does not make 27 MB of modules again.
+        ofTypeset = module: module.overrideAttrs {
+          src = craneLib.mkDummySrc {
+            src = rustSrc;
+            extraDummyScript = ''
+              chmod -R u+w $out/crates/typeset/src
+              cp -r --no-preserve=mode ${./crates/typeset/src}/. $out/crates/typeset/src/
+            '';
+          };
+        };
         typeset = pkgs.runCommand "prosopon-typeset" { } ''
           mkdir -p $out/typst
           cp ${typesetWasm}/web/typeset.js ${typesetWasm}/web/typeset_bg.wasm ${fonts}/*.ttf $out/typst/
