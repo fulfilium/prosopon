@@ -240,6 +240,21 @@ join a (join b c) = join (join a b) c
 
 The newest needs *one writer*. With two, the same number can carry two values, and then the join depends on the order.
 
+Several writers are therefore one buffer for each writer. The state is a map from the writer to what it wrote, and two maps
+join entry by entry. No writer touches another's entry, so no lock and no order between writers is needed, and the three laws
+hold because they hold for each entry. What the reader makes of the entries (the greatest, the sum, the entry of the writer
+that goes first) is a function of the joined state. It belongs to the program and is no part of the buffer. `flooper-linux`,
+of the flooper repository, is the example: the window, the microphone and the MIDI keyboards each have their own buffer into
+the sound (`crates/flooper-linux/src/wire.rs`).
+
+A join that changes nothing should wake nobody. Today:
+
+- **It holds in `Tells`.** `due` gives no letter when the value equals the one the last answer was about.
+- **It holds only in part in `clocked::Latest`.** The `FRESH` bit lets `read` leave the slots as they are when nothing was
+  put. `put` compares nothing, so an equal value is marked fresh, and `read` does not tell its caller whether the value is new.
+- **It does not hold in `Facts::join`.** It gives the joined value and does not say whether that differs from the one before,
+  so a caller cannot stop there without a comparison of its own.
+
 It breaks at four edges. None is forced into the table:
 
 1. **A queue without numbers.** `Sends` puts no number on a value: it relies on the port, which keeps order and loses none. A
