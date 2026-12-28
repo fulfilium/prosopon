@@ -251,7 +251,8 @@ A join that changes nothing should wake nobody. Today:
 
 - **It holds in `Tells`.** `due` gives no letter when the value equals the one the last answer was about.
 - **It holds only in part in `clocked::Latest`.** The `FRESH` bit lets `read` leave the slots as they are when nothing was
-  put. `put` compares nothing, so an equal value is marked fresh, and `read` does not tell its caller whether the value is new.
+  put. `put` compares nothing, so an equal value is marked fresh. `read` does not tell its caller whether something was
+  put; `take` does.
 - **It does not hold in `Facts::join`.** It gives the joined value and does not say whether that differs from the one before,
   so a caller cannot stop there without a comparison of its own.
 
@@ -264,7 +265,7 @@ It breaks at four edges. None is forced into the table:
 3. **A queue with room for `N`.** Popping is no break: how far the reader got is a number with one writer, the reader. But the writer
    must *know* it before it may write again. This is the one crossing that waits for an answer to go on, and that is why it
    can be full. A newest value never needs it.
-4. **`Lerp` and `pop_if`** give an answer that depends on the reader's clock. They are not joins. They are functions
+4. **`pop_if`** gives an answer that depends on the reader's clock. It is not a join. It is a function
    of a joined state *and a time*, and a replay records the time as it records every tick.
 
 [LVars](https://users.soe.ucsc.edu/~lkuper/papers/lvars-fhpc13.pdf) have the join, and histories under "is a beginning of" as one of

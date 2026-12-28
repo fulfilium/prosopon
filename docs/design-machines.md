@@ -19,7 +19,7 @@ structs, split borrows, boxed slices and bounded queues, never arrows, lenses or
 | Behaviour `B a` | `T → a`, the continuous time of one clock, no state | applicative; sampling at that clock's ticks is an applicative homomorphism | play heads, fades, animation |
 | Causal log | a finite causal partial order of content-addressed changes | join-semilattice, monotone folds, rollback; non-monotone effects explicit as owed, claimed, outcome | decisions from several devices, offline, asynchronous |
 | Machine on clock `C` | a causal transducer `(ℕ → I) → (ℕ → O)` on C's ticks, plus a reading of its state | a category with products and feedback on one clock (§15): pipe, product, feedback through a one-tick delay | local real-time state, replayed bit for bit |
-| Buffer `A ⇒ B` | a resampling of a stream on A into one on B | latest, queue, interpolated | the only place nondeterminism enters, so what a replay records |
+| Buffer `A ⇒ B` | a resampling of a stream on A into one on B | latest, queue | the only place nondeterminism enters, so what a replay records |
 
 Each domain is one module boundary. A clock is a set of ticks t₀ < t₁ < …, named by a type; a
 *periodic* clock has tₙ = n / RATE, and two clocks at one rate are two clocks (two sound cards drift). A
@@ -36,7 +36,7 @@ the looper's presses replayed into the audio machine. It stays for that alone (r
 control). Decisions from two writers, an offline device or an asynchronous worker have no total order of
 ticks, and folding them in arrival order corrupts state; they live in layer 1. **The bridge is a clock
 crossing.** Layer 1 to 2: a versioned reading of the store, keyed by its heads, enters a clock through
-`Latest` (the newest version wins) or `Queue` (each version in order). Layer 2 to 1: a machine outputs a
+`Latest` (the last version the store gave wins, §4) or `Queue` (each version in order). Layer 2 to 1: a machine outputs a
 decision, the event runner writes it to the local replica, and no machine on a frame, audio or event
 clock awaits its completion; the outcome comes back as a later reading.
 
@@ -251,16 +251,15 @@ answers and reads as its owner shows it, and another child's event leaves it as 
 ```rust
 pub type Ends<A, B, K> = (Write<A, K>, Read<B, K>);
 pub fn latest<A, B, T: Copy + Send>(first: T) -> Ends<A, B, Latest<T>>;
-pub fn queue<A, B, T: Copy + Send, const N: usize>() -> Ends<A, B, Queue<T, N>>;
-pub fn lerp<A: Periodic, B, T: Lerp + Send>(first: T) -> Ends<A, B, Lerped<A, T>>;
-// put(Tick<A>, T); push(Tick<A>, T) -> Result<(), Full<T>>; read(Tick<B>) -> T; pop(Tick<B>) -> Option<T>;
-// Lerped's read(Tick<B>, Alpha<A>) -> T; a queue's pop_if(Tick<B>, due) -> Option<T> and popped(Tick<A>) -> u32.
+pub fn queue<A, B, T: Send, const N: usize>() -> Ends<A, B, Queue<T, N>>;
+// put(Tick<A>, T); push(Tick<A>, T) -> Result<(), Full<T>>; read(Tick<B>) -> T; take(Tick<B>) -> Option<T>;
+// pop(Tick<B>) -> Option<T>;
+// a queue's pop_if(Tick<B>, due) -> Option<T> and popped(Tick<A>) -> u32.
 ```
 
-*Latest* reads the last value written at or before tₘ; *Queue* gives each value once, in order, and a
-full queue hands back `Full(value)`; *Lerp* draws the line through the writer's last two values at the
-writer's fraction of a tick, `Alpha<A>`, which only the fixed step makes (§5), so the reader is one
-writer tick behind. A latest's payload is `Copy`, since its reader may read one slot twice; a queue's
+*Latest* reads the last value written at or before tₘ, the last in the order of its one
+writer; *Queue* gives each value once, in order, and a full queue hands back `Full(value)`. A latest's
+payload is `Copy`, since its reader may read one slot twice; a queue's
 moves through it, so it may own storage, as a typeset layer does (§7), and the values never read are
 dropped with the ring. A writer whose value is costly to make asks for room first (`reserve(Tick<A>) ->
 Option<Room>`, then `room.put(value)`); `push` is the two together. Each end is `Send` and moves to its clock's thread; neither locks or
@@ -268,10 +267,99 @@ allocates after it is made. Latest is a **triple buffer**, not the seqlock this 
 seqlock's reader copies a value while the writer may be writing it, a data race in Rust's memory model
 whatever the retry, while three slots handed over by one atomic swap never share a slot. Queue is a
 single-producer ring. The reader takes values one at a time with `pop`, not `drain`, so a machine hears
-at most one press a tick and each press lands on a tick a replay can name. Lerp is a Latest of the last
-two values, not a third mechanism. A crossing is deterministic only when one runner steps both clocks, so
+at most one press a tick and each press lands on a tick a replay can name. A crossing is
+deterministic only when one runner steps both clocks, so
 a replay records what each crossing *read*. Readings return in a `Latest<Reading>`. On audio and
 frame clocks every effect is one of these operations, and `push` answers `Full` rather than wait.
+
+**What the two have in common.** Between two reads the writer may write many times. A buffer says what becomes of
+those values, and there is one meaning for both. Choose a type and a way to add two of its values, `<>`, where
+`(a <> b) <> c = a <> (b <> c)`. Then
+
+```text
+take at t  =  the <> of the writes since the last take, or nothing when there was none
+held at t  =  first <> the <> of all writes up to t  =  held at the last take <> take at t
+```
+
+| What the reader wants | `a <> b` | In `clocked` |
+|---|---|---|
+| the last | `b` | `latest`: its `read` is `held`, its `take` is `take`; a `read` takes too |
+| the first | `a` | no program here wants it |
+| everything, in order | `a`, then `b` | `queue`: its pops, until it is empty, are `take` |
+| how many, how much | `a + b` | a total in a `latest`, as below |
+
+- *All takes, followed by what still waits, are all the writes in order*: none is lost and none comes twice.
+- *Everything in order is the general case.* Let `h` turn a list into a value so that
+  `h(xs, then ys) = h(xs) <> h(ys)`. Then a queue read through `h` gives what a buffer of the `h` values gives. `h` is
+  "the last", "the sum" or "the count".
+- *A struct is one buffer.* Its `<>` adds field by field, so one field can be the last and another a sum, and all its
+  fields are of one moment. Two buffers read one after the other can be of two moments
+  ([threads.md, law 6](threads.md#the-laws)).
+- *A `queue` is more than this.* It refuses a value when it is full, and it leaves a value until it is due. No `<>`
+  does either, so presses stay in a `queue`. The laws above are about the values it accepted.
+
+**Which last?** A text that says "the last" says which one. In a `latest` it is the last in the order of its one
+writer, and in `Tells` the last by the writer's own number. Where it matters what a writer had seen, it is every value
+that no other value was written over, and there can be several, as in the Prodrome's registers. No time of day
+decides: a clock that runs fast would win, and a write that nobody had seen would be dropped without a word. A time is
+a fair order only when one clock gave all the times, as the samples of one sound card. Several writers have one buffer
+each, and the program chooses among the entries
+([threads.md, "The crossings are one thing"](threads.md#3-the-crossings-are-one-thing-with-three-edges)).
+
+**What the way between must keep.** Over a way that gives each write once and in order, any `<>` will do. If writes
+may change places, `a <> b = b <> a` must hold too. If a write may come again right after itself, `x <> x = x` must
+hold too. If it may come again after another, `x <> x = x` alone is not enough: "the last" has it, and yet `a`, `b`,
+`a` gives `a`. With `a <> b = b <> a` as well, `<>` is a join and any repeat is harmless. If a write may be lost, a
+later one must contain it, as a total since the start does. No type here asks for these laws, because the two ways of `clocked`, a
+thread and a port, keep the order and repeat nothing. A program that crosses a worse way chooses a join:
+`prosopon-balancingpole` keeps the letter with the greatest time, and one clock gave those times.
+
+**The programs, one by one.** None gets clearer with a buffer that adds, so `clocked` has none.
+
+- *A count of what went wrong or was clicked*, in the looper's reading, stays a total since the start. What came since
+  the last look is the difference of two totals. A sum since the last `take` would save the page that comparison. But
+  a total still tells a page that never got one of the readings, as over a port that skips, and two readers can each
+  compare with what they saw. Totals are whole numbers, because a sum of floats depends on its grouping.
+- *The looper's meter* stays. Its level is a function of the sound and the time: the greatest of `|x| · DECAY^age`
+  over all samples so far. A frame samples it, and the page lets it fall on from there. A peak is not kept for its own
+  sake: a later sample that is louder than what is left of it hides it. A light that says "it was too loud" wants a
+  count of the samples over the limit, which is a total again.
+- *The looper's reading* is one struct in one `latest`, and so of one moment.
+- *`Tells`* stays the last. A page that sends edits wants all of them, in order; a list of edits that waits has no
+  bound, so it uses `Sends`, which refuses.
+
+**A value between the last two**, if a program ever needs one, is a function of the last two values, held as a pair in a
+`latest`, and of the part of a tick that `Fixed` keeps (§5) and would then give.
+
+**When a buffer that adds is due.** When a program needs, from a thread that may not wait, a value since the last look
+that no total gives: the greatest of a great many possible levels, say. It has the three slots of `latest`, a value of fixed size that is
+`Copy`, and a `<>` of bounded cost. To put a value `v`:
+
+1. Look at the middle slot. If it is stale, go to 3.
+2. Write the middle's value `<> v` in the writer's own slot, and exchange the two slots if the middle has not changed
+   (`compare_exchange`, not the weak one, which may fail for no reason). If that succeeds, the put is done.
+3. The reader has everything before `v`. Write `v` alone in the writer's own slot, and swap it in as fresh.
+
+That is at most two writes. Only the reader makes a slot stale and only the writer makes it fresh, so a middle that
+has not changed is one that the reader did not take. The reader takes as it does from a `latest`.
+
+| Step | Ordering | Why |
+|---|---|---|
+| both looks at the middle | `Relaxed` | they only choose the next step |
+| the exchange | `Release` | it publishes the sum; the slot it gets back was not read since the writer filled it |
+| the writer's swap | `AcqRel` | it publishes `v`; the slot it gets is one the reader has read |
+| the reader's swap | `AcqRel` | it gets what the writer wrote, and gives back a slot it has read |
+
+`loom` found no order of four puts and two reads that loses a value or puts both ends in one slot, and found one for
+each of the last three orderings made weaker. When `a <> b` is `b`, steps 2 and 3 write the same value, and this is
+the `put` of `latest`. The value is `Copy` because both ends may look at the middle at once. A put that first swaps
+the middle out would allow other values, but while it runs the reader finds nothing, though finished writes wait
+there.
+
+**`read` and `take`.** On the reading end of a `latest`, `read` gives the last value written, or `first` before any,
+and `take` gives the last value written since the last `read` or `take`, or nothing. A reader that must know
+whether something came asks `take`, as the `Ear` of `prosopon-balancingpole` does for a beat, and keeps no copy to
+compare with.
 
 **A value with its time is a pair**, `(sample, press)` or a struct of the application's, and there is no
 `At` type. What the reader needs is to leave a value in the queue until it holds: `pop_if(t, |next|
@@ -307,14 +395,10 @@ The sound card's runner calls `run` per block, or `run_timed` where the input is
 input. A driver that another program steps takes one tick with `tick`: a browser hands over a message
 between two blocks, and the message is pushed at that tick. The far ends of the sound's buffers have a clock and
 a runner of their own for it, because a tick taken from the sound's runner is one that its machine never steps. `Fixed<C: Periodic> { runner, phase: u32, most }` advances by elapsed nanoseconds and answers
-`Due { ticks, alpha, dropped }`: the block of ticks to step now, `Alpha<C>`, and the whole ticks dropped.
-It keeps its remainder as an integer, `phase += elapsed_ns · RATE`, a step per 10⁹, `alpha = phase /
-10⁹`. An advance owing more than `most` ticks steps `most` and counts the rest as dropped, keeping the
-fraction, so stepped plus dropped is ⌊E·RATE/10⁹⌋ however E is split, and alpha stays meaningful. That
-is one record where the note had `Drawn { alpha }` or `Behind { dropped_ns }`: a frame that is behind
-still draws at an alpha, and whole ticks are the unit replay counts. `Fixed` does not keep the last two
-readings: the machine puts its reading each tick into a `Lerped` buffer, which keeps them (§4), and the
-frame reads it with the due alpha, so a 768 KB take is never copied and the pair lives in one place.
+`Due { ticks, dropped }`: the block of ticks to step now, and the whole ticks dropped.
+It keeps its remainder as an integer, `phase += elapsed_ns · RATE`, a step per 10⁹. An advance
+owing more than `most` ticks steps `most` and counts the rest as dropped, keeping the fraction, so stepped plus
+dropped is ⌊E·RATE/10⁹⌋ however E is split. Dropped time is counted in whole ticks, the unit replay counts.
 
 **Input that is rare.** A machine that takes what happens at a tick as a slice, `In<'t> = &'t [Ev]`, gets an
 empty slice at most ticks: a block of 128 samples with two notes has 126. `Timed<Ev>`, collected from pairs
@@ -624,7 +708,7 @@ the unmet bound `<Reads as Machine>::In<'t> = u32`, which names the mismatch.
 ## 13. Crates, in order of building
 
 1. **A clocked core**, built as `crates/clocked`: `Clock`, `Periodic`, `Tick` and `Ticks` (unforgeable),
-   `Runner` taking its driver, `Timed`, `Fixed`, the buffers (`Latest`, `Queue`, `Lerp`), `Pool`, `Prev`,
+   `Runner` taking its driver, `Timed`, `Fixed`, the buffers (`Latest`, `Queue`), `Pool`, `Prev`,
    `DelayLine`, `Lanes`, `Scalar` and `Together`, `Reset`, `Machine` with `type In<'t>` and `Readout`,
    `Part`, `Keyed`, and the law kit. It depends on nothing. `#[derive(Part, Views)]` is a proc-macro
    crate beside it, `crates/clocked-derive`, so the core still depends on nothing.
@@ -754,7 +838,7 @@ Rhine has the same picture in types:
 |---|---|
 | `ClSF m cl a b`, a signal function on the clock `cl` | a `Machine` with `Clock = C` |
 | `TimeInfo cl`, which each step may read | `Tick<C>`, a count; a time is a value like others (§4) |
-| `ResamplingBuffer m cla clb a b` | the two ends of a `latest`, a `queue` or a `lerp` |
+| `ResamplingBuffer m cla clb a b` | the two ends of a `latest` or a `queue` |
 | `Schedule`, one clock that ticks when either of two ticks | nothing in a program: the devices decide. In a test of pages and their server it is the `simulator`'s list of moves |
 | a signal network with the clock of the whole | no type: a runner for each clock |
 
@@ -763,9 +847,8 @@ display tick, and so a whole program has one meaning *for each schedule*. What s
 the simulator looks for a schedule that breaks it.
 
 A stateless function may stand on either side of a `latest` or a `queue`: `f` and then the buffer reads as the buffer,
-begun at `f(first)`, and then `f`. So costly work without state belongs on the side that has time for it. For `lerp` this
-holds only when `f` keeps straight lines straight. A machine with a state does not pass a buffer: it would step at other
-ticks.
+begun at `f(first)`, and then `f`. So costly work without state belongs on the side that has time for it. A machine with
+a state does not pass a buffer: it would step at other ticks.
 
 **When does the schedule not matter?** There are three known ways, and each part of the framework uses one.
 

@@ -1,6 +1,7 @@
 //! The pool answers `Full` and `Gone`, the fixed step counts the same however time is split, and a keyed list keeps
 //! the laws of a routed product and of its key set, on a clock and machines of the test's own. Machines in columns are the
 //! product of the same machines one by one. A list of events with their ticks is the input that has them at those ticks.
+//! A latest gives the last of all writes, or the last since it was looked at.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroUsize;
@@ -11,7 +12,7 @@ use crate::laws::{self, Counting, Route, Shape};
 use crate::wiring::Wire;
 use crate::{
     Arrivals, Clock, Fixed, Full, Gone, Keyed, Lanes, Machine, Part, Periodic, Pool, Prev, Queue,
-    Read, Readout, Reset, Runner, Scalar, Tick, Ticks, Timed, Together, queue,
+    Read, Readout, Reset, Runner, Scalar, Tick, Ticks, Timed, Together, latest, queue,
 };
 
 #[global_allocator]
@@ -608,6 +609,38 @@ proptest! {
             (*out, left) = (heard.step(tick, first), rest);
         }
         prop_assert_eq!(got, wanted);
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Use {
+    Put,
+    Read,
+    Take,
+}
+
+proptest! {
+    #[test]
+    fn a_take_is_the_last_write_since_the_last_look_and_a_read_the_last_of_all(
+        uses in prop::collection::vec(
+            prop_oneof![Just(Use::Put), Just(Use::Read), Just(Use::Take)], 0..30),
+    ) {
+        let (mut write, mut read) = latest::<Beat, Beat, u64>(u64::MAX);
+        let (mut held, mut waits) = (u64::MAX, None);
+        for (t, does) in Runner::new(Beat).block(uses.len()).into_iter().zip(uses) {
+            match does {
+                Use::Put => {
+                    held = t.n();
+                    waits = Some(held);
+                    write.put(t, held);
+                }
+                Use::Read => {
+                    waits = None;
+                    prop_assert_eq!(read.read(t), held);
+                }
+                Use::Take => prop_assert_eq!(read.take(t), waits.take()),
+            }
+        }
     }
 }
 

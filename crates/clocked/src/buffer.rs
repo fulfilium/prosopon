@@ -4,14 +4,12 @@
 //! since its reader may read one slot again; a queue's payload moves through it, so it may own storage, such as a
 //! typeset layer.
 
-use crate::{Clock, Machine};
+use crate::{Clock, Machine, Tick};
 use std::cell::UnsafeCell;
 use std::marker::PhantomData;
 use std::mem::MaybeUninit;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
-
-use crate::{Alpha, Periodic, Tick};
 
 /// The writing end of a buffer of kind `K`, on clock `C`: each write takes a tick of `C`.
 pub struct Write<C, K: Kind> {
@@ -104,10 +102,18 @@ impl<T: Copy> LatestWriter<T> {
 }
 
 impl<T: Copy> LatestReader<T> {
-    fn read(&mut self) -> T {
-        if self.triple.back.load(Ordering::Relaxed) & FRESH != 0 {
+    fn take(&mut self) -> Option<T> {
+        (self.triple.back.load(Ordering::Relaxed) & FRESH != 0).then(|| {
             self.at = self.triple.back.swap(self.at, Ordering::AcqRel) & INDEX;
-        }
+            self.last()
+        })
+    }
+
+    fn read(&mut self) -> T {
+        self.take().unwrap_or_else(|| self.last())
+    }
+
+    fn last(&self) -> T {
         // SAFETY: the reader owns slot `at`.
         unsafe { *self.triple.slots[usize::from(self.at)].get() }
     }
@@ -122,6 +128,11 @@ impl<C, T: Copy> Write<C, Latest<T>> {
 impl<C, T: Copy> Read<C, Latest<T>> {
     pub fn read(&mut self, _: Tick<C>) -> T {
         self.end.read()
+    }
+
+    /// The last value written since the last `read` or `take`, if one was.
+    pub fn take(&mut self, _: Tick<C>) -> Option<T> {
+        self.end.take()
     }
 }
 
@@ -265,61 +276,5 @@ impl<C, T, const N: usize> Read<C, Queue<T, N>> {
         end.head = end.head.wrapping_add(1);
         end.ring.head.store(end.head, Ordering::Release);
         Some(value)
-    }
-}
-
-/// A value that can be interpolated: `lerp(a, b, 0) = a` and `lerp(a, b, 1) = b`.
-pub trait Lerp: Copy {
-    #[must_use]
-    fn lerp(self, to: Self, alpha: f32) -> Self;
-}
-
-impl Lerp for f32 {
-    fn lerp(self, to: f32, alpha: f32) -> f32 {
-        self + (to - self) * alpha
-    }
-}
-
-/// The reader sees the stream of the periodic clock `A` as a line through its last two values, at a fraction of
-/// `A`'s tick: a frame draws a fixed-step machine between its last two steps, one step behind.
-pub struct Lerped<A, T>(PhantomData<(fn() -> A, T)>);
-
-pub struct LerpedWriter<T> {
-    latest: LatestWriter<(T, T)>,
-    last: T,
-}
-
-impl<A, T> Kind for Lerped<A, T> {
-    type Writer = LerpedWriter<T>;
-    type Reader = LatestReader<(T, T)>;
-}
-
-/// A buffer from the periodic `A` to `B` that interpolates `A`'s last two values; both are `first` until written.
-#[must_use]
-pub fn lerp<A: Periodic, B, T: Lerp + Send>(first: T) -> Ends<A, B, Lerped<A, T>> {
-    let (Write { end: latest, .. }, Read { end: reader, .. }) =
-        latest::<A, B, (T, T)>((first, first));
-    ends(
-        LerpedWriter {
-            latest,
-            last: first,
-        },
-        reader,
-    )
-}
-
-impl<A, T: Lerp> Write<A, Lerped<A, T>> {
-    pub fn put(&mut self, _: Tick<A>, value: T) {
-        let end = &mut self.end;
-        end.latest.put((end.last, value));
-        end.last = value;
-    }
-}
-
-impl<A, B, T: Lerp> Read<B, Lerped<A, T>> {
-    /// The line through `A`'s last two values at `alpha`, `A`'s fraction of a tick since its last.
-    pub fn read(&mut self, _: Tick<B>, alpha: Alpha<A>) -> T {
-        let (before, last) = self.end.read();
-        before.lerp(last, alpha.get())
     }
 }
