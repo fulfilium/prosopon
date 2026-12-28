@@ -28,7 +28,8 @@ const inside = (): Promise<boolean> => page.evaluate(`${LAYER}.contains(document
 const gone = async (): Promise<void> => {
   await page.waitFor(`document.querySelector(".prosopon-sheet-layer") === null`);
 };
-const open = async (size: readonly [number, number] = PHONE): Promise<void> => {
+const open = async (size: readonly [number, number] = PHONE, text = 16): Promise<void> => {
+  await page.textSize(text);
   await page.viewport(size[0], size[1]);
   await page.navigate(BASE);
   await page.waitFor(`document.querySelectorAll("#root button").length > 2`);
@@ -132,8 +133,7 @@ const says = (): Promise<{ readonly words: string; readonly cut: boolean } | nul
 phone.scene("what one part of the bar holds moves no other part", async () => {
   const sizes: readonly (readonly [size: typeof NARROW, text: number])[] = [[NARROW, 16], [NARROW, 32], [PHONE, 16], [DESK, 16]];
   for (const [size, text] of sizes) {
-    await page.textSize(text);
-    await open(size);
+    await open(size, text);
     const stands = new Map<string, Set<number>>();
     for (let news = 0; news < 3; news += 1) {
       for (let way = 0; way < 3; way += 1) {
@@ -158,28 +158,30 @@ phone.scene("what one part of the bar holds moves no other part", async () => {
     assert.equal(stands.size, 5);
     for (const [part, places] of stands) assert.equal(places.size, 1, `${part} at ${size[0]}, text ${text}: ${[...places].join()}`);
   }
-  await page.textSize(16);
 });
 
 phone.scene("a wider bar never says less, and cuts no form but the shortest", async () => {
-  const met = new Set<number>();
+  // How many presses bring each sentence, its forms, the shortest first, and the one that the widest bar says at least:
+  // the longest of the second is wider than the middle ever is in DejaVu Sans, and fits in a narrower typeface.
+  const sentences: readonly (readonly [presses: number, forms: readonly string[], widest: number])[] = [
+    [0, ["3", "3 not sent", "3 letters were not sent"], 2],
+    [1, ["1 not sent", "1 letter was not sent", "The letter to Grace was not sent"], 1],
+  ];
   for (const text of [16, 32]) {
-    await page.textSize(text);
-    await open(NARROW);
-    await turn("Change what is said");
-    const forms = ["1 not sent", "1 letter was not sent", "The letter to Grace was not sent"];
-    let least = 0;
-    for (let width = 200; width <= 1400; width += 20) {
-      await page.viewport(width, 740);
-      const now = await says();
-      const at = forms.indexOf(now?.words ?? "");
-      assert.ok(at >= least && (at === 0 || now?.cut === false), `${width}: ${JSON.stringify(now)} after ${forms[least]}`);
-      least = at;
-      met.add(at);
+    for (const [presses, forms, widest] of sentences) {
+      await open(NARROW, text);
+      for (let press = 0; press < presses; press += 1) await turn("Change what is said");
+      let least = 0;
+      for (let width = 200; width <= 1400 * (text / 16); width += 20) {
+        await page.viewport(width, 740);
+        const now = await says();
+        const at = forms.indexOf(now?.words ?? "");
+        assert.ok(at >= least && (at === 0 || now?.cut === false), `${width}: ${JSON.stringify(now)} after ${forms[least]}`);
+        least = at;
+      }
+      assert.ok(least >= widest, `text ${text}: the widest bar says ${forms[least]}`);
     }
   }
-  assert.equal(met.size, 3, `every form is met: ${[...met].join()}`);
-  await page.textSize(16);
 });
 
 phone.scene("a row of the panel opens another page, and the panel leaves from where it hung", async () => {
@@ -274,9 +276,9 @@ phone.scene("in a low window the panel takes the room between the bar and the fo
 });
 
 phone.scene("a panel under the bar at a phone's width and at a desk's, in both themes, and with text twice as large", async () => {
-  const shoot = async (name: string, size: readonly [number, number], scheme: "light" | "dark"): Promise<void> => {
+  const shoot = async (name: string, size: readonly [number, number], scheme: "light" | "dark", text = 16): Promise<void> => {
     await page.colorScheme(scheme);
-    await open(size);
+    await open(size, text);
     await turn("Change what is said");
     await page.screenshot(join(PICTURES, `bar-${name}.png`));
     await turn("Change the tabs");
@@ -293,7 +295,5 @@ phone.scene("a panel under the bar at a phone's width and at a desk's, in both t
     await shoot(`phone${suffix}`, PHONE, scheme);
     await shoot(`desk${suffix}`, DESK, scheme);
   }
-  await page.textSize(32);
-  await shoot("narrow-large", NARROW, "light");
-  await page.textSize(16);
+  await shoot("narrow-large", NARROW, "light", 32);
 });
