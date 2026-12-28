@@ -7,10 +7,10 @@ use std::time::{Duration, Instant};
 
 use clocked::{Clock, Runner, Timed};
 use prosopon_balancingpole::belief::{Estimate, Met, Seen};
-use prosopon_balancingpole::link::Weather;
 use prosopon_balancingpole::parts::Push;
+use prosopon_balancingpole::play::troubles;
 use prosopon_balancingpole::reading::{Pair, Reading};
-use prosopon_balancingpole::toy::{Move, Toy, Trouble, Who};
+use prosopon_balancingpole::toy::{Move, Toy};
 use prosopon_balancingpole::world::{Body, Cart, Motor, Pole, Truth};
 use scene::Time;
 
@@ -79,37 +79,11 @@ fn turn(estimate: &mut Estimate) {
     estimate.at(at(FULL));
 }
 
-/// The troubles that the page sets, for a minute.
-fn troubles() -> Timed<Move> {
-    let every = |every, first, who, trouble| {
-        (first..MINUTE as u64)
-            .step_by(every)
-            .map(move |ms| (ms, Move::To(who, trouble)))
-    };
-    let once = MINUTE;
-    every(once, 0, Who::Angle, Trouble::Drift(38))
-        .chain(every(once, 0, Who::Picture, Trouble::Drift(-100)))
-        .chain(every(once, 0, Who::Push, Trouble::Drift(62)))
-        .chain(every(
-            900,
-            400,
-            Who::Picture,
-            Trouble::Way(Weather::Hold(120)),
-        ))
-        .chain(every(
-            1300,
-            700,
-            Who::Picture,
-            Trouble::Way(Weather::Lose(2)),
-        ))
-        .chain(every(1100, 900, Who::Push, Trouble::Miss(5)))
-        .chain(every(3000, 1500, Who::Chooser, Trouble::Miss(2)))
-        .collect()
-}
-
 /// The time of each turn of the whole toy in the page's minute, the shortest first.
 fn minute() -> Vec<Duration> {
-    let troubles = troubles();
+    let troubles: Timed<Move> = (0..MINUTE as u64)
+        .flat_map(|ms| troubles(ms).map(move |trouble| (ms, trouble)))
+        .collect();
     let runs: [Vec<Duration>; 5] = from_fn(|_| {
         let mut toy = Toy::new(Body {
             cart: Cart {

@@ -32,6 +32,14 @@ const TROUBLES: [(u64, u64, Who, Trouble); 7] = [
     (3000, 1500, Who::Chooser, Trouble::Miss(2)),
 ];
 
+/// The troubles that the page sets in its millisecond `ms`.
+pub fn troubles(ms: u64) -> impl Iterator<Item = Move> {
+    TROUBLES
+        .iter()
+        .filter(move |&&(every, at, ..)| ms % every == at)
+        .map(|&(_, _, who, trouble)| Move::To(who, trouble))
+}
+
 /// The picture shows a thing however old it is: that is what it is for.
 const ANY: f64 = f64::INFINITY;
 
@@ -121,12 +129,7 @@ impl Life {
 
     fn pass(&mut self, nanoseconds: u64) {
         for tick in self.clock.advance(nanoseconds).ticks {
-            self.moves.extend(
-                TROUBLES
-                    .iter()
-                    .filter(|&&(every, at, ..)| tick.n() % every == at)
-                    .map(|&(_, _, who, trouble)| Move::To(who, trouble)),
-            );
+            self.moves.extend(troubles(tick.n()));
             let shown = self.toy.step(tick, &self.moves);
             self.moves.clear();
             if shown.world.body.lies() {
