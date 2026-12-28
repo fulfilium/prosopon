@@ -224,14 +224,14 @@
             '';
           };
         };
-        typeset = pkgs.runCommand "prosopon-typeset" { } ''
-          mkdir -p $out/typst
-          cp ${typesetWasm}/web/typeset.js ${typesetWasm}/web/typeset_bg.wasm ${fonts}/*.ttf $out/typst/
-        '';
+        typeset = typesetWith typesetWasm;
         # The source field's page serves the compiler with the HTML export and the editor, and the fonts.
-        typesetSource = pkgs.runCommand "prosopon-typeset-source" { } ''
+        typesetSource = typesetWith typesetFullWasm;
+        # Links, so that a page does not hold a copy of the 20 MB module: the pages, and each new build of one, share it in the
+        # store and in the cache. `linked` is what they lead to.
+        typesetWith = module: pkgs.runCommand "prosopon-typeset" { passthru.linked = [ module fonts ]; } ''
           mkdir -p $out/typst
-          cp ${typesetFullWasm}/web/typeset.js ${typesetFullWasm}/web/typeset_bg.wasm ${fonts}/*.ttf $out/typst/
+          ln -s ${module}/web/typeset.js ${module}/web/typeset_bg.wasm ${fonts}/*.ttf $out/typst/
         '';
         assets = { counter = pkgs.emptyDirectory; balancingpole = pkgs.emptyDirectory; board = pkgs.emptyDirectory; example = pkgs.emptyDirectory; slides = typeset; viewer = typeset; source = typesetSource; tiles = pkgs.emptyDirectory; hosts = pkgs.emptyDirectory; gallery = pkgs.emptyDirectory; recipes = looks.warm; talk = pkgs.emptyDirectory; };
 
@@ -257,7 +257,7 @@
             runHook postBuild
           '';
           dontInstall = true;
-          allowedReferences = [ ];
+          allowedReferences = assets.${name}.linked or [ ];
           meta.description = "The Prosopon ${name} application's page and module, ready to serve";
         };
 
@@ -297,7 +297,7 @@
               cp ${wasm}/web/${module}.js ${wasm}/web/${module}_bg.wasm "$out/"
               cp ${prosopon-ts}/components.css "$out/components.css"
               cp ${./web/serve.mjs} "$out/serve.mjs"
-              cp -r --no-preserve=mode ${assets}/. "$out/"
+              cp -rL --no-preserve=mode ${assets}/. "$out/"
               bash ${./web/preload.sh} "$out"
               runHook postBuild
             '';
