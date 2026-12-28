@@ -329,7 +329,7 @@ pub enum On {
     Files,
     /// A click inside on an element carrying `data-intent`, reported as that intent's words.
     Intent,
-    /// A click, reported as the [`Moment`] the finger or the key went down.
+    /// A click, reported as its [`Moment`].
     Press,
     /// The finger or the key going down, reported as that [`Moment`].
     Down,
@@ -396,10 +396,11 @@ impl On {
     }
 }
 
-/// When a press with a time acts. The time is that of the finger or the key going down in both.
+/// When a press with a time acts. Its time is the instant of the act.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum When {
-    /// At the click, as any button: a finger that slides off takes it back.
+    /// At the click, as any button: a finger that slides off takes it back. Its time is the click's: a finger or Space
+    /// leaving, Enter or a named shortcut going down.
     Release,
     /// As the finger comes down, for a control that is played: nothing takes it back, and a scroll that starts on it
     /// presses it. Each finger that lands presses.
@@ -434,7 +435,7 @@ pub enum Listener<M> {
     Files(Handler<Vec<Picked>, M>),
     /// The intent a click inside it named makes this message.
     Intent(Handler<String, M>),
-    /// A button's act with the instant it was pressed.
+    /// A button's act with the instant at which it acts.
     Press(When, Handler<Moment, M>),
 }
 
@@ -1190,7 +1191,7 @@ impl<M> El<M> {
         self
     }
 
-    /// The element's act, told the instant it was pressed. It takes the place of a `click`.
+    /// The element's act, told the instant at which it acts, as `when` says. It takes the place of a `click`.
     #[must_use]
     pub fn press<D: Clone + Eq + 'static>(self, when: When, data: D, f: fn(D, Moment) -> M) -> Self
     where

@@ -1,5 +1,5 @@
-// A button's act with its time: the instant the finger or the key went down, which the click that follows no longer says.
-// `press` acts at the click, as any button; `down` acts as the finger comes down.
+// A button's act with its time: the instant at which it acts. `press` acts at the click, as any button, and says the
+// click's instant; `down` acts as the finger comes down, and says that instant.
 
 import control from "./control"
 import layers from "./layers"
@@ -7,7 +7,6 @@ import layers from "./layers"
 export type PressOn = "press" | "down"
 
 const activates = (ev: KeyboardEvent): boolean => ev.key === "Enter" || ev.key === " "
-const main = (ev: PointerEvent): boolean => ev.isPrimary && ev.button === 0
 
 // The wall clock's milliseconds at an event, from how long ago it was: `timeStamp` alone counts from the page's start on
 // a clock that a sleeping device may stop.
@@ -110,16 +109,8 @@ export function pressed(e: Element, on: PressOn, say: (moment: number) => void):
     // A click that no pointer and no key made is a screen reader's.
     hear("click", ev => void (ev.detail === 0 && say(moment(ev.timeStamp))))
   } else {
-    // A click says by its `detail` whether a pointer made it. A screen reader's click has neither, and is its own moment.
-    let finger: number | null = null
-    let key: number | null = null
-    hear("pointerdown", ev => void (main(ev) && (finger = ev.timeStamp)))
-    hear("keydown", ev => void (activates(ev) && !ev.repeat && (key = ev.timeStamp)))
-    hear("blur", () => (key = null))
-    hear("click", ev => {
-      say(moment((ev.detail > 0 ? finger : key) ?? ev.timeStamp))
-      finger = key = null
-    })
+    // Also Space's click, which comes as the key comes up.
+    hear("click", ev => say(moment(ev.timeStamp)))
   }
   return () => until.abort()
 }
