@@ -11,6 +11,7 @@ pub mod effect;
 pub mod held;
 pub mod input;
 pub mod kept;
+pub mod letters;
 pub mod never;
 pub mod opened;
 pub mod reply;

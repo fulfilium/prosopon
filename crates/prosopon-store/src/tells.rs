@@ -14,7 +14,7 @@ use crate::server::{Posted, Stored, Value};
 use crate::shelf::{Folded, Recorded};
 
 /// What a page sends: its letter, and the readings it asks for.
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct Sent {
     pub(crate) letter: Posted,
     readings: Vec<String>,
@@ -23,8 +23,8 @@ pub struct Sent {
 impl Sent {
     /// # Errors
     /// The body is not a send.
-    pub fn read(body: &str) -> Result<Self, String> {
-        serde_json::from_str(body).map_err(|error| error.to_string())
+    pub fn read(body: &[u8]) -> Result<Self, String> {
+        serde_json::from_slice(body).map_err(|error| error.to_string())
     }
 
     /// The writes sent, each as its text.

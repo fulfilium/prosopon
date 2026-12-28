@@ -402,7 +402,7 @@ impl<R: Recorded, P: Proves, J: Judges<R, P>> Office<R, P, J> {
     /// # Errors
     /// The body is not a send, or its texts have no honest reading.
     pub fn send(&mut self, from: &P::Sender, body: &str) -> Result<String, String> {
-        let sent = Sent::read(body)?;
+        let sent = Sent::read(body.as_bytes())?;
         self.receive(from, sent.prints().iter().cloned())?;
         serde_json::to_string(&self.tell(&To::Writer(&sent, sent.names().collect()))?)
             .map_err(|error| error.to_string())

@@ -9,6 +9,7 @@ pub mod ask;
 pub mod bounds;
 pub mod covers;
 pub mod fetch;
+pub mod keeper;
 pub mod list;
 pub mod names;
 pub mod note;

@@ -11,6 +11,7 @@ use prodrome::schema::both::Both;
 use prodrome::schema::side::Side;
 use proptest::collection::vec;
 use proptest::prelude::*;
+use prosopon::letters::{Answered, Letter};
 use prosopon::{Device, Given, Line, Thing};
 use prosopon_store::objects::History;
 use prosopon_store::office::{Asks, Office};
@@ -19,11 +20,11 @@ use prosopon_store::run::Run;
 use prosopon_store::server::{Gives, SERVER, Says, Server, Stored, genesis};
 use prosopon_store::shelf::{Folded, Recorded, Shelf};
 use prosopon_store::tells::{Readings, Sent};
-use prosopon_store::thread::{Letter, Reply, Thread};
-use viewtree::Parts;
+use prosopon_store::thread::Thread;
 use viewtree::live::{Heard, Live, Msg, Slot, Source, Spoken, Syncing, Telling};
 use viewtree::replica::Computes;
 use viewtree::state::{Holder, Part, Said, Writers};
+use viewtree::{Answer, Parts};
 
 type Kind = Composed<Todo>;
 
@@ -167,7 +168,8 @@ struct World {
 
 fn thread(run: u8, device: &Device) -> Thread<Titles> {
     let readings = Readings::default().reading::<Titles>("titles");
-    Thread::open(&vocabulary(), writer(run), &begins(), device, readings).expect("opens")
+    let store = Shelf::open(&vocabulary(), writer(run), &begins(), device).expect("opens");
+    Thread::new(store, readings)
 }
 
 fn page(run: u8, device: &Device) -> Page {
@@ -342,8 +344,10 @@ impl World {
                     let body =
                         serde_json::json!({ "letter": posted, "readings": readings }).to_string();
                     self.letters += 1;
-                    self.thread
-                        .asked(Letter(self.letters), Sent::read(&body).expect("a send"));
+                    self.thread.asked(
+                        Letter(self.letters),
+                        Sent::read(body.as_bytes()).expect("a send"),
+                    );
                     page.asked = now.map(|now| (Letter(self.letters), now));
                 }
             }
@@ -357,9 +361,9 @@ impl World {
                 self.thread.heard(Spoken::Other(SERVER.to_owned(), heard));
             }
             self.had();
-            let answers = self.thread.answers().expect("the thread runs");
+            let answers = self.thread.answers();
             let still = answers.is_empty();
-            for Reply { letter, heard } in answers {
+            for Answered { letter, answer } in answers {
                 let page = self.pages.iter_mut().find(|page| {
                     page.asked
                         .as_ref()
@@ -367,10 +371,10 @@ impl World {
                 });
                 let page = page.expect("a letter let go is not answered");
                 page.asked = None;
-                let answer = match heard {
-                    Heard::Took(stored) => Heard::Took(Says::Server(stored)),
-                    Heard::Unreached => Heard::Unreached,
-                    other => panic!("{other:?}"),
+                let answer = match answer {
+                    Answer::Done { body } => Heard::Took(Says::Server(body)),
+                    Answer::Unreached => Heard::Unreached,
+                    Answer::Refused { words, .. } => panic!("{words}"),
                 };
                 page.live
                     .step(Msg::Heard(Spoken::Other(SERVER.to_owned(), answer)));

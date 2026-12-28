@@ -8,28 +8,18 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome::event::Hash;
 use prodrome::exchange::{Place, Report};
-use prodrome::schema::Schema;
-use prosopon::kept::{Device, Line, Thing};
+use prosopon::kept::{Line, Thing};
+use prosopon::letters::{Answered, Letter};
+use viewtree::Answer;
 use viewtree::live::{
     Fault, Heard, Live, Msg, Reach, Slot, Source, Spoken, Syncing, Telling, Unread,
 };
 use viewtree::subs::Subs;
 
-use crate::proof::{Proves, Session, Writer};
+use crate::proof::{Proves, Session};
 use crate::server::{Gives, SERVER, Says, Server, Stored, server};
 use crate::shelf::{Recorded, Shelf};
 use crate::tells::{Readings, Sent, To, tell};
-
-/// The letter of one page that waits for its answer, as the host names it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Letter(pub u32);
-
-/// What a page hears back on a letter.
-#[derive(Debug)]
-pub struct Reply {
-    pub letter: Letter,
-    pub heard: Heard<Stored, String>,
-}
 
 /// A store that several pages read.
 ///
@@ -43,23 +33,14 @@ pub struct Thread<R: Recorded + 'static, P: Proves + 'static = Session> {
 }
 
 impl<R: Recorded + 'static, P: Proves + 'static> Thread<R, P> {
-    /// The store that `opening` begins, as [`Shelf::open`] opens it, and the values that its pages can ask for.
-    ///
-    /// # Errors
-    /// Those of [`Shelf::open`].
-    pub fn open(
-        vocabulary: &<R::Kind as Schema>::Vocabulary,
-        writer: Writer<P::Key>,
-        opening: &Stored,
-        device: &Device,
-        readings: Readings<R, P>,
-    ) -> Result<Self, String> {
-        let shelf = Shelf::open(vocabulary, writer, opening, device)?;
-        Ok(Self {
-            live: Live::start(shelf),
+    /// `store`, and the values that its pages can ask for.
+    #[must_use]
+    pub fn new(store: Shelf<R, P, Server>, readings: Readings<R, P>) -> Self {
+        Self {
+            live: Live::start(store),
             readings,
             held: BTreeMap::new(),
-        })
+        }
     }
 
     /// The lines to the device and to the server. The person acts on a page, so an end of a wait and an Undo are not here.
@@ -96,24 +77,23 @@ impl<R: Recorded + 'static, P: Proves + 'static> Thread<R, P> {
         self.held.remove(&letter);
     }
 
-    /// The letters that can be answered now. They are held no more.
-    ///
-    /// # Errors
-    /// What is held has no honest reading, or the store failed before.
-    pub fn answers(&mut self) -> Result<Vec<Reply>, String> {
-        let mut answers = Vec::new();
-        for (letter, sent) in &self.held {
-            if let Some(heard) = self.answer(sent)? {
-                answers.push(Reply {
+    /// The letters that can be answered now. They are held no more. A store that failed refuses each of them in its words.
+    pub fn answers(&mut self) -> Vec<Answered<Stored>> {
+        let held = self.held.iter();
+        let answers: Vec<Answered<Stored>> = held
+            .filter_map(|(letter, sent)| {
+                Some(Answered {
                     letter: *letter,
-                    heard,
-                });
-            }
-        }
-        for Reply { letter, .. } in &answers {
+                    answer: self
+                        .answer(sent)
+                        .unwrap_or_else(|words| Some(closed(words)))?,
+                })
+            })
+            .collect();
+        for Answered { letter, .. } in &answers {
             self.held.remove(letter);
         }
-        Ok(answers)
+        answers
     }
 
     /// Whether the server is asked now.
@@ -126,7 +106,7 @@ impl<R: Recorded + 'static, P: Proves + 'static> Thread<R, P> {
     }
 
     /// The answer to `sent`, or none while there is nothing to say to it.
-    fn answer(&self, sent: &Sent) -> Result<Option<Heard<Stored, String>>, String> {
+    fn answer(&self, sent: &Sent) -> Result<Option<Answer<Stored>>, String> {
         let store = self.live.store()?;
         let refused = store.refuses(sent);
         let place = store.told();
@@ -134,20 +114,30 @@ impl<R: Recorded + 'static, P: Proves + 'static> Thread<R, P> {
         if heard != place.at || !refused.is_empty() || self.readings.asked(sent) {
             return store
                 .tells(sent, refused, &self.readings)
-                .map(Heard::Took)
-                .map(Some);
+                .map(|body| Some(Answer::Done { body }));
         }
         if self.speaks() {
             return Ok(None);
         }
         Ok(match self.live.other(SERVER)? {
             Reach::Failed(Fault::Refused(words)) | Reach::Trying(Fault::Refused(words)) => {
-                (!sent.prints().is_empty()).then_some(Heard::Refused(words))
+                (!sent.prints().is_empty()).then(|| closed(words))
             }
             Reach::Failed(Fault::Away | Fault::Garbled)
-            | Reach::Trying(Fault::Away | Fault::Garbled) => Some(Heard::Unreached),
+            | Reach::Trying(Fault::Away | Fault::Garbled) => Some(Answer::Unreached),
             Reach::Here => None,
         })
+    }
+}
+
+// By hand: a derive would ask the markers `R` and `P` themselves to be `Clone`.
+impl<R: Recorded + 'static, P: Proves + 'static> Clone for Thread<R, P> {
+    fn clone(&self) -> Self {
+        Self {
+            live: self.live.clone(),
+            readings: self.readings.clone(),
+            held: self.held.clone(),
+        }
     }
 }
 
@@ -189,6 +179,11 @@ impl<R: Recorded, P: Proves> Shelf<R, P, Server> {
             &To::Writer(sent, refused),
         )
     }
+}
+
+/// The answer to a letter that is not taken, for the reason in `words`.
+pub(crate) fn closed<B>(words: String) -> Answer<B> {
+    Answer::Refused { status: 403, words }
 }
 
 /// The number of the newest letter of `run` that the writer of `report` had heard. It is 0 where there was none.

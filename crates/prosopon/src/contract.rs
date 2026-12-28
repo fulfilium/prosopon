@@ -5,6 +5,7 @@ use ts_rs::TS;
 use viewtree::Text;
 use viewtree::contract::{declares_in, module};
 
+use crate::letters::{Answered, Asked, LetGo, Letter};
 use crate::{
     Behind, Device, Effect, Given, Input, Keeping, Line, Name, Named, Never, Nothing, Politeness,
     Reply, Root, Sub, Thing, ToastKind, Unsigned, Waits,
@@ -12,7 +13,7 @@ use crate::{
 
 /// Each declaration, which names no type but those that follow it, its own parameters and the
 /// view tree's.
-fn declared() -> [String; 19] {
+fn declared() -> [String; 23] {
     [
         Never::decl(),
         Behind::decl(),
@@ -26,6 +27,10 @@ fn declared() -> [String; 19] {
         Unsigned::decl(),
         Given::decl(),
         Line::decl(),
+        Letter::decl(),
+        Asked::decl(),
+        LetGo::decl(),
+        Answered::<String>::decl(),
         Reply::<String, String>::decl(),
         Sub::<String, String>::decl(),
         Waits::<String, String>::decl(),
