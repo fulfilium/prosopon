@@ -382,7 +382,7 @@ fn forgetting() -> Option<Node<Act>> {
     })
 }
 
-/// What the bar says of `count` changes that were refused.
+/// What the bar says of the changes that were refused.
 fn news(unkept: &[Lost]) -> News {
     let count = unkept.len();
     let (longest, shorter) = match count {
