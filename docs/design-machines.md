@@ -747,7 +747,8 @@ instead: `AudioContext.getOutputTimestamp()` says which sample left the speaker 
 page's clock, which is the pair that `scene::Time::across` takes (`contextTime` is in seconds, `performanceTime`
 in milliseconds), and an event carries its own moment, `event.timeStamp`, on that clock. Three details:
 
-- Take the moment of `pointerdown` or `keydown`. A `click` comes when the finger leaves.
+- Take the moment of the event that acts. A control that is played acts on `pointerdown` or `keydown`. A `click` comes
+  when the finger leaves, and until then the finger may slide off.
 - Without `getOutputTimestamp`, the time heard is `currentTime` less `outputLatency` (or `baseLatency`),
   read at the moment of the press.
 - Use one function from the page's moments to samples, for the stamp and for what the canvas draws. Then a
