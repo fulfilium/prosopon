@@ -8,6 +8,7 @@ import effects from "./effects"
 import names from "./names"
 import scroll from "./scroll"
 import stream from "./stream"
+import tokens from "./tokens"
 
 export namespace sources {
   type Send = (input: effects.Answering) => void
@@ -232,17 +233,43 @@ export namespace sources {
             from,
           )
 
-  // A press on the notice of an undoable write.
-  export type Undone = { readonly type: "Undo"; readonly ask: Handle }
+  // A press on the notice of an undoable write or of a write that waits, and the end of a wait's time.
+  export type Undone = { readonly type: "Undo" | "Waited"; readonly ask: Handle }
 
-  // The sources of a page that writes, as `listen` takes them: what serves each holder of its store, and the notice of its
-  // newest undoable write, which `toast` draws for as long as the source stands and the notice lasts.
+  // The wait of a write before it goes out. Its time and its notice begin once the page is in view. A page that is put
+  // away may never run again, so then the wait is over.
+  const waits = (toast: effects.Ports["toast"], { words, ms }: Extract<Source<never>, { readonly type: "Waits" }>, ask: Handle, send: (input: Undone) => void, root: HTMLElement): (() => void) => {
+    const over = (): void => send({ type: "Waited", ask })
+    const begun = (): (() => void) => {
+      const withdraw = effects.notice(toast, words, "Polite", { label: "Undo", onClick: () => send({ type: "Undo", ask }), lasts: ms }, root)
+      const timer = setTimeout(over, ms)
+      return () => (clearTimeout(timer), withdraw())
+    }
+    let running = document.visibilityState === "visible" ? begun() : undefined
+    const turned = (): void => {
+      if (running === undefined) running = begun()
+      else over()
+    }
+    document.addEventListener("visibilitychange", turned)
+    return () => (document.removeEventListener("visibilitychange", turned), running?.())
+  }
+
+  // The sources of a page that writes, as `listen` takes them: what serves each holder of its store, the notice of its
+  // newest undoable write, which `toast` draws for as long as the source stands and the notice lasts, and each wait.
   export const holders =
     <L>(holds: (holder: Holder) => Holds<L>, toast: effects.Ports["toast"]) =>
-    (slot: Handle, source: Source<L>, send: (input: Stored | Undone) => void, at: { readonly root: HTMLElement }): (() => void) =>
-      source.type === "Undo"
-        ? effects.notice(toast, source.words, "Polite", { label: "Undo", onClick: () => send({ type: "Undo", ask: slot }) }, at.root)
-        : holds(source.holder)(source, slot, send)
+    (slot: Handle, source: Source<L>, send: (input: Stored | Undone) => void, at: { readonly root: HTMLElement }): (() => void) => {
+      switch (source.type) {
+        case "Undo":
+          return effects.notice(toast, source.words, "Polite", { label: "Undo", onClick: () => send({ type: "Undo", ask: slot }), lasts: tokens.ms("--m-toast") }, at.root)
+        case "Waits":
+          return waits(toast, source, slot, send, at.root)
+        case "Send":
+        case "Listen":
+        case "Wait":
+          return holds(source.holder)(source, slot, send)
+      }
+    }
 
   // The sources of a page whose store is a server at `path`.
   export const page = <L>(path: string, toast: effects.Ports["toast"], from?: Store) => {

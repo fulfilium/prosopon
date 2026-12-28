@@ -22,12 +22,24 @@ test("an aside waits out an act's time, the newest aside wins, and what waited s
   assert.equal(said(t), undefined)
 })
 
-test("an act replaces what shows, and a notice offered after its time begins afresh", () => {
-  let t = toast.step(toast.HIDDEN, { type: "Offered", notice: act("first"), at: 0 }, DWELL)
+test("an act covers what shows, and a notice offered after its time begins afresh", () => {
+  const plain: toast.Notice = { type: "Act", message: "refused" }
+  let t = toast.step(toast.HIDDEN, { type: "Offered", notice: plain, at: 0 }, DWELL)
   t = toast.step(t, { type: "Offered", notice: act("second"), at: 10 }, DWELL)
   assert.equal(said(t), "second")
+  assert.equal(said(toast.step(t, { type: "Ended", at: 20 }, DWELL)), undefined)
   t = toast.step(t, { type: "Offered", notice: aside("late"), at: 10 + DWELL + 1 }, DWELL)
   assert.equal(said(t), "late")
+})
+
+test("a button that another act covers comes back for the time that is left of it, and not after it", () => {
+  const offered = (t: toast.T, notice: toast.Notice, at: number): toast.T => toast.step(t, { type: "Offered", notice, at }, DWELL)
+  const two = offered(offered(toast.HIDDEN, act("first"), 0), act("second"), 10)
+  const back = toast.step(two, { type: "Ended", at: 20 }, DWELL)
+  assert.equal(said(back), "first")
+  assert.equal(back.type === "Act" && back.shown.until, DWELL)
+  assert.equal(said(toast.step(back, { type: "Ended", at: DWELL }, DWELL)), undefined)
+  assert.equal(said(toast.step(two, { type: "Ended", at: 10 + DWELL }, DWELL)), undefined)
 })
 
 test("a withdrawn notice takes down itself alone, and lets the aside behind it be shown", () => {
@@ -35,5 +47,7 @@ test("a withdrawn notice takes down itself alone, and lets the aside behind it b
   const held = toast.step(toast.step(toast.HIDDEN, { type: "Offered", notice: first, at: 0 }, DWELL), { type: "Offered", notice: aside("moved"), at: 5 }, DWELL)
   assert.equal(said(toast.step(held, { type: "Withdrawn", notice: first, at: 10 }, DWELL)), "moved")
   const second = toast.step(held, { type: "Offered", notice: act("first"), at: 10 }, DWELL)
-  assert.equal(toast.step(second, { type: "Withdrawn", notice: first, at: 20 }, DWELL), second)
+  const alone = toast.step(second, { type: "Withdrawn", notice: first, at: 20 }, DWELL)
+  assert.equal(said(alone), "first")
+  assert.equal(said(toast.step(alone, { type: "Ended", at: 30 }, DWELL)), "moved")
 })

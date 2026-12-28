@@ -65,7 +65,7 @@ pub use scene::Share;
 pub use senses::{heard_news, heard_only, seen_only};
 pub use sentence::{Sentence, Telling, link, sentence};
 pub use settle::Settle;
-pub use sheet::{Seat, Sheet};
+pub use sheet::{Edge, Seat, Sheet};
 pub use shell::{Back, Bar, Body, Write, page};
 pub use talk::{By, Message, Reached, talk};
 pub use title::{Time, Title};

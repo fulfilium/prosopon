@@ -289,7 +289,7 @@ fn syncing(runtime: &Running) -> Option<Syncing<Vec<Entry>>> {
         .get(&Slot::<Infallible>::Live(live::Slot::Store(record())))?
     {
         Source::Store(telling) => Some(telling.syncing.clone()),
-        Source::Undo(_) => None,
+        Source::Undo(_) | Source::Waits(_) => None,
     }
 }
 

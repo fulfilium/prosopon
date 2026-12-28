@@ -167,6 +167,7 @@ test("this device keeps a letter before it signs it, and signs also what it had 
     const kept: Parameters<typeof line.kept>[0] = {
       held: { type: "Barred" },
       keep: roots => (order.push(`keep ${roots.map(({ thing }) => thing.thing).join()}`), Promise.resolve(keeping)),
+      replace: () => Promise.resolve("Kept"),
       hear: () => () => {},
     }
     const signs: device.Signer = { ...signer, sign: given => (order.push("sign"), signer.sign(given)) }
@@ -177,6 +178,49 @@ test("this device keeps a letter before it signs it, and signs also what it had 
     assert.deepEqual(heard.slice(1), [{ type: "Signed", things: ["(k)"] }, keeping === "Kept" ? { type: "Took", things: ["a"] } : "Unkept"])
     stop()
   }
+})
+
+test("this device replaces a root also when it has no room for what it is given beside it, and nobody else is asked to", async () => {
+  const replaces: Given = { type: "Replace", root: "mark", by: [{ thing: { name: "a", thing: "a" }, whose: "Person", rests: [], instead: [] }] }
+  const letter = [root("b"), replaces]
+  const asked: unknown[] = []
+  const kept: Parameters<typeof line.kept>[0] = {
+    held: { type: "Barred" },
+    keep: () => Promise.resolve("NoRoom"),
+    replace: all => (asked.push(...all), Promise.resolve("Kept")),
+    hear: () => () => {},
+  }
+  const heard: unknown[] = []
+  const stop = line.kept(kept, signer)({ type: "Send", letter, readings: [] }, 1 as never, input => heard.push(said(input)))
+  await settled()
+  assert.deepEqual(asked, [replaces])
+  assert.equal(heard.at(-1), "Unkept")
+  stop()
+
+  const posts: (readonly string[])[] = []
+  const other = line.of({ post: things => (posts.push(things), Promise.resolve({ type: "Done" })), listen: ear => (ear.opened([]), () => {}) }, signer)
+  const end = other({ type: "Send", letter, readings: [] }, 1 as never, () => {})
+  await settled()
+  assert.deepEqual(posts, [["b"]])
+  end()
+})
+
+test("this device tells what came apart from what it holds no more", async () => {
+  let more: Parameters<device.T["hear"]>[0] = () => {}
+  const kept: Parameters<typeof line.kept>[0] = {
+    held: { type: "Clearable", things: ["mark"] },
+    keep: () => Promise.resolve("Kept"),
+    replace: () => Promise.resolve("Kept"),
+    hear: tells => ((more = tells), () => {}),
+  }
+  const heard: unknown[] = []
+  const stop = line.kept(kept, signer)({ type: "Listen" }, 1 as never, input => heard.push(said(input)))
+  await settled()
+  heard.length = 0
+  more({ things: ["a"], gone: ["mark"], whose: "Person" })
+  more({ things: [], gone: ["a"], whose: "Person" })
+  assert.deepEqual(heard, [{ type: "Heard", things: ["a"] }, { type: "Gone", names: ["mark"] }, { type: "Gone", names: ["a"] }])
+  stop()
 })
 
 // In every order of a few steps, with a holder that refuses each letter.

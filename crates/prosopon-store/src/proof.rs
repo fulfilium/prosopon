@@ -3,15 +3,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use ed25519_dalek::{Signer as _, SigningKey};
 use prodrome::dag::Dag;
 use prodrome::event::{Actor, Envelope, Hash, seal_hash};
-use prodrome::exchange::Letter;
 use prodrome::genesis::Genesis;
-use prodrome::literal::codec::Literal as _;
-use prodrome::literal::{ProdromeError, print_literal};
+use prodrome::literal::ProdromeError;
 use prodrome::schema::Schema;
-use prodrome::sign::{Checks, KeyAdded, Proof, PublicKey, Registrar, Secret};
+use prodrome::sign::{self, Checks, KeyAdded, Proof, PublicKey, Registrar, Secret};
 use prodrome::snapshot::{Attestation, attest};
 use prosopon::kept::{Thing, Unsigned};
 
@@ -225,12 +222,8 @@ impl Proves for Signed {
     }
 
     fn unsigned(keys: &Keys, name: &Hash) -> Option<Unsigned> {
-        let (name, key) = (name.to_hex(), &keys.key);
-        Some(Unsigned {
-            says: format!("prodrome object {name}"),
-            before: format!("Signed(object='{name}', key='{key}', signature='"),
-            after: "')".to_owned(),
-        })
+        let unsigned = sign::Signed::unsigned(*name, keys.key.clone());
+        Some(told(&unsigned))
     }
 
     fn signature<E: Schema>(secret: &Keys<Secret>, name: &Hash) -> Option<Envelope<E>> {
@@ -299,40 +292,42 @@ impl Proves for Signed {
         objects.wrote(name, event)
     }
 
-    /// Where the history has more than `TIPS` tips, a snapshot covers them.
+    /// Where the history has more than `TIPS` tips, a snapshot covers them. What waits is not among them: a snapshot over a
+    /// write that is taken back would go with it.
     fn covers<E: Schema>(objects: &mut Objects<E, Self>) -> Result<(), ProdromeError> {
-        if objects.history().tips().len() > TIPS
-            && let Attestation::Fresh(snapshot) = attest(objects.history(), *objects.genesis())?
+        let open = objects.open();
+        if open.tips().len() > TIPS
+            && let Attestation::Fresh(snapshot) = attest(&open, *objects.genesis())?
         {
-            objects.say(Envelope::Snapshot(snapshot));
+            let snapshot = Envelope::Snapshot(snapshot);
+            drop(open);
+            objects.say(snapshot);
         }
         Ok(())
     }
 }
 
-/// `letter`, whose report `key` has to sign for the holder of `reader`.
-pub(crate) fn unsigned_letter(letter: &Letter, key: &PublicKey, reader: &PublicKey) -> Unsigned {
-    let report = print_literal(&letter.report.to_value());
-    let prints = print_literal(&letter.prints.to_value());
+/// `unsigned` in the words of the device's line.
+pub(crate) fn told(unsigned: &sign::Unsigned) -> Unsigned {
     Unsigned {
-        says: format!("prodrome report {reader} {report}"),
-        before: format!("Letter(report=SignedReport(report={report}, key='{key}', signature='"),
-        after: format!("'), prints={prints})"),
+        says: unsigned.says().to_owned(),
+        before: unsigned.before().to_owned(),
+        after: unsigned.after().to_owned(),
     }
 }
 
 /// The thing that `unsigned` is once `secret` has signed it, in a program that has the secret itself.
 ///
 /// # Errors
-/// The secret's seed has no reading, which is a mistake of its maker.
+/// `unsigned` says neither an object nor a report, so no shelf made it.
 pub fn signed(unsigned: &Unsigned, secret: &Secret) -> Result<Thing, String> {
-    let seed = secret.expose_seed();
-    let digits = seed.as_bytes().chunks(2);
-    let bytes = digits.map(|two| u8::from_str_radix(&String::from_utf8_lossy(two), 16));
-    let bytes: Vec<u8> = bytes.collect::<Result<_, _>>().map_err(|e| e.to_string())?;
-    let key = SigningKey::try_from(bytes.as_slice()).map_err(|e| e.to_string())?;
-    let signature = key.sign(unsigned.says.as_bytes()).to_bytes();
-    Ok(unsigned.with(&signature.map(|byte| format!("{byte:02x}")).concat()))
+    let Unsigned {
+        says,
+        before,
+        after,
+    } = unsigned.clone();
+    let unsigned = sign::Unsigned::new(says, before, after).map_err(|e| e.to_string())?;
+    Ok(secret.complete(&unsigned).into())
 }
 
 /// The person who writes, and how this program speaks for them: `K` is what it proves their writes with.

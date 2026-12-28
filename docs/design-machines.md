@@ -287,9 +287,10 @@ N>`, filled by whoever hears the port, and the writer's memory holds `Sends<T, N
 the count popped as the port last told it (`Write::popped` counts it). That count is late and never too
 high. Then every value sent has a place, and the reader pops what was sent, in order. `reserve` gives a
 `Permission` or nothing, and the bytes of a message come only out of a permission. The count is
-cumulative, so hearing one twice, or missing one before a later one, changes nothing. A *latest* across
-a port is the same with N = 1: the writer makes its value when it has the permission, so what it sends is
-the latest, and one message at most is on its way.
+cumulative, so hearing one twice, or missing one before a later one, changes nothing. A *latest* across a
+port has the same permission with N = 1: one message at most is on its way. It is a type of its own, `Tells`,
+because `Sends` holds no value: the writer must also know that there is a newer value than the one it sent,
+and which value an answer is about. [threads.md, "The newest value"](threads.md#the-newest-value), has the rest.
 
 `Sends` is not a `Write` of one more kind. `Write<C, _>` takes a `Tick<C>`, which only a runner makes, and
 a page's program has none; and a page's model is cloned, where a `Write` is the one writer of its ring.

@@ -15,7 +15,7 @@ use viewtree::replica::{Joined, Store as _};
 use viewtree::state::Holder;
 
 use crate::objects::Objects;
-use crate::proof::{Keys, Signed, Writer, signed, unsigned_letter};
+use crate::proof::{Keys, Signed, Writer, signed, told};
 use crate::run::Run;
 use crate::shelf::{Believes, Heard, Recorded, Shelf, Told, object};
 
@@ -307,7 +307,7 @@ impl Believes<Signed> for People {
             strangers.map(|(key, stranger)| (stranger.by.clone(), key, &stranger.exchange));
         for (by, key, exchange) in others.chain(strangers) {
             let letter = exchange.letter(&offered, self.limit).map_err(words)?;
-            let unsigned = letter.map(|letter| unsigned_letter(&letter, me, key));
+            let unsigned = letter.map(|letter| told(&letter.unsigned(me.clone(), key)));
             let letters = letters.entry(by).or_default();
             letters.extend(unsigned.map(Given::Unsigned));
         }
@@ -368,6 +368,8 @@ impl Believes<Signed> for People {
             }
             // Only the device signs for this person.
             Line::Signed { .. } => Ok(Joined::Took),
+            // Only the device says what it holds no more.
+            Line::Gone { .. } => Ok(Joined::Brought),
         }
     }
 }
@@ -438,7 +440,7 @@ fn pass<R: Recorded, S: Recorded>(
 ) -> Result<usize, String> {
     let letters = from.letters()?.remove(&to.me()).into_iter().flatten();
     let things = letters.filter_map(|given| match given {
-        Given::Root(_) => None,
+        Given::Root(_) | Given::Replace { .. } => None,
         Given::Unsigned(unsigned) => Some(signed(&unsigned, secret)),
     });
     let things: Vec<Thing> = things.collect::<Result<_, _>>()?;

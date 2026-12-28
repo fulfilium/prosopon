@@ -161,6 +161,8 @@ const rect = (selector: string): Promise<{ left: number; right: number; top: num
 
 app.scene("on a tiled page a notice stands in the tile it answers, and one that answers none covers no composer", async () => {
   await app.page.viewport(1440, 900);
+  // The scenes before this one left an Undo that lasts a minute.
+  await app.page.navigate("about:blank");
   await open("/note/1");
   // The tiles reach the window's bottom, so the composer is docked on the tab bar, and news still stands above it.
   assert.ok((await rect(".prosopon-tiled > .prosopon-tile:has(.handle)")).bottom >= 900, "the tile reaches the window's bottom");

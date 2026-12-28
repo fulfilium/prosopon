@@ -15,10 +15,13 @@ use prodrome::registers::{deps_for, fold};
 use prodrome::schema::Schema;
 use prodrome::sign::{Proof, PublicKey};
 use prosopon::kept::Unsigned;
+use viewtree::replica::End;
+use viewtree::state::Wait;
 
 use crate::covers::refusals;
 use crate::proof::{Proven, Proves, Signed, Writer};
 use crate::shelf::Recorded;
+use crate::waits::{Held, Stage, Waits};
 
 /// What one program holds of the store that `genesis` begins. An object is named by its bytes and taking is union, so
 /// two that have heard the same hold the same, in any order of arrival.
@@ -30,13 +33,15 @@ pub struct Objects<E: Schema, P: Proves> {
     none: Proven<E, P>,
     /// Every object, the refused ones too.
     held: Proven<E, P>,
-    /// `held` without the refused objects and what rests on them.
+    /// `held` without the refused objects, without the writes that the person took back, and without what rests on
+    /// either.
     history: Dag<E>,
     /// The greatest of the words that each object was refused in: the order of the refusals does not matter.
     refused: BTreeMap<Hash, String>,
     /// The objects held that this person says and that their key has not signed. They count here at once, and no other
     /// holder hears of them.
     unsigned: BTreeSet<Hash>,
+    waits: Waits,
 }
 
 impl<E: Schema, P: Proves> Clone for Objects<E, P> {
@@ -50,6 +55,7 @@ impl<E: Schema, P: Proves> Clone for Objects<E, P> {
             history: self.history.clone(),
             refused: self.refused.clone(),
             unsigned: self.unsigned.clone(),
+            waits: self.waits.clone(),
         }
     }
 }
@@ -66,6 +72,7 @@ impl<E: Schema, P: Proves> Objects<E, P> {
             history: Dag::from_iter([]),
             refused: BTreeMap::new(),
             unsigned: BTreeSet::new(),
+            waits: Waits::default(),
         }
     }
 
@@ -94,27 +101,69 @@ impl<E: Schema, P: Proves> Objects<E, P> {
         &self.history
     }
 
-    /// The history as another holder may hear of it: without what this person's key has not signed yet, and without what
-    /// rests on that.
+    /// The history as another holder may hear of it: without what waits and what nobody has signed yet, and without what
+    /// rests on either.
     pub(crate) fn offered(&self) -> Cow<'_, Dag<E>> {
-        if self.unsigned.is_empty() {
-            return Cow::Borrowed(&self.history);
+        let mut without = self.unsigned.clone();
+        if !without.is_empty() {
+            // Another key may have signed the object that says whose this key is.
+            for signed in self.held().held().filter_map(|(_, object)| signs(object)) {
+                without.remove(&signed);
+            }
         }
-        let mut offered = self.history.clone();
-        let unsigned = self.unsigned.iter();
-        offered.refuse(unsigned.map(|name| (*name, String::new())).collect());
-        Cow::Owned(offered.interior())
+        without.extend(self.waits.waiting());
+        self.without(without)
     }
 
-    /// What this person's key is to sign.
-    pub(crate) fn unsigned(&self) -> impl Iterator<Item = Unsigned> {
-        let names = self.unsigned.iter();
-        names.filter_map(|name| P::unsigned(&self.writer.key, name))
+    /// The history without what waits, and without what rests on that.
+    pub(crate) fn open(&self) -> Cow<'_, Dag<E>> {
+        self.without(self.waits.waiting())
+    }
+
+    fn without(&self, names: BTreeSet<Hash>) -> Cow<'_, Dag<E>> {
+        if names.is_empty() {
+            return Cow::Borrowed(&self.history);
+        }
+        let mut rest = self.history.clone();
+        rest.refuse(
+            names
+                .into_iter()
+                .map(|name| (name, String::new()))
+                .collect(),
+        );
+        Cow::Owned(rest.interior())
+    }
+
+    pub(crate) fn waits(&self) -> &Waits {
+        &self.waits
+    }
+
+    /// Changes what waits, and brings the history up to that.
+    pub(crate) fn wait(&mut self, change: impl FnOnce(&mut Waits)) {
+        let before = self.waits.back();
+        change(&mut self.waits);
+        if self.waits.back() != before {
+            self.rebuild();
+        }
+    }
+
+    /// What this person's key is to sign: nothing that can still be taken back.
+    pub(crate) fn unsigned(&self) -> Vec<Unsigned> {
+        let names = self.to_sign().into_iter();
+        names
+            .filter_map(|name| P::unsigned(&self.writer.key, &name))
+            .collect()
+    }
+
+    fn to_sign(&self) -> Vec<Hash> {
+        let open = self.open();
+        let names = self.unsigned.iter().copied();
+        names.filter(|name| open.get(name).is_some()).collect()
     }
 
     /// Signs what this person says, in a program that has the secret itself.
     pub(crate) fn sign(&mut self, secret: &P::Secret) {
-        for name in self.unsigned.clone() {
+        for name in self.to_sign() {
             if let Some(signature) = P::signature(secret, &name) {
                 self.hold(signature);
             }
@@ -177,17 +226,13 @@ impl<E: Schema, P: Proves> Objects<E, P> {
 
     /// Those of `arrived` that need a signature and have one, beside them or here.
     fn signed(&self, arrived: &BTreeMap<Hash, Envelope<E>>) -> BTreeSet<Hash> {
-        let signed = |object: &Envelope<E>| match object {
-            Envelope::Signed(signed) => Some(signed.object),
-            _ => None,
-        };
-        let beside: BTreeSet<Hash> = arrived.values().filter_map(signed).collect();
+        let beside: BTreeSet<Hash> = arrived.values().filter_map(signs).collect();
         let needs = arrived.iter().filter(|(_, object)| P::needs(object));
         let (mut has, lacks): (BTreeSet<Hash>, BTreeSet<Hash>) = needs
             .map(|(name, _)| *name)
             .partition(|name| beside.contains(name));
         if !lacks.is_empty() {
-            let here = self.held().held().filter_map(|(_, object)| signed(object));
+            let here = self.held().held().filter_map(|(_, object)| signs(object));
             has.extend(here.filter(|name| lacks.contains(name)));
         }
         has
@@ -277,11 +322,19 @@ impl<E: Schema, P: Proves> Objects<E, P> {
             self.grow(arrived);
         } else {
             self.hear(arrived);
-            let held = self.held().held();
-            self.history = held.map(|(name, object)| (*name, object.clone())).collect();
-            self.history.refuse(self.refused.clone());
-            self.history = self.history.interior();
+            self.rebuild();
         }
+    }
+
+    fn rebuild(&mut self) {
+        let back = self.waits.back();
+        let held = self.held().held();
+        self.history = held
+            .filter(|(name, _)| !back.contains(name))
+            .map(|(name, object)| (*name, object.clone()))
+            .collect();
+        self.history.refuse(self.refused.clone());
+        self.history = self.history.interior();
     }
 
     /// Every object that is held and refused, with the words, and each object that rests on one, in the same words.
@@ -312,6 +365,51 @@ impl<E: Schema, P: Proves> Objects<E, P> {
         at: u64,
         saw: impl IntoIterator<Item = Hash>,
     ) -> Result<Hash, String> {
+        let name = self.made::<R>(event, at, saw)?;
+        P::covers(self).map_err(|e| e.to_string())?;
+        Ok(name)
+    }
+
+    /// As [`Self::seal`] for each of `events`, and they wait under the mark that `mark` makes of their names. After an
+    /// error those that were written are as good as taken back.
+    pub(crate) fn seal_held<R: Recorded<Kind = E>>(
+        &mut self,
+        events: &[R::Event],
+        at: u64,
+        saw: &BTreeSet<Hash>,
+        wait: &Wait,
+        mark: impl FnOnce(&BTreeSet<Hash>) -> Hash,
+    ) -> Result<Hash, String> {
+        let mut writes = BTreeSet::new();
+        let made = events.iter().try_for_each(|event| {
+            writes.insert(self.made::<R>(event, at, saw.iter().copied())?);
+            Ok(())
+        });
+        let mark = mark(&writes);
+        let stage = match &made {
+            Ok(()) => Stage::Open,
+            Err::<(), String>(_) => Stage::Ended(End::Back),
+        };
+        let wait = wait.clone();
+        self.wait(|waits| {
+            let held = Held {
+                wait,
+                writes,
+                stage,
+            };
+            waits.begin(mark, held);
+        });
+        made?;
+        P::covers(self).map_err(|e| e.to_string())?;
+        Ok(mark)
+    }
+
+    fn made<R: Recorded<Kind = E>>(
+        &mut self,
+        event: &R::Event,
+        at: u64,
+        saw: impl IntoIterator<Item = Hash>,
+    ) -> Result<Hash, String> {
         let written = self.written()?;
         let instant = after(&written, self.writer.epoch.saturating_add(at))?;
         let own = written.iter().map(|own| own.name);
@@ -327,9 +425,7 @@ impl<E: Schema, P: Proves> Objects<E, P> {
         let mut nodes = self.history.nodes()?;
         nodes.retain(|node| saw.contains(node.name()));
         let deps = deps_for(&fold(&nodes), &store, &event)?;
-        let change = self.say(Envelope::Change(mk_change(self.genesis, deps, event)?));
-        P::covers(self)?;
-        Ok(change)
+        Ok(self.say(Envelope::Change(mk_change(self.genesis, deps, event)?)))
     }
 }
 
@@ -454,6 +550,20 @@ pub(crate) struct Written<'a, E> {
     pub(crate) name: Hash,
     pub(crate) ms: u64,
     pub(crate) event: &'a E,
+}
+
+/// What `object` is a signature of, if it is one.
+fn signs<E: Schema>(object: &Envelope<E>) -> Option<Hash> {
+    match object {
+        Envelope::Signed(signed) => Some(signed.object),
+        Envelope::Genesis(_)
+        | Envelope::Sealed { .. }
+        | Envelope::Woven { .. }
+        | Envelope::Change(_)
+        | Envelope::Snapshot(_)
+        | Envelope::KeyAdded(_)
+        | Envelope::KeyRevoked(_) => None,
+    }
 }
 
 /// The writes in `held` that are the person's own, in the order they were made in. Each comes after the writes it was

@@ -9,6 +9,7 @@ import announce from "./announce"
 import floor from "./floor"
 import type host from "./host"
 import scroll from "./scroll"
+import type toasts from "./toast"
 
 export namespace effects {
   type Common = Effect<Handle, never>
@@ -28,19 +29,17 @@ export namespace effects {
   // The input a handler sends: the answer to its effect's ask.
   export type Answering = Extract<Input<never, Handle, Handle, Handle>, { readonly type: "Answered" }>
 
-  export type Action = { readonly label: string; readonly onClick: () => void }
-
   // What the application gives the handlers: the box it asks, and the notices it draws.
   export type Ports = {
     readonly read: (path: string) => Promise<Answer>
     // What the box wrote for it is named with `writes.wrote`, so every page can tell which state holds it.
     readonly post: (path: string, body: unknown) => Promise<Answer>
     // Gives the function that withdraws the notice.
-    readonly toast: (words: string, action: Action | undefined, within: HTMLElement) => () => void
+    readonly toast: (words: string, action: toasts.Action | undefined, within: HTMLElement) => () => void
   }
 
   // A notice is drawn by `toast` and said to a screen reader. The function it gives withdraws what is drawn.
-  export const notice = (toast: Ports["toast"], words: string, politeness: Politeness, action: Action | undefined, within: HTMLElement): (() => void) => {
+  export const notice = (toast: Ports["toast"], words: string, politeness: Politeness, action: toasts.Action | undefined, within: HTMLElement): (() => void) => {
     announce.shared().say(words, politeness)
     return toast(words, action, within)
   }

@@ -109,6 +109,10 @@ impl Disclosure {
         &self.header
     }
 
+    pub(crate) fn body_id(&self) -> &str {
+        &self.body_id
+    }
+
     /// The button that names the region it opens. A layout puts the header's nodes in it, where it wants them.
     pub(crate) fn button<M: 'static>(&self, class: &'static str, flip: M) -> El<M> {
         let button = self

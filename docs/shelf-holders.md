@@ -327,10 +327,10 @@ same thing in each setting, a write's standing:
 
 ```text
 has       :  Holder -> Set Event
-standing  :  Event  -> Holder -> Said        Said = NotYet < Has < Refused, and of the device Kept = NotYet < Has
+standing  :  Event  -> Holder -> Said        Said = Waits < NotYet < Has < Refused, and of the device Kept = NotYet < Has
 ```
 
-`Standing` is the second function at one write. `kept`, `saved`, `arrived`, `refused` and `settled` are readings of it,
+`Waits` says that the write can still be taken back, so the holder was not told of it (`Update::held`). `Standing` is the second function at one write. `kept`, `saved`, `arrived`, `refused` and `settled` are readings of it,
 and no page writes one down. The answers of a holder join to the greater, so the order in which they come, and one that
 comes twice, change nothing.
 

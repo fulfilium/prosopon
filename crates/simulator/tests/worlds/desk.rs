@@ -20,9 +20,6 @@ use viewtree::live::{Source, Syncing, Telling};
 use viewtree::page::{Msg, Paged};
 use viewtree::state::KnownPart;
 
-/// How long an answer can be taken back, in ms.
-pub const WAIT: i64 = 10_000;
-
 /// Where a page is open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Who {
@@ -155,6 +152,7 @@ impl Listening for Hears {
         let store = |source: Source<Vec<Given>>| Listens::Store { source, way: () };
         let Telling { holder, syncing } = match self.0 {
             Source::Undo(undo) => return store(Source::Undo(undo)),
+            Source::Waits(wait) => return store(Source::Waits(wait)),
             Source::Store(telling) => telling,
         };
         let syncing = match syncing {

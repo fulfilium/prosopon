@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use components::stack::Named as _;
 use components::{
-    Action, Actions, Answered, Back, Body, Chosen, Disclosure, Empty, Field, Fold, Go, Heard,
+    Action, Actions, Answered, Back, Body, Chosen, Disclosure, Edge, Empty, Field, Fold, Go, Heard,
     Inset, Keyed, Opener, Said, Sheet, Tick, Tone, Typed, action_sheet, button, checkbox, chips,
     choice, column, entry, field, halves, item, label, list, numbered, page, row, rows, section,
 };
@@ -406,7 +406,7 @@ fn sheet(open: &str, over: Lifted) -> Sheet {
         open,
         fold,
         over.id().0,
-        Inset::NONE,
+        Edge::Foot(Inset::NONE),
         Opener::Page,
     )
 }

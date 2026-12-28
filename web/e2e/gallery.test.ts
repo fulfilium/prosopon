@@ -43,7 +43,7 @@ const photograph = async (file: string, size: readonly [number, number], scheme:
   await phone.page.waitFor(`document.querySelectorAll(".example").length > 0`);
   await phone.page.evaluate(`document.head.append(Object.assign(document.createElement("style"), { textContent: ${JSON.stringify(rules)} }))`);
   // What enters has come to rest; what turns while it waits goes on for ever.
-  await phone.page.waitFor(`document.getAnimations().every((a) => a.effect.getComputedTiming().iterations === Infinity)`);
+  await phone.page.still();
   const height = await phone.page.evaluate<number>(`document.documentElement.scrollHeight`);
   await hold();
   await phone.page.viewport(size[0], Math.max(size[1], height));
@@ -162,7 +162,7 @@ phone.scene("a bar goes to its new place and nothing else on the page moves", as
   await phone.page.viewport(PHONE[0], PHONE[1]);
   await phone.page.navigate(BASE);
   await phone.page.waitFor(`document.querySelectorAll(".prosopon-scale").length > 0`);
-  await phone.page.waitFor(`document.getAnimations().every((a) => a.effect.getComputedTiming().iterations === Infinity)`);
+  await phone.page.still();
   const moved = await phone.page.evaluate<{ part: number; others: number }>(`(async () => {
     const all = [...document.querySelectorAll(".example, .prosopon-item, .prosopon-item *")];
     const boxes = () => all.map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join(); });

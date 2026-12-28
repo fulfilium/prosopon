@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use prosopon::kept::{Given, Line};
 use prosopon::{Facts, Name, Root, Thing};
-use viewtree::replica::{Folds, Heads, Joined, Keeps, Own, Store};
-use viewtree::state::{Holder, ObjectKey, Part};
+use viewtree::replica::{End, Folds, Heads, Joined, Keeps, Own, Store};
+use viewtree::state::{Holder, ObjectKey, Part, Wait};
 
 /// Whether the device has a fact of the page's.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -114,6 +114,28 @@ impl<S: Store<Letter = Vec<Given>, Answer = Line>, F: Facts> Store for Alongside
         self.store.seal(event, at, saw)
     }
 
+    fn hold(
+        &mut self,
+        events: &[S::Event],
+        at: u64,
+        saw: &Heads,
+        wait: &Wait,
+    ) -> Result<ObjectKey, String> {
+        self.store.hold(events, at, saw, wait)
+    }
+
+    fn waits(&self) -> Vec<(ObjectKey, Wait)> {
+        self.store.waits()
+    }
+
+    fn end(&mut self, wait: &ObjectKey, end: End) -> Result<(), String> {
+        self.store.end(wait, end)
+    }
+
+    fn alone(&mut self) -> Result<(), String> {
+        self.store.alone()
+    }
+
     fn letters(&self) -> Result<BTreeMap<Holder, Vec<Given>>, String> {
         let mut letters = self.store.letters()?;
         letters
@@ -132,7 +154,8 @@ impl<S: Store<Letter = Vec<Given>, Answer = Line>, F: Facts> Store for Alongside
         match (from, answer) {
             (Holder::Device, Line::Opened { things } | Line::Heard { things }) => self.has(things),
             (Holder::Device, Line::Took { things }) => self.wrote(things),
-            (Holder::Device, Line::Signed { .. }) | (Holder::Other(_), _) => {}
+            // A fact goes only when another took its place, and that one came.
+            (Holder::Device, Line::Signed { .. } | Line::Gone { .. }) | (Holder::Other(_), _) => {}
         }
         Ok(joined)
     }

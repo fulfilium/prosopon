@@ -2,13 +2,14 @@
 // `data-layer` (its name) and `data-opener` (the `data-field` that had the focus before it, none for the page), as
 // `Sheet::drawn` does. The stack orders the layers, and this file does the two things it tells: Escape, a tap on the
 // scrim and a pull on the grabber (`pull.ts`) ask the head to shut itself, and a layer that has gone gives its focus
-// back. Tab stays inside the head.
+// back. Tab stays in the head and in what the head leaves free to press.
 
 import type { Opener, StackEvent, StackReading, StackTold } from "../wire/generated/components"
 import floor from "./floor"
 import focus from "./focus"
 import names from "./names"
 import pull from "./pull"
+import scroll from "./scroll"
 
 export namespace layers {
   // The stack the application's wasm exports through `export_machine!`, whose layer names are its own.
@@ -46,21 +47,27 @@ export namespace layers {
     else if (before instanceof HTMLElement) before.focus({ preventScroll: true })
   }
 
-  // Tab goes to the head alone: it stays inside the head's own controls.
-  const trap = (event: KeyboardEvent, root: HTMLElement): void => {
-    const list = focus.focusables(root)
-    const first = list[0]
-    const last = list[list.length - 1]
-    if (first === undefined || last === undefined) return void event.preventDefault()
+  // What stands at an edge of the window and is in no layer. As in `floor.ts`, a tile's head is not the window's, and the
+  // window's foot is that of every tile too.
+  const stands = (edge: "[data-head]" | "[data-foot]"): readonly HTMLElement[] =>
+    [...document.querySelectorAll<HTMLElement>(edge)].filter(e => e.closest("[data-layer]") === null)
+
+  // What can be pressed while `root` is the head: the things at the window's head, `root`, the things at its foot. A
+  // sheet at the foot covers the window, and one at the head leaves both edges free.
+  export const free = (root: HTMLElement): readonly HTMLElement[] =>
+    root.dataset.edge === "head" ? [...stands("[data-head]").filter(e => scroll.tileOf(e) === null), root, ...stands("[data-foot]")] : [root]
+
+  // Tab goes round the controls of what is free, and never to the page under the scrim. The browser moves inside a part.
+  // From elsewhere, as after a press on plain words, it goes into the head.
+  const tab = (event: KeyboardEvent, root: HTMLElement): void => {
+    const [step, first, last] = event.shiftKey ? [-1, -1, 0] : [1, 0, -1]
+    const parts = free(root).map(focus.focusables).filter(controls => controls.length > 0)
     const active = document.activeElement
-    const inside = active instanceof Node && root.contains(active)
-    if (event.shiftKey && (!inside || active === first)) {
-      event.preventDefault()
-      last.focus()
-    } else if (!event.shiftKey && (!inside || active === last)) {
-      event.preventDefault()
-      first.focus()
-    }
+    const at = parts.findIndex(controls => controls.some(control => control === active))
+    if (at >= 0 && parts[at]?.at(last) !== active) return
+    event.preventDefault()
+    const next = at < 0 ? focus.focusables(root) : parts.at((at + step) % parts.length)
+    next?.at(first)?.focus()
   }
 
   export const install = (stack: Stack, spec: Spec): void => {
@@ -91,8 +98,8 @@ export namespace layers {
         if (up.has(layer)) continue
         up.set(layer, document.activeElement)
         step({ type: "Opened", layer, opener: opening(root) })
-        // The head takes the focus; a layer that put it in a field of its own already has it.
-        if (!root.contains(document.activeElement)) focus.focusables(root)[0]?.focus()
+        // The head takes the focus and stays at its top; a layer that put it in a field of its own already has it.
+        if (!root.contains(document.activeElement)) focus.focusables(root)[0]?.focus({ preventScroll: true })
       }
     }
     new MutationObserver(look).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-layer"] })
@@ -108,7 +115,7 @@ export namespace layers {
         } else if (event.key === "Tab") {
           const head = order()[0]
           const root = head === undefined ? null : named(head)
-          if (root !== null) trap(event, root)
+          if (root !== null) tab(event, root)
         }
       },
       true,

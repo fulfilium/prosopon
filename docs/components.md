@@ -187,7 +187,9 @@ page author writes a name, not a lens.
   named layouts.
 - **Layers.** A sheet, an action sheet, a confirm and a toast sit over the page. `layers` is a
   monoid: `[]` is the unit, and `a ++ b` puts `b` over `a`. Escape and the scrim close the top
-  layer, and focus returns to its opener (`layers::Opener`). Each layer's open-or-closed is a
+  layer, and focus returns to its opener (`layers::Opener`). A sheet at the head of the window
+  leaves the bar and what stands at the foot free to press and to Tab to, and is still the one top
+  layer: what is free is read from its edge, and the stack does not know it. Each layer's open-or-closed is a
   prism's case in the state, so the stack is a reading of the state. Today there are two
   (`components::Layers` and `components::stack::Stack`); one goes (§8).
 - **Identity and map**: `id` draws and takes nothing, and `map` renames acts. `Node::map` and
@@ -365,7 +367,8 @@ pub fn catalogue() -> Vec<Catalogued>;
 
   The gallery draws the list, the laws run over it, and the picture gate screenshots it at
   390 × 844 and 1280 × 800, with the pictures checked in under `web/e2e/gallery/`. A missing state
-  is missing from all three.
+  is missing from all three. The same page at `?sheets` opens each sheet of the list over a page to write on, and
+  `web/e2e/sheets.test.ts` holds every one of them, at the edge it stands at, to the same rules.
 
 - **The catalogue: the interface to the agent.** It is computed from the sources by the
   generator of #71, `crates/catalogue` (`syn` and `prettyplease`, stable Rust, deterministic).
@@ -613,7 +616,7 @@ surface function defined on a structure of §3.
 - a row with slots: row 6;
 - a list with groups: row 2;
 - wait, refused and empty marks: row 3;
-- an inline confirm, because `ActionSheet` is modal: `confirm_inline(words, act)`, held as a prism's
+- an inline confirm, because an `ActionSheet` covers the page: `confirm_inline(words, act)`, held as a prism's
   case in the row's own state (a `view` field), not a layer;
 - a fold over sibling children: `disclosure(State::x, header, body: Node<A>)` (§4), and `folds`
   as its keyed traversal;
@@ -626,7 +629,7 @@ surface function defined on a structure of §3.
 |---|---|---|
 | keyed list with row acts | 7 files | `lists` (§6, shown twice) |
 | form with fields, submit, refusal and cancel | 5 files, 9 forms | `forms` |
-| confirm or undo around an act | 4 | `shell::confirm`, `viewtree::state::Update::undoable` |
+| confirm or undo around an act | 4 | `shell::confirm`, `viewtree::state::Update::undoable`, and `Update::held` where the write has no inverse |
 | reads only, of N readings | 4 | `reads` (§6, shown twice) |
 | conversation | 3 | `conversation(items, row, composer)`, defined as `column([lists::list(..), forms::line(..)])` with the newest row kept in view (built as `talk`; `scroll.ts` keeps the end) |
 | master and detail | 3 pairs | `routes`: a choice of the list page and the detail page, joined by `link` |

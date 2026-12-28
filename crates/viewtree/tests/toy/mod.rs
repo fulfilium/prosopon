@@ -8,8 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_json::FromJson;
 use serde::Serialize;
-use viewtree::replica::{Answers, Folds, Heads, Joined, Own, Store};
-use viewtree::state::{Holder, Kept, ObjectKey, Part, Said, Standing, Writers};
+use viewtree::replica::{Answers, End, Folds, Heads, Joined, Own, Store};
+use viewtree::state::{Holder, Kept, ObjectKey, Part, Said, Standing, Wait, Writers};
 
 /// The name of the toy store in a set of heads.
 pub const LOG: &str = "log";
@@ -81,6 +81,8 @@ pub struct Answer {
 /// What the tab holds: its own writes in the order sealed, the longest chain heard, and the refusals heard.
 #[derive(Debug, Clone, Default)]
 pub struct Held {
+    sealed: usize,
+    waits: BTreeMap<ObjectKey, (Wait, BTreeSet<ObjectKey>)>,
     own: Vec<(ObjectKey, u8, u64)>,
     log: Vec<Entry>,
     refused: BTreeMap<String, String>,
@@ -103,6 +105,7 @@ impl Held {
                 words: words.clone(),
             },
             None if self.log.iter().any(|entry| entry.key == key.0) => Said::Has,
+            None if self.waits.values().any(|(_, keys)| keys.contains(key)) => Said::Waits,
             None => Said::NotYet,
         }
     }
@@ -114,9 +117,49 @@ impl Store for Held {
     type Answer = Answer;
 
     fn seal(&mut self, row: &u8, at: u64, _: &Heads) -> Result<ObjectKey, String> {
-        let key = ObjectKey(format!("w{:04}", self.own.len()));
+        let key = ObjectKey(format!("w{:04}", self.sealed));
+        self.sealed += 1;
         self.own.push((key.clone(), *row, at));
         Ok(key)
+    }
+
+    fn hold(
+        &mut self,
+        rows: &[u8],
+        at: u64,
+        saw: &Heads,
+        wait: &Wait,
+    ) -> Result<ObjectKey, String> {
+        let keys = rows.iter().map(|row| self.seal(row, at, saw));
+        let keys: BTreeSet<ObjectKey> = keys.collect::<Result<_, _>>()?;
+        let mark = ObjectKey(format!("waits {}", self.sealed));
+        self.waits.insert(mark.clone(), (wait.clone(), keys));
+        Ok(mark)
+    }
+
+    fn waits(&self) -> Vec<(ObjectKey, Wait)> {
+        let waits = self.waits.iter();
+        waits
+            .map(|(mark, (wait, _))| (mark.clone(), wait.clone()))
+            .collect()
+    }
+
+    fn end(&mut self, mark: &ObjectKey, end: End) -> Result<(), String> {
+        let ended = self.waits.remove(mark);
+        match end {
+            End::Out => {}
+            End::Back => {
+                let back = ended.into_iter().flat_map(|(_, keys)| keys);
+                let back: BTreeSet<ObjectKey> = back.collect();
+                self.own.retain(|(key, ..)| !back.contains(key));
+            }
+        }
+        Ok(())
+    }
+
+    /// A tab that keeps nothing has nobody to ask before a wait ends.
+    fn alone(&mut self) -> Result<(), String> {
+        Ok(())
     }
 
     fn letters(&self) -> Result<BTreeMap<Holder, Vec<Entry>>, String> {

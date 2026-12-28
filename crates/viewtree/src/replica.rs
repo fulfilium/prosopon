@@ -11,7 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Debug;
 
-use crate::state::{Holder, KnownPart, ObjectKey, Part, Standing, Written};
+use crate::state::{Holder, KnownPart, ObjectKey, Part, Standing, Wait, Written};
 
 /// A map from a store's name to the names of its heads.
 pub type Heads = BTreeMap<String, Vec<String>>;
@@ -32,6 +32,15 @@ pub enum Joined {
     Brought,
 }
 
+/// How a wait ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum End {
+    /// The writes go out.
+    Out,
+    /// The person took them back.
+    Back,
+}
+
 /// The store's objects as the tab holds them, the person's own writes among them, and what each holder has said that it
 /// has.
 pub trait Store: Clone {
@@ -48,6 +57,31 @@ pub trait Store: Clone {
     /// # Errors
     /// The event has no write the store could take.
     fn seal(&mut self, event: &Self::Event, at: u64, saw: &Heads) -> Result<ObjectKey, String>;
+    /// Writes `events` as [`Store::seal`] does, and holds them back: every holder but the device hears of them when the
+    /// wait is over. All of them end together, and what is given names the wait.
+    ///
+    /// # Errors
+    /// One of the events has no write the store could take. None of them is written.
+    fn hold(
+        &mut self,
+        events: &[Self::Event],
+        at: u64,
+        saw: &Heads,
+        wait: &Wait,
+    ) -> Result<ObjectKey, String>;
+    /// The waits that the person can still end by taking the writes back.
+    fn waits(&self) -> Vec<(ObjectKey, Wait)>;
+    /// Asks for this end of a wait. The first end that the device hears of is the end, from whichever tab, so it can be
+    /// another one.
+    ///
+    /// # Errors
+    /// What is held has no honest reading.
+    fn end(&mut self, wait: &ObjectKey, end: End) -> Result<(), String>;
+    /// No device takes anything, so a wait that it does not have ends without it.
+    ///
+    /// # Errors
+    /// What is held has no honest reading.
+    fn alone(&mut self) -> Result<(), String>;
     /// What to say to each holder that the store speaks to, by what the tab holds and what that holder last said. The
     /// holders are the same for as long as the store lives. A holder is told again when its letter changes.
     ///

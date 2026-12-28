@@ -6,7 +6,7 @@ use components::action_sheet::{Action, Actions, MOST, TooMany, action_sheet};
 use components::laws::{draw_is_idempotent, menu_holds_its_items, thumb_size};
 use components::layers::{Event, Layer, LayerId, Layers, Opener, Told};
 use components::sheet::{Ev, Out, Seat};
-use components::{Fold, Inset, Key, Sheet, label};
+use components::{Edge, Fold, Inset, Key, Sheet, label};
 use proptest::prelude::*;
 use viewtree::Attr::Data;
 use viewtree::Node;
@@ -16,13 +16,20 @@ fn fold() -> impl Strategy<Value = Fold> {
     prop_oneof![Just(Fold::Shut), Just(Fold::Open)]
 }
 
-fn sheet(fold: Fold, inset: u8) -> Sheet {
+fn edge() -> impl Strategy<Value = Edge> {
+    prop_oneof![
+        (0u8..250).prop_map(|px| Edge::Foot(Inset::clamped(f64::from(px)))),
+        Just(Edge::Head)
+    ]
+}
+
+fn sheet(fold: Fold, edge: Edge) -> Sheet {
     Sheet::new(
         LayerId("rename"),
         "Rename",
         fold,
         "rename-body",
-        Inset::clamped(f64::from(inset)),
+        edge,
         Opener::Field("name".into()),
     )
 }
@@ -31,8 +38,8 @@ proptest! {
     /// A sheet is drawn exactly while its fold is open, and then the kit's laws hold over it. It tells its page to shut,
     /// with focus going back to its opener.
     #[test]
-    fn a_sheet_obeys_the_laws(fold in fold(), inset in 0u8..250) {
-        let sheet = sheet(fold, inset);
+    fn a_sheet_obeys_the_laws(fold in fold(), edge in edge()) {
+        let sheet = sheet(fold, edge);
         let view = || slot(sheet.drawn(Ev::Flip, || label("Two cups")));
         prop_assert_eq!(sheet.drawn((), || label("Two cups")).is_some(), fold == Fold::Open);
         draw_is_idempotent(view);
@@ -56,13 +63,13 @@ proptest! {
     /// One Escape closes the top layer and nothing else: the sheet beneath, its fold and its focus are as they were,
     /// and a toast above takes none of it.
     #[test]
-    fn one_escape_closes_the_top_layer_only(count in 2usize..4, toast in any::<bool>()) {
+    fn one_escape_closes_the_top_layer_only(count in 2usize..4, edge in edge(), toast in any::<bool>()) {
         const IDS: [LayerId; 3] = [LayerId("a"), LayerId("b"), LayerId("c")];
         let mut layers = Layers::<Seat, (), 4>::new(Seat::default, |(), _| Some(()));
         let mut runner = Runner::new(Events);
         let mut step = |layers: &mut Layers<Seat, (), 4>, e| runner.step(layers, (&(), e));
         for id in &IDS[..count] {
-            step(&mut layers, Event::Push(*id, Layer::Modal(Opener::Field(id.0.into()))));
+            step(&mut layers, Event::Push(*id, Layer::Focused(Opener::Field(id.0.into()))));
         }
         if toast {
             step(&mut layers, Event::Push(LayerId("toast"), Layer::Floating));
@@ -72,7 +79,7 @@ proptest! {
         let told = step(&mut layers, Event::Key(Key::Escape));
         prop_assert_eq!(told, Told::Layer(head, Some(Ev::Dismiss)));
         // The page takes the head's own answer: its sheet shuts, and the layer goes.
-        let open = Sheet::new(LayerId("t"), "t", Fold::Open, "t", Inset::NONE, Opener::Field(head.0.into()));
+        let open = Sheet::new(LayerId("t"), "t", Fold::Open, "t", edge, Opener::Field(head.0.into()));
         let outs = open.step(Ev::Dismiss);
         prop_assert_eq!(&outs[0], &Out::Became(Fold::Shut));
         let told = step(&mut layers, Event::Remove(head));
@@ -99,13 +106,13 @@ fn actions(n: usize) -> Actions<usize> {
     Actions::new(make(0), (1..n).map(make).collect()).expect("one to five")
 }
 
-fn sheet_of(fold: Fold) -> Sheet {
+fn sheet_of(fold: Fold, edge: Edge) -> Sheet {
     Sheet::new(
         LayerId("note"),
         "Note",
         fold,
         "note-actions",
-        Inset::NONE,
+        edge,
         Opener::Page,
     )
 }
@@ -121,8 +128,8 @@ proptest! {
     /// The kit's laws over an action sheet of one to five actions, whose menu holds each as a menu item; the header is the
     /// first handler and each action's follows in order, sending its own value.
     #[test]
-    fn an_action_sheet_obeys_the_laws(n in 1usize..=MOST, fold in fold()) {
-        let (sheet, actions) = (sheet_of(fold), actions(n));
+    fn an_action_sheet_obeys_the_laws(n in 1usize..=MOST, fold in fold(), edge in edge()) {
+        let (sheet, actions) = (sheet_of(fold, edge), actions(n));
         let view = || action_sheet(&sheet, &actions, |i| Said::Pick(*i), Said::Shut);
         draw_is_idempotent(view);
         thumb_size(&view());
@@ -145,7 +152,7 @@ fn a_question_ends_in_the_answer_that_changes_nothing() {
     for n in 1..=MOST {
         let asked = actions(n).asked("It goes for everyone.", "Keep it");
         let view = action_sheet(
-            &sheet_of(Fold::Open),
+            &sheet_of(Fold::Open, Edge::Head),
             &asked,
             |i| Said::Pick(*i),
             Said::Shut,
@@ -173,7 +180,7 @@ fn a_drawn_sheet_declares_its_layer_and_opener() {
             "Rename",
             Fold::Open,
             "rename-body",
-            Inset::NONE,
+            Edge::Head,
             opener,
         );
         match sheet
