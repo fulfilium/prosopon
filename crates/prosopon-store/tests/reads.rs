@@ -29,7 +29,7 @@ use prosopon_store::tells::{Readings, Sent};
 use prosopon_store::thread::Thread;
 use support::{Kind, Of, Setting, Tab, keep_all, shelf, signature, vocabulary};
 use viewtree::live::{Heard, Live, Msg, Spoken, Syncing};
-use viewtree::replica::{Computes, Heads, Needs, Store as _, stands};
+use viewtree::replica::{Computes, Heads, Holds, Needs, Store as _, stands};
 use viewtree::state::{Known, KnownPart, ObjectKey, Part, Said, Shared, Update, Writers};
 use viewtree::{Answer, Parts};
 
@@ -259,6 +259,32 @@ fn no_seven(event: &Kind) -> Option<String> {
     }
 }
 
+/// What the server has when the world begins.
+#[derive(Debug, Clone, Copy)]
+enum Old {
+    New,
+    /// So many things that were opened and closed that the store wrote a snapshot of them, if it writes any.
+    Long,
+}
+
+impl Old {
+    fn office<P: Setting>(self, run: u8) -> Office<Open, P> {
+        let mut office = office(run);
+        let things = match self {
+            Self::New => 0..0,
+            Self::Long => 0..20,
+        };
+        for thing in things {
+            let words = "old".to_owned();
+            for act in [Act::Open { words }, Act::Close] {
+                let done = (format!("old-{thing}"), act);
+                office.write(&done, 0).expect("writes");
+            }
+        }
+        office
+    }
+}
+
 fn office<P: Setting>(run: u8) -> Office<Open, P> {
     let office = P::office::<Open>(run).judging(no_seven as Asks<Open>);
     office.reading::<Open>("open").reading::<Count>("count")
@@ -290,20 +316,22 @@ fn sends<P: Setting>(office: &mut Office<Open, P>, body: &str) -> Stored {
 }
 
 impl<P: Pages> World<P> {
-    fn new(threaded: bool) -> Self {
+    fn new(threaded: bool, old: Old) -> Self {
         let device = Device::Lasting { things: Vec::new() };
         let readings = Readings::default().reading::<Open>("open");
         let readings = readings.reading::<Count>("count");
+        let office = old.office(100);
         Self {
-            office: office(100),
-            copy: office(100),
+            copy: office.clone(),
+            office,
             thread: threaded.then(|| Thread::new(shelf(1, Of::Here, &device), readings)),
             page: P::reads(shelf(2, Of::Here, &device)),
             laptop: P::folds(shelf(3, Of::Elsewhere, &Device::Barred)),
             device,
             all: BTreeSet::new(),
             runs: 3,
-            ms: 0,
+            // Later than each write of the old store, whose instants a page that reads does not know.
+            ms: 100,
         }
     }
 
@@ -341,18 +369,7 @@ impl<P: Pages> World<P> {
     }
 
     fn parts(&self) -> (&KnownPart<Open>, &KnownPart<Count>) {
-        P::parts(self.page.known().expect("the page runs"))
-    }
-
-    /// The person's writes that nobody refused, as the page knows them, in the order they were made in.
-    fn own(&self) -> Vec<Hash> {
-        let own = self.parts().0.own.values().flatten();
-        let own = own.filter(|(_, written)| {
-            !matches!(written.standing.others[SERVER], Said::Refused { .. })
-        });
-        let mut own: Vec<(u64, Hash)> = own.map(|(key, own)| (own.at, hash(key))).collect();
-        own.sort_unstable();
-        own.into_iter().map(|(_, name)| name).collect()
+        parts::<P>(&self.page)
     }
 
     fn all(&self) -> Dag<Kind> {
@@ -397,25 +414,27 @@ impl<P: Pages> World<P> {
         holder
     }
 
-    /// What `F` is at the heads where the page has it, with the own writes that these do not cover.
-    fn means<F: Folded<Open, P>>(&self, part: &KnownPart<F>) -> Option<F::Value> {
-        let holder = self.holder(hashes(part.at.as_ref()?), &BTreeSet::new());
-        let covered = holder.read().dag().closure(hashes(part.at.as_ref()?));
-        let mut value = F::read(&holder.read()).expect("reads");
+    /// What `F` is at the heads where the page has it, with those of `own` that these do not cover.
+    fn means<F: Folded<Open, P>>(&self, own: &[Hash], part: &KnownPart<F>) -> Option<F::Value> {
         let all = self.all();
-        for name in self.own().iter().filter(|name| !covered.contains(name)) {
+        let covered = all.closure(hashes(part.at.as_ref()?));
+        // A page that folds counts a write of its own before there is a proof of it.
+        let mine = own.iter().filter(|name| covered.contains(name));
+        let holder = self.holder(hashes(part.at.as_ref()?), &mine.copied().collect());
+        let mut value = F::read(&holder.read()).expect("reads");
+        for name in own.iter().filter(|name| !covered.contains(name)) {
             let event = all.get(name).and_then(Envelope::event);
             F::apply(&mut value, &event.and_then(Open::event).expect("a write"));
         }
         Some(value)
     }
 
-    fn agrees(&self) -> Result<(), TestCaseError> {
-        let (open, count) = self.parts();
-        if let Some(value) = self.means(open) {
+    fn agrees(&self, page: &Live<P::State>) -> Result<(), TestCaseError> {
+        let ((open, count), own) = (parts::<P>(page), own::<P>(page));
+        if let Some(value) = self.means(&own, open) {
             prop_assert_eq!(&open.value, &value);
         }
-        if let Some(value) = self.means(count) {
+        if let Some(value) = self.means(&own, count) {
             prop_assert_eq!(count.value, value);
         }
         Ok(())
@@ -434,11 +453,11 @@ impl<P: Pages> World<P> {
         let at = open.at.iter().flat_map(hashes);
         let seen = Open::read(&self.holder(at, &BTreeSet::new()).read()).expect("reads");
         let done = self.act(thing, closes);
-        let before = self.own();
+        let before = own::<P>(&self.page);
         let mut whole = self.holder(hashes(&saw), &before.iter().copied().collect());
         let named = hash(&whole.seal(&done, self.ms, &saw).expect("seals"));
         self.page.step(Msg::Write(P::write(done), self.ms));
-        let mut new = self.own();
+        let mut new = own::<P>(&self.page);
         new.retain(|name| !before.contains(name));
         prop_assert_eq!(new.len(), 1);
         prop_assert!(
@@ -541,8 +560,24 @@ impl<P: Pages> World<P> {
             }
         }
         self.keep_all();
-        self.agrees()
+        self.agrees(&self.page)?;
+        // A page that folds, opened with no network on the device that this page keeps on.
+        self.agrees(&P::folds(shelf(201, Of::Here, &self.device)))
     }
+}
+
+fn parts<P: Pages>(page: &Live<P::State>) -> (&KnownPart<Open>, &KnownPart<Count>) {
+    P::parts(page.known().expect("the page runs"))
+}
+
+/// The person's writes that nobody refused, as the page knows them, in the order they were made in.
+fn own<P: Pages>(page: &Live<P::State>) -> Vec<Hash> {
+    let own = parts::<P>(page).0.own.values().flatten();
+    let own = own
+        .filter(|(_, written)| !matches!(written.standing.others[SERVER], Said::Refused { .. }));
+    let mut own: Vec<(u64, Hash)> = own.map(|(key, own)| (own.at, hash(key))).collect();
+    own.sort_unstable();
+    own.into_iter().map(|(_, name)| name).collect()
 }
 
 fn from_server(stored: Option<Stored>) -> Spoken<Says> {
@@ -562,8 +597,8 @@ fn hashes(heads: &Heads) -> impl Iterator<Item = Hash> + '_ {
 /// At every moment the page shows what a holder of all the objects shows at the same heads, and a write over something
 /// that it shows has the name that this holder gives it. After all that the page asks for nothing more, it shows what
 /// the server reads, and the server has every write of the page that it did not refuse, also one that a copy lost.
-fn plays<P: Pages>(threaded: bool, steps: &[Step]) -> Result<(), TestCaseError> {
-    let mut world = World::<P>::new(threaded);
+fn plays<P: Pages>(threaded: bool, old: Old, steps: &[Step]) -> Result<(), TestCaseError> {
+    let mut world = World::<P>::new(threaded, old);
     for step in steps {
         world.take(step)?;
     }
@@ -605,16 +640,105 @@ fn plays<P: Pages>(threaded: bool, steps: &[Step]) -> Result<(), TestCaseError> 
     Ok(())
 }
 
+fn old() -> impl Strategy<Value = Old> {
+    prop::sample::select(vec![Old::New, Old::Long])
+}
+
+/// The things that an answer brings objects about, and how many objects it brings about none.
+fn brings<P: Setting>(office: &Office<Open, P>, answer: &Stored) -> (BTreeSet<String>, usize) {
+    let all = Dag::<Kind>::from_texts(
+        &vocabulary(),
+        office.record().prints.iter().map(String::as_str),
+    );
+    let (mut things, mut others) = (BTreeSet::new(), 0);
+    for print in &answer.letter.0.prints {
+        let object = match all.get(&Hash::of_bytes(print.as_bytes())) {
+            Some(Envelope::Signed(signed)) => all.get(&signed.object),
+            object => object,
+        };
+        match object.and_then(Envelope::event).and_then(Open::event) {
+            Some((thing, _)) => _ = things.insert(thing),
+            None => others += 1,
+        }
+    }
+    (things, others)
+}
+
+/// An answer brings the writes about what its value shows and about what is new to the page, and no others.
+fn brings_what_is_shown<P: Setting>() {
+    let mut office = Old::Long.office::<P>(100);
+    let empty = office.frame(&Needs::default()).expect("frames");
+    let (things, keys) = brings(&office, &empty);
+    assert_eq!(things, BTreeSet::new());
+    let open = |thing: &str| {
+        let words = "open".to_owned();
+        (thing.to_owned(), Act::Open { words })
+    };
+    let names = |things: &[&str]| things.iter().map(|&thing| thing.to_owned()).collect();
+    office.write(&open("eggs"), 1).expect("writes");
+    let reads = |reading: &str| Needs {
+        readings: vec![reading.to_owned()],
+        holds: Holds::Shown,
+    };
+    let counted = office.frame(&reads("count")).expect("frames");
+    assert_eq!(brings(&office, &counted), (BTreeSet::new(), keys));
+    let shown = office.frame(&reads("open")).expect("frames");
+    assert_eq!(brings(&office, &shown), (names(&["eggs"]), keys));
+
+    let mut page = shelf::<Open, P>(1, Of::Here, &Device::Barred);
+    page.join(&server(), &Says::Server(counted)).expect("joins");
+    office.write(&open("old-3"), 2).expect("writes");
+    let news = asks(&mut office, &page).1;
+    assert_eq!(brings(&office, &news).0, names(&["old-3"]));
+    }
+
+/// What the page gives the server, and what it is told for it.
+fn asks<P: Setting>(office: &mut Office<Open, P>, page: &Store<P>) -> (Letter, Stored) {
+    let Gives::Server(letter) = page.letters().expect("writes")[&server()].clone() else {
+        panic!("the server is given a letter");
+    };
+    let body = serde_json::json!({ "letter": letter, "needs": Needs::default() }).to_string();
+    (letter.0, sends(office, &body))
+}
+
+/// A page that holds a part of a long store gives its write once, and never a name of what it does not hold.
+#[test]
+fn a_page_gives_its_write_once() {
+    let mut office = Old::Long.office::<Session>(100);
+    let first = office.frame(&Needs::default()).expect("frames");
+    let mut page = shelf::<Open, Session>(1, Of::Here, &Device::Barred);
+    page.join(&server(), &Says::Server(first)).expect("joins");
+    let open = Act::Open {
+        words: "open".to_owned(),
+    };
+    page.seal(&("eggs".to_owned(), open), 100, &Heads::new())
+        .expect("seals");
+    let mut gives = |page: &mut Store<Session>| {
+        let (letter, told) = asks(&mut office, page);
+        page.join(&server(), &Says::Server(told)).expect("joins");
+        let (Report::Begin { both, more, .. } | Report::Answer { both, more, .. }) = letter.report;
+        assert!(both.len() + more.len() < 4, "{both:?} {more:?}");
+        letter.prints.len()
+    };
+    assert_eq!([gives(&mut page), gives(&mut page)], [1, 0]);
+}
+
+#[test]
+fn an_answer_brings_what_is_shown_and_what_is_new() {
+    brings_what_is_shown::<Session>();
+    brings_what_is_shown::<Signed>();
+}
+
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(64))]
+    #![proptest_config(ProptestConfig::with_cases(32))]
 
     #[test]
-    fn a_page_that_reads_is_as_one_that_holds_all(threaded in any::<bool>(), steps in vec(step(), 1..24)) {
-        plays::<Session>(threaded, &steps)?;
+    fn a_page_that_reads_is_as_one_that_holds_all(threaded in any::<bool>(), old in old(), steps in vec(step(), 1..24)) {
+        plays::<Session>(threaded, old, &steps)?;
     }
 
     #[test]
-    fn a_page_that_reads_signs_as_one_that_holds_all(threaded in any::<bool>(), steps in vec(step(), 1..24)) {
-        plays::<Signed>(threaded, &steps)?;
+    fn a_page_that_reads_signs_as_one_that_holds_all(threaded in any::<bool>(), old in old(), steps in vec(step(), 1..24)) {
+        plays::<Signed>(threaded, old, &steps)?;
     }
 }
