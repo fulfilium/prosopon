@@ -8,7 +8,6 @@
   --chosen: #c8d6f4;
   --ink: #1f2227;
   --note: #4d5055;
-  --title: #1f2227;
   --heading: #1f2227;
   --act: #004ac7;
   --main: #0063d3;
@@ -23,12 +22,19 @@
   --t-title: 700 1.7280rem / 1.289 system-ui, sans-serif;
   --t-title-tracking: -0.02em;
   --t-title-case: none;
+  --t-title-variant: normal;
   --t-layer: 700 1.2000rem / 1.417 system-ui, sans-serif;
   --t-layer-tracking: -0.02em;
   --t-layer-case: none;
+  --t-layer-variant: normal;
   --t-heading: 600 1.0000rem / 1.500 system-ui, sans-serif;
   --t-heading-tracking: 0em;
   --t-heading-case: none;
+  --t-heading-variant: normal;
+  --t-when: 400 0.8333rem / 1.600 system-ui, sans-serif;
+  --t-when-tracking: 0em;
+  --t-when-case: none;
+  --t-when-variant: normal;
   --t-item: 600 1.0954rem / 1.456 system-ui, sans-serif;
   --t-read: 400 1.0000rem / 1.500 system-ui, sans-serif;
   --t-control: 400 1.0000rem / 1.500 system-ui, sans-serif;
@@ -39,6 +45,7 @@
   --s-with: 8px;
   --s-apart: 16px;
   --s-section: 32px;
+  --hang: 0px;
   --r-control: 12px;
   --r-sheet: 18px;
   --mark-size: 0.24em;
@@ -75,7 +82,6 @@
     --chosen: #224065;
     --ink: #e4e8ef;
     --note: #ced1d8;
-    --title: #e4e8ef;
     --heading: #e4e8ef;
     --act: #a8c4fb;
     --main: #0065d3;
@@ -98,7 +104,6 @@
   --chosen: #224065;
   --ink: #e4e8ef;
   --note: #ced1d8;
-  --title: #e4e8ef;
   --heading: #e4e8ef;
   --act: #a8c4fb;
   --main: #0065d3;

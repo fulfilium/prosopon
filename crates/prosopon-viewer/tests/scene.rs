@@ -174,7 +174,7 @@ impl Browser {
 
     /// Each event of the history as the library says it: its instant, its kind and its writer.
     fn history(&self) -> Vec<String> {
-        let at = self.words(&LIBRARY.of("fact"));
+        let at = self.words(&LIBRARY.of("when"));
         let what = self.words(&LIBRARY.of("item-title"));
         assert_eq!(at.len(), what.len(), "an instant for each event");
         at.iter()

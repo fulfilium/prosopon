@@ -711,8 +711,9 @@
   align-items: flex-start; /* the cross stands on the title's first line */
   padding: var(--s-with) var(--gutter) var(--s-apart);
   margin-top: calc(-1 * var(--s-with));
-  color: var(--title);
+  color: var(--ink);
   font: var(--t-layer);
+  font-variant: var(--t-layer-variant);
   letter-spacing: var(--t-layer-tracking);
   text-transform: var(--t-layer-case);
 }
@@ -1555,6 +1556,12 @@ body:has(#view.tiled) {
   max-width: 100%; /* so that a word longer than the row breaks */
 }
 
+/* A list takes its width from what holds it and has none of its own to offer. */
+.layout-row > :is(.pile, :has(.pile)) {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
 .layout-row:has(> .field) {
   align-items: flex-end;
 }
@@ -1640,9 +1647,18 @@ body:has(#view.tiled) {
   max-width: 74rem;
 }
 
-/* A title's facts (`Title`): the look's mark stands between two, and a reader hears a comma there. */
+/* A length, so that a time in a run of facts keeps the run's lead and not one in the em of its own type. */
+@property --lead {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+/* A title's facts (`Title`): the look's mark stands between two, and a reader hears a comma there. Under the title of an
+   item they hang in from it. */
 .facts {
   margin: 0;
+  margin-inline-start: var(--in, 0px);
   min-width: 0;
 }
 
@@ -1656,6 +1672,16 @@ body:has(#view.tiled) {
 
 .facts:empty {
   display: none;
+}
+
+/* A date or a time. Within a paragraph of the page's own words it keeps their type. */
+.when,
+.instant:not(.sentence:not(.small) .instant) {
+  color: var(--note);
+  font: var(--t-when);
+  font-variant: var(--t-when-variant);
+  letter-spacing: var(--t-when-tracking);
+  text-transform: var(--t-when-case);
 }
 
 /* A sentence: words, links and instants, on a page and among the facts. What holds it parts it from the next. */
@@ -1687,24 +1713,31 @@ body:has(#view.tiled) {
   pointer-events: auto;
 }
 
-/* Every fact keeps the room of a mark before it, and the run is cut by that much at its start: a mark stands between two
-   facts on one line, and none begins or ends a line where the run wraps. */
-.facts:has(> .fact) {
+/* Every fact, and the time before them, keeps the room of a mark before it, and the run is cut by that much at its start:
+   a mark stands between two on one line, and none begins or ends a line where the run wraps. Each is whole while it fits
+   on a line. */
+.facts:has(> .fact, > .when) {
   --lead: calc(var(--mark-size) + 0.9em);
-  margin-inline-start: calc(-1 * var(--lead));
+  margin-inline-start: calc(var(--in, 0px) - var(--lead));
   clip-path: inset(0 0 0 var(--lead));
 }
 
-.facts:has(> .fact):dir(rtl) {
+.facts:has(> .fact, > .when):dir(rtl) {
   clip-path: inset(0 var(--lead) 0 0);
 }
 
-.fact {
+.fact,
+.facts > .when {
   display: inline-block;
   padding-inline-start: var(--lead);
 }
 
-.fact + .fact::before {
+.facts.trying > .when {
+  display: none;
+}
+
+.fact + .fact::before,
+.when + .run > :first-child::before {
   content: "";
   content: "" / ", ";
   /* In the line and taking none of its width, so it stands by the words however high a link makes the line. */
@@ -1753,6 +1786,7 @@ body:has(#view.tiled) {
   background: var(--group);
   color: var(--ink);
   list-style: none;
+  container-type: inline-size; /* a row is arranged by the width of its list */
 }
 
 .pile:empty {
@@ -1841,8 +1875,48 @@ body:has(#view.tiled) {
   overflow-wrap: anywhere;
 }
 
+.item,
+.unfolds-head {
+  --in: var(--hang);
+}
+
 .item > .facts {
   grid-area: facts;
+}
+
+/* On a wide list the times of its rows stand under one another, at the ends of the titles' lines. In a measured row the
+   number stands there. */
+@container (min-width: 32rem) {
+  .pile > * > .item:has(> .facts > .when):not(:has(> .item-value)) {
+    grid-template-columns: minmax(0, 1fr) fit-content(50%);
+    grid-template-areas: "title when" "facts facts";
+  }
+
+  .pile > * > .item:has(> .facts > .when):has(> .item-press):not(:has(> .item-value)) {
+    grid-template-columns: minmax(40%, 1fr) fit-content(50%) auto;
+    grid-template-areas: "title when press" "facts facts press";
+  }
+
+  .pile > * > .item:not(:has(> .item-value)) > .facts:has(> .when) {
+    display: contents;
+  }
+
+  .pile > * > .item:not(:has(> .item-value)) > .facts > .when {
+    display: block;
+    grid-area: when;
+    padding: 0;
+    text-align: end;
+  }
+
+  .pile > * > .item:not(:has(> .item-value)) > .facts > .run {
+    grid-area: facts;
+    margin-inline-start: inherit;
+    clip-path: inherit;
+  }
+
+  .pile > * > .item:not(:has(> .item-value)) > .facts > .run > :first-child::before {
+    content: none;
+  }
 }
 
 /* A title over its facts is one thing: it has more room to the next row than its two lines have between them. */
@@ -2062,6 +2136,7 @@ body:has(#view.tiled) {
 }
 
 .unfolds-fact {
+  margin-inline-start: var(--in);
   font: var(--t-note);
   color: var(--note);
 }
@@ -2101,6 +2176,7 @@ body:has(#view.tiled) {
   margin: 0;
   color: var(--heading);
   font: var(--t-heading);
+  font-variant: var(--t-heading-variant);
   letter-spacing: var(--t-heading-tracking);
   text-transform: var(--t-heading-case);
 }
@@ -2251,6 +2327,7 @@ body:has(#view.tiled) {
   overflow: hidden;
   visibility: hidden; /* a reader hears the title once */
   font: var(--t-title);
+  font-variant: var(--t-title-variant);
   letter-spacing: var(--t-title-tracking);
   text-transform: var(--t-title-case);
   zoom: 0.5;
@@ -2259,15 +2336,15 @@ body:has(#view.tiled) {
 .masthead:has(> .button) > .titled > * {
   width: min-content;
   max-width: 100%;
-  min-width: calc(100% + var(--lead, 0px)); /* a run of facts hangs out by its lead */
+  min-width: calc(100% + var(--lead)); /* a run of facts hangs out by its lead */
 }
 
 .shell .title {
   margin: 0;
   font: var(--t-title);
+  font-variant: var(--t-title-variant);
   letter-spacing: var(--t-title-tracking);
   text-transform: var(--t-title-case);
-  color: var(--title);
   text-wrap: balance;
 }
 
@@ -2310,8 +2387,8 @@ body:has(#view.tiled) {
 
 :is(.writing > .shell-bar, .topline) .title {
   margin: 0;
-  color: var(--title);
   font: var(--t-layer);
+  font-variant: var(--t-layer-variant);
   letter-spacing: normal;
   text-transform: none;
   overflow-wrap: anywhere;
@@ -2563,23 +2640,26 @@ body:has(#view.tiled) {
   scroll-margin-block-end: var(--s-with);
 }
 
-.when,
-.by,
+.over > *,
 .bubble,
 .reached {
   margin: 0;
 }
 
-.when,
-.by,
+.over,
 .reached {
   color: var(--note);
   font: var(--t-note);
 }
 
-.when {
+.over > .when {
   padding-block: var(--s-with);
   text-align: center;
+}
+
+/* It stands back from the words under it. */
+.over :is(.when, .instant) {
+  font-size: inherit;
 }
 
 .by {
@@ -2786,7 +2866,7 @@ body:has(#view.tiled) {
 }
 
 .item .place.bar {
-  background: var(--title);
+  background: var(--heading);
 }
 
 .item .place.short {
@@ -2826,7 +2906,6 @@ body:has(#view.tiled) {
   grid-template-columns:
     var(--numbers) fit-content(55%) minmax(0, 1fr)
     calc(5.5rem + var(--group-inset) + var(--s-apart) / 2); /* 5.5rem of words, and what a row keeps beside them */
-  container-type: inline-size;
 }
 
 .pile:has(> * > .item > .item-value) > * {
@@ -2969,7 +3048,7 @@ body:has(#view.tiled) {
   content: "";
   position: absolute;
   inset-inline-start: -1px;
-  border: 0 solid var(--title);
+  border: 0 solid var(--heading);
   transition-property: bottom, height;
   transition-duration: var(--m-enter);
   transition-timing-function: var(--c-enter);

@@ -92,8 +92,8 @@ handles it. At phone width (390 pt) the person sees:
 | undone | an act that removes a row is followed by a toast at the foot, "Removed. Undo", for 5 s; a change in place has its own press as its undo | shown only where the act removes |
 
 So for nearly every act the person sees one thing: the tap took. Only a refusal or a loss speaks.
-"Still trying" comes unasked and stays on its one line, so no row moves under a person who is
-reading. A refusal answers the person's own write and is read whole, so it may push the rows
+"Still trying" comes unasked and takes one line in place of the facts, so a row with one line of
+facts does not move under a person who is reading. A row without facts grows by the line. A refusal answers the person's own write and is read whole, so it may push the rows
 under it down.
 
 **Motion** is the browser's. A view says what is there, and the CSS says how it comes and goes: a part that is drawn
@@ -345,10 +345,10 @@ read. Each case's cost is held down by the diagnostic of §3.6.
 | Kind | Tokens |
 |---|---|
 | grounds | `--ground`, `--raised`, `--sheet`, `--fill`, `--chosen`, `--scrim` |
-| words | `--ink`, `--note`, `--title`, `--heading`, `--act`, `--on-main`, `--danger` |
+| words | `--ink`, `--note`, `--heading`, `--act`, `--on-main`, `--danger` |
 | the main act, lines | `--main`, `--main-held`; `--rule`, `--edge` |
-| type, each a whole `font` | `--t-title`, `--t-layer`, `--t-heading` (each with a `-tracking` and a `-case`), `--t-item`, `--t-read`, `--t-control`, `--t-strong`, `--t-note`, `--t-code` |
-| space | `--s-near`, `--s-with`, `--s-apart`, `--s-section`, `--gutter` (a page's and a sheet's sides), `--tap` (44 px) |
+| type, each a whole `font` | `--t-title`, `--t-layer`, `--t-heading`, `--t-when` (each with a `-tracking`, a `-case` and a `-variant`), `--t-item`, `--t-read`, `--t-control`, `--t-strong`, `--t-note`, `--t-code` |
+| space | `--s-near`, `--s-with`, `--s-apart`, `--s-section`, `--gutter` (a page's and a sheet's sides), `--tap` (44 px), `--hang` (how far what is said of an item stands in from its title) |
 | lists | `--head-rule` and `--head-gap`, the rule under a page's head and the room after it, in a look whose lists stand on no ground |
 | shape, layer | `--r-control`, `--r-sheet`, `--r-bubble`, `--r-round`, `--z-foot`, `--z-sheet`, `--z-toast` |
 | motion | `--m-answer` (120 ms), `--m-leave` (180 ms), `--m-enter` (270 ms), `--m-toast` (5 s); `--c-enter`, `--c-leave` |

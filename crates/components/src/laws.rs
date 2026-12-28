@@ -895,7 +895,10 @@ pub fn talk_is_its_messages<M>(view: &Node<M>, messages: &[(&str, Mark<'_>)]) {
 fn skeleton<M>(node: &Node<M>) -> Vec<(partnames::Tag, Vec<String>)> {
     let mut found = Vec::new();
     node.elements(&mut |_, e| {
-        if is(e, "fact") {
+        if ["fact", "when", "instant", "run"]
+            .iter()
+            .any(|class| is(e, class))
+        {
             return;
         }
         let keys = match &e.kids {
@@ -907,7 +910,7 @@ fn skeleton<M>(node: &Node<M>) -> Vec<(partnames::Tag, Vec<String>)> {
     found
 }
 
-/// Law 6 of a list's item: a mark changes only words, and a fact is a word. The elements, their keys, the title, the
+/// Law 6 of a list's item: a mark changes only words, and a time and a fact are words. The elements, their keys, the title, the
 /// listeners and the links are the same under every mark, so a write that is slow or refused never moves a part or changes
 /// what a tap does.
 #[doc(alias = "item")]
