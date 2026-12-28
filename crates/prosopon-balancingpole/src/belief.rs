@@ -60,7 +60,7 @@ pub enum Met {
 pub struct Belief {
     pub pole: Reading<Push, Pole>,
     pub cart: Reading<Push, Cart>,
-    /// What the newest of the pictures heard so far showed: where the cart was.
+    /// What the newest of the pictures that the belief rests on showed: where the cart was.
     pub sight: Reading<Push, f64>,
 }
 
@@ -196,9 +196,10 @@ fn over(now: Time<Push>) -> Key {
     Key(now + -(WINDOW + SLACK), 0)
 }
 
-/// It is a function of two sets, the pairs of times and the readings, and hears each member once. A pair has to come before
-/// the readings that it places are settled. A clock from which no pair came for twenty seconds is known so badly that
-/// the next pair may move a reading by more than [`SLACK`], and then the order counts.
+/// Once its log has caught up, the belief is a function of two sets, the pairs of times and the readings, and it hears each
+/// member once. A pair has to come before the readings that it places are settled. It takes out a reading that it moves to
+/// before a settled one. A clock from which no pair came for twenty seconds is known so badly that the next pair may move a
+/// reading by more than [`SLACK`]. In both cases the order counts.
 pub struct Estimate {
     maps: Maps,
     log: Log<Key, Heard, State>,
@@ -245,7 +246,7 @@ impl Estimate {
         self.refused += u64::from(!taken);
     }
 
-    /// How many readings came when their second was over, or were refused by the log.
+    /// How many readings came when their second was over, or were refused by the log when they came or when a pair moved them.
     #[must_use]
     pub const fn refused(&self) -> u64 {
         self.refused

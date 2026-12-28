@@ -7,7 +7,7 @@ is behind, and what it costs. Where a number comes from is said beside it.
 
 - `Log<K, E, S>` in `clocked` holds the state of a set of ordered events. No clock is in it.
 - `advance(n)` takes at most `n` steps, first to the newest event and then from the first state that is not right.
-- While it is behind, it answers `Now::Behind`, with the state that has the newest events and passes over the late ones.
+- While it is behind, it answers `Now::Behind`, with a state that passes over the late events.
 - The pole gives 256 steps to each turn, where a turn took up to 1294 before. The pole stays up as before.
 - No tree and no group. The numbers of the pole do not ask for one.
 
@@ -26,7 +26,8 @@ The piece holds enough to answer `whole(set, k)` while the set grows at any plac
 3. **Bound.** `advance(n)` takes at most `n` steps. `advance(a)` and then `advance(b)` is `advance(a + b)`. When it has
    caught up, the state is that of law 1.
 4. **Behind.** What it answers at `k` while it is behind is `whole(part(k), k)`, where `part(k)` is the set without some of
-   the events that came late. So this is a state too, of fewer events, and not something half done.
+   the events that came since the log was last whole. So this is a state too, of fewer events, and not something half
+   done. This holds as long as no event is moved.
 
 **`part` depends on `k`.** Let `e1` come late, and let the correction pass it and stop at `q`. Then `e2` comes late, before
 `q`. A state between `e2` and `q` has `e1` and lacks `e2`. A state after `q` lacks both. So the answers at two keys may be
@@ -54,7 +55,7 @@ Four things in these laws are easy to get wrong.
 Three answers were tried on the pole with a sketch of the piece, each with ten bounds: a minute of the page's troubles, the
 same minute with each picture 900 ms late, and 100 random lives of four seconds. Without a bound, 46 of the 100 are still up
 at the end. The number is the furthest lean after the first two seconds. The sketch and the program that printed this table
-are at commit `18e344c`, in `crates/prosopon-balancingpole/examples/late/`.
+are at commit `18e344c`, in `crates/prosopon-balancingpole/examples/late/`, which pull request 234 keeps.
 
 | steps a turn | acts on | page | page, 900 ms late | random lives |
 |---|---|---|---|---|
@@ -91,7 +92,7 @@ more for each event that comes while the log is behind.
         Behind(Behind<S>),
     }
     pub struct Behind<S> {
-        /// The fold without the events that came late since this state was folded.
+        /// The fold of the events as they were when it was made.
         pub was: S,
         /// So many steps were taken since the log was last whole.
         pub taken: usize,
@@ -139,8 +140,9 @@ everything at once would have used it.
 `cargo run --release -p prosopon-balancingpole --example late` prints these times. "Before" is the same program on the
 `Estimate` that had its own window. The first two columns are native, on a virtual machine with 4 cores of an Intel Xeon at
 2.30 GHz, each the least of 200 runs. The last two are the program built for WebAssembly with the options of the page's
-release build, in Chromium 159 on that machine with its processor slowed 6 times, each the mean of 100 runs. No phone was
-measured. The browser's figures below 100 µs vary by up to a half from run to run.
+release build, in Chromium 159 on that machine with its processor slowed 6 times, each the mean of 100 runs. It was built for
+`wasm32-wasip1`, and a page gave it the clock `performance.now()`, which has steps of 5 µs there. That page is not in the
+repository. No phone was measured. The browser's figures below 100 µs vary by up to a half from run to run.
 
 | in one turn of the push | before | now | slowed browser, before | now |
 |---|---|---|---|---|
@@ -168,15 +170,16 @@ The whole toy in a minute of the page's troubles, native, the least of 5 runs fo
 
 **In the ordinary minute little is won, and the mean turn is a third slower.** The steps of the worst turn cost less, and the
 sort costs more. The old loop moved an event one place at a time, which is quick when the leans pass two or three records of
-the motor, as they do here, and slow when a clock is off by much. The sort takes about 44 µs in both cases. What is won is
-the bad case.
+the motor, as they do here, and slow when a clock is off by much. The sort takes from 22 to 44 µs, however few events pass
+each other. What is won is the bad case.
 
 ### The steps, by the bound
 
-These are from the sketch at commit `18e344c`, whose program compares its bits with those of the pole that shipped then. The
-steps are exact, and the same on every machine. A turn is one of the push, 1000 a second.
+These are from the sketch at commit `18e344c`, and what is built takes the same steps in the page's minute. The sketch's
+program compares its bits with those of the pole that shipped then. The steps are exact, and the same on every machine. A
+turn is one of the push, 1000 a second.
 
-**A minute of the page's troubles**
+**A minute of the page's troubles**, with the picture 0 ms late
 
 | steps a turn | mean | 99th | most | turns behind | longest behind |
 |---|---|---|---|---|---|
@@ -285,10 +288,13 @@ as nothing is refused,
 It cannot stay outside. It changes the order of the events and says from where the states are wrong, and both are inside. The
 other way would be to build a new log, and that folds everything again after each of the 17 pairs a second.
 
-**It can refuse, as `insert` can.** An event may land before what is settled, or on a key that is taken. Such an event is
+**It can refuse, as `insert` can.** An event may land before one that is settled, or on a key that is taken. Such an event is
 taken out, and `moved` says how many there were. An event whose place is settled already, but which is not forgotten yet,
-stays where it is. The pole adds the number to what it refused already. It should be none: the pole settles 50 ms after it
-refuses, and that `SLACK` stays with it, because it is about how much a clock can be wrong.
+stays where it is. An event that lands before the point of `settle`, but after every settled one, is still in the right
+order, so it stays too. The pole settles 50 ms after it refuses, and that `SLACK` stays with it, because it is about how much
+a clock can be wrong. A few readings are always at that edge, and a pair of times may move one of them past a settled record
+of the motor. It is taken out then, after it was used for a second, and the pole counts it with those that it refused. The
+old `Estimate` folded it out of its order.
 
 **Its cost is not in `n`.** It sorts with `sort_unstable`, which allocates nothing and whose worst case is `m log m` for the
 `m` events held, at most the room. The states lie in an array of their own and do not move.
@@ -368,12 +374,12 @@ of the piece.
 ## What the person sees
 
 Nothing new. In the page's minute the belief is behind for at most 5 turns, 5 ms, and the screen shows a picture every 16 ms.
-While it is behind, the page draws `was`, which is what it would have drawn if the picture had come a little later. No word
-on the page changes, and no state is added to a tap.
+While it is behind, the page draws `was`, which is what it would have drawn if the picture or the pair of times had come a
+little later. No word on the page changes, and no state is added to a tap.
 
 ## Before a concept is added
 
-1. **Meaning.** `whole(set, k)`, above. While behind, `whole(part, k)`.
+1. **Meaning.** `whole(set, k)`, above. While behind, `whole(part(k), k)`, or a state from before a move.
 2. **Already there?** The state as it was lay in memory before too, and was written over before anyone could read it.
 3. **Law.** The state depends on the set. So "a late event" is no special case: every event is put in at its place.
 4. **By construction.** A state that is behind is another variant. A step can only be the one given at `new`. A log that is
