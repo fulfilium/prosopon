@@ -7,9 +7,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { PHONE, SHOTS, suite } from "../harness/harness";
+import { PHONE, SHOTS, stands, suite } from "../harness/harness";
 import type { Page } from "../harness/cdp";
-import stay from "../src/prosopon/stay";
 import { serve } from "./apps";
 
 const app = await suite("example", PHONE);
@@ -1000,7 +999,7 @@ app.scene("a double tap on Undo takes back the later of two answers and not the 
   await app.page.clickNode(yes);
   await app.page.waitFor(`${answered} === 2`);
   await app.page.waitFor(undo);
-  await waits(stay.WINDOW_MS);
+  await stands();
   const at = await app.page.evaluate<[number, number]>(`(() => { const r = (${undo}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
   for (const step of ["Down", "Up", "Down", "Up"] as const) await app.page.pointer(step, at, "Finger");
   await app.page.waitFor("posted.some((letter) => letter.includes('Answers('))");

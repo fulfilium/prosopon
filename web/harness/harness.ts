@@ -9,10 +9,14 @@ import { join } from "node:path";
 
 import type { Page } from "./cdp";
 import { launch } from "./cdp";
+import stay from "../src/prosopon/stay";
 
 export const PHONE: readonly [number, number] = [390, 844];
 
 export const SHOTS = process.env["PROSOPON_E2E_SHOTS"] ?? join(tmpdir(), "prosopon-e2e-shots");
+
+/** Until what stands on the page has stood there so long that the page takes a raw press on it (`stay.ts`). */
+export const stands = (): Promise<void> => new Promise((done) => setTimeout(done, stay.WINDOW_MS));
 
 export interface Suite {
   readonly page: Page;

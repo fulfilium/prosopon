@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "../harness/cdp";
-import { PHONE, suite } from "../harness/harness";
+import { PHONE, stands, suite } from "../harness/harness";
 import { serve } from "./apps";
 
 const PICTURES = join("web", "e2e", "recipes");
@@ -132,7 +132,9 @@ phone.scene("a sheet follows a pull on its grabber, comes back from a short one 
   await open();
   await openPorridge();
   await tap("More");
+  await page.waitFor(`document.querySelector(".prosopon-sheet") !== null`);
   await still();
+  await stands();
   const grabber = await page.evaluate<readonly [number, number]>(`(({ x, y, width, height }) => [x + width / 2, y + height / 2])(document.querySelector(".prosopon-grabber").getBoundingClientRect())`);
   const [x, y] = grabber;
   const top = (): Promise<number> => page.evaluate(`document.querySelector(".prosopon-sheet").getBoundingClientRect().top`);
@@ -154,7 +156,9 @@ phone.scene("a sheet follows a pull on its grabber, comes back from a short one 
   await page.waitFor(`document.querySelector(".prosopon-sheet-layer") === null`);
   await says("80 g oats");
   await tap("More");
+  await page.waitFor(`document.querySelector(".prosopon-sheet") !== null`);
   await still();
+  await stands();
   await page.pointer("Down", grabber, "Finger");
   await page.pointer("Up", grabber, "Finger");
   await page.waitFor(`document.querySelector(".prosopon-sheet-layer") === null`);
@@ -173,7 +177,9 @@ phone.scene("the focus goes back over two sheets, a pull ends with its sheet, an
   await still();
   await holds("More");
   await tap("More");
+  await page.waitFor(`document.querySelector(".prosopon-sheet") !== null`);
   await still();
+  await stands();
   const [x, y] = await page.evaluate<readonly [number, number]>(`(({ x, y, width, height }) => [x + width / 2, y + height / 2])(document.querySelector(".prosopon-grabber").getBoundingClientRect())`);
   await page.pointer("Down", [x, y], "Finger");
   await page.pointer("Move", [x, y + 40], "Finger");

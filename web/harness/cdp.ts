@@ -488,21 +488,23 @@ export class Page {
     }
   }
 
-  /** The box of the Element `finder` evaluates to, after bringing it into view. */
+  /** The box of the Element `finder` evaluates to, brought into view first where its centre is out of it: a press on what
+   * a person sees scrolls nothing. */
   private async box(finder: string): Promise<{ x: number; y: number }> {
     const literal = JSON.stringify(finder);
     return this.evaluate(`(() => {
       const node = (${finder});
       if (node === null || node === undefined) throw new Error("nothing found by " + ${literal});
-      node.scrollIntoView({ block: "center", inline: "center" });
+      const met = (rect) => document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      if (!node.contains(met(node.getBoundingClientRect()))) node.scrollIntoView({ block: "center", inline: "center" });
       const rect = node.getBoundingClientRect();
       // A closed <details> keeps its content laid out and skipped (content-visibility), so its box is a real
       // rectangle that hit testing passes through: hidden, not covered.
       if (rect.width === 0 || rect.height === 0 || !node.checkVisibility()) throw new Error(${literal} + " is hidden (no box, or inside a closed <details>)");
       const x = rect.left + rect.width / 2;
       const y = rect.top + rect.height / 2;
-      const hit = document.elementFromPoint(x, y);
-      if (hit === null || !(node === hit || node.contains(hit))) {
+      const hit = met(rect);
+      if (!node.contains(hit)) {
         const name = (e) => e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + [...e.classList].map((c) => "." + c).join("");
         const layer = (e) => { const s = getComputedStyle(e); return name(e) + "{" + s.position + " z=" + s.zIndex + "}"; };
         const path = (e) => { const out = []; for (let n = e; n !== null && n !== document.documentElement; n = n.parentElement) out.push(layer(n)); return out.join(" < "); };

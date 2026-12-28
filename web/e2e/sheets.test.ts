@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { PHONE, suite } from "../harness/harness";
+import { PHONE, stands, suite } from "../harness/harness";
 import { serve } from "./apps";
 
 const NARROW: readonly [number, number] = [360, 740];
@@ -33,14 +33,16 @@ const open = async (size: readonly [number, number] = PHONE, text = 16): Promise
   await page.viewport(size[0], size[1]);
   await page.navigate(BASE);
   await page.waitFor(`document.querySelectorAll("#root button").length > 2`);
+  await stands();
 };
-/** A press on the bar where it is. `clickNode` scrolls the page to a node first. */
+/** A press on the bar at once. `clickNode` waits until a node holds still, and presses again where the page dropped a press. */
 const pressBar = async (): Promise<void> => {
   const at = await page.evaluate<readonly [number, number]>(`(() => { const { x, y, width, height } = ${BAR}.getBoundingClientRect(); return [x + width / 2, y + height / 2]; })()`);
   await page.drag([at], "Mouse");
 };
 /** A press on the scrim, at the first place down the window where nothing covers it. */
 const pressScrim = async (): Promise<void> => {
+  await stands();
   const at = await page.evaluate<readonly [number, number]>(`(() => {
     for (let y = 1; y < innerHeight; y += 4) if (document.elementFromPoint(innerWidth / 2, y)?.matches("[data-layer] > .prosopon-scrim")) return [innerWidth / 2, y + 2];
     return null;
@@ -284,6 +286,8 @@ phone.scene("a panel under the bar at a phone's width and at a desk's, in both t
     await turn("Change the tabs");
     await page.screenshot(join(PICTURES, `tabs-${name}.png`));
     await turn("Change the tabs");
+    // The middle has moved with the tabs, so a press on it waits.
+    await stands();
     await pressBar();
     await page.waitFor(`${LAYER} !== null`);
     await page.still();
