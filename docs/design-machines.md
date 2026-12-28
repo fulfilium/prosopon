@@ -316,8 +316,6 @@ thread and a port, keep the order and repeat nothing. A program that crosses a w
 
 **The programs, one by one.** None gets clearer with a buffer that adds, so `clocked` has none.
 
-- *A value between the last two*, if a program ever needs one, is a function of the last two values, held as a pair in
-  a `latest`, and of the part of a tick that has passed since the last, which `Fixed` keeps (§5) and would then give.
 - *A count of what went wrong or was clicked*, in the looper's reading, stays a total since the start. What came since
   the last look is the difference of two totals. A sum since the last `take` would save the page that comparison. But
   a total still tells a page that never got one of the readings, as over a port that skips, and two readers can each
@@ -329,6 +327,9 @@ thread and a port, keep the order and repeat nothing. A program that crosses a w
 - *The looper's reading* is one struct in one `latest`, and so of one moment.
 - *`Tells`* stays the last. A page that sends edits wants all of them, in order; a list of edits that waits has no
   bound, so it uses `Sends`, which refuses.
+
+**A value between the last two**, if a program ever needs one, is a function of the last two values, held as a pair in a
+`latest`, and of the part of a tick that `Fixed` keeps (§5) and would then give.
 
 **When a buffer that adds is due.** When a program needs, from a thread that may not wait, a value since the last look
 that no total gives: the greatest of a great many possible levels, say. It has the three slots of `latest`, a value of fixed size that is
