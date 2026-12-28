@@ -511,13 +511,8 @@ change what else that page may embed. No measurement asks for it.
 `sourcefield` does not need it. It is one `Machine` with a wire of its own, and `simulator` runs whole programs of `prosopon` in a `World`. Its law
 runs in its own tests, over every order of few turns (`clocked::laws::every_order`), as the trial does.
 
-Piece 5 needs it, because its pages are such programs and its store is one. For threads the simulator then needs:
-
-- **Two more ways for a parcel**: from a page to its thread, and back. On each, only the oldest arrives, as for a device's `Keep`.
-  *A thread's turn is the arrival of its oldest letter*, so no move says "now thread X runs".
-- **One more move: a thread is gone.** Its letters are lost both ways, and the next one starts empty.
-- **Nothing for "held"**: a schedule in which its letters do not arrive is a thread that is held.
-- **Nothing for the limit in time**: it is an alarm, and `Wait` passes time.
+Piece 5 has its own small world, in `crates/prosopon-store/tests/thread.rs`: pages, a thread, a device and a server, in
+any order of turns, in which the thread can end. `simulator` runs whole programs that draw, and the store's thread has no view.
 
 The looper would need one move more, "a block is due", because the worklet's clock does not follow from letters. Its own session decides that.
 
