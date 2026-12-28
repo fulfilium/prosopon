@@ -2,7 +2,8 @@
 
 This note is for whoever writes a program that has a sound, a compiler or a store beside its page. It says what such a
 program means, where it may be cut, and what crosses the cut. The newest value is built
-(`clocked::port::Tells`, and `sourcefield` uses it), and so is `away`, which runs a function on a worker. The rest is a design; [the order of the work](#the-order-of-the-work) says what is left.
+(`clocked::port::Tells`, and `sourcefield` uses it), and so are `away`, which runs a function on a worker, and a store that several pages
+read over a worker. The rest is a design; [the order of the work](#the-order-of-the-work) says what is left.
 
 The answer in three lines:
 
@@ -105,7 +106,7 @@ is part of the loop and is not sounded late.
 
 ### One store, two pages
 
-This is piece 5 of [kept-signed-judged.md](kept-signed-judged.md). A worker holds the store and has no view. Two pages in one
+This is written: `prosopon_store::keeper` and `web/src/prosopon/thread.ts`, and the example's `?page=tally` uses it. It is piece 5 of [kept-signed-judged.md](kept-signed-judged.md). A worker holds the store and has no view. Two pages in one
 tab read it. Today an application writes something like this, once for each reading:
 
 ```ts

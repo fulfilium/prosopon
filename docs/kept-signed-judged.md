@@ -1,8 +1,8 @@
 # A write that the phone keeps and signs, and that a server judges
 
 The desk of this note is a page of the example, `crates/prosopon-example/src/desk.rs`. The simulator plays it in
-`crates/simulator/tests/worlds/desk.rs`, with its laws in `crates/simulator/tests/desk.rs`. The one shelf, piece 0, the
-first half of piece 1 and the pieces 2, 3 and 4 are written. Piece 5 and the rest of piece 1 are not. Every law below holds today.
+`crates/simulator/tests/worlds/desk.rs`, with its laws in `crates/simulator/tests/desk.rs`. The one shelf, the
+first half of piece 1 and the pieces 0, 2, 3, 4 and 5 are written. The rest of piece 1 is not. Every law below holds today.
 
 ## The application, as it should read
 
@@ -352,8 +352,8 @@ with values that it computed itself at what the server has. It never says that t
 
 - **The page's program does not change.** Its parts are `Computes::server("tasks")`. It cannot tell a thread from a server.
 - **The page keeps its own line to the device.** So a tap is kept when the thread is gone, and the pages of one tab hear of each other's
-  writes in the way that two tabs do. What the device gives a page at opening is only what the server has not, and the refusals.
-  The thread is given everything.
+  writes in the way that two tabs do. What the device gives a page at opening is all it holds, as before.
+  The rest of piece 1 lets it give a page less.
 - **The objects cross as they do from a server.** All of them when a page opens, and after that each new one once. The page needs the
   objects of an entity to seal a write over it. The rest of piece 1 lets a holder send fewer: those of the entities that a value was
   computed from. That is one rule for the server and the thread, so it is not made here for the thread alone.
@@ -370,24 +370,25 @@ with values that it computed itself at what the server has. It never says that t
   writes again.
 
 **The bound.** It is about the readings: neither a write nor a report from the server gives a reading the whole store again. A reading
-is computed from the whole store when a page opens, and in the two cases above. A test counts the events that the readings are given.
+is computed from the whole store when a page opens, and in the two cases above. A test counts the events that the readings are given,
+in a small store and in a larger one (`crates/prosopon-store/tests/thread.rs`).
 The names are another matter. A step still goes through the names of all that the store holds, to see what is new and what each
 holder lacks. In a store of 2,000 writes, all by the person at the page, a page took 16 to 18 ms to take a report from the server, on a
 desktop processor and outside a browser. That was 25 to 34 ms before two costs went that no reader needs: the letter to the server
 was computed about seven times in a step, and each name was spelled out by a slow function. What is left is many small walks.
 To walk only from the new names down to the old ones would save one of them, for a second way to compare two histories.
 
-**The user.** The example. Its list and its count become two pages in one tab, over one store in a web worker.
+**The user.** The example, at `?page=tally`. A count and the page of tasks are two programs in one tab, over one store in a web worker.
 
 **What goes.** The rule that an answer without a value makes a value old. The line to the server, and its poll, in each page
-but one of that tab. The whole store's folds in the page's thread. The copy of the store in each page goes with the rest of piece 1. The
+of that tab. The whole store's folds in the page's thread. The copy of the store in each page goes with the rest of piece 1. The
 sketch of `Reader`, `wants` and `Closed` in `docs/threads.md`, which this does not need.
 
 **What the person sees.** Nothing new. Each state has the words it has over a server.
 
 | State | On the screen |
 | --- | --- |
-| the thread has not opened the store yet | the page as it is before a first answer |
+| the thread has not opened the store yet | what the device kept, as without a network |
 | there is no network | what was shown last, the person's writes over it, and "not sent yet" |
 | the server refuses a write | the server's words, in each page that shows the write |
 | the thread ended | the same as no network; the host starts a new one, and the page sends its letter again |
@@ -427,6 +428,9 @@ if it still waits.
 ### What the world cannot play yet
 
 - **Two different signatures of one write.** The world's device signs in Rust, the same way each time.
+- **A thread between pages and the server.** Its laws are played in a smaller world of their own,
+  `crates/prosopon-store/tests/thread.rs`: two pages, a thread that stops, a network, and a server that comes back from a
+  copy. The browser's scenes play the worker itself.
 - **A page that knows a value and not its store.** Every page of the world holds the whole store. It comes with piece 1.
 
 ## Law 8 and values
@@ -525,7 +529,8 @@ root that is replaced once, a line that says what went, and a record of refusals
    what still waits. A chat in which each message waits ten seconds is worse than one that takes none back.
 6. Piece 2. Done. Users: the recipes, the example and the shared list, which keep their unsent writes. The user of
    `Shelf::comes_in` is the desk's world, on whose phone an earlier program kept a journal.
-7. Piece 5. User: pages in one tab over one store. Neither a write nor a report may read the whole store again.
+7. Piece 5. Done. User: the example, with two pages in one tab over one store. Neither a write nor a report gives a reading the
+   whole store again.
 8. The rest of piece 1. User: the example, whose server then sends values in place of its history.
 
 Each pull request corrects `docs/shelf-holders.md` and `docs/shared-parts-inside.md` where it makes a sentence untrue.
