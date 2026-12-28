@@ -8,6 +8,9 @@ with its ingredients as a checklist that lasts until a reload, and a form in a s
 it and asks no server for it, every tab of the device shows the same one, and "More" on the list says how it is kept
 and forgets it. The page's own files still come from the server.
 
+A change that is refused is said in the middle of the bar on every page. The panel under the bar lists each one with the
+store's words, and its row opens the form as it was saved.
+
 ## What the library did at phone width
 
 - Controls touch one another unless the application gathers them with `column` or `row`.
