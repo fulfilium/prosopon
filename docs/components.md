@@ -92,8 +92,8 @@ handles it. At phone width (390 pt) the person sees:
 | undone | an act that removes a row is followed by a toast at the foot, "Removed. Undo", for 5 s; a change in place has its own press as its undo | shown only where the act removes |
 
 So for nearly every act the person sees one thing: the tap took. Only a refusal or a loss speaks.
-"Still trying" comes unasked and stays on its one line, so no row moves under a person who is
-reading. A refusal answers the person's own write and is read whole, so it may push the rows
+"Still trying" comes unasked and takes one line in place of the facts, so a row with one line of
+facts does not move under a person who is reading. A row without facts grows by the line. A refusal answers the person's own write and is read whole, so it may push the rows
 under it down.
 
 **Motion** is the browser's. A view says what is there, and the CSS says how it comes and goes: a part that is drawn

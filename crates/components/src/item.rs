@@ -209,11 +209,19 @@ fn timed() -> Node<()> {
     let since =
         title("The lemon tree moved out of the kitchen and to the balcony").when("since May");
     let words =
-        Title::new("Knives sharpened").when("in the week before the first frost of the year");
+        |title: &str| Title::new(title).when("in the week before the first frost of the year");
     Node::from(rows([
-        ("at", item(at).opens(Go::Act(())).draw(Mark::Quiet)),
+        ("at", item(at.clone()).opens(Go::Act(())).draw(Mark::Quiet)),
+        ("late", item(at).opens(Go::Act(())).draw(Mark::StillTrying)),
         ("since", item(since).press("Done", ()).draw(Mark::Quiet)),
-        ("words", item(words).draw(Mark::Quiet)),
+        ("words", item(words("Knives sharpened")).draw(Mark::Quiet)),
+        (
+            "crowded",
+            item(words("Rosemary and thyme repotted"))
+                .opens(Go::Act(()))
+                .press("Ask again tomorrow", ())
+                .draw(Mark::Quiet),
+        ),
         (
             "measured",
             item(title("Basil").when("since May"))

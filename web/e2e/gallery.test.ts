@@ -223,55 +223,69 @@ phone.scene("a press anywhere on a row that opens reaches what opens it, or the 
 });
 
 phone.scene("from 320 to 1280 px, a time keeps to its row's words, and no line starts or ends with the mark between two facts", async () => {
-  await phone.page.viewport(...PHONE);
-  await phone.page.navigate(BASE);
-  await phone.page.waitFor(`document.querySelectorAll(".example").length > 0`);
-  await phone.page.evaluate(`document.fonts.ready.then(() => true)`);
-  const beside = new Set<number>();
-  for (let width = 320; width <= 1280; width += 32) {
-    await phone.page.viewport(width, 800);
-    const { rows, runs, wrong } = await phone.page.evaluate<{ rows: { title: string; beside: boolean }[]; runs: number; wrong: string[] }>(`(() => {
-      const box = (e) => e.getBoundingClientRect();
-      const words = (e) => { const range = document.createRange(); range.selectNodeContents(e); return range.getClientRects(); };
-      const wrong = [];
-      const rows = [...document.querySelectorAll(".prosopon-item, .prosopon-unfolds-head")].flatMap((row) => {
-        const when = row.querySelector(".prosopon-when");
-        if (!when) return [];
-        const title = row.querySelector(".prosopon-item-title, .prosopon-unfolds-title");
-        const name = title.textContent;
-        const [first] = words(title);
-        const at = words(when)[0];
-        const beside = at.top < first.bottom;
-        if (beside ? at.left < Math.max(...[...words(title)].map((line) => line.right)) : at.top < box(title).bottom - 1) wrong.push(name + ": the time is over the title");
-        const lines = new Set([...words(when)].map((line) => Math.round(line.top))).size;
-        when.style.whiteSpace = "nowrap";
-        const whole = words(when)[0].width;
-        when.style.whiteSpace = "";
-        if (lines > 1 && whole < box(row).width / 2 - 24) wrong.push(name + ": the time is broken");
-        return [{ title: name, beside }];
-      });
-      let runs = 0;
-      for (const run of document.querySelectorAll(".prosopon-facts:has(> .prosopon-fact, > .prosopon-when), .prosopon-run")) {
-        const style = getComputedStyle(run);
-        const cut = style.clipPath.match(/[\\d.]+px\\)$/);
-        if (!cut || style.display === "contents") continue;
-        runs += 1;
-        const start = box(run).left + parseFloat(cut[0]);
-        const when = run.querySelector(":scope > .prosopon-when");
-        if (when && Math.abs(words(when)[0].left - start) > 0.5) wrong.push(when.textContent + ": it starts beside the facts' edge");
-        for (const fact of run.querySelectorAll(".prosopon-fact")) {
-          if (getComputedStyle(fact, "::before").content === "none") continue;
-          const lead = parseFloat(getComputedStyle(fact).paddingInlineStart);
-          const before = fact.previousElementSibling ?? fact.parentElement.previousElementSibling;
-          const follows = [...before.getClientRects()].at(-1).bottom > box(fact).top + 1;
-          if (!follows && box(fact).left + lead > start + 1) wrong.push(fact.textContent + ": its mark starts a line");
+  for (const look of ["", readFileSync(join("web", "looks", "warm", "tokens.css"), "utf8")]) {
+    await phone.page.viewport(...PHONE);
+    await phone.page.navigate(BASE);
+    await phone.page.waitFor(`document.querySelectorAll(".example").length > 0`);
+    await phone.page.evaluate(`document.head.append(Object.assign(document.createElement("style"), { textContent: ${JSON.stringify(look)} }))`);
+    await phone.page.evaluate(`document.fonts.ready.then(() => true)`);
+    const beside = new Set<number>();
+    for (let width = 320; width <= 1280; width += 32) {
+      await phone.page.viewport(width, 800);
+      const { rows, runs, wrong } = await phone.page.evaluate<{ rows: { title: string; beside: boolean }[]; runs: number; wrong: string[] }>(`(() => {
+        const box = (e) => e.getBoundingClientRect();
+        const words = (e) => { const range = document.createRange(); range.selectNodeContents(e); return range.getClientRects(); };
+        const wrong = [];
+        const rows = [...document.querySelectorAll(".prosopon-item, .prosopon-unfolds-head")].flatMap((row) => {
+          const when = row.querySelector(".prosopon-when");
+          if (!when || when.getClientRects().length === 0) return [];
+          const title = row.querySelector(".prosopon-item-title, .prosopon-unfolds-title");
+          const name = title.textContent;
+          const [first] = words(title);
+          const at = words(when)[0];
+          const beside = at.top < first.bottom;
+          if (beside ? at.left < Math.max(...[...words(title)].map((line) => line.right)) : at.top < box(title).bottom - 1) wrong.push(name + ": the time is over the title");
+          const lines = new Set([...words(when)].map((line) => Math.round(line.top))).size;
+          when.style.whiteSpace = "nowrap";
+          const whole = words(when)[0].width;
+          when.style.whiteSpace = "";
+          const press = row.querySelector(".prosopon-item-press");
+          if (!press && lines > 1 && whole < box(row).width / 2 - 24) wrong.push(name + ": the time is broken");
+          const letters = document.createTreeWalker(title, NodeFilter.SHOW_TEXT).nextNode();
+          for (const word of letters.data.matchAll(/\\S+/g)) {
+            const range = document.createRange();
+            range.setStart(letters, word.index);
+            range.setEnd(letters, word.index + word[0].length);
+            if (beside && range.getClientRects().length > 1) wrong.push(name + ": a word of the title is broken");
+          }
+          const height = box(row).height;
+          const twin = row.closest(".prosopon-pile") && [...row.closest(".prosopon-pile").querySelectorAll(".prosopon-item")].find((other) => other !== row && other.querySelector(".prosopon-item-title").textContent === name);
+          if (beside && twin && box(twin).height !== height) wrong.push(name + ": a write that is slow moves the row");
+          return [{ title: name, beside }];
+        });
+        let runs = 0;
+        for (const run of document.querySelectorAll(".prosopon-facts:has(> .prosopon-fact, > .prosopon-when), .prosopon-run")) {
+          const style = getComputedStyle(run);
+          const cut = style.clipPath.match(/[\\d.]+px\\)$/);
+          if (!cut || style.display === "contents") continue;
+          runs += 1;
+          const start = box(run).left + parseFloat(cut[0]);
+          const when = run.querySelector(":scope > .prosopon-when");
+          if (when?.getClientRects().length && Math.abs(words(when)[0].left - start) > 0.5) wrong.push(when.textContent + ": it starts beside the facts' edge");
+          for (const fact of run.querySelectorAll(".prosopon-fact")) {
+            if (getComputedStyle(fact, "::before").content === "none") continue;
+            const lead = parseFloat(getComputedStyle(fact).paddingInlineStart);
+            const before = fact.previousElementSibling ?? fact.parentElement.previousElementSibling;
+            const follows = [...before.getClientRects()].at(-1)?.bottom > box(fact).top + 1;
+            if (!follows && box(fact).left + lead > start + 1) wrong.push(fact.textContent + ": its mark starts a line");
+          }
         }
-      }
-      return { rows, runs, wrong };
-    })()`);
-    assert.deepEqual(wrong, [], `at ${width} px`);
-    assert.ok(rows.length >= 5 && runs >= 5, "the rows with a time, and the runs of facts");
-    if (rows.some((row) => row.beside)) beside.add(width);
+        return { rows, runs, wrong };
+      })()`);
+      assert.deepEqual(wrong, [], `at ${width} px`);
+      assert.ok(rows.length >= 5 && runs >= 5, "the rows with a time, and the runs of facts");
+      if (rows.some((row) => row.beside)) beside.add(width);
+    }
+    assert.ok(!beside.has(320) && beside.has(1280), "a time stands under its title on a phone and on its line at a desk");
   }
-  assert.ok(!beside.has(320) && beside.has(1280), "a time stands under its title on a phone and on its line at a desk");
 });

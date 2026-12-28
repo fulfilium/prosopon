@@ -1556,6 +1556,12 @@ body:has(#view.tiled) {
   max-width: 100%; /* so that a word longer than the row breaks */
 }
 
+/* A list takes its width from what holds it and has none of its own to offer. */
+.layout-row > :is(.pile, :has(.pile)) {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
 .layout-row:has(> .field) {
   align-items: flex-end;
 }
@@ -1726,6 +1732,10 @@ body:has(#view.tiled) {
   padding-inline-start: var(--lead);
 }
 
+.facts.trying > .when {
+  display: none;
+}
+
 .fact + .fact::before,
 .when + .run > :first-child::before {
   content: "";
@@ -1883,7 +1893,7 @@ body:has(#view.tiled) {
   }
 
   .pile > * > .item:has(> .facts > .when):has(> .item-press):not(:has(> .item-value)) {
-    grid-template-columns: minmax(0, 1fr) fit-content(50%) auto;
+    grid-template-columns: minmax(40%, 1fr) fit-content(50%) auto;
     grid-template-areas: "title when press" "facts facts press";
   }
 
@@ -1892,6 +1902,7 @@ body:has(#view.tiled) {
   }
 
   .pile > * > .item:not(:has(> .item-value)) > .facts > .when {
+    display: block;
     grid-area: when;
     padding: 0;
     text-align: end;

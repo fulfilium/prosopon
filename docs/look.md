@@ -162,7 +162,7 @@ where it stands; a page that opens does not, and what a person removed is gone a
   it. That costs more than it gives, so a law over the drawn tree checks it: at most one main act in each layer
   (`laws::one_main_act`).
 - **The way back** is a quiet act with an arrow, and **More** is a quiet act at the other end of the same line.
-- **A title stands over its facts**: `Title::new(words).facts(run)` takes the facts one by one, and the look draws the mark
+- **A title stands over its facts**: `Title::new(words).when(time).facts(run)` takes the facts one by one, and the look draws the mark
   between them (a diamond in `WARM`, a dot in `PLAIN`). `item` and `page` both take a `Title`, so a thing has one head in its
   list and on its page, and a refusal stands in the same place in both.
 - **A list draws its own edges**: `rows(parts)` and `numbered(parts)` give each part a row, and the look says what parts
@@ -249,7 +249,7 @@ application changes one colour and need not check a single pair.
 | | `WARM` | `PLAIN` |
 |---|---|---|
 | for | the maintainer's own applications | the library's default |
-| colour | maroon, in titles, acts and marks | blue, in acts alone |
+| colour | maroon, in the titles of sections, acts and marks | blue, in acts alone |
 | paper | warm | cool, near white; groups on cards |
 | type | Crimson Pro titles, a cut of Source Serif 4 for text, of Source Sans 3 for controls | the device's own typeface |
 | type ratio | 1.2 | 1.2 |
@@ -269,7 +269,7 @@ Prosopon Sans.
 | `Scale` | a size and a ratio | no | steps compose | – | 3 type sizes, 6 spaces, 2 movement times written by hand |
 | `Day`, `Night` | a ground that leaves room for ink | no | every role reads on it | a middle grey does not compile | the dark block written by hand |
 | `Look` | the chosen things | as a stylesheet each application edits | `look` is total | its choices are closed, and `Sizes` and `Unit` take only the ranges that the laws are tried on | `--ink` … `--scrim` as things an application sets |
-| `Title` | a name over one line: facts, "still trying", or a refusal | the recipe held its facts apart and joined them for the page | a mark changes only words | a line is one of three | the list's own facts line, the page's own refusal |
+| `Title` | a name, when it is, and one line: facts, "still trying", or a refusal | the recipe held its facts apart and joined them for the page | a mark changes only words | a line is one of three | the list's own facts line, the page's own refusal |
 | `rows`, `numbered`, `section` | a run of parts, each in a row; a heading over a body | `Layout` is the run | one row for each part, in order, under its key | an item is a `div`, and only the list makes the row | four ways to draw a list, two ways to draw a heading |
 | `Between`, `Group` | what parts two things of a run; whether a list stands on a ground | no | every choice gives every token | closed choices | the border and margins of an item |
 | `Face`, `Family` | a typeface's file and the weights in it; what the device has, or a face | a family was text, and the file, its weights and its rule were written by hand | every file that a look's stylesheet names is beside it | in a `const` look a weight that the file lacks does not compile | `fonts.css` |
@@ -492,7 +492,11 @@ today. That can cost layout time, so step 3 measured a long list before and afte
 pull request. An item outside a list has no such width, and keeps the narrow form.
 
 A when that fits its line is never broken. Words longer than the line break as other words do, because a time that is
-cut off is worse than one that breaks. At the end of a title's line it takes half the row at most.
+cut off is worse than one that breaks. At the end of a title's line it takes half the row at most, and where a press
+stands there too the title keeps two fifths.
+
+"Not saved yet. Still trying." stands in place of the facts. A when at the end of the title's line stays, so the row keeps
+its height; one on the facts' line makes room. A refusal takes the place of both.
 
 The capsules stand under a section's title and not under a heading in a sheet: there the heading is the label of a
 field, in the note's voice.

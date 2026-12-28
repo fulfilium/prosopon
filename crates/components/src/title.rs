@@ -57,7 +57,8 @@ pub struct Title {
     write: Write,
 }
 
-/// How the last write of a thing stands. One that is not kept yet says so in place of the time and the facts.
+/// How the last write of a thing stands. One that is not kept yet says so in place of the facts, and of a time on
+/// their line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Write {
     Kept,
@@ -91,7 +92,8 @@ impl Title {
     }
 
     /// The title, with how its last write stands. A quiet one changes nothing, one that has gone on past ten seconds
-    /// says so in place of the time and the facts, and a refused one says the store's whole words.
+    /// says so in place of the facts, and a refused one says the store's whole words. A time that stands before the facts
+    /// makes room for the words, and one at the end of the title's line makes room for a refusal alone.
     #[must_use]
     pub fn under(self, mark: Mark<'_>) -> Self {
         let write = match mark {
@@ -110,7 +112,11 @@ impl Title {
             (Write::Kept, Some(when)) => {
                 view! { P "facts" [when.node(), " ", view! { Span "run" [parted(&self.facts)] }] }
             }
-            (Write::StillTrying, _) => view! { P "facts" [STILL_TRYING] },
+            (Write::StillTrying, None) => view! { P "facts" [STILL_TRYING] },
+            (Write::StillTrying, Some(when)) => {
+                let said = view! { Span "run" [view! { Span "fact" [STILL_TRYING] }] };
+                view! { P "facts trying" [when.node(), " ", said] }
+            }
             (Write::Refused(words), _) => refused(words),
         }
     }
