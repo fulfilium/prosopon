@@ -26,9 +26,9 @@ compiled Typst and the window libraries again, though neither depends on Prosopo
 **A. Layers with crane.** The registries' crates; over them the crates from git (Prosopon and the Prodrome); over them the
 application. Cargo compiles all three with one command in one target directory, and finds the crates of the layers below fresh.
 
-- The first layer may not name a revision. In its lock file, its manifests and its vendored directory, each git source has a
-  placeholder for its revision: a number, written as 40 digits. The placeholders are computed from `Cargo.lock`, so nobody keeps
-  a list.
+- The first layer may not name a revision. In its lock file, its manifests and its vendored directory, the revision that is
+  locked is 40 zeros, and the branch, tag or revision that a manifest asks for is a number of 40 digits. The numbers are
+  computed from `Cargo.lock`, so nobody keeps a list.
 - The git crates are in the first layer as their manifests and an empty library. Cargo then resolves the features that the whole
   graph asks for, and compiles the registries' crates with them.
 - Cargo's fingerprint of a registry crate holds the path of its source. The registries' directory is therefore a store path of
@@ -84,7 +84,7 @@ where:
 | to keep for `wasm`, the same | 44 MB | 27 + 19 MB | 39 MB in 156 paths |
 | on the disk of who builds, `linux` / `wasm` | 492 / 45 MB | 396 / 46 MB | 1,241 / 139 MB |
 | evaluation of one output | 0.9 to 1.8 s | 1.3 to 2.0 s | 1.0 to 1.2 s, and 5 s to generate `Cargo.nix` with the git crates fetched |
-| Nix written by hand | | 118 lines in the scratch version, 171 in `nix/layers.nix` | 31 lines |
+| Nix written by hand | | 118 lines in the scratch version, 206 in `nix/layers.nix` | 31 lines |
 | Nix generated | | none | 21,739 lines, 923 KB |
 | `page_bg.wasm`, bytes | 263,727 | 263,316 | 223,365 |
 | `worklet.wasm`, bytes | 25,191 | 25,127 | 25,047 |
@@ -141,18 +141,25 @@ close, and A keeps three things that B gives up:
   features, so its first layer is another derivation. With B, an application could take from the cache each crate whose version
   and features are the same as Prosopon's. In A an application publishes its own first layer.
 
-### Four cases that a lock file allows
+### Cases that a lock file allows
 
-None of these is in the stand-in or in this repository. `nix/layers.nix` treats each of them so:
+None of these is in the stand-in or in this repository. Each was built once by hand with a small workspace, and `nix/layers.nix`
+treats it so:
 
-- **A registry crate that depends on a git crate**, through `[patch.crates-io]`. By the law that git source keeps its revision
-  and its code in the first layer. The lock file says which sources these are. A new revision of one makes the first layer
-  again, because a registry crate depends on it.
+- **A registry crate that depends on a git crate**, through `[patch.crates-io]` or `[replace]`. By the law that git source keeps
+  its revision and its code in the first layer, and so does each git source that it depends on in turn. The lock file says
+  which these are. A new revision of one makes the first layer again, because a registry crate depends on it.
+- **A `[patch]` of a git source, or one in `.cargo/config.toml`.** The revision is taken out there too. A manifest may then ask
+  for a source that is not in the lock file, and it gets a number of its own.
 - **A branch or tag with a character that a lock file of version 4 encodes**, such as the `/` of `claude/x`. The name in the
   manifest is compared with the lock file's both as it is written and encoded.
+- **One repository locked at two revisions, or written with two URLs.** Each is a source of its own, as for cargo.
 - **A dependency or a feature named `git`.** Only the tables of dependencies are read for git sources.
-- **A git crate added or removed.** The first layer is made once more, whatever number its source has: the crate is a new
-  package in the lock file, and cargo needs the whole lock file to resolve the features.
+- **A checkout with a `Cargo.toml` that is not a manifest, with two versions of one crate, or with a crate that names its
+  workspace by a path.** Only a file that has the name of a locked crate in it is read, the version is compared too, and the
+  path is followed.
+- **A git crate added or removed.** The first layer is made once more: the crate is a new package in the lock file, and cargo
+  needs the whole lock file to resolve the features.
 
 ## The pages of this repository
 
@@ -167,8 +174,8 @@ same container:
   for crates of this repository. The stand-in's git layer prints `Fresh` for all 52 registry crates and `Compiling` for the 24
   git crates.
 - The cost: a person who builds only the counter, with no cache, waits for the layer of all twelve, those 90 s. Before
-  the layers, the counter's own dependencies took 15 s there. `quickstart_seconds` measures this case and rises. With the cache the page is
-  downloaded.
+  the layers, the counter's own dependencies took 15 s there. `quickstart_seconds` measures this case
+  and rises. When `cache.yml` publishes every page (step 3 below), a person with the cache downloads the page.
 - None of the twelve pages refers to a store path.
 
 The two typesetters are not in that layer, because it would then hold Typst, and somebody who builds the counter would wait for
@@ -186,7 +193,7 @@ The cache holds 5 GB in all, for this and other projects, and drops what was use
 | the pages' git layer | 13 MB, when it changed | 45 times: 0.6 GB |
 | the sources of the registry crates, which the layer refers to | 55 MB the first time, then only new versions | not measured |
 
-The two typesetters, which are published too, and their layer are not in the table. The week was a busy one, and `cache.yml`
+The two typesetters, which are published already, and their layer are not in the table. The week was a busy one, and `cache.yml`
 skips a push when a newer one waits, so the real sums are lower.
 
 **The layers are not published.** The registry layer of the pages changed 42 times in 160 pushes, so it would take 1.8 GB of the
@@ -214,10 +221,12 @@ registry layer changes only with a new revision of what it depends on, so an app
      checkout for it, so there is no second revision that grows old.
    - **The git layer compiles no registry crate.** The check above cannot see cargo compile them again, for example because a
      path or a flag differs. So the git layer's own build reads cargo's output and fails on a registry crate that is not fresh.
-   - **A built page refers to nothing in the store**: `allowedReferences` of the modules and the pages. It fails when the name
-     of a source is left in a module. crane's hook also runs by itself after the installation, where it would change the module
-     after its brotli file is made and hide the fault from this check, so that run is turned off.
-3. `cache.yml` publishes every page, the example's program, the typesetters and the TypeScript, and no layer.
+   - **A module refers to nothing in the store**: `allowedReferences` of every module, and of the pages of this repository. An
+     application's page is not checked, because its `assets` may name what it runs with; the modules in it are. The build
+     fails when the name of a source is left in a module. crane's hook also runs by itself after the installation, where it
+     would change the module after its brotli file is made and hide the fault from this check, so that run is turned off.
+3. `cache.yml` will publish every page, the example's program, the typesetters and the TypeScript, and no layer. Today it
+   publishes one page of the twelve, the typesetters and the TypeScript.
 4. The looper and lalia take the new revision. A session that can read them does this, and its pull requests show "new revision"
    for the real applications.
 
@@ -249,7 +258,7 @@ would have to build during evaluation.
 ## Two simplicities
 
 - **Behavior** gets simpler: a build is made again when what it depends on changed, and the exceptions are the borders above.
-- **Code** gets more complicated: 171 lines of Nix that know how cargo writes a git source in a lock file and in a manifest.
+- **Code** gets more complicated: 206 lines of Nix that know how cargo writes a git source in a lock file and in a manifest.
   What they buy: (1) the rule for what a layer may name is said once, for modules, worklets and programs; (2) an application
   cannot build a first layer that names a revision; (3) a new revision in a minute, and one cached layer for twelve pages; (4)
   the author of an application learns nothing new; (5) a reader of `flake.nix` holds one more sentence in mind: the dependencies
