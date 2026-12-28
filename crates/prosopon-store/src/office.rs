@@ -172,7 +172,7 @@ impl<R: Recorded, P: Proves> Office<R, P> {
         store: &str,
         first: impl IntoIterator<Item = R::Event>,
     ) -> Result<Self, String> {
-        let genesis = first_of::<R>(store)?;
+        let genesis = Envelope::Genesis(first_of(store)?);
         let Writer {
             run,
             actor,

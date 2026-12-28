@@ -21,7 +21,9 @@ use prosopon_store::objects::History;
 use prosopon_store::office::{Asks, Office, Record};
 use prosopon_store::proof::{Session, Writer};
 use prosopon_store::run::Run;
-use prosopon_store::server::{self, Gives, Posted, SERVER, Says, Server, Stored, Value, genesis};
+use prosopon_store::server::{
+    self, Gives, Posted, SERVER, Says, Server, Stored, Value, opening_named,
+};
 use prosopon_store::shelf::{CameIn, Folded, Recorded, Shelf};
 use viewtree::replica::{Answers, Computed, Computes, Holds, Needs, Reading, Store as _, Writes};
 use viewtree::state::{Holder, ObjectKey, Part, Said, Standing, Writers};
@@ -92,7 +94,7 @@ fn opened() -> Page {
     Shelf::open(
         &vocabulary(),
         writer(1, "ada", 0),
-        &genesis::<Titles>("example.test").expect("a genesis with a plain name prints"),
+        &opening_named::<Titles>("example.test").expect("a genesis with a plain name prints"),
         &Device::Barred,
     )
     .expect("the genesis reads")
@@ -345,7 +347,7 @@ fn writes_from_before_the_page_opened_are_read_in_the_order_they_were_made_in() 
         })
         .collect();
     let kept = letter(&before);
-    let opening = genesis::<Titles>("example.test").expect("prints");
+    let opening = opening_named::<Titles>("example.test").expect("prints");
     let mut after: Page = Shelf::open(
         &vocabulary(),
         writer(2, "ada", 1_000_000),
@@ -491,7 +493,7 @@ proptest! {
         unsent in vec(prop_oneof!["bread", "eggs", "tea"], 0..4),
         strange in any::<bool>(),
     ) {
-        let begins = genesis::<Titles>("example.test").expect("begins");
+        let begins = opening_named::<Titles>("example.test").expect("begins");
         let writes = |page: &mut Page, titles: &[String]| {
             for title in titles {
                 page.seal(title, 5, &page.heads().expect("heads")).expect("seals");
@@ -506,7 +508,7 @@ proptest! {
 
         let mut things = kept(&last);
         if strange {
-            let elsewhere = genesis::<Titles>("other.example.test").expect("begins");
+            let elsewhere = opening_named::<Titles>("other.example.test").expect("begins");
             let mut other: Page = Shelf::open(&vocabulary(), writer(3, "bea", 0), &elsewhere, &Device::Barred).expect("opens");
             writes(&mut other, &["salt".to_owned()]);
             let has = holding(&keys(&other).iter().collect::<Vec<_>>());

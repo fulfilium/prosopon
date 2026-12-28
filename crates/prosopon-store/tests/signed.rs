@@ -20,7 +20,7 @@ use prosopon::kept::{Device, Given, Line, Thing};
 use prosopon_store::office::{Case, Judges, Office, Record, Verdict};
 use prosopon_store::people::{People, meet, person};
 use prosopon_store::proof::{Keys, Proves, Session, Signed, Writer, added, signed, signed_by};
-use prosopon_store::server::{Gives, Says, Server, genesis, server};
+use prosopon_store::server::{Gives, Says, Server, opening_named, server};
 use prosopon_store::shelf::{Recorded, Shelf};
 use viewtree::Whose;
 use viewtree::laws::moves_on;
@@ -390,7 +390,7 @@ fn a_first_write_stays_after_a_crash() {
         let mut writer = writer('b');
         writer.key.root = own.clone();
         let vocabulary = Notes::<false>::vocabulary();
-        let begun = genesis::<Notes<false>>("notes").expect("begins");
+        let begun = opening_named::<Notes<false>>("notes").expect("begins");
         Shelf::open(&vocabulary, writer, &begun, device).expect("opens")
     };
     let count = |page: &Shelf<_, Signed, Server>| page.read().by(&own).expect("read").len();
@@ -1031,7 +1031,7 @@ fn page(me: char, office: &Desk<'_>) -> Shelf<Notes<false>, Signed, Server> {
     let mut page = Shelf::open(
         &Notes::<false>::vocabulary(),
         writer(me),
-        &genesis::<Notes<false>>("notes").expect("begins"),
+        &opening_named::<Notes<false>>("notes").expect("begins"),
         &Device::Barred,
     )
     .expect("opens");
@@ -1196,7 +1196,7 @@ fn changes<P: Proves>(
     first: Vec<String>,
 ) -> Vec<[BTreeSet<Hash>; 3]> {
     let vocabulary = Notes::<false>::vocabulary();
-    let begins = genesis::<Notes<false>>("notes").expect("begins");
+    let begins = opening_named::<Notes<false>>("notes").expect("begins");
     let mut pages = pages.map(|writer| {
         Shelf::<Notes<false>, P, Server>::open(&vocabulary, writer, &begins, &Device::Barred)
             .expect("opens")

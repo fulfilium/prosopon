@@ -15,7 +15,7 @@ use prosopon::Keeping;
 use prosopon_example::desk::Says::{No, Yes};
 use prosopon_example::desk::{Desk, UNKNOWN, WAIT};
 use prosopon_store::office::{Record, Verdict};
-use prosopon_store::server::{SERVER, genesis};
+use prosopon_store::server::{SERVER, opening_named};
 use prosopon_store::shelf::CameIn;
 use simulator::prelude::*;
 use simulator::{MoveOf, System, schedules};
@@ -374,7 +374,7 @@ fn comes_in(system: System<Server>, schedule: &[MoveOf<Server>]) {
     let system = system.run([Cut(Phone), answers, Arrive(Keep(Phone))]);
     let (page, refused) = (system.model(Phone), standings(&system, Phone));
 
-    let other = genesis::<Desk>("another desk").expect("a desk begins");
+    let other = opening_named::<Desk>("another desk").expect("a desk begins");
     let bo = unsigned_of_bo();
     assert_eq!(bo.len(), 1);
     let strange = [other.letter.0.prints, vec!["Answers(".to_owned()], bo].concat();
