@@ -754,6 +754,7 @@ app.scene("a film that is left while it loads stops loading, and loads when the 
   const release = await app.page.holdRequests([".mp4"]);
   await openFilms("no-preference");
   await app.page.untilHeld(1);
+  await app.page.waitFor(`${videos}.length === 2`);
   await app.page.evaluate(`void (window.kept = document.querySelector("video"))`);
   await app.page.evaluate(moves(`document.querySelector("a[href='#tide']").click()`));
   assert.deepEqual(await app.page.evaluate(`[kept.hasAttribute("src"), kept.networkState]`), [false, 0], "it asks for nothing");
