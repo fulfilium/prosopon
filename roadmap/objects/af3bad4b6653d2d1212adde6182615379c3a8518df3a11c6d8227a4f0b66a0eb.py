@@ -1,0 +1,1 @@
+Change(genesis='4124673e15233504743da34e9e998ff944c732eecacb8dbd8e528203b638a444', deps=('c743592203c23a17ee6429e60557e73e6e710f91c13fff5ab22a2cbd70c9bf62',), event=Completed(todo='latevalues', at=datetime(2026, 12, 28, 19, 27, 31, 623281), actor='bmabsout', note='Prosopon #234 is merged (e9b4445d): the pole runs on clocked::log, and a test holds its 256 steps a turn.'))
