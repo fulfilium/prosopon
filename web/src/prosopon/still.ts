@@ -8,7 +8,7 @@ import stay from "./stay"
 export namespace still {
   // `offset` is where the element stands on the content it scrolls with, less the room at its head (`scroll.at`): only a
   // patch moves it, except where it sticks to an edge. `top` is where it shows.
-  export type Seen = { readonly node: Element; readonly top: number; readonly offset: number }
+  export type Seen = { readonly node: Element; readonly top: number; readonly bottom: number; readonly offset: number }
 
   type Id = (n: Node) => number | undefined
 
@@ -21,7 +21,7 @@ export namespace still {
         const view = node.matches("[data-head], [data-foot]") ? scroll.view(box) : among
         const r = node.getBoundingClientRect()
         if (r.bottom <= view.top || r.top >= view.bottom || idOf(node) === undefined) continue
-        out.push({ node, top: r.top, offset: r.top + by })
+        out.push({ node, top: r.top, bottom: r.bottom, offset: r.top + by })
         walk(node, view, by + node.scrollTop)
       }
     }
@@ -36,9 +36,9 @@ export namespace still {
     const walk = (parent: Element, by: number): void => {
       for (const node of parent.children) {
         if (idOf(node) === undefined) continue
-        const { top } = node.getBoundingClientRect()
+        const { top, bottom } = node.getBoundingClientRect()
         const slid = node instanceof HTMLElement && parent.matches("[data-layer]") ? top - parent.getBoundingClientRect().top - node.offsetTop : 0
-        out.push({ node, top, offset: top + by - slid })
+        out.push({ node, top, bottom, offset: top + by - slid })
         walk(node, by - slid + node.scrollTop)
       }
     }
@@ -46,30 +46,38 @@ export namespace still {
     return out
   }
 
-  // One look at a page: how far it was scrolled, what of it was in view, and its layers.
-  export type Look = { readonly at: number; readonly shown: readonly Seen[]; readonly layers: readonly Seen[] }
+  // One look at a page: how far it was scrolled, where it shows its rows, what of it was in view, and its layers.
+  export type Look = { readonly at: number; readonly view: scroll.View; readonly shown: readonly Seen[]; readonly layers: readonly Seen[] }
   export const look = (box: Element, root: Element, layer: Element | null, idOf: Id): Look => ({
     at: scroll.at(box),
+    view: scroll.open(box),
     shown: seen(box, root, idOf),
     layers: layer === null ? [] : layered(layer, idOf),
   })
 
   // Of what is seen now, what took its place since the look before: what moved on its content and in the window, so not what
-  // the reader scrolled nor a bar that stays; and what was not seen then, unless the page was scrolled to it.
-  export const news = (before: readonly Seen[], now: readonly Seen[], scrolled: boolean): Element[] => {
+  // the reader scrolled nor a bar that stays; and what was not seen then, unless the scroll brought it: `out` says of an
+  // element that it would be out of view without the scroll.
+  export const news = (before: readonly Seen[], now: readonly Seen[], out: (s: Seen) => boolean): Element[] => {
     const was = new Map(before.map(s => [s.node, s]))
     return now.flatMap(s => {
       const old = was.get(s.node)
-      const is = old === undefined ? !scrolled : Math.abs(old.offset - s.offset) >= 1 && Math.abs(old.top - s.top) >= 1
+      const is = old === undefined ? !out(s) : Math.abs(old.offset - s.offset) >= 1 && Math.abs(old.top - s.top) >= 1
       return is ? [s.node] : []
     })
+  }
+
+  // Whether an element would be out of view on the page of `now` with the scroll `at`.
+  export const beyond = (now: Pick<Look, "at" | "view">, at: number) => ({ top, bottom }: Seen): boolean => {
+    const by = now.at - at
+    return bottom + by <= now.view.top || top + by >= now.view.bottom
   }
 
   // Says so to `stay`. What did not move keeps its time also when the thing around it moved, as a bar that grows upwards does
   // around its button.
   export const noted = (before: Look | null, now: Look): void => {
     for (const { node } of [...now.shown, ...now.layers]) stay.stands(node, stay.since(node))
-    const moved = [...news(before?.shown ?? [], now.shown, before !== null && before.at !== now.at), ...news(before?.layers ?? [], now.layers, false)]
+    const moved = [...news(before?.shown ?? [], now.shown, beyond(now, before?.at ?? now.at)), ...news(before?.layers ?? [], now.layers, () => false)]
     for (const node of moved) stay.stands(node)
   }
 

@@ -53,7 +53,7 @@ export namespace layers {
   const from = (root: HTMLElement, hand: boolean): Element | null => {
     const at = document.activeElement
     if (hand || at !== document.body) return at
-    return [...document.querySelectorAll("[aria-controls]")].find(e => root.querySelector(`#${CSS.escape(e.getAttribute("aria-controls") ?? "")}`) !== null) ?? at
+    return [...root.querySelectorAll("[id]")].flatMap(({ id }) => [...document.querySelectorAll(`[aria-controls="${CSS.escape(id)}"]`)])[0] ?? at
   }
 
   // What stands at an edge of the window and is in no layer. As in `floor.ts`, a tile's head is not the window's, and the
