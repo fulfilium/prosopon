@@ -228,6 +228,9 @@ names, so `prosopon-prodrome` and `prosopon-prodrome-json` re-export them and th
 - `appOf page` is the app that serves a built page on `127.0.0.1:8788`, or where its argument says.
 - `programOf { crate, src, name, buildInputs, libraries }` builds a program of the same workspace for this system, and wraps
   it to find the libraries it opens by name.
+- What the first three build has `cargoArtifacts`, its compiled dependencies, in two layers: what the lock file takes from
+  registries, and over it what it takes from git. A new revision of this repository makes only the second again, unless a
+  manifest changed ([build-once.md](build-once.md)). An application's CI keeps both when it keeps `cargoArtifacts`.
 - `check` is an app: `nix run .#check` runs, on this machine, the parts of the `part` job matrix of the repository it is run
   in, each in that repository's development shell. It is what `scripts/check.sh` here calls.
 

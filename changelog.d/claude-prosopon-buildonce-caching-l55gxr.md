@@ -1,3 +1,5 @@
 # Changelog
 
-- `docs/build-once.md` is a design note: how a new revision of Prosopon will compile only Prosopon, the Prodrome and the application. It compares layers built with crane and one derivation for each crate by measured times and sizes, and chooses the layers. No build has changed yet.
+- `docs/build-once.md` is a design note: how a new revision of Prosopon will compile only Prosopon, the Prodrome and the application. It compares layers built with crane and one derivation for each crate by measured times and sizes, and chooses the layers. The next entry is what was built.
+- `wasmOf`, `bareWasmOf` and `programOf` compile an application's dependencies in two layers: the crates from registries, and over them the crates from git. A new revision of Prosopon compiles the crates of Prosopon, of the Prodrome and of the application, and no crate of a registry, unless a manifest changed. The arguments are the same, and an application changes only its pin; `keep: .#<output>.cargoArtifacts` in its CI file now keeps both layers. A module and a page refer to nothing in the store, so publishing one publishes no source.
+- The twelve pages of this repository compile their dependencies once, together, and so do the two typesetters. The first build of one page on a machine without the cache therefore compiles the dependencies of all twelve.
