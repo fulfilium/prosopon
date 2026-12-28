@@ -69,6 +69,8 @@ export namespace thread {
       const begins = spawn()
       const ended = (): void => {
         begins.terminate()
+        // It may have said more before it ended, and a second fault of it is not one of the worker after it.
+        begins.onerror = begins.onmessageerror = begins.onmessage = null
         worker = undefined
         const lost = [...waiting.values()]
         waiting.clear()
