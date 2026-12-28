@@ -845,7 +845,7 @@ app.scene("a message the device does not keep says so while it is being sent, an
 const TALLY = `${BASE}?page=tally`;
 const tallied = (n: number): string => `document.querySelector(".tally")?.textContent === "Tasks added: ${n}" && document.querySelector(".added")?.textContent === "Tasks added: ${n}"`;
 const titled = (title: string): string => `[...document.querySelectorAll(".tasks li")].filter((row) => row.innerText.includes(${JSON.stringify(title)})).length`;
-const added = (n: number): string => `JSON.parse(window.office.get("/office/added")) === ${n}`;
+const atOffice = (n: number): string => `JSON.parse(window.office.get("/office/added")) === ${n}`;
 const ends = `void window.worker.dispatchEvent(new ErrorEvent("error"))`;
 
 async function atTheTally(answer = ""): Promise<void> {
@@ -860,7 +860,7 @@ app.scene("two pages over one worker count and list what one of them writes", as
   await app.page.click(".addtask");
   assert.equal(await app.page.evaluate(titled("Task 3")), 1, "it shows at once");
   await app.page.waitFor(tallied(3));
-  await app.page.waitFor(added(3));
+  await app.page.waitFor(atOffice(3));
   await app.page.screenshot(join(SHOTS, "tally-2-added.png"));
 });
 
@@ -872,7 +872,7 @@ app.scene("a worker that ends in the middle of a tap is started again, and the w
   assert.equal(await app.page.evaluate(titled("Task 3")), 1, "the page has it while there is no worker");
   await app.page.screenshot(join(SHOTS, "tally-3-ended.png"));
   await app.page.waitFor(`window.worker !== window.before`);
-  await app.page.waitFor(added(3));
+  await app.page.waitFor(atOffice(3));
   await app.page.waitFor(tallied(3));
   assert.equal(await app.page.evaluate(titled("Task 3")), 1, "and once after another began");
   await app.page.screenshot(join(SHOTS, "tally-4-began-again.png"));
@@ -883,7 +883,7 @@ app.scene("both pages open without a network with what they showed last", async 
   await app.page.waitFor(tallied(2));
   await app.page.click(".addtask");
   await app.page.waitFor(tallied(3));
-  await app.page.waitFor(added(3));
+  await app.page.waitFor(atOffice(3));
   await app.page.evaluate(`new Promise((done) => setTimeout(done, 300))`);
   await app.page.navigate(`${TALLY}&answer=offline`);
   await app.page.waitFor(`${titled("Task 3")} === 1`);
