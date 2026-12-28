@@ -109,7 +109,7 @@ export function pressed(e: Element, on: PressOn, say: (moment: number) => void):
     // A click that no pointer and no key made is a screen reader's.
     hear("click", ev => void (ev.detail === 0 && say(moment(ev.timeStamp))))
   } else {
-    // Also Space's click, which comes as the key comes up.
+    // Space's click comes as the key comes up, so it says that instant.
     hear("click", ev => say(moment(ev.timeStamp)))
   }
   return () => until.abort()

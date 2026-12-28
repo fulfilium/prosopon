@@ -399,8 +399,8 @@ impl On {
 /// When a press with a time acts. Its time is the instant of the act.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum When {
-    /// At the click, as any button: a finger that slides off takes it back. Its time is the click's: a finger or Space
-    /// leaving, Enter or a named shortcut going down.
+    /// At the click, as any button: a finger that slides off takes it back. Its time is the click's: a finger leaving, Space
+    /// coming up on a focused button, Enter or a named shortcut going down.
     Release,
     /// As the finger comes down, for a control that is played: nothing takes it back, and a scroll that starts on it
     /// presses it. Each finger that lands presses.
