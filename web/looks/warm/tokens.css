@@ -71,14 +71,10 @@
   --r-sheet: 9px;
   --mark-size: 0.5em;
   --mark-corner: 0.1em;
-  --rule-drawn: linear-gradient(90deg, transparent 2px, var(--rule) 2px 6px, transparent 6px);
-  --rule-repeat: 8px 100%;
-  --rule-height: 2px;
-  --rule-past: 2px;
+  --heading-rule: "";
+  --row-rule: none;
   --group: none;
   --group-inset: 0px;
-  --head-rule: 2px;
-  --head-gap: var(--s-apart);
   --c-enter: cubic-bezier(0.2, 0.8, 0.2, 1);
   --c-leave: cubic-bezier(0.4, 0, 1, 1);
   --gutter: 20px;

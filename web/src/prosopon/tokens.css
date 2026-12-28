@@ -50,14 +50,10 @@
   --r-sheet: 18px;
   --mark-size: 0.24em;
   --mark-corner: 50%;
-  --rule-drawn: linear-gradient(var(--rule), var(--rule));
-  --rule-repeat: 100% 100%;
-  --rule-height: 1px;
-  --rule-past: 0px;
+  --heading-rule: none;
+  --row-rule: "";
   --group: var(--raised);
   --group-inset: var(--s-apart);
-  --head-rule: 0px;
-  --head-gap: 0px;
   --c-enter: cubic-bezier(0.2, 0.8, 0.2, 1);
   --c-leave: cubic-bezier(0.4, 0, 1, 1);
   --gutter: 20px;
