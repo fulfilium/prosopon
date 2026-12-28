@@ -5,7 +5,7 @@ use partnames::Node;
 
 use crate::{
     action_sheet, button, checkbox, choice, code, disclosure, field, film, instant, item, label,
-    layout, lists, scale, senses, sentence, sheet, shell, talk, toggle, unfolds,
+    layout, lists, scale, senses, sentence, sheet, shell, talk, toggle, topline, unfolds,
 };
 
 /// One piece in one state. The nodes answer nothing: the gallery draws states and takes no part in them.
@@ -39,6 +39,7 @@ pub fn all() -> Vec<Catalogued> {
         layout::catalogue(),
         lists::catalogue(),
         shell::catalogue(),
+        topline::catalogue(),
         talk::catalogue(),
         button::catalogue(),
         toggle::catalogue(),

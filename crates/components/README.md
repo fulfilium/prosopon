@@ -118,6 +118,13 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   go past `0.4` of its height, or flicked down, it is asked to shut), and leaves as a picture when it is gone
   (`leaving.ts`). `Seat` is its place in `Layers`: Escape is `Dismiss`. Its answers are `Became(Fold)`, and on
   shutting `Focus(opener)`.
+- `Topline` is the one bar of a whole app, always in view: the page's way back, what the app says, and the page's act.
+  `Topline::new(layer, news, fold, flip).over(place, shell, inside)` draws a page, which is then a `Shell::new(title,
+  bar, body)`, under it, and the bar takes the page's two ends and the title of a page to write on. `News::Said` is one
+  sentence in forms, the longest first: the bar shows the first that fits, and a screen reader hears the longest.
+  `News::Quiet` is a small mark. A press on the middle opens or shuts the panel, a `Sheet` at `Edge::Head`, and does
+  nothing else. `with_tabs` puts the app's tabs between the way back and the middle in a wide window, and in a row of
+  their own in a narrow one. The width of the window alone says where each part stands.
 - `page(title, bar, body)` is the frame of a page. `Back::To(label, go)` is its way back, whose link returns to the
   place as the person left it (`sources.address`), and `.beside(label, go)` puts one act at the other end of the same
   line. `Body::Acting(node, label, act)` gives the page its one main act: `Ok(go)` when it can be done, `Err(why)`

@@ -34,6 +34,28 @@ const everywhere = async (name: string): Promise<void> => {
   await shot(`${name}-desk`);
   await page.viewport(PHONE[0], PHONE[1]);
 };
+/** `everywhere`, and on the narrowest phone, there also in the dark and with text at twice its size. */
+const everyWidth = async (name: string): Promise<void> => {
+  await everywhere(name);
+  await page.viewport(360, 740);
+  await shot(`${name}-narrow`);
+  await page.colorScheme("dark");
+  await shot(`${name}-narrow-dark`);
+  await page.colorScheme("light");
+  await page.textSize(32);
+  await shot(`${name}-narrow-large`);
+  await page.textSize(16);
+  await page.viewport(PHONE[0], PHONE[1]);
+};
+const MIDDLE = `document.querySelector(".prosopon-news")`;
+/** The middle of the bar says `words` to a screen reader. */
+const middle = (words: string): Promise<void> => page.waitFor(`${MIDDLE}?.getAttribute("aria-label") === ${JSON.stringify(words)}`);
+const pressMiddle = async (): Promise<void> => {
+  await page.clickNode(MIDDLE);
+  await still();
+};
+const QUIET = "Nothing needs you";
+const shut = (tab: Page = page): Promise<void> => tab.waitFor(`document.querySelector(".prosopon-sheet-layer") === null`);
 const tap = (text: string, tab: Page = page): Promise<void> => tab.clickText("button", text);
 const visit = async (tab: Page, query = ""): Promise<void> => {
   await tab.navigate("about:blank");
@@ -74,7 +96,13 @@ const remove = async (tab: Page = page): Promise<void> => {
 
 phone.scene("the list, searched, and narrowed to nothing", async () => {
   await open();
-  await everywhere("list");
+  await middle(QUIET);
+  await everyWidth("list");
+  await pressMiddle();
+  await says("A change that is not kept is listed here.");
+  await everywhere("panel-quiet");
+  await pressMiddle();
+  await shut();
   const unlit = await width("Breakfast");
   await tap("Breakfast");
   await page.waitFor(`document.querySelector("[aria-pressed=true]") !== null`);
@@ -244,10 +272,45 @@ phone.scene("removed and refused: the recipe is back with the store's words, and
   // Well before its five seconds are over.
   await gone(1000);
   await says("Pear porridge");
+  await middle("1 change was not kept");
   await shot("removed-refused");
   await page.viewport(1280, 800);
   await shot("removed-refused-desk");
   await page.viewport(PHONE[0], PHONE[1]);
+  await pressMiddle();
+  await shot("removed-refused-panel");
+  await openUnkept("Pear porridge");
+  await says("Delete this recipe?");
+  await still();
+  assert.equal(await page.evaluate(`document.querySelectorAll(".prosopon-sheet").length`), 1, "the question takes the panel's place");
+  await shot("removed-refused-asked");
+  // Refused once more, and asked again.
+  await page.clickNode(MENU_ACT);
+  await middle("1 change was not kept");
+  await gone(1000);
+  await pressMiddle();
+  await openUnkept("Pear porridge");
+  await says("Delete this recipe?");
+  await still();
+  await tap("Keep it");
+  await middle(QUIET);
+  await shut();
+  await says("Pear porridge");
+});
+
+phone.scene("removed, undone and then refused: the recipe is there, and Keep it ends what the bar says", async () => {
+  await open("?answer=refused");
+  await openPorridge();
+  await remove();
+  await tap("Undo");
+  await middle("1 change was not kept");
+  await shut();
+  await pressMiddle();
+  await openUnkept("Pear porridge");
+  await says("Delete this recipe?");
+  await still();
+  await tap("Keep it");
+  await middle(QUIET);
 });
 
 phone.scene("removed with the box out of reach, then undone", async () => {
@@ -310,6 +373,9 @@ const fill = async (tab: Page, title: string): Promise<void> => {
   await tab.type("#ingredient-0", "200 g flour");
 };
 const save = (tab: Page): Promise<void> => tab.clickText(".prosopon-sheet button", "Save");
+/** Presses the row of the open panel that names `title`. */
+const openUnkept = (title: string): Promise<void> =>
+  page.clickNode(`[...document.querySelectorAll(".prosopon-sheet .prosopon-item-open")].find((b) => b.textContent.includes(${JSON.stringify(title)}))`);
 const add = async (tab: Page, title: string): Promise<void> => {
   await fill(tab, title);
   await save(tab);
@@ -430,16 +496,47 @@ phone.scene("no room: the page says that nothing is kept, and keeps the recipe b
   await says("Ada's flatbread");
 });
 
-phone.scene("added and refused: the recipe says so, and a press on it has its form as it was saved", async () => {
+phone.scene("added and edited and refused: every page says so, and a row of the panel opens what was written", async () => {
   await open("?answer=refused");
-  await add(page, "Ada's flatbread");
-  await says(REFUSED);
+  await fill(page, "Ada's flatbread");
+  await save(page);
+  await middle("1 change was not kept");
+  await shut();
   await shot("added-refused");
-  await page.clickNode(`[...document.querySelectorAll(".prosopon-item-open")].find((b) => b.textContent.includes("flatbread"))`);
+  await pressMiddle();
+  await says(REFUSED);
+  await openUnkept("flatbread");
   await says("Add ingredient");
   await still();
   assert.equal(await page.evaluate(`document.querySelector("#ingredient-0").value`), "200 g flour");
   await shot("added-refused-again");
+  await page.press("Escape");
+  await shut();
+  await openPorridge();
+  await edit();
+  await page.evaluate(`document.querySelector("#title").select()`);
+  await page.type("#title", "Plum porridge");
+  await save(page);
+  await shut();
+  await middle("2 changes were not kept");
+  await shot("edited-refused");
+  await tap("Recipes");
+  await page.clickNode(`[...document.querySelectorAll(".prosopon-item-open")].find((b) => b.textContent.includes("Rhubarb fool"))`);
+  await page.waitFor(`document.querySelector("h1").textContent === "Rhubarb fool"`);
+  await middle("2 changes were not kept");
+  await everyWidth("said-elsewhere");
+  await pressMiddle();
+  await says(REFUSED);
+  await everyWidth("said-panel");
+  await openUnkept("Plum porridge");
+  await page.waitFor(`document.querySelector("#title")?.value.includes("Plum porridge")`);
+  await still();
+  assert.equal(await page.evaluate(`document.querySelectorAll(".prosopon-sheet").length`), 1, "the panel is shut under the form");
+  await shot("said-opened");
+  // A refusal is of one opening of the page, so nothing is said of it after a reload.
+  await page.reload();
+  await says("Pear porridge");
+  await middle(QUIET);
 });
 
 phone.scene("a page that may keep nothing says so at the write and under More", async () => {
@@ -447,12 +544,14 @@ phone.scene("a page that may keep nothing says so at the write and under More", 
   await open();
   await add(page, "Ada's flatbread");
   await says("Not kept: this browser does not let the page keep anything.");
+  await middle(QUIET);
   await shot("not-allowed");
   await openPorridge();
   await edit();
+  await page.evaluate(`document.querySelector("#title").select()`);
   await page.type("#title", "Plum porridge");
   await save(page);
-  await page.waitFor(`document.querySelector(".prosopon-sheet-layer") === null`);
+  await shut();
   await says("Not kept: this browser");
   await shot("not-allowed-edit");
   await undo();

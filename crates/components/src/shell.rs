@@ -8,7 +8,8 @@ use crate::go::Go;
 use crate::label::Label;
 use crate::title::Title;
 use partnames::gap::Mark;
-use partnames::{Attr, Node, view};
+use partnames::node::el;
+use partnames::{Attr, Node, Tag, view};
 
 /// Where the way back from a page leads, if anywhere.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -127,39 +128,92 @@ pub fn page<A: Clone + 'static>(
     bar: impl Into<Bar<A>>,
     body: impl Into<Body<A>>,
 ) -> Node<A> {
-    let Bar { back, beside } = bar.into();
-    let back = match back {
-        Back::Nowhere => None,
-        Back::To(label, go) => Some(way_back(&label, go)),
-    };
-    let beside = beside.map(|(label, go)| button(label, go));
-    let title = title.into();
-    let facts = title.line();
-    // The words are an attribute too, so the look can give the title its room beside an act.
-    let words = title.words.clone();
-    let title = view! { Div "titled" {Attr::Data("words") => words} [view! { H1 "title" [title.words] }, facts] };
-    let (body, act) = match body.into() {
-        Body::Plain(body) => (body, None),
-        Body::Acting(body, label, go) => (body, Some(main_act(&label, go))),
-        // The newest words are at the end, so the title stays in view over them.
-        Body::Writing(body, Write(write)) => {
-            return view! {
-                Section "shell writing" [
-                    view! { Div "shell-bar" {Attr::Data("head") => ""} [back, title, beside] },
+    let Parts {
+        back,
+        beside,
+        stays,
+        class,
+        rest,
+    } = Shell::new(title, bar, body).parts();
+    let head = stays.as_ref().map(|_| "");
+    let line: Vec<Node<A>> = back.into_iter().chain(stays).chain(beside).collect();
+    let bar = (!line.is_empty()).then(|| {
+        el(Tag::Div)
+            .set(Attr::Class, "shell-bar")
+            .set(Attr::Data("head"), head)
+            .child(line)
+            .node()
+    });
+    el(Tag::Section)
+        .set(Attr::Class, class)
+        .child(bar)
+        .child(rest)
+        .node()
+}
+
+/// A page whose bar is not drawn yet, for a [`Topline`](crate::Topline) to stand over. [`page`] is one with a bar of its
+/// own.
+#[derive(Debug, Clone)]
+pub struct Shell<A> {
+    title: Title,
+    bar: Bar<A>,
+    body: Body<A>,
+}
+
+/// What a page is made of, for the one who draws its bar.
+pub(crate) struct Parts<A> {
+    pub(crate) back: Option<Node<A>>,
+    pub(crate) beside: Option<Node<A>>,
+    /// The title of a page to write on. The newest words are at the page's end, so its title stays in view over them.
+    pub(crate) stays: Option<Node<A>>,
+    pub(crate) class: &'static str,
+    pub(crate) rest: Vec<Node<A>>,
+}
+
+impl<A: Clone + 'static> Shell<A> {
+    #[must_use]
+    pub fn new(title: impl Into<Title>, bar: impl Into<Bar<A>>, body: impl Into<Body<A>>) -> Self {
+        Self {
+            title: title.into(),
+            bar: bar.into(),
+            body: body.into(),
+        }
+    }
+
+    pub(crate) fn parts(self) -> Parts<A> {
+        let Self { title, bar, body } = self;
+        let back = match bar.back {
+            Back::Nowhere => None,
+            Back::To(label, go) => Some(way_back(&label, go)),
+        };
+        let beside = bar.beside.map(|(label, go)| button(label, go));
+        let facts = title.line();
+        // The words are an attribute too, so the look can give the title its room beside an act.
+        let words = title.words.clone();
+        let title = view! { Div "titled" {Attr::Data("words") => words} [view! { H1 "title" [title.words] }, facts] };
+        let (stays, class, rest) = match body {
+            Body::Plain(body) => (None, "shell", vec![view! { Div "masthead" [title] }, body]),
+            Body::Acting(body, label, go) => (
+                None,
+                "shell",
+                vec![view! { Div "masthead" [title, main_act(&label, go)] }, body],
+            ),
+            Body::Writing(body, Write(write)) => (
+                Some(title),
+                "shell writing",
+                vec![
                     body,
                     view! { Div "write-foot" {Attr::Data("foot") => "bar"} [write] },
-                ]
-            };
+                ],
+            ),
+        };
+        Parts {
+            back,
+            beside,
+            stays,
+            class,
+            rest,
         }
-    };
-    let ends: Vec<Node<A>> = back.into_iter().chain(beside).collect();
-    let bar = (!ends.is_empty()).then(|| view! { Div "shell-bar" [ends] });
-    view! {
-        Section "shell" [
-            bar,
-            view! { Div "masthead" [title, act] },
-            body,
-        ]
     }
 }
 
