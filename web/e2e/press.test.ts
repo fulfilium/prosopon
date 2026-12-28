@@ -19,7 +19,9 @@ writeFileSync(
 <script type="module">
   import { pressed } from "./press.js"
   window.said = []
-  addEventListener("pointerdown", ev => (window.went = Math.round(Date.now() - (performance.now() - ev.timeStamp))), true)
+  const wall = ev => Math.round(Date.now() - (performance.now() - ev.timeStamp))
+  addEventListener("pointerdown", ev => (window.went = wall(ev)), true)
+  for (const type of ["pointerup", "keyup"]) addEventListener(type, ev => (window.left = wall(ev)), true)
   for (const on of ["release", "down"])
     pressed(document.getElementById(on), on === "down" ? "down" : "press", moment => said.push([on, moment]))
   // Acts as it goes down, and is at once another button with another act, as a redraw makes it.
@@ -63,16 +65,16 @@ const open = async (): Promise<void> => {
 const hold = 300; // ms
 const held = (): Promise<unknown> => page.evaluate(`new Promise((done) => setTimeout(done, ${hold}))`);
 
-scene("both kinds tell the instant the finger went down, and only one waits for it to leave", async () => {
+scene("each kind tells the instant at which it acts: one as the finger comes down, one as it leaves", async () => {
   await open();
   for (const id of ["release", "down"]) {
     await page.pointer("Down", await centre(id), "Finger");
     await held();
     await page.pointer("Up", await centre(id), "Finger");
     await page.waitFor(`said.some(([name]) => name === "${id}")`);
-    const late = await page.evaluate<number>(`Math.abs(said.at(-1)[1] - went)`);
-    // The instant the finger left is a whole hold away. A few ms are the wall clock's, corrected between its two readings.
-    assert.ok(late < hold / 2, `${id} told an instant ${late} ms from the finger's`);
+    const late = await page.evaluate<number>(`Math.abs(said.at(-1)[1] - ${id === "down" ? "went" : "left"})`);
+    // The other instant is a whole hold away. A few ms are the wall clock's, corrected between its two readings.
+    assert.ok(late < hold / 2, `${id} told an instant ${late} ms from its act`);
   }
   assert.deepEqual(await acts(), ["release", "down"]);
 });
@@ -83,6 +85,17 @@ scene("a finger that slides off takes back a release and nothing else", async ()
   assert.deepEqual(await acts(), ["down"]);
   await page.click("#release");
   assert.deepEqual(await acts(), ["down", "release"]);
+});
+
+scene("a release pressed by Space tells the instant the key came up", async () => {
+  await open();
+  await page.evaluate(`document.getElementById("release").focus()`);
+  await page.key("Down", " ");
+  await held();
+  await page.key("Up", " ");
+  await page.waitFor(`said.length === 1`);
+  const late = await page.evaluate<number>(`Math.abs(said[0][1] - left)`);
+  assert.ok(late < hold / 2, `told an instant ${late} ms from the key coming up`);
 });
 
 scene("a held key presses once, and a click with no pointer presses", async () => {
