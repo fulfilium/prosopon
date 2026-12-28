@@ -861,6 +861,7 @@ app.scene("two pages over one worker count and list what one of them writes", as
   assert.equal(await app.page.evaluate(titled("Task 3")), 1, "it shows at once");
   await app.page.waitFor(tallied(3));
   await app.page.waitFor(atOffice(3));
+  await app.page.waitFor(`document.getAnimations().length === 0`);
   await app.page.screenshot(join(SHOTS, "tally-2-added.png"));
 });
 
