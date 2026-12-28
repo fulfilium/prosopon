@@ -426,10 +426,12 @@ pub struct Lettered {
     pub case: Case,
 }
 
-/// What parts two facts of a run, and two rows of a list.
+/// The marks of a look: its rule, and what parts two facts of a run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Between {
-    DashesAndDiamonds,
+pub enum Marks {
+    /// A row of capsules under the title of a section, and space between two rows of a list.
+    CapsulesAndDiamonds,
+    /// A hairline between two rows of a list.
     HairlinesAndDots,
 }
 
@@ -512,7 +514,7 @@ pub struct Look {
     pub unit: Unit,
     /// The corner of a control, in px.
     pub corner: u8,
-    pub between: Between,
+    pub marks: Marks,
     pub group: Group,
 }
 
@@ -564,7 +566,7 @@ pub const PLAIN: Look = Look {
     sizes: Sizes::new(16.0, RATIO, 0.5, 3.0),
     unit: Unit::px(4.0),
     corner: 12,
-    between: Between::HairlinesAndDots,
+    marks: Marks::HairlinesAndDots,
     group: Group::Raised,
 };
 
@@ -596,7 +598,7 @@ pub const WARM: Look = Look {
     sizes: Sizes::new(17.0, RATIO, 0.0, 4.0),
     unit: Unit::px(4.0),
     corner: 6,
-    between: Between::DashesAndDiamonds,
+    marks: Marks::CapsulesAndDiamonds,
     group: Group::Open,
 };
 
@@ -676,9 +678,9 @@ fn palette(look: &Look, theme: Theme) -> Palette {
         Titles::Ink => (ink, greyed(0.10, 0.15, 1.0)),
     };
     let note = readable(grey, theme.pick(0.52, 0.68), theme, NOTE, &on);
-    let (mark, mark_edge) = match look.between {
-        Between::DashesAndDiamonds => (mark_at(FILL), mark_at(LINE)),
-        Between::HairlinesAndDots => (note, note),
+    let (mark, mark_edge) = match look.marks {
+        Marks::CapsulesAndDiamonds => (mark_at(FILL), mark_at(LINE)),
+        Marks::HairlinesAndDots => (note, note),
     };
     let on_main = ramp.tone(0.99).quiet(0.01).shown();
     let main = stands(ramp, strong, on_main, on.papers);
@@ -859,53 +861,34 @@ fn measures(look: &Look) -> Vec<Token> {
         format!("{}px", f64::from(look.corner) * 1.5),
     ));
     let named = |(name, value): (&str, &str)| (name.to_owned(), value.to_owned());
-    out.extend(between(look.between).map(named));
+    out.extend(marks(look.marks).map(named));
     out.extend(group(look.group).map(named));
     out
 }
 
-/// The size and corner of the mark between two facts, and the rule between two rows: its picture, how often that repeats,
-/// its height, and how far it reaches past the words, so that a row of dashes begins and ends with a whole one.
-fn between(between: Between) -> [(&'static str, &'static str); 6] {
-    match between {
-        Between::DashesAndDiamonds => [
+/// The size and corner of the mark between two facts, and the `content` of the two rules: `none` draws no rule.
+fn marks(marks: Marks) -> [(&'static str, &'static str); 4] {
+    match marks {
+        Marks::CapsulesAndDiamonds => [
             ("mark-size", "0.5em"),
             ("mark-corner", "0.1em"),
-            (
-                "rule-drawn",
-                "linear-gradient(90deg, transparent 2px, var(--rule) 2px 6px, transparent 6px)",
-            ),
-            ("rule-repeat", "8px 100%"),
-            ("rule-height", "2px"),
-            ("rule-past", "2px"),
+            ("heading-rule", "\"\""),
+            ("row-rule", "none"),
         ],
-        Between::HairlinesAndDots => [
+        Marks::HairlinesAndDots => [
             ("mark-size", "0.24em"),
             ("mark-corner", "50%"),
-            ("rule-drawn", "linear-gradient(var(--rule), var(--rule))"),
-            ("rule-repeat", "100% 100%"),
-            ("rule-height", "1px"),
-            ("rule-past", "0px"),
+            ("heading-rule", "none"),
+            ("row-rule", "\"\""),
         ],
     }
 }
 
-/// The ground of a list, how far its words stand in from its edge, and the rule that parts a head from lists that have no
-/// ground of their own.
-fn group(group: Group) -> [(&'static str, &'static str); 4] {
+/// The ground of a list, and how far its words stand in from its edge.
+fn group(group: Group) -> [(&'static str, &'static str); 2] {
     match group {
-        Group::Open => [
-            ("group", "none"),
-            ("group-inset", "0px"),
-            ("head-rule", "2px"),
-            ("head-gap", "var(--s-apart)"),
-        ],
-        Group::Raised => [
-            ("group", "var(--raised)"),
-            ("group-inset", "var(--s-apart)"),
-            ("head-rule", "0px"),
-            ("head-gap", "0px"),
-        ],
+        Group::Open => [("group", "none"), ("group-inset", "0px")],
+        Group::Raised => [("group", "var(--raised)"), ("group-inset", "var(--s-apart)")],
     }
 }
 
