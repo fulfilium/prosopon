@@ -30,3 +30,4 @@
 - The example has a page `?page=tally`: two programs in one tab, over one store that a worker holds.
 - A shelf offers no other person a write that it holds without a signature, until the signature is there. The other person dropped it, and got it only when the line opened again.
 - A write stands as kept on the device when the device also has the writes that it rests on. Without them the next page could not read it back.
+- Breaking: `History::events` is there only for a store whose writes are said over a session (`Session`). A signed store holds events that nobody trusted has signed, and `events` gave them too. In a signed store read `history.by(root)` for each root that you trust.

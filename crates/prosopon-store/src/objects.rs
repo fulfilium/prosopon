@@ -19,7 +19,7 @@ use viewtree::replica::End;
 use viewtree::state::Wait;
 
 use crate::covers::refusals;
-use crate::proof::{Proven, Proves, Signed, Writer};
+use crate::proof::{Proven, Proves, Session, Signed, Writer};
 use crate::shelf::Recorded;
 use crate::waits::{Held, Stage, Waits};
 
@@ -484,12 +484,14 @@ impl<'a, E: Schema, P: Proves> History<'a, E, P> {
     pub fn dag(&self) -> &'a Dag<E> {
         self.dag
     }
+}
 
+impl<'a, E: Schema> History<'a, E, Session> {
     /// The events. A write comes after those that it rests on.
     ///
     /// # Errors
     /// An object rests on itself.
-    pub fn events(&self) -> Result<impl Iterator<Item = &'a E> + use<'a, E, P>, String> {
+    pub fn events(&self) -> Result<impl Iterator<Item = &'a E> + use<'a, E>, String> {
         let names = self.dag.linearise().map_err(|e| e.to_string())?;
         let dag = self.dag;
         Ok(names.iter().filter_map(|name| dag.get(name)?.event()))
