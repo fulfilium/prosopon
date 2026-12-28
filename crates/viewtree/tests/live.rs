@@ -13,7 +13,7 @@
 
 mod toy;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_json::FromJson;
 use proptest::prelude::*;
@@ -437,4 +437,29 @@ fn what_was_asked_for_one_talk_is_not_heard_by_the_next() {
     };
     assert!(!hears(&first), "the answer that came late");
     assert!(hears(&second), "the answer to the talk that runs");
+}
+
+/// What [`Update::made_over`] says reaches the store with each change that it was said of, a held one and an offered one
+/// too, and with no other. What an Undo writes is made over the screen.
+#[test]
+fn heads_that_an_update_names_reach_the_store_with_its_writes_and_not_with_its_undo() {
+    let row = BTreeMap::from([("log".to_owned(), vec!["drawn".to_owned()])]);
+    let offered = Update::undoable::<TalkMarks>("Marked.", [(3, 3)]);
+    let held = Update::held("Paid.", 1, [4]);
+    let update = Talk::marks(1).made_over(&row).then(Talk::marks(2));
+    let mut talk = talk();
+    talk.step(live::Msg::Write(update, 0));
+    talk.step(live::Msg::Write(held.then(offered).made_over(&row), 0));
+    talk.step(live::Msg::Undo(0));
+    let keys: Vec<String> = talk.unanswered().into_iter().map(|key| key.0).collect();
+    assert_eq!(
+        keys,
+        [
+            "w0000 over drawn",
+            "w0001",
+            "w0002 over drawn",
+            "w0003 over drawn",
+            "w0004",
+        ]
+    );
 }

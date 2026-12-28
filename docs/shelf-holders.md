@@ -132,12 +132,13 @@ person saw it when they made the write, on another device or before the server w
 if one of its parts folds the store, a write rests on all that the store holds. `Live` keeps `saw`, so the author of a page names no heads for what the screen shows.
 
 A row that was drawn elsewhere, such as one a server drew, is answered over the heads it was drawn from, and the page's
-own store can be ahead of them. `Update::made_over(heads)` says so for every write of an update: each rests on the history
-of `heads` and on the person's own writes, and on nothing else that is held. A shelf that does not hold one of the heads
-writes nothing and says why, on a page that holds the whole store and on one that holds a part of it. So the heads to
-name are the last writes about what the row shows, which a page that shows the row holds. What an Undo writes is made over
-the screen, because the person sees the screen when they press it. A write made over the screen of a page that holds a
-part of the store is made over what it holds of the screen's heads.
+own store can be ahead of them. `Update::made_over(heads)` says so for every write of an update: each is made over the
+history of `heads` and of the person's own writes, and over nothing else that is held. Its parents are, as for every
+write, those of that history about the same thing. A shelf that does not hold one of the heads writes nothing and says
+why, on a page that holds the whole store and on one that holds a part of it. So the heads to name are the last writes
+about what the row shows, which a page that shows the row holds. What an Undo writes is made over the screen, because
+the person sees the screen when they press it. A write made over the screen of a page that holds a part of the store is
+made over what it holds of the screen's heads.
 
 **One of the page's own writes over another.** `seal` rests a change on exactly what SPEC §3 says, which is never a
 signature. So the signature of a change that was replaced stays a tip, and a report names every tip. A shelf with more

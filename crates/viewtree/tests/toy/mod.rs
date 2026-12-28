@@ -118,8 +118,17 @@ impl Store for Held {
     type Letter = Vec<Entry>;
     type Answer = Answer;
 
-    fn seal(&mut self, row: &u8, at: u64, _: Over<'_>) -> Result<ObjectKey, String> {
-        let key = ObjectKey(format!("w{:04}", self.sealed));
+    fn seal(&mut self, row: &u8, at: u64, over: Over<'_>) -> Result<ObjectKey, String> {
+        // A key tells which heads its write was named over, so that a test can read it.
+        let under = match over {
+            Over::Screen(_) => String::new(),
+            Over::Named(heads) => heads
+                .values()
+                .flatten()
+                .map(|head| format!(" over {head}"))
+                .collect(),
+        };
+        let key = ObjectKey(format!("w{:04}{under}", self.sealed));
         self.sealed += 1;
         self.own.push((key.clone(), *row, at));
         Ok(key)

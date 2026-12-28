@@ -600,7 +600,7 @@ pub(crate) fn hashes(heads: &Heads) -> impl Iterator<Item = Hash> + '_ {
 }
 
 /// What a write gets where a head that it names is not in the history that the shelf holds.
-const LACKS: &str = "Nothing was written: this page does not hold all of what the write was made over. Reload the page.";
+const LACKS: &str = "Nothing was written: part of what this was made over is not in this page's history. Reload the page.";
 
 impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
     /// The names of the history that a write is made over.
