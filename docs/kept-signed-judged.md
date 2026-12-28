@@ -341,9 +341,9 @@ only their roots are new.
 
 **The question.** Is this only a host for a `Live` without a view, whose readings are sources of the pages? Almost. The
 thread does run a `Live` with no view, over the whole store, with the lines to the device and to the server. For a page it is
-one more holder: a `Holds` in the place of `store(path)`. But a page is not only a view. It keeps the
-genesis, what the person wrote and no server has yet, and a value with the heads it was computed at. It must seal a tap itself, over what
-it showed, at the tap. If it sent the tap to the thread to be sealed there, the tap would have no name for a while, and a
+one more holder: a `Holds` in the place of `store(path)`. But a page is not only a view. It keeps the objects that its next
+write will rest on, what the person wrote and no server has yet, and a value with the heads it was computed at. It must seal a tap
+itself, over what it showed, at the tap. If it sent the tap to the thread to be sealed there, the tap would have no name for a while, and a
 thread that ended after it kept the tap and before it answered would be told again and seal a second write.
 
 **What the thread means.** What a page knows is the join of what each holder said, and what a holder said may be carried by
@@ -354,7 +354,10 @@ with values that it computed itself at what the server has. It never says that t
 - **The page keeps its own line to the device.** So a tap is kept when the thread is gone, and the pages of one tab hear of each other's
   writes in the way that two tabs do. What the device gives a page at opening is only what the server has not, and the refusals.
   The thread is given everything.
-- **A value crosses once.** After that the thread sends the objects that came since. The page applies them to the value it has.
+- **The objects cross as they do from a server.** All of them when a page opens, and after that each new one once. The page needs the
+  objects of an entity to seal a write over it. The rest of piece 1 lets a holder send fewer: those of the entities that a value was
+  computed from. That is one rule for the server and the thread, so it is not made here for the thread alone.
+- **A value crosses once.** After that the page applies the objects that came since to the value it has.
   It may do so when the part's writers commute, or when the new events rest on everything the value was computed from.
   Otherwise the value is behind and the page asks for it whole, as today. This happens for a write made at the same time as another
   in a part whose writers do not commute, and for a write that is no longer there because it was refused or taken back.
@@ -367,8 +370,9 @@ when a page opens, and in the two cases above. A test counts the events that the
 
 **The user.** The example. Its list and its count become two pages in one tab, over one store in a web worker.
 
-**What goes.** The rule that an answer without a value makes a value old. The copy of the whole store in each page of
-that tab. The sketch of `Reader`, `wants` and `Closed` in `docs/threads.md`, which this does not need.
+**What goes.** The rule that an answer without a value makes a value old. The line to the server, and its poll, in each page
+but one of that tab. The whole store's folds in the page's thread. The copy of the store in each page goes with the rest of piece 1. The
+sketch of `Reader`, `wants` and `Closed` in `docs/threads.md`, which this does not need.
 
 **What the person sees.** Nothing new. Each state has the words it has over a server.
 
@@ -380,7 +384,7 @@ that tab. The sketch of `Reader`, `wants` and `Closed` in `docs/threads.md`, whi
 | the thread ended | the same as no network; the host starts a new one, and the page sends its letter again |
 | the device keeps nothing | the page says so at once, as today |
 
-**Two simplicities.** Behavior: the same for the person, and the second page opens without reading the store. Code: one rule more in
+**Two simplicities.** Behavior: the same for the person, and a page that opens folds nothing whole. Code: one rule more in
 `replica.rs` (how a value moves on), and one function that the server and the thread share (what a holder tells). The next author writes
 one line in the worker and one in the page.
 
@@ -451,7 +455,7 @@ something that has none. (6) One word, `Said::Waits`.
 **A store without a view** (piece 5). (1) A holder that carries what the server said, with values. (2) `Live`, `Holds`, and
 what an office tells a page. (3) A value that moved on by the new events is the value computed from the whole store at the new
 heads. Two pages of one store that heard the same show the same. (4) A thread cannot say "the server has it" of a write that only it
-has, because it answers from the part of the store that the server has. (5) The copy of the store in each page. (6) None.
+has, because it answers from the part of the store that the server has. (5) A line to the server and a whole fold in each page. (6) None.
 
 **The settings of a shelf.** (1) A product of two choices. (2) The two shelves there were. (3) The laws of `tests/signed.rs`
 and `tests/shelf.rs`, each in the settings it is about, and that forgetting the proofs commutes with `seal` and `join`. (4) `Session, People`

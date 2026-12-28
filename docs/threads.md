@@ -134,7 +134,8 @@ objects of all fifty in its next answer, and the page applies each once to the v
 
 **Does it get clearer?** Yes, and it is the case that gains most. Four things to know:
 
-1. The page holds what the person wrote and no answer covers yet, and a value with its heads. It does not hold the store.
+1. The page holds a value with its heads, and the objects that its next write rests on. It folds nothing itself. Today those objects are
+   the whole store, as they are over a server; the rest of piece 1 narrows both.
 2. The heads can move while a reading does not. The page hears the new objects, and one that the reading passes over leaves the
    value as it is, at the new heads. So its own write is not applied twice.
 3. A worker that goes takes nothing with it. The page has its writes, and the device has them. The page sends them again, and they join by
