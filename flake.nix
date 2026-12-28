@@ -23,11 +23,12 @@
         # The workspace, and nothing of the page's TypeScript.
         rustFiles = lib.fileset.unions [ ./Cargo.toml ./Cargo.lock ./crates ./scripts/wire.sh ./web/src/prosopon/tokens.css ./web/looks ];
         rustSrc = lib.fileset.toSource { root = ./.; fileset = rustFiles; };
+        layersOf = import ./nix/layers.nix { inherit lib pkgs craneLib; };
         commonOf = src: {
           pname = "prosopon";
           version = "0";
           inherit src;
-          cargoVendorDir = craneLib.vendorCargoDeps { inherit src; };
+          inherit (layersOf src) cargoVendorDir;
           strictDeps = true;
           doCheck = false;
         };
@@ -36,30 +37,45 @@
         # The applications this repository builds: each is the crate `prosopon-<name>` and the page `web/src/<name>`.
         names = [ "counter" "balancingpole" "board" "example" "slides" "viewer" "source" "tiles" "hosts" "gallery" "recipes" "talk" ];
 
+        # The modules of this repository whose dependencies are compiled together, for the first of them that is built.
+        together = [
+          { name = "pages"; modules = map (n: { crate = "prosopon-${n}"; features = [ ]; }) names; }
+          { name = "typesetters"; modules = [ typesetter typesetterFull ]; }
+        ];
+
         # What `wasm-opt` is told, after its level, that a module of this compiler may use.
         wasmFeatures = lib.concatMapStringsSep " " (f: "--enable-${f}") [ "bulk-memory" "bulk-memory-opt" "sign-ext" "nontrapping-float-to-int" "mutable-globals" "multivalue" "reference-types" ];
 
-        # A crate of the workspace at `src` compiled for the browser with its `wasm-release` profile, its dependencies apart,
-        # and then `install`, which is given the compiled file. nixpkgs' rustc carries the wasm32 std but not its linker, so
-        # `lld` is on PATH.
+        # A crate of the workspace at `src` compiled for the browser with its `wasm-release` profile, its dependencies in the
+        # layers of `nix/layers.nix`, and then `install`, which is given the compiled file. nixpkgs' rustc carries the wasm32
+        # std but not its linker, so `lld` is on PATH. What is installed names nothing in the store: the names of the crates'
+        # sources, which are in the messages of their panics, are taken out of the compiled file.
         compiledWasm = { crate, features ? [ ], name, src, tools, install }:
           let
-            common = commonOf src;
-            selected = lib.optionalString (features != [ ]) " --features ${lib.concatStringsSep "," features}";
-            build = "cargo build --offline --frozen --profile wasm-release --target wasm32-unknown-unknown -p ${crate}${selected}";
-            deps = craneLib.buildDepsOnly (common // {
-              pname = "${name}-wasm";
-              nativeBuildInputs = [ pkgs.lld ];
-              buildPhaseCargoCommand = build;
-            });
+            build = { crate, features }:
+              "cargo build --offline --frozen --profile wasm-release --target wasm32-unknown-unknown -p ${crate}"
+              + lib.optionalString (features != [ ]) " --features ${lib.concatStringsSep "," features}";
+            module = { inherit crate features; };
+            shared = lib.findFirst (t: src == rustSrc && lib.elem module t.modules) { inherit name; modules = [ module ]; } together;
+            args = commonOf src // { nativeBuildInputs = [ pkgs.lld ]; };
+            compiled = "target/wasm32-unknown-unknown/wasm-release/${lib.replaceStrings [ "-" ] [ "_" ] crate}.wasm";
           in
-          craneLib.mkCargoDerivation (common // {
+          craneLib.mkCargoDerivation (args // {
             pname = "${name}-wasm";
-            cargoArtifacts = deps;
-            nativeBuildInputs = [ pkgs.lld pkgs.binaryen pkgs.brotli ] ++ tools;
-            buildPhaseCargoCommand = build;
+            cargoArtifacts = (layersOf src).cargoArtifacts {
+              build = lib.concatMapStringsSep "\n" build shared.modules;
+              args = args // { pname = "${shared.name}-wasm"; };
+            };
+            nativeBuildInputs = args.nativeBuildInputs ++ [ pkgs.binaryen pkgs.brotli craneLib.removeReferencesToVendoredSourcesHook ] ++ tools;
+            buildPhaseCargoCommand = build module;
             doInstallCargoArtifacts = false;
-            installPhaseCommand = install "target/wasm32-unknown-unknown/wasm-release/${builtins.replaceStrings [ "-" ] [ "_" ] crate}.wasm";
+            # The hook would change the installed module, after its brotli file is made.
+            doNotRemoveReferencesToVendorDir = true;
+            installPhaseCommand = ''
+              removeReferencesToVendoredSources ${compiled}
+              ${install compiled}
+            '';
+            allowedReferences = [ ];
           });
 
         # `from` through `wasm-opt`, which drops the name section (more than half of an application's module) and shrinks the
@@ -116,7 +132,7 @@
             };
           in
           craneLib.buildPackage (args // {
-            cargoArtifacts = craneLib.buildDepsOnly args;
+            cargoArtifacts = (layersOf src).cargoArtifacts { build = "cargo build --release --locked -p ${crate}"; inherit args; };
             postInstall = lib.optionalString (libraries != [ ]) ''
               for program in "$out"/bin/*; do
                 wrapProgram "$program" --prefix LD_LIBRARY_PATH : ${lib.makeLibraryPath libraries}
@@ -191,10 +207,12 @@
 
         # What the deck's page and the list's page serve besides their programs and their own files: the typesetter, which is
         # the `typeset` crate's module, and the fonts.
-        typesetWasm = wasmOf { crate = "typeset"; };
+        typesetter = { crate = "typeset"; features = [ ]; };
+        typesetWasm = wasmOf typesetter;
         # The same crate with the HTML export and the editor, which the viewer does not carry: an application that typesets
         # with Prosopon alone serves this module.
-        typesetFullWasm = wasmOf { crate = "typeset"; features = [ "html" "ide" ]; name = "typeset-full"; };
+        typesetterFull = { crate = "typeset"; features = [ "html" "ide" ]; };
+        typesetFullWasm = wasmOf (typesetterFull // { name = "typeset-full"; });
         typeset = pkgs.runCommand "prosopon-typeset" { } ''
           mkdir -p $out/typst
           cp ${typesetWasm}/web/typeset.js ${typesetWasm}/web/typeset_bg.wasm ${fonts}/*.ttf $out/typst/
@@ -228,6 +246,7 @@
             runHook postBuild
           '';
           dontInstall = true;
+          allowedReferences = [ ];
           meta.description = "The Prosopon ${name} application's page and module, ready to serve";
         };
 
