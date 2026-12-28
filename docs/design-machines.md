@@ -709,7 +709,7 @@ the unmet bound `<Reads as Machine>::In<'t> = u32`, which names the mismatch.
 
 1. **A clocked core**, built as `crates/clocked`: `Clock`, `Periodic`, `Tick` and `Ticks` (unforgeable),
    `Runner` taking its driver, `Timed`, `Fixed`, the buffers (`Latest`, `Queue`), `Pool`, `Prev`,
-   `DelayLine`, `Lanes`, `Scalar` and `Together`, `Reset`, `Machine` with `type In<'t>` and `Readout`,
+   `DelayLine`, `Log`, `Lanes`, `Scalar` and `Together`, `Reset`, `Machine` with `type In<'t>` and `Readout`,
    `Part`, `Keyed`, and the law kit. It depends on nothing. `#[derive(Part, Views)]` is a proc-macro
    crate beside it, `crates/clocked-derive`, so the core still depends on nothing.
 2. **A scene crate**, built as `crates/scene`: `Scene`, `hit` and `paint` onto a `Canvas`, behaviours
@@ -770,7 +770,8 @@ had come in time. How far back that reaches is the application's own choice. Whe
 time, it costs nothing: a loop that began at `from` is at `(n - from) mod len`, also when `from` is in the
 past. Where the machine wrote something since, it needs what it replaced: the looper keeps the last second.
 Beyond that, something is lost, and the page should say so. Where every later value depends on the late one, it
-folds again from what is settled: [balancingpole.md](balancingpole.md) compares the ways.
+folds again from what is settled: `clocked::log` does this in at most `n` steps a tick, [late-values.md](late-values.md) says what
+it answers while it is behind, and [balancingpole.md](balancingpole.md) compares the ways.
 
 **The program does not hear of each frame.** It hears of decisions, a few in a minute. What moves is a
 function of time (`scene`'s behaviours), and the canvas samples it at each frame from the last reading.

@@ -1,3 +1,4 @@
 # Changelog
 
-- A design note, `docs/late-values.md`, says what a state means that events still come into late, what a program acts on while such a state is behind, and how the work of one tick gets a bound. `cargo run --release -p prosopon-balancingpole --example late` prints its numbers. The piece is not built yet.
+- `clocked::log::Log` holds the state of a set of ordered events that may still come in at any place. `advance(n)` corrects it in at most `n` steps, and `at` answers `Now::Whole` or `Now::Behind`, so nobody takes a state that is behind for one that is not. An event that it cannot take is a `Refused`. `docs/late-values.md` says what it means and what it costs.
+- The balancing pole folds at most 256 readings in one turn of the push, where it folded up to about a thousand. `cargo run --release -p prosopon-balancingpole --example late` prints what a late reading costs.

@@ -12,7 +12,8 @@ is here to show clocks, late readings and replay, and to find out what `clocked`
   function of time. When it arrives is not part of it.
 - **The belief** is a function of two sets: the readings so far, and the pairs of times so far. It is the fold of the
   readings in the order of their times. Arrival order does not occur in this sentence, so law 1 says only that the code
-  means it. The window bounds what the code can do: a pair counts for the readings that are not settled yet when it comes, and a
+  means it. A turn of the push folds at most 256 readings. When more are wanted, the belief is for some turns the fold without
+  those that came late, or with the leans where the last map put them ([what comes in late](late-values.md)). The window bounds what the code can do: a pair counts for the readings that are not settled yet when it comes, and a
   reading at the very end of the window is taken or refused by what is known of its clock when it comes.
 - **The map from one clock to another** is the set of the newest 16 pairs of times. Each pair allows an interval for every
   mapped time, and the map is the intersection of these intervals: the middle is the time, half the width is the error.
@@ -40,7 +41,7 @@ pub struct Moment<C> { pub at: Time<C>, pub off: f64 }
 pub struct ClockMap<A, B> { .. }
 impl<A, B> ClockMap<A, B> { pub fn meet(&mut self, pair: Pair<A, B>); pub fn moment(&self, there: Time<A>) -> Moment<B>; }
 
-/// The belief: the readings of the last second in the order of their times, and the state that those before them left.
+/// The belief: the maps between the clocks, and a `clocked::log::Log` of the readings.
 pub struct Estimate { .. }
 impl Estimate { 
     pub fn hear(&mut self, now: Time<Push>, seen: Seen);
@@ -75,12 +76,13 @@ No rate is estimated, and a rate that wanders inside the bound does no harm.
 | add up what each reading says (least squares, an information filter) | fails | sums of floating-point numbers depend on their order, and the pole is not linear |
 | take only the newest reading of each part | holds | but a late picture that was overtaken is lost, and so is the speed that it would have told |
 
-The second row is built. The readings of the window are the monoid (a union of sets), the belief is a fold of it, and what
-is older than a second is settled into one state and forgotten.
+The second row is built, as `clocked::log`. The readings of the window are the monoid (a union of sets), the belief is a fold of
+it, and what is older than a second is settled into one state and forgotten.
 
 The map changes when a pair comes, and with it the time of every reading in the window. A time that was fixed on arrival
-would bring the arrival order back in. So a reading keeps its own clock's time, and `know` places the readings again and
-folds again from the first that moved. That happens about twenty times a second and costs at most about a thousand steps.
+would bring the arrival order back in. So a reading keeps its own clock's time, and `know` places the readings again. The
+turns after it fold again from the first that moved. That happens about seventeen times a second and wants up to about a
+thousand steps, which four or five turns take.
 
 Two limits. A set has each member once, and the code does not look for a repeat, because a link never repeats a message.
 And settling waits 50 ms after the window, which is enough while a clock is known to 50 ms, that is, for twenty seconds
@@ -231,7 +233,7 @@ badly timed the messages are is said only in the link, the clock map and the est
 ## Before a concept is added
 
 1. **Meaning**: above, for each type, as a value or a function.
-2. **Already there**: `scene::Time`, `clocked::{Fixed, Timed, queue, latest, laws}` and the `Part` derive are used as they are.
+2. **Already there**: `scene::Time`, `clocked::{Fixed, Timed, log, queue, latest, laws}` and the `Part` derive are used as they are.
 3. **Law**: the belief is a homomorphism from the union of sets of readings; the clock map is a meet.
 4. **By construction**: no value without its age; no output without its turn; no clock map without a pair.
 5. **What goes**: nothing is replaced, since no program did this. No list has to be kept right by a caller.
@@ -239,14 +241,15 @@ badly timed the messages are is said only in the link, the clock map and the est
 
 ## What goes into the library
 
-Nothing. The rule is that two programs would otherwise both write it, and each piece here has one user.
+The state of a set of readings that still come in late is `clocked::log`, and [late-values.md](late-values.md) says what it means.
+The rest stays here. The rule is that two programs would otherwise both write it, and each of these pieces has one user.
 
 | piece | the rule that it states once | why it stays here |
 |---|---|---|
 | `Reading`, `Moment`, `Age` | nobody has the value without its age | the looper asks where a press belongs, not how old it is; for its microphone, see below |
 | `Turn` | a missed turn is a value | the looper's clock can leave out blocks, and `Runner::catch_up` says that already; an empty queue of its microphone is counted |
 | `ClockMap` | a time of another clock comes with its error | the looper must give one answer for a moment asked twice, and a new pair here changes the answer; for its microphone, a count is enough |
-| `Estimate` | arrival order is not part of the belief | its fold is this pole's; what is left without it is a sorted list |
+| `Estimate` | a reading keeps its own clock's time, so a new pair of times places it again | its physics and its two maps are this pole's; its sorted list with the states is `clocked::log` |
 | `link` | none: it is the bad weather of the tests | no program wants it |
 
 When a second program reads values that come late from a clock it does not share, `Reading` with `Age`, and `ClockMap`, are
