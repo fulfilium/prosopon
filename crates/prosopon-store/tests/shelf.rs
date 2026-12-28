@@ -16,7 +16,7 @@ use prodrome::schema::side::Side;
 use prodrome_wasm_exports::{Opening, Replica, append};
 use proptest::collection::vec;
 use proptest::prelude::*;
-use prosopon::Device;
+use prosopon::{Device, Given, Thing};
 use prosopon_store::objects::History;
 use prosopon_store::office::{Asks, Office};
 use prosopon_store::proof::{Session, Writer};
@@ -24,7 +24,7 @@ use prosopon_store::run::Run;
 use prosopon_store::server::{self, Gives, Posted, SERVER, Says, Server, Stored, Value, genesis};
 use prosopon_store::shelf::{Folded, Recorded, Shelf};
 use viewtree::replica::{Answers, Computes, Reading, Store as _, Writes};
-use viewtree::state::{ObjectKey, Part, Said, Standing, Writers};
+use viewtree::state::{Holder, ObjectKey, Part, Said, Standing, Writers};
 
 type Kind = Composed<Todo>;
 type Page = Shelf<Titles, Session, Server>;
@@ -125,6 +125,19 @@ fn letter(shelf: &Page) -> Posted {
         Gives::Server(posted) => posted.clone(),
         Gives::Device(_) => panic!("the server is given a letter"),
     }
+}
+
+/// What this page's device has once it did all that the page asks.
+fn kept(shelf: &Page) -> Vec<Thing> {
+    let letters = shelf.letters().expect("the shelf reads");
+    let Some(Gives::Device(given)) = letters.get(&Holder::Device) else {
+        return Vec::new();
+    };
+    let thing = |given: &Given| match given {
+        Given::Root(root) => Some(root.thing.clone()),
+        Given::Unsigned(_) | Given::Replace { .. } => None,
+    };
+    given.iter().filter_map(thing).collect()
 }
 
 /// What the store of record has said of a write.
@@ -506,6 +519,45 @@ proptest! {
             prop_assert_eq!(covered.contains(&own.key), !refused);
             prop_assert_eq!(own.standing.arrived(), !refused);
         }
+    }
+
+    /// A page that opens with no server shows what the last page showed, and knows where each write stood, from what the
+    /// device kept. What the device has of a store that began in another way changes nothing.
+    #[test]
+    fn a_page_with_no_server_shows_what_the_last_one_showed(
+        sent in vec(prop_oneof!["bread", "eggs", "tea"], 0..4),
+        unsent in vec(prop_oneof!["bread", "eggs", "tea"], 0..4),
+        strange in any::<bool>(),
+    ) {
+        let begins = genesis::<Titles>("example.test").expect("begins");
+        let writes = |page: &mut Page, titles: &[String]| {
+            for title in titles {
+                page.seal(title, 5, &page.heads().expect("heads")).expect("seals");
+            }
+        };
+        let mut office = office();
+        let mut last: Page = Shelf::open(&vocabulary(), writer(1, "bea", 0), &begins, &Device::Barred).expect("opens");
+        writes(&mut last, &sent);
+        let answer = heard(&office.send(&ada(), &sends(&last, &[])).expect("answers"));
+        last.join(&server::server(), &Says::Server(answer)).expect("joins");
+        writes(&mut last, &unsent);
+
+        let mut things = kept(&last);
+        if strange {
+            let elsewhere = genesis::<Titles>("other.example.test").expect("begins");
+            let mut other: Page = Shelf::open(&vocabulary(), writer(3, "bea", 0), &elsewhere, &Device::Barred).expect("opens");
+            writes(&mut other, &["salt".to_owned()]);
+            let has = holding(&keys(&other).iter().collect::<Vec<_>>());
+            other.join(&server::server(), &Says::Server(has)).expect("joins");
+            things.extend(kept(&other));
+        }
+        let next: Page = Shelf::open(&vocabulary(), writer(2, "bea", 0), &begins, &Device::Lasting { things }).expect("opens");
+        prop_assert_eq!(next.heads().expect("heads"), last.heads().expect("heads"));
+        prop_assert_eq!(reading(&next, &Computes::tab()).value, reading(&last, &Computes::tab()).value);
+        let stood = |page: &Page| -> BTreeMap<ObjectKey, Said> {
+            page.own().expect("reads").into_iter().map(|own| (own.key, said_of(&own.standing).clone())).collect()
+        };
+        prop_assert_eq!(stood(&next), stood(&last));
     }
 
     /// The same answers in any order, and any of them twice, give each write the same standing. A refusal wins over

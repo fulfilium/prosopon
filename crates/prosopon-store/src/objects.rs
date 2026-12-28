@@ -80,6 +80,10 @@ impl<E: Schema, P: Proves> Objects<E, P> {
         &self.writer
     }
 
+    pub(crate) fn vocabulary(&self) -> &E::Vocabulary {
+        &self.vocabulary
+    }
+
     pub(crate) fn genesis(&self) -> &Hash {
         &self.genesis
     }

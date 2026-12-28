@@ -61,8 +61,7 @@ drops a text that is no object without dropping the ones beside it.
 **An unknown state is not written as known (King).** The runtime used to break this: `Gap::KeptHere` was computed from
 `Network::Offline`, and the page then said "Your changes are kept on this device", which no device had reported. The
 line is now a reading of `with(x)`. `gap::offline(waiting, device)` says "kept on this device" only when the device is
-among the holders of every write that waits. A page that writes under a session keeps no unsent write (choice 1), so
-there the device never is.
+among the holders of every write that waits. The device is a holder in each setting.
 
 ## A page that holds a part of the store
 
@@ -197,7 +196,9 @@ A page with a server:
 | before | the row and its press |
 | just tapped | the row is changed at once |
 | on its way | nothing more. After 10 seconds, on the row: "Not saved yet. Still trying." |
-| the server out of reach | one line at the foot: "Offline. Your changes go when the connection is back. Keep this page open until then." |
+| the server out of reach | one line at the foot: "Offline. Your changes are kept on this device and go when the connection is back." |
+| the server out of reach, and the device has not kept them all | the same line ends in "go when the connection is back. Keep this page open until then." |
+| the device keeps nothing | one line at the foot, until the server has the changes: "Not kept: this device has no room left." |
 | the server refuses all that is sent | its words, on one line at the foot, until it answers |
 | refused | the server's words, on the row |
 | done | nothing more |
@@ -237,10 +238,10 @@ shelf.
 
 ## Choices for the reviewer
 
-1. **A page with a server does not start to keep its unsent writes in this change.** The line says so honestly
-   instead. Keeping them raises a question of its own: where a write carries a name and no signature, the next person
-   to sign in to the same browser would send the last person's unsent writes. The page's shelf would need a letter to
-   the device, as the signing shelf has.
+1. **A page with a server keeps its unsent writes on the device**, as a signing one does. Where a write carries a name
+   and no signature, the next person to sign in to the same browser could send the last person's unsent writes. So the
+   device's store is one person's, and the host names it (`device.open`). This was not so at first;
+   `docs/kept-signed-judged.md`, piece 2, says why it changed.
 2. **The letter offers everything the server lacks**, also other people's writes, so that a server that lost its store
    gets it back. A server that must not take another person's writes from this page judges the actor of each object.
    It has to do that today too, because a page can post anything.
@@ -339,15 +340,15 @@ for each holder, and starts it again when its letter changes. So a page never se
 
 | | `Session, Server` | `Signed, People` |
 |---|---|---|
-| holders besides this program | the server | the device, and each person whose reports the shelf believes |
-| a letter | what the server's last report lacks | things: for the device those it has not kept, for a person letters of the Prodrome |
-| an answer | the server's letter, and what it refused | `prosopon::Line`: the line opened, brought things, or took things |
+| holders besides this program | the device and the server | the device, and each person whose reports the shelf believes |
+| a letter | for the device the things it has not kept, for the server what its last report lacks | for the device the things it has not kept, for a person letters of the Prodrome |
+| an answer | of the device `prosopon::Line`, and of the server its letter and what it refused | `prosopon::Line`: the line opened, brought things, or took things |
 | who refuses | the server | nobody |
 
-`Signed, Server` has the device's half of the second column and the server's half of the first: the device keeps each
-write, and the server judges it.
+`Signed, Server` is the first column, and its device signs each write as well.
 
 What this replaced: `taken`, `said`, `Stands` and `Gap`, which were `Standing` for one judge; and in a program of two
 people, its own code for what to keep, what to post, and what the relay answered. On the page's side of the browser,
-`sources.holders` gives each holder what serves it: `sources.store` for a server of record, `line.kept` for the device,
+`sources.holders` gives each holder what serves it: `sources.store` for a server of record, `line.kept` for the device
+(`line.signed` where the device signs),
 and `line.of` for a person behind a relay, whose `Carrier` says how a thing is posted and how one is heard.

@@ -2,7 +2,7 @@
 
 The desk of this note is a page of the example, `crates/prosopon-example/src/desk.rs`. The simulator plays it in
 `crates/simulator/tests/worlds/desk.rs`, with its laws in `crates/simulator/tests/desk.rs`. The one shelf, piece 0, the
-first half of piece 1, piece 3 and piece 4 are written. The other pieces are not. Every law below holds today.
+first half of piece 1 and the pieces 2, 3 and 4 are written. Piece 5 and the rest of piece 1 are not. Every law below holds today.
 
 ## The application, as it should read
 
@@ -233,9 +233,10 @@ person's unsent writes.
   can still put an unsigned write there, and the next page has it signed (piece 3).
 - **With no key**, the server believes who is signed in when the letter comes, and not who tapped. Whoever can write to
   the browser's storage can put words in Ada's mouth. That is as true today of whoever can use Ada's session.
-- **What another program kept comes in as a `Record`**, the texts and refusals that an office keeps itself in. The shelf
-  turns it into the roots that it would have asked the device to keep, and the host keeps them in one transaction. It
-  gets back the texts that were left out, so it does not delete what did not come in.
+- **What another program kept comes in as a `Record`**, the texts and refusals that an office keeps itself in.
+  `Shelf::comes_in` turns it into the roots that the shelf would have its device keep, and the host keeps them in one
+  transaction. The answer is `CameIn::All(roots)` or `CameIn::Part { roots, left }`, and `left` are the texts that did
+  not come in. So a host cannot reach the roots and miss that something was left, before it deletes the other store.
 - **A history that began again is another store**, named by its genesis. A page reads from the device only the objects
   of the genesis it opened with, so its letters carry no others. A page that opens with no network names the genesis
   itself, so a store that begins again needs another name.
@@ -468,8 +469,8 @@ root that is replaced once, a line that says what went, and a record of refusals
 4. Piece 3, with the device's key. Done. Users: the desk, the talk and the board.
 5. Piece 4. Done. User: the desk. How long a write waits belongs to the write. A page can count what is not sent yet without
    what still waits. A chat in which each message waits ten seconds is worse than one that takes none back.
-6. Piece 2. User: the recipes, which then keep unsent writes. It needs a way in for a store that another program kept:
-   objects and refusals, in one transaction. A history that began again is another store, named by its genesis.
+6. Piece 2. Done. Users: the recipes, the example and the shared list, which keep their unsent writes. The user of
+   `Shelf::comes_in` is the desk's world, on whose phone an earlier program kept a journal.
 7. Piece 5. User: pages in one tab over one store. Neither a write nor a report may read the whole store again.
 8. The rest of piece 1. User: the example, whose server then sends values in place of its history.
 

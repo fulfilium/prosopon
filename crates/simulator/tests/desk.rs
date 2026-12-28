@@ -7,15 +7,16 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use desk::Do::{Answers, TakesBack};
 use desk::Happen::{Admits, Asks, Restores, Saves, Sets};
-use desk::Who::{Laptop, Phone, Tab};
+use desk::Who::{Bo, Laptop, Phone, Tab};
 use desk::{PLACES, Server, Who, shown};
 use prodrome::event::Hash;
 use proptest::prelude::*;
 use prosopon::Keeping;
 use prosopon_example::desk::Says::{No, Yes};
-use prosopon_example::desk::{UNKNOWN, WAIT};
-use prosopon_store::office::Verdict;
-use prosopon_store::server::SERVER;
+use prosopon_example::desk::{Desk, UNKNOWN, WAIT};
+use prosopon_store::office::{Record, Verdict};
+use prosopon_store::server::{SERVER, genesis};
+use prosopon_store::shelf::CameIn;
 use simulator::prelude::*;
 use simulator::{MoveOf, System, schedules};
 use viewtree::live::{Fault, Reach};
@@ -230,6 +231,7 @@ fn takes_back(mut system: System<Server>, schedule: &[MoveOf<Server>]) {
     let tabs = |who| match who {
         Phone | Tab => vec![Phone, Tab],
         Laptop => vec![Laptop],
+        Bo => vec![Bo],
     };
     let mut back = Vec::new();
     let mut never = BTreeMap::<Hash, Who>::new();
@@ -338,6 +340,65 @@ fn opens_as_it_was(system: System<Server>, schedule: &[MoveOf<Server>]) {
     while system.on_their_way().any(|parcel| parcel == Keep(Phone)) {
         system = system.run([Arrive(Keep(Phone))]);
         assert_eq!(shown(system.model(Phone)), &was);
+    }
+}
+
+/// The journal of an earlier program, on a phone that has what the phone of `system` has, comes in whole beside a text of
+/// another desk and one that is damaged. The page over it shows what the phone's page showed, and the desk gets each answer.
+fn comes_in(system: System<Server>, schedule: &[MoveOf<Server>]) {
+    let system = system.run(schedule.iter().cloned());
+    let keeps = [Open(Phone), Device(Phone, Kept)];
+    let system = system.run(keeps).settle();
+    let answers = Act(Phone, Answers("rent", Yes));
+    let system = system.run([Cut(Phone), answers, Arrive(Keep(Phone))]);
+    let (page, refused) = (system.model(Phone), standings(&system, Phone));
+
+    let other = genesis::<Desk>("another desk").expect("a desk begins");
+    let strange = [other.letter.0.prints, vec!["Answers(".to_owned()]].concat();
+    let things = system.things(Phone).into_iter();
+    let texts = things.filter_map(|thing| String::from_utf8(thing.bytes().to_vec()).ok());
+    // An earlier program has none of the device's notes.
+    let texts = texts.filter(|text| {
+        !["has ", "no ", "waits "]
+            .iter()
+            .any(|note| text.starts_with(note))
+    });
+    let refusals = refused
+        .iter()
+        .filter_map(|(name, standing)| match said(standing) {
+            Said::Refused { words } => Some((name.to_hex(), words)),
+            Said::Waits | Said::NotYet | Said::Has => None,
+        });
+    let journal = Record {
+        prints: texts.chain(strange.iter().cloned()).collect(),
+        refused: refusals.collect(),
+    };
+
+    let mut moved = System::new(system.world().clone());
+    let CameIn::Part { roots, left } = desk::comes_in(&moved, Phone, &journal) else {
+        panic!("the strange texts were not left out");
+    };
+    assert_eq!(left, strange.into_iter().collect());
+    assert_eq!(moved.host_keeps(Phone, &roots), Kept);
+    assert_eq!(
+        desk::comes_in(&moved, Phone, &journal),
+        CameIn::Part {
+            roots: Vec::new(),
+            left
+        },
+        "what comes in twice adds nothing"
+    );
+
+    let moved = moved.run([Cut(Phone), Open(Phone)]);
+    assert_eq!(shown(moved.model(Phone)), shown(page));
+    let end = ends(moved.run([Back(Phone)]));
+    for (name, standing) in refused {
+        match said(&standing) {
+            Said::Refused { words: _ } => assert_eq!(standings(&end, Phone)[&name], standing),
+            Said::Waits | Said::NotYet | Said::Has => {
+                assert!(end.world().verdict(&name).is_some(), "{name:?} is lost");
+            }
+        }
     }
 }
 
@@ -452,6 +513,34 @@ proptest! {
         opens_as_it_was(System::new(Server::new()), &schedule);
         opens_as_it_was(asked(), &schedule);
     }
+
+    #[test]
+    fn what_an_earlier_program_kept_comes_in(mut schedule in any()) {
+        schedule.retain(|happens| !matches!(happens, Device(..)));
+        comes_in(asked(), &schedule);
+    }
+}
+
+/// Ada answers with no network and signs out. Bo signs in on the same phone: Bo's page has none of Ada's answers and sends
+/// none. They go when Ada signs in again.
+#[test]
+fn another_person_on_the_phone_sends_nothing_of_the_first() {
+    let answered = asked().run([
+        Close(Tab),
+        Cut(Phone),
+        Act(Phone, Answers("rent", Yes)),
+        Arrive(Keep(Phone)),
+        Close(Phone),
+        Wait(WAIT),
+        Happens(Admits(Bo)),
+        Open(Bo),
+    ]);
+    let signed_in = answered.settle();
+    assert_eq!(shown(signed_in.model(Bo))["rent"].says, None);
+    assert!(standings(&signed_in, Bo).is_empty());
+    assert!(signed_in.world().closed().is_empty());
+    let again = ends(signed_in.run([Close(Bo), Back(Phone), Open(Phone)]));
+    assert!(again.world().closed().contains_key("rent"));
 }
 
 /// A desk from a backup learns its own lost change of the amount from a page that had read it. The judge, who would refuse

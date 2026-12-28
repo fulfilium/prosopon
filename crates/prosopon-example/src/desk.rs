@@ -20,7 +20,7 @@ use prosopon_store::office::{Case, Judges, Office, Record, Verdict};
 use prosopon_store::proof::{Keys, Signed, Writer};
 use prosopon_store::run::Run;
 use prosopon_store::server::{Server, genesis};
-use prosopon_store::shelf::{Folded, Recorded, Shelf};
+use prosopon_store::shelf::{CameIn, Folded, Recorded, Shelf};
 use serde::Serialize;
 use viewtree::gap::Mark;
 use viewtree::optic::{Each, Then, Via};
@@ -392,6 +392,16 @@ impl TryFrom<Seed> for Opening {
         )?;
         let now = seed.now;
         Ok(Self { now, shelf })
+    }
+}
+
+impl Opening {
+    /// What of the journal that an earlier program kept comes in to this page's device.
+    ///
+    /// # Errors
+    /// Those of [`Shelf::comes_in`].
+    pub fn comes_in(&self, journal: &Record) -> Result<CameIn, String> {
+        self.shelf.comes_in(journal)
     }
 }
 

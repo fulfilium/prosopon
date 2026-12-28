@@ -20,7 +20,9 @@ use viewtree::replica::{End, Folds, Heads, Joined, Own, Store};
 use viewtree::state::{Holder, Kept, ObjectKey, Part, Said, Standing, Wait};
 
 use crate::objects::{History, Objects, Written};
+use crate::office::Record;
 use crate::proof::{Proven, Proves, Session, Signed, Writer, signed};
+use crate::server::named_words;
 use crate::waits::{Held, Stage};
 
 /// A shared part whose events are written in a Prodrome schema.
@@ -422,6 +424,54 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
         } else {
             Whose::Outside
         }
+    }
+}
+
+/// What a store that another program kept on this device comes to. The host has the device keep the roots in one letter,
+/// and may delete the other store when they are kept and nothing of it that is worth something was left.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CameIn {
+    /// All of it.
+    All(Vec<Root>),
+    /// `left` are the texts that did not come in: they do not read, are of another store, or rest on what is not there.
+    /// There is one at least.
+    Part {
+        roots: Vec<Root>,
+        left: BTreeSet<String>,
+    },
+}
+
+impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
+    /// What of `record` this shelf would have its device keep, beside what the shelf has already. The record is this
+    /// person's own: what nobody signed in it is said by them.
+    ///
+    /// # Errors
+    /// A name in the record is not a name, or what is held has no honest reading.
+    pub fn comes_in(&self, record: &Record) -> Result<CameIn, String> {
+        let mut with = self.clone();
+        let refused = named_words(&record.refused)?;
+        let texts = record.prints.iter().map(String::as_str);
+        with.others.change(&mut with.objects, |_, objects| {
+            objects.restore(texts, refused);
+        })?;
+        let vocabulary = with.objects.vocabulary();
+        let history = with.objects.held().objects();
+        let came = |text: &String| {
+            let read = Dag::<R::Kind>::from_texts(vocabulary, [text.as_str()]);
+            read.held().any(|(name, _)| history.contains_key(name))
+        };
+        let left = record.prints.iter().filter(|text| !came(text)).cloned();
+        let left: BTreeSet<String> = left.collect();
+        let roots = with.asks().into_iter().filter_map(|given| match given {
+            Given::Root(root) => Some(root),
+            Given::Unsigned(_) | Given::Replace { .. } => None,
+        });
+        let roots = roots.collect();
+        Ok(if left.is_empty() {
+            CameIn::All(roots)
+        } else {
+            CameIn::Part { roots, left }
+        })
     }
 }
 
