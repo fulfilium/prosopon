@@ -778,7 +778,7 @@ const free = `${send}.getAttribute("aria-busy") === null`;
 
 // A write of another tab that has not ended, which every write of the page waits behind, as a slow disk would make it.
 const holdDevice = `new Promise((held) => {
-  const opening = indexedDB.open("kept example-talk");
+  const opening = indexedDB.open("kept example-talk-ada");
   opening.onsuccess = () => {
     const tx = opening.result.transaction(["things", "mark"], "readwrite");
     let going = true;
