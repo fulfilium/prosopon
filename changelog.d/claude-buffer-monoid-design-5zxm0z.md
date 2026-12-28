@@ -1,3 +1,3 @@
 # Changelog
 
-- `docs/design-machines.md` §4 says what `latest`, `queue` and `lerp` have in common: each gathers what was written between two reads, and they differ in how two values are added. It says which "last" is meant, what a way that loses, repeats or reorders needs, why a sum or a falling peak is a field of a `latest`, and how a buffer that gathers would be written when a program needs one. No code changes.
+- `docs/design-machines.md` §4 says what `latest`, `queue` and `lerp` have in common: a buffer says what becomes of the values written between two reads, and the three differ in how two values are added. It says which "last" is meant, what a way that loses, repeats or reorders needs, why the looper's totals and its meter stay as they are, and how a buffer that adds is written when a program needs one. No code changes.
