@@ -107,7 +107,8 @@ is part of the loop and is not sounded late.
 ### One store, two pages
 
 This is written: `prosopon_store::keeper` and `web/src/prosopon/thread.ts`, and the example's `?page=tally` uses it. It is piece 5 of [kept-signed-judged.md](kept-signed-judged.md). A worker holds the store and has no view. Two pages in one
-tab read it. Today an application writes something like this, once for each reading:
+tab read it. The worker's script is `thread.serve`, which speaks on the port that it is given, or else to the page
+that spawned it. So one worker can hold two threads. Today an application writes something like this, once for each reading:
 
 ```ts
 worker.onmessage = () => { if (asked) again = true; else { asked = true; ask() } }     // "something moved"

@@ -61,3 +61,28 @@ test("a worker that ends leaves each letter without an answer, and the next lett
   assert.deepEqual(p.heard.at(-1), "1 all")
   stop()
 })
+
+test("two threads on one worker are each heard and answered on their own port", async () => {
+  // A worker has it and node does not.
+  Object.assign(globalThis, { reportError: assert.fail })
+  const served = (words: string) => {
+    const answers: unknown[] = []
+    const said: unknown[] = []
+    const port: thread.Port = { onmessage: null, postMessage: answer => void said.push(answer) }
+    const program: thread.Threaded = {
+      subs: () => "[]",
+      effects: () => JSON.stringify(answers.splice(0)),
+      input: () => undefined,
+      asked: () => undefined,
+      reply: json => void answers.push({ letter: (JSON.parse(json) as { letter: number }).letter, answer: { type: "Done", body: words } }),
+    }
+    thread.serve(Promise.resolve({ program, holds: () => assert.fail("this program opens no line") }), port)
+    return { said, asks: (letter: number) => port.onmessage?.({ data: { type: "Asked", letter, body: "" } } as Parameters<NonNullable<thread.Port["onmessage"]>>[0]) }
+  }
+  const [one, two] = [served("one"), served("two")]
+  await settled()
+  one.asks(1)
+  two.asks(2)
+  await settled()
+  assert.deepEqual([one.said, two.said], [[{ letter: 1, answer: { type: "Done", body: "one" } }], [{ letter: 2, answer: { type: "Done", body: "two" } }]])
+})
