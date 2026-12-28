@@ -44,7 +44,6 @@ pub struct Air<A, T> {
 /// The end at which clock `B` listens.
 pub struct Ear<A, B, T> {
     beats: Read<B, Latest<Time<A>>>,
-    heard: Time<A>,
     looked: Time<B>,
     letters: Read<B, Queue<Reading<A, Turn<T>>, ROOM>>,
 }
@@ -72,7 +71,6 @@ where
         },
         Ear {
             beats,
-            heard: Time::ZERO,
             looked: Time::ZERO,
             letters,
         },
@@ -127,13 +125,11 @@ impl<A: Clock + Copy, B: Periodic, T> Ear<A, B, T> {
     /// A pair, when a beat came since the last look: it was sent after that look, or a quick way's time before it.
     pub fn look(&mut self, turn: Tick<B>) -> Option<Pair<A, B>> {
         let now = Time::of(turn);
-        let there = self.beats.read(turn);
-        let pair = (there > self.heard).then_some(Pair {
+        let pair = self.beats.take(turn).map(|there| Pair {
             there,
             from: self.looked + -QUICK_SECONDS,
             to: now,
         });
-        self.heard = there;
         self.looked = now;
         pair
     }
