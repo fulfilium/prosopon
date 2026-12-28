@@ -65,7 +65,7 @@ impl<'a> Mark<'a> {
     /// The mark of a row whose latest unsettled write is `write`, at `now` on the page's clock.
     #[must_use]
     pub fn of(write: Option<&'a Written>, network: Network, now: u64) -> Self {
-        let Some(Written { at, standing }) = write else {
+        let Some(Written { at, standing, .. }) = write else {
             return Mark::Quiet;
         };
         match (standing.refused(), network) {

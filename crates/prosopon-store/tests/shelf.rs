@@ -26,9 +26,9 @@ use prosopon_store::server::{
 };
 use prosopon_store::shelf::{CameIn, Folded, Recorded, Shelf};
 use viewtree::replica::{
-    Answers, Computed, Computes, Holds, Needs, Over, Reading, Store as _, Writes,
+    Answers, Computed, Computes, End, Holds, Needs, Over, Reading, Store as _, Writes,
 };
-use viewtree::state::{Holder, ObjectKey, Part, Said, Standing, Writers};
+use viewtree::state::{Holder, ObjectKey, Part, Said, Standing, Wait, Writers};
 
 type Kind = Composed<Todo>;
 type Page = Shelf<Titles, Session, Server>;
@@ -139,6 +139,27 @@ fn a_write_that_rests_on_a_missing_one_does_not_come_in() {
         panic!("a write came in without the one it rests on");
     };
     assert_eq!(left, second.into_iter().collect());
+}
+
+#[test]
+fn a_write_names_the_wait_that_can_still_end_it() {
+    let mut page = opened();
+    let over = page.heads().expect("heads");
+    let wait = Wait {
+        words: "Added.".to_owned(),
+        ms: 5_000,
+    };
+    let titles = ["bread".to_owned()];
+    let held = page.hold(&titles, 5, Over::Screen(&over), &wait);
+    let held = held.expect("holds");
+    let named = |page: &Page| -> Vec<Option<ObjectKey>> {
+        let own = page.own().expect("reads");
+        own.into_iter().map(|own| own.wait).collect()
+    };
+    assert_eq!(page.waits(), [(held.clone(), wait)]);
+    assert_eq!(named(&page), [Some(held.clone())]);
+    page.end(&held, End::Out).expect("ends");
+    assert_eq!(named(&page), [None]);
 }
 
 /// A write that names heads is made over their history and the person's own writes, and over nothing else that the

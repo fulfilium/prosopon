@@ -70,7 +70,7 @@ impl<T: Clone + Default + PartialEq + Debug> Part for Set<T> {
 }
 
 /// The name of one of the person's own writes: the store's name for the object.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ObjectKey(pub String);
 
 /// A place that takes part in a store. Each has a set of its events, and that set only grows.
@@ -154,11 +154,14 @@ impl Standing {
     }
 }
 
-/// One of the person's own writes: when it was made, in milliseconds on the page's clock, and where it stands.
+/// One of the person's own writes: when it was made, in milliseconds on the page's clock, where it stands, and the wait
+/// that it is in.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Written {
     pub at: u64,
     pub standing: Standing,
+    /// Its wait, while the person can still end that. `Msg::End(wait, End::Back)` takes back every write of the wait.
+    pub wait: Option<ObjectKey>,
 }
 
 /// What a page reads of a part. Loading is `at == None`: no page stores it.

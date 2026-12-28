@@ -211,7 +211,15 @@ impl Account {
         let mut own: BTreeMap<K, Vec<_>> = BTreeMap::new();
         for (key, written, at) in &self.writes {
             let standing = toy::standing(self.said(key));
-            let write = (key.clone(), Written { at: *at, standing });
+            let wait = None;
+            let write = (
+                key.clone(),
+                Written {
+                    at: *at,
+                    standing,
+                    wait,
+                },
+            );
             own.entry(row(*written)).or_default().push(write);
         }
         own
@@ -706,6 +714,7 @@ fn a_write_that_one_holder_has_is_not_still_trying() {
         let write = Written {
             at: 0,
             standing: Standing { device, others },
+            wait: None,
         };
         Mark::of(Some(&write), Network::Online, STILL_TRYING_AFTER + 1) == Mark::StillTrying
     };
