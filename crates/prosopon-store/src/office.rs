@@ -193,6 +193,9 @@ impl<R: Recorded, P: Proves> Office<R, P> {
     /// The store that `genesis` began, wherever it began, as `record` has it. Another program keeps it and judges it, so
     /// this office takes no send. It computes no reading.
     ///
+    /// Give each office a run of its own ([`Run`](crate::run::Run)): an office numbers what it holds in the order it took
+    /// it, and a record does not keep that order.
+    ///
     /// As with [`Office::restore`], what nobody signed is dropped. So the host signs first what that program wrote
     /// unsigned, with [`signed_by`], and says with [`added`](crate::proof::added) for which actors that key signs:
     ///
@@ -359,10 +362,10 @@ impl<R: Recorded, P: Proves, J> Office<R, P, J> {
         }
     }
 
-    /// Makes the tips of the history few, as a write of the office's own does. An office over a record that was made
-    /// elsewhere has as many tips as the record, and each letter names every one. [`Office::record`] holds what this
-    /// adds, so a host that keeps the record keeps it too. An office that loses it adds others, and every page then holds
-    /// both.
+    /// Covers the tips of the history where they are many, as a write of the office's own does: a signing office writes a
+    /// signed snapshot over them, and a [`Session`](crate::proof::Session) office does nothing. An office over a record
+    /// that was made elsewhere has as many tips as the record, and each letter names every one. [`Office::record`] holds
+    /// what this adds, so a host that keeps the record keeps it too.
     ///
     /// # Errors
     /// The history has no honest reading.

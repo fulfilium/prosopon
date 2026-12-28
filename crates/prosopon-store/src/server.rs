@@ -324,7 +324,7 @@ impl<P: Proves> Believes<P> for Server {
 }
 
 impl<R: Recorded, P: Proves> Shelf<R, P, Server> {
-    /// The store that `opening`, an answer of the server or [`genesis`], begins, with what `device` kept of it. The writes
+    /// The store that `opening`, an answer of the server or [`opening`], begins, with what `device` kept of it. The writes
     /// are `writer`'s. A history that began again is another store, so what the device kept of the older one stays there.
     ///
     /// # Errors
