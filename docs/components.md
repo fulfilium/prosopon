@@ -189,7 +189,8 @@ page author writes a name, not a lens.
   monoid: `[]` is the unit, and `a ++ b` puts `b` over `a`. Escape and the scrim close the top
   layer, and focus returns to its opener (`layers::Opener`). A sheet at the head of the window
   leaves the bar and what stands at the foot free to press and to Tab to, and is still the one top
-  layer: what is free is read from its edge, and the stack does not know it. Each layer's open-or-closed is a
+  layer: what is free is read from its edge, and the stack does not know it. The bar of a whole app
+  (`Topline`) opens such a sheet from its middle. Each layer's open-or-closed is a
   prism's case in the state, so the stack is a reading of the state. Today there are two
   (`components::Layers` and `components::stack::Stack`); one goes (§8).
 - **Identity and map**: `id` draws and takes nothing, and `map` renames acts. `Node::map` and
@@ -308,6 +309,7 @@ embedding fail to compile.
 | `Fold`, `Folds` | yes: open or closed | a prism's case, keyed for `Folds` | a `clocked::Part`: close |
 | `Disclosure` | its `Fold` | structure: `disclosure(State::x, header, body: Node<A>)` | a leaf taking `Vec<Node<Never>>`: **wrong kind** |
 | `Sheet` | its `Fold` | structure: a layer over a body | a value whose `drawn(flip, body)` draws the layer: right |
+| `Topline` | the `Fold` of its panel | structure: a function from a page to the page under the app's bar | a value whose `over(place, shell, inside)` draws both: right |
 | `Layers` | the layer order | the layers monoid | a structure over parts: right |
 | `Stack` | the layer order, kept by the browser | the same monoid | a stack of names; the page draws each name by hand: **wrong kind**, and a second `Layers` |
 
@@ -746,7 +748,7 @@ No part was missing: the page put no "missing:" label. What it lacked, most need
 4. A shared part for a map of records (the schema's body, `Part`, `Recorded`, `Folded`).
 5. A `HostedPage` for a page whose only ask is one of its own writes.
 6. A list that does not put the next row's press under the finger when a row leaves. The library already drops a press
-   on a control that moved in the last 500 ms (`web/src/prosopon/stay.ts`), so such a row takes no second tap; the
+   on a control that moved in the window in the last 500 ms (`web/src/prosopon/stay.ts`), so such a row takes no second tap; the
    catalogue does not say it.
 
 At phone width the clear cross of a search field was under 44 px. Done: its target is 44 px square.

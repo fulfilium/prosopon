@@ -101,7 +101,7 @@ export namespace painter {
     const nodes = new Map<number, Node>([[0, root]])
     // A layered element's place among its siblings, and the element a place holds.
     const places = new Map<Node, Text>()
-    const held = new Map<Node, Element>()
+    const held = new Map<Node, HTMLElement>()
     const spot = (n: Node): Node => places.get(n) ?? n
     const ids = new WeakMap<Node, number>()
     // Each foreign part's kind and key, so new props ask the host for the same part again.
@@ -140,7 +140,7 @@ export namespace painter {
       if (n instanceof HTMLElement && parent !== 0 && !made.has(into)) came.add(n)
       made.add(n)
     }
-    const lift = (e: Element): void => {
+    const lift = (e: HTMLElement): void => {
       if (layer === null || places.has(e)) return
       const place = document.createTextNode("")
       e.parentNode?.replaceChild(place, e)
@@ -259,7 +259,8 @@ export namespace painter {
             const id = varint(r)
             const [name, value] = [string(r), string(r)]
             set(element(id), name, value)
-            if (name === "data-layer") lift(element(id))
+            const e = element(id)
+            if (name === "data-layer" && e instanceof HTMLElement) lift(e)
             break
           }
           case OP.Unset: {

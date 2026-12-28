@@ -2156,6 +2156,7 @@ body:has(#view.tiled) {
 
 /* The page and the field at its foot stand in one column. Its margin already clears a part of what stands at a side. */
 .shell,
+.topline > *,
 .write-foot > .write {
   padding-left: max(var(--gutter), calc(env(safe-area-inset-left) - max(0px, (100% - var(--wide)) / 2)));
   padding-right: max(var(--gutter), calc(env(safe-area-inset-right) - max(0px, (100% - var(--wide)) / 2)));
@@ -2307,11 +2308,180 @@ body:has(#view.tiled) {
   flex-basis: 100%;
 }
 
-.writing > .shell-bar .title {
+:is(.writing > .shell-bar, .topline) .title {
+  margin: 0;
+  color: var(--title);
   font: var(--t-layer);
   letter-spacing: normal;
   text-transform: none;
   overflow-wrap: anywhere;
+}
+
+/* The bar of an app over its page (`Topline`). It stays at the head of the window, and its hairline takes no height. A
+   page to write on ends at the foot of the window under it too. */
+.topped {
+  display: flex;
+  flex-direction: column;
+}
+
+.topped:has(> .writing) {
+  min-height: calc(100dvh - var(--room, 0px));
+}
+
+.topped > .shell {
+  width: 100%;
+}
+
+.topped > .shell.writing {
+  flex: 1;
+  min-height: 0;
+}
+
+.topline {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--ground);
+  box-shadow: inset 0 -1px 0 var(--rule); /* inside the bar, so a panel under it does not cover it */
+}
+
+/* The bar and its panel have one ground, so the line between them is as strong as a control's. */
+.topline:has(> .topline-line > .news[aria-expanded="true"]) {
+  box-shadow: inset 0 -1px 0 var(--edge);
+}
+
+.topline > .titled {
+  padding-bottom: var(--s-with);
+}
+
+.topline > * {
+  --wide: 40rem;
+  box-sizing: border-box;
+  max-width: var(--wide);
+  margin-inline: auto;
+}
+
+/* The way back, the middle and the act each have a column that depends on the window's width alone, so none of them
+   moves for what another holds. Words too long for a column end in an ellipsis. */
+.topline-line {
+  display: grid;
+  grid-template: "way news act" auto "tabs tabs tabs" auto / minmax(0, 1fr) 36% minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--s-with);
+  padding-block: var(--s-near);
+}
+
+/* An end stands as high as its row, so it does not move when it is filled (`still.ts` drops a press after a move). */
+:is(.topline-way, .topline-act) {
+  align-self: stretch;
+  align-content: center;
+}
+
+.topline-way {
+  grid-area: way;
+  min-width: 0;
+  margin-inline-start: calc(-1 * var(--s-with));
+}
+
+.topline-act {
+  grid-area: act;
+  min-width: 0;
+  margin-inline-end: calc(-1 * var(--s-with));
+  text-align: end;
+}
+
+.topline-tabs {
+  grid-area: tabs;
+  min-width: 0;
+  margin-block: var(--s-near);
+}
+
+:is(.topline-way, .topline-act) > .button {
+  display: inline-block;
+  vertical-align: middle;
+  align-content: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:is(.topline-way, .topline-act) > .button:active:not([aria-disabled="true"]) {
+  transform: none; /* its target is cut to its box, so the box stands */
+}
+
+.topline-way > .button::before {
+  display: inline-block;
+  margin-inline-end: 0.45em; /* em: a glyph beside its words */
+}
+
+/* The middle shows the first form that fits. A form that does not fit its line goes to the next one, which is cut off,
+   and the room before it, where the shorter forms stand, then takes the line. */
+.news {
+  --pull: var(--s-near);
+  grid-area: news;
+  justify-content: center;
+  min-width: 0;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.news-fit {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  min-width: 0;
+  height: 1lh;
+  overflow: hidden;
+}
+
+.news-rest {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.news-form {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em; /* em: beside a glyph */
+  min-width: 0;
+}
+
+.news-fit > .news-form {
+  flex: 9999 0 auto;
+}
+
+.news-words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* With text at twice its size on a phone the middle has a line of its own, no wider than it is in a wider window. What
+   belongs to the page comes last, so it moves nothing of the app's, and takes no room without an end. */
+@media (width < 20rem) {
+  .topline-line {
+    grid-template: "news news" auto "tabs tabs" auto "way act" auto / minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .news {
+    justify-self: center;
+    width: min(100%, 0.36 * (20rem - 2 * var(--gutter)));
+  }
+}
+
+/* A wide window has the app's tabs on the line, and the middle stays about over the middle of its panel. */
+@media (min-width: 56rem) {
+  .topline > .topline-line {
+    --wide: 64rem;
+    grid-template: "way tabs news act" auto / minmax(0, 1fr) minmax(0, 1fr) 30% minmax(0, 2fr);
+  }
+
+  .topline-tabs {
+    margin-block: 0;
+  }
 }
 
 /* What takes the focus, or is scrolled to, stands clear of the head and of the foot (`floor.ts` says how far they reach).
@@ -2326,19 +2496,19 @@ body:has(#view.tiled) {
   scroll-margin-top: calc(-1 * var(--head, 0px));
 }
 
-.writing > .shell-bar + * {
+.writing > :not(.shell-bar, .write-foot) {
   flex: 1;
 }
 
 /* A talk grows from its foot: it takes the height its page has to spare, through the boxes and columns that hold it.
    Every other body is read from its top. */
-.writing > .shell-bar + :is(.layout-column, :not([class])):has(.talk),
-.writing > .shell-bar + * :is(.layout-column, :not([class])):has(.talk) {
+.writing > :is(.layout-column, :not([class])):has(.talk),
+.writing > :not(.shell-bar, .write-foot) :is(.layout-column, :not([class])):has(.talk) {
   display: flex;
   flex-direction: column;
 }
 
-.writing > .shell-bar + * :is(.talk, :has(.talk)) {
+.writing > :not(.shell-bar, .write-foot) :is(.talk, :has(.talk)) {
   flex: 1;
 }
 

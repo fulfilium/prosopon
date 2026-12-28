@@ -6,7 +6,7 @@ import scroll from "./scroll"
 import stay from "./stay"
 
 export namespace still {
-  // `offset` is where the element stands on the box's content, which only a patch moves; `top` is where it shows.
+  // `offset` is where the element stands on the box's content, which only a patch moves, except where it sticks to an edge; `top` is where it shows.
   export type Seen = { readonly node: Element; readonly top: number; readonly offset: number }
 
   // Only an element the painter drew has an id; foreign parts and the host's own notices have none.
@@ -56,13 +56,17 @@ export namespace still {
     if (by !== 0) box.scrollTop += by
   }
 
-  // The first element in view that a patch moved on the content, and when: a press on a control at or below its top is
-  // dropped for `stay.WINDOW_MS`. One register for each box, written by the frame that sees the move.
+  // The first element in view that moved, and when: a press on a control at or below its top is dropped for
+  // `stay.WINDOW_MS`. A row that the reader scrolls keeps its place on the content, and a bar that stays keeps its place in
+  // the window, so neither has moved. One register for each box, written by the frame that sees the move.
   const moved = new WeakMap<Element, stay.Moved>()
 
   export const noted = (box: Element, before: readonly Seen[], now: readonly Seen[]): void => {
-    const was = new Map(before.map(s => [s.node, s.offset]))
-    const first = now.find(s => Math.abs((was.get(s.node) ?? s.offset) - s.offset) >= 1)
+    const was = new Map(before.map(s => [s.node, s]))
+    const first = now.find(s => {
+      const old = was.get(s.node) ?? s
+      return Math.abs(old.offset - s.offset) >= 1 && Math.abs(old.top - s.top) >= 1
+    })
     if (first !== undefined) moved.set(box, { top: first.top, at: performance.now() })
   }
 

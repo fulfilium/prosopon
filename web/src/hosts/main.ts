@@ -142,7 +142,7 @@ const open = (name: string, make: () => HTMLElement): void => {
   if (layered.querySelector(`[data-layer="${name}"]`) === null) layered.append(make())
 }
 const shut = (name: string): void => {
-  const layer = layered.querySelector(`[data-layer="${name}"]`)
+  const layer = layered.querySelector<HTMLElement>(`[data-layer="${name}"]`)
   if (layer !== null) leaving.leave(layer)
 }
 

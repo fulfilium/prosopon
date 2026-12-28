@@ -82,6 +82,8 @@ export namespace layers {
       const reading: StackReading<string> = JSON.parse(stack.reading())
       return reading.layers
     }
+    // Whether a hand did the last thing, and not a key: then the layer it opened takes the focus without a ring.
+    let hand = false
     // Each layer that is up, with what had the focus as it came.
     const up = new Map<string, Element | null>()
     // What the document shows is the truth, so a layer drawn again, or restored with its page, is the same layer.
@@ -99,7 +101,7 @@ export namespace layers {
         up.set(layer, document.activeElement)
         step({ type: "Opened", layer, opener: opening(root) })
         // The head takes the focus and stays at its top; a layer that put it in a field of its own already has it.
-        if (!root.contains(document.activeElement)) focus.focusables(root)[0]?.focus({ preventScroll: true })
+        if (!root.contains(document.activeElement)) focus.focusables(root)[0]?.focus({ preventScroll: true, focusVisible: !hand })
       }
     }
     new MutationObserver(look).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-layer"] })
@@ -107,6 +109,7 @@ export namespace layers {
     document.addEventListener(
       "keydown",
       event => {
+        hand = false
         if (event.isComposing || order().length === 0) return
         if (event.key === "Escape" && !spec.claims(event)) {
           event.preventDefault()
@@ -120,6 +123,12 @@ export namespace layers {
       },
       true,
     )
+    // A press on what opens a layer from the head leaves the focus where it is, in a field too, so the layer gives it
+    // back there.
+    document.addEventListener("mousedown", event => {
+      hand = true
+      if (event.target instanceof Element && event.target.closest("[data-head] [aria-controls]") !== null) event.preventDefault()
+    })
     pull.install(() => step({ type: "Scrim" }))
     document.addEventListener(
       "click",
