@@ -190,7 +190,7 @@ page author writes a name, not a lens.
   layer, and focus returns to its opener (`layers::Opener`). A sheet at the head of the window
   leaves the bar and what stands at the foot free to press and to Tab to, and is still the one top
   layer: what is free is read from its edge, and the stack does not know it. The bar of a whole app
-  (`Topline`) opens such a sheet from its middle. Each layer's open-or-closed is a
+  (`Topline`) opens such a sheet from its middle, and from the sentence that comes by itself under it. Each layer's open-or-closed is a
   prism's case in the state, so the stack is a reading of the state. Today there are two
   (`components::Layers` and `components::stack::Stack`); one goes (§8).
 - **Identity and map**: `id` draws and takes nothing, and `map` renames acts. `Node::map` and
@@ -749,8 +749,8 @@ No part was missing: the page put no "missing:" label. What it lacked, most need
 4. A shared part for a map of records (the schema's body, `Part`, `Recorded`, `Folded`).
 5. A `HostedPage` for a page whose only ask is one of its own writes.
 6. A list that does not put the next row's press under the finger when a row leaves. The library already drops a press
-   on a control that moved in the window in the last 500 ms (`web/src/prosopon/stay.ts`), so such a row takes no second tap; the
-   catalogue does not say it.
+   on a control that came or moved in the window in the last 500 ms (`web/src/prosopon/stay.ts`), so such a row takes no
+   second tap, and the catalogue says so.
 
 At phone width the clear cross of a search field was under 44 px. Done: its target is 44 px square.
 

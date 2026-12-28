@@ -50,8 +50,8 @@ const ORDER: &str = "\n## The order of a page\n\n\
     PROSOPON_CHROMIUM=<chromium> scripts/web-test.sh web/e2e/<app>.test.ts\n\
     ```\n\n\
     The scene there serves the built page with `serveSite(\"<site>\")`; `serve(\"<app>\")` builds with nix.\n\n\
-    The runtime drops a press on a control that a redraw moved in the last 500 ms, so a list may close up at once when\n\
-    a row leaves.\n";
+    The runtime drops a press on a control that came or moved in the window in the last 500 ms, so a list may close\n\
+    up at once when a row leaves. A keyboard's press always counts.\n";
 
 fn worked_pages(root: &Path) -> Result<String, String> {
     let mut out = String::from(

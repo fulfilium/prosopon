@@ -1,6 +1,7 @@
 // A button's act with its time: the instant the finger or the key went down, which the click that follows no longer says.
 // `press` acts at the click, as any button; `down` acts as the finger comes down.
 
+import control from "./control"
 import layers from "./layers"
 
 export type PressOn = "press" | "down"
@@ -42,7 +43,7 @@ function spend(): void {
 // keyboard's focus. A heading that a page focused is no control, and keeps neither.
 const theirs = (ev: KeyboardEvent, at: Element, reached: Element | null): boolean =>
   at.matches(":read-write, select, input[type=range]") ||
-  (at === reached && activates(ev) && at.matches("button, a[href], summary, input, [role=button]"))
+  (at === reached && activates(ev) && at.matches(control.CONTROL))
 
 const off = (e: Element): boolean => e.matches(':disabled, [aria-disabled="true"]') || e.closest("[inert]") !== null
 

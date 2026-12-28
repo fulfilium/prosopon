@@ -89,18 +89,18 @@ export namespace toast {
     let state: T = HIDDEN
     let clearing = 0
 
-    // A finger's press counts from `from` on; a key's has no detail, and always counts.
-    const drawn = (n: Notice, from: number, until: number): (string | HTMLElement)[] => {
+    const drawn = (n: Notice, until: number): (string | HTMLElement)[] => {
       if (n.type === "Aside" || n.action === undefined) return [n.message]
       const action = n.action
       const button = document.createElement("button")
       button.type = "button"
       button.className = names.of("toastact")
       button.textContent = action.label
-      button.addEventListener("click", ev => {
+      // It stands where a row or another notice's button stood.
+      stay.stands(button)
+      button.addEventListener("click", () => {
         // A click that raced the timeout by a tick fires nothing.
         if (spec.now() >= until) return
-        if (ev.detail !== 0 && spec.now() < from) return
         settle({ type: "Ended", at: spec.now() })
         action.onClick()
       })
@@ -113,9 +113,7 @@ export namespace toast {
       state = step(state, e, tokens.ms("--m-toast"))
       const now = shown(state)
       const box = spec.box()
-      // A notice that comes back puts its button where another stood, so a second tap there was not meant for it.
-      const from = e.type === "Offered" ? e.at : e.at + stay.WINDOW_MS
-      if (now !== was && now !== null && state.type !== "Hidden") (floor.answer(box, now.type === "Act" ? now.within : undefined), box.replaceChildren(...drawn(now, from, state.shown.until)))
+      if (now !== was && now !== null && state.type !== "Hidden") (floor.answer(box, now.type === "Act" ? now.within : undefined), box.replaceChildren(...drawn(now, state.shown.until)))
       box.hidden = now === null
       // It fades for a moment yet, and its button hears no key in that moment.
       box.inert = now === null

@@ -1,16 +1,16 @@
 // A Rust program in the tab: its patches painted, each effect handed to the host, one input at a time.
 
-import { EVENTS, type Handle, type News, type SubPatch } from "../wire/generated/viewtree"
+import { type Handle, type News, type SubPatch } from "../wire/generated/viewtree"
 import announce from "./announce"
 import deliver, { named, type Carrying } from "./deliver"
 import grow from "./grow"
 import mailbox from "./mailbox"
 import painter from "./painter"
 import scroll from "./scroll"
+import stay from "./stay"
 import still from "./still"
 import writes from "./writes"
 import { measure } from "./measure"
-import names from "./names"
 
 export namespace run {
   export type Module = {
@@ -107,26 +107,18 @@ export namespace run {
         return true
       })
     const send = inputs.send
-    const guarded = (on: number, at: number | null): boolean => {
-      const control = at === null || EVENTS[on] !== "intent" ? undefined : dom.node(at)
-      return drawn() && control instanceof Element && still.guarded(box(), control)
-    }
-    const dom = painter.create(root, foreign, door, (id, on, words, at) => guarded(on, at) || (announce.shared().reset(), step("event", () => page.event(id, on, words, at ?? undefined), null, "Press")), gone, refresh, layer)
+    const dom = painter.create(root, foreign, door, (id, on, words, at) => (announce.shared().reset(), step("event", () => page.event(id, on, words, at ?? undefined), null, "Press")), gone, refresh, layer)
     // A control pressed for an ask that is let go is no longer busy.
     const letGo = (ask: Handle): void => void inputs.turn(() => (live ? dom.apply(page.let_go(ask)) : undefined))
     // What is in view is told to the page once a frame after it may have changed: a step, a scroll, a resize. Only a change
     // is told, and what it lets through is painted like any step.
     let known = ""
     let due = false
-    let last: readonly still.Seen[] = []
-    let lastTop = 0
+    // The last look, none while the page is not there to be read: what is on it is new to the reader then.
+    let last: still.Look | null = null
+    // The rows in view as the page left, and where the top of their box stood.
+    let left: { readonly shown: readonly still.Seen[]; readonly top: number } = { shown: [], top: 0 }
     let lastBox: Element = box()
-    // The rows in view, keeping which box was read and where it then stood.
-    const read = (of: Element): readonly still.Seen[] => {
-      lastBox = of
-      lastTop = scroll.view(of).top
-      return still.seen(of, root, dom.id)
-    }
     const looked = (): void => {
       if (due) return
       due = true
@@ -137,10 +129,16 @@ export namespace run {
         told(JSON.parse(page.news()))
       })
     }
+    const read = (): still.Look => {
+      lastBox = box()
+      const now = still.look(lastBox, root, layer, dom.id)
+      still.noted(last, now)
+      last = now
+      return now
+    }
+    const unread = stay.reads(() => void (due && live && drawn() && read()))
     const look = (): void => {
-      const shown = read(box())
-      still.noted(box(), last, shown)
-      last = shown
+      const { shown } = read()
       const ids = still.ids(shown, dom.id)
       const anchor = still.anchor(box(), shown, dom.id)
       const key = `${anchor}:${ids.join()}`
@@ -154,14 +152,6 @@ export namespace run {
     }
     document.addEventListener("scroll", scrolled, { capture: true, passive: true })
     window.addEventListener("resize", looked)
-    // A page's main act goes under a title that grows, so a finger's press on it is held to the rule of the intents.
-    const HELD = ["pointerdown", "click"] as const
-    const held = (ev: Event): void => {
-      if (!(ev instanceof MouseEvent) || (ev.type === "click" && ev.detail === 0)) return
-      const act = ev.target instanceof Element ? ev.target.closest(names.at(".masthead > .button")) : null
-      if (act !== null && drawn() && still.guarded(box(), act)) (ev.preventDefault(), ev.stopImmediatePropagation())
-    }
-    HELD.forEach(name => root.addEventListener(name, held, { capture: true }))
     const unwatched = grow.watch(root)
     step("first", () => page.first())
     const unwritten = writes.hear(object => void step("wrote", () => page.wrote(object)))
@@ -179,20 +169,21 @@ export namespace run {
       // followed is in them. They are read in the box last read, the first one before any look, since `box` may already
       // answer for a hidden page.
       hide: () => {
-        last = read(lastBox)
+        left = { shown: still.seen(lastBox, root, dom.id), top: scroll.view(lastBox).top }
+        last = null
         page.hide()
       },
       // Out of the document the page has no scroll to anchor it, so the place to keep is where each row stood
       // as the page left, whether or not rows still wait. A box that holds its end or a field goes on holding it.
       catchUp: () => {
         // A tile can come back elsewhere on the screen: each row keeps its place under the top of the box.
-        const by = scroll.view(box()).top - lastTop
-        const held = scroll.holds(box()) ? [] : last.map(s => ({ ...s, top: s.top + by }))
+        const by = scroll.view(box()).top - left.top
+        const held = scroll.holds(box()) ? [] : left.shown.map(s => ({ ...s, top: s.top + by }))
         still.keep(box(), held)
         step("catchUp", () => page.show(), null, "Told", () => held)
         looked()
       },
-      destroy: () => ((live = false), unwritten(), document.removeEventListener("scroll", scrolled, true), window.removeEventListener("resize", looked), HELD.forEach(name => root.removeEventListener(name, held, { capture: true })), unwatched(), dom.destroy(), page.free()),
+      destroy: () => ((live = false), unwritten(), unread(), document.removeEventListener("scroll", scrolled, true), window.removeEventListener("resize", looked), unwatched(), dom.destroy(), page.free()),
     }
   }
 }

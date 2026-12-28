@@ -102,3 +102,18 @@ test("a tile's gap counts once, however many layers it has", () => {
   const window = floor.across([], [{ gap: 16, things: [{ layer: "dock", height: 100 }, { layer: "line", height: 40 }] }]);
   assert.equal(floor.top(window), 156);
 });
+
+test("the room at the head holds what hangs there, and the page can always be scrolled by as much as the room changes", () => {
+  const next = random(23);
+  const page = {} as Element;
+  let [had, at] = [floor.above({ page, height: 0, room: 0 }, page, 0, 0), 0];
+  for (let i = 0; i < 2000; i++) {
+    const now = floor.above(had, page, [0, 0, 44, 68, 120][next(5)] ?? 0, at);
+    const scrolled = at + now.room - had.room;
+    assert.ok(now.room >= now.height, `the room ${now.room} is lower than what hangs there, ${now.height}`);
+    assert.ok(scrolled >= 0, `from ${at} the page would scroll to ${scrolled}`);
+    assert.deepEqual(floor.above(now, page, now.height, scrolled), now);
+    // The reader scrolls.
+    [had, at] = [now, Math.max(0, scrolled + next(200) - 100)];
+  }
+});

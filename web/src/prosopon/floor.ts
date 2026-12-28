@@ -4,7 +4,7 @@
 // own; a sheet covers them instead, so nothing that stands under it lifts it, and a notice stands on the sheet or on what
 // it covers, whichever reaches higher.
 //
-// `watch` publishes six readings. `--stand`, on each thing, is where its bottom edge is. `--floor`, on the root and on
+// `watch` publishes seven readings. `--stand`, on each thing, is where its bottom edge is. `--floor`, on the root and on
 // each tile that scrolls itself, is the top of what stands there: a row that lies behind it is not in view (`scroll.ts`).
 // `--room` is the room the page ends in, so that its last row scrolls clear of the foot. `--foot` is the top of what stays
 // at the foot, which is `--floor` without the notice: a sheet at the head ends there (`components.css`).
@@ -13,6 +13,10 @@
 // how far down the heads reach: their height with their margins, and for one that sticks, where it sticks. A row behind one
 // is not in view. `--head-edge` is the same without the margin under the head: a sheet at the head begins there, so no line
 // of the page shows between the two.
+//
+// A head drawn in another head hangs under it and over the page's first lines, such as a sentence that comes by itself.
+// `--head-room` is the room the page begins with for it, and the page is scrolled by as much as the room changes. So no line
+// of the page moves in the window as it comes or goes, and at the page's top one scroll up shows the lines it covers.
 //
 // The browser is told both edges by `scroll-padding` (`components.css`) and scrolls a control that takes the focus clear of
 // them.
@@ -120,7 +124,18 @@ export namespace floor {
     return tile !== null && tile.getClientRects().length > 0 ? tile : scroll.tileOf(thing)
   }
 
-  type Place = { held: Foot; room: number }
+  // `page` is what stands under the head that `room` was given for.
+  type Over = { readonly page: Element | null; readonly height: number; readonly room: number }
+
+  type Place = { held: Foot; room: number; over: Over }
+
+  // The room at the head for what is `height` high there, of a page scrolled by `at`. It goes once all that goes of it is
+  // out of view. Another page begins with its own.
+  export const above = (had: Over, page: Element | null, height: number, at: number): Over => ({
+    page,
+    height,
+    room: had.page === page && at < had.room - height ? had.room : height,
+  })
 
   const layerOf = (e: Element): Layer | undefined => LAYERS.find(l => l !== "keyboard" && l === e.getAttribute("data-foot"))
 
@@ -133,7 +148,7 @@ export namespace floor {
     const sizes = new ResizeObserver(() => publish())
     const places = new WeakMap<Element, Place>()
     const placeOf = (e: Element): Place => {
-      const known = places.get(e) ?? { held: EMPTY, room: 0 }
+      const known = places.get(e) ?? { held: EMPTY, room: 0, over: { page: null, height: 0, room: 0 } }
       places.set(e, known)
       return known
     }
@@ -144,6 +159,16 @@ export namespace floor {
       const seen = at.scrollTop === 0 ? 0 : place.room - (at.scrollHeight - at.clientHeight - at.scrollTop)
       place.room = Math.max(wanted, scroll.kept(place.room, seen))
       scroll.set(at, "--room", place.room)
+    }
+
+    // Another page that opens at its top stays there, with its first lines under what hangs over it.
+    const headroom = (at: HTMLElement, page: Element | null, height: number): void => {
+      const place = placeOf(at)
+      const [had, from] = [place.over, at.scrollTop]
+      place.over = above(had, page, height, from)
+      scroll.set(at, "--head-room", place.over.room)
+      const by = place.over.room - had.room
+      if (by !== 0 && (had.page === page || from > 0)) at.scrollTop = from + by
     }
 
     // A thing's height with its margins; a sheet's, from the window's bottom to its top, which its slide does not move.
@@ -165,6 +190,15 @@ export namespace floor {
       return { clear, edge: clear - parseFloat(marginBottom) }
     }
 
+    // A head with what hangs under it, and the page they stand over.
+    type Head = { readonly tile: HTMLElement | null; readonly page: Element | null; readonly clear: number; readonly edge: number; readonly hangs: number }
+    const head = (e: HTMLElement): Head => {
+      const own = reaches(e)
+      const hangs = [...e.querySelectorAll<HTMLElement>("[data-head]")].reduce((sum, h) => sum + measure(h, "On"), 0)
+      const under = hangs === 0 ? own : { clear: own.edge + hangs, edge: own.edge + hangs }
+      return { tile: scroll.tileOf(e), page: e.nextElementSibling, ...under, hangs }
+    }
+
     // How far above the window's bottom a box ends.
     const under = (box: DOMRect): number => Math.max(0, root.clientHeight - box.bottom)
 
@@ -175,10 +209,10 @@ export namespace floor {
       })
       // A tile that no longer scrolls itself reads the window's foot again.
       for (const alone of document.querySelectorAll<HTMLElement>(names.at(":not(.tiled) > .tile")))
-        for (const name of ["--head", "--head-edge", "--floor", "--foot", "--room"]) alone.style.removeProperty(name)
+        for (const name of ["--head", "--head-edge", "--head-room", "--floor", "--foot", "--room"]) alone.style.removeProperty(name)
 
       const tiles = [...document.querySelectorAll<HTMLElement>(scroll.TILE)]
-      const heads = [...document.querySelectorAll<HTMLElement>("[data-head]")].map(e => ({ tile: scroll.tileOf(e), ...reaches(e) }))
+      const heads = [...document.querySelectorAll<HTMLElement>("[data-head]")].filter(e => e.parentElement?.closest("[data-head]") === null).map(head)
       const outside = [keyboard(), ...things.filter(t => t.tile === null || STANDS[t.layer] === "Over")]
       const tileAt = (at: HTMLElement): Tile => ({ gap: under(at.getBoundingClientRect()), things: things.filter(t => t.tile === at && STANDS[t.layer] === "On") })
       for (const at of [null, ...tiles]) {
@@ -197,6 +231,8 @@ export namespace floor {
         const here = heads.filter(h => h.tile === at)
         scroll.set(scroller, "--head", Math.max(0, ...here.map(h => h.clear)))
         scroll.set(scroller, "--head-edge", Math.max(0, ...here.map(h => h.edge)))
+        const hung = here.find(h => h.hangs > 0) ?? here[0]
+        headroom(scroller, hung?.page ?? null, hung?.hangs ?? 0)
         const place = placeOf(scroller)
         place.held = held(place.held, now)
         scroll.set(scroller, "--floor", top(place.held))
@@ -212,7 +248,7 @@ export namespace floor {
       e => {
         const at = e.target instanceof HTMLElement ? e.target : root
         const place = places.get(at)
-        if (place !== undefined && place.room > top(place.held)) publish()
+        if (place !== undefined && (place.room > top(place.held) || place.over.room > place.over.height)) publish()
       },
       { passive: true, capture: true },
     )

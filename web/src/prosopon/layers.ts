@@ -10,6 +10,7 @@ import focus from "./focus"
 import names from "./names"
 import pull from "./pull"
 import scroll from "./scroll"
+import stay from "./stay"
 
 export namespace layers {
   // The stack the application's wasm exports through `export_machine!`, whose layer names are its own.
@@ -45,6 +46,14 @@ export namespace layers {
     floor.read()
     if (opener.type === "Field") document.querySelector<HTMLElement>(`[data-field="${CSS.escape(opener.name)}"]`)?.focus()
     else if (before instanceof HTMLElement) before.focus({ preventScroll: true })
+  }
+
+  // What had the focus as a layer came. A key can press a control that goes as the layer comes, as the sentence under a
+  // bar does (`Topline`): then it is the control that stays and names a region of the layer.
+  const from = (root: HTMLElement, hand: boolean): Element | null => {
+    const at = document.activeElement
+    if (hand || at !== document.body) return at
+    return [...root.querySelectorAll("[id]")].flatMap(({ id }) => [...document.querySelectorAll(`[aria-controls="${CSS.escape(id)}"]`)])[0] ?? at
   }
 
   // What stands at an edge of the window and is in no layer. As in `floor.ts`, a tile's head is not the window's, and the
@@ -98,7 +107,8 @@ export namespace layers {
       }
       for (const [layer, root] of present) {
         if (up.has(layer)) continue
-        up.set(layer, document.activeElement)
+        up.set(layer, from(root, hand))
+        stay.stands(root)
         step({ type: "Opened", layer, opener: opening(root) })
         // The head takes the focus and stays at its top; a layer that put it in a field of its own already has it.
         if (!root.contains(document.activeElement)) focus.focusables(root)[0]?.focus({ preventScroll: true, focusVisible: !hand })

@@ -22,6 +22,9 @@
   .frame.round_button { --r-control: var(--r-round); display: flex; justify-content: center; }
   .dial { display: grid; place-items: center; width: 10rem; height: 10rem; border: 0.3rem solid var(--edge); background: var(--raised); font: var(--t-strong); }
   .frame.shell { --room: calc(100dvh - 20rem); }
+  /* The page under a bar is as high as its words, and begins with the room of the sentence that its own bar says. */
+  .frame.topline { --room: 100dvh; --head-room: 0px; }
+  .frame.topline:has([role="status"] button) { --head-room: 4rem; }
 </style>
 </head>
 <body>

@@ -68,6 +68,20 @@ pub enum Last {
     Removed(Draft),
 }
 
+/// Whether the person has read that a change was refused. The panel lists it until it is kept.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    Unread,
+    Read,
+}
+
+/// The last thing this opening did to a recipe, and whether the person has read a refusal of it, if one comes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Write {
+    pub what: Last,
+    pub refusal: Refusal,
+}
+
 /// What this opening of the page wrote.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Wrote {
@@ -76,14 +90,24 @@ pub struct Wrote {
     /// How many forms were saved.
     pub saved: u32,
     /// Each recipe that it wrote.
-    pub last: BTreeMap<String, Last>,
+    pub last: BTreeMap<String, Write>,
 }
 
 impl Wrote {
-    /// With `last` as the last change of the recipe `id`.
-    fn with(&self, id: &str, last: Last) -> Self {
+    /// With `what` as the last change of the recipe `id`.
+    fn with(&self, id: &str, what: Last) -> Self {
         let mut wrote = self.clone();
-        wrote.last.insert(id.into(), last);
+        let refusal = Refusal::Unread;
+        wrote.last.insert(id.into(), Write { what, refusal });
+        wrote
+    }
+
+    /// With the refusals of `ids` read.
+    fn read(&self, ids: &BTreeSet<String>) -> Self {
+        let mut wrote = self.clone();
+        for (_, write) in wrote.last.iter_mut().filter(|(id, _)| ids.contains(*id)) {
+            write.refusal = Refusal::Read;
+        }
         wrote
     }
 
@@ -92,7 +116,7 @@ impl Wrote {
         let mut wrote = self.clone();
         wrote
             .last
-            .retain(|of, last| of != id || matches!(last, Last::Saved(_)));
+            .retain(|of, write| of != id || matches!(write.what, Last::Saved(_)));
         wrote
     }
 
@@ -227,8 +251,11 @@ impl Page for Recipes {
             Act::Search(Heard::Enter | Heard::Escape) => Update::none(),
             Act::Light(tag) => Recipes::lit(&known.lit.value ^ &BTreeSet::from([tag])),
             Act::Clear => Recipes::search(String::new()).then(Recipes::lit(BTreeSet::new())),
-            Act::Show(screen) => Recipes::screen(screen).then(Recipes::panel(Fold::Shut)),
-            Act::Panel => Recipes::panel(known.panel.value.flip()),
+            Act::Show(screen) => Recipes::screen(screen).then(shut(known)),
+            Act::Panel => match known.panel.value {
+                Fold::Shut => Recipes::panel(Fold::Open),
+                Fold::Open => shut(known),
+            },
             Act::Write(draft) => Recipes::screen(match screen {
                 Screen::Adding(id, _) => Screen::Adding(id.clone(), draft),
                 Screen::Recipe(id, _) => Screen::Recipe(id.clone(), Over::Editing(draft)),
@@ -287,17 +314,7 @@ impl Page for Recipes {
                 Recipes::screen(Screen::Box)
             }
             Act::Forgot(keeping) => {
-                let words = match keeping {
-                    // Every tab starts again.
-                    Keeping::Kept => None,
-                    Keeping::Unkept(Unkept::NoRoom) => {
-                        Some("Not forgotten: this device has no room left.")
-                    }
-                    Keeping::Unkept(Unkept::Barred) => {
-                        Some("Not forgotten: this browser does not let the page forget.")
-                    }
-                };
-                effects.extend(words.map(|words| Effect::Toast {
+                effects.extend(unforgotten(keeping).map(|words| Effect::Toast {
                     words: words.into(),
                     kind: ToastKind::Error,
                 }));
@@ -334,7 +351,7 @@ impl Page for Recipes {
         let unkept = unkept(known);
         let line = Topline::new(
             Lifted::Panel.id(),
-            news(unkept.len()),
+            news(&unkept),
             known.panel.value,
             Act::Panel,
         );
@@ -343,7 +360,7 @@ impl Page for Recipes {
             if unkept.is_empty() {
                 label("A change that is not kept is listed here.")
             } else {
-                rows(unkept).into()
+                rows(unkept.into_iter().map(Lost::row)).into()
             }
         });
         view! { Div "" [ page, lying, ] }
@@ -365,8 +382,9 @@ fn forgetting() -> Option<Node<Act>> {
     })
 }
 
-/// What the bar says of `count` changes that were refused.
-fn news(count: usize) -> News {
+/// What the bar says of the changes that were refused.
+fn news(unkept: &[Lost]) -> News {
+    let count = unkept.len();
     let (longest, shorter) = match count {
         0 => return News::Quiet("Nothing needs you".to_owned()),
         1 => ("1 change was not kept".to_owned(), "1 not kept".to_owned()),
@@ -378,32 +396,93 @@ fn news(count: usize) -> News {
     News::Said {
         longest,
         shorter: vec![shorter, count.to_string()],
+        aside: aside(unkept),
     }
 }
 
-/// Each change that was refused and is still wanted, with the store's words. A save opens its form as it was saved, and
-/// a removal asks again.
-fn unkept(known: &Known<Recipes>) -> Vec<(String, Node<Act>)> {
-    let row = |(id, last): (&String, &Last)| {
-        let mark = known.book.mark(id, Recipes::now(known));
-        match mark {
-            Mark::Refused { .. } => {}
-            Mark::Quiet | Mark::StillTrying => return None,
+/// What comes by itself of the refusals that were not read.
+fn aside(unkept: &[Lost]) -> Option<String> {
+    let unread = unkept
+        .iter()
+        .filter(|unkept| unkept.write.refusal == Refusal::Unread)
+        .collect::<Vec<_>>();
+    let (first, more) = unread.split_first()?;
+    let (form, done) = match &first.write.what {
+        Last::Saved(form) => (form, "saved"),
+        Last::Removed(form) => (form, "removed"),
+    };
+    let title = form.title.as_str();
+    Some(match more.len() {
+        0 => format!("{title} was not {done}. {}", first.words),
+        more => format!("{title} and {more} more were not kept."),
+    })
+}
+
+/// Shuts the panel where it is open. The person has then read the refusals in it.
+fn shut(known: &Known<Recipes>) -> Update<Recipes> {
+    match known.panel.value {
+        Fold::Shut => Update::none(),
+        Fold::Open => {
+            let read = unkept(known).into_iter().map(|unkept| unkept.id.clone());
+            let wrote = known.wrote.value.read(&read.collect());
+            Recipes::panel(Fold::Shut).then(Recipes::wrote(wrote))
         }
-        let (form, screen) = match (known.book.value.get(id), last) {
-            (None, Last::Saved(form)) => (form, Screen::Adding(id.clone(), form.clone())),
-            (Some(_), Last::Saved(form)) => {
-                let over = Over::Editing(form.clone());
-                (form, Screen::Recipe(id.clone(), over))
-            }
-            (Some(_), Last::Removed(form)) => (form, Screen::Recipe(id.clone(), Over::Confirm)),
+    }
+}
+
+/// Why the box is still on the device. Once it is forgotten, every tab starts again.
+fn unforgotten(keeping: Keeping) -> Option<&'static str> {
+    match keeping {
+        Keeping::Kept => None,
+        Keeping::Unkept(Unkept::NoRoom) => Some("Not forgotten: this device has no room left."),
+        Keeping::Unkept(Unkept::Barred) => {
+            Some("Not forgotten: this browser does not let the page forget.")
+        }
+    }
+}
+
+/// A change that was refused and is still wanted.
+struct Lost<'a> {
+    id: &'a String,
+    write: &'a Write,
+    /// The store's words.
+    words: &'a str,
+    /// Where it is done again: a save opens its form as it was saved, and a removal asks again.
+    screen: Screen,
+}
+
+impl Lost<'_> {
+    fn row(self) -> (String, Node<Act>) {
+        let (Last::Saved(form) | Last::Removed(form)) = &self.write.what;
+        let row = item(form.title.as_str()).opens(Go::Act(Act::Show(self.screen)));
+        let words = self.words;
+        (self.id.clone(), row.draw(Mark::Refused { words }))
+    }
+}
+
+/// The changes that were refused, in the order of their ids.
+fn unkept(known: &Known<Recipes>) -> Vec<Lost<'_>> {
+    let wrote = known.wrote.value.last.iter();
+    let lost = wrote.filter_map(|(id, write)| {
+        let words = match known.book.mark(id, Recipes::now(known)) {
+            Mark::Refused { words } => words,
+            Mark::Quiet | Mark::StillTrying => return None,
+        };
+        let screen = match (known.book.value.get(id), &write.what) {
+            (None, Last::Saved(form)) => Screen::Adding(id.clone(), form.clone()),
+            (Some(_), Last::Saved(form)) => Screen::Recipe(id.clone(), Over::Editing(form.clone())),
+            (Some(_), Last::Removed(_)) => Screen::Recipe(id.clone(), Over::Confirm),
             // Somebody else removed it.
             (None, Last::Removed(_)) => return None,
         };
-        let row = item(form.title.as_str()).opens(Go::Act(Act::Show(screen)));
-        Some((id.clone(), row.draw(mark)))
-    };
-    known.wrote.value.last.iter().filter_map(row).collect()
+        Some(Lost {
+            id,
+            write,
+            words,
+            screen,
+        })
+    });
+    lost.collect()
 }
 
 fn shelf(known: &Known<Recipes>) -> Shell<Act> {
@@ -620,7 +699,7 @@ fn over_one(known: &Known<Recipes>, id: &str, recipe: &Recipe, over: &Over) -> O
     // What the person wrote, also where it was not kept.
     let form_of = || match (
         known.book.mark(&id.to_owned(), Recipes::now(known)),
-        known.wrote.value.last.get(id),
+        known.wrote.value.last.get(id).map(|write| &write.what),
     ) {
         (Mark::Refused { .. }, Some(Last::Saved(form))) => form.clone(),
         (Mark::Refused { .. }, Some(Last::Removed(_)) | None)
