@@ -342,6 +342,24 @@ phone.scene("added, and there after a reload, after the tab is closed at once, a
   await says("Killed soup");
 });
 
+phone.scene("added with the box out of reach: there after a reload and in a second tab, and the line goes when the box is back", async () => {
+  await open("?answer=offline");
+  await add(page, "Ada's flatbread");
+  const other = await phone.tab();
+  await visit(other, "?answer=offline");
+  await says("Ada's flatbread", other);
+  await add(page, "Bean soup");
+  await says("Bean soup", other);
+  await page.reload();
+  await says("Bean soup");
+  await says("Your changes are kept on this device");
+  await shot("reloaded-offline");
+  await other.close();
+  await visit(page);
+  await says("Bean soup");
+  await page.waitFor(`!document.body.innerText.includes("Offline.")`);
+});
+
 phone.scene("a second tab shows an add, an edit and a removal without a press, and both write", async () => {
   await open();
   const other = await phone.tab();
