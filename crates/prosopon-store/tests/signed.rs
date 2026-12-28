@@ -28,7 +28,7 @@ use prosopon_store::tells::Sent;
 use serde_json::json;
 use viewtree::Whose;
 use viewtree::laws::moves_on;
-use viewtree::replica::{Needs, Store as _};
+use viewtree::replica::{Needs, Over, Store as _};
 use viewtree::state::{Holder, Kept, ObjectKey, Part, Said, Standing, Writers};
 
 /// A note has a place, and a later note at a place replaces the ones it rests on.
@@ -179,7 +179,11 @@ fn shelf(me: char, them: &[char]) -> Here {
 fn unsigned(shelf: &mut Here, place: &str, words: &str) -> Hash {
     let heads = shelf.heads().expect("heads");
     let ObjectKey(name) = shelf
-        .seal(&(place.to_owned(), words.to_owned()), 0, &heads)
+        .seal(
+            &(place.to_owned(), words.to_owned()),
+            0,
+            Over::Screen(&heads),
+        )
         .expect("sealed");
     Hash::new(name.as_str()).expect("a name")
 }
@@ -401,7 +405,7 @@ fn a_first_write_stays_after_a_crash() {
     let mut first = open(&Device::Barred);
     let write = ("door".to_owned(), "closed".to_owned());
     let heads = first.heads().expect("heads");
-    first.seal(&write, 0, &heads).expect("sealed");
+    first.seal(&write, 0, Over::Screen(&heads)).expect("sealed");
     let things = prints(first.read().dag())
         .into_iter()
         .map(Thing::from)
@@ -501,8 +505,12 @@ fn own_writes_made_apart_are_in_the_order_of_their_instants() {
         let write = |at: u64, words: &str| {
             let mut one = shelf('b', &['c']);
             let heads = one.heads().expect("heads");
-            one.seal(&("door".to_owned(), words.to_owned()), at, &heads)
-                .expect("sealed");
+            one.seal(
+                &("door".to_owned(), words.to_owned()),
+                at,
+                Over::Screen(&heads),
+            )
+            .expect("sealed");
             one
         };
         let (mut phone, mut laptop) = (write(later, "closed"), write(0, "open"));
@@ -1058,7 +1066,7 @@ fn wrote(page: &mut Shelf<Notes<false>, Signed, Server>, by: char, words: &str) 
         .seal(
             &("door".to_owned(), words.to_owned()),
             0,
-            &page.heads().expect("heads"),
+            Over::Screen(&page.heads().expect("heads")),
         )
         .expect("sealed");
     page.sign(&secret(by)).expect("signs");
@@ -1215,7 +1223,11 @@ fn changes<P: Proves>(
                 let ms = u64::try_from(at).expect("a short run");
                 let event = ((*place).to_owned(), at.to_string());
                 pages[*who]
-                    .seal(&event, ms, &pages[*who].heads().expect("heads"))
+                    .seal(
+                        &event,
+                        ms,
+                        Over::Screen(&pages[*who].heads().expect("heads")),
+                    )
                     .expect("sealed");
                 sign(*who, &mut pages[*who]);
             }

@@ -16,7 +16,7 @@ use prodrome::schema::Schema;
 use prodrome::sign::Secret;
 use prosopon::kept::{Given, Line, Root, Thing};
 use viewtree::Whose;
-use viewtree::replica::{Answered, End, Folds, Heads, Joined, Own, Since, Store};
+use viewtree::replica::{Answered, End, Folds, Heads, Joined, Over, Own, Since, Store};
 use viewtree::state::{Holder, Kept, ObjectKey, Part, Said, Standing, Wait};
 
 use crate::objects::{History, Objects, Written};
@@ -599,15 +599,39 @@ pub(crate) fn hashes(heads: &Heads) -> impl Iterator<Item = Hash> + '_ {
         .filter_map(|head| Hash::new(head.as_str()).ok())
 }
 
+/// What a write gets where a head that it names is not in the history that the shelf holds.
+const LACKS: &str = "Nothing was written: this page does not hold all of what the write was made over. Reload the page.";
+
+impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
+    /// The names of the history that a write is made over.
+    fn saw(&self, over: Over<'_>) -> Result<BTreeSet<Hash>, String> {
+        match over {
+            Over::Screen(heads) => Ok(hashes(heads).collect()),
+            Over::Named(heads) => {
+                let history = self.objects.history();
+                let held = |head: &String| {
+                    let name = Hash::new(head.as_str()).ok()?;
+                    history.get(&name).map(|_| name)
+                };
+                let names = heads.values().flatten();
+                names
+                    .map(|head| held(head).ok_or_else(|| LACKS.to_owned()))
+                    .collect()
+            }
+        }
+    }
+}
+
 impl<R: Recorded, P: Proves, O: Believes<P>> Store for Shelf<R, P, O> {
     type Event = R::Event;
     type Letter = O::Letter;
     type Answer = O::Answer;
 
-    fn seal(&mut self, event: &R::Event, at: u64, saw: &Heads) -> Result<ObjectKey, String> {
+    fn seal(&mut self, event: &R::Event, at: u64, over: Over<'_>) -> Result<ObjectKey, String> {
+        let saw = self.saw(over)?;
         let mut sealed = Err("nothing was written".to_owned());
         self.others.change(&mut self.objects, |_, objects| {
-            sealed = objects.seal::<R>(event, at, hashes(saw));
+            sealed = objects.seal::<R>(event, at, saw);
         })?;
         Ok(key_of(sealed?))
     }
@@ -616,13 +640,14 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Store for Shelf<R, P, O> {
         &mut self,
         events: &[R::Event],
         at: u64,
-        saw: &Heads,
+        over: Over<'_>,
         wait: &Wait,
     ) -> Result<ObjectKey, String> {
+        let saw = self.saw(over)?;
         let mark = |writes: &BTreeSet<Hash>| Note::Waits(wait.clone(), writes.clone()).name();
         let mut held = Err("nothing was written".to_owned());
         self.others.change(&mut self.objects, |_, objects| {
-            held = objects.seal_held::<R>(events, at, &hashes(saw).collect(), wait, mark);
+            held = objects.seal_held::<R>(events, at, &saw, wait, mark);
         })?;
         Ok(key_of(held?))
     }

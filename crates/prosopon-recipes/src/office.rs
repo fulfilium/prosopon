@@ -44,7 +44,7 @@ mod tests {
     use prosopon_store::run::Run;
     use prosopon_store::server::server;
     use prosopon_store::shelf::Shelf;
-    use viewtree::replica::Store as _;
+    use viewtree::replica::{Over, Store as _};
     use viewtree::state::Part as _;
 
     use super::open;
@@ -66,7 +66,7 @@ mod tests {
             &office.frame(&viewtree::replica::Needs::everything())?,
             &Device::Barred,
         )?;
-        tab.seal(&removal, 1, &tab.heads()?)?;
+        tab.seal(&removal, 1, Over::Screen(&tab.heads()?))?;
         let sent = tab.letters()?[&server()].clone();
         let body =
             serde_json::json!({ "letter": sent, "needs": viewtree::replica::Needs::everything() })

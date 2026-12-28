@@ -23,7 +23,7 @@ use viewtree::host::{Host, Hosted};
 use viewtree::live::{self, Fault, Heard, Live, Reach, Refusal, Source, Spoken, Syncing};
 use viewtree::node::text;
 use viewtree::page::{Input, Reply};
-use viewtree::replica::{Computes, Store as _};
+use viewtree::replica::{Computes, Over, Store as _};
 use viewtree::state::{Holder, Known, ObjectKey, Update};
 use viewtree::{Frontier, Handle, Kinded, Node, Parts, Program, ReadAt, Subs};
 
@@ -208,7 +208,7 @@ fn heard<W: Clone + std::fmt::Debug + 'static>(
     let answer = prop::collection::vec(row(), 0..4).prop_map(|rows| {
         let mut held = Held::default();
         for row in rows {
-            held.seal(&row, 0, &held.heads().expect("heads"))
+            held.seal(&row, 0, Over::Screen(&held.heads().expect("heads")))
                 .expect("the toy store seals");
         }
         let mut place = Record::default();

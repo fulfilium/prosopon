@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use prosopon::kept::{Given, Line};
 use prosopon::{Facts, Name, Root, Thing};
-use viewtree::replica::{Answered, End, Folds, Heads, Joined, Keeps, Own, Since, Store};
+use viewtree::replica::{Answered, End, Folds, Heads, Joined, Keeps, Over, Own, Since, Store};
 use viewtree::state::{Holder, ObjectKey, Part, Wait};
 
 /// Whether the device has a fact of the page's.
@@ -110,18 +110,18 @@ impl<S: Store<Letter = Vec<Given>, Answer = Line>, F: Facts> Store for Alongside
     type Letter = Vec<Given>;
     type Answer = Line;
 
-    fn seal(&mut self, event: &S::Event, at: u64, saw: &Heads) -> Result<ObjectKey, String> {
-        self.store.seal(event, at, saw)
+    fn seal(&mut self, event: &S::Event, at: u64, over: Over<'_>) -> Result<ObjectKey, String> {
+        self.store.seal(event, at, over)
     }
 
     fn hold(
         &mut self,
         events: &[S::Event],
         at: u64,
-        saw: &Heads,
+        over: Over<'_>,
         wait: &Wait,
     ) -> Result<ObjectKey, String> {
-        self.store.hold(events, at, saw, wait)
+        self.store.hold(events, at, over, wait)
     }
 
     fn waits(&self) -> Vec<(ObjectKey, Wait)> {
