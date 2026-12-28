@@ -286,7 +286,7 @@ held at t  =  first <> the <> of all writes up to t  =  held at the last take <>
 
 | What the reader wants | `a <> b` | In `clocked` |
 |---|---|---|
-| the last | `b` | `latest`: its `read` is `held`, its `take` is `take` |
+| the last | `b` | `latest`: its `read` is `held`, its `take` is `take`; a `read` takes too |
 | the first | `a` | no program here wants it |
 | the last two, as a line | the last two of both | `lerp`: `held`, and a function of it and an `Alpha` |
 | everything, in order | `a`, then `b` | `queue`: its pops, until it is empty, are `take` |
@@ -359,9 +359,10 @@ the `put` of `latest`. The value is `Copy` because both ends may look at the mid
 the middle out would allow other values, but while it runs the reader finds nothing, though finished writes wait
 there.
 
-**`read` and `take`.** On the reading end of a `latest`, `read` gives the last value ever written, and `take`
-the last value written since the last `read` or `take`, or nothing. A reader that must know whether something
-came asks `take`, as the `Ear` of `prosopon-balancingpole` does for a beat, and keeps no copy to compare with.
+**`read` and `take`.** On the reading end of a `latest`, `read` gives the last value written, or `first` before any,
+and `take` gives the last value written since the last `read` or `take`, or nothing. A reader that must know
+whether something came asks `take`, as the `Ear` of `prosopon-balancingpole` does for a beat, and keeps no copy to
+compare with.
 
 **A value with its time is a pair**, `(sample, press)` or a struct of the application's, and there is no
 `At` type. What the reader needs is to leave a value in the queue until it holds: `pop_if(t, |next|
