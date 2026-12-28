@@ -324,7 +324,9 @@ new device.
 
 `Update::held(words, wait, writes)` stands beside `Update::undoable`. The page offers to take the writes back until the
 wait is over, and until then they are in no letter to `Other`, neither as objects nor under a tip of the report, and the
-device's key does not sign them.
+device's key does not sign them. So long as the offer
+can be taken back, each of its writes names it (`Written::wait`), so that a row of the page can take it back too, with
+`Msg::End(wait, End::Back)`.
 
 Two tabs share the device, so the device decides between them. What it holds for one offer is one root, the **mark**. The
 mark says how long to wait and with which words, and it rests on the writes of the offer. The writes are no roots

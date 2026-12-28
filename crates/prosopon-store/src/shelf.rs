@@ -622,6 +622,18 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
     }
 }
 
+impl<R: Recorded, P: Proves, O> Shelf<R, P, O> {
+    /// The waits that the person can still end: nothing has ended them, and every write of theirs is in the history.
+    fn open_waits(&self) -> impl Iterator<Item = (ObjectKey, &Held)> {
+        let history = self.objects.history();
+        let waits = self.objects.waits().iter().filter(move |(_, held)| {
+            let here = held.writes.iter().all(|name| history.get(name).is_some());
+            held.stage == Stage::Open && here
+        });
+        waits.map(|(mark, held)| (key_of(*mark), held))
+    }
+}
+
 impl<R: Recorded, P: Proves, O: Believes<P>> Store for Shelf<R, P, O> {
     type Event = R::Event;
     type Letter = O::Letter;
@@ -653,13 +665,9 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Store for Shelf<R, P, O> {
     }
 
     fn waits(&self) -> Vec<(ObjectKey, Wait)> {
-        let history = self.objects.history();
-        let waits = self.objects.waits().iter().filter(|(_, held)| {
-            let here = held.writes.iter().all(|name| history.get(name).is_some());
-            held.stage == Stage::Open && here
-        });
+        let waits = self.open_waits();
         waits
-            .map(|(mark, held)| (key_of(*mark), held.wait.clone()))
+            .map(|(mark, held)| (mark, held.wait.clone()))
             .collect()
     }
 
@@ -701,6 +709,12 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Store for Shelf<R, P, O> {
         let lacks = held.objects().keys();
         let lacks = lacks.filter(|name| *name != genesis && !self.kept.contains(name));
         let lacks = held.above(lacks.copied());
+        let waits = self.open_waits();
+        let waits = waits.flat_map(|(mark, held)| {
+            let writes = held.writes.iter();
+            writes.map(move |name| (*name, mark.clone()))
+        });
+        let waits: BTreeMap<Hash, ObjectKey> = waits.collect();
         let own = |Written { name, ms, event }: Written<'_, R::Kind>| {
             // A refusal takes a write out of the history, and not out of what a holder has said that it has.
             let said = |has: &Proven<R::Kind, P>| match refused.get(&name) {
@@ -725,6 +739,7 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Store for Shelf<R, P, O> {
                     },
                     others: others.map(|(by, has)| (by.clone(), said(has))).collect(),
                 },
+                wait: waits.get(&name).cloned(),
             })
         };
         let written = self.objects.written()?;

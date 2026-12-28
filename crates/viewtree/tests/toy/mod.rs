@@ -101,6 +101,12 @@ fn chain(log: &[Entry]) -> Heads {
 }
 
 impl Held {
+    fn wait_of(&self, key: &ObjectKey) -> Option<ObjectKey> {
+        let mut waits = self.waits.iter();
+        let wait = waits.find(|(_, (_, keys))| keys.contains(key));
+        wait.map(|(mark, _)| mark.clone())
+    }
+
     fn said(&self, key: &ObjectKey) -> Said {
         match self.refused.get(&key.0) {
             Some(words) => Said::Refused {
@@ -211,6 +217,7 @@ impl Store for Held {
                 at: *at,
                 event: *row,
                 standing: standing(self.said(key)),
+                wait: self.wait_of(key),
             })
             .collect())
     }

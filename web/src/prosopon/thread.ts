@@ -1,11 +1,11 @@
 // One store that the pages of a tab read, in a worker. A page's store sends it the letter that it would send to the
-// server, and the thread answers as the server does (`prosopon_store::keeper`). `serve` is the whole of the worker's
-// script, and `over` is the thread as a holder of a page's store.
+// server, and the thread answers as the server does (`prosopon_store::keeper`). `serve` is the worker's half, and
+// `over` is the thread as a holder of a page's store. A worker that says other things too gives the thread a port of its
+// own.
 
 import type { Answered, Asked, LetGo, Letter } from "../wire/generated/prosopon"
 import type { Handle, Holder, SubPatch, Telling } from "../wire/generated/viewtree"
-import type { Program } from "./program"
-import deliver from "./deliver"
+import deliver, { type Page } from "./deliver"
 import drain from "./drain"
 import mailbox from "./mailbox"
 import sources from "./sources"
@@ -15,9 +15,28 @@ import subscribed from "./subscribed"
 type Word = (Asked & { readonly body: string }) | LetGo
 
 export namespace thread {
+  // Where the thread hears a page and answers it: the worker's own scope, or a port that the page gave the worker.
+  export type Port = {
+    readonly postMessage: (word: Answered) => void
+    onmessage: ((event: MessageEvent<Word>) => void) | null
+  }
+
+  // What a page has of its thread: the worker, or a port into one with the worker's faults. A
+  // `terminate` that ends a worker with other holders has to give each of them its `onerror`, or their letters wait.
+  export type Runs = {
+    readonly postMessage: (word: Word) => void
+    readonly terminate: () => void
+    onmessage: ((event: MessageEvent<Answered>) => void) | null
+    onmessageerror: ((event: MessageEvent) => void) | null
+    onerror: ((event: ErrorEvent) => void) | null
+  }
+
+  // What a thread asks of its program. A class that `export_element!` exports has it, and so may one of the application's
+  // own, which also reads the store itself.
+  export type Threaded = Page & { readonly subs: () => string; readonly effects: () => string }
+
   export type Kept<L> = {
-    // The thread's program, which `export_element!` exports.
-    readonly program: Program
+    readonly program: Threaded
     // The lines of the store to its holders: the device and the server.
     readonly holds: (holder: Holder) => sources.Holds<L>
   }
@@ -27,12 +46,12 @@ export namespace thread {
 
   // The worker's half. A word that comes before the store is open waits for it. The browser gives a fault to the page as
   // the worker's `error`, and the page ends the worker then.
-  export const serve = <L>(opening: Promise<Kept<L>>): void => {
+  export const serve = <L>(opening: Promise<Kept<L>>, port: Port = self): void => {
     const ready = opening.then(({ program, holds }) => {
       const lines = subscribed.of<Handle, Telling<L>, sources.Stored>((slot, line, send) => holds(line.holder)(line, slot, send), drain.DRAWN)
       const step = (): void => {
         for (const patch of JSON.parse(program.subs()) as SubPatch<Handle, Telling<L>>[]) lines.apply(patch, box.send)
-        for (const answered of JSON.parse(program.effects()) as Answered[]) self.postMessage(answered)
+        for (const answered of JSON.parse(program.effects()) as Answered[]) port.postMessage(answered)
       }
       // A line takes an error of `send` for a holder that it cannot reach, so none leaves here.
       const faults = (take: () => void): void => {
@@ -54,18 +73,18 @@ export namespace thread {
       return box
     })
     ready.catch(reportError)
-    self.onmessage = ({ data }: MessageEvent<Word>): void => void ready.then(box => box.send(data), () => {})
+    port.onmessage = ({ data }: MessageEvent<Word>): void => void ready.then(box => box.send(data), () => {})
   }
 
   // The page's half. When the worker ends, each letter that waits is not answered, as when a server cannot be reached;
   // the store says it again, and that starts another worker.
-  export const over = <L>(spawn: () => Worker): sources.Holds<L> => {
+  export const over = <L>(spawn: () => Runs): sources.Holds<L> => {
     type Waits = { readonly answer: (response: Response) => void; readonly fail: (why: unknown) => void }
     const waiting = new Map<Letter, Waits>()
-    let worker: Worker | undefined
+    let worker: Runs | undefined
     let letters = 0
 
-    const begun = (): Worker => {
+    const begun = (): Runs => {
       const begins = spawn()
       const ended = (): void => {
         begins.terminate()

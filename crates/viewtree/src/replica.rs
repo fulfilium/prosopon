@@ -147,13 +147,16 @@ pub enum Since<E> {
     Unknown,
 }
 
-/// One of the person's own writes: its name, when it was sealed on the page's clock, what it says, and where it stands.
+/// One of the person's own writes: its name, when it was sealed on the page's clock, what it says, where it stands, and the
+/// wait that it is in.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Own<E> {
     pub key: ObjectKey,
     pub at: u64,
     pub event: E,
     pub standing: Standing,
+    /// The name that [`Store::waits`] lists its wait under, and none when it lists none.
+    pub wait: Option<ObjectKey>,
 }
 
 /// A store that holds the page's own facts too, which only the device is told.
@@ -385,10 +388,13 @@ impl<S: Store, P: Part<Event = S::Event>> Computes<S, P> {
         };
         let mut own: BTreeMap<P::Key, Vec<(ObjectKey, Written)>> = BTreeMap::new();
         for write in &writes.0 {
-            let (at, standing) = (write.at, write.standing.clone());
-            own.entry(P::key(&write.event))
-                .or_default()
-                .push((write.key.clone(), Written { at, standing }));
+            let written = Written {
+                at: write.at,
+                standing: write.standing.clone(),
+                wait: write.wait.clone(),
+            };
+            let row = own.entry(P::key(&write.event)).or_default();
+            row.push((write.key.clone(), written));
         }
         Ok(Reading { value, at, own })
     }
