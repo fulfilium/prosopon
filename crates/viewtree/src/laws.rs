@@ -1,6 +1,6 @@
 //! The laws of `docs/one-machine.md` that hold for each part on its own, as functions a property test calls.
 
-use crate::replica::{Since, Store, onward};
+use crate::replica::{Store, onward};
 use crate::state::Part;
 
 /// Law H for a part whose value is `f` over a store: `apply(e, f(S)) == f(S with e)`. `S with e` is `store` with
