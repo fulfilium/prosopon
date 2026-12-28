@@ -7,6 +7,7 @@
 // gives it with the ask (`read(label, data)`): the document reads it as the JSON file `/data.json` (`json("/data.json")`),
 // so the data is values in the document and never markup.
 
+import fetched from "./fetched"
 import { measure } from "./measure"
 import names from "./names"
 import type painter from "./painter"
@@ -112,12 +113,6 @@ export namespace typeset {
       page.append(own)
       return { type: "Drawn", svg: page }
     })
-
-  const fetched = async (url: URL): Promise<Response> => {
-    const response = await fetch(url)
-    if (!response.ok) throw new Error(`${url.pathname}: ${response.status} ${response.statusText}`)
-    return response
-  }
 
   // The compiler, loaded and fed its fonts and source once; the answer compiles the source with `data` and draws its pages.
   // The source's file name is its path for the compiler, so its words name the file the application serves.

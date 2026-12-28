@@ -1,6 +1,6 @@
 // A field of Typst source in the page: a textarea over its shaded copy, the completions at the caret, what the caret is on,
 // and the last page that compiled. The machine (`crates/sourcefield`) decides what is shown; this host hands it what the
-// reader does and what the worker answers, and performs the effects it returns. The worker is the page's (`sourcework.ts`).
+// reader does and what the worker answers, and performs the effects it returns. The worker is the page's (`sourcework.ts`, `away.ts`).
 
 import type { SourceAnswer, SourceAsk, SourceEffect, SourceEvent, SourceKey, SourceReading, SourceStep } from "../wire/generated/sourcefield"
 import grow from "./grow"
