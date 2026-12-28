@@ -251,7 +251,8 @@ A join that changes nothing should wake nobody. Today:
 
 - **It holds in `Tells`.** `due` gives no letter when the value equals the one the last answer was about.
 - **It holds only in part in `clocked::Latest`.** The `FRESH` bit lets `read` leave the slots as they are when nothing was
-  put. `put` compares nothing, so an equal value is marked fresh, and `read` does not tell its caller whether the value is new.
+  put. `put` compares nothing, so an equal value is marked fresh. `read` does not tell its caller whether something was
+  put; `take` does.
 - **It does not hold in `Facts::join`.** It gives the joined value and does not say whether that differs from the one before,
   so a caller cannot stop there without a comparison of its own.
 

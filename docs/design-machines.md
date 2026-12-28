@@ -253,7 +253,8 @@ pub type Ends<A, B, K> = (Write<A, K>, Read<B, K>);
 pub fn latest<A, B, T: Copy + Send>(first: T) -> Ends<A, B, Latest<T>>;
 pub fn queue<A, B, T: Send, const N: usize>() -> Ends<A, B, Queue<T, N>>;
 pub fn lerp<A: Periodic, B, T: Lerp + Send>(first: T) -> Ends<A, B, Lerped<A, T>>;
-// put(Tick<A>, T); push(Tick<A>, T) -> Result<(), Full<T>>; read(Tick<B>) -> T; pop(Tick<B>) -> Option<T>;
+// put(Tick<A>, T); push(Tick<A>, T) -> Result<(), Full<T>>; read(Tick<B>) -> T; take(Tick<B>) -> Option<T>;
+// pop(Tick<B>) -> Option<T>;
 // Lerped's read(Tick<B>, Alpha<A>) -> T; a queue's pop_if(Tick<B>, due) -> Option<T> and popped(Tick<A>) -> u32.
 ```
 
@@ -285,7 +286,7 @@ held at t  =  first <> the <> of all writes up to t  =  held at the last take <>
 
 | What the reader wants | `a <> b` | In `clocked` |
 |---|---|---|
-| the last | `b` | `latest`: its `read` is `held` |
+| the last | `b` | `latest`: its `read` is `held`, its `take` is `take`; a `read` takes too |
 | the first | `a` | no program here wants it |
 | the last two, as a line | the last two of both | `lerp`: `held`, and a function of it and an `Alpha` |
 | everything, in order | `a`, then `b` | `queue`: its pops, until it is empty, are `take` |
@@ -358,10 +359,10 @@ the `put` of `latest`. The value is `Copy` because both ends may look at the mid
 the middle out would allow other values, but while it runs the reader finds nothing, though finished writes wait
 there.
 
-**Proposed, not built:** `take(&mut self, Tick<C>) -> Option<T>` on the reading end of a `latest`: the last value
-written since the last `read` or `take`. The `FRESH` bit already knows whether there is one, and `read` does not tell.
-At each look `prosopon-balancingpole`'s `Ear` asks whether a beat came, and keeps the time of the beat before to find
-out. So it does not hear a beat at time zero, and with `take` it would.
+**`read` and `take`.** On the reading end of a `latest`, `read` gives the last value written, or `first` before any,
+and `take` gives the last value written since the last `read` or `take`, or nothing. A reader that must know
+whether something came asks `take`, as the `Ear` of `prosopon-balancingpole` does for a beat, and keeps no copy to
+compare with.
 
 **A value with its time is a pair**, `(sample, press)` or a struct of the application's, and there is no
 `At` type. What the reader needs is to leave a value in the queue until it holds: `pop_if(t, |next|
