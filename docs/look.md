@@ -532,7 +532,8 @@ Those of §2 to §7 stay. New:
   look can be given. Cutting a channel off can turn the hue: the strong tone of the maroon ramp turns towards red, and
   that is the colour of the page. In `PLAIN` the main act (lightness 0.52) turns by half a degree. A darker blue turns
   towards violet, by 6° at 0.45, which a held act has, and by 11° at 0.34, which no part of `PLAIN` shows.
-- A rule begins and ends on a whole capsule, at every width from 320 to 1280 points. Tried in the browser.
+- A rule begins and ends on a whole capsule, at every width: `background-repeat: round` fits a whole number of them. Looked at
+  in the browser at every width from 320 to 1280 points, by hand.
 - No line begins with a diamond, at every width from 320 to 1280 points. Tried in the browser.
 - A when that fits its line never breaks, and is on the title's line or under it, never over it. Tried at the same
   widths.
