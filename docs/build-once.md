@@ -175,8 +175,9 @@ same container:
   git crates.
 - The cost: a person who builds only the counter, with no cache, waits for the layer of all twelve, those 90 s. Before
   the layers, the counter's own dependencies took 15 s there. `quickstart_seconds` measures this case
-  and rises. When `cache.yml` publishes every page (step 3 below), a person with the cache downloads the page.
-- None of the twelve pages refers to a store path.
+  and rises. A person with the cache downloads the page.
+- Nine of the twelve pages refer to no store path. The deck, the viewer and the source page refer to the typesetter and its
+  fonts, and to nothing else.
 
 The two typesetters are not in that layer, because it would then hold Typst, and somebody who builds the counter would wait for
 it. They are one crate with two sets of features, so they share a layer of their own. Measured in the
@@ -184,17 +185,34 @@ same container with nothing compiled before: 312 s for both layers, then 106 s f
 
 ## What the cache would hold
 
-The cache holds 5 GB in all, for this and other projects, and drops what was used longest ago. Sizes are after `zstd -3`:
+The cache holds 5 GB in all, for this and other projects, and drops what was used longest ago. The week is that of 21 to 28
+December, 162 pushes to the default branch. A size is that of the store path after `zstd -3`. A count is the number of pushes
+that changed a file the product is built from; for the two layers it was made earlier, over 160 pushes:
 
-| | one push adds at most | a week of 160 pushes adds at most |
-|---|---|---|
-| the twelve pages, the example's program and the TypeScript | 7.5 MB | 1.2 GB |
-| the pages' registry layer | 44 MB, when it changed | 42 times: 1.8 GB |
-| the pages' git layer | 13 MB, when it changed | 45 times: 0.6 GB |
-| the sources of the registry crates, which the layer refers to | 55 MB the first time, then only new versions | not measured |
+| | one push adds at most | pushes that changed it | the week adds at most |
+|---|---|---|---|
+| the twelve pages, without the typesetter | 4.5 MB | 148 | 0.66 GB |
+| the example's program and the TypeScript | 1.4 MB | 137 | 0.19 GB |
+| the two typesetters | 27.0 MB | 55 | 1.48 GB |
+| the fonts, whose recipe did not change | 0.4 MB | 0 | 0 |
+| **published, in all** | **33.2 MB** | | **2.3 GB** |
+| the pages' registry layer, not published | 44 MB | 42 | 1.8 GB |
+| the pages' git layer, not published | 13 MB | 45 | 0.6 GB |
+| the sources of the registry crates, to which the layer refers, not published | 55 MB the first time, then only new versions | not measured | not measured |
 
-The two typesetters, which are published already, and their layer are not in the table. The week was a busy one, and `cache.yml`
-skips a push when a newer one waits, so the real sums are lower.
+The week was a busy one, and `cache.yml` skips a push when a newer one waits, so the real sums are lower.
+
+If the deck, the viewer and the source page each held a copy of a typesetter, about 8 MB, and a change of any crate made the
+typesetters again, one push would add up to 56 MB, and the week 8 GB. Two things in `flake.nix` prevent it:
+
+- **The three pages link to the typesetter.** A new build of a page then adds the page alone. Such a page is not complete without
+  the Nix store, so `cp -rL` makes a copy for another machine. An application's page still holds its own copy.
+- **The typesetters are built from the source of `typeset` alone**, with empty crates in the place of the others, because `typeset`
+  depends on none of them. A change of another crate's code leaves them as they are, unless it adds or removes a program or a
+  test file, because the empty crates have the same ones. A changed manifest or lock file still makes them again: 47 of the 55
+  pushes. The other 8 changed only `flake.nix`, `flake.lock` or `nix/`, which often leaves the typesetters as they are, so 55 is
+  the most it can be. To build each page from its own crates alone would help little: those, the manifests and the
+  lock file changed in 92 to 130 of the pushes, by page.
 
 **The layers are not published.** The registry layer of the pages changed 42 times in 160 pushes, so it would take 1.8 GB of the
 5 GB in such a week and push out what people download, and it helps only somebody who edits a page here. An application's
@@ -221,12 +239,13 @@ registry layer changes only with a new revision of what it depends on, so an app
      checkout for it, so there is no second revision that grows old.
    - **The git layer compiles no registry crate.** The check above cannot see cargo compile them again, for example because a
      path or a flag differs. So the git layer's own build reads cargo's output and fails on a registry crate that is not fresh.
-   - **A module refers to nothing in the store**: `allowedReferences` of every module, and of the pages of this repository. An
-     application's page is not checked, because its `assets` may name what it runs with; the modules in it are. The build
+   - **A module refers to nothing in the store**: `allowedReferences` of every module, and of the pages of this repository, of
+     which three may refer to the typesetter and the fonts they link to. An application's page is not checked, because its
+     `assets` may name what it runs with; the modules in it are. The build
      fails when the name of a source is left in a module. crane's hook also runs by itself after the installation, where it
      would change the module after its brotli file is made and hide the fault from this check, so that run is turned off.
-3. `cache.yml` will publish every page, the example's program, the typesetters and the TypeScript, and no layer. Today it
-   publishes one page of the twelve, the typesetters and the TypeScript.
+3. `cache.yml` publishes every page, the example's program, the typesetters and the TypeScript, and no layer. The pages are one
+   output, `.#pages`, made from the list `names`, so a new page is published without an edit of `cache.yml`.
 4. The looper and lalia take the new revision. A session that can read them does this, and its pull requests show "new revision"
    for the real applications.
 

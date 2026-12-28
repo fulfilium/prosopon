@@ -205,22 +205,33 @@
           "U+0000-024F" "U+0300-036F" "U+0370-03FF" "U+0400-052F" "U+1E00-1FFF" "U+2000-23FF" "U+2400-243F" "U+25A0-27BF" "U+FB00-FB06" "U+FFFD"
         ];
 
-        # What the deck's page and the list's page serve besides their programs and their own files: the typesetter, which is
+        # What the deck's page and the viewer's page serve besides their programs and their own files: the typesetter, which is
         # the `typeset` crate's module, and the fonts.
         typesetter = { crate = "typeset"; features = [ ]; };
-        typesetWasm = wasmOf typesetter;
+        typesetWasm = ofTypeset (wasmOf typesetter);
         # The same crate with the HTML export and the editor, which the viewer does not carry: an application that typesets
         # with Prosopon alone serves this module.
         typesetterFull = { crate = "typeset"; features = [ "html" "ide" ]; };
-        typesetFullWasm = wasmOf (typesetterFull // { name = "typeset-full"; });
-        typeset = pkgs.runCommand "prosopon-typeset" { } ''
-          mkdir -p $out/typst
-          cp ${typesetWasm}/web/typeset.js ${typesetWasm}/web/typeset_bg.wasm ${fonts}/*.ttf $out/typst/
-        '';
+        typesetFullWasm = ofTypeset (wasmOf (typesetterFull // { name = "typeset-full"; }));
+        # `typeset` depends on no other crate of the workspace, so its modules are built from its own source, with crane's empty
+        # crates in the place of the others: a change of those does not make 27 MB of modules again.
+        ofTypeset = module: module.overrideAttrs {
+          src = craneLib.mkDummySrc {
+            src = rustSrc;
+            extraDummyScript = ''
+              chmod -R u+w $out/crates/typeset/src
+              cp -r --no-preserve=mode ${./crates/typeset/src}/. $out/crates/typeset/src/
+            '';
+          };
+        };
+        typeset = typesetWith typesetWasm;
         # The source field's page serves the compiler with the HTML export and the editor, and the fonts.
-        typesetSource = pkgs.runCommand "prosopon-typeset-source" { } ''
+        typesetSource = typesetWith typesetFullWasm;
+        # Links, so that a page does not hold a copy of the 20 MB module: the pages, and each new build of one, share it in the
+        # store and in the cache. `linked` is what they lead to.
+        typesetWith = module: pkgs.runCommand "prosopon-typeset" { passthru.linked = [ module fonts ]; } ''
           mkdir -p $out/typst
-          cp ${typesetFullWasm}/web/typeset.js ${typesetFullWasm}/web/typeset_bg.wasm ${fonts}/*.ttf $out/typst/
+          ln -s ${module}/web/typeset.js ${module}/web/typeset_bg.wasm ${fonts}/*.ttf $out/typst/
         '';
         assets = { counter = pkgs.emptyDirectory; balancingpole = pkgs.emptyDirectory; board = pkgs.emptyDirectory; example = pkgs.emptyDirectory; slides = typeset; viewer = typeset; source = typesetSource; tiles = pkgs.emptyDirectory; hosts = pkgs.emptyDirectory; gallery = pkgs.emptyDirectory; recipes = looks.warm; talk = pkgs.emptyDirectory; };
 
@@ -246,7 +257,7 @@
             runHook postBuild
           '';
           dontInstall = true;
-          allowedReferences = [ ];
+          allowedReferences = assets.${name}.linked or [ ];
           meta.description = "The Prosopon ${name} application's page and module, ready to serve";
         };
 
@@ -286,7 +297,7 @@
               cp ${wasm}/web/${module}.js ${wasm}/web/${module}_bg.wasm "$out/"
               cp ${prosopon-ts}/components.css "$out/components.css"
               cp ${./web/serve.mjs} "$out/serve.mjs"
-              cp -r --no-preserve=mode ${assets}/. "$out/"
+              cp -rL --no-preserve=mode ${assets}/. "$out/"
               bash ${./web/preload.sh} "$out"
               runHook postBuild
             '';
@@ -338,7 +349,14 @@
           '';
         };
 
-        packages = { inherit catalogue prosopon-ts; typeset-wasm = typesetWasm; typeset-full-wasm = typesetFullWasm; default = pageOf "example"; }
+        packages = {
+          inherit catalogue prosopon-ts;
+          # Every page of this repository, for `cache.yml` to publish.
+          pages = pkgs.linkFarm "prosopon-pages" (lib.genAttrs names pageOf);
+          typeset-wasm = typesetWasm;
+          typeset-full-wasm = typesetFullWasm;
+          default = pageOf "example";
+        }
           // lib.genAttrs (map (n: "prosopon-${n}") names) (n: pageOf (lib.removePrefix "prosopon-" n))
           // lib.genAttrs (map (n: "prosopon-${n}-wasm") names) (n: wasmOf { crate = lib.removeSuffix "-wasm" n; })
           // lib.genAttrs (map (n: "prosopon-${n}-assets") names) (n: assets.${lib.removeSuffix "-assets" (lib.removePrefix "prosopon-" n)});
