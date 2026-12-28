@@ -984,7 +984,6 @@ app.scene("two answers in a row can both be taken back, the later one first", as
   await app.page.waitFor(`${answered} === 1`);
   await app.page.waitFor(undo);
   await shows("14-the-first-can-still-be-taken-back");
-  await waits(stay.WINDOW_MS);
   await app.page.clickNode(undo);
   await app.page.waitFor(`${answered} === 0`);
   await waits();
@@ -1001,8 +1000,9 @@ app.scene("a double tap on Undo takes back the later of two answers and not the 
   await app.page.clickNode(yes);
   await app.page.waitFor(`${answered} === 2`);
   await app.page.waitFor(undo);
-  // Twice in one task, each tap on the Undo that then stands there.
-  await app.page.evaluate(`[1, 2].forEach((detail) => (${undo}).dispatchEvent(new MouseEvent("click", { bubbles: true, detail })))`);
+  await waits(stay.WINDOW_MS);
+  const at = await app.page.evaluate<[number, number]>(`(() => { const r = (${undo}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+  for (const step of ["Down", "Up", "Down", "Up"] as const) await app.page.pointer(step, at, "Finger");
   await app.page.waitFor("posted.some((letter) => letter.includes('Answers('))");
   assert.equal(await app.page.evaluate(answered), 1);
 });

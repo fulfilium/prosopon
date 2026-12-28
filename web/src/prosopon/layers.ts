@@ -10,6 +10,7 @@ import focus from "./focus"
 import names from "./names"
 import pull from "./pull"
 import scroll from "./scroll"
+import stay from "./stay"
 
 export namespace layers {
   // The stack the application's wasm exports through `export_machine!`, whose layer names are its own.
@@ -99,6 +100,7 @@ export namespace layers {
       for (const [layer, root] of present) {
         if (up.has(layer)) continue
         up.set(layer, document.activeElement)
+        stay.stands(root)
         step({ type: "Opened", layer, opener: opening(root) })
         // The head takes the focus and stays at its top; a layer that put it in a field of its own already has it.
         if (!root.contains(document.activeElement)) focus.focusables(root)[0]?.focus({ preventScroll: true, focusVisible: !hand })
