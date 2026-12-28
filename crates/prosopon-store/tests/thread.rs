@@ -388,7 +388,9 @@ fn signs<P: Setting>(of: Of, ask: Option<Syncing<Gives>>) -> Option<Spoken<Says>
         Given::Root(_) | Given::Replace { .. } => None,
     });
     let things: Vec<Thing> = things.collect();
-    (!things.is_empty()).then(|| Spoken::Device(Heard::Took(Says::Device(Line::Signed { things }))))
+    (!things.is_empty()).then_some(Spoken::Device(Heard::Took(Says::Device(Line::Signed {
+        things,
+    }))))
 }
 
 fn keeps(given: &[Given]) -> Vec<Thing> {
@@ -735,9 +737,7 @@ fn says_of(
 
 /// Whatever happens to the pages, the thread, the network and the server: a page never says that the server has what no
 /// server ever had, and shows no value before the server said one. Where the device keeps it, a page never takes back that the
-/// server has it. Once there is a network, each page shows what the server has, which is every write that it did not
-/// refuse, says so of each, and takes the server for reached. Without a network none does. A thread and a page that open
-/// after that show the same values. Where the browser keeps nothing, a write may go with its page.
+/// server has it. After all that, what [`ends`] says holds.
 fn plays<P: Setting>(keeps: bool, steps: &[Step]) -> Result<(), TestCaseError> {
     let mut world = World::<P>::new(if keeps {
         Device::Lasting { things: Vec::new() }
@@ -797,6 +797,17 @@ fn plays<P: Setting>(keeps: bool, steps: &[Step]) -> Result<(), TestCaseError> {
             }
         }
     }
+    ends(&mut world, keeps, &written)
+}
+
+/// Once there is a network, each page shows what the server has, which is every write that it did not refuse, says so of
+/// each, and takes the server for reached. Without a network none does. A thread and a page that open after that show the
+/// same values. Where the browser keeps nothing, a write may go with its page.
+fn ends<P: Setting>(
+    world: &mut World<P>,
+    keeps: bool,
+    written: &BTreeSet<String>,
+) -> Result<(), TestCaseError> {
     world.take(&Step::Network(true));
     world.take(&Step::Talk);
     prop_assert_eq!(world.reaches(), [true, true]);
@@ -835,7 +846,7 @@ fn plays<P: Setting>(keeps: bool, steps: &[Step]) -> Result<(), TestCaseError> {
             more
         );
         prop_assert!(
-            more.is_empty() || world.revoked() && more.is_subset(&written),
+            more.is_empty() || world.revoked() && more.is_subset(written),
             "{:?}",
             more
         );
