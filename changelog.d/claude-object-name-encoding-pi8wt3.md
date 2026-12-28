@@ -1,0 +1,3 @@
+# Changelog
+
+- Breaking: what the person keeps on the device now reaches a page (`Host::wrote`) and `writes.recent()` under the object's name in lowercase hex, as an `At` names it, and no longer in base64. A box that reads these names as hex no longer refuses the reading after a tap, and the write ends once a reading includes it. The simulator says the same name. To upgrade: where a program compares such a name with a kept thing's `Name`, compare it with `Name::to_hex()`; delete a call that passes a `Name` to `writes.wrote`, which no longer type-checks, since the device already names what it keeps.

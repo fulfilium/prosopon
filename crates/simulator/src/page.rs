@@ -201,7 +201,7 @@ impl<W: World> Page<W> {
                 self.reply(printed(&reply), body.bytes(), log)
             }
             Told::Wrote(name) => {
-                let name = spelled(&name);
+                let name = name.to_hex();
                 log.push(Line::Wrote { name: name.clone() });
                 Ok(self.0.wrote(name))
             }

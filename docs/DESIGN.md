@@ -124,8 +124,8 @@ both models. A message that says what a row becomes means the same to both model
 other way round" does not, once the model has turned the row, so write the first kind.
 `Effect::Focus` and `Effect::Scroll` act on the page as it stands, which may hold older lists.
 
-A write of the person's is known by the object it became. The tab keeps those
-names (`web/src/prosopon/writes.ts`) and tells every page that is open each of them
+A write of the person's is known by the object it became, named in lowercase hex.
+The tab keeps those names (`web/src/prosopon/writes.ts`) and tells every page that is open each of them
 (`Host::wrote`), since a write made on one page changes what the others read. In each page the
 write is pending until the host hears a reading that ends it, from each source on its own. A
 reading says the state it was read at (the `at` of `Input::Held`, `Input::Heard` and
