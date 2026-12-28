@@ -711,6 +711,7 @@
   align-items: flex-start; /* the cross stands on the title's first line */
   padding: var(--s-with) var(--gutter) var(--s-apart);
   margin-top: calc(-1 * var(--s-with));
+  color: var(--ink);
   font: var(--t-layer);
   font-variant: var(--t-layer-variant);
   letter-spacing: var(--t-layer-tracking);
