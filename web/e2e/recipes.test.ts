@@ -308,16 +308,6 @@ phone.scene("removed, undone and then refused: the recipe is there, and Keep it 
   await middle(QUIET);
 });
 
-phone.scene("refused, and the page is loaded again: nothing is said of it", async () => {
-  await open("?answer=refused");
-  await openPorridge();
-  await remove();
-  await middle("1 change was not kept");
-  await page.reload();
-  await says("Pear porridge");
-  await middle(QUIET);
-});
-
 phone.scene("removed with the box out of reach, then undone", async () => {
   await open("?answer=offline");
   await openPorridge();
@@ -525,6 +515,10 @@ phone.scene("a page that may keep nothing says so on every page, and a row of th
   await still();
   assert.equal(await page.evaluate(`document.querySelectorAll(".prosopon-sheet").length`), 1, "the panel is shut under the form");
   await shot("said-opened");
+  // A refusal is of one opening of the page, so nothing is said of it after a reload.
+  await page.reload();
+  await says("Pear porridge");
+  await middle(QUIET);
   await undo();
 });
 
