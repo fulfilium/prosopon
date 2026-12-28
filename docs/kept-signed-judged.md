@@ -110,8 +110,7 @@ pub trait Proves { /* the key, the proof, who brings a letter, and which writes 
 /// Who is at the other end: `Server`, which judges, or `People`, who hold and do not judge.
 pub struct Shelf<R: Recorded, P: Proves, O: Believes<P>> { /* the objects, and what the other end has */ }
 
-impl Believes<Session> for Server {}
-impl Believes<Signed> for Server {}
+impl<P: Proves> Believes<P> for Server {}
 impl Believes<Signed> for People {}
 ```
 

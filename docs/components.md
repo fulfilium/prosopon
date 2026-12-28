@@ -84,7 +84,7 @@ handles it. At phone width (390 pt) the person sees:
 |---|---|---|
 | before | the row, its title, its secondary line, its one press | shown |
 | just tapped (under 100 ms) | the row in its new standing ("Done" for "Open"); the press reads "Undo" | shown, the same picture as done |
-| on its way | nothing new; the row in place is the answer | hidden for 10 s, then the secondary line reads "Not saved yet. Still trying." in its own height |
+| on its way | nothing new; the row in place is the answer | hidden for 10 s, then, where the device does not have it either, the secondary line reads "Not saved yet. Still trying." in its own height |
 | the store out of reach | nothing on the row; one line pinned to the foot of the page: "Offline. Your changes are kept on this device and go when the connection is back.", or "Offline. Your changes go when the connection is back. Keep this page open until then." when the device has not reported every write | hidden on the row, one line per page |
 | the store refuses all that is sent | nothing on the row at first; the store's words, on one line pinned to the foot of the page, while a write waits. After 10 s the row says "Not saved yet. Still trying.", because the page goes on asking | one line per page |
 | refused | the store's words in place of the secondary line, whole, wrapping if long, so the row grows downward and its title and press stay; the press keeps its label and sends the same act | shown |

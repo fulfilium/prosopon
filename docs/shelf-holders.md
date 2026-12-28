@@ -195,7 +195,7 @@ A page with a server:
 |---|---|
 | before | the row and its press |
 | just tapped | the row is changed at once |
-| on its way | nothing more. After 10 seconds, on the row: "Not saved yet. Still trying." |
+| on its way | nothing more. After 10 seconds in which neither the device nor the server has it, on the row: "Not saved yet. Still trying." |
 | the server out of reach | one line at the foot: "Offline. Your changes are kept on this device and go when the connection is back." |
 | the server out of reach, and the device has not kept them all | the same line ends in "go when the connection is back. Keep this page open until then." |
 | the device keeps nothing | one line at the foot, until the server has the changes: "Not kept: this device has no room left." |
