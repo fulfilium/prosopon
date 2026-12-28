@@ -63,12 +63,14 @@ mod tests {
         let mut tab = Shelf::<Book, Session, _>::open(
             &Constructors::default(),
             ada.clone(),
-            &office.frame(&[])?,
+            &office.frame(&viewtree::replica::Needs::everything())?,
             &Device::Barred,
         )?;
         tab.seal(&removal, 1, &tab.heads()?)?;
         let sent = tab.letters()?[&server()].clone();
-        let body = serde_json::json!({ "letter": sent, "readings": [] }).to_string();
+        let body =
+            serde_json::json!({ "letter": sent, "needs": viewtree::replica::Needs::everything() })
+                .to_string();
         office.send(&ada.actor, &body)?;
 
         let mut written = BTreeMap::new();

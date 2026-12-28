@@ -289,12 +289,8 @@ impl<W: World> System<W> {
             }
             Source::Store(Telling {
                 holder,
-                // Only a server of record takes readings (`sources.store`).
-                syncing:
-                    Syncing::Send {
-                        letter,
-                        readings: _,
-                    },
+                // Only a server of record is told what a page needs (`sources.store`).
+                syncing: Syncing::Send { letter, needs: _ },
             }) => {
                 self.tells(who, ask, &holder, letter, way);
                 Listener::Line(holder)

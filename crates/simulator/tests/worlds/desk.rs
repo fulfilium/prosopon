@@ -164,15 +164,15 @@ impl Listening for Hears {
         let syncing = match syncing {
             Syncing::Send {
                 letter: Gives::Server(letter),
-                readings,
+                needs,
             } => {
-                let words = json!({ "letter": letter, "readings": readings }).to_string();
+                let words = json!({ "letter": letter, "needs": needs }).to_string();
                 return Listens::Record { to: "/desk", words };
             }
             Syncing::Send {
                 letter: Gives::Device(letter),
-                readings,
-            } => Syncing::Send { letter, readings },
+                needs,
+            } => Syncing::Send { letter, needs },
             Syncing::Listen {
                 letter: Gives::Device(letter),
             } => Syncing::Listen { letter },

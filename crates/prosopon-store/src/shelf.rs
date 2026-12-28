@@ -16,7 +16,7 @@ use prodrome::schema::Schema;
 use prodrome::sign::Secret;
 use prosopon::kept::{Given, Line, Root, Thing};
 use viewtree::Whose;
-use viewtree::replica::{End, Folds, Heads, Joined, Own, Since, Store};
+use viewtree::replica::{Answered, End, Folds, Heads, Joined, Own, Since, Store};
 use viewtree::state::{Holder, Kept, ObjectKey, Part, Said, Standing, Wait};
 
 use crate::objects::{History, Objects, Written};
@@ -49,15 +49,67 @@ pub trait Folded<R: Recorded, P: Proves = Session>: Part<Event = R::Event> {
 #[derive(Clone)]
 pub struct Told {
     pub(crate) peer: Peer,
-    /// The names of `peer` that the device has.
-    kept: BTreeSet<Hash>,
+    /// The names of `peer` that the end reported only when it had more than it gave.
+    part: BTreeSet<Hash>,
+    keeps: Keeps,
+}
+
+/// The names that the device has in its notes of each kind.
+#[derive(Clone, Default)]
+struct Keeps {
+    has: BTreeSet<Hash>,
+    part: BTreeSet<Hash>,
 }
 
 impl Told {
     pub(crate) fn new(peer: Peer) -> Self {
         Self {
             peer,
-            kept: BTreeSet::new(),
+            part: BTreeSet::new(),
+            keeps: Keeps::default(),
+        }
+    }
+
+    /// The names of what this device held whole when the end reported them.
+    pub(crate) fn whole(&self) -> BTreeSet<Hash> {
+        self.peer.names() - &self.part
+    }
+
+    /// Whether the end told of more than its genesis, which every store has, when this device held all of it.
+    pub(crate) fn said<E: Schema, P: Proves>(&self, objects: &Objects<E, P>) -> bool {
+        self.whole().iter().any(|name| name != objects.genesis())
+    }
+
+    /// Whether the end has more than this device holds. An object is held with all that is beneath it.
+    pub(crate) fn lacks<E: Schema, P: Proves>(&self, objects: &Objects<E, P>) -> bool {
+        self.part
+            .iter()
+            .any(|name| objects.held().get(name).is_none())
+    }
+
+    /// The device kept that the end had `names` when it held all of it.
+    fn kept_whole(&mut self, names: BTreeSet<Hash>) {
+        self.part.retain(|name| !names.contains(name));
+        self.peer.extend(names);
+    }
+
+    /// The device kept that the end had `names` and more than it gave.
+    fn kept_part(&mut self, names: BTreeSet<Hash>) {
+        self.part.extend(names.difference(&self.whole()));
+        self.peer.extend(names);
+    }
+
+    /// The end reported `names` in one answer, after `held` took what the answer brought.
+    pub(crate) fn reports<'a, E: Schema>(
+        &mut self,
+        names: impl Iterator<Item = &'a Hash>,
+        held: &Dag<E>,
+    ) {
+        let (names, whole) = (names.copied().collect::<BTreeSet<_>>(), self.whole());
+        if names.iter().all(|name| held.get(name).is_some()) {
+            self.part.retain(|name| !names.contains(name));
+        } else {
+            self.part.extend(names.difference(&whole));
         }
     }
 }
@@ -125,8 +177,10 @@ pub trait Believes<P: Proves>: Clone {
 /// What a device keeps for a shelf is a set of texts. An object is its print, and a note is what a holder said. No
 /// print begins as a note does, because a print is a constructor and its fields.
 enum Note {
-    /// `has <holder> <names>`: the names that the holder has reported.
+    /// `has <holder> <names>`: the names that the holder reported when the device had all that it had.
     Has(String, BTreeSet<Hash>),
+    /// `part <holder> <names>`: those that it reported when the device had a part of it.
+    Part(String, BTreeSet<Hash>),
     /// `no <name> <words>`: the object is refused in these words.
     No(Hash, String),
     /// `waits <ms> <names> <words>`: these writes wait together. It is the root of their texts.
@@ -135,15 +189,17 @@ enum Note {
 
 impl Note {
     fn thing(&self) -> Thing {
+        let reported = |kind: &str, by: &String, names: &BTreeSet<Hash>| {
+            let names = names.iter().copied().map(Hash::to_hex);
+            let words: Vec<String> = [kind.to_owned(), by.clone()]
+                .into_iter()
+                .chain(names)
+                .collect();
+            words.join(" ").into()
+        };
         match self {
-            Self::Has(by, names) => {
-                let names = names.iter().copied().map(Hash::to_hex);
-                let words: Vec<String> = ["has".to_owned(), by.clone()]
-                    .into_iter()
-                    .chain(names)
-                    .collect();
-                words.join(" ").into()
-            }
+            Self::Has(by, names) => reported("has", by, names),
+            Self::Part(by, names) => reported("part", by, names),
             Self::No(name, words) => format!("no {} {words}", name.to_hex()).into(),
             Self::Waits(Wait { words, ms }, writes) => {
                 let writes: Vec<String> = writes.iter().copied().map(Hash::to_hex).collect();
@@ -158,13 +214,14 @@ impl Note {
 
     fn read(thing: &Thing) -> Option<Self> {
         let (kind, rest) = thing.text().ok()?.split_once(' ')?;
+        let reported = || {
+            let mut words = rest.split(' ');
+            let by = words.next()?.to_owned();
+            Some((by, words.map(Hash::new).collect::<Result<_, _>>().ok()?))
+        };
         match kind {
-            "has" => {
-                let mut words = rest.split(' ');
-                let by = words.next()?.to_owned();
-                let names = words.map(Hash::new).collect::<Result<_, _>>().ok()?;
-                Some(Self::Has(by, names))
-            }
+            "has" => reported().map(|(by, names)| Self::Has(by, names)),
+            "part" => reported().map(|(by, names)| Self::Part(by, names)),
             "no" => {
                 let (name, words) = rest.split_once(' ')?;
                 Some(Self::No(Hash::new(name).ok()?, words.to_owned()))
@@ -235,8 +292,12 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
     }
 
     /// The objects held that the holder of this name ever reached.
-    pub(crate) fn reached_by(&self, name: &str) -> &Dag<R::Kind> {
-        self.have.get(name).unwrap_or(self.objects.none()).dag()
+    pub(crate) fn reached_by(&self, name: &str) -> &Proven<R::Kind, P> {
+        self.have.get(name).unwrap_or(self.objects.none())
+    }
+
+    pub(crate) fn others(&self) -> &O {
+        &self.others
     }
 
     /// The history: what is held, without what was refused and what rests on it.
@@ -273,7 +334,12 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
                         match note {
                             Note::Has(by, names) => {
                                 if let Some(told) = others.holder(&by) {
-                                    told.peer.extend(names);
+                                    told.kept_whole(names);
+                                }
+                            }
+                            Note::Part(by, names) => {
+                                if let Some(told) = others.holder(&by) {
+                                    told.kept_part(names);
                                 }
                             }
                             Note::No(name, words) => {
@@ -329,7 +395,12 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
             match Note::read(thing) {
                 Some(Note::Has(by, names)) => {
                     if let Some(told) = self.others.holder(&by) {
-                        told.kept.extend(names);
+                        told.keeps.has.extend(names);
+                    }
+                }
+                Some(Note::Part(by, names)) => {
+                    if let Some(told) = self.others.holder(&by) {
+                        told.keeps.part.extend(names);
                     }
                 }
                 Some(Note::Waits(_, writes)) => {
@@ -410,9 +481,12 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
                     .any(|of| of.contains(name))
             })
             .filter_map(|name| self.root(name));
-        let reports = self.others.holders().filter_map(|(by, told)| {
-            let new = told.peer.names() - &told.kept;
-            (!new.is_empty()).then(|| Note::Has(by, new).thing())
+        let reports = self.others.holders().flat_map(|(by, told)| {
+            let has = &told.whole() - &told.keeps.has;
+            let part = &told.part - &told.keeps.part;
+            let has = (!has.is_empty()).then(|| Note::Has(by.clone(), has));
+            let part = (!part.is_empty()).then_some(Note::Part(by, part));
+            has.into_iter().chain(part).map(|note| note.thing())
         });
         let refused = self.objects.refused().iter();
         let refused = refused.map(|(name, words)| Note::No(*name, words.clone()).thing());
@@ -653,7 +727,9 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Store for Shelf<R, P, O> {
     fn since(&self, old: &Heads, new: &Heads) -> Result<Since<R::Event>, String> {
         let history = self.objects.history();
         let (was, is) = (history.closure(hashes(old)), history.closure(hashes(new)));
-        if !was.is_subset(&is) || !is.iter().all(|name| history.holds(name)) {
+        // A part of the store holds the last objects of what it is told of, and not always what is beneath them.
+        let held = |name: &Hash| history.get(name).is_some();
+        if !hashes(old).all(|name| is.contains(&name)) || !is.difference(&was).all(held) {
             return Ok(Since::Unknown);
         }
         let event = |name: &Hash| history.get(name).and_then(Envelope::event);
@@ -719,7 +795,25 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Store for Shelf<R, P, O> {
 }
 
 impl<R: Recorded, P: Proves, O: Believes<P>, F: Folded<R, P>> Folds<F> for Shelf<R, P, O> {
-    fn fold(&self) -> Result<F::Value, String> {
-        F::read(&self.read())
+    fn fold(&self) -> Result<Option<Answered<F::Value>>, String> {
+        let objects = &self.objects;
+        let told = || self.others.holders().map(|(_, told)| told);
+        let read = |history: &History<'_, R::Kind, P>| {
+            Ok(Some(Answered {
+                heads: named(history.dag().tips()),
+                value: F::read(history)?,
+            }))
+        };
+        if !told().any(|told| told.lacks(objects)) {
+            return read(&self.read());
+        }
+        if !told().any(|told| told.said(objects)) {
+            return Ok(None);
+        }
+        let history = objects.history();
+        let whole = history.closure(told().flat_map(Told::whole));
+        let mut part = objects.none().clone();
+        part.follow(history, whole.iter());
+        read(&objects.over(part.dag()))
     }
 }

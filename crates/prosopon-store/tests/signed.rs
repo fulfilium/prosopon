@@ -1035,7 +1035,9 @@ fn page(me: char, office: &Desk<'_>) -> Shelf<Notes<false>, Signed, Server> {
         &Device::Barred,
     )
     .expect("opens");
-    let first = office.frame(&[]).expect("answers");
+    let first = office
+        .frame(&viewtree::replica::Needs::everything())
+        .expect("answers");
     page.join(&server(), &Says::Server(first)).expect("joins");
     page
 }
@@ -1134,7 +1136,9 @@ fn an_office_has_its_own_writes_again_and_what_they_rest_on() {
     office.receive(&(), sent).expect("takes");
     let write = ("door".to_owned(), "closed".to_owned());
     let own = office.write(&write, 0).expect("writes");
-    let answer = office.frame(&[]).expect("answers");
+    let answer = office
+        .frame(&viewtree::replica::Needs::everything())
+        .expect("answers");
     page.join(&server(), &Says::Server(answer)).expect("joins");
     asked.take();
 
@@ -1169,7 +1173,9 @@ fn an_office_takes_nothing_of_another_store() {
         .receive(&(), other.record().prints)
         .expect("goes through");
     assert_eq!(unsigned(office.record()), unsigned(before));
-    let first = office.frame(&[]).expect("answers");
+    let first = office
+        .frame(&viewtree::replica::Needs::everything())
+        .expect("answers");
     let opens = Shelf::<Notes<false>, Signed, Server>::open(
         &Notes::<false>::vocabulary(),
         writer('b'),
@@ -1216,7 +1222,11 @@ fn changes<P: Proves>(
                         .expect("takes");
                 }
                 for page in &mut pages {
-                    let told = Says::Server(office.frame(&[]).expect("answers"));
+                    let told = Says::Server(
+                        office
+                            .frame(&viewtree::replica::Needs::everything())
+                            .expect("answers"),
+                    );
                     page.join(&server(), &told).expect("joins");
                 }
             }

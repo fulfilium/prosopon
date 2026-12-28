@@ -187,12 +187,12 @@ export namespace sources {
   // What serves one holder of a page's store: it says to it what the program tells it to, and returns what stops that.
   export type Holds<L> = (syncing: Syncing<L>, ask: Handle, send: (input: Stored) => void) => () => void
 
-  // One that judges, as a holder: a `Send` hands its letter and the readings it asks for to `posts`; the answer holds the
-  // letter back, which has what the page lacks, and the values of those readings.
+  // One that judges, as a holder: a `Send` hands its letter and what the page needs to `posts`; the answer holds the
+  // letter back, which has what the page lacks, and the values it needs.
   export const over =
     <L>(posts: (body: string, signal: AbortSignal) => Promise<Response>): Holds<L> =>
     (syncing, ask, send) =>
-      syncing.type !== "Send" ? online(ask, send) : converse(signal => posts(JSON.stringify({ letter: syncing.letter, readings: syncing.readings }), signal), ask, send)
+      syncing.type !== "Send" ? online(ask, send) : converse(signal => posts(JSON.stringify({ letter: syncing.letter, needs: syncing.needs }), signal), ask, send)
 
   // The server of record at `path`.
   export const store = <L>(path: string): Holds<L> => over((body, signal) => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body, signal }))

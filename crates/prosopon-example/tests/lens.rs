@@ -17,6 +17,7 @@ use prosopon_store::server::{Gives, Says, Server, server};
 use prosopon_store::shelf::Shelf;
 use viewtree::laws::{lens, moves_on};
 use viewtree::replica::{Folds, Store as _};
+use viewtree::state::Part;
 
 /// When the page's clock read zero, in ms since 1970: the first moment of 2027 in UTC.
 const EPOCH: u64 = 1_798_761_600_000;
@@ -37,10 +38,20 @@ fn event() -> impl Strategy<Value = Event> {
 
 type Page = Shelf<Tasks, Session, Server>;
 
+/// The value of `P` over the page, which got all that the office holds.
+fn read<P: Part<Event = Event>>(page: &Page) -> Result<P::Value, String>
+where
+    Page: Folds<P>,
+{
+    Ok(page.fold()?.ok_or("a part of the store")?.value)
+}
+
 /// The page of `actor`, over what the office holds.
 fn page(actor: &str, office: &Office<Tasks>) -> Page {
     let writer = Writer::session(Run::from([2; 32]), actor, EPOCH).expect("an actor");
-    let frame = office.frame(&[]).expect("a frame");
+    let frame = office
+        .frame(&viewtree::replica::Needs::everything())
+        .expect("a frame");
     Shelf::open(
         &vocabulary().expect("admits"),
         writer,
@@ -72,7 +83,7 @@ proptest! {
         let page = page("ada", &office);
         let add = Event::Add { title: format!("Task {id}"), id };
         prop_assert_eq!(
-            lens::<_, Added>(&page, <Page as Folds<Added>>::fold, &add),
+            lens::<_, Added>(&page, read::<Added>, &add),
             Ok(())
         );
     }
@@ -92,7 +103,9 @@ fn meet(page: &mut Page, office: &mut Office<Tasks>) {
             .receive(&ada.actor, posted.0.prints)
             .expect("the office takes them");
     }
-    let frame = office.frame(&[]).expect("a frame");
+    let frame = office
+        .frame(&viewtree::replica::Needs::everything())
+        .expect("a frame");
     page.join(&server(), &Says::Server(frame))
         .expect("the page takes them");
 }
@@ -105,7 +118,7 @@ fn played(steps: Vec<(bool, bool, bool)>) -> (Vec<Page>, Page) {
     for (at, (bea, other, meets)) in steps.into_iter().enumerate() {
         let page = &mut pages[usize::from(bea)];
         let id = if other { "report" } else { "one" }.to_owned();
-        let tasks = <Page as Folds<Tasks>>::fold(page).expect("reads");
+        let tasks = read::<Tasks>(page).expect("reads");
         let event = match tasks.get(&id).map(|task| task.standing) {
             None => Event::Add {
                 title: format!("Task {id}"),
@@ -136,8 +149,8 @@ fn a_value_moves_on() {
         .run(&histories(), |steps| {
             let (held, now) = played(steps);
             for was in &held {
-                let counts = moves_on::<_, Added>(was, &now, <Page as Folds<Added>>::fold);
-                let moves = moves_on::<_, Tasks>(was, &now, <Page as Folds<Tasks>>::fold);
+                let counts = moves_on::<_, Added>(was, &now, read::<Added>);
+                let moves = moves_on::<_, Tasks>(was, &now, read::<Tasks>);
                 let (counts, moves) = (
                     counts.map_err(TestCaseError::fail)?,
                     moves.map_err(TestCaseError::fail)?,

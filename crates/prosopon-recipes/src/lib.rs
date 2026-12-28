@@ -863,7 +863,7 @@ impl RecipesOffice {
             run: run.parse()?,
             epoch,
             standing: office::standing(&device).to_owned(),
-            store: self.office.frame(&[])?,
+            store: self.office.frame(&viewtree::replica::Needs::everything())?,
             device,
         };
         serde_json::to_string(&flags).map_err(|error| error.to_string())

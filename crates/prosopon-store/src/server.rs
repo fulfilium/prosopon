@@ -16,12 +16,13 @@ use prodrome_json::{At as Json, Refused};
 use prosopon::kept::{Device, Given, Line};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use viewtree::replica::{Answers, Heads, Joined, Store as _};
+use viewtree::replica::{Answers, Computed, Joined, Store as _};
 use viewtree::state::{Holder, Part};
 
 use crate::objects::Objects;
 use crate::proof::{Proves, Writer};
 use crate::shelf::{Believes, Heard, Recorded, Shelf, Told, named};
+use crate::tells::names;
 
 /// The holder that judges what the shelf writes.
 pub const SERVER: &str = "server";
@@ -67,6 +68,9 @@ pub struct Stored {
     pub refused: BTreeMap<String, String>,
     #[serde(default)]
     pub values: BTreeMap<String, Value>,
+    /// Of the things whose objects the letter brings: the last objects that the holder had when it answered before.
+    #[serde(default)]
+    pub before: BTreeSet<String>,
 }
 
 /// A JSON value, read whole. Which part's value it is, only the part that asked for it knows.
@@ -148,6 +152,7 @@ pub fn genesis<R: Recorded>(store: &str) -> Result<Stored, String> {
         }),
         refused: BTreeMap::new(),
         values: BTreeMap::new(),
+        before: BTreeSet::new(),
     })
 }
 
@@ -160,6 +165,10 @@ pub struct Server {
 }
 
 impl Server {
+    pub(crate) fn told(&self) -> &Told {
+        &self.told
+    }
+
     fn new<E: Schema, P: Proves>(objects: &Objects<E, P>) -> Result<Self, String> {
         let told = Told::new(Peer::new(objects.writer().run.name(), []));
         let says = Self::letter(&told.peer, objects)?;
@@ -210,6 +219,7 @@ impl Server {
         let refused = named_words(&answer.refused)?;
         let before = self.told.peer.clone();
         objects.take(prints.iter().map(String::as_str), refused);
+        self.told.reports(names(report), objects.held());
         self.told.peer.hear(report.clone());
         // A letter has a later place where it says something else.
         if Self::letter(&self.told.peer, objects)? != self.says {
@@ -338,12 +348,10 @@ impl<R: Recorded, P: Proves, F: Part<Event = R::Event, Value: DeserializeOwned>>
     for Shelf<R, P, Server>
 {
     /// The device computes no value.
-    fn answered(answer: &Says, reading: &str) -> Result<Option<(Heads, Option<F::Value>)>, String> {
+    fn answered(answer: &Says, reading: &str) -> Result<Option<Computed<F::Value>>, String> {
         let Says::Server(answer) = answer else {
             return Ok(None);
         };
-        let (Report::Begin { both, more, .. } | Report::Answer { both, more, .. }) =
-            &answer.letter.0.report;
         let value = answer
             .values
             .get(reading)
@@ -351,6 +359,14 @@ impl<R: Recorded, P: Proves, F: Part<Event = R::Event, Value: DeserializeOwned>>
                 serde_json::from_value(value.0.clone()).map_err(|e| format!("{reading}: {e}"))
             })
             .transpose()?;
-        Ok(Some((named(both | more), value)))
+        let before = answer.before.iter().map(|name| Hash::new(name.as_str()));
+        let before = before
+            .collect::<Result<BTreeSet<_>, _>>()
+            .map_err(|e| e.to_string())?;
+        Ok(Some(Computed {
+            heads: named(names(&answer.letter.0.report).copied()),
+            before: named(before),
+            value,
+        }))
     }
 }

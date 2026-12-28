@@ -10,7 +10,7 @@ use std::fmt::Debug;
 use std::marker::PhantomData;
 
 use crate::gap::Mark;
-use crate::replica::{Heads, Joined, Network, Store, Writes};
+use crate::replica::{Heads, Joined, Needs, Network, Store, Writes};
 
 /// Where a part lives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,6 +44,15 @@ pub trait Part {
     const WRITERS: Writers;
     fn apply(value: &mut Self::Value, event: &Self::Event);
     fn key(event: &Self::Event) -> Self::Key;
+    /// Whether `value` shows the thing `key`, so that a person who reads it can write about that thing. A tab that reads
+    /// the value from a server then holds what was written about the thing, and a write rests on it.
+    ///
+    /// Law: an event about one thing changes what is shown of no other. For `key` other than `Self::key(event)`,
+    /// `shows` after `apply(value, event)` is `shows` before it.
+    #[must_use]
+    fn shows(_value: &Self::Value, _key: &Self::Key) -> bool {
+        true
+    }
 }
 
 /// A part that holds what it was last set to.
@@ -278,8 +287,8 @@ pub trait Shared: Parts {
         from: &Holder,
         answer: &<Self::Store as Store>::Answer,
     ) -> Result<Joined, String>;
-    /// The readings to ask the server for.
-    fn readings(replica: &Self::Replica) -> Vec<String>;
+    /// What to ask a holder for.
+    fn needs(replica: &Self::Replica) -> Needs;
 }
 
 pub type Known<S> = <S as Parts>::Known;

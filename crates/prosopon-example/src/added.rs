@@ -27,6 +27,11 @@ impl Part for Added {
     }
 
     fn key(_: &Event) {}
+
+    /// A count shows no thing.
+    fn shows(_: &u64, (): &()) -> bool {
+        false
+    }
 }
 
 /// The count of tasks added, or an ellipsis while no answer has come.

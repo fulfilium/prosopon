@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use prosopon::kept::{Given, Line};
 use prosopon::{Facts, Name, Root, Thing};
-use viewtree::replica::{End, Folds, Heads, Joined, Keeps, Own, Since, Store};
+use viewtree::replica::{Answered, End, Folds, Heads, Joined, Keeps, Own, Since, Store};
 use viewtree::state::{Holder, ObjectKey, Part, Wait};
 
 /// Whether the device has a fact of the page's.
@@ -185,7 +185,7 @@ impl<P: Part<Event = S::Event>, S, F: Facts> Folds<P> for Alongside<S, F>
 where
     S: Folds<P> + Store<Letter = Vec<Given>, Answer = Line>,
 {
-    fn fold(&self) -> Result<P::Value, String> {
+    fn fold(&self) -> Result<Option<Answered<P::Value>>, String> {
         self.store.fold()
     }
 }

@@ -952,7 +952,7 @@ These figures were relayed from the application, which this paper does not read.
    `view ∘ value`, a pure function of its readings (the (d) part).
 2. **Already there.** `kit::Reading::{map, both}`; `Computes::Server { reading, newest }`; `Heard`
    and the page runtime's `Input` and `Reply`; `prodrome_json::FromJson`; `Program::subscriptions`.
-   `Syncing::Send { readings }` stays for a page with writes, which asks its readings by name.
+   `Syncing::Send { needs }` stays for a page with writes, which asks its readings by name.
 3. **Laws.** The applicative laws. `questions` maps `map` to the same set and `zip` to the union.
    `reading` asks the same questions and never shows loading for its own question once it has an
    answer or a refusal. A refusal of one path changes neither how another path's answer stands nor

@@ -1,8 +1,8 @@
 # A write that the phone keeps and signs, and that a server judges
 
 The desk of this note is a page of the example, `crates/prosopon-example/src/desk.rs`. The simulator plays it in
-`crates/simulator/tests/worlds/desk.rs`, with its laws in `crates/simulator/tests/desk.rs`. The one shelf, the
-first half of piece 1 and the pieces 0, 2, 3, 4 and 5 are written. The rest of piece 1 is not. Every law below holds today.
+`crates/simulator/tests/worlds/desk.rs`, with its laws in `crates/simulator/tests/desk.rs`. The one shelf and
+the pieces 0 to 5 are written. Every law below holds today, but law 8 for a page that is told values: see "Law 8 and values".
 
 ## The application, as it should read
 
@@ -191,24 +191,54 @@ key signed it, or when the page wrote it or its device brought it and it is not 
 
 ### 1. A write over a value
 
-The first half is done. A write rests on the heads that the value on the screen names, and on the person's own
-writes that nobody refused. An own write brings what it rests on, which the person saw when they made it. The write
-rests on nothing else that the page holds. A name in those heads that the page does not hold adds nothing to
-`deps`, because the page has no object to read there. The second half brings the objects.
+Done. A write rests on the heads that the value on the screen names, and on the person's own writes that nobody refused.
+An own write brings what it rests on, which the person saw when they made it. A page may hold the value and not the store
+that it was computed from, so the holder that gives the value has to give those objects too.
 
-The server sends, with each value, the objects beneath the heads of the entities that the value was computed from. For
-one entity these are its own stream and the genesis. The page then holds a closed part of the store. `deps_for` gives the
-same `deps` as the whole store does, and no function changes.
+> A holder that tells a page of a thing gives the whole stream of that thing, with its proofs, less what the page has.
+> It tells of the things that a value shows, and of the things that came up since the page last heard.
 
-- **Law:** a page that was told a value writes the byte-identical change that a holder of the whole store writes.
-- **What it replaces:** `Sends::Genesis`. A page of such a server seals over its own writes only, so its `deps` say that
-  it saw less than it did. No page of this repository has such a server today, only a test in `prosopon-store`.
+`Part::shows(value, key)` says which things a value shows. A count shows none, so it brings no object. A list of the open
+requests brings the streams of the open ones. A list of everything brings everything, and then the page only saves the fold.
+`tells::tell` is this rule, and the server and the thread share it.
+
+- **What a page says it needs.** `Needs` has the names of the values that it lacks, and whether it holds what is shown or
+  everything. It is computed from the parts: a page with a part that it folds (`Computes::tab()`) needs everything. The
+  server is not built for one kind of page.
+- **What came since** is what the holder took after the place that the page last heard, in the order it took it. A holder
+  numbers what it says, so no letter grows. A page without a place starts at now, and not at the beginning.
+- **`before`.** Of the things that an answer without a value tells, it names the last objects at the page's place. The page
+  counts these to what its value stands on. It could not know them: the heads of a signed store can be a snapshot, which
+  hides the last event of a thing that the page does not hold.
+- **Keys.** Who signs for whom is always told. That a key was taken back is told when it came since the page's place, and
+  not to a page that starts later, because it rests on every write of that key.
+- **Law:** a page that was told a value writes the byte-identical change that a holder of the whole store writes, about each
+  thing that the value shows. There is one exception, and it is the instant and not `deps`. A person's new write is
+  never earlier than their last one. A page whose clock is behind a write of the same person that it was not told of
+  writes the earlier instant.
+- **Law:** a page that reads shows what a page that folds shows, when both heard the same. Both laws are in
+  `crates/prosopon-store/tests/reads.rs`, for a server and for a thread, for `Session` and for `Signed`.
+- **A device with a part.** What a page that reads keeps on the device can be only a part of the store. The device's note
+  then lists those names under `part`, and not under `has`. A page that folds shows what the names under `has` give, with
+  the person's own writes: what the server had at a moment when the device had it whole. Where there was no such moment it
+  shows the own writes alone, and that it does not know the rest. When the missing objects come, it shows everything again.
+- **What a copy lost and a page was only told of.** A server that comes back from an old copy gets the lost writes from
+  whoever holds them. A page that shows only a count was not told of the objects under it, so it cannot give them back.
+  Its count then stays as it was told, until the device that wrote them meets the server.
+- **A write of another tab, for one round trip.** A page that is told values can hear from the device of a write that
+  another tab made. The value that the page has can count that write already, and the page does not know it. Then the page
+  applies the write to a value that has it, until the next answer of the server or the thread. The same happens where another
+  tab gave the server a write of this page before this page had the signature: it ends with the first answer after that.
 - **Why the proofs travel with the objects:** a page does not need them to read. It believes its server about what the
   server took, and the server gives it its code as well. They are needed on the way back. A server from an old backup is
   handed its own lost change of the amount by a phone, and only its own signature lets it believe that. So a page reads
   an object of its server that has no proof, and it keeps the proofs that come.
 - **What it costs:** about 300 bytes for each object where a name is 64. An entity with a long stream is expensive, and a
   page gets the text of each object beneath, also one that the person may not read.
+
+**Which page reads and which folds.** A page that has the device to itself folds what it lists, so it opens with no network
+and shows what it showed last. A page over a thread reads: the thread has what the device kept, and answers without a network.
+A count, or another value that shows few things of many, is read in both. The example does all three.
 
 **What the Prodrome would have to say, for names alone.** This is an extension, and nothing here works around it:
 
@@ -354,10 +384,8 @@ with values that it computed itself at what the server has. It never says that t
   thread from a server.
 - **The page keeps its own line to the device.** So a tap is kept when the thread is gone, and the pages of one tab hear of each other's
   writes in the way that two tabs do. What the device gives a page at opening is all it holds, as before.
-  The rest of piece 1 lets it give a page less.
-- **The objects cross as they do from a server.** All of them when a page opens, and after that each new one once. The page needs the
-  objects of an entity to seal a write over it. The rest of piece 1 lets a holder send fewer: those of the entities that a value was
-  computed from. That is one rule for the server and the thread, so it is not made here for the thread alone.
+- **The objects cross as they do from a server**, by the rule of piece 1. A page that reads gets those of the things that it is
+  shown, and a page that folds gets all of them when it opens. After that each new one comes once.
 - **A value crosses once.** After that the page applies the objects that came since to the value it has.
   It may do so when the part's writers commute, or when the new events rest on everything the value was computed from.
   Otherwise the value is behind and the page asks for it whole, as today. This happens for a write made at the same time as another
@@ -380,20 +408,23 @@ holder lacks. In a store of 2,000 writes, all by the person at the page, a page 
 desktop processor and outside a browser. That was 25 to 34 ms before two costs went that no reader needs: the letter to the server
 was computed about seven times in a step, and each name was spelled out by a slow function. What is left is many small walks.
 To walk only from the new names down to the old ones would save one of them, for a second way to compare two histories.
+An answer costs more than names: the server, or the thread, reads the event of each object that it holds, to find which
+objects are about the things that the page is told of.
 
 **The user.** The example, at `?page=tally`. A count and the page of tasks are two programs in one tab, over one store in a web worker.
-The thread computes the count. The page of tasks takes its objects from the thread and still folds its list itself, as it does over
-a server.
+The thread computes the count. The page of tasks reads its list from the thread too, and folds nothing. Over a
+server the same page folds its list.
 
 **What goes.** The rule that an answer without a value makes a value old. The line to the server, and its poll, in each page
-of that tab. The fold of the whole store in the page, for each part that the thread computes. The copy of the store in each page goes with the rest of piece 1. The
+of that tab. The fold of the whole store in the page, for each part that the thread computes. A page that only reads holds
+no copy of the store. The
 sketch of `Reader`, `wants` and `Closed` in `docs/threads.md`, which this does not need.
 
 **What the person sees.** Nothing new. Each state has the words it has over a server.
 
 | State | On the screen |
 | --- | --- |
-| the thread has not opened the store yet | what the device kept, as without a network |
+| the thread has not opened the store yet | the person's own writes, and "Loading…" for the rest. If there is no network either, a thread that finds the store on the device answers |
 | there is no network | what was shown last, the person's writes over it, and "not sent yet" |
 | the server refuses a write | the server's words, in each page that shows the write |
 | the thread ended | the same as no network; the host starts a new one, and the page sends its letter again |
@@ -417,7 +448,7 @@ Each is a property over any schedule of the world.
 | 3 | an answer is acted on at most once | holds, by the record of what was paid |
 | 4 | the server acts on no answer over an amount that its writer did not see | holds, because the judge reads `seen` |
 | 5 | what was taken back in time never reaches the server, and what was not does | holds; the second half is law 2. "In time" means that the device heard of it before anything else ended the wait |
-| 6 | a server back from an old backup gets the lost writes again, except those whose refusal was read | holds, for the desk's own requests too, except in the one order of piece 0 |
+| 6 | a server back from an old backup gets the lost writes again, except those whose refusal was read | holds, for the desk's own requests too, except in the one order of piece 0. Where pages only read, a lost write by somebody else about a thing that no open page shows comes back only from its writer's device |
 | 7 | where a write stands never goes backwards for one holder | holds, for one open page |
 | 8 | a page that opens with no network shows what it showed last, and the taps over it | holds, for what the device kept |
 | 9 | after a refusal that the page has read, a new answer over the amount shown is taken | holds |
@@ -436,13 +467,14 @@ if it still waits.
 - **A thread between pages and the server.** Its laws are played in a smaller world of their own,
   `crates/prosopon-store/tests/thread.rs`: two pages, a thread that stops, a network, and a server that comes back from a
   copy. The browser's scenes play the worker itself.
-- **A page that knows a value and not its store.** Every page of the world holds the whole store. It comes with piece 1.
+- **A page that knows a value and not its store.** Every page of the world holds the whole store. Its laws are played in
+  `crates/prosopon-store/tests/reads.rs`.
 
 ## Law 8 and values
 
 For a signing shelf law 8 holds, because the device has the store and the page folds it. For a page that is told values
-it fails, because no value is kept. With pieces 1 and 2 it holds for the entities that the page was told of. A value over
-many entities, such as a total, needs its last value kept beside them, and no piece here does that.
+it fails, because no value is kept: with no network such a page shows the person's own writes and "Loading…". So a page that
+must open with no network folds its list, or stands over a thread that keeps the store.
 
 ## Before a concept is added
 
@@ -535,8 +567,9 @@ root that is replaced once, a line that says what went, and a record of refusals
 6. Piece 2. Done. Users: the recipes, the example and the shared list, which keep their unsent writes. The user of
    `Shelf::comes_in` is the desk's world, on whose phone an earlier program kept a journal.
 7. Piece 5. Done. User: the example, with two pages in one tab over one store. Neither a write nor a report gives a reading the
-   whole store again. The thread computes the count, and the list is still folded in its page.
-8. The rest of piece 1. User: the example, whose server then sends values in place of its history.
+   whole store again. The thread computes the count.
+8. The rest of piece 1. Done. User: the example, at `?page=tally`. The thread computes the list too, and neither page holds the store
+   for it.
 
 Each pull request corrects `docs/shelf-holders.md` and `docs/shared-parts-inside.md` where it makes a sentence untrue.
 

@@ -76,7 +76,12 @@ fn closed(event: &Composed<Todo>) -> Option<String> {
 pub fn get(office: &Office<Tasks>, path: &str) -> Result<String, String> {
     let count = match path {
         ADDED_AT => office.read::<Added>()?,
-        HELD_AT => office.frame(&[])?.letter.0.prints.len() as u64,
+        HELD_AT => office
+            .frame(&viewtree::replica::Needs::everything())?
+            .letter
+            .0
+            .prints
+            .len() as u64,
         other => return Err(format!("no answer at {other}")),
     };
     Ok(count.to_string())
@@ -119,7 +124,10 @@ mod browser {
 
         /// What the office holds, as the frame, with no reading.
         pub fn frame(&self) -> Result<String, JsError> {
-            let frame = self.office.frame(&[]).map_err(|e| JsError::new(&e))?;
+            let frame = self
+                .office
+                .frame(&viewtree::replica::Needs::everything())
+                .map_err(|e| JsError::new(&e))?;
             serde_json::to_string(&frame).map_err(|e| JsError::new(&e.to_string()))
         }
 

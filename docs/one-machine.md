@@ -839,8 +839,8 @@ question per shared part: who computes `f`.
 
 There is no second transport. The one `Store` source of #59 and #61 already sends the writes and
 reads what the store holds after each answer. The send gains the names of the readings the page
-shows. The answer gains the value of each. `Syncing::Send { letter }` becomes
-`Syncing::Send { letter, readings }`. `Stored { letter, refused }` gains `values`. A part's `Place`
+shows, and which objects it needs with them. The answer gains the value of each. `Syncing::Send { letter }` becomes
+`Syncing::Send { letter, needs }`. `Stored { letter, refused }` gains `values`. A part's `Place`
 does not change: the notes and the counter are both `Shared("notes")`. Who computes `f` is a choice
 of the replica, made once in `Page::init`, and the page's `act` and `view` cannot tell which it is.
 
@@ -865,7 +865,7 @@ no answer.
 
 **Changes.** `KnownPart` gains `at`. `Reading<P>` of `crates/viewtree/src/page.rs` gains `at` and
 loses `settled`, because settled follows from the frontier. `Replica::read` returns the value at
-its heads, for either answer to "who computes `f`". `Syncing::Send` gains `readings`, and the
+its heads, for either answer to "who computes `f`". `Syncing::Send` gains `needs`, and the
 store's answer gains `values`.
 
 **Goes from the runtime.** `Page`'s `type Replica`, `type Slot`, `type Sub` and `subscriptions`

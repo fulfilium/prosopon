@@ -360,6 +360,7 @@ impl Writer<()> {
 pub(crate) struct Proven<E, P: Proves> {
     dag: Dag<E>,
     proof: P::Proof,
+    came: Vec<Hash>,
 }
 
 impl<E: Clone, P: Proves> Clone for Proven<E, P> {
@@ -367,6 +368,7 @@ impl<E: Clone, P: Proves> Clone for Proven<E, P> {
         Self {
             dag: self.dag.clone(),
             proof: self.proof.clone(),
+            came: self.came.clone(),
         }
     }
 }
@@ -376,11 +378,17 @@ impl<E: Schema, P: Proves> Proven<E, P> {
         Self {
             dag: Dag::from_iter([]),
             proof: P::begin::<E>(key),
+            came: Vec::new(),
         }
     }
 
     pub(crate) fn dag(&self) -> &Dag<E> {
         &self.dag
+    }
+
+    /// The names of the objects of `dag`, in the order in which it took them.
+    pub(crate) fn came(&self) -> &[Hash] {
+        &self.came
     }
 
     pub(crate) fn proof(&self) -> &P::Proof {
@@ -395,6 +403,7 @@ impl<E: Schema, P: Proves> Proven<E, P> {
     pub(crate) fn grow(&mut self, arrived: BTreeMap<Hash, Envelope<E>>) {
         let taken = self.dag.grow(arrived);
         P::grow(&mut self.proof, &self.dag, &taken);
+        self.came.extend(taken);
     }
 
     /// Adds those of `held` that `names` has and this part lacks. One whose parents are not among them waits, and

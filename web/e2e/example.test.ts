@@ -754,6 +754,7 @@ app.scene("a film that is left while it loads stops loading, and loads when the 
   const release = await app.page.holdRequests([".mp4"]);
   await openFilms("no-preference");
   await app.page.untilHeld(1);
+  await app.page.waitFor(`${videos}.length === 2`);
   await app.page.evaluate(`void (window.kept = document.querySelector("video"))`);
   await app.page.evaluate(moves(`document.querySelector("a[href='#tide']").click()`));
   assert.deepEqual(await app.page.evaluate(`[kept.hasAttribute("src"), kept.networkState]`), [false, 0], "it asks for nothing");
@@ -897,6 +898,15 @@ app.scene("both pages open without a network with what they showed last", async 
   await app.page.waitFor(`${titled("Task 3")} === 1`);
   await app.page.waitFor(tallied(3));
   await app.page.screenshot(join(SHOTS, "tally-5-no-network.png"));
+});
+
+app.scene("a page over a worker that knows nothing yet does not say that there are no tasks", async () => {
+  await atTheTally("&answer=offline");
+  await app.page.waitFor(words("Loading…"));
+  await app.page.evaluate(`new Promise((done) => setTimeout(done, 1500))`);
+  assert.equal(await app.page.evaluate(words("Loading…")), true);
+  assert.equal(await app.page.evaluate(`document.querySelector(".addtask")`), null, "a new task is named by how many there are");
+  await app.page.screenshot(join(SHOTS, "tally-7-nothing-known.png"));
 });
 
 // The Desk page. Its desk starts again at each load and has only what it asks for, so each load is also a desk that came

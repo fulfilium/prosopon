@@ -6,7 +6,7 @@ use prosopon_store::run::Run;
 use prosopon_store::server::{Server, Stored};
 use prosopon_store::shelf::Shelf;
 use viewtree::kit::button;
-use viewtree::node::block;
+use viewtree::node::{block, slot};
 use viewtree::optic::{All, Each, Then, Via};
 use viewtree::page::{Expresses, HostedPage, Writing};
 use viewtree::replica::Computes;
@@ -16,6 +16,7 @@ use viewtree::{Answer, Handle, Node, Parts, Text, view};
 use crate::added::{Added, words};
 use crate::office::ADDED;
 use crate::row::{Row, RowId, Rows, Said};
+use crate::tally::TASKS;
 use crate::tasks::{Event, Tasks, vocabulary};
 use crate::{Ask, Effect, Wire};
 
@@ -76,12 +77,25 @@ struct Seed {
     store: Stored,
     /// What this device kept of it.
     device: Device,
+    holder: Beside,
+}
+
+/// Who stands between the page and its device.
+#[derive(Debug, Clone, Copy, FromJson)]
+enum Beside {
+    /// The office. The page alone has what the device kept, so it folds the tasks, also with no network.
+    Office,
+    /// A thread, which has what the device kept and answers with no network, so the page folds nothing.
+    Thread,
 }
 
 /// How the host opens the page: the replica of the tasks, read from what the store held.
 #[derive(FromJson)]
 #[serde(try_from = "Seed")]
-pub struct Flags(Shelf<Tasks, Session, Server>);
+pub struct Flags {
+    store: Shelf<Tasks, Session, Server>,
+    holder: Beside,
+}
 
 impl TryFrom<Seed> for Flags {
     type Error = String;
@@ -92,22 +106,24 @@ impl TryFrom<Seed> for Flags {
             epoch,
             store,
             device,
+            holder,
         }: Seed,
     ) -> Result<Self, String> {
         let writer = Writer::session(run, &actor, epoch)?;
-        Shelf::open(&vocabulary()?, writer, &store, &device).map(Self)
+        let store = Shelf::open(&vocabulary()?, writer, &store, &device)?;
+        Ok(Self { store, holder })
     }
 }
 
 impl Flags {
     pub(crate) fn store(&self) -> Shelf<Tasks, Session, Server> {
-        self.0.clone()
+        self.store.clone()
     }
 }
 
 impl From<Flags> for Shelf<Tasks, Session, Server> {
-    fn from(Flags(store): Flags) -> Self {
-        store
+    fn from(flags: Flags) -> Self {
+        flags.store
     }
 }
 
@@ -136,11 +152,14 @@ impl Expresses for Example {
     }
 }
 
-/// The tab folds the tasks; the server counts the tasks added.
+/// The count of the tasks added is read from another in both cases.
 fn replica(flags: &Flags) -> StateReplica {
     StateReplica {
         store: flags.store(),
-        tasks: Computes::tab(),
+        tasks: match flags.holder {
+            Beside::Office => Computes::tab(),
+            Beside::Thread => Computes::server(TASKS),
+        },
         added: Computes::server(ADDED),
     }
 }
@@ -195,10 +214,11 @@ fn act(known: &Known<State>, act: Act) -> (Update<State>, Vec<Effect>) {
 
 fn view(known: &Known<State>) -> Node<Act> {
     let now = now(known);
+    let answered = Answered::of(&known.tasks);
     let tasks = list(
         &Then(Via::<State, StateTasks>::new(), Each::<Tasks>::new()),
         known,
-        Answered::of(&known.tasks),
+        answered,
         now,
         "tasklist",
         "No tasks yet.",
@@ -238,7 +258,8 @@ fn view(known: &Known<State>) -> Node<Act> {
         view! { Section "typeset" [block(Ask::key(known.count.value), known.count.value.to_string())] },
         view! { Section "tasks" [
             view! { P "added" [words(&known.added)] },
-            button("addtask", "Add a task", Act::AddTask),
+            // A new task is named by how many there are, so there is no button before the page knows it.
+            slot((answered == Answered::In).then(|| button("addtask", "Add a task", Act::AddTask))),
             tasks,
         ] },
         view! { Section "feed" [view! { Ul "lines" => feed }] },

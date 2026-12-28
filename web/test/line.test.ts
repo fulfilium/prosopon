@@ -52,7 +52,7 @@ const told = (texts: readonly string[]) => {
       if (holder === "Refused") holder = "Here"
     }
     letter = now
-    const next: Syncing<readonly Given[]> = holder === "Away" ? { type: "Wait" } : holder === "Refused" ? { type: "Listen" } : { type: "Send", letter: now.map(root), readings: [] }
+    const next: Syncing<readonly Given[]> = holder === "Away" ? { type: "Wait" } : holder === "Refused" ? { type: "Listen" } : { type: "Send", letter: now.map(root), needs: { readings: [], holds: "shown" } }
     // The runtime leaves a source alone that is the one before.
     if (JSON.stringify(next) === JSON.stringify(syncing)) return
     syncing = next
@@ -128,7 +128,7 @@ test("the next source has a stream of its own, and hears nothing that was posted
   const holds = line.of({ post: () => new Promise(answer => posts.push(answer)), listen: ear => (opened.push(ear), () => void (closed += 1)) }, signer)
   const heard: [number, string][] = []
   const start = (ask: number): (() => void) =>
-    holds({ type: "Send", letter: [root(`${ask}`)], readings: [] }, ask as never, input => heard.push([ask, typeOf(input)]))
+    holds({ type: "Send", letter: [root(`${ask}`)], needs: { readings: [], holds: "shown" } }, ask as never, input => heard.push([ask, typeOf(input)]))
   const stop = start(1)
   opened[0]!.opened([])
   await settled()
@@ -154,7 +154,7 @@ test("a letter to another holder carries what this device signed", async () => {
   const posts: (readonly string[])[] = []
   const holds = line.of({ post: things => (posts.push(things), Promise.resolve({ type: "Done" })), listen: ear => (ear.opened([]), () => {}) }, signer)
   const heard: unknown[] = []
-  const stop = holds({ type: "Send", letter: [root("a"), unsigned], readings: [] }, 1 as never, input => heard.push(said(input)))
+  const stop = holds({ type: "Send", letter: [root("a"), unsigned], needs: { readings: [], holds: "shown" } }, 1 as never, input => heard.push(said(input)))
   await settled()
   assert.deepEqual(posts, [["a", "(k)"]])
   assert.deepEqual(heard.at(-1), { type: "Took", things: ["a", "(k)"] })
@@ -172,7 +172,7 @@ test("this device keeps a letter before it signs it, and signs also what it had 
     }
     const signs: device.Signer = { ...signer, sign: given => (order.push("sign"), signer.sign(given)) }
     const heard: unknown[] = []
-    const stop = line.signed(kept, signs)({ type: "Send", letter: [root("a"), unsigned], readings: [] }, 1 as never, input => heard.push(said(input)))
+    const stop = line.signed(kept, signs)({ type: "Send", letter: [root("a"), unsigned], needs: { readings: [], holds: "shown" } }, 1 as never, input => heard.push(said(input)))
     await settled()
     assert.deepEqual(order, ["keep a", "sign"])
     assert.deepEqual(heard.slice(1), [{ type: "Signed", things: ["(k)"] }, keeping === "Kept" ? { type: "Took", things: ["a"] } : "Unkept"])
@@ -190,7 +190,7 @@ test("this device keeps a letter of a page that signs nothing, and says when it 
       hear: () => () => {},
     }
     const heard: unknown[] = []
-    const stop = line.kept(kept)({ type: "Send", letter: [root("a")], readings: [] }, 1 as never, input => heard.push(said(input)))
+    const stop = line.kept(kept)({ type: "Send", letter: [root("a")], needs: { readings: [], holds: "shown" } }, 1 as never, input => heard.push(said(input)))
     await settled()
     assert.deepEqual(asked, ["a"])
     assert.deepEqual(heard.at(-1), keeping === "Kept" ? { type: "Took", things: ["a"] } : "Unkept")
@@ -209,7 +209,7 @@ test("this device replaces a root also when it has no room for what it is given 
     hear: () => () => {},
   }
   const heard: unknown[] = []
-  const stop = line.signed(kept, signer)({ type: "Send", letter, readings: [] }, 1 as never, input => heard.push(said(input)))
+  const stop = line.signed(kept, signer)({ type: "Send", letter, needs: { readings: [], holds: "shown" } }, 1 as never, input => heard.push(said(input)))
   await settled()
   assert.deepEqual(asked, [replaces])
   assert.equal(heard.at(-1), "Unkept")
@@ -217,7 +217,7 @@ test("this device replaces a root also when it has no room for what it is given 
 
   const posts: (readonly string[])[] = []
   const other = line.of({ post: things => (posts.push(things), Promise.resolve({ type: "Done" })), listen: ear => (ear.opened([]), () => {}) }, signer)
-  const end = other({ type: "Send", letter, readings: [] }, 1 as never, () => {})
+  const end = other({ type: "Send", letter, needs: { readings: [], holds: "shown" } }, 1 as never, () => {})
   await settled()
   assert.deepEqual(posts, [["b"]])
   end()

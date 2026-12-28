@@ -205,7 +205,12 @@ fn open(run: Run) -> Result<Office<Items>, String> {
 
 /// The flags a tab starts from, as JSON.
 fn flags(office: &Office<Items>, who: (Run, &str, u64), kept: &Device) -> Result<String, String> {
-    serde_json::to_string(&(who, office.frame(&[])?, kept)).map_err(|error| error.to_string())
+    serde_json::to_string(&(
+        who,
+        office.frame(&viewtree::replica::Needs::everything())?,
+        kept,
+    ))
+    .map_err(|error| error.to_string())
 }
 
 #[cfg(target_arch = "wasm32")]

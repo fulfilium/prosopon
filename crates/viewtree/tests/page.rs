@@ -25,7 +25,7 @@ use viewtree::live::{self, Heard, Source, Spoken, Syncing, Undo};
 use viewtree::node::{el, text};
 use viewtree::page::{Msg, Page, Paged, Slot, Writes};
 use viewtree::program::{Covered, Hearing, Program, Whose};
-use viewtree::replica::{Computes, Network, Store as _};
+use viewtree::replica::{Computes, Holds, Needs, Network, Store as _};
 use viewtree::state::{Kept, Known, ObjectKey, Said, Set, Standing, Update, Written};
 use viewtree::{Node, Parts, Runtime, SubPatch, Tag};
 
@@ -258,7 +258,10 @@ impl Account {
         match self.record {
             Line::Here | Line::Trying => Syncing::Send {
                 letter,
-                readings: asks.then(|| TALLY.to_owned()).into_iter().collect(),
+                needs: Needs {
+                    readings: asks.then(|| TALLY.to_owned()).into_iter().collect(),
+                    holds: Holds::Everything,
+                },
             },
             Line::Refused(_) => Syncing::Listen { letter },
             Line::Away => Syncing::Wait,
@@ -326,9 +329,9 @@ proptest! {
             let msg = match &step {
                 Step::Act(act) => Msg::Act(act.clone()),
                 Step::Answer(n) => {
-                    let Some(Syncing::Send { letter, readings }) = syncing(&runtime) else { continue };
+                    let Some(Syncing::Send { letter, needs }) = syncing(&runtime) else { continue };
                     record.take(&letter[..(*n).min(letter.len())]);
-                    let answer = record.answer(&readings);
+                    let answer = record.answer(&needs.readings);
                     sent.push(answer.clone());
                     account.heard(&answer);
                     stored(Heard::Took(answer))
@@ -517,13 +520,13 @@ proptest! {
                     Msg::Undo
                 }
                 Around::Answer => {
-                    let Some(Syncing::Send { letter, readings }) = syncing(&runtime) else {
+                    let Some(Syncing::Send { letter, needs }) = syncing(&runtime) else {
                         runtime.send(stored(Heard::Online));
                         continue;
                     };
                     record.take(&letter);
                     refused = (0..rows.len()).filter(|i| rows[*i] >= REFUSED_FROM).collect();
-                    stored(Heard::Took(record.answer(&readings)))
+                    stored(Heard::Took(record.answer(&needs.readings)))
                 }
                 Around::Unreached => stored(Heard::Unreached),
             };
@@ -598,12 +601,12 @@ fn a_server_that_refuses_is_not_the_connection() {
         assert!(drawn(&runtime).contains(words));
         assert_eq!(known(&runtime).marks.network, Network::Online);
     }
-    let Some(Syncing::Send { letter, readings }) = syncing(&runtime) else {
+    let Some(Syncing::Send { letter, needs }) = syncing(&runtime) else {
         panic!("the server is asked again");
     };
     let mut record = Record::default();
     record.take(&letter);
-    runtime.send(stored(Heard::Took(record.answer(&readings))));
+    runtime.send(stored(Heard::Took(record.answer(&needs.readings))));
     assert!(!drawn(&runtime).contains(words));
 }
 
@@ -629,12 +632,12 @@ fn a_device_that_keeps_nothing_is_not_the_connection() {
         runtime.send(msg);
         assert!(drawn(&runtime).contains(full), "it is asked again");
     }
-    let Some(Syncing::Send { letter, readings }) = syncing(&runtime) else {
+    let Some(Syncing::Send { letter, needs }) = syncing(&runtime) else {
         panic!("the others are still told");
     };
     let mut record = Record::default();
     record.take(&letter);
-    runtime.send(stored(Heard::Took(record.answer(&readings))));
+    runtime.send(stored(Heard::Took(record.answer(&needs.readings))));
     assert!(!drawn(&runtime).contains(full), "the record has the writes");
 }
 

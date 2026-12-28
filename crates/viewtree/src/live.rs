@@ -40,7 +40,7 @@ use std::convert::Infallible;
 use std::marker::PhantomData;
 
 use crate::gap::{UNREAD, Unkept, offline};
-use crate::replica::{self, End, Heads, Joined, Keeps, Network, Store, Writes};
+use crate::replica::{self, End, Heads, Joined, Keeps, Needs, Network, Store, Writes};
 use crate::state::{
     Change, Holder, Known, ObjectKey, Parts, Place, Shared, Standing, Undoable, Update, Wait,
 };
@@ -51,9 +51,9 @@ use crate::subs::Subs;
 #[cfg_attr(feature = "host", derive(serde::Serialize, ts_rs::TS))]
 #[cfg_attr(feature = "host", serde(tag = "type"))]
 pub enum Syncing<L> {
-    /// Send the letter and ask for the readings; the answer has what is lacking here. A letter with no write in it is a
+    /// Send the letter and say what the page needs; the answer has what is lacking here. A letter with no write in it is a
     /// read of what the holder has, so that what other devices write is heard.
-    Send { letter: L, readings: Vec<String> },
+    Send { letter: L, needs: Needs },
     /// Send nothing, because the holder refused this letter. Hear what it brings, and ask for a try as in a `Wait`.
     Listen {
         #[cfg_attr(feature = "host", serde(skip))]
@@ -243,9 +243,9 @@ impl<W> Line<W> {
     }
 
     /// What to say to the holder there.
-    fn syncing<L>(&self, letter: L, readings: Vec<String>) -> Syncing<L> {
+    fn syncing<L>(&self, letter: L, needs: Needs) -> Syncing<L> {
         match self {
-            Self::Here | Self::Retried(_) | Self::Asked(_) => Syncing::Send { letter, readings },
+            Self::Here | Self::Retried(_) | Self::Asked(_) => Syncing::Send { letter, needs },
             Self::Rests(Fault::Refused(_)) => Syncing::Listen { letter },
             Self::Rests(Fault::Away | Fault::Garbled) => Syncing::Wait,
         }
@@ -526,8 +526,9 @@ impl<S: Store + Clone> Shared for Unread<S> {
         replica.join(from, answer)
     }
 
-    fn readings(_: &S) -> Vec<String> {
-        Vec::new()
+    /// The pages read what it holds, and it does not know what they show.
+    fn needs(_: &S) -> Needs {
+        Needs::everything()
     }
 }
 
@@ -683,8 +684,8 @@ impl<S: Shared> Running<S> {
         let tell = |(holder, letter)| {
             let syncing = match &holder {
                 // The device computes nothing.
-                Holder::Device => self.device.syncing(letter, Vec::new()),
-                Holder::Other(name) => self.other(name).syncing(letter, S::readings(&self.replica)),
+                Holder::Device => self.device.syncing(letter, Needs::default()),
+                Holder::Other(name) => self.other(name).syncing(letter, S::needs(&self.replica)),
             };
             (holder, syncing)
         };
