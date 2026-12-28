@@ -2,7 +2,7 @@
 
 This note is for whoever writes a program that has a sound, a compiler or a store beside its page. It says what such a
 program means, where it may be cut, and what crosses the cut. The newest value is built
-(`clocked::port::Tells`, and `sourcefield` uses it). The rest is a design; [the order of the work](#the-order-of-the-work) says what is left.
+(`clocked::port::Tells`, and `sourcefield` uses it), and so is `away`, which runs a function on a worker. The rest is a design; [the order of the work](#the-order-of-the-work) says what is left.
 
 The answer in three lines:
 
@@ -10,7 +10,7 @@ The answer in three lines:
 - **One piece was missing: the newest value, for a reader in another memory.** It is `Tells`, beside `Sends` in
   `clocked::port`. It took the place of `sourcefield`'s `enum Worker`.
 - The host needs no new kind of thing. A page is given a function from an ask to an answer, as `sourcefield`'s is today. That
-  function runs here or on a worker, and the program cannot tell. The script that makes it for a worker becomes one for all programs.
+  function runs here or on a worker, and the program cannot tell. `away` is the one script that makes it for a worker, for all programs.
 
 One would expect that moving a part changes when, and never what. That holds for what is *known at the end*, and not for the
 log of what crossed: a newest value skips, and how often it skips depends on the threads ([the law](#the-laws)). It also
@@ -240,6 +240,21 @@ join a (join b c) = join (join a b) c
 
 The newest needs *one writer*. With two, the same number can carry two values, and then the join depends on the order.
 
+Several writers are therefore one buffer for each writer. The state is a map from the writer to what it wrote, and two maps
+join entry by entry. No writer touches another's entry, so no lock and no order between writers is needed, and the three laws
+hold because they hold for each entry. What the reader makes of the entries (the greatest, the sum, the entry of the writer
+that goes first) is a function of the joined state. It belongs to the program and is no part of the buffer. `flooper-linux`,
+of the flooper repository, is the example: the window, the microphone and the MIDI keyboards each have their own buffer into
+the sound (`crates/flooper-linux/src/wire.rs`).
+
+A join that changes nothing should wake nobody. Today:
+
+- **It holds in `Tells`.** `due` gives no letter when the value equals the one the last answer was about.
+- **It holds only in part in `clocked::Latest`.** The `FRESH` bit lets `read` leave the slots as they are when nothing was
+  put. `put` compares nothing, so an equal value is marked fresh, and `read` does not tell its caller whether the value is new.
+- **It does not hold in `Facts::join`.** It gives the joined value and does not say whether that differs from the one before,
+  so a caller cannot stop there without a comparison of its own.
+
 It breaks at four edges. None is forced into the table:
 
 1. **A queue without numbers.** `Sends` puts no number on a value: it relies on the port, which keeps order and loses none. A
@@ -279,11 +294,11 @@ reader made it shorter. The first draft sent the newest value again to each new 
 new typesetter, for ever. So:
 
 - *The other end is a function* (a typesetter). "It could not" is an answer, and `sourcefield` has it already: `Answer::Unanswered`, one for each
-  ask that was open. For `Tells` it is an answer to that letter, so only another text goes to the next worker.
+  ask that failed. For `Tells` it is an answer to that letter, so only another text goes to the next worker.
 - *The other end holds state* (a worklet with its loops). A new end knows nothing. The program begins a new crossing and tells it from the start.
 
-A question that hangs the worker takes the open compile with it: a slow `Hover` makes a good text "it could not", until the text changes. That
-is so today. Two workers would end it, and nobody has met the case.
+A question that hangs the worker fails alone. `away` gives the worker one ask at a time, so a compile that waits behind a slow `Hover` stays
+in the page and goes to the next worker. It fails only if that worker does not load.
 
 ### 5. What is forbidden, and by what
 
@@ -370,7 +385,7 @@ for `a` is dropped, type `a` again, and nothing is due. `sourcefield` calls `com
 on its way at once. A program that cannot do so keeps each answer with the value it was about. No type holds this rule. The trial finds the fault
 in six turns. The test of `Tells` plays every order of six, and the test of `sourcefield` every order of seven, with the frame as one of them.
 
-[design-machines.md](design-machines.md) §4 says a newest value across a port is `Sends` with `N = 1`. For the *permission* that is true. Three
+`Sends` with `N = 1` gives the *permission* that a newest value needs: at most one on its way. Three
 things are missing in it: it holds no value, so somebody must remember that there is a newer one (`CompilingThenAgain`, in the old `enum Worker`); it numbers
 nothing, so the reader cannot say which value it read; and its values have a fixed length, which a text has not.
 A press in the looper stays on `Sends`.
@@ -621,7 +636,6 @@ Refused, with the form that was tried:
 1. Done: this note.
 2. Done: `Tells` and `Versioned` in `clocked::port`, with laws 2, 7 and 8 over every order of few turns; `sourcefield` on them; `enum Worker` is gone. The host still
    sends `Unanswered`, so nothing in it changed but the number in place of a text.
-   `design-machines.md` §4 has still to name `Tells` where it says `N = 1`. That file belongs to another session.
 3. Done: `away` in the place of `sourcework.client`, with the limit for loading, the end of a worker that could not load or broke, and the hold.
 4. The looper, in its repository. Piece 5, in the store, after its pieces 4 and 2, with the simulator's two ways and its move, which nothing uses before it.
 
