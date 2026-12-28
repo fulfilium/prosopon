@@ -23,7 +23,7 @@ use prosopon_store::proof::{Signed, signed, signed_by};
 use prosopon_store::run::Run;
 use prosopon_store::shelf::{Recorded, Shelf};
 use viewtree::optic::All;
-use viewtree::replica::{Folds, Store as _};
+use viewtree::replica::{Folds, Over, Store as _};
 use viewtree::state::{Holder, Part};
 use viewtree::{Node, Program};
 
@@ -118,7 +118,7 @@ impl Talk {
         let to_ada = person(pair.key(Side::Ada));
         let mut waiting = VecDeque::new();
         for n in (messages..).filter(|n| n % 2 == 1).take(WAITING) {
-            bo_side.seal(&message(n), sent(n), &bo_side.heads()?)?;
+            bo_side.seal(&message(n), sent(n), Over::Screen(&bo_side.heads()?))?;
             bo_side.sign(&bos)?;
             let things = said_to(&bo_side, &to_ada, &bos)?;
             let took = things.clone();

@@ -30,7 +30,7 @@ use prosopon_store::tells::{Readings, Sent};
 use prosopon_store::thread::Thread;
 use support::{Kind, Of, Setting, Tab, begins, keep_all, root, shelf, signature, vocabulary};
 use viewtree::live::{Heard, Live, Msg, Spoken, Syncing};
-use viewtree::replica::{Computes, Heads, Holds, Needs, Store as _, stands};
+use viewtree::replica::{Computes, Heads, Holds, Needs, Over, Store as _, stands};
 use viewtree::state::{Holder, Known, KnownPart, ObjectKey, Part, Said, Shared, Update, Writers};
 use viewtree::{Answer, Parts};
 
@@ -510,7 +510,11 @@ impl<P: Pages> World<P> {
         let done = self.act(thing, closes);
         let before = own::<P>(&self.page);
         let mut whole = self.holder(hashes(&saw), &before.iter().copied().collect());
-        let named = hash(&whole.seal(&done, self.ms, &saw).expect("seals"));
+        let named = hash(
+            &whole
+                .seal(&done, self.ms, Over::Screen(&saw))
+                .expect("seals"),
+        );
         self.page.step(Msg::Write(P::write(done), self.ms));
         let mut new = own::<P>(&self.page);
         new.retain(|name| !before.contains(name));
@@ -811,7 +815,7 @@ fn a_page_gives_its_write_once() {
     let open = Act::Open {
         words: "open".to_owned(),
     };
-    page.seal(&("eggs".to_owned(), open), 100, &Heads::new())
+    page.seal(&("eggs".to_owned(), open), 100, Over::Screen(&Heads::new()))
         .expect("seals");
     let mut gives = |page: &mut Store<Session>| {
         let (letter, told) = asks(&mut office, page);
@@ -848,7 +852,7 @@ fn a_page_told_a_count_knows_the_key_that_was_admitted() {
     let open = Act::Open {
         words: "open".to_owned(),
     };
-    page.seal(&("eggs".to_owned(), open), 100, &Heads::new())
+    page.seal(&("eggs".to_owned(), open), 100, Over::Screen(&Heads::new()))
         .expect("seals");
     let Gives::Device(given) = page.letters().expect("writes")[&Holder::Device].clone() else {
         panic!("the device is given the write");

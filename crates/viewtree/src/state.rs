@@ -10,7 +10,7 @@ use std::fmt::Debug;
 use std::marker::PhantomData;
 
 use crate::gap::Mark;
-use crate::replica::{Heads, Joined, Needs, Network, Store, Writes};
+use crate::replica::{Heads, Joined, Needs, Network, Over, Store, Writes};
 
 /// Where a part lives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,7 +70,7 @@ impl<T: Clone + Default + PartialEq + Debug> Part for Set<T> {
 }
 
 /// The name of one of the person's own writes: the store's name for the object.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ObjectKey(pub String);
 
 /// A place that takes part in a store. Each has a set of its events, and that set only grows.
@@ -154,11 +154,14 @@ impl Standing {
     }
 }
 
-/// One of the person's own writes: when it was made, in milliseconds on the page's clock, and where it stands.
+/// One of the person's own writes: when it was made, in milliseconds on the page's clock, where it stands, and the wait
+/// that it is in.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Written {
     pub at: u64,
     pub standing: Standing,
+    /// Its wait, while the person can still end that. `Msg::End(wait, End::Back)` takes back every write of the wait.
+    pub wait: Option<ObjectKey>,
 }
 
 /// What a page reads of a part. Loading is `at == None`: no page stores it.
@@ -304,7 +307,27 @@ pub trait Field<S: Parts> {
 pub trait SharedField<S: Shared>: Field<S, P: Part<Event = S::Write>> {}
 
 /// What a person's act changes, in order.
-pub struct Update<S: Parts>(pub(crate) Vec<Change<S::Event, S::Write>>);
+pub struct Update<S: Parts>(pub(crate) Changes<S>);
+
+/// The changes of an update in their order, each with the history that it is written over.
+pub(crate) type Changes<S> = Vec<(Seen, Change<<S as Parts>::Event, <S as Parts>::Write>)>;
+
+/// The history that a change is made over, if it writes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Seen {
+    Screen,
+    Named(Heads),
+}
+
+impl Seen {
+    /// What a store is asked to write over, where what the page shows stands at `screen`.
+    pub(crate) fn over<'a>(&'a self, screen: &'a Heads) -> Over<'a> {
+        match self {
+            Seen::Screen => Over::Screen(screen),
+            Seen::Named(heads) => Over::Named(heads),
+        }
+    }
+}
 
 /// One change: an event, or writes that can be undone together.
 #[derive(Debug, Clone, PartialEq)]
@@ -393,7 +416,7 @@ impl<S: Parts> Update<S> {
         Self(
             events
                 .into_iter()
-                .map(|event| Change::Event(F::put(event)))
+                .map(|event| (Seen::Screen, Change::Event(F::put(event))))
                 .collect(),
         )
     }
@@ -417,7 +440,26 @@ impl<S: Shared> Update<S> {
             return Self::none();
         }
         let words = words.into();
-        Self(vec![Change::Held(Wait { words, ms }, writes)])
+        Self(vec![(
+            Seen::Screen,
+            Change::Held(Wait { words, ms }, writes),
+        )])
+    }
+
+    /// These changes, each written over the history that `heads` name and the person's own writes, and not over what the
+    /// screen shows: a row that was drawn elsewhere is answered over what it was drawn from. Where two calls nest, the
+    /// outer one says.
+    ///
+    /// A store that does not hold one of the heads writes nothing, and the page fails as for any write that it cannot
+    /// make. So name the last writes about what the row shows, which a page that shows the row holds, also where it
+    /// holds a part of the store. A local event is made over no history, and is as before. What an Undo writes is made
+    /// over the screen, because the person sees the screen when they press it.
+    #[must_use]
+    pub fn made_over(mut self, heads: &Heads) -> Self {
+        for (seen, _) in &mut self.0 {
+            *seen = Seen::Named(heads.clone());
+        }
+        self
     }
 
     /// Writes that the page offers to undo, each with its inverse: a notice says `words` beside an Undo that writes the
@@ -433,10 +475,11 @@ impl<S: Shared> Update<S> {
         if writes.is_empty() {
             return Self::none();
         }
-        Self(vec![Change::Undoable(Undoable {
+        let undoable = Undoable {
             words: words.into(),
             writes,
             same_row: |one, other| F::P::key(one) == F::P::key(other),
-        })])
+        };
+        Self(vec![(Seen::Screen, Change::Undoable(undoable))])
     }
 }

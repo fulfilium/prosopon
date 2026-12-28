@@ -1,6 +1,6 @@
 //! The laws of `docs/one-machine.md` that hold for each part on its own, as functions a property test calls.
 
-use crate::replica::{Store, onward};
+use crate::replica::{Over, Store, onward};
 use crate::state::Part;
 
 /// Law H for a part whose value is `f` over a store: `apply(e, f(S)) == f(S with e)`. `S with e` is `store` with
@@ -16,7 +16,7 @@ pub fn lens<S: Store, P: Part<Event = S::Event>>(
     let mut applied = f(store)?;
     P::apply(&mut applied, event);
     let mut with = store.clone();
-    with.seal(event, 0, &store.heads()?)?;
+    with.seal(event, 0, Over::Screen(&store.heads()?))?;
     let folded = f(&with)?;
     if applied == folded {
         Ok(())

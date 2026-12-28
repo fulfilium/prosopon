@@ -16,6 +16,18 @@ use crate::state::{Holder, KnownPart, ObjectKey, Part, Standing, Wait, Writers, 
 /// A map from a store's name to the names of its heads.
 pub type Heads = BTreeMap<String, Vec<String>>;
 
+/// The history that a write is made over, and the person's own writes that nobody refused, with what all of these rest
+/// on. What else is held is not claimed as seen.
+#[derive(Debug, Clone, Copy)]
+pub enum Over<'a> {
+    /// What the page shows stands at these heads. A part of a store can lack some of them, and the write is then made
+    /// over what it holds of them.
+    Screen(&'a Heads),
+    /// Heads that the write names, such as those of a row that was drawn elsewhere. The store holds each in its history,
+    /// or it writes nothing.
+    Named(&'a Heads),
+}
+
 /// Whether every other holder answered the last send.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Network {
@@ -50,23 +62,21 @@ pub trait Store: Clone {
     type Letter: Clone + PartialEq;
     /// What a holder says.
     type Answer: Clone;
-    /// Writes `event` at `at` ms on the page's clock, and names the write. It is made over what the person saw: the
-    /// history that `saw` names, and their own writes that nobody refused. What those writes
-    /// rest on is seen too. What else is held is not claimed as seen.
+    /// Writes `event` at `at` ms on the page's clock over the history that `over` says, and names the write.
     ///
     /// # Errors
-    /// The event has no write the store could take.
-    fn seal(&mut self, event: &Self::Event, at: u64, saw: &Heads) -> Result<ObjectKey, String>;
+    /// The event has no write the store could take, or a head that `over` names is not in what the store holds.
+    fn seal(&mut self, event: &Self::Event, at: u64, over: Over<'_>) -> Result<ObjectKey, String>;
     /// Writes `events` as [`Store::seal`] does, and holds them back: every holder but the device hears of them when the
     /// wait is over. All of them end together, and what is given names the wait.
     ///
     /// # Errors
-    /// One of the events has no write the store could take. None of them is written.
+    /// As for [`Store::seal`]. None of them is written.
     fn hold(
         &mut self,
         events: &[Self::Event],
         at: u64,
-        saw: &Heads,
+        over: Over<'_>,
         wait: &Wait,
     ) -> Result<ObjectKey, String>;
     /// The waits that the person can still end by taking the writes back.
@@ -137,13 +147,16 @@ pub enum Since<E> {
     Unknown,
 }
 
-/// One of the person's own writes: its name, when it was sealed on the page's clock, what it says, and where it stands.
+/// One of the person's own writes: its name, when it was sealed on the page's clock, what it says, where it stands, and the
+/// wait that it is in.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Own<E> {
     pub key: ObjectKey,
     pub at: u64,
     pub event: E,
     pub standing: Standing,
+    /// The name that [`Store::waits`] lists its wait under, and none when it lists none.
+    pub wait: Option<ObjectKey>,
 }
 
 /// A store that holds the page's own facts too, which only the device is told.
@@ -375,10 +388,13 @@ impl<S: Store, P: Part<Event = S::Event>> Computes<S, P> {
         };
         let mut own: BTreeMap<P::Key, Vec<(ObjectKey, Written)>> = BTreeMap::new();
         for write in &writes.0 {
-            let (at, standing) = (write.at, write.standing.clone());
-            own.entry(P::key(&write.event))
-                .or_default()
-                .push((write.key.clone(), Written { at, standing }));
+            let written = Written {
+                at: write.at,
+                standing: write.standing.clone(),
+                wait: write.wait.clone(),
+            };
+            let row = own.entry(P::key(&write.event)).or_default();
+            row.push((write.key.clone(), written));
         }
         Ok(Reading { value, at, own })
     }

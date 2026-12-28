@@ -22,7 +22,7 @@ use prosopon_store::server::{Gives, Posted, SERVER, Says, Server, Stored, server
 use prosopon_store::shelf::{Folded, Recorded, Shelf};
 use viewtree::Parts;
 use viewtree::live::{Heard, Live, Msg, Slot, Source, Spoken, Syncing};
-use viewtree::replica::{Computes, Holds, Own, Store as _};
+use viewtree::replica::{Computes, Holds, Over, Own, Store as _};
 use viewtree::state::{Holder, ObjectKey, Part, Update, Writers};
 
 type Kind = Composed<Todo>;
@@ -212,7 +212,7 @@ proptest! {
                     let entry = format!("{thing} {words}");
                     saw.insert(entry, seen(&before, &saw));
                     let all = laptop.heads().expect("heads");
-                    laptop.seal(&((*thing).to_owned(), words), n as u64, &all).expect("seals");
+                    laptop.seal(&((*thing).to_owned(), words), n as u64, Over::Screen(&all)).expect("seals");
                     let letters = laptop.letters().expect("writes");
                     post(&mut office, server_letter(&letters[&server()]), &[]);
                     whole.join(&server(), &Says::Server(office.frame(&viewtree::replica::Needs::everything()).expect("frames"))).expect("joins");

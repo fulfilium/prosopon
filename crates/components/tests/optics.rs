@@ -148,6 +148,7 @@ fn written(at: u64, said: Said) -> Written {
             device: Kept::NotYet,
             others: BTreeMap::from([("record".to_owned(), said)]),
         },
+        wait: None,
     }
 }
 

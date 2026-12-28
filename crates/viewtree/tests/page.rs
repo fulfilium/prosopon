@@ -25,7 +25,7 @@ use viewtree::live::{self, Heard, Source, Spoken, Syncing, Undo};
 use viewtree::node::{el, text};
 use viewtree::page::{Msg, Page, Paged, Slot, Writes};
 use viewtree::program::{Covered, Hearing, Program, Whose};
-use viewtree::replica::{Computes, Holds, Needs, Network, Store as _};
+use viewtree::replica::{Computes, Holds, Needs, Network, Over, Store as _};
 use viewtree::state::{Kept, Known, ObjectKey, Said, Set, Standing, Update, Written};
 use viewtree::{Node, Parts, Runtime, SubPatch, Tag};
 
@@ -211,7 +211,15 @@ impl Account {
         let mut own: BTreeMap<K, Vec<_>> = BTreeMap::new();
         for (key, written, at) in &self.writes {
             let standing = toy::standing(self.said(key));
-            let write = (key.clone(), Written { at: *at, standing });
+            let wait = None;
+            let write = (
+                key.clone(),
+                Written {
+                    at: *at,
+                    standing,
+                    wait,
+                },
+            );
             own.entry(row(*written)).or_default().push(write);
         }
         own
@@ -456,7 +464,7 @@ proptest! {
         record.take(&entries);
         let mut held = Held::default();
         for (at, row) in own.iter().enumerate() {
-            held.seal(row, at as u64, &held.heads().expect("heads")).expect("a toy write seals");
+            held.seal(row, at as u64, Over::Screen(&held.heads().expect("heads"))).expect("a toy write seals");
         }
         let sent = held.letters().expect("a toy letter").remove(&toy::record()).expect("a letter to the record");
         record.take(&sent[..taken.min(sent.len())]);
@@ -706,6 +714,7 @@ fn a_write_that_one_holder_has_is_not_still_trying() {
         let write = Written {
             at: 0,
             standing: Standing { device, others },
+            wait: None,
         };
         Mark::of(Some(&write), Network::Online, STILL_TRYING_AFTER + 1) == Mark::StillTrying
     };

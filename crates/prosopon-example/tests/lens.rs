@@ -16,7 +16,7 @@ use prosopon_store::run::Run;
 use prosopon_store::server::{Gives, Says, Server, server};
 use prosopon_store::shelf::Shelf;
 use viewtree::laws::{lens, moves_on};
-use viewtree::replica::{Folds, Store as _};
+use viewtree::replica::{Folds, Over, Store as _};
 use viewtree::state::Part;
 
 /// When the page's clock read zero, in ms since 1970: the first moment of 2027 in UTC.
@@ -67,7 +67,7 @@ proptest! {
         let mut office = office::open(Run::from([1; 32])).expect("an office");
         let mut other = page("bea", &office);
         for (at, event) in log.iter().enumerate() {
-            other.seal(event, at as u64, &other.heads().expect("heads")).expect("a write seals");
+            other.seal(event, at as u64, Over::Screen(&other.heads().expect("heads"))).expect("a write seals");
         }
         let mut own = other.own().expect("own writes");
         own.sort_by_key(|own| own.at);
@@ -127,8 +127,12 @@ fn played(steps: Vec<(bool, bool, bool)>) -> (Vec<Page>, Page) {
             Some(Standing::Open) => Event::Take { id },
             Some(Standing::Done | Standing::Disputed) => Event::Undo { id },
         };
-        page.seal(&event, at as u64, &page.heads().expect("heads"))
-            .expect("a write seals");
+        page.seal(
+            &event,
+            at as u64,
+            Over::Screen(&page.heads().expect("heads")),
+        )
+        .expect("a write seals");
         if meets {
             for page in &mut pages {
                 meet(page, &mut office);

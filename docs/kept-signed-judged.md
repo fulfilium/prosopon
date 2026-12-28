@@ -192,7 +192,8 @@ key signed it, or when the page wrote it or its device brought it and it is not 
 ### 1. A write over a value
 
 Done. A write rests on the heads that the value on the screen names, and on the person's own writes that nobody refused.
-An own write brings what it rests on, which the person saw when they made it. A page may hold the value and not the store
+An own write brings what it rests on, which the person saw when they made it. A row that was drawn elsewhere names its own heads
+instead (`Update::made_over`). A page may hold the value and not the store
 that it was computed from, so the holder that gives the value has to give those objects too.
 
 > A holder that tells a page of a thing gives the whole stream of that thing, with its proofs, less what the page has.
@@ -323,7 +324,9 @@ new device.
 
 `Update::held(words, wait, writes)` stands beside `Update::undoable`. The page offers to take the writes back until the
 wait is over, and until then they are in no letter to `Other`, neither as objects nor under a tip of the report, and the
-device's key does not sign them.
+device's key does not sign them. So long as the offer
+can be taken back, each of its writes names it (`Written::wait`), so that a row of the page can take it back too, with
+`Msg::End(wait, End::Back)`.
 
 Two tabs share the device, so the device decides between them. What it holds for one offer is one root, the **mark**. The
 mark says how long to wait and with which words, and it rests on the writes of the offer. The writes are no roots
