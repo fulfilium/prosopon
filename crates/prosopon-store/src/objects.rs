@@ -108,34 +108,26 @@ impl<E: Schema, P: Proves> Objects<E, P> {
     /// The history as another holder may hear of it: without what waits and what nobody has signed yet, and without what
     /// rests on either.
     pub(crate) fn offered(&self) -> Cow<'_, Dag<E>> {
-        let mut without = self.unsigned.clone();
-        if !without.is_empty() {
+        let mut names = self.unsigned.clone();
+        if !names.is_empty() {
             // Another key may have signed the object that says whose this key is.
             for signed in self.held().held().filter_map(|(_, object)| signs(object)) {
-                without.remove(&signed);
+                names.remove(&signed);
             }
         }
-        without.extend(self.waits.waiting());
-        self.without(without)
+        names.extend(self.waits.waiting());
+        without(&self.history, names)
     }
 
     /// The history without what waits, and without what rests on that.
     pub(crate) fn open(&self) -> Cow<'_, Dag<E>> {
-        self.without(self.waits.waiting())
+        without(&self.history, self.waits.waiting())
     }
 
-    fn without(&self, names: BTreeSet<Hash>) -> Cow<'_, Dag<E>> {
-        if names.is_empty() {
-            return Cow::Borrowed(&self.history);
-        }
-        let mut rest = self.history.clone();
-        rest.refuse(
-            names
-                .into_iter()
-                .map(|name| (name, String::new()))
-                .collect(),
-        );
-        Cow::Owned(rest.interior())
+    /// `part`, some of the objects held, without what was refused and what rests on it.
+    pub(crate) fn taken<'a>(&self, part: &'a Dag<E>) -> Cow<'a, Dag<E>> {
+        let refused = self.refused.keys().filter(|name| part.holds(name));
+        without(part, refused.copied().collect())
     }
 
     pub(crate) fn waits(&self) -> &Waits {
@@ -638,4 +630,15 @@ fn after<E>(written: &[Written<'_, E>], ms: u64) -> Result<Datetime, String> {
 fn milliseconds(at: Datetime) -> u64 {
     let ms = prodrome::fpl::instant_of(at).and_utc().timestamp_millis();
     u64::try_from(ms).unwrap_or(0)
+}
+
+/// `dag` without `names` and what rests on them.
+fn without<E: Schema>(dag: &Dag<E>, names: BTreeSet<Hash>) -> Cow<'_, Dag<E>> {
+    if names.is_empty() {
+        return Cow::Borrowed(dag);
+    }
+    let mut rest = dag.clone();
+    let names = names.into_iter().map(|name| (name, String::new()));
+    rest.refuse(names.collect());
+    Cow::Owned(rest.interior())
 }

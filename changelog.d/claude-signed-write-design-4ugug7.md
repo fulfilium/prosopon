@@ -22,3 +22,5 @@
 - The recipes keep an unsent recipe over a reload, and say when the device keeps nothing.
 - A shelf whose objects are signed keeps a write of another actor that the device gives before its signature. It dropped the write when the two came apart, so what a page showed could depend on the order in which they arrived.
 - Breaking: `replica::Store` has `since(old, new)`, the events that the heads `new` have and `old` have not. A value that the server computed moves on by them, so a page asks for it once and not after each change. A store of your own answers `Since::Over` where each event was written over all that came before it about its thing, `Since::Apart` where one was not, and `Since::Unknown` where it holds no events to give. `viewtree::laws::moves_on` checks a part for it: call it from a property test for each part that a server computes.
+- `thread::Thread` lets several pages of a browser read one store: it has the lines to the device and to the server, and answers a page's letter as the server does, with only what the server has. A page's program stays as it is.
+- Breaking: `office::Sent` is `tells::Sent`. Write `prosopon_store::tells::Sent`.

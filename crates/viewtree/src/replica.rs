@@ -124,7 +124,8 @@ pub trait Store: Clone {
 /// The events between two heads, each after those it was made over.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Since<E> {
-    /// Each was made over everything that was written before it about the same thing.
+    /// Each was made over everything that was written before it about the same thing. Events about two things may stand
+    /// here in any order, because a part whose [`Writers`] is not `One` promises that they give the same value in either.
     Over(Vec<E>),
     /// One of them was made at the same time as another write about the same thing.
     Apart(Vec<E>),

@@ -230,6 +230,15 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
         self.objects.writer()
     }
 
+    pub(crate) fn objects(&self) -> &Objects<R::Kind, P> {
+        &self.objects
+    }
+
+    /// The objects held that the holder of this name ever reached.
+    pub(crate) fn reached_by(&self, name: &str) -> &Dag<R::Kind> {
+        self.have.get(name).unwrap_or(self.objects.none()).dag()
+    }
+
     /// The history: what is held, without what was refused and what rests on it.
     #[must_use]
     pub fn read(&self) -> History<'_, R::Kind, P> {
