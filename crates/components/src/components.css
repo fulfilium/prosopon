@@ -2472,7 +2472,7 @@ body:has(#view.tiled) {
   }
 }
 
-/* A wide window has the app's tabs on the line, and the middle stays over the middle of its panel. */
+/* A wide window has the app's tabs on the line, and the middle stays about over the middle of its panel. */
 @media (min-width: 56rem) {
   .topline > .topline-line {
     --wide: 64rem;

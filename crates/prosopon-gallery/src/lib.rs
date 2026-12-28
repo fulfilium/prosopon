@@ -193,11 +193,7 @@ impl Shown {
                 shorter: shorter.map(str::to_owned).into(),
             },
         };
-        let fold = if self.open.contains_key(&Pane::News) {
-            Fold::Open
-        } else {
-            Fold::Shut
-        };
+        let fold = Fold::of_open(self.open.contains_key(&Pane::News));
         let line = Topline::new(Pane::News.id(), news, fold, Msg::Flip(Pane::News, 0));
         match self.turned(Part::Tabs, ["Talks"]) {
             Some(words) => {

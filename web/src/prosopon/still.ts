@@ -6,7 +6,7 @@ import scroll from "./scroll"
 import stay from "./stay"
 
 export namespace still {
-  // `offset` is where the element stands on the box's content, which only a patch moves; `top` is where it shows.
+  // `offset` is where the element stands on the box's content, which only a patch moves, except where it sticks to an edge; `top` is where it shows.
   export type Seen = { readonly node: Element; readonly top: number; readonly offset: number }
 
   // Only an element the painter drew has an id; foreign parts and the host's own notices have none.

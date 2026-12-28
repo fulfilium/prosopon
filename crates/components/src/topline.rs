@@ -40,13 +40,6 @@ impl News {
         };
         Shows::drawn(self.longest(), vec![drawn])
     }
-
-    fn class(&self) -> &'static str {
-        match self {
-            Self::Quiet(_) => "tap fold news quiet",
-            Self::Said { .. } => "tap fold news",
-        }
-    }
 }
 
 /// A form, and before it the room where the shorter ones stand when the line does not hold it (`components.css`).
@@ -125,7 +118,7 @@ impl<A: Clone + 'static> Topline<A> {
         let body_id = format!("{}-body", self.layer.0);
         let shows = self.news.shows();
         let middle = Disclosure::new(shows.clone(), self.fold, &body_id)
-            .button(self.news.class(), self.flip.clone())
+            .button("tap fold news", self.flip.clone())
             .child(shows.nodes())
             .node();
         let words = self.news.longest();
