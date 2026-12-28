@@ -193,6 +193,9 @@ pub enum Newest<V> {
     Behind(Answered<V>),
 }
 
+/// How a store gives a part's value from what the tab holds, as [`Folds::fold`].
+type Folding<S, V> = fn(&S) -> Result<Option<Answered<V>>, String>;
+
 /// How a store finds the answer to one reading in what the store of record sent.
 type Answering<S, V> = fn(&<S as Store>::Answer, &str) -> Result<Option<Computed<V>>, String>;
 
@@ -256,9 +259,7 @@ impl Needs {
 /// Who computes a shared part's `f`, chosen once when the page starts.
 pub enum Computes<S: Store, P: Part<Event = S::Event>> {
     /// The tab folds what it holds.
-    Tab {
-        fold: fn(&S) -> Result<Option<Answered<P::Value>>, String>,
-    },
+    Tab { fold: Folding<S, P::Value> },
     /// The server answers the reading of this name, and the tab keeps the newest answer.
     Server {
         reading: &'static str,

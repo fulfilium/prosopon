@@ -485,7 +485,7 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
             let has = &told.whole() - &told.keeps.has;
             let part = &told.part - &told.keeps.part;
             let has = (!has.is_empty()).then(|| Note::Has(by.clone(), has));
-            let part = (!part.is_empty()).then(|| Note::Part(by, part));
+            let part = (!part.is_empty()).then_some(Note::Part(by, part));
             has.into_iter().chain(part).map(|note| note.thing())
         });
         let refused = self.objects.refused().iter();
