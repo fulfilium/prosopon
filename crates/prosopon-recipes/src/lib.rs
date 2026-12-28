@@ -19,7 +19,7 @@ use components::{
 use prodrome::schema::headed::Constructors;
 use prodrome_json::FromJson;
 use prosopon::never::Never;
-use prosopon::{Keeping, Reply, ToastKind};
+use prosopon::{Device, Keeping, Reply, ToastKind};
 use prosopon_store::proof::{Session, Writer};
 use prosopon_store::run::Run;
 use prosopon_store::server::{Server, Stored};
@@ -156,6 +156,8 @@ pub struct Flags {
     pub standing: String,
     /// What the box holds as it opened.
     pub store: Stored,
+    /// What the device kept of the box.
+    pub device: Device,
 }
 
 type Effect = prosopon::Effect<Ask, (), Never>;
@@ -581,8 +583,14 @@ fn one(known: &Known<Recipes>, id: &str, recipe: &Recipe, over: &Over) -> Node<A
 
 impl Writes for Recipes {
     fn replica(flags: &Flags) -> <Self as Shared>::Replica {
-        let shelf = Writer::session(flags.run, &flags.actor, flags.epoch)
-            .and_then(|writer| Shelf::open(&Constructors::default(), writer, &flags.store));
+        let shelf = Writer::session(flags.run, &flags.actor, flags.epoch).and_then(|writer| {
+            Shelf::open(
+                &Constructors::default(),
+                writer,
+                &flags.store,
+                &flags.device,
+            )
+        });
         RecipesReplica {
             store: shelf.expect("the page's own objects"),
             book: Computes::tab(),
@@ -660,38 +668,23 @@ viewtree::export_element!(RecipesPage = viewtree::page::Paged<Recipes>);
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub struct RecipesOffice {
     office: prosopon_store::office::Office<Book>,
-    standing: &'static str,
     /// The person who is signed in at the tab.
     actor: Actor,
-}
-
-/// Reads JSON from the page's script.
-#[cfg(target_arch = "wasm32")]
-fn told<T: FromJson>(json: &str) -> Result<T, String> {
-    prodrome_json::from_str(json).map_err(|error| error.to_string())
-}
-
-#[cfg(target_arch = "wasm32")]
-fn json(value: &impl Serialize) -> Result<String, String> {
-    serde_json::to_string(value).map_err(|error| error.to_string())
 }
 
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
 impl RecipesOffice {
-    /// The box over `device`, which is what the device of `actor` held when the page opened.
+    /// The box, for the page of `actor`.
     #[wasm_bindgen(constructor)]
-    pub fn open(run: &str, actor: &str, device: &str) -> Result<RecipesOffice, String> {
-        let actor = Actor::new(actor).map_err(|error| error.to_string())?;
-        let device: prosopon::Device = told(device)?;
+    pub fn open(run: &str, actor: &str) -> Result<RecipesOffice, String> {
         Ok(RecipesOffice {
-            office: office::open(run.parse()?, &actor, device.things())?,
-            standing: office::standing(&device),
-            actor,
+            office: office::open(run.parse()?)?,
+            actor: Actor::new(actor).map_err(|error| error.to_string())?,
         })
     }
 
-    /// The box, which refuses to remove a recipe.
+    /// The box, which refuses each write.
     #[must_use]
     pub fn keeping(self) -> RecipesOffice {
         RecipesOffice {
@@ -702,43 +695,21 @@ impl RecipesOffice {
         }
     }
 
-    /// The flags of a tab.
-    pub fn flags(&self, run: &str, epoch: u64) -> Result<String, String> {
-        json(&Flags {
+    /// The flags of a tab over `device`, which is what the device held when the page opened.
+    pub fn flags(&self, run: &str, epoch: u64, device: &str) -> Result<String, String> {
+        let device: Device = prodrome_json::from_str(device).map_err(|error| error.to_string())?;
+        let flags = Flags {
             actor: self.actor.to_string(),
             run: run.parse()?,
             epoch,
-            standing: self.standing.to_owned(),
+            standing: office::standing(&device).to_owned(),
             store: self.office.frame(&[])?,
-        })
-    }
-
-    /// What to keep of a send: each fact as a root, since none is ever replaced.
-    pub fn roots(&self, body: &str) -> Result<String, String> {
-        let sent = prosopon_store::office::Sent::read(body)?;
-        let things = office::things(sent.prints());
-        json(
-            &things
-                .into_iter()
-                .map(|thing| prosopon::Root::of(viewtree::Whose::Person, thing))
-                .collect::<Vec<_>>(),
-        )
-    }
-
-    /// Takes what the device keeps.
-    pub fn receive(&mut self, things: &str) -> Result<(), String> {
-        self.office.receive(
-            &self.actor,
-            office::texts(&told::<Vec<prosopon::Thing>>(things)?)?,
-        )
+            device,
+        };
+        serde_json::to_string(&flags).map_err(|error| error.to_string())
     }
 
     pub fn send(&mut self, body: &str) -> Result<String, String> {
         self.office.send(&self.actor, body)
-    }
-
-    /// Answers a send that was not kept.
-    pub fn refuse(&self, body: &str, why: &str) -> Result<String, String> {
-        self.office.refuse(body, told::<Unkept>(why)?.words())
     }
 }

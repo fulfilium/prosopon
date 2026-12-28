@@ -24,7 +24,7 @@ impl Browser {
             .expect("a store")
             .frame(&[])
             .expect("a frame");
-        let flags = json!({"run": Run::from([2; 32]), "actor": "ada", "epoch": 1_800_000_000_000_u64, "store": store});
+        let flags = json!({"run": Run::from([2; 32]), "actor": "ada", "epoch": 1_800_000_000_000_u64, "store": store, "device": {"type": "Barred"}});
         let (host, first) = Host::<ExampleProgram>::start(&flags.to_string()).expect("flags");
         let mut browser = Self {
             host,

@@ -1,5 +1,5 @@
-//! A shopping list that the people who share it keep together: its record, its page and the store of
-//! record a demo page holds. The store refuses to take milk off, so the refused row can be seen.
+//! A shopping list that several people keep: its record, its page and the store of record a demo page
+//! holds. The store refuses to take milk off, so the refused row can be seen.
 
 use std::num::NonZeroU32;
 
@@ -10,6 +10,7 @@ use components::{
 use prodrome::literal::codec::Literal;
 use prodrome::schema::Schema;
 use prodrome::schema::headed::{Constructors, Event};
+use prosopon::Device;
 use prosopon::never::Never;
 use prosopon_store::office::{Asks, Office};
 use prosopon_store::proof::{Session, Writer};
@@ -24,7 +25,7 @@ use viewtree::replica::Computes;
 use viewtree::state::{Known, Set, Shared, Update};
 use viewtree::{Node, Parts};
 
-// The record: what the list keeps under each thing's name, and how a store writes it.
+// The record: what the list keeps under each name, and how a store writes it.
 
 #[derive(Clone, Debug, PartialEq, Literal, Hash)]
 struct Count {
@@ -43,10 +44,7 @@ type Items = Records<Count>;
 // The page. `shared` is stored and others write it, `view` is this tab's own.
 
 #[derive(Parts)]
-#[expect(
-    dead_code,
-    reason = "a struct of parts names them; it is never a value"
-)]
+#[expect(dead_code, reason = "it names the parts and is never a value")]
 #[store(Shelf<Items, Session, Server>)]
 struct Shop {
     #[place(shared = "items")]
@@ -62,8 +60,8 @@ enum Act {
     Remove(String),
 }
 
-/// Who writes, the number of this opening of the page, and the objects the store holds.
-type Flags = (Run, String, u64, Stored);
+/// Who writes in which opening of the page, what the store holds, and what the device kept.
+type Flags = ((Run, String, u64), Stored, Device);
 
 type Effect = prosopon::Effect<Never, (), Never>;
 
@@ -83,8 +81,7 @@ impl Page for Shop {
             Act::Heard(Heard::Typed(Typed(words))) => Shop::draft(words),
             Act::Heard(_) => Update::none(),
             Act::Add if draft.is_empty() => Update::none(),
-            // A write to the shared part: the runtime applies it at once and sends it. A name already on the list
-            // is one more of it.
+            // A write to the shared part: it takes at once, and the runtime keeps and sends it.
             Act::Add => {
                 let had = known.items.value.get(draft);
                 let count = had.map_or(NonZeroU32::MIN, |had| had.count.saturating_add(1));
@@ -109,19 +106,15 @@ impl Page for Shop {
     }
 
     fn view(known: &Known<Shop>) -> Node<Act> {
-        let draft = Field::new(
-            "draft",
-            "Buy",
-            Keyed::Line { most: None },
-            known.draft.value.as_str(),
-        );
-        let add = if known.draft.value.trim().is_empty() {
+        let typed = known.draft.value.as_str();
+        let draft = Field::new("draft", "Buy", Keyed::Line { most: None }, typed);
+        let add = if typed.trim().is_empty() {
             button_unavailable("Add", "Write something first")
         } else {
             button("Add", Go::Act(Act::Add))
         };
-        // `Each` over the part gives each row its mark, so a refused write says the store's words on its row. It
-        // is not in the value: a refused new name has no row.
+        // `Each` gives each row its mark, so a refused write says the store's words on its row. A refused new name
+        // has no row.
         let rows = list(
             &Each::<Items>::new(),
             &known.items,
@@ -149,9 +142,9 @@ impl Page for Shop {
 }
 
 impl Writes for Shop {
-    fn replica((run, actor, epoch, store): &Flags) -> <Self as Shared>::Replica {
+    fn replica(((run, actor, epoch), store, device): &Flags) -> <Self as Shared>::Replica {
         let shelf = Writer::session(*run, actor, *epoch)
-            .and_then(|writer| Shelf::open(&Constructors::default(), writer, store));
+            .and_then(|writer| Shelf::open(&Constructors::default(), writer, store, device));
         ShopReplica {
             store: shelf.expect("the page's own objects"),
             items: Computes::tab(),
@@ -163,7 +156,7 @@ impl Writes for Shop {
     }
 }
 
-// What the browser and the page say to each other. This page asks nothing of the host.
+// This page asks nothing of the host, and the host tells it nothing.
 
 impl HostedPage for Shop {
     type Told = prosopon::Effect<Handle, (), Never>;
@@ -187,7 +180,7 @@ impl HostedPage for Shop {
 #[cfg(target_arch = "wasm32")]
 viewtree::export_element!(ShopPage = viewtree::page::Paged<Shop>);
 
-// The store of record, held by the page for a demo. A server holds the same `Office`.
+// The demo's store of record. A server holds the same `Office`.
 
 fn keeps_milk(event: &Event<Entry<Count>>) -> Option<String> {
     (event.key() == "milk" && *event.body() == Entry::Remove)
@@ -211,9 +204,8 @@ fn open(run: Run) -> Result<Office<Items>, String> {
 }
 
 /// The flags a tab starts from, as JSON.
-fn flags(office: &Office<Items>, run: Run, actor: &str, epoch: u64) -> Result<String, String> {
-    serde_json::to_string(&(run, actor, epoch, office.frame(&[])?))
-        .map_err(|error| error.to_string())
+fn flags(office: &Office<Items>, who: (Run, &str, u64), kept: &Device) -> Result<String, String> {
+    serde_json::to_string(&(who, office.frame(&[])?, kept)).map_err(|error| error.to_string())
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -228,8 +220,10 @@ impl ShopOffice {
         open(run.parse()?).map(ShopOffice)
     }
 
-    pub fn flags(&self, run: &str, actor: &str, epoch: u32) -> Result<String, String> {
-        flags(&self.0, run.parse()?, actor, u64::from(epoch))
+    /// `kept` is what this device held for the person who is signed in.
+    pub fn flags(&self, run: &str, actor: &str, epoch: u32, kept: &str) -> Result<String, String> {
+        let kept = prodrome_json::from_str(kept).map_err(|error| error.to_string())?;
+        flags(&self.0, (run.parse()?, actor, epoch.into()), &kept)
     }
 
     /// `actor` is who is signed in.
@@ -241,9 +235,8 @@ impl ShopOffice {
 
 fn main() -> Result<(), String> {
     let office = open(Run::from([1; 32]))?;
-    let started = flags(&office, Run::from([2; 32]), "ada", 1)?;
+    let started = flags(&office, (Run::from([2; 32]), "ada", 1), &Device::Barred)?;
     assert!(started.contains("milk"));
-    let (acts, effects) = Shop::init(serde_json::from_str(&started).map_err(|e| e.to_string())?);
-    assert!(acts.is_empty() && effects.is_empty());
+    Shop::replica(&prodrome_json::from_str(&started).map_err(|error| error.to_string())?);
     Ok(())
 }

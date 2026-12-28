@@ -8,14 +8,15 @@ use prodrome::event::Hash;
 use prodrome::sign::Secret;
 use prosopon::{Device, Given, Never, Thing, Unsigned};
 use prosopon_example::desk::{
-    Act, Answering, Asked, Backup, Closed, Counter, Desk, Machine, Says, Till,
+    Act, Answering, Asked, Backup, Closed, Counter, Desk, Machine, Opening, Says, Till,
 };
-use prosopon_store::office::Verdict;
+use prosopon_store::office::{Record, Verdict};
 use prosopon_store::proof::signed;
 use prosopon_store::run::Run;
 use prosopon_store::server::Gives;
+use prosopon_store::shelf::CameIn;
 use serde_json::json;
-use simulator::{Deed, Listening, Listens, Mail, Model, Pushed, Request, Served, World};
+use simulator::{Deed, Listening, Listens, Mail, Model, Pushed, Request, Served, System, World};
 use viewtree::live::{Source, Syncing, Telling};
 use viewtree::page::{Msg, Paged};
 use viewtree::state::KnownPart;
@@ -27,6 +28,9 @@ pub enum Who {
     /// A second tab of the phone.
     Tab,
     Laptop,
+    /// Bo, who signs in on the phone when Ada has signed out. The desk knows Bo by the laptop's name. The host opens
+    /// another device store for Bo, which has another key.
+    Bo,
 }
 
 pub const PLACES: &[Who] = &[Who::Phone, Who::Tab, Who::Laptop];
@@ -36,21 +40,23 @@ impl Who {
         match self {
             Who::Phone | Who::Tab => Who::Phone,
             Who::Laptop => Who::Laptop,
+            Who::Bo => Who::Bo,
         }
     }
 
     const fn machine(self) -> Machine {
         match self {
             Who::Phone | Who::Tab => Machine::Phone,
-            Who::Laptop => Machine::Laptop,
+            Who::Laptop | Who::Bo => Machine::Laptop,
         }
     }
 
     /// The key that the device of this place holds.
     fn secret(self) -> Secret {
-        let seed = match self.machine() {
-            Machine::Phone => "b",
-            Machine::Laptop => "c",
+        let seed = match self {
+            Who::Phone | Who::Tab => "b",
+            Who::Laptop => "c",
+            Who::Bo => "d",
         };
         Secret::new(&seed.repeat(64)).expect("64 hex digits")
     }
@@ -265,6 +271,15 @@ impl World for Server {
         }
         Vec::new()
     }
+}
+
+/// What of the journal that an earlier program kept on the device of `who` comes in to the page that opens there.
+pub fn comes_in(system: &System<Server>, who: Who, journal: &Record) -> CameIn {
+    let flags = system
+        .world()
+        .flags(who, &system.held(who), system.now(), 0);
+    let opening: Opening = prodrome_json::from_str(&flags).expect("flags that read");
+    opening.comes_in(journal).expect("a journal that reads")
 }
 
 /// The requests that the page of a model has.

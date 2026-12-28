@@ -448,6 +448,7 @@ dependencies = [
  "clocked",
  "partnames",
  "prodrome-core",
+ "prodrome-json",
  "prodrome-wasm-exports",
  "proptest",
  "prosopon",

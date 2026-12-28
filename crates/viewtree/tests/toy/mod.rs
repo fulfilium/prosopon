@@ -236,8 +236,11 @@ impl Folds<Marks> for Held {
 }
 
 impl Answers<Tally> for Held {
-    fn answered(answer: &Answer, reading: &str) -> Result<(Heads, Option<u64>), String> {
-        Ok((chain(&answer.log), answer.values.get(reading).copied()))
+    fn answered(answer: &Answer, reading: &str) -> Result<Option<(Heads, Option<u64>)>, String> {
+        Ok(Some((
+            chain(&answer.log),
+            answer.values.get(reading).copied(),
+        )))
     }
 }
 

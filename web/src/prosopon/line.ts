@@ -2,7 +2,7 @@
 // another person's program behind a relay. It keeps one stream open for as long as the program has something to say to the
 // holder or to hear from it, posts the things of each letter over it, and answers with `Line` of `crates/prosopon/src/kept.rs`.
 
-import type { Given, Line, Name, Root, Thing } from "../wire/generated/prosopon"
+import type { Given, Keeping, Line, Name, Root, Thing } from "../wire/generated/prosopon"
 import type { Handle, Unkept, Whose } from "../wire/generated/viewtree"
 import type device from "./device"
 import sources from "./sources"
@@ -36,6 +36,8 @@ export namespace line {
   // What became of a letter: what the holder has of it if the post is done, and what this device signed of it.
   type Sent<No> = { readonly posted: Posted<No>; readonly things: readonly Thing[]; readonly signed: readonly Thing[] }
   type Holder<No> = { readonly send: (letter: readonly Given[]) => Promise<Sent<No>>; readonly listen: (ear: Own) => () => void }
+
+  type Keeps = Pick<device.T, "held" | "replace" | "hear"> & { readonly keep: (roots: readonly Root[]) => Promise<Keeping> }
 
   type Told = { readonly letter: readonly Given[]; readonly ask: Handle; readonly send: (input: sources.Stored) => void }
 
@@ -134,7 +136,7 @@ export namespace line {
   // This device as a holder. What it keeps comes at each opening, and then what another tab kept. It keeps first and signs
   // after, because the page may close between the two: an unsigned write that is kept is signed by the next page. It signs
   // also what it had no room for.
-  export const kept = (device_: Pick<device.T, "held" | "keep" | "replace" | "hear">, signer: device.Signer): sources.Holds<readonly Given[]> =>
+  const keeping = (device_: Keeps, signs: (letter: readonly Given[]) => readonly Promise<Thing>[]): sources.Holds<readonly Given[]> =>
     over<NotKept>({
       send: async letter => {
         const roots: Root[] = letter.filter(given => given.type === "Root")
@@ -142,9 +144,9 @@ export namespace line {
         const keeps = device_.keep(roots)
         const replaced = await device_.replace(letter.filter(given => given.type === "Replace"))
         const kept = await keeps
-        const keeping = kept === "Kept" ? replaced : kept
-        const signed = await Promise.all(letter.filter(given => given.type === "Unsigned").map(signer.sign))
-        return { posted: keeping === "Kept" ? { type: "Done" } : { type: "Unkept", why: keeping }, things: roots.map(({ thing }) => thing.thing), signed }
+        const done = kept === "Kept" ? replaced : kept
+        const signed = await Promise.all(signs(letter))
+        return { posted: done === "Kept" ? { type: "Done" } : { type: "Unkept", why: done }, things: roots.map(({ thing }) => thing.thing), signed }
       },
       listen: ({ opened, heard, gone }) => {
         opened(device_.held.type === "Barred" ? [] : device_.held.things)
@@ -154,5 +156,15 @@ export namespace line {
         })
       },
     })
+
+  // A letter of a page whose session says who writes, so that it asks for no signature.
+  export type Said = Exclude<Given, { readonly type: "Unsigned" }>
+
+  // The device of such a page.
+  export const kept = (device_: Keeps): sources.Holds<readonly Said[]> => keeping(device_, () => [])
+
+  // The device of a page that proves its writes with the device's key.
+  export const signed = (device_: Keeps, signer: device.Signer): sources.Holds<readonly Given[]> =>
+    keeping(device_, letter => letter.filter(given => given.type === "Unsigned").map(signer.sign))
 }
 export default line

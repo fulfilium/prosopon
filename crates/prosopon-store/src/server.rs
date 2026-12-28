@@ -13,14 +13,14 @@ use prodrome::genesis::mk_genesis;
 use prodrome::schema::Schema;
 use prodrome_json::FromJson;
 use prodrome_json::{At as Json, Refused};
-use prosopon::kept::{Given, Line};
+use prosopon::kept::{Device, Given, Line};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use viewtree::replica::{Answers, Heads, Joined};
+use viewtree::replica::{Answers, Heads, Joined, Store as _};
 use viewtree::state::{Holder, Part};
 
 use crate::objects::Objects;
-use crate::proof::{Proves, Session, Signed, Writer};
+use crate::proof::{Proves, Writer};
 use crate::shelf::{Believes, Heard, Recorded, Shelf, Told, named};
 
 /// The holder that judges what the shelf writes.
@@ -209,55 +209,7 @@ impl Server {
     }
 }
 
-/// The browser keeps nothing: a write that no key proves would be sent by the next person who signs in.
-impl Believes<Session> for Server {
-    type Letter = Posted;
-    type Answer = Stored;
-    type Theirs = Stored;
-
-    fn holders(&self) -> impl Iterator<Item = (String, &Told)> {
-        self.as_holder()
-    }
-
-    fn holder(&mut self, name: &str) -> Option<&mut Told> {
-        self.named(name)
-    }
-
-    fn letters<E: Schema>(
-        &self,
-        objects: &Objects<E, Session>,
-        _: impl FnOnce() -> Vec<Given>,
-    ) -> Result<BTreeMap<Holder, Posted>, String> {
-        Ok([(server(), self.letter(objects)?)].into())
-    }
-
-    fn gives(Posted(letter): &Posted) -> bool {
-        !letter.prints.is_empty()
-    }
-
-    fn heard<'a>(_: &Holder, answer: &'a Stored) -> Heard<'a, Stored> {
-        Heard::Other(answer)
-    }
-
-    fn change<E: Schema>(
-        &mut self,
-        objects: &mut Objects<E, Session>,
-        change: impl FnOnce(&mut Self, &mut Objects<E, Session>),
-    ) -> Result<(), String> {
-        self.over(objects, change)
-    }
-
-    fn join<E: Schema>(
-        &mut self,
-        objects: &mut Objects<E, Session>,
-        _: &Holder,
-        answer: &Stored,
-    ) -> Result<Joined, String> {
-        self.hear(objects, answer)
-    }
-}
-
-/// What a page whose writes are signed gives a holder.
+/// What a page gives a holder.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum Gives {
@@ -266,7 +218,7 @@ pub enum Gives {
     Server(Posted),
 }
 
-/// What a holder of such a page says.
+/// What a holder says.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum Says {
@@ -282,8 +234,9 @@ impl FromJson for Says {
     }
 }
 
-/// The browser keeps every object, and what the server said of them.
-impl Believes<Signed> for Server {
+/// The device keeps every object, and what the server said of them. A page that nobody signs for has its device as a holder
+/// too, so what the device keeps is one person's: the host opens another store for another person.
+impl<P: Proves> Believes<P> for Server {
     type Letter = Gives;
     type Answer = Says;
     type Theirs = Stored;
@@ -298,7 +251,7 @@ impl Believes<Signed> for Server {
 
     fn letters<E: Schema>(
         &self,
-        objects: &Objects<E, Signed>,
+        objects: &Objects<E, P>,
         device: impl FnOnce() -> Vec<Given>,
     ) -> Result<BTreeMap<Holder, Gives>, String> {
         Ok([
@@ -324,15 +277,15 @@ impl Believes<Signed> for Server {
 
     fn change<E: Schema>(
         &mut self,
-        objects: &mut Objects<E, Signed>,
-        change: impl FnOnce(&mut Self, &mut Objects<E, Signed>),
+        objects: &mut Objects<E, P>,
+        change: impl FnOnce(&mut Self, &mut Objects<E, P>),
     ) -> Result<(), String> {
         self.over(objects, change)
     }
 
     fn join<E: Schema>(
         &mut self,
-        objects: &mut Objects<E, Signed>,
+        objects: &mut Objects<E, P>,
         _: &Holder,
         answer: &Stored,
     ) -> Result<Joined, String> {
@@ -340,11 +293,9 @@ impl Believes<Signed> for Server {
     }
 }
 
-impl<R: Recorded, P: Proves> Shelf<R, P, Server>
-where
-    Server: Believes<P, Theirs = Stored>,
-{
-    /// The store that `opening`, an answer of the server or [`genesis`], begins. The writes are `writer`'s.
+impl<R: Recorded, P: Proves> Shelf<R, P, Server> {
+    /// The store that `opening`, an answer of the server or [`genesis`], begins, with what `device` kept of it. The writes
+    /// are `writer`'s. A history that began again is another store, so what the device kept of the older one stays there.
     ///
     /// # Errors
     /// The opening does not have one genesis, or has an object with no honest reading.
@@ -352,6 +303,7 @@ where
         vocabulary: &<R::Kind as Schema>::Vocabulary,
         writer: Writer<P::Key>,
         opening: &Stored,
+        device: &Device,
     ) -> Result<Self, String> {
         let prints = opening.letter.0.prints.iter().map(String::as_str);
         let begun = Dag::<R::Kind>::from_texts(vocabulary, prints).geneses();
@@ -363,29 +315,29 @@ where
         let objects = Objects::new(vocabulary.clone(), writer, genesis);
         let mut shelf = Self::of(objects, end);
         shelf.hear(&server(), opening)?;
+        let things = device.things().to_vec();
+        shelf.join(&Holder::Device, &Says::Device(Line::Opened { things }))?;
         Ok(shelf)
     }
 }
 
-/// Which history the server computed the value of `reading` over, and the value.
-pub(crate) fn computed<V: DeserializeOwned>(
-    answer: &Stored,
-    reading: &str,
-) -> Result<(Heads, Option<V>), String> {
-    let (Report::Begin { both, more, .. } | Report::Answer { both, more, .. }) =
-        &answer.letter.0.report;
-    let value = answer
-        .values
-        .get(reading)
-        .map(|value| serde_json::from_value(value.0.clone()).map_err(|e| format!("{reading}: {e}")))
-        .transpose()?;
-    Ok((named(both | more), value))
-}
-
-impl<R: Recorded, F: Part<Event = R::Event, Value: DeserializeOwned>> Answers<F>
-    for Shelf<R, Session, Server>
+impl<R: Recorded, P: Proves, F: Part<Event = R::Event, Value: DeserializeOwned>> Answers<F>
+    for Shelf<R, P, Server>
 {
-    fn answered(answer: &Stored, reading: &str) -> Result<(Heads, Option<F::Value>), String> {
-        computed(answer, reading)
+    /// The device computes no value.
+    fn answered(answer: &Says, reading: &str) -> Result<Option<(Heads, Option<F::Value>)>, String> {
+        let Says::Server(answer) = answer else {
+            return Ok(None);
+        };
+        let (Report::Begin { both, more, .. } | Report::Answer { both, more, .. }) =
+            &answer.letter.0.report;
+        let value = answer
+            .values
+            .get(reading)
+            .map(|value| {
+                serde_json::from_value(value.0.clone()).map_err(|e| format!("{reading}: {e}"))
+            })
+            .transpose()?;
+        Ok(Some((named(both | more), value)))
     }
 }
