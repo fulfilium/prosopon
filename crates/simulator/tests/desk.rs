@@ -8,11 +8,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use desk::Do::{Answers, TakesBack};
 use desk::Happen::{Admits, Asks, Restores, Saves, Sets};
 use desk::Who::{Laptop, Phone, Tab};
-use desk::{PLACES, Server, WAIT, Who, shown};
+use desk::{PLACES, Server, Who, shown};
 use prodrome::event::Hash;
 use proptest::prelude::*;
-use prosopon_example::desk::Says::{No, Nothing, Yes};
-use prosopon_example::desk::UNKNOWN;
+use prosopon::Keeping;
+use prosopon_example::desk::Says::{No, Yes};
+use prosopon_example::desk::{UNKNOWN, WAIT};
 use prosopon_store::office::Verdict;
 use prosopon_store::server::SERVER;
 use simulator::prelude::*;
@@ -25,7 +26,7 @@ type Schedule = Vec<MoveOf<Server>>;
 fn any() -> impl Strategy<Value = Schedule> {
     let id = || prop::sample::select(&["rent", "tea"] as &'static [_]);
     let does = prop_oneof![
-        4 => (id(), prop::sample::select(&[Yes, No, Nothing] as &'static [_]))
+        4 => (id(), prop::sample::select(&[Yes, No] as &'static [_]))
             .prop_map(|(id, says)| Answers(id, says)),
         1 => Just(TakesBack),
     ];
@@ -42,6 +43,10 @@ fn any() -> impl Strategy<Value = Schedule> {
         1 => happens.prop_map(Happens),
     ];
     schedules(PLACES, own, 40)
+}
+
+fn keeping() -> impl Strategy<Value = Keeping> {
+    prop::sample::select(&[Kept, Unkept(NoRoom), Unkept(Barred)] as &'static [_])
 }
 
 /// Both devices are admitted, there is one request, and every page has read it.
@@ -91,9 +96,9 @@ fn shows_at_once(mut system: System<Server>, schedule: &[MoveOf<Server>]) {
         system = system.run([happens.clone()]);
         if let Act(who, Answers(id, says)) = happens
             && let Some(was) = before.get(who).and_then(|shown| shown.get(*id))
-            && was.says == Nothing
+            && was.says.is_none()
         {
-            assert_eq!(shown(system.model(*who))[*id].says, *says, "{who:?}");
+            assert_eq!(shown(system.model(*who))[*id].says, Some(*says), "{who:?}");
         }
     }
 }
@@ -111,12 +116,22 @@ fn says_why(system: System<Server>, schedule: &[MoveOf<Server>]) {
 }
 
 /// Laws 2 and 6, for what the desk took: once a page is open on a network, the desk has every answer that the device of
-/// the page has, whatever backup the desk began again from.
+/// the page has and that nobody took back, whatever backup the desk began again from.
 fn arrives(system: System<Server>, schedule: &[MoveOf<Server>]) {
     let mut kept = BTreeSet::new();
+    let mut back = BTreeSet::new();
     let mut system = system;
     for happens in schedule {
-        system = system.run([happens.clone()]);
+        let (after, taken) = step(system, happens.clone());
+        system = after;
+        // One that a page shows again after it was taken back there is an answer again.
+        back.retain(|(name, who)| {
+            let open = system.pages().any(|(open, _)| open == *who);
+            !open || !standings(&system, *who).contains_key(name)
+        });
+        if let Act(who, _) = happens {
+            back.extend(taken.into_iter().map(|name| (name, *who)));
+        }
         let whos: Vec<_> = system.pages().map(|(who, _)| who).collect();
         for who in whos {
             let has = standings(&system, who)
@@ -126,8 +141,9 @@ fn arrives(system: System<Server>, schedule: &[MoveOf<Server>]) {
         }
     }
     let end = ends(system);
-    for name in kept {
-        assert!(end.world().verdict(&name).is_some(), "{name} was kept");
+    let back = back.into_iter().map(|(name, _)| name).collect();
+    for name in kept.difference(&back) {
+        assert!(end.world().verdict(name).is_some(), "{name} was kept");
     }
 }
 
@@ -195,45 +211,94 @@ fn acts_once_on_what_was_seen(mut system: System<Server>, schedule: &[MoveOf<Ser
     }
 }
 
-/// Law 5. The desk never acts on an answer that was taken back within the wait.
+/// The system after this step, and the answers that the step took back.
+fn step(system: System<Server>, happens: MoveOf<Server>) -> (System<Server>, BTreeSet<Hash>) {
+    let who = match happens {
+        Act(who, TakesBack) if system.pages().any(|(open, _)| open == who) => who,
+        _ => return (system.run([happens]), BTreeSet::new()),
+    };
+    let had = standings(&system, who).into_keys();
+    let system = system.run([happens]);
+    let left = standings(&system, who);
+    let back = had.filter(|name| !left.contains_key(name)).collect();
+    (system, back)
+}
+
+/// Law 5. An answer that was taken back never reaches the desk while the page that took it back stays open and no other
+/// tab of its device can have ended the wait. In every other order the desk has it only if the pages show it again.
 fn takes_back(mut system: System<Server>, schedule: &[MoveOf<Server>]) {
-    let mut given = BTreeMap::<Who, (Hash, i64)>::new();
+    let tabs = |who| match who {
+        Phone | Tab => vec![Phone, Tab],
+        Laptop => vec![Laptop],
+    };
     let mut back = Vec::new();
-    for happens in schedule {
-        let act = match happens {
-            Act(who, does) if system.pages().any(|(open, _)| open == *who) => {
-                Some((*who, *does, standings(&system, *who)))
-            }
-            Open(who) | Close(who) => {
-                given.remove(who);
-                None
-            }
+    let mut never = BTreeMap::<Hash, Who>::new();
+    for happens in schedule.iter().cloned() {
+        if let Open(who) | Close(who) = happens {
+            never.retain(|_, of| !tabs(*of).contains(&who));
+        }
+        let by = match happens {
+            Act(who, _) => Some(who),
             _ => None,
         };
-        system = system.run([happens.clone()]);
-        let Some((who, does, before)) = act else {
-            continue;
-        };
-        let made = standings(&system, who);
-        let new = made.into_keys().find(|name| !before.contains_key(name));
-        match (does, new) {
-            (Answers(..), Some(name)) => {
-                given.insert(who, (name, system.now()));
-            }
-            (TakesBack, Some(_)) => {
-                let taken = given.remove(&who);
-                back.extend(taken.filter(|(_, at)| system.now() < at + WAIT));
-            }
-            (Answers(..) | TakesBack, None) => {}
+        let (after, taken) = step(system, happens);
+        system = after;
+        let Some(who) = by else { continue };
+        back.extend(taken.iter().map(|name| (*name, who)));
+        let open = system.pages().filter(|(of, _)| tabs(who).contains(of));
+        if open.count() == 1 {
+            never.extend(taken.into_iter().map(|name| (name, who)));
         }
     }
     let end = ends(system);
-    for (name, _) in back {
-        assert!(end.world().verdict(&name).is_none(), "the desk has {name}");
+    for (name, who) in back {
+        if end.world().verdict(&name).is_none() {
+            continue;
+        }
+        assert!(!never.contains_key(&name), "the desk has {name}");
+        for tab in tabs(who) {
+            let shows = standings(&end, tab).contains_key(&name);
+            assert!(shows, "the desk has {name}, and {tab:?} does not say so");
+        }
     }
 }
 
-/// Law 7. While a page is open, no answer of it goes back to where it stood before.
+/// Law 5 for the person: Undo takes an answer back at once for as long as the wait lasts, on a page that stays in view.
+/// It does so whatever the device answers then, and beside another tab that nobody looks at.
+fn can_be_taken_back(
+    system: System<Server>,
+    schedule: &[MoveOf<Server>],
+    after: u32,
+    [given, undone]: [Keeping; 2],
+) {
+    let system = ends(system.run(schedule.iter().cloned()));
+    let Some(id) = ["rent", "tea"].into_iter().find(|id| {
+        let asked = shown(system.model(Phone)).get(*id);
+        asked.is_some_and(|asked| asked.says.is_none())
+    }) else {
+        return;
+    };
+    let was = shown(system.model(Phone)).clone();
+    let before = standings(&system, Phone);
+    let answers = Act(Phone, Answers(id, Yes));
+    let system = system.run([Hide(Tab), Show(Phone), Device(Phone, given), answers]);
+    let given: Vec<_> = standings(&system, Phone)
+        .into_keys()
+        .filter(|name| !before.contains_key(name))
+        .collect();
+    let [name] = given.as_slice() else {
+        panic!("one answer was given: {given:?}");
+    };
+    let undoes = [Wait(after), Device(Phone, undone), Act(Phone, TakesBack)];
+    let system = system.run(undoes);
+    assert_eq!(shown(system.model(Phone)), &was);
+    let end = ends(system);
+    assert!(end.world().verdict(name).is_none(), "the desk has {name}");
+    assert!(!standings(&end, Phone).contains_key(name), "{name} is back");
+}
+
+/// Law 7. While a page is open, no answer of it goes back to where it stood before. One that is gone was still waiting,
+/// because it was taken back.
 fn goes_forward(mut system: System<Server>, schedule: &[MoveOf<Server>]) {
     let mut stood = BTreeMap::<Who, BTreeMap<Hash, Standing>>::new();
     for happens in schedule {
@@ -245,7 +310,10 @@ fn goes_forward(mut system: System<Server>, schedule: &[MoveOf<Server>]) {
         for who in open {
             let now = standings(&system, who);
             for (name, was) in stood.get(&who).into_iter().flatten() {
-                let is = &now[name];
+                let Some(is) = now.get(name) else {
+                    assert_eq!(said(was), Said::Waits, "{who:?}, {name}");
+                    continue;
+                };
                 assert!(is.device >= was.device, "{who:?}, {name}");
                 assert!(said(is) >= said(was), "{who:?}, {name}");
             }
@@ -363,6 +431,22 @@ proptest! {
     }
 
     #[test]
+    fn what_was_taken_back_never_arrives(schedule in any()) {
+        takes_back(System::new(Server::new()), &schedule);
+        takes_back(asked(), &schedule);
+    }
+
+    #[test]
+    fn an_answer_can_be_taken_back_while_it_waits(
+        schedule in any(),
+        after in 0..WAIT,
+        keeping in [keeping(), keeping()],
+    ) {
+        can_be_taken_back(System::new(Server::new()), &schedule, after, keeping);
+        can_be_taken_back(asked(), &schedule, after, keeping);
+    }
+
+    #[test]
     fn a_page_opens_without_a_network_as_it_was(mut schedule in any()) {
         schedule.retain(|happens| !matches!(happens, Device(..)));
         opens_as_it_was(System::new(Server::new()), &schedule);
@@ -382,15 +466,6 @@ fn a_desk_from_a_backup_gets_its_own_amount_again() {
     assert_eq!(ends(end).world().amount("rent"), Some(2));
 }
 
-/// Law 5 needs a write that waits before it goes out. The library has none yet: an undo writes an inverse, which comes
-/// after the answer. `docs/kept-signed-judged.md` says what is missing.
-#[test]
-#[should_panic(expected = "the desk has")]
-fn what_was_taken_back_at_once_arrives() {
-    let back = [Act(Phone, Answers("rent", Yes)), Act(Phone, TakesBack)];
-    takes_back(asked(), &back);
-}
-
 /// The one answer that the phone's page has, where it stands, and where the page has the desk.
 fn stands(system: &System<Server>) -> (Kept, Said, Reach<String>) {
     let all: Vec<_> = standings(system, Phone).into_values().collect();
@@ -405,19 +480,26 @@ fn stands(system: &System<Server>) -> (Kept, Said, Reach<String>) {
     )
 }
 
-/// What a person would say of an answer, and what the library says. That it can still be taken back has no line here:
-/// it is not in the library.
+/// What a person would say of an answer, and what the library says.
 #[test]
 fn what_a_person_says_of_an_answer_is_read_off_its_standing() {
     use viewtree::state::Kept::{Has, NotYet};
     let answers = Act(Phone, Answers("rent", Yes));
     let letter = Request(Phone, 0);
-    // The device keeps the answer, then signs it.
-    let keeps = Arrive(Keep(Phone));
-    let signs = Arrive(Keep(Phone));
+    // The device keeps the answer. Then it signs whose the key is, and keeps that signature: this can go to the desk at
+    // once, because it says nothing of the answer. When the wait has passed it lets the answer out and signs it.
+    let device = Arrive(Keep(Phone));
+    let passes = [&device, &device, &Wait(WAIT), &device, &device].map(Clone::clone);
+
+    // It is on my phone, and I can still take it back.
+    let waits = asked().run([answers.clone(), device.clone()]);
+    assert_eq!(stands(&waits), (Has, Said::Waits, Reach::Here));
+    assert!(!waits.on_their_way().any(|parcel| parcel == letter));
 
     // It is on my phone, and it has not gone out: the desk is out of reach.
-    let away = asked().run([Cut(Phone), answers.clone(), keeps.clone(), signs.clone()]);
+    let away = asked()
+        .run([Cut(Phone), answers.clone(), device.clone()])
+        .run(passes.clone());
     assert_eq!(
         stands(&away),
         (Has, Said::NotYet, Reach::Failed(Fault::Away))
@@ -425,7 +507,7 @@ fn what_a_person_says_of_an_answer_is_read_off_its_standing() {
     assert!(!away.on_their_way().any(|parcel| parcel == letter));
 
     // It is on its way: the same, and a letter is out.
-    let out = asked().run([answers.clone(), keeps.clone(), signs.clone()]);
+    let out = waits.run(passes.clone());
     assert_eq!(stands(&out), (Has, Said::NotYet, Reach::Here));
     assert!(out.on_their_way().any(|parcel| parcel == letter));
 
@@ -458,11 +540,9 @@ fn what_a_person_says_of_an_answer_is_read_off_its_standing() {
         Cut(Phone),
         Device(Phone, Unkept(NoRoom)),
         answers,
-        keeps.clone(),
-        signs,
-        keeps,
+        device.clone(),
     ];
-    let full = asked().run(full);
+    let full = asked().run(full).run(passes.clone()).run([device]);
     assert_eq!(stands(&full).0, NotYet);
     let device = full.model(Phone).device();
     assert_eq!(device, Ok(Reach::Failed(Fault::Refused(NoRoom))));

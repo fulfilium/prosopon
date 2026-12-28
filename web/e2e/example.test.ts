@@ -8,6 +8,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PHONE, SHOTS, suite } from "../harness/harness";
+import type { Page } from "../harness/cdp";
+import stay from "../src/prosopon/stay";
 import { serve } from "./apps";
 
 const app = await suite("example", PHONE);
@@ -930,12 +932,99 @@ app.scene("a device that cannot keep an answer says so", async () => {
   await shows("8-not-kept");
 });
 
-app.scene("an answer that is taken back after the desk acted on it is refused in words", async () => {
+/** Has the desk of `tab` write down what is posted to it. */
+const listens = (tab: Page): Promise<unknown> => tab.evaluate(`{
+  const send = desk.send.bind(desk);
+  window.posted = [];
+  desk.send = (phone, letter) => (posted.push(letter), send(phone, letter));
+}`);
+const answersAt = (tab: Page): Promise<number> => tab.evaluate(`posted.filter((letter) => letter.includes("Answers(")).length`);
+const undo = `[...document.querySelectorAll("button")].find((b) => b.checkVisibility() && b.textContent.trim() === "Undo")`;
+/** An answer waits for ten seconds. */
+const waits = (ms = 11_000): Promise<void> => new Promise((done) => setTimeout(done, ms));
+
+app.scene("an answer that is taken back in time never reaches the desk", async () => {
   await atTheDesk();
   await app.page.waitFor(words(RENT));
+  await listens(app.page);
   await app.page.clickNode(yes);
-  await app.page.waitFor(words("You said yes"));
-  await app.page.clickText("button", "Undo");
-  await app.page.waitFor(words("This was answered before, on the phone."));
-  await shows("9-taken-back-too-late");
+  await app.page.waitFor(undo);
+  await app.page.clickNode(undo);
+  await app.page.waitFor(`!${words("You said yes")}`);
+  await app.page.waitFor(`${undo} === undefined`);
+  await shows("9-taken-back");
+  await waits();
+  assert.equal(await answersAt(app.page), 0);
+  await app.page.reload();
+  await app.page.waitFor(words(RENT));
+  assert.equal(await app.page.evaluate(words("You said yes")), false, "the device has it no more");
+});
+
+app.scene("two answers in a row can both be taken back, the later one first", async () => {
+  const answered = `document.querySelector("#root").innerText.split("You said yes").length - 1`;
+  await atTheDesk();
+  await app.page.waitFor(words(RENT));
+  await listens(app.page);
+  await app.page.clickNode(yes);
+  await app.page.waitFor(`${answered} === 1`);
+  await app.page.clickNode(yes);
+  await app.page.waitFor(`${answered} === 2`);
+  await shows("13-two-answers");
+  await app.page.clickNode(undo);
+  await app.page.waitFor(`${answered} === 1`);
+  await app.page.waitFor(undo);
+  await shows("14-the-first-can-still-be-taken-back");
+  await waits(stay.WINDOW_MS);
+  await app.page.clickNode(undo);
+  await app.page.waitFor(`${answered} === 0`);
+  await waits();
+  assert.equal(await answersAt(app.page), 0);
+});
+
+app.scene("a double tap on Undo takes back the later of two answers and not the other", async () => {
+  const answered = `document.querySelector("#root").innerText.split("You said yes").length - 1`;
+  await atTheDesk();
+  await app.page.waitFor(words(RENT));
+  await listens(app.page);
+  await app.page.clickNode(yes);
+  await app.page.waitFor(`${answered} === 1`);
+  await app.page.clickNode(yes);
+  await app.page.waitFor(`${answered} === 2`);
+  await app.page.waitFor(undo);
+  // Twice in one task, each tap on the Undo that then stands there.
+  await app.page.evaluate(`[1, 2].forEach((detail) => (${undo}).dispatchEvent(new MouseEvent("click", { bubbles: true, detail })))`);
+  await app.page.waitFor("posted.some((letter) => letter.includes('Answers('))");
+  assert.equal(await app.page.evaluate(answered), 1);
+});
+
+app.scene("an answer goes to the desk when its wait is over, and then nobody offers to take it back", async () => {
+  await atTheDesk();
+  await app.page.waitFor(words(RENT));
+  await listens(app.page);
+  await app.page.clickNode(yes);
+  await app.page.waitFor(undo);
+  assert.equal(await answersAt(app.page), 0);
+  await app.page.waitFor("posted.some((letter) => letter.includes('Answers('))");
+  await app.page.waitFor(`${undo} === undefined`);
+  assert.equal(await app.page.evaluate(words("You said yes")), true);
+  await shows("12-gone-out");
+});
+
+app.scene("an answer can be taken back in another tab of the device", async () => {
+  await atTheDesk();
+  await app.page.waitFor(words(RENT));
+  const other = await app.tab();
+  await other.navigate(DESK);
+  await other.waitFor(words(RENT));
+  await listens(app.page);
+  await listens(other);
+  await app.page.clickNode(yes);
+  await other.waitFor(words("You said yes"));
+  await other.waitFor(undo);
+  await other.clickNode(undo);
+  await app.page.waitFor(`!${words("You said yes")}`);
+  await app.page.waitFor(`${undo} === undefined`);
+  await waits();
+  assert.deepEqual([await answersAt(app.page), await answersAt(other)], [0, 0]);
+  await other.close();
 });

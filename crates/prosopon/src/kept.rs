@@ -3,7 +3,7 @@
 //! browser's database.
 //!
 //! A root is on the device exactly when a keep of any tab brought it, no later keep brought a root that takes its place
-//! ([`Root::instead`]), and no later [`Effect::Forget`](crate::Effect::Forget) ran. A keep of a tab that had opened
+//! ([`Root::instead`]) or replaced it ([`Given::Replace`]), and no later [`Effect::Forget`](crate::Effect::Forget) ran. A keep of a tab that had opened
 //! before a forgetting, and comes after it, brings nothing: that tab starts again. A set that is
 //! [`Device::Clearable`](crate::Device::Clearable) can also be cleared by the browser. Two keeps of two tabs give the same
 //! in either order, unless one replaces what the other brings. So a program joins what it reads, takes away what is said
@@ -49,6 +49,13 @@ impl FromJson for Name {
         <[u8; 32]>::try_from(bytes)
             .map(Self)
             .map_err(|_| Refused::message(&"a name is 32 bytes"))
+    }
+}
+
+impl Name {
+    #[must_use]
+    pub fn to_hex(self) -> String {
+        self.0.map(|byte| format!("{byte:02x}")).concat()
     }
 }
 
@@ -164,16 +171,9 @@ impl Root {
 pub struct Unsigned {
     /// What the key signs, as UTF-8.
     pub says: String,
+    /// The signature, in lowercase hex, stands between `before` and `after`.
     pub before: String,
     pub after: String,
-}
-
-impl Unsigned {
-    /// The thing with `signature`, in lowercase hex, between `before` and `after`.
-    #[must_use]
-    pub fn with(&self, signature: &str) -> Thing {
-        format!("{}{signature}{}", self.before, self.after).into()
-    }
 }
 
 /// What a program gives to the line of a holder.
@@ -184,6 +184,13 @@ pub enum Given {
     Root(Root),
     /// The device signs it. Another holder gets it only as a thing with its signature.
     Unsigned(Unsigned),
+    /// If `root` is still a root on the device, `by` takes its place, and otherwise nothing happens. So of two that replace
+    /// one root the first wins, whichever tab it is in, and [`Line::Gone`] tells every tab which one it was. No other holder
+    /// is given one.
+    Replace {
+        root: Name,
+        by: Vec<Root>,
+    },
 }
 
 /// What a page knows by itself and keeps on its device, beside what it shares, as one value. The value only grows, so a
@@ -264,6 +271,8 @@ pub enum Line {
     Opened { things: Vec<Thing> },
     /// The holder brings `things`.
     Heard { things: Vec<Thing> },
+    /// The device holds the things of these names no more, because a root was replaced. No other holder says it.
+    Gone { names: Vec<Name> },
     /// The far end of the line has `things`, which the program gave it.
     Took { things: Vec<Thing> },
     /// The device's key signed what the program asked it to sign: `things`. The device does not keep them by that.

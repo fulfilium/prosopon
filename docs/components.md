@@ -626,7 +626,7 @@ surface function defined on a structure of §3.
 |---|---|---|
 | keyed list with row acts | 7 files | `lists` (§6, shown twice) |
 | form with fields, submit, refusal and cancel | 5 files, 9 forms | `forms` |
-| confirm or undo around an act | 4 | `shell::confirm`, `viewtree::state::Update::undoable` |
+| confirm or undo around an act | 4 | `shell::confirm`, `viewtree::state::Update::undoable`, and `Update::held` where the write has no inverse |
 | reads only, of N readings | 4 | `reads` (§6, shown twice) |
 | conversation | 3 | `conversation(items, row, composer)`, defined as `column([lists::list(..), forms::line(..)])` with the newest row kept in view (built as `talk`; `scroll.ts` keeps the end) |
 | master and detail | 3 pairs | `routes`: a choice of the list page and the detail page, joined by `link` |

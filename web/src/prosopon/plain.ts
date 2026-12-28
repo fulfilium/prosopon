@@ -14,7 +14,6 @@ import layers from "./layers"
 import names from "./names"
 import painter from "./painter"
 import toasts from "./toast"
-import tokens from "./tokens"
 
 export namespace plain {
   // The scroll box, which is all such a page gives each handler.
@@ -160,7 +159,7 @@ export namespace plain {
   }
 
   export const toast: effects.Ports["toast"] = (words, action, within) =>
-    noticesIn(within).act(words, action && { ...action, lasts: tokens.ms("--m-toast") })
+    noticesIn(within).act(words, action)
 
   // The words that stand in the page's `#root` when the page cannot open, as where `device.Cannot` signs nothing.
   export const instead = (words: string): void => {

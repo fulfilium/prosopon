@@ -163,7 +163,7 @@ const others = () =>
     ports: { read: answer, post },
     ...(kept === undefined ? {} : { device: kept }),
     handlers: { Rendered: e => blocks.join(e.pairs) },
-    listen: (slot, source, send, at) => (source.type === "Undo" || "holder" in source ? written(slot, source, send, at) : sources.fetching(source, slot, send)),
+    listen: (slot, source, send, at) => (source.type === "Undo" || source.type === "Waits" || "holder" in source ? written(slot, source, send, at) : sources.fetching(source, slot, send)),
   })
 
 if (asked === "desk") await atTheDesk()

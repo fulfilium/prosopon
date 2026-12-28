@@ -7,15 +7,17 @@
 //! The device is one holder, and its line is the [`Store`](crate::store::Store). Where a letter to any other goes, and
 //! where that holder's letters come from, is the [`Mail`](crate::Mail) that the application gives.
 
-use prosopon::{Given, Input, Root, Thing, Unsigned};
+use prosopon::{Given, Input, Keeping, Name, Root, Thing, Unsigned};
 use viewtree::gap::Unkept;
 use viewtree::live::{Source, Syncing, Telling, Undo};
-use viewtree::state::Holder;
+use viewtree::state::{Holder, Wait};
 use viewtree::{Handle, Text, Whose};
 
-use super::{Alarm, Asker, Coming, Link, Listener, Open, Ring, Shown, System, Waits, Wants, Word};
+use super::{
+    Alarm, Asker, Coming, Link, Listener, Open, Ring, Shown, System, View, Waits, Wants, Word,
+};
 use crate::page::{OfHolder, Told};
-use crate::store::{Known, Sight};
+use crate::store::{Known, Replace, Sight};
 use crate::world::{Brought, Frame, From, Mail, Request, Way, World};
 
 /// How long a page that waits for the network waits before it tries again, and one that heard a server of record before it
@@ -80,11 +82,26 @@ pub(crate) enum Posted {
     Unreached,
 }
 
+impl Posted {
+    /// The worse of this and what the device answered.
+    pub(crate) fn and(self, keeping: Keeping) -> Self {
+        self.max(match keeping {
+            Keeping::Kept => Self::Done,
+            Keeping::Unkept(why) => Self::Unkept(why),
+        })
+    }
+}
+
 /// What a line hears.
 pub(crate) enum Hears {
     Opened,
     Came {
         things: Vec<Thing>,
+        whose: Whose,
+    },
+    /// The device holds these no more.
+    Went {
+        names: Vec<Name>,
         whose: Whose,
     },
     Lost,
@@ -256,6 +273,13 @@ impl<W: World> System<W> {
         let listener = match source {
             // The words of the notice are in the line of the log that says that it started.
             Source::Undo(Undo { words: _ }) => Listener::Undo,
+            Source::Waits(Wait { words: _, ms }) => {
+                match self.place(who).open().map(|(open, _)| open.view) {
+                    Some(View::Front) => self.waits(who, ask, ms),
+                    Some(View::Hidden) | None => {}
+                }
+                Listener::Waits(ms)
+            }
             Source::Store(Telling {
                 holder: _,
                 syncing: Syncing::Wait,
@@ -454,6 +478,9 @@ impl<W: World> System<W> {
             Hears::Came { things, whose } => {
                 self.says(who, holder, &prosopon::Line::Heard { things }, whose);
             }
+            Hears::Went { names, whose } => {
+                self.says(who, holder, &prosopon::Line::Gone { names }, whose);
+            }
             Hears::Signed { things } => {
                 let whose = Whose::Person;
                 self.says(who, holder, &prosopon::Line::Signed { things }, whose);
@@ -530,18 +557,25 @@ impl<W: World> System<W> {
         };
         let to = match &line.carrier {
             Carrier::Device(_) => {
-                let (roots, unsigned) = parted(letter);
+                let (roots, replaces, unsigned) = parted(letter);
                 let things = roots.iter().map(|root| root.thing.clone()).collect();
                 let opening = line.goes(nth, things, 1);
-                return self.keep(who, roots, Asker::Line { opening, unsigned });
+                let asker = Asker::Line {
+                    opening,
+                    replaces,
+                    unsigned,
+                };
+                return self.keep(who, roots, asker);
             }
             Carrier::Other(mail) => mail.to.clone(),
         };
         let thing = |given| match given {
-            Given::Root(root) => root.thing,
-            Given::Unsigned(unsigned) => self.world.signs(who, &unsigned),
+            Given::Root(root) => Some(root.thing),
+            // Only the device has roots to replace.
+            Given::Replace { .. } => None,
+            Given::Unsigned(unsigned) => Some(self.world.signs(who, &unsigned)),
         };
-        let letter: Vec<Thing> = letter.into_iter().map(thing).collect();
+        let letter: Vec<Thing> = letter.into_iter().filter_map(thing).collect();
         let requests = self.world.letters(&letter);
         let Some(line) = self.line(who, holder) else {
             return;
@@ -561,16 +595,17 @@ impl<W: World> System<W> {
     }
 }
 
-/// What of `letter` is to be kept, and what is to be signed.
-fn parted(letter: Vec<Given>) -> (Vec<Root>, Vec<Unsigned>) {
-    let (mut roots, mut unsigned) = (Vec::new(), Vec::new());
+/// What of `letter` is to be kept, what is to end, and what is to be signed.
+fn parted(letter: Vec<Given>) -> (Vec<Root>, Vec<Replace>, Vec<Unsigned>) {
+    let (mut roots, mut replaces, mut unsigned) = (Vec::new(), Vec::new(), Vec::new());
     for given in letter {
         match given {
             Given::Root(root) => roots.push(root),
+            Given::Replace { root, by } => replaces.push(Replace { root, by }),
             Given::Unsigned(one) => unsigned.push(one),
         }
     }
-    (roots, unsigned)
+    (roots, replaces, unsigned)
 }
 
 /// The lines of `open` that `is` holds of.

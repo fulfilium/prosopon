@@ -189,7 +189,9 @@ fn theirs<Who: PartialEq, Act, Event>(happens: &Move<Who, Act, Event>, who: &Who
         | Move::Look(of, _)
         | Move::Apply(of)
         | Move::Open(of)
-        | Move::Close(of) => of == who,
+        | Move::Close(of)
+        | Move::Hide(of)
+        | Move::Show(of) => of == who,
         Move::Arrive(_)
         | Move::Again(_)
         | Move::Happens(_)

@@ -45,13 +45,14 @@ const DESK: &str = "desk";
 /// How often the page reads its clock, in ms.
 pub const TICK: u32 = 60_000;
 
+/// How long an answer can be taken back, in ms.
+pub const WAIT: u32 = 10_000;
+
 /// An answer to a request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Says {
     Yes,
     No,
-    /// The person took the answer back.
-    Nothing,
 }
 
 impl Says {
@@ -59,12 +60,11 @@ impl Says {
         match self {
             Says::Yes => "yes",
             Says::No => "no",
-            Says::Nothing => "nothing",
         }
     }
 
     fn read(word: &str) -> Option<Self> {
-        [Says::Yes, Says::No, Says::Nothing]
+        [Says::Yes, Says::No]
             .into_iter()
             .find(|says| says.word() == word)
     }
@@ -82,7 +82,8 @@ pub enum Event {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Asked {
     pub amount: i64,
-    pub says: Says,
+    /// The answer, once there is one.
+    pub says: Option<Says>,
 }
 
 pub struct Desk;
@@ -152,15 +153,14 @@ impl Folded<Desk, Signed> for Desk {
             if let Some(Event::Asks(id, _)) = Desk::event(write.event)
                 && let Some(amount) = amount(&id, &desk)
             {
-                let says = Says::Nothing;
-                requests.insert(id, Asked { amount, says });
+                requests.insert(id, Asked { amount, says: None });
             }
         }
         for write in desk.iter().chain(&own) {
             if let Some(Event::Answers(id, says)) = Desk::event(write.event)
                 && let Some(asked) = requests.get_mut(&id)
             {
-                asked.says = says;
+                asked.says = Some(says);
             }
         }
         Ok(requests)
@@ -255,20 +255,13 @@ impl Till {
         if seen != Some(now) {
             return Ok(Some(format!("The amount is {now} now.")));
         }
-        match says {
-            Says::Nothing => {}
-            Says::Yes | Says::No => {
-                let by = case.name;
-                let amount = now;
-                let closed = Closed {
-                    by,
-                    on,
-                    amount,
-                    says,
-                };
-                self.closed.insert(id, closed);
-            }
-        }
+        let closed = Closed {
+            by: case.name,
+            on,
+            amount: now,
+            says,
+        };
+        self.closed.insert(id, closed);
         Ok(None)
     }
 }
@@ -444,14 +437,12 @@ fn act(known: &Known<State>, act: Act) -> (Update<State>, Vec<Effect>) {
     match act {
         Act::Answers(id, says) => {
             let asked = known.asked.value.get(&id);
-            // The offer to take it back is all that an answer leaves.
-            if asked.is_none_or(|asked| asked.says != Says::Nothing) {
+            if asked.is_none_or(|asked| asked.says.is_some()) {
                 return (Update::none(), Vec::new());
             }
-            let answers = |says| Event::Answers(id.clone(), says);
-            let writes = [(answers(says), answers(Says::Nothing))];
-            let update = Update::undoable::<StateAsked>("Answered.", writes);
-            (update, Vec::new())
+            let words = format!("Answered: {id}");
+            let answers = Event::Answers(id, says);
+            (Update::held(words, WAIT, [answers]), Vec::new())
         }
         Act::Reads(now) => {
             let ask = Ask::Time;
@@ -484,9 +475,9 @@ fn request(id: &str, asked: &Asked, mark: Mark<'_>) -> Node<Says> {
         item(title).draw(mark)
     };
     match asked.says {
-        Says::Yes => answered("You said yes"),
-        Says::No => answered("You said no"),
-        Says::Nothing => {
+        Some(Says::Yes) => answered("You said yes"),
+        Some(Says::No) => answered("You said no"),
+        None => {
             let answers = [("no", "No", Says::No), ("yes", "Yes", Says::Yes)];
             let answers = answers.map(|(key, word, says)| (key, button(word, Go::Act(says))));
             let title = Title::new(id).facts([amount]);

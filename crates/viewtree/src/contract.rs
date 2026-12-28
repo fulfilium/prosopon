@@ -7,12 +7,12 @@ use crate::{
     kit::Reading,
     live::{Source, Syncing, Telling, Undo},
     reads::Fetching,
-    state::Holder,
+    state::{Holder, Wait},
 };
 use ts_rs::TS;
 
 /// Each declaration, which names no type but those that follow it or its own parameters.
-fn declared() -> [String; 19] {
+fn declared() -> [String; 20] {
     [
         At::decl(),
         Handle::decl(),
@@ -30,6 +30,7 @@ fn declared() -> [String; 19] {
         Holder::decl(),
         Syncing::<String>::decl(),
         Undo::decl(),
+        Wait::decl(),
         Unkept::decl(),
         Fetching::decl(),
         Whose::decl(),

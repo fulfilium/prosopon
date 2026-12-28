@@ -32,6 +32,10 @@ pub enum Move<Who, Act, Event = Never> {
     Open(Who),
     /// The page is closed. The requests it sent, and its writes to the device, stay on their way.
     Close(Who),
+    /// The person puts the page away: they go to another tab, or turn the screen off. It runs on.
+    Hide(Who),
+    /// The person looks at the page again. A page is in view when it is opened.
+    Show(Who),
     /// From now on, what the place's device answers when something is to be kept on it.
     Device(Who, Keeping),
     /// The rows in view of the person's page are those of this range, counted from the first row it draws; rows the
@@ -61,7 +65,7 @@ pub enum Deed<Msg, Key> {
     Tells(Msg),
     /// They pressed a key of [`Sub::Keys`](prosopon::Sub::Keys).
     Presses(Key),
-    /// They pressed Undo on the notice of their newest write that can be undone.
+    /// They pressed Undo on the newest notice that offers it.
     Undoes,
     /// They went to this fragment, with a link, by going back or by typing.
     Goes(String),
@@ -103,6 +107,8 @@ pub fn schedules<
         2 => (0..10_000u32).prop_map(Move::Wait),
         2 => who().prop_map(Move::Open),
         1 => who().prop_map(Move::Close),
+        1 => who().prop_map(Move::Hide),
+        1 => who().prop_map(Move::Show),
         1 => (who(), keeping).prop_map(|(who, keeping)| Move::Device(who, keeping)),
         // Half of the looks are from the top of the page, where a row that arrives late has the most above it.
         4 => (who(), prop_oneof![Just(0usize), 1..4usize], 1..6usize)

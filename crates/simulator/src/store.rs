@@ -44,10 +44,16 @@ pub(crate) struct Changes {
 }
 
 impl Changes {
-    /// What the line to the device hears of them: it does not say what went.
-    pub(crate) fn heard(self) -> Hears {
-        let Self { whose, things, .. } = self;
-        Hears::Came { things, whose }
+    /// What the line to the device hears of them.
+    pub(crate) fn heard(self) -> Vec<Hears> {
+        let Self {
+            whose,
+            things,
+            gone,
+        } = self;
+        let came = (!things.is_empty()).then_some(Hears::Came { things, whose });
+        let went = (!gone.is_empty()).then_some(Hears::Went { names: gone, whose });
+        came.into_iter().chain(went).collect()
     }
 
     pub(crate) fn told(self, ask: Handle) -> Told {
@@ -63,6 +69,12 @@ impl Changes {
             gone,
         })
     }
+}
+
+/// Of [`Given::Replace`](prosopon::Given::Replace).
+pub(crate) struct Replace {
+    pub(crate) root: Name,
+    pub(crate) by: Vec<Root>,
 }
 
 impl Store {
@@ -85,6 +97,28 @@ impl Store {
         for name in roots.iter().flat_map(|root| &root.instead) {
             self.roots.remove(name);
         }
+        self.adds(roots);
+        self.sweep();
+        Keeping::Kept
+    }
+
+    /// Lets go each of these roots that it still has, and holds what comes in its place. It needs no room.
+    pub(crate) fn replace(&mut self, replaces: &[Replace]) -> Keeping {
+        match (self.keeping, replaces) {
+            (_, []) => return Keeping::Kept,
+            (Keeping::Kept | Keeping::Unkept(Unkept::NoRoom), _) => {}
+            (barred @ Keeping::Unkept(Unkept::Barred), _) => return barred,
+        }
+        for Replace { root, by } in replaces {
+            if self.roots.remove(root).is_some() {
+                self.adds(by);
+            }
+        }
+        self.sweep();
+        Keeping::Kept
+    }
+
+    fn adds(&mut self, roots: &[Root]) {
         for Root {
             thing,
             whose,
@@ -107,9 +141,11 @@ impl Store {
                 }
             }
         }
+    }
+
+    fn sweep(&mut self) {
         let named: BTreeSet<Name> = self.roots.values().flatten().copied().collect();
         self.things.retain(|name, _| named.contains(name));
-        Keeping::Kept
     }
 
     /// Lets go all it holds.
