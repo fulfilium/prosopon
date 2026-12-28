@@ -272,6 +272,50 @@ phone.scene("removed and refused: the recipe is back with the store's words, and
   await page.viewport(1280, 800);
   await shot("removed-refused-desk");
   await page.viewport(PHONE[0], PHONE[1]);
+  await pressMiddle();
+  await shot("removed-refused-panel");
+  await openUnkept("Pear porridge");
+  await says("Delete this recipe?");
+  await still();
+  assert.equal(await page.evaluate(`document.querySelectorAll(".prosopon-sheet").length`), 1, "the question takes the panel's place");
+  await shot("removed-refused-asked");
+  // Refused once more, and asked again.
+  await page.clickNode(MENU_ACT);
+  await middle("1 change was not kept");
+  await gone(1000);
+  await pressMiddle();
+  await openUnkept("Pear porridge");
+  await says("Delete this recipe?");
+  await still();
+  await tap("Keep it");
+  await middle(QUIET);
+  await shut();
+  await says("Pear porridge");
+});
+
+phone.scene("removed, undone and then refused: the recipe is there, and Keep it ends what the bar says", async () => {
+  await open("?answer=refused");
+  await openPorridge();
+  await remove();
+  await tap("Undo");
+  await middle("1 change was not kept");
+  await shut();
+  await pressMiddle();
+  await openUnkept("Pear porridge");
+  await says("Delete this recipe?");
+  await still();
+  await tap("Keep it");
+  await middle(QUIET);
+});
+
+phone.scene("refused, and the page is loaded again: nothing is said of it", async () => {
+  await open("?answer=refused");
+  await openPorridge();
+  await remove();
+  await middle("1 change was not kept");
+  await page.reload();
+  await says("Pear porridge");
+  await middle(QUIET);
 });
 
 phone.scene("removed with the box out of reach, then undone", async () => {

@@ -34,9 +34,9 @@ impl Named for Lifted {
 }
 
 /// One sheet is up at a time. "Delete" on the menu and a row of the panel put another in its place, and the stack hears
-/// of the one that came before it hears of the one that went.
+/// of the one that went first.
 #[cfg(target_arch = "wasm32")]
-type Sheets = components::stack::Stack<Lifted, 2>;
+type Sheets = components::stack::Stack<Lifted, 1>;
 
 #[cfg(target_arch = "wasm32")]
 viewtree::export_machine!(RecipesSheets = Sheets);

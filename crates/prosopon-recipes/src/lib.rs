@@ -80,6 +80,22 @@ pub struct Wrote {
 }
 
 impl Wrote {
+    /// With `last` as the last change of the recipe `id`.
+    fn with(&self, id: &str, last: Last) -> Self {
+        let mut wrote = self.clone();
+        wrote.last.insert(id.into(), last);
+        wrote
+    }
+
+    /// Without the removal of the recipe `id`, when that was its last change.
+    fn keeping(&self, id: &str) -> Self {
+        let mut wrote = self.clone();
+        wrote
+            .last
+            .retain(|of, last| of != id || matches!(last, Last::Saved(_)));
+        wrote
+    }
+
     /// An id for a new recipe, until a form is saved under it.
     fn id(&self) -> String {
         format!("{}-{}", self.opening, self.saved)
@@ -130,6 +146,8 @@ pub enum Act {
     Write(Draft),
     Save,
     Delete,
+    /// The answer to "Delete this recipe?" that keeps it: a removal that was refused is no longer wanted.
+    Keep,
     Share,
     Tick(String),
     Forget,
@@ -227,9 +245,8 @@ impl Page for Recipes {
                         id: id.clone(),
                         entry: Entry::Put(draft.recipe().ok()?),
                     };
-                    let mut wrote = known.wrote.value.clone();
+                    let mut wrote = known.wrote.value.with(id, Last::Saved(draft.clone()));
                     wrote.saved += 1;
-                    wrote.last.insert(id.clone(), Last::Saved(draft.clone()));
                     let next = Recipes::wrote(wrote).then(Recipes::screen(next));
                     Some(Recipes::book(change).then(next))
                 });
@@ -241,12 +258,15 @@ impl Page for Recipes {
                     entry: Entry::Remove,
                 };
                 let removed = Book::with_inverse(&known.book.value, removal);
-                let mut wrote = known.wrote.value.clone();
                 let last = Last::Removed(Draft::of(recipe));
-                wrote.last.insert(id.clone(), last);
+                let wrote = known.wrote.value.with(id, last);
                 Update::undoable::<RecipesBook>("Removed.", removed)
                     .then(Recipes::wrote(wrote))
                     .then(Recipes::screen(Screen::Box))
+            }),
+            Act::Keep => open.map_or_else(Update::none, |(id, _)| {
+                Recipes::wrote(known.wrote.value.keeping(id))
+                    .then(Recipes::screen(Screen::Recipe(id.clone(), Over::Nothing)))
             }),
             Act::Share => open.map_or_else(Update::none, |(id, recipe)| {
                 effects.push(Effect::Copy {
@@ -359,7 +379,8 @@ fn news(count: usize) -> News {
     }
 }
 
-/// Each change that was refused, with the store's words. A save opens its form as it was saved, and a removal the recipe.
+/// Each change that was refused and is still wanted, with the store's words. A save opens its form as it was saved, and
+/// a removal asks again.
 fn unkept(known: &Known<Recipes>) -> Vec<(String, Node<Act>)> {
     let row = |(id, last): (&String, &Last)| {
         let mark = known.book.mark(id, Recipes::now(known));
@@ -367,11 +388,15 @@ fn unkept(known: &Known<Recipes>) -> Vec<(String, Node<Act>)> {
             Mark::Refused { .. } => {}
             Mark::Quiet | Mark::StillTrying => return None,
         }
-        let (Last::Saved(form) | Last::Removed(form)) = last;
-        let screen = match (known.book.value.get(id), last) {
-            (None, _) => Screen::Adding(id.clone(), form.clone()),
-            (Some(_), Last::Saved(form)) => Screen::Recipe(id.clone(), Over::Editing(form.clone())),
-            (Some(_), Last::Removed(_)) => Screen::Recipe(id.clone(), Over::Nothing),
+        let (form, screen) = match (known.book.value.get(id), last) {
+            (None, Last::Saved(form)) => (form, Screen::Adding(id.clone(), form.clone())),
+            (Some(_), Last::Saved(form)) => {
+                let over = Over::Editing(form.clone());
+                (form, Screen::Recipe(id.clone(), over))
+            }
+            (Some(_), Last::Removed(form)) => (form, Screen::Recipe(id.clone(), Over::Confirm)),
+            // Somebody else removed it.
+            (None, Last::Removed(_)) => return None,
         };
         let row = item(form.title.as_str()).opens(Go::Act(Act::Show(screen)));
         Some((id.clone(), row.draw(mark)))
@@ -628,7 +653,7 @@ fn over_one(known: &Known<Recipes>, id: &str, recipe: &Recipe, over: &Over) -> O
                     &sheet("Delete this recipe?", Lifted::Confirm),
                     &actions.asked("It goes for everyone who shares the box.", "Keep it"),
                     |()| Act::Delete,
-                    Act::Show(show(Over::Nothing)),
+                    Act::Keep,
                 )
             }),
         Over::Editing(draft) => form(EDIT, draft, show(Over::Nothing)),

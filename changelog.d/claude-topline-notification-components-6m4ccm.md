@@ -7,6 +7,6 @@
 - The gallery at `?sheets` opens every sheet of the catalogue over a page to write on.
 - A layer that opens shows its top: the focus that goes in no longer scrolls it, which cut the title of a sheet with a main act in a low window.
 - An app can have one bar for all its pages, always in view: `Topline`. Its middle says what goes on elsewhere (`News`) in the longest form that fits, and a press on it opens or shuts a panel under the bar. It takes the way back and the act of the page, which is given as a `Shell`, and the title of a page to write on. Tabs have a place in it. `page(title, bar, body)` draws the same `Shell` with a bar of its own, as before.
-- The recipes example says a refused change in that bar on every page. The rows for refused recipes at the top of the list are gone.
+- The recipes example says a refused change in that bar on every page of the tab it was made in, until a reload. A refused removal can be made again or given up there. The rows for refused recipes at the top of the list are gone.
 - A press just after a scroll counts. A bar that stays in view was taken for one that had moved, and presses under it were dropped for 500 ms.
 - A press on the button of a panel under the bar leaves the focus where it is, so a second press gives a field its focus and its caret back.
