@@ -30,7 +30,7 @@ jobs:
     timeout-minutes: 120
     environment: cachix
     env:
-      BUILDS: ${{ inputs.builds || '.#default .#prosopon-ts .#typeset-wasm .#typeset-full-wasm' }}
+      BUILDS: ${{ inputs.builds || '.#pages .#prosopon-example-wasm .#prosopon-ts .#typeset-wasm .#typeset-full-wasm' }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:

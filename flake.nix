@@ -349,7 +349,14 @@
           '';
         };
 
-        packages = { inherit catalogue prosopon-ts; typeset-wasm = typesetWasm; typeset-full-wasm = typesetFullWasm; default = pageOf "example"; }
+        packages = {
+          inherit catalogue prosopon-ts;
+          # Every page of this repository, for `cache.yml` to publish.
+          pages = pkgs.linkFarm "prosopon-pages" (lib.genAttrs names pageOf);
+          typeset-wasm = typesetWasm;
+          typeset-full-wasm = typesetFullWasm;
+          default = pageOf "example";
+        }
           // lib.genAttrs (map (n: "prosopon-${n}") names) (n: pageOf (lib.removePrefix "prosopon-" n))
           // lib.genAttrs (map (n: "prosopon-${n}-wasm") names) (n: wasmOf { crate = lib.removeSuffix "-wasm" n; })
           // lib.genAttrs (map (n: "prosopon-${n}-assets") names) (n: assets.${lib.removeSuffix "-assets" (lib.removePrefix "prosopon-" n)});

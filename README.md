@@ -13,9 +13,9 @@ git clone https://github.com/fulfilium/prosopon && cd prosopon
 nix run .#prosopon-counter
 ```
 
-If Nix answers that an experimental feature is disabled, add `--extra-experimental-features 'nix-command flakes'` after `nix`. The first run downloads the toolchain and compiles, then prints `http://127.0.0.1:8788/`. Open it: a number and a button that adds one.
+If Nix answers that an experimental feature is disabled, add `--extra-experimental-features 'nix-command flakes'` after `nix`. Nix may ask whether to use this repository's cache: with it, the finished page is downloaded when the cache holds this revision. Without it, the first run downloads the toolchain and compiles. Then it prints `http://127.0.0.1:8788/`. Open it: a number and a button that adds one.
 
-The whole program is [crates/prosopon-counter/src/lib.rs](crates/prosopon-counter/src/lib.rs). Change the button's words there, stop the server (Ctrl-C) and run the second command again; the dependencies are not compiled again.
+The whole program is [crates/prosopon-counter/src/lib.rs](crates/prosopon-counter/src/lib.rs). Change the button's words there, stop the server (Ctrl-C) and run the second command again. The dependencies are compiled in the first build on your machine, and not again after it.
 
 ## A page of your own
 
