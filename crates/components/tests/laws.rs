@@ -764,7 +764,7 @@ proptest! {
         title in "[a-z]{0,8}", state in "[a-z]{0,8}", press in "[a-z]{1,8}", refused in "[a-z]{0,20}",
     ) {
         item_keeps_its_title_and_taps(
-            |mark| item(components::Title::new(&title).facts([&state])).measured(&state, Share::FULL).opens(components::Go::Act("open")).press(&press, "press").draw(mark),
+            |mark| item(components::Title::new(&title).when(&*state).facts([&state])).measured(&state, Share::FULL).opens(components::Go::Act("open")).press(&press, "press").draw(mark),
             &refused,
         );
     }

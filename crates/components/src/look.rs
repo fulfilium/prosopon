@@ -370,6 +370,8 @@ pub enum Case {
     AsWritten,
     /// Capitals are taller than small letters, so they stand one step lower on the scale.
     Capitals,
+    /// Small capitals are lower than the tall letters beside them, so they stand half a step higher. Figures are old-style.
+    SmallCapitals,
 }
 
 /// A typeface that the page serves. The file stands beside `tokens.css`, which names it.
@@ -415,9 +417,9 @@ impl Voice {
     }
 }
 
-/// The voice of a title, which names what is under it.
+/// A voice, and how its letters stand.
 #[derive(Clone, Copy, Debug)]
-pub struct Naming {
+pub struct Lettered {
     pub voice: Voice,
     /// The space added after each letter, in em.
     pub tracking: f64,
@@ -494,9 +496,11 @@ pub struct Look {
     pub titles: Titles,
     pub day: Day,
     pub night: Night,
-    pub title: Naming,
+    pub title: Lettered,
     /// The words over a group.
-    pub heading: Naming,
+    pub heading: Lettered,
+    /// A date or a time.
+    pub when: Lettered,
     /// The title of one item in a list.
     pub item: Voice,
     pub hang: Hang,
@@ -538,13 +542,18 @@ pub const PLAIN: Look = Look {
     titles: Titles::Ink,
     day: Day::paper(0.965, 0.003, 265.0),
     night: Night::paper(0.16, 0.004, 265.0),
-    title: Naming {
+    title: Lettered {
         voice: Voice::new(SYSTEM, 700),
         tracking: -0.02,
         case: Case::AsWritten,
     },
-    heading: Naming {
+    heading: Lettered {
         voice: Voice::new(SYSTEM, 600),
+        tracking: 0.0,
+        case: Case::AsWritten,
+    },
+    when: Lettered {
+        voice: Voice::new(SYSTEM, 400),
         tracking: 0.0,
         case: Case::AsWritten,
     },
@@ -565,15 +574,20 @@ pub const WARM: Look = Look {
     titles: Titles::Coloured,
     day: Day::paper(0.975, 0.008, 75.0),
     night: Night::paper(0.21, 0.007, 20.0),
-    title: Naming {
+    title: Lettered {
         voice: Voice::new(CRIMSON, 600),
         tracking: -0.005,
         case: Case::AsWritten,
     },
-    heading: Naming {
+    heading: Lettered {
         voice: Voice::new(SANS, 600),
         tracking: TRACKING,
         case: Case::Capitals,
+    },
+    when: Lettered {
+        voice: Voice::new(SERIF, 400),
+        tracking: 0.02, // `.when` in the `page.css` of resume_typst
+        case: Case::SmallCapitals,
     },
     item: Voice::new(SERIF, 700), // `h3, h4` in the `page.css` of resume_typst
     hang: Hang::In,
@@ -742,6 +756,9 @@ impl Look {
 
 type Token = (String, String);
 
+/// Where the small type stands on the scale.
+const NOTE_STEP: f64 = -1.0;
+
 fn colours(look: &Look, theme: Theme) -> Vec<Token> {
     let p = palette(look, theme);
     let mut out: Vec<Token> = [
@@ -784,25 +801,28 @@ fn measures(look: &Look) -> Vec<Token> {
             ),
         )
     };
-    let naming = |name: &str, naming: Naming, step: f64| -> [Token; 3] {
-        let (step, case) = match naming.case {
-            Case::AsWritten => (step, "none"),
-            Case::Capitals => (step - 1.0, "uppercase"),
+    let lettered = |name: &str, letters: Lettered, step: f64| -> [Token; 4] {
+        let (step, case, variant) = match letters.case {
+            Case::AsWritten => (step, "none", "normal"),
+            Case::Capitals => (step - 1.0, "uppercase", "normal"),
+            Case::SmallCapitals => (step + 0.5, "none", "all-small-caps oldstyle-nums"),
         };
         [
-            font(name, naming.voice, step),
+            font(name, letters.voice, step),
             (
                 format!("t-{name}-tracking"),
-                format!("{}em", naming.tracking),
+                format!("{}em", letters.tracking),
             ),
             (format!("t-{name}-case"), case.to_owned()),
+            (format!("t-{name}-variant"), variant.to_owned()),
         ]
     };
     let mut out: Vec<Token> = Vec::new();
-    out.extend(naming("title", look.title, look.sizes.title));
+    out.extend(lettered("title", look.title, look.sizes.title));
     // The title of a layer over the page.
-    out.extend(naming("layer", look.title, look.sizes.title - 2.0));
-    out.extend(naming("heading", look.heading, 0.0));
+    out.extend(lettered("layer", look.title, look.sizes.title - 2.0));
+    out.extend(lettered("heading", look.heading, 0.0));
+    out.extend(lettered("when", look.when, NOTE_STEP));
     out.extend([
         font("item", look.item, look.sizes.item),
         font("read", look.read, 0.0),
@@ -815,7 +835,7 @@ fn measures(look: &Look) -> Vec<Token> {
             },
             0.0,
         ),
-        font("note", look.control, -1.0),
+        font("note", look.control, NOTE_STEP),
         font(
             "code",
             Voice::new(Family::Device("ui-monospace, monospace"), 400),
@@ -924,6 +944,7 @@ fn faces(look: &Look) -> String {
     let voices = [
         look.title.voice,
         look.heading.voice,
+        look.when.voice,
         look.item,
         look.read,
         look.control,

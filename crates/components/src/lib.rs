@@ -68,6 +68,6 @@ pub use settle::Settle;
 pub use sheet::{Seat, Sheet};
 pub use shell::{Back, Bar, Body, Write, page};
 pub use talk::{By, Message, Reached, talk};
-pub use title::Title;
+pub use title::{Title, When};
 pub use toggle::{Role, Switch, toggle};
 pub use unfolds::{Unfolds, unfolds};
