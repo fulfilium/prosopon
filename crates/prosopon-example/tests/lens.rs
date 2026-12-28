@@ -144,8 +144,8 @@ fn a_value_moves_on() {
                 );
                 if was.heads() != now.heads() {
                     news.set(news.get() + 1);
-                    added.set(added.get() + usize::from(counts > 0));
-                    tasks.set(tasks.get() + usize::from(moves > 0));
+                    added.set(added.get() + usize::from(counts.is_some()));
+                    tasks.set(tasks.get() + usize::from(moves.is_some()));
                 }
             }
             Ok(())

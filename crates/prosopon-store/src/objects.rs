@@ -176,8 +176,13 @@ impl<E: Schema, P: Proves> Objects<E, P> {
         self.held.proves(&self.writer.key, name)
     }
 
+    /// Whether a fold of this person reads the write `name`: it is proven, or their own key has still to sign it.
+    pub(crate) fn counts(&self, name: &Hash) -> bool {
+        self.unsigned.contains(name) || self.proves(name)
+    }
+
     pub(crate) fn wrote(&self, name: &Hash, event: &E) -> bool {
-        *event.actor() == self.writer.actor && (self.unsigned.contains(name) || self.proves(name))
+        *event.actor() == self.writer.actor && self.counts(name)
     }
 
     /// Those that a holder refused, with the words.

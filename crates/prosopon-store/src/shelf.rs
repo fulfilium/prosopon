@@ -660,6 +660,19 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Store for Shelf<R, P, O> {
         let fresh = history
             .order_among(&is.difference(&was).collect())
             .map_err(|e| e.to_string())?;
+        // A fold passes over a write that does not count, and a key that comes or goes can change what an older write says.
+        let adds = |name: &Hash| match history.get(name) {
+            Some(Envelope::Genesis(_) | Envelope::Snapshot(_)) => true,
+            Some(Envelope::Signed(signed)) => !was.contains(&signed.object),
+            Some(Envelope::KeyAdded(_) | Envelope::KeyRevoked(_)) => false,
+            Some(Envelope::Change(_) | Envelope::Sealed { .. } | Envelope::Woven { .. }) => {
+                self.objects.counts(name)
+            }
+            None => false,
+        };
+        if !fresh.iter().all(adds) {
+            return Ok(Since::Unknown);
+        }
         // Of each entity that has a new event: its events that no later one of its own names as a parent.
         let mut last: BTreeMap<&<R::Kind as Schema>::Key, BTreeSet<Hash>> = fresh
             .iter()

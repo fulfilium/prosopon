@@ -23,6 +23,7 @@ use prosopon_store::proof::{Keys, Proves, Session, Signed, Writer, added, signed
 use prosopon_store::server::{Gives, Says, Server, genesis, server};
 use prosopon_store::shelf::{Recorded, Shelf};
 use viewtree::Whose;
+use viewtree::laws::moves_on;
 use viewtree::replica::Store as _;
 use viewtree::state::{Holder, Kept, ObjectKey, Part, Said, Standing, Writers};
 
@@ -765,6 +766,53 @@ fn arrivals() -> impl Strategy<Value = Vec<Arrival>> {
         1 => Just(Arrival::Junk),
     ];
     vec(step, 0..30)
+}
+
+/// What the root proves, as the last words at each place.
+fn read(shelf: &Notebook<false>) -> Result<BTreeMap<String, String>, String> {
+    let writes = shelf.read().by(&root()).map_err(|e| e.to_string())?;
+    let notes = writes
+        .iter()
+        .filter_map(|write| Notes::<false>::event(write.event));
+    Ok(notes.collect())
+}
+
+/// A value moves on over a write that is proven, or that the person has still to sign. It is asked for again where a key was
+/// taken back, and where the device gave a write of somebody else whose signature has not come.
+#[test]
+fn a_value_moves_on_over_what_is_proven() {
+    let moves = |was: &Here, now: &Here| {
+        moves_on::<_, Notes<false>>(&was.shelf, &now.shelf, |shelf| {
+            read(&Notebook {
+                shelf: shelf.clone(),
+                secret: secret('b'),
+            })
+        })
+        .expect("the law")
+    };
+    let (mut ada, mut bo) = (shelf('b', &['c']), shelf('c', &['b']));
+    meets(&mut ada, &mut bo);
+    let was = ada.clone();
+    note(&mut bo, "door", "open");
+    meets(&mut ada, &mut bo);
+    let open = BTreeMap::from([("door".to_owned(), "open".to_owned())]);
+    assert_eq!(moves(&was, &ada), Some(open));
+
+    let was = ada.clone();
+    unsigned(&mut ada, "gate", "shut");
+    assert!(moves(&was, &ada).is_some());
+
+    let was = ada.clone();
+    let name = unsigned(&mut bo, "gate", "open");
+    let write = bo.read().dag().print(&name).expect("held").into();
+    hears(&mut ada, &Holder::Device, vec![write]);
+    assert_ne!(was.heads(), ada.heads());
+    assert_eq!(moves(&was, &ada), None);
+
+    let was = ada.clone();
+    let taken = revoked(&ada).to_vec();
+    hears(&mut ada, &Holder::Device, taken);
+    assert_eq!(moves(&was, &ada), None);
 }
 
 /// The revocation of Bo's key over what `shelf` has, and the root's signature of it.
