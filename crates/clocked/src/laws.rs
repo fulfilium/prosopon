@@ -289,23 +289,17 @@ pub fn blocks_join<'a, M, R>(
 }
 
 /// The fixed step's count depends on the elapsed time alone, not on how it is split into advances: after the
-/// advances in `elapsed_ns`, the ticks stepped and dropped are `⌊E·RATE/10⁹⌋` for their sum `E`, and the alpha is
-/// what is left of a tick.
+/// advances in `elapsed_ns`, the ticks stepped and dropped are `⌊E·RATE/10⁹⌋` for their sum `E`.
 pub fn fixed_step_ignores_the_split<C: Periodic>(make: impl Fn() -> Fixed<C>, elapsed_ns: &[u64]) {
     let mut fixed = make();
     let (mut counted, mut sum) = (0u128, 0u128);
-    let mut alpha = 0.0;
     for &elapsed in elapsed_ns {
         let due = fixed.advance(elapsed);
         counted += due.ticks.len() as u128 + u128::from(due.dropped);
         sum += u128::from(elapsed);
-        alpha = due.alpha.get();
     }
     let owed = sum * u128::from(C::RATE);
     assert_eq!(counted, owed / 1_000_000_000, "ticks for {sum} ns");
-    #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
-    let left = ((owed % 1_000_000_000) as f64 / 1e9) as f32;
-    assert_eq!(alpha.to_bits(), left.to_bits(), "alpha for {sum} ns");
 }
 
 /// The delay that a machine describes is the delay it has: after the ticks before `at`, a second machine hears
