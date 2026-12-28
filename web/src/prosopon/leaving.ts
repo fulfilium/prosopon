@@ -7,7 +7,12 @@ export namespace leaving {
   // What finds an element for a page or for another host. A picture is none of it.
   const NAMES = ["id", "data-layer", "data-opener", "data-dismisses", "data-field", "data-foot", "data-key", "aria-keyshortcuts"]
 
-  export const leave = (layer: Element): void => {
+  // Where the window's edges stood for it (`floor.ts`). The page that comes in its place can have others.
+  const EDGES = ["--head-edge", "--foot"]
+
+  export const leave = (layer: HTMLElement): void => {
+    const stood = getComputedStyle(layer)
+    for (const edge of EDGES) layer.style.setProperty(edge, stood.getPropertyValue(edge))
     const at = document.activeElement
     if (at instanceof HTMLElement && layer.contains(at)) at.blur()
     for (const e of [layer, ...layer.querySelectorAll("*")]) for (const name of NAMES) e.removeAttribute(name)
