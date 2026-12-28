@@ -2196,6 +2196,8 @@ version = "0.0.0"
 dependencies = [
  "components",
  "partnames",
+ "serde",
+ "serde_json",
  "viewtree",
  "wasm-bindgen",
 ]

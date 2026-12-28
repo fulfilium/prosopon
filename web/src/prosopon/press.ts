@@ -1,6 +1,8 @@
 // A button's act with its time: the instant the finger or the key went down, which the click that follows no longer says.
 // `press` acts at the click, as any button; `down` acts as the finger comes down.
 
+import layers from "./layers"
+
 export type PressOn = "press" | "down"
 
 const activates = (ev: KeyboardEvent): boolean => ev.key === "Enter" || ev.key === " "
@@ -70,8 +72,8 @@ export function shortcuts(): void {
     // A key held since before a button named it presses nothing.
     if (ev.repeat) return
     // The last layer that shows is the one on top: a tile that is behind keeps its sheet, hidden.
-    const over = [...document.querySelectorAll("[data-layer]")].filter(e => e.checkVisibility()).at(-1)
-    const button = named.find(e => (over === undefined || over.contains(e)) && !off(e))
+    const over = [...document.querySelectorAll<HTMLElement>("[data-layer]")].filter(e => e.checkVisibility()).at(-1)
+    const button = named.find(e => (over === undefined || layers.free(over).some(part => part.contains(e))) && !off(e))
     if (button === undefined) return
     // A click no pointer made, with the key's instant: what every press listener reads as a press that says its own.
     const click = new MouseEvent("click", { bubbles: true, cancelable: true })

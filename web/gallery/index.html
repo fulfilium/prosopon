@@ -7,11 +7,12 @@
 <link rel="stylesheet" href="components.css">
 <title>Prosopon gallery</title>
 <style>
-  body { margin: 0 auto; max-width: calc(40rem - 2 * var(--gutter)); padding: 1rem; }
+  /* The catalogue's page. The page of live sheets is an app's, and brings its own edges. */
+  body:has(.example) { margin: 0 auto; max-width: calc(40rem - 2 * var(--gutter)); padding: 1rem; }
   .example { margin-block: 1rem; border-top: 1px solid var(--rule); }
   .example > h2 { font-size: 0.85rem; font-weight: 600; margin: 0.5rem 0; }
   /* A fixed layer is placed inside its entry, so an open sheet does not cover the page. */
-  .frame.sheet, .frame.action_sheet { position: relative; height: 24rem; transform: translateZ(0); overflow: hidden; }
+  .frame.sheet, .frame.action_sheet { position: relative; height: 24rem; transform: translateZ(0); overflow: hidden; --head-edge: 0px; --foot: 0px; }
   /* What stands at the foot of a window stands in its entry too, where the window would have them all. */
   .frame [data-foot]:not([data-foot="sheet"]) { position: static; }
   /* A page to write on is as high as the window without its foot: here, 28rem. */
