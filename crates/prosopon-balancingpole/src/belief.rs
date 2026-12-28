@@ -58,7 +58,7 @@ pub struct Belief {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum What {
+pub(crate) enum What {
     Did(Motor),
     Lean(f64),
     Place(f64),
@@ -72,13 +72,13 @@ struct Entry {
 }
 
 #[derive(Clone, Copy, Debug)]
-struct State {
-    at: Time<Push>,
-    body: Body,
-    motor: Motor,
-    told: Time<Push>,
-    lean_seen: Moment<Push>,
-    sight: Reading<Push, f64>,
+pub(crate) struct State {
+    pub(crate) at: Time<Push>,
+    pub(crate) body: Body,
+    pub(crate) motor: Motor,
+    pub(crate) told: Time<Push>,
+    pub(crate) lean_seen: Moment<Push>,
+    pub(crate) sight: Reading<Push, f64>,
 }
 
 impl Entry {
@@ -94,7 +94,7 @@ impl Entry {
 }
 
 impl State {
-    fn until(mut self, to: Time<Push>) -> Self {
+    pub(crate) fn until(mut self, to: Time<Push>) -> Self {
         while self.at < to {
             let left = to - self.at;
             let dt = left.min(0.001);
@@ -106,7 +106,7 @@ impl State {
         self
     }
 
-    fn take(self, placed: Reading<Push, What>) -> Self {
+    pub(crate) fn take(self, placed: Reading<Push, What>) -> Self {
         let when = placed.when();
         let mut state = self.until(when.at);
         match placed.within(when.at, BLUR) {
@@ -144,13 +144,13 @@ impl Trust {
 }
 
 #[derive(Clone, Copy, Debug)]
-struct Maps {
-    angle: ClockMap<Angle, Push>,
-    picture: ClockMap<Picture, Push>,
+pub(crate) struct Maps {
+    pub(crate) angle: ClockMap<Angle, Push>,
+    pub(crate) picture: ClockMap<Picture, Push>,
 }
 
 impl Maps {
-    fn place(&self, seen: Seen) -> Reading<Push, What> {
+    pub(crate) fn place(&self, seen: Seen) -> Reading<Push, What> {
         match seen {
             Seen::Did(motor) => motor.map(What::Did),
             Seen::Lean(lean) => lean.on(&self.angle).map(What::Lean),
