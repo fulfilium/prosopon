@@ -187,18 +187,15 @@ export namespace sources {
   // What serves one holder of a page's store: it says to it what the program tells it to, and returns what stops that.
   export type Holds<L> = (syncing: Syncing<L>, ask: Handle, send: (input: Stored) => void) => () => void
 
-  // A server of record as a holder: a `Send` posts its letter and the readings it asks for to `path`; the answer holds the
-  // server's letter back, which has what the page lacks, and the values of those readings.
-  export const store =
-    <L>(path: string): Holds<L> =>
+  // One that judges, as a holder: a `Send` hands its letter and the readings it asks for to `posts`; the answer holds the
+  // letter back, which has what the page lacks, and the values of those readings.
+  export const over =
+    <L>(posts: (body: string, signal: AbortSignal) => Promise<Response>): Holds<L> =>
     (syncing, ask, send) =>
-      syncing.type !== "Send"
-        ? online(ask, send)
-        : converse(
-            signal => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ letter: syncing.letter, readings: syncing.readings }), signal }),
-            ask,
-            send,
-          )
+      syncing.type !== "Send" ? online(ask, send) : converse(signal => posts(JSON.stringify({ letter: syncing.letter, readings: syncing.readings }), signal), ask, send)
+
+  // The server of record at `path`.
+  export const store = <L>(path: string): Holds<L> => over((body, signal) => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body, signal }))
 
   // A press on the notice of an undoable write or of a write that waits, and the end of a wait's time.
   export type Undone = { readonly type: "Undo" | "Waited"; readonly ask: Handle }

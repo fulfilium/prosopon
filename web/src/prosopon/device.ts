@@ -354,7 +354,8 @@ export namespace device {
     }
     const tabs = new BroadcastChannel(database(name))
     tabs.onmessage = stirred
-    document.addEventListener("visibilitychange", stirred)
+    // The event rises from the document. A worker has none, and hears of no return.
+    addEventListener("visibilitychange", stirred)
     if (old) tabs.postMessage(null)
     // For what another tab did since `first`.
     void stirred()
@@ -373,8 +374,8 @@ export namespace device {
         // The page starts again, so nobody waits for this answer.
         await new Promise<never>(() => {})
       }
-      // Asked now that there is something to lose, and not waited for: a browser may ask the person.
-      if (!lasting) void navigator.storage.persist()
+      // Asked now that there is something to lose, and not waited for: a browser may ask the person. A worker cannot ask.
+      if (!lasting) void navigator.storage.persist?.()
       tabs.postMessage(null)
       // It is done whatever comes of this: what it leaves, the next opening deletes.
       if (takes) await writing().then(tx => whole(tx, () => swept(tx))).catch(() => {})
