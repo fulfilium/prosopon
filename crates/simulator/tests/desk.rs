@@ -252,7 +252,9 @@ fn takes_back(mut system: System<Server>, schedule: &[MoveOf<Server>]) {
             never.extend(taken.into_iter().map(|name| (name, who)));
         }
     }
-    let end = ends(system);
+    // `ends` opens every page again. A page that is still open first writes down what it took back.
+    let keeps = PLACES.iter().map(|&who| Device(who, Kept));
+    let end = ends(system.run(keeps.collect::<Vec<_>>()).settle());
     for (name, who) in back {
         if end.world().verdict(&name).is_none() {
             continue;
