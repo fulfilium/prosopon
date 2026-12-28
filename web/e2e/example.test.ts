@@ -878,6 +878,14 @@ app.scene("a worker that ends in the middle of a tap is started again, and the w
   await app.page.screenshot(join(SHOTS, "tally-4-began-again.png"));
 });
 
+app.scene("a write that the store refuses shows the store's words in a page over a worker", async () => {
+  await atTheTally();
+  await app.page.waitFor(tallied(2));
+  await app.page.clickNode(`document.querySelectorAll(".prosopon-item-press")[1]`);
+  await app.page.waitFor(`${states}[1] === "Needs a second person"`);
+  await app.page.screenshot(join(SHOTS, "tally-6-refused.png"));
+});
+
 app.scene("both pages open without a network with what they showed last", async () => {
   await atTheTally();
   await app.page.waitFor(tallied(2));
