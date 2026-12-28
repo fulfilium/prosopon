@@ -246,7 +246,7 @@ proptest! {
         entries.extend(own.iter().map(named));
         for (key, entry) in own.iter().map(named) {
             let heads = BTreeMap::from([("store".to_owned(), vec![key.0.clone()])]);
-            let mut past = whole.history(&heads).expect("reads");
+            let mut past = whole.under(&heads, &entries.keys().cloned().collect()).expect("reads");
             past.remove(&key);
             let past: BTreeSet<String> = past.iter().filter_map(|name| entries.get(name).cloned()).collect();
             let saw = &saw[&entry];

@@ -46,9 +46,9 @@ build() {
   cp "$PROSOPON_TS"/*.ts "$scratch/web/src/wire/generated/"
   echo "==> esbuild web/src/$app/main.ts -> $out/main.js"
   esbuild "$scratch/web/src/$app/main.ts" --bundle --minify --format=esm --target=es2022 "--external:./$app.js" --outfile="$out/main.js"
-  # A page that has a worker (`web/src/<app>/worker.ts`) has it bundled beside the page, as `worker.js`.
+  # A page that has a worker (`web/src/<app>/worker.ts`) has it bundled beside the page, as `worker.js`. It may make programs of the same module.
   if [[ -f "web/src/$app/worker.ts" ]]; then
-    esbuild "$scratch/web/src/$app/worker.ts" --bundle --minify --format=esm --target=es2022 --outfile="$out/worker.js"
+    esbuild "$scratch/web/src/$app/worker.ts" --bundle --minify --format=esm --target=es2022 "--external:./$app.js" --outfile="$out/worker.js"
   fi
   cp "$PROSOPON_WASM/web/$app.js" "$PROSOPON_WASM/web/${app}_bg.wasm" "web/$app/"* web/serve.mjs "$out/"
   cp web/src/prosopon/tokens.css "$PROSOPON_TS/components.css" "$out/"

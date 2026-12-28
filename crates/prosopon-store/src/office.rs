@@ -8,40 +8,17 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome::dag::Dag;
 use prodrome::event::{Actor, Envelope, Hash, parents_of, seal_hash};
-use prodrome::exchange::{Peer, Place, Report};
+use prodrome::exchange::Place;
 use prodrome::schema::Schema;
 use prodrome::sign::PublicKey;
 use prodrome_json::FromJson;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
-use crate::objects::{History, Objects};
+use crate::objects::Objects;
 use crate::proof::{Proves, Session, Signed, Writer, signed_by, speaks_for};
-use crate::server::{Posted, Stored, Value, first_of, named_words};
+use crate::server::{Stored, first_of, named_words};
 use crate::shelf::{Folded, Recorded};
-
-type Reading<R, P> =
-    fn(&History<'_, <R as Recorded>::Kind, P>) -> Result<serde_json::Value, String>;
-
-/// What a page sends: its letter, and the readings it asks for.
-#[derive(Deserialize)]
-pub struct Sent {
-    letter: Posted,
-    readings: Vec<String>,
-}
-
-impl Sent {
-    /// # Errors
-    /// The body is not a send.
-    pub fn read(body: &str) -> Result<Self, String> {
-        serde_json::from_str(body).map_err(|error| error.to_string())
-    }
-
-    /// The writes sent, each as its text.
-    #[must_use]
-    pub fn prints(&self) -> &[String] {
-        &self.letter.0.prints
-    }
-}
+use crate::tells::{Readings, Sent, To, tell};
 
 /// Which texts an office puts in a letter. What the letter reports is the same.
 #[derive(Clone, Copy)]
@@ -104,7 +81,7 @@ pub struct Office<R: Recorded, P: Proves = Session, J = Asks<R>> {
     /// It proves what the office writes.
     secret: P::Secret,
     judge: J,
-    readings: BTreeMap<&'static str, Reading<R, P>>,
+    readings: Readings<R, P>,
     sends: Sends,
 }
 
@@ -228,7 +205,7 @@ impl<R: Recorded, P: Proves> Office<R, P> {
             objects,
             secret,
             judge: |_| None,
-            readings: BTreeMap::new(),
+            readings: Readings::default(),
             sends: Sends::History,
         })
     }
@@ -265,9 +242,7 @@ impl<R: Recorded, P: Proves, J: Judges<R, P>> Office<R, P, J> {
     /// Answers `name` with `F`.
     #[must_use]
     pub fn reading<F: Folded<R, P, Value: Serialize>>(mut self, name: &'static str) -> Self {
-        self.readings.insert(name, |history| {
-            serde_json::to_value(F::read(history)?).map_err(|error| error.to_string())
-        });
+        self.readings = self.readings.reading::<F>(name);
         self
     }
 
@@ -400,58 +375,26 @@ impl<R: Recorded, P: Proves, J: Judges<R, P>> Office<R, P, J> {
     /// # Errors
     /// What is held has no honest reading.
     pub fn frame(&self, readings: &[String]) -> Result<Stored, String> {
-        self.tell(Peer::new(self.run(), []), readings)
+        self.tell(&To::First(readings))
     }
 
-    fn run(&self) -> Hash {
-        self.objects.writer().run.name()
-    }
-
-    /// The answer to `sent`, once what it takes of it is taken.
-    fn answer(&self, sent: &Sent) -> Result<Stored, String> {
-        let mut page = Peer::new(self.run(), []);
-        page.hear(sent.letter.0.report.clone());
-        let mut answer = self.tell(page, &sent.readings)?;
-        let refused = self.objects.refused();
-        answer.refused = names(sent)
-            .filter_map(|name| Some((name.to_hex(), refused.get(&name)?.clone())))
-            .collect();
-        Ok(answer)
-    }
-
-    /// The letter for `page` and the values of `readings`. A reading this store does not compute has no value.
-    fn tell(&self, mut page: Peer, readings: &[String]) -> Result<Stored, String> {
+    /// What it says to a page: of the whole history, numbered by its size, because it only grows.
+    fn tell(&self, to: &To<'_>) -> Result<Stored, String> {
         let history = self.objects.history();
-        let mut letter = page
-            .begin(history, |name| Dag::print(history, name), usize::MAX)
-            .map_err(|error| error.to_string())?;
-        let (Report::Begin { place, .. } | Report::Answer { place, .. }) = &mut letter.report;
-        // The size of the history numbers the answers, because it only grows. Two answers with one number state the
-        // same history, for two letters: the office remembers no page, so it has no other count.
-        *place = Place {
-            run: self.run(),
+        let place = Place {
+            run: self.objects.writer().run.name(),
             at: history.objects().len() as u64,
         };
+        let mut told = tell(&self.objects, history, place, &self.readings, to)?;
         match self.sends {
             Sends::History => {}
             Sends::Genesis => {
                 let geneses = history.geneses();
-                letter
-                    .prints
-                    .retain(|print| geneses.contains(&Hash::of_bytes(print.as_bytes())));
+                let prints = &mut told.letter.0.prints;
+                prints.retain(|print| geneses.contains(&Hash::of_bytes(print.as_bytes())));
             }
         }
-        let read = self.objects.read();
-        let values = readings
-            .iter()
-            .filter_map(|name| self.readings.get_key_value(name.as_str()))
-            .map(|(name, fold)| Ok(((*name).to_owned(), Value(fold(&read)?))))
-            .collect::<Result<_, String>>()?;
-        Ok(Stored {
-            letter: Posted(letter),
-            refused: BTreeMap::new(),
-            values,
-        })
+        Ok(told)
     }
 
     /// Takes `{letter, readings}` that `from` brings; answers in JSON.
@@ -459,9 +402,10 @@ impl<R: Recorded, P: Proves, J: Judges<R, P>> Office<R, P, J> {
     /// # Errors
     /// The body is not a send, or its texts have no honest reading.
     pub fn send(&mut self, from: &P::Sender, body: &str) -> Result<String, String> {
-        let sent = Sent::read(body)?;
+        let sent = Sent::read(body.as_bytes())?;
         self.receive(from, sent.prints().iter().cloned())?;
-        serde_json::to_string(&self.answer(&sent)?).map_err(|error| error.to_string())
+        serde_json::to_string(&self.tell(&To::Writer(&sent, sent.names().collect()))?)
+            .map_err(|error| error.to_string())
     }
 }
 
@@ -474,11 +418,4 @@ impl<R: Recorded, J> Office<R, Signed, J> {
             self.objects.hold(object);
         }
     }
-}
-
-/// The names of the writes sent.
-fn names(sent: &Sent) -> impl Iterator<Item = Hash> + '_ {
-    sent.prints()
-        .iter()
-        .map(|print| Hash::of_bytes(print.as_bytes()))
 }

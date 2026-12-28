@@ -10,7 +10,7 @@ use prosopon::kept::Line;
 use prosopon::{Facts, Given, Name, Root, Thing};
 use prosopon_store::Alongside;
 use viewtree::Whose;
-use viewtree::replica::{End, Heads, Joined, Keeps as _, Own, Store};
+use viewtree::replica::{End, Heads, Joined, Keeps as _, Own, Since, Store};
 use viewtree::state::{Holder, ObjectKey, Wait};
 
 /// Facts that the words of a page rest on.
@@ -164,8 +164,11 @@ impl Store for Words {
     fn heads(&self) -> Result<Heads, String> {
         Ok(Heads::new())
     }
-    fn history(&self, _: &Heads) -> Result<BTreeSet<ObjectKey>, String> {
+    fn under(&self, _: &Heads, _: &BTreeSet<ObjectKey>) -> Result<BTreeSet<ObjectKey>, String> {
         Ok(BTreeSet::new())
+    }
+    fn since(&self, _: &Heads, _: &Heads) -> Result<Since<u8>, String> {
+        Ok(Since::Over(Vec::new()))
     }
 }
 

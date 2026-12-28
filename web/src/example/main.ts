@@ -14,9 +14,11 @@ import plain from "../prosopon/plain"
 import awaited from "../prosopon/awaited"
 import seed from "../prosopon/seed"
 import sources from "../prosopon/sources"
+import thread from "../prosopon/thread"
 import type { Given } from "../wire/generated/prosopon"
 import type { Answer, Fetching, Source } from "../wire/generated/viewtree"
-import init, { AboutPage, DeskOffice, DeskPage, DialPage, ExampleOffice, ExamplePage, FilmsPage, LinesPage, TalkPage, dial } from "./example.js"
+import init, { AboutPage, DeskOffice, DeskPage, DialPage, ExampleOffice, ExamplePage, FilmsPage, LinesPage, TalkPage, TallyPage, dial } from "./example.js"
+import { KEPT, OFFICE, PERSON, carry, flags } from "./pair"
 
 const TYPESET = /^\/typeset\/(-?\d+)$/
 
@@ -69,9 +71,6 @@ await init({ module_or_path: new URL("./example_bg.wasm", import.meta.url) })
 // at that path, so a page of reads that polls is behind after its first poll, and `?answer=closed` answers the paths of
 // a page of reads with a 403 and its words, which is how the page shows the server's own refusal; `?answer=held-closed`
 // does so for one of them alone, the number of things held.
-const OFFICE = "/office"
-// Who is signed in.
-const PERSON = "ada"
 const office = new ExampleOffice(seed.drawn(), PERSON)
 const reach = globalThis.fetch.bind(globalThis)
 let answered = false
@@ -84,7 +83,7 @@ const DESK = "/desk"
 const desk = new DeskOffice(seed.drawn())
 desk.asks("Rent for May", 1200, Date.now())
 desk.asks("Tea for the office", 40, Date.now())
-Object.assign(window, { desk })
+Object.assign(window, { desk, office })
 // The key of the device that posts to the desk, which a server would know from the session.
 let phone = ""
 const atDesk = (body: string): Response => {
@@ -111,7 +110,7 @@ const drawn: canvas.Picture = ({ props, wide, high, now, ink }) => dial(props, n
 const asked = new URLSearchParams(location.search).get("page")
 const page = asked === "about" || asked === "lines" || asked === "dial" || asked === "films" || asked === "talk" ? asked : "example"
 // What a page keeps on this device for a person is in a store of its own.
-const kept = await device.open(`example-${asked === "desk" ? asked : page}-${PERSON}`)
+const kept = await device.open(asked === "tally" ? KEPT : `example-${asked === "desk" ? asked : page}-${PERSON}`)
 
 // The pages, by the name `?page=` gives. The About page only reads what the office answers, and its chrome is told the person's
 // time zone. The Lines page keeps its place in the address. The Dial page shows one picture twice: for show, and as
@@ -168,5 +167,43 @@ const others = (): void => {
   })
 }
 
+// The count of the tasks that were added stands over the page of tasks. Each is a program of its own, and one worker holds
+// the store of both. The scenes end it through `window.worker`.
+const besideATally = (): void => {
+  const office = crypto.randomUUID()
+  carry(office)
+  const store = thread.over<readonly line.Said[]>(() => {
+    const worker = new Worker(new URL(`./worker.js?office=${office}`, import.meta.url), { type: "module" })
+    Object.assign(window, { worker })
+    return worker
+  })
+  const written = (): ReturnType<typeof sources.holders<readonly line.Said[]>> => {
+    const own = line.kept(kept)
+    return sources.holders(holder => (holder === "Device" ? own : store), plain.toast)
+  }
+  const above = document.createElement("div")
+  root?.before(above)
+  plain.mount<sources.Stored | sources.Undone, Source<readonly line.Said[]>>({
+    page: "tally",
+    root: above,
+    make: flags => new TallyPage(flags),
+    flags: () => flags(kept.held),
+    listen: written(),
+    device: kept,
+  })
+  const list = written()
+  plain.mount<sources.Stored | sources.Undone, Source<readonly line.Said[]> | Fetching>({
+    page: "example",
+    make: flags => new ExamplePage(flags),
+    flags: () => flags(kept.held),
+    door,
+    ports: { read: answer },
+    device: kept,
+    handlers: { Rendered: e => blocks.join(e.pairs) },
+    listen: (slot, source, send, at) => (source.type === "Undo" || source.type === "Waits" || "holder" in source ? list(slot, source, send, at) : sources.fetching(source, slot, send)),
+  })
+}
+
 if (asked === "desk") await atTheDesk()
+else if (asked === "tally") besideATally()
 else others()

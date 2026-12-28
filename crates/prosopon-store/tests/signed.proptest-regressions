@@ -1,0 +1,4 @@
+# Seeds for failure cases proptest has generated in the past. It is automatically read and these particular cases re-run
+# before any novel cases are generated.
+cc fdfcbd8fbdf5677349496cf514a12c788d5eafee1caf91b206e6a964ccdf110a # shrinks to run = [Deliver, Write(2, "door"), Post(2), Write(0, "gate"), Write(1, "door"), Hand, Hand], limit = 700
+cc 5d093d3851c9479a0b74ecfc975821e9e94686efc0331c7d7ce28ab4093a2075 # shrinks to run = [Write(0, "door"), Write(2, "door"), Write(0, "door"), Post(0), Open(0), Revoke, Write(0, "door"), Deliver(Index(0)), Write(2, "door"), Write(0, "door"), Write(1, "gate"), Hand(Index(10760600709663905110))], limit = 65536

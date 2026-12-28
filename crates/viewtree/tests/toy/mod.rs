@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_json::FromJson;
 use serde::Serialize;
-use viewtree::replica::{Answers, End, Folds, Heads, Joined, Own, Store};
+use viewtree::replica::{Answers, End, Folds, Heads, Joined, Own, Since, Store};
 use viewtree::state::{Holder, Kept, ObjectKey, Part, Said, Standing, Wait, Writers};
 
 /// The name of the toy store in a set of heads.
@@ -218,8 +218,27 @@ impl Store for Held {
         )]))
     }
 
-    fn history(&self, heads: &Heads) -> Result<BTreeSet<ObjectKey>, String> {
-        Ok(keys(heads).into_iter().map(ObjectKey).collect())
+    fn under(
+        &self,
+        heads: &Heads,
+        names: &BTreeSet<ObjectKey>,
+    ) -> Result<BTreeSet<ObjectKey>, String> {
+        let keys = keys(heads);
+        let under = names.iter().filter(|name| keys.contains(&name.0));
+        Ok(under.cloned().collect())
+    }
+
+    /// The record's chain has one order.
+    fn since(&self, old: &Heads, new: &Heads) -> Result<Since<u8>, String> {
+        let (was, is) = (keys(old), keys(new));
+        let mut fresh: BTreeSet<&String> = is.difference(&was).collect();
+        let log = self.log.iter().filter(|entry| fresh.remove(&entry.key));
+        let events = log.map(|entry| entry.row).collect();
+        Ok(if was.is_subset(&is) && fresh.is_empty() {
+            Since::Over(events)
+        } else {
+            Since::Unknown
+        })
     }
 }
 

@@ -36,6 +36,8 @@ export namespace plain {
     ([X] extends [never] ? { readonly own?: never } : { readonly own: NoInfer<effects.Own<X>> })
   type Base<I extends host.Input, V> = {
     readonly page: string
+    // Given by an application that draws several programs; without it the page's `#root` is drawn in.
+    readonly root?: HTMLElement
     readonly make: Full<I, V>["make"]
     readonly flags?: Full<I, V>["flags"]
     readonly listen?: Full<I, V>["listen"]
@@ -61,9 +63,8 @@ export namespace plain {
     return layer
   }
 
-  // Draws the program in the page's `#root`.
   export const mount = <S extends host.Input = never, V = never, C = never, X extends effects.Asking = never>(spec: Spec<In<C, S>, V, X>): host.Mounted => {
-    const root = document.getElementById("root")
+    const root = spec.root ?? document.getElementById("root")
     if (root === null) throw new Error("the page has no #root")
     const box = spec.box ?? ((): Element => document.scrollingElement ?? document.documentElement)
     const ports: effects.Ports = {

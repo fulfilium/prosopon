@@ -11,7 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Debug;
 
-use crate::state::{Holder, KnownPart, ObjectKey, Part, Standing, Wait, Written};
+use crate::state::{Holder, KnownPart, ObjectKey, Part, Standing, Wait, Writers, Written};
 
 /// A map from a store's name to the names of its heads.
 pub type Heads = BTreeMap<String, Vec<String>>;
@@ -109,11 +109,32 @@ pub trait Store: Clone {
     /// # Errors
     /// What is held has no honest reading.
     fn heads(&self) -> Result<Heads, String>;
-    /// Everything that is held in the history that `heads` names, the heads among it.
+    /// Those of `names` that are held in the history of `heads`, the heads among it.
     ///
     /// # Errors
     /// What is held has no honest reading.
-    fn history(&self, heads: &Heads) -> Result<BTreeSet<ObjectKey>, String>;
+    fn under(
+        &self,
+        heads: &Heads,
+        names: &BTreeSet<ObjectKey>,
+    ) -> Result<BTreeSet<ObjectKey>, String>;
+    /// What was written in the history of `new` and not in the history of `old`.
+    ///
+    /// # Errors
+    /// What is held has no honest reading.
+    fn since(&self, old: &Heads, new: &Heads) -> Result<Since<Self::Event>, String>;
+}
+
+/// The events between two heads, each after those it was made over.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Since<E> {
+    /// Each was made over everything that was written before it about the same thing. Events about two things may stand
+    /// here in any order, because a part whose [`Writers`] is not `One` promises that they give the same value in either.
+    Over(Vec<E>),
+    /// One of them was made at the same time as another write about the same thing.
+    Apart(Vec<E>),
+    /// The history of the new heads lacks a part of the old one, or the tab does not hold all of what is new.
+    Unknown,
 }
 
 /// One of the person's own writes: its name, when it was sealed on the page's clock, what it says, and where it stands.
@@ -295,7 +316,10 @@ impl<S: Store, P: Part<Event = S::Event>> Computes<S, P> {
                 over::<P>(
                     answer.value.clone(),
                     &writes.0,
-                    &store.history(&answer.heads)?,
+                    &store.under(
+                        &answer.heads,
+                        &writes.that(|write| write.refused().is_none()),
+                    )?,
                 ),
                 Some(answer.heads.clone()),
             ),
@@ -325,7 +349,8 @@ impl<S: Store, P: Part<Event = S::Event>> Computes<S, P> {
 
     /// Keeps the value `said` holds for this part, unless the value kept strictly descends from it. A tab that holds
     /// a part of the store cannot always tell which of two is later; then it is the one that arrives. An answer
-    /// without this value, at heads the value kept does not cover, puts the value kept behind.
+    /// without this value, at heads the value kept does not cover, moves the value kept on to those heads, by the events
+    /// that came since. Where [`Part::apply`] does not say what they give, the value kept is behind.
     ///
     /// # Errors
     /// What the store holds has no honest reading.
@@ -333,8 +358,10 @@ impl<S: Store, P: Part<Event = S::Event>> Computes<S, P> {
         let (Self::Server { newest, .. }, Some((heads, value))) = (self, said) else {
             return Ok(());
         };
-        let descends =
-            |new: &Heads, old: &Heads| Ok::<_, String>(named(old).is_subset(&store.history(new)?));
+        let descends = |new: &Heads, old: &Heads| {
+            let old = named(old);
+            Ok::<_, String>(store.under(new, &old)? == old)
+        };
         let covers = |old: &Answered<P::Value>| descends(&old.heads, &heads);
         let next = match (&*newest, value) {
             (Newest::Unheard, None) => return Ok(()),
@@ -342,7 +369,10 @@ impl<S: Store, P: Part<Event = S::Event>> Computes<S, P> {
                 if covers(old)? {
                     return Ok(());
                 }
-                Newest::Behind(old.clone())
+                match onward::<S, P>(store, &old.value, &old.heads, &heads)? {
+                    Some(value) => Newest::Current(Answered { heads, value }),
+                    None => Newest::Behind(old.clone()),
+                }
             }
             (Newest::Current(old) | Newest::Behind(old), Some(_))
                 if covers(old)? && !descends(&heads, &old.heads)? =>
@@ -381,6 +411,27 @@ pub fn stands(page: &mut Heads, part: Option<&Heads>) {
         let all = page.entry(store.clone()).or_default();
         all.extend_from_slice(heads);
     }
+}
+
+/// `value`, which stands at `old`, moved on to `new` by the events that came since. `None` where [`Part::apply`] does not
+/// say what they give.
+pub(crate) fn onward<S: Store, P: Part<Event = S::Event>>(
+    store: &S,
+    value: &P::Value,
+    old: &Heads,
+    new: &Heads,
+) -> Result<Option<P::Value>, String> {
+    let events = match (store.since(old, new)?, P::WRITERS) {
+        (Since::Over(events), _) | (Since::Apart(events), Writers::Commute) => events,
+        (Since::Apart(_), Writers::One | Writers::MultiValue) | (Since::Unknown, _) => {
+            return Ok(None);
+        }
+    };
+    let mut value = value.clone();
+    for event in &events {
+        P::apply(&mut value, event);
+    }
+    Ok(Some(value))
 }
 
 /// The objects that `heads` names, in every store.

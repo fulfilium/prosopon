@@ -41,6 +41,9 @@ pub struct Objects<E: Schema, P: Proves> {
     /// The objects held that this person says and that their key has not signed. They count here at once, and no other
     /// holder hears of them.
     unsigned: BTreeSet<Hash>,
+    /// The writes of other actors that the device gave and that nobody has signed here yet. No other holder hears of
+    /// them, because it would drop them.
+    unproved: BTreeSet<Hash>,
     waits: Waits,
 }
 
@@ -55,6 +58,7 @@ impl<E: Schema, P: Proves> Clone for Objects<E, P> {
             history: self.history.clone(),
             refused: self.refused.clone(),
             unsigned: self.unsigned.clone(),
+            unproved: self.unproved.clone(),
             waits: self.waits.clone(),
         }
     }
@@ -72,6 +76,7 @@ impl<E: Schema, P: Proves> Objects<E, P> {
             history: Dag::from_iter([]),
             refused: BTreeMap::new(),
             unsigned: BTreeSet::new(),
+            unproved: BTreeSet::new(),
             waits: Waits::default(),
         }
     }
@@ -108,34 +113,26 @@ impl<E: Schema, P: Proves> Objects<E, P> {
     /// The history as another holder may hear of it: without what waits and what nobody has signed yet, and without what
     /// rests on either.
     pub(crate) fn offered(&self) -> Cow<'_, Dag<E>> {
-        let mut without = self.unsigned.clone();
-        if !without.is_empty() {
+        let mut names: BTreeSet<Hash> = self.unsigned.union(&self.unproved).copied().collect();
+        if !names.is_empty() {
             // Another key may have signed the object that says whose this key is.
             for signed in self.held().held().filter_map(|(_, object)| signs(object)) {
-                without.remove(&signed);
+                names.remove(&signed);
             }
         }
-        without.extend(self.waits.waiting());
-        self.without(without)
+        names.extend(self.waits.waiting());
+        without(&self.history, names)
     }
 
     /// The history without what waits, and without what rests on that.
     pub(crate) fn open(&self) -> Cow<'_, Dag<E>> {
-        self.without(self.waits.waiting())
+        without(&self.history, self.waits.waiting())
     }
 
-    fn without(&self, names: BTreeSet<Hash>) -> Cow<'_, Dag<E>> {
-        if names.is_empty() {
-            return Cow::Borrowed(&self.history);
-        }
-        let mut rest = self.history.clone();
-        rest.refuse(
-            names
-                .into_iter()
-                .map(|name| (name, String::new()))
-                .collect(),
-        );
-        Cow::Owned(rest.interior())
+    /// `part`, some of the objects held, without what was refused and what rests on it.
+    pub(crate) fn taken<'a>(&self, part: &'a Dag<E>) -> Cow<'a, Dag<E>> {
+        let refused = self.refused.keys().filter(|name| part.holds(name));
+        without(part, refused.copied().collect())
     }
 
     pub(crate) fn waits(&self) -> &Waits {
@@ -179,8 +176,13 @@ impl<E: Schema, P: Proves> Objects<E, P> {
         self.held.proves(&self.writer.key, name)
     }
 
+    /// Whether a fold of this person reads the write `name`: it is proven, or their own key has still to sign it.
+    pub(crate) fn counts(&self, name: &Hash) -> bool {
+        self.unsigned.contains(name) || self.proves(name)
+    }
+
     pub(crate) fn wrote(&self, name: &Hash, event: &E) -> bool {
-        *event.actor() == self.writer.actor && (self.unsigned.contains(name) || self.proves(name))
+        *event.actor() == self.writer.actor && self.counts(name)
     }
 
     /// Those that a holder refused, with the words.
@@ -216,10 +218,14 @@ impl<E: Schema, P: Proves> Objects<E, P> {
     fn says(&mut self, said: &BTreeMap<Hash, Envelope<E>>) {
         let signed = self.signed(said);
         let mine = |event: &E| *event.actor() == self.writer.actor;
-        let lacks = said.iter().filter(|(name, object)| {
-            P::needs(object) && !signed.contains(name) && object.event().is_none_or(mine)
-        });
-        let lacks: Vec<Hash> = lacks.map(|(name, _)| *name).collect();
+        let lacks = said
+            .iter()
+            .filter(|(name, object)| P::needs(*object) && !signed.contains(name));
+        let (lacks, others): (Vec<_>, Vec<_>) =
+            lacks.partition(|(_, object)| object.event().is_none_or(mine));
+        self.unproved
+            .extend(others.into_iter().map(|(name, _)| *name));
+        let lacks: Vec<Hash> = lacks.into_iter().map(|(name, _)| *name).collect();
         let writes = said.values().filter_map(Envelope::event).any(mine);
         self.unsigned.extend(lacks);
         if writes && let Some(object) = P::introduces(self) {
@@ -256,6 +262,9 @@ impl<E: Schema, P: Proves> Objects<E, P> {
 
     fn hear(&mut self, arrived: BTreeMap<Hash, Envelope<E>>) {
         for object in arrived.values() {
+            if let Some(name) = signs(object) {
+                self.unproved.remove(&name);
+            }
             if let Some(name) = P::signs(&self.writer.key, &self.unsigned, object) {
                 self.unsigned.remove(&name);
             }
@@ -305,8 +314,18 @@ impl<E: Schema, P: Proves> Objects<E, P> {
 
     /// Joins `texts` from where only this person writes, and the words that holders refused objects in. Of what has no
     /// signature, only the writes are surely this person's: somebody else can have said whose a key is. A write of
-    /// another actor that nobody signed is dropped, because nobody will ever sign it.
+    /// another actor can arrive before its signature.
     pub(crate) fn restore(
+        &mut self,
+        texts: impl IntoIterator<Item = impl Into<Vec<u8>>>,
+        refused: BTreeMap<Hash, String>,
+    ) {
+        self.restores(self.new_of(texts), refused);
+    }
+
+    /// As [`Self::restore`], of `texts` that are all there is. So nobody will ever sign a write of another actor that
+    /// nobody signed in them, and it is dropped.
+    pub(crate) fn restore_whole(
         &mut self,
         texts: impl IntoIterator<Item = impl Into<Vec<u8>>>,
         refused: BTreeMap<Hash, String>,
@@ -317,6 +336,14 @@ impl<E: Schema, P: Proves> Objects<E, P> {
             let mine = |event: &E| *event.actor() == self.writer.actor;
             !P::needs(object) || signed.contains(name) || object.event().is_none_or(mine)
         });
+        self.restores(arrived, refused);
+    }
+
+    fn restores(
+        &mut self,
+        mut arrived: BTreeMap<Hash, Envelope<E>>,
+        refused: BTreeMap<Hash, String>,
+    ) {
         self.join(arrived.clone(), refused);
         arrived.retain(|_, object| object.event().is_some());
         self.says(&arrived);
@@ -620,4 +647,15 @@ fn after<E>(written: &[Written<'_, E>], ms: u64) -> Result<Datetime, String> {
 fn milliseconds(at: Datetime) -> u64 {
     let ms = prodrome::fpl::instant_of(at).and_utc().timestamp_millis();
     u64::try_from(ms).unwrap_or(0)
+}
+
+/// `dag` without `names` and what rests on them.
+fn without<E: Schema>(dag: &Dag<E>, names: BTreeSet<Hash>) -> Cow<'_, Dag<E>> {
+    if names.is_empty() {
+        return Cow::Borrowed(dag);
+    }
+    let mut rest = dag.clone();
+    let names = names.into_iter().map(|name| (name, String::new()));
+    rest.refuse(names.collect());
+    Cow::Owned(rest.interior())
 }

@@ -153,14 +153,27 @@ pub fn genesis<R: Recorded>(store: &str) -> Result<Stored, String> {
 
 /// The server, as a page knows it.
 #[derive(Clone)]
-pub struct Server(Told);
+pub struct Server {
+    told: Told,
+    /// The letter to the server for the objects as they are. To write it reads all of them.
+    says: Posted,
+}
 
 impl Server {
+    fn new<E: Schema, P: Proves>(objects: &Objects<E, P>) -> Result<Self, String> {
+        let told = Told::new(Peer::new(objects.writer().run.name(), []));
+        let says = Self::letter(&told.peer, objects)?;
+        Ok(Self { told, says })
+    }
+
     /// The letter to the store of record, made on a copy: a letter that is only computed changes nothing.
-    fn letter<E: Schema, P: Proves>(&self, objects: &Objects<E, P>) -> Result<Posted, String> {
+    fn letter<E: Schema, P: Proves>(
+        peer: &Peer,
+        objects: &Objects<E, P>,
+    ) -> Result<Posted, String> {
         let mine = objects.offered();
         let mine = mine.as_ref();
-        let mut peer = self.0.peer.clone();
+        let mut peer = peer.clone();
         peer.begin(mine, |name| Dag::print(mine, name), usize::MAX)
             .map(Posted)
             .map_err(|e| e.to_string())
@@ -171,20 +184,20 @@ impl Server {
         objects: &mut Objects<E, P>,
         change: impl FnOnce(&mut Self, &mut Objects<E, P>),
     ) -> Result<(), String> {
-        let said = self.letter(objects)?;
         change(self, objects);
-        if self.letter(objects)? != said {
-            self.0.peer.pass();
+        if Self::letter(&self.told.peer, objects)? != self.says {
+            self.told.peer.pass();
+            self.says = Self::letter(&self.told.peer, objects)?;
         }
         Ok(())
     }
 
     fn as_holder(&self) -> impl Iterator<Item = (String, &Told)> {
-        [(SERVER.to_owned(), &self.0)].into_iter()
+        [(SERVER.to_owned(), &self.told)].into_iter()
     }
 
     fn named(&mut self, name: &str) -> Option<&mut Told> {
-        (name == SERVER).then_some(&mut self.0)
+        (name == SERVER).then_some(&mut self.told)
     }
 
     /// The server speaks only to answer a letter.
@@ -195,15 +208,15 @@ impl Server {
     ) -> Result<Joined, String> {
         let Posted(Letter { report, prints }) = &answer.letter;
         let refused = named_words(&answer.refused)?;
-        let before = self.0.peer.clone();
-        let said = self.letter(objects)?;
+        let before = self.told.peer.clone();
         objects.take(prints.iter().map(String::as_str), refused);
-        self.0.peer.hear(report.clone());
+        self.told.peer.hear(report.clone());
         // A letter has a later place where it says something else.
-        if self.letter(objects)? != said {
-            self.0.peer = before;
-            self.0.peer.pass();
-            self.0.peer.hear(report.clone());
+        if Self::letter(&self.told.peer, objects)? != self.says {
+            self.told.peer = before;
+            self.told.peer.pass();
+            self.told.peer.hear(report.clone());
+            self.says = Self::letter(&self.told.peer, objects)?;
         }
         Ok(Joined::Took)
     }
@@ -251,12 +264,12 @@ impl<P: Proves> Believes<P> for Server {
 
     fn letters<E: Schema>(
         &self,
-        objects: &Objects<E, P>,
+        _: &Objects<E, P>,
         device: impl FnOnce() -> Vec<Given>,
     ) -> Result<BTreeMap<Holder, Gives>, String> {
         Ok([
             (Holder::Device, Gives::Device(device())),
-            (server(), Gives::Server(self.letter(objects)?)),
+            (server(), Gives::Server(self.says.clone())),
         ]
         .into())
     }
@@ -311,8 +324,8 @@ impl<R: Recorded, P: Proves> Shelf<R, P, Server> {
         let (Some(genesis), None) = (begun.next(), begun.next()) else {
             return Err("the opening of a store has one genesis".to_owned());
         };
-        let end = Server(Told::new(Peer::new(writer.run.name(), [])));
         let objects = Objects::new(vocabulary.clone(), writer, genesis);
+        let end = Server::new(&objects)?;
         let mut shelf = Self::of(objects, end);
         shelf.hear(&server(), opening)?;
         let things = device.things().to_vec();

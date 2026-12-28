@@ -9,14 +9,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::marker::PhantomData;
 
 use prodrome::dag::Dag;
-use prodrome::event::{Envelope, Hash};
+use prodrome::event::{Envelope, Hash, parents_of};
 use prodrome::exchange::Peer;
 use prodrome::literal::Datetime;
 use prodrome::schema::Schema;
 use prodrome::sign::Secret;
 use prosopon::kept::{Given, Line, Root, Thing};
 use viewtree::Whose;
-use viewtree::replica::{End, Folds, Heads, Joined, Own, Store};
+use viewtree::replica::{End, Folds, Heads, Joined, Own, Since, Store};
 use viewtree::state::{Holder, Kept, ObjectKey, Part, Said, Standing, Wait};
 
 use crate::objects::{History, Objects, Written};
@@ -228,6 +228,15 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
 
     pub(crate) fn writer(&self) -> &Writer<P::Key> {
         self.objects.writer()
+    }
+
+    pub(crate) fn objects(&self) -> &Objects<R::Kind, P> {
+        &self.objects
+    }
+
+    /// The objects held that the holder of this name ever reached.
+    pub(crate) fn reached_by(&self, name: &str) -> &Dag<R::Kind> {
+        self.have.get(name).unwrap_or(self.objects.none()).dag()
     }
 
     /// The history: what is held, without what was refused and what rests on it.
@@ -453,7 +462,7 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
         let refused = named_words(&record.refused)?;
         let texts = record.prints.iter().map(String::as_str);
         with.others.change(&mut with.objects, |_, objects| {
-            objects.restore(texts, refused);
+            objects.restore_whole(texts, refused);
         })?;
         let vocabulary = with.objects.vocabulary();
         let history = with.objects.held().objects();
@@ -492,8 +501,20 @@ impl<R: Recorded, O: Believes<Signed>> Shelf<R, Signed, O> {
 
 /// The heads as a page names them: a shelf is one store.
 pub(crate) fn named(names: impl IntoIterator<Item = Hash>) -> Heads {
-    let names = names.into_iter().map(Hash::to_hex).collect();
+    let names = names.into_iter().map(|name| key_of(name).0).collect();
     BTreeMap::from([("store".to_owned(), names)])
+}
+
+/// The text of [`Hash::to_hex`]. A page is given the names of all that its person wrote at each step, and `to_hex` goes
+/// through a formatter for each byte.
+fn key_of(name: Hash) -> ObjectKey {
+    let digit = |half: u8| char::from(b"0123456789abcdef"[usize::from(half)]);
+    let bytes = name.to_digest().into_iter();
+    ObjectKey(
+        bytes
+            .flat_map(|byte| [digit(byte >> 4), digit(byte & 15)])
+            .collect(),
+    )
 }
 
 /// The names of `heads` that are hashes, which are all the shelf ever writes.
@@ -502,11 +523,6 @@ pub(crate) fn hashes(heads: &Heads) -> impl Iterator<Item = Hash> + '_ {
         .values()
         .flatten()
         .filter_map(|head| Hash::new(head.as_str()).ok())
-}
-
-fn keys(names: impl IntoIterator<Item = Hash>) -> BTreeSet<ObjectKey> {
-    let names = names.into_iter().map(Hash::to_hex);
-    names.map(ObjectKey).collect()
 }
 
 impl<R: Recorded, P: Proves, O: Believes<P>> Store for Shelf<R, P, O> {
@@ -519,7 +535,7 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Store for Shelf<R, P, O> {
         self.others.change(&mut self.objects, |_, objects| {
             sealed = objects.seal::<R>(event, at, hashes(saw));
         })?;
-        Ok(ObjectKey(sealed?.to_hex()))
+        Ok(key_of(sealed?))
     }
 
     fn hold(
@@ -534,7 +550,7 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Store for Shelf<R, P, O> {
         self.others.change(&mut self.objects, |_, objects| {
             held = objects.seal_held::<R>(events, at, &hashes(saw).collect(), wait, mark);
         })?;
-        Ok(ObjectKey(held?.to_hex()))
+        Ok(key_of(held?))
     }
 
     fn waits(&self) -> Vec<(ObjectKey, Wait)> {
@@ -544,7 +560,7 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Store for Shelf<R, P, O> {
             held.stage == Stage::Open && here
         });
         waits
-            .map(|(mark, held)| (ObjectKey(mark.to_hex()), held.wait.clone()))
+            .map(|(mark, held)| (key_of(*mark), held.wait.clone()))
             .collect()
     }
 
@@ -581,6 +597,11 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Store for Shelf<R, P, O> {
         let refused = self.objects.refusals();
         let (history, open) = (self.objects.history(), self.objects.open());
         let key = &self.writer().key;
+        // The device cannot read a write back without what the write rests on. Every program makes the genesis again.
+        let (held, genesis) = (self.objects.held(), self.objects.genesis());
+        let lacks = held.objects().keys();
+        let lacks = lacks.filter(|name| *name != genesis && !self.kept.contains(name));
+        let lacks = held.above(lacks.copied());
         let own = |Written { name, ms, event }: Written<'_, R::Kind>| {
             // A refusal takes a write out of the history, and not out of what a holder has said that it has.
             let said = |has: &Proven<R::Kind, P>| match refused.get(&name) {
@@ -593,15 +614,15 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Store for Shelf<R, P, O> {
             };
             let others = self.have.iter();
             Some(Own {
-                key: ObjectKey(name.to_hex()),
+                key: key_of(name),
                 at: ms.saturating_sub(self.writer().epoch),
                 event: R::event(event)?,
                 standing: Standing {
                     // The device signs again what it has without a signature, so to have the write is enough.
-                    device: if self.kept.contains(&name) {
-                        Kept::Has
-                    } else {
+                    device: if lacks.contains(&name) {
                         Kept::NotYet
+                    } else {
+                        Kept::Has
                     },
                     others: others.map(|(by, has)| (by.clone(), said(has))).collect(),
                 },
@@ -619,8 +640,81 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Store for Shelf<R, P, O> {
         Ok(named(self.objects.history().tips()))
     }
 
-    fn history(&self, heads: &Heads) -> Result<BTreeSet<ObjectKey>, String> {
-        Ok(keys(self.objects.history().closure(hashes(heads))))
+    fn under(
+        &self,
+        heads: &Heads,
+        names: &BTreeSet<ObjectKey>,
+    ) -> Result<BTreeSet<ObjectKey>, String> {
+        let under = self.objects.history().closure(hashes(heads));
+        let holds = |name: &&ObjectKey| Hash::new(&name.0).is_ok_and(|name| under.contains(&name));
+        Ok(names.iter().filter(holds).cloned().collect())
+    }
+
+    fn since(&self, old: &Heads, new: &Heads) -> Result<Since<R::Event>, String> {
+        let history = self.objects.history();
+        let (was, is) = (history.closure(hashes(old)), history.closure(hashes(new)));
+        if !was.is_subset(&is) || !is.iter().all(|name| history.holds(name)) {
+            return Ok(Since::Unknown);
+        }
+        let event = |name: &Hash| history.get(name).and_then(Envelope::event);
+        let fresh = history
+            .order_among(&is.difference(&was).collect())
+            .map_err(|e| e.to_string())?;
+        // A fold passes over a write that does not count, and a key that comes or goes can change what an older write says.
+        let adds = |name: &Hash| match history.get(name) {
+            Some(Envelope::Genesis(_) | Envelope::Snapshot(_)) => true,
+            Some(Envelope::Signed(signed)) => !was.contains(&signed.object),
+            Some(Envelope::KeyAdded(_) | Envelope::KeyRevoked(_)) | None => false,
+            Some(Envelope::Change(_) | Envelope::Sealed { .. } | Envelope::Woven { .. }) => {
+                self.objects.counts(name)
+            }
+        };
+        if !fresh.iter().all(adds) {
+            return Ok(Since::Unknown);
+        }
+        // Of each entity that has a new event: its events that no later one of its own names as a parent.
+        let mut last: BTreeMap<&<R::Kind as Schema>::Key, BTreeSet<Hash>> = fresh
+            .iter()
+            .filter_map(|name| Some((event(name)?.key(), BTreeSet::new())))
+            .collect();
+        let mut named: BTreeSet<Hash> = BTreeSet::new();
+        for name in &was {
+            let Some(object) = history.get(name) else {
+                continue;
+            };
+            if let Some(last) = object.event().and_then(|event| last.get_mut(event.key())) {
+                last.insert(*name);
+                named.extend(parents_of(object));
+            }
+        }
+        for last in last.values_mut() {
+            last.retain(|name| !named.contains(name));
+        }
+        let (mut events, mut apart) = (Vec::new(), false);
+        for name in fresh {
+            let Some(written) = event(&name) else {
+                continue;
+            };
+            let Some(said) = R::event(written) else {
+                return Ok(Since::Unknown);
+            };
+            let last = last.entry(written.key()).or_default();
+            let parents: BTreeSet<Hash> = history
+                .get(&name)
+                .map(parents_of)
+                .into_iter()
+                .flatten()
+                .collect();
+            apart |= !last.is_subset(&parents) && !last.is_subset(&history.closure([name]));
+            last.retain(|name| !parents.contains(name));
+            last.insert(name);
+            events.push(said);
+        }
+        Ok(if apart {
+            Since::Apart(events)
+        } else {
+            Since::Over(events)
+        })
     }
 }
 

@@ -36,11 +36,13 @@
 //! ```
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::convert::Infallible;
+use std::marker::PhantomData;
 
 use crate::gap::{UNREAD, Unkept, offline};
-use crate::replica::{self, End, Joined, Keeps, Network, Store};
+use crate::replica::{self, End, Heads, Joined, Keeps, Network, Store, Writes};
 use crate::state::{
-    Change, Holder, Known, ObjectKey, Parts, Shared, Standing, Undoable, Update, Wait,
+    Change, Holder, Known, ObjectKey, Parts, Place, Shared, Standing, Undoable, Update, Wait,
 };
 use crate::subs::Subs;
 
@@ -479,6 +481,66 @@ impl<S: Shared> Live<S> {
     #[must_use]
     pub fn waits(&self) -> Option<&str> {
         self.0.as_ref().ok().and_then(Running::waits)
+    }
+}
+
+/// No part of the store `S`: what a program without a view reads of it. It holds the store for the pages that do.
+pub struct Unread<S>(PhantomData<fn() -> S>);
+
+impl<S: Store> Parts for Unread<S> {
+    type Known = ();
+    type Event = Infallible;
+    type Write = S::Event;
+
+    fn place(event: &Infallible) -> Place {
+        match *event {}
+    }
+
+    fn apply((): &mut (), event: &Infallible) {
+        match *event {}
+    }
+}
+
+impl<S: Store + Clone> Shared for Unread<S> {
+    type Store = S;
+    type Replica = S;
+
+    fn shared_event(event: &Infallible) -> Option<&S::Event> {
+        match *event {}
+    }
+
+    fn store(replica: &S) -> &S {
+        replica
+    }
+
+    fn store_mut(replica: &mut S) -> &mut S {
+        replica
+    }
+
+    /// Nobody sees anything.
+    fn read(_: &S, _: &Writes<S::Event>, (): &mut (), _: Network) -> Result<Heads, String> {
+        Ok(Heads::new())
+    }
+
+    fn join(replica: &mut S, from: &Holder, answer: &S::Answer) -> Result<Joined, String> {
+        replica.join(from, answer)
+    }
+
+    fn readings(_: &S) -> Vec<String> {
+        Vec::new()
+    }
+}
+
+impl<S: Store + Clone> Live<Unread<S>> {
+    /// The store, for what is told to the pages. A program with a view has no way to it.
+    ///
+    /// # Errors
+    /// The replica failed, in these words.
+    pub fn store(&self) -> Result<&S, &str> {
+        match &self.0 {
+            Ok(running) => Ok(&running.replica),
+            Err(words) => Err(words),
+        }
     }
 }
 

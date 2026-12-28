@@ -9,6 +9,7 @@ pub mod ask;
 pub mod bounds;
 pub mod covers;
 pub mod fetch;
+pub mod keeper;
 pub mod list;
 pub mod names;
 pub mod note;
@@ -21,6 +22,8 @@ pub mod records;
 pub mod run;
 pub mod server;
 pub mod shelf;
+pub mod tells;
+pub mod thread;
 mod waits;
 
 use prosopon::Never;

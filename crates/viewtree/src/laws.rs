@@ -1,6 +1,6 @@
 //! The laws of `docs/one-machine.md` that hold for each part on its own, as functions a property test calls.
 
-use crate::replica::Store;
+use crate::replica::{Store, onward};
 use crate::state::Part;
 
 /// Law H for a part whose value is `f` over a store: `apply(e, f(S)) == f(S with e)`. `S with e` is `store` with
@@ -24,5 +24,26 @@ pub fn lens<S: Store, P: Part<Event = S::Event>>(
         Err(format!(
             "apply({event:?}) gives {applied:?}, f over the store with it gives {folded:?}"
         ))
+    }
+}
+
+/// A value that a page got once stays the value: `f(was)`, moved on by the events that `now` has and `was` has not, is
+/// `f(now)`. `now` holds everything that `was` holds. It answers the value that it moved on to, or none where the value
+/// has to be asked for again. There the law says nothing, so a test counts how often there is one.
+///
+/// # Errors
+/// The two sides differ, or `f` has no reading.
+pub fn moves_on<S: Store, P: Part<Event = S::Event>>(
+    was: &S,
+    now: &S,
+    f: impl Fn(&S) -> Result<P::Value, String>,
+) -> Result<Option<P::Value>, String> {
+    let folded = f(now)?;
+    let (old, new) = (was.heads()?, now.heads()?);
+    match onward::<S, P>(now, &f(was)?, &old, &new)? {
+        Some(moved) if moved != folded => Err(format!(
+            "the value moves on to {moved:?}, f over the store gives {folded:?}"
+        )),
+        moved => Ok(moved),
     }
 }

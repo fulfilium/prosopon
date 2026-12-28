@@ -2,7 +2,8 @@
 
 This note is for whoever writes a program that has a sound, a compiler or a store beside its page. It says what such a
 program means, where it may be cut, and what crosses the cut. The newest value is built
-(`clocked::port::Tells`, and `sourcefield` uses it), and so is `away`, which runs a function on a worker. The rest is a design; [the order of the work](#the-order-of-the-work) says what is left.
+(`clocked::port::Tells`, and `sourcefield` uses it), and so are `away`, which runs a function on a worker, and a store that several pages
+read over a worker. The rest is a design; [the order of the work](#the-order-of-the-work) says what is left.
 
 The answer in three lines:
 
@@ -105,7 +106,7 @@ is part of the loop and is not sounded late.
 
 ### One store, two pages
 
-This is piece 5 of [kept-signed-judged.md](kept-signed-judged.md). A worker holds the store and has no view. Two pages in one
+This is written: `prosopon_store::keeper` and `web/src/prosopon/thread.ts`, and the example's `?page=tally` uses it. It is piece 5 of [kept-signed-judged.md](kept-signed-judged.md). A worker holds the store and has no view. Two pages in one
 tab read it. Today an application writes something like this, once for each reading:
 
 ```ts
@@ -113,62 +114,36 @@ worker.onmessage = () => { if (asked) again = true; else { asked = true; ask() }
 const answered = () => { asked = false; if (again) { again = false; asked = true; ask() } }
 ```
 
-Afterwards, a page's parts are as they are over a server, and the worker has one line for each page:
+Afterwards, a page's parts are as they are over a server:
 
 ```rust
-// the page
 tasks: Shared::new(Computes::server("tasks")),
-
-// the worker
-struct Reader { wants: Vec<Reading>, seen: Tells<(Heads, Vec<Reading>)> }
-
-Letter { from, writes, wants, read } => {
-    self.store.join(writes);                     // a union: a write heard twice is one write
-    let page = self.pages.entry(from).or_default();
-    page.wants = wants;                          // the whole list of what the page shows, each time
-    page.seen.read(read);
-}
-Closed { page } => self.pages.remove(&page),     // the host ended the page
-
-// at the end of each step
-for (page, reader) in &mut self.pages {
-    reader.seen.set((self.store.heads(), reader.wants.clone()));   // another wish is news too, when the store is still
-    if let Some(Versioned { at, value: (heads, wants) }) = reader.seen.due() {
-        out.letter(page, at, answers(&self.store, &heads, &wants));
-    }
-}
 ```
 
-This is a sketch: `join`, `answers` and the list of wants are new work of that piece. What exists is the page's half.
-`Computes::server` holds a value that a holder computed, with the heads it was computed at, and applies the person's own writes that
-those heads do not cover (`crates/viewtree/src/replica.rs`). In the page's script the worker is one more `Holds` beside `store` in
-`web/src/prosopon/sources.ts`, which posts to a worker in the place of a `fetch`.
+The worker runs the store's program, which has no view. It answers a page's letter as a server does, from what the server has.
+It keeps the letter until it has news for it, so it needs no `Tells`, no list of pages and no list of what each page
+shows. The page's letter says what the page heard and which values it lacks. In the page's script the worker is one more
+`Holds` beside `store` in `web/src/prosopon/sources.ts`, which posts to a worker in the place of a `fetch`.
 
 **No longer written by hand:** the flag for "asked" and the one for "asked again meanwhile", and the message that says only
-that something moved. The value crosses, with its heads.
+that something moved.
 
-**The answer worked out fifty times.** Fifty changes arrive while one letter is on its way. The worker only sets the heads fifty times. The
-readings are worked out when `due` gives a letter: once for the first change, and once for the newest when the page has answered. The page
-works out nothing. Two pages that want the same reading cost two, unless the worker keeps the last answer by its reading and heads.
+**The answer worked out fifty times.** Fifty changes arrive while the page is busy. The worker computes no reading for them. It sends the
+objects of all fifty in its next answer, and the page applies each once to the value it has.
 
 **What a reader sees:** a page over a worker and a page over a server are one program.
 
-**Does it get clearer?** Yes, and it is the case that gains most. Six things the store's session must know:
+**Does it get clearer?** Yes, and it is the case that gains most. Four things to know:
 
-1. That note guesses "a page has no replica". It cannot be so together with its first law, that a tap takes effect in the page
-   at once. Between the tap and the worker's answer somebody must hold the write, and it is the page. The page holds its own
-   writes that no answer covers yet, and a value with its heads. It does not hold the store.
-2. When the heads move and a reading does not, the page must hear the new heads. If it does not, its own write is applied on top of
-   the value again and again, also after somebody else undid it. `Said` is `(Heads, Option<V>)`, and `None` there means "this answer has no
-   value", so the kept value becomes `Behind` and is asked for again. "The same value, at these heads" is a third case and cannot be said today.
-3. `Computes::asks` names a reading only while its value is missing or behind. A worker that speaks unasked needs the standing list of what the page
-   shows. That list is new.
-4. A worker that goes takes with it what the device had not kept. The page has its writes still, since no answer covered them, and sends them
-   again. That is safe: they join by union.
-5. `Computes::read` calls `store.history(&answer.heads)`. The page's store must answer that for heads whose events it does not
-   hold. A page over a server has the same need today.
-6. A page inside a tab is closed by the host, which says so. A tab that closes takes its worker with it. A worker shared by *tabs* would need another way
-   to know that a reader is gone, because the browser does not say it.
+1. The page holds a value with its heads, and the objects that its next write rests on. It folds nothing itself for a
+   part that the worker computes. Today those objects are
+   the whole store, as they are over a server; the rest of piece 1 narrows both.
+2. The heads can move while a reading does not. The page hears the new objects, and one that the reading passes over leaves the
+   value as it is, at the new heads. So its own write is not applied twice.
+3. A worker that goes takes nothing with it. The page has its writes, and the device has them. The page sends them again, and they join by
+   union.
+4. A page inside a tab is closed by the host. The host lets that page's letter go, and the store does no more for it. The worker goes on when no page of
+   the tab is left, because a write may still wait for the server. A tab that closes takes its worker with it.
 
 ## What it means
 
@@ -511,7 +486,8 @@ held note costs no message. `Tells` compares and clones, so it stays on the page
 `Said`. Before `Tells` it was copied for the compile and came back with the answer. For `Complete` and `Hover` it still does.
 
 **A store.** The worker works a reading out when a letter may leave, for each page that wants it. What crosses is
-copied, and reading the copy is work on the page's thread. If a reading is large, that cost is real. It must be measured in piece 5 before anything is done about it.
+copied, and reading the copy is work on the page's thread. A value crosses once for each page. After that only the new objects do, and the page
+applies them. The value crosses again where it cannot move on (`docs/kept-signed-judged.md`, piece 5).
 
 ## What a browser gives a thread
 
@@ -539,13 +515,8 @@ change what else that page may embed. No measurement asks for it.
 `sourcefield` does not need it. It is one `Machine` with a wire of its own, and `simulator` runs whole programs of `prosopon` in a `World`. Its law
 runs in its own tests, over every order of few turns (`clocked::laws::every_order`), as the trial does.
 
-Piece 5 needs it, because its pages are such programs and its store is one. For threads the simulator then needs:
-
-- **Two more ways for a parcel**: from a page to its thread, and back. On each, only the oldest arrives, as for a device's `Keep`.
-  *A thread's turn is the arrival of its oldest letter*, so no move says "now thread X runs".
-- **One more move: a thread is gone.** Its letters are lost both ways, and the next one starts empty.
-- **Nothing for "held"**: a schedule in which its letters do not arrive is a thread that is held.
-- **Nothing for the limit in time**: it is an alarm, and `Wait` passes time.
+Piece 5 has its own small world, in `crates/prosopon-store/tests/thread.rs`: pages, a thread, a device and a server, in
+any order of turns, in which the thread can end. `simulator` runs whole programs that draw, and the store's thread has no view.
 
 The looper would need one move more, "a block is due", because the worklet's clock does not follow from letters. Its own session decides that.
 
@@ -638,7 +609,8 @@ Refused, with the form that was tried:
 2. Done: `Tells` and `Versioned` in `clocked::port`, with laws 2, 7 and 8 over every order of few turns; `sourcefield` on them; `enum Worker` is gone. The host still
    sends `Unanswered`, so nothing in it changed but the number in place of a text.
 3. Done: `away` in the place of `sourcework.client`, with the limit for loading, the end of a worker that could not load or broke, and the hold.
-4. The looper, in its repository. Piece 5, in the store, after its pieces 4 and 2, with the simulator's two ways and its move, which nothing uses before it.
+4. Done: piece 5, in the store, with the example as its user. Its laws are in `crates/prosopon-store/tests/thread.rs`; the simulator got no thread.
+5. The looper, in its repository.
 
 ## What was chosen
 
