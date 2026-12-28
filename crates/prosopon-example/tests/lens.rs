@@ -2,13 +2,14 @@
 //! refused, one own add counts one.
 
 use proptest::prelude::*;
+use prosopon::Device;
 use prosopon_example::added::Added;
 use prosopon_example::office::{self, CLOSED};
 use prosopon_example::tasks::{Event, Tasks, vocabulary};
 use prosopon_store::office::Office;
 use prosopon_store::proof::{Session, Writer};
 use prosopon_store::run::Run;
-use prosopon_store::server::{Server, server};
+use prosopon_store::server::{Gives, Server, server};
 use prosopon_store::shelf::Shelf;
 use viewtree::laws::lens;
 use viewtree::replica::{Folds, Store as _};
@@ -36,7 +37,13 @@ type Page = Shelf<Tasks, Session, Server>;
 fn page(actor: &str, office: &Office<Tasks>) -> Page {
     let writer = Writer::session(Run::from([2; 32]), actor, EPOCH).expect("an actor");
     let frame = office.frame(&[]).expect("a frame");
-    Shelf::open(&vocabulary().expect("admits"), writer, &frame).expect("a shelf")
+    Shelf::open(
+        &vocabulary().expect("admits"),
+        writer,
+        &frame,
+        &Device::Barred,
+    )
+    .expect("a shelf")
 }
 
 proptest! {
@@ -53,9 +60,11 @@ proptest! {
             own.iter().map(|own| own.event.clone()).collect::<Vec<_>>(),
             log
         );
-        let written = other.letters().expect("a letter")[&server()].0.prints.clone();
+        let Some(Gives::Server(written)) = other.letters().expect("a letter").remove(&server()) else {
+            panic!("the server is given a letter");
+        };
         let bea = Writer::session(Run::from([2; 32]), "bea", EPOCH).expect("an actor");
-        office.receive(&bea.actor, written).expect("the office takes them");
+        office.receive(&bea.actor, written.0.prints).expect("the office takes them");
         let page = page("ada", &office);
         let add = Event::Add { title: format!("Task {id}"), id };
         prop_assert_eq!(

@@ -305,7 +305,8 @@ export namespace device {
     return { signer, held: { type: "Barred" }, keep, replace: () => Promise.resolve(why), forget, hear: () => () => {}, listen: () => () => {}, performs: performs(keep, forget) }
   }
 
-  // Opens what this device keeps under `name`, which is the person's, so two people of one device share nothing.
+  // Opens what this device keeps under `name`. Where several people sign in on one device, `name` says which person it is:
+  // everything under it is shown to whoever opens it and goes out as theirs, and it has one key.
   // `restart` starts the page again after the set was forgotten.
   export const open = async (name: string, restart: () => void = () => location.reload()): Promise<T> => {
     const unable = (why: Unkept): T => barred(why, name, restart)

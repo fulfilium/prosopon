@@ -14,19 +14,19 @@ use prodrome::literal::{Datetime, Value, print_literal};
 use prodrome::schema::Schema as _;
 use prodrome::sign::{PublicKey, Secret};
 use prodrome_json::FromJson;
-use prosopon::{Device, Line, Never, Reply};
+use prosopon::{Device, Never, Reply};
 use prosopon_store::objects::{History, Write};
 use prosopon_store::office::{Case, Judges, Office, Record, Verdict};
 use prosopon_store::proof::{Keys, Signed, Writer};
 use prosopon_store::run::Run;
-use prosopon_store::server::{Says as Said, Server, genesis};
-use prosopon_store::shelf::{Folded, Recorded, Shelf};
+use prosopon_store::server::{Server, genesis};
+use prosopon_store::shelf::{CameIn, Folded, Recorded, Shelf};
 use serde::Serialize;
 use viewtree::gap::Mark;
 use viewtree::optic::{Each, Then, Via};
 use viewtree::page::{Expresses, HostedPage, Writing};
-use viewtree::replica::{Computes, Store as _};
-use viewtree::state::{Holder, Known, Part, Set, Update, Writers};
+use viewtree::replica::Computes;
+use viewtree::state::{Known, Part, Set, Update, Writers};
 use viewtree::{Answer, Handle, Node, Parts, Text};
 
 use crate::Wire;
@@ -384,11 +384,24 @@ impl TryFrom<Seed> for Opening {
     fn try_from(seed: Seed) -> Result<Self, String> {
         let key = PublicKey::new(seed.key).map_err(|e| e.to_string())?;
         let writer = writer(seed.run, seed.machine.word(), key.clone(), key)?;
-        let mut shelf = Shelf::open(&vocabulary()?, writer, &genesis::<Desk>(DESK)?)?;
-        let things = seed.device.things().to_vec();
-        shelf.join(&Holder::Device, &Said::Device(Line::Opened { things }))?;
+        let shelf = Shelf::open(
+            &vocabulary()?,
+            writer,
+            &genesis::<Desk>(DESK)?,
+            &seed.device,
+        )?;
         let now = seed.now;
         Ok(Self { now, shelf })
+    }
+}
+
+impl Opening {
+    /// What of the journal that an earlier program kept comes in to this page's device.
+    ///
+    /// # Errors
+    /// Those of [`Shelf::comes_in`].
+    pub fn comes_in(&self, journal: &Record) -> Result<CameIn, String> {
+        self.shelf.comes_in(journal)
     }
 }
 

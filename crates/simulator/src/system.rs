@@ -417,6 +417,11 @@ impl<W: World> System<W> {
             .map_or_else(Vec::new, Store::things)
     }
 
+    /// The host of `who` has the device keep these before it opens a page, and says whether it did.
+    pub fn host_keeps(&mut self, who: W::Who, roots: &[Root]) -> Keeping {
+        self.device(who).keep(roots)
+    }
+
     /// The time, in epoch ms.
     pub fn now(&self) -> i64 {
         self.now

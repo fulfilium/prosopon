@@ -70,7 +70,9 @@ await init({ module_or_path: new URL("./example_bg.wasm", import.meta.url) })
 // a page of reads with a 403 and its words, which is how the page shows the server's own refusal; `?answer=held-closed`
 // does so for one of them alone, the number of things held.
 const OFFICE = "/office"
-const office = new ExampleOffice(seed.drawn(), "ada")
+// Who is signed in.
+const PERSON = "ada"
+const office = new ExampleOffice(seed.drawn(), PERSON)
 const reach = globalThis.fetch.bind(globalThis)
 let answered = false
 const answeredPaths = new Set<string>()
@@ -103,16 +105,19 @@ globalThis.fetch = (input, init) => {
   return Promise.resolve(new Response(input === OFFICE ? office.send(String(init?.body)) : office.get(input)))
 }
 
-const written = sources.page(OFFICE, plain.toast)
-
 // The Dial page's picture, given the time and the colours of the look.
 const drawn: canvas.Picture = ({ props, wide, high, now, ink }) => dial(props, now / 1000, wide, high, ink("--note"), ink("--act"))
+
+const asked = new URLSearchParams(location.search).get("page")
+const page = asked === "about" || asked === "lines" || asked === "dial" || asked === "films" || asked === "talk" ? asked : "example"
+// What a page keeps on this device for a person is in a store of its own.
+const kept = await device.open(`example-${asked === "desk" ? asked : page}-${PERSON}`)
 
 // The pages, by the name `?page=` gives. The About page only reads what the office answers, and its chrome is told the person's
 // time zone. The Lines page keeps its place in the address. The Dial page shows one picture twice: for show, and as
 // a clock, which is a reading. The Films page keeps its place in the address too.
 const PAGES = {
-  example: { make: (flags: string) => new ExamplePage(flags), flags: () => JSON.stringify({ run: seed.drawn(), actor: "ada", epoch: Date.now(), store: JSON.parse(office.frame()) }) },
+  example: { make: (flags: string) => new ExamplePage(flags), flags: () => JSON.stringify({ run: seed.drawn(), actor: PERSON, epoch: Date.now(), store: JSON.parse(office.frame()), device: kept.held }) },
   about: { make: (flags: string) => new AboutPage(flags), flags: () => JSON.stringify(-new Date().getTimezoneOffset()) },
   lines: { make: (flags: string) => new LinesPage(flags), flags: () => JSON.stringify({ hash: location.hash }), address: sources.address },
   dial: {
@@ -122,8 +127,6 @@ const PAGES = {
   films: { make: (flags: string) => new FilmsPage(flags), flags: () => JSON.stringify({ hash: location.hash }), address: sources.address },
   talk: { make: (flags: string) => new TalkPage(flags), flags: () => JSON.stringify({ now: Date.now() }) },
 }
-const asked = new URLSearchParams(location.search).get("page")
-const page = asked === "about" || asked === "lines" || asked === "dial" || asked === "films" || asked === "talk" ? asked : "example"
 
 // A host that shows pages beside each other takes this one out of the document and puts it back: it marks the root
 // `data-aside` while the page still stands, and says with `aside` that this may have moved. `?box=own` has `#root` scroll
@@ -132,28 +135,26 @@ const root = document.getElementById("root")
 const own = new URLSearchParams(location.search).get("box") === "own" ? root : null
 own?.classList.add("own")
 
-const kept = page === "talk" ? await device.open("example-talk") : undefined
 
 // The Desk page alone has two holders: the device keeps and signs each answer, and the desk judges it. The desk knows this
 // device's key, except with `?answer=unknown`.
 async function atTheDesk(): Promise<void> {
-  const kept = await device.open("example-desk")
   const signer = await kept.signer()
   if (signer.type === "Cannot") return plain.instead(signer.words)
   phone = signer.key
   if (answering !== "unknown") desk.admits(phone)
-  const [here, there] = [line.kept(kept, signer), sources.store<readonly Given[]>(DESK)]
   plain.mount<sources.Stored | sources.Undone, Source<readonly Given[]>>({
     page: "desk",
     make: flags => new DeskPage(flags),
     flags: () => JSON.stringify({ machine: "Phone", key: signer.key, run: seed.drawn(), now: Date.now(), device: kept.held }),
-    listen: sources.holders(holder => (holder === "Device" ? here : there), plain.toast),
+    listen: sources.page(DESK, line.signed(kept, signer), plain.toast),
     device: kept,
   })
 }
 
-const others = () =>
-  plain.mount<sources.Stored | sources.Undone, Source<string> | Fetching>({
+const others = (): void => {
+  const written = sources.page(OFFICE, line.kept(kept), plain.toast)
+  plain.mount<sources.Stored | sources.Undone, Source<readonly line.Said[]> | Fetching>({
     page,
     ...(own === null ? {} : { box: () => own }),
     standing: { shown: () => (root?.dataset["aside"] === undefined ? "Drawn" : "Hidden"), hear: moved => (addEventListener("aside", moved), () => removeEventListener("aside", moved)) },
@@ -161,10 +162,11 @@ const others = () =>
     door,
     // The page asks no write of the host: the runtime sends the tasks itself.
     ports: { read: answer, post },
-    ...(kept === undefined ? {} : { device: kept }),
+    device: kept,
     handlers: { Rendered: e => blocks.join(e.pairs) },
     listen: (slot, source, send, at) => (source.type === "Undo" || source.type === "Waits" || "holder" in source ? written(slot, source, send, at) : sources.fetching(source, slot, send)),
   })
+}
 
 if (asked === "desk") await atTheDesk()
 else others()
