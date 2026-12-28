@@ -3,6 +3,7 @@
 // to show what the hosts do; an application draws the same markup from Rust, and its wasm names its own layers.
 
 import device from "../prosopon/device"
+import writes from "../prosopon/writes"
 import floor from "../prosopon/floor"
 import layers from "../prosopon/layers"
 import leaving from "../prosopon/leaving"
@@ -14,7 +15,7 @@ import tokens from "../prosopon/tokens"
 import init, { Settling, Stacking } from "./hosts.js"
 
 // What a device keeps draws nothing, so its scenes call it.
-Object.assign(window, { device })
+Object.assign(window, { device, writes })
 
 await init({ module_or_path: new URL("./hosts_bg.wasm", import.meta.url) })
 

@@ -6,6 +6,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import type { Page } from "../harness/cdp";
 import { suite } from "../harness/harness";
 import { serve } from "./apps";
@@ -50,6 +51,14 @@ const keep = (tab: Page, things: readonly string[]): Promise<string> => tab.eval
 const replace = (tab: Page, text: string, instead: string): Promise<string> =>
   tab.evaluate(`(async () => kept.keep(await roots([${text}], "Person", ${instead})))()`);
 const shown = (tab: Page): Promise<string[]> => tab.evaluate("[...shown].sort()");
+
+browser.scene("what is kept as the person's is heard in `writes` under the name an `At` gives it", async () => {
+  await opens(browser.page, "named");
+  assert.equal(await keep(browser.page, ["a note"]), "Kept");
+  // An `At` names an object by the SHA-256 of its bytes, in lowercase hex.
+  const object = createHash("sha256").update("a note", "utf8").digest("hex");
+  assert.deepEqual(await browser.page.evaluate("writes.recent()"), [object]);
+});
 
 browser.scene("any order and repeat of adds from three tabs is one set, and each tab hears each thing once", async () => {
   const tabs = [browser.page, await browser.tab(), await browser.tab()];

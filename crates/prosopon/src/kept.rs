@@ -30,8 +30,10 @@ use viewtree::gap::Unkept;
 pub struct Thing(Vec<u8>);
 
 /// A thing's name on every device: the SHA-256 of its bytes.
+// It is base64 text on the wire. TypeScript is told so, which lets `writes.wrote` refuse it: there an object is named
+// in hex.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, TS)]
-#[ts(as = "String")]
+#[ts(type = "string & { readonly written?: \"base64\" }")]
 pub struct Name([u8; 32]);
 
 /// As base64, as the host stores it.

@@ -270,10 +270,13 @@ export namespace device {
   const persons = (roots: readonly Naming[]): readonly (Named | Name)[] =>
     roots.flatMap(({ thing, whose, rests }) => (whose === "Person" ? [thing, ...rests] : []))
 
+  // The name of the object that a box keeps for a thing: the thing's name, in hex.
+  const objectOf = (name: Name): string => hex(bytes(name).buffer)
+
   // Names what the person keeps, so what a box or another source holds of it lets in what waited. After the write is
   // asked for, which the pages that hear the name must not delay.
   const wrote = (roots: readonly Naming[]): void => {
-    for (const of of persons(roots)) writes.wrote(nameOf(of))
+    for (const of of persons(roots)) writes.wrote(objectOf(nameOf(of)))
   }
 
   // A page that can keep nothing: a private window of some browsers, an address that is neither https nor localhost, or a
