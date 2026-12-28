@@ -603,8 +603,9 @@ fn plays<P: Pages>(keeps: bool, steps: &[Step]) -> Result<(), TestCaseError> {
 }
 
 /// Once there is a network, each page shows what the server has, which is every write that it did not refuse, says so of
-/// each, and takes the server for reached. Without a network none does. A thread and a page that open after that show the
-/// same values. Where the browser keeps nothing, a write may go with its page.
+/// each, and takes the server for reached. A write whose key was taken back before the server heard of the write is the
+/// exception: the page shows it still, and the server does not. Without a network none does. A thread and a page that open
+/// after that show the same values. Where the browser keeps nothing, a write may go with its page.
 fn ends<P: Pages>(
     world: &mut World<P>,
     keeps: bool,

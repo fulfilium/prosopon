@@ -157,12 +157,12 @@ pub trait Keeps: Store {
 
 /// A store whose objects the tab can fold into `P`'s value.
 pub trait Folds<P: Part<Event = Self::Event>>: Store {
-    /// `f` over what the tab holds, at its own heads. `None` while the tab holds only a part of what a holder has: that
-    /// part is not shown as the whole.
+    /// `f` over what the tab holds. Where a holder told the tab of a part of what came later, it is `f` over what the tab
+    /// held when it held the whole, and `None` where it never did: a part is not shown as the whole.
     ///
     /// # Errors
     /// What is held has no honest reading.
-    fn fold(&self) -> Result<Option<P::Value>, String>;
+    fn fold(&self) -> Result<Option<Answered<P::Value>>, String>;
 }
 
 /// A store whose answers carry values of `P` that the server computes.
@@ -175,11 +175,11 @@ pub trait Answers<P: Part<Event = Self::Event>>: Store {
     -> Result<Option<Computed<P::Value>>, String>;
 }
 
-/// A value the server computed, and the heads it computed it at.
+/// A value, and the heads it was computed at.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Answered<V> {
-    heads: Heads,
-    value: V,
+    pub heads: Heads,
+    pub value: V,
 }
 
 /// The newest value the server computed for a part.
@@ -257,7 +257,7 @@ impl Needs {
 pub enum Computes<S: Store, P: Part<Event = S::Event>> {
     /// The tab folds what it holds.
     Tab {
-        fold: fn(&S) -> Result<Option<P::Value>, String>,
+        fold: fn(&S) -> Result<Option<Answered<P::Value>>, String>,
     },
     /// The server answers the reading of this name, and the tab keeps the newest answer.
     Server {
@@ -354,31 +354,23 @@ impl<S: Store, P: Part<Event = S::Event>> Computes<S, P> {
     /// # Errors
     /// What the store holds has no honest reading.
     pub fn read(&self, store: &S, writes: &Writes<S::Event>) -> Result<Reading<P>, String> {
-        let unheard = || over::<P>(P::Value::default(), &writes.0, &BTreeSet::new());
-        let (value, at) = match self {
-            // The tab's own heads descend from every own write, so nothing is left to apply.
-            Self::Tab { fold } => match fold(store)? {
-                Some(value) => (value, Some(store.heads()?)),
-                None => (unheard(), None),
+        let newest = match self {
+            Self::Tab { fold } => fold(store)?,
+            Self::Server { newest, .. } => match newest {
+                Newest::Unheard => None,
+                Newest::Current(answer) | Newest::Behind(answer) => Some(answer.clone()),
             },
-            Self::Server {
-                newest: Newest::Unheard,
-                ..
-            } => (unheard(), None),
-            Self::Server {
-                newest: Newest::Current(answer) | Newest::Behind(answer),
-                ..
-            } => (
-                over::<P>(
-                    answer.value.clone(),
-                    &writes.0,
-                    &store.under(
-                        &answer.heads,
-                        &writes.that(|write| write.refused().is_none()),
-                    )?,
-                ),
-                Some(answer.heads.clone()),
+        };
+        let (value, at) = match newest {
+            None => (
+                over::<P>(P::Value::default(), &writes.0, &BTreeSet::new()),
+                None,
             ),
+            Some(Answered { heads, value }) => {
+                let own = writes.that(|write| write.refused().is_none());
+                let under = store.under(&heads, &own)?;
+                (over::<P>(value, &writes.0, &under), Some(heads))
+            }
         };
         let mut own: BTreeMap<P::Key, Vec<(ObjectKey, Written)>> = BTreeMap::new();
         for write in &writes.0 {
@@ -457,10 +449,7 @@ impl<S: Store, P: Part<Event = S::Event>> Computes<S, P> {
     #[must_use]
     pub fn needs(&self) -> Needs {
         match self {
-            Self::Tab { .. } => Needs {
-                readings: Vec::new(),
-                holds: Holds::Everything,
-            },
+            Self::Tab { .. } => Needs::everything(),
             Self::Server {
                 newest: Newest::Current(_),
                 ..

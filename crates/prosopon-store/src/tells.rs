@@ -213,13 +213,26 @@ pub(crate) fn tell<R: Recorded, P: Proves>(
             let new = since.unwrap_or_default().iter().copied();
             let new = new.filter(|name| part.holds(name)).collect();
             let all = needed(part, &shown, &new);
+            // The page names its refused writes and not what they rest on, so it hears that this holder has that.
+            let refused = match to {
+                To::First(_) => BTreeSet::new(),
+                To::Writer(_, names) => objects.held().closure(names.iter().copied()),
+            };
+            let theirs: BTreeSet<Hash> = part.closure(both.iter().copied());
+            let theirs = refused
+                .into_iter()
+                .filter(|name| part.holds(name))
+                .chain(theirs)
+                .collect();
+            let known = &all | &theirs;
             letter
                 .prints
                 .retain(|print| all.contains(&Hash::of_bytes(print.as_bytes())));
             // A page that lacks what a name rests on cannot tell what is beneath it, so it hears the last of what it gets.
-            more.extend(last(part, &all).difference(both));
+            more.extend(last(part, &known).difference(both));
             match since {
-                Some(_) => last(part, &(&all - &new)),
+                // The page's value can count one of `both` that the page finds under none of the heads of the value.
+                Some(_) => last(part, &(&known - &new)),
                 None => BTreeSet::new(),
             }
         }

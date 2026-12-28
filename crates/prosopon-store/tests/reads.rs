@@ -19,6 +19,7 @@ use prodrome::schema::both::Both;
 use prodrome::schema::side::Side;
 use proptest::collection::vec;
 use proptest::prelude::*;
+use prosopon::kept::Line;
 use prosopon::{Device, letters};
 use prosopon_store::objects::History;
 use prosopon_store::office::{Asks, Office};
@@ -217,6 +218,10 @@ pages!(ReadSigned, ReadSignedReplica, Signed);
 enum Step {
     /// The person does this in the page. They close only what they see open.
     Press(&'static str, bool),
+    /// The person does this in another tab, and the server takes it. The page has not heard of it yet.
+    Tab(&'static str, bool),
+    /// The page and the other tab hear what the other one had the device keep.
+    Relay,
     /// The laptop takes what the server has.
     Meet,
     /// The person does this on the laptop, over what it has, and the server takes it.
@@ -240,6 +245,8 @@ fn thing() -> impl Strategy<Value = &'static str> {
 fn step() -> impl Strategy<Value = Step> {
     prop_oneof![
         4 => (thing(), any::<bool>()).prop_map(|(thing, closes)| Step::Press(thing, closes)),
+        2 => (thing(), any::<bool>()).prop_map(|(thing, closes)| Step::Tab(thing, closes)),
+        3 => Just(Step::Relay),
         3 => Just(Step::Meet),
         5 => (thing(), any::<bool>()).prop_map(|(thing, closes)| Step::Laptop(thing, closes)),
         3 => Just(Step::Sign),
@@ -295,8 +302,16 @@ struct World<P: Pages> {
     copy: Office<Open, P>,
     thread: Option<Thread<Open, P>>,
     page: Live<P::State>,
+    /// Another tab of the same browser.
+    tab: Live<P::State>,
+    /// The value that the page has can count a write that the page shows, and only the next answer says so. The page heard
+    /// a write of the other tab after it took the answer, or the other tab gave the server a write of the page before the
+    /// page had the signature, without which its letter does not name it.
+    unplaced: bool,
     laptop: Live<P::State>,
     device: Device,
+    /// The names of what the server had at each moment.
+    moments: Vec<BTreeSet<Hash>>,
     /// Every object that was ever written.
     all: BTreeSet<String>,
     runs: u8,
@@ -320,16 +335,25 @@ impl<P: Pages> World<P> {
         let device = Device::Lasting { things: Vec::new() };
         let readings = Readings::default().reading::<Open>("open");
         let readings = readings.reading::<Count>("count");
+        let begun = office::<P>(99).record().prints;
+        let begun = Dag::<Kind>::from_texts(&vocabulary(), begun.iter().map(String::as_str));
+        let mut begun = begun.objects().iter();
+        let genesis = begun.find(|(_, object)| matches!(object, Envelope::Genesis(_)));
+        let genesis = *genesis.expect("a genesis").0;
         let office = old.office(100);
         Self {
             copy: office.clone(),
             office,
             thread: threaded.then(|| Thread::new(shelf(1, Of::Here, &device), readings)),
             page: P::reads(shelf(2, Of::Here, &device)),
+            tab: P::reads(shelf(4, Of::Here, &device)),
+            unplaced: false,
             laptop: P::folds(shelf(3, Of::Elsewhere, &Device::Barred)),
             device,
+            // Every store began with its genesis alone.
+            moments: vec![[genesis].into()],
             all: BTreeSet::new(),
-            runs: 3,
+            runs: 4,
             // Later than each write of the old store, whose instants a page that reads does not know.
             ms: 100,
         }
@@ -365,7 +389,10 @@ impl<P: Pages> World<P> {
         }
         let texts = self.device.things().iter().chain(signed.things());
         let texts = texts.map(|thing| thing.text().expect("a text").to_owned());
-        self.all.extend(texts.chain(self.office.record().prints));
+        let prints = self.office.record().prints;
+        let names = prints.iter().map(|print| Hash::of_bytes(print.as_bytes()));
+        self.moments.push(names.collect());
+        self.all.extend(texts.chain(prints));
     }
 
     fn parts(&self) -> (&KnownPart<Open>, &KnownPart<Count>) {
@@ -440,6 +467,34 @@ impl<P: Pages> World<P> {
         Ok(())
     }
 
+    /// What a page folds that opens with no network on the device is what the server had at one moment, or at several
+    /// where it came back from a copy, with the person's own writes.
+    fn agrees_offline(&self) -> Result<(), TestCaseError> {
+        let page = P::folds(shelf(201, Of::Here, &self.device));
+        self.agrees(&page)?;
+        let Some(at) = &parts::<P>(&page).0.at else {
+            return Ok(());
+        };
+        let (all, own) = (self.all(), own::<P>(&page));
+        let others = |names: BTreeSet<Hash>| -> BTreeSet<Hash> {
+            let object = |name: &Hash| match all.get(name) {
+                Some(Envelope::Signed(signed)) => signed.object,
+                _ => *name,
+            };
+            // Who signs for whom is told also of a part, and shows nothing.
+            let key = |name: &Hash| matches!(all.get(name), Some(Envelope::KeyAdded(_)));
+            let names = names.into_iter();
+            names
+                .filter(|name| !own.contains(&object(name)) && !key(&object(name)))
+                .collect()
+        };
+        let shows = all.closure(hashes(at));
+        let had = self.moments.iter().filter(|had| had.is_subset(&shows));
+        let had = had.flatten().copied().collect();
+        prop_assert_eq!(others(shows.clone()), others(had));
+        Ok(())
+    }
+
     fn press(&mut self, thing: &str, closes: bool) -> Result<(), TestCaseError> {
         let (open, count) = self.parts();
         if closes && !open.value.contains_key(thing) {
@@ -468,25 +523,42 @@ impl<P: Pages> World<P> {
         Ok(())
     }
 
-    fn laptop(&mut self, thing: &str, closes: bool) {
-        let open = &P::parts(self.laptop.known().expect("runs")).0.value;
-        if closes && !open.contains_key(thing) {
+    /// The person does this in `page`, over what it has, and the server takes it.
+    fn elsewhere(
+        &mut self,
+        page: fn(&mut Self) -> &mut Live<P::State>,
+        of: Of,
+        thing: &str,
+        closes: bool,
+    ) {
+        if closes && !parts::<P>(page(self)).0.value.contains_key(thing) {
             return;
         }
-        let done = self.act(thing, closes);
-        self.laptop.step(Msg::Write(P::write(done), self.ms));
-        if let Some(signed) = signature::<P>(Of::Elsewhere, &self.laptop) {
-            self.laptop.hears(signed);
+        let (done, ms) = (self.act(thing, closes), self.ms);
+        page(self).step(Msg::Write(P::write(done), ms));
+        if let Some(signed) = signature::<P>(of, page(self)) {
+            page(self).hears(signed);
         }
-        self.meet();
+        self.meet(page);
     }
 
-    fn meet(&mut self) {
-        let says = self.laptop.says(&server());
-        if let Some(Syncing::Send { letter, needs }) = says {
+    fn meet(&mut self, page: fn(&mut Self) -> &mut Live<P::State>) {
+        page(self).hears(Spoken::Other(SERVER.to_owned(), Heard::Online));
+        if let Some(Syncing::Send { letter, needs }) = page(self).says(&server()) {
             let stored = answer(&letter, &needs, |body| sends(&mut self.office, body));
-            self.laptop.hears(from_server(Some(stored)));
+            page(self).hears(from_server(Some(stored)));
         }
+    }
+
+    fn relay(&mut self) {
+        let before = own::<P>(&self.page);
+        for tab in [&mut self.page, &mut self.tab] {
+            let things = self.device.things().to_vec();
+            tab.hears(Spoken::Device(Heard::Took(Says::Device(Line::Heard {
+                things,
+            }))));
+        }
+        self.unplaced |= own::<P>(&self.page) != before;
     }
 
     fn sign(&mut self) {
@@ -501,6 +573,13 @@ impl<P: Pages> World<P> {
         let Some(Syncing::Send { letter, needs }) = self.page.says(&server()) else {
             return;
         };
+        let there = self.office.record().prints;
+        let there: BTreeSet<Hash> = there
+            .iter()
+            .map(|print| Hash::of_bytes(print.as_bytes()))
+            .collect();
+        let unsigned = signature::<P>(Of::Here, &self.page).is_some();
+        let unnamed = unsigned && own::<P>(&self.page).iter().any(|name| there.contains(name));
         let stored = match &mut self.thread {
             None => answer(&letter, &needs, |body| sends(&mut self.office, body)),
             Some(thread) => {
@@ -528,6 +607,7 @@ impl<P: Pages> World<P> {
             }
         };
         self.page.hears(from_server(hears.then_some(stored)));
+        self.unplaced = if hears { unnamed } else { self.unplaced };
     }
 
     fn between(&mut self) {
@@ -543,14 +623,22 @@ impl<P: Pages> World<P> {
     fn take(&mut self, step: &Step) -> Result<(), TestCaseError> {
         match step {
             Step::Press(thing, closes) => self.press(thing, *closes)?,
-            Step::Meet => self.meet(),
-            Step::Laptop(thing, closes) => self.laptop(thing, *closes),
+            Step::Tab(thing, closes) => {
+                self.elsewhere(|world| &mut world.tab, Of::Here, thing, *closes);
+                keep_all(&mut self.device, &mut [&mut self.tab]);
+            }
+            Step::Relay => self.relay(),
+            Step::Meet => self.meet(|world| &mut world.laptop),
+            Step::Laptop(thing, closes) => {
+                self.elsewhere(|world| &mut world.laptop, Of::Elsewhere, thing, *closes);
+            }
             Step::Sign => self.sign(),
             Step::Speak(hears) => self.speak(*hears),
             Step::Between => self.between(),
             Step::Reload => {
                 let run = self.fresh();
                 self.page = P::reads(shelf(run, Of::Here, &self.device));
+                self.unplaced = false;
             }
             Step::Copy => self.copy = self.office.clone(),
             Step::Backup => {
@@ -560,9 +648,10 @@ impl<P: Pages> World<P> {
             }
         }
         self.keep_all();
-        self.agrees(&self.page)?;
-        // A page that folds, opened with no network on the device that this page keeps on.
-        self.agrees(&P::folds(shelf(201, Of::Here, &self.device)))
+        if !self.unplaced {
+            self.agrees(&self.page)?;
+        }
+        self.agrees_offline()
     }
 }
 
@@ -594,30 +683,41 @@ fn hashes(heads: &Heads) -> impl Iterator<Item = Hash> + '_ {
     names.map(|name| Hash::new(name).expect("a name"))
 }
 
-/// At every moment the page shows what a holder of all the objects shows at the same heads, and a write over something
-/// that it shows has the name that this holder gives it. After all that the page asks for nothing more, it shows what
-/// the server reads, and the server has every write of the page that it did not refuse, also one that a copy lost.
-fn plays<P: Pages>(threaded: bool, old: Old, steps: &[Step]) -> Result<(), TestCaseError> {
-    let mut world = World::<P>::new(threaded, old);
-    for step in steps {
-        world.take(step)?;
-    }
+/// Takes `steps` again and again until the page stands still.
+fn settles<P: Pages>(world: &mut World<P>, steps: &[Step]) -> Result<(), TestCaseError> {
     for round in 0.. {
         prop_assert!(round < 12, "the page and its holder talk without an end");
         let before = world.parts().0.clone();
-        for step in [
-            Step::Sign,
-            Step::Between,
-            Step::Speak(true),
-            Step::Between,
-            Step::Speak(true),
-        ] {
-            world.take(&step)?;
+        for step in steps {
+            world.take(step)?;
         }
         if round > 0 && before == *world.parts().0 {
             break;
         }
     }
+    Ok(())
+}
+
+/// At every moment the page shows what a holder of all the objects shows at the same heads, and a write over something
+/// that it shows has the name that this holder gives it. After all that the page asks for nothing more. When the laptop
+/// has met the server too, the page shows what the server reads, and the server has every write of the page that it did not
+/// refuse, also one that a copy lost. Before that, a page that was only told a count can stand at a write of the laptop that
+/// the copy lost: it has no object to give back.
+fn plays<P: Pages>(threaded: bool, old: Old, steps: &[Step]) -> Result<(), TestCaseError> {
+    let mut world = World::<P>::new(threaded, old);
+    for step in steps {
+        world.take(step)?;
+    }
+    let talks = [
+        Step::Relay,
+        Step::Sign,
+        Step::Between,
+        Step::Speak(true),
+        Step::Between,
+        Step::Speak(true),
+    ];
+    settles(&mut world, &talks)?;
+    settles(&mut world, &[&[Step::Meet], &talks[..]].concat())?;
     let there = world.office.read::<Open>().expect("reads");
     let (open, count) = world.parts();
     prop_assert_eq!(&open.value, &there);
@@ -727,6 +827,74 @@ fn a_page_gives_its_write_once() {
 fn an_answer_brings_what_is_shown_and_what_is_new() {
     brings_what_is_shown::<Session>();
     brings_what_is_shown::<Signed>();
+}
+
+fn plays_all(steps: &[Step]) {
+    for threaded in [false, true] {
+        for old in [Old::New, Old::Long] {
+            plays::<Session>(threaded, old, steps).expect("holds");
+            plays::<Signed>(threaded, old, steps).expect("holds");
+        }
+    }
+}
+
+/// The device had all that the server had. Later it is told of a new thing, and not of the end of one that it has.
+#[test]
+fn a_part_that_comes_after_the_whole_is_not_shown_as_the_whole() {
+    plays_all(&[
+        Step::Laptop("eggs", false),
+        Step::Speak(true),
+        Step::Between,
+        Step::Speak(true),
+        Step::Reload,
+        Step::Laptop("eggs", true),
+        Step::Laptop("milk", false),
+        Step::Speak(true),
+    ]);
+}
+
+/// The page's letter names its write that the server refuses, and not the older write beneath. The laptop closed what the
+/// older one opened, and the page is told no object of that.
+#[test]
+fn a_write_beneath_a_refused_one_is_counted_once() {
+    plays_all(&[
+        Step::Tab("salt", false),
+        Step::Press("eggs", false),
+        Step::Tab("eggs", false),
+        Step::Press("eggs", false),
+        Step::Reload,
+        Step::Tab("eggs", false),
+        Step::Meet,
+        Step::Laptop("salt", true),
+        // The seventh write.
+        Step::Press("salt", false),
+    ]);
+}
+
+/// The page is told of no object of what the copy lost, and the laptop gives it back.
+#[test]
+fn a_count_of_what_a_copy_lost_stands_until_the_laptop_gives_it_back() {
+    plays_all(&[
+        Step::Laptop("eggs", false),
+        Step::Laptop("eggs", true),
+        Step::Speak(true),
+        Step::Backup,
+    ]);
+}
+
+/// The value that the page has counts the write of the other tab already when the page hears of the write.
+#[test]
+fn a_write_of_another_tab_is_counted_once() {
+    plays_all(&[
+        Step::Tab("eggs", false),
+        Step::Laptop("salt", false),
+        Step::Laptop("eggs", true),
+        Step::Speak(true),
+        Step::Between,
+        Step::Speak(true),
+        Step::Relay,
+        Step::Speak(true),
+    ]);
 }
 
 proptest! {

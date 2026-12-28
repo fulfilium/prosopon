@@ -21,7 +21,7 @@ use viewtree::state::{Holder, Part};
 
 use crate::objects::Objects;
 use crate::proof::{Proves, Writer};
-use crate::shelf::{Believes, Had, Heard, Recorded, Shelf, Told, named};
+use crate::shelf::{Believes, Heard, Recorded, Shelf, Told, named};
 use crate::tells::names;
 
 /// The holder that judges what the shelf writes.
@@ -219,6 +219,7 @@ impl Server {
         let refused = named_words(&answer.refused)?;
         let before = self.told.peer.clone();
         objects.take(prints.iter().map(String::as_str), refused);
+        self.told.reports(names(report), objects.held());
         self.told.peer.hear(report.clone());
         // A letter has a later place where it says something else.
         if Self::letter(&self.told.peer, objects)? != self.says {
@@ -226,17 +227,6 @@ impl Server {
             self.told.peer.pass();
             self.told.peer.hear(report.clone());
             self.says = Self::letter(&self.told.peer, objects)?;
-        }
-        let names = || names(report).copied();
-        if self.told.had() < Had::Whole && names().any(|name| name != *objects.genesis()) {
-            let held = objects.held();
-            let mut reached = held.closure(names()).into_iter();
-            self.told
-                .holds(if reached.all(|name| held.get(&name).is_some()) {
-                    Had::Whole
-                } else {
-                    Had::Part
-                });
         }
         Ok(Joined::Took)
     }
@@ -362,8 +352,6 @@ impl<R: Recorded, P: Proves, F: Part<Event = R::Event, Value: DeserializeOwned>>
         let Says::Server(answer) = answer else {
             return Ok(None);
         };
-        let (Report::Begin { both, more, .. } | Report::Answer { both, more, .. }) =
-            &answer.letter.0.report;
         let value = answer
             .values
             .get(reading)
@@ -376,7 +364,7 @@ impl<R: Recorded, P: Proves, F: Part<Event = R::Event, Value: DeserializeOwned>>
             .collect::<Result<BTreeSet<_>, _>>()
             .map_err(|e| e.to_string())?;
         Ok(Some(Computed {
-            heads: named(both | more),
+            heads: named(names(&answer.letter.0.report).copied()),
             before: named(before),
             value,
         }))

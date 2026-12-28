@@ -43,7 +43,7 @@ fn read<P: Part<Event = Event>>(page: &Page) -> Result<P::Value, String>
 where
     Page: Folds<P>,
 {
-    page.fold()?.ok_or_else(|| "a part of the store".to_owned())
+    Ok(page.fold()?.ok_or("a part of the store")?.value)
 }
 
 /// The page of `actor`, over what the office holds.

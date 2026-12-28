@@ -8,7 +8,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_json::FromJson;
 use serde::Serialize;
-use viewtree::replica::{Answers, Computed, End, Folds, Heads, Joined, Own, Since, Store};
+use viewtree::replica::{
+    Answered, Answers, Computed, End, Folds, Heads, Joined, Own, Since, Store,
+};
 use viewtree::state::{Holder, Kept, ObjectKey, Part, Said, Standing, Wait, Writers};
 
 /// The name of the toy store in a set of heads.
@@ -243,14 +245,17 @@ impl Store for Held {
 }
 
 impl Folds<Marks> for Held {
-    fn fold(&self) -> Result<Option<BTreeSet<u8>>, String> {
+    fn fold(&self) -> Result<Option<Answered<BTreeSet<u8>>>, String> {
         let held = self.log.iter().map(|entry| entry.row);
         let own = self
             .own
             .iter()
             .filter(|(key, ..)| !self.refused.contains_key(&key.0))
             .map(|(_, row, _)| *row);
-        Ok(Some(held.chain(own).collect()))
+        Ok(Some(Answered {
+            heads: self.heads()?,
+            value: held.chain(own).collect(),
+        }))
     }
 }
 

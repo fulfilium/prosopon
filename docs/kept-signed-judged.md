@@ -2,7 +2,7 @@
 
 The desk of this note is a page of the example, `crates/prosopon-example/src/desk.rs`. The simulator plays it in
 `crates/simulator/tests/worlds/desk.rs`, with its laws in `crates/simulator/tests/desk.rs`. The one shelf and
-the pieces 0 to 5 are written. Every law below holds today.
+the pieces 0 to 5 are written. Every law below holds today, but law 8 for a page that is told values: see "Law 8 and values".
 
 ## The application, as it should read
 
@@ -218,9 +218,17 @@ requests brings the streams of the open ones. A list of everything brings everyt
   writes the earlier instant.
 - **Law:** a page that reads shows what a page that folds shows, when both heard the same. Both laws are in
   `crates/prosopon-store/tests/reads.rs`, for a server and for a thread, for `Session` and for `Signed`.
-- **A device with a part.** What a page that reads keeps on the device is only a part of the store. The device's note then
-  is `part` in place of `has`. A page that folds shows no value from a part: only the person's own writes, and that it does
-  not know the rest. A device that had the whole at some moment keeps the whole of that moment.
+- **A device with a part.** What a page that reads keeps on the device can be only a part of the store. The device's note
+  then lists those names under `part`, and not under `has`. A page that folds shows what the names under `has` give, with
+  the person's own writes: what the server had at a moment when the device had it whole. Where there was no such moment it
+  shows the own writes alone, and that it does not know the rest. When the missing objects come, it shows everything again.
+- **What a copy lost and a page was only told of.** A server that comes back from an old copy gets the lost writes from
+  whoever holds them. A page that shows only a count was not told of the objects under it, so it cannot give them back.
+  Its count then stays as it was told, until the device that wrote them meets the server.
+- **A write of another tab, for one round trip.** A page that is told values can hear from the device of a write that
+  another tab made. The value that the page has can count that write already, and the page does not know it. Then the page
+  applies the write to a value that has it, until the next answer of the server or the thread. The same happens where another
+  tab gave the server a write of this page before this page had the signature: it ends with the first answer after that.
 - **Why the proofs travel with the objects:** a page does not need them to read. It believes its server about what the
   server took, and the server gives it its code as well. They are needed on the way back. A server from an old backup is
   handed its own lost change of the amount by a phone, and only its own signature lets it believe that. So a page reads
@@ -400,6 +408,8 @@ holder lacks. In a store of 2,000 writes, all by the person at the page, a page 
 desktop processor and outside a browser. That was 25 to 34 ms before two costs went that no reader needs: the letter to the server
 was computed about seven times in a step, and each name was spelled out by a slow function. What is left is many small walks.
 To walk only from the new names down to the old ones would save one of them, for a second way to compare two histories.
+An answer costs more than names: the server, or the thread, reads the event of each object that it holds, to find which
+objects are about the things that the page is told of.
 
 **The user.** The example, at `?page=tally`. A count and the page of tasks are two programs in one tab, over one store in a web worker.
 The thread computes the count. The page of tasks reads its list from the thread too, and folds nothing. Over a

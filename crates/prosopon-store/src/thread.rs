@@ -18,7 +18,7 @@ use viewtree::subs::Subs;
 
 use crate::proof::{Proves, Session};
 use crate::server::{Gives, SERVER, Says, Server, Stored, server};
-use crate::shelf::{Had, Recorded, Shelf};
+use crate::shelf::{Recorded, Shelf};
 use crate::tells::{Readings, Sent, To, names, tell};
 
 /// A store that several pages read.
@@ -122,8 +122,9 @@ impl<R: Recorded + 'static, P: Proves + 'static> Thread<R, P> {
     fn answer(&self, sent: &Sent) -> Result<Option<Answer<Stored>>, String> {
         let store = self.live.store()?;
         let came = store.reached_by(SERVER).came();
-        // A device that had a part of what the server has cannot speak for it.
-        if !self.begun.is_empty() || store.others().told().had() == Had::Whole {
+        // A device that has a part of what the server has cannot speak for it.
+        let told = store.others().told();
+        if !self.begun.is_empty() || (told.said(store.objects()) && !told.lacks(store.objects())) {
             // It grows with what the server has, and each time that the server is reached again. So a page that was told that the
             // server is not reached hears that it is, also when the server has nothing new.
             let place = Place {
@@ -136,7 +137,8 @@ impl<R: Recorded + 'static, P: Proves + 'static> Thread<R, P> {
             if news || !refused.is_empty() || self.readings.asked(sent) {
                 let since = heard.and_then(|at| {
                     let began = self.begun.range(..=at).count() as u64;
-                    came.get(usize::try_from(at.checked_sub(began)?).ok()?..)
+                    // A page can name a place that this thread never came to.
+                    came.get(usize::try_from(at - began).ok()?..)
                 });
                 let body = store.tells(sent, refused, place, since, &self.readings)?;
                 return Ok(Some(Answer::Done { body }));
