@@ -27,7 +27,8 @@ env:
 jobs:
   # Each part needs nothing from another. The steps are written once; what differs is the data. `keep` names what the
   # default branch saves of the part's Nix builds. Each is listed, since a build that a cache answers never fetches its
-  # dependencies' build, which would then be missing from the next save.
+  # dependencies' build, which would then be missing from the next save. The pages have one such build together, so a part
+  # names it once.
   # A draft pull request runs `quick` in place of this job, which names some of these parts again by alias. The choice
   # is between jobs because a job's `if` cannot read `matrix`.
   part:
@@ -93,14 +94,9 @@ jobs:
               scripts/web-test.sh web/e2e/viewer-measure.ts
           - name: scenes of counter balancingpole board field talk hosts device gallery and recipes
             keep: >-
-              .#prosopon-ts .#prosopon-counter-wasm .#prosopon-counter-wasm.cargoArtifacts
-              .#prosopon-balancingpole-wasm .#prosopon-balancingpole-wasm.cargoArtifacts
-              .#prosopon-board-wasm .#prosopon-board-wasm.cargoArtifacts
-              .#prosopon-talk-wasm .#prosopon-talk-wasm.cargoArtifacts
-              .#prosopon-hosts-wasm .#prosopon-hosts-wasm.cargoArtifacts
-              .#prosopon-gallery-wasm .#prosopon-gallery-wasm.cargoArtifacts
-              .#prosopon-recipes-wasm .#prosopon-recipes-wasm.cargoArtifacts
-              .#prosopon-tiles-wasm .#prosopon-tiles-wasm.cargoArtifacts
+              .#prosopon-ts .#prosopon-counter-wasm.cargoArtifacts
+              .#prosopon-counter-wasm .#prosopon-balancingpole-wasm .#prosopon-board-wasm .#prosopon-talk-wasm
+              .#prosopon-hosts-wasm .#prosopon-gallery-wasm .#prosopon-recipes-wasm .#prosopon-tiles-wasm
             run: |
               scripts/wire.sh
               scripts/web-test.sh web/e2e/counter.test.ts web/e2e/balancingpole.test.ts web/e2e/board.test.ts web/e2e/harness.test.ts web/e2e/press.test.ts web/e2e/field.test.ts web/e2e/talk.test.ts web/e2e/tape.test.ts web/e2e/hosts.test.ts web/e2e/device.test.ts web/e2e/gallery.test.ts web/e2e/sheets.test.ts web/e2e/recipes.test.ts web/e2e/tiles.test.ts
@@ -125,8 +121,8 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ci-${{ matrix.name }}-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
-          restore-keys: ci-${{ matrix.name }}-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}-${{ hashFiles('Cargo.lock') }}-
+          key: ci-${{ matrix.name }}-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock', 'nix/*.nix') }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: ci-${{ matrix.name }}-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock', 'nix/*.nix') }}-${{ hashFiles('Cargo.lock') }}-
       # The Nix daemon reads it as root; made here, the directory is the runner's.
       - run: mkdir -p "$HOME/nix-cache"
       - uses: cachix/install-nix-action@2126ae7fc54c9df00dd18f7f18754393182c73cd # v31.9.1

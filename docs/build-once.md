@@ -1,7 +1,7 @@
 # build once: a new revision of Prosopon compiles no crate that did not change
 
-This note says what a build means here, compares two ways to keep a compiled dependency, and chooses one by numbers. No build
-file has changed yet.
+This note says what a build means here, compares two ways to keep a compiled dependency, and chooses one by numbers. The
+chosen way is `nix/layers.nix`, which `flake.nix` uses for every module and program.
 
 ## What it means
 
@@ -13,9 +13,9 @@ because cargo and `rustc` write it into what they make.
 **Law: a build is made again only when something it depends on changed.**
 
 Nix keeps this law for a derivation, which it uses again whole or not at all. So the law holds for a crate only if the
-derivation that holds the crate names nothing that the crate does not depend on. Today `compiledWasm` and `programOf` put every
-dependency of a crate in one derivation. Prosopon's revision is one of its inputs, so each new revision compiles Typst and the
-window libraries again, though neither depends on Prosopon.
+derivation that holds the crate names nothing that the crate does not depend on. Before the layers, `compiledWasm` and
+`programOf` put every dependency of a crate in one derivation. Prosopon's revision was one of its inputs, so each new revision
+compiled Typst and the window libraries again, though neither depends on Prosopon.
 
 - One derivation for each crate keeps the law exactly.
 - A layer, one derivation for many crates, keeps it only at its border. Inside the layer, a change of one crate compiles all of
@@ -26,9 +26,9 @@ window libraries again, though neither depends on Prosopon.
 **A. Layers with crane.** The registries' crates; over them the crates from git (Prosopon and the Prodrome); over them the
 application. Cargo compiles all three with one command in one target directory, and finds the crates of the layers below fresh.
 
-- The first layer may not name a revision. In its lock file, its manifests and its vendored directory, each git source has a
-  placeholder for its revision: a number, written as 40 digits. The placeholders are computed from `Cargo.lock`, so nobody keeps
-  a list.
+- The first layer may not name a revision. In its lock file, its manifests and its vendored directory, the revision that is
+  locked is 40 zeros, and the branch, tag or revision that a manifest asks for is a number of 40 digits. The numbers are
+  computed from `Cargo.lock`, so nobody keeps a list.
 - The git crates are in the first layer as their manifests and an empty library. Cargo then resolves the features that the whole
   graph asks for, and compiles the registries' crates with them.
 - Cargo's fingerprint of a registry crate holds the path of its source. The registries' directory is therefore a store path of
@@ -48,7 +48,8 @@ calls `rustc` for each crate. Cargo does not run.
 
 ## The numbers
 
-What was measured, and where:
+"Today" in this section is the flake before the layers. A is a scratch version of `nix/layers.nix`. What was measured, and
+where:
 
 - The looper is another repository, which the session that wrote this could not read. A stand-in took its place: a workspace
   with a desktop program, a page and an audio worklet, on Prosopon's git crates. It locks 554 packages (the looper 577): 527
@@ -83,7 +84,7 @@ What was measured, and where:
 | to keep for `wasm`, the same | 44 MB | 27 + 19 MB | 39 MB in 156 paths |
 | on the disk of who builds, `linux` / `wasm` | 492 / 45 MB | 396 / 46 MB | 1,241 / 139 MB |
 | evaluation of one output | 0.9 to 1.8 s | 1.3 to 2.0 s | 1.0 to 1.2 s, and 5 s to generate `Cargo.nix` with the git crates fetched |
-| Nix written by hand | | `nix/layers.nix`, 118 lines | 31 lines |
+| Nix written by hand | | 118 lines in the scratch version, 206 in `nix/layers.nix` | 31 lines |
 | Nix generated | | none | 21,739 lines, 923 KB |
 | `page_bg.wasm`, bytes | 263,727 | 263,316 | 223,365 |
 | `worklet.wasm`, bytes | 25,191 | 25,127 | 25,047 |
@@ -129,8 +130,8 @@ close, and A keeps three things that B gives up:
     the Prodrome's revision, and I could not read whether its manifests changed. `flake.lock` did not change in that week.
   - For this repository's own pages, the first layer changed 42 times and the second 45 times, though the set of registry
     packages in the lock file changed 7 times. The rest are new crates of the workspace, dependencies between its crates, and
-    tables such as `[[test]]`. Step 2 leaves the `[[test]]` tables out of the first layer, and 5 of the 42 changes go away with
-    them. The dependencies between our own crates have to stay, because cargo resolves the features through them and compares
+    tables such as `[[test]]`. `nix/layers.nix` leaves the `[[test]]` tables out of the first layer, and 5 of the 42 changes go away
+    with them. The dependencies between our own crates have to stay, because cargo resolves the features through them and compares
     them with the lock file.
 - **Git / application.** A new revision compiles all git crates, the Prodrome's too: 24 crates, about half a minute more than B.
 - **Between two crates of one workspace, none.** A change of the application's own code compiles all of its own crates, as
@@ -140,20 +141,25 @@ close, and A keeps three things that B gives up:
   features, so its first layer is another derivation. With B, an application could take from the cache each crate whose version
   and features are the same as Prosopon's. In A an application publishes its own first layer.
 
-### What the scratch code gets wrong, and step 2 gets right
+### Cases that a lock file allows
 
-None of these is in the stand-in or in this repository, so the numbers stand.
+None of these is in the stand-in or in this repository. Each was built once by hand with a small workspace, and `nix/layers.nix`
+treats it so:
 
-- **A registry crate that depends on a git crate**, through `[patch.crates-io]`. The first layer would compile it against an
-  empty library, and fail. Such a registry crate depends on that git source, so by the law the source keeps its revision and its
-  code in the first layer. The lock file says which sources these are.
-- **A branch or tag with a character that a lock file of version 4 encodes**, such as the `/` of `claude/x`. The scratch code
-  looks for the name as the manifest writes it and stops. crane decodes these names, and the layers will look for the decoded
-  one.
-- **A dependency or a feature named `git`.** The scratch code takes any table with the key `git` for a git dependency. It will
-  look in the tables of dependencies alone.
-- **A git crate added or removed.** The scratch code numbers all git sources in the order of the lock file, so another source
-  may get another number, and the first layer is made once more. The number will count only sources of the same URL.
+- **A registry crate that depends on a git crate**, through `[patch.crates-io]` or `[replace]`. By the law that git source keeps
+  its revision and its code in the first layer, and so does each git source that it depends on in turn. The lock file says
+  which these are. A new revision of one makes the first layer again, because a registry crate depends on it.
+- **A `[patch]` of a git source, or one in `.cargo/config.toml`.** The revision is taken out there too. A manifest may then ask
+  for a source that is not in the lock file, and it gets a number of its own.
+- **A branch or tag with a character that a lock file of version 4 encodes**, such as the `/` of `claude/x`. The name in the
+  manifest is compared with the lock file's both as it is written and encoded.
+- **One repository locked at two revisions, or written with two URLs.** Each is a source of its own, as for cargo.
+- **A dependency or a feature named `git`.** Only the tables of dependencies are read for git sources.
+- **A checkout with a `Cargo.toml` that is not a manifest, with two versions of one crate, or with a crate that names its
+  workspace by a path.** Only a file that has the name of a locked crate in it is read, the version is compared too, and the
+  path is followed.
+- **A git crate added or removed.** The first layer is made once more: the crate is a new package in the lock file, and cargo
+  needs the whole lock file to resolve the features.
 
 ## The pages of this repository
 
@@ -167,13 +173,14 @@ same container:
 - Cargo says so itself. With `CARGO_TERM_VERBOSE=true` the board page prints 100 `Fresh` lines and 9 `Compiling` lines, all nine
   for crates of this repository. The stand-in's git layer prints `Fresh` for all 52 registry crates and `Compiling` for the 24
   git crates.
-- The cost: a person who builds only the counter, with no cache, waits for the layer of all twelve, those 90 s. Today the
-  counter's own dependencies take 15 s there. `quickstart_seconds` measures this case and will rise. With the cache the page is
-  downloaded.
+- The cost: a person who builds only the counter, with no cache, waits for the layer of all twelve, those 90 s. Before
+  the layers, the counter's own dependencies took 15 s there. `quickstart_seconds` measures this case
+  and rises. When `cache.yml` publishes every page (step 3 below), a person with the cache downloads the page.
 - None of the twelve pages refers to a store path.
 
 The two typesetters are not in that layer, because it would then hold Typst, and somebody who builds the counter would wait for
-it. They are one crate with two sets of features, so in step 2 they share a layer of their own. That is not measured yet.
+it. They are one crate with two sets of features, so they share a layer of their own. Measured in the
+same container with nothing compiled before: 312 s for both layers, then 106 s for the one module and 114 s for the other.
 
 ## What the cache would hold
 
@@ -186,17 +193,13 @@ The cache holds 5 GB in all, for this and other projects, and drops what was use
 | the pages' git layer | 13 MB, when it changed | 45 times: 0.6 GB |
 | the sources of the registry crates, which the layer refers to | 55 MB the first time, then only new versions | not measured |
 
-The two typesetters, which are published today, and their layer are not in the table. The week was a busy one, and `cache.yml`
+The two typesetters, which are published already, and their layer are not in the table. The week was a busy one, and `cache.yml`
 skips a push when a newer one waits, so the real sums are lower.
 
-For this repository the registry layer does not change seldom: 42 times in 160 pushes, almost as often as the git layer. The
-brief asks to publish it, so `cache.yml` will publish the pages and the registry layer, and not the git layer: 3.0 GB and the
-sources in such a week at most. A machine that needs the git layer compiles it from the registry layer. If 1.8 GB is too much
-for the other projects, leave the registry layer out: the pages are what a person downloads, and the layer helps only somebody
-who edits one. **This is the reviewer's to decide.**
-
-A page refers to nothing, so publishing it does not publish its layer. `cache.yml` has to name the layer:
-`.#prosopon-counter-wasm.cargoArtifacts.cargoArtifacts`, which is the same path for each of the twelve pages.
+**The layers are not published.** The registry layer of the pages changed 42 times in 160 pushes, so it would take 1.8 GB of the
+5 GB in such a week and push out what people download, and it helps only somebody who edits a page here. An application's
+registry layer changes only with a new revision of what it depends on, so an application does keep its layers:
+`keep: .#linux.cargoArtifacts` in its CI file.
 
 ## What the person sees
 
@@ -210,28 +213,29 @@ A page refers to nothing, so publishing it does not publish its layer. `cache.ym
 
 1. This note.
 2. `nix/layers.nix` behind `wasmOf`, `bareWasmOf` and `programOf`, with their arguments unchanged, the pages' one layer and the
-   typesetters' one. `ci.yml` keeps `cargoArtifacts` for each page; these become one path, so it names it once in each part. Two
-   checks that stay:
-   - **A new revision has the same first layer.** It evaluates and builds nothing. It takes this workspace, and the same
-     workspace with another revision of the Prodrome written into `Cargo.toml` and `Cargo.lock`, and compares the derivations of
-     the first layer. It takes the Prodrome because this workspace has no git dependency on Prosopon, and the code treats every
-     git source alike. The function that fetches a git source is an argument of the layers, and the check passes one that gives
-     the present checkout for both revisions. So it needs no network and no second revision that grows old. It fails when
-     somebody puts the revision back.
+   typesetters' one. Three checks stay:
+   - **A new revision has the same first layer**: `checks.new-revision` in `flake.nix`. It evaluates and builds nothing. It
+     takes this workspace, and the same workspace with another revision of the Prodrome written into its manifests and its lock
+     file, and compares the derivations of the first layer. It takes the Prodrome because this workspace has no git dependency
+     on Prosopon, and the code treats every git source alike. The other revision is made up, and the check fetches the present
+     checkout for it, so there is no second revision that grows old.
    - **The git layer compiles no registry crate.** The check above cannot see cargo compile them again, for example because a
      path or a flag differs. So the git layer's own build reads cargo's output and fails on a registry crate that is not fresh.
-   - **A built page refers to nothing in the store.** It fails when the name of a source is left in a module.
-3. `cache.yml` publishes every page and the pages' layer.
+   - **A module refers to nothing in the store**: `allowedReferences` of every module, and of the pages of this repository. An
+     application's page is not checked, because its `assets` may name what it runs with; the modules in it are. The build
+     fails when the name of a source is left in a module. crane's hook also runs by itself after the installation, where it
+     would change the module after its brotli file is made and hide the fault from this check, so that run is turned off.
+3. `cache.yml` will publish every page, the example's program, the typesetters and the TypeScript, and no layer. Today it
+   publishes one page of the twelve, the typesetters and the TypeScript.
 4. The looper and lalia take the new revision. A session that can read them does this, and its pull requests show "new revision"
    for the real applications.
 
 `keep: .#linux.cargoArtifacts` in an application's CI file stays right and needs no edit: it names the git layer, which refers
 to the registry layer, so both are kept.
 
-## What we would delete
+## What went
 
-`craneLib.buildDepsOnly` and `craneLib.vendorCargoDeps` in `flake.nix`: the layers take their place in all three functions. The
-old way does not stay beside the new one.
+`craneLib.buildDepsOnly` and `craneLib.vendorCargoDeps` in `flake.nix`: the layers took their place in all three functions.
 
 Two pieces of the layers repeat what crane does, and somebody has to compare them when crane changes. `vendor` is
 `vendorCargoDeps` with the registries at a path of their own. `manifestsOf` writes out `workspace = true` in a manifest, which
@@ -248,12 +252,13 @@ would have to build during evaluation.
 - **By construction.** The first layer is a function of a lock file and manifests from which the revisions are already gone. No
   later step takes them out.
 - **What goes.** The one derivation for all dependencies, once for each page.
-- **Language.** "Registry layer" and "git layer", and the derivations are named so: `linux-registry`, `linux-git`.
+- **Language.** "Registry layer" and "git layer", and the derivations are named so: `linux-registry` and
+  `linux-git` for a program `linux`.
 
 ## Two simplicities
 
 - **Behavior** gets simpler: a build is made again when what it depends on changed, and the exceptions are the borders above.
-- **Code** gets more complicated: 118 lines of Nix that know how cargo writes a git source in a lock file and in a manifest.
+- **Code** gets more complicated: 206 lines of Nix that know how cargo writes a git source in a lock file and in a manifest.
   What they buy: (1) the rule for what a layer may name is said once, for modules, worklets and programs; (2) an application
   cannot build a first layer that names a revision; (3) a new revision in a minute, and one cached layer for twelve pages; (4)
   the author of an application learns nothing new; (5) a reader of `flake.nix` holds one more sentence in mind: the dependencies
