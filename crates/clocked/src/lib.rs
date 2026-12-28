@@ -20,11 +20,9 @@ mod timed;
 pub mod wiring;
 
 pub use arrivals::Arrivals;
-pub use buffer::{
-    Ends, Full, Kind, Latest, Lerp, Lerped, Queue, Read, Room, Write, latest, lerp, queue,
-};
+pub use buffer::{Ends, Full, Kind, Latest, Queue, Read, Room, Write, latest, queue};
 pub use delay::{DelayLine, Prev};
-pub use fixed::{Alpha, Due, Fixed};
+pub use fixed::{Due, Fixed};
 pub use keyed::Keyed;
 pub use lanes::{Lanes, Scalar, Together};
 pub use pool::{Id, Pool};
