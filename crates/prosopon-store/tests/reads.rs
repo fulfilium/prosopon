@@ -20,7 +20,7 @@ use prodrome::schema::side::Side;
 use proptest::collection::vec;
 use proptest::prelude::*;
 use prosopon::kept::Line;
-use prosopon::{Device, letters};
+use prosopon::{Device, Given, letters};
 use prosopon_store::objects::History;
 use prosopon_store::office::{Asks, Office};
 use prosopon_store::proof::{Session, Signed};
@@ -28,10 +28,10 @@ use prosopon_store::server::{Gives, Posted, SERVER, Says, Server, Stored, server
 use prosopon_store::shelf::{Folded, Recorded, Shelf};
 use prosopon_store::tells::{Readings, Sent};
 use prosopon_store::thread::Thread;
-use support::{Kind, Of, Setting, Tab, keep_all, shelf, signature, vocabulary};
+use support::{Kind, Of, Setting, Tab, begins, keep_all, root, shelf, signature, vocabulary};
 use viewtree::live::{Heard, Live, Msg, Spoken, Syncing};
 use viewtree::replica::{Computes, Heads, Holds, Needs, Store as _, stands};
-use viewtree::state::{Known, KnownPart, ObjectKey, Part, Said, Shared, Update, Writers};
+use viewtree::state::{Holder, Known, KnownPart, ObjectKey, Part, Said, Shared, Update, Writers};
 use viewtree::{Answer, Parts};
 
 /// What is done to a thing.
@@ -827,6 +827,41 @@ fn a_page_gives_its_write_once() {
 fn an_answer_brings_what_is_shown_and_what_is_new() {
     brings_what_is_shown::<Session>();
     brings_what_is_shown::<Signed>();
+}
+
+/// A device that says nothing of its own key, because the office admitted it, proves its write over a count, which brings
+/// it no write of anybody.
+#[test]
+fn a_page_told_a_count_knows_the_key_that_was_admitted() {
+    let office = Old::Long.office::<Signed>(100);
+    let count = Needs {
+        readings: vec!["count".to_owned()],
+        holds: Holds::Shown,
+    };
+    let first = office.frame(&count).expect("frames");
+    let mut writer = Signed::writer(1, Of::Here);
+    writer.key.root = root().public();
+    let device = Device::Lasting { things: Vec::new() };
+    let mut page: Store<Signed> =
+        Shelf::open(&vocabulary(), writer, &begins::<Open>(), &device).expect("opens");
+    page.join(&server(), &Says::Server(first)).expect("joins");
+    let open = Act::Open {
+        words: "open".to_owned(),
+    };
+    page.seal(&("eggs".to_owned(), open), 100, &Heads::new())
+        .expect("seals");
+    let Gives::Device(given) = page.letters().expect("writes")[&Holder::Device].clone() else {
+        panic!("the device is given the write");
+    };
+    let things = given.iter().filter_map(|given| match given {
+        Given::Unsigned(unsigned) => Some(Signed::signature_by(Of::Here, unsigned)),
+        Given::Root(_) | Given::Replace { .. } => None,
+    });
+    let things = things.collect();
+    page.join(&Holder::Device, &Says::Device(Line::Signed { things }))
+        .expect("joins");
+    let proven = Signed::events(&page.read()).expect("reads");
+    assert_eq!(proven.len(), 1);
 }
 
 fn plays_all(steps: &[Step]) {

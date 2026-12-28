@@ -137,7 +137,7 @@ pub fn ada() -> Actor {
     Actor::new("ada").expect("an actor")
 }
 
-fn begins<R: Recorded<Kind = Kind>>() -> Stored {
+pub fn begins<R: Recorded<Kind = Kind>>() -> Stored {
     genesis::<R>(STORE).expect("begins")
 }
 
