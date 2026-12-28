@@ -205,7 +205,7 @@
           "U+0000-024F" "U+0300-036F" "U+0370-03FF" "U+0400-052F" "U+1E00-1FFF" "U+2000-23FF" "U+2400-243F" "U+25A0-27BF" "U+FB00-FB06" "U+FFFD"
         ];
 
-        # What the deck's page and the list's page serve besides their programs and their own files: the typesetter, which is
+        # What the deck's page and the viewer's page serve besides their programs and their own files: the typesetter, which is
         # the `typeset` crate's module, and the fonts.
         typesetter = { crate = "typeset"; features = [ ]; };
         typesetWasm = ofTypeset (wasmOf typesetter);

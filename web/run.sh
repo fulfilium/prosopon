@@ -5,14 +5,15 @@
 #
 #   web/run.sh <app> [<port>]      build into a new directory and serve it (default port 8788)
 #   web/run.sh <app> build <dir>   build into <dir> and stop (what `nix build .#prosopon-<app>` runs). The typesetter in
-#                                  it is links into the Nix store: `cp -rL` makes a copy for another machine.
+#                                  it is links into the Nix store, which `nix-collect-garbage` may remove: `cp -rL`
+#                                  makes a copy to keep or to take to another machine.
 #
 # `nix run .#prosopon-<app>` is the same without a checkout's shell: nix builds the three inputs below and serves the
 # result. This script needs `esbuild` and `node` on PATH (`nix develop`) and nix for its inputs, unless the caller
 # passes them:
 #   $PROSOPON_WASM     the program's module: `web/<app>.js` and `web/<app>_bg.wasm` (`.#prosopon-<app>-wasm`)
 #   $PROSOPON_TS       what is generated from the Rust: `components.css`, and the types `viewtree.ts`, `prosopon.ts`, `components.ts`, `sourcefield.ts`, `tileshost.ts` and `slides.ts` (`scripts/wire.sh <dir>`)
-#   $PROSOPON_ASSETS   what else the page serves, with its links kept (`.#prosopon-<app>-assets`: the typesetter of the deck and the list)
+#   $PROSOPON_ASSETS   what else the page serves, with its links kept (`.#prosopon-<app>-assets`: the typesetter of the deck, the viewer and the source page)
 # Every file of `web/<app>/` (its HTML, and any file the page reads) is served beside them.
 set -euo pipefail
 

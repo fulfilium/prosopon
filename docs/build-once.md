@@ -194,7 +194,7 @@ that changed a file the product is built from; for the two layers it was made ea
 | the twelve pages, without the typesetter | 4.5 MB | 148 | 0.66 GB |
 | the example's program and the TypeScript | 1.4 MB | 137 | 0.19 GB |
 | the two typesetters | 27.0 MB | 55 | 1.48 GB |
-| the fonts | 0.4 MB | 0 | 0 |
+| the fonts, whose recipe did not change | 0.4 MB | 0 | 0 |
 | **published, in all** | **33.2 MB** | | **2.3 GB** |
 | the pages' registry layer, not published | 44 MB | 42 | 1.8 GB |
 | the pages' git layer, not published | 13 MB | 45 | 0.6 GB |
@@ -202,16 +202,16 @@ that changed a file the product is built from; for the two layers it was made ea
 
 The week was a busy one, and `cache.yml` skips a push when a newer one waits, so the real sums are lower.
 
-An earlier version of this table said 7.5 MB for the pages, the example's program and the TypeScript, and 1.2 GB a week. That was
-wrong: the deck, the viewer and the source page each held a copy of a typesetter, about 8 MB. With those copies and
-with the typesetters made again at each change of any crate, one push added up to 56 MB, and the week 8 GB. Two changes in
-`flake.nix` bring it down:
+If the deck, the viewer and the source page each held a copy of a typesetter, about 8 MB, and a change of any crate made the
+typesetters again, one push would add up to 56 MB, and the week 8 GB. Two things in `flake.nix` prevent it:
 
 - **The three pages link to the typesetter.** A new build of a page then adds the page alone. Such a page is not complete without
   the Nix store, so `cp -rL` makes a copy for another machine. An application's page still holds its own copy.
 - **The typesetters are built from the source of `typeset` alone**, with empty crates in the place of the others, because `typeset`
-  depends on none of them. A change of another crate's code leaves them as they are. A changed manifest or lock file still
-  makes them again: 47 of the 55. To build each page from its own crates alone would help little: those, the manifests and the
+  depends on none of them. A change of another crate's code leaves them as they are, unless it adds or removes a program or a
+  test file, because the empty crates have the same ones. A changed manifest or lock file still makes them again: 47 of the 55
+  pushes. The other 8 changed only `flake.nix`, `flake.lock` or `nix/`, which often leaves the typesetters as they are, so 55 is
+  the most it can be. To build each page from its own crates alone would help little: those, the manifests and the
   lock file changed in 92 to 130 of the pushes, by page.
 
 **The layers are not published.** The registry layer of the pages changed 42 times in 160 pushes, so it would take 1.8 GB of the
