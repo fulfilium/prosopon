@@ -18,6 +18,9 @@ use crate::tasks::{Event, Tasks, vocabulary};
 /// When the seed tasks were written, in ms since 1970: the first moment of 2026 in UTC.
 const SEEDED: u64 = 1_767_225_600_000;
 
+/// The name of the store.
+const STORE: &str = "example";
+
 /// The task the office refuses every lifecycle write about.
 pub const CLOSED: &str = "sign-off";
 
@@ -48,11 +51,9 @@ pub fn open(run: Run) -> Result<Office<Tasks>, String> {
         title: title.to_owned(),
     });
     let writer = Writer::session(run, "ada", SEEDED)?;
-    Ok(
-        Office::<Tasks>::open(&vocabulary()?, writer, "example", tasks)?
-            .judging(closed as Asks<Tasks>)
-            .reading::<Added>(ADDED),
-    )
+    Ok(Office::<Tasks>::open(&vocabulary()?, writer, STORE, tasks)?
+        .judging(closed as Asks<Tasks>)
+        .reading::<Added>(ADDED))
 }
 
 /// The office's words for a lifecycle write about the closed task.
@@ -85,10 +86,18 @@ pub fn get(office: &Office<Tasks>, path: &str) -> Result<String, String> {
 mod browser {
     use prodrome::event::Actor;
     use prosopon_store::office::Office;
+    use prosopon_store::server::genesis;
     use wasm_bindgen::JsError;
     use wasm_bindgen::prelude::wasm_bindgen;
 
     use crate::tasks::Tasks;
+
+    /// The office before any write, for a program that hears all of it from another.
+    #[wasm_bindgen]
+    pub fn opening() -> Result<String, JsError> {
+        let opening = genesis::<Tasks>(super::STORE).map_err(|e| JsError::new(&e))?;
+        serde_json::to_string(&opening).map_err(|e| JsError::new(&e.to_string()))
+    }
 
     /// The office as the page's script holds it.
     #[wasm_bindgen]

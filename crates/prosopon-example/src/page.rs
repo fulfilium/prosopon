@@ -10,10 +10,11 @@ use viewtree::node::block;
 use viewtree::optic::{All, Each, Then, Via};
 use viewtree::page::{Expresses, HostedPage, Writing};
 use viewtree::replica::Computes;
-use viewtree::state::{Known, KnownPart, Set, Update};
+use viewtree::state::{Known, Set, Update};
 use viewtree::{Answer, Handle, Node, Parts, Text, view};
 
-use crate::added::Added;
+use crate::added::{Added, words};
+use crate::office::ADDED;
 use crate::row::{Row, RowId, Rows, Said};
 use crate::tasks::{Event, Tasks, vocabulary};
 use crate::{Ask, Effect, Wire};
@@ -98,6 +99,18 @@ impl TryFrom<Seed> for Flags {
     }
 }
 
+impl Flags {
+    pub(crate) fn store(&self) -> Shelf<Tasks, Session, Server> {
+        self.0.clone()
+    }
+}
+
+impl From<Flags> for Shelf<Tasks, Session, Server> {
+    fn from(Flags(store): Flags) -> Self {
+        store
+    }
+}
+
 /// What the host answers an [`Ask::Typeset`] with.
 #[derive(Debug, FromJson)]
 struct Typeset {
@@ -124,11 +137,11 @@ impl Expresses for Example {
 }
 
 /// The tab folds the tasks; the server counts the tasks added.
-fn replica(Flags(store): &Flags) -> StateReplica {
+fn replica(flags: &Flags) -> StateReplica {
     StateReplica {
-        store: store.clone(),
+        store: flags.store(),
         tasks: Computes::tab(),
-        added: Computes::server("added"),
+        added: Computes::server(ADDED),
     }
 }
 
@@ -224,7 +237,7 @@ fn view(known: &Known<State>) -> Node<Act> {
         ] },
         view! { Section "typeset" [block(Ask::key(known.count.value), known.count.value.to_string())] },
         view! { Section "tasks" [
-            view! { P "added" [added(&known.added)] },
+            view! { P "added" [words(&known.added)] },
             button("addtask", "Add a task", Act::AddTask),
             tasks,
         ] },
@@ -245,14 +258,6 @@ fn feed(ticks: u32) -> Vec<u32> {
         lines.insert(at.min(lines.len()), n);
     }
     lines
-}
-
-/// The count of tasks added, or an ellipsis while no answer has come.
-fn added(part: &KnownPart<Added>) -> String {
-    match part.at {
-        Some(_) => format!("Tasks added: {}", part.value),
-        None => "Tasks added: …".to_owned(),
-    }
 }
 
 fn counted(count: i64) -> (Update<State>, Vec<Effect>) {

@@ -14,6 +14,9 @@ export class ExampleOffice {
   free(): void
 }
 
+/** The office before any write, as an answer of it. */
+export function opening(): string
+
 /** The desk, kept in the page: it asks for amounts, and judges the answers that the phone posts. */
 export class DeskOffice {
   constructor(run: string)
@@ -26,6 +29,12 @@ export class DeskOffice {
 
 /** The Desk page, whose answers the device keeps and signs, and the desk judges. */
 export class DeskPage extends Program {}
+
+/** The Tally page, which counts the tasks added. */
+export class TallyPage extends Program {}
+
+/** The store that the example page and the Tally page share, for a worker. */
+export class ExampleThread extends Program {}
 
 /** The example page, which writes tasks to the office. */
 export class ExamplePage extends Program {}

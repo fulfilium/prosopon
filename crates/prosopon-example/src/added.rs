@@ -7,7 +7,7 @@ use prodrome::schema::side::Side;
 use prosopon_store::objects::History;
 use prosopon_store::proof::Session;
 use prosopon_store::shelf::Folded;
-use viewtree::state::{Part, Writers};
+use viewtree::state::{KnownPart, Part, Writers};
 
 use crate::tasks::{Event, Kind, Tasks};
 
@@ -27,6 +27,14 @@ impl Part for Added {
     }
 
     fn key(_: &Event) {}
+}
+
+/// The count of tasks added, or an ellipsis while no answer has come.
+pub(crate) fn words(added: &KnownPart<Added>) -> String {
+    match added.at {
+        Some(_) => format!("Tasks added: {}", added.value),
+        None => "Tasks added: …".to_owned(),
+    }
 }
 
 /// The server's `f`: every task creation in the history, which has no refused write.
