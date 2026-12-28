@@ -239,7 +239,7 @@ export namespace sources {
     }
 
   // The sources of a page whose store is judged by a server at `path` and kept by this device, which `kept` serves
-  // (`line.kept`).
+  // (`line.kept`, or `line.signed` where the page signs).
   export const page = <L>(path: string, kept: Holds<L>, toast: effects.Ports["toast"]) => {
     const server = store<L>(path)
     return holders(holder => (holder === "Device" ? kept : server), toast)

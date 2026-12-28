@@ -11,12 +11,14 @@ import type { Keeping } from "../wire/generated/prosopon"
 import type { Source } from "../wire/generated/viewtree"
 import init, { RecipesOffice, RecipesPage, RecipesSheets } from "./recipes.js"
 
-const [kept] = await Promise.all([device.open("recipe-box"), init({ module_or_path: new URL("./recipes_bg.wasm", import.meta.url) })])
+// Who is signed in.
+const PERSON = "ada"
+const [kept] = await Promise.all([device.open(`recipe-box-${PERSON}`), init({ module_or_path: new URL("./recipes_bg.wasm", import.meta.url) })])
 
 // The scene photographs three more stores of record: `?answer=held` never answers, `?answer=offline` cannot be reached, and
 // `?answer=refused` refuses each write, after a moment in which the page shows it.
 const answer = new URLSearchParams(location.search).get("answer")
-const box = new RecipesOffice(seed.drawn(), "ada")
+const box = new RecipesOffice(seed.drawn(), PERSON)
 const office = answer === "refused" ? box.keeping() : box
 
 let keeping: Promise<Keeping> = Promise.resolve("Kept")

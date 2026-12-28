@@ -70,7 +70,9 @@ await init({ module_or_path: new URL("./example_bg.wasm", import.meta.url) })
 // a page of reads with a 403 and its words, which is how the page shows the server's own refusal; `?answer=held-closed`
 // does so for one of them alone, the number of things held.
 const OFFICE = "/office"
-const office = new ExampleOffice(seed.drawn(), "ada")
+// Who is signed in.
+const PERSON = "ada"
+const office = new ExampleOffice(seed.drawn(), PERSON)
 const reach = globalThis.fetch.bind(globalThis)
 let answered = false
 const answeredPaths = new Set<string>()
@@ -108,14 +110,14 @@ const drawn: canvas.Picture = ({ props, wide, high, now, ink }) => dial(props, n
 
 const asked = new URLSearchParams(location.search).get("page")
 const page = asked === "about" || asked === "lines" || asked === "dial" || asked === "films" || asked === "talk" ? asked : "example"
-// What a page keeps on this device is in a store of its own.
-const kept = await device.open(`example-${asked === "desk" ? asked : page}`)
+// What a page keeps on this device for a person is in a store of its own.
+const kept = await device.open(`example-${asked === "desk" ? asked : page}-${PERSON}`)
 
 // The pages, by the name `?page=` gives. The About page only reads what the office answers, and its chrome is told the person's
 // time zone. The Lines page keeps its place in the address. The Dial page shows one picture twice: for show, and as
 // a clock, which is a reading. The Films page keeps its place in the address too.
 const PAGES = {
-  example: { make: (flags: string) => new ExamplePage(flags), flags: () => JSON.stringify({ run: seed.drawn(), actor: "ada", epoch: Date.now(), store: JSON.parse(office.frame()), device: kept.held }) },
+  example: { make: (flags: string) => new ExamplePage(flags), flags: () => JSON.stringify({ run: seed.drawn(), actor: PERSON, epoch: Date.now(), store: JSON.parse(office.frame()), device: kept.held }) },
   about: { make: (flags: string) => new AboutPage(flags), flags: () => JSON.stringify(-new Date().getTimezoneOffset()) },
   lines: { make: (flags: string) => new LinesPage(flags), flags: () => JSON.stringify({ hash: location.hash }), address: sources.address },
   dial: {

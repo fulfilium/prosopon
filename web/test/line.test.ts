@@ -8,7 +8,7 @@ import type { Syncing } from "../src/wire/generated/viewtree"
 
 // Signs by putting its name in the hole.
 const signer: device.Signer = { type: "Signer", key: "k", sign: ({ before, after }) => Promise.resolve(`${before}k${after}`) }
-const root = (thing: string): Given => ({ type: "Root", thing: { name: thing, thing }, whose: "Person", rests: [], instead: [] })
+const root = (thing: string) => ({ type: "Root", thing: { name: thing, thing }, whose: "Person", rests: [], instead: [] }) satisfies Given
 // What the program is told: the line that a holder said, or what became of the letter.
 const said = (input: { readonly type: string; readonly body?: Uint8Array }): { readonly type: string } | string =>
   input.body === undefined ? input.type : (JSON.parse(new TextDecoder().decode(input.body)) as { readonly type: string })
@@ -176,6 +176,24 @@ test("this device keeps a letter before it signs it, and signs also what it had 
     await settled()
     assert.deepEqual(order, ["keep a", "sign"])
     assert.deepEqual(heard.slice(1), [{ type: "Signed", things: ["(k)"] }, keeping === "Kept" ? { type: "Took", things: ["a"] } : "Unkept"])
+    stop()
+  }
+})
+
+test("this device keeps a letter of a page that signs nothing, and says when it has no room", async () => {
+  for (const keeping of ["Kept", "NoRoom"] as const) {
+    const asked: string[] = []
+    const kept: Parameters<typeof line.kept>[0] = {
+      held: { type: "Barred" },
+      keep: roots => (asked.push(...roots.map(({ thing }) => thing.thing)), Promise.resolve(keeping)),
+      replace: () => Promise.resolve("Kept"),
+      hear: () => () => {},
+    }
+    const heard: unknown[] = []
+    const stop = line.kept(kept)({ type: "Send", letter: [root("a")], readings: [] }, 1 as never, input => heard.push(said(input)))
+    await settled()
+    assert.deepEqual(asked, ["a"])
+    assert.deepEqual(heard.at(-1), keeping === "Kept" ? { type: "Took", things: ["a"] } : "Unkept")
     stop()
   }
 })
