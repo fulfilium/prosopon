@@ -71,6 +71,14 @@ impl<R: Recorded + 'static, P: Proves + 'static> Thread<R, P> {
         }
     }
 
+    /// The store as this thread holds it, for a worker that also reads it itself.
+    ///
+    /// # Errors
+    /// The store has no honest reading any more; the words say why.
+    pub fn store(&self) -> Result<&Shelf<R, P, Server>, String> {
+        self.live.store().map_err(str::to_owned)
+    }
+
     /// A page posted `sent`, and waits for the answer to `letter`. A server that was left alone is asked again, as it is when
     /// a page asks it itself.
     pub fn asked(&mut self, letter: Letter, sent: Sent) {
