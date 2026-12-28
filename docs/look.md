@@ -2,12 +2,13 @@
 
 Status: built (§9). The functions and their laws are in `components::look`, every part is in roles, the recipe box
 (`web/recipes`) stands in the warm look and the gallery (`web/gallery`) in the default one. The source field still has its own
-boxes. §11 is a design that is not built: what the look takes from the page its rules come from.
+boxes. §11 is what the look takes from the page its rules come from: its numbers have one owner (built), and the rest of it
+is a design.
 
 ## 1. What a look means
 
 ```
-Look  = colour × what the colour is for × day paper × night paper × voices
+Look  = ramp × what the ramp is for × day paper × night paper × voices
       × body × ratio × title step × unit × corners × marks × grouping
 Theme = Light | Dark
 look  : Look → Theme → Role → Value
@@ -30,7 +31,7 @@ ground, a title smaller than its text, a gap inside a group wider than the gap b
 
 **A ramp** is a path from dark to light through one colour: `Ramp : [0, 1] → Colour`. In OKLCH it is a straight line in
 lightness and chroma, and the hue turns by 15° along it. `Ramp::through(colour)` is the one ramp whose value at 0.30 is
-exactly that colour. This is the maintainer's rule: colour comes from gradients, not from swatches.
+exactly that colour, and the value there is called the **strong** tone. A look is given a ramp. This is the maintainer's rule: colour comes from gradients, not from swatches.
 
 **A scale** is a size and a ratio: `Scale { base, ratio }.at(n) = base · ratioⁿ`.
 
@@ -55,15 +56,22 @@ the corners and the marks.
 A tone `d` away from the paper is the ramp at the lightness `paper ∓ d`, with its chroma held under `0.35 · distance from
 white`; on a dark paper the distance is `1.6 · d` and is measured from that paper. Light and dark read the same ramp.
 
+Diamonds, and the rule of a look with coloured titles, stand at places on the ramp, which are typst-design's: a mark at
+0.97, a rule at 0.90, a mark's edge at 0.80. By day each is as far from white as the ramp is there, whatever the paper is:
+3, 10 and 20% for the maroon, and less for a lighter colour, whose ramp begins above black. By night they are 5, 16 and 32%
+above the paper.
+
+A tone that a screen cannot show has each channel cut off, as Typst does it, so one ramp is one set of colours in both.
+
 | Role | What it is for | Where it comes from |
 |---|---|---|
 | `ground`, `raised`, `sheet` | the page, a thing on it (a card, a field), a layer over it | the paper, and small steps from it. By day a sheet is the paper itself, and the scrim parts it from the page |
 | `fill` | a thing at rest that can be pressed; what the other person said | the paper's own hue, 0.06 away (0.08 dark) |
 | `chosen` | what this person did: chose, ticked, said | the ramp, 0.09 away (0.13 dark) |
 | `ink`, `note` | words; words beside them | the paper's hue, almost grey |
-| `title`, `heading` | the names of a page and of a group | the ramp, or `ink`: the look chooses |
+| `title`, `heading` | the names of a page and of a group | the strong tone by day and a light tone of the ramp by night, or `ink`: the look chooses |
 | `act` | the words of anything that can be pressed | the ramp, or `ink` |
-| `main`, `on-main` | the one main act | the chosen colour, darker only as far as its words ask, then lighter until it stands 3:1 off its page |
+| `main`, `on-main` | the one main act | the strong tone, darker only as far as its words ask, then lighter until it stands 3:1 off its page |
 | `main-held` | the main act under a finger | the same ramp, 0.07 darker |
 | `rule` | a mark between things | the ramp or grey |
 | `edge` | the edge of a control | grey in every look, so that a refusal alone is red |
@@ -256,7 +264,7 @@ Prosopon Sans.
 
 | Concept | Meaning | Already there? | Law | Wrong state unwritable? | What goes |
 |---|---|---|---|---|---|
-| `Ramp` | a path through one colour | no | at 0.30 it is the colour | it has one constructor | nine colours by day and eight by night, written by hand |
+| `Ramp` | a path from dark to light | no | `through` a colour, it is that colour at 0.30 | an application makes one through a colour, and only typst-design gives one by its two ends | nine colours by day and eight by night, written by hand |
 | `Scale` | a size and a ratio | no | steps compose | – | 3 type sizes, 6 spaces, 2 movement times written by hand |
 | `Day`, `Night` | a ground that leaves room for ink | no | every role reads on it | a middle grey does not compile | the dark block written by hand |
 | `Look` | the chosen things | as a stylesheet each application edits | `look` is total | its choices are closed, and `Sizes` and `Unit` take only the ranges that the laws are tried on | `--ink` … `--scrim` as things an application sets |
@@ -287,8 +295,8 @@ No old token stays beside a new one: each step moves every use.
 
 The ramp through the colour at 30%, the 15° turn of hue, the walk along the ramp only as far as contrast asks, quiet tones in
 proportion to their distance from white, the 1.2 scale, the dashed rule and the diamond are from
-[typst-design](https://github.com/bmabsout/typst-design) (MIT, © 2026 Bassel El Mabsout). They are written again here in
-Rust. Nothing depends on that repository.
+[typst-design](https://github.com/bmabsout/typst-design) (MIT, © 2026 Bassel El Mabsout). The rules are written again here in
+Rust, and their numbers are written by Typst from that repository (§11). No crate depends on it.
 
 The looks depart from it in two things. Notes on a tone need Lc 60 and not 75: they are short and stand beside words that
 pass 75. The dashed rule has square dashes 4 px long, 8 px from one to the next, where typst-design has capsules 6 pt long,
@@ -296,8 +304,8 @@ pass 75. The dashed rule has square dashes 4 px long, 8 px from one to the next,
 
 ## 11. What the look learns from its original
 
-Status: designed, drawn and accepted, not built. The pictures are drawings: the built pages of today with a stylesheet
-laid over them.
+Status: designed, drawn and accepted. Steps 1 and 2 of its order are built, steps 3 and 4 are not. The pictures are
+drawings: the pages as they were before step 2, with a stylesheet laid over them.
 
 The rules of §10 were read from a Typst package. Its author has since set a web page with it,
 [resume_typst](https://github.com/bmabsout/resume_typst) (branch `one-source`, `src/design/page.typ` and `page.css`),
@@ -306,7 +314,7 @@ where it should be quiet.
 
 ### Drawn
 
-In every picture the left of a pair is today and the right is the design. They were drawn with a tracking of 0.15 em in
+In every picture the left of a pair is the page before step 2 and the right is the design. They were drawn with a tracking of 0.15 em in
 section titles, not 0.14, and with a talk's times at step −½. They are not in the tree: the links lead to the
 commit that had them.
 
@@ -331,7 +339,7 @@ night; [on a wide page][gallery-plain-1280] a date goes to the end of its title'
 
 A rule is a new value of a role, a new role, or a law on how two roles stand together. All of them fit one of the three.
 
-| Rule of the page | There | `WARM` today | What it is | The design |
+| Rule of the page | There | `WARM` before step 2 | What it is | The design |
 |---|---|---|---|---|
 | a section's title | sans 600, capitals, 0.85 of body, tracking 0.15 em, the strong tone | 0.83, 0.12 em, a lighter tone | values of `heading` | tracking 0.14 em, which is typst-design's own number, and by day the strong tone. The size stays the scale's step −1 (0.83): 0.85 is no step, and the two differ by a third of a pixel |
 | an entry's title | body's size, 700, ink | 1.10, 500 | values of `item` | step 0, 700 |
@@ -365,7 +373,7 @@ bar and the line of `steps` name `title` today and would turn to ink, so they ta
 **The strong tone has to be let through.** `readable` takes chroma away from any tone that must read as body text, and a
 section's title must. It would turn `#6a001a` into `#5a0020`. The strong tone reads on every paper as it is (Lc 92 on
 the page, 77 on the darkest quiet tone under words), so it is shown whole, and the cap is kept for the tones that a walk
-made. The needs in §3 stay.
+made. The needs in §3 stay. A look whose strong tone does not read is walked and capped as before.
 
 Quiet tones by day are measured from white, so a mark can be a little lighter than a dim paper. Its edge parts it from
 the paper then.
@@ -385,21 +393,22 @@ the note's own voice, so no file is added.
 
 ### Who writes the numbers
 
-The same rules are written twice, and the numbers have come apart:
+The same rules were written twice, and the numbers had come apart:
 
-| | typst-design | here |
+| | typst-design | here, before step 2 |
 |---|---|---|
 | the strong tone | `#6a001a` | `#6b0021` |
 | the pale end of the ramp | chroma 0.02, always | 0.02 at most |
 | quiet tones by day | 3, 10 and 20% from white | 5, 12 and 20% from the paper |
 
-The first line has two causes, and only one is a number.
+The first line had two causes, and only one was a number.
 
-- **Two ramps.** `Ramp::through` and typst-design's `ramp-from` are one function. Ours was given a colour read off a
+- **Two ramps.** `Ramp::through` and typst-design's `ramp-from` are one function, except for a near grey (a chroma under
+  0.006), to which ours gives a greyer light end, so that the ramp still goes through it. Ours was given a colour read off a
   picture, `oklch(0.335, 0.134, 14)`; theirs is the ramp itself: chroma 0.24 to 0.02, hue 5° to 20°.
 - **Two ways back into sRGB.** The strong tone of that ramp, `oklch(0.30, 0.174, 9.5)`, is outside sRGB. Typst cuts each
-  channel off and shows `#6a001a`. Our `shown` takes chroma away and would show `#5b0020`. So one file of numbers does
-  not make one colour. Ours will cut off each channel as well, because that is the colour of the page. The other tones
+  channel off and shows `#6a001a`. Our `shown` took chroma away and would show `#5b0020`. So one file of numbers did
+  not make one colour. Ours now cuts off each channel as well, because that is the colour of the page. The other tones
   of the maroon ramp that both have are inside sRGB and come out equal.
 
 **typst-design is the owner, and Typst says its numbers.** A small Typst file here,
@@ -413,14 +422,17 @@ chosen there and the tones that come out of them:
 | the caps on chroma, 0.35 near the paper and 0.4 in small text | `quietness`, `legibility` |
 | the four needs | `text-needs` |
 | the ratio of the type scale, 1.2 | `ratio` |
-| the tracking of a section's title, 0.14 em | the default of `label-text`. Typst cannot read a default, so the file measures a label with it and without it |
-| the tones that `WARM` must show, by day and by night | `shade`, `quiet`, `quiet-dark` |
+| the turn of the hue and the pale end of a ramp through a colour, 15° and 0.02 | defaults of `ramp-from`. Typst cannot read a default, so the file makes such a ramp and measures it |
+| the factor for quiet tones by night, 1.6 | in the body of `quiet-dark`, measured in the same way |
+| the tracking of a section's title, 0.14 em (with step 3) | the default of `label-text`, to be measured from a label with it and without it |
+| the tones that a ramp must show, by day and by night, for three of its ramps and two made by `ramp-from` | `shade`, `quiet`, `quiet-dark` |
 
 The page tracks its section titles by 0.15 em. We take 0.14, and a change of it is made in typst-design, for paper and
 page together.
 
-A command runs Typst on that file and writes `crates/components/src/typst_design.rs`, constants and a table of tones,
-which is checked in as `tokens.css` is. A check makes it again from the pinned revision and compares the two. Nobody
+`nix run .#typst-design` runs Typst on that file and writes `crates/components/src/typst_design.rs`, constants and a table of
+tones, which is checked in as `tokens.css` is. `nix flake check` makes it again from the revision that `flake.nix` pins, and
+compares the two. Nobody
 copies a number by hand, nothing waits for another repository, and no crate depends on a Typst package or on Typst.
 Typst writes the lines of Rust itself, so nothing is parsed. `WARM` stays a `const`, and a weight that a face lacks
 still does not compile.
@@ -428,12 +440,11 @@ still does not compile.
 | | Which | Who has it |
 |---|---|---|
 | chosen there | the table above | typst-design |
-| chosen there or on the page, without a name | the weights 600 and 700, the capsule, the factor 1.6 for quiet tones by night, the 0.02 em of a when | a constant here, which names beside it the line that it follows |
+| chosen there or on the page, without a name | the weights 600 and 700, the capsule, the 0.02 em of a when (steps 3 and 4) | a constant here, which names beside it the line that it follows |
 | chosen here | the two papers, the typefaces, the body's size, the unit, the corners, `Group`, the diamond's shape, `hang` | a `Look` |
 | derived | every tone, every size, every walk to a tone that reads | nobody. The table of tones is an answer to compare with, and no look reads it |
 
-`Look` then takes a ramp where it took a colour. `PLAIN` says `Ramp::through(blue)`, `WARM` says the ramp of
-typst-design. An application still picks a look with one argument.
+`Look` takes a ramp where it took a colour. `PLAIN` says `Ramp::through(blue)`, `WARM` says the ramp of typst-design. An application still picks a look with one argument.
 
 ### Types
 
@@ -495,7 +506,7 @@ rows called "item: with a when", because the drawing changed styles and not word
 | `When` | the one time that a thing has | `Moment`, for an instant; words had no type | at every width it is drawn once | one place, so never two; no link in it | the date as the first of the facts |
 | `hang` | how far what is said of a thing stands in from its name | no | it is under `apart`, so it never reads as a level of a tree | two values, not a length | – |
 | `Marks` | the marks of a look | `Between` | every choice gives every token | closed | `Between`, `--head-rule`, `--head-gap`, the rule under a page's head |
-| the shared numbers | what typst-design chose | written twice | below | written by Typst, and compared by a check | `STRONG`, `TURN`, the colour `0.335, 0.134, 14`, three tones, the needs, as literals here |
+| the shared numbers | what typst-design chose | written twice | below | written by Typst, and compared by a check | `STRONG`, `TURN`, the colour `0.335, 0.134, 14`, three tones, the needs, which were literals here |
 
 `Titles` says "coloured" or "ink" for the names of a page and of a group together. It keeps its name and speaks for
 section titles alone. With the page's title in ink, the role `title` has the value of `ink` in both looks, so its token
@@ -505,7 +516,9 @@ goes and the parts name `ink`.
 
 Those of §2 to §7 stay. New:
 
-- For the same ramp, every tone that both designs have is the same colour, `strong` first. The test compares with the
+- For the same ramp from dark to white, every tone that both designs have is the same colour, `strong` first. A ramp
+  through a colour darker than 0.30 ends before white, and there our marks by day are lighter than typst-design's, which
+  would be mid-grey on a light paper. The test compares with the
   table of tones that the same command wrote.
 - A tone inside sRGB is shown as it is, and one outside is the one that Typst shows. That holds for every ramp that a
   look can be given. Cutting a channel off can turn the hue: the strong tone of the maroon ramp turns towards red, and
@@ -540,9 +553,9 @@ apart by its type, and a number is changed in one place.
 
 ### The order
 
-1. This section, and its pictures.
-2. **The numbers with one owner**: the Typst file, the constants it gives, the check, the ramp as an argument, one way
-   back into sRGB. The tones move in this step and nothing else.
+1. This section, and its pictures (done).
+2. **The numbers with one owner (done)**: the Typst file, the constants it gives, the check, the ramp as an argument, one way
+   back into sRGB. The tones moved in this step and nothing else.
 3. **When, the entry's title and its hang**: the voice, `Title::when`, the new cut of the serif. The viewer's rows and
    the gallery's examples give a date as a fact, and they move. The talk and the board draw an instant by itself, and
    get the voice with it.

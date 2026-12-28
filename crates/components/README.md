@@ -147,8 +147,9 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
 - `laws` holds the checks every part must pass: the draw is idempotent, and everything a tap lands on carries the class `tap`; a field has one label that names its
   one control, and a refusal is marked on the control, named by it and drawn once.
 - `look` is the look as a function: `tokens_css(&Look)` writes every custom property that the parts read, light and dark,
-  from a colour, two papers, the voices, the body size, a ratio, a unit and a corner. Its laws run over random looks: words
-  read on every ground where they may stand. `PLAIN` is the default and `WARM` is the maintainer's (`docs/look.md`).
+  from a ramp of colour, two papers, the voices, the body size, a ratio, a unit and a corner. Its laws run over random looks: words
+  read on every ground where they may stand. The numbers it shares with typst-design are in `src/typst_design.rs`, which
+  `nix run .#typst-design` writes from `looks/typst-design.typ`. `PLAIN` is the default and `WARM` is the maintainer's (`docs/look.md`).
 - The look follows the system. An application where the person chooses sets `data-theme="light"` or `data-theme="dark"` on
   the root element, and takes the attribute away for the system's setting; `color-scheme` follows, so the browser's own
   controls and scrollbars do too. A page's own colour that differs between the themes is one `light-dark(day, night)`, not a
