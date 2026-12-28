@@ -6,7 +6,7 @@ use prosopon_store::run::Run;
 use prosopon_store::server::{Server, Stored};
 use prosopon_store::shelf::Shelf;
 use viewtree::kit::button;
-use viewtree::node::block;
+use viewtree::node::{block, slot};
 use viewtree::optic::{All, Each, Then, Via};
 use viewtree::page::{Expresses, HostedPage, Writing};
 use viewtree::replica::Computes;
@@ -214,10 +214,11 @@ fn act(known: &Known<State>, act: Act) -> (Update<State>, Vec<Effect>) {
 
 fn view(known: &Known<State>) -> Node<Act> {
     let now = now(known);
+    let answered = Answered::of(&known.tasks);
     let tasks = list(
         &Then(Via::<State, StateTasks>::new(), Each::<Tasks>::new()),
         known,
-        Answered::of(&known.tasks),
+        answered,
         now,
         "tasklist",
         "No tasks yet.",
@@ -257,7 +258,8 @@ fn view(known: &Known<State>) -> Node<Act> {
         view! { Section "typeset" [block(Ask::key(known.count.value), known.count.value.to_string())] },
         view! { Section "tasks" [
             view! { P "added" [words(&known.added)] },
-            button("addtask", "Add a task", Act::AddTask),
+            // A new task is named by how many there are, so there is no button before the page knows it.
+            slot((answered == Answered::In).then(|| button("addtask", "Add a task", Act::AddTask))),
             tasks,
         ] },
         view! { Section "feed" [view! { Ul "lines" => feed }] },

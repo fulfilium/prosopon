@@ -65,12 +65,12 @@ among the holders of every write that waits. The device is a holder in each sett
 
 ## A page that holds a part of the store
 
-A page with a server often holds the genesis and its own writes, and asks for values. Then the server lacks nothing that
+A page of a holder that computes its values holds its own writes and the things that it is shown. Then the server lacks nothing that
 the page knows of, but the page lacks most of the store.
 
-- **The server chooses the prints.** `Office::values_only` answers with the report whole and sends of its texts only
-  the genesis, which a page needs once. The Prodrome allows a caller to take prints out of a letter, and the report
-  stays true.
+- **The page says what it needs** (`Needs`), and the server chooses the prints by that. It answers with the report whole
+  and sends of its texts the streams of the things that the page is shown (piece 1 of `docs/kept-signed-judged.md`). The
+  Prodrome allows a caller to take prints out of a letter, and the report stays true.
 - **`both` settles a write.** It names the page's own tips once the server holds them, and the page needs no text for
   it.
 - **Every letter between the two begins.** A request has one reply, so the store replies with a `Peer` that it makes for
@@ -81,8 +81,7 @@ the page knows of, but the page lacks most of the store.
 After the first answer the letter changes once: the write moves from `more`, with its text, to `both`, without. So one
 small request with a report and no text follows, as an empty `objects` did before. Then the letter stays equal. The
 clock's request goes on as before, because it is the only way a page hears of other people's writes. The law is
-`a_page_that_holds_a_part_of_the_store_says_nothing_more_once_its_write_is_there` in
-`crates/prosopon-store/tests/shelf.rs`, on a store of 1,000 events.
+`a_page_gives_its_write_once` in `crates/prosopon-store/tests/reads.rs`.
 
 ## What becomes of the parts
 
@@ -94,7 +93,7 @@ clock's request goes on as before, because it is the only way a page hears of ot
 | `heads` in an answer | a report |
 | `Object { hash, text, refused }` | a text. The refusals are a map from name to words beside the letter. |
 | `Gap::{Going, KeptHere, Refused}` | `Standing`, which says it for each holder. Being offline is `Network`, and `KnownPart::mark` reads both. |
-| `Syncing::Send { objects, readings }` | `Syncing::Send { letter, readings }`, and the letter says what this side holds. A holder that refused it is told `Listen` |
+| `Syncing::Send { objects, readings }` | `Syncing::Send { letter, needs }`, and the letter says what this side holds. A holder that refused it is told `Listen` |
 
 `under` and `descends` stay. They ask about the heads a value was computed at, which has nothing to do with holders.
 
