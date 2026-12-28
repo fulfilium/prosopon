@@ -888,7 +888,10 @@ fn marks(marks: Marks) -> [(&'static str, &'static str); 4] {
 fn group(group: Group) -> [(&'static str, &'static str); 2] {
     match group {
         Group::Open => [("group", "none"), ("group-inset", "0px")],
-        Group::Raised => [("group", "var(--raised)"), ("group-inset", "var(--s-apart)")],
+        Group::Raised => [
+            ("group", "var(--raised)"),
+            ("group-inset", "var(--s-apart)"),
+        ],
     }
 }
 

@@ -2141,7 +2141,7 @@ body:has(#view.tiled) {
 .unfolds-body {
   grid-area: body;
   min-width: 0;
-  padding: 0 var(--group-inset) var(--s-with);
+  padding: 0 var(--group-inset) var(--s-apart); /* further from the next row than from its own title: a look may draw no rule there */
 }
 
 /* The padding is the space around the body, so its first and last node keep none there. */
