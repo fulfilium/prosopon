@@ -7,7 +7,7 @@ use crate::checkbox::{Tick, checkbox};
 use crate::disclosure::{Disclosure, Fold};
 use crate::go::Go;
 use crate::layout::{Layout, rows};
-use crate::title::When;
+use crate::title::Time;
 
 /// A [`Disclosure`] whose header is a title over its facts, with controls that a press on the title leaves alone.
 /// [`Unfolds::draw`] draws it.
@@ -15,7 +15,7 @@ use crate::title::When;
 pub struct Unfolds<A> {
     opening: Disclosure,
     lead: Option<Node<A>>,
-    when: Option<When>,
+    when: Option<Time>,
     facts: Layout<A>,
     foot: Vec<Node<A>>,
 }
@@ -52,7 +52,7 @@ impl<A: 'static> Unfolds<A> {
 
     /// When it is or was, on the first line under the title.
     #[must_use]
-    pub fn when(mut self, when: impl Into<When>) -> Self {
+    pub fn when(mut self, when: impl Into<Time>) -> Self {
         self.when = Some(when.into());
         self
     }

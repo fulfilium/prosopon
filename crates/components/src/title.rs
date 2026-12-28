@@ -7,40 +7,40 @@ use crate::sentence::Sentence;
 
 /// The time that a thing has: an instant, or words for what is no instant ("since May"). A length of time is a fact.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum When {
+pub enum Time {
     At(Moment),
     Words(String),
 }
 
-impl When {
+impl Time {
     pub(crate) fn node<A: Clone + 'static>(&self) -> Node<A> {
         view! { Span "when" [match self {
-            When::At(moment) => instant(*moment),
-            When::Words(words) => text(words.as_str()),
+            Time::At(moment) => instant(*moment),
+            Time::Words(words) => text(words.as_str()),
         }] }
     }
 }
 
-impl From<Moment> for When {
+impl From<Moment> for Time {
     fn from(moment: Moment) -> Self {
-        When::At(moment)
+        Time::At(moment)
     }
 }
 
-impl From<&str> for When {
+impl From<&str> for Time {
     fn from(words: &str) -> Self {
-        When::Words(words.to_owned())
+        Time::Words(words.to_owned())
     }
 }
 
-impl From<String> for When {
+impl From<String> for Time {
     fn from(words: String) -> Self {
-        When::Words(words)
+        Time::Words(words)
     }
 }
 
-/// What a thing is called, over its time and a run of facts about it: the head of its page, and of its row in a list. Plain words
-/// are a title with no facts. The look draws the mark between two facts, so no caller types one.
+/// What a thing is called, over its time and a run of facts about it: the head of its page, and of its row in a list.
+/// Plain words are a title alone. The look draws the mark between two facts, so no caller types one.
 ///
 /// ```
 /// use components::{Back, Title, item, label, page};
@@ -52,7 +52,7 @@ impl From<String> for When {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Title {
     pub(crate) words: String,
-    when: Option<When>,
+    when: Option<Time>,
     facts: Vec<Sentence>,
     write: Write,
 }
@@ -78,7 +78,7 @@ impl Title {
 
     /// When it is or was, before the facts, or on a wide list at the end of the title's line.
     #[must_use]
-    pub fn when(mut self, when: impl Into<When>) -> Self {
+    pub fn when(mut self, when: impl Into<Time>) -> Self {
         self.when = Some(when.into());
         self
     }

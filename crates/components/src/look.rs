@@ -358,7 +358,7 @@ impl Night {
     }
 }
 
-/// Whether section titles and rules take the ramp. If not, the acts alone have it. A page's own title is ink.
+/// Whether section titles and rules take the ramp, or the acts alone.
 #[derive(Clone, Copy, Debug)]
 pub enum Titles {
     Coloured,
@@ -442,7 +442,7 @@ pub enum Group {
     Raised,
 }
 
-/// Where what is said of an item stands, from its title: level with it, or in.
+/// How far in the words under an item's title stand.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hang {
     Level,

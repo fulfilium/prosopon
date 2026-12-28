@@ -2,7 +2,7 @@ use partnames::Attr;
 use partnames::gap::Mark;
 use partnames::kit::Reading;
 use partnames::node::{el, text};
-use partnames::{Node, Tag, view};
+use partnames::{Moment, Node, Tag, view};
 
 use crate::Share;
 use crate::catalogue::Catalogued;
@@ -180,6 +180,7 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
                     ("spent", long().spent("Done").draw(Mark::Quiet)),
                 ])),
             ),
+            ("with a time", timed()),
             (
                 "opens, with links among its facts",
                 drawn(
@@ -200,6 +201,26 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
             ),
         ],
     )
+}
+
+fn timed() -> Node<()> {
+    let title = |words| Title::new(words).facts(["Balcony", "Every second day"]);
+    let at = title("Lemon tree watered").when(Moment(1_737_399_840_000));
+    let since =
+        title("The lemon tree moved out of the kitchen and to the balcony").when("since May");
+    let words =
+        Title::new("Knives sharpened").when("in the week before the first frost of the year");
+    Node::from(rows([
+        ("at", item(at).opens(Go::Act(())).draw(Mark::Quiet)),
+        ("since", item(since).press("Done", ()).draw(Mark::Quiet)),
+        ("words", item(words).draw(Mark::Quiet)),
+        (
+            "measured",
+            item(title("Basil").when("since May"))
+                .measured("3 cm", Share::FULL)
+                .draw(Mark::Quiet),
+        ),
+    ]))
 }
 
 fn compared() -> Node<()> {
