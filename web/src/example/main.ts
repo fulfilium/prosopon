@@ -170,9 +170,9 @@ const others = (): void => {
 // The count of the tasks that were added stands over the page of tasks. Each is a program of its own, and one worker holds
 // the store of both. The scenes end it through `window.worker`.
 const besideATally = (): void => {
+  const office = crypto.randomUUID()
+  carry(office)
   const store = thread.over<readonly line.Said[]>(() => {
-    const office = crypto.randomUUID()
-    carry(office)
     const worker = new Worker(new URL(`./worker.js?office=${office}`, import.meta.url), { type: "module" })
     Object.assign(window, { worker })
     return worker

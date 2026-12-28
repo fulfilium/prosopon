@@ -2,7 +2,7 @@
 //! [`Thread`](prosopon_store::thread::Thread) holds the store for both.
 
 use prosopon::Never;
-use prosopon_store::keeper::Keeps;
+use prosopon_store::keeper::Threaded;
 use prosopon_store::proof::Session;
 use prosopon_store::server::Server;
 use prosopon_store::shelf::Shelf;
@@ -18,7 +18,7 @@ use crate::page::{Example, Flags};
 use crate::tasks::Tasks;
 
 /// What the thread of the two pages holds.
-impl Keeps for Example {
+impl Threaded for Example {
     type Recorded = Tasks;
     type Proves = Session;
     type Flags = Flags;

@@ -17,7 +17,7 @@ use crate::tells::{Readings, Sent};
 use crate::thread::{Thread, closed};
 
 /// What the thread of an application holds.
-pub trait Keeps: 'static {
+pub trait Threaded: 'static {
     type Recorded: Recorded + 'static;
     type Proves: Proves;
     /// How its host opens the store.
@@ -37,7 +37,7 @@ pub enum Msg {
     LetGo(Letter),
 }
 
-impl<K: Keeps> Program for Keeper<K> {
+impl<K: Threaded> Program for Keeper<K> {
     type Model = Thread<K::Recorded, K::Proves>;
     type Msg = Msg;
     type Effect = Answered<Stored>;
@@ -71,7 +71,7 @@ impl<K: Keeps> Program for Keeper<K> {
     }
 }
 
-impl<K: Keeps> Hosted for Keeper<K> {
+impl<K: Threaded> Hosted for Keeper<K> {
     type Told = Answered;
     fn told(
         Answered { letter, answer }: Answered<Stored>,

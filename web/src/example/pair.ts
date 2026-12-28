@@ -15,10 +15,11 @@ export const KEPT = `example-tally-${PERSON}`
 export const flags = (device: Device): string =>
   JSON.stringify({ run: seed.drawn(), actor: PERSON, epoch: Date.now(), store: JSON.parse(opening()), device })
 
-type Post = { readonly post: number; readonly body: string }
-type Answer = { readonly post: number; readonly answer: { readonly status: number; readonly body: string } | null }
+// The name of a post is drawn, so that a new worker does not take the answer to a post of the one before.
+type Post = { readonly post: string; readonly body: string }
+type Answer = { readonly post: string; readonly answer: { readonly status: number; readonly body: string } | null }
 
-// The page's half: posts what comes over the channel `name`.
+// The page's half: posts what comes over the channel `name`. A post that the worker gave up still runs to its end here.
 export const carry = (name: string): void => {
   const channel = new BroadcastChannel(name)
   channel.onmessage = ({ data: { post, body } }: MessageEvent<Post>): void => {
@@ -32,10 +33,9 @@ export const carry = (name: string): void => {
 // The worker's half: what a `fetch` of the office would be.
 export const through = (name: string): ((body: string, signal: AbortSignal) => Promise<Response>) => {
   const channel = new BroadcastChannel(name)
-  let posts = 0
   return (body, signal) =>
     new Promise((answered, fail) => {
-      const post = ++posts
+      const post = crypto.randomUUID()
       const heard = ({ data }: MessageEvent<Answer>): void => {
         if (data.post !== post) return
         channel.removeEventListener("message", heard)

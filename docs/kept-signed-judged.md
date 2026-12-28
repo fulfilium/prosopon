@@ -350,7 +350,8 @@ thread that ended after it kept the tap and before it answered would be told aga
 another. The device does this today: it keeps notes of what the server has. The thread carries what the server said,
 with values that it computed itself at what the server has. It never says that the server has what only the thread has.
 
-- **The page's program does not change.** Its parts are `Computes::server("tasks")`. It cannot tell a thread from a server.
+- **The page's program does not change.** A part that the thread computes is `Computes::server("tasks")` there. The page cannot tell a
+  thread from a server.
 - **The page keeps its own line to the device.** So a tap is kept when the thread is gone, and the pages of one tab hear of each other's
   writes in the way that two tabs do. What the device gives a page at opening is all it holds, as before.
   The rest of piece 1 lets it give a page less.
@@ -364,8 +365,10 @@ with values that it computed itself at what the server has. It never says that t
 - **The thread answers when it has news.** It keeps the page's letter until what the server has, or what it refused, differs from what the
   letter says the page heard. A page that writes or asks sends a new letter in its place. So the thread has no list of pages and no
   list of what each one shows. A page that is closed is a letter that nobody waits for.
-- **The thread speaks for itself.** Its letters carry its own run, and count the objects that the server was ever known to have,
-  also from what the device kept. So a page that opens with no network is told what the server had, and nothing goes backwards when the
+- **The thread speaks for itself.** Its answers carry its own run and a number that only grows: the objects that the server was ever
+  known to have, also from what the device kept, and one more each time that the server is reached again. So a page that was told
+  "not reached" hears when the network is back, also when nobody wrote. Until the server has spoken once, to this thread or to one
+  before it that the device kept from, the thread gives no value, and a page shows that it knows none. So a page that opens with no network is told what the server had, and nothing goes backwards when the
   server comes back from an old backup: the thread gives it the lost writes. A new thread is a new run, and the pages tell it their
   writes again.
 
@@ -379,9 +382,11 @@ was computed about seven times in a step, and each name was spelled out by a slo
 To walk only from the new names down to the old ones would save one of them, for a second way to compare two histories.
 
 **The user.** The example, at `?page=tally`. A count and the page of tasks are two programs in one tab, over one store in a web worker.
+The thread computes the count. The page of tasks takes its objects from the thread and still folds its list itself, as it does over
+a server.
 
 **What goes.** The rule that an answer without a value makes a value old. The line to the server, and its poll, in each page
-of that tab. The whole store's folds in the page's thread. The copy of the store in each page goes with the rest of piece 1. The
+of that tab. The fold of the whole store in the page, for each part that the thread computes. The copy of the store in each page goes with the rest of piece 1. The
 sketch of `Reader`, `wants` and `Closed` in `docs/threads.md`, which this does not need.
 
 **What the person sees.** Nothing new. Each state has the words it has over a server.
@@ -394,7 +399,7 @@ sketch of `Reader`, `wants` and `Closed` in `docs/threads.md`, which this does n
 | the thread ended | the same as no network; the host starts a new one, and the page sends its letter again |
 | the device keeps nothing | the page says so at once, as today |
 
-**Two simplicities.** Behavior: the same for the person, and a page that opens folds nothing whole. Code: one rule more in
+**Two simplicities.** Behavior: the same for the person, and a page folds nothing whole for a part that the thread computes. Code: one rule more in
 `replica.rs` (how a value moves on), and one function that the server and the thread share (what a holder tells). The next author writes
 one line in the worker and one in the page.
 
@@ -530,7 +535,7 @@ root that is replaced once, a line that says what went, and a record of refusals
 6. Piece 2. Done. Users: the recipes, the example and the shared list, which keep their unsent writes. The user of
    `Shelf::comes_in` is the desk's world, on whose phone an earlier program kept a journal.
 7. Piece 5. Done. User: the example, with two pages in one tab over one store. Neither a write nor a report gives a reading the
-   whole store again.
+   whole store again. The thread computes the count, and the list is still folded in its page.
 8. The rest of piece 1. User: the example, whose server then sends values in place of its history.
 
 Each pull request corrects `docs/shelf-holders.md` and `docs/shared-parts-inside.md` where it makes a sentence untrue.

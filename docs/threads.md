@@ -135,14 +135,17 @@ objects of all fifty in its next answer, and the page applies each once to the v
 
 **Does it get clearer?** Yes, and it is the case that gains most. Four things to know:
 
-1. The page holds a value with its heads, and the objects that its next write rests on. It folds nothing itself. Today those objects are
+1. The page holds a value with its heads, and the objects that its next write rests on. It folds nothing itself for a
+   part that the worker computes. Today those objects are
    the whole store, as they are over a server; the rest of piece 1 narrows both.
 2. The heads can move while a reading does not. The page hears the new objects, and one that the reading passes over leaves the
    value as it is, at the new heads. So its own write is not applied twice.
 3. A worker that goes takes nothing with it. The page has its writes, and the device has them. The page sends them again, and they join by
    union.
-4. A page inside a tab is closed by the host. Nothing has to say so to the store: the letter of that page is never asked for again. A tab that
-   closes takes its worker with it.
+4. A page inside a tab is closed by the host. The host lets that page's letter go, and the store does no more for it. The worker goes on when no page of
+   the tab is left, because a write may still wait for the server. A tab that closes takes its worker with it.
+
+## What it means
 
 ### 1. The program with its threads forgotten
 
@@ -483,7 +486,8 @@ held note costs no message. `Tells` compares and clones, so it stays on the page
 `Said`. Before `Tells` it was copied for the compile and came back with the answer. For `Complete` and `Hover` it still does.
 
 **A store.** The worker works a reading out when a letter may leave, for each page that wants it. What crosses is
-copied, and reading the copy is work on the page's thread. If a reading is large, that cost is real. It must be measured in piece 5 before anything is done about it.
+copied, and reading the copy is work on the page's thread. A value crosses once for each page. After that only the new objects do, and the page
+applies them. The value crosses again where it cannot move on (`docs/kept-signed-judged.md`, piece 5).
 
 ## What a browser gives a thread
 
