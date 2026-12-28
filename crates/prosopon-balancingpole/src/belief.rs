@@ -1,8 +1,9 @@
-//! What the toy believes: a function of the set of readings of the last second and of the state that those before them left.
-//! In which order they came is not part of it.
+//! What the toy believes: the fold of the readings of the last second, in the order in which they were made, from the state
+//! that those before them left. A [`Log`] holds it. In which order they came is no part of it, once the log has caught up.
 
-use std::collections::VecDeque;
+use std::cmp::Ordering;
 
+use clocked::log::{Behind, Log, Now};
 use scene::Time;
 
 use crate::parts::{Angle, Picture, Push};
@@ -17,6 +18,12 @@ const SLACK: f64 = 0.05;
 const BLUR: f64 = 0.02;
 /// More readings than a window holds: 1000 of the motor, 200 of the angle and 30 of the picture in each second.
 const ROOM: usize = 1600;
+/// So many readings are folded in one turn of the push, late ones and those that a pair of times moved among them.
+///
+/// While a way stays late, `d / t + 2a` are wanted, where a late reading comes each `t` turns, `d` readings are after it, and
+/// `a` readings come in a turn. When each lean is a second late, that is `1030 / 5 + 2.5`, and late pictures add to it. When
+/// a way gets quicker, late leans of two kinds come at once for a while. Then the log is behind for longer, and catches up.
+const STEPS: usize = 256;
 
 /// How much of the gap between the belief and a sighting is taken over, for the value and for its speed.
 struct Trust {
@@ -58,43 +65,58 @@ pub struct Belief {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum What {
+enum What {
     Did(Motor),
     Lean(f64),
     Place(f64),
 }
 
+/// Where a reading stands among the others: by its time, and at one time the motor, the lean, the place. No part makes two
+/// readings at one time.
 #[derive(Clone, Copy, Debug)]
-struct Entry {
-    seen: Seen,
-    placed: Reading<Push, What>,
-    after: State,
-}
+struct Key(Time<Push>, u8);
 
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct State {
-    pub(crate) at: Time<Push>,
-    pub(crate) body: Body,
-    pub(crate) motor: Motor,
-    pub(crate) told: Time<Push>,
-    pub(crate) lean_seen: Moment<Push>,
-    pub(crate) sight: Reading<Push, f64>,
-}
-
-impl Entry {
-    /// Earlier first, and at one time the motor, the lean, the place. No part makes two readings at one time.
-    fn order(&self) -> (Time<Push>, u8) {
-        let kind = match self.seen {
-            Seen::Did(_) => 0,
-            Seen::Lean(_) => 1,
-            Seen::Place(_) => 2,
-        };
-        (self.placed.when().at, kind)
+impl Ord for Key {
+    fn cmp(&self, other: &Self) -> Ordering {
+        (self.0 - Time::ZERO)
+            .total_cmp(&(other.0 - Time::ZERO))
+            .then(self.1.cmp(&other.1))
     }
 }
 
+impl PartialOrd for Key {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl PartialEq for Key {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other).is_eq()
+    }
+}
+
+impl Eq for Key {}
+
+/// A reading, and what it says on the clock of the push.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Heard {
+    seen: Seen,
+    placed: Reading<Push, What>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct State {
+    at: Time<Push>,
+    body: Body,
+    motor: Motor,
+    told: Time<Push>,
+    lean_seen: Moment<Push>,
+    sight: Reading<Push, f64>,
+}
+
 impl State {
-    pub(crate) fn until(mut self, to: Time<Push>) -> Self {
+    fn until(mut self, to: Time<Push>) -> Self {
         while self.at < to {
             let left = to - self.at;
             let dt = left.min(0.001);
@@ -106,7 +128,7 @@ impl State {
         self
     }
 
-    pub(crate) fn take(self, placed: Reading<Push, What>) -> Self {
+    fn take(self, placed: Reading<Push, What>) -> Self {
         let when = placed.when();
         let mut state = self.until(when.at);
         match placed.within(when.at, BLUR) {
@@ -144,19 +166,34 @@ impl Trust {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Maps {
-    pub(crate) angle: ClockMap<Angle, Push>,
-    pub(crate) picture: ClockMap<Picture, Push>,
+struct Maps {
+    angle: ClockMap<Angle, Push>,
+    picture: ClockMap<Picture, Push>,
 }
 
 impl Maps {
-    pub(crate) fn place(&self, seen: Seen) -> Reading<Push, What> {
+    fn place(&self, seen: Seen) -> Reading<Push, What> {
         match seen {
             Seen::Did(motor) => motor.map(What::Did),
             Seen::Lean(lean) => lean.on(&self.angle).map(What::Lean),
             Seen::Place(place) => place.on(&self.picture).map(What::Place),
         }
     }
+
+    fn hear(&self, seen: Seen) -> (Key, Heard) {
+        let kind = match seen {
+            Seen::Did(_) => 0,
+            Seen::Lean(_) => 1,
+            Seen::Place(_) => 2,
+        };
+        let placed = self.place(seen);
+        (Key(placed.when().at, kind), Heard { seen, placed })
+    }
+}
+
+/// Every reading before this is settled at `now`.
+fn over(now: Time<Push>) -> Key {
+    Key(now + -(WINDOW + SLACK), 0)
 }
 
 /// It is a function of two sets, the pairs of times and the readings, and hears each member once. A pair has to come before
@@ -164,11 +201,7 @@ impl Maps {
 /// the next pair may move a reading by more than [`SLACK`], and then the order counts.
 pub struct Estimate {
     maps: Maps,
-    settled: State,
-    /// The readings since `settled`, in their order.
-    window: VecDeque<Entry>,
-    /// So many of them, from the first, have the right state after them.
-    folded: usize,
+    log: Log<Key, Heard, State>,
     refused: u64,
 }
 
@@ -185,93 +218,58 @@ impl Estimate {
                 angle: ClockMap::together(),
                 picture: ClockMap::together(),
             },
-            settled: State {
-                at: start.at,
-                body,
-                motor: Motor::Brake,
-                told: start.at,
-                lean_seen: start,
-                sight: start.of(body.cart.place),
-            },
-            window: VecDeque::with_capacity(ROOM),
-            folded: 0,
+            log: Log::new(
+                State {
+                    at: start.at,
+                    body,
+                    motor: Motor::Brake,
+                    told: start.at,
+                    lean_seen: start,
+                    sight: start.of(body.cart.place),
+                },
+                over(start.at),
+                ROOM,
+                |state, heard| state.take(heard.placed),
+            ),
             refused: 0,
         }
     }
 
     /// Take a reading into the set, or refuse it when it is older than the window.
     pub fn hear(&mut self, now: Time<Push>, seen: Seen) {
-        let placed = self.maps.place(seen);
-        match placed.within(now, WINDOW) {
-            Age::Fresh(_) => {
-                let entry = Entry {
-                    seen,
-                    placed,
-                    after: self.settled,
-                };
-                let at = self
-                    .window
-                    .partition_point(|other| other.order() < entry.order());
-                self.window.insert(at, entry);
-                self.folded = self.folded.min(at);
-            }
-            Age::TooOld => self.refused += 1,
-        }
+        let (key, heard) = self.maps.hear(seen);
+        let taken = match heard.placed.within(now, WINDOW) {
+            Age::Fresh(_) => self.log.insert(key, heard).is_ok(),
+            Age::TooOld => false,
+        };
+        self.refused += u64::from(!taken);
     }
 
-    /// How many readings came when their second was over.
+    /// How many readings came when their second was over, or were refused by the log.
     #[must_use]
     pub const fn refused(&self) -> u64 {
         self.refused
     }
 
-    /// Take a pair of times into its set. It may move each reading that came over that clock, so all are placed again,
-    /// and folded again from the first that moved.
+    /// Take a pair of times into its set. It may move each reading that came over that clock, so all are placed again.
     pub fn know(&mut self, met: Met) {
         match met {
             Met::Angle(pair) => self.maps.angle.meet(pair),
             Met::Picture(pair) => self.maps.picture.meet(pair),
         }
-        for at in 0..self.window.len() {
-            let placed = self.maps.place(self.window[at].seen);
-            let moved = placed != self.window[at].placed;
-            self.window[at].placed = placed;
-            let mut to = at;
-            while to > 0 && self.window[to].order() < self.window[to - 1].order() {
-                self.window.swap(to, to - 1);
-                to -= 1;
-            }
-            if moved || to < at {
-                self.folded = self.folded.min(to);
-            }
-        }
+        self.refused += self.log.moved(|heard| self.maps.hear(heard.seen)) as u64;
     }
 
     /// The belief at `now`. Ask at no earlier time later: what is older than the window is settled and forgotten.
+    ///
+    /// It folds at most [`STEPS`] readings. While some are left, the belief is without those that came late, and rests on where
+    /// the others were placed before.
     pub fn at(&mut self, now: Time<Push>) -> Belief {
-        let mut state = match self.folded.checked_sub(1) {
-            Some(last) => self.window[last].after,
-            None => self.settled,
-        };
-        for entry in self.window.range_mut(self.folded..) {
-            state = state.take(entry.placed);
-            entry.after = state;
-        }
-        let over = now + -(WINDOW + SLACK);
-        while let Some(first) = self
-            .window
-            .pop_front_if(|first| first.placed.when().at < over)
-        {
-            self.settled = first.after;
-        }
-        self.folded = self.window.len();
-
-        let come = self
-            .window
-            .partition_point(|entry| entry.placed.when().at <= now);
-        let last = match come.checked_sub(1) {
-            Some(last) => self.window[last].after,
-            None => self.settled,
+        self.log.advance(STEPS);
+        self.log.settle(over(now));
+        let last = match self.log.at(&Key(now, u8::MAX)) {
+            Now::Whole(state) => state,
+            Now::Behind(Behind { was, .. }) => was,
         };
         let State {
             body: Body { cart, pole },
@@ -283,6 +281,55 @@ impl Estimate {
             pole: lean_seen.of(pole),
             cart: sight.when().of(cart),
             sight,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at<C: clocked::Clock>(ms: u32) -> Time<C> {
+        Time::ZERO + f64::from(ms) / 1000.0
+    }
+
+    /// Each lean and each picture comes 980 ms late, the motor is told at every turn, and both clocks tell their times.
+    #[test]
+    fn the_steps_are_enough_when_everything_stays_late() {
+        let mut estimate = Estimate::new(Body::default());
+        for ms in 0..5000 {
+            let now = at(ms);
+            let from = now + -0.002;
+            let motor = Motor::Push(f64::from(ms % 7));
+            estimate.hear(now, Seen::Did(Reading::new(now, motor)));
+            if let Some(made) = ms.checked_sub(980) {
+                if made % 5 == 0 {
+                    estimate.hear(now, Seen::Lean(Reading::new(at(made), 0.01)));
+                }
+                if made % 33 == 0 {
+                    estimate.hear(now, Seen::Place(Reading::new(at(made), 0.01)));
+                }
+            }
+            if ms % 125 == 0 {
+                let there = at(ms);
+                estimate.know(Met::Angle(Pair {
+                    there,
+                    from,
+                    to: now,
+                }));
+            }
+            if ms % 99 == 0 {
+                let there = at(ms);
+                estimate.know(Met::Picture(Pair {
+                    there,
+                    from,
+                    to: now,
+                }));
+            }
+            estimate.at(now);
+            if let Now::Behind(Behind { taken, .. }) = estimate.log.at(&Key(now, u8::MAX)) {
+                assert!(taken <= 2 * ROOM, "at {ms} ms, after {taken} steps");
+            }
         }
     }
 }
