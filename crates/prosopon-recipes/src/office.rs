@@ -28,13 +28,10 @@ pub fn standing(device: &Device) -> &'static str {
     }
 }
 
-/// Refuses to remove a recipe.
+/// Refuses each write of the person.
 #[must_use]
-pub fn keeps(event: &Event<Entry>) -> Option<String> {
-    match event.body() {
-        Entry::Put(_) => None,
-        Entry::Remove => Some("Only the owner of the box can remove a recipe.".to_owned()),
-    }
+pub fn keeps(_: &Event<Entry>) -> Option<String> {
+    Some("Only the owner of the box can change it.".to_owned())
 }
 
 #[cfg(test)]

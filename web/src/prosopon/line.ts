@@ -2,7 +2,7 @@
 // another person's program behind a relay. It keeps one stream open for as long as the program has something to say to the
 // holder or to hear from it, posts the things of each letter over it, and answers with `Line` of `crates/prosopon/src/kept.rs`.
 
-import type { Given, Line, Name, Root, Thing } from "../wire/generated/prosopon"
+import type { Given, Keeping, Line, Name, Root, Thing } from "../wire/generated/prosopon"
 import type { Handle, Unkept, Whose } from "../wire/generated/viewtree"
 import type device from "./device"
 import sources from "./sources"
@@ -37,7 +37,7 @@ export namespace line {
   type Sent<No> = { readonly posted: Posted<No>; readonly things: readonly Thing[]; readonly signed: readonly Thing[] }
   type Holder<No> = { readonly send: (letter: readonly Given[]) => Promise<Sent<No>>; readonly listen: (ear: Own) => () => void }
 
-  type Keeps = Pick<device.T, "held" | "keep" | "replace" | "hear">
+  type Keeps = Pick<device.T, "held" | "replace" | "hear"> & { readonly keep: (roots: readonly Root[]) => Promise<Keeping> }
 
   type Told = { readonly letter: readonly Given[]; readonly ask: Handle; readonly send: (input: sources.Stored) => void }
 

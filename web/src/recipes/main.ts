@@ -7,16 +7,20 @@ import line from "../prosopon/line"
 import plain from "../prosopon/plain"
 import seed from "../prosopon/seed"
 import sources from "../prosopon/sources"
+import type { Keeping } from "../wire/generated/prosopon"
 import type { Source } from "../wire/generated/viewtree"
 import init, { RecipesOffice, RecipesPage, RecipesSheets } from "./recipes.js"
 
 const [kept] = await Promise.all([device.open("recipe-box"), init({ module_or_path: new URL("./recipes_bg.wasm", import.meta.url) })])
 
 // The scene photographs three more stores of record: `?answer=held` never answers, `?answer=offline` cannot be reached, and
-// `?answer=refused` refuses to remove a recipe, after a moment in which the page shows the removal.
+// `?answer=refused` refuses each write, after a moment in which the page shows it.
 const answer = new URLSearchParams(location.search).get("answer")
 const box = new RecipesOffice(seed.drawn(), "ada")
 const office = answer === "refused" ? box.keeping() : box
+
+let keeping: Promise<Keeping> = Promise.resolve("Kept")
+const keeps: Parameters<typeof line.kept>[0] = { ...kept, keep: roots => (keeping = kept.keep(roots)) }
 
 plain.serve("/office", async body => {
   switch (answer) {
@@ -24,6 +28,8 @@ plain.serve("/office", async body => {
     case "offline": throw new TypeError("offline")
     case "refused": await new Promise(answered => setTimeout(answered, 800))
   }
+  // What this tab's box alone has is gone with the tab, so it is out of reach while the device does not keep.
+  if ((await keeping) !== "Kept") throw new TypeError("this device does not keep the box")
   return office.send(body)
 })
 
@@ -31,7 +37,7 @@ plain.mount<sources.Stored | sources.Undone, Source<readonly line.Said[]>>({
   page: "recipes",
   make: flags => new RecipesPage(flags),
   flags: () => office.flags(seed.drawn(), BigInt(Date.now()), JSON.stringify(kept.held)),
-  listen: sources.page("/office", line.kept(kept), plain.toast),
+  listen: sources.page("/office", line.kept(keeps), plain.toast),
   device: kept,
   layers: new RecipesSheets(),
 })

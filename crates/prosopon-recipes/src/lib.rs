@@ -684,7 +684,7 @@ impl RecipesOffice {
         })
     }
 
-    /// The box, which refuses to remove a recipe.
+    /// The box, which refuses each write.
     #[must_use]
     pub fn keeping(self) -> RecipesOffice {
         RecipesOffice {

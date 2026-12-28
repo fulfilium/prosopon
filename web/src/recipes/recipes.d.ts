@@ -8,7 +8,7 @@ export default function init(input: { readonly module_or_path: URL | string }): 
 export class RecipesOffice {
   /** The box of this run of the page, for `actor`. It holds the invented recipes alone. */
   constructor(run: string, actor: string)
-  /** The box, which refuses to remove a recipe. It takes this one's place. */
+  /** The box, which refuses each write. It takes this one's place. */
   keeping(): RecipesOffice
   /** The flags of a page over the box and over what the `device` held when the page opened. */
   flags(run: string, epoch: bigint, device: string): string

@@ -15,6 +15,12 @@ import { serve } from "./apps";
 const app = await suite("example", PHONE);
 const BASE = await serve("example");
 
+/** The next page opens on a device that keeps nothing yet. */
+async function forgets(): Promise<void> {
+  await app.page.navigate("about:blank");
+  await app.page.forget(new URL(BASE).origin);
+}
+
 const fields = `[...document.querySelectorAll("[data-field]")].map((n) => [n.dataset.field, n.value])`;
 
 app.scene("the example counts, fills its block, and keeps each row's words when the rows move", async () => {
@@ -248,13 +254,15 @@ app.scene("a write the store refuses strikes its row, shows the store's words, a
   await app.page.screenshot(join(SHOTS, "tasks-5-refused.png"));
 });
 
-app.scene("a write the store has not taken in ten seconds says it is still trying, inside the row", async () => {
+app.scene("a write that neither the device nor the store has in ten seconds says it is still trying, inside the row", async () => {
+  const undo = await app.page.beforeEveryDocument(`indexedDB.open = () => { throw new DOMException("not here", "SecurityError"); };`);
+  await forgets();
   await app.page.navigate(`${BASE}?answer=stuck`);
   await app.page.waitFor(`${states}.length === 2`);
   const before = await app.page.evaluate(heights);
   await app.page.clickNode(`document.querySelectorAll(".prosopon-item-press")[0]`);
   await app.page.waitFor(`${states}[0] === "Done"`);
-  assert.equal(await app.page.evaluate(`document.querySelector(".prosopon-pinned")?.textContent ?? ""`), "", "a write that goes is silent");
+  assert.equal(await app.page.evaluate(`document.querySelector(".prosopon-pinned")?.textContent ?? ""`), "Not kept: this browser does not let the page keep anything.");
   // About two seconds in, the store still holding its answer: the row is quiet, and the press keeps its word and its taps.
   await new Promise(resume => setTimeout(resume, 2000));
   assert.equal(await app.page.evaluate(`${states}[0]`), "Done", "the row is quiet while the write goes");
@@ -273,15 +281,17 @@ app.scene("a write the store has not taken in ten seconds says it is still tryin
   assert.equal(await app.page.evaluate(`document.querySelectorAll(".prosopon-item-press")[0].textContent`), "Undo", "the press keeps its label beside the words");
   assert.equal(await app.page.evaluate(pressBusy), null, "the press is not busy while the write is still trying");
   await app.page.screenshot(join(SHOTS, "tasks-3-still-trying.png"));
+  await undo();
 });
 
-app.scene("a write that waits for the connection is one line for the page, which says to keep it open", async () => {
+app.scene("a write that waits for the connection is one line for the page, which says that this device keeps it", async () => {
+  await forgets();
   await app.page.navigate(`${BASE}?answer=offline`);
   await app.page.waitFor(`${states}.length === 2`);
   const before = await app.page.evaluate(heights);
   await app.page.clickNode(`document.querySelectorAll(".prosopon-item-press")[0]`);
   await app.page.waitFor(`${states}[0] === "Done"`);
-  await app.page.waitFor(`document.querySelector(".prosopon-pinned")?.textContent?.startsWith("Offline. Your changes go when the connection is back. Keep this page open until then.") === true`);
+  await app.page.waitFor(`document.querySelector(".prosopon-pinned")?.textContent?.startsWith("Offline. Your changes are kept on this device and go when the connection is back.") === true`);
   assert.deepEqual(await app.page.evaluate(heights), before, "no row changed its height");
   await app.page.screenshot(join(SHOTS, "tasks-4-offline.png"));
 });
@@ -330,6 +340,7 @@ app.scene("a task added counts at once, and the server's next answer agrees", as
 });
 
 app.scene("a task added while the server is out of reach counts at once and goes on counting", async () => {
+  await forgets();
   await app.page.navigate(`${BASE}?answer=drops`);
   await app.page.waitFor(`${added} === "Tasks added: 2"`);
   await app.page.click(".addtask");
@@ -840,8 +851,7 @@ const rentAt = (amount: number): Promise<unknown> => app.page.evaluate(`void win
 
 /** The Desk page as a phone that never opened it has it, and with the desk answering as `answer` says. */
 async function atTheDesk(answer = ""): Promise<void> {
-  await app.page.navigate("about:blank");
-  await app.page.forget(new URL(BASE).origin);
+  await forgets();
   await app.page.navigate(`${DESK}${answer}`);
 }
 
