@@ -234,26 +234,6 @@ impl<R: Recorded, P: Proves> Office<R, P> {
     }
 }
 
-impl<R: Recorded, J: Judges<R, Session>> Office<R, Session, J> {
-    /// Answers a send of which it takes nothing: each text it sent that is not here already is refused in `words`. The
-    /// office does not record it, because it judged nothing. A page that nobody signs for says it again when it opens again,
-    /// and a device would keep the no for good, so an office of signed writes has no such answer.
-    ///
-    /// # Errors
-    /// The body is not a send, or what is held has no honest reading.
-    pub fn refuse(&self, body: &str, words: &str) -> Result<String, String> {
-        let sent = Sent::read(body)?;
-        let mut answer = self.answer(&sent)?;
-        for name in names(&sent) {
-            if !self.objects.history().holds(&name) {
-                let said = answer.refused.entry(name.to_hex());
-                said.or_insert_with(|| words.to_owned());
-            }
-        }
-        serde_json::to_string(&answer).map_err(|error| error.to_string())
-    }
-}
-
 impl<R: Recorded, P: Proves, J: Judges<R, P>> Office<R, P, J> {
     /// Asks `judge` about each write that arrives and that the office did not make.
     #[must_use]

@@ -145,11 +145,12 @@ pub trait Folds<P: Part<Event = Self::Event>>: Store {
 
 /// A store whose answers carry values of `P` that the server computes.
 pub trait Answers<P: Part<Event = Self::Event>>: Store {
-    /// The heads that `answer` was computed at, and the value of `reading` that it holds, if it holds one.
+    /// The heads that `answer` was computed at, and the value of `reading` that it holds, if it holds one. `None` where
+    /// `answer` is from a holder that computes no value.
     ///
     /// # Errors
     /// The answer holds a value for `reading` that is not one of `P`.
-    fn answered(answer: &Self::Answer, reading: &str) -> Result<(Heads, Option<P::Value>), String>;
+    fn answered(answer: &Self::Answer, reading: &str) -> Result<Option<Said<P::Value>>, String>;
 }
 
 /// A value the server computed, and the heads it computed it at.
@@ -171,10 +172,10 @@ pub enum Newest<V> {
 }
 
 /// How a store finds the answer to one reading in what the store of record sent.
-type Answering<S, V> = fn(&<S as Store>::Answer, &str) -> Result<Said<V>, String>;
+type Answering<S, V> = fn(&<S as Store>::Answer, &str) -> Result<Option<Said<V>>, String>;
 
 /// What an answer says of one part: the heads it was computed at, and the part's value there, if it holds one.
-type Said<V> = (Heads, Option<V>);
+pub type Said<V> = (Heads, Option<V>);
 
 /// Who computes a shared part's `f`, chosen once when the page starts.
 pub enum Computes<S: Store, P: Part<Event = S::Event>> {
@@ -318,7 +319,7 @@ impl<S: Store, P: Part<Event = S::Event>> Computes<S, P> {
             Self::Tab { .. } => Ok(None),
             Self::Server {
                 reading, answered, ..
-            } => answered(answer, reading).map(Some),
+            } => answered(answer, reading),
         }
     }
 

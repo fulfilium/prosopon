@@ -5,7 +5,7 @@ use prosopon_example::added::Added;
 use prosopon_example::office::{self, ADDED};
 use prosopon_example::{Act, ExampleProgram};
 use prosopon_store::run::Run;
-use prosopon_store::server::SERVER;
+use prosopon_store::server::{SERVER, Says};
 use viewtree::gap::OFFLINE_UNKEPT;
 use viewtree::live::{Heard, Spoken};
 use viewtree::page::Msg;
@@ -17,7 +17,7 @@ fn opened() -> <ExampleProgram as Program>::Model {
         .expect("a store")
         .frame(&[])
         .expect("a frame");
-    let flags = serde_json::json!({"run": Run::from([2; 32]), "actor": "ada", "epoch": 1_800_000_000_000_u64, "store": store});
+    let flags = serde_json::json!({"run": Run::from([2; 32]), "actor": "ada", "epoch": 1_800_000_000_000_u64, "store": store, "device": {"type": "Barred"}});
     ExampleProgram::init(prodrome_json::from_str(&flags.to_string()).expect("flags")).0
 }
 
@@ -55,7 +55,7 @@ fn a_task_added_out_of_reach_counts_at_once_and_waits() {
         .expect("a store")
         .frame(&[ADDED.to_owned()])
         .expect("a frame");
-    ExampleProgram::update(&mut model, heard(Heard::Took(answer)));
+    ExampleProgram::update(&mut model, heard(Heard::Took(Says::Server(answer))));
     ExampleProgram::update(&mut model, heard(Heard::Unreached));
     let before = model.known().expect("running").added.clone();
     assert_eq!(before.value, 2, "the office counts its two tasks");

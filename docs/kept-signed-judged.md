@@ -2,7 +2,7 @@
 
 The desk of this note is a page of the example, `crates/prosopon-example/src/desk.rs`. The simulator plays it in
 `crates/simulator/tests/worlds/desk.rs`, with its laws in `crates/simulator/tests/desk.rs`. The one shelf, piece 0, the
-first half of piece 1, piece 3 and piece 4 are written. The other pieces are not. Every law below holds today.
+first half of piece 1 and the pieces 2, 3 and 4 are written. Piece 5 and the rest of piece 1 are not. Every law below holds today.
 
 ## The application, as it should read
 
@@ -41,7 +41,7 @@ impl Judges<Desk, Signed> for Till {
 const kept = await device.open(`desk-${person}`)
 const signer = await kept.signer()
 if (signer.type === "Cannot") plain.instead(signer.words)
-else line.kept(kept, signer)
+else line.signed(kept, signer)
 ```
 
 What an application of this kind still writes itself:
@@ -110,8 +110,7 @@ pub trait Proves { /* the key, the proof, who brings a letter, and which writes 
 /// Who is at the other end: `Server`, which judges, or `People`, who hold and do not judge.
 pub struct Shelf<R: Recorded, P: Proves, O: Believes<P>> { /* the objects, and what the other end has */ }
 
-impl Believes<Session> for Server {}
-impl Believes<Signed> for Server {}
+impl<P: Proves> Believes<P> for Server {}
 impl Believes<Signed> for People {}
 ```
 
@@ -124,8 +123,8 @@ impl Believes<Signed> for People {}
 
 - **What the page holds is no third choice.** A page that holds a part has a shelf with fewer objects. The set is closed
   under `deps`, so every law of a shelf is true of it.
-- **The device is no choice either.** It follows from who proves the writes. A page that signs has its device as a
-  holder. A page that writes under a session has not: another person may sign in on the same browser.
+- **The device is no choice either.** It is a holder of every store (piece 2). What it keeps is one person's, so
+  another person who signs in on the same browser has another store there.
 - **The map from `Signed` to `Session`** forgets the signatures. The names stay, because a signature is an object beside
   the change. So the writes and where they stand go over unchanged. A letter loses the signatures, and a report loses
   the tips that are signatures. An application that starts to sign keeps its store, and its page believes the server
@@ -225,14 +224,24 @@ With these a page could hold names in place of long streams. It would give up la
 This reopens choice 1 of `docs/shelf-holders.md`. The reason was that the next person to sign in would send the last
 person's unsent writes.
 
-- **The device's store is named by the person** in both settings. A page opened for Bo does not open Ada's store, so it
-  has none of Ada's writes to send. They go when Ada signs in again.
+- **What the device holds.** Every object that the page holds, the server's reports, and its refusals with their words. It
+  holds no value that the server computed (piece 1).
+- **The device's store is one person's** in both settings. The host names it when it opens it (`device.open`). A page
+  opened for Bo does not open Ada's store, so it has none of Ada's writes to send. They go when Ada signs in again.
 - **With a key**, nobody without this device's key can send a write as Ada's. Whoever can write to the browser's storage
   can still put an unsigned write there, and the next page has it signed (piece 3).
 - **With no key**, the server believes who is signed in when the letter comes, and not who tapped. Whoever can write to
   the browser's storage can put words in Ada's mouth. That is as true today of whoever can use Ada's session.
+- **What another program kept comes in as a `Record`**, the texts and refusals that an office keeps itself in.
+  `Shelf::comes_in` turns it into the roots that the shelf would have its device keep, and the host keeps them in one
+  transaction. The answer is `CameIn::All(roots)` or `CameIn::Part { roots, left }`, and `left` are the texts that did
+  not come in. So a host cannot reach the roots and miss that something was left, before it deletes the other store.
+- **A history that began again is another store**, named by its genesis. A page reads from the device only the objects
+  of the genesis it opened with, so its letters carry no others. A page that opens with no network names the genesis
+  itself, so a store that begins again needs another name.
 
-What goes: the sentence "Keep this page open until then", except where the device cannot keep.
+What goes: the sentence "Keep this page open until then", except where the device cannot keep, and the disk that the
+recipes' office had of its own.
 
 ### 3. The proof comes from outside the program
 
@@ -459,8 +468,8 @@ root that is replaced once, a line that says what went, and a record of refusals
 4. Piece 3, with the device's key. Done. Users: the desk, the talk and the board.
 5. Piece 4. Done. User: the desk. How long a write waits belongs to the write. A page can count what is not sent yet without
    what still waits. A chat in which each message waits ten seconds is worse than one that takes none back.
-6. Piece 2. User: the recipes, which then keep unsent writes. It needs a way in for a store that another program kept:
-   objects and refusals, in one transaction. A history that began again is another store, named by its genesis.
+6. Piece 2. Done. Users: the recipes, the example and the shared list, which keep their unsent writes. The user of
+   `Shelf::comes_in` is the desk's world, on whose phone an earlier program kept a journal.
 7. Piece 5. User: pages in one tab over one store. Neither a write nor a report may read the whole store again.
 8. The rest of piece 1. User: the example, whose server then sends values in place of its history.
 

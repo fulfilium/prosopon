@@ -21,6 +21,7 @@ ts-rs.workspace = true
 
 [dev-dependencies]
 prodrome = { workspace = true }
+prodrome_json.workspace = true
 prodrome_wasm_exports = { workspace = true }
 prosopon = { path = "../prosopon" }
 prosopon-store = { path = "../prosopon-store" }

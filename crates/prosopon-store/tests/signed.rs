@@ -16,12 +16,12 @@ use prodrome::schema::Schema;
 use prodrome::sign::{PublicKey, Secret, mk_key_revoked};
 use proptest::collection::vec;
 use proptest::prelude::*;
-use prosopon::kept::{Given, Line, Thing};
+use prosopon::kept::{Device, Given, Line, Thing};
 use prosopon_store::office::{Case, Judges, Office, Record, Verdict};
 use prosopon_store::people::{People, meet, person};
 use prosopon_store::proof::{Keys, Proves, Session, Signed, Writer, added, signed, signed_by};
-use prosopon_store::server::{Gives, Says, Server, Stored, genesis, server};
-use prosopon_store::shelf::{Believes, Recorded, Shelf};
+use prosopon_store::server::{Gives, Says, Server, genesis, server};
+use prosopon_store::shelf::{Recorded, Shelf};
 use viewtree::Whose;
 use viewtree::replica::Store as _;
 use viewtree::state::{Holder, Kept, ObjectKey, Part, Said, Standing, Writers};
@@ -385,15 +385,15 @@ fn a_write_that_was_kept_without_its_signature_is_signed_later() {
 #[test]
 fn a_first_write_stays_after_a_crash() {
     let own = secret('b').public();
-    let open = || -> Shelf<Notes<false>, Signed, Server> {
+    let open = |device: &Device| -> Shelf<Notes<false>, Signed, Server> {
         let mut writer = writer('b');
         writer.key.root = own.clone();
         let vocabulary = Notes::<false>::vocabulary();
         let begun = genesis::<Notes<false>>("notes").expect("begins");
-        Shelf::open(&vocabulary, writer, &begun).expect("opens")
+        Shelf::open(&vocabulary, writer, &begun, device).expect("opens")
     };
     let count = |page: &Shelf<_, Signed, Server>| page.read().by(&own).expect("read").len();
-    let mut first = open();
+    let mut first = open(&Device::Barred);
     let write = ("door".to_owned(), "closed".to_owned());
     let heads = first.heads().expect("heads");
     first.seal(&write, 0, &heads).expect("sealed");
@@ -401,10 +401,7 @@ fn a_first_write_stays_after_a_crash() {
         .into_iter()
         .map(Thing::from)
         .collect();
-    let mut again = open();
-    again
-        .join(&Holder::Device, &Says::Device(Line::Opened { things }))
-        .expect("joins");
+    let mut again = open(&Device::Clearable { things });
     assert_eq!(count(&again), 1);
     again.sign(&secret('b')).expect("signs");
     assert_eq!(count(&again), 1);
@@ -970,6 +967,7 @@ fn page(me: char, office: &Desk<'_>) -> Shelf<Notes<false>, Signed, Server> {
         &Notes::<false>::vocabulary(),
         writer(me),
         &genesis::<Notes<false>>("notes").expect("begins"),
+        &Device::Barred,
     )
     .expect("opens");
     let first = office.frame(&[]).expect("answers");
@@ -1111,29 +1109,26 @@ fn an_office_takes_nothing_of_another_store() {
         &Notes::<false>::vocabulary(),
         writer('b'),
         &first,
+        &Device::Barred,
     );
     assert_eq!(opens.err(), None);
 }
 
 /// The names of the changes that each of two pages and their office have after each step of `run`. In a step a page
 /// writes, or the two pages and the office give each other everything.
-fn changes<P>(
+fn changes<P: Proves>(
     run: &[Step],
     office: Writer<P::Secret>,
     pages: [Writer<P::Key>; 2],
     sign: fn(usize, &mut Shelf<Notes<false>, P, Server>),
     from: &P::Sender,
     first: Vec<String>,
-    tell: fn(Stored) -> <Server as Believes<P>>::Answer,
-) -> Vec<[BTreeSet<Hash>; 3]>
-where
-    P: Proves,
-    Server: Believes<P, Theirs = Stored>,
-{
+) -> Vec<[BTreeSet<Hash>; 3]> {
     let vocabulary = Notes::<false>::vocabulary();
     let begins = genesis::<Notes<false>>("notes").expect("begins");
     let mut pages = pages.map(|writer| {
-        Shelf::<Notes<false>, P, Server>::open(&vocabulary, writer, &begins).expect("opens")
+        Shelf::<Notes<false>, P, Server>::open(&vocabulary, writer, &begins, &Device::Barred)
+            .expect("opens")
     });
     let mut office =
         Office::<Notes<false>, P>::open(&vocabulary, office, "notes", []).expect("opens");
@@ -1156,7 +1151,7 @@ where
                         .expect("takes");
                 }
                 for page in &mut pages {
-                    let told = tell(office.frame(&[]).expect("answers"));
+                    let told = Says::Server(office.frame(&[]).expect("answers"));
                     page.join(&server(), &told).expect("joins");
                 }
             }
@@ -1194,11 +1189,11 @@ proptest! {
             page.sign(&secret(['b', 'c'][who])).expect("signs");
         };
         let desk = with_secret('a', "desk");
-        let signed = changes(&run, desk, ['b', 'c'].map(writer), sign, &(), first, Says::Server);
+        let signed = changes(&run, desk, ['b', 'c'].map(writer), sign, &(), first);
         let session = |actor| Writer::session(writer('a').run, actor, 0).expect("an actor");
         let ada = Actor::new("ada").expect("an actor");
         let pages = ["ada", "bo"].map(session);
-        let plain = changes::<Session>(&run, session("desk"), pages, |_, _| (), &ada, Vec::new(), |told| told);
+        let plain = changes::<Session>(&run, session("desk"), pages, |_, _| (), &ada, Vec::new());
         prop_assert_eq!(signed, plain);
     }
 }

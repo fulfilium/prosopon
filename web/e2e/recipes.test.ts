@@ -232,7 +232,11 @@ phone.scene("deleted, undone, and the box emptied", async () => {
   assert.equal(await page.evaluate(at), top, "a notice that leaves moves the sheet");
 });
 
-phone.scene("added, and the box answers nothing: the page says that it still tries", async () => {
+const barred = (): Promise<() => Promise<void>> =>
+  page.beforeEveryDocument(`indexedDB.open = () => { throw new DOMException("not here", "SecurityError"); };`);
+
+phone.scene("added, and neither the device nor the box has it: the page says that it still tries", async () => {
+  const undo = await barred();
   await open("?answer=held");
   await add(page, "Ada's flatbread");
   // News that would change a row in view waits behind the line that offers it.
@@ -240,9 +244,10 @@ phone.scene("added, and the box answers nothing: the page says that it still tri
   await tap("Show");
   await says("Not saved yet. Still trying.");
   await shot("still-trying");
+  await undo();
 });
 
-const REFUSED = "Only the owner of the box can remove a recipe.";
+const REFUSED = "Only the owner of the box can change it.";
 
 phone.scene("removed and on its way: the notice is said once, and leaves by itself", async () => {
   await open("?answer=held");
@@ -403,6 +408,24 @@ phone.scene("added, and there after a reload, after the tab is closed at once, a
   await says("Killed soup");
 });
 
+phone.scene("added with the box out of reach: there after a reload and in a second tab, and the line goes when the box is back", async () => {
+  await open("?answer=offline");
+  await add(page, "Ada's flatbread");
+  const other = await phone.tab();
+  await visit(other, "?answer=offline");
+  await says("Ada's flatbread", other);
+  await add(page, "Bean soup");
+  await says("Bean soup", other);
+  await page.reload();
+  await says("Bean soup");
+  await says("Your changes are kept on this device");
+  await shot("reloaded-offline");
+  await other.close();
+  await visit(page);
+  await says("Bean soup");
+  await page.waitFor(`!document.body.innerText.includes("Offline.")`);
+});
+
 phone.scene("a second tab shows an add, an edit and a removal without a press, and both write", async () => {
   await open();
   const other = await phone.tab();
@@ -442,7 +465,7 @@ phone.scene("a recipe deleted elsewhere while its form is open: the form stays, 
   await other.close();
 });
 
-phone.scene("no room: the recipe says it is not kept, its form is still there, and it is kept once there is room", async () => {
+phone.scene("no room: the page says that nothing is kept, and keeps the recipe by itself once there is room", async () => {
   await page.navigate("about:blank");
   await page.forget(origin);
   // Set before the first write, because the browser remembers for a while how much room it counted.
@@ -463,52 +486,47 @@ phone.scene("no room: the recipe says it is not kept, its form is still there, a
       fill(60000);
     };
   })`);
-  await fill(page, "Ada's flatbread");
-  await save(page);
-  await middle("1 change was not kept");
-  await shot("no-room");
-  await openPorridge();
-  await middle("1 change was not kept");
-  await pressMiddle();
+  await add(page, "Ada's flatbread");
   await says("Not kept: this device has no room left.");
-  await shot("no-room-panel");
+  await shot("no-room");
   await page.quota(origin, null);
-  await openUnkept("flatbread");
-  await says("Add ingredient");
-  await still();
-  assert.equal(await page.evaluate(`document.querySelector("#ingredient-0").value`), "200 g flour");
-  await shot("no-room-again");
-  await save(page);
-  await middle(QUIET);
-  await shut();
+  await page.waitFor(`!document.body.innerText.includes("Not kept")`);
   await says("Ada's flatbread");
   await page.reload();
   await says("Ada's flatbread");
 });
 
-phone.scene("a page that may keep nothing says so on every page, and a row of the panel opens what was written", async () => {
-  const undo = await page.beforeEveryDocument(`indexedDB.open = () => { throw new DOMException("not here", "SecurityError"); };`);
-  await open();
+phone.scene("added and edited and refused: every page says so, and a row of the panel opens what was written", async () => {
+  await open("?answer=refused");
   await fill(page, "Ada's flatbread");
   await save(page);
   await middle("1 change was not kept");
+  await shut();
+  await shot("added-refused");
+  await pressMiddle();
+  await says(REFUSED);
+  await openUnkept("flatbread");
+  await says("Add ingredient");
+  await still();
+  assert.equal(await page.evaluate(`document.querySelector("#ingredient-0").value`), "200 g flour");
+  await shot("added-refused-again");
+  await page.press("Escape");
   await shut();
   await openPorridge();
   await edit();
   await page.evaluate(`document.querySelector("#title").select()`);
   await page.type("#title", "Plum porridge");
   await save(page);
-  await page.waitFor(`document.querySelector(".prosopon-sheet-layer") === null`);
-  await says("Not kept: this browser");
+  await shut();
   await middle("2 changes were not kept");
-  await shot("not-allowed-edit");
+  await shot("edited-refused");
   await tap("Recipes");
   await page.clickNode(`[...document.querySelectorAll(".prosopon-item-open")].find((b) => b.textContent.includes("Rhubarb fool"))`);
   await page.waitFor(`document.querySelector("h1").textContent === "Rhubarb fool"`);
   await middle("2 changes were not kept");
   await everyWidth("said-elsewhere");
   await pressMiddle();
-  await says("Not kept: this browser does not let the page keep anything.");
+  await says(REFUSED);
   await everyWidth("said-panel");
   await openUnkept("Plum porridge");
   await page.waitFor(`document.querySelector("#title")?.value.includes("Plum porridge")`);
@@ -519,6 +537,23 @@ phone.scene("a page that may keep nothing says so on every page, and a row of th
   await page.reload();
   await says("Pear porridge");
   await middle(QUIET);
+});
+
+phone.scene("a page that may keep nothing says so at the write and under More", async () => {
+  const undo = await barred();
+  await open();
+  await add(page, "Ada's flatbread");
+  await says("Not kept: this browser does not let the page keep anything.");
+  await middle(QUIET);
+  await shot("not-allowed");
+  await openPorridge();
+  await edit();
+  await page.evaluate(`document.querySelector("#title").select()`);
+  await page.type("#title", "Plum porridge");
+  await save(page);
+  await shut();
+  await says("Not kept: this browser");
+  await shot("not-allowed-edit");
   await undo();
 });
 
