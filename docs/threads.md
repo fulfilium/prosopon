@@ -610,7 +610,8 @@ Refused, with the form that was tried:
 2. Done: `Tells` and `Versioned` in `clocked::port`, with laws 2, 7 and 8 over every order of few turns; `sourcefield` on them; `enum Worker` is gone. The host still
    sends `Unanswered`, so nothing in it changed but the number in place of a text.
 3. Done: `away` in the place of `sourcework.client`, with the limit for loading, the end of a worker that could not load or broke, and the hold.
-4. The looper, in its repository. Piece 5, in the store, after its pieces 4 and 2, with the simulator's two ways and its move, which nothing uses before it.
+4. Done: piece 5, in the store, with the example as its user. Its laws are in `crates/prosopon-store/tests/thread.rs`; the simulator got no thread.
+5. The looper, in its repository.
 
 ## What was chosen
 
