@@ -1,6 +1,6 @@
 use components::lists::{Answered, list};
 use prodrome_json::FromJson;
-use prosopon::{Never, Reply, ToastKind, answered};
+use prosopon::{Device, Never, Reply, ToastKind, answered};
 use prosopon_store::proof::{Session, Writer};
 use prosopon_store::run::Run;
 use prosopon_store::server::{Server, Stored};
@@ -73,6 +73,8 @@ struct Seed {
     epoch: u64,
     /// What the store holds as the page opens.
     store: Stored,
+    /// What this device kept of it.
+    device: Device,
 }
 
 /// How the host opens the page: the replica of the tasks, read from what the store held.
@@ -88,10 +90,11 @@ impl TryFrom<Seed> for Flags {
             actor,
             epoch,
             store,
+            device,
         }: Seed,
     ) -> Result<Self, String> {
         let writer = Writer::session(run, &actor, epoch)?;
-        Shelf::open(&vocabulary()?, writer, &store).map(Self)
+        Shelf::open(&vocabulary()?, writer, &store, &device).map(Self)
     }
 }
 

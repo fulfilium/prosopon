@@ -10,6 +10,7 @@ use components::{
 use prodrome::literal::codec::Literal;
 use prodrome::schema::Schema;
 use prodrome::schema::headed::{Constructors, Event};
+use prosopon::Device;
 use prosopon::never::Never;
 use prosopon_store::office::{Asks, Office};
 use prosopon_store::proof::{Session, Writer};
@@ -62,8 +63,8 @@ enum Act {
     Remove(String),
 }
 
-/// Who writes, the number of this opening of the page, and the objects the store holds.
-type Flags = (Run, String, u64, Stored);
+/// Who writes in which opening of the page, the objects the store holds, and what the device kept of them.
+type Flags = ((Run, String, u64), Stored, Device);
 
 type Effect = prosopon::Effect<Never, (), Never>;
 
@@ -149,9 +150,9 @@ impl Page for Shop {
 }
 
 impl Writes for Shop {
-    fn replica((run, actor, epoch, store): &Flags) -> <Self as Shared>::Replica {
+    fn replica(((run, actor, epoch), store, device): &Flags) -> <Self as Shared>::Replica {
         let shelf = Writer::session(*run, actor, *epoch)
-            .and_then(|writer| Shelf::open(&Constructors::default(), writer, store));
+            .and_then(|writer| Shelf::open(&Constructors::default(), writer, store, device));
         ShopReplica {
             store: shelf.expect("the page's own objects"),
             items: Computes::tab(),
@@ -211,8 +212,14 @@ fn open(run: Run) -> Result<Office<Items>, String> {
 }
 
 /// The flags a tab starts from, as JSON.
-fn flags(office: &Office<Items>, run: Run, actor: &str, epoch: u64) -> Result<String, String> {
-    serde_json::to_string(&(run, actor, epoch, office.frame(&[])?))
+fn flags(
+    office: &Office<Items>,
+    run: Run,
+    actor: &str,
+    epoch: u64,
+    device: &Device,
+) -> Result<String, String> {
+    serde_json::to_string(&((run, actor, epoch), office.frame(&[])?, device))
         .map_err(|error| error.to_string())
 }
 
@@ -228,8 +235,16 @@ impl ShopOffice {
         open(run.parse()?).map(ShopOffice)
     }
 
-    pub fn flags(&self, run: &str, actor: &str, epoch: u32) -> Result<String, String> {
-        flags(&self.0, run.parse()?, actor, u64::from(epoch))
+    /// `device` is what the store of the signed-in person on this device held as the page opened.
+    pub fn flags(
+        &self,
+        run: &str,
+        actor: &str,
+        epoch: u32,
+        device: &str,
+    ) -> Result<String, String> {
+        let device = prodrome_json::from_str(device).map_err(|error| error.to_string())?;
+        flags(&self.0, run.parse()?, actor, u64::from(epoch), &device)
     }
 
     /// `actor` is who is signed in.
@@ -241,9 +256,9 @@ impl ShopOffice {
 
 fn main() -> Result<(), String> {
     let office = open(Run::from([1; 32]))?;
-    let started = flags(&office, Run::from([2; 32]), "ada", 1)?;
+    let started = flags(&office, Run::from([2; 32]), "ada", 1, &Device::Barred)?;
     assert!(started.contains("milk"));
-    let (acts, effects) = Shop::init(serde_json::from_str(&started).map_err(|e| e.to_string())?);
+    let (acts, effects) = Shop::init(prodrome_json::from_str(&started).map_err(|e| e.to_string())?);
     assert!(acts.is_empty() && effects.is_empty());
     Ok(())
 }

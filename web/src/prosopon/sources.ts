@@ -139,45 +139,13 @@ export namespace sources {
   // instant it was heard; the server answering that it will not, in its words (a status below 500); this device taking
   // nothing of what it was to keep, and why; the server not answering (a status of 500 or more, or no response); and the
   // network coming back.
-  export type Stored = { readonly type: "Stored"; readonly ask: Handle; readonly body: Uint8Array; readonly at: number; readonly whose: Store["whose"] } | { readonly type: "Refused"; readonly ask: Handle; readonly words: string } | { readonly type: "Unkept"; readonly ask: Handle; readonly why: Unkept } | { readonly type: "Unreached" | "Online"; readonly ask: Handle }
-
-  // Calls its argument once there may be something new to read, and returns what cancels that.
-  export type Pause = (then: () => void) => () => void
-
-  // A store of record: whose writes it holds, the person's alone or those of others too, and the pause before it is read
-  // again. What only the person wrote never waits behind "1 update".
-  export type Store = { readonly whose: "Person" | "Outside"; readonly pause: Pause }
-
-  // A pause that is over at the next `ring`. A ring that came before the pause began ends it at once, so none is missed.
-  export const bell = (): { readonly pause: Pause; readonly ring: () => void } => {
-    let state: "Quiet" | "Rung" | (() => void) = "Quiet"
-    return {
-      pause: then => {
-        if (state === "Rung") {
-          state = "Quiet"
-          then()
-          return () => {}
-        }
-        state = then
-        return () => void (state === then && (state = "Quiet"))
-      },
-      ring: () => {
-        if (typeof state !== "function") return void (state = "Rung")
-        const then = state
-        state = "Quiet"
-        then()
-      },
-    }
-  }
+  export type Stored = { readonly type: "Stored"; readonly ask: Handle; readonly body: Uint8Array; readonly at: number; readonly whose: Whose } | { readonly type: "Refused"; readonly ask: Handle; readonly words: string } | { readonly type: "Unkept"; readonly ask: Handle; readonly why: Unkept } | { readonly type: "Unreached" | "Online"; readonly ask: Handle }
 
   // For a server that offers no long poll: the page that sends nothing pays one small read in that time.
-  const later: Pause = then => {
+  const later = (then: () => void): (() => void) => {
     const timer = setTimeout(then, 5000)
     return () => clearTimeout(timer)
   }
-
-  // A server that others write to as well.
-  const shared: Store = { whose: "Outside", pause: later }
 
   // A `Wait` or a `Listen`: tells once, when the browser is online again or after a while, whichever comes first.
   export const online = (ask: Handle, send: (input: Stored) => void): (() => void) => {
@@ -194,9 +162,9 @@ export namespace sources {
     return stop
   }
 
-  // A conversation with a server: `request` is made, its answer told, and made again when the store's `pause` after each answer is
-  // over, which is how the page hears what another device wrote. A source that is stopped before its answer tells nothing.
-  const converse = (request: (signal: AbortSignal) => Promise<Response>, ask: Handle, send: (input: Stored) => void, store: Store): (() => void) => {
+  // A conversation with a server: `request` is made, its answer told, and made again a while after each answer, which is how
+  // the page hears what another device wrote. A server's answer may hold what others wrote, so it is told as theirs. A source that is stopped before its answer tells nothing.
+  const converse = (request: (signal: AbortSignal) => Promise<Response>, ask: Handle, send: (input: Stored) => void): (() => void) => {
     const stop = new AbortController()
     let rested = (): void => {}
     const once = (): void => {
@@ -207,8 +175,8 @@ export namespace sources {
             const said = (await response.text()).trim()
             return send({ type: "Refused", ask, words: said === "" ? `${response.status} ${response.statusText}`.trim() : said })
           }
-          send({ type: "Stored", ask, body: new Uint8Array(await response.arrayBuffer()), at: Date.now(), whose: store.whose })
-          rested = store.pause(once)
+          send({ type: "Stored", ask, body: new Uint8Array(await response.arrayBuffer()), at: Date.now(), whose: "Outside" })
+          rested = later(once)
         })
         .catch(() => stop.signal.aborted || send({ type: "Unreached", ask }))
     }
@@ -222,7 +190,7 @@ export namespace sources {
   // A server of record as a holder: a `Send` posts its letter and the readings it asks for to `path`; the answer holds the
   // server's letter back, which has what the page lacks, and the values of those readings.
   export const store =
-    <L>(path: string, from: Store = shared): Holds<L> =>
+    <L>(path: string): Holds<L> =>
     (syncing, ask, send) =>
       syncing.type !== "Send"
         ? online(ask, send)
@@ -230,7 +198,6 @@ export namespace sources {
             signal => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ letter: syncing.letter, readings: syncing.readings }), signal }),
             ask,
             send,
-            from,
           )
 
   // A press on the notice of an undoable write or of a write that waits, and the end of a wait's time.
@@ -271,14 +238,15 @@ export namespace sources {
       }
     }
 
-  // The sources of a page whose store is a server at `path`.
-  export const page = <L>(path: string, toast: effects.Ports["toast"], from?: Store) => {
-    const server = store<L>(path, from)
-    return holders(() => server, toast)
+  // The sources of a page whose store is judged by a server at `path` and kept by this device, which `kept` serves
+  // (`line.kept`).
+  export const page = <L>(path: string, kept: Holds<L>, toast: effects.Ports["toast"]) => {
+    const server = store<L>(path)
+    return holders(holder => (holder === "Device" ? kept : server), toast)
   }
 
   // The source of a page of reads: a `Get` fetches its path, which the host serves as any web host serves a path.
   export const fetching = (syncing: Fetching, ask: Handle, send: (input: Stored) => void): (() => void) =>
-    syncing.type === "Wait" ? online(ask, send) : converse(signal => fetch(syncing.path, { signal }), ask, send, shared)
+    syncing.type === "Wait" ? online(ask, send) : converse(signal => fetch(syncing.path, { signal }), ask, send)
 }
 export default sources

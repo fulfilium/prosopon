@@ -1,9 +1,8 @@
-//! The box's store of record. Each tab holds one, over the texts the device
-//! keeps, so every tab of the device has the same box.
+//! The box's store of record. Each tab has one, which holds nothing but the seeds when it opens. It gets the person's
+//! writes from the page, as any server gets back what it lost.
 
-use prodrome::event::Actor;
 use prodrome::schema::headed::{Constructors, Event};
-use prosopon::{Device, Thing};
+use prosopon::Device;
 use prosopon_store::office::Office;
 use prosopon_store::proof::Writer;
 use prosopon_store::run::Run;
@@ -11,30 +10,10 @@ use prosopon_store::run::Run;
 use crate::book::{Book, Entry};
 use crate::seeds::seeds;
 
-/// A box that holds the invented recipes and what the device keeps.
-pub fn open(run: Run, from: &Actor, kept: &[Thing]) -> Result<Office<Book>, String> {
-    let mut office = Office::open(
-        &Constructors::default(),
-        Writer::session(run, "office", 0)?,
-        "recipes",
-        seeds(),
-    )?;
-    office.receive(from, texts(kept)?)?;
-    Ok(office)
-}
-
-/// What to keep of a send, one thing for each text.
-#[must_use]
-pub fn things(texts: &[String]) -> Vec<Thing> {
-    texts.iter().map(|text| Thing::from(text.clone())).collect()
-}
-
-/// The texts that `things` made.
-pub fn texts(kept: &[Thing]) -> Result<Vec<String>, String> {
-    let text = |thing: &Thing| String::from_utf8(thing.bytes().to_vec());
-    kept.iter()
-        .map(|thing| text(thing).map_err(|error| error.to_string()))
-        .collect()
+/// A box that holds the invented recipes.
+pub fn open(run: Run) -> Result<Office<Book>, String> {
+    let writer = Writer::session(run, "office", 0)?;
+    Office::open(&Constructors::default(), writer, "recipes", seeds())
 }
 
 /// What the person is told of how the device keeps the box.
@@ -63,6 +42,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use prodrome::schema::headed::Constructors;
+    use prosopon::Device;
     use prosopon_store::proof::{Session, Writer};
     use prosopon_store::run::Run;
     use prosopon_store::server::server;
@@ -70,7 +50,7 @@ mod tests {
     use viewtree::replica::Store as _;
     use viewtree::state::Part as _;
 
-    use super::{open, things};
+    use super::open;
     use crate::book::{Book, Change, Entry};
     use crate::seeds::seeds;
 
@@ -78,7 +58,7 @@ mod tests {
     #[test]
     fn the_box_read_from_its_texts_is_the_writes_folded() -> Result<(), String> {
         let ada = Writer::session(Run::from([3; 32]), "ada", 0)?;
-        let mut office = open(Run::from([1; 32]), &ada.actor, &[])?;
+        let mut office = open(Run::from([1; 32]))?;
         let removal = Change {
             id: "porridge".to_owned(),
             entry: Entry::Remove,
@@ -87,6 +67,7 @@ mod tests {
             &Constructors::default(),
             ada.clone(),
             &office.frame(&[])?,
+            &Device::Barred,
         )?;
         tab.seal(&removal, 1, &tab.heads()?)?;
         let sent = tab.letters()?[&server()].clone();
@@ -100,10 +81,6 @@ mod tests {
         let read = office.read::<Book>()?;
         assert_eq!(read, written);
         assert_eq!(read.len(), 2);
-        assert_eq!(
-            open(Run::from([2; 32]), &ada.actor, &things(&sent.0.prints))?.read::<Book>()?,
-            read
-        );
         Ok(())
     }
 }

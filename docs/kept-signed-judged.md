@@ -41,7 +41,7 @@ impl Judges<Desk, Signed> for Till {
 const kept = await device.open(`desk-${person}`)
 const signer = await kept.signer()
 if (signer.type === "Cannot") plain.instead(signer.words)
-else line.kept(kept, signer)
+else line.signed(kept, signer)
 ```
 
 What an application of this kind still writes itself:
