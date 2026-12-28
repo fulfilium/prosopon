@@ -120,6 +120,25 @@ phone.scene("two presses on the middle give back the page with its scroll and it
 const turn = (words: string): Promise<void> =>
   page.evaluate(`new Promise((done) => { [...document.querySelectorAll("#root button")].find((b) => b.textContent === ${JSON.stringify(words)}).click(); requestAnimationFrame(() => requestAnimationFrame(() => done())); })`);
 
+phone.scene("a control that stays takes a second press at once, wherever in it the press lands and whatever in it is new", async () => {
+  for (const along of [0.5, 0.02]) {
+    await open();
+    // From the mark of nothing to say to a sentence, so the words under the finger are made as they come.
+    for (const _ of ["the other sentence", "nothing to say"]) await turn("Change what is said");
+    await stands();
+    const at = await page.evaluate<readonly [number, number]>(`(() => { const { x, y, width, height } = ${BAR}.getBoundingClientRect(); return [x + width * ${along}, y + height / 2]; })()`);
+    const under = (): Promise<string> => page.evaluate(`(() => { const e = document.elementFromPoint(${at.join()}); window.was = window.is; window.is = e; return e === ${BAR} ? "the control" : e.closest("button") === ${BAR} ? "in it" : "another"; })()`);
+    await under();
+    await page.drag([at], "Mouse");
+    await page.waitFor(`${LAYER} !== null`);
+    await turn("Change what is said");
+    assert.equal(await under(), along === 0.5 ? "in it" : "the control");
+    if (along === 0.5) assert.equal(await page.evaluate(`window.is !== window.was`), true, "what is under the finger is new");
+    await page.drag([at], "Mouse");
+    await gone();
+  }
+});
+
 /** The form of the middle that is drawn, by its place in the list, and whether its words are cut. */
 const says = (): Promise<{ readonly words: string; readonly cut: boolean } | null> =>
   page.evaluate(`(() => {

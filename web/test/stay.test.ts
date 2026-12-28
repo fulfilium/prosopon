@@ -45,8 +45,3 @@ test("a scroll makes nothing new, and hides nothing that came where the reader h
     const told = news(after);
     for (const node of came) assert.equal(told.includes(node), would.has(node));
   }));
-
-test("a press counts from half a second on", () => {
-  assert.ok(stay.early(1000, 1000) && stay.early(1000, 1499));
-  assert.ok(!stay.early(1000, 1500));
-});

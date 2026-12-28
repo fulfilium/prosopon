@@ -1,11 +1,12 @@
 // Since when a thing stands where it stands. What moved and what came are both new there, and a press on what is new was
 // aimed at what stood there before, so it is no press. A keyboard's press always counts: focus does not move under a finger.
+// The time of a press is that of the control that takes it, so two presses on one control at one moment have one answer,
+// wherever in it they land and whatever in it is new. Where no control takes it, it is that of what is under the finger.
+
+import control from "./control"
 
 export namespace stay {
   export const WINDOW_MS = 500
-
-  // Whether a press at `at` came too early for what stands in its place since `since`.
-  export const early = (since: number, at: number): boolean => at - since < WINDOW_MS
 
   // When each thing took its place. Who draws or moves a thing says it; a thing that nobody spoke of stands as long as the
   // nearest one around it.
@@ -40,7 +41,7 @@ export namespace stay {
       "pointerdown",
       ev => {
         for (const read of readers) read()
-        const now = ev.target instanceof Element && early(since(ev.target), ev.timeStamp)
+        const now = ev.target instanceof Element && ev.timeStamp - since(control.takes(ev.target)) < WINDOW_MS
         if (ev.isPrimary) dropped = now
         if (now) drop(ev)
       },
