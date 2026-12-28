@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "../harness/cdp";
-import { PHONE, suite } from "../harness/harness";
+import { PHONE, stands, suite } from "../harness/harness";
 import { serve } from "./apps";
 
 const PICTURES = join("web", "e2e", "recipes");
@@ -132,7 +132,9 @@ phone.scene("a sheet follows a pull on its grabber, comes back from a short one 
   await open();
   await openPorridge();
   await tap("More");
+  await page.waitFor(`document.querySelector(".prosopon-sheet") !== null`);
   await still();
+  await stands();
   const grabber = await page.evaluate<readonly [number, number]>(`(({ x, y, width, height }) => [x + width / 2, y + height / 2])(document.querySelector(".prosopon-grabber").getBoundingClientRect())`);
   const [x, y] = grabber;
   const top = (): Promise<number> => page.evaluate(`document.querySelector(".prosopon-sheet").getBoundingClientRect().top`);
@@ -154,7 +156,9 @@ phone.scene("a sheet follows a pull on its grabber, comes back from a short one 
   await page.waitFor(`document.querySelector(".prosopon-sheet-layer") === null`);
   await says("80 g oats");
   await tap("More");
+  await page.waitFor(`document.querySelector(".prosopon-sheet") !== null`);
   await still();
+  await stands();
   await page.pointer("Down", grabber, "Finger");
   await page.pointer("Up", grabber, "Finger");
   await page.waitFor(`document.querySelector(".prosopon-sheet-layer") === null`);
@@ -173,7 +177,9 @@ phone.scene("the focus goes back over two sheets, a pull ends with its sheet, an
   await still();
   await holds("More");
   await tap("More");
+  await page.waitFor(`document.querySelector(".prosopon-sheet") !== null`);
   await still();
+  await stands();
   const [x, y] = await page.evaluate<readonly [number, number]>(`(({ x, y, width, height }) => [x + width / 2, y + height / 2])(document.querySelector(".prosopon-grabber").getBoundingClientRect())`);
   await page.pointer("Down", [x, y], "Finger");
   await page.pointer("Move", [x, y + 40], "Finger");
@@ -537,6 +543,148 @@ phone.scene("added and edited and refused: every page says so, and a row of the 
   await page.reload();
   await says("Pear porridge");
   await middle(QUIET);
+});
+
+const SENTENCE = `document.querySelector(".prosopon-topline-says > button")`;
+const sentence = (words: string): Promise<void> => page.waitFor(`${SENTENCE}?.textContent === ${JSON.stringify(words)}`);
+/** Where each line of the page stands in the window, and how far the page is scrolled. */
+const LINES = `[...document.querySelectorAll(".prosopon-topped > .prosopon-shell :is(h1, h2, li)")].map((e) => Math.round(e.getBoundingClientRect().top))`;
+const lines = (): Promise<number[]> => page.evaluate(LINES);
+const scrolled = (): Promise<number> => page.evaluate(`document.scrollingElement.scrollTop`);
+/** The lines and the scroll in the last frame before the sentence comes or goes, and the lines in the first two after. */
+const turning = (to: "comes" | "goes"): string => `new Promise((done) => {
+  const now = () => [${LINES}, document.scrollingElement.scrollTop];
+  let before = now();
+  const frame = () => {
+    if ((${SENTENCE} === null) === ${to === "comes"}) { before = now(); requestAnimationFrame(frame); return; }
+    const first = ${LINES};
+    requestAnimationFrame(() => done([...before, first, ${LINES}]));
+  };
+  frame();
+})`;
+
+for (const [where, height, from] of [
+  ["at its top", 460, "0"],
+  ["in its middle", 460, "60"],
+  ["at its end", 460, "document.scrollingElement.scrollHeight"],
+  ["shorter than the window", 844, "0"],
+] as const)
+  phone.scene(`a refusal says itself over a page ${where}, and no line of the page moves as it comes and goes`, async () => {
+    await open("?answer=refused");
+    await page.viewport(360, height);
+    await openPorridge();
+    await page.evaluate(`document.scrollingElement.scrollTo(0, ${from})`);
+    const start = await scrolled();
+    await edit();
+    await page.evaluate(`document.querySelector("#title").select()`);
+    await page.type("#title", "Plum porridge");
+    await page.evaluate(`window.turning = ${turning("comes")}, 0`);
+    await save(page);
+    const [before, scroll, first, second] = await page.evaluate<[number[], number, number[], number[]]>(`window.turning`);
+    assert.equal(scroll, start, "the form left the page where it was");
+    assert.equal(start > 0, from !== "0");
+    assert.deepEqual([first, second], [before, before], "it comes");
+    await sentence(`Plum porridge was not saved. ${REFUSED}`);
+    await shot(`sentence-${where.replaceAll(" ", "-")}`);
+    // One scroll up shows what it covers.
+    const at = await scrolled();
+    if (from === "0") {
+      await page.evaluate(`document.scrollingElement.scrollTo(0, 0)`);
+      const [end, top] = await page.evaluate<[number, number]>(`[${SENTENCE}.getBoundingClientRect().bottom, ${LINES}[0]]`);
+      assert.ok(top >= end, `the first line at ${top} is under the sentence, which ends at ${end}`);
+      await shot(`sentence-${where.replaceAll(" ", "-")}-up`);
+      // A long page is pressed where it was, and a short one with those lines in view.
+      if (where === "at its top") await page.evaluate(`document.scrollingElement.scrollTo(0, ${at})`);
+      await page.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))`);
+    }
+    const stood = await lines();
+    await page.evaluate(`window.held = document.activeElement, window.turning = ${turning("goes")}, 0`);
+    await page.clickNode(SENTENCE);
+    const [last, , gone, next] = await page.evaluate<[number[], number, number[], number[]]>(`window.turning`);
+    assert.deepEqual([last, gone, next], [stood, stood, stood], "it goes");
+    await says(REFUSED);
+    await still();
+    await page.press("Escape");
+    await shut();
+    assert.deepEqual(await lines(), stood, "the panel goes");
+    assert.equal(await page.evaluate(`document.activeElement === window.held`), true, "the focus is where it was");
+    assert.equal(await page.evaluate(`${SENTENCE} === null`), true, "it is said once");
+    await page.viewport(PHONE[0], PHONE[1]);
+  });
+
+/** The middle of an element in the window. */
+const centre = (finder: string): Promise<[number, number]> =>
+  page.evaluate(`(() => { const r = ${finder}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+const raw = async (at: [number, number]): Promise<void> => {
+  await page.pointer("Down", at, "Finger");
+  await page.pointer("Up", at, "Finger");
+};
+
+phone.scene("a press as the sentence or the page comes does nothing, and the same press does its work half a second later", async () => {
+  const BOX = `document.querySelector(".prosopon-topped > .prosopon-shell [role=checkbox]")`;
+  const ticked = (): Promise<string> => page.evaluate(`${BOX}.getAttribute("aria-checked")`);
+  await open("?answer=refused");
+  await stands();
+  const row = await centre(`[...document.querySelectorAll(".prosopon-item-open")].find((b) => b.textContent.includes("Pear porridge"))`);
+  await page.evaluate(`window.box = new Promise((done) => {
+    const frame = () => (${BOX} === null ? requestAnimationFrame(frame) : requestAnimationFrame(() => done(true)));
+    frame();
+  }), 0`);
+  await raw(row);
+  await page.evaluate(`window.box`);
+  const box = await centre(BOX);
+  await raw(box);
+  await stands();
+  assert.equal(await ticked(), "false", "the page had just come");
+  await raw(box);
+  await page.waitFor(`${BOX}.getAttribute("aria-checked") === "true"`);
+
+  await edit();
+  await page.evaluate(`document.querySelector("#title").select()`);
+  await page.type("#title", "Plum porridge");
+  await page.evaluate(`window.turning = ${turning("comes")}, 0`);
+  await save(page);
+  await page.evaluate(`window.turning`);
+  const at = await centre(SENTENCE);
+  await raw(at);
+  await stands();
+  assert.equal(await page.evaluate(`${SENTENCE} === null`), false, "the sentence had just come");
+  await shut();
+  await raw(at);
+  await says(REFUSED);
+  assert.equal(await page.evaluate(`${SENTENCE} === null`), true);
+});
+
+phone.scene("two refusals are one sentence, on the page where the person is, and a new one says itself again", async () => {
+  await open("?answer=refused");
+  await add(page, "Ada's flatbread");
+  await add(page, "Bean soup");
+  await middle("2 changes were not kept");
+  await page.waitFor(`${SENTENCE}?.textContent.endsWith("and 1 more were not kept.")`);
+  await openPorridge();
+  await everyWidth("sentence");
+  await pressMiddle();
+  await pressMiddle();
+  await shut();
+  await edit();
+  await page.evaluate(`document.querySelector("#title").select()`);
+  await page.type("#title", "Plum porridge");
+  await save(page);
+  await sentence(`Plum porridge was not saved. ${REFUSED}`);
+  // Four lines of it at most, however large the text; the panel has the rest.
+  await page.viewport(360, 740);
+  await page.textSize(32);
+  await shot("sentence-refused-narrow-large");
+  await page.textSize(16);
+  await page.viewport(PHONE[0], PHONE[1]);
+  // A key's press on it takes away what had the focus, which then goes to the middle.
+  await page.evaluate(`${SENTENCE}.focus()`);
+  await page.press("Enter");
+  await page.waitFor(`${SENTENCE} === null`);
+  await still();
+  await page.press("Escape");
+  await shut();
+  assert.equal(await page.evaluate(`document.activeElement === ${MIDDLE}`), true, "the focus is on the middle");
 });
 
 phone.scene("a page that may keep nothing says so at the write and under More", async () => {

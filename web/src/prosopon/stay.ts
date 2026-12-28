@@ -1,36 +1,53 @@
-// A press on a control that moved in the last 500 ms is the person's second aim at what stood there before, so it is no press.
+// Since when a thing stands where it stands. What moved and what came are both new there, and a press on what is new was
+// aimed at what stood there before, so it is no press. A keyboard's press always counts: focus does not move under a finger.
+// The time of a press is that of the control that takes it, so two presses on one control at one moment have one answer,
+// wherever in it they land and whatever in it is new. Where no control takes it, it is that of what is under the finger.
+
+import control from "./control"
 
 export namespace stay {
   export const WINDOW_MS = 500
 
-  // Where a row stood when the list closed up over it, and when: what is at or below `top` moves up once the row leaves.
-  export type Moved = { readonly at: number; readonly top: number }
+  // When each thing took its place. Who draws or moves a thing says it; a thing that nobody spoke of stands as long as the
+  // nearest one around it.
+  const known = new WeakMap<Element, number>()
 
-  export type Press = { readonly at: number; readonly top: number }
-
-  export const drops = (moved: Moved | null, press: Press): boolean => moved !== null && press.at - moved.at < WINDOW_MS && press.top >= moved.top
-
-  export type Spec = {
-    // The controls a press can land on.
-    readonly controls: string
-    // The element whose top marks where the list closes up once this control is pressed, or none when the press moves nothing.
-    readonly marks: (control: Element) => Element | null
+  export const since = (e: Element): number => {
+    for (let n: Element | null = e; n !== null; n = n.parentElement) {
+      const at = known.get(n)
+      if (at !== undefined) return at
+    }
+    return Number.NEGATIVE_INFINITY
   }
 
-  // Keys are not guarded: focus does not move under a finger, and a keyboard's click has no detail.
-  export const install = (spec: Spec): void => {
-    let moved: Moved | null = null
-    document.addEventListener(
-      "click",
+  export const stands = (e: Element, from: number = performance.now()): void => {
+    listen()
+    known.set(e, from)
+  }
+
+  // Who reads the page once a frame reads it before a press is judged, too: the press may come between a patch and its frame.
+  const readers = new Set<() => void>()
+  export const reads = (read: () => void): (() => void) => (readers.add(read), () => void readers.delete(read))
+
+  // A press is judged where and when it goes down, and its click goes with it. The window hears it before the document does,
+  // so nothing on the page acts on one that is dropped.
+  let listening = false
+  const listen = (): void => {
+    if (listening) return
+    listening = true
+    let dropped = false
+    const drop = (ev: Event): void => (ev.preventDefault(), ev.stopImmediatePropagation())
+    window.addEventListener(
+      "pointerdown",
       ev => {
-        const control = ev.target instanceof Element ? ev.target.closest(spec.controls) : null
-        if (control === null || ev.detail === 0) return
-        if (drops(moved, { at: ev.timeStamp, top: control.getBoundingClientRect().top })) return void (ev.stopImmediatePropagation(), ev.preventDefault())
-        const mark = spec.marks(control)
-        if (mark !== null) moved = { at: ev.timeStamp, top: mark.getBoundingClientRect().top }
+        for (const read of readers) read()
+        const now = ev.target instanceof Element && ev.timeStamp - since(control.takes(ev.target)) < WINDOW_MS
+        if (ev.isPrimary) dropped = now
+        if (now) drop(ev)
       },
       { capture: true },
     )
+    window.addEventListener("click", ev => void (ev.detail !== 0 && dropped && drop(ev)), { capture: true })
   }
 }
 export default stay

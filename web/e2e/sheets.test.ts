@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { PHONE, suite } from "../harness/harness";
+import { PHONE, stands, suite } from "../harness/harness";
 import { serve } from "./apps";
 
 const NARROW: readonly [number, number] = [360, 740];
@@ -33,14 +33,16 @@ const open = async (size: readonly [number, number] = PHONE, text = 16): Promise
   await page.viewport(size[0], size[1]);
   await page.navigate(BASE);
   await page.waitFor(`document.querySelectorAll("#root button").length > 2`);
+  await stands();
 };
-/** A press on the bar where it is. `clickNode` scrolls the page to a node first. */
+/** A press on the bar at once. `clickNode` waits until a node holds still, and presses again where the page dropped a press. */
 const pressBar = async (): Promise<void> => {
   const at = await page.evaluate<readonly [number, number]>(`(() => { const { x, y, width, height } = ${BAR}.getBoundingClientRect(); return [x + width / 2, y + height / 2]; })()`);
   await page.drag([at], "Mouse");
 };
 /** A press on the scrim, at the first place down the window where nothing covers it. */
 const pressScrim = async (): Promise<void> => {
+  await stands();
   const at = await page.evaluate<readonly [number, number]>(`(() => {
     for (let y = 1; y < innerHeight; y += 4) if (document.elementFromPoint(innerWidth / 2, y)?.matches("[data-layer] > .prosopon-scrim")) return [innerWidth / 2, y + 2];
     return null;
@@ -117,6 +119,25 @@ phone.scene("two presses on the middle give back the page with its scroll and it
 /** Presses the button with these words, which the page draws to change its bar. */
 const turn = (words: string): Promise<void> =>
   page.evaluate(`new Promise((done) => { [...document.querySelectorAll("#root button")].find((b) => b.textContent === ${JSON.stringify(words)}).click(); requestAnimationFrame(() => requestAnimationFrame(() => done())); })`);
+
+phone.scene("a control that stays takes a second press at once, wherever in it the press lands and whatever in it is new", async () => {
+  for (const along of [0.5, 0.02]) {
+    await open();
+    // From the mark of nothing to say to a sentence, so the words under the finger are made as they come.
+    for (const _ of ["the other sentence", "nothing to say"]) await turn("Change what is said");
+    await stands();
+    const at = await page.evaluate<readonly [number, number]>(`(() => { const { x, y, width, height } = ${BAR}.getBoundingClientRect(); return [x + width * ${along}, y + height / 2]; })()`);
+    const under = (): Promise<string> => page.evaluate(`(() => { const e = document.elementFromPoint(${at.join()}); window.was = window.is; window.is = e; return e === ${BAR} ? "the control" : e.closest("button") === ${BAR} ? "in it" : "another"; })()`);
+    await under();
+    await page.drag([at], "Mouse");
+    await page.waitFor(`${LAYER} !== null`);
+    await turn("Change what is said");
+    assert.equal(await under(), along === 0.5 ? "in it" : "the control");
+    if (along === 0.5) assert.equal(await page.evaluate(`window.is !== window.was`), true, "what is under the finger is new");
+    await page.drag([at], "Mouse");
+    await gone();
+  }
+});
 
 /** The form of the middle that is drawn, by its place in the list, and whether its words are cut. */
 const says = (): Promise<{ readonly words: string; readonly cut: boolean } | null> =>
@@ -284,6 +305,8 @@ phone.scene("a panel under the bar at a phone's width and at a desk's, in both t
     await turn("Change the tabs");
     await page.screenshot(join(PICTURES, `tabs-${name}.png`));
     await turn("Change the tabs");
+    // The middle has moved with the tabs, so a press on it waits.
+    await stands();
     await pressBar();
     await page.waitFor(`${LAYER} !== null`);
     await page.still();

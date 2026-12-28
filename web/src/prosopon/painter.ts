@@ -6,6 +6,7 @@ import { code } from "./code"
 import { instant } from "./instant"
 import leaving from "./leaving"
 import { pressed, shortcuts } from "./press"
+import stay from "./stay"
 
 export namespace painter {
   export type Foreign = (kind: string, key: string, props: string) => Node
@@ -116,7 +117,7 @@ export namespace painter {
     const came = new Set<HTMLElement>()
     // `data-came` says it to the CSS until the animation that the CSS gives it is over, at once where it gives none.
     const enter = (): void => {
-      for (const e of came) e.dataset["came"] = ""
+      for (const e of came) (stay.stands(e), (e.dataset["came"] = ""))
       for (const e of came) void Promise.allSettled(e.getAnimations().map(a => a.finished)).then(() => e.removeAttribute("data-came"))
       made.clear()
       came.clear()

@@ -8,7 +8,7 @@ import layers from "../prosopon/layers"
 import leaving from "../prosopon/leaving"
 import names from "../prosopon/names"
 import settled from "../prosopon/settled"
-import stay from "../prosopon/stay"
+import still from "../prosopon/still"
 import toast from "../prosopon/toast"
 import tokens from "../prosopon/tokens"
 import init, { Settling, Stacking } from "./hosts.js"
@@ -64,7 +64,20 @@ const rowNode = (row: Row): HTMLLIElement => {
   return li
 }
 
-const draw = (): void => list.replaceChildren(...rows.map(rowNode))
+// A row that stays is the same element, so what moved in the list is told from what came.
+const nodes = new Map<number, HTMLLIElement>()
+let last: still.Look | null = null
+const look = (): void => {
+  const now = still.look(document.documentElement, root, null, () => 0)
+  still.noted(last, now)
+  last = now
+}
+const draw = (): void => {
+  look()
+  for (const row of rows) if (!nodes.has(row.id)) nodes.set(row.id, rowNode(row))
+  list.replaceChildren(...rows.flatMap(row => nodes.get(row.id) ?? []))
+  look()
+}
 
 const setShare = (row: Row, share: number): void => {
   row.share = share
@@ -100,9 +113,6 @@ list.addEventListener("click", event => {
     })
   }
 })
-
-// A press on a control that moved in the last 500 ms is no press: pressing Remove closes the list up over the next row's.
-stay.install({ controls: ".act", marks: control => control.closest("li") })
 
 const sheet = (): HTMLElement => {
   const close = el("button", { type: "button", textContent: "Close", ariaExpanded: "true" })

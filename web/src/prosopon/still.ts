@@ -1,32 +1,87 @@
 // What a scroll box shows, as the runtime's Still gate asks to hear it: the painted elements in view, outermost first in
-// document order, less those that what stands at the head or the foot covers whole; and a way to give one of them back
-// its place after patches.
+// document order, less those that what stands at the head or the foot covers whole; a way to give one of them back its place
+// after patches; and what is new in its place since the look before (`stay.ts`).
 
 import scroll from "./scroll"
 import stay from "./stay"
 
 export namespace still {
-  // `offset` is where the element stands on the box's content, which only a patch moves, except where it sticks to an edge; `top` is where it shows.
-  export type Seen = { readonly node: Element; readonly top: number; readonly offset: number }
+  // `offset` is where the element stands on the content it scrolls with, less the room at its head (`scroll.at`): only a
+  // patch moves it, except where it sticks to an edge. `top` is where it shows.
+  export type Seen = { readonly node: Element; readonly top: number; readonly bottom: number; readonly offset: number }
+
+  type Id = (n: Node) => number | undefined
 
   // Only an element the painter drew has an id; foreign parts and the host's own notices have none.
-  export const seen = (box: Element, root: Element, idOf: (n: Node) => number | undefined): Seen[] => {
+  export const seen = (box: Element, root: Element, idOf: Id): Seen[] => {
     const out: Seen[] = []
-    const walk = (parent: Element, among: scroll.View): void => {
+    const walk = (parent: Element, among: scroll.View, by: number): void => {
       for (const node of parent.children) {
         // What stands at the head or the foot covers the rows, and not itself.
         const view = node.matches("[data-head], [data-foot]") ? scroll.view(box) : among
         const r = node.getBoundingClientRect()
         if (r.bottom <= view.top || r.top >= view.bottom || idOf(node) === undefined) continue
-        out.push({ node, top: r.top, offset: r.top + box.scrollTop })
-        walk(node, view)
+        out.push({ node, top: r.top, bottom: r.bottom, offset: r.top + by })
+        walk(node, view, by + node.scrollTop)
       }
     }
-    walk(root, scroll.open(box))
+    walk(root, scroll.open(box), scroll.at(box))
     return out
   }
 
-  export const ids = (shown: readonly Seen[], idOf: (n: Node) => number | undefined): Uint32Array => Uint32Array.from(shown, s => idOf(s.node) ?? 0)
+  // The same of the layers over the page, whole, also where one shows only a part of itself. A layer slides in and out and
+  // is pulled, and nothing in it moves by that.
+  const layered = (over: Element, idOf: Id): Seen[] => {
+    const out: Seen[] = []
+    const walk = (parent: Element, by: number): void => {
+      for (const node of parent.children) {
+        if (idOf(node) === undefined) continue
+        const { top, bottom } = node.getBoundingClientRect()
+        const slid = node instanceof HTMLElement && parent.matches("[data-layer]") ? top - parent.getBoundingClientRect().top - node.offsetTop : 0
+        out.push({ node, top, bottom, offset: top + by - slid })
+        walk(node, by - slid + node.scrollTop)
+      }
+    }
+    walk(over, 0)
+    return out
+  }
+
+  // One look at a page: how far it was scrolled, where it shows its rows, what of it was in view, and its layers.
+  export type Look = { readonly at: number; readonly view: scroll.View; readonly shown: readonly Seen[]; readonly layers: readonly Seen[] }
+  export const look = (box: Element, root: Element, layer: Element | null, idOf: Id): Look => ({
+    at: scroll.at(box),
+    view: scroll.open(box),
+    shown: seen(box, root, idOf),
+    layers: layer === null ? [] : layered(layer, idOf),
+  })
+
+  // Of what is seen now, what took its place since the look before: what moved on its content and in the window, so not what
+  // the reader scrolled nor a bar that stays; and what was not seen then, unless the scroll brought it: `out` says of an
+  // element that it would be out of view without the scroll.
+  export const news = (before: readonly Seen[], now: readonly Seen[], out: (s: Seen) => boolean): Element[] => {
+    const was = new Map(before.map(s => [s.node, s]))
+    return now.flatMap(s => {
+      const old = was.get(s.node)
+      const is = old === undefined ? !out(s) : Math.abs(old.offset - s.offset) >= 1 && Math.abs(old.top - s.top) >= 1
+      return is ? [s.node] : []
+    })
+  }
+
+  // Whether an element would be out of view on the page of `now` with the scroll `at`.
+  export const beyond = (now: Pick<Look, "at" | "view">, at: number) => ({ top, bottom }: Seen): boolean => {
+    const by = now.at - at
+    return bottom + by <= now.view.top || top + by >= now.view.bottom
+  }
+
+  // Says so to `stay`. What did not move keeps its time also when the thing around it moved, as a bar that grows upwards does
+  // around its button.
+  export const noted = (before: Look | null, now: Look): void => {
+    for (const { node } of [...now.shown, ...now.layers]) stay.stands(node, stay.since(node))
+    const moved = [...news(before?.shown ?? [], now.shown, beyond(now, before?.at ?? now.at)), ...news(before?.layers ?? [], now.layers, () => false)]
+    for (const node of moved) stay.stands(node)
+  }
+
+  export const ids = (shown: readonly Seen[], idOf: Id): Uint32Array => Uint32Array.from(shown, s => idOf(s.node) ?? 0)
 
   // Something the page scrolls with: not a header that stays, which would hold its place whatever the rows did.
   const moves = (node: Element, box: Element): boolean => {
@@ -43,7 +98,7 @@ export namespace still {
     shown.find((s, i) => s.node.isConnected && !s.node.contains(shown[i + 1]?.node ?? null) && moves(s.node, box))
 
   // What the browser keeps in its place when something before it changes. It keeps nothing in a box that is not scrolled.
-  export const anchor = (box: Element, shown: readonly Seen[], idOf: (n: Node) => number | undefined): number | undefined => {
+  export const anchor = (box: Element, shown: readonly Seen[], idOf: Id): number | undefined => {
     const kept = box.scrollTop > 0 ? first(box, shown) : undefined
     return kept === undefined ? undefined : idOf(kept.node)
   }
@@ -55,25 +110,5 @@ export namespace still {
     const by = kept.node.getBoundingClientRect().top - kept.top
     if (by !== 0) box.scrollTop += by
   }
-
-  // The first element in view that moved, and when: a press on a control at or below its top is dropped for
-  // `stay.WINDOW_MS`. A row that the reader scrolls keeps its place on the content, and a bar that stays keeps its place in
-  // the window, so neither has moved. One register for each box, written by the frame that sees the move.
-  const moved = new WeakMap<Element, stay.Moved>()
-
-  export const noted = (box: Element, before: readonly Seen[], now: readonly Seen[]): void => {
-    const was = new Map(before.map(s => [s.node, s]))
-    const first = now.find(s => {
-      const old = was.get(s.node) ?? s
-      return Math.abs(old.offset - s.offset) >= 1 && Math.abs(old.top - s.top) >= 1
-    })
-    if (first !== undefined) moved.set(box, { top: first.top, at: performance.now() })
-  }
-
-  // A press never becomes a message when its control moved a moment ago; a key is never held back.
-  export const guarded = (box: Element, control: Element): boolean => {
-    return stay.drops(moved.get(box) ?? null, { at: performance.now(), top: control.getBoundingClientRect().top })
-  }
 }
 export default still
-

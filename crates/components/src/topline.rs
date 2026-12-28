@@ -1,6 +1,6 @@
 use std::fmt::Display;
 
-use partnames::Attr::{Class, Data};
+use partnames::Attr::{Class, Data, Role};
 use partnames::node::{Never, el};
 use partnames::{Node, Tag, view};
 
@@ -19,9 +19,14 @@ pub enum News {
     /// Nothing. The middle is its small mark alone, and a screen reader hears these words.
     Quiet(String),
     /// One sentence in forms, each shorter than the one before it.
+    ///
+    /// `aside` comes by itself under the bar, until the app gives `None`: for news that somebody who reads the page would
+    /// miss in the middle. A press on it opens the panel. No line of the page moves as it comes or goes, and it is not
+    /// drawn while the panel is open.
     Said {
         longest: String,
         shorter: Vec<String>,
+        aside: Option<String>,
     },
 }
 
@@ -36,9 +41,18 @@ impl News {
     fn shows(&self) -> Shows {
         let drawn = match self {
             Self::Quiet(_) => view! { Span "news-form" [chevron()] },
-            Self::Said { longest, shorter } => forms(longest, shorter),
+            Self::Said {
+                longest, shorter, ..
+            } => forms(longest, shorter),
         };
         Shows::drawn(self.longest(), vec![drawn])
+    }
+
+    fn aside(&self) -> Option<&str> {
+        match self {
+            Self::Quiet(_) => None,
+            Self::Said { aside, .. } => aside.as_deref(),
+        }
     }
 }
 
@@ -77,6 +91,7 @@ impl<A: Clone + 'static> Topline<A> {
     /// let news = News::Said {
     ///     longest: "3 letters were not sent".into(),
     ///     shorter: vec!["3 not sent".into(), "3".into()],
+    ///     aside: Some("Lunch? and 2 more were not sent.".into()),
     /// };
     /// let grace = Shell::new("Grace", Back::Nowhere, label("Lunch?"));
     /// let page = Topline::new(LayerId("panel"), news, Fold::Shut, "flip").over("grace", grace, || label("Ada, Bo and Eve"));
@@ -121,6 +136,19 @@ impl<A: Clone + 'static> Topline<A> {
             .button("tap fold news", self.flip.clone())
             .child(shows.nodes())
             .node();
+        let aside = match self.fold {
+            Fold::Shut => self.news.aside(),
+            Fold::Open => None,
+        };
+        let aside = aside.map(|words| {
+            Disclosure::new(words, self.fold, &body_id)
+                .button("tap fold", self.flip.clone())
+                .child(vec![
+                    view! { Span "topline-words" [words.to_owned()] },
+                    chevron(),
+                ])
+                .node()
+        });
         let words = self.news.longest();
         let panel = Sheet::new(
             self.layer,
@@ -141,6 +169,8 @@ impl<A: Clone + 'static> Topline<A> {
                     view! { Div "topline-act" [beside] },
                 ] },
                 stays,
+                // A screen reader hears what comes into a region that stood there before.
+                view! { Div "topline-says" {Data("head") => "", Role => "status"} [aside] },
             ]
         };
         let page = el(Tag::Section).set(Class, class).child(rest).node();
@@ -161,10 +191,12 @@ impl<A: Clone + 'static> Topline<A> {
 pub(crate) fn catalogue() -> Vec<Catalogued> {
     use crate::{Back, Bar, Go, button};
     let quiet = || News::Quiet("Nothing needs you".to_owned());
-    let said = || News::Said {
+    let saying = |aside: Option<&str>| News::Said {
         longest: "3 letters were not sent".to_owned(),
         shorter: vec!["3 not sent".to_owned(), "3".to_owned()],
+        aside: aside.map(str::to_owned),
     };
+    let said = || saying(None);
     let back = |words: &str| Back::To(words.into(), Go::Link("#/".into()));
     let more = |back: Back<()>| back.beside("More", Go::Act(()));
     let topped = |news, bar: Bar<()>, tabs: Option<Node<()>>| {
@@ -209,6 +241,14 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
             (
                 "said, with tabs",
                 topped(said(), more(back("Talks")), Some(tabs())),
+            ),
+            (
+                "said by itself",
+                topped(
+                    saying(Some("Lunch on Friday? and 2 more were not sent.")),
+                    more(back("Talks")),
+                    None,
+                ),
             ),
         ],
     )

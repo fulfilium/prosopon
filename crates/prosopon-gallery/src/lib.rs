@@ -191,6 +191,7 @@ impl Shown {
             Some([longest, shorter @ ..]) => News::Said {
                 longest: longest.to_owned(),
                 shorter: shorter.map(str::to_owned).into(),
+                aside: None,
             },
         };
         let fold = Fold::of_open(self.open.contains_key(&Pane::News));
