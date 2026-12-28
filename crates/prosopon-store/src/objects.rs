@@ -304,13 +304,19 @@ impl<E: Schema, P: Proves> Objects<E, P> {
     }
 
     /// Joins `texts` from where only this person writes, and the words that holders refused objects in. Of what has no
-    /// signature, only the writes are surely this person's: somebody else can have said whose a key is.
+    /// signature, only the writes are surely this person's: somebody else can have said whose a key is. A write of
+    /// another actor that nobody signed is dropped, because nobody will ever sign it.
     pub(crate) fn restore(
         &mut self,
         texts: impl IntoIterator<Item = impl Into<Vec<u8>>>,
         refused: BTreeMap<Hash, String>,
     ) {
         let mut arrived = self.new_of(texts);
+        let signed = self.signed(&arrived);
+        arrived.retain(|name, object| {
+            let mine = |event: &E| *event.actor() == self.writer.actor;
+            !P::needs(object) || signed.contains(name) || object.event().is_none_or(mine)
+        });
         self.join(arrived.clone(), refused);
         arrived.retain(|_, object| object.event().is_some());
         self.says(&arrived);

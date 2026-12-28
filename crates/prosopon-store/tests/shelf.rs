@@ -18,11 +18,11 @@ use proptest::collection::vec;
 use proptest::prelude::*;
 use prosopon::{Device, Given, Thing};
 use prosopon_store::objects::History;
-use prosopon_store::office::{Asks, Office};
+use prosopon_store::office::{Asks, Office, Record};
 use prosopon_store::proof::{Session, Writer};
 use prosopon_store::run::Run;
 use prosopon_store::server::{self, Gives, Posted, SERVER, Says, Server, Stored, Value, genesis};
-use prosopon_store::shelf::{Folded, Recorded, Shelf};
+use prosopon_store::shelf::{CameIn, Folded, Recorded, Shelf};
 use viewtree::replica::{Answers, Computes, Reading, Store as _, Writes};
 use viewtree::state::{Holder, ObjectKey, Part, Said, Standing, Writers};
 
@@ -96,6 +96,36 @@ fn opened() -> Page {
         &Device::Barred,
     )
     .expect("the genesis reads")
+}
+
+/// A write comes in with the one that it rests on, and is left without it.
+#[test]
+fn a_write_that_rests_on_a_missing_one_does_not_come_in() {
+    let mut page = opened();
+    let mut writes = |title: &str| {
+        page.seal(&title.to_owned(), 5, &page.heads().expect("heads"))
+            .expect("seals");
+        letter(&page).0.prints
+    };
+    let first = writes("bread");
+    let both = writes("bread");
+    let second: Vec<String> = both
+        .iter()
+        .filter(|text| !first.contains(text))
+        .cloned()
+        .collect();
+    let comes_in = |prints: &[String]| {
+        let record = Record {
+            prints: prints.to_vec(),
+            refused: BTreeMap::new(),
+        };
+        opened().comes_in(&record).expect("a record that reads")
+    };
+    assert!(matches!(comes_in(&both), CameIn::All(_)));
+    let CameIn::Part { left, .. } = comes_in(&second) else {
+        panic!("a write came in without the one it rests on");
+    };
+    assert_eq!(left, second.into_iter().collect());
 }
 
 /// An answer of a store that says it holds `held`, and sends no text.
@@ -558,6 +588,10 @@ proptest! {
             page.own().expect("reads").into_iter().map(|own| (own.key, said_of(&own.standing).clone())).collect()
         };
         prop_assert_eq!(stood(&next), stood(&last));
+        let ours: BTreeSet<Vec<u8>> = kept(&last).iter().map(|thing| thing.bytes().to_vec()).collect();
+        for text in letter(&next).0.prints {
+            prop_assert!(ours.contains(text.as_bytes()), "{} is of another store", text);
+        }
     }
 
     /// The same answers in any order, and any of them twice, give each write the same standing. A refusal wins over

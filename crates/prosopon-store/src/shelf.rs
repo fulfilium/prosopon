@@ -433,7 +433,8 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
 pub enum CameIn {
     /// All of it.
     All(Vec<Root>),
-    /// `left` are the texts that did not come in: they do not read, are of another store, or rest on what is not there.
+    /// `left` are the texts that did not come in: they do not read, are of another store, are writes of another actor
+    /// that nobody signed, or rest on what is not there.
     /// There is one at least.
     Part {
         roots: Vec<Root>,
@@ -442,8 +443,8 @@ pub enum CameIn {
 }
 
 impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
-    /// What of `record` this shelf would have its device keep, beside what the shelf has already. The record is this
-    /// person's own: what nobody signed in it is said by them.
+    /// What this shelf would have its device keep if it held `record` too. The record is this person's own: they say
+    /// each write of theirs in it that nobody signed.
     ///
     /// # Errors
     /// A name in the record is not a name, or what is held has no honest reading.
