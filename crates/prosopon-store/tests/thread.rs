@@ -1,5 +1,6 @@
 //! Several pages read one store over a thread, which has its own lines to the device and to the server.
 
+use std::cell::Cell;
 use std::collections::BTreeSet;
 
 use prodrome::composed::{self, Composed};
@@ -28,6 +29,15 @@ use viewtree::{Answer, Parts};
 
 type Kind = Composed<Todo>;
 
+thread_local! {
+    /// How many events the reading of the titles was given, by a fold of a store or one after another.
+    static GIVEN: Cell<usize> = const { Cell::new(0) };
+}
+
+fn given(events: usize) {
+    GIVEN.set(GIVEN.get() + events);
+}
+
 /// The titles of the todos made.
 struct Titles;
 
@@ -37,6 +47,7 @@ impl Part for Titles {
     type Key = String;
     const WRITERS: Writers = Writers::Commute;
     fn apply(value: &mut Self::Value, event: &String) {
+        given(1);
         value.insert(event.clone());
     }
     fn key(event: &String) -> String {
@@ -65,7 +76,9 @@ impl Recorded for Titles {
 
 impl Folded<Titles> for Titles {
     fn read(history: &History<'_, Kind, Session>) -> Result<BTreeSet<String>, String> {
-        Ok(history.events()?.filter_map(Self::event).collect())
+        let titles: Vec<String> = history.events()?.filter_map(Self::event).collect();
+        given(titles.len());
+        Ok(titles.into_iter().collect())
     }
 }
 
@@ -423,7 +436,8 @@ proptest! {
 
     /// Whatever happens to the pages, the thread, the network and the server: a page never says that the server has what no
     /// server ever had, where the device keeps it a page never takes back that the server has it, and once there is a network each page shows what the server has, which is every write that it did
-    /// not refuse, and says so of each. Where the browser keeps nothing, a write may go with its page.
+    /// not refuse, and says so of each. A thread and a page that open after that without a network show the same. Where the
+    /// browser keeps nothing, a write may go with its page.
     #[test]
     fn the_pages_of_a_thread_show_what_the_server_has(keeps in any::<bool>(), steps in vec(step(), 1..24)) {
         let mut world = World::new(if keeps { Device::Lasting { things: Vec::new() } } else { Device::Barred });
@@ -458,5 +472,35 @@ proptest! {
             let settled = own.iter().all(|(_, said)| matches!(said, Said::Has | Said::Refused { .. }));
             prop_assert!(settled, "{:?}", own);
         }
+        if keeps {
+            for step in [Step::Network(false), Step::Restart, Step::Reload(0), Step::Talk] {
+                world.take(&step);
+            }
+            prop_assert_eq!(&world.shown()[0].0, &there);
+        }
     }
+}
+
+/// A write in one page, and one of another device, give the readings of the thread and of both pages as many events in a
+/// large store as in a small one. A page applies its own write again each time that it draws it over the value.
+#[test]
+fn a_write_gives_no_reading_the_whole_store() {
+    let cost = |held: usize| {
+        let mut world = World::new(Device::Lasting { things: Vec::new() });
+        for _ in 0..held {
+            world.take(&Step::Elsewhere);
+        }
+        world.take(&Step::Talk);
+        assert_eq!(world.shown()[1].0.len(), held);
+        [Step::Write(0, "tea"), Step::Elsewhere].map(|step| {
+            GIVEN.set(0);
+            world.take(&step);
+            world.take(&Step::Network(true));
+            world.take(&Step::Talk);
+            GIVEN.get()
+        })
+    };
+    let few = cost(5);
+    assert_eq!(few, cost(60));
+    assert!(few.iter().all(|given| *given > 0), "{few:?}");
 }
