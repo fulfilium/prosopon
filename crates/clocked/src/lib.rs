@@ -12,6 +12,7 @@ mod fixed;
 mod keyed;
 mod lanes;
 pub mod laws;
+pub mod log;
 mod pool;
 mod port;
 #[cfg(test)]
