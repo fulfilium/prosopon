@@ -19,7 +19,7 @@ use prosopon_store::objects::{History, Write};
 use prosopon_store::office::{Case, Judges, Office, Record, Verdict};
 use prosopon_store::proof::{Keys, Signed, Writer};
 use prosopon_store::run::Run;
-use prosopon_store::server::{Server, genesis};
+use prosopon_store::server::{Server, opening_named};
 use prosopon_store::shelf::{CameIn, Folded, Recorded, Shelf};
 use serde::Serialize;
 use viewtree::gap::Mark;
@@ -387,7 +387,7 @@ impl TryFrom<Seed> for Opening {
         let shelf = Shelf::open(
             &vocabulary()?,
             writer,
-            &genesis::<Desk>(DESK)?,
+            &opening_named::<Desk>(DESK)?,
             &seed.device,
         )?;
         let now = seed.now;

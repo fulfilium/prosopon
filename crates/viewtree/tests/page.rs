@@ -25,7 +25,7 @@ use viewtree::live::{self, Heard, Source, Spoken, Syncing, Undo};
 use viewtree::node::{el, text};
 use viewtree::page::{Msg, Page, Paged, Slot, Writes};
 use viewtree::program::{Covered, Hearing, Program, Whose};
-use viewtree::replica::{Computes, Holds, Needs, Network, Store as _};
+use viewtree::replica::{Computes, Holds, Needs, Network, Over, Store as _};
 use viewtree::state::{Kept, Known, ObjectKey, Said, Set, Standing, Update, Written};
 use viewtree::{Node, Parts, Runtime, SubPatch, Tag};
 
@@ -456,7 +456,7 @@ proptest! {
         record.take(&entries);
         let mut held = Held::default();
         for (at, row) in own.iter().enumerate() {
-            held.seal(row, at as u64, &held.heads().expect("heads")).expect("a toy write seals");
+            held.seal(row, at as u64, Over::Screen(&held.heads().expect("heads"))).expect("a toy write seals");
         }
         let sent = held.letters().expect("a toy letter").remove(&toy::record()).expect("a letter to the record");
         record.take(&sent[..taken.min(sent.len())]);

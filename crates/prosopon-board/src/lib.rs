@@ -20,7 +20,7 @@ use prosopon_store::proof::{Keys, Signed, Writer, added, signed_by};
 use prosopon_store::run::Run;
 use prosopon_store::shelf::{Recorded, Shelf};
 use viewtree::node::{Handler, Never, Tag, el};
-use viewtree::replica::Store as _;
+use viewtree::replica::{Over, Store as _};
 use viewtree::state::{Part, Writers};
 use viewtree::{Moment, Node, Program, When};
 
@@ -139,8 +139,11 @@ impl Board {
     fn write(&mut self, who: Who, pressed: Moment) -> Result<(), String> {
         let copy = &mut self.copies[who as usize];
         let at = u64::try_from(pressed.0).map_err(words)?;
-        copy.shelf
-            .seal(&copy.draft.trim().to_owned(), at, &copy.shelf.heads()?)?;
+        copy.shelf.seal(
+            &copy.draft.trim().to_owned(),
+            at,
+            Over::Screen(&copy.shelf.heads()?),
+        )?;
         copy.draft.clear();
         Ok(())
     }

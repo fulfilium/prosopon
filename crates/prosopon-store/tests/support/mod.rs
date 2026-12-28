@@ -12,7 +12,7 @@ use prosopon_store::objects::History;
 use prosopon_store::office::Office;
 use prosopon_store::proof::{Keys, Proves, Session, Signed, Writer, signed};
 use prosopon_store::run::Run;
-use prosopon_store::server::{Gives, Says, Server, Stored, genesis};
+use prosopon_store::server::{Gives, Says, Server, Stored, opening_named};
 use prosopon_store::shelf::{Recorded, Shelf};
 use prosopon_store::thread::Thread;
 use viewtree::live::{Heard, Live, Msg, Slot, Source, Spoken, Syncing};
@@ -138,7 +138,7 @@ pub fn ada() -> Actor {
 }
 
 pub fn begins<R: Recorded<Kind = Kind>>() -> Stored {
-    genesis::<R>(STORE).expect("begins")
+    opening_named::<R>(STORE).expect("begins")
 }
 
 pub fn shelf<R: Recorded<Kind = Kind>, P: Setting>(

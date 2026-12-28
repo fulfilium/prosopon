@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use prodrome::dag::Dag;
 use prodrome::event::{Envelope, Hash, canonical_envelope, seal_hash};
 use prodrome::exchange::{Letter, Peer, Place, Report};
-use prodrome::genesis::mk_genesis;
+use prodrome::genesis::{Genesis, mk_genesis};
 use prodrome::schema::Schema;
 use prodrome_json::FromJson;
 use prodrome_json::{At as Json, Refused};
@@ -114,10 +114,9 @@ impl FromJson for Value {
     }
 }
 
-/// The object that begins the store named `store`.
-pub(crate) fn first_of<R: Recorded>(store: &str) -> Result<Envelope<R::Kind>, String> {
-    let genesis = mk_genesis(store, &"0".repeat(32)).map_err(|e| e.to_string())?;
-    Ok(Envelope::Genesis(genesis))
+/// The genesis of the store named `store`.
+pub(crate) fn first_of(store: &str) -> Result<Genesis, String> {
+    mk_genesis(store, &"0".repeat(32)).map_err(|e| e.to_string())
 }
 
 /// `refused` with its names read.
@@ -131,13 +130,13 @@ pub(crate) fn named_words(
     read.collect()
 }
 
-/// The store named `store` before any write, in `R`'s schema: every history of the part is written over it.
+/// The store that `genesis` began, before any write, in `R`'s schema: every history of it is written over that.
 ///
-/// # Errors
-/// The name has no honest genesis.
-pub fn genesis<R: Recorded>(store: &str) -> Result<Stored, String> {
-    let genesis = first_of::<R>(store)?;
-    Ok(Stored {
+/// A page opens with it where the server does not answer, so a host keeps the genesis that it heard.
+#[must_use]
+pub fn opening<R: Recorded>(genesis: &Genesis) -> Stored {
+    let genesis = Envelope::<R::Kind>::Genesis(genesis.clone());
+    Stored {
         letter: Posted(Letter {
             report: Report::Begin {
                 place: Place {
@@ -153,7 +152,15 @@ pub fn genesis<R: Recorded>(store: &str) -> Result<Stored, String> {
         refused: BTreeMap::new(),
         values: BTreeMap::new(),
         before: BTreeSet::new(),
-    })
+    }
+}
+
+/// [`opening`] of the store named `store`, as [`Office::open`](crate::office::Office::open) begins it.
+///
+/// # Errors
+/// The name has no honest genesis.
+pub fn opening_named<R: Recorded>(store: &str) -> Result<Stored, String> {
+    Ok(opening::<R>(&first_of(store)?))
 }
 
 /// The server, as a page knows it.
@@ -317,7 +324,7 @@ impl<P: Proves> Believes<P> for Server {
 }
 
 impl<R: Recorded, P: Proves> Shelf<R, P, Server> {
-    /// The store that `opening`, an answer of the server or [`genesis`], begins, with what `device` kept of it. The writes
+    /// The store that `opening`, an answer of the server or [`opening`], begins, with what `device` kept of it. The writes
     /// are `writer`'s. A history that began again is another store, so what the device kept of the older one stays there.
     ///
     /// # Errors

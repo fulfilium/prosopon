@@ -1,14 +1,17 @@
-//! A store of record that judges what it is sent. A page hosts it with no server behind it.
+//! An office tells pages what a store has and what was refused. It judges what it is sent, where the store is its own:
+//! a page hosts such an office with no server behind it. Where another program keeps the store and judges it, the office
+//! only speaks for it ([`Office::over`]).
 //!
-//! Each write that arrives is judged once, over what the office has then, and the office records which it refused and in
-//! what words. It holds nothing about a page: each letter says what the page that sent it holds, and the office answers
-//! it from a [`Peer`] made for that one request.
+//! In a store of its own, each write that arrives is judged once, over what the office has then, and the office records
+//! which it refused and in what words. It holds nothing about a page: each letter says what the page that sent it holds,
+//! and the office answers it from a [`Peer`] made for that one request.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome::dag::Dag;
 use prodrome::event::{Actor, Envelope, Hash, parents_of, seal_hash};
 use prodrome::exchange::Place;
+use prodrome::genesis::Genesis;
 use prodrome::schema::Schema;
 use prodrome::sign::PublicKey;
 use prodrome_json::FromJson;
@@ -21,7 +24,7 @@ use crate::server::{Stored, first_of, named_words};
 use crate::shelf::{Folded, Recorded};
 use crate::tells::{Readings, Sent, To, tell};
 
-/// A store of record: a history, a judge and readings.
+/// A store of record: a history, readings, and who judges.
 ///
 /// ```
 /// # use prodrome::composed::{self, Composed};
@@ -90,6 +93,11 @@ impl<R: Recorded, P: Proves, J: Clone> Clone for Office<R, P, J> {
 
 /// A judge that asks only what a write says.
 pub type Asks<R> = fn(&<R as Recorded>::Kind) -> Option<String>;
+
+/// The judge of an office over another program's store: that program judges. It is no [`Judges`], so such an office
+/// takes no send and makes no write.
+#[derive(Debug, Clone, Copy)]
+pub struct Elsewhere;
 
 /// What a judge says of a write.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -172,7 +180,102 @@ impl<R: Recorded, P: Proves> Office<R, P> {
         store: &str,
         first: impl IntoIterator<Item = R::Event>,
     ) -> Result<Self, String> {
-        let genesis = first_of::<R>(store)?;
+        let nothing: Asks<R> = |_| None;
+        let genesis = first_of(store)?;
+        let office = Self::over(vocabulary, writer, &genesis, &Record::default())?;
+        let mut office = office.judging(nothing);
+        for event in first {
+            office.write(&event, 0)?;
+        }
+        Ok(office)
+    }
+
+    /// The store that `genesis` began, wherever it began, as `record` has it. Another program keeps it and judges it, so
+    /// this office takes no send. It computes no reading.
+    ///
+    /// Give each office a run of its own ([`Run`](crate::run::Run)): an office numbers what it holds in the order it took
+    /// it, and a record does not keep that order.
+    ///
+    /// As with [`Office::restore`], what nobody signed is dropped. So the host signs first what that program wrote
+    /// unsigned, with [`signed_by`], and says with [`added`](crate::proof::added) for which actors that key signs:
+    ///
+    /// ```
+    /// # use std::collections::{BTreeMap, BTreeSet};
+    /// # use prodrome::change::mk_change;
+    /// # use prodrome::composed::{self, Composed};
+    /// # use prodrome::definitions::Definitions as D;
+    /// # use prodrome::event::{Actor, Envelope, EventKind, canonical, canonical_envelope, mk_created, parse_event, seal_hash};
+    /// # use prodrome::fpl::{datetime_of, parse_iso};
+    /// # use prodrome::genesis::mk_genesis;
+    /// # use prodrome::literal::Datetime;
+    /// # use prodrome::reference::Todo;
+    /// # use prodrome::schema::{both::Both, side::Side};
+    /// # use prodrome::sign::Secret;
+    /// # use prosopon_store::office::{Office, Record, Verdict};
+    /// use prosopon_store::proof::{Keys, Signed, Writer, added, signed_by};
+    /// # use prosopon_store::{run::Run, shelf::Recorded};
+    /// # use viewtree::state::{Part, Writers};
+    /// # struct Titles;
+    /// # impl Part for Titles {
+    /// #     type Value = Vec<String>;
+    /// #     type Event = String;
+    /// #     type Key = String;
+    /// #     const WRITERS: Writers = Writers::Commute;
+    /// #     fn apply(value: &mut Vec<String>, title: &String) { value.push(title.clone()) }
+    /// #     fn key(title: &String) -> String { title.clone() }
+    /// # }
+    /// # impl Recorded for Titles {
+    /// #     type Kind = Composed<Todo>;
+    /// #     fn print(title: &String, at: Datetime, by: &str) -> Result<String, String> {
+    /// #         let made = mk_created::<Todo>(title, at, by, title, "").map_err(|e| e.to_string())?;
+    /// #         Ok(canonical(&Both::<_, D>::of(Side::Left(made))))
+    /// #     }
+    /// #     fn event(recorded: &Self::Kind) -> Option<String> {
+    /// #         match recorded.side() {
+    /// #             Side::Left(made) => match &made.kind {
+    /// #                 EventKind::Created { text, .. } => Some(text.clone()),
+    /// #                 _ => None,
+    /// #             },
+    /// #             Side::Right(_) => None,
+    /// #         }
+    /// #     }
+    /// # }
+    /// # let vocabulary = composed::vocabulary::<Todo>().map_err(|e| e.to_string())?;
+    /// # let at = parse_iso("2026-01-02T03:04:05").map_err(|e| e.to_string())?;
+    /// # let at = datetime_of(at).map_err(|e| e.to_string())?;
+    /// # let ada = Actor::new("ada").map_err(|e| e.to_string())?;
+    /// # let secret = Secret::new(&"a".repeat(64)).map_err(|e| e.to_string())?;
+    /// // What the other program keeps: its genesis, and a write that nobody signed.
+    /// let genesis = mk_genesis("shop", &"1".repeat(32)).map_err(|e| e.to_string())?;
+    /// let begun = seal_hash(&Envelope::<Composed<Todo>>::Genesis(genesis.clone()));
+    /// let event = parse_event(&vocabulary, &Titles::print(&"milk".to_owned(), at, "ada")?);
+    /// let write = mk_change(begun, Vec::new(), event.map_err(|e| e.to_string())?);
+    /// let write = Envelope::<Composed<Todo>>::Change(write.map_err(|e| e.to_string())?);
+    /// let name = seal_hash(&write);
+    ///
+    /// // The host's key is the root, and signs for Ada.
+    /// let mut kept = added(&genesis, &[(ada.clone(), secret.public())]);
+    /// kept.push(write);
+    /// let record = Record {
+    ///     prints: signed_by(&secret, kept).iter().map(canonical_envelope).collect(),
+    ///     refused: BTreeMap::new(),
+    /// };
+    /// let key = Keys { key: secret.clone(), root: secret.public(), roots: BTreeSet::new() };
+    /// let writer = Writer { run: Run::from([1; 32]), actor: ada, key, epoch: 0 };
+    /// let office = Office::<Titles, Signed>::over(&vocabulary, writer, &genesis, &record)?;
+    /// assert_eq!(office.verdict(&name), Some(Verdict::Takes));
+    /// # Ok::<(), String>(())
+    /// ```
+    ///
+    /// # Errors
+    /// A name in the record is not a name.
+    pub fn over(
+        vocabulary: &<R::Kind as Schema>::Vocabulary,
+        writer: Writer<P::Secret>,
+        genesis: &Genesis,
+        record: &Record,
+    ) -> Result<Office<R, P, Elsewhere>, String> {
+        let genesis = Envelope::Genesis(genesis.clone());
         let Writer {
             run,
             actor,
@@ -187,20 +290,18 @@ impl<R: Recorded, P: Proves> Office<R, P> {
         };
         let mut objects = Objects::new(vocabulary.clone(), writer, seal_hash(&genesis));
         objects.hold(genesis);
-        for event in first {
-            objects.seal::<R>(&event, 0, objects.history().tips())?;
-        }
-        objects.sign(&secret);
-        Ok(Self {
+        let mut office = Office {
             objects,
             secret,
-            judge: |_| None,
+            judge: Elsewhere,
             readings: Readings::default(),
-        })
+        };
+        office.restore(record)?;
+        Ok(office)
     }
 }
 
-impl<R: Recorded, P: Proves, J: Judges<R, P>> Office<R, P, J> {
+impl<R: Recorded, P: Proves, J> Office<R, P, J> {
     /// Asks `judge` about each write that arrives and that the office did not make.
     #[must_use]
     pub fn judging<K: Judges<R, P>>(self, judge: K) -> Office<R, P, K> {
@@ -234,17 +335,6 @@ impl<R: Recorded, P: Proves, J: Judges<R, P>> Office<R, P, J> {
         self
     }
 
-    /// Writes `event` as the office's writer, made when its clock reads `at`. The judge is not asked.
-    ///
-    /// # Errors
-    /// The event has no honest print, or what is held has no honest reading.
-    pub fn write(&mut self, event: &R::Event, at: u64) -> Result<Hash, String> {
-        let saw = self.objects.history().tips();
-        let name = self.objects.seal::<R>(event, at, saw)?;
-        self.objects.sign(&self.secret);
-        Ok(name)
-    }
-
     /// Goes on from `record`: what was judged is not judged again. What nobody signed is dropped, also where the record
     /// has it, because the office's own writes are signed before a record can hold them.
     ///
@@ -270,6 +360,72 @@ impl<R: Recorded, P: Proves, J: Judges<R, P>> Office<R, P, J> {
                 .map(|(name, words)| (name.to_hex(), words.clone()))
                 .collect(),
         }
+    }
+
+    /// Covers the tips of the history where they are many, as a write of the office's own does: a signing office writes a
+    /// signed snapshot over them, and a [`Session`](crate::proof::Session) office does nothing. An office over a record
+    /// that was made elsewhere has as many tips as the record, and each letter names every one. [`Office::record`] holds
+    /// what this adds, so a host that keeps the record keeps it too.
+    ///
+    /// # Errors
+    /// The history has no honest reading.
+    pub fn cover(&mut self) -> Result<(), String> {
+        P::covers(&mut self.objects).map_err(|e| e.to_string())?;
+        self.objects.sign(&self.secret);
+        Ok(())
+    }
+
+    /// `F` of the history.
+    ///
+    /// # Errors
+    /// What is held has no honest reading.
+    pub fn read<F: Folded<R, P>>(&self) -> Result<F::Value, String> {
+        F::read(&self.objects.read())
+    }
+
+    /// Its first answer to a page that `needs` this.
+    ///
+    /// # Errors
+    /// What is held has no honest reading.
+    pub fn frame(&self, needs: &Needs) -> Result<Stored, String> {
+        self.tell(&To::First(needs))
+    }
+
+    /// Its answer to `sent`, of what it holds by now. [`Office::send`] is [`Office::receive`] and then this. A host
+    /// whose store another program judges gives that program what `sent` brings, [restores](Office::restore) what it took
+    /// and what it refused, and answers with this.
+    ///
+    /// # Errors
+    /// What is held has no honest reading.
+    pub fn answer(&self, sent: &Sent) -> Result<Stored, String> {
+        self.tell(&To::Writer(sent, sent.names().collect()))
+    }
+
+    /// What it says to a page: of the whole history, numbered by its size, because it only grows.
+    fn tell(&self, to: &To<'_>) -> Result<Stored, String> {
+        let history = self.objects.history();
+        let came = self.objects.came();
+        let place = Place {
+            run: self.objects.writer().run.name(),
+            at: came.len() as u64,
+        };
+        let since = to
+            .heard(&place.run)
+            .and_then(|at| came.get(usize::try_from(at).ok()?..));
+        tell(&self.objects, history, place, since, &self.readings, to)
+    }
+}
+
+impl<R: Recorded, P: Proves, J: Judges<R, P>> Office<R, P, J> {
+    /// Writes `event` as the office's writer, made when its clock reads `at`. The judge is not asked.
+    ///
+    /// # Errors
+    /// The event has no honest print, or what is held has no honest reading.
+    pub fn write(&mut self, event: &R::Event, at: u64) -> Result<Hash, String> {
+        let saw = self.objects.history().tips();
+        let name = self.objects.seal::<R>(event, at, saw)?;
+        self.objects.sign(&self.secret);
+        Ok(name)
     }
 
     /// Takes texts, and judges each write among them that it has not judged. What rests on a refused object is refused
@@ -343,36 +499,6 @@ impl<R: Recorded, P: Proves, J: Judges<R, P>> Office<R, P, J> {
         Ok(())
     }
 
-    /// `F` of the history.
-    ///
-    /// # Errors
-    /// What is held has no honest reading.
-    pub fn read<F: Folded<R, P>>(&self) -> Result<F::Value, String> {
-        F::read(&self.objects.read())
-    }
-
-    /// Its first answer to a page that `needs` this.
-    ///
-    /// # Errors
-    /// What is held has no honest reading.
-    pub fn frame(&self, needs: &Needs) -> Result<Stored, String> {
-        self.tell(&To::First(needs))
-    }
-
-    /// What it says to a page: of the whole history, numbered by its size, because it only grows.
-    fn tell(&self, to: &To<'_>) -> Result<Stored, String> {
-        let history = self.objects.history();
-        let came = self.objects.came();
-        let place = Place {
-            run: self.objects.writer().run.name(),
-            at: came.len() as u64,
-        };
-        let since = to
-            .heard(&place.run)
-            .and_then(|at| came.get(usize::try_from(at).ok()?..));
-        tell(&self.objects, history, place, since, &self.readings, to)
-    }
-
     /// Takes `{letter, needs}` that `from` brings; answers in JSON.
     ///
     /// # Errors
@@ -380,8 +506,7 @@ impl<R: Recorded, P: Proves, J: Judges<R, P>> Office<R, P, J> {
     pub fn send(&mut self, from: &P::Sender, body: &str) -> Result<String, String> {
         let sent = Sent::read(body.as_bytes())?;
         self.receive(from, sent.prints().iter().cloned())?;
-        serde_json::to_string(&self.tell(&To::Writer(&sent, sent.names().collect()))?)
-            .map_err(|error| error.to_string())
+        serde_json::to_string(&self.answer(&sent)?).map_err(|error| error.to_string())
     }
 }
 

@@ -10,7 +10,7 @@ use prosopon::kept::Line;
 use prosopon::{Facts, Given, Name, Root, Thing};
 use prosopon_store::Alongside;
 use viewtree::Whose;
-use viewtree::replica::{End, Heads, Joined, Keeps as _, Own, Since, Store};
+use viewtree::replica::{End, Heads, Joined, Keeps as _, Over, Own, Since, Store};
 use viewtree::state::{Holder, ObjectKey, Wait};
 
 /// Facts that the words of a page rest on.
@@ -120,11 +120,11 @@ impl Store for Words {
     type Letter = Vec<Given>;
     type Answer = Line;
 
-    fn seal(&mut self, event: &u8, _: u64, _: &Heads) -> Result<ObjectKey, String> {
+    fn seal(&mut self, event: &u8, _: u64, _: Over<'_>) -> Result<ObjectKey, String> {
         self.0.entry(word(*event)).or_insert(false);
         Ok(ObjectKey(event.to_string()))
     }
-    fn hold(&mut self, _: &[u8], _: u64, _: &Heads, _: &Wait) -> Result<ObjectKey, String> {
+    fn hold(&mut self, _: &[u8], _: u64, _: Over<'_>, _: &Wait) -> Result<ObjectKey, String> {
         Err("no word waits".to_owned())
     }
     fn waits(&self) -> Vec<(ObjectKey, Wait)> {
@@ -266,7 +266,7 @@ impl<F: Needed> Desk<F> {
             Step::Learns(tab, at) => {
                 let page = &mut self.tabs[tab].0;
                 page.learn(F::by(at));
-                page.seal(&at, 0, &page.heads().expect("heads"))
+                page.seal(&at, 0, Over::Screen(&page.heads().expect("heads")))
                     .expect("sealed");
             }
             Step::Posts(tab) => {

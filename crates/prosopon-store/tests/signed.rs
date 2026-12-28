@@ -5,10 +5,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::{Deref, DerefMut};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use prodrome::change::mk_change;
 use prodrome::dag::Dag;
 use prodrome::declared::{Datum, Declaration, Declared};
-use prodrome::event::{Actor, Envelope, Hash, canonical_envelope, seal_hash};
+use prodrome::event::{Actor, Envelope, Hash, canonical_envelope, parse_event, seal_hash};
 use prodrome::exchange::{Letter, SignedReport};
+use prodrome::fpl::{datetime_of, parse_iso};
 use prodrome::genesis::{Genesis, mk_genesis};
 use prodrome::literal::{Datetime, Value, print_literal};
 use prodrome::policy::{Proven, Untrusted};
@@ -20,11 +22,13 @@ use prosopon::kept::{Device, Given, Line, Thing};
 use prosopon_store::office::{Case, Judges, Office, Record, Verdict};
 use prosopon_store::people::{People, meet, person};
 use prosopon_store::proof::{Keys, Proves, Session, Signed, Writer, added, signed, signed_by};
-use prosopon_store::server::{Gives, Says, Server, genesis, server};
+use prosopon_store::server::{Gives, Says, Server, opening, opening_named, server};
 use prosopon_store::shelf::{Recorded, Shelf};
+use prosopon_store::tells::Sent;
+use serde_json::json;
 use viewtree::Whose;
 use viewtree::laws::moves_on;
-use viewtree::replica::Store as _;
+use viewtree::replica::{Needs, Over, Store as _};
 use viewtree::state::{Holder, Kept, ObjectKey, Part, Said, Standing, Writers};
 
 /// A note has a place, and a later note at a place replaces the ones it rests on.
@@ -175,7 +179,11 @@ fn shelf(me: char, them: &[char]) -> Here {
 fn unsigned(shelf: &mut Here, place: &str, words: &str) -> Hash {
     let heads = shelf.heads().expect("heads");
     let ObjectKey(name) = shelf
-        .seal(&(place.to_owned(), words.to_owned()), 0, &heads)
+        .seal(
+            &(place.to_owned(), words.to_owned()),
+            0,
+            Over::Screen(&heads),
+        )
         .expect("sealed");
     Hash::new(name.as_str()).expect("a name")
 }
@@ -390,14 +398,14 @@ fn a_first_write_stays_after_a_crash() {
         let mut writer = writer('b');
         writer.key.root = own.clone();
         let vocabulary = Notes::<false>::vocabulary();
-        let begun = genesis::<Notes<false>>("notes").expect("begins");
+        let begun = opening_named::<Notes<false>>("notes").expect("begins");
         Shelf::open(&vocabulary, writer, &begun, device).expect("opens")
     };
     let count = |page: &Shelf<_, Signed, Server>| page.read().by(&own).expect("read").len();
     let mut first = open(&Device::Barred);
     let write = ("door".to_owned(), "closed".to_owned());
     let heads = first.heads().expect("heads");
-    first.seal(&write, 0, &heads).expect("sealed");
+    first.seal(&write, 0, Over::Screen(&heads)).expect("sealed");
     let things = prints(first.read().dag())
         .into_iter()
         .map(Thing::from)
@@ -497,8 +505,12 @@ fn own_writes_made_apart_are_in_the_order_of_their_instants() {
         let write = |at: u64, words: &str| {
             let mut one = shelf('b', &['c']);
             let heads = one.heads().expect("heads");
-            one.seal(&("door".to_owned(), words.to_owned()), at, &heads)
-                .expect("sealed");
+            one.seal(
+                &("door".to_owned(), words.to_owned()),
+                at,
+                Over::Screen(&heads),
+            )
+            .expect("sealed");
             one
         };
         let (mut phone, mut laptop) = (write(later, "closed"), write(0, "open"));
@@ -1031,7 +1043,7 @@ fn page(me: char, office: &Desk<'_>) -> Shelf<Notes<false>, Signed, Server> {
     let mut page = Shelf::open(
         &Notes::<false>::vocabulary(),
         writer(me),
-        &genesis::<Notes<false>>("notes").expect("begins"),
+        &opening_named::<Notes<false>>("notes").expect("begins"),
         &Device::Barred,
     )
     .expect("opens");
@@ -1054,7 +1066,7 @@ fn wrote(page: &mut Shelf<Notes<false>, Signed, Server>, by: char, words: &str) 
         .seal(
             &("door".to_owned(), words.to_owned()),
             0,
-            &page.heads().expect("heads"),
+            Over::Screen(&page.heads().expect("heads")),
         )
         .expect("sealed");
     page.sign(&secret(by)).expect("signs");
@@ -1196,7 +1208,7 @@ fn changes<P: Proves>(
     first: Vec<String>,
 ) -> Vec<[BTreeSet<Hash>; 3]> {
     let vocabulary = Notes::<false>::vocabulary();
-    let begins = genesis::<Notes<false>>("notes").expect("begins");
+    let begins = opening_named::<Notes<false>>("notes").expect("begins");
     let mut pages = pages.map(|writer| {
         Shelf::<Notes<false>, P, Server>::open(&vocabulary, writer, &begins, &Device::Barred)
             .expect("opens")
@@ -1211,7 +1223,11 @@ fn changes<P: Proves>(
                 let ms = u64::try_from(at).expect("a short run");
                 let event = ((*place).to_owned(), at.to_string());
                 pages[*who]
-                    .seal(&event, ms, &pages[*who].heads().expect("heads"))
+                    .seal(
+                        &event,
+                        ms,
+                        Over::Screen(&pages[*who].heads().expect("heads")),
+                    )
                     .expect("sealed");
                 sign(*who, &mut pages[*who]);
             }
@@ -1271,4 +1287,73 @@ proptest! {
         let plain = changes::<Session>(&run, session("desk"), pages, |_, _| (), &ada, Vec::new());
         prop_assert_eq!(signed, plain);
     }
+}
+
+/// Another program keeps the store of notes: a hundred writes that it judged and did not sign, each made over nothing
+/// but the genesis. The root signs them for that program's actor, and the office speaks for the store.
+#[test]
+fn an_office_speaks_for_a_history_that_was_made_elsewhere() {
+    let vocabulary = Notes::<false>::vocabulary();
+    let genesis = Envelope::<Declared>::Genesis(begun());
+    let at = datetime_of(parse_iso("2026-01-02T03:04:05").expect("an instant")).expect("a time");
+    let kept = (0..100).map(|n| {
+        let noted = (format!("door {n}"), "open".to_owned());
+        let print = Notes::<false>::print(&noted, at, "desk").expect("prints");
+        let event = parse_event::<Declared>(&vocabulary, &print).expect("parses");
+        let write = mk_change(seal_hash(&genesis), Vec::new(), event).expect("a write");
+        Envelope::Change(write)
+    });
+    let desk = Actor::new("desk").expect("an actor");
+    let whose = added(&begun(), &[(desk, root())]);
+    let signed = signed_by(&secret('a'), whose.into_iter().chain(kept).collect());
+    let record = Record {
+        prints: signed.iter().map(canonical_envelope).collect(),
+        refused: BTreeMap::new(),
+    };
+    let over = |record: &Record| {
+        let writer = with_secret('a', "desk");
+        let office = Office::<Notes<false>, Signed>::over(&vocabulary, writer, &begun(), record);
+        let mut office = office.expect("reads");
+        office.cover().expect("covers");
+        office
+    };
+    let mut office = over(&record);
+    // What `cover` added is in the record, so an office over that record adds nothing.
+    let kept = office.record();
+    assert!(kept.prints.len() > record.prints.len());
+    assert_eq!(over(&kept).record().prints, kept.prints);
+
+    let mut ada = writer('b');
+    ada.key.root = ada.key.key.clone();
+    ada.key.roots.insert(root());
+    let began = opening::<Notes<false>>(&begun());
+    let mut page =
+        Shelf::<Notes<false>, Signed, Server>::open(&vocabulary, ada, &began, &Device::Barred)
+            .expect("opens");
+    let frame = office.frame(&Needs::everything()).expect("answers");
+    page.join(&server(), &Says::Server(frame)).expect("joins");
+    assert_eq!(page.read().by(&root()).expect("read").len(), 100);
+    assert_eq!(page.heads().expect("heads")["store"].len(), 1);
+
+    // The other program refuses a write of the page.
+    let write = wrote(&mut page, 'b', "shut");
+    office
+        .restore(&Record {
+            prints: Vec::new(),
+            refused: BTreeMap::from([(write.to_hex(), "not today".to_owned())]),
+        })
+        .expect("reads");
+    let letter = page.letters().expect("read").remove(&server());
+    let Some(Gives::Server(letter)) = letter else {
+        panic!("a letter to the server");
+    };
+    let sent = json!({ "letter": letter, "needs": Needs::everything() });
+    let sent = Sent::read(sent.to_string().as_bytes()).expect("reads");
+    let answer = office.answer(&sent).expect("answers");
+    page.join(&server(), &Says::Server(answer)).expect("joins");
+    let own = page.own().expect("read");
+    let refused = Said::Refused {
+        words: "not today".to_owned(),
+    };
+    assert_eq!(own[0].standing.others["server"], refused);
 }

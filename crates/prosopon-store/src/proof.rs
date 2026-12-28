@@ -1,7 +1,7 @@
 //! Who proves whose a write is: the first of the two choices of a [`Shelf`](crate::shelf::Shelf).
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::rc::Rc;
+use std::sync::Arc;
 
 use prodrome::dag::Dag;
 use prodrome::event::{Actor, Envelope, Hash, seal_hash};
@@ -161,8 +161,14 @@ pub struct Keys<K = PublicKey> {
 #[derive(Clone)]
 pub struct Proofs {
     under: BTreeMap<PublicKey, Proof>,
-    checks: Rc<Checks>,
+    checks: Arc<Checks>,
 }
+
+// A server keeps an office behind a lock.
+const _: () = {
+    const fn sent_and_shared<T: Send + Sync>() {}
+    sent_and_shared::<Proofs>();
+};
 
 impl Proofs {
     pub(crate) fn under(&self, root: &PublicKey) -> Option<&Proof> {
@@ -238,7 +244,7 @@ impl Proves for Signed {
         });
         Proofs {
             under: under.collect(),
-            checks: Rc::new(Checks::new(CHECKS)),
+            checks: Arc::new(Checks::new(CHECKS)),
         }
     }
 

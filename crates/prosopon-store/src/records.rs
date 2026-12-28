@@ -235,12 +235,12 @@ mod tests {
     use prodrome::literal::codec::Literal;
     use prodrome::schema::headed::Constructors;
     use proptest::prelude::*;
-    use viewtree::replica::Store;
+    use viewtree::replica::{Over, Store};
 
     use super::*;
     use crate::proof::{Session, Writer};
     use crate::run::Run;
-    use crate::server::{Server, genesis};
+    use crate::server::{Server, opening_named};
     use crate::shelf::Shelf;
 
     #[derive(Clone, Debug, PartialEq, Literal)]
@@ -284,11 +284,11 @@ mod tests {
             record in prop::option::of(count()),
             at in 0..1000_u64,
         ) {
-            let genesis = genesis::<Records<Count>>("example.test").expect("prints");
+            let genesis = opening_named::<Records<Count>>("example.test").expect("prints");
             let ada = Writer::session(Run::from([1; 32]), "ada", 7).expect("an actor");
             let mut shelf = Shelf::<Records<Count>, Session, Server>::open(&Constructors::default(), ada, &genesis, &prosopon::Device::Barred).expect("reads");
             let write = Change { id, entry: record.map_or(Entry::Remove, Entry::Put) };
-            let key = shelf.seal(&write, at, &shelf.heads().expect("heads")).expect("seals");
+            let key = shelf.seal(&write, at, Over::Screen(&shelf.heads().expect("heads"))).expect("seals");
             let read: Vec<_> = shelf
                 .own()
                 .expect("reads")

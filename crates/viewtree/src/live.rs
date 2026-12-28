@@ -42,7 +42,7 @@ use std::marker::PhantomData;
 use crate::gap::{UNREAD, Unkept, offline};
 use crate::replica::{self, End, Heads, Joined, Keeps, Needs, Network, Store, Writes};
 use crate::state::{
-    Change, Holder, Known, ObjectKey, Parts, Place, Shared, Standing, Undoable, Update, Wait,
+    Change, Holder, Known, ObjectKey, Parts, Place, Seen, Shared, Standing, Undoable, Update, Wait,
 };
 use crate::subs::Subs;
 
@@ -334,7 +334,7 @@ struct Running<S: Shared> {
     unsaved: BTreeSet<ObjectKey>,
     /// The person's writes that go out only when the device ends a wait that is over.
     held_back: BTreeSet<ObjectKey>,
-    /// The heads that what the page shows stands at. A write is made over them.
+    /// The heads that what the page shows stands at. A write is made over them, unless it names others.
     saw: replica::Heads,
     /// What each holder is told, kept with the reading it was made with.
     telling: BTreeMap<Holder, Syncing<<S::Store as Store>::Letter>>,
@@ -693,8 +693,8 @@ impl<S: Shared> Running<S> {
         Ok(())
     }
 
-    fn seal(&mut self, write: &S::Write, at: u64) -> Result<ObjectKey, String> {
-        S::store_mut(&mut self.replica).seal(write, at, &self.saw)
+    fn seal(&mut self, write: &S::Write, at: u64, seen: &Seen) -> Result<ObjectKey, String> {
+        S::store_mut(&mut self.replica).seal(write, at, seen.over(&self.saw))
     }
 
     fn write(
@@ -703,12 +703,12 @@ impl<S: Shared> Running<S> {
         now: impl Fn(&Known<S>) -> u64,
     ) -> Result<(), String> {
         let mut sealed = false;
-        for change in changes {
+        for (seen, change) in changes {
             let at = now(&self.known);
             match change {
                 Change::Event(event) => match S::shared_event(&event) {
                     Some(write) => {
-                        self.seal(write, at)?;
+                        self.seal(write, at, &seen)?;
                         sealed = true;
                     }
                     None => <S as Parts>::apply(&mut self.known, &event),
@@ -717,13 +717,18 @@ impl<S: Shared> Running<S> {
                     let keys = undoable
                         .writes
                         .iter()
-                        .map(|(write, _)| self.seal(write, at))
+                        .map(|(write, _)| self.seal(write, at, &seen))
                         .collect::<Result<_, _>>()?;
                     self.offered = Some(Offered { keys, undoable });
                     sealed = true;
                 }
                 Change::Held(wait, writes) => {
-                    S::store_mut(&mut self.replica).hold(&writes, at, &self.saw, &wait)?;
+                    S::store_mut(&mut self.replica).hold(
+                        &writes,
+                        at,
+                        seen.over(&self.saw),
+                        &wait,
+                    )?;
                     sealed = true;
                 }
             }
@@ -735,7 +740,7 @@ impl<S: Shared> Running<S> {
     fn undo(&mut self, at: u64) -> Result<(), String> {
         let undone = self.offered.take().map(|offered| offered.undoable.writes);
         for (_, inverse) in undone.into_iter().flatten().rev() {
-            self.seal(&inverse, at)?;
+            self.seal(&inverse, at, &Seen::Screen)?;
         }
         self.refresh()
     }

@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use prodrome_json::FromJson;
 use serde::Serialize;
 use viewtree::replica::{
-    Answered, Answers, Computed, End, Folds, Heads, Joined, Own, Since, Store,
+    Answered, Answers, Computed, End, Folds, Heads, Joined, Over, Own, Since, Store,
 };
 use viewtree::state::{Holder, Kept, ObjectKey, Part, Said, Standing, Wait, Writers};
 
@@ -118,8 +118,16 @@ impl Store for Held {
     type Letter = Vec<Entry>;
     type Answer = Answer;
 
-    fn seal(&mut self, row: &u8, at: u64, _: &Heads) -> Result<ObjectKey, String> {
-        let key = ObjectKey(format!("w{:04}", self.sealed));
+    fn seal(&mut self, row: &u8, at: u64, over: Over<'_>) -> Result<ObjectKey, String> {
+        // A key tells which heads its write was named over, so that a test can read it.
+        let under = match over {
+            Over::Screen(_) => String::new(),
+            Over::Named(heads) => heads
+                .values()
+                .flatten()
+                .fold(String::new(), |under, head| under + " over " + head),
+        };
+        let key = ObjectKey(format!("w{:04}{under}", self.sealed));
         self.sealed += 1;
         self.own.push((key.clone(), *row, at));
         Ok(key)
@@ -129,10 +137,10 @@ impl Store for Held {
         &mut self,
         rows: &[u8],
         at: u64,
-        saw: &Heads,
+        over: Over<'_>,
         wait: &Wait,
     ) -> Result<ObjectKey, String> {
-        let keys = rows.iter().map(|row| self.seal(row, at, saw));
+        let keys = rows.iter().map(|row| self.seal(row, at, over));
         let keys: BTreeSet<ObjectKey> = keys.collect::<Result<_, _>>()?;
         let mark = ObjectKey(format!("waits {}", self.sealed));
         self.waits.insert(mark.clone(), (wait.clone(), keys));
