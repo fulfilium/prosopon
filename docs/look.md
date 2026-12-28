@@ -165,10 +165,10 @@ where it stands; a page that opens does not, and what a person removed is gone a
 - **A title stands over its facts**: `Title::new(words).when(time).facts(run)` takes the facts one by one, and the look draws the mark
   between them (a diamond in `WARM`, a dot in `PLAIN`). `item` and `page` both take a `Title`, so a thing has one head in its
   list and on its page, and a refusal stands in the same place in both.
-- **A list draws its own edges**: `rows(parts)` and `numbered(parts)` give each part a row, and the look says what parts
-  two rows (`Between`) and whether a list stands on a raised ground or on the page (`Group`). `section(heading, body)`
-  sets a heading nearer to what it names than to what comes before. In a form that heading is a label. A look whose lists
-  stand on no ground draws one rule under a page's head, where groups follow it.
+- **A list draws its own edges**: `rows(parts)` and `numbered(parts)` give each part a row, and the look says whether a
+  hairline or space parts two rows (`Marks`) and whether a list stands on a raised ground or on the page (`Group`).
+  `section(heading, body)` sets a heading nearer to what it names than to what comes before. In a sheet that heading is a
+  label. A look with capsules draws a row of them under the heading, and not under a label.
 - **Tiles have two widths**, and a page gives no number: `tiles` for small things, `wide_tiles` for things that are read.
   [Pictures](wide-tiles/) at 390, 844 and 1280 points.
 - **A long list shows its first rows**: `rows(parts).first(n, fold, flip)`. The line that says how many more there are
@@ -184,7 +184,7 @@ where it stands; a page that opens does not, and what a person removed is gone a
 - **A field** is a raised ground with an edge at 3:1, the same for every kind and in both looks. The label of a search
   stands inside it. What does not fit yet (`Said::Unfit`) is said once the person has left the field, in room that is kept
   while they type; what was refused (`Said::Refused`) is said at once. Both have a sign. An `entry` is a field with the
-  button that takes it away. A card has no edge. Between two rows stands one rule, or space.
+  button that takes it away. A card has no edge. Between two rows stands a hairline, or space.
 - **A talk** is a sequence of messages: who, when, and in which words. What stands over a
   message follows from the message before it: its time, where an hour or more lies between them, and who says it, there
   and where another person begins. So a message that comes changes no time and no name but its own and those of the one after it. What the person said stands at the end side on `chosen`, and what others said at the start side on `fill`;
@@ -253,7 +253,7 @@ application changes one colour and need not check a single pair.
 | paper | warm | cool, near white; groups on cards |
 | type | Crimson Pro titles, a cut of Source Serif 4 for text, of Source Sans 3 for controls | the device's own typeface |
 | type ratio | 1.2 | 1.2 |
-| marks | dashed rules, diamonds | hairlines, dots |
+| marks | capsules under a section's title, diamonds | hairlines between rows, dots |
 | typefaces served | 83,960 bytes: 15,332, 49,856 and 18,772 | 0 |
 | where | `web/looks/warm/` | `web/src/prosopon/tokens.css` |
 
@@ -271,7 +271,7 @@ Prosopon Sans.
 | `Look` | the chosen things | as a stylesheet each application edits | `look` is total | its choices are closed, and `Sizes` and `Unit` take only the ranges that the laws are tried on | `--ink` … `--scrim` as things an application sets |
 | `Title` | a name, when it is, and one line: facts, "still trying", or a refusal | the recipe held its facts apart and joined them for the page | a mark changes only words | a line is one of three | the list's own facts line, the page's own refusal |
 | `rows`, `numbered`, `section` | a run of parts, each in a row; a heading over a body | `Layout` is the run | one row for each part, in order, under its key | an item is a `div`, and only the list makes the row | four ways to draw a list, two ways to draw a heading |
-| `Between`, `Group` | what parts two things of a run; whether a list stands on a ground | no | every choice gives every token | closed choices | the border and margins of an item |
+| `Marks`, `Group` | the marks of a look, and with them where its rule stands (§11); whether a list stands on a ground | no | every choice gives every token | closed choices | the border and margins of an item |
 | `Face`, `Family` | a typeface's file and the weights in it; what the device has, or a face | a family was text, and the file, its weights and its rule were written by hand | every file that a look's stylesheet names is beside it | in a `const` look a weight that the file lacks does not compile | `fonts.css` |
 | `Said::Unfit` | words that do not fit yet, against words that were refused | only as Save's reason, far from the field | said and marked as a refusal is | a field says one of three | – |
 | `entry` | one of several fields that can go | `field` beside a button, in the form | its one button is named by what it removes | it has both | the form's row with "Remove" in words |
@@ -295,22 +295,21 @@ No old token stays beside a new one: each step moves every use.
 ## 10. Whose rules these are
 
 The ramp through the colour at 30%, the 15° turn of hue, the walk along the ramp only as far as contrast asks, quiet tones in
-proportion to their distance from white, the 1.2 scale, the dashed rule and the diamond are from
+proportion to their distance from white, the 1.2 scale, the rule of capsules and the diamond are from
 [typst-design](https://github.com/bmabsout/typst-design) (MIT, © 2026 Bassel El Mabsout). The rules are written again here in
 Rust, and their numbers are written by Typst from that repository (§11). No crate depends on it.
 
-The looks depart from it in two things. Notes on a tone need Lc 60 and not 75: they are short and stand beside words that
-pass 75. The dashed rule has square dashes 4 px long, 8 px from one to the next, where typst-design has capsules 6 pt long,
-9 pt from one to the next. §11 ends the second departure.
+The looks depart from it in one thing. Notes on a tone need Lc 60 and not 75: they are short and stand beside words that
+pass 75.
 
 ## 11. What the look learns from its original
 
-Status: designed, drawn and accepted. Steps 1 to 3 of its order are built, step 4 is not. The pictures are
+Status: built. The pictures are
 drawings: the pages as they were before step 2, with a stylesheet laid over them.
 
 The rules of §10 were read from a Typst package. Its author has since set a web page with it,
 [resume_typst](https://github.com/bmabsout/resume_typst) (branch `one-source`, `src/design/page.typ` and `page.css`),
-and that page settles things that the package leaves open. Beside it `WARM` is paler where it should be firm, and busier
+and that page settles things that the package leaves open. Beside it `WARM` was paler where it should be firm, and busier
 where it should be quiet.
 
 ### Drawn
@@ -358,10 +357,12 @@ either of them today, so there is no role to change and none is added.
 A part that a rule makes worse keeps what it has. Four rules were drawn as the page has them, and changed.
 
 - **The capsules do not stand between rows.** [The first drawing][first-round] (left; its sans is a
-  fallback, because the typeface came late) had them there, as the dashes are now. Under a bar they read as a second
+  fallback, because the typeface came late) had them there, as the dashes were. Under a bar they read as a second
   bar, and in a list of short names they were louder than the names. On the page they stand under section titles alone,
   where they say "here begins". Between rows space is enough. The rule under a page's head goes too, because the first
-  section draws its own. So a page that is one list has no rule. This is the largest change that a person will see.
+  section draws its own. So a page that is one list has no rule. This is the largest change that a person sees. Without the
+  rule, the text of a row that is open stood too near to the title of the next row, so it has 16 px under it where
+  it had 8, in both looks.
 - **On a phone, when is the first thing on the facts' line**, in its own voice. On the page it has a line of its own
   there. In a list that made every dated row one line taller and told nothing more.
 - **The diamond never ends a line.** One at the end of a line was noise where each fact has its own line, and it made a
@@ -369,7 +370,7 @@ A part that a rule makes worse keeps what it has. Four rules were drawn as the p
 - **The diamond keeps its corner.** At this size the page's rounder corner made it a circle.
 
 A measured row keeps the `read` voice for its name. There the number and its bar lead, and a bold name fought them. Its
-bar and the line of `steps` name `title` today and would turn to ink, so they take `heading`.
+bar and the line of `steps` named `title` and would have turned to ink, so they take `heading`.
 
 **The strong tone has to be let through.** `readable` takes chroma away from any tone that must read as body text, and a
 section's title must. It would turn `#6a001a` into `#5a0020`. The strong tone reads on every paper as it is (Lc 92 on
@@ -441,7 +442,7 @@ still does not compile.
 | | Which | Who has it |
 |---|---|---|
 | chosen there | the table above | typst-design |
-| chosen there or on the page, without a name | the weights 600 and 700, the 0.02 em of a when, the capsule (step 4) | a constant here, which names beside it the line that it follows |
+| chosen there or on the page, without a name | the weights 600 and 700, the 0.02 em of a when, the capsule | a constant here, or in `components.css` for the capsule, which names beside it the rule that it follows |
 | chosen here | the two papers, the typefaces, the body's size, the unit, the corners, `Group`, the diamond's shape, `hang` | a `Look` |
 | derived | every tone, every size, every walk to a tone that reads | nobody. The table of tones is an answer to compare with, and no look reads it |
 
@@ -512,7 +513,7 @@ are called "item: with a time".
 | `when`, the voice | how a point in time is set | no: a date was a fact, and the talk had its own `.when` in the note's voice | reads as a note does, on every ground | a face without the weight does not compile | the talk's own rule; `Naming` as a name |
 | `Time` | the one time that a thing has | `Moment`, for an instant; words had no type | at every width it is drawn once | one place, so never two; no link in it | the date as the first of the facts |
 | `hang` | how far what is said of a thing stands in from its name | no | it is under `apart`, so it never reads as a level of a tree | two values, not a length | – |
-| `Marks` | the marks of a look | `Between` | every choice gives every token | closed | `Between`, `--head-rule`, `--head-gap`, the rule under a page's head |
+| `Marks` | the marks of a look | `Between` | every choice gives every token | closed | `Between`, the six tokens of the rule and of the head, the rule under a page's head |
 | the shared numbers | what typst-design chose | written twice | below | written by Typst, and compared by a check | `STRONG`, `TURN`, the colour `0.335, 0.134, 14`, three tones, the needs, which were literals here |
 
 `Titles` says "coloured" or "ink" for the names of a page and of a group together. It keeps its name and speaks for
@@ -531,7 +532,8 @@ Those of §2 to §7 stay. New:
   look can be given. Cutting a channel off can turn the hue: the strong tone of the maroon ramp turns towards red, and
   that is the colour of the page. In `PLAIN` the main act (lightness 0.52) turns by half a degree. A darker blue turns
   towards violet, by 6° at 0.45, which a held act has, and by 11° at 0.34, which no part of `PLAIN` shows.
-- A rule begins and ends on a whole capsule, at every width from 320 to 1280 points. Tried in the browser.
+- A rule begins and ends on a whole capsule, at every width: its mask repeats `round`, which fits a whole number of them.
+  Looked at in the browser at every width from 320 to 1280 points, by hand.
 - No line begins with a diamond, at every width from 320 to 1280 points. Tried in the browser.
 - A when that fits its line never breaks, and is on the title's line or under it, never over it. Tried at the same
   widths.
@@ -539,7 +541,7 @@ Those of §2 to §7 stay. New:
 ### What the person sees
 
 Nothing that is tapped, typed or waited for changes what it does or how it answers. A row that opens must stay 44 points
-tall or more without the rule; step 4 tries that in the browser.
+tall or more without the rule. In the gallery the shortest is 44 px tall at 320, 390 and 1280 px.
 
 - A list is a column of bold names with space between them. The eye runs down the names, because what is said of each
   stands in from them. "The lemon tree moved to the balcony" takes one line of a phone where it took two.
@@ -553,7 +555,8 @@ tall or more without the rule; step 4 tries that in the browser.
 What a person learns gets simpler: one mark for the start of a section, one voice for time, no colour on a page's title.
 The author of a page has one more word to know, `when`.
 
-The code gets longer. Three tokens go (`--title`, `--head-rule`, `--head-gap`), with the talk's own rule for a date and
+The code gets longer. Seven tokens go (`--title`; `--head-rule`, `--head-gap`; `--rule-drawn`, `--rule-repeat`,
+`--rule-height`, `--rule-past`) and two come for the rules (`--heading-rule`, `--row-rule`). The talk's own rule for a date goes too, and
 the second copy of each number. In their place come the tokens of the `when` voice and of the hang, the type `Time`, the
 item's second arrangement, and a Typst file with the command that runs it. The gain is not in length: a date is told
 apart by its type, and a number is changed in one place.
@@ -566,7 +569,7 @@ apart by its type, and a number is changed in one place.
 3. **When, the entry's title and its hang (done)**: the voice, `Title::when`, the new cut of the serif. The viewer's rows and
    the gallery's examples gave a date as a fact, and they moved. The talk and the board draw an instant by itself, and
    got the voice with it.
-4. **The rule and the diamond**: `Marks`, the capsules under a section's title, no rule between open rows.
+4. **The rule and the diamond (done)**: `Marks`, the capsules under a section's title, no rule between open rows.
 
 Each of steps 2 to 4 is a pull request of its own. Each step moves every use and deletes the old value.
 

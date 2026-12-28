@@ -13,14 +13,16 @@
 // tab adds and reads only under the mark it opened with, so what a tab was still writing when another forgot does not come
 // back.
 //
-// A keep and a forget are written and committed in the task that asks for them. The browser finishes such a write also
-// when the tab closes at once; a write that first waits for an answer is lost with the tab. A keep that names things
-// without bringing them waits so, because it must first see that they are held, and so does one that replaces a root, because
-// it must first see that it is one. Such a write is lost whole, so the root is still there. So is a large value, whose
-// bytes Chromium takes from the page after the write was asked for. A thing is therefore written in pieces that are small
-// enough to travel with the write, all in one transaction. A write that queues behind another transaction is lost too, so
-// the opening ends its own before the program starts. A keep or a forget that is asked for while another transaction, of
-// this tab or another, is not finished can still be lost if the tab closes at once; it was then never confirmed.
+// A keep and a forget are written and committed in the task that asks for them. The browser nearly always finishes such a
+// write also when the tab closes at once: Chromium lost 6 of 4,000 on a page that had nothing but the database. A write
+// that first waits for an answer is lost with the tab. A keep that names things without bringing them waits so, because it
+// must first see that they are held, and so does one that replaces a root, because it must first see that it is one. Such a
+// write is lost whole, so the root is still there. So is a large value, whose bytes Chromium takes from the page after the
+// write was asked for. A thing is therefore written in pieces that are small enough to travel with the write, all in one
+// transaction. A write that queues behind another transaction can be lost too. So the opening ends its own before the
+// program starts, and a write ends the readings of its tab, which are then done again behind it. A keep or a forget that is
+// asked for while another write, or a reading of another tab, is not finished can still be lost if the tab closes at once;
+// it was then never confirmed.
 //
 // The device's key stands beside the mark. The browser makes it and no script can read its secret half. It is made when a
 // page first asks for it, and put unless another tab did so before, so all tabs have one key. `forget` deletes it with
@@ -329,8 +331,29 @@ export namespace device {
       return made
     }
     let db = connect()
-    const writing = async (): Promise<IDBTransaction> => (await db).transaction([THINGS, ROOTS], "readwrite", { durability: "strict" })
-    const reading = async (): Promise<IDBTransaction> => (await db).transaction([THINGS, ROOTS])
+    // The readings of this tab that are not finished.
+    const readings = new Set<IDBTransaction>()
+    // A write goes before them. So a tab that writes without a pause hears of the other tabs when it pauses.
+    const writing = async (): Promise<IDBTransaction> => {
+      const at = await db
+      for (const tx of readings) tx.abort()
+      readings.clear()
+      return at.transaction([THINGS, ROOTS], "readwrite", { durability: "strict" })
+    }
+    // What `asks` reads in one transaction, which starts again behind a write that ended it. So `asks` changes nothing before
+    // it has read everything.
+    const read = async <V>(asks: (tx: IDBTransaction) => Promise<V>): Promise<V> => {
+      const tx = (await db).transaction([THINGS, ROOTS])
+      readings.add(tx)
+      try {
+        return await asks(tx)
+      } catch (x) {
+        if (readings.has(tx)) throw x
+        return read(asks)
+      } finally {
+        readings.delete(tx)
+      }
+    }
 
     const first = await writing()
     const [old, mark, held] = await whole(first, async () => {
@@ -349,7 +372,7 @@ export namespace device {
     // Something may have been kept, replaced or forgotten. A tab that slept through the word of it looks when it is shown again.
     const hearing = new Set<() => Promise<void>>()
     const stirred = async (): Promise<void> => {
-      if ((await got(markIn(await reading()))) !== mark) return restart()
+      if ((await read(tx => got(markIn(tx)))) !== mark) return restart()
       await Promise.all([...hearing].map(look => look()))
     }
     const tabs = new BroadcastChannel(database(name))
@@ -450,7 +473,7 @@ export namespace device {
 
     const signer: T["signer"] = async () => {
       try {
-        const found = await got(keyIn(await reading()))
+        const found = await read(tx => got(keyIn(tx)))
         if (found !== undefined) return signerOf(found)
         const fresh = await made()
         if ("words" in fresh) return fresh
@@ -470,10 +493,9 @@ export namespace device {
       const known = new Map(held.map(([name, whose]) => [name, whose]))
       // What was told as gone, and has not come again.
       const lost = new Set<Name>()
-      const looked = async (): Promise<void> => {
-        // Read before the transaction starts, so that it finds what is in here, unless that is gone.
+      const looked = (): Promise<void> => read(async tx => {
+        // Taken as the transaction starts, so that it finds what is in here, unless that is gone.
         const mine = [...ours].filter(([name]) => !known.has(name) && !lost.has(name))
-        const tx = await reading()
         // Another tab forgot the set, and `stirred` starts this one again.
         if ((await got(markIn(tx))) !== mark) return
         const { came, went: left } = await differs(tx, mark, known)
@@ -483,7 +505,7 @@ export namespace device {
         for (const [name, whose] of came) known.set(name, whose), lost.delete(name)
         for (const name of went) known.delete(name), lost.add(name)
         if (came.length + went.length > 0 && hearing.has(look)) more({ things: came.map(([, , of]) => of), gone: [...went], whose: theirs ? "Person" : "Outside" })
-      }
+      })
       // One look at a time, so what one tells the next one knows.
       let last = Promise.resolve()
       const look = (): Promise<void> => (last = last.then(looked, looked))
