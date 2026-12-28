@@ -309,6 +309,29 @@
 
         checks = {
           inherit catalogue;
+          # This workspace, and the same one with other revisions of what it takes from git, have one registry layer: a new
+          # revision compiles no crate of a registry. Evaluating it is the check. Each other revision is fetched as the present one.
+          new-revision =
+            let
+              present = lib.unique (lib.concatMap (p: lib.optional (lib.hasPrefix "git+" (p.source or "")) (lib.last (lib.splitString "#" p.source)))
+                (lib.importTOML ./Cargo.lock).package);
+              other = map (builtins.hashString "sha1") present;
+              artifacts = given: (import ./nix/layers.nix ({ inherit lib pkgs craneLib; } // given) rustSrc).cargoArtifacts {
+                build = "cargo build";
+                args = { pname = "new-revision"; version = "0"; };
+              };
+              now = artifacts { };
+              after = artifacts {
+                read = path: lib.replaceStrings present other (lib.readFile path);
+                craneLib = craneLib.overrideScope (_: prev: {
+                  downloadCargoPackageFromGit = git: prev.downloadCargoPackageFromGit (git // { rev = lib.replaceStrings other present git.rev; });
+                });
+              };
+            in
+            lib.throwIf (now.drvPath == after.drvPath) "The git layer does not depend on the revisions in Cargo.lock, so this check compares nothing."
+              (lib.throwIf (now.cargoArtifacts.drvPath != after.cargoArtifacts.drvPath)
+                "The registry layer depends on the revision of a git source, so each new revision compiles all of it again: see nix/layers.nix."
+                pkgs.emptyFile);
           typst-design = pkgs.runCommand "typst-design-is-current" { } ''
             diff -u ${./crates/components/src/typst_design.rs} ${typstDesign} || { echo "Run: nix run .#typst-design" >&2; exit 1; }
             touch $out
