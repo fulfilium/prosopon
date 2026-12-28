@@ -124,7 +124,10 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   sentence in forms, the longest first: the bar shows the first that fits, and a screen reader hears the longest.
   `News::Quiet` is a small mark. A press on the middle opens or shuts the panel, a `Sheet` at `Edge::Head`, and does
   nothing else. `with_tabs` puts the app's tabs between the way back and the middle in a wide window, and in a row of
-  their own in a narrow one. The width of the window alone says where each part stands.
+  their own in a narrow one. The width of the window alone says where each part stands. `saying(sentence)` hangs one
+  sentence under the bar, for news that somebody who reads the page would miss in the middle. It covers the page's first
+  lines and moves none of them: the page has room for it at its top, and one scroll up shows them. A press on it opens
+  the panel. The app says when it is over, and gives `None` then.
 - `page(title, bar, body)` is the frame of a page. `Back::To(label, go)` is its way back, whose link returns to the
   place as the person left it (`sources.address`), and `.beside(label, go)` puts one act at the other end of the same
   line. `Body::Acting(node, label, act)` gives the page its one main act: `Ok(go)` when it can be done, `Err(why)`

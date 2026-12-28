@@ -2395,18 +2395,17 @@ body:has(#view.tiled) {
 }
 
 /* The bar of an app over its page (`Topline`). It stays at the head of the window, and its hairline takes no height. A
-   page to write on ends at the foot of the window under it too. */
+   page to write on ends at the foot of the window under it too. The page begins with the room of a sentence that comes
+   over it (`floor.ts`), and is as much higher than the window, so that a short one scrolls by the room. */
 .topped {
   display: flex;
   flex-direction: column;
-}
-
-.topped:has(> .writing) {
-  min-height: calc(100dvh - var(--room, 0px));
+  min-height: calc(100dvh - var(--room, 0px) + var(--head-room, 0px));
 }
 
 .topped > .shell {
   width: 100%;
+  margin-top: var(--head-room, 0px);
 }
 
 .topped > .shell.writing {
@@ -2438,6 +2437,30 @@ body:has(#view.tiled) {
   margin-inline: auto;
 }
 
+/* A sentence that comes by itself hangs under the bar and takes no room in it. All of its strip can be pressed, and its
+   words stand in the bar's column. */
+.topline > .topline-says {
+  position: absolute;
+  inset: 100% 0 auto;
+  max-width: none;
+  padding-inline: 0;
+}
+
+.topline-says > .fold {
+  gap: var(--s-with);
+  min-height: var(--tap);
+  padding: var(--s-with) max(env(safe-area-inset-left), env(safe-area-inset-right), var(--gutter) + max(0px, (100% - var(--wide)) / 2));
+  background: var(--ground);
+  color: var(--ink);
+  box-shadow: inset 0 -1px 0 var(--edge);
+  text-align: start;
+}
+
+.topline-words {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 /* The way back, the middle and the act each have a column that depends on the window's width alone, so none of them
    moves for what another holds. Words too long for a column end in an ellipsis. */
 .topline-line {
@@ -2448,7 +2471,7 @@ body:has(#view.tiled) {
   padding-block: var(--s-near);
 }
 
-/* An end stands as high as its row, so it does not move when it is filled (`still.ts` drops a press after a move). */
+/* An end stands as high as its row, so it does not move when it is filled (`stay.ts` drops a press after a move). */
 :is(.topline-way, .topline-act) {
   align-self: stretch;
   align-content: center;
@@ -2551,8 +2574,11 @@ body:has(#view.tiled) {
 
 /* A wide window has the app's tabs on the line, and the middle stays about over the middle of its panel. */
 @media (min-width: 56rem) {
-  .topline > .topline-line {
+  .topline > :is(.topline-line, .topline-says) {
     --wide: 64rem;
+  }
+
+  .topline-line {
     grid-template: "way tabs news act" auto / minmax(0, 1fr) minmax(0, 1fr) 30% minmax(0, 2fr);
   }
 

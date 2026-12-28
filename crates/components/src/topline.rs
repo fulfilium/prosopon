@@ -1,6 +1,6 @@
 use std::fmt::Display;
 
-use partnames::Attr::{Class, Data};
+use partnames::Attr::{Class, Data, Role};
 use partnames::node::{Never, el};
 use partnames::{Node, Tag, view};
 
@@ -65,6 +65,7 @@ pub struct Topline<A> {
     fold: Fold,
     flip: A,
     tabs: Option<Node<A>>,
+    sentence: Option<String>,
 }
 
 impl<A: Clone + 'static> Topline<A> {
@@ -89,6 +90,7 @@ impl<A: Clone + 'static> Topline<A> {
             fold,
             flip,
             tabs: None,
+            sentence: None,
         }
     }
 
@@ -96,6 +98,15 @@ impl<A: Clone + 'static> Topline<A> {
     #[must_use]
     pub fn with_tabs(mut self, tabs: Node<A>) -> Self {
         self.tabs = Some(tabs);
+        self
+    }
+
+    /// What comes by itself under the bar, until the person has read it: for news that somebody who reads the page would
+    /// miss in the middle. A press on it opens the panel. No line of the page moves as it comes or goes, and it is not
+    /// drawn while the panel is open.
+    #[must_use]
+    pub fn saying(mut self, sentence: Option<String>) -> Self {
+        self.sentence = sentence;
         self
     }
 
@@ -121,6 +132,16 @@ impl<A: Clone + 'static> Topline<A> {
             .button("tap fold news", self.flip.clone())
             .child(shows.nodes())
             .node();
+        let sentence = match self.fold {
+            Fold::Shut => self.sentence,
+            Fold::Open => None,
+        };
+        let sentence = sentence.map(|words| {
+            Disclosure::new(words.as_str(), self.fold, &body_id)
+                .button("tap fold", self.flip.clone())
+                .child(vec![view! { Span "topline-words" [words] }, chevron()])
+                .node()
+        });
         let words = self.news.longest();
         let panel = Sheet::new(
             self.layer,
@@ -141,6 +162,8 @@ impl<A: Clone + 'static> Topline<A> {
                     view! { Div "topline-act" [beside] },
                 ] },
                 stays,
+                // A screen reader hears what comes into a region that stood there before.
+                view! { Div "topline-says" {Data("head") => "", Role => "status"} [sentence] },
             ]
         };
         let page = el(Tag::Section).set(Class, class).child(rest).node();
@@ -209,6 +232,18 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
             (
                 "said, with tabs",
                 topped(said(), more(back("Talks")), Some(tabs())),
+            ),
+            (
+                "said by itself",
+                Topline::new(LayerId("panel"), said(), Fold::Shut, ())
+                    .saying(Some(
+                        "Lunch on Friday? was not sent. Grace is away.".to_owned(),
+                    ))
+                    .over(
+                        "grace",
+                        Shell::new("Grace", more(back("Talks")), crate::label("Hello Ada")),
+                        || crate::label("Ada, Bo and Eve"),
+                    ),
             ),
         ],
     )

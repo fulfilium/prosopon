@@ -48,6 +48,14 @@ export namespace layers {
     else if (before instanceof HTMLElement) before.focus({ preventScroll: true })
   }
 
+  // What had the focus as a layer came. A key can press a control that goes as the layer comes, as the sentence under a
+  // bar does (`Topline`): then it is the control that stays and names a region of the layer.
+  const from = (root: HTMLElement, hand: boolean): Element | null => {
+    const at = document.activeElement
+    if (hand || at !== document.body) return at
+    return [...document.querySelectorAll("[aria-controls]")].find(e => root.querySelector(`#${CSS.escape(e.getAttribute("aria-controls") ?? "")}`) !== null) ?? at
+  }
+
   // What stands at an edge of the window and is in no layer. As in `floor.ts`, a tile's head is not the window's, and the
   // window's foot is that of every tile too.
   const stands = (edge: "[data-head]" | "[data-foot]"): readonly HTMLElement[] =>
@@ -99,7 +107,7 @@ export namespace layers {
       }
       for (const [layer, root] of present) {
         if (up.has(layer)) continue
-        up.set(layer, document.activeElement)
+        up.set(layer, from(root, hand))
         stay.stands(root)
         step({ type: "Opened", layer, opener: opening(root) })
         // The head takes the focus and stays at its top; a layer that put it in a field of its own already has it.

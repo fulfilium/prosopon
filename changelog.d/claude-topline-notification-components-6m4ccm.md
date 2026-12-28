@@ -10,3 +10,7 @@
 - The recipes example says a refused change in that bar on every page of the tab it was made in, until a reload. A refused removal can be made again or given up there. The rows for refused recipes at the top of the list are gone.
 - A press just after a scroll counts. A bar that stays in view was taken for one that had moved, and presses under it were dropped for 500 ms.
 - A press on the button of a panel under the bar leaves the focus where it is, so a second press gives a field its focus and its caret back.
+- Breaking, for a page that calls the browser's part `stay` itself: `stay.install(spec)` and `stay.Moved` are gone, and with them `still.guarded`. To upgrade, ONE way: delete the call. A page that `run.ts` draws needs nothing in its place, and a page that draws itself tells `still.noted` its look before and after it draws, as `web/src/hosts/main.ts` does.
+- A press in the first 500 ms after something came or moved under it does nothing, on every page, in every layer and on every kind of control. Before, only a control that had moved was held back, and only on some of them. A keyboard's press always counts.
+- A bar can say one sentence by itself under it, over the page: `Topline::saying`. No line of the page moves as it comes or goes, and a press on it opens the panel.
+- The recipes example says a refused change in such a sentence, with the recipe's title and the store's words, until the panel is opened.

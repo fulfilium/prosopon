@@ -81,18 +81,21 @@ export namespace scroll {
   export const view = (box: Element): View => (page(box) ? { top: 0, bottom: tall() } : box.getBoundingClientRect())
   const shownAt = (b: Element, n: Element): number => n.getBoundingClientRect().top - top(b)
   const offsetOf = (b: Element, n: Element): number => shownAt(b, n) + b.scrollTop
+  // How far the page is scrolled, less the room at its head (`floor.ts`), which is scrolled away as it comes. So a page at
+  // its top is at 0, with a sentence over it or without.
+  export const at = (box: Element): number => box.scrollTop - published(box, "--head-room")
   // Where a page stood as the reader left it: how far its own top was above the top of its scroll box. So what stands over
   // the page (an application's notice) may come or go while the reader is away, and the line they read is where it was.
   // `Top` is a box at its top, which is put back so: a number there would be less than nothing by what stands over the
   // page, and would scroll past what has come there since.
   export type Stood = "Top" | number
   // A box that is its own page is above its content by what it has scrolled.
-  const risen = (page: Element, box: Element): number => (page === box ? box.scrollTop : -shownAt(box, page))
-  export const stood = (page: Element, box: Element): Stood => (box.scrollTop === 0 ? "Top" : risen(page, box))
+  const risen = (page: Element, box: Element): number => (page === box ? box.scrollTop : -shownAt(box, page)) - published(box, "--head-room")
+  export const stood = (page: Element, box: Element): Stood => (at(box) <= 0 ? "Top" : risen(page, box))
   export const stand = (page: Element, box: Element, at: Stood): void =>
     box.scrollTo({ top: at === "Top" ? 0 : box.scrollTop + at - risen(page, box), behavior: "instant" })
   const nodeOf = (root: Element, field: string): Element | null => root.querySelector(`[data-field="${CSS.escape(field)}"]`)
-  const published = (box: Element, name: "--head" | "--floor"): number => (box instanceof HTMLElement ? parseFloat(box.style.getPropertyValue(name)) || 0 : 0)
+  const published = (box: Element, name: "--head" | "--head-room" | "--floor"): number => (box instanceof HTMLElement ? parseFloat(box.style.getPropertyValue(name)) || 0 : 0)
   // How far down the box is covered from its top: by its head (`floor.ts`), and on the page's own box by a header of the
   // application's, as far as that one still shows.
   const covered = (box: Element): number => {

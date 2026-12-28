@@ -6,8 +6,8 @@ import scroll from "./scroll"
 import stay from "./stay"
 
 export namespace still {
-  // `offset` is where the element stands on the content it scrolls with, which only a patch moves, except where it sticks to
-  // an edge; `top` is where it shows.
+  // `offset` is where the element stands on the content it scrolls with, less the room at its head (`scroll.at`): only a
+  // patch moves it, except where it sticks to an edge. `top` is where it shows.
   export type Seen = { readonly node: Element; readonly top: number; readonly offset: number }
 
   type Id = (n: Node) => number | undefined
@@ -25,7 +25,7 @@ export namespace still {
         walk(node, view, by + node.scrollTop)
       }
     }
-    walk(root, scroll.open(box), box.scrollTop)
+    walk(root, scroll.open(box), scroll.at(box))
     return out
   }
 
@@ -49,7 +49,7 @@ export namespace still {
   // One look at a page: how far it was scrolled, what of it was in view, and its layers.
   export type Look = { readonly at: number; readonly shown: readonly Seen[]; readonly layers: readonly Seen[] }
   export const look = (box: Element, root: Element, layer: Element | null, idOf: Id): Look => ({
-    at: box.scrollTop,
+    at: scroll.at(box),
     shown: seen(box, root, idOf),
     layers: layer === null ? [] : layered(layer, idOf),
   })
