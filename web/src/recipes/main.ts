@@ -1,6 +1,6 @@
 // The recipe box's page: the framework's host over the box's program (`crates/prosopon-recipes`) and over the store of
-// record. Each tab has a store of its own, which holds the invented recipes when it opens. This device keeps what the person
-// writes, and the page sends the store what it lacks, as it would send it to a server that lost it.
+// record. Each tab has its own store, which opens with invented recipes. This device keeps what the person writes,
+// and the page sends the store what it lacks, as to a server that lost it.
 
 import device from "../prosopon/device"
 import line from "../prosopon/line"
@@ -11,7 +11,6 @@ import type { Keeping } from "../wire/generated/prosopon"
 import type { Source } from "../wire/generated/viewtree"
 import init, { RecipesOffice, RecipesPage, RecipesSheets } from "./recipes.js"
 
-// Who is signed in.
 const PERSON = "ada"
 const [kept] = await Promise.all([device.open(`recipe-box-${PERSON}`), init({ module_or_path: new URL("./recipes_bg.wasm", import.meta.url) })])
 
