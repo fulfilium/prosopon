@@ -48,7 +48,7 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   and `reconcile` drops the folds whose key went.
 - `unfolds(disclosure)` draws a `Disclosure` as an item of a list, a title over its facts. `.lead(control)` puts a control
   at its leading edge (of a checkbox only the box is drawn, so its label names what it ticks), `.fact(key, line)` adds a
-  line under the title, words or a drawn node, `.foot(controls)` adds controls under the facts, and `.draw(flip, body)`
+  line under the title, words or a drawn node, `.when(time)` puts its time on the first of these lines, `.foot(controls)` adds controls under the facts, and `.draw(flip, body)`
   draws it. A shut title ends after three lines, and a chevron at its end says which way a tap goes. It is a row of `rows`.
 - `sentence(telling, words)` is a paragraph, `sentence(Telling::Read, ["Belongs to ".into(), link("Ada", address), ".".into()])`:
   words that stand by themselves. `Telling` says how it is told: `Read` in the type of a page's words, `Note` in the small type of
@@ -58,8 +58,10 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   `--tap`, as is each line that holds one, and the other lines stand as close as their type has them. A link stays on one
   line where it fits, and keeps the comma after it.
 - `Title` is a thing's name over a run of facts, which `page` and `item` both take, so a recipe has one head in its list
-  and on its page. `.facts(run)` takes the facts one by one and the look draws the mark between them. `.under(mark)` says
-  how the thing's last write stands: "Not saved yet. Still trying." or the store's refusal, in the place of the facts.
+  and on its page. `.facts(run)` takes the facts one by one and the look draws the mark between them. `.when(time)` says
+  when it is or was, an instant or words such as "since May" (`Time`): it stands before the facts, and on a wide list at the
+  end of the title's line. `.under(mark)` says how the thing's last write stands: "Not saved yet. Still trying." or the
+  store's refusal, in the place of the time and the facts.
 - `item(name).measured(words, share)` gives an item its number: the words at its end and a bar on a scale from none to all.
   A share still to come (`Loading`) holds the bar's room empty, and one that will not come (`Error`) holds none;
   neither is the bar of none. `Places` puts more on the same scale, one
@@ -116,6 +118,13 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   go past `0.4` of its height, or flicked down, it is asked to shut), and leaves as a picture when it is gone
   (`leaving.ts`). `Seat` is its place in `Layers`: Escape is `Dismiss`. Its answers are `Became(Fold)`, and on
   shutting `Focus(opener)`.
+- `Topline` is the one bar of a whole app, always in view: the page's way back, what the app says, and the page's act.
+  `Topline::new(layer, news, fold, flip).over(place, shell, inside)` draws a page, which is then a `Shell::new(title,
+  bar, body)`, under it, and the bar takes the page's two ends and the title of a page to write on. `News::Said` is one
+  sentence in forms, the longest first: the bar shows the first that fits, and a screen reader hears the longest.
+  `News::Quiet` is a small mark. A press on the middle opens or shuts the panel, a `Sheet` at `Edge::Head`, and does
+  nothing else. `with_tabs` puts the app's tabs between the way back and the middle in a wide window, and in a row of
+  their own in a narrow one. The width of the window alone says where each part stands.
 - `page(title, bar, body)` is the frame of a page. `Back::To(label, go)` is its way back, whose link returns to the
   place as the person left it (`sources.address`), and `.beside(label, go)` puts one act at the other end of the same
   line. `Body::Acting(node, label, act)` gives the page its one main act: `Ok(go)` when it can be done, `Err(why)`

@@ -92,8 +92,8 @@ handles it. At phone width (390 pt) the person sees:
 | undone | an act that removes a row is followed by a toast at the foot, "Removed. Undo", for 5 s; a change in place has its own press as its undo | shown only where the act removes |
 
 So for nearly every act the person sees one thing: the tap took. Only a refusal or a loss speaks.
-"Still trying" comes unasked and stays on its one line, so no row moves under a person who is
-reading. A refusal answers the person's own write and is read whole, so it may push the rows
+"Still trying" comes unasked and takes one line in place of the facts, so a row with one line of
+facts does not move under a person who is reading. A row without facts grows by the line. A refusal answers the person's own write and is read whole, so it may push the rows
 under it down.
 
 **Motion** is the browser's. A view says what is there, and the CSS says how it comes and goes: a part that is drawn
@@ -189,7 +189,8 @@ page author writes a name, not a lens.
   monoid: `[]` is the unit, and `a ++ b` puts `b` over `a`. Escape and the scrim close the top
   layer, and focus returns to its opener (`layers::Opener`). A sheet at the head of the window
   leaves the bar and what stands at the foot free to press and to Tab to, and is still the one top
-  layer: what is free is read from its edge, and the stack does not know it. Each layer's open-or-closed is a
+  layer: what is free is read from its edge, and the stack does not know it. The bar of a whole app
+  (`Topline`) opens such a sheet from its middle. Each layer's open-or-closed is a
   prism's case in the state, so the stack is a reading of the state. Today there are two
   (`components::Layers` and `components::stack::Stack`); one goes (§8).
 - **Identity and map**: `id` draws and takes nothing, and `map` renames acts. `Node::map` and
@@ -308,6 +309,7 @@ embedding fail to compile.
 | `Fold`, `Folds` | yes: open or closed | a prism's case, keyed for `Folds` | a `clocked::Part`: close |
 | `Disclosure` | its `Fold` | structure: `disclosure(State::x, header, body: Node<A>)` | a leaf taking `Vec<Node<Never>>`: **wrong kind** |
 | `Sheet` | its `Fold` | structure: a layer over a body | a value whose `drawn(flip, body)` draws the layer: right |
+| `Topline` | the `Fold` of its panel | structure: a function from a page to the page under the app's bar | a value whose `over(place, shell, inside)` draws both: right |
 | `Layers` | the layer order | the layers monoid | a structure over parts: right |
 | `Stack` | the layer order, kept by the browser | the same monoid | a stack of names; the page draws each name by hand: **wrong kind**, and a second `Layers` |
 
@@ -343,10 +345,10 @@ read. Each case's cost is held down by the diagnostic of §3.6.
 | Kind | Tokens |
 |---|---|
 | grounds | `--ground`, `--raised`, `--sheet`, `--fill`, `--chosen`, `--scrim` |
-| words | `--ink`, `--note`, `--title`, `--heading`, `--act`, `--on-main`, `--danger` |
+| words | `--ink`, `--note`, `--heading`, `--act`, `--on-main`, `--danger` |
 | the main act, lines | `--main`, `--main-held`; `--rule`, `--edge` |
-| type, each a whole `font` | `--t-title`, `--t-layer`, `--t-heading` (each with a `-tracking` and a `-case`), `--t-item`, `--t-read`, `--t-control`, `--t-strong`, `--t-note`, `--t-code` |
-| space | `--s-near`, `--s-with`, `--s-apart`, `--s-section`, `--gutter` (a page's and a sheet's sides), `--tap` (44 px) |
+| type, each a whole `font` | `--t-title`, `--t-layer`, `--t-heading`, `--t-when` (each with a `-tracking`, a `-case` and a `-variant`), `--t-item`, `--t-read`, `--t-control`, `--t-strong`, `--t-note`, `--t-code` |
+| space | `--s-near`, `--s-with`, `--s-apart`, `--s-section`, `--gutter` (a page's and a sheet's sides), `--tap` (44 px), `--hang` (how far what is said of an item stands in from its title) |
 | lists | `--head-rule` and `--head-gap`, the rule under a page's head and the room after it, in a look whose lists stand on no ground |
 | shape, layer | `--r-control`, `--r-sheet`, `--r-bubble`, `--r-round`, `--z-foot`, `--z-sheet`, `--z-toast` |
 | motion | `--m-answer` (120 ms), `--m-leave` (180 ms), `--m-enter` (270 ms), `--m-toast` (5 s); `--c-enter`, `--c-leave` |
@@ -746,7 +748,7 @@ No part was missing: the page put no "missing:" label. What it lacked, most need
 4. A shared part for a map of records (the schema's body, `Part`, `Recorded`, `Folded`).
 5. A `HostedPage` for a page whose only ask is one of its own writes.
 6. A list that does not put the next row's press under the finger when a row leaves. The library already drops a press
-   on a control that moved in the last 500 ms (`web/src/prosopon/stay.ts`), so such a row takes no second tap; the
+   on a control that moved in the window in the last 500 ms (`web/src/prosopon/stay.ts`), so such a row takes no second tap; the
    catalogue does not say it.
 
 At phone width the clear cross of a search field was under 44 px. Done: its target is 44 px square.

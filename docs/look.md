@@ -37,7 +37,7 @@ exactly that colour, and the value there is called the **strong** tone. A look i
 
 | Scale | base | ratio | positions |
 |---|---|---|---|
-| type | the body size | 1.2 (chosen) | note −1, body 0, item ½, title 3 to 5 (chosen), a layer's title two steps under it |
+| type | the body size | 1.2 (chosen) | note −1, body 0, item 0 to 1 (chosen), title 3 to 5 (chosen), a layer's title two steps under it |
 | space | one unit, 4 px | 2 | near 0, with 1, apart 2, section 3 |
 | time | one beat, 120 ms | 1.5 | answer 0, leave 1, enter 2 |
 
@@ -69,7 +69,7 @@ A tone that a screen cannot show has each channel cut off, as Typst does it, so 
 | `fill` | a thing at rest that can be pressed; what the other person said | the paper's own hue, 0.06 away (0.08 dark) |
 | `chosen` | what this person did: chose, ticked, said | the ramp, 0.09 away (0.13 dark) |
 | `ink`, `note` | words; words beside them | the paper's hue, almost grey |
-| `title`, `heading` | the names of a page and of a group | the strong tone by day and a light tone of the ramp by night, or `ink`: the look chooses |
+| `heading` | the name of a group. That of a page is `ink` | the strong tone by day and a light tone of the ramp by night, or `ink`: the look chooses |
 | `act` | the words of anything that can be pressed | the ramp, or `ink` |
 | `main`, `on-main` | the one main act | the strong tone, darker only as far as its words ask, then lighter until it stands 3:1 off its page |
 | `main-held` | the main act under a finger | the same ramp, 0.07 darker |
@@ -85,7 +85,7 @@ the four needs are those of typst-design:
 |---|---|---|---|---|
 | small | 90 | 7 | `ink` | |
 | body | 75 | 7 | `note`, `heading`, `danger` | `ink` |
-| subhead | 60 | 4.5 | `act`, `title` | `note`, `heading`, `danger`, `act`, `title`, `on-main` on `main` and `main-held` |
+| subhead | 60 | 4.5 | `act` | `note`, `heading`, `danger`, `act`, `on-main` on `main` and `main-held` |
 | headline | 45 | 3 | `edge` | `edge` |
 
 **Law, tried.** For every colour, in both themes, every role of words passes its need on every ground where it may stand,
@@ -100,12 +100,13 @@ every test run, and a night of 0.22 fails.
 The size of a role is a position on the type scale. The gap between two lines is always half the body size, whatever the size
 of the words: `line(n) = size(n) + ½ · body`. So large words stand closer in proportion, and no role chooses a leading.
 
-A look has five voices: `title`, `heading`, `item` (the title of a thing in a list), `read` (what the person came to read)
-and `control` (what they press). A voice is a family and a weight; `title` and `heading` also have a tracking and a case. A family
+A look has six voices: `title`, `heading`, `when` (a date or a time), `item` (the title of a thing in a list), `read` (what the
+person came to read) and `control` (what they press). A voice is a family and a weight; the first three also have a tracking and
+a case. A family
 is what the device has, or a `Face` that the page serves: a file beside `tokens.css`, and the weights that it holds. A look
 that is a `const` and asks a face for a weight its file lacks does not compile. A face that comes late waits for the next visit, so no words
-move on an open page. Weight and colour part the roles before size does: an item's title is half
-a step above body and heavier, and a heading is no larger than body.
+move on an open page. Weight and colour part the roles before size does: an item's title is
+heavier than body and at most one step above it, and a heading is no larger than body.
 
 Laws, **tried**: sizes rise with their step; `line(n) / size(n)` falls as the step rises; `line(n) > size(n)`. Sizes are in `rem`, so a
 person's own text size scales all of them.
@@ -161,7 +162,7 @@ where it stands; a page that opens does not, and what a person removed is gone a
   it. That costs more than it gives, so a law over the drawn tree checks it: at most one main act in each layer
   (`laws::one_main_act`).
 - **The way back** is a quiet act with an arrow, and **More** is a quiet act at the other end of the same line.
-- **A title stands over its facts**: `Title::new(words).facts(run)` takes the facts one by one, and the look draws the mark
+- **A title stands over its facts**: `Title::new(words).when(time).facts(run)` takes the facts one by one, and the look draws the mark
   between them (a diamond in `WARM`, a dot in `PLAIN`). `item` and `page` both take a `Title`, so a thing has one head in its
   list and on its page, and a refusal stands in the same place in both.
 - **A list draws its own edges**: `rows(parts)` and `numbered(parts)` give each part a row, and the look says what parts
@@ -248,12 +249,12 @@ application changes one colour and need not check a single pair.
 | | `WARM` | `PLAIN` |
 |---|---|---|
 | for | the maintainer's own applications | the library's default |
-| colour | maroon, in titles, acts and marks | blue, in acts alone |
+| colour | maroon, in the titles of sections, acts and marks | blue, in acts alone |
 | paper | warm | cool, near white; groups on cards |
 | type | Crimson Pro titles, a cut of Source Serif 4 for text, of Source Sans 3 for controls | the device's own typeface |
 | type ratio | 1.2 | 1.2 |
 | marks | dashed rules, diamonds | hairlines, dots |
-| typefaces served | 67,992 bytes: 15,332, 33,888 and 18,772 | 0 |
+| typefaces served | 83,960 bytes: 15,332, 49,856 and 18,772 | 0 |
 | where | `web/looks/warm/` | `web/src/prosopon/tokens.css` |
 
 The typefaces are cut to Latin letters and served by the page. All three are under the SIL Open Font License, which stands
@@ -268,7 +269,7 @@ Prosopon Sans.
 | `Scale` | a size and a ratio | no | steps compose | – | 3 type sizes, 6 spaces, 2 movement times written by hand |
 | `Day`, `Night` | a ground that leaves room for ink | no | every role reads on it | a middle grey does not compile | the dark block written by hand |
 | `Look` | the chosen things | as a stylesheet each application edits | `look` is total | its choices are closed, and `Sizes` and `Unit` take only the ranges that the laws are tried on | `--ink` … `--scrim` as things an application sets |
-| `Title` | a name over one line: facts, "still trying", or a refusal | the recipe held its facts apart and joined them for the page | a mark changes only words | a line is one of three | the list's own facts line, the page's own refusal |
+| `Title` | a name, when it is, and one line: facts, "still trying", or a refusal | the recipe held its facts apart and joined them for the page | a mark changes only words | a line is one of three | the list's own facts line, the page's own refusal |
 | `rows`, `numbered`, `section` | a run of parts, each in a row; a heading over a body | `Layout` is the run | one row for each part, in order, under its key | an item is a `div`, and only the list makes the row | four ways to draw a list, two ways to draw a heading |
 | `Between`, `Group` | what parts two things of a run; whether a list stands on a ground | no | every choice gives every token | closed choices | the border and margins of an item |
 | `Face`, `Family` | a typeface's file and the weights in it; what the device has, or a face | a family was text, and the file, its weights and its rule were written by hand | every file that a look's stylesheet names is beside it | in a `const` look a weight that the file lacks does not compile | `fonts.css` |
@@ -304,7 +305,7 @@ pass 75. The dashed rule has square dashes 4 px long, 8 px from one to the next,
 
 ## 11. What the look learns from its original
 
-Status: designed, drawn and accepted. Steps 1 and 2 of its order are built, steps 3 and 4 are not. The pictures are
+Status: designed, drawn and accepted. Steps 1 to 3 of its order are built, step 4 is not. The pictures are
 drawings: the pages as they were before step 2, with a stylesheet laid over them.
 
 The rules of §10 were read from a Typst package. Its author has since set a web page with it,
@@ -424,7 +425,7 @@ chosen there and the tones that come out of them:
 | the ratio of the type scale, 1.2 | `ratio` |
 | the turn of the hue and the pale end of a ramp through a colour, 15° and 0.02 | defaults of `ramp-from`. Typst cannot read a default, so the file makes such a ramp and measures it |
 | the factor for quiet tones by night, 1.6 | in the body of `quiet-dark`, measured in the same way |
-| the tracking of a section's title, 0.14 em (with step 3) | the default of `label-text`, to be measured from a label with it and without it |
+| the tracking of a section's title, 0.14 em | the default of `label-text`, to be measured from a label with it and without it |
 | the tones that a ramp must show, by day and by night, for three of its ramps and two made by `ramp-from` | `shade`, `quiet`, `quiet-dark` |
 
 The page tracks its section titles by 0.15 em. We take 0.14, and a change of it is made in typst-design, for paper and
@@ -440,7 +441,7 @@ still does not compile.
 | | Which | Who has it |
 |---|---|---|
 | chosen there | the table above | typst-design |
-| chosen there or on the page, without a name | the weights 600 and 700, the capsule, the 0.02 em of a when (steps 3 and 4) | a constant here, which names beside it the line that it follows |
+| chosen there or on the page, without a name | the weights 600 and 700, the 0.02 em of a when, the capsule (step 4) | a constant here, which names beside it the line that it follows |
 | chosen here | the two papers, the typefaces, the body's size, the unit, the corners, `Group`, the diamond's shape, `hang` | a `Look` |
 | derived | every tone, every size, every walk to a tone that reads | nobody. The table of tones is an answer to compare with, and no look reads it |
 
@@ -456,7 +457,7 @@ pub enum Case  { AsWritten, Capitals, SmallCapitals }      // one more
 pub struct Lettered { /* voice, tracking, case */ }        // was Naming, which now also speaks for a when
 
 // title.rs
-pub enum When { At(Moment), Words(String) }
+pub enum Time { At(Moment), Words(String) }               // `viewtree` has a `When` already
 Title::new("Pan lent to Grace").when(day).facts(["Kitchen", "Cast iron"])
 ```
 
@@ -466,8 +467,9 @@ hairlines between two rows. A look with capsules between its rows cannot be writ
 A title has at most one when, so it is not one fact among many. It belongs to the line under the title, with the facts:
 a refusal or "still trying" takes the place of both, as it does today. A when is an instant or words, because "3–5 May"
 and "since May" are whens too. It is no `Sentence`, because a `Sentence` can hold a link. A length of time, "15 min", is
-a fact. "Due Friday" is a when. The caller says which, because the words cannot. An instant is set in the `when` voice
-wherever it stands: in a talk, in a sentence, on the board.
+a fact. "Due Friday" is a when. The caller says which, because the words cannot. An instant is set in the `when` voice in a talk,
+on the board and among the facts. In a paragraph of the page's own words it keeps their type: `PLAIN` would set it small
+and grey in the middle of a sentence.
 
 **A talk sets its times one half step lower**, at the note's size (step −1). At step −½ a time was 205 points wide where
 it is 164 today, and it led the words under it. At step −1 it is 187 points and stands back ([today, step −½ and step
@@ -486,31 +488,36 @@ Where it stands:
 
 It is drawn once. The line holds the when and a run of the other facts, and in a wide list both become cells of the
 item's grid. The width is the list's own and not the window's, so every list becomes a container, as a measured one is
-today. That can cost layout time, so step 3 measures the longest list that a scene has, before and after, and gives both
-numbers in its pull request. An item outside a list has no such width, and keeps the narrow form.
+today. That can cost layout time, so step 3 measured a long list before and after, and gives both numbers in its
+pull request. An item outside a list has no such width, and keeps the narrow form.
 
 A when that fits its line is never broken. Words longer than the line break as other words do, because a time that is
-cut off is worse than one that breaks. At the end of a title's line it takes half the row at most.
+cut off is worse than one that breaks. At the end of a title's line it takes half the row at most, and where a press
+stands there too the title keeps two fifths.
+
+"Not saved yet. Still trying." stands in place of the facts. A when at the end of the title's line stays, so the row keeps
+its height; one on the facts' line makes room. A refusal takes the place of both.
 
 The capsules stand under a section's title and not under a heading in a sheet: there the heading is the label of a
 field, in the note's voice.
 
 The gallery's examples "Due Friday" and "Since May" are whens. The pictures still show them as facts, apart from the
-rows called "item: with a when", because the drawing changed styles and not words. Step 3 moves the examples.
+rows called "item: with a when", because the drawing changed styles and not words. Step 3 moved the examples, and its rows
+are called "item: with a time".
 
 ### Each concept
 
 | Concept | Meaning | Already there? | Law | Wrong state unwritable? | What goes |
 |---|---|---|---|---|---|
 | `when`, the voice | how a point in time is set | no: a date was a fact, and the talk had its own `.when` in the note's voice | reads as a note does, on every ground | a face without the weight does not compile | the talk's own rule; `Naming` as a name |
-| `When` | the one time that a thing has | `Moment`, for an instant; words had no type | at every width it is drawn once | one place, so never two; no link in it | the date as the first of the facts |
+| `Time` | the one time that a thing has | `Moment`, for an instant; words had no type | at every width it is drawn once | one place, so never two; no link in it | the date as the first of the facts |
 | `hang` | how far what is said of a thing stands in from its name | no | it is under `apart`, so it never reads as a level of a tree | two values, not a length | – |
 | `Marks` | the marks of a look | `Between` | every choice gives every token | closed | `Between`, `--head-rule`, `--head-gap`, the rule under a page's head |
 | the shared numbers | what typst-design chose | written twice | below | written by Typst, and compared by a check | `STRONG`, `TURN`, the colour `0.335, 0.134, 14`, three tones, the needs, which were literals here |
 
 `Titles` says "coloured" or "ink" for the names of a page and of a group together. It keeps its name and speaks for
 section titles alone. With the page's title in ink, the role `title` has the value of `ink` in both looks, so its token
-goes and the parts name `ink`.
+went and the parts name `ink`.
 
 ### Laws
 
@@ -547,7 +554,7 @@ What a person learns gets simpler: one mark for the start of a section, one voic
 The author of a page has one more word to know, `when`.
 
 The code gets longer. Three tokens go (`--title`, `--head-rule`, `--head-gap`), with the talk's own rule for a date and
-the second copy of each number. In their place come the tokens of the `when` voice and of the hang, the type `When`, the
+the second copy of each number. In their place come the tokens of the `when` voice and of the hang, the type `Time`, the
 item's second arrangement, and a Typst file with the command that runs it. The gain is not in length: a date is told
 apart by its type, and a number is changed in one place.
 
@@ -556,9 +563,9 @@ apart by its type, and a number is changed in one place.
 1. This section, and its pictures (done).
 2. **The numbers with one owner (done)**: the Typst file, the constants it gives, the check, the ramp as an argument, one way
    back into sRGB. The tones moved in this step and nothing else.
-3. **When, the entry's title and its hang**: the voice, `Title::when`, the new cut of the serif. The viewer's rows and
-   the gallery's examples give a date as a fact, and they move. The talk and the board draw an instant by itself, and
-   get the voice with it.
+3. **When, the entry's title and its hang (done)**: the voice, `Title::when`, the new cut of the serif. The viewer's rows and
+   the gallery's examples gave a date as a fact, and they moved. The talk and the board draw an instant by itself, and
+   got the voice with it.
 4. **The rule and the diamond**: `Marks`, the capsules under a section's title, no rule between open rows.
 
 Each of steps 2 to 4 is a pull request of its own. Each step moves every use and deletes the old value.

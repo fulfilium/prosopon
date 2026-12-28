@@ -13,8 +13,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use components::stack::Named as _;
 use components::{
     Action, Actions, Answered, Back, Body, Chosen, Disclosure, Edge, Empty, Field, Fold, Go, Heard,
-    Inset, Keyed, Opener, Said, Sheet, Tick, Tone, Typed, action_sheet, button, checkbox, chips,
-    choice, column, entry, field, halves, item, label, list, numbered, page, row, rows, section,
+    Inset, Keyed, News, Opener, Said, Sheet, Shell, Tick, Tone, Topline, Typed, action_sheet,
+    button, checkbox, chips, choice, column, entry, field, halves, item, label, list, numbered,
+    row, rows, section,
 };
 use prodrome::schema::headed::Constructors;
 use prodrome_json::FromJson;
@@ -60,6 +61,13 @@ pub enum Screen {
     Recipe(String, Over),
 }
 
+/// The last thing this opening did to a recipe, with its form at that time, for a write that is refused.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Last {
+    Saved(Draft),
+    Removed(Draft),
+}
+
 /// What this opening of the page wrote.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Wrote {
@@ -67,11 +75,27 @@ pub struct Wrote {
     pub opening: String,
     /// How many forms were saved.
     pub saved: u32,
-    /// The last form saved of each recipe that was not deleted since, for a save that was refused.
-    pub forms: BTreeMap<String, Draft>,
+    /// Each recipe that it wrote.
+    pub last: BTreeMap<String, Last>,
 }
 
 impl Wrote {
+    /// With `last` as the last change of the recipe `id`.
+    fn with(&self, id: &str, last: Last) -> Self {
+        let mut wrote = self.clone();
+        wrote.last.insert(id.into(), last);
+        wrote
+    }
+
+    /// Without the removal of the recipe `id`, when that was its last change.
+    fn keeping(&self, id: &str) -> Self {
+        let mut wrote = self.clone();
+        wrote
+            .last
+            .retain(|of, last| of != id || matches!(last, Last::Saved(_)));
+        wrote
+    }
+
     /// An id for a new recipe, until a form is saved under it.
     fn id(&self) -> String {
         format!("{}-{}", self.opening, self.saved)
@@ -95,6 +119,9 @@ pub struct Recipes {
     screen: Set<Screen>,
     #[place(view)]
     wrote: Set<Wrote>,
+    /// The panel under the bar, which lists what was not kept.
+    #[place(view)]
+    panel: Set<Fold>,
     #[place(view)]
     standing: Set<String>,
     /// How often the clock has ticked.
@@ -106,14 +133,21 @@ pub struct Recipes {
 
 #[derive(Clone, Debug)]
 pub enum Act {
-    Began { opening: String, standing: String },
+    Began {
+        opening: String,
+        standing: String,
+    },
     Search(Heard),
     Light(Tag),
     Clear,
+    /// Opens a page or a sheet, and shuts the panel.
     Show(Screen),
+    Panel,
     Write(Draft),
     Save,
     Delete,
+    /// The answer to "Delete this recipe?" that keeps it: a removal that was refused is no longer wanted.
+    Keep,
     Share,
     Tick(String),
     Forget,
@@ -193,7 +227,8 @@ impl Page for Recipes {
             Act::Search(Heard::Enter | Heard::Escape) => Update::none(),
             Act::Light(tag) => Recipes::lit(&known.lit.value ^ &BTreeSet::from([tag])),
             Act::Clear => Recipes::search(String::new()).then(Recipes::lit(BTreeSet::new())),
-            Act::Show(screen) => Recipes::screen(screen),
+            Act::Show(screen) => Recipes::screen(screen).then(Recipes::panel(Fold::Shut)),
+            Act::Panel => Recipes::panel(known.panel.value.flip()),
             Act::Write(draft) => Recipes::screen(match screen {
                 Screen::Adding(id, _) => Screen::Adding(id.clone(), draft),
                 Screen::Recipe(id, _) => Screen::Recipe(id.clone(), Over::Editing(draft)),
@@ -212,25 +247,28 @@ impl Page for Recipes {
                         id: id.clone(),
                         entry: Entry::Put(draft.recipe().ok()?),
                     };
-                    let mut wrote = known.wrote.value.clone();
+                    let mut wrote = known.wrote.value.with(id, Last::Saved(draft.clone()));
                     wrote.saved += 1;
-                    wrote.forms.insert(id.clone(), draft.clone());
                     let next = Recipes::wrote(wrote).then(Recipes::screen(next));
                     Some(Recipes::book(change).then(next))
                 });
                 saved.unwrap_or_else(Update::none)
             }
-            Act::Delete => open.map_or_else(Update::none, |(id, _)| {
+            Act::Delete => open.map_or_else(Update::none, |(id, recipe)| {
                 let removal = Change {
                     id: id.clone(),
                     entry: Entry::Remove,
                 };
                 let removed = Book::with_inverse(&known.book.value, removal);
-                let mut wrote = known.wrote.value.clone();
-                wrote.forms.remove(id);
+                let last = Last::Removed(Draft::of(recipe));
+                let wrote = known.wrote.value.with(id, last);
                 Update::undoable::<RecipesBook>("Removed.", removed)
                     .then(Recipes::wrote(wrote))
                     .then(Recipes::screen(Screen::Box))
+            }),
+            Act::Keep => open.map_or_else(Update::none, |(id, _)| {
+                Recipes::wrote(known.wrote.value.keeping(id))
+                    .then(Recipes::screen(Screen::Recipe(id.clone(), Over::Nothing)))
             }),
             Act::Share => open.map_or_else(Update::none, |(id, recipe)| {
                 effects.push(Effect::Copy {
@@ -274,23 +312,41 @@ impl Page for Recipes {
     }
 
     fn view(known: &Known<Recipes>) -> Node<Act> {
-        match &known.screen.value {
-            Screen::Box | Screen::Keeping => shelf(known),
-            Screen::Forgetting => view! { Div "" [ shelf(known), forgetting(), ] },
+        let (of, shell, lying) = match &known.screen.value {
+            Screen::Box | Screen::Keeping => (None, shelf(known), None),
+            Screen::Forgetting => (None, shelf(known), forgetting()),
             Screen::Adding(_, draft) => {
-                view! { Div "" [ shelf(known), form("Add a recipe", draft, Screen::Box), ] }
+                (None, shelf(known), form("Add a recipe", draft, Screen::Box))
             }
             Screen::Recipe(id, over) => match known.book.value.get(id) {
-                Some(recipe) => one(known, id, recipe, over),
+                Some(recipe) => (
+                    Some(id),
+                    one(known, id, recipe),
+                    over_one(known, id, recipe, over),
+                ),
                 // Somebody else deleted it. What is being written stays, and Save puts the recipe back.
                 None => match over {
-                    Over::Editing(draft) => {
-                        view! { Div "" [ shelf(known), form(EDIT, draft, Screen::Box), ] }
-                    }
-                    Over::Nothing | Over::Menu | Over::Confirm => shelf(known),
+                    Over::Editing(draft) => (None, shelf(known), form(EDIT, draft, Screen::Box)),
+                    Over::Nothing | Over::Menu | Over::Confirm => (None, shelf(known), None),
                 },
             },
-        }
+        };
+        let unkept = unkept(known);
+        let line = Topline::new(
+            Lifted::Panel.id(),
+            news(unkept.len()),
+            known.panel.value,
+            Act::Panel,
+        );
+        let place = of.map_or_else(|| "box".to_owned(), |id| format!("recipe {id}"));
+        let page = line.over(place, shell, || {
+            if unkept.is_empty() {
+                label("A change that is not kept is listed here.")
+            } else {
+                rows(unkept).into()
+            }
+        });
+        view! { Div "" [ page, lying, ] }
     }
 }
 
@@ -309,25 +365,48 @@ fn forgetting() -> Option<Node<Act>> {
     })
 }
 
-/// The new recipes that were refused, each with its form as it was saved.
-fn unkept(known: &Known<Recipes>) -> Vec<(String, Node<Act>)> {
-    let forms = known.wrote.value.forms.iter();
-    forms
-        .filter(|(id, _)| !known.book.value.contains_key(*id))
-        .filter_map(
-            |(id, form)| match known.book.mark(id, Recipes::now(known)) {
-                mark @ Mark::Refused { .. } => {
-                    let again = Act::Show(Screen::Adding(id.clone(), form.clone()));
-                    let row = item(form.title.as_str()).opens(Go::Act(again));
-                    Some((id.clone(), row.draw(mark)))
-                }
-                Mark::Quiet | Mark::StillTrying => None,
-            },
-        )
-        .collect()
+/// What the bar says of `count` changes that were refused.
+fn news(count: usize) -> News {
+    let (longest, shorter) = match count {
+        0 => return News::Quiet("Nothing needs you".to_owned()),
+        1 => ("1 change was not kept".to_owned(), "1 not kept".to_owned()),
+        _ => (
+            format!("{count} changes were not kept"),
+            format!("{count} not kept"),
+        ),
+    };
+    News::Said {
+        longest,
+        shorter: vec![shorter, count.to_string()],
+    }
 }
 
-fn shelf(known: &Known<Recipes>) -> Node<Act> {
+/// Each change that was refused and is still wanted, with the store's words. A save opens its form as it was saved, and
+/// a removal asks again.
+fn unkept(known: &Known<Recipes>) -> Vec<(String, Node<Act>)> {
+    let row = |(id, last): (&String, &Last)| {
+        let mark = known.book.mark(id, Recipes::now(known));
+        match mark {
+            Mark::Refused { .. } => {}
+            Mark::Quiet | Mark::StillTrying => return None,
+        }
+        let (form, screen) = match (known.book.value.get(id), last) {
+            (None, Last::Saved(form)) => (form, Screen::Adding(id.clone(), form.clone())),
+            (Some(_), Last::Saved(form)) => {
+                let over = Over::Editing(form.clone());
+                (form, Screen::Recipe(id.clone(), over))
+            }
+            (Some(_), Last::Removed(form)) => (form, Screen::Recipe(id.clone(), Over::Confirm)),
+            // Somebody else removed it.
+            (None, Last::Removed(_)) => return None,
+        };
+        let row = item(form.title.as_str()).opens(Go::Act(Act::Show(screen)));
+        Some((id.clone(), row.draw(mark)))
+    };
+    known.wrote.value.last.iter().filter_map(row).collect()
+}
+
+fn shelf(known: &Known<Recipes>) -> Shell<Act> {
     let (search, lit) = (&known.search.value, &known.lit.value);
     let shown = Only(Each::<Book>::new(), |_: &String, recipe: &Recipe| {
         recipe.matches(search, lit)
@@ -386,14 +465,10 @@ fn shelf(known: &Known<Recipes>) -> Node<Act> {
         ("search", field(&searching, Act::Search)),
         ("tags", tag_chips(lit, Act::Light)),
     ]);
-    let found = column([
-        ("unkept", rows(unkept(known)).into()),
-        ("cards", cards),
-        ("more", more),
-    ]);
+    let found = column([("cards", cards), ("more", more)]);
     let body = halves([("seek", seek), ("found", found)]);
     let body = Body::Acting(body, "Add".into(), Ok(add));
-    page("Recipes", Back::Nowhere, body)
+    Shell::new("Recipes", Back::Nowhere, body)
 }
 
 fn tag_chips<A: Clone + 'static>(lit: &BTreeSet<Tag>, press: impl Fn(Tag) -> A) -> Node<A> {
@@ -512,14 +587,8 @@ enum More {
     Delete,
 }
 
-fn one(known: &Known<Recipes>, id: &str, recipe: &Recipe, over: &Over) -> Node<Act> {
-    let show = |over| Screen::Recipe(id.to_owned(), over);
+fn one(known: &Known<Recipes>, id: &str, recipe: &Recipe) -> Shell<Act> {
     let mark = known.book.mark(&id.to_owned(), Recipes::now(known));
-    // What the person wrote, also where it was not kept.
-    let form_of = || match mark {
-        Mark::Refused { .. } => known.wrote.value.forms.get(id).cloned(),
-        Mark::Quiet | Mark::StillTrying => None,
-    };
     let ticked = known.ticked.value.get(id);
     let ingredients = recipe.ingredients.iter().enumerate().map(|(n, line)| {
         let words = line.words().to_owned();
@@ -533,7 +602,31 @@ fn one(known: &Known<Recipes>, id: &str, recipe: &Recipe, over: &Over) -> Node<A
         .iter()
         .enumerate()
         .map(|(n, step)| (n.to_string(), label(step.words())));
-    let lying = match over {
+    let with = (!recipe.ingredients.is_empty())
+        .then(|| ("ingredients", section("Ingredients", rows(ingredients))));
+    let how = (!recipe.steps.is_empty()).then(|| ("steps", section("Method", numbered(steps))));
+    let menu = Screen::Recipe(id.to_owned(), Over::Menu);
+    Shell::new(
+        recipe.head().under(mark),
+        Back::To("Recipes".into(), Go::Act(Act::Show(Screen::Box)))
+            .beside("More", Go::Act(Act::Show(menu))),
+        halves(with.into_iter().chain(how)),
+    )
+}
+
+/// The sheet that lies over an open recipe.
+fn over_one(known: &Known<Recipes>, id: &str, recipe: &Recipe, over: &Over) -> Option<Node<Act>> {
+    let show = |over| Screen::Recipe(id.to_owned(), over);
+    // What the person wrote, also where it was not kept.
+    let form_of = || match (
+        known.book.mark(&id.to_owned(), Recipes::now(known)),
+        known.wrote.value.last.get(id),
+    ) {
+        (Mark::Refused { .. }, Some(Last::Saved(form))) => form.clone(),
+        (Mark::Refused { .. }, Some(Last::Removed(_)) | None)
+        | (Mark::Quiet | Mark::StillTrying, _) => Draft::of(recipe),
+    };
+    match over {
         Over::Nothing => None,
         Over::Menu => {
             let edit = Action::new("Edit", Tone::Quiet, More::Edit);
@@ -543,9 +636,7 @@ fn one(known: &Known<Recipes>, id: &str, recipe: &Recipe, over: &Over) -> Node<A
             ];
             Actions::new(edit, rest).ok().map(|actions| {
                 let pick = |more: &More| match more {
-                    More::Edit => Act::Show(show(Over::Editing(
-                        form_of().unwrap_or_else(|| Draft::of(recipe)),
-                    ))),
+                    More::Edit => Act::Show(show(Over::Editing(form_of()))),
                     More::Share => Act::Share,
                     More::Delete => Act::Show(show(Over::Confirm)),
                 };
@@ -564,21 +655,11 @@ fn one(known: &Known<Recipes>, id: &str, recipe: &Recipe, over: &Over) -> Node<A
                     &sheet("Delete this recipe?", Lifted::Confirm),
                     &actions.asked("It goes for everyone who shares the box.", "Keep it"),
                     |()| Act::Delete,
-                    Act::Show(show(Over::Nothing)),
+                    Act::Keep,
                 )
             }),
         Over::Editing(draft) => form(EDIT, draft, show(Over::Nothing)),
-    };
-    let with = (!recipe.ingredients.is_empty())
-        .then(|| ("ingredients", section("Ingredients", rows(ingredients))));
-    let how = (!recipe.steps.is_empty()).then(|| ("steps", section("Method", numbered(steps))));
-    let read = page(
-        recipe.head().under(mark),
-        Back::To("Recipes".into(), Go::Act(Act::Show(Screen::Box)))
-            .beside("More", Go::Act(Act::Show(show(Over::Menu)))),
-        halves(with.into_iter().chain(how)),
-    );
-    view! { Div "" [ read, lying, ] }
+    }
 }
 
 impl Writes for Recipes {

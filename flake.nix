@@ -1,6 +1,12 @@
 {
   description = "Prosopon: a page framework, with its applications";
 
+  # The builds of the default branch, which `.github/workflows/cache.yml` publishes. Nix asks before it uses them.
+  nixConfig = {
+    extra-substituters = [ "https://bmabsout.cachix.org" ];
+    extra-trusted-public-keys = [ "bmabsout.cachix.org-1:/GhCEayGQ3NHMIlJiUelQrLtHHXVdGjHtyDz32xNAo4=" ];
+  };
+
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
     flake-utils.url = "github:numtide/flake-utils";
