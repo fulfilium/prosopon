@@ -7,6 +7,7 @@ use crate::checkbox::{Tick, checkbox};
 use crate::disclosure::{Disclosure, Fold};
 use crate::go::Go;
 use crate::layout::{Layout, rows};
+use crate::title::Time;
 
 /// A [`Disclosure`] whose header is a title over its facts, with controls that a press on the title leaves alone.
 /// [`Unfolds::draw`] draws it.
@@ -14,6 +15,7 @@ use crate::layout::{Layout, rows};
 pub struct Unfolds<A> {
     opening: Disclosure,
     lead: Option<Node<A>>,
+    when: Option<Time>,
     facts: Layout<A>,
     foot: Vec<Node<A>>,
 }
@@ -25,7 +27,7 @@ pub struct Unfolds<A> {
 /// use components::{Disclosure, Fold, Tick, checkbox, unfolds};
 /// let task = unfolds(Disclosure::new("Water the plants", Fold::Shut, "plants"))
 ///     .lead(checkbox("Done: Water the plants", Tick::Off, "done"))
-///     .fact("due", "Due Friday")
+///     .when("Due Friday")
 ///     .draw("flip", Vec::new);
 /// ```
 #[must_use]
@@ -33,6 +35,7 @@ pub fn unfolds<A>(opening: Disclosure) -> Unfolds<A> {
     Unfolds {
         opening,
         lead: None,
+        when: None,
         facts: Layout::empty(),
         foot: Vec::new(),
     }
@@ -47,16 +50,18 @@ impl<A: 'static> Unfolds<A> {
         self
     }
 
+    /// When it is or was, on the first line under the title.
+    #[must_use]
+    pub fn when(mut self, when: impl Into<Time>) -> Self {
+        self.when = Some(when.into());
+        self
+    }
+
     /// One more line under the title: words, or a drawn node, which answers nothing because a press on it is the title's.
     /// A link in it is followed.
     #[must_use]
     pub fn fact(mut self, key: &str, line: impl Child<Never>) -> Self {
-        let line = el(Tag::Div)
-            .set(Attr::Class, "unfolds-fact")
-            .child(line)
-            .node()
-            .map(|never| match never {});
-        self.facts = self.facts.with(format!("fact:{key}"), line);
+        self.facts = self.facts.with(format!("fact:{key}"), under(line));
         self
     }
 
@@ -79,7 +84,10 @@ impl<A: 'static> Unfolds<A> {
             .button("tap unfolds-title", flip)
             .child(words)
             .node();
-        let head = Layout::empty().with("title", title).then(self.facts);
+        let head = Layout::empty()
+            .with("title", title)
+            .with("when", self.when.map(|when| under(when.node())))
+            .then(self.facts);
         let foot = (!self.foot.is_empty()).then_some(self.foot);
         let parts = Layout::empty()
             .with("lead", self.lead.map(|c| view! { Div "unfolds-lead" [c] }))
@@ -96,13 +104,22 @@ impl<A: 'static> Unfolds<A> {
     }
 }
 
+/// A line under the title.
+fn under<A: 'static>(line: impl Child<Never>) -> Node<A> {
+    el(Tag::Div)
+        .set(Attr::Class, "unfolds-fact")
+        .child(line)
+        .node()
+        .map(|never| match never {})
+}
+
 /// An item that opens, in each of its states, over a second one that shows what the opening moves.
 #[must_use]
 pub(crate) fn catalogue() -> Vec<Catalogued> {
     const LONG: &str = "Lemon and chickpea traybake with charred greens, a herb dressing and the flatbreads from the \
                         freezer, for six people, with enough left over for two lunches later in the week";
     let titled = |title: &str, fold| {
-        unfolds::<()>(Disclosure::new(title, fold, "unfolds-body")).fact("due", "Due Friday")
+        unfolds::<()>(Disclosure::new(title, fold, "unfolds-body")).when("Due Friday")
     };
     let done = |title: &str| checkbox(format!("Done: {title}"), Tick::Off, ());
     let task = |title: &str, fold| titled(title, fold).lead(done(title));

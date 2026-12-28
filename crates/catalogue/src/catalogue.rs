@@ -109,6 +109,7 @@ const HOST_SIDE: &[(&str, &str)] = &[
     ("components", "layers::Layer"),
     ("components", "layers::Layers"),
     ("components", "layers::Told"),
+    ("components", "look"),
     ("components", "motion"),
     ("components", "settle"),
     ("components", "sheet::Seat"),

@@ -1,7 +1,7 @@
 // The numbers of typst-design that a look here follows, as the Rust of `src/typst_design.rs`.
 // `nix run .#typst-design` writes that file, and `nix flake check` compares it with what this one says.
 #import "@local/typst-design:0.1.0": (
-  legibility, paper-dark, quiet, quiet-dark, quietness, ramp-from, ramps, ratio, shade, stops, text-needs,
+  label-text, legibility, paper-dark, quiet, quiet-dark, quietness, ramp-from, ramps, ratio, shade, stops, text-needs,
 )
 
 /// A number as a Rust `f64`.
@@ -32,6 +32,15 @@
 #let (dark, pale) = ends(ramp-from(oklch(50%, 0.1, 100deg))).map(c => oklch(c).components())
 #let night = oklch(quiet-dark(ramps.maroon, 50%, ground: black)).components().at(0) / 50%
 
+// `label-text` has its tracking as a default too. A second letter makes a label wider by itself and the tracking.
+#let tracking() = {
+  let second(..tracked) = {
+    let width(letters) = measure(label-text(letters, size: 100pt, ..tracked)).width
+    width("HH") - width("H")
+  }
+  (second() - second(tracking: 0em)) / 100pt
+}
+
 #let tones((g, ramp)) = {
   let each(tone) = "[" + (stops.fill, stops.rule, stops.line).map(t => shown(tone(g, t))).join(", ") + "]"
   (
@@ -44,7 +53,7 @@
   ).join("\n")
 }
 
-#metadata((
+#context [#metadata((
   "//! Written by Typst from `looks/typst-design.typ`; do not edit. `nix run .#typst-design` writes it again.\n",
   "use crate::look::{Need, Ramp, oklch};\n",
   const("MAROON", "Ramp", ramp(ramps.maroon), "`ramps.maroon`"),
@@ -59,6 +68,7 @@
   number("LEGIBILITY", legibility, "`legibility`"),
   ..text-needs.pairs().map(((name, it)) => const(upper(name), "Need", need(it), "`text-needs." + name + "`")),
   number("RATIO", ratio, "`ratio`"),
+  number("TRACKING", tracking(), "The space after each letter of a `label-text`, in em."),
   "/// What Typst shows of one ramp: `shade` at `STRONG`, then `quiet` and `quiet-dark` at `FILL`, `RULE` and `LINE`.",
   "#[cfg(test)]\npub struct Tones {",
   "pub ramp: Ramp,\npub strong: &'static str,\npub day: [&'static str; 3],\npub night: [&'static str; 3],\n}\n",
@@ -68,4 +78,4 @@
   ..(ramps.maroon, ramps.sienna, ramps.blue).map(g => (g, ramp(g))).map(tones),
   ..(oklch(52%, 0.19, 257deg), oklch(70%, 0.05, 140deg)).map(c => (ramp-from(c), "Ramp::through(" + colour(c) + ")")).map(tones),
   "];",
-).join("\n")) <rust>
+).join("\n")) <rust>]

@@ -16,7 +16,7 @@
 
 @font-face {
   font-family: "Prosopon Serif";
-  font-weight: 400 600;
+  font-weight: 400 700;
   font-display: optional;
   src: url("prosopon-serif.woff2") format("woff2");
 }
@@ -29,7 +29,6 @@
   --chosen: #f3cfcf;
   --ink: #24211c;
   --note: #56524d;
-  --title: #6a001a;
   --heading: #6a001a;
   --act: #6a001a;
   --main: #6a001a;
@@ -44,13 +43,20 @@
   --t-title: 600 2.2032rem / 1.241 "Crimson Pro", Georgia, serif;
   --t-title-tracking: -0.005em;
   --t-title-case: none;
+  --t-title-variant: normal;
   --t-layer: 600 1.5300rem / 1.347 "Crimson Pro", Georgia, serif;
   --t-layer-tracking: -0.005em;
   --t-layer-case: none;
+  --t-layer-variant: normal;
   --t-heading: 600 0.8854rem / 1.600 "Prosopon Sans", system-ui, sans-serif;
-  --t-heading-tracking: 0.12em;
+  --t-heading-tracking: 0.14em;
   --t-heading-case: uppercase;
-  --t-item: 500 1.1639rem / 1.456 "Prosopon Serif", Georgia, serif;
+  --t-heading-variant: normal;
+  --t-when: 400 0.9699rem / 1.548 "Prosopon Serif", Georgia, serif;
+  --t-when-tracking: 0.02em;
+  --t-when-case: none;
+  --t-when-variant: all-small-caps oldstyle-nums;
+  --t-item: 700 1.0625rem / 1.500 "Prosopon Serif", Georgia, serif;
   --t-read: 400 1.0625rem / 1.500 "Prosopon Serif", Georgia, serif;
   --t-control: 400 1.0625rem / 1.500 "Prosopon Sans", system-ui, sans-serif;
   --t-strong: 600 1.0625rem / 1.500 "Prosopon Sans", system-ui, sans-serif;
@@ -60,6 +66,7 @@
   --s-with: 8px;
   --s-apart: 16px;
   --s-section: 32px;
+  --hang: calc(var(--s-near) + var(--s-with));
   --r-control: 6px;
   --r-sheet: 9px;
   --mark-size: 0.5em;
@@ -96,7 +103,6 @@
     --chosen: #6e3b42;
     --ink: #f2e9e8;
     --note: #dbd2d1;
-    --title: #edbdbd;
     --heading: #f3c8c8;
     --act: #edbdbd;
     --main: #af5662;
@@ -119,7 +125,6 @@
   --chosen: #6e3b42;
   --ink: #f2e9e8;
   --note: #dbd2d1;
-  --title: #edbdbd;
   --heading: #f3c8c8;
   --act: #edbdbd;
   --main: #af5662;

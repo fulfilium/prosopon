@@ -6,7 +6,7 @@
 use crate::motion;
 use crate::typst_design::{
     BODY, FILL, HEADLINE, LEGIBILITY, LINE, MAROON, NIGHT, PALE_END, QUIETNESS, RATIO, RULE, SMALL,
-    STRONG, SUBHEAD, TURN,
+    STRONG, SUBHEAD, TRACKING, TURN,
 };
 
 /// A colour in OKLCH. It has a lightness from 0 to 1, a chroma, and a hue in degrees.
@@ -358,7 +358,7 @@ impl Night {
     }
 }
 
-/// Whether titles, headings and rules take the ramp. If not, the acts alone have it.
+/// Whether section titles and rules take the ramp, or the acts alone.
 #[derive(Clone, Copy, Debug)]
 pub enum Titles {
     Coloured,
@@ -370,6 +370,8 @@ pub enum Case {
     AsWritten,
     /// Capitals are taller than small letters, so they stand one step lower on the scale.
     Capitals,
+    /// Small capitals are lower than the tall letters beside them, so they stand half a step higher. Figures are old-style.
+    SmallCapitals,
 }
 
 /// A typeface that the page serves. The file stands beside `tokens.css`, which names it.
@@ -415,9 +417,9 @@ impl Voice {
     }
 }
 
-/// The voice of a title, which names what is under it.
+/// A voice, and how its letters stand.
 #[derive(Clone, Copy, Debug)]
-pub struct Naming {
+pub struct Lettered {
     pub voice: Voice,
     /// The space added after each letter, in em.
     pub tracking: f64,
@@ -440,23 +442,37 @@ pub enum Group {
     Raised,
 }
 
+/// How far in the words under an item's title stand.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hang {
+    Level,
+    In,
+}
+
 /// The sizes of type. A title that is not larger than its text fails to compile where a look is a `const`.
 #[derive(Clone, Copy, Debug)]
 pub struct Sizes {
     body: f64,
     ratio: f64,
+    item: f64,
     title: f64,
 }
 
 impl Sizes {
     /// Words to read are `body` px (14 to 22) at the browser's own setting, each step of type is `ratio` (1.1 to 1.5) times
-    /// the one before, and a page's title stands `title` steps (3 to 5) above its text.
+    /// the one before. The title of an item stands `item` steps (0 to 1) above its text, and a page's `title` steps (3 to 5).
     #[must_use]
-    pub const fn new(body: f64, ratio: f64, title: f64) -> Sizes {
+    pub const fn new(body: f64, ratio: f64, item: f64, title: f64) -> Sizes {
         assert!(body >= 14.0 && body <= 22.0);
         assert!(ratio >= 1.1 && ratio <= 1.5);
+        assert!(item >= 0.0 && item <= 1.0);
         assert!(title >= 3.0 && title <= 5.0);
-        Sizes { body, ratio, title }
+        Sizes {
+            body,
+            ratio,
+            item,
+            title,
+        }
     }
 }
 
@@ -480,11 +496,14 @@ pub struct Look {
     pub titles: Titles,
     pub day: Day,
     pub night: Night,
-    pub title: Naming,
+    pub title: Lettered,
     /// The words over a group.
-    pub heading: Naming,
+    pub heading: Lettered,
+    /// A date or a time.
+    pub when: Lettered,
     /// The title of one item in a list.
     pub item: Voice,
+    pub hang: Hang,
     /// Words to read.
     pub read: Voice,
     /// Words to press, and the notes beside them.
@@ -507,7 +526,7 @@ const CRIMSON: Family = Family::Served(Face {
 const SERIF: Family = Family::Served(Face {
     name: "Prosopon Serif",
     file: "prosopon-serif.woff2",
-    weights: (400, 600),
+    weights: (400, 700),
     without: "Georgia, serif",
 });
 const SANS: Family = Family::Served(Face {
@@ -523,20 +542,26 @@ pub const PLAIN: Look = Look {
     titles: Titles::Ink,
     day: Day::paper(0.965, 0.003, 265.0),
     night: Night::paper(0.16, 0.004, 265.0),
-    title: Naming {
+    title: Lettered {
         voice: Voice::new(SYSTEM, 700),
         tracking: -0.02,
         case: Case::AsWritten,
     },
-    heading: Naming {
+    heading: Lettered {
         voice: Voice::new(SYSTEM, 600),
         tracking: 0.0,
         case: Case::AsWritten,
     },
+    when: Lettered {
+        voice: Voice::new(SYSTEM, 400),
+        tracking: 0.0,
+        case: Case::AsWritten,
+    },
     item: Voice::new(SYSTEM, 600),
+    hang: Hang::Level,
     read: Voice::new(SYSTEM, 400),
     control: Voice::new(SYSTEM, 400),
-    sizes: Sizes::new(16.0, RATIO, 3.0),
+    sizes: Sizes::new(16.0, RATIO, 0.5, 3.0),
     unit: Unit::px(4.0),
     corner: 12,
     between: Between::HairlinesAndDots,
@@ -549,20 +574,26 @@ pub const WARM: Look = Look {
     titles: Titles::Coloured,
     day: Day::paper(0.975, 0.008, 75.0),
     night: Night::paper(0.21, 0.007, 20.0),
-    title: Naming {
+    title: Lettered {
         voice: Voice::new(CRIMSON, 600),
         tracking: -0.005,
         case: Case::AsWritten,
     },
-    heading: Naming {
+    heading: Lettered {
         voice: Voice::new(SANS, 600),
-        tracking: 0.12,
+        tracking: TRACKING,
         case: Case::Capitals,
     },
-    item: Voice::new(SERIF, 500),
+    when: Lettered {
+        voice: Voice::new(SERIF, 400),
+        tracking: 0.02, // `.when` in the `page.css` of resume_typst
+        case: Case::SmallCapitals,
+    },
+    item: Voice::new(SERIF, 700), // `h3, h4` in the `page.css` of resume_typst
+    hang: Hang::In,
     read: Voice::new(SERIF, 400),
     control: Voice::new(SANS, 400),
-    sizes: Sizes::new(17.0, RATIO, 4.0),
+    sizes: Sizes::new(17.0, RATIO, 0.0, 4.0),
     unit: Unit::px(4.0),
     corner: 6,
     between: Between::DashesAndDiamonds,
@@ -580,7 +611,6 @@ struct Palette {
     chosen: Srgb,
     ink: Srgb,
     note: Srgb,
-    title: Srgb,
     heading: Srgb,
     act: Srgb,
     main: Srgb,
@@ -638,13 +668,12 @@ fn palette(look: &Look, theme: Theme) -> Palette {
     let ink = readable(grey, theme.pick(0.25, 0.93), theme, INK, &on);
     let act = readable(ramp, theme.pick(strong, 0.78), theme, ACT, &on);
     let edge = readable(grey, theme.pick(0.66, 0.55), theme, EDGE, &on);
-    let (title, heading, rule) = match look.titles {
+    let (heading, rule) = match look.titles {
         Titles::Coloured => (
-            act,
             readable(ramp, theme.pick(strong, 0.74), theme, NOTE, &on),
             mark_at(RULE),
         ),
-        Titles::Ink => (ink, ink, greyed(0.10, 0.15, 1.0)),
+        Titles::Ink => (ink, greyed(0.10, 0.15, 1.0)),
     };
     let note = readable(grey, theme.pick(0.52, 0.68), theme, NOTE, &on);
     let (mark, mark_edge) = match look.between {
@@ -661,7 +690,6 @@ fn palette(look: &Look, theme: Theme) -> Palette {
         chosen,
         ink,
         note,
-        title,
         heading,
         act,
         main: ramp.tone(main).shown(),
@@ -728,6 +756,9 @@ impl Look {
 
 type Token = (String, String);
 
+/// Where the small type stands on the scale.
+const NOTE_STEP: f64 = -1.0;
+
 fn colours(look: &Look, theme: Theme) -> Vec<Token> {
     let p = palette(look, theme);
     let mut out: Vec<Token> = [
@@ -738,7 +769,6 @@ fn colours(look: &Look, theme: Theme) -> Vec<Token> {
         ("chosen", p.chosen),
         ("ink", p.ink),
         ("note", p.note),
-        ("title", p.title),
         ("heading", p.heading),
         ("act", p.act),
         ("main", p.main),
@@ -771,27 +801,30 @@ fn measures(look: &Look) -> Vec<Token> {
             ),
         )
     };
-    let naming = |name: &str, naming: Naming, step: f64| -> [Token; 3] {
-        let (step, case) = match naming.case {
-            Case::AsWritten => (step, "none"),
-            Case::Capitals => (step - 1.0, "uppercase"),
+    let lettered = |name: &str, letters: Lettered, step: f64| -> [Token; 4] {
+        let (step, case, variant) = match letters.case {
+            Case::AsWritten => (step, "none", "normal"),
+            Case::Capitals => (step - 1.0, "uppercase", "normal"),
+            Case::SmallCapitals => (step + 0.5, "none", "all-small-caps oldstyle-nums"),
         };
         [
-            font(name, naming.voice, step),
+            font(name, letters.voice, step),
             (
                 format!("t-{name}-tracking"),
-                format!("{}em", naming.tracking),
+                format!("{}em", letters.tracking),
             ),
             (format!("t-{name}-case"), case.to_owned()),
+            (format!("t-{name}-variant"), variant.to_owned()),
         ]
     };
     let mut out: Vec<Token> = Vec::new();
-    out.extend(naming("title", look.title, look.sizes.title));
+    out.extend(lettered("title", look.title, look.sizes.title));
     // The title of a layer over the page.
-    out.extend(naming("layer", look.title, look.sizes.title - 2.0));
-    out.extend(naming("heading", look.heading, 0.0));
+    out.extend(lettered("layer", look.title, look.sizes.title - 2.0));
+    out.extend(lettered("heading", look.heading, 0.0));
+    out.extend(lettered("when", look.when, NOTE_STEP));
     out.extend([
-        font("item", look.item, 0.5),
+        font("item", look.item, look.sizes.item),
         font("read", look.read, 0.0),
         font("control", look.control, 0.0),
         font(
@@ -802,7 +835,7 @@ fn measures(look: &Look) -> Vec<Token> {
             },
             0.0,
         ),
-        font("note", look.control, -1.0),
+        font("note", look.control, NOTE_STEP),
         font(
             "code",
             Voice::new(Family::Device("ui-monospace, monospace"), 400),
@@ -815,6 +848,11 @@ fn measures(look: &Look) -> Vec<Token> {
             format!("{}px", look.space_scale().at(step)),
         )
     }));
+    let hang = match look.hang {
+        Hang::Level => "0px",
+        Hang::In => "calc(var(--s-near) + var(--s-with))",
+    };
+    out.push(("hang".to_owned(), hang.to_owned()));
     out.push(("r-control".to_owned(), format!("{}px", look.corner)));
     out.push((
         "r-sheet".to_owned(),
@@ -906,6 +944,7 @@ fn faces(look: &Look) -> String {
     let voices = [
         look.title.voice,
         look.heading.voice,
+        look.when.voice,
         look.item,
         look.read,
         look.control,
@@ -992,15 +1031,15 @@ mod tests {
     fn look() -> impl Strategy<Value = Look> {
         let day = (Day::DARKEST..=1.0, 0.0..=PALE, 0.0..360.0);
         let night = (0.0..=Night::LIGHTEST, 0.0..=PALE, 0.0..360.0);
-        let measures = (14.0..=22.0, 1.1..=1.5, 3.0..=5.0, 2.0..=8.0);
+        let measures = (14.0..=22.0, 1.1..=1.5, 0.0..=1.0, 3.0..=5.0, 2.0..=8.0);
         let titles = prop_oneof![Just(Titles::Coloured), Just(Titles::Ink)];
         (colour(), titles, day, night, measures).prop_map(
-            |(colour, titles, day, night, (body, ratio, title, unit))| Look {
+            |(colour, titles, day, night, (body, ratio, item, title, unit))| Look {
                 ramp: Ramp::through(colour),
                 titles,
                 day: Day::paper(day.0, day.1, day.2),
                 night: Night::paper(night.0, night.1, night.2),
-                sizes: Sizes::new(body, ratio, title),
+                sizes: Sizes::new(body, ratio, item, title),
                 unit: Unit::px(unit),
                 ..PLAIN
             },
@@ -1015,7 +1054,6 @@ mod tests {
             ("note", p.note, NOTE),
             ("danger", p.danger, NOTE),
             ("heading", p.heading, NOTE),
-            ("title", p.title, ACT),
             ("act", p.act, ACT),
             ("edge", p.edge, EDGE),
         ] {

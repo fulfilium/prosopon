@@ -121,7 +121,7 @@ fn history(page: &Page, opened: &Notes) -> Node<Msg> {
 
 /// What happened, and under it the writer's note.
 fn happened(event: &Event, opened: &Notes) -> Node<Msg> {
-    let what = Title::new(format!("{} by {}", event.kind, event.actor)).facts([event.at.as_str()]);
+    let what = Title::new(format!("{} by {}", event.kind, event.actor)).when(event.at.as_str());
     view! { Div "event" [item(what).draw(Mark::Quiet), said(event, opened)] }
 }
 
