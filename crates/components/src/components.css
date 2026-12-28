@@ -557,15 +557,27 @@
   transform: rotate(45deg) translate(-0.08em, -0.22em);
 }
 
-/* A sheet (`Sheet`, `ActionSheet`): a scrim over the page and a panel that stands above the keyboard. The view hands
-   the CSS `--inset`, the keyboard's height. A sheet that is drawn enters, one that is pulled is `--pulled` of its height
-   down (`pull.ts`), and one that the page took away leaves from where it is (`leaving.ts`). The layer covers what stands at the foot (`floor.ts`). The panel stands above the keyboard, and it leaves over it the room of
-   a notice, which stands on the sheet: a body that grows scrolls in the panel. */
+/* A sheet (`Sheet`, `ActionSheet`): a scrim over the page and a panel at one edge of the window. At the foot the view
+   hands the CSS `--inset`, the keyboard's height. `--away` is where the panel is before it enters and after it leaves,
+   and `--clear` the part of the screen's foot that is not for controls. A sheet that is drawn enters, one that is pulled
+   is `--pulled` of its height down (`pull.ts`), and one that the page took away leaves from where it is (`leaving.ts`).
+   At the foot the layer covers what stands there (`floor.ts`). The panel stands above the keyboard, and it leaves over
+   it the room of a notice, which stands on the sheet. A body that grows scrolls in the panel. */
 .sheet-layer {
   position: fixed;
   inset: 0;
   z-index: var(--z-sheet);
   pointer-events: none;
+  --away: 100%;
+  --clear: env(safe-area-inset-bottom, 0px);
+}
+
+/* At the head it lies between what stays at the two edges (`floor.ts`), and shows nothing of itself outside. */
+.sheet-layer[data-edge="head"] {
+  inset-block: var(--head-edge, 0px) var(--foot, 0px);
+  overflow: clip;
+  --away: -100%;
+  --clear: 0px;
 }
 
 .sheet-layer .scrim {
@@ -600,8 +612,18 @@
   }
 
   .sheet-layer > .sheet {
-    transform: translateY(100%);
+    transform: translateY(var(--away));
   }
+}
+
+/* Its panel hangs under the bar at every width, and leaves room under itself to press the scrim. In a window too low for
+   both, the panel takes the room, since the bar can still be pressed. */
+.sheet-layer[data-edge="head"] > .sheet {
+  top: 0;
+  bottom: auto;
+  max-height: max(100% - 2 * var(--tap), min(100%, 4 * var(--tap)));
+  padding-top: var(--gutter);
+  border-radius: 0 0 var(--r-sheet) var(--r-sheet);
 }
 
 .sheet-layer.pulled > * {
@@ -614,7 +636,7 @@
 }
 
 .sheet-layer.leaving > .sheet {
-  transform: translateY(100%);
+  transform: translateY(var(--away));
   transition: transform var(--m-leave) var(--c-leave);
 }
 
@@ -632,9 +654,9 @@
   }
 }
 
-/* On a wide screen nothing is near a thumb: the panel stands in the middle, narrower than the page, and fades. */
+/* On a wide screen nothing is near a thumb: the sheet of the foot stands in the middle, narrower than the page, and fades. */
 @media (min-width: 56rem) {
-  .sheet {
+  :where(.sheet-layer:not([data-edge="head"])) > .sheet {
     top: 0;
     height: fit-content;
     max-width: 34rem;
@@ -645,13 +667,13 @@
   }
 
   @starting-style {
-    .sheet-layer > .sheet {
+    .sheet-layer:not([data-edge="head"]) > .sheet {
       opacity: 0;
       transform: none;
     }
   }
 
-  .sheet-layer.leaving > .sheet {
+  .sheet-layer.leaving:not([data-edge="head"]) > .sheet {
     opacity: 0;
     transform: none;
     transition: opacity var(--m-leave) var(--c-leave);
@@ -731,7 +753,7 @@
    fields do from each other, and what follows from an action sheet's question is pulled up into that room, not into the
    head's. */
 .sheet > .disclosure > .fold-body {
-  padding: var(--s-with) var(--gutter) max(var(--s-apart), env(safe-area-inset-bottom));
+  padding: var(--s-with) var(--gutter) max(var(--s-apart), var(--clear));
 }
 
 /* A sheet's main act (`Body::Acting`) stays at its foot, over the whole width, while the rest scrolls under it. */
@@ -743,7 +765,7 @@
   position: sticky;
   bottom: 0;
   margin-inline: calc(-1 * var(--gutter));
-  padding: var(--s-apart) var(--gutter) max(var(--s-apart), env(safe-area-inset-bottom));
+  padding: var(--s-apart) var(--gutter) max(var(--s-apart), var(--clear));
   background: var(--sheet);
 }
 
@@ -754,7 +776,7 @@
 
 /* A control that takes the focus scrolls clear of the act. */
 .sheet:has(.sheet-act) {
-  scroll-padding-bottom: calc(4rem + var(--s-apart) + max(var(--s-apart), env(safe-area-inset-bottom)) + var(--s-with));
+  scroll-padding-bottom: calc(4rem + var(--s-apart) + max(var(--s-apart), var(--clear)) + var(--s-with));
 }
 
 /* What follows from the actions (`Actions::asked`), nearer to the question over it than to them. */

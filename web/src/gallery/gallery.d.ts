@@ -7,3 +7,14 @@ export default function init(input: { readonly module_or_path: URL | string }): 
 
 /** The gallery page: the catalogue of the component library. */
 export class GalleryPage extends Program {}
+
+/** The page that opens the catalogue's sheets over itself. */
+export class SheetsPage extends Program {}
+
+/** The stack of that page's two layers, as `layers.install` reads it. */
+export class GallerySheets {
+  constructor()
+  reading(): string
+  step(event: string): string
+  free(): void
+}

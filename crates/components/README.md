@@ -100,17 +100,22 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
 - `Settle` moves a `Share` to a new one over a time, as a machine on the event clock that hears each frame. `shown(at)` of its
   reading is a closed form of the instant and the last `set`, so a late or skipped frame draws the same picture; `moving()`
   says whether the host must keep asking for frames. A `Share` is a number in [0, 1], made once where a number enters.
-- `Layers` is one ordered stack of layers over a `Keyed<LayerId, M>`, which owns focus and keys. A layer is `Modal(opener)`
-  or `Floating`; floating layers are always above modal ones, and the head is the topmost modal layer. `Push(id, layer)`,
-  `Pop` (the head), `Remove(id)` and `Key(key)`, which goes to the head alone (below a modal head, a layer holds no focus
-  and hears no key). A modal layer that goes answers `Told::Focus(opener)`, so a push and its pop leave focus where it
+- `Layers` is one ordered stack of layers over a `Keyed<LayerId, M>`, which owns focus and keys. A layer is `Focused(opener)`
+  or `Floating`; floating layers are always above focused ones, and the head is the topmost focused layer. `Push(id, layer)`,
+  `Pop` (the head), `Remove(id)` and `Key(key)`, which goes to the head alone (below the head, a layer holds no focus
+  and hears no key). A focused layer that goes answers `Told::Focus(opener)`, so a push and its pop leave focus where it
   was. `compose` draws the layers into one scene: a layer below the head claims no region, and a floating layer's regions
   lie under the head's, so a toast covers none of its targets. `reset` empties the stack, leaving focus on the page.
-- `Sheet` is a `Disclosure` in a layer: it is lent its `Fold`, the keyboard's `Inset` and the opener, and draws a scrim, a
-  grabber and the panel exactly while the fold is open. How it moves is the browser's: it enters when it is drawn, follows
-  a pull on the grabber (`pull.ts`: let go past `0.4` of its height, or flicked down, it is asked to shut), and leaves as a
-  picture when it is gone (`leaving.ts`). `Seat` is its place in `Layers`: Escape is `Dismiss`. Its answers are
-  `Became(Fold)`, and on shutting `Focus(opener)`.
+- `Sheet` is a `Disclosure` in a layer: it is lent its `Fold`, its `Edge` and the opener, and draws a scrim and the
+  panel exactly while the fold is open. `Edge::Foot(inset)` stands on the keyboard and has a grabber, and it covers
+  the whole window. `Edge::Head` hangs under what stays at the head of the page (`data-head`) and ends above what
+  stays at its foot (`data-foot`), so a bar and tabs stay free to press while it is open. It is therefore not
+  `aria-modal`, and Tab and the shortcuts reach the bar and the foot too. A bar inside a tile is a part of the page,
+  and the panel covers it. Escape, the scrim, the focus that goes in and comes back, and the way out are the same at
+  both edges. How it moves is the browser's: it enters when it is drawn, follows a pull on its grabber (`pull.ts`: let
+  go past `0.4` of its height, or flicked down, it is asked to shut), and leaves as a picture when it is gone
+  (`leaving.ts`). `Seat` is its place in `Layers`: Escape is `Dismiss`. Its answers are `Became(Fold)`, and on
+  shutting `Focus(opener)`.
 - `page(title, bar, body)` is the frame of a page. `Back::To(label, go)` is its way back, whose link returns to the
   place as the person left it (`sources.address`), and `.beside(label, go)` puts one act at the other end of the same
   line. `Body::Acting(node, label, act)` gives the page its one main act: `Ok(go)` when it can be done, `Err(why)`
@@ -165,8 +170,8 @@ it, and says what a tap on it means. The page keeps every state, so a part holds
   `scripts/wire.sh` writes the file a page links. It gives `.tap` its thumb height, `.choice` its look, `.toggle` (and, as a switch, its track), `.checkbox`, `.button`, `.fold`, `.unfolds`, `.field`, `.scale`, `.steps`, `.sheet` and `.actions` their looks,
   over the tokens, with no colour and no duration of its own.
 - `components.ts`, written by `scripts/wire.sh`, holds the wire types of `Settle`, `Share`, `Inset` and `Key`.
-- A view hands the CSS a number as `data-prop-x`, which the painter also sets as the custom property `--x`: a sheet's
-  `--inset`.
+- A view hands the CSS a number as `data-prop-x`, which the painter also sets as the custom property `--x`: the `--inset`
+  of a sheet at the foot.
 
 ## Depends on
 

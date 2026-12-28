@@ -4,13 +4,15 @@
 // own; a sheet covers them instead, so nothing that stands under it lifts it, and a notice stands on the sheet or on what
 // it covers, whichever reaches higher.
 //
-// `watch` publishes four readings. `--stand`, on each thing, is where its bottom edge is. `--floor`, on the root and on
+// `watch` publishes six readings. `--stand`, on each thing, is where its bottom edge is. `--floor`, on the root and on
 // each tile that scrolls itself, is the top of what stands there: a row that lies behind it is not in view (`scroll.ts`).
-// `--room` is the room the page ends in, so that its last row scrolls clear of the foot.
+// `--room` is the room the page ends in, so that its last row scrolls clear of the foot. `--foot` is the top of what stays
+// at the foot, which is `--floor` without the notice: a sheet at the head ends there (`components.css`).
 //
 // The head is the same at the top edge: what stays there says `data-head`, and `--head`, on the root and on each tile, is
 // how far down the heads reach: their height with their margins, and for one that sticks, where it sticks. A row behind one
-// is not in view.
+// is not in view. `--head-edge` is the same without the margin under the head: a sheet at the head begins there, so no line
+// of the page shows between the two.
 //
 // The browser is told both edges by `scroll-padding` (`components.css`) and scrolls a control that takes the focus clear of
 // them.
@@ -55,6 +57,9 @@ export namespace floor {
 
   // The top of what stands on the page. A sheet is not counted: it lies over the page and ends no part of it.
   export const top = (heights: Foot): number => reach(heights, LAYERS.filter(l => STANDS[l] === "On"))
+
+  // The top of what stays there. A notice comes and goes.
+  export const stays = (heights: Foot): number => top({ ...heights, notice: 0 })
 
   // A tile's things, and how far above the window's bottom it ends.
   export type Tile = { readonly gap: number; readonly things: readonly Thing[] }
@@ -150,12 +155,14 @@ export namespace floor {
       return e.offsetHeight + parseFloat(style.marginTop) + parseFloat(style.marginBottom)
     }
 
-    // How far down its box a head reaches. `top` says where only a head that sticks stays: a static one does not move by
-    // it, and a relative one scrolls away with its offset.
-    const reaches = (e: HTMLElement): number => {
+    // How far down its box a head reaches with the margin under it, and without. `top` says where only a head that
+    // sticks stays: a static one does not move by it, and a relative one scrolls away with its offset.
+    const reaches = (e: HTMLElement): { readonly clear: number; readonly edge: number } => {
       const height = measure(e, "On")
-      const { position, top } = getComputedStyle(e)
-      return height > 0 && (position === "sticky" || position === "fixed") ? height + (parseFloat(top) || 0) : height
+      if (height === 0) return { clear: 0, edge: 0 }
+      const { position, top, marginBottom } = getComputedStyle(e)
+      const clear = position === "sticky" || position === "fixed" ? height + (parseFloat(top) || 0) : height
+      return { clear, edge: clear - parseFloat(marginBottom) }
     }
 
     // How far above the window's bottom a box ends.
@@ -168,10 +175,10 @@ export namespace floor {
       })
       // A tile that no longer scrolls itself reads the window's foot again.
       for (const alone of document.querySelectorAll<HTMLElement>(names.at(":not(.tiled) > .tile")))
-        for (const name of ["--head", "--floor", "--room"]) alone.style.removeProperty(name)
+        for (const name of ["--head", "--head-edge", "--floor", "--foot", "--room"]) alone.style.removeProperty(name)
 
       const tiles = [...document.querySelectorAll<HTMLElement>(scroll.TILE)]
-      const heads = [...document.querySelectorAll<HTMLElement>("[data-head]")].map(e => ({ tile: scroll.tileOf(e), height: reaches(e) }))
+      const heads = [...document.querySelectorAll<HTMLElement>("[data-head]")].map(e => ({ tile: scroll.tileOf(e), ...reaches(e) }))
       const outside = [keyboard(), ...things.filter(t => t.tile === null || STANDS[t.layer] === "Over")]
       const tileAt = (at: HTMLElement): Tile => ({ gap: under(at.getBoundingClientRect()), things: things.filter(t => t.tile === at && STANDS[t.layer] === "On") })
       for (const at of [null, ...tiles]) {
@@ -187,10 +194,13 @@ export namespace floor {
           scroll.set(t.e, "--foot-right", Math.max(0, root.clientWidth - box.right))
         }
         const scroller = at ?? root
-        scroll.set(scroller, "--head", Math.max(0, ...heads.filter(h => h.tile === at).map(h => h.height)))
+        const here = heads.filter(h => h.tile === at)
+        scroll.set(scroller, "--head", Math.max(0, ...here.map(h => h.clear)))
+        scroll.set(scroller, "--head-edge", Math.max(0, ...here.map(h => h.edge)))
         const place = placeOf(scroller)
         place.held = held(place.held, now)
         scroll.set(scroller, "--floor", top(place.held))
+        scroll.set(scroller, "--foot", stays(place.held))
         room(scroller, top(now))
         scroll.refit(scroller)
       }

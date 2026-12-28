@@ -10,9 +10,9 @@ const FOCUSABLE = [
 ].join(", ")
 
 export namespace focus {
-  // The focusable descendants in tab order, skipping hidden ones (`offsetParent` is null).
+  // What of `root`, itself included, takes the focus, in tab order: neither what is not drawn nor what is inert.
   export const focusables = (root: HTMLElement): HTMLElement[] =>
-    [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(node => node.offsetParent !== null || node === document.activeElement)
+    [root, ...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(node => node.matches(FOCUSABLE) && node.closest("[inert]") === null && node.checkVisibility())
 
   // Focus the new page's heading, so a screen reader announces it. `tabindex="-1"` and `preventScroll` keep Tab and scroll out of it.
   export const heading = (view: HTMLElement): void => {

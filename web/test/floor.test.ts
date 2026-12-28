@@ -39,6 +39,7 @@ test("a sheet is lifted by nothing under it, and a notice stands on the sheet or
     assert.equal(floor.stand(heights, "sheet"), 0);
     assert.equal(floor.stand(heights, "notice"), Math.max(heights.keyboard + heights.bar + heights.dock + heights.line, heights.sheet));
     assert.equal(floor.top(heights), heights.keyboard + heights.bar + heights.dock + heights.line + heights.notice);
+    assert.equal(floor.stays(heights), heights.keyboard + heights.bar + heights.dock + heights.line);
   }));
 
 test("while a sheet is open no layer gets lower, and when it closes the foot is read afresh", () =>
