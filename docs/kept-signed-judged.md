@@ -339,11 +339,53 @@ only their roots are new.
 
 ### 5. One store read by several pages
 
-In general: a program with no view holds the store, and its readings are sources of the pages. Today every page has its
-own replica. Tabs hear of each other's writes through the device (`device.ts`, `hear`), so none of the laws needs this
-piece. It is for an application with many pages in one tab, whose store lives in a web worker. `Live` is already a
-machine with no view, no clock and no effects. So the first question is whether the piece is only a host for a `Live`
-without a view, whose readings are sources of the pages. It comes after pieces 4 and 2.
+**The question.** Is this only a host for a `Live` without a view, whose readings are sources of the pages? Almost. The
+thread does run a `Live` with no view, over the whole store, with the lines to the device and to the server. For a page it is
+one more holder: a `Holds` in the place of `store(path)`. But a page is not only a view. It keeps the
+genesis, what the person wrote and no server has yet, and a value with the heads it was computed at. It must seal a tap itself, over what
+it showed, at the tap. If it sent the tap to the thread to be sealed there, the tap would have no name for a while, and a
+thread that ended after it kept the tap and before it answered would be told again and seal a second write.
+
+**What the thread means.** What a page knows is the join of what each holder said, and what a holder said may be carried by
+another. The device does this today: it keeps notes of what the server has. The thread carries what the server said,
+with values that it computed itself at what the server has. It never says that the server has what only the thread has.
+
+- **The page's program does not change.** Its parts are `Computes::server("tasks")`. It cannot tell a thread from a server.
+- **The page keeps its own line to the device.** So a tap is kept when the thread is gone, and the pages of one tab hear of each other's
+  writes in the way that two tabs do. What the device gives a page at opening is only what the server has not, and the refusals.
+  The thread is given everything.
+- **A value crosses once.** After that the thread sends the objects that came since. The page applies them to the value it has.
+  It may do so when the part's writers commute, or when the new events rest on everything the value was computed from.
+  Otherwise the value is behind and the page asks for it whole, as today. This happens for a write made at the same time as another
+  in a part whose writers do not commute, and for a write that is no longer there because it was refused or taken back.
+- **The thread answers when it has news.** It keeps the page's letter until what the server has, or what it refused, differs from what the
+  letter says the page heard. A page that writes or asks sends a new letter in its place. So the thread has no list of pages and no
+  list of what each one shows. A page that is closed is a letter that nobody waits for.
+
+**The bound.** Neither a write nor a report from the server reads the whole store again. A reading is computed from the whole store
+when a page opens, and in the two cases above. A test counts the events that the readings are given.
+
+**The user.** The example. Its list and its count become two pages in one tab, over one store in a web worker.
+
+**What goes.** The rule that an answer without a value makes a value old. The copy of the whole store in each page of
+that tab. The sketch of `Reader`, `wants` and `Closed` in `docs/threads.md`, which this does not need.
+
+**What the person sees.** Nothing new. Each state has the words it has over a server.
+
+| State | On the screen |
+| --- | --- |
+| the thread has not opened the store yet | the page as it is before a first answer |
+| there is no network | what was shown last, the person's writes over it, and "not sent yet" |
+| the server refuses a write | the server's words, in each page that shows the write |
+| the thread ended | the same as no network; the host starts a new one, and the page sends its letter again |
+| the device keeps nothing | the page says so at once, as today |
+
+**Two simplicities.** Behavior: the same for the person, and the second page opens without reading the store. Code: one rule more in
+`replica.rs` (how a value moves on), and one function that the server and the thread share (what a holder tells). The next author writes
+one line in the worker and one in the page.
+
+**A simpler form that was considered.** The thread could send each value again whenever it moves. Then no page needs to apply
+another's events. It costs the whole value for each write, which for a list is about the whole store, so it breaks the bound.
 
 ## The laws
 
@@ -406,10 +448,10 @@ of the device is it. The mark and `Given::Replace` are new. (3) Of "goes out" an
 any order of the tabs. (4) `letters` cannot reach a waiting write. (5) The inverse that an application would write for
 something that has none. (6) One word, `Said::Waits`.
 
-**A store without a view** (piece 5). (1) One replica whose readings are sources of several pages. (2) `Live`. (3) Two
-pages of one store read the same value after the same step. (4) A page has no replica, so it cannot differ from
-another's. (5) The replica of each page, and `hear` between pages of one tab. (6) None. This entry is a guess until the
-question in the piece is answered.
+**A store without a view** (piece 5). (1) A holder that carries what the server said, with values. (2) `Live`, `Holds`, and
+what an office tells a page. (3) A value that moved on by the new events is the value computed from the whole store at the new
+heads. Two pages of one store that heard the same show the same. (4) A thread cannot say "the server has it" of a write that only it
+has, because it answers from the part of the store that the server has. (5) The copy of the store in each page. (6) None.
 
 **The settings of a shelf.** (1) A product of two choices. (2) The two shelves there were. (3) The laws of `tests/signed.rs`
 and `tests/shelf.rs`, each in the settings it is about, and that forgetting the proofs commutes with `seal` and `join`. (4) `Session, People`

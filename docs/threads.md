@@ -113,64 +113,34 @@ worker.onmessage = () => { if (asked) again = true; else { asked = true; ask() }
 const answered = () => { asked = false; if (again) { again = false; asked = true; ask() } }
 ```
 
-Afterwards, a page's parts are as they are over a server, and the worker has one line for each page:
+Afterwards, a page's parts are as they are over a server:
 
 ```rust
-// the page
 tasks: Shared::new(Computes::server("tasks")),
-
-// the worker
-struct Reader { wants: Vec<Reading>, seen: Tells<(Heads, Vec<Reading>)> }
-
-Letter { from, writes, wants, read } => {
-    self.store.join(writes);                     // a union: a write heard twice is one write
-    let page = self.pages.entry(from).or_default();
-    page.wants = wants;                          // the whole list of what the page shows, each time
-    page.seen.read(read);
-}
-Closed { page } => self.pages.remove(&page),     // the host ended the page
-
-// at the end of each step
-for (page, reader) in &mut self.pages {
-    reader.seen.set((self.store.heads(), reader.wants.clone()));   // another wish is news too, when the store is still
-    if let Some(Versioned { at, value: (heads, wants) }) = reader.seen.due() {
-        out.letter(page, at, answers(&self.store, &heads, &wants));
-    }
-}
 ```
 
-This is a sketch: `join`, `answers` and the list of wants are new work of that piece. What exists is the page's half.
-`Computes::server` holds a value that a holder computed, with the heads it was computed at, and applies the person's own writes that
-those heads do not cover (`crates/viewtree/src/replica.rs`). In the page's script the worker is one more `Holds` beside `store` in
-`web/src/prosopon/sources.ts`, which posts to a worker in the place of a `fetch`.
+The worker runs the store's program, which has no view. It answers a page's letter as a server does, from what the server has.
+It keeps the letter until it has news for it, so it needs no `Tells`, no list of pages and no list of what each page
+shows. The page's letter says what the page heard and which values it lacks. In the page's script the worker is one more
+`Holds` beside `store` in `web/src/prosopon/sources.ts`, which posts to a worker in the place of a `fetch`.
 
 **No longer written by hand:** the flag for "asked" and the one for "asked again meanwhile", and the message that says only
-that something moved. The value crosses, with its heads.
+that something moved.
 
-**The answer worked out fifty times.** Fifty changes arrive while one letter is on its way. The worker only sets the heads fifty times. The
-readings are worked out when `due` gives a letter: once for the first change, and once for the newest when the page has answered. The page
-works out nothing. Two pages that want the same reading cost two, unless the worker keeps the last answer by its reading and heads.
+**The answer worked out fifty times.** Fifty changes arrive while the page is busy. The worker computes no reading for them. It sends the
+objects of all fifty in its next answer, and the page applies each once to the value it has.
 
 **What a reader sees:** a page over a worker and a page over a server are one program.
 
-**Does it get clearer?** Yes, and it is the case that gains most. Six things the store's session must know:
+**Does it get clearer?** Yes, and it is the case that gains most. Four things to know:
 
-1. That note guesses "a page has no replica". It cannot be so together with its first law, that a tap takes effect in the page
-   at once. Between the tap and the worker's answer somebody must hold the write, and it is the page. The page holds its own
-   writes that no answer covers yet, and a value with its heads. It does not hold the store.
-2. When the heads move and a reading does not, the page must hear the new heads. If it does not, its own write is applied on top of
-   the value again and again, also after somebody else undid it. `Said` is `(Heads, Option<V>)`, and `None` there means "this answer has no
-   value", so the kept value becomes `Behind` and is asked for again. "The same value, at these heads" is a third case and cannot be said today.
-3. `Computes::asks` names a reading only while its value is missing or behind. A worker that speaks unasked needs the standing list of what the page
-   shows. That list is new.
-4. A worker that goes takes with it what the device had not kept. The page has its writes still, since no answer covered them, and sends them
-   again. That is safe: they join by union.
-5. `Computes::read` calls `store.history(&answer.heads)`. The page's store must answer that for heads whose events it does not
-   hold. A page over a server has the same need today.
-6. A page inside a tab is closed by the host, which says so. A tab that closes takes its worker with it. A worker shared by *tabs* would need another way
-   to know that a reader is gone, because the browser does not say it.
-
-## What it means
+1. The page holds what the person wrote and no answer covers yet, and a value with its heads. It does not hold the store.
+2. The heads can move while a reading does not. The page hears the new objects, and one that the reading passes over leaves the
+   value as it is, at the new heads. So its own write is not applied twice.
+3. A worker that goes takes nothing with it. The page has its writes, and the device has them. The page sends them again, and they join by
+   union.
+4. A page inside a tab is closed by the host. Nothing has to say so to the store: the letter of that page is never asked for again. A tab that
+   closes takes its worker with it.
 
 ### 1. The program with its threads forgotten
 
