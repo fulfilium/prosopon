@@ -1,37 +1,35 @@
 //! Several pages read one store over a thread, which has its own lines to the device and to the server.
 
-use std::cell::Cell;
-use std::collections::{BTreeMap, BTreeSet};
+mod support;
 
-use prodrome::composed::{self, Composed};
+use std::cell::Cell;
+use std::collections::BTreeSet;
+
 use prodrome::dag::Dag;
 use prodrome::event::{
-    Actor, Envelope, EventKind, Hash, TodoEvent, canonical, canonical_envelope, mk_created,
+    Envelope, EventKind, Hash, TodoEvent, canonical, canonical_envelope, mk_created,
 };
 use prodrome::literal::Datetime;
 use prodrome::reference::Todo;
-use prodrome::schema::Schema;
 use prodrome::schema::both::Both;
 use prodrome::schema::side::Side;
-use prodrome::sign::{PublicKey, Secret, mk_key_revoked};
+use prodrome::sign::mk_key_revoked;
 use proptest::collection::vec;
 use proptest::prelude::*;
+use prosopon::Device;
 use prosopon::letters::{Answered, Letter};
-use prosopon::{Device, Given, Line, Thing, Unsigned};
 use prosopon_store::objects::History;
 use prosopon_store::office::{Asks, Office};
-use prosopon_store::proof::{Keys, Proves, Session, Signed, Writer, signed, signed_by};
-use prosopon_store::run::Run;
-use prosopon_store::server::{Gives, SERVER, Says, Server, Stored, genesis};
+use prosopon_store::proof::{Session, Signed, signed_by};
+use prosopon_store::server::{Gives, SERVER, Says, Server, server};
 use prosopon_store::shelf::{Folded, Recorded, Shelf};
 use prosopon_store::tells::{Readings, Sent};
 use prosopon_store::thread::Thread;
-use viewtree::live::{Heard, Live, Msg, Reach, Slot, Source, Spoken, Syncing, Telling};
-use viewtree::replica::{Computes, Store};
-use viewtree::state::{Holder, Known, KnownPart, Part, Said, Shared, Writers};
+use support::{Kind, Of, Setting, Tab, ada, keep_all, root, secret, shelf, signature, vocabulary};
+use viewtree::live::{Heard, Live, Msg, Reach, Spoken, Syncing};
+use viewtree::replica::Computes;
+use viewtree::state::{Known, KnownPart, Part, Said, Shared, Writers};
 use viewtree::{Answer, Parts};
-
-type Kind = Composed<Todo>;
 
 thread_local! {
     /// How many events the reading of the titles was given, by a fold of a store or one after another.
@@ -82,33 +80,20 @@ impl<P: Setting> Folded<Titles, P> for Titles {
     fn read(history: &History<'_, Kind, P>) -> Result<BTreeSet<String>, String> {
         let events = P::events(history)?;
         given(events.len());
-        Ok(events.into_iter().filter_map(Self::event).collect())
+        let titles = events
+            .into_iter()
+            .filter_map(|(_, event)| Self::event(event));
+        Ok(titles.collect())
     }
 }
 
-/// A device of Ada's.
-#[derive(Clone, Copy)]
-enum Of {
-    /// The one with the pages and the thread.
-    Here,
-    /// One that writes once and is seen no more.
-    Elsewhere,
-}
-
-/// Who proves the writes of a world.
-trait Setting: Proves {
+/// The pages of a world.
+trait Pages: Setting {
     /// What a page of it knows.
     type Pantry: Shared<Store = Shelf<Titles, Self, Server>>;
-    /// The events that a fold counts.
-    fn events<'a>(history: &History<'a, Kind, Self>) -> Result<Vec<&'a Kind>, String>;
     fn page(store: Shelf<Titles, Self, Server>) -> Live<Self::Pantry>;
     fn write(title: String) -> Msg<Self::Pantry>;
     fn titles(known: &Known<Self::Pantry>) -> &KnownPart<Titles>;
-    fn writer(run: u8, of: Of) -> Writer<Self::Key>;
-    fn office(run: u8) -> Office<Titles, Self>;
-    fn sender() -> Self::Sender;
-    /// What the device gives back for `unsigned`.
-    fn signature_by(of: Of, unsigned: &Unsigned) -> Thing;
     /// What says over all that `office` has that the key of [`Of::Here`] signs no more. There is none without keys.
     fn revoked(office: &Office<Titles, Self>) -> Vec<String>;
 }
@@ -127,11 +112,8 @@ macro_rules! pantry {
 pantry!(Pantry, PantryReplica, Session);
 pantry!(Locked, LockedReplica, Signed);
 
-impl Setting for Session {
+impl Pages for Session {
     type Pantry = Pantry;
-    fn events<'a>(history: &History<'a, Kind, Self>) -> Result<Vec<&'a Kind>, String> {
-        Ok(history.events()?.collect())
-    }
     fn page(store: Shelf<Titles, Self, Server>) -> Live<Pantry> {
         Live::start(PantryReplica {
             store,
@@ -144,57 +126,13 @@ impl Setting for Session {
     fn titles(known: &Known<Pantry>) -> &KnownPart<Titles> {
         &known.titles
     }
-    fn writer(run: u8, _: Of) -> Writer<()> {
-        Writer::session(Run::from([run; 32]), "ada", 0).expect("an actor")
-    }
-    fn office(run: u8) -> Office<Titles> {
-        Office::open(&vocabulary(), Self::writer(run, Of::Here), STORE, []).expect("opens")
-    }
-    fn sender() -> Actor {
-        ada()
-    }
-    fn signature_by(_: Of, unsigned: &Unsigned) -> Thing {
-        panic!("nobody signs {unsigned:?}")
-    }
     fn revoked(_: &Office<Titles>) -> Vec<String> {
         Vec::new()
     }
 }
 
-/// The office has the root key.
-fn root() -> Secret {
-    Secret::new(&"a".repeat(64)).expect("a seed")
-}
-
-fn secret(of: Of) -> Secret {
-    let seed = match of {
-        Of::Here => "b",
-        Of::Elsewhere => "c",
-    };
-    Secret::new(&seed.repeat(64)).expect("a seed")
-}
-
-/// Each reads what its own key says and what the office says.
-fn keys(key: PublicKey) -> Keys {
-    Keys {
-        root: key.clone(),
-        key,
-        roots: [root().public()].into(),
-    }
-}
-
-impl Setting for Signed {
+impl Pages for Signed {
     type Pantry = Locked;
-    fn events<'a>(history: &History<'a, Kind, Self>) -> Result<Vec<&'a Kind>, String> {
-        let by = |root| history.by(root).map_err(|e| e.to_string());
-        let proven = history.roots().map(by).collect::<Result<Vec<_>, _>>()?;
-        let events: BTreeMap<_, _> = proven
-            .into_iter()
-            .flatten()
-            .map(|write| (write.name, write.event))
-            .collect();
-        Ok(events.into_values().collect())
-    }
     fn page(store: Shelf<Titles, Self, Server>) -> Live<Locked> {
         Live::start(LockedReplica {
             store,
@@ -207,35 +145,6 @@ impl Setting for Signed {
     fn titles(known: &Known<Locked>) -> &KnownPart<Titles> {
         &known.titles
     }
-    fn writer(run: u8, of: Of) -> Writer<Keys> {
-        Writer {
-            run: Run::from([run; 32]),
-            actor: ada(),
-            key: keys(secret(of).public()),
-            epoch: 0,
-        }
-    }
-    fn office(run: u8) -> Office<Titles, Self> {
-        let writer = Writer {
-            run: Run::from([run; 32]),
-            actor: Actor::new("office").expect("an actor"),
-            key: Keys {
-                key: root(),
-                root: root().public(),
-                roots: BTreeSet::new(),
-            },
-            epoch: 0,
-        };
-        let mut office = Office::open(&vocabulary(), writer, STORE, []).expect("opens");
-        for of in [Of::Here, Of::Elsewhere] {
-            office.admit(&ada(), &secret(of).public());
-        }
-        office
-    }
-    fn sender() {}
-    fn signature_by(of: Of, unsigned: &Unsigned) -> Thing {
-        signed(unsigned, &secret(of)).expect("a store asks for it")
-    }
     fn revoked(office: &Office<Titles, Self>) -> Vec<String> {
         let has = Dag::<Kind>::from_texts(&vocabulary(), office.record().prints);
         let genesis = *has.geneses().first().expect("begins");
@@ -245,16 +154,6 @@ impl Setting for Signed {
         let revoked = signed_by::<Kind>(&root(), vec![Envelope::KeyRevoked(revoked)]);
         revoked.iter().map(canonical_envelope).collect()
     }
-}
-
-const STORE: &str = "example.test";
-
-fn vocabulary() -> <Kind as Schema>::Vocabulary {
-    composed::vocabulary::<Todo>().expect("admits")
-}
-
-fn ada() -> Actor {
-    Actor::new("ada").expect("an actor")
 }
 
 fn no_bread(event: &Kind) -> Option<String> {
@@ -267,16 +166,12 @@ fn no_bread(event: &Kind) -> Option<String> {
     }
 }
 
-fn begins() -> Stored {
-    genesis::<Titles>(STORE).expect("begins")
-}
-
-fn begun<P: Setting>(run: u8) -> Office<Titles, P> {
+fn begun<P: Pages>(run: u8) -> Office<Titles, P> {
     P::office(run).judging(no_bread as Asks<Titles>)
 }
 
 /// The office that has this run, and `record`.
-fn office<P: Setting>(run: u8, record: &Office<Titles, P>) -> Office<Titles, P> {
+fn office<P: Pages>(run: u8, record: &Office<Titles, P>) -> Office<Titles, P> {
     let mut office = begun(run);
     office.restore(&record.record()).expect("the record reads");
     office
@@ -285,7 +180,7 @@ fn office<P: Setting>(run: u8, record: &Office<Titles, P>) -> Office<Titles, P> 
 /// What a page shows: the titles, once it knows them, and where each own write stands with the server.
 type Shown = (Option<BTreeSet<String>>, Vec<(String, Said)>);
 
-struct Page<P: Setting> {
+struct Page<P: Pages> {
     live: Live<P::Pantry>,
     /// The letter that the thread was asked last, until it is answered.
     asked: Option<(Letter, Syncing<Gives>)>,
@@ -337,7 +232,7 @@ fn step() -> impl Strategy<Value = Step> {
     ]
 }
 
-struct World<P: Setting> {
+struct World<P: Pages> {
     office: Office<Titles, P>,
     copy: Office<Titles, P>,
     /// Every name that an office ever had.
@@ -358,50 +253,19 @@ struct World<P: Setting> {
     letters: u32,
 }
 
-fn thread<P: Setting>(run: u8, device: &Device) -> Thread<Titles, P> {
+fn thread<P: Pages>(run: u8, device: &Device) -> Thread<Titles, P> {
     let readings = Readings::default().reading::<Titles>("titles");
     Thread::new(shelf(run, Of::Here, device), readings)
 }
 
-fn shelf<P: Setting>(run: u8, of: Of, device: &Device) -> Shelf<Titles, P, Server> {
-    Shelf::open(&vocabulary(), P::writer(run, of), &begins(), device).expect("opens")
-}
-
-fn page<P: Setting>(run: u8, of: Of, device: &Device) -> Page<P> {
+fn page<P: Pages>(run: u8, of: Of, device: &Device) -> Page<P> {
     Page {
         live: P::page(shelf(run, of, device)),
         asked: None,
     }
 }
 
-/// What the device says once it signed what `ask` gives it to sign, if that is anything.
-fn signs<P: Setting>(of: Of, ask: Option<Syncing<Gives>>) -> Option<Spoken<Says>> {
-    let Some(Syncing::Send {
-        letter: Gives::Device(given),
-        ..
-    }) = ask
-    else {
-        return None;
-    };
-    let things = given.iter().filter_map(|given| match given {
-        Given::Unsigned(unsigned) => Some(P::signature_by(of, unsigned)),
-        Given::Root(_) | Given::Replace { .. } => None,
-    });
-    let things: Vec<Thing> = things.collect();
-    (!things.is_empty()).then_some(Spoken::Device(Heard::Took(Says::Device(Line::Signed {
-        things,
-    }))))
-}
-
-fn keeps(given: &[Given]) -> Vec<Thing> {
-    let things = given.iter().filter_map(|given| match given {
-        Given::Root(root) => Some(root.thing.clone()),
-        Given::Unsigned(_) | Given::Replace { .. } => None,
-    });
-    things.collect()
-}
-
-impl<P: Setting> World<P> {
+impl<P: Pages> World<P> {
     fn new(device: Device) -> Self {
         Self {
             office: begun(100),
@@ -437,14 +301,13 @@ impl<P: Setting> World<P> {
                 let run = self.fresh();
                 let mut other = page::<P>(run, Of::Elsewhere, &Device::Barred);
                 other.live.step(P::write(format!("salt-{run}")));
-                if let Some(signed) = signs::<P>(Of::Elsewhere, says(&other.live, &Holder::Device))
-                {
+                if let Some(signed) = signature::<P>(Of::Elsewhere, &other.live) {
                     other.live.step(Msg::Heard(signed));
                 }
                 let Some(Syncing::Send {
                     letter: Gives::Server(letter),
                     ..
-                }) = says(&other.live, &server())
+                }) = other.live.says(&server())
                 else {
                     panic!("a page with a write sends it");
                 };
@@ -515,66 +378,27 @@ impl<P: Setting> World<P> {
             .extend(names.filter(|name| !record.refused.contains_key(name)));
     }
 
-    /// The device keeps what it is given, and tells the others.
-    fn keep_all(&mut self) {
-        while let Device::Lasting { things: kept } = &mut self.device {
-            let mut given = Vec::new();
-            let asks = [says_of(&self.thread.lines(), &Holder::Device)];
-            let asks = asks.into_iter().chain(
-                self.pages
-                    .iter()
-                    .map(|page| says(&page.live, &Holder::Device)),
-            );
-            for (at, ask) in asks.enumerate() {
-                if let Some(Syncing::Send {
-                    letter: Gives::Device(letter),
-                    ..
-                }) = ask
-                    && let things = keeps(&letter)
-                    && !things.is_empty()
-                {
-                    given.push((at, things));
-                }
-            }
-            if given.is_empty() {
-                return;
-            }
-            for (from, things) in given {
-                let new = things.iter().filter(|thing| !kept.contains(thing)).cloned();
-                let new: Vec<Thing> = new.collect();
-                kept.extend(new);
-                for at in 0..=self.pages.len() {
-                    let things = things.clone();
-                    let line = if at == from {
-                        Line::Took { things }
-                    } else {
-                        Line::Heard { things }
-                    };
-                    let spoken = Spoken::Device(Heard::Took(Says::Device(line)));
-                    match at.checked_sub(1) {
-                        None => self.thread.heard(spoken),
-                        Some(page) => self.pages[page].live.step(Msg::Heard(spoken)),
-                    }
-                }
-            }
-        }
+    /// The thread, and then each page.
+    fn tabs(&mut self) -> Vec<&mut dyn Tab> {
+        let mut tabs: Vec<&mut dyn Tab> = vec![&mut self.thread];
+        tabs.extend(
+            self.pages
+                .iter_mut()
+                .map(|page| &mut page.live as &mut dyn Tab),
+        );
+        tabs
     }
 
-    fn signature(&self, at: usize) -> Option<Spoken<Says>> {
-        let ask = match at.checked_sub(1) {
-            None => says_of(&self.thread.lines(), &Holder::Device),
-            Some(page) => says(&self.pages[page].live, &Holder::Device),
-        };
-        signs::<P>(Of::Here, ask)
+    fn keep_all(&mut self) {
+        let mut device = self.device.clone();
+        keep_all(&mut device, &mut self.tabs());
+        self.device = device;
     }
 
     fn sign(&mut self, at: usize) {
-        let Some(spoken) = self.signature(at) else {
-            return;
-        };
-        match at.checked_sub(1) {
-            None => self.thread.heard(spoken),
-            Some(page) => self.pages[page].live.step(Msg::Heard(spoken)),
+        let tab = &mut self.tabs()[at];
+        if let Some(spoken) = signature::<P>(Of::Here, *tab) {
+            tab.hears(spoken);
         }
     }
 
@@ -589,7 +413,7 @@ impl<P: Setting> World<P> {
 
     fn post(&mut self, at: usize) {
         let page = &mut self.pages[at];
-        let now = says(&page.live, &server());
+        let now = page.live.says(&server());
         if page.asked.as_ref().map(|(_, said)| said) == now.as_ref() {
             return;
         }
@@ -611,7 +435,7 @@ impl<P: Setting> World<P> {
     }
 
     fn send(&mut self) {
-        let Some(Syncing::Send { letter, .. }) = says_of(&self.thread.lines(), &server()) else {
+        let Some(Syncing::Send { letter, .. }) = self.thread.says(&server()) else {
             return;
         };
         let heard = if self.network {
@@ -633,7 +457,7 @@ impl<P: Setting> World<P> {
         let Some((sent, heard)) = self.on_the_way.take() else {
             return;
         };
-        if let Some(Syncing::Send { letter, .. }) = says_of(&self.thread.lines(), &server())
+        if let Some(Syncing::Send { letter, .. }) = self.thread.says(&server())
             && letter == sent
         {
             self.told |= matches!(heard, Heard::Took(_));
@@ -665,7 +489,7 @@ impl<P: Setting> World<P> {
     /// Letters go and answers come until nobody has more to say.
     fn talk(&mut self) {
         for _ in 0..20 {
-            let before = (self.shown(), says_of(&self.thread.lines(), &server()));
+            let before = (self.shown(), self.thread.says(&server()));
             for at in 0..=self.pages.len() {
                 self.sign(at);
             }
@@ -679,7 +503,7 @@ impl<P: Setting> World<P> {
             self.hear();
             let given = self.answer();
             self.keep_all();
-            let now = (self.shown(), says_of(&self.thread.lines(), &server()));
+            let now = (self.shown(), self.thread.says(&server()));
             if given == 0 && now == before {
                 return;
             }
@@ -713,32 +537,10 @@ impl<P: Setting> World<P> {
     }
 }
 
-fn server() -> Holder {
-    prosopon_store::server::server()
-}
-
-fn says<S: Shared<Store: Store<Letter = Gives>>>(
-    live: &Live<S>,
-    holder: &Holder,
-) -> Option<Syncing<Gives>> {
-    live.sources().iter().find_map(|(_, source)| match source {
-        Source::Store(telling) if telling.holder == *holder => Some(telling.syncing.clone()),
-        Source::Store(_) | Source::Undo(_) | Source::Waits(_) => None,
-    })
-}
-
-fn says_of(
-    lines: &viewtree::subs::Subs<Slot, Telling<Gives>>,
-    holder: &Holder,
-) -> Option<Syncing<Gives>> {
-    let line = lines.get(&Slot::Store(holder.clone()));
-    line.map(|telling| telling.syncing.clone())
-}
-
 /// Whatever happens to the pages, the thread, the network and the server: a page never says that the server has what no
 /// server ever had, and shows no value before the server said one. Where the device keeps it, a page never takes back that the
 /// server has it. After all that, what [`ends`] says holds.
-fn plays<P: Setting>(keeps: bool, steps: &[Step]) -> Result<(), TestCaseError> {
+fn plays<P: Pages>(keeps: bool, steps: &[Step]) -> Result<(), TestCaseError> {
     let mut world = World::<P>::new(if keeps {
         Device::Lasting { things: Vec::new() }
     } else {
@@ -803,7 +605,7 @@ fn plays<P: Setting>(keeps: bool, steps: &[Step]) -> Result<(), TestCaseError> {
 /// Once there is a network, each page shows what the server has, which is every write that it did not refuse, says so of
 /// each, and takes the server for reached. Without a network none does. A thread and a page that open after that show the
 /// same values. Where the browser keeps nothing, a write may go with its page.
-fn ends<P: Setting>(
+fn ends<P: Pages>(
     world: &mut World<P>,
     keeps: bool,
     written: &BTreeSet<String>,
@@ -812,7 +614,10 @@ fn ends<P: Setting>(
     world.take(&Step::Talk);
     prop_assert_eq!(world.reaches(), [true, true]);
     prop_assert!(
-        (0..=world.pages.len()).all(|at| world.signature(at).is_none()),
+        world
+            .tabs()
+            .into_iter()
+            .all(|tab| signature::<P>(Of::Here, tab).is_none()),
         "a signature is asked for again"
     );
     let there = world.office.read::<Titles>().expect("reads");
