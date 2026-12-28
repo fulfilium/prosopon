@@ -1,11 +1,15 @@
-//! The look of a page as a function: from one colour, two papers, typefaces and a few measures to every custom property that
-//! `components.css` reads. The parts name roles, so another look is another [`Look`] and nothing else.
+//! The look of a page as a function: from one ramp of colour, two papers, typefaces and a few measures to every custom
+//! property that `components.css` reads. The parts name roles, so another look is another [`Look`] and nothing else.
 //! docs/look.md says what each role means. The rules of colour and of type are those of
-//! <https://github.com/bmabsout/typst-design> (MIT, © 2026 Bassel El Mabsout).
+//! <https://github.com/bmabsout/typst-design> (MIT, © 2026 Bassel El Mabsout), and its numbers are in `typst_design`.
 
 use crate::motion;
+use crate::typst_design::{
+    BODY, FILL, HEADLINE, LEGIBILITY, LINE, MAROON, NIGHT, PALE_END, QUIETNESS, RATIO, RULE, SMALL,
+    STRONG, SUBHEAD, TURN,
+};
 
-/// A colour by its lightness (0 to 1), its chroma and its hue in degrees.
+/// A colour in OKLCH. It has a lightness from 0 to 1, a chroma, and a hue in degrees.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Oklch {
     l: f64,
@@ -13,7 +17,7 @@ pub struct Oklch {
     h: f64,
 }
 
-/// The colour of lightness `l` (0 to 1), chroma `c` and hue `h` in degrees.
+/// `l` is from 0 to 1, and `h` in degrees.
 #[must_use]
 pub const fn oklch(l: f64, c: f64, h: f64) -> Oklch {
     Oklch { l, c, h }
@@ -37,25 +41,9 @@ impl Oklch {
         ]
     }
 
-    /// The chroma comes down until the colour is one that a screen has.
+    /// A channel that a screen cannot show is cut off, as Typst does it.
     fn shown(self) -> Srgb {
-        let fits = |c: f64| {
-            Oklch { c, ..self }
-                .linear()
-                .iter()
-                .all(|x| (-0.0005..=1.0005).contains(x))
-        };
-        let c = if fits(self.c) {
-            self.c
-        } else {
-            let (mut low, mut high) = (0.0, self.c);
-            for _ in 0..24 {
-                let mid = f64::midpoint(low, high);
-                if fits(mid) { low = mid } else { high = mid }
-            }
-            low
-        };
-        Srgb(Oklch { c, ..self }.linear().map(|x| {
+        Srgb(self.linear().map(|x| {
             let x = x.clamp(0.0, 1.0);
             let v = if x <= 0.003_130_8 {
                 12.92 * x
@@ -72,25 +60,17 @@ impl Oklch {
         }))
     }
 
-    /// The same colour with its chroma in proportion to its distance from white.
-    fn quiet(self) -> Oklch {
+    /// The same colour with its chroma in proportion to `distance`, how far it stands from its ground.
+    fn quiet(self, distance: f64) -> Oklch {
         Oklch {
-            c: self.c.min(0.35 * (1.0 - self.l)),
-            ..self
-        }
-    }
-
-    /// The same on a dark paper: in proportion to the distance from it.
-    fn quiet_dark(self, paper: Oklch) -> Oklch {
-        Oklch {
-            c: self.c.min(0.35 * (self.l - paper.l).max(0.0) + paper.c),
+            c: self.c.min(QUIETNESS * distance),
             ..self
         }
     }
 
     fn as_text(self) -> Oklch {
         Oklch {
-            c: self.c.min(0.4 * self.l),
+            c: self.c.min(LEGIBILITY * self.l),
             ..self
         }
     }
@@ -145,42 +125,45 @@ impl Srgb {
     }
 }
 
-/// The tones of one colour from dark to light. The hue turns by 15° on the way.
-#[derive(Clone, Copy)]
-struct Ramp {
+/// A path of tones from dark to light.
+#[derive(Clone, Copy, Debug)]
+pub struct Ramp {
     from: Oklch,
     to: Oklch,
 }
 
-/// Where on its own ramp the chosen colour stands.
-const STRONG: f64 = 0.30;
-const TURN: f64 = 15.0;
-
 impl Ramp {
-    /// The ramp whose value at [`STRONG`] is `colour`.
-    fn through(colour: Oklch) -> Ramp {
+    /// The straight line from a dark end to a light one.
+    pub(crate) const fn between(from: Oklch, to: Oklch) -> Ramp {
+        assert!(from.l <= to.l && from.c >= 0.0 && to.c >= 0.0);
+        Ramp { from, to }
+    }
+
+    /// The ramp whose strong tone is `colour`. That tone stands 30% of the way. The ramp goes on to white, or comes from
+    /// black when the colour is darker than 0.30.
+    #[must_use]
+    pub const fn through(colour: Oklch) -> Ramp {
         let (dark, light) = if colour.l >= STRONG {
             ((colour.l - STRONG) / (1.0 - STRONG), 1.0)
         } else {
             (0.0, colour.l / STRONG)
         };
-        let pale = colour.c.min(0.02);
-        Ramp {
-            from: oklch(
+        // A near grey whose light end had more chroma would need less than none at its dark end. `max` takes away the
+        // rounding of that subtraction.
+        let pale = PALE_END.min(colour.c / STRONG);
+        Ramp::between(
+            oklch(
                 dark,
-                (colour.c - STRONG * pale) / (1.0 - STRONG),
+                ((colour.c - STRONG * pale) / (1.0 - STRONG)).max(0.0),
                 colour.h - STRONG * TURN,
             ),
-            to: oklch(light, pale, colour.h + (1.0 - STRONG) * TURN),
-        }
+            oklch(light, pale, colour.h + (1.0 - STRONG) * TURN),
+        )
     }
 
     /// The near greys that go with a paper.
     fn grey(paper: Oklch) -> Ramp {
-        Ramp {
-            from: oklch(0.0, 0.010, paper.h),
-            to: oklch(1.0, 0.010, paper.h),
-        }
+        Ramp::between(oklch(0.0, 0.010, paper.h), oklch(1.0, 0.010, paper.h))
     }
 
     fn at(self, t: f64) -> Oklch {
@@ -193,40 +176,50 @@ impl Ramp {
     }
 
     /// The tone at lightness `l`. Beyond its ends the ramp goes on to black and to white. The ramps through black and
-    /// through white have one lightness, so all their tones take the hue and chroma of the colour itself.
+    /// through white have one lightness, so there `l` is also the place on the ramp.
     fn tone(self, l: f64) -> Oklch {
         let t = if self.from.l < self.to.l {
             ((l - self.from.l) / (self.to.l - self.from.l)).clamp(0.0, 1.0)
         } else {
-            STRONG
+            l
         };
         Oklch { l, ..self.at(t) }
+    }
+
+    /// The colour that a ramp [`through`](Ramp::through) it was given.
+    fn strong(self) -> Oklch {
+        self.at(STRONG)
+    }
+
+    /// The tone of a mark at `t`. By day it is as far from white as the ramp is there, and no farther than `1 - t`, because
+    /// a ramp through a dark colour ends before white. By night it is [`NIGHT`] times `1 - t` above a paper of lightness
+    /// `paper`.
+    fn quiet(self, t: f64, theme: Theme, paper: f64) -> Oklch {
+        let tone = self.at(t);
+        match theme {
+            Theme::Light => {
+                let l = tone.l.max(t);
+                Oklch { l, ..tone }.quiet(1.0 - l)
+            }
+            Theme::Dark => {
+                let above = NIGHT * (1.0 - t);
+                Oklch {
+                    l: paper + above,
+                    ..tone
+                }
+                .quiet(above)
+            }
+        }
     }
 }
 
 /// The least contrast of words on their ground, by APCA and by WCAG 2.
 #[derive(Clone, Copy)]
-struct Need {
-    lc: f64,
-    ratio: f64,
+pub(crate) struct Need {
+    pub(crate) lc: f64,
+    pub(crate) ratio: f64,
 }
 
-const SMALL: Need = Need {
-    lc: 90.0,
-    ratio: 7.0,
-};
-const BODY: Need = Need {
-    lc: 75.0,
-    ratio: 7.0,
-};
-const SUBHEAD: Need = Need {
-    lc: 60.0,
-    ratio: 4.5,
-};
-const HEADLINE: Need = Need {
-    lc: 45.0,
-    ratio: 3.0,
-};
 /// How far a thing that is not words stands off its page (WCAG 2, 1.4.11).
 const STANDS: f64 = 3.0;
 
@@ -289,8 +282,13 @@ impl Theme {
 }
 
 /// The first tone, from `start` away from the grounds, that reads on every one of them. The limits of [`Day`] and
-/// [`Night`] are where the walk still finds one.
+/// [`Night`] are where the walk still finds one. A tone that the walk makes for body text has less chroma; `start` keeps
+/// its own.
 fn readable(ramp: Ramp, start: f64, theme: Theme, reads: Reads, on: &Grounds) -> Srgb {
+    let chosen = ramp.tone(start).shown();
+    if reads.met(chosen, on) {
+        return chosen;
+    }
     let mut l = start;
     loop {
         let tone = ramp.tone(l.clamp(0.0, 1.0));
@@ -310,7 +308,7 @@ fn readable(ramp: Ramp, start: f64, theme: Theme, reads: Reads, on: &Grounds) ->
 /// How much darker the main act gets under a finger.
 const HELD: f64 = 0.07;
 
-/// The lightness of the main act. From the chosen colour it goes darker until `words` read on it, and then lighter until
+/// The lightness of the main act. From the strong tone it goes darker until `words` read on it, and then lighter until
 /// it stands off every paper.
 fn stands(ramp: Ramp, start: f64, words: Srgb, papers: [Srgb; 3]) -> f64 {
     let mut l = start;
@@ -327,11 +325,11 @@ fn stands(ramp: Ramp, start: f64, words: Srgb, papers: [Srgb; 3]) -> f64 {
     l
 }
 
-/// A light ground that leaves room for ink. One that does not fails to compile where a look is a `const`.
+/// A paper light enough for ink. One that is not fails to compile where a look is a `const`.
 #[derive(Clone, Copy, Debug)]
 pub struct Day(Oklch);
 
-/// A dark ground that leaves room for light words. One that does not fails to compile where a look is a `const`.
+/// A paper dark enough for light words. One that is not fails to compile where a look is a `const`.
 #[derive(Clone, Copy, Debug)]
 pub struct Night(Oklch);
 
@@ -360,7 +358,7 @@ impl Night {
     }
 }
 
-/// Whether titles, headings and rules take the chosen colour, or leave it to the acts.
+/// Whether titles, headings and rules take the ramp. If not, the acts alone have it.
 #[derive(Clone, Copy, Debug)]
 pub enum Titles {
     Coloured,
@@ -374,7 +372,7 @@ pub enum Case {
     Capitals,
 }
 
-/// A typeface that the page serves: the file stands beside `tokens.css`, which names it.
+/// A typeface that the page serves. The file stands beside `tokens.css`, which names it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Face {
     pub name: &'static str,
@@ -417,7 +415,7 @@ impl Voice {
     }
 }
 
-/// The voice of words that name what is under them.
+/// The voice of a title, which names what is under it.
 #[derive(Clone, Copy, Debug)]
 pub struct Naming {
     pub voice: Voice,
@@ -478,7 +476,7 @@ impl Unit {
 /// Everything that is chosen. The rest is derived, by [`tokens_css`].
 #[derive(Clone, Copy, Debug)]
 pub struct Look {
-    pub colour: Oklch,
+    pub ramp: Ramp,
     pub titles: Titles,
     pub day: Day,
     pub night: Night,
@@ -519,9 +517,9 @@ const SANS: Family = Family::Served(Face {
     without: "system-ui, sans-serif",
 });
 
-/// Calm and plain, in the device's own typeface: the look of `tokens.css`.
+/// Calm, in the device's own typeface. It is the look of `tokens.css`.
 pub const PLAIN: Look = Look {
-    colour: oklch(0.52, 0.19, 257.0),
+    ramp: Ramp::through(oklch(0.52, 0.19, 257.0)),
     titles: Titles::Ink,
     day: Day::paper(0.965, 0.003, 265.0),
     night: Night::paper(0.16, 0.004, 265.0),
@@ -538,16 +536,16 @@ pub const PLAIN: Look = Look {
     item: Voice::new(SYSTEM, 600),
     read: Voice::new(SYSTEM, 400),
     control: Voice::new(SYSTEM, 400),
-    sizes: Sizes::new(16.0, 1.2, 3.0),
+    sizes: Sizes::new(16.0, RATIO, 3.0),
     unit: Unit::px(4.0),
     corner: 12,
     between: Between::HairlinesAndDots,
     group: Group::Raised,
 };
 
-/// Warm paper, maroon, and a serif for what is read: the look of `web/looks/warm/`, with its three typefaces.
+/// Warm paper, maroon, and a serif to read. It is the look of `web/looks/warm/`, with its three typefaces.
 pub const WARM: Look = Look {
-    colour: oklch(0.335, 0.134, 14.0),
+    ramp: MAROON,
     titles: Titles::Coloured,
     day: Day::paper(0.975, 0.008, 75.0),
     night: Night::paper(0.21, 0.007, 20.0),
@@ -564,7 +562,7 @@ pub const WARM: Look = Look {
     item: Voice::new(SERIF, 500),
     read: Voice::new(SERIF, 400),
     control: Voice::new(SANS, 400),
-    sizes: Sizes::new(17.0, 1.2, 4.0),
+    sizes: Sizes::new(17.0, RATIO, 4.0),
     unit: Unit::px(4.0),
     corner: 6,
     between: Between::DashesAndDiamonds,
@@ -599,7 +597,8 @@ struct Palette {
 }
 
 fn palette(look: &Look, theme: Theme) -> Palette {
-    let ramp = Ramp::through(look.colour);
+    let ramp = look.ramp;
+    let strong = ramp.strong().l;
     let paper = theme.pick(look.day.0, look.night.0);
     let grey = Ramp::grey(paper);
     let lighter = |by: f64| Oklch {
@@ -616,9 +615,10 @@ fn palette(look: &Look, theme: Theme) -> Palette {
     .shown();
     // A tone `d` away from the paper, and the same almost grey.
     let toned = |d: f64| match theme {
-        Theme::Light => ramp.tone(paper.l - d).quiet(),
-        Theme::Dark => ramp.tone(paper.l + 1.6 * d).quiet_dark(paper),
+        Theme::Light => ramp.tone(paper.l - d).quiet(1.0 - paper.l + d),
+        Theme::Dark => ramp.tone(paper.l + NIGHT * d).quiet(NIGHT * d),
     };
+    let mark_at = |t: f64| ramp.quiet(t, theme, paper.l).shown();
     let greyed = |d: f64, colour: f64, own: f64| {
         let tone = toned(d);
         Oklch {
@@ -636,23 +636,23 @@ fn palette(look: &Look, theme: Theme) -> Palette {
     };
 
     let ink = readable(grey, theme.pick(0.25, 0.93), theme, INK, &on);
-    let act = readable(ramp, theme.pick(look.colour.l, 0.78), theme, ACT, &on);
+    let act = readable(ramp, theme.pick(strong, 0.78), theme, ACT, &on);
     let edge = readable(grey, theme.pick(0.66, 0.55), theme, EDGE, &on);
     let (title, heading, rule) = match look.titles {
         Titles::Coloured => (
             act,
-            readable(ramp, theme.pick(0.48, 0.74), theme, NOTE, &on),
-            toned(0.12).shown(),
+            readable(ramp, theme.pick(strong, 0.74), theme, NOTE, &on),
+            mark_at(RULE),
         ),
         Titles::Ink => (ink, ink, greyed(0.10, 0.15, 1.0)),
     };
     let note = readable(grey, theme.pick(0.52, 0.68), theme, NOTE, &on);
     let (mark, mark_edge) = match look.between {
-        Between::DashesAndDiamonds => (toned(0.05).shown(), toned(0.20).shown()),
+        Between::DashesAndDiamonds => (mark_at(FILL), mark_at(LINE)),
         Between::HairlinesAndDots => (note, note),
     };
-    let on_main = ramp.tone(0.99).quiet().shown();
-    let main = stands(ramp, look.colour.l, on_main, on.papers);
+    let on_main = ramp.tone(0.99).quiet(0.01).shown();
+    let main = stands(ramp, strong, on_main, on.papers);
     Palette {
         ground,
         raised,
@@ -932,8 +932,8 @@ fn faces(look: &Look) -> String {
     faces.into_iter().map(|face| rule(face) + "\n").collect()
 }
 
-/// The stylesheet of custom properties that `components.css` reads: the look's served faces, the look by day and by night,
-/// and the durations of [`motion`], which are 0 under reduced motion.
+/// The custom properties that `components.css` reads. They are the look's served faces, the look by day and by night, and
+/// the durations of [`motion`], which are 0 under reduced motion.
 ///
 /// The look follows the system. `data-theme="light"` or `data-theme="dark"` on the root element makes it that theme,
 /// with the browser's own controls and scrollbars (`color-scheme`); any other value is as none. A page that has colours
@@ -980,6 +980,7 @@ pub fn tokens_css(look: &Look) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::typst_design::{PAPER_DARK, TONES};
     use proptest::prelude::*;
 
     fn colour() -> impl Strategy<Value = Oklch> {
@@ -995,7 +996,7 @@ mod tests {
         let titles = prop_oneof![Just(Titles::Coloured), Just(Titles::Ink)];
         (colour(), titles, day, night, measures).prop_map(
             |(colour, titles, day, night, (body, ratio, title, unit))| Look {
-                colour,
+                ramp: Ramp::through(colour),
                 titles,
                 day: Day::paper(day.0, day.1, day.2),
                 night: Night::paper(night.0, night.1, night.2),
@@ -1076,6 +1077,19 @@ mod tests {
         assert!((black.wcag(white) - 21.0).abs() < 1e-9);
     }
 
+    /// Every tone that typst-design has too is the colour that Typst shows, whether a screen has the tone or not.
+    #[test]
+    fn the_shared_tones_are_those_of_typst_design() {
+        for tones in TONES {
+            let quiet = |theme| {
+                [FILL, RULE, LINE].map(|t| tones.ramp.quiet(t, theme, PAPER_DARK).shown().hex())
+            };
+            assert_eq!(tones.ramp.strong().shown().hex(), tones.strong);
+            assert_eq!(quiet(Theme::Light), tones.day);
+            assert_eq!(quiet(Theme::Dark), tones.night);
+        }
+    }
+
     proptest! {
         // The colours that a paper just outside its limits leaves unreadable are few, so 256 looks can miss them.
         #![proptest_config(ProptestConfig::with_cases(4096))]
@@ -1091,7 +1105,7 @@ mod tests {
         #[test]
         fn a_ramp_goes_through_its_colour(colour in colour()) {
             let ramp = Ramp::through(colour);
-            let there = ramp.at(STRONG);
+            let there = ramp.strong();
             let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
             prop_assert!(near(there.l, colour.l) && near(there.c, colour.c) && near(there.h, colour.h));
             prop_assert!(ramp.from.l <= ramp.to.l && ramp.from.c >= 0.0);

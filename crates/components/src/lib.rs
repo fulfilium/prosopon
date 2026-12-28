@@ -34,6 +34,7 @@ pub mod stylesheet;
 pub mod talk;
 pub mod title;
 pub mod toggle;
+mod typst_design;
 pub mod unfolds;
 
 pub use action_sheet::{Action, Actions, action_sheet};

@@ -153,6 +153,22 @@
           installPhaseCommand = "";
         });
 
+        # `crates/components/src/typst_design.rs`: the numbers of typst-design, at this revision, that the library's looks follow.
+        typstDesign =
+          let
+            package = pkgs.fetchFromGitHub {
+              owner = "bmabsout";
+              repo = "typst-design";
+              rev = "8cfd4bb6324d101dc487a5396359741ba21d05d7";
+              hash = "sha256-B5noQAQnkKPByChexOopIu8NZlWNnEiZh9SEYKAhKPI=";
+            };
+            packages = pkgs.linkFarm "typst-packages" { "local/typst-design/0.1.0" = package; };
+          in
+          pkgs.runCommand "typst_design.rs" { nativeBuildInputs = [ pkgs.typst pkgs.jq pkgs.rustfmt ]; } ''
+            typst eval 'query(<rust>).first().value' --package-path ${packages} \
+              --in ${./crates/components/looks/typst-design.typ} | jq --raw-output . | rustfmt --edition 2024 > $out
+          '';
+
         # The fonts of the deck and the list: DejaVu, with its hinting dropped, which Typst never runs, and its glyphs cut to the
         # scripts the pages' text is in (Latin, Greek and Cyrillic, punctuation, arrows, mathematical and other symbols).
         # A face the page does not name is served and never fetched.
@@ -266,7 +282,13 @@
         # of a page in another look than the default.
         lib = { inherit wasmOf bareWasmOf appOf programOf check looks; pageOf = outsidePageOf; };
 
-        checks = { inherit catalogue; };
+        checks = {
+          inherit catalogue;
+          typst-design = pkgs.runCommand "typst-design-is-current" { } ''
+            diff -u ${./crates/components/src/typst_design.rs} ${typstDesign} || { echo "Run: nix run .#typst-design" >&2; exit 1; }
+            touch $out
+          '';
+        };
 
         packages = { inherit catalogue prosopon-ts; typeset-wasm = typesetWasm; typeset-full-wasm = typesetFullWasm; default = pageOf "example"; }
           // lib.genAttrs (map (n: "prosopon-${n}") names) (n: pageOf (lib.removePrefix "prosopon-" n))
@@ -274,7 +296,17 @@
           // lib.genAttrs (map (n: "prosopon-${n}-assets") names) (n: assets.${lib.removeSuffix "-assets" (lib.removePrefix "prosopon-" n)});
 
         apps = lib.genAttrs (map (n: "prosopon-${n}") names) (n: appOf (pageOf (lib.removePrefix "prosopon-" n)))
-          // { default = appOf (pageOf "example"); inherit check; };
+          // {
+            default = appOf (pageOf "example");
+            inherit check;
+            typst-design = {
+              type = "app";
+              program = toString (pkgs.writeShellScript "write-typst-design" ''
+                exec install -m 644 ${typstDesign} crates/components/src/typst_design.rs
+              '');
+              meta.description = "Write the numbers of typst-design into the repository in the current directory";
+            };
+          };
 
         # `nodejs_24` by name, not the alias, which moves with nixpkgs.
         devShells.default = pkgs.mkShell {

@@ -23,21 +23,21 @@
 
 :root {
   --ground: #faf6f1;
-  --raised: #ffffff;
+  --raised: #fffffd;
   --sheet: #faf6f1;
   --fill: #e9e2d8;
-  --chosen: #f3d0cd;
+  --chosen: #f3cfcf;
   --ink: #24211c;
   --note: #56524d;
-  --title: #6b0021;
-  --heading: #8c3942;
-  --act: #6b0021;
-  --main: #6b0021;
-  --main-held: #4d0016;
+  --title: #6a001a;
+  --heading: #6a001a;
+  --act: #6a001a;
+  --main: #6a001a;
+  --main-held: #56000a;
   --on-main: #fefbfb;
-  --rule: #ecc5c2;
-  --mark: #f8e0de;
-  --mark-edge: #d9a8a6;
+  --rule: #f5d5d5;
+  --mark: #fcf2f2;
+  --mark-edge: #e4aeaf;
   --edge: #7b7771;
   --danger: #a7080f;
   --scrim: #19151199;
@@ -92,21 +92,21 @@
     --ground: #1b1717;
     --raised: #2c2827;
     --sheet: #241f1f;
-    --fill: #403434;
-    --chosen: #71393e;
+    --fill: #3f3434;
+    --chosen: #6e3b42;
     --ink: #f2e9e8;
     --note: #dbd2d1;
-    --title: #e8bfbd;
-    --heading: #efcac8;
-    --act: #e8bfbd;
-    --main: #a65e61;
-    --main-held: #95454c;
+    --title: #edbdbd;
+    --heading: #f3c8c8;
+    --act: #edbdbd;
+    --main: #af5662;
+    --main-held: #9e3b4d;
     --on-main: #fefbfb;
-    --rule: #6a363b;
-    --mark: #3b2426;
-    --mark-edge: #9d5256;
+    --rule: #543737;
+    --mark: #2b2020;
+    --mark-edge: #8d5d5e;
     --edge: #b7afae;
-    --danger: #ffc5b4;
+    --danger: #ffc4b4;
     --scrim: #0000008c;
   }
 }
@@ -115,21 +115,21 @@
   --ground: #1b1717;
   --raised: #2c2827;
   --sheet: #241f1f;
-  --fill: #403434;
-  --chosen: #71393e;
+  --fill: #3f3434;
+  --chosen: #6e3b42;
   --ink: #f2e9e8;
   --note: #dbd2d1;
-  --title: #e8bfbd;
-  --heading: #efcac8;
-  --act: #e8bfbd;
-  --main: #a65e61;
-  --main-held: #95454c;
+  --title: #edbdbd;
+  --heading: #f3c8c8;
+  --act: #edbdbd;
+  --main: #af5662;
+  --main-held: #9e3b4d;
   --on-main: #fefbfb;
-  --rule: #6a363b;
-  --mark: #3b2426;
-  --mark-edge: #9d5256;
+  --rule: #543737;
+  --mark: #2b2020;
+  --mark-edge: #8d5d5e;
   --edge: #b7afae;
-  --danger: #ffc5b4;
+  --danger: #ffc4b4;
   --scrim: #0000008c;
 }
 
