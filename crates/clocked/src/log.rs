@@ -11,6 +11,8 @@ pub struct Log<K, E, S> {
     room: usize,
     /// The fold of the events that are forgotten. Each of them was before `open`.
     settled: S,
+    /// The key of the last of them.
+    forgotten: Option<K>,
     open: K,
     /// The events held, by ascending key.
     events: VecDeque<(K, E)>,
@@ -34,10 +36,11 @@ pub enum Now<S> {
 /// What a [`Log`] knows at a key when it has not yet folded every event up to it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Behind<S> {
-    /// The fold without the events that came late since this state was folded.
+    /// The fold of the events as they were when it was made: without those that came late since then, and with those that
+    /// moved since then where they stood. It is that of the newest state when nothing after it is folded yet.
     pub was: S,
-    /// So many steps were taken since the log was last whole. If nothing more came, twice its room would be enough. Above
-    /// that, more has come in meanwhile than the steps can take. If it goes on growing, they are too few.
+    /// So many steps were taken since the log was last whole. If nothing more came, twice its room would be enough. If
+    /// it goes on growing above that, the steps are too few for what comes in.
     pub taken: usize,
 }
 
@@ -61,6 +64,7 @@ impl<K: Ord + Copy, E: PartialEq, S: Copy> Log<K, E, S> {
             step,
             room,
             settled: start,
+            forgotten: None,
             open,
             events: VecDeque::with_capacity(room),
             states: VecDeque::with_capacity(room),
@@ -98,7 +102,8 @@ impl<K: Ord + Copy, E: PartialEq, S: Copy> Log<K, E, S> {
     }
 
     /// Replace each event that is not settled by `place(event)`, and answer how many of them it refused: those that are now
-    /// before what is settled, and all but one of those that are now at one key. They are no longer in the log.
+    /// not after every settled event, and all but one of those that are now at one key. They are no longer in the log. One that
+    /// is now before the point of [`settle`](Log::settle), but after every settled event, stays and is settled.
     ///
     /// It takes no step, but it looks at every event held and sorts them. The states that are not right any more stay as they
     /// were folded, at their places: if it refused none, then where `m` of the events held are up to a key, `was` is the state
@@ -113,6 +118,9 @@ impl<K: Ord + Copy, E: PartialEq, S: Copy> Log<K, E, S> {
 
         let open = self.open;
         let settled = self.events.partition_point(|&(key, _)| key < open);
+        let sealed = settled
+            .checked_sub(1)
+            .map_or(self.forgotten, |last| Some(self.events[last].0));
         // The first place whose event changes, the least key that one changes to, and the last key that is folded.
         let mut first = held;
         let mut least = None;
@@ -133,14 +141,14 @@ impl<K: Ord + Copy, E: PartialEq, S: Copy> Log<K, E, S> {
         }
         let open_events = &mut events[settled..];
         open_events.sort_unstable_by_key(|&(key, _)| key);
-        let early = open_events.partition_point(|&(key, _)| key < open);
+        let early = open_events.partition_point(|&(key, _)| Some(key) <= sealed);
         self.events.drain(settled..settled + early);
         let mut stays = None;
         self.events
             .retain(|&(key, _)| stays.replace(key) != Some(key));
 
         let up_to = |key| self.events.partition_point(|&(other, _)| other < key);
-        let changed = least.map_or(held, |least| up_to(least.max(open)));
+        let changed = least.map_or(held, |least| up_to(least).max(settled));
         self.right = self.right.min(first).min(changed);
         self.front = self.events.partition_point(|&(key, _)| Some(key) <= folded);
         let refused = held - self.events.len();
@@ -184,7 +192,7 @@ impl<K: Ord + Copy, E: PartialEq, S: Copy> Log<K, E, S> {
         self.open = self.open.max(open);
         while self.right > 0 && self.events[0].0 < self.open {
             self.settled = self.states[0];
-            self.events.pop_front();
+            self.forgotten = self.events.pop_front().map(|(key, _)| key);
             self.states.pop_front();
             self.right -= 1;
             self.front -= 1;
@@ -347,7 +355,8 @@ mod tests {
                             let settled: BTreeMap<_, _> = set.range(..open).map(|(&key, &event)| (key, event)).collect();
                             let moved = set.range(open..).map(|(_, &event)| (key(clocks, event), event));
                             let mut next = settled.clone();
-                            next.extend(moved.filter(|&(key, _)| key >= open));
+                            let last = settled.keys().next_back();
+                            next.extend(moved.filter(|(key, _)| Some(key) > last));
                             let place = |&(_, event): &Event| {
      let key = key(clocks, event);
      (key, (key, event))
@@ -460,6 +469,34 @@ mod tests {
     }
 
     #[test]
+    fn a_move_to_before_what_is_open_stays_if_it_is_after_what_is_settled() {
+        let mut log = log(ROOM);
+        for key in [10, 20, 30] {
+            assert_eq!(log.insert(key, (key, key)), Ok(()));
+        }
+        log.advance(3);
+        log.settle(20);
+        let back = |to| {
+            move |&event: &Event| {
+                if event.0 < 30 {
+                    (to, (to, to))
+                } else {
+                    (event.0, event)
+                }
+            }
+        };
+        assert_eq!(log.moved(back(19)), 0);
+        log.advance(2);
+        assert_eq!(log.at(&LAST), Now::Whole(lists(&[10, 19, 30])));
+        assert_eq!(
+            log.moved(|&(_, event)| (event - 21, (event - 21, event))),
+            1
+        );
+        log.advance(2);
+        assert_eq!(log.at(&LAST), Now::Whole(lists(&[10, 19])));
+    }
+
+    #[test]
     fn a_full_log_refuses_until_it_has_folded_what_is_settled() {
         let mut log = log(2);
         assert_eq!(log.insert(1, (1, 1)), Ok(()));
@@ -473,16 +510,16 @@ mod tests {
 
     #[test]
     fn nothing_is_allocated_after_the_start() {
-        let mut log = Log::new(0, 0, 100, |sum: u16, event: &u16| sum ^ event);
+        let mut log = log(ROOM);
         let ((), taken) = allocations(|| {
-            for n in 0..1000 {
-                // Every third event comes late, and every tenth time the events of one clock move past the others.
-                let _ = log.insert(if n % 3 == 0 { n } else { n + 40 }, n);
-                if n % 10 == 0 {
-                    let _ = log.moved(|&event| (event + 40 * (event % 2), event));
+            for n in 0..24 {
+                // Every third event comes late, and every fifth time the events of one clock move past the others.
+                let _ = log.insert(if n % 3 == 0 { n } else { n + 9 }, (n, n));
+                if n % 5 == 0 {
+                    let _ = log.moved(|&(_, event)| (event + 9 * (event % 2), (event, event)));
                 }
                 log.advance(3);
-                log.settle(n);
+                log.settle(n / 2);
             }
         });
         assert_eq!(taken, 0);
