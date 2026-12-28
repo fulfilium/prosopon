@@ -782,7 +782,7 @@ fn revoked(shelf: &Here) -> [Thing; 2] {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(8))]
+    #![proptest_config(ProptestConfig::with_cases(64))]
 
     /// A shelf keeps its proofs and grows them. After each arrival it reads the same as one that is made at once from
     /// everything it has, so the kept proofs are those of what it holds and of what each holder has. What a holder has

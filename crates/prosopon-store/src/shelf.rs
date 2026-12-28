@@ -453,7 +453,7 @@ impl<R: Recorded, P: Proves, O: Believes<P>> Shelf<R, P, O> {
         let refused = named_words(&record.refused)?;
         let texts = record.prints.iter().map(String::as_str);
         with.others.change(&mut with.objects, |_, objects| {
-            objects.restore(texts, refused);
+            objects.restore_whole(texts, refused);
         })?;
         let vocabulary = with.objects.vocabulary();
         let history = with.objects.held().objects();

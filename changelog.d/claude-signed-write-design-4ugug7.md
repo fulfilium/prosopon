@@ -20,3 +20,4 @@
 - Breaking: `Office::refuse` is gone. Give the office a judge with `Office::judging`, which refuses in words. `replica::Answers::answered` returns an `Option`: answer `None` for a holder that computes no values.
 - `Shelf::comes_in` turns the writes and refusals that another program kept on the device, a `Record`, into the roots that the device is to keep, and names the texts that it could not take. Delete the other store when `device.keep` answered `Kept`, and either `comes_in` answered `CameIn::All` or you have looked at what is in `left` and want none of it.
 - The recipes keep an unsent recipe over a reload, and say when the device keeps nothing.
+- A shelf whose objects are signed keeps a write of another actor that the device gives before its signature. It dropped the write when the two came apart, so what a page showed could depend on the order in which they arrived.
