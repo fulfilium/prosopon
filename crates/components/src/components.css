@@ -2456,7 +2456,12 @@ body:has(#view.tiled) {
   text-align: start;
 }
 
+/* The strip stays while the page scrolls, so it is never more than a part of a small window. The panel has the rest. */
 .topline-words {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
   min-width: 0;
   overflow-wrap: anywhere;
 }

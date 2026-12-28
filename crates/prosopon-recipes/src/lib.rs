@@ -75,7 +75,7 @@ pub enum Refusal {
     Read,
 }
 
-/// The last thing this opening did to a recipe, and whether a refusal of it was read.
+/// The last thing this opening did to a recipe, and whether the person has read a refusal of it, if one comes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Write {
     pub what: Last,
@@ -351,11 +351,10 @@ impl Page for Recipes {
         let unkept = unkept(known);
         let line = Topline::new(
             Lifted::Panel.id(),
-            news(unkept.len()),
+            news(&unkept),
             known.panel.value,
             Act::Panel,
-        )
-        .saying(sentence(&unkept));
+        );
         let place = of.map_or_else(|| "box".to_owned(), |id| format!("recipe {id}"));
         let page = line.over(place, shell, || {
             if unkept.is_empty() {
@@ -384,7 +383,8 @@ fn forgetting() -> Option<Node<Act>> {
 }
 
 /// What the bar says of `count` changes that were refused.
-fn news(count: usize) -> News {
+fn news(unkept: &[Lost]) -> News {
+    let count = unkept.len();
     let (longest, shorter) = match count {
         0 => return News::Quiet("Nothing needs you".to_owned()),
         1 => ("1 change was not kept".to_owned(), "1 not kept".to_owned()),
@@ -396,11 +396,12 @@ fn news(count: usize) -> News {
     News::Said {
         longest,
         shorter: vec![shorter, count.to_string()],
+        aside: aside(unkept),
     }
 }
 
 /// What comes by itself of the refusals that were not read.
-fn sentence(unkept: &[Lost]) -> Option<String> {
+fn aside(unkept: &[Lost]) -> Option<String> {
     let unread = unkept
         .iter()
         .filter(|unkept| unkept.write.refusal == Refusal::Unread)
