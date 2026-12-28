@@ -29,6 +29,8 @@ use crate::tells::{Readings, Sent, To, tell};
 pub struct Thread<R: Recorded + 'static, P: Proves + 'static = Session> {
     live: Live<Unread<Shelf<R, P, Server>>>,
     readings: Readings<R, P>,
+    /// How often the server began to answer: at first, and after each time that it was not reached.
+    begun: u64,
     held: BTreeMap<Letter, Sent>,
 }
 
@@ -39,6 +41,7 @@ impl<R: Recorded + 'static, P: Proves + 'static> Thread<R, P> {
         Self {
             live: Live::start(store),
             readings,
+            begun: 0,
             held: BTreeMap::new(),
         }
     }
@@ -55,13 +58,18 @@ impl<R: Recorded + 'static, P: Proves + 'static> Thread<R, P> {
     }
 
     pub fn heard(&mut self, spoken: Spoken<Says>) {
+        let answers = matches!(&spoken, Spoken::Other(name, Heard::Took(_)) if name == SERVER);
+        let silent = self.begun == 0 || self.live.other(SERVER) != Ok(Reach::Here);
         self.live.step(Msg::Heard(spoken));
+        if answers && silent && self.live.other(SERVER) == Ok(Reach::Here) {
+            self.begun += 1;
+        }
     }
 
     /// A page posted `sent`, and waits for the answer to `letter`. A server that was left alone is asked again, as it is when
     /// a page asks it itself.
     pub fn asked(&mut self, letter: Letter, sent: Sent) {
-        // The writes of a page are the person's, as those that another tab gave the device are.
+        // They come in as those of another tab do. The thread says nothing of what the device has, which each page asks itself.
         let things = sent.prints().iter().cloned().map(Thing::from).collect();
         self.heard(Spoken::Device(Heard::Took(Says::Device(Line::Heard {
             things,
@@ -108,24 +116,28 @@ impl<R: Recorded + 'static, P: Proves + 'static> Thread<R, P> {
     /// The answer to `sent`, or none while there is nothing to say to it.
     fn answer(&self, sent: &Sent) -> Result<Option<Answer<Stored>>, String> {
         let store = self.live.store()?;
-        let refused = store.refuses(sent);
-        let place = store.told();
-        let heard = heard(&sent.letter.0.report, &place.run);
-        if heard != place.at || !refused.is_empty() || self.readings.asked(sent) {
-            return store
-                .tells(sent, refused, &self.readings)
-                .map(|body| Some(Answer::Done { body }));
-        }
-        if self.speaks() {
-            return Ok(None);
+        let had = store.reached_by(SERVER).objects().len();
+        // Every store has its genesis, so that alone is no word of the server.
+        if self.begun > 0 || had > 1 {
+            // It grows with what the server has, and each time that the server is reached again. So a page that was told that the
+            // server is not reached hears that it is, also when the server has nothing new.
+            let place = Place {
+                run: store.writer().run.name(),
+                at: had as u64 + self.begun,
+            };
+            let refused = store.refuses(sent);
+            let news = heard(&sent.letter.0.report, &place.run) != place.at;
+            if news || !refused.is_empty() || self.readings.asked(sent) {
+                let body = store.tells(sent, refused, place, &self.readings)?;
+                return Ok(Some(Answer::Done { body }));
+            }
         }
         Ok(match self.live.other(SERVER)? {
-            Reach::Failed(Fault::Refused(words)) | Reach::Trying(Fault::Refused(words)) => {
-                (!sent.prints().is_empty()).then(|| closed(words))
-            }
-            Reach::Failed(Fault::Away | Fault::Garbled)
-            | Reach::Trying(Fault::Away | Fault::Garbled) => Some(Answer::Unreached),
-            Reach::Here => None,
+            Reach::Failed(fault) if !self.speaks() => match fault {
+                Fault::Refused(words) => (!sent.prints().is_empty()).then(|| closed(words)),
+                Fault::Away | Fault::Garbled => Some(Answer::Unreached),
+            },
+            Reach::Failed(_) | Reach::Trying(_) | Reach::Here => None,
         })
     }
 }
@@ -136,20 +148,13 @@ impl<R: Recorded + 'static, P: Proves + 'static> Clone for Thread<R, P> {
         Self {
             live: self.live.clone(),
             readings: self.readings.clone(),
+            begun: self.begun,
             held: self.held.clone(),
         }
     }
 }
 
 impl<R: Recorded, P: Proves> Shelf<R, P, Server> {
-    /// Numbers what this shelf says of the server: it only learns that the server has more.
-    fn told(&self) -> Place {
-        Place {
-            run: self.writer().run.name(),
-            at: self.reached_by(SERVER).objects().len() as u64,
-        }
-    }
-
     /// What the server refused of what the writer of `sent` has.
     fn refuses(&self, sent: &Sent) -> BTreeSet<Hash> {
         let refused = self.objects().refused();
@@ -168,13 +173,14 @@ impl<R: Recorded, P: Proves> Shelf<R, P, Server> {
         &self,
         sent: &Sent,
         refused: BTreeSet<Hash>,
+        place: Place,
         readings: &Readings<R, P>,
     ) -> Result<Stored, String> {
         let part = self.objects().taken(self.reached_by(SERVER));
         tell(
             self.objects(),
             &part,
-            self.told(),
+            place,
             readings,
             &To::Writer(sent, refused),
         )
