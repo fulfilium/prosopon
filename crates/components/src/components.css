@@ -377,9 +377,15 @@
   cursor: default;
 }
 
-/* Pale is refused. What waits keeps its colours. */
+/* Pale is refused. */
 .button[aria-disabled="true"]:not([data-waiting]) {
   color: var(--note);
+}
+
+/* The act colour says "press me", so the words of a button that waits are ink. A drawing keeps the colour it
+   inherits. */
+.button[data-waiting]:not(.drawn) {
+  color: var(--ink);
 }
 
 .button:is(.main, .drawn):has(> .why) {
@@ -1004,7 +1010,8 @@ textarea.field-input {
 
 /* A control whose press waits for its answer (the host sets `aria-busy`). It takes no press. A wait that
    passes 300 ms dims it, hides its label and shows a spinner, except on a button that waits by the view's word
-   (below); an answer sooner removes the mark before any of that shows. The spinner is a ring of `currentColor` with a quarter masked away, so it holds no colour. */
+   (below); an answer sooner removes the mark before any of that shows. The spinner is a ring of `currentColor` with
+   a quarter masked away, so it holds no colour. */
 [aria-busy="true"] {
   position: relative;
   pointer-events: none;
