@@ -406,7 +406,7 @@ writes the bytes of the module itself, because the compiler needs few instructio
 instructions of the wiring, and a set has its own. The tests run a module in `wasmi`, an engine in Rust, so `cargo test`
 needs no browser. Two things limit a large circuit. Each layer has local variables of its own, and V8 refuses a function with
 more than 50,000: 220 keys in one circuit load there, and 300 do not. And the time to compile grows with the cube of the
-number of choices inside each other: 1,000 took 15 seconds, and the 88 keys above a tenth of a second.
+number of choices inside each other: 1,000 took 15 seconds, and the 88 keys above less than a tenth of one.
 
 The delay and the work of a definition could be found once and used at each call. They are not, because that would be a
 second account of a call beside `written_out`. The price is that each question writes the circuit out, and a definition that
