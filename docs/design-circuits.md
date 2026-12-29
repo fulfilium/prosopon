@@ -198,7 +198,7 @@ shown(at: u64))` gives the class the method `shown` as well.
 | Of `Program` and `Runtime` | As a circuit |
 |---|---|
 | `update` | `step`, with `In<'t> = Msg` and `Out = Vec<Effect>` |
-| `view`, `subscriptions`, `unanswered` | three readings; apart, because a hidden page needs its subscriptions and builds no view |
+| `view`, `subscriptions`, `sealed` | three readings; apart, because a hidden page needs its subscriptions and builds no view |
 | `holds` | no reading: a function of the message alone, which names the source it came from |
 | `init` | the first state, with effects that no event caused; `Circuit` has no such output, so it stays |
 | `Runtime` | `Runner<Events>` with the model now and, while the page is behind, an older model: a message that both take is one event, so both step at one tick |

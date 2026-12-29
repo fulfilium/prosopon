@@ -48,24 +48,36 @@ proptest! {
         let open = System::new(Relay).run([Open(Ada), Open(AdaToo), Open(Bo)]).settle();
         // A letter of Bo's is on its way to Ada, older than the last row that she reads.
         let read = open.run([Act(Ada, Write("Lunch?"))]).settle();
-        let sent = read.run([Act(Bo, Write("Hi")), Arrive(Keep(Bo)), Arrive(Request(Bo, 0))]);
+        // Bo's device keeps the message and then signs it.
+        let kept = read.run([Act(Bo, Write("Hi")), Arrive(Keep(Bo)), Arrive(Keep(Bo))]);
+        let sent = kept.run([Arrive(Request(Bo, 0))]);
         laws::holds_still(sent.run([Wait(1_000), Act(Ada, Write("At one"))]), &schedule);
     }
 }
 
-/// As [`any`], with more of what brings Ada a row she did not write while she reads.
+/// As [`any`], with more of what brings a person a row they did not write while they read, and the word on their own.
 fn reading() -> impl Strategy<Value = Vec<Move<Who, Write>>> {
     let whos = &[Ada, AdaToo, Bo];
     let word = prop::sample::select(&["Tea?", "At five", "Yes"] as &'static [_]);
-    let reader = || prop::sample::select(&[Ada, AdaToo] as &'static [_]);
+    let reader = || prop::sample::select(whos);
     let own = prop_oneof![
         2 => (prop::sample::select(whos), word).prop_map(|(who, word)| Act(who, Write(word))),
-        4 => prop_oneof![Just(Keep(Bo)), Just(Request(Bo, 0)), Just(Frame(Ada)), Just(Frame(AdaToo))]
-            .prop_map(Arrive),
+        8 => prop_oneof![
+            Just(Keep(Ada)),
+            Just(Keep(Bo)),
+            Just(Request(Ada, 0)),
+            Just(Request(Bo, 0)),
+            Just(Answer(Ada, 0)),
+            Just(Answer(Bo, 0)),
+            Just(Frame(Ada)),
+            Just(Frame(AdaToo)),
+            Just(Frame(Bo)),
+        ]
+        .prop_map(Arrive),
         4 => (reader(), 0..3usize, 1..4usize)
             .prop_map(|(who, from, rows)| Look(who, from..from + rows)),
     ];
-    schedules(whos, own, 16)
+    schedules(whos, own, 24)
 }
 
 /// Both pages are open and have heard each other.
@@ -95,6 +107,32 @@ fn a_letter_that_arrives_twice_is_read_once_also_after_a_reload() {
             .map(|said| said.said.as_str())
             .collect::<Vec<_>>(),
         ["Tea?"]
+    );
+}
+
+/// Ada's first letter is lost. Her next one brings her older message to Bo, above the one that Bo reads, and says that
+/// Bo's arrived.
+#[test]
+fn a_late_message_waits_also_in_the_letter_that_says_yours_arrived() {
+    laws::holds_still(
+        met().run([Act(Ada, Write("Tea?")), Wait(1_000), Act(Bo, Write("Hi"))]),
+        &[
+            Arrive(Keep(Ada)),
+            Arrive(Keep(Ada)),
+            Arrive(Keep(Bo)),
+            Arrive(Keep(Bo)),
+            Arrive(Request(Bo, 0)),
+            Look(Bo, 0..1),
+            Arrive(Frame(Ada)),
+            Arrive(Keep(Ada)),
+            Arrive(Keep(Ada)),
+            Lose(Request(Ada, 0)),
+            Wait(60_000),
+            Arrive(Keep(Ada)),
+            Arrive(Keep(Ada)),
+            Arrive(Request(Ada, 0)),
+            Arrive(Frame(Bo)),
+        ],
     );
 }
 

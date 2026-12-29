@@ -18,7 +18,10 @@
 //! row that comes in front of the rows in view would move them, and waits.
 //!
 //! What waits is lists. The rest of the page, such as a line at its foot, is of the model now in any case ([`hold`]).
+//! So is a row that an answer to a write of the person's rewrote, as that answer left it
+//! ([`Runtime::hear`](crate::Runtime::hear)).
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::node::{Attr, Keying, Kids, Node, Run};
@@ -168,6 +171,75 @@ pub(crate) fn hold<M: Clone>(older: &Node<M>, newest: &Node<M>) -> Node<M> {
         }
     });
     Node::Element(element)
+}
+
+/// The rows that stand in both views and draw something else in `now`.
+pub(crate) fn rewritten<M: Clone>(was: &Node<M>, now: &Node<M>) -> BTreeSet<Path> {
+    let now = rows(now);
+    let now = by_path(&now);
+    let differs = |(path, row): &(Path, &Node<M>)| now.get(path).is_some_and(|to| !alike(row, to));
+    let was = rows(was).into_iter().filter(differs);
+    was.map(|(path, _)| path).collect()
+}
+
+/// Rows as they read when an answer to a write of the person's rewrote them: what a page draws of them while it waits.
+pub(crate) type Kept<M> = BTreeMap<Path, Node<M>>;
+
+/// Keeps each row of `anew` as `newest` draws it. A row that `newest` lacks is kept no longer.
+pub(crate) fn keep<M: Clone>(kept: &mut Kept<M>, newest: &Node<M>, anew: &BTreeSet<Path>) {
+    if anew.is_empty() {
+        return;
+    }
+    let newest = rows(newest);
+    let newest = by_path(&newest);
+    for path in anew {
+        match newest.get(path) {
+            Some(&row) => kept.insert(path.clone(), row.clone()),
+            None => kept.remove(path),
+        };
+    }
+}
+
+/// `older` with each row that is in `kept` as it is kept, in the place where `older` has it.
+pub(crate) fn retold<'a, M: Clone>(older: &'a Node<M>, kept: &Kept<M>) -> Cow<'a, Node<M>> {
+    if kept.is_empty() {
+        return Cow::Borrowed(older);
+    }
+    Cow::Owned(retell(older, kept, &mut Vec::new()))
+}
+
+fn retell<M: Clone>(node: &Node<M>, told: &Kept<M>, at: &mut Path) -> Node<M> {
+    if !has_list(node) {
+        return node.clone();
+    }
+    match node {
+        Node::Lazy(lazy) => retell(lazy.drawn(), told, at),
+        Node::Element(element) => {
+            let mut element = element.clone();
+            element.kids = match element.kids {
+                Kids::Plain(kids) => {
+                    Kids::Plain(kids.iter().map(|kid| retell(kid, told, at)).collect())
+                }
+                Kids::Keyed(keying, mut run) => {
+                    for (key, kid) in &mut run.0 {
+                        at.push(key.clone());
+                        match keying {
+                            Keying::Rows => {
+                                if let Some(row) = told.get(at) {
+                                    *kid = row.clone();
+                                }
+                            }
+                            Keying::Named => *kid = retell(kid, told, at),
+                        }
+                        at.pop();
+                    }
+                    Kids::Keyed(keying, run)
+                }
+            };
+            Node::Element(element)
+        }
+        Node::Text(..) | Node::Foreign(..) | Node::Block(..) => node.clone(),
+    }
 }
 
 /// The two views of one model around a message.

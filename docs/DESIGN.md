@@ -111,23 +111,32 @@ before. The way back of `components::page` is a return: it goes to the nearest v
 before this one or else after it, which stands where they left it, and adds no step. If the person has not been
 there since the page loaded, as when the page was opened at a place inside it, the way back is a new visit too.
 A program asks for `Go` only in answer to a step of the person's: asked for by a timer, it would move the page
-under them. What is around the page and is not the person's doing, such as the size of the viewport, is an `Input::Context`, and a
-context is a reading.
+under them. What the person's device says of the page, such as the size of the viewport, is an `Input::Context`. It is no news from
+anybody else, so a context is the person's, as a move is: the page shows it at once, what waits still waits, and what it asks for is
+asked by them.
 
 A handler belongs to the page. While a list waits, a press on one of its rows is said of the older model,
 and a press outside the lists of the model now. Both models take either message, so the older one may
 hear a message that its own view did not offer: the model now decides what it means and asks its effects,
 and the rows the person sees answer from the older one. When the model has lost the row, `update` finds
-no such key, as when a press crosses a reading on its way. The answer to an ask that a press made, or to
-a write that the model sealed, goes to both models in the same way, so it shows at once and what waits
-for another reason still waits. But an ask can be made from a reading that waits, as one that names the
+no such key, as when a press crosses a reading on its way. The answer to an ask that a press made goes to
+both models in the same way, so it shows at once and what waits for another reason still waits. But an ask can be made from a reading that waits, as one that names the
 revision it read is, and the older model then drops the answer. So when an answer to an ask that a press
 made changes the rows of the model now, and leaves those of the older one as they were or does only a
 part to them, the page shows the model now, with all that waited. An answer that leaves the rows of the
 model now as they were lets in nothing: a refusal in words, which stands outside the lists and shows at
-once, or an answer that is the same as what waits already. The answer to a sealed write always goes to
-both models. A message that says what a row becomes means the same to both models. One that says "the
+once, or an answer that is the same as what waits already. A reading that answers a write the model sealed
+is different, because what else it brings is nobody's answer: only the model takes it, the rows that it
+rewrote are drawn at once as the model now has them, where they stand, and the rows that it brings wait as
+those of any reading do. A rewritten row stays as that message left it until a step of the person's changes it,
+so what a later reading does to it waits too. A row that the same message changes for another reason shows at
+once with them, because `Program::sealed` names writes and not the rows that they stand on: so a row that
+reads differently below a new one, as a talk's message does where its time stands over the one before, changes
+while the new row waits. A message that says what a row becomes means the same to both models. One that says "the
 other way round" does not, once the model has turned the row, so write the first kind.
+A message that refuses such a write (`Sealed::refused`) takes the person's step back: what it corrects is what they
+did, and where it is said may be a row that they do not have, so both models take it and it is shown at once, with all
+that it brings.
 `Effect::Focus` and `Effect::Scroll` act on the page as it stands, which may hold older lists.
 
 A write of the person's is known by the object it became, named in lowercase hex.
@@ -145,12 +154,13 @@ named before the reading or after it (`Host::wrote` then shows the model now). A
 before its first answer, of the same kind, stays the person's.
 Opening the page is a step of the person's too, so the asks it makes are theirs, and so are those that an answer of
 theirs leads to, however many follow: a page that loads by one-time asks says nothing for that. The ask of a clock
-(`Answerer::Clock`, an `Effect::Timer`) is the exception. It is the person's when a press, a letter or a move of the
-address made it, as when a page waits a moment before it searches. One that the opening or an answer made is nobody's,
+(`Answerer::Clock`, an `Effect::Timer`) is the exception. It is the person's when a press, a letter, a move of the
+address or a context made it, as when a page waits a moment before it searches. One that the opening or an answer made is nobody's,
 and neither is what its tick asks for: a page that asks again each minute would otherwise show each change of
-somebody else's as the person's. A source that says it has read
+somebody else's as the person's. So a program does not start such a clock from a context, also not from the one that the
+host tells it as the page loads. A source that says it has read
 nothing yet has not loaded. A page that seals its own writes (`page::Paged`) needs no host for
-this, and neither does a program that holds a `live::Live`: its model knows which of them the store has not answered (`Program::unanswered`), and a
+this, and neither does a program that holds a `live::Live`: its model knows which of them the store has not answered (`Program::sealed`), and a
 message that answers one, taken or refused, is the person's. A source that only the person writes
 to, on this page or another tab, says so in place of a state (`ReadAt::Own`). A source that others write to as well
 says with each reading who made what changed since its last message (the `whose` of `Input::Held` and

@@ -191,7 +191,7 @@ where it stands; a page that opens does not, and what a person removed is gone a
   the first bubble of a person has one small corner at that side. A name stands over a run only when more than one other
   person writes, and a screen reader hears it always. How far the person's own words have got ("Not saved yet", "With them")
   stands once, under the last message it holds for. When it goes from one message to the next, the messages above close up by its
-  line. That is an answer to what the person wrote, so it does not wait (`Program::unanswered`).
+  line. That is an answer to what the person wrote, so it does not wait (`Program::sealed`).
   None of this reads what is said. Parts stand in the same bubble as words do, closer together than on a page. Its acts
   stand at its foot, inside it, because they are about what is said. A message that is still being written has the ring of a wait under its last
   line; the ring goes when it is whole, and what is there already can be read and pressed.

@@ -114,12 +114,13 @@ pub fn holds_still<W: Reads>(start: System<W>, schedule: &[MoveOf<W>]) {
                     applied(&system, *who, was, now);
                 }
             }
+            // The range of a look counts the rows that the page drew before it.
             if let Move::Look(who, rows) = happens
-                && let Some(now) = after.get(&who)
+                && let Some(was) = before.get(&who)
             {
-                let end = rows.end.min(now.rows.len());
+                let end = rows.end.min(was.rows.len());
                 let start = rows.start.min(end);
-                let rows = now.rows[start..end].to_vec();
+                let rows = was.rows[start..end].to_vec();
                 looked.insert(who, Looked { start, rows });
             }
             system

@@ -13,7 +13,7 @@
 
 mod toy;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use prodrome_json::FromJson;
 use proptest::prelude::*;
@@ -24,8 +24,8 @@ use viewtree::live::{self, Fault, Heard, Live, Reach, Refusal, Source, Spoken, S
 use viewtree::node::text;
 use viewtree::page::{Input, Reply};
 use viewtree::replica::{Computes, Over, Store as _};
-use viewtree::state::{Holder, Known, ObjectKey, Update};
-use viewtree::{Frontier, Handle, Kinded, Node, Parts, Program, ReadAt, Subs};
+use viewtree::state::{Holder, Known, Update};
+use viewtree::{Frontier, Handle, Kinded, Node, Parts, Program, ReadAt, Sealed, Subs};
 
 use toy::{Entry, Held, Marks, RECORD, REFUSED_FROM, Record, TALLY, Tally, record};
 
@@ -111,10 +111,10 @@ impl Program for Hall {
         })
     }
 
-    fn unanswered(hall: &Hall) -> BTreeSet<ObjectKey> {
+    fn sealed(hall: &Hall) -> Sealed {
         match hall {
-            Hall::Street => BTreeSet::new(),
-            Hall::Room { talk, .. } => talk.unanswered(),
+            Hall::Street => Sealed::default(),
+            Hall::Room { talk, .. } => talk.sealed(),
         }
     }
 
@@ -252,7 +252,7 @@ proptest! {
             Hall::update(&mut hall, Msg::Talk(step.msg()));
             let Hall::Room { talk, .. } = &hall else { panic!("a message for the talk left the room") };
             prop_assert_eq!(read(talk), read(&alone));
-            prop_assert_eq!(Hall::unanswered(&hall), alone.unanswered());
+            prop_assert_eq!(Hall::sealed(&hall), alone.sealed());
             prop_assert_eq!((talk.device(), talk.other(RECORD)), (alone.device(), alone.other(RECORD)));
             let own = alone.sources();
             let sources = Hall::subscriptions(&hall);
@@ -352,9 +352,9 @@ proptest! {
         for step in steps {
             let (words, shown) = (foot(&talk), read(&talk));
             let (kept, record) = (device(&talk), other(&talk));
-            let waited = !talk.unanswered().is_empty();
+            let waited = !talk.sealed().unanswered.is_empty();
             talk.step(step.clone().msg());
-            let waits = !talk.unanswered().is_empty();
+            let waits = !talk.sealed().unanswered.is_empty();
             match step {
                 Step::Heard(Heard::Online) | Step::Device(Heard::Online) => {
                     prop_assert_eq!((foot(&talk), read(&talk)), (words, shown));
@@ -451,7 +451,12 @@ fn heads_that_an_update_names_reach_the_store_with_its_writes_and_not_with_its_u
     talk.step(live::Msg::Write(update, 0));
     talk.step(live::Msg::Write(held.then(offered).made_over(&row), 0));
     talk.step(live::Msg::Undo(0));
-    let keys: Vec<String> = talk.unanswered().into_iter().map(|key| key.0).collect();
+    let keys: Vec<String> = talk
+        .sealed()
+        .unanswered
+        .into_iter()
+        .map(|key| key.0)
+        .collect();
     assert_eq!(
         keys,
         [

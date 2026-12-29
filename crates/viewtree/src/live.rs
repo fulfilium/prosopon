@@ -1,7 +1,7 @@
 //! The shared parts of a state, while they run: [`Live`].
 //!
 //! A [`Live`] is a circuit from messages to what is known. It starts from a replica, a [`Msg`] takes it on, and it is
-//! read in four ways: [`Live::known`], [`Live::sources`], [`Live::unanswered`], and where each holder is
+//! read in four ways: [`Live::known`], [`Live::sources`], [`Live::sealed`], and where each holder is
 //! ([`Live::device`], [`Live::other`]). It has no act, no view, no effect and no clock, because none of those is shared,
 //! so whoever writes gives the instant. A page is this with an act and a view ([`crate::page::Paged`]). A program whose
 //! shared parts exist in some of its cases only holds it as a field of those cases.
@@ -12,7 +12,7 @@
 //! ```text
 //! step (i t) (j m)  = i (step t m)
 //! sources (i t)     = map k l (sources t)
-//! unanswered (i t)  = unanswered t
+//! sealed (i t)      = sealed t
 //! ```
 //!
 //! and `j m` changes nothing in a state that has no `Live`. [`Subs::map`] is the map of the second line.
@@ -40,6 +40,7 @@ use std::convert::Infallible;
 use std::marker::PhantomData;
 
 use crate::gap::{UNREAD, Unkept, offline};
+use crate::program::Sealed;
 use crate::replica::{self, End, Heads, Joined, Keeps, Needs, Network, Store, Writes};
 use crate::state::{
     Change, Holder, Known, ObjectKey, Parts, Place, Seen, Shared, Standing, Undoable, Update, Wait,
@@ -326,8 +327,8 @@ struct Running<S: Shared> {
     device: Line<Unkept>,
     /// The other holders that have been heard.
     others: BTreeMap<String, Line<String>>,
-    /// The person's writes that have not settled.
-    unanswered: BTreeSet<ObjectKey>,
+    /// The person's writes that have not settled, and those that a holder refused.
+    sealed: Sealed,
     /// The person's writes that the device has.
     kept: BTreeSet<ObjectKey>,
     /// The person's writes that no holder has.
@@ -349,7 +350,7 @@ impl<S: Shared> Clone for Running<S> {
             replica: self.replica.clone(),
             device: self.device.clone(),
             others: self.others.clone(),
-            unanswered: self.unanswered.clone(),
+            sealed: self.sealed.clone(),
             kept: self.kept.clone(),
             unsaved: self.unsaved.clone(),
             held_back: self.held_back.clone(),
@@ -378,7 +379,7 @@ impl<S: Shared> Live<S> {
             replica,
             device: Line::Here,
             others: BTreeMap::new(),
-            unanswered: BTreeSet::new(),
+            sealed: Sealed::default(),
             kept: BTreeSet::new(),
             unsaved: BTreeSet::new(),
             held_back: BTreeSet::new(),
@@ -447,12 +448,12 @@ impl<S: Shared> Live<S> {
         self.0.iter().flat_map(Running::sources).collect()
     }
 
-    /// The person's writes that have not settled.
+    /// The person's writes that have not settled, and those that a holder refused.
     #[must_use]
-    pub fn unanswered(&self) -> BTreeSet<ObjectKey> {
+    pub fn sealed(&self) -> Sealed {
         self.0
             .as_ref()
-            .map_or_else(|_| BTreeSet::new(), |running| running.unanswered.clone())
+            .map_or_else(|_| Sealed::default(), |running| running.sealed.clone())
     }
 
     /// Where this device is.
@@ -590,7 +591,7 @@ impl<S: Shared> Running<S> {
 
     /// What another holder said when it refused the letter, while a write waits.
     fn refusal(&self) -> Option<&str> {
-        if self.unanswered.is_empty() {
+        if self.sealed.unanswered.is_empty() {
             return None;
         }
         self.others.values().find_map(|line| match line.fault() {
@@ -610,7 +611,7 @@ impl<S: Shared> Running<S> {
             Some(Fault::Away | Fault::Refused(_)) | None => {
                 self.refusal().or_else(|| match self.network() {
                     Network::Online => None,
-                    Network::Offline => offline(&self.unanswered, &self.kept),
+                    Network::Offline => offline(&self.sealed.unanswered, &self.kept),
                 })
             }
         }
@@ -673,7 +674,10 @@ impl<S: Shared> Running<S> {
         self.offered = self.offered.take().filter(|offered| {
             writes.stand(&offered.keys, |write| offered.undoable.touched_by(write))
         });
-        self.unanswered = writes.that(|standing| !standing.settled());
+        self.sealed = Sealed {
+            unanswered: writes.that(|standing| !standing.settled()),
+            refused: writes.that(|standing| standing.refused().is_some()),
+        };
         self.kept = writes.that(Standing::kept);
         self.unsaved = writes.that(|standing| !standing.saved());
         self.held_back = if store.waits().is_empty() {

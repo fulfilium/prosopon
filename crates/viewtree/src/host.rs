@@ -341,8 +341,8 @@ impl<P: Hosted> Host<P> {
     }
 
     /// A message from outside: the answer to the person's own ask, a source's first message and a
-    /// state that only the person's own steps changed, such as a move of the address, are shown at once,
-    /// what was read at a state that includes a pending write is shown with all that waited, and
+    /// state that only the person's own steps changed, such as a move of the address or what their device says of the
+    /// page, are shown at once, what was read at a state that includes a pending write is shown with all that waited, and
     /// any other is a reading, as is news even when it is a source's first. The asks a message of the
     /// person's makes are the person's too, but for a timer's, which nobody waits for.
     fn heard(&mut self, msg: P::Msg, named: &Named, read: ReadAt) -> Vec<u8> {
