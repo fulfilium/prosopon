@@ -291,6 +291,7 @@ two ways: with its calls, and with the function of Rust that writes a definition
 | what `Circuit::same` pairs has the same value at each tick, also within one circuit | the circuits on two clocks, each beside itself with one equation changed, of its own or of a definition: a constant, another first value, the other way of a choice, or another operation |
 | the work of a tick is how many operations the meaning of §1 does for it, worked out on the circuit that has no calls | the circuits on two clocks |
 | two circuits with one text give the same | the circuits on two clocks, each beside itself changed in the same way |
+| on one clock, the text of a circuit is the `equations()` of itself and of each definition that its equations call, and that those call, each once, with an empty line between them, where no two have one name and none has a word of the language | 500 random circuits on one clock |
 | a compiled circuit gives the bits of the run at each output, and keeps what the run keeps after each block: with one tick in each call, with blocks of random lengths, and with each of these blocks in a fresh module that was given the state of the one before | 500 random circuits of numbers on two clocks, each with a random order of 48 ticks |
 | the compiled key gives the samples of the looper's hammer, also when its state goes to a fresh module while the hammer is on the string | 48,000 samples in blocks of 128 |
 
@@ -459,6 +460,10 @@ What follows:
 
   where `v` and `s` are the values one tick earlier, and what the function returns first are the same two for the next tick.
 - **The text is a reading.** A circuit can be written out as the equations of this note, for a reader.
+- **A circuit is asked as its `Definition`**, which is what it is without the types of its ports, and a `Circuit` derefs to
+  it. `calls` gives each `Call` with its `definition`, the layers that its `inputs` hear and those that are its `outputs`,
+  so a reading that goes on into what a circuit calls is one function of a definition. `names` gives the layers that the
+  text names, and `equations` the text of one definition, without those that it calls (the law is in §7).
 - **A call is a call of a function in Rust.** `power(middle, half)` is written so. The body of the function says
   `define("power", (("x", "y"), "out"), (x, y), |_, (x, y)| exp(y * ln(x)))`, and Rust refuses a body that uses a signal of
   the caller. The body runs at each call, and what it gives is compared. So when one function gives other equations at its
