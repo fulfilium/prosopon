@@ -22,8 +22,8 @@ supplies.
   readings and keys its host keeps), the pure parts of reading an answer, and what a device keeps for a page
   (`Device`, `Thing`, `Root`, `Keeping`).
 - **`circuits`**: the language of [circuit-language.md](circuit-language.md): signals in Rust that write a circuit as a table of
-  equations over a set of operations, of which `circuits::numbers` is one, and the readings of that table: its run, its text,
-  its delays, its work and its classes. It depends on `clocked` alone, and nothing here depends on it.
+  equations and calls over a set of operations, of which `circuits::numbers` is one, and the readings of that table: its run,
+  its text, its delays, its work and its classes. It depends on `clocked` alone, and nothing here depends on it.
 - **`prosopon-counter`**: a counter, the smallest page and the README's first command.
 - **`prosopon-balancingpole`**: a toy pole on a cart, whose four parts run on clocks that drift apart. It depends on
   `clocked` and `scene` for the toy, and on `viewtree` and `components` for its page ([balancingpole.md](balancingpole.md)).
