@@ -55,15 +55,24 @@ export namespace still {
     layers: layer === null ? [] : layered(layer, idOf),
   })
 
-  // Of what is seen now, what took its place since the look before: what moved on its content and in the window, so not what
-  // the reader scrolled nor a bar that stays; and what was not seen then, unless the scroll brought it: `out` says of an
-  // element that it would be out of view without the scroll.
+  // Whether it went from `was` to `now` on its content and in the window, so not what the reader scrolled nor a bar that
+  // stays. A move takes the top and the middle along; what is drawn smaller or larger about its own middle, as a button
+  // that draws in while it is held, keeps its middle, and what grows downward keeps its top.
+  const moved = (was: Seen, now: Seen): boolean => {
+    const far = (by: number): boolean => Math.abs(by) >= 1
+    const grown = (now.bottom - now.top - (was.bottom - was.top)) / 2
+    const onContent = now.offset - was.offset
+    const inWindow = now.top - was.top
+    return far(onContent) && far(inWindow) && far(onContent + grown) && far(inWindow + grown)
+  }
+
+  // Of what is seen now, what took its place since the look before: what moved; and what was not seen then, unless the
+  // scroll brought it: `out` says of an element that it would be out of view without the scroll.
   export const news = (before: readonly Seen[], now: readonly Seen[], out: (s: Seen) => boolean): Element[] => {
     const was = new Map(before.map(s => [s.node, s]))
     return now.flatMap(s => {
       const old = was.get(s.node)
-      const is = old === undefined ? !out(s) : Math.abs(old.offset - s.offset) >= 1 && Math.abs(old.top - s.top) >= 1
-      return is ? [s.node] : []
+      return (old === undefined ? !out(s) : moved(old, s)) ? [s.node] : []
     })
   }
 

@@ -7,6 +7,7 @@ use components::laws::{
     item_keeps_its_title_and_taps, layout_absent_is_nothing, layout_associates, layout_unit,
     pile_says_why, places, required_is_lit_once, section_names_its_body, seen_once_and_heard_once,
     sentence_reads_in_order, steps_cut_in_two_is_one_line, talk_is_its_messages, thumb_size,
+    waiting_is_the_button,
 };
 use components::{Answered, column, grouped, list, row};
 use components::{
@@ -16,7 +17,7 @@ use components::{Back, Matter, News, Topline, layers::LayerId};
 use components::{Bubble, By, Content, Message, Reached, Tap, talk};
 use components::{
     Chosen, Disclosure, Fold, Folds, Go, Press, Role, Shows, Switch, Tick, button,
-    button_unavailable, checkbox, chips, choice, entry, label, toggle, unfolds,
+    button_unavailable, button_waiting, checkbox, chips, choice, entry, label, toggle, unfolds,
 };
 use components::{Places, Share, Sign, Steps, item, steps};
 use components::{Sentence, Telling, link, sentence};
@@ -430,6 +431,14 @@ proptest! {
         prop_assert_eq!(restored.open_names(), names.clone());
         prop_assert!(restored.open_named(vec![unparsable]).is_ok());
         prop_assert_eq!(restored.open_names(), Vec::<String>::new());
+    }
+}
+
+#[test]
+fn a_waiting_button_and_the_button_that_follows_it_are_one_element() {
+    let dial = Shows::drawn("Record", vec![el(Tag::Span).node()]);
+    for shows in [Shows::from("Record"), dial] {
+        waiting_is_the_button(button_waiting(shows.clone()), button(shows, Go::Act(())));
     }
 }
 

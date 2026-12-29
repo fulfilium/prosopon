@@ -11,7 +11,7 @@
 //!
 //! The window is kept when each of its rows is in the new view, in the same order, with the same rows between them,
 //! each drawing exactly what it drew. Rows after the last may come, go, grow or move. So may the last itself while it is
-//! being written, which it says with [`Attr::AriaBusy`]: it grows at its end and moves no other row in view, and its
+//! being written, which it says with [`Attr::Unfinished`]: it grows at its end and moves no other row in view, and its
 //! reader waits for the rest of it. The reading that ends it is one of these. So may rows before the place where
 //! the window begins: the browser's scroll anchoring makes up for them, because its anchor is the first thing in view.
 //! That is a heading while one is in view above the rows, and a page that stands at its start has no anchor, so there a
@@ -262,7 +262,7 @@ fn written<M>(row: &Node<M>) -> bool {
             element
                 .attrs
                 .iter()
-                .any(|(attr, value)| *attr == Attr::AriaBusy && value == "true")
+                .any(|(attr, value)| *attr == Attr::Unfinished && value == "true")
                 || element.kids.nodes().any(written)
         }
         Node::Text(..) | Node::Foreign(..) | Node::Block(..) => false,

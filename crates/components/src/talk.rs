@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::hash::Hash;
 use std::num::NonZeroU8;
 
-use partnames::Attr::{AriaBusy, Class, Role};
+use partnames::Attr::{Class, Role, Unfinished};
 use partnames::gap::{Mark, STILL_TRYING, TRY_AGAIN};
 use partnames::node::Never;
 use partnames::optic::{Optic, Rows, over};
@@ -334,7 +334,7 @@ fn bubble<A: 'static>(said: Bubble<A>) -> Node<Tap<A>> {
         Bubble::Words(words) => view! { P "bubble" [words] },
         Bubble::Drawn(parts) => view! { Div "bubble drawn" [parts.map(Tap::Said)] },
         Bubble::Growing(parts) => {
-            view! { Div "bubble drawn" {AriaBusy => "true"} [parts.map(Tap::Said)] }
+            view! { Div "bubble drawn" {Unfinished => "true"} [parts.map(Tap::Said)] }
         }
     }
 }

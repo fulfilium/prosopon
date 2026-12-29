@@ -10,6 +10,12 @@
 //! 2. A busy control takes no press, and a press on any other control is taken.
 //! 3. A press that asks nothing never marks.
 //! 4. A field's typing, and a key with no row under the cursor, ask and mark nothing.
+//!
+//! One more button waits by the view's word, as `data-waiting` with no handler: its own press makes it
+//! wait, and every other ask of the list or the field turns that over, with no regard to the host's mark.
+//!
+//! 5. The page shows the host's mark and the view's word each as long as its owner says it, after any
+//!    order of presses, answers and drawings, and a button that waits by the view takes no press.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -28,6 +34,9 @@ use viewtree::{
 const ROWS: [&str; 2] = ["a", "b"];
 
 const BUTTONS: u8 = 9;
+
+/// The button that waits by the view's word.
+const WAITER: u8 = BUTTONS + 1;
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 enum Wait {
@@ -61,10 +70,19 @@ struct Answer {
     ask: Handle,
 }
 
+#[derive(Clone, Default)]
+struct Model {
+    answered: u32,
+    /// Whether the view says that the waiting button waits.
+    waits: bool,
+}
+
 #[derive(Clone)]
 enum Msg {
     Press(u8),
-    /// An intent, a key or a field's words, each of which asks once.
+    /// The waiting button's press, which asks once and makes the view say that it waits.
+    Wait,
+    /// An intent, a key or a field's words, each of which asks once and turns the view's word over.
     Ask,
     Got,
 }
@@ -72,37 +90,44 @@ enum Msg {
 struct Asking;
 
 impl Program for Asking {
-    type Model = u32;
+    type Model = Model;
     type Msg = Msg;
     type Effect = Wait;
     type Flags = ();
     type Slot = Wait;
     type Sub = u8;
 
-    fn init((): ()) -> (u32, Vec<Wait>) {
-        (0, Vec::new())
+    fn init((): ()) -> (Model, Vec<Wait>) {
+        (Model::default(), Vec::new())
     }
 
-    fn update(answered: &mut u32, msg: Msg) -> Vec<Wait> {
+    fn update(model: &mut Model, msg: Msg) -> Vec<Wait> {
         match msg {
             Msg::Press(n) => (0..n % 3)
                 .map(|_| Wait::Sent(n))
                 .chain((0..n / 3 % 3).map(|_| Wait::Kept(n)))
                 .collect(),
-            Msg::Ask => vec![Wait::Sent(BUTTONS)],
+            Msg::Wait => {
+                model.waits = true;
+                vec![Wait::Sent(WAITER)]
+            }
+            Msg::Ask => {
+                model.waits = !model.waits;
+                vec![Wait::Sent(BUTTONS)]
+            }
             Msg::Got => {
-                *answered += 1;
+                model.answered += 1;
                 Vec::new()
             }
         }
     }
 
-    fn view(answered: &u32) -> Node<Msg> {
+    fn view(model: &Model) -> Node<Msg> {
         let buttons = (0..BUTTONS).map(|n| {
             el(Tag::Button)
                 .set(Attr::Class, format!("b{n}"))
                 .click(Msg::Press(n))
-                .child(answered.to_string())
+                .child(model.answered.to_string())
                 .node()
         });
         let rows = ROWS.iter().fold(
@@ -118,7 +143,14 @@ impl Program for Asking {
                 )
             },
         );
+        let waiter = el(Tag::Button).set(Attr::Class, "waiter");
+        let waiter = if model.waits {
+            waiter.set(Attr::Data("waiting"), "true")
+        } else {
+            waiter.click(Msg::Wait)
+        };
         buttons
+            .chain([waiter.node()])
             .fold(el(Tag::Div), viewtree::node::El::child)
             .child(rows.node())
             .child(
@@ -152,6 +184,7 @@ impl Hosted for Asking {
 #[derive(Debug, Clone)]
 enum Op {
     Press(u8),
+    PressWaiter,
     /// A click inside a row, which the list's intent handler takes.
     Tap(usize),
     /// A key with the focus on a row, on the list itself, or nowhere under the list.
@@ -179,6 +212,7 @@ fn focus() -> impl Strategy<Value = Focus> {
 fn op() -> impl Strategy<Value = Op> {
     prop_oneof![
         (0..BUTTONS).prop_map(Op::Press),
+        Just(Op::PressWaiter),
         (0..ROWS.len()).prop_map(Op::Tap),
         focus().prop_map(Op::Key),
         Just(Op::Type),
@@ -195,6 +229,7 @@ struct Page {
     rows: [u32; ROWS.len()],
     list: u32,
     field: u32,
+    waiter: u32,
     /// What each pressed control's press waits for and has not seen answered or let go.
     waiting: BTreeMap<u32, BTreeSet<Handle>>,
     seen: Vec<Handle>,
@@ -226,6 +261,7 @@ impl Page {
             .find(|id| matches!(&dom.nodes[id], Shape::Element { tag: "ul", .. }))
             .expect("the list");
         let field = with("class", "field");
+        let waiter = with("class", "waiter");
         Self {
             host,
             dom,
@@ -233,6 +269,7 @@ impl Page {
             rows,
             list,
             field,
+            waiter,
             waiting: BTreeMap::new(),
             seen: Vec::new(),
         }
@@ -275,6 +312,21 @@ impl Page {
 
     fn press(&mut self, n: u8) {
         let button = self.buttons[&n];
+        self.fire(button, On::Click, "", None, Some(button));
+    }
+
+    fn press_the_waiter(&mut self) {
+        let button = self.waiter;
+        if self.host.model().waits {
+            let taken = self
+                .host
+                .event(button, On::Click.code(), String::new(), None);
+            assert!(
+                taken.is_none(),
+                "a button that waits by the view takes no press"
+            );
+            return;
+        }
         self.fire(button, On::Click, "", None, Some(button));
     }
 
@@ -327,20 +379,32 @@ impl Page {
         self.settle(handle);
     }
 
-    fn marks_the_waiting(&self) {
+    fn carrying(&self, name: &str) -> BTreeSet<u32> {
         let mut all = Vec::new();
         self.dom.ids(ROOT, &mut all);
-        let busy: BTreeSet<u32> = all
-            .into_iter()
+        all.into_iter()
             .filter(|id| match &self.dom.nodes[id] {
-                Shape::Element { attrs, .. } => attrs.get("aria-busy").is_some_and(|v| v == "true"),
+                Shape::Element { attrs, .. } => attrs.get(name).is_some_and(|v| v == "true"),
                 Shape::Text(_) | Shape::Foreign { .. } | Shape::Block { .. } => false,
             })
-            .collect();
+            .collect()
+    }
+
+    fn marks_the_waiting(&self) {
         assert_eq!(
-            busy,
+            self.carrying("aria-busy"),
             self.waiting.keys().copied().collect(),
-            "exactly the pressed controls whose asks wait are busy"
+            "exactly the pressed controls whose asks wait are marked"
+        );
+        assert_eq!(
+            self.carrying("data-waiting"),
+            self.host
+                .model()
+                .waits
+                .then_some(self.waiter)
+                .into_iter()
+                .collect(),
+            "the view's word stands while the view says it"
         );
     }
 }
@@ -354,6 +418,7 @@ proptest! {
         for op in &ops {
             match op {
                 Op::Press(n) => page.press(*n),
+                Op::PressWaiter => page.press_the_waiter(),
                 Op::Tap(row) => page.tap(*row),
                 Op::Key(focus) => page.key(*focus),
                 Op::Type => page.type_into_the_field(),

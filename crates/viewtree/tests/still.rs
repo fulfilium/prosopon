@@ -418,7 +418,7 @@ fn talk(rows: &[u8], nth: Option<usize>) -> Node<Msg> {
     let rows = rows.iter().enumerate().map(|(at, height)| {
         let said = el(Tag::Div).child(text(height.to_string()));
         let said = match nth {
-            Some(nth) if nth == at => said.set(Attr::AriaBusy, "true"),
+            Some(nth) if nth == at => said.set(Attr::Unfinished, "true"),
             Some(_) | None => said,
         };
         (at.to_string(), el(Tag::Li).child(said.node()).node())
