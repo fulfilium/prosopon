@@ -4,14 +4,14 @@
 use clocked::Clock;
 
 use super::Row;
-use super::meaning::{Value, WorkedOut};
+use super::meaning::{Value, WorkedOut, constant};
 use crate::circuit::{Circuit, On, Values};
 use crate::layer::{Id, Layer};
 use crate::readings::Counts;
 use crate::run::Runs;
 use crate::set::{Answers, Ask, Kind, Question, Set};
 use crate::signal::{Sheet, Signal, choose, latest};
-use crate::text::Writes;
+use crate::text::{Constant, Writes};
 
 /// A set with random circuits.
 pub trait Grows:
@@ -21,11 +21,12 @@ pub trait Grows:
     + for<'a> Answers<Row<'a, Self>>
     + for<'a> Answers<WorkedOut<'a, Self>>
     + Answers<Value>
+    + Answers<Tell>
     + for<'t, 'c> Answers<Changed<'t, 'c>>
 {
-    type Value: Drawn<Self>;
+    type Value: Drawn<Self> + Constant<Self>;
     /// Another kind, which is `bool` for a set with one kind of its own.
-    type Other: Drawn<Self>;
+    type Other: Drawn<Self> + Constant<Self>;
 
     /// Puts one more signal on the shelves, with an operation of the set.
     fn operation<'p, C: Clock, const N: usize>(
@@ -136,8 +137,30 @@ impl<'a> Tape<'a> {
     }
 }
 
+/// The bytes of a value.
+pub type Told = Vec<u8>;
+
+/// The value of each of `layers`, which are constants.
+pub fn told<S: Grows>(layers: &[S::Layers]) -> Vec<Told> {
+    layers.iter().map(|layer| S::answer(layer, Tell)).collect()
+}
+
+pub struct Tell;
+
+impl<S: Set> Question<S> for Tell {
+    type Answer = Told;
+}
+
+impl<S: Grows, K: Drawn<S>> Ask<S, K> for Tell {
+    fn ask(self, layer: &Layer<S, K>) -> Told {
+        constant(layer).told()
+    }
+}
+
 /// A kind that the tape can choose a value or a signal of.
 pub trait Drawn<S: Grows>: Kind<S> {
+    /// What the laws compare, and not by `Kind::same`, which is one of the things they test.
+    fn told(&self) -> Told;
     /// The values at which an operation is most likely to be wrong.
     fn edges() -> Vec<Self>;
     /// One of 33 others.
@@ -153,6 +176,10 @@ pub trait Drawn<S: Grows>: Kind<S> {
 }
 
 impl<S: Grows> Drawn<S> for bool {
+    fn told(&self) -> Told {
+        vec![u8::from(*self)]
+    }
+
     fn edges() -> Vec<Self> {
         vec![false, true]
     }
@@ -175,27 +202,45 @@ impl<S: Grows> Drawn<S> for bool {
     }
 }
 
-/// Something else in the place of a layer: a constant, or a delay or a crossing that begins with another value.
+/// An operation of a set with another beside it.
+pub trait Another {
+    /// Another operation on the same parts, or the same one when there is no other.
+    fn another(&self) -> Self;
+}
+
+/// Something else in the place of a layer: a constant, or 3 times of 4 a delay or a crossing that begins with another value,
+/// a choice the other way, and another operation.
 pub struct Changed<'t, 'c>(pub &'t mut Tape<'c>);
 
 impl<S: Set> Question<S> for Changed<'_, '_> {
     type Answer = S::Layers;
 }
 
-impl<S: Grows, K: Drawn<S>> Ask<S, K> for Changed<'_, '_> {
+impl<S: Grows, K: Drawn<S>> Ask<S, K> for Changed<'_, '_>
+where
+    K::Operation: Another,
+{
     fn ask(self, layer: &Layer<S, K>) -> S::Layers {
         let Changed(tape) = self;
+        if tape.below(4) == 0 {
+            return K::held(Layer::Is(tape.value()));
+        }
         K::held(match layer {
-            Layer::Earlier { first: _, of } if tape.below(4) != 0 => Layer::Earlier {
+            Layer::Earlier { first: _, of } => Layer::Earlier {
                 first: tape.value(),
                 of: *of,
             },
-            Layer::Earlier { .. }
-            | Layer::Is(_)
-            | Layer::Input
-            | Layer::Choose { .. }
-            | Layer::Each(_)
-            | Layer::Operation(_) => Layer::Is(tape.value()),
+            Layer::Choose {
+                when,
+                then,
+                otherwise,
+            } => Layer::Choose {
+                when: *when,
+                then: *otherwise,
+                otherwise: *then,
+            },
+            Layer::Operation(operation) => Layer::Operation(operation.another()),
+            Layer::Is(_) | Layer::Input | Layer::Each(_) => Layer::Is(tape.value()),
         })
     }
 }

@@ -2,7 +2,7 @@
 
 use clocked::{Clock, Lanes};
 
-use super::grow::{Drawn, Grows, Pool, Shelves, Tape};
+use super::grow::{Another, Drawn, Grows, Pool, Shelves, Tape, Told};
 use super::meaning::{Meant, There};
 use crate::numbers::operations::{Arithmetic, Compared, Comparison, Narrow, Over, Sign, Wide};
 use crate::numbers::{Numbers, Numeric, Sheet, Signal, exponent, scale};
@@ -10,6 +10,12 @@ use crate::numbers::{Numbers, Numeric, Sheet, Signal, exponent, scale};
 macro_rules! drawn {
     ($kind:ident, $shelf:ident, $edges:expr) => {
         impl Drawn<Numbers> for $kind {
+            /// Its bits, and one NaN for all.
+            fn told(&self) -> Told {
+                let nan = self.is_nan();
+                (if nan { Self::NAN } else { *self }).to_be_bytes().to_vec()
+            }
+
             fn edges() -> Vec<Self> {
                 $edges.to_vec()
             }
@@ -121,6 +127,53 @@ impl Grows for Numbers {
         match tape.below(2) {
             0 => one.put(many.pick::<f32>(sheet, tape).sum()),
             _ => one.put(many.pick::<f64>(sheet, tape).sum()),
+        }
+    }
+}
+
+impl<A: Copy, E: Copy> Another for Arithmetic<A, E> {
+    fn another(&self) -> Self {
+        match *self {
+            Arithmetic::Of(Sign::Add, x, y) => Arithmetic::Of(Sign::Subtract, x, y),
+            Arithmetic::Of(Sign::Subtract, x, y) => Arithmetic::Of(Sign::Subtract, y, x),
+            Arithmetic::Of(Sign::Multiply, x, y) => Arithmetic::Of(Sign::Divide, x, y),
+            Arithmetic::Of(Sign::Divide, x, y) => Arithmetic::Of(Sign::Add, x, y),
+            Arithmetic::Root(x) => Arithmetic::Of(Sign::Multiply, x, x),
+            Arithmetic::Sum(x) => Arithmetic::Sum(x),
+        }
+    }
+}
+
+impl Another for Narrow {
+    fn another(&self) -> Self {
+        match *self {
+            Narrow::Arithmetic(arithmetic) => Narrow::Arithmetic(arithmetic.another()),
+            Narrow::OfWide(x) => Narrow::OfWide(x),
+        }
+    }
+}
+
+impl Another for Wide {
+    fn another(&self) -> Self {
+        match *self {
+            Wide::Arithmetic(arithmetic) => Wide::Arithmetic(arithmetic.another()),
+            Wide::OfNarrow(x) => Wide::OfNarrow(x),
+            Wide::Floor(x) => Wide::Exponent(x),
+            Wide::Exponent(x) => Wide::Arithmetic(Arithmetic::Root(x)),
+            Wide::Scale(x, n) => Wide::Scale(n, x),
+        }
+    }
+}
+
+impl Another for Compared {
+    fn another(&self) -> Self {
+        let other = |comparison| match comparison {
+            Comparison::Below => Comparison::Above,
+            Comparison::Above => Comparison::Below,
+        };
+        match *self {
+            Compared::Narrow(comparison, x, y) => Compared::Narrow(other(comparison), x, y),
+            Compared::Wide(comparison, x, y) => Compared::Wide(other(comparison), x, y),
         }
     }
 }

@@ -5,7 +5,7 @@ use std::hash::Hash;
 
 use clocked::Clock;
 
-use super::grow::{Drawn, Frame, Grows, Pool, Shelves, Sound, Tape};
+use super::grow::{Another, Drawn, Frame, Grows, Pool, Shelves, Sound, Tape, Told};
 use super::meaning::{Meant, There};
 use crate::circuit::{Circuit, On};
 use crate::layer::{All, At, Id};
@@ -160,6 +160,10 @@ impl<'p, C: Clock, const N: usize> Texting<'p, C, N> for Text<'p, C, N> {
 }
 
 impl Drawn<Texts> for String {
+    fn told(&self) -> Told {
+        self.as_bytes().to_vec()
+    }
+
     fn edges() -> Vec<Self> {
         ["", "é", "\"", " ", "abcdefghijklmnopqrstuvwxyzabcdef"]
             .map(str::to_owned)
@@ -208,6 +212,21 @@ impl Grows for Texts {
         tape: &mut Tape<'_>,
     ) {
         one.put(many.pick::<String>(sheet, tape).joined());
+    }
+}
+
+impl Another for Put {
+    fn another(&self) -> Self {
+        match *self {
+            Put::After(x, y) => Put::After(y, x),
+            Put::Joined(x) => Put::Joined(x),
+        }
+    }
+}
+
+impl Another for Empty {
+    fn another(&self) -> Self {
+        self.clone()
     }
 }
 

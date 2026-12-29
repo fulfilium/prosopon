@@ -162,7 +162,19 @@ where
     }
 }
 
-/// The `K` of a layer that is always it.
+/// The value of a layer that is always it.
+pub fn constant<S: Set, K: Kind<S>>(layer: &Layer<S, K>) -> &K {
+    match layer {
+        Layer::Is(value) => value,
+        Layer::Input
+        | Layer::Choose { .. }
+        | Layer::Earlier { .. }
+        | Layer::Each(_)
+        | Layer::Operation(_) => unreachable!("a value is a constant"),
+    }
+}
+
+/// The value of a constant, whatever its kind.
 pub struct Value;
 
 impl<S: Set> Question<S> for Value {
@@ -171,13 +183,6 @@ impl<S: Set> Question<S> for Value {
 
 impl<S: Set, K: Kind<S>> Ask<S, K> for Value {
     fn ask(self, layer: &Layer<S, K>) -> Box<dyn Any> {
-        match layer {
-            Layer::Is(value) => Box::new(value.clone()),
-            Layer::Input
-            | Layer::Choose { .. }
-            | Layer::Earlier { .. }
-            | Layer::Each(_)
-            | Layer::Operation(_) => unreachable!("a value is a constant"),
-        }
+        Box::new(constant(layer).clone())
     }
 }
