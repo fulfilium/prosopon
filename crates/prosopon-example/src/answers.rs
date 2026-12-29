@@ -134,10 +134,10 @@ fn worked(fold: Fold) -> Node<Act> {
         ("words", label("For one person, take half of each:")),
         (
             "amounts",
-            view! { Table "amounts" [
+            view! { Div "amounts" [view! { Table "" [
                 view! { Thead "" [view! { Tr "" [head.to_vec()] }] },
                 view! { Tbody "" [body.to_vec()] },
-            ] },
+            ] }] },
         ),
     ])
 }
@@ -268,7 +268,7 @@ impl Model {
     /// The question that "Send" would send, or why it sends none.
     fn question(&self) -> Result<String, String> {
         if self.writing().next().is_some() {
-            Err("Wait for the end of the answer".into())
+            Err("Still answering".into())
         } else if self.draft.trim().is_empty() {
             Err("Write a message first".into())
         } else {

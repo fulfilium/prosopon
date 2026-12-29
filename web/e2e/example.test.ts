@@ -882,7 +882,7 @@ app.scene("a question in a talk takes one of its two acts, also after a refusal,
   await app.page.screenshot(join(SHOTS, "answers-4-choice-done.png"));
 });
 
-app.scene("steps open where they stand, and a wide table scrolls in its bubble and not the page", async () => {
+app.scene("steps open where they stand, and a wide table scrolls alone in its bubble", async () => {
   await openAnswers();
   await app.page.evaluate(`scrollTo(0, 0)`);
   await app.page.evaluate(settled);
@@ -892,8 +892,10 @@ app.scene("steps open where they stand, and a wide table scrolls in its bubble a
   await app.page.waitFor(`${message(1)}.innerText.includes("Halved each amount")`);
   assert.equal(await app.page.evaluate(top), before);
   await app.page.screenshot(join(SHOTS, "answers-5-steps-open.png"));
-  const table = `${message(1)}.querySelector(".prosopon-bubble")`;
-  assert.deepEqual(await app.page.evaluate(`(() => { const b = ${table}; b.scrollLeft = 1000; return [b.scrollLeft > 0, document.documentElement.scrollWidth === innerWidth] })()`), [true, true]);
+  const table = `document.querySelector(".amounts")`;
+  const sideways = `(() => { const b = ${message(1)}.querySelector(".prosopon-bubble"); return [document.documentElement.scrollWidth === innerWidth, b.scrollWidth === b.clientWidth] })()`;
+  assert.deepEqual(await app.page.evaluate(sideways), [true, true]);
+  assert.equal(await app.page.evaluate(`(${table}.scrollLeft = 1000, ${table}.scrollLeft > 0)`), true);
   await app.page.screenshot(join(SHOTS, "answers-6-table-scrolled.png"));
 });
 

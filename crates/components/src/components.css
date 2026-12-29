@@ -2872,7 +2872,8 @@ body:has(#view.tiled) {
   height: auto;
 }
 
-.bubble.drawn pre {
+/* What is wide scrolls alone, so the words around it stay where they are. */
+.bubble.drawn :is(pre, div:has(> table)) {
   overflow-x: auto;
 }
 
