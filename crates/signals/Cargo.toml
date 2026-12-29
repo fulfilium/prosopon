@@ -1,6 +1,6 @@
 [package]
 name = "signals"
-description = "A machine as data: signals in Rust that write down a program's equations, its text, and its run"
+description = "A program as data: signals in Rust that write down its equations, its text, and its run"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

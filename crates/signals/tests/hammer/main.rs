@@ -1,4 +1,4 @@
-//! The hammer of `docs/machine-language.md` §6, written with signals, gives the samples of the one in Rust, bit for bit.
+//! The hammer of `docs/signals.md` §6, written with signals, gives the samples of the one in Rust, bit for bit.
 
 mod rust;
 
@@ -173,7 +173,7 @@ fn the_hammer_of_the_note_gives_the_samples_of_the_rust() {
 
 #[test]
 fn the_text_of_the_key_is_the_equations_of_the_note() {
-    let note = include_str!("../../../../docs/machine-language.md");
+    let note = include_str!("../../../../docs/signals.md");
     let text = note
         .split("```text\n")
         .find(|text| text.starts_with("key("))

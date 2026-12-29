@@ -1,4 +1,4 @@
-//! The text of a program: the equations of `docs/machine-language.md`.
+//! The text of a program: the equations of `docs/signals.md`.
 //!
 //! There is an equation for each output, for each layer with a name, and for each layer but a constant that is used more
 //! than once, which gets a name here when it has none. All others stand where they are used. So a loop always goes through a name: the

@@ -1,5 +1,5 @@
 //! The meaning of a program: each layer is a function of the tick, written here straight from the table of
-//! `docs/machine-language.md` §1. It keeps nothing from one tick to another but what it already knows of the same function.
+//! `docs/signals.md` §1. It keeps nothing from one tick to another but what it already knows of the same function.
 
 use std::cell::RefCell;
 

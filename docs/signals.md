@@ -1,6 +1,6 @@
-# A language for machines
+# Signals: a language for programs on clocks
 
-What a machine does is Rust today, and only the compiler sees it. This note gives it a syntax, so that one definition can
+What a machine of `clocked` does is Rust today, and only the compiler sees it. This note gives it a syntax, so that one definition can
 be run, drawn, counted, changed and compiled for another target. `crates/signals` has the syntax, the signals in Rust that
 write it, its text, its run, and starting again. The other readings, the compiler and the page are not built. §7 says what is
 tested there and what only a trial outside this repository tried.
@@ -16,8 +16,9 @@ string(cos, sin, kick) -> out
 
 **A name is a whole signal, and `=` is equality.** A signal on a clock is a function from that clock's ticks to values. A
 name and its definition can stand for each other anywhere. There is no next value and no assignment. A program is a
-function from its input signals to its output signals, whose value at a tick depends on no later input: a machine, as
-[design-machines.md](design-machines.md) §1 has it.
+function from its input signals to its output signals, whose value at a tick depends on no later input. That is
+what [design-machines.md](design-machines.md) §1 calls a machine; here a machine is Rust, and a program is written with
+signals.
 
 | Construct | Its value at tick `t` |
 |---|---|
@@ -122,7 +123,7 @@ offset serves the store and the compiled program, and the law is that both give 
 
 ## 6. The hammer
 
-The hardest machine that the looper has. It flies, touches, presses its felt and falls back, it has a power in it, and it
+The hardest thing to write that the looper has. It flies, touches, presses its felt and falls back, it has a power in it, and it
 pushes the string that it hears. The strings are from `flooper`.
 
 This is the text that `crates/signals` writes for the hammer with its string, a group of eight modes:
@@ -239,7 +240,7 @@ What follows:
 - **`Wiring` becomes a reading.** It is this syntax with what the boxes do forgotten, so it is computed and not a second
   description.
 - **`derive(Part)` gives equations whose parts are boxes.** A page's program hears events and holds values that are not
-  numbers, so it stays a box, and turning a page into a machine need not wait for this language.
+  numbers, so it stays a box, and turning a page into a machine of `clocked` need not wait for this language.
 - **Names mean nothing to the program and much to its reader.** The hash leaves them out. The text and the diagram keep them,
   to group what is shown.
 

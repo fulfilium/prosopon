@@ -1,4 +1,4 @@
-//! The language of `docs/machine-language.md`, inside Rust: a machine is a function from signals to signals, written with
+//! The language of `docs/signals.md`, inside Rust: a program is a function from signals to signals, written with
 //! values of Rust that stand for signals, and [`Program::new`] gives it as a table of layers. The readings of a program,
 //! such as its run and its text, go over that table.
 //!

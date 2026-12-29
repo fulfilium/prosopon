@@ -1,4 +1,4 @@
-//! One layer of a program: a construct of `docs/machine-language.md` §1 with something in the place of each of its parts.
+//! One layer of a program: a construct of `docs/signals.md` §1 with something in the place of each of its parts.
 
 use std::cell::RefCell;
 use std::fmt::Debug;

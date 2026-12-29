@@ -1,3 +1,3 @@
 # Changelog
 
-- `docs/machine-language.md`: a design for the syntax of a machine, so that one definition can be run, drawn, counted, changed and compiled.
+- `docs/signals.md`: a design for a language of signals, so that one definition can be run, drawn, counted, changed and compiled.
