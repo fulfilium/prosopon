@@ -7,6 +7,7 @@ mod meaning;
 use std::cell::RefCell;
 
 use clocked::Runner;
+use clocked::wiring::Delay;
 use proptest::prelude::*;
 use proptest::test_runner::TestRunner;
 
@@ -38,6 +39,11 @@ fn clocks(order: &[bool]) -> Vec<ClockName> {
     order.iter().map(clock).collect()
 }
 
+/// The ticks of `clock` in the order of all of them.
+fn ticks(clocks: &[ClockName], clock: ClockName) -> impl Iterator<Item = usize> {
+    (0..clocks.len()).filter(move |at| clocks[*at] == clock)
+}
+
 /// One tick of a run.
 struct Heard {
     /// What each layer gives, whichever clock it is on.
@@ -46,6 +52,13 @@ struct Heard {
     given: Vec<(Id, Vec<u64>)>,
     /// What came out for each output of the clock.
     gave: Vec<(Id, Vec<u64>)>,
+}
+
+impl Heard {
+    fn given(&self, input: Id) -> &[u64] {
+        let given = self.given.iter().find(|(id, _)| *id == input);
+        &given.expect("an input of the clock").1
+    }
 }
 
 /// The run at each tick of the order. The inputs are those of `ports`.
@@ -186,18 +199,13 @@ proptest! {
         let circuit = grow::two(&mut Tape::new(&tape));
         let heard = history(&circuit, &order, &ports);
         let clocks = clocks(&order);
-        // The rows of the ticks of one clock, one for each.
-        let ticks = |clock: ClockName| heard.iter().zip(&clocks).filter(move |(_, at)| **at == clock);
         let at = |id: Id, tick: usize| {
-            let (heard, _) = ticks(circuit.layer(id).clock).nth(tick).expect("a tick of the order");
-            heard
+            let at = ticks(&clocks, circuit.layer(id).clock).nth(tick);
+            &heard[at.expect("a tick of the order")]
         };
-        let meaning = Meaning::new(&circuit, &clocks, |id, place, tick| {
-            let given = at(id, tick).given.iter().find(|(input, _)| *input == id);
-            given.expect("an input of the clock").1[place]
-        });
+        let meaning = Meaning::new(&circuit, &clocks, |id, place, tick| at(id, tick).given(id)[place]);
         for (id, node) in circuit.layers() {
-            for tick in 0..ticks(node.clock).count() {
+            for tick in 0..ticks(&clocks, node.clock).count() {
                 let meant: Vec<u64> = (0..node.places).map(|place| meaning.bits(id, place, tick)).collect();
                 prop_assert_eq!(&at(id, tick).rows[id.0], &meant, "{:?} at its tick {} of {}", id, tick, circuit);
             }
@@ -222,6 +230,36 @@ proptest! {
     #[test]
     fn a_shared_value_is_its_definition_at_each_use(tape in choices(300), order in order(), ports in choices(200)) {
         is_the_same_written_out(&tape, &order, &ports, |_, _| Box::new(|_| true))?;
+    }
+
+    #[test]
+    fn a_change_is_not_heard_before_its_delay(
+        tape in choices(300),
+        order in order(),
+        ports in choices(200),
+        others in choices(200),
+        which in any::<prop::sample::Index>(),
+        from in 0..TICKS,
+    ) {
+        let circuit = grow::two(&mut Tape::new(&tape));
+        let (heard, other) = (history(&circuit, &order, &ports), history(&circuit, &order, &others));
+        let clocks = clocks(&order);
+        let inputs: Vec<Id> = circuit.inputs().map(|(id, _)| id).collect();
+        let input = *which.get(&inputs);
+        let meaning = Meaning::new(&circuit, &clocks, |id, place, tick| {
+            let at = ticks(&clocks, circuit.layer(id).clock).nth(tick).expect("a tick of the order");
+            let heard = if id == input && at >= from { &other } else { &heard };
+            heard[at].given(id)[place]
+        });
+        for (id, node) in circuit.layers() {
+            let delay = circuit.delay(input, id);
+            for (tick, at) in ticks(&clocks, node.clock).enumerate() {
+                if Delay::After(at as u64) < Delay::After(from as u64) + delay {
+                    let meant: Vec<u64> = (0..node.places).map(|place| meaning.bits(id, place, tick)).collect();
+                    prop_assert_eq!(&heard[at].rows[id.0], &meant, "{:?} hears {:?} after {:?} in {}", id, input, delay, circuit);
+                }
+            }
+        }
     }
 
     #[test]
