@@ -236,7 +236,7 @@ definition here is on one place and called with eight.
 Another series can be put into `exp` from outside, with `Circuit::replace`. With three terms the key gives other samples,
 and a count of the ticks that stands beside the key keeps its class.
 
-`strike` is heard in `out` after one tick, and `cos` in the same tick, by `Circuit::delay`. A tick takes 237 operations, by
+`strike` is heard in `out` after one tick, and `cos` in the same tick, by `Definition::delay`. A tick takes 237 operations, by
 `Circuit::work`. A bank of eight counts eight for each of its equations, and both sides of an `if` count.
 
 **When a name is worth writing.** A signal that is used once and has no name is written where it is used, and the text
@@ -291,7 +291,7 @@ two ways: with its calls, and with the function of Rust that writes a definition
 | what `Circuit::same` pairs has the same value at each tick, also within one circuit | the circuits on two clocks, each beside itself with one equation changed, of its own or of a definition: a constant, another first value, the other way of a choice, or another operation |
 | the work of a tick is how many operations the meaning of §1 does for it, worked out on the circuit that has no calls | the circuits on two clocks |
 | two circuits with one text give the same | the circuits on two clocks, each beside itself changed in the same way |
-| on one clock, the text of a circuit is the `equations()` of itself and of each definition that its equations call, and that those call, each once, with an empty line between them, where no two have one name and none has a word of the language | 500 random circuits on one clock |
+| on one clock, the text of a circuit is the `equations()` of itself and of each definition that its equations call, and that those call, each once, with an empty line between them, where no two have names that are written the same and none has a word of the language | 500 random circuits on one clock |
 | a compiled circuit gives the bits of the run at each output, and keeps what the run keeps after each block: with one tick in each call, with blocks of random lengths, and with each of these blocks in a fresh module that was given the state of the one before | 500 random circuits of numbers on two clocks, each with a random order of 48 ticks |
 | the compiled key gives the samples of the looper's hammer, also when its state goes to a fresh module while the hammer is on the string | 48,000 samples in blocks of 128 |
 

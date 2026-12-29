@@ -419,16 +419,15 @@ impl<'a, S: Writes> Text<'a, S> {
     /// brings all of them, and the others have no equation.
     fn left(&self, id: Id, name: &str) -> Option<String> {
         match self.table.node(id).shape() {
-            Shape::Output { call, output } => {
-                let first = id.0 - output;
-                let outputs = (first..first + self.outputs_of(call)).map(Id);
-                let mut named = outputs.clone().filter(|id| self.names.contains_key(id));
+            Shape::Output { call, output: _ } => {
+                let call = &self.table.calls[call];
+                let mut named = call.outputs().filter(|id| self.names.contains_key(id));
                 (named.next() == Some(id)).then(|| {
                     let name = |id: Id| match self.names.get(&id) {
                         Some(name) => format!("{name}{}", self.clock(id)),
                         None => "_".to_owned(),
                     };
-                    outputs.map(name).collect::<Vec<_>>().join(", ")
+                    call.outputs().map(name).collect::<Vec<_>>().join(", ")
                 })
             }
             Shape::Is
@@ -496,10 +495,10 @@ impl<S: Writes, F: Faces<S>> fmt::Display for Circuit<S, F> {
 impl<S: Writes> Definition<S> {
     /// Its own equations as text, without those of the definitions that it calls. The text of a [`Circuit`] is made of its
     /// equations and those of each definition that they call, and that those call, each once, with an empty line between
-    /// them. What the circuit's text says of a definition may differ from what this gives: a definition says no clock that
-    /// is its own, and the circuit's text writes it where it is not the circuit's. And each text gives names of its own:
-    /// where a definition or a clock has the name of another, or a definition has a word of the language, the two may call
-    /// it otherwise.
+    /// them. What the circuit's text says of a definition may differ from what this gives. Each text leaves out one clock,
+    /// which here is the definition's own and there the circuit's, so on two clocks the two may say different ones. And
+    /// each text gives names of its own: where two definitions or two clocks have names that are written the same, or a
+    /// definition has a word of the language, the two may call it otherwise.
     #[must_use]
     pub fn equations(&self) -> String {
         let book = Book::new(self);

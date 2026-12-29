@@ -167,7 +167,7 @@ pub struct Definition<S: Set> {
 /// A layer has only earlier layers of the table as its parts, except through a delay or a crossing, so the order of the
 /// table is an order in which a tick can be worked out.
 ///
-/// What can be asked of it whatever its types are is asked of its [`Definition`].
+/// It derefs to its [`Definition`], where its name, layers, calls, names and delays are asked.
 pub struct Circuit<S: Set, F: Faces<S>> {
     pub(crate) definition: Arc<Definition<S>>,
     pub(crate) ports: (F::Into, F::From),
