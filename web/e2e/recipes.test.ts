@@ -692,7 +692,8 @@ phone.scene("a page that may keep nothing says so at the write and under More", 
   await open();
   await add(page, "Ada's flatbread");
   await says("Not kept: this browser does not let the page keep anything.");
-  await middle(QUIET);
+  // The box is out of reach while the device keeps nothing (`web/src/recipes/main.ts`).
+  await middle("Offline");
   await shot("not-allowed");
   await openPorridge();
   await edit();
