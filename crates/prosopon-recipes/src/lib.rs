@@ -351,7 +351,7 @@ impl Page for Recipes {
         let unkept = unkept(known);
         let line = Topline::new(
             Lifted::Panel.id(),
-            news(&unkept),
+            news(&unkept, known.book.network),
             known.panel.value,
             Act::Panel,
         );
@@ -382,20 +382,36 @@ fn forgetting() -> Option<Node<Act>> {
     })
 }
 
-/// What the bar says of the changes that were refused.
-fn news(unkept: &[Lost]) -> News {
+/// What the bar says of the changes that were refused, and of a box that cannot be reached.
+fn news(unkept: &[Lost], network: Network) -> News {
     let count = unkept.len();
     let (longest, shorter) = match count {
-        0 => return News::Quiet("Nothing needs you".to_owned()),
+        0 => match network {
+            Network::Online => return News::Quiet("Nothing needs you".to_owned()),
+            Network::Offline => {
+                return News::Said {
+                    matter: Matter::Nothing,
+                    network,
+                    longest: "Offline".to_owned(),
+                    shorter: Vec::new(),
+                    aside: None,
+                };
+            }
+        },
         1 => ("1 change was not kept".to_owned(), "1 not kept".to_owned()),
         _ => (
             format!("{count} changes were not kept"),
             format!("{count} not kept"),
         ),
     };
+    // No screen reader hears the stroke through the mark, so the longest form says it.
+    let longest = match network {
+        Network::Online => longest,
+        Network::Offline => format!("{longest}, offline"),
+    };
     News::Said {
         matter: Matter::Failed,
-        network: Network::Online,
+        network,
         longest,
         shorter: vec![shorter, count.to_string()],
         aside: aside(unkept),
