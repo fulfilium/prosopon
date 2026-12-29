@@ -65,11 +65,23 @@ where
 {
     fn ask(self, layer: &Layer<S, K>) -> usize {
         match layer {
-            Layer::Is(_) | Layer::Input | Layer::Earlier { .. } | Layer::Each(_) => 0,
+            Layer::Is(_)
+            | Layer::Input
+            | Layer::Earlier { .. }
+            | Layer::Each(_)
+            | Layer::Output { .. } => 0,
             Layer::Choose { .. } => 1,
             Layer::Operation(operation) => operation.count(self.places),
         }
     }
+}
+
+/// What [`Circuit::same`] answers: layers of two circuits written out, and these two circuits.
+pub struct Same<S: Set, F: Faces<S>> {
+    pub old: Circuit<S, F>,
+    pub new: Circuit<S, F>,
+    /// Layers of `new`, each with the first layer of `old` that is the same.
+    pub layers: BTreeMap<Id, Id>,
 }
 
 impl<S: Set, F: Faces<S>> Circuit<S, F> {
@@ -124,12 +136,15 @@ impl<S: Set, F: Faces<S>> Circuit<S, F> {
     /// ```
     #[must_use]
     pub fn delay(&self, from: Id, to: Id) -> Delay {
-        let delays = closed(&self.table.nodes, Delay::Never, || {
+        let (circuit, went) = self.written_out_from();
+        let (from, to) = (went[from.0], went[to.0]);
+        let table = &circuit.definition.table;
+        let delays = closed(&table.nodes, Delay::Never, || {
             |id, node: &Node<S>, heard: &dyn Fn(Id) -> Delay| {
                 if id == from {
                     return Delay::After(0);
                 }
-                let parts = node.parts().into_iter().map(heard);
+                let parts = table.parts(id).into_iter().map(heard);
                 let through = parts.min().unwrap_or(Delay::Never);
                 through + Delay::After(u64::from(node.is_cut()))
             }
@@ -167,11 +182,12 @@ impl<S: Set, F: Faces<S>> Circuit<S, F> {
         S: Counts,
         F: Face<S, C, P>,
     {
+        let circuit = self.written_out();
         let count = Count {
-            places: &|part| self.layer(part).places,
+            places: &|part| circuit.layer(part).places,
         };
         let clock = ClockName::of::<C>();
-        let nodes = self.layers().filter(|(_, node)| node.clock == clock);
+        let nodes = circuit.layers().filter(|(_, node)| node.clock == clock);
         nodes
             .map(|(_, node)| node.places * S::answer(&node.layer, count))
             .sum()
@@ -184,8 +200,11 @@ impl<S: Set, F: Faces<S>> Circuit<S, F> {
     /// A layer is the same as another when the two are written the same way of parts that are the same, so a layer of `new`
     /// that is not here may still have the value of one of `self`.
     ///
+    /// A layer stays the same when it is moved into a definition, because the layers are those of the two circuits
+    /// [written out](Circuit::written_out), where each call has its own. The answer has these two circuits.
+    ///
     /// ```
-    /// use circuits::{On, delay, numbers::Circuit};
+    /// use circuits::{On, Same, delay, numbers::Circuit};
     /// struct Sound;
     /// impl clocked::Clock for Sound {}
     ///
@@ -195,19 +214,20 @@ impl<S: Set, F: Faces<S>> Circuit<S, F> {
     ///         (count(1.0), count(step))
     ///     })
     /// };
-    /// let (old, new) = (counts(2.0), counts(3.0));
-    /// let same = old.same(&new);
+    /// let Same { old, new, layers } = counts(2.0).same(&counts(3.0));
     /// let outputs: Vec<_> = old.outputs().zip(new.outputs()).collect();
     /// let [((ones, _), (new_ones, _)), (_, (new_steps, _))] = outputs[..] else { panic!() };
-    /// assert_eq!(same.get(&new_ones), Some(&ones));
-    /// assert_eq!(same.get(&new_steps), None);
+    /// assert_eq!(layers.get(&new_ones), Some(&ones));
+    /// assert_eq!(layers.get(&new_steps), None);
     /// ```
     #[must_use]
-    pub fn same(&self, new: &Self) -> BTreeMap<Id, Id> {
-        let olds = self.table.nodes.len();
-        let moved = new.table.nodes.iter();
-        let moved = moved.map(|node| node.moved(&|part| Id(olds + part.0)));
-        let nodes: Vec<Node<S>> = self.table.nodes.iter().cloned().chain(moved).collect();
+    pub fn same(&self, new: &Self) -> Same<S, F> {
+        let (old, new) = (self.written_out(), new.written_out());
+        let olds = old.layers().count();
+        let moved = new.layers();
+        let moved = moved.map(|(_, node)| node.moved(&|part| Id(olds + part.0)));
+        let kept = old.layers().map(|(_, node)| node.clone());
+        let nodes: Vec<Node<S>> = kept.chain(moved).collect();
         // A class is called by its first layer.
         let classes = closed(&nodes, Id(0), || {
             let mut firsts = HashMap::new();
@@ -219,9 +239,10 @@ impl<S: Set, F: Faces<S>> Circuit<S, F> {
             }
         });
         let of_new = classes[olds..].iter().enumerate();
-        of_new
+        let layers = of_new
             .filter(|(_, class)| class.0 < olds)
             .map(|(at, class)| (Id(at), *class))
-            .collect()
+            .collect();
+        Same { old, new, layers }
     }
 }

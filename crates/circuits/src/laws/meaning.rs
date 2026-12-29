@@ -137,6 +137,7 @@ where
         K::held(Layer::Is(match layer {
             Layer::Is(value) => value.clone(),
             Layer::Input => unreachable!("the inputs are known"),
+            Layer::Output { .. } => unreachable!("the meaning is of a circuit written out"),
             Layer::Choose {
                 when,
                 then,
@@ -170,7 +171,8 @@ pub fn constant<S: Set, K: Kind<S>>(layer: &Layer<S, K>) -> &K {
         | Layer::Choose { .. }
         | Layer::Earlier { .. }
         | Layer::Each(_)
-        | Layer::Operation(_) => unreachable!("a value is a constant"),
+        | Layer::Operation(_)
+        | Layer::Output { .. } => unreachable!("a value is a constant"),
     }
 }
 

@@ -51,8 +51,9 @@ impl<S> Runs for S where
 }
 
 /// A circuit that runs, with one kept value for each delay and each crossing, and for each of its places.
-pub struct Run<'a, S: Set, F: Faces<S>> {
-    circuit: &'a Circuit<S, F>,
+pub struct Run<S: Set, F: Faces<S>> {
+    /// It has no calls, so each call of a definition keeps its own.
+    circuit: Circuit<S, F>,
     /// The value of each layer at the last tick of its clock.
     now: Store<S>,
     /// What each delay and each crossing gives at its next tick.
@@ -62,8 +63,9 @@ pub struct Run<'a, S: Set, F: Faces<S>> {
 impl<S: Runs, F: Faces<S>> Circuit<S, F> {
     /// The circuit before its first tick.
     #[must_use]
-    pub fn start(&self) -> Run<'_, S, F> {
-        let nodes = &self.table.nodes;
+    pub fn start(&self) -> Run<S, F> {
+        let circuit = self.written_out();
+        let nodes = &circuit.definition.table.nodes;
         let (mut now, mut kept) = (Store::new(nodes.len()), Store::new(nodes.len()));
         for node in nodes {
             let begin = Begin {
@@ -73,15 +75,11 @@ impl<S: Runs, F: Faces<S>> Circuit<S, F> {
             };
             S::answer(&node.layer, begin);
         }
-        Run {
-            circuit: self,
-            now,
-            kept,
-        }
+        Run { circuit, now, kept }
     }
 }
 
-impl<S: Runs, F: Faces<S>> Run<'_, S, F> {
+impl<S: Runs, F: Faces<S>> Run<S, F> {
     #[cfg(test)]
     pub(crate) fn now(&self) -> &Store<S> {
         &self.now
@@ -113,7 +111,7 @@ impl<S: Runs, F: Faces<S>> Run<'_, S, F> {
             let keep = Keep {
                 id,
                 clock,
-                table: &self.circuit.table,
+                table: &self.circuit.definition.table,
                 now: &self.now,
                 kept: &mut self.kept,
             };
@@ -145,7 +143,8 @@ impl<S: Set, K: Kind<S> + Default> Ask<S, K> for Begin<'_, S> {
             | Layer::Input
             | Layer::Choose { .. }
             | Layer::Each(_)
-            | Layer::Operation(_) => self.kept.push(iter::empty::<K>()),
+            | Layer::Operation(_)
+            | Layer::Output { .. } => self.kept.push(iter::empty::<K>()),
         }
     }
 }
@@ -175,7 +174,7 @@ where
             };
             let value = match layer {
                 Layer::Is(value) => value.clone(),
-                Layer::Input => here.at(itself).clone(),
+                Layer::Input | Layer::Output { .. } => here.at(itself).clone(),
                 Layer::Choose {
                     when,
                     then,
@@ -217,7 +216,8 @@ impl<S: Set, K: Kind<S>> Ask<S, K> for Keep<'_, S> {
             | Layer::Input
             | Layer::Choose { .. }
             | Layer::Each(_)
-            | Layer::Operation(_) => {}
+            | Layer::Operation(_)
+            | Layer::Output { .. } => {}
         }
     }
 }
