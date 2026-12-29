@@ -11,8 +11,8 @@ use crate::still::{Path, Place, Turn, Window};
 
 type Painted<M> = Node<M, u32, Never>;
 
-/// The painter's alone: no [`Attr`] has this name, so no view sets or takes off the mark. A view says that a control
-/// waits in its own attributes.
+/// The mark on a control whose press waits, which is the painter's alone. [`Attr::Unfinished`] has the same name in the
+/// page and is never set on a control, so no view sets or takes off the mark.
 const BUSY: &str = "aria-busy";
 
 /// Also the hash of each lazy part, by the id of the node it drew.

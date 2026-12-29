@@ -33,9 +33,10 @@ const hold = async (): Promise<void> => {
     for (const h of document.querySelectorAll(".example > h2"))
       if (h.textContent.endsWith("_button: " + state)) h.parentElement.querySelector("button").dataset.held = mark`);
   await phone.page.force({ '[data-held="active"]': ["active"], '[data-held="focus-visible"]': ["focus", "focus-visible"] });
-  await phone.page.evaluate(`for (const button of document.querySelectorAll('[data-held="busy"]')) {
-    button.setAttribute("aria-busy", "true");
-    for (const a of button.getAnimations({ subtree: true })) { a.pause(); a.currentTime = 1000; }
+  await phone.page.evaluate(`{
+    for (const button of document.querySelectorAll('[data-held="busy"]')) button.setAttribute("aria-busy", "true");
+    for (const waits of document.querySelectorAll('[aria-busy="true"]'))
+      for (const a of waits.getAnimations({ subtree: true })) { a.pause(); a.currentTime = 1000; }
   }`);
 };
 

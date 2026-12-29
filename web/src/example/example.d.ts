@@ -48,6 +48,9 @@ export class LinesPage extends Program {}
 /** The Talk page, a chat whose sends a relay is slow to answer. */
 export class TalkPage extends Program {}
 
+/** The Answers page, a talk whose messages hold more than words. */
+export class AnswersPage extends Program {}
+
 /** The Dial page, whose picture `dial` draws. */
 export class DialPage extends Program {}
 

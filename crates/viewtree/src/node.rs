@@ -219,6 +219,9 @@ pub enum Attr {
     Pattern,
     /// A control that is shown but does nothing now, which a screen reader says.
     AriaDisabled,
+    /// `true` on a part whose content is still being written, written as `aria-busy` in the page. Never on a control:
+    /// a control that waits is `components::button_waiting`, and a press that waits is the painter's mark.
+    Unfinished,
     /// The browser's own controls on a film: play, seek, the whole screen.
     Controls,
     Autoplay,
@@ -298,6 +301,7 @@ impl Attr {
             Attr::Required => "required".to_owned(),
             Attr::Pattern => "pattern".to_owned(),
             Attr::AriaDisabled => "aria-disabled".to_owned(),
+            Attr::Unfinished => "aria-busy".to_owned(),
             Attr::Controls => "controls".to_owned(),
             Attr::Autoplay => "autoplay".to_owned(),
             Attr::Muted => "muted".to_owned(),

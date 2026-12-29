@@ -10,7 +10,9 @@
 //! ids the browser reports ([`Painter::window`](crate::Painter::window)).
 //!
 //! The window is kept when each of its rows is in the new view, in the same order, with the same rows between them,
-//! each drawing exactly what it drew. Rows after the last may come, go, grow or move. So may rows before the place where
+//! each drawing exactly what it drew. Rows after the last may come, go, grow or move. So may the last itself while it is
+//! being written, which it says with [`Attr::Unfinished`]: it grows at its end and moves no other row in view, and its
+//! reader waits for the rest of it. The reading that ends it is one of these. So may rows before the place where
 //! the window begins: the browser's scroll anchoring makes up for them, because its anchor is the first thing in view.
 //! That is a heading while one is in view above the rows, and a page that stands at its start has no anchor, so there a
 //! row that comes in front of the rows in view would move them, and waits.
@@ -19,7 +21,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::node::{Keying, Kids, Node, Run};
+use crate::node::{Attr, Keying, Kids, Node, Run};
 use crate::paint::{alike, stays};
 
 /// The keys from the root down to a row that is in no other row.
@@ -119,7 +121,11 @@ pub fn still<M: Clone>(shown: &Node<M>, newest: &Node<M>, window: &Window) -> St
         }
     };
     let shown_run = run(shown, &old);
-    if shown_run == run(newest, &new) && shown_run.iter().all(same) {
+    let kept = shown_run.split_last().is_none_or(|(last, above)| {
+        let grows = steady.contains(last) && before.get(last).is_some_and(|row| written(row));
+        above.iter().all(same) && (grows || same(last))
+    });
+    if shown_run == run(newest, &new) && kept {
         return Still::Taken;
     }
     // Only a reading that waits is counted, so only then is every row compared.
@@ -246,6 +252,21 @@ pub(crate) fn added<M: Clone>(shown: &Node<M>, newest: &Node<M>) -> BTreeSet<Pat
 
 fn by_path<'r, 'v, M>(rows: &'r [(Path, &'v Node<M>)]) -> BTreeMap<&'r Path, &'v Node<M>> {
     rows.iter().map(|(path, row)| (path, *row)).collect()
+}
+
+/// Whether a row, or a part of it, says that it is still being written.
+fn written<M>(row: &Node<M>) -> bool {
+    match row {
+        Node::Lazy(lazy) => written(lazy.drawn()),
+        Node::Element(element) => {
+            element
+                .attrs
+                .iter()
+                .any(|(attr, value)| *attr == Attr::Unfinished && value == "true")
+                || element.kids.nodes().any(written)
+        }
+        Node::Text(..) | Node::Foreign(..) | Node::Block(..) => false,
+    }
 }
 
 /// Every row of a view that is in no other row, in document order.

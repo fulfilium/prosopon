@@ -8,7 +8,7 @@ use partnames::{Node, Tag};
 use crate::label::Shows;
 
 /// Whether a fold shows its body.
-#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Fold {
     #[default]
     Shut,

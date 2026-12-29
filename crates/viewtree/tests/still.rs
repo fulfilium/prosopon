@@ -9,7 +9,7 @@ use viewtree::patch::Patch;
 use viewtree::program::{Hearing, Source, Whose};
 use viewtree::state::ObjectKey;
 use viewtree::still::{Still, still};
-use viewtree::{Covered, Node, Painter, Program, Runtime, Tag};
+use viewtree::{Attr, Covered, Node, Painter, Program, Runtime, Tag};
 
 #[derive(Clone, Debug)]
 enum Msg {
@@ -410,5 +410,44 @@ proptest! {
             after[0].clone_from(&news[0]);
         }
         prop_assert_eq!(still(&page(&shown), &page(&after), &window), Still::Taken);
+    }
+}
+
+/// A list whose row `nth` is still being written, or none.
+fn talk(rows: &[u8], nth: Option<usize>) -> Node<Msg> {
+    let rows = rows.iter().enumerate().map(|(at, height)| {
+        let said = el(Tag::Div).child(text(height.to_string()));
+        let said = match nth {
+            Some(nth) if nth == at => said.set(Attr::Unfinished, "true"),
+            Some(_) | None => said,
+        };
+        (at.to_string(), el(Tag::Li).child(said.node()).node())
+    });
+    el(Tag::Ul).rows(rows).node()
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(cases()))]
+
+    /// A reading that adds to a row that is still being written, or ends it, waits exactly when rows under it are in view.
+    #[test]
+    fn a_row_being_written_waits_only_for_the_rows_in_view_under_it(
+        shown in proptest::collection::vec(0u8..3, 1..8), nth in 0usize..8, more in 1u8..3, whole in any::<bool>(),
+        from in 0usize..8, count in 1usize..8,
+    ) {
+        let (nth, from) = (nth % shown.len(), from % shown.len());
+        let was = talk(&shown, Some(nth));
+        let (painter, patches) = Painter::start(was.clone());
+        let ids: Vec<u32> = patches.iter().filter_map(|patch| match patch {
+            Patch::Element { id, tag: Tag::Li, .. } => Some(*id),
+            _ => None,
+        }).collect();
+        let last = shown.len().min(from + count) - 1;
+        let window = painter.window((from > 0).then(|| ids[from]), &ids[from..=last]);
+        let mut grown = shown;
+        grown[nth] += more;
+        let now = talk(&grown, (!whole).then_some(nth));
+        let waits = (from..last).contains(&nth);
+        prop_assert_eq!(still(&was, &now, &window) == Still::Taken, !waits);
     }
 }
