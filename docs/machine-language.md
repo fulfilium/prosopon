@@ -1,8 +1,9 @@
 # A language for machines
 
 What a machine does is Rust today, and only the compiler sees it. This note gives it a syntax, so that one definition can
-be run, drawn, counted, changed and compiled for another target. Nothing of it is built. A trial outside this repository
-tested what §7 says it did.
+be run, drawn, counted, changed and compiled for another target. `crates/signals` has the syntax, the signals in Rust that
+write it, its text, its run, and starting again. The other readings, the compiler and the page are not built. §7 says what is
+tested there and what only a trial outside this repository tried.
 
 ```text
 string(cos, sin, kick) -> out
@@ -25,7 +26,7 @@ function from its input signals to its output signals, whose value at a tick dep
 | `if c then a else b` | `a` at `t` where `c` holds at `t`, else `b` at `t` |
 | `delay x a` | `x` at the first tick, then `a` at `t - 1` |
 | `latest k x a` | `a` at the last tick of the clock `k` before this one, or `x` when there was none |
-| `sum n: e[n]` | the sum of `e` over the places `n`, in the order that `Together` states |
+| `sum n: e[n]` | the sum of `e` over the places `n`, down each of eight lanes and then across them, as `Together` adds: the place `n` is in lane `n mod 8`, and each lane and the sum of the lanes begin at `-0` |
 | a call `f(a, b)` | `f`'s output, with `a` and `b` in the places of its inputs |
 | a box | what a machine in Rust puts out; the syntax knows its name and its delay |
 
@@ -101,7 +102,7 @@ The operations are `+ - * / sqrt`, `<` and `>`, and for `f64` also `floor`, `exp
 a NaN, which are not promised, and which no operation can tell apart. `min` and `max` are not here, because the two do not agree on them. `if a < b then a else b`
 says which one is meant.
 
-**`exponent` and `scale` have a value for every number**, because both sides of an `if` are worked out.
+**`exponent` and `scale` have a value for every number**, because both sides of an `if` are worked out. `signals::numbers` has them.
 
 - `exponent(x)` is the eleven bits of the exponent in `x`, less 1023. That is the power of two in every normal number, of
   either sign. It is -1023 for 0 and for the numbers below the normal ones, and 1024 for an infinity and for NaN.
@@ -124,59 +125,76 @@ offset serves the store and the compiled program, and the law is that both give 
 The hardest machine that the looper has. It flies, touches, presses its felt and falls back, it has a power in it, and it
 pushes the string that it hears. The strings are from `flooper`.
 
+This is the text that `crates/signals` writes for the hammer with its string, a group of eight modes:
+
 ```text
-hammer(mass, root, half, give, second, strike, string) -> impulse
+key(cos[8], sin[8], touch[8], mass: f64, root: f64, half: f64, give: f64, second: f64, strike: f64) -> out
+  v[n]    = delay 0 (turn[n] + touch[n] * narrow(blow))
+  hit[n]  = delay 0 s[n] - 0.001 * delay 0 out
+  turn[n] = v[n] * cos[n] - hit[n] * sin[n]
+  s[n]    = v[n] * sin[n] + hit[n] * cos[n]
   struck  = strike > 0
-  flies   = if struck then true else delay false (if flies then pressed > 0 - 0.002 else false)
+  flies   = if struck then true else delay false (if flies then pressed > -0.002 else false)
   speed   = (if struck then strike else delay 0 left) - 9.81 * second
   deep    = if struck then 0 else delay 0 pressed
   wound   = if struck then 0 else delay 0 winding
-  closing = speed - string
+  closing = speed - wide(sum n: touch[n] * turn[n])
   moved   = 1 / mass + give
   middle  = deep + 0.5 * second * closing
-  stiff   = if middle > 0 then root * power(middle, half) else 0
+  touches = middle > 0
+  near    = scale(middle, 0 - exponent(middle))
+  above   = near > 1.4142135623730951
+  m       = if above then near / 2 else near
+  part    = (m - 1) / (m + 1)
+  q       = part * part
+  series  = (((((((((((0 * q + 0.043478260869565216) * q + 0.047619047619047616) * q + 0.05263157894736842) * q + 0.058823529411764705) * q + 0.06666666666666667) * q + 0.07692307692307693) * q + 0.09090909090909091) * q + 0.1111111111111111) * q + 0.14285714285714285) * q + 0.2) * q + 0.3333333333333333) * q + 1
+  x       = half * ((if above then exponent(middle) + 1 else exponent(middle)) * 0.6931471805599453 + 2 * part * series)
+  whole   = floor(x / 0.6931471805599453 + 0.5)
+  r       = x - whole * 0.6931471805599453
+  series2 = 1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + 1 * r / 13) * r / 12) * r / 11) * r / 10) * r / 9) * r / 8) * r / 7) * r / 6) * r / 5) * r / 4) * r / 3) * r / 2) * r / 1
+  stiff   = if touches then root * scale(series2, whole) else 0
   slope   = 0.5 * stiff * stiff * second + 0.15 * stiff * wound
   force   = (stiff * wound + slope * closing) / (1 + 0.5 * moved * second * slope)
   push    = if force > 0 then force * second else 0
   mean    = closing - 0.5 * moved * push
-  winding = if flies then (if middle > 0 then positive(wound + stiff * second * mean) else 0) else 0
+  wind    = wound + stiff * second * mean
+  winding = if flies then (if touches then (if wind > 0 then wind else 0) else 0) else 0
   pressed = if flies then deep + second * mean else 0
   left    = if flies then speed - push / mass else 0
-  impulse = if flies then push else 0
-
-key(cos[8], sin[8], touch[8], mass, root, half, give, second, strike) -> out
-  hit[n]  = delay 0 s[n] - narrow(0.001) * delay 0 out
-  turn[n] = v[n] * cos[n] - hit[n] * sin[n]
-  s[n]    = v[n] * sin[n] + hit[n] * cos[n]
-  v[n]    = delay 0 (turn[n] + touch[n] * narrow(blow))
-  blow    = hammer(mass, root, half, give, second, strike, wide(sum n: touch[n] * turn[n]))
+  blow    = if flies then push else 0
   out     = sum n: s[n]
 ```
 
-`positive(x)` is `x` above 0 and else 0. `power(x, y)` is `exp(y * ln(x))`, and `exp` and `ln` are ten equations with the operations
-of §5.
+In Rust it is a function for the key, which has the string, and one each for `hammer`, `power`, `exp`, `ln` and `positive`, with
+the operations of §5. A call leaves no equation of its own, so the text has what they do where they are used. The two series
+are written by a `fold`.
 
-These equations give each of 48,000 samples as the Rust does, with four strikes, one of them while the hammer still flew.
-In Rust the three numbers of the hammer exist only while it flies. Here they are always there, so four equations say
-`if flies`, or a hammer that left would fall for ever and its key would never be at rest. That is the price of §2, and it is what to
-look at when judging how this reads.
+The program gives each of 48,000 samples as the looper's Rust does, with four strikes, one of them while the hammer still
+flew (`crates/signals/tests/hammer`). In that Rust the three numbers of the hammer exist only while it flies. Here they are
+always there, so four equations say `if flies`, or a hammer that left would fall for ever and its key would never be at rest.
+That is the price of §2, and it is what to look at when judging how this reads.
 
 ## 7. What was tried
 
-Each value was compared bit for bit.
+Each value is compared bit for bit. These are tests of `crates/signals`, and `cargo test -p signals` runs them:
+
+| Law | Tested on |
+|---|---|
+| a run that keeps one number for each delay and each crossing gives the meaning of §1 | 500 random programs on two clocks, each with a random order of 48 ticks |
+| a definition can take the place of its name, also under a `delay` and a `latest` | the same kind of programs |
+| a program in which a shared value is written out at each use has the run of the one that shares it | the same kind of programs |
+| a program started again is a new one that hears its inputs from there | 500 random programs on one clock |
+| the program of §6 is the looper's hammer on a group of eight modes, and its text is the one above | 48,000 samples |
+
+One more test counts how many random programs choose, cross and loop, because a program that does none of these proves little.
+
+These were only tried, outside this repository:
 
 | Law | Tried on |
 |---|---|
-| a program read from text and compiled is the machine in Rust | the string above: a module of 99 bytes, 48,000 samples |
-| the equations of §6, worked out one by one, are the looper's hammer on a group of eight modes | 48,000 samples, 561 of them in contact |
-| a run that keeps one number for each delay and each crossing gives the meaning of §1 | 4,000 random programs on two clocks, each with a random order of ticks |
-| a definition can take the place of its name, also under a `delay` and a `latest` | the same programs |
-| a delay that §8 calls the same in two programs has the same value in both | the same programs, each with one equation changed |
-| a program started again is a new one | 4,000 random programs on one clock |
+| a program compiled to WebAssembly is the machine in Rust | the string above: a module of 99 bytes, 48,000 samples |
+| a delay that §8 calls the same in two programs has the same value in both | 4,000 random programs, each with one equation changed |
 | a string at rest that hears 0 stays at rest, up to the sign of a zero | 200,000 pairs of finite factors |
-
-A crossing that reads one tick too old, a restart that begins at the wrong number, and a §8 that compares only the first
-values are each found by them.
 
 Not tried: places in a compiled program, places inside places, a box, the check of §4 by a program, and the speed of any of it.
 
@@ -205,7 +223,17 @@ What follows:
   There is no parser. The kind, the places and the clock of a signal are in its type, so Rust refuses what §3 and §5 refuse.
   A choice is a function of three signals, so the hammer is written the same way as the string. A name for a later
   definition is only given by a `delay` or a `latest`, so a loop without one cannot be written. A machine that is there
-  already is held to its Rust by its samples, until that Rust is deleted.
+  already is held to its Rust by its samples, until that Rust is deleted. The string above is
+
+  ```rust
+  p.feedback((delay(0.0), delay(0.0)), |(v, s)| {
+      let hit = s - kick;
+      let out = v * sin + hit * cos;
+      ((v * cos - hit * sin, out), out)
+  })
+  ```
+
+  where `v` and `s` are the values one tick earlier, and what the function returns first are the same two for the next tick.
 - **The text is a reading.** A program can be written out as the equations of this note, for a reader.
 - **A call leaves no layer.** It is a function of Rust, and the equations of what it calls stand in the program that calls it.
 - **`Wiring` becomes a reading.** It is this syntax with what the boxes do forgotten, so it is computed and not a second
