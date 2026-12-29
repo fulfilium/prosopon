@@ -27,7 +27,6 @@
 //!
 //! A write that the store cannot seal ends the page: it then shows the store's words, and neither reads nor sends any more.
 
-use std::collections::BTreeSet;
 use std::convert::Infallible;
 use std::marker::PhantomData;
 
@@ -36,7 +35,7 @@ use crate::live::{self, Live, Source, Spoken};
 use crate::node::{Node, Tag, text};
 use crate::part::el;
 use crate::part_view as view;
-use crate::program::Program;
+use crate::program::{Program, Sealed};
 use crate::replica::{End, Store};
 use crate::state::{Known, ObjectKey, Parts, Shared, Update};
 use crate::subs::Subs;
@@ -218,12 +217,8 @@ impl<G: Writes> Program for Paged<G> {
         }
     }
 
-    fn unanswered(live: &Self::Model) -> BTreeSet<ObjectKey> {
-        live.unanswered()
-    }
-
-    fn refused(live: &Self::Model) -> BTreeSet<ObjectKey> {
-        live.refused()
+    fn sealed(live: &Self::Model) -> Sealed {
+        live.sealed()
     }
 
     fn subscriptions(live: &Self::Model) -> Subs<Self::Slot, Self::Sub> {

@@ -11,7 +11,7 @@ use viewtree::patch::decode;
 use viewtree::program::{Hearing, Whose};
 use viewtree::state::ObjectKey;
 use viewtree::still::{News, Still, still};
-use viewtree::{Covered, Node, Program, Runtime, Subs, Tag};
+use viewtree::{Covered, Node, Program, Runtime, Sealed, Subs, Tag};
 
 #[derive(Clone, Debug)]
 enum Msg {
@@ -85,9 +85,12 @@ impl Program for Rows {
         }]
     }
 
-    fn unanswered(model: &Self::Model) -> BTreeSet<ObjectKey> {
+    fn sealed(model: &Self::Model) -> Sealed {
         let pressed = model.iter().filter(|(_, count)| **count >= 10);
-        pressed.map(|(key, _)| ObjectKey(key.to_string())).collect()
+        Sealed {
+            unanswered: pressed.map(|(key, _)| ObjectKey(key.to_string())).collect(),
+            refused: BTreeSet::new(),
+        }
     }
 
     fn view(model: &Self::Model) -> Node<Msg> {

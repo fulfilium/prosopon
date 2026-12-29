@@ -130,11 +130,11 @@ is different, because what else it brings is nobody's answer: only the model tak
 rewrote are drawn at once as the model now has them, where they stand, and the rows that it brings wait as
 those of any reading do. A rewritten row stays as that message left it until a step of the person's changes it,
 so what a later reading does to it waits too. A row that the same message changes for another reason shows at
-once with them, because `Program::unanswered` names writes and not the rows that they stand on: so a row that
+once with them, because `Program::sealed` names writes and not the rows that they stand on: so a row that
 reads differently below a new one, as a talk's message does where its time stands over the one before, changes
 while the new row waits. A message that says what a row becomes means the same to both models. One that says "the
 other way round" does not, once the model has turned the row, so write the first kind.
-A message that refuses such a write (`Program::refused`) takes the person's step back: what it corrects is what they
+A message that refuses such a write (`Sealed::refused`) takes the person's step back: what it corrects is what they
 did, and where it is said may be a row that they do not have, so both models take it and it is shown at once, with all
 that it brings.
 `Effect::Focus` and `Effect::Scroll` act on the page as it stands, which may hold older lists.
@@ -160,7 +160,7 @@ and neither is what its tick asks for: a page that asks again each minute would 
 somebody else's as the person's. So a program does not start such a clock from a context, also not from the one that the
 host tells it as the page loads. A source that says it has read
 nothing yet has not loaded. A page that seals its own writes (`page::Paged`) needs no host for
-this, and neither does a program that holds a `live::Live`: its model knows which of them the store has not answered (`Program::unanswered`), and a
+this, and neither does a program that holds a `live::Live`: its model knows which of them the store has not answered (`Program::sealed`), and a
 message that answers one, taken or refused, is the person's. A source that only the person writes
 to, on this page or another tab, says so in place of a state (`ReadAt::Own`). A source that others write to as well
 says with each reading who made what changed since its last message (the `whose` of `Input::Held` and

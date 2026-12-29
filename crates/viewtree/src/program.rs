@@ -35,19 +35,14 @@ pub trait Program {
     fn holds(_msg: &Self::Msg) -> Option<Source<Self::Slot>> {
         None
     }
-    /// The writes the model sealed itself and that the store of record has neither taken nor refused. A message that
-    /// takes one out answers the person, so what it rewrites on a row shows at once, on that row, which keeps its key.
-    /// The rows that it brings wait as those of any reading do, unless it refuses one ([`Program::refused`]). A program
-    /// that says of a write when it reached somebody keeps it here until then. A program whose host writes for it
-    /// ([`Runtime::pend`]) leaves this as it is.
-    fn unanswered(_model: &Self::Model) -> BTreeSet<ObjectKey> {
-        BTreeSet::new()
-    }
-    /// The writes the model sealed itself and that the store of record refused. A message that adds one takes the
-    /// person's step back, and the page shows it at once with all that it brings. A program that leaves
-    /// [`unanswered`](Program::unanswered) as it is leaves this too.
-    fn refused(_model: &Self::Model) -> BTreeSet<ObjectKey> {
-        BTreeSet::new()
+    /// What the model knows of the writes that it sealed itself. A message that takes one out of
+    /// [`Sealed::unanswered`] answers the person, so what it rewrites on a row shows at once, on that row, which keeps
+    /// its key. The rows that it brings wait as those of any reading do, unless it adds one to [`Sealed::refused`]: that
+    /// takes the person's step back, and the page shows it at once with all that it brings. A program that says of a
+    /// write when it reached somebody keeps it unanswered until then. A program that seals nothing, or whose host writes
+    /// for it ([`Runtime::pend`]), leaves this as it is.
+    fn sealed(_model: &Self::Model) -> Sealed {
+        Sealed::default()
     }
     /// What the program listens to when the model is `model`; a program that listens to nothing
     /// leaves this as it is.
@@ -81,6 +76,26 @@ impl<P: Program> Stepped<P> {
             subs: self.subs,
             effects: self.effects,
         }
+    }
+}
+
+/// The writes a model sealed itself, as it knows them: what the store of record has not yet said of, and what it said
+/// no to. A [`Live`](crate::live::Live) gives its own ([`Live::sealed`](crate::live::Live::sealed)).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Sealed {
+    /// The writes that the store of record has neither taken nor refused.
+    pub unanswered: BTreeSet<ObjectKey>,
+    /// The writes that it refused.
+    pub refused: BTreeSet<ObjectKey>,
+}
+
+impl Sealed {
+    /// The writes of two parts of one model.
+    #[must_use]
+    pub fn and(mut self, other: Self) -> Self {
+        self.unanswered.extend(other.unanswered);
+        self.refused.extend(other.refused);
+        self
     }
 }
 
@@ -495,8 +510,8 @@ impl<P: Program<Model: Clone>> Runtime<P> {
     /// the person's own does. But where the older model drops what the answer to an ask of theirs does to the rows, the
     /// page shows the model now. Any other is a reading: the model takes it and its effects go, and the page shows it
     /// when that leaves the rows in view as they were. A reading that answers a write the model sealed
-    /// ([`Program::unanswered`]) is one too, and the rows that it rewrote are told at once, where they stand, as it left
-    /// them. But one that refuses such a write ([`Program::refused`]) is shown at once, with all that it brings. A state
+    /// ([`Sealed::unanswered`]) is one too, and the rows that it rewrote are told at once, where they stand, as it left
+    /// them. But one that refuses such a write ([`Sealed::refused`]) is shown at once, with all that it brings. A state
     /// that includes or ends a write of theirs pending for its source then shows all that waited, as
     /// [`apply`](Self::apply) does.
     pub fn hear(&mut self, msg: P::Msg, hearing: Hearing, covered: &Covered) -> (Sent<P>, Whose) {
@@ -510,13 +525,12 @@ impl<P: Program<Model: Clone>> Runtime<P> {
             }
         }
         // An answer to what the person asked is theirs whatever the model says of it.
-        let unanswered = |model: &P::Model| match hearing {
-            Hearing::Asked | Hearing::Own => BTreeSet::new(),
-            Hearing::Reading | Hearing::Load => P::unanswered(model),
+        let sealed = |model: &P::Model| match hearing {
+            Hearing::Asked | Hearing::Own => Sealed::default(),
+            Hearing::Reading | Hearing::Load => P::sealed(model),
         };
-        let before = unanswered(&self.model);
-        let refused = P::refused(&self.model);
-        let answers = |model: &P::Model| !before.is_subset(&unanswered(model));
+        let before = sealed(&self.model);
+        let answers = |model: &P::Model| !before.unanswered.is_subset(&sealed(model).unanswered);
         let (effects, mut patches, answers) = match (&self.picture, hearing) {
             (Picture::Hidden(_), _) => {
                 self.owe(hearing);
@@ -537,7 +551,7 @@ impl<P: Program<Model: Clone>> Runtime<P> {
                     Hearing::Asked | Hearing::Reading | Hearing::Load => BTreeSet::new(),
                 };
                 let was = match hearing {
-                    Hearing::Reading if !before.is_empty() => Some(P::view(&self.model)),
+                    Hearing::Reading if !before.unanswered.is_empty() => Some(P::view(&self.model)),
                     Hearing::Asked | Hearing::Reading | Hearing::Own | Hearing::Load => None,
                 };
                 let (effects, seen) = self.heard(msg.clone());
@@ -550,7 +564,7 @@ impl<P: Program<Model: Clone>> Runtime<P> {
                     }
                     Hearing::Asked | Hearing::Load => self.both(msg),
                     // The person's step is taken back. It may bring rows of somebody else's with it.
-                    Hearing::Reading if !P::refused(&self.model).is_subset(&refused) => {
+                    Hearing::Reading if !sealed(&self.model).refused.is_subset(&before.refused) => {
                         let before = self.shown.clone();
                         let patches = self.both(msg);
                         self.tell(&before);

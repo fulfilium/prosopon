@@ -38,8 +38,8 @@ Msg::TryNow => room.talk.step(live::Msg::Try),
 let talk = room.talk.sources().map(|slot| Slot::Talk(room.seat.id(), slot), |source| Sub::Talk(room.seat.mail(), source));
 own.iter().chain(talk.iter()).map(|(slot, sub)| (slot.clone(), sub.clone())).collect()
 
-// unanswered
-room.talk.unanswered()
+// sealed
+room.talk.sealed()
 
 // view
 match room.talk.known() { Ok(known) => messages(known), Err(words) => stopped(words) }
@@ -59,7 +59,7 @@ What the talk no longer has, compared with the application at the head of its dr
 
     start : Replica → Live
     step  : Live → Msg → Live            Msg = Write(event, instant) + Undo(instant) + End(wait, out or back) + Try + Heard(what a holder said)
-    known, sources, unanswered, device, other : Live → …     readings
+    known, sources, sealed, device, other : Live → …     readings
 
 `Live<S>` depends on the state `S: Shared` alone. It has no act, view, effects or clock, because none of them are shared. A write is given with its instant, since the program that holds the clock is the one that writes.
 
@@ -69,7 +69,7 @@ What the talk no longer has, compared with the application at the head of its dr
 
     step (i t) (j m)  = i (step t m)
     sources (i t)     = map k l (sources t)
-    unanswered (i t)  = unanswered t
+    sealed (i t)      = sealed t
 
 and when a message `j m` changes nothing in a state that has no talk. In words: the talk inside the case does what it does alone. The property test runs one random list of messages through `Live` alone and through a two-case program, and compares every reading after each message. The laws of `Paged` in `crates/viewtree/tests/page.rs` are the ones that it had before `Live`.
 
