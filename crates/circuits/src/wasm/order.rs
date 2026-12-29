@@ -1,5 +1,6 @@
 //! In which order the layers of a tick are worked out, and inside which tests.
 
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::circuit::Table;
@@ -24,40 +25,59 @@ type Heard = BTreeSet<(Id, bool)>;
 /// truth. So the tests of the truth itself are among the tests of the layer, and the truth is worked out before them.
 pub fn steps<S: Set>(table: &Table<S>, roots: impl Iterator<Item = Id>) -> Vec<Step> {
     let heard = heard(table, roots);
-    let mut waits: BTreeMap<Id, BTreeSet<Id>> = BTreeMap::new();
+    // How many layers each one waits for, and which wait for it.
+    let mut waits = BTreeMap::new();
+    let mut next = BTreeMap::<Id, Vec<Id>>::new();
+    // Those that wait for nothing more, by their tests.
+    let mut ready = BTreeMap::<&Heard, BTreeSet<Id>>::new();
     for (id, tests) in &heard {
         let parts = table.parts(*id).into_iter();
         let needs = parts.chain(tests.iter().map(|(truth, _)| *truth));
-        waits.insert(*id, needs.filter(|part| heard.contains_key(part)).collect());
+        let needs: BTreeSet<Id> = needs.filter(|part| heard.contains_key(part)).collect();
+        if needs.is_empty() {
+            ready.entry(tests).or_default().insert(*id);
+        }
+        waits.insert(*id, needs.len());
+        for need in needs {
+            next.entry(need).or_default().push(*id);
+        }
     }
 
     let (mut steps, mut open) = (vec![], Vec::<(Id, bool)>::new());
     let mut done = BTreeMap::new();
-    while let Some((id, stay)) = waits
+    // The first of those that need the fewest tests opened and closed.
+    while let Some((_, id, stay, tests)) = ready
         .iter()
-        .filter(|(_, needs)| needs.iter().all(|need| done.contains_key(need)))
-        .map(|(id, _)| {
-            let tests = &heard[id];
+        .filter_map(|(tests, ids)| {
             let stay = open.iter().take_while(|test| tests.contains(test)).count();
-            (open.len() + tests.len() - 2 * stay, *id, stay)
+            let first = ids.first()?;
+            Some((open.len() + tests.len() - 2 * stay, *first, stay, *tests))
         })
         .min()
-        .map(|(_, id, stay)| (id, stay))
     {
         steps.extend(open.drain(stay..).map(|_| Step::Close));
-        let mut tests: Vec<_> = heard[&id]
-            .iter()
-            .filter(|test| !open.contains(test))
-            .collect();
+        let mut opened: Vec<_> = tests.iter().filter(|test| !open.contains(test)).collect();
         // One that another test stands inside is worked out first.
-        tests.sort_by_key(|(truth, _)| done.get(truth));
-        for (truth, holds) in tests {
+        opened.sort_by_key(|(truth, _)| done.get(truth));
+        for (truth, holds) in opened {
             open.push((*truth, *holds));
             steps.push(Step::When(*truth, *holds));
         }
         steps.push(Step::Layer(id));
         done.insert(id, done.len());
-        waits.remove(&id);
+        if let Entry::Occupied(mut group) = ready.entry(tests) {
+            group.get_mut().remove(&id);
+            if group.get().is_empty() {
+                group.remove();
+            }
+        }
+        for after in next.remove(&id).into_iter().flatten() {
+            let left = waits.get_mut(&after).expect("each layer waits");
+            *left -= 1;
+            if *left == 0 {
+                ready.entry(&heard[&after]).or_default().insert(after);
+            }
+        }
     }
     steps.extend(open.iter().map(|_| Step::Close));
     steps
