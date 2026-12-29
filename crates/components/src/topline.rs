@@ -111,7 +111,7 @@ fn forms(mark: &dyn Fn() -> Node<Never>, form: &str, shorter: &[String]) -> Node
 /// The one bar of an app, always in view, with what the app says in its middle.
 ///
 /// A press on the middle opens or shuts the panel under the bar, whatever is said. Where the way back, the middle and
-/// the act stand is a function of the window's width alone.
+/// the act stand depends on the window's width and on the columns the app sets, never on what they hold.
 #[derive(Debug, Clone)]
 pub struct Topline<A> {
     news: News,

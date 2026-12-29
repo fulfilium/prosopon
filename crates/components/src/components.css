@@ -2479,9 +2479,9 @@ body:has(#view.tiled) {
   overflow-wrap: anywhere;
 }
 
-/* The way back, the middle and the act each have a column that depends on the window's width alone, so none of them
-   moves for what another holds. Words too long for a column end in an ellipsis. An app whose own words need other
-   columns says them on an element around the bar: `--topline-way`, `--topline-news`, `--topline-act`, and in a wide
+/* The way back, the middle and the act each have a column that does not depend on what it holds, so none of them moves
+   for what another says. The window's width gives the columns, and words too long for one end in an ellipsis. An app
+   whose own words need other columns says them on an element around the bar: `--topline-way`, `--topline-news`, `--topline-act`, and in a wide
    window `--topline-tabs`, each a track of the grid; and `--topline-wide`, how wide the line is. */
 .topline-line {
   display: grid;
@@ -2667,7 +2667,7 @@ body:has(#view.tiled) {
   }
 }
 
-/* In the narrowest window the words take the chevron's room, and the mark beside them is what is pressed. */
+/* In the narrowest window the words take the chevron's room, and the mark stays beside them. */
 @media (width < 24rem) {
   .topline-line {
     column-gap: var(--s-near);
