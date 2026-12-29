@@ -29,7 +29,7 @@ viewtree::kinded!(Ask: Kept, Posted);
 /// When the page opened, in epoch ms, which is the time every message stands under.
 #[derive(Debug, Clone, FromJson)]
 pub struct Opening {
-    now: u64,
+    pub(crate) now: u64,
 }
 
 #[derive(Debug, Clone)]

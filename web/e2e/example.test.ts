@@ -875,9 +875,17 @@ app.scene("a question in a talk takes one of its two acts, also after a refusal,
   await app.page.evaluate(settled);
   await app.page.clickNode(pressIn(3, "Leave it"));
   await app.page.waitFor(`window.posts.length === 2`);
-  await app.page.evaluate(`window.posts[1].answer("done")`);
+  await app.page.evaluate(`window.posts[1].answer("unreached")`);
+  await app.page.waitFor(`${message(3)}.innerText.includes("The answer did not come.")`);
+  assert.equal(await app.page.evaluate(`${message(3)}.querySelectorAll("button").length`), 1, "the choice that may have been taken is the only one to send again");
+  await app.page.screenshot(join(SHOTS, "answers-3-choice-unheard.png"));
+
+  await app.page.evaluate(settled);
+  await app.page.clickNode(pressIn(3, "Leave it"));
+  await app.page.waitFor(`window.posts.length === 3`);
+  await app.page.evaluate(`window.posts[2].answer("done")`);
   await app.page.waitFor(`${message(3)}.innerText.includes("You left it as it was.")`);
-  assert.deepEqual(await app.page.evaluate(posted), ["change", "leave"]);
+  assert.deepEqual(await app.page.evaluate(posted), ["change", "leave", "leave"]);
   assert.equal(await app.page.evaluate(`others.every((was, i) => was === document.querySelectorAll(".prosopon-message")[[0, 1, 2, 4][i]].outerHTML)`), true, "no other message was drawn otherwise");
   await app.page.screenshot(join(SHOTS, "answers-4-choice-done.png"));
 });
@@ -899,7 +907,7 @@ app.scene("steps open where they stand, and a wide table scrolls alone in its bu
   await app.page.screenshot(join(SHOTS, "answers-6-table-scrolled.png"));
 });
 
-app.scene("an answer is written with its end in view, and no question goes out before it ends", async () => {
+app.scene("an answer is written with its end in view, and what the person asks next stops it", async () => {
   await openAnswers();
   await app.page.clickNode(pressIn(4, "Try again"));
   await app.page.waitFor(`window.posts.length === 1`);
@@ -915,8 +923,6 @@ app.scene("an answer is written with its end in view, and no question goes out b
   }
   assert.equal(await app.page.evaluate(`${bubble}.getAttribute("aria-busy")`), "true");
   assert.equal(await app.page.evaluate(`document.querySelector(".prosopon-toast.standing")`), null, "nothing waits behind a notice");
-  await app.page.evaluate(`${send}.click()`);
-  assert.equal(await app.page.evaluate(`window.posts.length`), 1, "the question waits for the end of the answer");
   await app.page.screenshot(join(SHOTS, "answers-9-more-written.png"));
   await app.page.evaluate(writes(`{ type: "End" }`));
   await app.page.waitFor(`${bubble}.getAttribute("aria-busy") === null`);
@@ -925,6 +931,20 @@ app.scene("an answer is written with its end in view, and no question goes out b
   await app.page.evaluate(`${send}.click()`);
   await app.page.waitFor(`window.posts.length === 2`);
   assert.deepEqual(await app.page.evaluate(posted), ["Can I take oat milk?", "And honey?"]);
+
+  await app.page.evaluate(`window.posts[1].answer("done")`);
+  await app.page.waitFor(`window.writers.length === 2`);
+  await app.page.evaluate(`window.writers[1].says({ type: "More", words: "A spoon of it" })`);
+  await app.page.waitFor(`${bubble}.innerText.includes("A spoon of it")`);
+  await app.page.type(`[data-field="write"]`, "And salt?");
+  await app.page.evaluate(settled);
+  await app.page.evaluate(`${send}.click()`);
+  await app.page.waitFor(`window.posts.length === 3 && ${message(7)}.innerText.includes("The answer stopped here.")`);
+  await app.page.evaluate(`window.writers[1].says({ type: "More", words: " and no more" })`);
+  await app.page.evaluate(`window.posts[2].answer("done")`);
+  await app.page.waitFor(`window.writers.length === 3`);
+  assert.equal(await app.page.evaluate(`${message(7)}.innerText.includes("no more")`), false, "a stopped answer takes no late piece");
+  assert.equal(await app.page.evaluate(`document.querySelectorAll('.prosopon-bubble[aria-busy="true"]').length`), 1, "one answer is written at a time");
 });
 
 app.scene("an answer that stops before its end says so and keeps what was written", async () => {
@@ -935,7 +955,7 @@ app.scene("an answer that stops before its end says so and keeps what was writte
   await app.page.waitFor(`window.writers.length === 1`);
   await app.page.evaluate(writes(`{ type: "More", words: "Yes. Take 250 ml" }`));
   await app.page.evaluate(`window.writers[0].lost()`);
-  await app.page.waitFor(`${bubble}.innerText.includes("The answer stopped here. Ask again.")`);
+  await app.page.waitFor(`${bubble}.innerText.includes("The answer stopped here.")`);
   assert.equal(await app.page.evaluate(`${bubble}.innerText.includes("Yes. Take 250 ml") && ${bubble}.getAttribute("aria-busy") === null`), true);
   await app.page.screenshot(join(SHOTS, "answers-11-stopped.png"));
   await app.page.viewport(...WIDE);

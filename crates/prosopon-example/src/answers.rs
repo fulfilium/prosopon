@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::talk::Opening;
 use components::{
     Answered, Back, Body, Bubble, By, Content, Disclosure, Field, Fold, Go, Heard, Keyed, Message,
     Reached, Tap, Telling, Write, button, column, label, numbered, page as shell, row, sentence,
@@ -12,6 +13,7 @@ use partnames::gap::Mark;
 use partnames::optic::Optic;
 use prodrome_json::FromJson;
 use prosopon::{Never, Reply};
+use viewtree::answer::NO_ANSWER;
 use viewtree::host::Hosted;
 use viewtree::{Answer, Attr, Beside, Handle, Moment, Node, Program, Subs, view};
 
@@ -57,8 +59,10 @@ impl Choice {
 enum Decision {
     Open,
     Sending(Choice),
-    /// The last choice did not arrive.
-    NotSent,
+    /// The kitchen refused the last choice, so nothing was changed.
+    Refused,
+    /// Nobody said whether the choice was taken, so only the same one can follow.
+    Unheard(Choice),
     Made(Choice),
 }
 
@@ -72,7 +76,7 @@ enum Said {
     /// As far as it is written.
     Writing(String),
     Written(String),
-    /// The kitchen stopped before the end.
+    /// The kitchen stopped before the end, or the person asked for something else.
     Stopped(String),
 }
 
@@ -100,13 +104,15 @@ impl Content for Said {
             Said::Writing(words) if words.is_empty() => Bubble::Growing(label("Writing…")),
             Said::Writing(words) => Bubble::Growing(label(words.clone())),
             Said::Written(words) => Bubble::Drawn(label(words.clone())),
-            Said::Stopped(words) => Bubble::Drawn(column([
-                ("words", label(words.clone())),
-                (
-                    "stopped",
-                    sentence(Telling::Note, "The answer stopped here. Ask again."),
-                ),
-            ])),
+            Said::Stopped(words) => Bubble::Drawn(column(
+                (!words.is_empty())
+                    .then(|| ("words", label(words.clone())))
+                    .into_iter()
+                    .chain([(
+                        "stopped",
+                        sentence(Telling::Note, "The answer stopped here."),
+                    )]),
+            )),
         }
     }
 }
@@ -153,9 +159,13 @@ fn asked(decision: Decision) -> Node<Act> {
         Decision::Open => vec![("acts", acts(&Choice::ALL))],
         // The button that was pressed is alone while it waits.
         Decision::Sending(choice) => vec![("acts", acts(&[choice]))],
-        Decision::NotSent => vec![
+        Decision::Refused => vec![
             ("told", sentence(Telling::Status, "Not sent. Choose again.")),
             ("acts", acts(&Choice::ALL)),
+        ],
+        Decision::Unheard(choice) => vec![
+            ("told", sentence(Telling::Status, NO_ANSWER)),
+            ("acts", acts(&[choice])),
         ],
         Decision::Made(choice) => vec![("told", sentence(Telling::Status, choice.done()))],
     };
@@ -208,12 +218,6 @@ pub enum Piece {
     End,
 }
 
-/// When the page opened, in epoch ms, which is the time every message stands under.
-#[derive(Debug, Clone, FromJson)]
-pub struct Opening {
-    now: u64,
-}
-
 #[derive(Debug, Clone)]
 pub enum Msg {
     Typed(String),
@@ -231,14 +235,17 @@ pub enum Msg {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Posted {
     Sent,
-    NotSent,
+    Refused,
+    /// No verdict came back.
+    Unheard,
 }
 
 impl From<Answer> for Posted {
     fn from(answer: Answer) -> Self {
         match answer {
             Answer::Done { .. } => Posted::Sent,
-            Answer::Refused { .. } | Answer::Unreached => Posted::NotSent,
+            Answer::Refused { .. } => Posted::Refused,
+            Answer::Unreached => Posted::Unheard,
         }
     }
 }
@@ -252,24 +259,31 @@ pub struct Model {
 
 impl Model {
     fn add(&mut self, line: Line) -> u32 {
+        self.stop();
         let n = self.lines.last_key_value().map_or(0, |(last, _)| last + 1);
         self.lines.insert(n, line);
         n
     }
 
-    /// The lines that are being written.
-    fn writing(&self) -> impl Iterator<Item = u32> + '_ {
-        self.lines.iter().filter_map(|(n, line)| match line {
-            Line::Kitchen(Said::Writing(_)) => Some(*n),
-            Line::Kitchen(_) | Line::Mine { .. } => None,
-        })
+    /// The answer that is being written. It is the last line, because what is asked or said next stops it.
+    fn writing(&self) -> Option<u32> {
+        self.lines
+            .last_key_value()
+            .and_then(|(n, line)| match line {
+                Line::Kitchen(Said::Writing(_)) => Some(*n),
+                Line::Kitchen(_) | Line::Mine { .. } => None,
+            })
+    }
+
+    fn stop(&mut self) {
+        if let Some(n) = self.writing() {
+            write_on(self, n, Said::Stopped);
+        }
     }
 
     /// The question that "Send" would send, or why it sends none.
     fn question(&self) -> Result<String, String> {
-        if self.writing().next().is_some() {
-            Err("Still answering".into())
-        } else if self.draft.trim().is_empty() {
+        if self.draft.trim().is_empty() {
             Err("Write a message first".into())
         } else {
             Ok(self.draft.clone())
@@ -324,6 +338,7 @@ impl Program for Answers {
                 }
             }
             Msg::Again(n) => {
+                model.stop();
                 if let Some(Line::Mine { words, way }) = model.lines.get_mut(&n) {
                     *way = Way::Sending;
                     return vec![post(Ask::Sent(n), PATH, words.clone())];
@@ -336,7 +351,7 @@ impl Program for Answers {
                             *way = Way::Sent;
                             model.add(Line::Kitchen(Said::Writing(String::new())));
                         }
-                        Posted::NotSent => *way = Way::Refused,
+                        Posted::Refused | Posted::Unheard => *way = Way::Refused,
                     }
                 }
             }
@@ -349,7 +364,8 @@ impl Program for Answers {
                 if let Some(Line::Kitchen(Said::Asked(decision))) = model.lines.get_mut(&n) {
                     *decision = match posted {
                         Posted::Sent => Decision::Made(choice),
-                        Posted::NotSent => Decision::NotSent,
+                        Posted::Refused => Decision::Refused,
+                        Posted::Unheard => Decision::Unheard(choice),
                     };
                 }
             }
@@ -413,6 +429,7 @@ impl Program for Answers {
         model
             .writing()
             .map(|n| prosopon::stream(Hearing::Answer(n), format!("{PATH}/{n}")))
+            .into_iter()
             .collect()
     }
 }
@@ -424,15 +441,16 @@ fn did(n: u32, said: &mut Said, act: Act) -> Vec<Effect> {
             *fold = fold.flip();
             Vec::new()
         }
-        (Said::Asked(decision @ (Decision::Open | Decision::NotSent)), Act::Choose(choice)) => {
+        (
+            Said::Asked(decision @ (Decision::Open | Decision::Refused | Decision::Unheard(_))),
+            Act::Choose(choice),
+        ) => {
             *decision = Decision::Sending(choice);
             vec![post(Ask::Chosen(n, choice), CHOICE, choice.name().into())]
         }
         // A press that came before the page showed what the last one did.
         (
-            Said::Asked(
-                Decision::Sending(_) | Decision::Made(_) | Decision::Open | Decision::NotSent,
-            )
+            Said::Asked(_)
             | Said::Worked(_)
             | Said::Words(_)
             | Said::Pears
