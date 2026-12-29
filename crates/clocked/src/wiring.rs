@@ -276,7 +276,8 @@ fn listed(wires: &[Wire], inputs: &[String], parts: &[Placed]) -> String {
 }
 
 /// A type's name without the paths of the modules.
-fn short(name: &str) -> String {
+#[must_use]
+pub fn short(name: &str) -> String {
     let mut out = String::new();
     let mut segment = 0;
     let mut chars = name.chars().peekable();
