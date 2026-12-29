@@ -5,6 +5,7 @@
 //! - [`Signal`] and its operators, [`choose`], [`delay`], [`latest`] and [`Sheet::feedback`] write a program.
 //! - [`Program::start`] runs it, one tick at a time.
 //! - Its `Display` is its text, as equations.
+//! - [`Program::restart`] is the program that a truth starts again.
 
 mod layer;
 pub mod numbers;
@@ -18,6 +19,6 @@ pub use layer::{
     At, Comparison, Cut, Held, Id, Kept, Kind, Layer, Narrow, Number, Numeric, Operation, Term,
     Truth, Wide,
 };
-pub use program::{ClockName, Face, Faces, Node, On, Program, Values};
+pub use program::{ClockName, Face, Faces, Node, On, Program, TwoClocks, Values};
 pub use run::Run;
 pub use signal::{Cuts, Earlier, Given, Sheet, Signal, choose, delay, latest};

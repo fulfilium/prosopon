@@ -186,6 +186,15 @@ impl Held {
     pub fn read<A>(self, read: impl Fn(Id) -> A) -> Layer<A, A, A> {
         self.map(|n| read(n.id()), |w| read(w.id()), |t| read(t.id()))
     }
+
+    /// The layer of a table in which each part stands at `moved`, which keeps its kind.
+    pub(crate) fn moved(self, moved: impl Fn(Id) -> Id) -> Held {
+        self.map(
+            |n| At::new(moved(n.id())),
+            |w| At::new(moved(w.id())),
+            |t| At::new(moved(t.id())),
+        )
+    }
 }
 
 /// What a delay or a crossing keeps: its first value, and what it takes the next one from.

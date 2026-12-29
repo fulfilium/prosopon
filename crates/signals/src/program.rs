@@ -8,7 +8,7 @@ use std::marker::PhantomData;
 use clocked::Clock;
 use clocked::wiring::short;
 
-use crate::layer::{At, Held, Id, Kind};
+use crate::layer::{At, Cut, Held, Id, Kept, Kind, Term};
 use crate::signal::{Sheet, Signal};
 use crate::store::Store;
 
@@ -169,6 +169,91 @@ impl<F: Faces> Program<F> {
     #[must_use]
     pub fn layer(&self, id: Id) -> &Node {
         &self.table.nodes[id.0]
+    }
+}
+
+/// A program has more than one clock.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct TwoClocks;
+
+impl fmt::Display for TwoClocks {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("the program has more than one clock, and starting again does not reach what a crossing holds")
+    }
+}
+
+impl std::error::Error for TwoClocks {}
+
+impl<C: Clock, I: Values, O: Values> Program<On<C, I, O>> {
+    /// The program started again by its new first input: at each tick, what a new one gives that hears its inputs from the
+    /// last tick where that input held. It has `if again then x else delay x a` for each `delay x a`.
+    ///
+    /// # Errors
+    /// A program with a layer on a second clock.
+    #[expect(
+        clippy::type_complexity,
+        reason = "the first input is new, and the rest is the program's"
+    )]
+    pub fn restart(&self, again: &str) -> Result<Program<On<C, (bool, I), O>>, TwoClocks> {
+        /// `if again then first else (first, and then of)`, in four rows that begin at `row`.
+        fn started<K: Kind>(cut: Cut<K>, again: At<bool>, row: usize) -> [Held; 4] {
+            let Cut { first, of } = cut;
+            [
+                K::layer(Term::Is(first)),
+                K::layer(Term::Earlier { first, of }),
+                bool::layer(Term::Each(again)),
+                K::layer(Term::Choose {
+                    when: At::new(Id(row + 2)),
+                    then: At::new(Id(row)),
+                    otherwise: At::new(Id(row + 1)),
+                }),
+            ]
+        }
+        let clock = ClockName::of::<C>();
+        if self.table.nodes.iter().any(|node| node.clock != clock) {
+            return Err(TwoClocks);
+        }
+        let new: Vec<Id> = self
+            .table
+            .nodes
+            .iter()
+            .scan(0, |last, node| {
+                *last += if node.layer.kept().is_some() { 4 } else { 1 };
+                Some(Id(*last))
+            })
+            .collect();
+        let new = |id: Id| new[id.0];
+        let input = At::new(Id(0));
+        let mut nodes = vec![Node {
+            clock,
+            places: 1,
+            layer: bool::layer(Term::Input),
+        }];
+        for node in &self.table.nodes {
+            let layer = node.layer.moved(new);
+            let layers = match layer.kept() {
+                Some(Kept::Narrow(cut)) => started(cut, input, nodes.len()).to_vec(),
+                Some(Kept::Wide(cut)) => started(cut, input, nodes.len()).to_vec(),
+                Some(Kept::Truth(cut)) => started(cut, input, nodes.len()).to_vec(),
+                None => vec![layer],
+            };
+            nodes.extend(layers.into_iter().map(|layer| Node { layer, ..*node }));
+        }
+        let renamed = |names: &[(Id, String)]| -> Vec<(Id, String)> {
+            names
+                .iter()
+                .map(|(id, name)| (new(*id), name.clone()))
+                .collect()
+        };
+        let mut names = vec![(input.id(), again.to_owned())];
+        names.extend(renamed(&self.table.names));
+        let (inputs, outputs) = &self.ports;
+        Ok(Program {
+            name: self.name.clone(),
+            table: Table { nodes, names },
+            outputs: renamed(&self.outputs),
+            ports: ((input, I::moved(inputs, &new)), O::moved(outputs, &new)),
+        })
     }
 }
 
