@@ -6,16 +6,19 @@ mod numbers;
 mod texts;
 
 use std::cell::RefCell;
+use std::sync::Arc;
 
 use clocked::Runner;
 use clocked::wiring::Delay;
 use proptest::prelude::*;
 use proptest::test_runner::TestRunner;
 
-use self::grow::{Changed, Drawn, Frame, Grows, Port, Sound, Tape, Told, Two, told, values};
+use self::grow::{
+    Calls, DEFINITIONS, Drawn, Frame, Grows, Port, Sound, Tape, Told, Two, told, values,
+};
 use self::meaning::Meaning;
 use self::texts::Texts;
-use crate::circuit::{Circuit, ClockName, Node, Table, Values};
+use crate::circuit::{Circuit, ClockName, Definition, Node, Table, Values};
 use crate::layer::{At, Id, Layer, Shape};
 use crate::numbers::Numbers;
 use crate::set::{Ask, Question, Set};
@@ -83,11 +86,12 @@ impl<S: Set> Heard<S> {
     }
 }
 
-/// The run at each tick of the order. The inputs are those of `ports`.
+/// The run at each tick of the order, with a row for each layer of the circuit written out. The inputs are those of `ports`.
 fn history<S: Grows>(circuit: &Circuit<S, Two<S>>, order: &[bool], ports: &[u32]) -> Vec<Heard<S>> {
+    let (mut run, mut ports) = (circuit.start(), Tape::new(ports));
+    let circuit = circuit.written_out();
     let ((sound_in, frame_in), (sound_out, frame_out)) = &circuit.ports;
     let (mut sound, mut frame) = (Runner::new(Sound), Runner::new(Frame));
-    let (mut run, mut ports) = (circuit.start(), Tape::new(ports));
     let step = |of_frame: &bool| {
         let port = ports.port::<S>();
         let (given, gave) = if *of_frame {
@@ -113,16 +117,16 @@ fn history<S: Grows>(circuit: &Circuit<S, Two<S>>, order: &[bool], ports: &[u32]
     order.iter().map(step).collect()
 }
 
-/// The circuit with a copy of a layer in the place of each use of it for which `written` holds, down through the copies
-/// too, until there are `MOST` layers. Answers where each layer went.
-fn written_out<S: Grows>(
+/// A circuit without calls, with a copy of a layer in the place of each use of it for which `repeated` holds, down through the
+/// copies too, until there are `MOST` layers. Answers where each layer went.
+fn with_copies<S: Grows>(
     circuit: &Circuit<S, Two<S>>,
-    written: impl Fn(Id) -> bool,
+    repeated: impl Fn(Id) -> bool,
 ) -> (Circuit<S, Two<S>>, Vec<Id>) {
     const MOST: usize = 400;
     struct Copies<'a, S: Grows, W> {
         circuit: &'a Circuit<S, Two<S>>,
-        written: W,
+        repeated: W,
         went: Vec<Id>,
         nodes: RefCell<Vec<Node<S>>>,
         /// The delays and crossings of the new table, and which layer each was. Their parts may be later in the table.
@@ -147,8 +151,8 @@ fn written_out<S: Grows>(
 
         fn parts(&self, node: &Node<S>) -> Node<S> {
             node.moved(&|part| {
-                let input = self.circuit.table.is_input(part);
-                if !input && (self.written)(part) && self.nodes.borrow().len() < MOST {
+                let input = self.circuit.definition.table.is_input(part);
+                if !input && (self.repeated)(part) && self.nodes.borrow().len() < MOST {
                     self.put(part)
                 } else {
                     self.went[part.0]
@@ -159,7 +163,7 @@ fn written_out<S: Grows>(
 
     let mut copies = Copies {
         circuit,
-        written,
+        repeated,
         went: vec![],
         nodes: RefCell::new(vec![]),
         cuts: RefCell::default(),
@@ -179,35 +183,40 @@ fn written_out<S: Grows>(
     let Copies { went, nodes, .. } = copies;
     let new = |id: Id| went[id.0];
     let ((sound, frame), (heard, drawn)) = &circuit.ports;
-    let written = Circuit {
-        name: circuit.name.clone(),
-        table: Table {
-            nodes: nodes.into_inner(),
-            names: vec![],
-        },
-        outputs: vec![],
+    let copies = Circuit {
+        definition: Arc::new(Definition {
+            name: circuit.definition.name.clone(),
+            table: Table {
+                nodes: nodes.into_inner(),
+                ..Table::new()
+            },
+            outputs: vec![],
+        }),
         ports: (
             (Port::<S>::moved(sound, &new), Port::<S>::moved(frame, &new)),
             (Port::<S>::moved(heard, &new), Port::<S>::moved(drawn, &new)),
         ),
     };
-    (written, went)
+    (copies, went)
 }
 
-fn is_the_same_written_out<S: Grows>(
+fn is_the_same_with_copies<S: Grows>(
     tape: &[u32],
     order: &[bool],
     ports: &[u32],
-    written: impl FnOnce(&Circuit<S, Two<S>>, &mut Tape<'_>) -> Box<dyn Fn(Id) -> bool>,
+    repeated: impl FnOnce(&Circuit<S, Two<S>>, &mut Tape<'_>) -> Box<dyn Fn(Id) -> bool>,
 ) -> Result<(), TestCaseError> {
     let mut tape = Tape::new(tape);
-    let circuit = grow::two::<S>(&mut tape);
-    let written = written(&circuit, &mut tape);
-    let (written, went) = written_out(&circuit, written);
-    let (classes, copies) = (circuit.same(&circuit), circuit.same(&written));
+    let circuit = grow::two::<S>(&mut tape, Calls::Kept);
+    let written = circuit.written_out();
+    let (with_copies, went) = with_copies(&written, repeated(&written, &mut tape));
+    let (classes, copies) = (
+        circuit.same(&circuit).layers,
+        circuit.same(&with_copies).layers,
+    );
     prop_assert_eq!(
         copies.len(),
-        written.layers().count(),
+        with_copies.layers().count(),
         "a copy is like nothing in {}",
         circuit
     );
@@ -222,10 +231,10 @@ fn is_the_same_written_out<S: Grows>(
     }
     let (once, often) = (
         history(&circuit, order, ports),
-        history(&written, order, ports),
+        history(&with_copies, order, ports),
     );
     for (once, often) in once.iter().zip(&often) {
-        for (id, _) in circuit.layers() {
+        for (id, _) in written.layers() {
             prop_assert_eq!(
                 &once.rows[id.0],
                 &often.rows[went[id.0].0],
@@ -238,7 +247,7 @@ fn is_the_same_written_out<S: Grows>(
     Ok(())
 }
 
-/// The meaning of a circuit that hears `input` of an input at a tick of the order.
+/// The meaning of a circuit without calls that hears `input` of an input at a tick of the order.
 fn meaning<'a, 'h, S: Grows>(
     circuit: &'a Circuit<S, Two<S>>,
     clocks: &'a [ClockName],
@@ -247,7 +256,7 @@ fn meaning<'a, 'h, S: Grows>(
 where
     S::Layers: 'h,
 {
-    Meaning::new(&circuit.table, clocks, |id, place, tick| {
+    Meaning::new(&circuit.definition.table, clocks, |id, place, tick| {
         let mut ticks = ticks(clocks, circuit.layer(id).clock);
         input(id, ticks.nth(tick).expect("a tick of the order"))[place].clone()
     })
@@ -258,8 +267,12 @@ fn a_run_gives_the_meaning<S: Grows>(
     order: &[bool],
     ports: &[u32],
 ) -> Result<(), TestCaseError> {
-    let circuit = grow::two::<S>(&mut Tape::new(tape));
-    let heard = history(&circuit, order, ports);
+    let heard = history(
+        &grow::two::<S>(&mut Tape::new(tape), Calls::Kept),
+        order,
+        ports,
+    );
+    let circuit = grow::two::<S>(&mut Tape::new(tape), Calls::Copied);
     let clocks = clocks(order);
     let meaning = meaning(&circuit, &clocks, |id, at| heard[at].given(id));
     for (id, node) in circuit.layers() {
@@ -293,9 +306,11 @@ fn a_definition_takes_the_place_of_its_name<S: Grows>(
     order: &[bool],
     ports: &[u32],
 ) -> Result<(), TestCaseError> {
-    is_the_same_written_out::<S>(tape, order, ports, |circuit, tape| {
-        let used = circuit.layers().flat_map(|(_, node)| node.parts());
-        let defined: Vec<Id> = used.filter(|id| !circuit.table.is_input(*id)).collect();
+    is_the_same_with_copies::<S>(tape, order, ports, |circuit, tape| {
+        let used = circuit.layers().flat_map(|(id, _)| circuit.parts(id));
+        let defined: Vec<Id> = used
+            .filter(|id| !circuit.definition.table.is_input(*id))
+            .collect();
         let name = (!defined.is_empty()).then(|| defined[tape.below(defined.len())]);
         Box::new(move |id| Some(id) == name)
     })
@@ -306,7 +321,7 @@ fn a_shared_value_is_its_definition_at_each_use<S: Grows>(
     order: &[bool],
     ports: &[u32],
 ) -> Result<(), TestCaseError> {
-    is_the_same_written_out::<S>(tape, order, ports, |_, _| Box::new(|_| true))
+    is_the_same_with_copies::<S>(tape, order, ports, |_, _| Box::new(|_| true))
 }
 
 /// A circuit beside itself with some inputs changed from some tick on.
@@ -357,18 +372,19 @@ fn a_change_is_not_heard_before_its_delay<S: Grows>(
     which: prop::sample::Index,
     from: usize,
 ) -> Result<(), TestCaseError> {
-    let circuit = grow::two::<S>(&mut Tape::new(tape));
+    let circuit = grow::two::<S>(&mut Tape::new(tape), Calls::Kept);
     let (heard, other) = (
         history(&circuit, order, ports),
         history(&circuit, order, others),
     );
+    let (written, went) = circuit.written_out_from();
     let clocks = clocks(order);
     let inputs: Vec<Id> = circuit.inputs().map(|(id, _)| id).collect();
     let input = *which.get(&inputs);
-    let change = Change::new(&circuit, &clocks, (&heard, &other), &[input], from);
+    let change = Change::new(&written, &clocks, (&heard, &other), &[input], from);
     for (id, _) in circuit.layers() {
         let delay = circuit.delay(input, id);
-        if let Some(at) = change.heard(id).next() {
+        if let Some(at) = change.heard(went[id.0]).next() {
             prop_assert!(
                 Delay::After(at as u64) >= Delay::After(from as u64) + delay,
                 "{:?} hears {:?} at {} and not after {:?} in {}",
@@ -391,10 +407,12 @@ fn what_is_the_same_has_the_same_value<S: Grows>(
     let (old, new) = changed::<S>(tape);
     let clocks = clocks(order);
     let (heard, heard_new) = (history(&old, order, ports), history(&new, order, ports));
-    prop_assert_eq!(old.same(&old).len(), old.layers().count());
+    let own = old.same(&old);
+    prop_assert_eq!(own.layers.len(), own.old.layers().count());
     for (of, heard_of) in [(&old, &heard), (&new, &heard_new)] {
-        for (id, first) in old.same(of) {
-            for at in ticks(&clocks, of.layer(id).clock) {
+        let same = old.same(of);
+        for (id, first) in same.layers {
+            for at in ticks(&clocks, same.new.layer(id).clock) {
                 prop_assert_eq!(
                     &heard_of[at].rows[id.0],
                     &heard[at].rows[first.0],
@@ -416,12 +434,13 @@ fn the_work_is_what_the_meaning_does<S: Grows>(
     order: &[bool],
     ports: &[u32],
 ) -> Result<(), TestCaseError> {
-    let circuit = grow::two::<S>(&mut Tape::new(tape));
+    let called = grow::two::<S>(&mut Tape::new(tape), Calls::Kept);
+    let circuit = grow::two::<S>(&mut Tape::new(tape), Calls::Copied);
     let heard = history(&circuit, order, ports);
     let clocks = clocks(order);
     let meaning = meaning(&circuit, &clocks, |id, at| heard[at].given(id));
-    let sound = (ClockName::of::<Sound>(), circuit.work::<Sound, _>());
-    let frame = (ClockName::of::<Frame>(), circuit.work::<Frame, _>());
+    let sound = (ClockName::of::<Sound>(), called.work::<Sound, _>());
+    let frame = (ClockName::of::<Frame>(), called.work::<Frame, _>());
     for (clock, work) in [sound, frame] {
         let ticks = 0..ticks(&clocks, clock).count();
         let layers = circuit.layers().filter(|(_, node)| node.clock == clock);
@@ -487,7 +506,7 @@ fn a_circuit_started_again_is_a_new_one<S: Grows>(
     again: &[bool],
     ports: &[u32],
 ) -> Result<(), TestCaseError> {
-    let circuit = grow::one::<S>(&mut Tape::new(tape));
+    let circuit = grow::one::<S>(&mut Tape::new(tape), Calls::Kept);
     let restarted = circuit.restart("again").expect("it has one clock");
     let (mut sound, mut ports) = (Runner::new(Sound), Tape::new(ports));
     let (mut run, mut new) = (restarted.start(), circuit.start());
@@ -508,28 +527,77 @@ fn a_circuit_started_again_is_a_new_one<S: Grows>(
     Ok(())
 }
 
-/// The circuit of a tape, and the same one with something else in the place of one of its layers. A circuit of inputs alone has
-/// no such layer, and stays as it is.
+/// A call is the equations that the function of Rust writes, also when the circuit is started again. And a definition that is
+/// replaced from outside is the one that Rust would have written.
+fn a_call_is_its_equations<S: Grows>(tape: &[u32], which: usize) -> Result<(), TestCaseError> {
+    let two = |calls| grow::two::<S>(&mut Tape::new(tape), calls);
+    let one = |calls| grow::one::<S>(&mut Tape::new(tape), calls).restart("again");
+    let (called, copied) = (two(Calls::Kept), two(Calls::Copied));
+    let outputs =
+        |circuit: &Circuit<S, Two<S>>| -> Vec<Id> { circuit.outputs().map(|(id, _)| id).collect() };
+    let written = called.written_out();
+    prop_assert_eq!(
+        &written.definition.table.nodes,
+        &copied.definition.table.nodes
+    );
+    prop_assert_eq!(outputs(&written), outputs(&copied));
+    for (called_out, out) in outputs(&called).into_iter().zip(outputs(&copied)) {
+        for (input, _) in called.inputs() {
+            prop_assert_eq!(called.delay(input, called_out), copied.delay(input, out));
+        }
+    }
+    let (started, copied) = (one(Calls::Kept), one(Calls::Copied));
+    prop_assert_eq!(
+        &started
+            .expect("one clock")
+            .written_out()
+            .definition
+            .table
+            .nodes,
+        &copied.expect("one clock").definition.table.nodes
+    );
+
+    let changed = Calls::Changed(which);
+    let sound = |calls| grow::definition::<S, Sound>(tape, (2, calls), which);
+    let frame = |calls| grow::definition::<S, Frame>(tape, (2, calls), which);
+    let replaced = called
+        .replace(&sound(Calls::Kept), &sound(changed))
+        .replace(&frame(Calls::Kept), &frame(changed));
+    prop_assert_eq!(replaced.definition, two(changed).definition);
+    Ok(())
+}
+
+/// The circuit of a tape, and the same one with something else in the place of one equation: one of its own, or one of a
+/// definition that it calls, and then in each call of it. A circuit of inputs alone has no equation, and stays as it is.
 fn changed<S: Grows>(tape: &[u32]) -> (Circuit<S, Two<S>>, Circuit<S, Two<S>>) {
-    let old = grow::two::<S>(&mut Tape::new(tape));
-    let mut tape = Tape::new(tape);
-    let mut new = grow::two::<S>(&mut tape);
-    let written: Vec<usize> = (0..old.table.nodes.len())
-        .filter(|at| !old.table.is_input(Id(*at)))
+    let old = grow::two::<S>(&mut Tape::new(tape), Calls::Kept);
+    let definitions = old.definition.all();
+    let called: Vec<usize> = (0..DEFINITIONS.len())
+        .filter(|which| {
+            definitions
+                .iter()
+                .any(|one| *one.name == *DEFINITIONS[*which])
+        })
         .collect();
-    if !written.is_empty() {
-        let layer = &mut new.table.nodes[written[tape.below(written.len())]].layer;
-        *layer = S::answer(layer, Changed(&mut tape));
+    let mut rest = Tape::new(tape);
+    let mut new = grow::two::<S>(&mut rest, Calls::Kept);
+    match rest.below(4) {
+        0 if !called.is_empty() => {
+            let which = Calls::Changed(called[rest.below(called.len())]);
+            new = grow::two::<S>(&mut Tape::new(tape), which);
+        }
+        _ => grow::change(&mut new, &mut rest),
     }
     (old, new)
 }
 
 /// How many of 500 circuits do what the laws are about: a choice goes both ways, a crossing brings a value and then
-/// another, a loop comes back to itself with a value that changes, one change leaves a delay the same and not another, and
-/// a change of the inputs is heard in a delay or a crossing as soon as its delay says.
-fn the_random_circuits_branch_cross_and_loop<S: Grows>() {
+/// another, a loop comes back to itself with a value that changes, one change leaves a delay the same and not another, a
+/// change of the inputs is heard in a delay or a crossing as soon as its delay says, and a definition with a state is called
+/// more than once.
+fn the_random_circuits_branch_cross_loop_and_call<S: Grows>() {
     let mut runner = TestRunner::deterministic();
-    let (mut branch, mut cross, mut back, mut split, mut late) = (0, 0, 0, 0, 0);
+    let (mut branch, mut cross, mut back, mut split, mut late, mut twice) = (0, 0, 0, 0, 0, 0);
     for _ in 0..500 {
         let mut sample = |strategy: BoxedStrategy<Vec<u32>>| {
             strategy
@@ -544,8 +612,17 @@ fn the_random_circuits_branch_cross_and_loop<S: Grows>() {
             sample(prop::collection::vec(0..2_u32, TICKS).boxed()),
         );
         let order: Vec<bool> = order.iter().map(|clock| *clock == 1).collect();
-        let circuit = grow::two::<S>(&mut Tape::new(&tape));
+        let circuit = grow::two::<S>(&mut Tape::new(&tape), Calls::Kept);
+        let called = circuit.definition.all();
+        twice += usize::from(
+            called
+                .iter()
+                .enumerate()
+                .any(|(at, one)| one.holds() && called[..at].contains(one)),
+        );
         let heard = history(&circuit, &order, &ports);
+        let other = history(&circuit, &order, &others);
+        let circuit = circuit.written_out();
         let clocks = clocks(&order);
         let changes = |id: Id| {
             let clock = circuit.layer(id).clock;
@@ -558,11 +635,11 @@ fn the_random_circuits_branch_cross_and_loop<S: Grows>() {
             values.any(|value| Some(value) != first)
         };
         let comes_back = |id: Id| {
-            let (mut seen, mut next) = (vec![], circuit.layer(id).parts());
+            let (mut seen, mut next) = (vec![], circuit.parts(id));
             while let Some(part) = next.pop() {
                 if !seen.contains(&part) {
                     seen.push(part);
-                    next.extend(circuit.layer(part).parts());
+                    next.extend(circuit.parts(part));
                 }
             }
             seen.contains(&id)
@@ -576,13 +653,13 @@ fn the_random_circuits_branch_cross_and_loop<S: Grows>() {
                 && changes(id)
         });
         let (_, new) = changed::<S>(&tape);
-        let still = circuit.same(&new);
-        let delays = new.layers().filter(|(_, node)| node.is_cut());
-        let (kept, lost): (Vec<_>, Vec<_>) = delays.partition(|(id, _)| still.contains_key(id));
+        let alike = circuit.same(&new);
+        let delays = alike.new.layers().filter(|(_, node)| node.is_cut());
+        let (kept, lost): (Vec<_>, Vec<_>) =
+            delays.partition(|(id, _)| alike.layers.contains_key(id));
         split += usize::from(!kept.is_empty() && !lost.is_empty());
         back +=
             some(&|id, shape| matches!(shape, Shape::Earlier(_)) && comes_back(id) && changes(id));
-        let other = history(&circuit, &order, &others);
         let from = TICKS / 3;
         let inputs: Vec<Id> = circuit.inputs().map(|(id, _)| id).collect();
         let change = Change::new(&circuit, &clocks, (&heard, &other), &inputs, from);
@@ -594,11 +671,11 @@ fn the_random_circuits_branch_cross_and_loop<S: Grows>() {
         });
     }
     let counts = format!(
-        "of 500 circuits {branch} branch, {cross} cross, {back} loop, {split} split and {late} hear late"
+        "of 500 circuits {branch} branch, {cross} cross, {back} loop, {split} split, {late} hear late and {twice} call twice"
     );
     println!("{counts}");
     assert!(
-        branch.min(cross).min(back).min(split).min(late) > 150,
+        branch.min(cross).min(back).min(split).min(late).min(twice) > 150,
         "{counts}"
     );
 }
@@ -614,6 +691,11 @@ macro_rules! laws {
                 #[test]
                 fn a_run_gives_the_meaning(tape in choices(300), order in order(), ports in choices(200)) {
                     super::a_run_gives_the_meaning::<$set>(&tape, &order, &ports)?;
+                }
+
+                #[test]
+                fn a_call_is_its_equations(tape in choices(300), which in 0..DEFINITIONS.len()) {
+                    super::a_call_is_its_equations::<$set>(&tape, which)?;
                 }
 
                 #[test]
@@ -658,8 +740,8 @@ macro_rules! laws {
             }
 
             #[test]
-            fn the_random_circuits_branch_cross_and_loop() {
-                super::the_random_circuits_branch_cross_and_loop::<$set>();
+            fn the_random_circuits_branch_cross_loop_and_call() {
+                super::the_random_circuits_branch_cross_loop_and_call::<$set>();
             }
         }
     )+};
