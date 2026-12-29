@@ -92,6 +92,11 @@ pub enum Layer<S: Set, K: Kind<S>> {
     /// One value for each place.
     Each(At<K>),
     Operation(K::Operation),
+    /// An output of a call, both by their places in the table.
+    Output {
+        call: usize,
+        output: usize,
+    },
 }
 
 /// The wiring of a layer, whatever its kind: its construct without the constant or the operation in it.
@@ -103,6 +108,7 @@ pub enum Shape {
     Earlier(Id),
     Each(Id),
     Operation,
+    Output { call: usize, output: usize },
 }
 
 impl<S: Set, K: Kind<S>> Layer<S, K> {
@@ -122,6 +128,10 @@ impl<S: Set, K: Kind<S>> Layer<S, K> {
             Layer::Earlier { first: _, of } => Shape::Earlier(of.id()),
             Layer::Each(one) => Shape::Each(one.id()),
             Layer::Operation(_) => Shape::Operation,
+            Layer::Output { call, output } => Shape::Output {
+                call: *call,
+                output: *output,
+            },
         }
     }
 
@@ -146,6 +156,11 @@ impl<S: Set, K: Kind<S>> Layer<S, K> {
             },
             Layer::Each(one) => Layer::Each(one.moved(to)),
             Layer::Operation(operation) => Layer::Operation(operation.moved(to)),
+            // Its parts are the inputs of the call, which the table has.
+            Layer::Output { call, output } => Layer::Output {
+                call: *call,
+                output: *output,
+            },
         }
     }
 
@@ -166,7 +181,8 @@ impl<S: Set, K: Kind<S>> Layer<S, K> {
             | Layer::Input
             | Layer::Choose { .. }
             | Layer::Each(_)
-            | Layer::Operation(_) => vec![K::held(self)],
+            | Layer::Operation(_)
+            | Layer::Output { .. } => vec![K::held(self)],
         }
     }
 
@@ -175,7 +191,9 @@ impl<S: Set, K: Kind<S>> Layer<S, K> {
         let (value, operation) = match self {
             Layer::Is(value) | Layer::Earlier { first: value, .. } => (Some(value.same()), None),
             Layer::Operation(operation) => (None, Some(operation)),
-            Layer::Input | Layer::Choose { .. } | Layer::Each(_) => (None, None),
+            Layer::Input | Layer::Choose { .. } | Layer::Each(_) | Layer::Output { .. } => {
+                (None, None)
+            }
         };
         (self.shape(), value, operation)
     }
@@ -195,12 +213,12 @@ impl<S: Set, K: Kind<S>> Hash for Layer<S, K> {
     }
 }
 
-/// The layers that `layer` has as its parts, one for each place where it has one.
-pub fn parts<S: Set>(layer: &S::Layers) -> Vec<Id> {
-    let parts = RefCell::default();
-    S::moved(layer, &|id| {
-        Vec::push(&mut parts.borrow_mut(), id);
+/// The layers that `moved` gives to the function it is given, in that order.
+pub fn listed(moved: impl FnOnce(&dyn Fn(Id) -> Id)) -> Vec<Id> {
+    let listed = RefCell::default();
+    moved(&|id| {
+        Vec::push(&mut listed.borrow_mut(), id);
         id
     });
-    parts.into_inner()
+    listed.into_inner()
 }

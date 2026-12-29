@@ -65,7 +65,11 @@ where
 {
     fn ask(self, layer: &Layer<S, K>) -> usize {
         match layer {
-            Layer::Is(_) | Layer::Input | Layer::Earlier { .. } | Layer::Each(_) => 0,
+            Layer::Is(_)
+            | Layer::Input
+            | Layer::Earlier { .. }
+            | Layer::Each(_)
+            | Layer::Output { .. } => 0,
             Layer::Choose { .. } => 1,
             Layer::Operation(operation) => operation.count(self.places),
         }
@@ -124,12 +128,15 @@ impl<S: Set, F: Faces<S>> Circuit<S, F> {
     /// ```
     #[must_use]
     pub fn delay(&self, from: Id, to: Id) -> Delay {
-        let delays = closed(&self.table.nodes, Delay::Never, || {
+        let (circuit, went) = self.written_out_from();
+        let (from, to) = (went[from.0], went[to.0]);
+        let table = &circuit.definition.table;
+        let delays = closed(&table.nodes, Delay::Never, || {
             |id, node: &Node<S>, heard: &dyn Fn(Id) -> Delay| {
                 if id == from {
                     return Delay::After(0);
                 }
-                let parts = node.parts().into_iter().map(heard);
+                let parts = table.parts(id).into_iter().map(heard);
                 let through = parts.min().unwrap_or(Delay::Never);
                 through + Delay::After(u64::from(node.is_cut()))
             }
@@ -167,11 +174,12 @@ impl<S: Set, F: Faces<S>> Circuit<S, F> {
         S: Counts,
         F: Face<S, C, P>,
     {
+        let circuit = self.written_out();
         let count = Count {
-            places: &|part| self.layer(part).places,
+            places: &|part| circuit.layer(part).places,
         };
         let clock = ClockName::of::<C>();
-        let nodes = self.layers().filter(|(_, node)| node.clock == clock);
+        let nodes = circuit.layers().filter(|(_, node)| node.clock == clock);
         nodes
             .map(|(_, node)| node.places * S::answer(&node.layer, count))
             .sum()
@@ -183,6 +191,9 @@ impl<S: Set, F: Faces<S>> Circuit<S, F> {
     ///
     /// A layer is the same as another when the two are written the same way of parts that are the same, so a layer of `new`
     /// that is not here may still have the value of one of `self`.
+    ///
+    /// The layers are those of the two circuits [written out](Circuit::written_out), where each call has its own. So a
+    /// layer stays the same when it is moved into a definition.
     ///
     /// ```
     /// use circuits::{On, delay, numbers::Circuit};
@@ -204,10 +215,12 @@ impl<S: Set, F: Faces<S>> Circuit<S, F> {
     /// ```
     #[must_use]
     pub fn same(&self, new: &Self) -> BTreeMap<Id, Id> {
-        let olds = self.table.nodes.len();
-        let moved = new.table.nodes.iter();
+        let (old, new) = (self.written_out(), new.written_out());
+        let (old, new) = (&old.definition.table.nodes, &new.definition.table.nodes);
+        let olds = old.len();
+        let moved = new.iter();
         let moved = moved.map(|node| node.moved(&|part| Id(olds + part.0)));
-        let nodes: Vec<Node<S>> = self.table.nodes.iter().cloned().chain(moved).collect();
+        let nodes: Vec<Node<S>> = old.iter().cloned().chain(moved).collect();
         // A class is called by its first layer.
         let classes = closed(&nodes, Id(0), || {
             let mut firsts = HashMap::new();

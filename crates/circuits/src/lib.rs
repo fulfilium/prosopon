@@ -19,15 +19,17 @@ mod laws;
 mod layer;
 pub mod numbers;
 mod readings;
+mod rewrite;
 mod run;
 mod set;
 mod signal;
 mod store;
 mod text;
 
-pub use circuit::{Circuit, ClockName, Face, Faces, Node, On, TwoClocks, Values};
+pub use circuit::{Circuit, ClockName, Face, Faces, Node, On, Values};
 pub use layer::{All, At, Id};
 pub use readings::{Counted, Counts};
+pub use rewrite::TwoClocks;
 pub use run::{Does, Here, Run, Runs};
 pub use set::{Kind, Operation, Set};
 pub use signal::{Cuts, Earlier, Given, Sheet, Signal, choose, delay, latest};
@@ -40,5 +42,6 @@ pub mod parts {
 
     pub use crate::layer::{Layer, Shape};
     pub use crate::set::{Answers, Ask, Member};
+    pub use crate::signal::Source;
     pub use crate::store::Store;
 }

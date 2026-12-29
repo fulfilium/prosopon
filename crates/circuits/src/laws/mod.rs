@@ -6,6 +6,7 @@ mod numbers;
 mod texts;
 
 use std::cell::RefCell;
+use std::sync::Arc;
 
 use clocked::Runner;
 use clocked::wiring::Delay;
@@ -15,7 +16,7 @@ use proptest::test_runner::TestRunner;
 use self::grow::{Changed, Drawn, Frame, Grows, Port, Sound, Tape, Told, Two, told, values};
 use self::meaning::Meaning;
 use self::texts::Texts;
-use crate::circuit::{Circuit, ClockName, Node, Table, Values};
+use crate::circuit::{Circuit, ClockName, Definition, Node, Table, Values};
 use crate::layer::{At, Id, Layer, Shape};
 use crate::numbers::Numbers;
 use crate::set::{Ask, Question, Set};
@@ -147,7 +148,7 @@ fn written_out<S: Grows>(
 
         fn parts(&self, node: &Node<S>) -> Node<S> {
             node.moved(&|part| {
-                let input = self.circuit.table.is_input(part);
+                let input = self.circuit.definition.table.is_input(part);
                 if !input && (self.written)(part) && self.nodes.borrow().len() < MOST {
                     self.put(part)
                 } else {
@@ -180,12 +181,14 @@ fn written_out<S: Grows>(
     let new = |id: Id| went[id.0];
     let ((sound, frame), (heard, drawn)) = &circuit.ports;
     let written = Circuit {
-        name: circuit.name.clone(),
-        table: Table {
-            nodes: nodes.into_inner(),
-            names: vec![],
-        },
-        outputs: vec![],
+        definition: Arc::new(Definition {
+            name: circuit.definition.name.clone(),
+            table: Table {
+                nodes: nodes.into_inner(),
+                ..Table::new()
+            },
+            outputs: vec![],
+        }),
         ports: (
             (Port::<S>::moved(sound, &new), Port::<S>::moved(frame, &new)),
             (Port::<S>::moved(heard, &new), Port::<S>::moved(drawn, &new)),
@@ -247,7 +250,7 @@ fn meaning<'a, 'h, S: Grows>(
 where
     S::Layers: 'h,
 {
-    Meaning::new(&circuit.table, clocks, |id, place, tick| {
+    Meaning::new(&circuit.definition.table, clocks, |id, place, tick| {
         let mut ticks = ticks(clocks, circuit.layer(id).clock);
         input(id, ticks.nth(tick).expect("a tick of the order"))[place].clone()
     })
@@ -294,8 +297,10 @@ fn a_definition_takes_the_place_of_its_name<S: Grows>(
     ports: &[u32],
 ) -> Result<(), TestCaseError> {
     is_the_same_written_out::<S>(tape, order, ports, |circuit, tape| {
-        let used = circuit.layers().flat_map(|(_, node)| node.parts());
-        let defined: Vec<Id> = used.filter(|id| !circuit.table.is_input(*id)).collect();
+        let used = circuit.layers().flat_map(|(id, _)| circuit.parts(id));
+        let defined: Vec<Id> = used
+            .filter(|id| !circuit.definition.table.is_input(*id))
+            .collect();
         let name = (!defined.is_empty()).then(|| defined[tape.below(defined.len())]);
         Box::new(move |id| Some(id) == name)
     })
@@ -514,11 +519,12 @@ fn changed<S: Grows>(tape: &[u32]) -> (Circuit<S, Two<S>>, Circuit<S, Two<S>>) {
     let old = grow::two::<S>(&mut Tape::new(tape));
     let mut tape = Tape::new(tape);
     let mut new = grow::two::<S>(&mut tape);
-    let written: Vec<usize> = (0..old.table.nodes.len())
-        .filter(|at| !old.table.is_input(Id(*at)))
+    let table = &mut Arc::make_mut(&mut new.definition).table;
+    let written: Vec<usize> = (0..table.nodes.len())
+        .filter(|at| !table.is_input(Id(*at)))
         .collect();
     if !written.is_empty() {
-        let layer = &mut new.table.nodes[written[tape.below(written.len())]].layer;
+        let layer = &mut table.nodes[written[tape.below(written.len())]].layer;
         *layer = S::answer(layer, Changed(&mut tape));
     }
     (old, new)
@@ -558,11 +564,11 @@ fn the_random_circuits_branch_cross_and_loop<S: Grows>() {
             values.any(|value| Some(value) != first)
         };
         let comes_back = |id: Id| {
-            let (mut seen, mut next) = (vec![], circuit.layer(id).parts());
+            let (mut seen, mut next) = (vec![], circuit.parts(id));
             while let Some(part) = next.pop() {
                 if !seen.contains(&part) {
                     seen.push(part);
-                    next.extend(circuit.layer(part).parts());
+                    next.extend(circuit.parts(part));
                 }
             }
             seen.contains(&id)

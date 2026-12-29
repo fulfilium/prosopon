@@ -241,6 +241,7 @@ where
             },
             Layer::Operation(operation) => Layer::Operation(operation.another()),
             Layer::Is(_) | Layer::Input | Layer::Each(_) => Layer::Is(tape.value()),
+            Layer::Output { .. } => unreachable!("an output stays with its call"),
         })
     }
 }
