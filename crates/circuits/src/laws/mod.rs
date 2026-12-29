@@ -735,6 +735,11 @@ macro_rules! laws {
                 }
 
                 #[test]
+                fn a_text_is_the_equations_of_what_it_calls(tape in choices(300)) {
+                    super::texts::a_text_is_the_equations_of_what_it_calls::<$set>(&tape)?;
+                }
+
+                #[test]
                 fn a_circuit_started_again_is_a_new_one(tape in choices(300), again in prop::collection::vec(prop::bool::weighted(0.15), TICKS), ports in choices(200)) {
                     super::a_circuit_started_again_is_a_new_one::<$set>(&tape, &again, &ports)?;
                 }
