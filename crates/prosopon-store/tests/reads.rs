@@ -936,6 +936,18 @@ fn a_write_of_another_tab_is_counted_once() {
     ]);
 }
 
+/// The copy was made before anything was written, so it lost all that the page was told.
+#[test]
+fn a_copy_that_lost_a_write_and_its_end_is_not_shown_open() {
+    plays_all(&[
+        Step::Laptop("eggs", false),
+        Step::Tab("milk", false),
+        Step::Laptop("eggs", true),
+        Step::Speak(true),
+        Step::Backup,
+    ]);
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(32))]
 
