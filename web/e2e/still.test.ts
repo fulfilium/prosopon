@@ -11,16 +11,16 @@ import { serveSite, stands, suite } from "../harness/harness";
 
 const site = mkdtempSync(join(tmpdir(), "prosopon-still-"));
 copyFileSync("web/serve.mjs", join(site, "serve.mjs"));
-// One bundle for both, so that the looks and the presses hear of one another through one `stay`.
-writeFileSync(join(site, "both.ts"), ["still", "stay"].map(name => `export { default as ${name} } from ${JSON.stringify(join(process.cwd(), "web/src/prosopon", name))}\n`).join(""));
-execFileSync("esbuild", [join(site, "both.ts"), "--bundle", "--format=esm", `--outfile=${join(site, "both.js")}`], { encoding: "utf8" });
+// Split, so that the looks and the presses hear of one another through one `stay`.
+execFileSync("esbuild", ["web/src/prosopon/still.ts", "web/src/prosopon/stay.ts", "--bundle", "--splitting", "--format=esm", `--outdir=${site}`], { encoding: "utf8" });
 writeFileSync(
   join(site, "index.html"),
   `<!doctype html><meta charset="utf-8"><style>
 body { margin: 0 } button { display: block; margin: 100px auto; width: 200px; height: 200px } button:active { transform: scale(0.97) }
 </style><main><button>Press</button></main>
 <script type="module">
-  import { still, stay } from "./both.js"
+  import still from "./still.js"
+  import stay from "./stay.js"
   const root = document.querySelector("main")
   const ids = new Map([[root.firstElementChild, 1]])
   let last = null
