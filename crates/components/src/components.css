@@ -2606,7 +2606,14 @@ body:has(#view.tiled) {
 
 .news-mark[data-matter="under-way"] {
   color: var(--ink);
-  background: linear-gradient(to right, currentcolor 50%, transparent 50%);
+}
+
+.news-mark[data-matter="under-way"]::before {
+  content: "";
+  position: absolute;
+  inset: 0 50% 0 0;
+  border-radius: 1rem 0 0 1rem;
+  background: currentcolor;
 }
 
 .news-mark[data-matter="needs-you"] {
@@ -2617,10 +2624,20 @@ body:has(#view.tiled) {
 .news-mark[data-matter="failed"] {
   border-radius: 2px;
   color: var(--danger);
-  background:
-    linear-gradient(var(--clear), var(--clear)) 50% 10% / 2px 58% no-repeat,
-    linear-gradient(var(--clear), var(--clear)) 50% 95% / 2px 2px no-repeat,
-    currentcolor;
+  background: currentcolor;
+}
+
+/* The exclamation mark: its line is the content, and its dot the lower border, with the padding between them. */
+.news-mark[data-matter="failed"]::before {
+  content: "";
+  position: absolute;
+  inset: 10% auto 10% calc(50% - 1px);
+  box-sizing: border-box;
+  width: 2px;
+  padding-bottom: 2px;
+  border-bottom: 2px solid var(--clear);
+  background: var(--clear);
+  background-clip: content-box;
 }
 
 /* The stroke has the ground at its sides, so it is seen over a full shape too. */
