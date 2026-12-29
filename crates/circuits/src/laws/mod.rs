@@ -173,6 +173,22 @@ fn is_the_same_written_out(
     let circuit = grow::two(&mut tape);
     let written = written(&circuit, &mut tape);
     let (written, went) = written_out(&circuit, written);
+    let (classes, copies) = (circuit.same(&circuit), circuit.same(&written));
+    prop_assert_eq!(
+        copies.len(),
+        written.layers().count(),
+        "a copy is like nothing in {}",
+        circuit
+    );
+    for (id, class) in classes {
+        prop_assert_eq!(
+            copies[&went[id.0]],
+            class,
+            "the copy of {:?} of {}",
+            id,
+            circuit
+        );
+    }
     let (once, often) = (
         history(&circuit, order, ports),
         history(&written, order, ports),

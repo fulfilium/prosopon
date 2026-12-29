@@ -175,7 +175,7 @@ are written by a `fold`.
 
 **When a name is worth writing.** A signal that is used once and has no name is written where it is used, and the text
 calls a signal that is used twice `x`, or `x2`, when nobody named it. So a name is worth writing in two places: where a
-signal is used more than once, and where its definition would hide the equation that uses it, as `series` would hide
+signal is used more than once, and where its definition would hide the equation that uses it, as `series2` would hide
 `stiff`. What the hammer puts out and what is left of its speed have no name in the text above, because the two equations
 that use them read as well without.
 
@@ -195,7 +195,7 @@ function that names every `let` is a rule that the line does not show, and it na
 
 The circuit gives each of 48,000 samples as the looper's Rust does, with four strikes, one of them while the hammer still
 flew (`crates/circuits/tests/hammer`). In that Rust the three numbers of the hammer exist only while it flies. Here they are
-always there, so four equations say `if flies`, or a hammer that left would fall for ever and its key would never be at rest.
+always there, so five equations say `if flies`, or a hammer that left would fall for ever and its key would never be at rest.
 That is the price of §2, and it is what to look at when judging how this reads.
 
 ## 7. What was tried
@@ -206,10 +206,9 @@ Each value is compared bit for bit. These are tests of `crates/circuits`, and `c
 |---|---|
 | a run that keeps one number for each delay and each crossing gives the meaning of §1 | 500 random circuits on two clocks, each with a random order of 48 ticks |
 | a definition can take the place of its name, also under a `delay` and a `latest` | the same kind of circuits |
-| a circuit in which a shared value is written out at each use has the run of the one that shares it | the same kind of circuits |
+| a circuit in which a shared value is written out at each use has the run of the one that shares it, and each copy is in the class of its original by `Circuit::same` | the same kind of circuits |
 | a circuit started again is a new one that hears its inputs from there | 500 random circuits on one clock |
 | the circuit of §6 is the looper's hammer on a group of eight modes, and its text is the one above | 48,000 samples |
-
 | a change of one input from some tick on is not heard in a layer before that tick and the layer's delay from the input | the circuits on two clocks |
 | what `Circuit::same` pairs has the same value at each tick, also within one circuit | the circuits on two clocks, each beside itself with one equation changed to a number or a truth |
 
@@ -237,12 +236,11 @@ more than that. A new tool is a new algebra and touches no other.
 - **The delay from an input** is the shortest way through the cut delays, in the (min, +) of `Wiring`. A `delay` counts one tick
   and a `latest` counts one, over the ticks of all the clocks in the order in which they come. On one clock that is the
   delay of `Wiring`.
-- **Which delays are the same.** A delay in a loop is a part of its own definition. So begin with all delays that have the
-  same clock and first value as one class, and part those whose next values are written differently when each delay is
-  called by its class. What is left together has the same value at each tick. A `latest` is
-  kept from tick to tick too, so it has a class as a delay has, and the class also holds the clock that it reads: two
-  crossings with the same first value that read two clocks begin apart. The other layers get a class in the same way, from
-  the classes of their parts, and an input is the same as itself alone.
+- **Which delays are the same.** A delay in a loop is a part of its own definition. So begin with all layers in one class,
+  and part those that are written differently when each part is called by its class: another construct, another first
+  value, another clock or another number of places. Go on, with the classes of the round before for what a delay hears,
+  until a round parts nothing. What is left together has the same value at each tick. A `latest` is kept from tick to tick
+  too, so it has a class as a delay has. An input is the same as itself alone.
 
 **The same number means the same bits.** `-0` and `0` are two first values and two numbers in an equation, though `<` cannot
 tell them apart: `1 / x` can. A NaN is the same as each other NaN, since its bits are not promised.
@@ -295,7 +293,7 @@ changes no circuit.
 
 - **A clock made by a condition**, `a when c`, as in Lustre. `if` and `delay` say a signal that holds, and a second clock in
   one sound would need rules for which signals may meet.
-- **State that exists only in one case**, as Rust's `Option<Flight>`. It would save the four `if flies` of §6, and then a
+- **State that exists only in one case**, as Rust's `Option<Flight>`. It would save the five `if flies` of §6, and then a
   definition inside a case could not be moved out of it.
 - **Functions as values, and recursion without a bound.** Without them the work of a tick has a bound that is known before
   the circuit runs.
