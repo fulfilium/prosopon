@@ -1,5 +1,5 @@
 use crate::catalogue::Catalogued;
-use partnames::Attr::AriaDisabled;
+use partnames::Attr::{AriaDisabled, Data};
 use partnames::node::{El, Never, text};
 use partnames::part::el_for;
 use partnames::{Node, Shortcut, Tag, view};
@@ -98,14 +98,43 @@ pub fn button_unavailable<A: Clone + 'static>(
     why: impl Into<String>,
 ) -> Node<A> {
     let shows = shows.into();
-    unavailable(&shows.class("tap button"), &shows, &why.into())
+    inert(&shows.class("tap button"), &shows, Inert::Refused(&why.into()))
 }
 
-fn unavailable<A: Clone + 'static>(class: &str, shows: &Shows, why: &str) -> Node<A> {
+/// A button that the view says waits: the program cannot take its press yet. It has no handler, and what it shows is
+/// all that says the wait, so show words or a drawing that do. It looks as at rest, with no wheel, also while the
+/// host's mark for an unanswered press is on it. [`button`] in its place is the same element, which takes the first
+/// press on it; a button that goes to a link is another.
+///
+/// ```
+/// use components::button_waiting;
+/// let disc = button_waiting::<&str>("Waiting for the microphone");
+/// ```
+#[must_use]
+pub fn button_waiting<A: Clone + 'static>(shows: impl Into<Shows>) -> Node<A> {
+    let shows = shows.into();
+    inert(&shows.class("tap button"), &shows, Inert::Waiting)
+}
+
+/// Why a button takes no press.
+#[derive(Clone, Copy)]
+enum Inert<'a> {
+    Waiting,
+    Refused(&'a str),
+}
+
+fn inert<A: Clone + 'static>(class: &str, shows: &Shows, inert: Inert) -> Node<A> {
     let mut kids = shows.nodes();
-    kids.push(view! { Span "why" [why] });
+    match inert {
+        Inert::Waiting => {}
+        Inert::Refused(why) => kids.push(view! { Span "why" [why] }),
+    }
     Go::tap(None, class, kids, |e, _| {
-        shows.named(e.set(AriaDisabled, "true"), Some(why))
+        let e = e.set(AriaDisabled, "true");
+        match inert {
+            Inert::Waiting => shows.named(e.set(Data("waiting"), "true"), None),
+            Inert::Refused(why) => shows.named(e, Some(why)),
+        }
     })
 }
 
@@ -114,7 +143,7 @@ pub(crate) fn main_act<A: Clone + 'static>(label: &Label, go: Result<Go<A>, Stri
     let class = "tap button main";
     match go {
         Ok(go) => Go::tap(Some(go), class, label.nodes(), |e, _| e),
-        Err(why) => unavailable(class, &label.clone().into(), &why),
+        Err(why) => inert(class, &label.clone().into(), Inert::Refused(&why)),
     }
 }
 

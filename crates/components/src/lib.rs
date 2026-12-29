@@ -39,7 +39,7 @@ mod typst_design;
 pub mod unfolds;
 
 pub use action_sheet::{Action, Actions, action_sheet};
-pub use button::{Tone, button, button_unavailable};
+pub use button::{Tone, button, button_unavailable, button_waiting};
 pub use catalogue::Catalogued;
 pub use checkbox::{Tick, checkbox};
 pub use choice::{Chosen, chips, choice, choice_of_lines};

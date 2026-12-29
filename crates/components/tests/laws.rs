@@ -16,7 +16,7 @@ use components::{Back, Matter, News, Topline, layers::LayerId};
 use components::{By, Message, Reached, talk};
 use components::{
     Chosen, Disclosure, Fold, Folds, Go, Press, Role, Shows, Switch, Tick, button,
-    button_unavailable, checkbox, chips, choice, entry, label, toggle, unfolds,
+    button_unavailable, button_waiting, checkbox, chips, choice, entry, label, toggle, unfolds,
 };
 use components::{Places, Share, Sign, Steps, item, steps};
 use components::{Sentence, Telling, link, sentence};
@@ -33,7 +33,7 @@ use viewtree::optic::{All, Optic};
 use viewtree::part::LIBRARY;
 use viewtree::replica::Network;
 use viewtree::still::{Still, still};
-use viewtree::{Key, Moment, Node, Painter, Tag};
+use viewtree::{Key, Moment, Node, Painter, Patch, Tag};
 
 fn words() -> impl Strategy<Value = Vec<String>> {
     proptest::collection::btree_set("[a-z]{1,6}", 1..6).prop_map(|s| s.into_iter().collect())
@@ -430,6 +430,27 @@ proptest! {
         prop_assert_eq!(restored.open_names(), names.clone());
         prop_assert!(restored.open_named(vec![unparsable]).is_ok());
         prop_assert_eq!(restored.open_names(), Vec::<String>::new());
+    }
+}
+
+/// So the press that follows a wait is not dropped as one on a thing that has just come.
+#[test]
+fn a_waiting_button_and_the_button_that_follows_it_are_one_element() {
+    let dial = Shows::drawn("Record", vec![el(Tag::Span).node()]);
+    for shows in [Shows::from("Record"), dial] {
+        let (mut painter, _) = Painter::start(button_waiting(shows.clone()));
+        let patches = painter.paint(button(shows, Go::Act(())));
+        assert!(
+            !patches.iter().any(|p| matches!(
+                p,
+                Patch::Element { .. }
+                    | Patch::Text { .. }
+                    | Patch::Foreign { .. }
+                    | Patch::Block { .. }
+                    | Patch::Remove { .. }
+            )),
+            "{patches:?}"
+        );
     }
 }
 
