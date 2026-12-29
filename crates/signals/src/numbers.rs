@@ -75,6 +75,28 @@ mod tests {
         (bits, 0..53).prop_map(|(bits, zeros)| f64::from_bits(bits >> zeros << zeros))
     }
 
+    #[test]
+    fn every_number_has_an_exponent_and_a_scale() {
+        for (x, power) in [
+            (0.0, -1023.0),
+            (5.0e-324, -1023.0),
+            (3.0, 1.0),
+            (f64::INFINITY, 1024.0),
+            (f64::NAN, 1024.0),
+        ] {
+            assert_eq!([exponent(x), exponent(-x)], [power; 2], "{x}");
+        }
+        for (x, n, scaled) in [
+            (-1.0, f64::INFINITY, f64::NEG_INFINITY),
+            (-1.0, f64::NEG_INFINITY, -0.0),
+            (-0.0, f64::INFINITY, -0.0),
+            (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY),
+        ] {
+            assert_eq!(scale(x, n).to_bits(), f64::to_bits(scaled), "{x} by {n}");
+        }
+        assert!(scale(f64::NAN, 1.0).is_nan() && scale(1.0, f64::NAN).is_nan());
+    }
+
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(20_000))]
 

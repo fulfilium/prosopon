@@ -4,7 +4,7 @@
 use clocked::Clock;
 
 use super::bits::Bits;
-use crate::layer::{Kind, Numeric};
+use crate::layer::{Id, Kind, Numeric};
 use crate::program::{On, Program, Values};
 use crate::signal::{Sheet, Signal, choose, latest};
 
@@ -22,6 +22,26 @@ impl Clock for Frame {}
 pub type Port = (f32, f64, bool, [f32; PLACES], [f64; PLACES], [bool; PLACES]);
 type Ports<'p, C> = <Port as Values>::Signals<'p, C>;
 type Names = <Port as Values>::Names;
+
+/// The layers of `ports`, each with the bits of its value in `values`.
+pub fn values(ports: &<Port as Values>::Ports, values: Port) -> Vec<(Id, Vec<u64>)> {
+    fn bank<K: Bits>(bank: [K; PLACES]) -> Vec<u64> {
+        bank.map(K::bits).to_vec()
+    }
+    let mut layers = vec![];
+    Port::named(ports, &SOUND, &mut layers);
+    let (a, b, c, more, wides, truths) = values;
+    let bits = [
+        vec![a.bits()],
+        vec![b.bits()],
+        vec![c.bits()],
+        bank(more),
+        bank(wides),
+        bank(truths),
+    ];
+    layers.into_iter().map(|(id, _)| id).zip(bits).collect()
+}
+
 pub type One = On<Sound, Port, Port>;
 pub type Two = (On<Sound, Port, Port>, On<Frame, Port, Port>);
 
@@ -337,11 +357,12 @@ impl<'t, 'c> Growth<'t, 'c> {
                     _ => one.put(many.pick::<f64>(sheet, self.tape).sum()),
                 }
             }
-            7 => match self.tape.below(4) {
+            7 => match self.tape.below(5) {
                 0 => self.earlier::<C, F, f32, 1>(sheet, pools, one, one),
                 1 => self.earlier::<C, F, f64, 1>(sheet, pools, one, one),
                 2 => self.earlier::<C, F, bool, 1>(sheet, pools, one, one),
-                _ => self.earlier::<C, F, f32, PLACES>(sheet, pools, many, many),
+                3 => self.earlier::<C, F, f32, PLACES>(sheet, pools, many, many),
+                _ => self.earlier::<C, F, bool, PLACES>(sheet, pools, many, many),
             },
             _ => match self.tape.below(4) {
                 0 => self.feedback::<C, F, f32, f32, 1>(sheet, pools, one, one),

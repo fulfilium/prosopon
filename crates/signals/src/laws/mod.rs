@@ -11,7 +11,7 @@ use proptest::prelude::*;
 use proptest::test_runner::TestRunner;
 
 use self::bits::row;
-use self::grow::{Frame, Port, Sound, Tape, Two};
+use self::grow::{Frame, Port, Sound, Tape, Two, values};
 use self::meaning::Meaning;
 use crate::layer::{Held, Id, Term};
 use crate::program::{ClockName, Node, Program, Table, Values};
@@ -38,20 +38,36 @@ fn clocks(order: &[bool]) -> Vec<ClockName> {
     order.iter().map(clock).collect()
 }
 
-/// What each layer gives at each tick of the order, whichever clock it is on. The inputs are those of `ports`.
-fn history(program: &Program<Two>, order: &[bool], ports: &[u32]) -> Vec<Vec<Vec<u64>>> {
+/// One tick of a run.
+struct Heard {
+    /// What each layer gives, whichever clock it is on.
+    rows: Vec<Vec<u64>>,
+    /// What went in at each input of the clock.
+    given: Vec<(Id, Vec<u64>)>,
+    /// What came out for each output of the clock.
+    gave: Vec<(Id, Vec<u64>)>,
+}
+
+/// The run at each tick of the order. The inputs are those of `ports`.
+fn history(program: &Program<Two>, order: &[bool], ports: &[u32]) -> Vec<Heard> {
+    let ((sound_in, frame_in), (sound_out, frame_out)) = &program.ports;
     let (mut sound, mut frame) = (Runner::new(Sound), Runner::new(Frame));
     let (mut run, mut ports) = (program.start(), Tape::new(ports));
     let step = |of_frame: &bool| {
-        if *of_frame {
-            run.step(frame.tick(), ports.port());
+        let port = ports.port();
+        let (given, gave) = if *of_frame {
+            let out = run.step(frame.tick(), port);
+            (values(frame_in, port), values(frame_out, out))
         } else {
-            run.step(sound.tick(), ports.port());
+            let out = run.step(sound.tick(), port);
+            (values(sound_in, port), values(sound_out, out))
+        };
+        let rows = program.layers().map(|layer| row(run.now(), layer));
+        Heard {
+            rows: rows.collect(),
+            given,
+            gave,
         }
-        program
-            .layers()
-            .map(|layer| row(run.now(), layer))
-            .collect()
     };
     order.iter().map(step).collect()
 }
@@ -150,7 +166,13 @@ fn is_the_same_written_out(
     );
     for (once, often) in once.iter().zip(&often) {
         for (id, _) in program.layers() {
-            prop_assert_eq!(&once[id.0], &often[went[id.0].0], "{:?} of {}", id, program);
+            prop_assert_eq!(
+                &once.rows[id.0],
+                &often.rows[went[id.0].0],
+                "{:?} of {}",
+                id,
+                program
+            );
         }
     }
     Ok(())
@@ -166,15 +188,23 @@ proptest! {
         let clocks = clocks(&order);
         // The rows of the ticks of one clock, one for each.
         let ticks = |clock: ClockName| heard.iter().zip(&clocks).filter(move |(_, at)| **at == clock);
-        let row = |id: Id, tick: usize| {
-            let (rows, _) = ticks(program.layer(id).clock).nth(tick).expect("a tick of the order");
-            &rows[id.0]
+        let at = |id: Id, tick: usize| {
+            let (heard, _) = ticks(program.layer(id).clock).nth(tick).expect("a tick of the order");
+            heard
         };
-        let meaning = Meaning::new(&program, &clocks, |id, place, tick| row(id, tick)[place]);
+        let meaning = Meaning::new(&program, &clocks, |id, place, tick| {
+            let given = at(id, tick).given.iter().find(|(input, _)| *input == id);
+            given.expect("an input of the clock").1[place]
+        });
         for (id, node) in program.layers() {
             for tick in 0..ticks(node.clock).count() {
                 let meant: Vec<u64> = (0..node.places).map(|place| meaning.bits(id, place, tick)).collect();
-                prop_assert_eq!(row(id, tick), &meant, "{:?} at its tick {} of {}", id, tick, program);
+                prop_assert_eq!(&at(id, tick).rows[id.0], &meant, "{:?} at its tick {} of {}", id, tick, program);
+            }
+        }
+        for heard in &heard {
+            for (id, gave) in &heard.gave {
+                prop_assert_eq!(gave, &heard.rows[id.0], "the output {:?} of {}", id, program);
             }
         }
     }
@@ -182,8 +212,10 @@ proptest! {
     #[test]
     fn a_definition_takes_the_place_of_its_name(tape in choices(300), order in order(), ports in choices(200)) {
         is_the_same_written_out(&tape, &order, &ports, |program, tape| {
-            let name = Id(tape.below(program.layers().count()));
-            Box::new(move |id| id == name)
+            let used = program.layers().flat_map(|(_, node)| node.layer.parts());
+            let defined: Vec<Id> = used.filter(|id| !matches!(program.layer(*id).layer.term(), Some(Term::Input))).collect();
+            let name = (!defined.is_empty()).then(|| defined[tape.below(defined.len())]);
+            Box::new(move |id| Some(id) == name)
         })?;
     }
 
@@ -242,7 +274,7 @@ fn the_random_programs_branch_cross_and_loop() {
                 .iter()
                 .zip(&clocks)
                 .filter(|(_, at)| **at == clock)
-                .map(|(row, _)| &row[id.0]);
+                .map(|(heard, _)| &heard.rows[id.0]);
             let first = values.next();
             values.any(|value| Some(value) != first)
         };

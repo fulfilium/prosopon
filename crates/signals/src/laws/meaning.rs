@@ -29,10 +29,8 @@ impl<'a, F: Faces> Meaning<'a, F> {
     ) -> Self {
         let known = program.layers().map(|(id, node)| {
             let ticks = order.iter().filter(|clock| **clock == node.clock).count();
-            let known = |at: usize| match node.layer.term() {
-                Some(Term::Input) => Some(inputs(id, at % node.places, at / node.places)),
-                _ => None,
-            };
+            let input = matches!(node.layer.term(), Some(Term::Input));
+            let known = |at| input.then(|| inputs(id, at % node.places, at / node.places));
             (0..ticks * node.places).map(known).collect()
         });
         Meaning {
