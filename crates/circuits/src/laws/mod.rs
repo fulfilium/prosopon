@@ -103,7 +103,7 @@ fn written_out(circuit: &Circuit<Two>, written: impl Fn(Id) -> bool) -> (Circuit
 
         fn parts(&self, layer: Held) -> Held {
             layer.moved(|part| {
-                let input = matches!(self.circuit.layer(part).layer.term(), Some(Term::Input));
+                let input = self.circuit.is_input(part);
                 if !input && (self.written)(part) && self.nodes.borrow().len() < MOST {
                     self.put(part)
                 } else {
@@ -213,7 +213,7 @@ proptest! {
     fn a_definition_takes_the_place_of_its_name(tape in choices(300), order in order(), ports in choices(200)) {
         is_the_same_written_out(&tape, &order, &ports, |circuit, tape| {
             let used = circuit.layers().flat_map(|(_, node)| node.layer.parts());
-            let defined: Vec<Id> = used.filter(|id| !matches!(circuit.layer(*id).layer.term(), Some(Term::Input))).collect();
+            let defined: Vec<Id> = used.filter(|id| !circuit.is_input(*id)).collect();
             let name = (!defined.is_empty()).then(|| defined[tape.below(defined.len())]);
             Box::new(move |id| Some(id) == name)
         })?;
