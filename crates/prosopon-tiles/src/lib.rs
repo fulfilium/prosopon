@@ -91,7 +91,7 @@ impl Desk {
 mod door {
     use wasm_bindgen::prelude::*;
 
-    /// [`crate::Desk`] as the host's `Machine` reads it.
+    /// [`crate::Desk`] as the host's `Circuit` reads it.
     #[wasm_bindgen]
     pub struct Desk(crate::Desk);
 

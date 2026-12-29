@@ -1,5 +1,5 @@
 // The typesetter behind a source field (`sourcefield.ts`): it answers in the words of the `typeset` module's `highlight`,
-// `compile_html`, `complete` and `hover`, which the machine reads. A compile can take seconds, so a page asks it in a
+// `compile_html`, `complete` and `hover`, which the circuit reads. A compile can take seconds, so a page asks it in a
 // worker (`away.ts`).
 
 import type { SourceAnswer, SourceAsk } from "../wire/generated/sourcefield"

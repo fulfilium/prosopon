@@ -79,7 +79,7 @@ fn worked_pages(root: &Path) -> Result<String, String> {
 enum Print {
     /// Every item with its signature: a page is written with these crates.
     Whole,
-    /// The names alone: a machine of its own, which a page reads about when it uses it.
+    /// The names alone: a subject of its own, which a page reads about when it uses it.
     Names,
 }
 
@@ -100,7 +100,7 @@ const LISTED: &[(&str, Print)] = &[
 ];
 const SUPPORT: &[&str] = &["clocked-derive", "viewtree-derive"];
 
-/// Modules and items, by crate and path, that a host, a painter, a test or a part's own machine uses and a page never names. The catalogue goes to the
+/// Modules and items, by crate and path, that a host, a painter, a test or a part's own circuit uses and a page never names. The catalogue goes to the
 /// author of a page, so they are left out; their items stay public.
 const HOST_SIDE: &[(&str, &str)] = &[
     ("components", "catalogue"),
@@ -124,7 +124,7 @@ const HOST_SIDE: &[(&str, &str)] = &[
     ("viewtree", "asks"),
     ("viewtree", "dom"),
     ("viewtree", "host"),
-    ("viewtree", "machine"),
+    ("viewtree", "circuit"),
     ("viewtree", "paint"),
     ("viewtree", "part"),
     ("viewtree", "patch"),

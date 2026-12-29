@@ -1,4 +1,4 @@
-// The source field alone on a page: the machine of `crates/prosopon-source`, the host of `prosopon/sourcefield.ts` and the
+// The source field alone on a page: the circuit of `crates/prosopon-source`, the host of `prosopon/sourcefield.ts` and the
 // typesetter in `worker.ts`. It reaches the framework alone.
 
 import away from "../prosopon/away"
@@ -22,7 +22,7 @@ if (root === null) throw new Error("the page has no #root")
 const source = new URLSearchParams(location.search).get("text") ?? SAMPLE
 
 sourcefield.mount(root, {
-  machine: new SourceField(),
+  circuit: new SourceField(),
   worker: away({ spawn: () => new Worker(new URL("./worker.js", import.meta.url), { type: "module" }), ...sourcework.waits }),
   source,
 })

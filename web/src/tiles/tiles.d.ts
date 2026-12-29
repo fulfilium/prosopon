@@ -8,7 +8,7 @@ export default function init(input: { readonly module_or_path: URL | string }): 
 /** `tiles::running_kept`, in and out as JSON. */
 export function running_kept(asked: string): string
 
-/** The desk, as the host's `tiles.Machine` reads it; `drawing` is JSON of a `Drawing<string>`. */
+/** The desk, as the host's `tiles.Circuit` reads it; `drawing` is JSON of a `Drawing<string>`. */
 export class Desk {
   constructor()
   changed(address: string): void

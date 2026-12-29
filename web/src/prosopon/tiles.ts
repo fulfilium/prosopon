@@ -1,6 +1,6 @@
 // The browser host of tiles (`crates/tiles`, drawn by `crates/tileshost`). `draw` makes the DOM equal to the application's
 // drawing, writing a style or a row's crumbs only where they differ. The host reads only the room the tiles stand in.
-// Every act on the tree goes through the application's machine: a link followed in a tile and its page's request are
+// Every act on the tree goes through the application's circuit: a link followed in a tile and its page's request are
 // requests from that tile, a divider's drag, tap and keys resize it, and the tree moves only when the address does (`go`).
 //
 // A page keeps running while the tree holds its leaf, drawn or behind (`Drawing.behind`): hidden, its element is out of the
@@ -8,7 +8,7 @@
 // host lets a page go when its leaf leaves the tree, or when more than the drawing's bound are hidden, the one drawn
 // longest ago first (`tiles::kept`); opened again, it is mounted again from its leaf.
 //
-// What the application supplies is `Spec`: how to start its machine, how to load a page into a tile, how to write a row's
+// What the application supplies is `Spec`: how to start its circuit, how to load a page into a tile, how to write a row's
 // crumbs, and how a link in a tile is followed. The host names no page, route or store.
 
 import type { Area, Crumbs, Drawing, Drawn, Line, Notch, Opens, Pinned } from "../wire/generated/tileshost"
@@ -25,7 +25,7 @@ export namespace tiles {
   export type Room = { readonly w: number; readonly h: number }
 
   // The application's program, as the host steps it. Each call that moves the drawing is answered by `drawing`.
-  export type Machine<L> = {
+  export type Circuit<L> = {
     // The address moved to `url`.
     readonly changed: (url: string) => void
     readonly room: (room: Room) => void
@@ -54,11 +54,11 @@ export namespace tiles {
   // draws what it marks as the window's.
   export type Mount = { readonly box: () => Element; readonly place: Place; readonly layer: HTMLElement }
 
-  export type Spec<L, M extends Machine<L>> = {
-    // The machine, made once, at the first address.
+  export type Spec<L, M extends Circuit<L>> = {
+    // The circuit, made once, at the first address.
     readonly start: (url: string, room: Room) => Promise<M>
-    // The address was read: the application takes what it needs of the machine (its bar, its focused page).
-    readonly arrived: (machine: M) => void
+    // The address was read: the application takes what it needs of the circuit (its bar, its focused page).
+    readonly arrived: (circuit: M) => void
     // The tiles moved or were drawn again.
     readonly moved: () => void
     // The page in the tile `key` asks to be let go.
@@ -80,7 +80,7 @@ export namespace tiles {
     // The address moved. `fresh` mounts every page again (a switch of chain); `again` (Back, Forward, a resize) leaves a page
     // drawn alone where the log puts it rather than at its top. Answers the pages drawn anew.
     readonly go: (to: string, fresh: boolean, again: boolean) => Promise<readonly HTMLElement[]>
-    // Once no move of the address is in flight, `tell` the machine something, and draw what it answers. Answers where the
+    // Once no move of the address is in flight, `tell` the circuit something, and draw what it answers. Answers where the
     // pinned leaf stands in the tree drawn.
     readonly settle: (tell: () => void) => Promise<Pinned<L>>
     // Resolves once no move of the address is in flight: a press reads the drawing it acts on after it.
@@ -130,7 +130,7 @@ export namespace tiles {
   type Want = { readonly key: string; readonly rect: Area; readonly drew: string; readonly make: () => HTMLElement; readonly fill: (e: HTMLElement) => void }
 
   // Nothing drawn yet; the tiles of an address; or a page that could not load, drawn alone until the address moves.
-  type State<M> = { readonly type: "Waiting" } | { readonly type: "Tiles"; readonly address: string; readonly machine: M } | { readonly type: "Failed" }
+  type State<M> = { readonly type: "Waiting" } | { readonly type: "Tiles"; readonly address: string; readonly circuit: M } | { readonly type: "Failed" }
 
   // What the host tells `tiles::running_kept` of a page it runs, and what it gets back, as in `crates/tiles/src/running.rs`.
   type Running = { readonly type: "Waiting" } | { readonly type: "Mounted"; readonly key: number; readonly page: string; readonly seen: number }
@@ -168,12 +168,12 @@ export namespace tiles {
 
   const rem = (): number => parseFloat(getComputedStyle(document.documentElement).fontSize)
 
-  export const install = <L, M extends Machine<L>>(view: HTMLElement, layers: HTMLElement, spec: Spec<L, M>): Host<L> => {
+  export const install = <L, M extends Circuit<L>>(view: HTMLElement, layers: HTMLElement, spec: Spec<L, M>): Host<L> => {
     const { moved, release, links, words } = spec
     let live: Tile<L>[] = []
     let drawing: Drawing<L> | null = null
     let room: Room = { w: 0, h: 0 }
-    // The machine, made at the first address, which every other act on it follows.
+    // The circuit, made at the first address, which every other act on it follows.
     let opening: (url: string) => void = () => {}
     const opened: Promise<M> = new Promise<string>(done => (opening = done)).then(url => spec.start(url, roomOf()))
     let state: State<M> = { type: "Waiting" }
@@ -528,7 +528,7 @@ export namespace tiles {
       return { drawn, hidden, gone }
     }
 
-    // Whether the latest go is in flight, and who waits for it to end: the machine is told only between gos, so a go
+    // Whether the latest go is in flight, and who waits for it to end: the circuit is told only between gos, so a go
     // commits the tree it arranged. A go a later one took over is waited for by nobody.
     let goes = 0
     let going = false
@@ -548,7 +548,7 @@ export namespace tiles {
       }
     }
 
-    // The machine was told something: once no go is in flight, the same pages are drawn again in place, or the address is
+    // The circuit was told something: once no go is in flight, the same pages are drawn again in place, or the address is
     // shown drawn anew where a pinned leaf comes or goes. Answers where the pinned leaf stands in that tree.
     const settle = async (told: () => void): Promise<Pinned<L>> => {
       await idle()
@@ -574,7 +574,7 @@ export namespace tiles {
       if (state.type === "Failed") view.replaceChildren()
       m.changed(url)
       if (turn !== latest) return []
-      state = { type: "Tiles", address: url, machine: m }
+      state = { type: "Tiles", address: url, circuit: m }
       m.room(roomOf())
       spec.arrived(m)
       moved()

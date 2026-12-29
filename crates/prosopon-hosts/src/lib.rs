@@ -31,7 +31,7 @@ impl Named for Pane {
 pub type Panes = Stack<Pane, 2>;
 
 #[cfg(target_arch = "wasm32")]
-viewtree::export_machine!(Stacking = Panes);
+viewtree::export_circuit!(Stacking = Panes);
 
 #[cfg(target_arch = "wasm32")]
-viewtree::export_machine!(Settling = components::Settle, shown(at: u64));
+viewtree::export_circuit!(Settling = components::Settle, shown(at: u64));

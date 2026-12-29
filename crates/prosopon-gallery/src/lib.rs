@@ -315,4 +315,4 @@ viewtree::export_element!(GalleryPage = Gallery);
 viewtree::export_element!(SheetsPage = Sheets);
 
 #[cfg(target_arch = "wasm32")]
-viewtree::export_machine!(GallerySheets = Panes);
+viewtree::export_circuit!(GallerySheets = Panes);

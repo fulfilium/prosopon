@@ -1,5 +1,5 @@
 // A field of Typst source in the page: a textarea over its shaded copy, the completions at the caret, what the caret is on,
-// and the last page that compiled. The machine (`crates/sourcefield`) decides what is shown; this host hands it what the
+// and the last page that compiled. The circuit (`crates/sourcefield`) decides what is shown; this host hands it what the
 // reader does and what the worker answers, and performs the effects it returns. The worker is the page's (`sourcework.ts`, `away.ts`).
 
 import type { SourceAnswer, SourceAsk, SourceEffect, SourceEvent, SourceKey, SourceReading, SourceStep } from "../wire/generated/sourcefield"
@@ -7,14 +7,14 @@ import grow from "./grow"
 import names from "./names"
 
 export namespace sourcefield {
-  // The class `viewtree::export_machine!` makes of `sourcefield::SourceField`.
-  export type Machine = { reading(): string; step(event: string): string; free(): void }
+  // The class `viewtree::export_circuit!` makes of `sourcefield::SourceField`.
+  export type Circuit = { reading(): string; step(event: string): string; free(): void }
 
   // Answers an ask. It always answers: a worker that is slow or broken answers `Unanswered`.
   export type Worker = (ask: SourceAsk) => Promise<SourceAnswer>
 
   export type Options = {
-    readonly machine: Machine
+    readonly circuit: Circuit
     readonly worker: Worker
     readonly source: string
     // Draws the last page that compiled into `into`. The default is a sandboxed frame that runs no script.
@@ -47,7 +47,7 @@ export namespace sourcefield {
   }
 
   // Builds the field into `root` and returns what stops it.
-  export const mount = (root: HTMLElement, { machine, worker, source, preview = framed }: Options): (() => void) => {
+  export const mount = (root: HTMLElement, { circuit, worker, source, preview = framed }: Options): (() => void) => {
     const shade = el("pre", "sourcefield-shade", { "aria-hidden": "true" })
     const text = el("textarea", "sourcefield-text", { "data-most": "12", spellcheck: "false", autocapitalize: "off", "aria-label": "Typst source", "aria-autocomplete": "list" })
     const menu = el("ul", "sourcefield-menu", { role: "listbox", "aria-label": "Completions" })
@@ -113,12 +113,12 @@ export namespace sourcefield {
 
     const send = (event: SourceEvent): void => {
       if (!live) return
-      const step: SourceStep = JSON.parse(machine.step(JSON.stringify(event)))
+      const step: SourceStep = JSON.parse(circuit.step(JSON.stringify(event)))
       if (step.reading !== null) draw(step.reading)
       step.effects.forEach(perform)
     }
 
-    // The machine keeps one compile out at a time, so the answers come back in the order they were asked.
+    // The circuit keeps one compile out at a time, so the answers come back in the order they were asked.
     const answer = (ask: SourceAsk): void => void worker(ask).then(answered => send({ type: "Answered", answer: answered }))
 
     const caret = (): number => text.selectionStart
@@ -156,7 +156,7 @@ export namespace sourcefield {
     return () => {
       live = false
       unwatched()
-      machine.free()
+      circuit.free()
     }
   }
 }

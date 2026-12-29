@@ -13,7 +13,7 @@ import scroll from "./scroll"
 import stay from "./stay"
 
 export namespace layers {
-  // The stack the application's wasm exports through `export_machine!`, whose layer names are its own.
+  // The stack the application's wasm exports through `export_circuit!`, whose layer names are its own.
   export type Stack = { step(event: string): string; reading(): string }
 
   export type Spec = {
