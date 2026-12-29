@@ -7,7 +7,8 @@ use std::marker::PhantomData;
 
 use crate::set::{Kind, Member, Operation, Set};
 
-/// A layer of a circuit's table, whatever its kind.
+/// A layer of a circuit's table, whatever its kind. It belongs to the circuit that gave it: a circuit with calls and the
+/// same one [written out](crate::Circuit::written_out) are two.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub struct Id(pub(crate) usize);
 

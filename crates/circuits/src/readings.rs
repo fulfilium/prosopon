@@ -76,6 +76,14 @@ where
     }
 }
 
+/// What [`Circuit::same`] answers: layers of two circuits written out, and these two circuits.
+pub struct Same<S: Set, F: Faces<S>> {
+    pub old: Circuit<S, F>,
+    pub new: Circuit<S, F>,
+    /// Layers of `new`, each with the first layer of `old` that is the same.
+    pub layers: BTreeMap<Id, Id>,
+}
+
 impl<S: Set, F: Faces<S>> Circuit<S, F> {
     /// How many ticks pass before a change of `from` can be heard in `to`, over the ticks of all its clocks in the order in
     /// which they come. On one clock it is the delay of a [`Wiring`](clocked::wiring::Wiring): a `delay` is one tick and
@@ -192,11 +200,11 @@ impl<S: Set, F: Faces<S>> Circuit<S, F> {
     /// A layer is the same as another when the two are written the same way of parts that are the same, so a layer of `new`
     /// that is not here may still have the value of one of `self`.
     ///
-    /// The layers are those of the two circuits [written out](Circuit::written_out), where each call has its own. So a
-    /// layer stays the same when it is moved into a definition.
+    /// A layer stays the same when it is moved into a definition, because the layers are those of the two circuits
+    /// [written out](Circuit::written_out), where each call has its own. The answer has these two circuits.
     ///
     /// ```
-    /// use circuits::{On, delay, numbers::Circuit};
+    /// use circuits::{On, Same, delay, numbers::Circuit};
     /// struct Sound;
     /// impl clocked::Clock for Sound {}
     ///
@@ -206,21 +214,20 @@ impl<S: Set, F: Faces<S>> Circuit<S, F> {
     ///         (count(1.0), count(step))
     ///     })
     /// };
-    /// let (old, new) = (counts(2.0), counts(3.0));
-    /// let same = old.same(&new);
+    /// let Same { old, new, layers } = counts(2.0).same(&counts(3.0));
     /// let outputs: Vec<_> = old.outputs().zip(new.outputs()).collect();
     /// let [((ones, _), (new_ones, _)), (_, (new_steps, _))] = outputs[..] else { panic!() };
-    /// assert_eq!(same.get(&new_ones), Some(&ones));
-    /// assert_eq!(same.get(&new_steps), None);
+    /// assert_eq!(layers.get(&new_ones), Some(&ones));
+    /// assert_eq!(layers.get(&new_steps), None);
     /// ```
     #[must_use]
-    pub fn same(&self, new: &Self) -> BTreeMap<Id, Id> {
+    pub fn same(&self, new: &Self) -> Same<S, F> {
         let (old, new) = (self.written_out(), new.written_out());
-        let (old, new) = (&old.definition.table.nodes, &new.definition.table.nodes);
-        let olds = old.len();
-        let moved = new.iter();
-        let moved = moved.map(|node| node.moved(&|part| Id(olds + part.0)));
-        let nodes: Vec<Node<S>> = old.iter().cloned().chain(moved).collect();
+        let olds = old.layers().count();
+        let moved = new.layers();
+        let moved = moved.map(|(_, node)| node.moved(&|part| Id(olds + part.0)));
+        let kept = old.layers().map(|(_, node)| node.clone());
+        let nodes: Vec<Node<S>> = kept.chain(moved).collect();
         // A class is called by its first layer.
         let classes = closed(&nodes, Id(0), || {
             let mut firsts = HashMap::new();
@@ -232,9 +239,10 @@ impl<S: Set, F: Faces<S>> Circuit<S, F> {
             }
         });
         let of_new = classes[olds..].iter().enumerate();
-        of_new
+        let layers = of_new
             .filter(|(_, class)| class.0 < olds)
             .map(|(at, class)| (Id(at), *class))
-            .collect()
+            .collect();
+        Same { old, new, layers }
     }
 }

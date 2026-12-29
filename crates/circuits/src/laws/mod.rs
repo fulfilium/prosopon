@@ -210,7 +210,10 @@ fn is_the_same_with_copies<S: Grows>(
     let circuit = grow::two::<S>(&mut tape, Calls::Kept);
     let written = circuit.written_out();
     let (with_copies, went) = with_copies(&written, repeated(&written, &mut tape));
-    let (classes, copies) = (circuit.same(&circuit), circuit.same(&with_copies));
+    let (classes, copies) = (
+        circuit.same(&circuit).layers,
+        circuit.same(&with_copies).layers,
+    );
     prop_assert_eq!(
         copies.len(),
         with_copies.layers().count(),
@@ -404,11 +407,12 @@ fn what_is_the_same_has_the_same_value<S: Grows>(
     let (old, new) = changed::<S>(tape);
     let clocks = clocks(order);
     let (heard, heard_new) = (history(&old, order, ports), history(&new, order, ports));
-    prop_assert_eq!(old.same(&old).len(), old.written_out().layers().count());
+    let own = old.same(&old);
+    prop_assert_eq!(own.layers.len(), own.old.layers().count());
     for (of, heard_of) in [(&old, &heard), (&new, &heard_new)] {
-        let written = of.written_out();
-        for (id, first) in old.same(of) {
-            for at in ticks(&clocks, written.layer(id).clock) {
+        let same = old.same(of);
+        for (id, first) in same.layers {
+            for at in ticks(&clocks, same.new.layer(id).clock) {
                 prop_assert_eq!(
                     &heard_of[at].rows[id.0],
                     &heard[at].rows[first.0],
@@ -649,10 +653,10 @@ fn the_random_circuits_branch_cross_loop_and_call<S: Grows>() {
                 && changes(id)
         });
         let (_, new) = changed::<S>(&tape);
-        let still = circuit.same(&new);
-        let new = new.written_out();
-        let delays = new.layers().filter(|(_, node)| node.is_cut());
-        let (kept, lost): (Vec<_>, Vec<_>) = delays.partition(|(id, _)| still.contains_key(id));
+        let alike = circuit.same(&new);
+        let delays = alike.new.layers().filter(|(_, node)| node.is_cut());
+        let (kept, lost): (Vec<_>, Vec<_>) =
+            delays.partition(|(id, _)| alike.layers.contains_key(id));
         split += usize::from(!kept.is_empty() && !lost.is_empty());
         back +=
             some(&|id, shape| matches!(shape, Shape::Earlier(_)) && comes_back(id) && changes(id));

@@ -32,7 +32,7 @@ mod text;
 
 pub use circuit::{Circuit, ClockName, Face, Faces, Node, On, Values};
 pub use layer::{All, At, Id};
-pub use readings::{Counted, Counts};
+pub use readings::{Counted, Counts, Same};
 pub use rewrite::TwoClocks;
 pub use run::{Does, Here, Run, Runs};
 pub use set::{Kind, Operation, Set};
