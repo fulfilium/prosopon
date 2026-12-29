@@ -1,6 +1,7 @@
 //! Numbers as the set of a circuit: `f32` and `f64`, with `+ - * /`, [`sqrt`](Signal::sqrt), [`sum`](Signal::sum) and
 //! comparisons, and what goes from one to the other. The names here are those of the crate with this set in them.
 
+mod coded;
 mod exponent;
 pub(crate) mod operations;
 
