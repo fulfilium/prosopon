@@ -2,8 +2,9 @@
 
 What a machine of `clocked` does is Rust today, and only the compiler sees it. This note gives it a syntax, so that one definition can
 be run, drawn, counted, changed and compiled for another target. `crates/circuits` has the syntax, the signals in Rust that
-write it, its text, its run, and starting again. The other readings, the compiler and the page are not built. §7 says what is
-tested there and what only a trial outside this repository tried.
+write it, its text, its run, starting again, the delay from an input, the work of a tick, and which layers of a changed
+circuit are still the same. The compiler and the page are not built. §7 says what is tested there and what only a trial
+outside this repository tried.
 
 ```text
 string(cos, sin, kick) -> out
@@ -131,13 +132,13 @@ This is the text that `crates/circuits` writes for the hammer with its string, a
 
 ```text
 key(cos[8], sin[8], touch[8], mass: f64, root: f64, half: f64, give: f64, second: f64, strike: f64) -> out
-  v[n]    = delay 0 (turn[n] + touch[n] * narrow(blow))
+  v[n]    = delay 0 (turn[n] + touch[n] * narrow(if flies then push else 0))
   hit[n]  = delay 0 s[n] - 0.001 * delay 0 out
   turn[n] = v[n] * cos[n] - hit[n] * sin[n]
   s[n]    = v[n] * sin[n] + hit[n] * cos[n]
   struck  = strike > 0
   flies   = if struck then true else delay false (if flies then pressed > -0.002 else false)
-  speed   = (if struck then strike else delay 0 left) - 9.81 * second
+  speed   = (if struck then strike else delay 0 (if flies then speed - push / mass else 0)) - 9.81 * second
   deep    = if struck then 0 else delay 0 pressed
   wound   = if struck then 0 else delay 0 winding
   closing = speed - wide(sum n: touch[n] * turn[n])
@@ -150,9 +151,9 @@ key(cos[8], sin[8], touch[8], mass: f64, root: f64, half: f64, give: f64, second
   part    = (m - 1) / (m + 1)
   q       = part * part
   series  = (((((((((((0 * q + 0.043478260869565216) * q + 0.047619047619047616) * q + 0.05263157894736842) * q + 0.058823529411764705) * q + 0.06666666666666667) * q + 0.07692307692307693) * q + 0.09090909090909091) * q + 0.1111111111111111) * q + 0.14285714285714285) * q + 0.2) * q + 0.3333333333333333) * q + 1
-  x       = half * ((if above then exponent(middle) + 1 else exponent(middle)) * 0.6931471805599453 + 2 * part * series)
-  whole   = floor(x / 0.6931471805599453 + 0.5)
-  r       = x - whole * 0.6931471805599453
+  raised  = half * ((if above then exponent(middle) + 1 else exponent(middle)) * 0.6931471805599453 + 2 * part * series)
+  whole   = floor(raised / 0.6931471805599453 + 0.5)
+  r       = raised - whole * 0.6931471805599453
   series2 = 1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + 1 * r / 13) * r / 12) * r / 11) * r / 10) * r / 9) * r / 8) * r / 7) * r / 6) * r / 5) * r / 4) * r / 3) * r / 2) * r / 1
   stiff   = if touches then root * scale(series2, whole) else 0
   slope   = 0.5 * stiff * stiff * second + 0.15 * stiff * wound
@@ -162,14 +163,35 @@ key(cos[8], sin[8], touch[8], mass: f64, root: f64, half: f64, give: f64, second
   wind    = wound + stiff * second * mean
   winding = if flies then (if touches then (if wind > 0 then wind else 0) else 0) else 0
   pressed = if flies then deep + second * mean else 0
-  left    = if flies then speed - push / mass else 0
-  blow    = if flies then push else 0
   out     = sum n: s[n]
 ```
 
 In Rust it is a function for the key, which has the string, and one each for `hammer`, `power`, `exp`, `ln` and `positive`, with
 the operations of §5. A call leaves no equation of its own, so the text has what they do where they are used. The two series
 are written by a `fold`.
+
+`strike` is heard in `out` after one tick, and `cos` in the same tick, by `Circuit::delay`. A tick takes 237 operations, by
+`Circuit::work`. A bank of eight counts eight for each of its equations, and both sides of an `if` count.
+
+**When a name is worth writing.** A signal that is used once and has no name is written where it is used, and the text
+calls a signal that is used twice `x`, or `x2`, when nobody named it. So a name is worth writing in two places: where a
+signal is used more than once, and where its definition would hide the equation that uses it, as `series` would hide
+`stiff`. What the hammer puts out and what is left of its speed have no name in the text above, because the two equations
+that use them read as well without.
+
+**How it is said once.** The names are those of Rust's own `let`:
+
+```rust
+named! {
+    let part = (m - 1.0) / (m + 1.0);
+    let q = part * part;
+}
+```
+
+is `let part = ((m - 1.0) / (m + 1.0)).named("part");` and the same for `q`. It takes `let name = signal;` and nothing else,
+so an author has no new syntax to learn. A `let` outside it stays without a name. It costs one thing: rustfmt does not format
+what is inside. Two other ways were weighed. `named!(q)` on a line after the `let` says the name twice again. An attribute on the
+function that names every `let` is a rule that the line does not show, and it names what the text does not need.
 
 The circuit gives each of 48,000 samples as the looper's Rust does, with four strikes, one of them while the hammer still
 flew (`crates/circuits/tests/hammer`). In that Rust the three numbers of the hammer exist only while it flies. Here they are
@@ -188,14 +210,17 @@ Each value is compared bit for bit. These are tests of `crates/circuits`, and `c
 | a circuit started again is a new one that hears its inputs from there | 500 random circuits on one clock |
 | the circuit of §6 is the looper's hammer on a group of eight modes, and its text is the one above | 48,000 samples |
 
-One more test counts how many random circuits choose, cross and loop, because a circuit that does none of these proves little.
+| a change of one input from some tick on is not heard in a layer before that tick and the layer's delay from the input | the circuits on two clocks |
+| what `Circuit::same` pairs has the same value at each tick, also within one circuit | the circuits on two clocks, each beside itself with one equation changed to a number or a truth |
+
+One more test counts how many random circuits choose, cross and loop, and in how many the change of one equation parts some
+delays and leaves others the same, because a circuit that does none of these proves little.
 
 These were only tried, outside this repository:
 
 | Law | Tried on |
 |---|---|
 | a circuit compiled to WebAssembly is the machine in Rust | the string above: a module of 99 bytes, 48,000 samples |
-| a delay that §8 calls the same in two circuits has the same value in both | 4,000 random circuits, each with one equation changed |
 | a string at rest that hears 0 stays at rest, up to the sign of a zero | 200,000 pairs of finite factors |
 
 Not tried: places in a compiled circuit, places inside places, a box, the check of §4 by a circuit, and the speed of any of it.
@@ -209,12 +234,15 @@ more than that. A new tool is a new algebra and touches no other.
 
 **Two readings close the loops after the fold.** Both go on until nothing changes, and it is one function.
 
-- **The delay from an input** is the shortest way through the cut delays, in the (min, +) of `Wiring`.
+- **The delay from an input** is the shortest way through the cut delays, in the (min, +) of `Wiring`. A `delay` counts one tick
+  and a `latest` counts one, over the ticks of all the clocks in the order in which they come. On one clock that is the
+  delay of `Wiring`.
 - **Which delays are the same.** A delay in a loop is a part of its own definition. So begin with all delays that have the
   same clock and first value as one class, and part those whose next values are written differently when each delay is
-  called by its class. What is left together has the same value at each tick. A hash is taken of the classes. A `latest` is
+  called by its class. What is left together has the same value at each tick. A `latest` is
   kept from tick to tick too, so it has a class as a delay has, and the class also holds the clock that it reads: two
-  crossings with the same first value that read two clocks begin apart.
+  crossings with the same first value that read two clocks begin apart. The other layers get a class in the same way, from
+  the classes of their parts, and an input is the same as itself alone.
 
 **The same number means the same bits.** `-0` and `0` are two first values and two numbers in an equation, though `<` cannot
 tell them apart: `1 / x` can. A NaN is the same as each other NaN, since its bits are not promised.
@@ -242,7 +270,7 @@ What follows:
   description.
 - **`derive(Part)` gives equations whose parts are boxes.** A page's circuit hears events and holds values that are not
   numbers, so it stays a box, and turning a page into a machine of `clocked` need not wait for this language.
-- **Names mean nothing to the circuit and much to its reader.** The hash leaves them out. The text and the diagram keep them,
+- **Names mean nothing to the circuit and much to its reader.** `Circuit::same` does not read them. The text and the diagram keep them,
   to group what is shown.
 
 **Changing a circuit while it runs.** State goes with a definition and not with a name. A delay of the new circuit that is in

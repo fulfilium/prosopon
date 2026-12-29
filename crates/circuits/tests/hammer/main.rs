@@ -2,7 +2,8 @@
 
 mod rust;
 
-use circuits::{Circuit, On, Sheet, Signal, choose, delay};
+use circuits::{Circuit, On, Sheet, Signal, choose, delay, named};
+use clocked::wiring::Delay;
 use clocked::{Clock, Runner};
 use sha2::{Digest, Sha256};
 
@@ -15,29 +16,34 @@ type Bank<'p> = Signal<'p, Sound, f32, 8>;
 const LN_2: f64 = std::f64::consts::LN_2;
 
 fn exp(x: Wide<'_>) -> Wide<'_> {
-    let whole = (x / LN_2 + 0.5).floor().named("whole");
-    let r = (x - whole * LN_2).named("r");
-    let series = (1..=12)
-        .rev()
-        .fold(1.0 + 1.0 * r / 13.0, |y, n| 1.0 + y * r / f64::from(n));
-    series.named("series").scale(whole)
+    named! {
+        let whole = (x / LN_2 + 0.5).floor();
+        let r = x - whole * LN_2;
+        let series = (1..=12).rev().fold(1.0 + 1.0 * r / 13.0, |y, n| 1.0 + y * r / f64::from(n));
+    }
+    series.scale(whole)
 }
 
 fn ln(x: Wide<'_>) -> Wide<'_> {
-    let near = x.scale(0.0 - x.exponent()).named("near");
-    let above = near.above(std::f64::consts::SQRT_2).named("above");
-    let m = choose(above, near / 2.0, near).named("m");
+    named! {
+        let near = x.scale(0.0 - x.exponent());
+        let above = near.above(std::f64::consts::SQRT_2);
+        let m = choose(above, near / 2.0, near);
+        let part = (m - 1.0) / (m + 1.0);
+        let q = part * part;
+        let series = (0..11)
+            .rev()
+            .fold(0.0 * q + 1.0 / 23.0, |y, n| y * q + 1.0 / f64::from(2 * n + 1));
+    }
     let whole = choose(above, x.exponent() + 1.0, x.exponent());
-    let part = ((m - 1.0) / (m + 1.0)).named("part");
-    let q = (part * part).named("q");
-    let series = (0..11).rev().fold(0.0 * q + 1.0 / 23.0, |y, n| {
-        y * q + 1.0 / f64::from(2 * n + 1)
-    });
-    whole * LN_2 + 2.0 * part * series.named("series")
+    whole * LN_2 + 2.0 * part * series
 }
 
 fn power<'p>(x: Wide<'p>, y: Wide<'p>) -> Wide<'p> {
-    exp((y * ln(x)).named("x"))
+    named! {
+        let raised = y * ln(x);
+    }
+    exp(raised)
 }
 
 fn positive(x: Wide<'_>) -> Wide<'_> {
@@ -62,40 +68,33 @@ fn hammer<'p>(p: Sheet<'p>, felt: Felt<'p>, strike: Wide<'p>, string: Wide<'p>) 
         give,
         second,
     } = felt;
-    let struck = strike.above(0.0).named("struck");
+    named! {
+        let struck = strike.above(0.0);
+    }
     p.feedback(
         (delay(false), delay(0.0), delay(0.0), delay(0.0)),
         |(flew, left, pressed, winding)| {
-            let flies = choose(struck, true, flew).named("flies");
-            let speed = (choose(struck, strike, left) - 9.81 * second).named("speed");
-            let deep = choose(struck, 0.0, pressed).named("deep");
-            let wound = choose(struck, 0.0, winding).named("wound");
-            let closing = (speed - string).named("closing");
-            let moved = (1.0 / mass + give).named("moved");
-            let middle = (deep + 0.5 * second * closing).named("middle");
-            let touches = middle.above(0.0).named("touches");
-            let stiff = choose(touches, root * power(middle, half), 0.0).named("stiff");
-            let slope = (0.5 * stiff * stiff * second + 0.15 * stiff * wound).named("slope");
-            let force = ((stiff * wound + slope * closing) / (1.0 + 0.5 * moved * second * slope))
-                .named("force");
-            let push = choose(force.above(0.0), force * second, 0.0).named("push");
-            let mean = (closing - 0.5 * moved * push).named("mean");
-            let winding = choose(
-                flies,
-                choose(
-                    touches,
-                    positive((wound + stiff * second * mean).named("wind")),
-                    0.0,
-                ),
-                0.0,
-            );
-            let pressed = choose(flies, deep + second * mean, 0.0).named("pressed");
-            let left = choose(flies, speed - push / mass, 0.0).named("left");
+            named! {
+                let flies = choose(struck, true, flew);
+                let speed = choose(struck, strike, left) - 9.81 * second;
+                let deep = choose(struck, 0.0, pressed);
+                let wound = choose(struck, 0.0, winding);
+                let closing = speed - string;
+                let moved = 1.0 / mass + give;
+                let middle = deep + 0.5 * second * closing;
+                let touches = middle.above(0.0);
+                let stiff = choose(touches, root * power(middle, half), 0.0);
+                let slope = 0.5 * stiff * stiff * second + 0.15 * stiff * wound;
+                let force = (stiff * wound + slope * closing) / (1.0 + 0.5 * moved * second * slope);
+                let push = choose(force.above(0.0), force * second, 0.0);
+                let mean = closing - 0.5 * moved * push;
+                let wind = wound + stiff * second * mean;
+                let winding = choose(flies, choose(touches, positive(wind), 0.0), 0.0);
+                let pressed = choose(flies, deep + second * mean, 0.0);
+            }
+            let left = choose(flies, speed - push / mass, 0.0);
             let flew = choose(flies, pressed.above(-0.002), false);
-            (
-                (flew, left, pressed, winding.named("winding")),
-                choose(flies, push, 0.0),
-            )
+            ((flew, left, pressed, winding), choose(flies, push, 0.0))
         },
     )
 }
@@ -107,11 +106,13 @@ fn key<'p>(
     strike: Wide<'p>,
 ) -> Signal<'p, Sound, f32> {
     p.feedback((delay(0.0), delay(0.0), delay(0.0_f32)), |(v, s, out)| {
-        let v = v.named("v");
-        let hit = (s - (0.001 * out).each()).named("hit");
-        let turn = (v * cos - hit * sin).named("turn");
-        let s = (v * sin + hit * cos).named("s");
-        let blow = hammer(p, felt, strike, (touch * turn).sum().wide()).named("blow");
+        named! {
+            let v = v;
+            let hit = s - (0.001 * out).each();
+            let turn = v * cos - hit * sin;
+            let s = v * sin + hit * cos;
+        }
+        let blow = hammer(p, felt, strike, (touch * turn).sum().wide());
         let out = s.sum();
         ((turn + touch * blow.narrow().each(), s, out), out)
     })
@@ -179,4 +180,19 @@ fn the_text_of_the_key_is_the_equations_of_the_note() {
         .find(|text| text.starts_with("key("))
         .and_then(|text| text.split("```").next());
     assert_eq!(text, Some(circuit().to_string().as_str()));
+}
+
+#[test]
+fn the_delays_and_the_work_of_the_key_are_those_of_the_note() {
+    let circuit = circuit();
+    for (out, _) in circuit.outputs() {
+        for (input, name) in circuit.inputs() {
+            let ticks = match name {
+                "cos" | "sin" => 0,
+                _ => 1,
+            };
+            assert_eq!(circuit.delay(input, out), Delay::After(ticks), "{name}");
+        }
+    }
+    assert_eq!(circuit.work::<Sound, _>(), 237);
 }

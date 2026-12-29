@@ -206,7 +206,7 @@ impl<C: Clock, K: Kind, const N: usize> Signal<'_, C, K, N> {
         self.at
     }
 
-    /// The same signal, which the text calls `name`.
+    /// The same signal, which the text calls `name`. [`named!`](crate::named) says the name of a variable once.
     #[must_use]
     pub fn named(self, name: &str) -> Self {
         self.sheet
@@ -293,6 +293,28 @@ impl<'p, C: Clock, const N: usize> Signal<'p, C, f64, N> {
         self.sheet
             .write(Layer::Wide(Wide::Scale(self.at, n.on(self.sheet).at)))
     }
+}
+
+/// Each `let` in it, with the name of its variable as the name in the text.
+///
+/// ```
+/// use circuits::{Circuit, On, named};
+/// struct Sound;
+/// impl clocked::Clock for Sound {}
+///
+/// let square = Circuit::<On<Sound, f32, f32>>::new("square", ("x", "out"), |_, x| {
+///     named! {
+///         let more = x + 1.0;
+///     }
+///     more * more
+/// });
+/// assert_eq!(square.to_string(), "square(x) -> out\n  more = x + 1\n  out  = more * more\n");
+/// ```
+#[macro_export]
+macro_rules! named {
+    ($(let $name:ident = $signal:expr;)+) => {
+        $(let $name = $signal.named(stringify!($name));)+
+    };
 }
 
 macro_rules! operator {
