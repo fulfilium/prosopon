@@ -998,7 +998,7 @@ textarea.field-input {
   border-radius: var(--r-control);
 }
 
-/* A control whose press waits for its answer (the host sets `aria-busy`). It takes no press. A wait that
+/* A control whose press waits for its answer (the host sets `aria-busy`; a message being written says its own, below). It takes no press. A wait that
    passes 300 ms dims it, hides its label and shows a spinner; an answer sooner removes the mark before any of
    that shows. The spinner is a ring of `currentColor` with a quarter masked away, so it holds no colour. */
 [aria-busy="true"] {
@@ -2850,6 +2850,52 @@ body:has(#view.tiled) {
   white-space: pre-wrap;
   text-wrap: pretty;
   unicode-bidi: plaintext; /* a message reads in its own direction, whichever way the page runs */
+}
+
+/* Parts and not words (`Bubble::Drawn`): each sets its own lines, and what is wider than the bubble scrolls in it. */
+.bubble.drawn {
+  overflow-x: auto;
+  overflow-wrap: break-word;
+  white-space: normal;
+}
+
+.bubble.drawn > :first-child {
+  margin-top: 0;
+}
+
+.bubble.drawn > :last-child {
+  margin-bottom: 0;
+}
+
+.bubble.drawn :is(img, video) {
+  max-width: 100%;
+  height: auto;
+}
+
+.bubble.drawn pre {
+  overflow-x: auto;
+}
+
+/* The parts of one message stand together. */
+.bubble.drawn > .layout-column {
+  gap: var(--s-with);
+}
+
+/* One that is still being written (`Bubble::Growing`): its parts can be read and pressed, and the ring stands under them. */
+.bubble[aria-busy="true"] {
+  pointer-events: auto;
+  cursor: auto;
+  animation: none;
+}
+
+.bubble.drawn[aria-busy="true"]::before {
+  content: none;
+}
+
+.bubble.drawn[aria-busy="true"]::after {
+  position: static;
+  display: block;
+  margin: var(--s-near) 0;
 }
 
 .mine > .bubble {

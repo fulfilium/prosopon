@@ -185,13 +185,16 @@ where it stands; a page that opens does not, and what a person removed is gone a
   stands inside it. What does not fit yet (`Said::Unfit`) is said once the person has left the field, in room that is kept
   while they type; what was refused (`Said::Refused`) is said at once. Both have a sign. An `entry` is a field with the
   button that takes it away. A card has no edge. Between two rows stands a hairline, or space.
-- **A talk** is a sequence of messages: who, when, and in which words. What stands over a
+- **A talk** is a sequence of messages: who, when, and what is said, in words or in parts of any kind. What stands over a
   message follows from the message before it: its time, where an hour or more lies between them, and who says it, there
   and where another person begins. So a message that comes changes no time and no name but its own and those of the one after it. What the person said stands at the end side on `chosen`, and what others said at the start side on `fill`;
   the first bubble of a person has one small corner at that side. A name stands over a run only when more than one other
   person writes, and a screen reader hears it always. How far the person's own words have got ("Not saved yet", "With them")
   stands once, under the last message it holds for. When it goes from one message to the next, the messages above close up by its
   line. That is an answer to what the person wrote, so it does not wait (`Program::unanswered`).
+  None of this reads what is said. Parts stand in the same bubble as words do, closer together than on a page. Its acts
+  stand at its foot, inside it, because they are about what is said. A message that is still being written has the ring of a wait under its last
+  line; the ring goes when it is whole, and what is there already can be read and pressed.
 - **A talk keeps its end in sight.** A page with one talk opens at its end. While the end is in view, it is the place the
   reader holds: it stays where it is on the glass when a message comes, the keyboard opens or the text gets larger. A reader who
   has scrolled up holds what they read, and is told "1 new". What the person sends shows the end from anywhere in the talk,

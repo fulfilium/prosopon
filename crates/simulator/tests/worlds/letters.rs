@@ -164,7 +164,7 @@ impl Reads for Relay {
                 By::Other(said.by.name().to_owned())
             },
             at: Moment(said.at),
-            words: said.words.clone(),
+            said: said.words.clone(),
         };
         facts.iter().map(message).collect()
     }
