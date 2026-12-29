@@ -125,11 +125,14 @@ revision it read is, and the older model then drops the answer. So when an answe
 made changes the rows of the model now, and leaves those of the older one as they were or does only a
 part to them, the page shows the model now, with all that waited. An answer that leaves the rows of the
 model now as they were lets in nothing: a refusal in words, which stands outside the lists and shows at
-once, or an answer that is the same as what waits already. A message that answers a write the model sealed
+once, or an answer that is the same as what waits already. A reading that answers a write the model sealed
 is different, because what else it brings is nobody's answer: only the model takes it, the rows that it
 rewrote are drawn at once as the model now has them, where they stand, and the rows that it brings wait as
-those of any reading do. A row that the same message changes for another reason shows at once with them,
-because `Program::unanswered` names writes and not the rows that they stand on. A message that says what a row becomes means the same to both models. One that says "the
+those of any reading do. A rewritten row stays as that message left it until a step of the person's changes it,
+so what a later reading does to it waits too. A row that the same message changes for another reason shows at
+once with them, because `Program::unanswered` names writes and not the rows that they stand on: so a row that
+reads differently below a new one, as a talk's message does where its time stands over the one before, changes
+while the new row waits. A message that says what a row becomes means the same to both models. One that says "the
 other way round" does not, once the model has turned the row, so write the first kind.
 `Effect::Focus` and `Effect::Scroll` act on the page as it stands, which may hold older lists.
 

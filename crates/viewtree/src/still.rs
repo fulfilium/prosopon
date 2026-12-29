@@ -18,6 +18,8 @@
 //! row that comes in front of the rows in view would move them, and waits.
 //!
 //! What waits is lists. The rest of the page, such as a line at its foot, is of the model now in any case ([`hold`]).
+//! So is a row that an answer to a write of the person's rewrote, as that answer left it
+//! ([`Runtime::hear`](crate::Runtime::hear)).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -179,18 +181,33 @@ pub(crate) fn rewritten<M: Clone>(was: &Node<M>, now: &Node<M>) -> BTreeSet<Path
     was.map(|(path, _)| path).collect()
 }
 
-/// `older` with each row of `told` as `newest` draws it, in the place where `older` has it. A row that `newest` lacks
-/// stays as `older` draws it.
-pub(crate) fn retold<M: Clone>(older: Node<M>, newest: &Node<M>, told: &BTreeSet<Path>) -> Node<M> {
-    if told.is_empty() {
-        return older;
+/// Rows as they read when an answer to a write of the person's rewrote them: what a page draws of them while it waits.
+pub(crate) type Kept<M> = BTreeMap<Path, Node<M>>;
+
+/// Keeps each row of `anew` as `newest` draws it. A row that `newest` lacks is kept no longer.
+pub(crate) fn keep<M: Clone>(kept: &mut Kept<M>, newest: &Node<M>, anew: &BTreeSet<Path>) {
+    if anew.is_empty() {
+        return;
     }
     let newest = rows(newest);
-    let newest = newest.into_iter().filter(|(path, _)| told.contains(path));
-    retell(&older, &newest.collect(), &mut Vec::new())
+    let newest = by_path(&newest);
+    for path in anew {
+        match newest.get(path) {
+            Some(&row) => kept.insert(path.clone(), row.clone()),
+            None => kept.remove(path),
+        };
+    }
 }
 
-fn retell<M: Clone>(node: &Node<M>, told: &BTreeMap<Path, &Node<M>>, at: &mut Path) -> Node<M> {
+/// `older` with each row that is in `kept` as it is kept, in the place where `older` has it.
+pub(crate) fn retold<M: Clone>(older: Node<M>, kept: &Kept<M>) -> Node<M> {
+    if kept.is_empty() {
+        return older;
+    }
+    retell(&older, kept, &mut Vec::new())
+}
+
+fn retell<M: Clone>(node: &Node<M>, told: &Kept<M>, at: &mut Path) -> Node<M> {
     if !has_list(node) {
         return node.clone();
     }
@@ -208,7 +225,7 @@ fn retell<M: Clone>(node: &Node<M>, told: &BTreeMap<Path, &Node<M>>, at: &mut Pa
                         match keying {
                             Keying::Rows => {
                                 if let Some(row) = told.get(at) {
-                                    *kid = (*row).clone();
+                                    *kid = row.clone();
                                 }
                             }
                             Keying::Named => *kid = retell(kid, told, at),

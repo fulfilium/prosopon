@@ -118,9 +118,10 @@ fn page(rows: &BTreeMap<u8, u8>, now: &BTreeMap<u8, u8>) -> Node<Msg> {
     kids.fold(el(Tag::Div), viewtree::node::El::child).node()
 }
 
-/// What a page shows: the rows of the model `seen` and the rest of the model `now`, or all of `seen` where the list is gone.
-fn held(seen: &BTreeMap<u8, u8>, now: &BTreeMap<u8, u8>) -> Node<Msg> {
-    page(seen, if now.is_empty() { seen } else { now })
+/// What a page of the model `seen` shows: its rows as `rows` has them and the rest of the model `now`, or the rest of
+/// `seen` where the list is gone.
+fn held(rows: &BTreeMap<u8, u8>, seen: &BTreeMap<u8, u8>, now: &BTreeMap<u8, u8>) -> Node<Msg> {
+    page(rows, if now.is_empty() { seen } else { now })
 }
 
 /// Whether a page that an answer takes from the first to the second of `page` lacks what it does to the rows of the
@@ -145,16 +146,46 @@ fn rewritten(was: &BTreeMap<u8, u8>, now: &BTreeMap<u8, u8>) -> BTreeSet<u8> {
     was.iter().filter(differs).map(|(&key, _)| key).collect()
 }
 
-/// The rows of a page that is of `seen`, but for the rows `told`, which are of `now` where it has them.
-fn drawn(seen: &BTreeMap<u8, u8>, now: &BTreeMap<u8, u8>, told: &BTreeSet<u8>) -> BTreeMap<u8, u8> {
-    let row = |(&key, count): (&u8, &u8)| {
-        let count = now
-            .get(&key)
-            .filter(|_| told.contains(&key))
-            .unwrap_or(count);
-        (key, *count)
-    };
+/// The rows of a page that is of `seen`, but for the rows `told`, which read as they did when they were told.
+fn drawn(seen: &BTreeMap<u8, u8>, told: &BTreeMap<u8, u8>) -> BTreeMap<u8, u8> {
+    let row = |(&key, &count): (&u8, &u8)| (key, *told.get(&key).unwrap_or(&count));
     seen.iter().map(row).collect()
+}
+
+/// What is told after `step`, which was `whose`, on a page that was of `before` while the model was `was` and is `now`:
+/// an answer to a write tells the rows that it rewrote, and a step of the person's tells anew those of the told that it
+/// changes on their page.
+fn retold(
+    told: &BTreeMap<u8, u8>,
+    step: &Step,
+    whose: Whose,
+    before: &BTreeMap<u8, u8>,
+    [was, now]: [&BTreeMap<u8, u8>; 2],
+) -> BTreeMap<u8, u8> {
+    let anew = match step {
+        Step::Hear(_, Hearing::Reading) if whose == Whose::Person => rewritten(was, now),
+        Step::Press(key) => changed(before, Msg::Press(*key), told),
+        Step::Hear(msg, Hearing::Asked | Hearing::Own | Hearing::Load) => {
+            changed(before, msg.clone(), told)
+        }
+        Step::Hear(_, Hearing::Reading) | Step::Look(..) | Step::Show => BTreeSet::new(),
+    };
+    let mut told = told.clone();
+    for key in anew {
+        match now.get(&key) {
+            Some(&count) => told.insert(key, count),
+            None => told.remove(&key),
+        };
+    }
+    told
+}
+
+/// The told rows that `msg` changes on a page of `before`.
+fn changed(before: &BTreeMap<u8, u8>, msg: Msg, told: &BTreeMap<u8, u8>) -> BTreeSet<u8> {
+    let mut with = before.clone();
+    drop(Rows::update(&mut with, msg));
+    let changed = rewritten(before, &with).into_iter();
+    changed.filter(|key| told.contains_key(key)).collect()
 }
 
 #[derive(Clone, Debug)]
@@ -198,8 +229,8 @@ struct Page {
     dom: Dom,
     subs: Subs<u8, u8>,
     told: Vec<Told>,
-    /// The rows that a reading which answered a write rewrote, while the page is behind.
-    answered: BTreeSet<u8>,
+    /// The rows that answers to writes rewrote, as they read then, while the page is behind.
+    answered: BTreeMap<u8, u8>,
 }
 
 impl Page {
@@ -210,7 +241,7 @@ impl Page {
             dom: Dom::default(),
             subs: Subs::new(),
             told: first.effects,
-            answered: BTreeSet::new(),
+            answered: BTreeMap::new(),
         };
         page.subs.apply(&first.subs);
         page.draw(&first.patches);
@@ -222,16 +253,15 @@ impl Page {
     }
 
     fn rows(&self) -> BTreeMap<u8, u8> {
-        drawn(self.runtime.seen(), self.runtime.model(), &self.answered)
+        drawn(self.runtime.seen(), &self.answered)
     }
 
     /// Whose step it was.
     fn take(&mut self, step: &Step) -> Whose {
-        let was = self.runtime.model().clone();
+        let (before, was) = (self.runtime.seen().clone(), self.runtime.model().clone());
         let whose = self.step(step);
-        if matches!(step, Step::Hear(_, Hearing::Reading)) && whose == Whose::Person {
-            self.answered.extend(rewritten(&was, self.runtime.model()));
-        }
+        let models = [&was, self.runtime.model()];
+        self.answered = retold(&self.answered, step, whose, &before, models);
         if self.runtime.waiting() == 0 {
             self.answered.clear();
         }
@@ -287,7 +317,7 @@ proptest! {
         let mut page = Page::open();
         for step in &steps {
             page.take(step);
-            let seen = held(&page.rows(), page.runtime.model());
+            let seen = held(&page.rows(), page.runtime.seen(), page.runtime.model());
             let now = Rows::view(page.runtime.model());
             prop_assert_eq!(page.dom.page(), fresh(&seen));
             let mut anew = Dom::default();
@@ -314,27 +344,23 @@ proptest! {
         let mut page = Page::open();
         for step in &steps {
             let (before, was) = (page.runtime.seen().clone(), page.runtime.model().clone());
-            let mut told = page.answered.clone();
+            let told = page.answered.clone();
             let mut with = before.clone();
             let whose = page.take(step);
             let now = page.runtime.model();
             let msg = match step {
                 Step::Press(key) => Some(Msg::Press(*key)),
                 Step::Hear(msg, Hearing::Asked | Hearing::Own | Hearing::Load) => Some(msg.clone()),
-                Step::Hear(_, Hearing::Reading) => {
-                    if whose == Whose::Person {
-                        told.extend(rewritten(&was, now));
-                    }
-                    None
-                }
+                Step::Hear(_, Hearing::Reading) => None,
                 Step::Look(..) | Step::Show => continue,
             };
             if let Some(msg) = msg {
                 drop(Rows::update(&mut with, msg));
             }
             let asked = matches!(step, Step::Hear(_, Hearing::Asked));
-            let older = drawn(&before, &was, &told);
-            let newer = drawn(&with, now, &told);
+            let after = retold(&told, step, whose, &before, [&was, now]);
+            let older = drawn(&before, &told);
+            let newer = drawn(&with, &after);
             let dropped = asked && drops([&older, &newer], [&was, now]);
             if let Step::Hear(Msg::Found { of, key }, Hearing::Asked) = step {
                 let brought = was.len() == *of && !was.contains_key(key);
@@ -343,7 +369,7 @@ proptest! {
             if asked && newer == older && now != &was {
                 prop_assert_eq!(page.runtime.seen(), now);
             }
-            let shown = match still(&held(&newer, now), &Rows::view(now), page.runtime.window()) {
+            let shown = match still(&held(&newer, &with, now), &Rows::view(now), page.runtime.window()) {
                 Still::Waiting { .. } if !dropped => &with,
                 Still::Waiting { .. } | Still::Taken => now,
             };
@@ -405,7 +431,8 @@ impl Book {
         before: &BTreeMap<u8, u8>,
         was: &BTreeMap<u8, u8>,
         step: &Step,
-        answered: &BTreeSet<u8>,
+        whose: Whose,
+        answered: &BTreeMap<u8, u8>,
         page: &Page,
     ) {
         let mut with = before.clone();
@@ -415,8 +442,9 @@ impl Book {
                 drop(Rows::update(&mut with, msg.clone()));
                 let now = page.runtime.model();
                 // Then the page lets in what waited, and a row that waited is news also where the answer would draw it.
-                let older = drawn(before, was, answered);
-                if drops([&older, &drawn(&with, now, answered)], [was, now]) {
+                let older = drawn(before, answered);
+                let after = retold(answered, step, whose, before, [was, now]);
+                if drops([&older, &drawn(&with, &after)], [was, now]) {
                     with.clone_from(now);
                     with.retain(|key, _| !was.contains_key(key));
                 }
@@ -459,8 +487,8 @@ proptest! {
             let before = page.runtime.seen().clone();
             let was = page.runtime.model().clone();
             let answered = page.answered.clone();
-            page.take(step);
-            book.note(&before, &was, step, &answered, &page);
+            let whose = page.take(step);
+            book.note(&before, &was, step, whose, &answered, &page);
             let told = match page.runtime.news() {
                 News::New { rows } => rows,
                 News::None => 0,
@@ -497,7 +525,10 @@ fn a_press_on_a_lost_row() {
     assert_eq!(page.told, [Told::Heard(3), Told::Gone(2)]);
     assert_eq!(page.runtime.model(), &without);
     assert_eq!(page.runtime.seen().get(&2), Some(&10));
-    assert_eq!(page.dom.page(), fresh(&held(page.runtime.seen(), &without)));
+    assert_eq!(
+        page.dom.page(),
+        fresh(&held(&page.rows(), page.runtime.seen(), &without))
+    );
     assert_eq!(page.runtime.waiting(), 1);
 
     page.take(&Step::Show);
@@ -521,15 +552,37 @@ fn an_answer_waits_with_what_it_brings() {
     assert_eq!(page.runtime.seen().get(&1), Some(&10));
     assert_eq!(
         page.dom.page(),
-        fresh(&held(&page.rows(), page.runtime.model()))
+        fresh(&held(
+            &page.rows(),
+            page.runtime.seen(),
+            page.runtime.model()
+        ))
     );
     assert!(page.runtime.waiting() > 0);
+
+    // A later reading that edits the told row waits, and so does one that takes it away.
+    let told = page.rows();
+    let mut edited = page.runtime.model().clone();
+    edited.insert(1, 2);
+    page.take(&Step::Hear(Msg::Whole(edited.clone()), Hearing::Reading));
+    assert_eq!(page.rows(), told);
+    edited.remove(&1);
+    page.take(&Step::Hear(Msg::Whole(edited), Hearing::Reading));
+    assert_eq!(page.rows(), told);
+    assert_eq!(
+        page.dom.page(),
+        fresh(&held(&told, page.runtime.seen(), page.runtime.model()))
+    );
 
     // The answered row keeps its new words when the page is looked at again.
     page.take(&Step::Look(None, u64::MAX));
     assert_eq!(
         page.dom.page(),
-        fresh(&held(&page.rows(), page.runtime.model()))
+        fresh(&held(
+            &page.rows(),
+            page.runtime.seen(),
+            page.runtime.model()
+        ))
     );
 }
 
