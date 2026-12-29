@@ -1,0 +1,3 @@
+# Changelog
+
+- Breaking, a "machine" is a "circuit", with no alias of the old name. To upgrade, write `Circuit` for `clocked::Machine` (so `Circuit::wiring` and `Circuit::run`), `circuit` for the field `machine` of `clocked::Arrivals` and of `clocked::laws::Side` and for that part's name in the `Wiring` of an `Arrivals`, `viewtree::export_circuit!` for `viewtree::export_machine!`, `viewtree::circuit` for the module `viewtree::machine`, and in TypeScript `settled.Circuit`, `sourcefield.Circuit` with the option `circuit` for `machine`, and `tiles.Circuit`; `docs/design-machines.md` is `docs/design-circuits.md` and `docs/one-machine.md` is `docs/one-circuit.md`.
