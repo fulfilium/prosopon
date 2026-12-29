@@ -148,10 +148,11 @@ named before the reading or after it (`Host::wrote` then shows the model now). A
 before its first answer, of the same kind, stays the person's.
 Opening the page is a step of the person's too, so the asks it makes are theirs, and so are those that an answer of
 theirs leads to, however many follow: a page that loads by one-time asks says nothing for that. The ask of a clock
-(`Answerer::Clock`, an `Effect::Timer`) is the exception. It is the person's when a press, a letter or a move of the
-address made it, as when a page waits a moment before it searches. One that the opening or an answer made is nobody's,
+(`Answerer::Clock`, an `Effect::Timer`) is the exception. It is the person's when a press, a letter, a move of the
+address or a context made it, as when a page waits a moment before it searches. One that the opening or an answer made is nobody's,
 and neither is what its tick asks for: a page that asks again each minute would otherwise show each change of
-somebody else's as the person's. A source that says it has read
+somebody else's as the person's. So a program does not start such a clock from a context, also not from the one that the
+host tells it as the page loads. A source that says it has read
 nothing yet has not loaded. A page that seals its own writes (`page::Paged`) needs no host for
 this, and neither does a program that holds a `live::Live`: its model knows which of them the store has not answered (`Program::unanswered`), and a
 message that answers one, taken or refused, is the person's. A source that only the person writes
