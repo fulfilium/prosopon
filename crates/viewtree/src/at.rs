@@ -54,8 +54,8 @@ pub enum ReadAt {
     Unsaid,
     /// A state, and who made what changed in it since the last message of its source.
     State { at: At, whose: Whose },
-    /// A state that only the person's own steps made: their writes, on this page or another of theirs, or their moves of
-    /// the address. So the message is the person's.
+    /// A state that is the person's own: made only by their writes, on this page or another of theirs, or by their moves of
+    /// the address, or told by their device about its screen. So the message is the person's.
     Own,
     /// What others made: a reading, also when it is the first message of its source, so it is never a page's load.
     News,

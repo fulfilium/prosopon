@@ -111,8 +111,9 @@ before. The way back of `components::page` is a return: it goes to the nearest v
 before this one or else after it, which stands where they left it, and adds no step. If the person has not been
 there since the page loaded, as when the page was opened at a place inside it, the way back is a new visit too.
 A program asks for `Go` only in answer to a step of the person's: asked for by a timer, it would move the page
-under them. What is around the page and is not the person's doing, such as the size of the viewport, is an `Input::Context`, and a
-context is a reading.
+under them. What the person's device says of the page, such as the size of the viewport, is an `Input::Context`. It is no news from
+anybody else, so a context is the person's, as a move is: the page shows it at once, what waits still waits, and what it asks for is
+asked by them.
 
 A handler belongs to the page. While a list waits, a press on one of its rows is said of the older model,
 and a press outside the lists of the model now. Both models take either message, so the older one may

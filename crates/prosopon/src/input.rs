@@ -17,7 +17,8 @@ use viewtree::{At, Frontier, ReadAt};
 #[serde(tag = "type")]
 #[ts(concrete(B = Text))]
 pub enum Input<C, H, A, S = Never, B = Text> {
-    /// What is around the page and is not the person's doing, such as the viewport or the colour scheme.
+    /// What the person's device says of this page, such as the viewport or the colour scheme. It is no news from
+    /// anybody else, so the page shows it at once, as it does a step of theirs.
     Context(C),
     /// The address of the page moved to the fragment `hash`, `#` included and empty where there is none: the person
     /// pressed a link, went back or typed, or the program asked for it with an effect such as `Effect::Go`. It is the
@@ -320,13 +321,13 @@ impl<C, H, A, S, B> Frontier for Input<C, H, A, S, B> {
             Input::Held { at, whose, .. } | Input::Heard { at, whose, .. } => {
                 ReadAt::reading(at.clone(), *whose)
             }
-            Input::Context(_)
-            | Input::Answered { .. }
+            Input::Answered { .. }
             | Input::Kept { .. }
             | Input::Opened { .. }
             | Input::Lost { .. } => ReadAt::Unsaid,
-            // A move of the address is the person's.
-            Input::Moved { .. }
+            // A move of the address is the person's, and the device and its screen are theirs.
+            Input::Context(_)
+            | Input::Moved { .. }
             | Input::Changed {
                 whose: Whose::Person,
                 ..
