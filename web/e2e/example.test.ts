@@ -841,6 +841,129 @@ app.scene("a message the device does not keep says so while it is being sent, an
   await app.page.screenshot(join(SHOTS, "talk-8-unreached.png"));
 });
 
+// The Answers page is a talk whose messages hold steps, a table, a picture, a question and an answer that is being
+// written. `?answer=held` answers no post and writes no word until the scene does.
+const ANSWERS = `${BASE}?page=answers&answer=held`;
+const message = (n: number): string => `document.querySelectorAll(".prosopon-message")[${n}]`;
+const pressIn = (n: number, label: string): string => `[...${message(n)}.querySelectorAll("button")].find((b) => b.textContent.includes("${label}"))`;
+const bubble = `${message(5)}.querySelector(".prosopon-bubble")`;
+const writes = (piece: string): string => `window.writers[0].says(${piece})`;
+const ended = `document.documentElement.scrollHeight - innerHeight - scrollY < 2`;
+// A press on what has just come is dropped (stay.ts).
+const settled = `new Promise((k) => setTimeout(k, 600))`;
+
+const openAnswers = async (): Promise<void> => {
+  await app.page.navigate(ANSWERS);
+  await app.page.waitFor(`document.querySelectorAll(".prosopon-message").length === 5 && document.querySelector("img").complete`);
+  await app.page.evaluate(settled);
+};
+
+app.scene("a question in a talk takes one of its two acts, also after a refusal, and the messages beside it are left alone", async () => {
+  await openAnswers();
+  assert.equal(await app.page.evaluate(ended), true, "the page opens at the end of the talk");
+  await app.page.screenshot(join(SHOTS, "answers-1-before.png"));
+  await app.page.evaluate(`void (window.others = [0, 1, 2, 4].map((n) => document.querySelectorAll(".prosopon-message")[n].outerHTML))`);
+
+  await app.page.clickNode(pressIn(3, "Change it"));
+  await app.page.waitFor(`${pressIn(3, "Change it")}.getAttribute("aria-busy") === "true"`);
+  assert.equal(await app.page.evaluate(`${message(3)}.querySelectorAll("button").length`), 1, "the other act cannot be taken while one is on its way");
+  await app.page.screenshot(join(SHOTS, "answers-2-choice-on-its-way.png"));
+  await app.page.evaluate(`window.posts[0].answer("refused")`);
+  await app.page.waitFor(`${message(3)}.innerText.includes("Not sent. Choose again.")`);
+  await app.page.screenshot(join(SHOTS, "answers-3-choice-refused.png"));
+
+  await app.page.evaluate(settled);
+  await app.page.clickNode(pressIn(3, "Leave it"));
+  await app.page.waitFor(`window.posts.length === 2`);
+  await app.page.evaluate(`window.posts[1].answer("unreached")`);
+  await app.page.waitFor(`${message(3)}.innerText.includes("The answer did not come.")`);
+  assert.equal(await app.page.evaluate(`${message(3)}.querySelectorAll("button").length`), 1, "the choice that may have been taken is the only one to send again");
+  await app.page.screenshot(join(SHOTS, "answers-3-choice-unheard.png"));
+
+  await app.page.evaluate(settled);
+  await app.page.clickNode(pressIn(3, "Leave it"));
+  await app.page.waitFor(`window.posts.length === 3`);
+  await app.page.evaluate(`window.posts[2].answer("done")`);
+  await app.page.waitFor(`${message(3)}.innerText.includes("You left it as it was.")`);
+  assert.deepEqual(await app.page.evaluate(posted), ["change", "leave", "leave"]);
+  assert.equal(await app.page.evaluate(`others.every((was, i) => was === document.querySelectorAll(".prosopon-message")[[0, 1, 2, 4][i]].outerHTML)`), true, "no other message was drawn otherwise");
+  await app.page.screenshot(join(SHOTS, "answers-4-choice-done.png"));
+});
+
+app.scene("steps open where they stand, and a wide table scrolls alone in its bubble", async () => {
+  await openAnswers();
+  await app.page.evaluate(`scrollTo(0, 0)`);
+  await app.page.evaluate(settled);
+  const top = `${pressIn(1, "2 steps")}.getBoundingClientRect().top`;
+  const before = await app.page.evaluate(top);
+  await app.page.clickNode(pressIn(1, "2 steps"));
+  await app.page.waitFor(`${message(1)}.innerText.includes("Halved each amount")`);
+  assert.equal(await app.page.evaluate(top), before);
+  await app.page.screenshot(join(SHOTS, "answers-5-steps-open.png"));
+  const table = `document.querySelector(".amounts")`;
+  const sideways = `(() => { const b = ${message(1)}.querySelector(".prosopon-bubble"); return [document.documentElement.scrollWidth === innerWidth, b.scrollWidth === b.clientWidth] })()`;
+  assert.deepEqual(await app.page.evaluate(sideways), [true, true]);
+  assert.equal(await app.page.evaluate(`(${table}.scrollLeft = 1000, ${table}.scrollLeft > 0)`), true);
+  await app.page.screenshot(join(SHOTS, "answers-6-table-scrolled.png"));
+});
+
+app.scene("an answer is written with its end in view, and what the person asks next stops it", async () => {
+  await openAnswers();
+  await app.page.clickNode(pressIn(4, "Try again"));
+  await app.page.waitFor(`window.posts.length === 1`);
+  await app.page.screenshot(join(SHOTS, "answers-7-asked.png"));
+  await app.page.evaluate(`window.posts[0].answer("done")`);
+  await app.page.waitFor(`${message(5)} !== undefined && window.writers.length === 1`);
+  await app.page.screenshot(join(SHOTS, "answers-8-writing.png"));
+  await app.page.type(`[data-field="write"]`, "And honey?");
+  for (const words of ["Yes. Take 250 ml of it, ", "and warm it slowly, because oat milk catches sooner than cow’s milk does. ", "Stir until the oats are soft."]) {
+    await app.page.evaluate(writes(`{ type: "More", words: "${words}" }`));
+    await app.page.waitFor(`${bubble}.innerText.includes("${words.trim()}")`);
+    assert.equal(await app.page.evaluate(ended), true, "the end of the talk stays in view");
+  }
+  assert.equal(await app.page.evaluate(`${bubble}.getAttribute("aria-busy")`), "true");
+  assert.equal(await app.page.evaluate(`document.querySelector(".prosopon-toast.standing")`), null, "nothing waits behind a notice");
+  await app.page.screenshot(join(SHOTS, "answers-9-more-written.png"));
+  await app.page.evaluate(writes(`{ type: "End" }`));
+  await app.page.waitFor(`${bubble}.getAttribute("aria-busy") === null`);
+  await app.page.screenshot(join(SHOTS, "answers-10-written.png"));
+  await app.page.evaluate(settled);
+  await app.page.evaluate(`${send}.click()`);
+  await app.page.waitFor(`window.posts.length === 2`);
+  assert.deepEqual(await app.page.evaluate(posted), ["Can I take oat milk?", "And honey?"]);
+
+  await app.page.evaluate(`window.posts[1].answer("done")`);
+  await app.page.waitFor(`window.writers.length === 2`);
+  await app.page.evaluate(`window.writers[1].says({ type: "More", words: "A spoon of it" })`);
+  await app.page.waitFor(`${message(7)}.innerText.includes("A spoon of it")`);
+  await app.page.type(`[data-field="write"]`, "And salt?");
+  await app.page.evaluate(settled);
+  await app.page.evaluate(`${send}.click()`);
+  await app.page.waitFor(`window.posts.length === 3 && ${message(7)}.innerText.includes("The answer stopped here.")`);
+  await app.page.evaluate(`window.writers[1].says({ type: "More", words: " and no more" })`);
+  await app.page.evaluate(`window.posts[2].answer("done")`);
+  await app.page.waitFor(`window.writers.length === 3`);
+  assert.equal(await app.page.evaluate(`${message(7)}.innerText.includes("no more")`), false, "a stopped answer takes no late piece");
+  assert.equal(await app.page.evaluate(`document.querySelectorAll('.prosopon-bubble[aria-busy="true"]').length`), 1, "one answer is written at a time");
+});
+
+app.scene("an answer that stops before its end says so and keeps what was written", async () => {
+  await openAnswers();
+  await app.page.clickNode(pressIn(4, "Try again"));
+  await app.page.waitFor(`window.posts.length === 1`);
+  await app.page.evaluate(`window.posts[0].answer("done")`);
+  await app.page.waitFor(`window.writers.length === 1`);
+  await app.page.evaluate(writes(`{ type: "More", words: "Yes. Take 250 ml" }`));
+  await app.page.evaluate(`window.writers[0].lost()`);
+  await app.page.waitFor(`${bubble}.innerText.includes("The answer stopped here.")`);
+  assert.equal(await app.page.evaluate(`${bubble}.innerText.includes("Yes. Take 250 ml") && ${bubble}.getAttribute("aria-busy") === null`), true);
+  await app.page.screenshot(join(SHOTS, "answers-11-stopped.png"));
+  await app.page.viewport(...WIDE);
+  await app.page.evaluate(frames);
+  await app.page.screenshot(join(SHOTS, "answers-12-wide.png"));
+  await app.page.viewport(...PHONE);
+});
+
 // The tally over the tasks: two programs in one tab, whose store one worker holds (`?page=tally`).
 const TALLY = `${BASE}?page=tally`;
 const tallied = (n: number): string => `document.querySelector(".tally")?.textContent === "Tasks added: ${n}" && document.querySelector(".added")?.textContent === "Tasks added: ${n}"`;

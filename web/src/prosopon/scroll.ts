@@ -171,14 +171,26 @@ export namespace scroll {
     return logs.length === 1 && roomOf(box)?.dataset["room"] !== "held" ? logs[0] : undefined
   }
 
-  // The messages a talk had when it was last measured: its first and last, how high the last was, and how many of them
-  // are the reader's own.
-  type Said = { readonly first: Element; readonly last: Element; readonly height: number; readonly mine: number }
+  // The messages a talk had when it was last measured: its first and last, how high the last was and how high all of them
+  // were, and how many of them are the reader's own.
+  type Said = { readonly first: Element; readonly last: Element; readonly height: number; readonly all: number; readonly mine: number }
   const saids = new WeakMap<Element, Said>()
   const saidOf = (log: Element): Said | undefined => {
     const rows = log.querySelector(":scope > ul")
     const [first, last] = [rows?.firstElementChild, rows?.lastElementChild]
-    return first && last ? { first, last, height: last.getBoundingClientRect().height, mine: log.getElementsByClassName(names.of("mine")).length } : undefined
+    if (!first || !last) return undefined
+    const [height, all] = [last, log].map(e => e.getBoundingClientRect().height) as [number, number]
+    return { first, last, height, all, mine: log.getElementsByClassName(names.of("mine")).length }
+  }
+
+  // How far the box may go down after a held end: until the message that came, or the last one that grew, begins at the
+  // top. A reader who is past the beginning of the one that grows reads at its end, and goes on with it.
+  const reachOf = (box: Element, had: Said | undefined, now: Said | undefined): number => {
+    const grew = had !== undefined && had.last === now?.last && now.height > had.height
+    const came = grew ? had.last : (had?.last.nextElementSibling ?? null)
+    if (came === null) return Number.POSITIVE_INFINITY
+    const begins = came.getBoundingClientRect().top - open(box).top
+    return grew && begins <= -1 ? Number.POSITIVE_INFINITY : Math.max(0, begins)
   }
 
   // How far the talk's end is above the end of what the box shows.
@@ -195,18 +207,18 @@ export namespace scroll {
     else b.box.scrollTop -= above(b.box, log) - parseFloat(getComputedStyle(log).scrollMarginBottom)
   }
 
-  // Puts a held end back where it stood, going down by no more than `most`, and takes hold of one that is in view. A talk
-  // seen for the first time opens at its end.
-  const hold = (b: Box, most = Number.POSITIVE_INFINITY): void => {
+  // Puts a held end back where it stood, as far as `reachOf` lets it, and takes hold of one that is in view. A talk seen
+  // for the first time opens at its end.
+  const hold = (b: Box): void => {
     if (b.placed.type === "Top") return
     const log = talkOf(b.box)
     if (b.placed.type === "End" && b.placed.log !== log) elsewhere(b)
     if (log === undefined || !drawn(log)) return
+    const said = saidOf(log)
     if (b.placed.type === "End") {
-      const by = Math.min(b.placed.y - above(b.box, log), most)
+      const by = Math.min(b.placed.y - above(b.box, log), reachOf(b.box, saids.get(log), said))
       if (Math.abs(by) >= 1) b.box.scrollTop += by
     }
-    const said = saidOf(log)
     if (said !== undefined && !saids.has(log)) toEnd(b)
     if (said === undefined) saids.delete(log)
     else saids.set(log, said)
@@ -287,9 +299,9 @@ export namespace scroll {
   // Whose a step is: a press or a word typed on the page, or what the page was told.
   export type Cause = "Press" | "Told"
 
-  // After a step's patches. A message the reader sends shows the end. One that comes to a held end comes into view, up to
-  // its beginning when it is higher than the box. Answers whether the reader sent one: they have then left the place that
-  // rows waited for.
+  // After a step's patches. A message the reader sends shows the end. One that comes to a held end or grows there comes
+  // into view, up to its beginning when it is higher than the box. What a press opens or shuts in a message leaves the
+  // page where it is. Answers whether the reader sent one: they have then left the place that rows waited for.
   export const settle = (box: Element, cause: Cause): boolean => {
     const b = of_(box)
     reserve(b)
@@ -300,8 +312,8 @@ export namespace scroll {
     if (!log.contains(had.first) && !log.contains(had.last)) return (saids.delete(log), hold(b), false) // another talk
     // Earlier messages that a press brings stand before the first.
     if (cause === "Press" && now.first === had.first && now.mine > had.mine) return (toEnd(b), hold(b), true)
-    const came = had.last === now.last && now.height > had.height ? now.last : had.last.nextElementSibling
-    hold(b, came === null ? undefined : Math.max(0, came.getBoundingClientRect().top - open(box).top))
+    if (cause === "Press" && now.first === had.first && now.last === had.last && Math.abs(now.all - had.all) >= 1) elsewhere(b)
+    hold(b)
     return false
   }
 

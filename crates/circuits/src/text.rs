@@ -1,14 +1,19 @@
 //! The text of a circuit: the equations of `docs/circuit-language.md`.
 //!
+//! The circuit comes first and then each definition that it calls, once, in the order in which the text calls them.
+//!
 //! There is an equation for each output, for each layer with a name, and for each layer but a constant that is used more
 //! than once, which gets a name here when it has none. All others stand where they are used. So a loop always goes
-//! through a name: the layer where one enters it is used from outside and from the loop.
+//! through a name: the layer where one enters it is used from outside and from the loop. A call with several outputs is one
+//! equation for all of them, so each that is used has a name. A call hears and gives all places of a signal at once, so
+//! a signal with places has a name on both sides of a call, and stands there without its `[n]`.
 
+use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::collections::btree_map::{BTreeMap, Entry};
-use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 
-use crate::circuit::{Circuit, ClockName, Faces, Table};
+use crate::circuit::{Call, Circuit, ClockName, Definition, Faces, Table};
 use crate::layer::{Id, Layer, Shape};
 use crate::set::{Answers, Ask, Kind, Question, Set};
 
@@ -62,15 +67,59 @@ const WORDS: [&str; 9] = [
     "if", "then", "else", "n", "delay", "latest", "on", "true", "false",
 ];
 
-struct Text<'a, S: Set> {
-    table: &'a Table<S>,
+/// Things that get a name where the text first says them, in that order.
+struct Said<T> {
+    taken: RefCell<Taken>,
+    names: RefCell<Vec<(T, String)>>,
+}
+
+impl<T: Copy + PartialEq> Said<T> {
+    fn new(taken: Taken) -> Self {
+        Said {
+            taken: RefCell::new(taken),
+            names: RefCell::default(),
+        }
+    }
+
+    /// The name of `it`, which is `name` when that is free.
+    fn name(&self, it: T, name: &str) -> String {
+        let mut names = self.names.borrow_mut();
+        if let Some((_, name)) = names.iter().find(|(said, _)| *said == it) {
+            return name.clone();
+        }
+        let name = self.taken.borrow_mut().free(name);
+        names.push((it, name.clone()));
+        name
+    }
+
+    /// The one that was said after `at` others.
+    fn after(&self, at: usize) -> Option<(T, String)> {
+        self.names.borrow().get(at).cloned()
+    }
+}
+
+/// What the texts of a circuit and of its definitions share.
+struct Book<'a, S: Set> {
     /// The clock that the text does not say.
     home: ClockName,
+    clocks: Said<ClockName>,
+    definitions: Said<&'a Definition<S>>,
+}
+
+impl<S: Set> Book<'_, S> {
+    fn clock(&self, clock: ClockName) -> String {
+        self.clocks.name(clock, &clock.short())
+    }
+}
+
+/// The text of a circuit or of one of its definitions.
+struct Text<'a, S: Set> {
+    book: &'a Book<'a, S>,
+    table: &'a Table<S>,
     names: BTreeMap<Id, String>,
     /// Each later name of a layer that has one.
     others: Vec<(Id, String)>,
     outputs: Vec<(Id, String)>,
-    clocks: HashMap<ClockName, String>,
 }
 
 /// The definition of a layer.
@@ -80,6 +129,7 @@ pub struct Define<'a> {
     part: &'a dyn Fn(Id, Close) -> String,
     /// `delay`, or `latest` with the clock of a part.
     since: &'a dyn Fn(Id) -> String,
+    call: &'a dyn Fn(usize) -> Piece,
 }
 
 impl<S: Set> Question<S> for Define<'_> {
@@ -123,6 +173,7 @@ where
             }
             Layer::Each(one) => (Close::Open, part(one.id(), Close::Open)),
             Layer::Operation(operation) => operation.write(part),
+            Layer::Output { call, output: _ } => (self.call)(*call),
         }
     }
 }
@@ -168,41 +219,32 @@ impl Taken {
     }
 }
 
+/// The words that no name can be.
+fn words<S: Writes>() -> Taken {
+    let words = WORDS.iter().chain(S::WORDS);
+    Taken(words.map(ToString::to_string).collect())
+}
+
 impl<'a, S: Writes> Text<'a, S> {
-    fn new<F: Faces<S>>(circuit: &'a Circuit<S, F>) -> Self {
+    fn new(book: &'a Book<'a, S>, definition: &'a Definition<S>) -> Self {
+        let table = &definition.table;
         let mut text = Text {
-            table: &circuit.table,
-            home: F::clock(),
+            book,
+            table,
             names: BTreeMap::new(),
             others: vec![],
             outputs: vec![],
-            clocks: HashMap::new(),
         };
-        let mut clocks = Taken::default();
-        for clock in [F::clock()]
-            .into_iter()
-            .chain(circuit.layers().map(|(_, node)| node.clock))
-        {
-            text.clocks
-                .entry(clock)
-                .or_insert_with(|| clocks.free(&clock.short()));
-        }
-        let mut taken = Taken(
-            WORDS
-                .iter()
-                .chain(S::WORDS)
-                .map(ToString::to_string)
-                .collect(),
-        );
+        let mut taken = words::<S>();
         let mut inner = vec![];
-        for (id, name) in &circuit.table.names {
-            if circuit.table.is_input(*id) && !text.names.contains_key(id) {
+        for (id, name) in &table.names {
+            if table.is_input(*id) && !text.names.contains_key(id) {
                 text.name(*id, name, &mut taken);
             } else {
                 inner.push((id, name));
             }
         }
-        for (id, name) in &circuit.outputs {
+        for (id, name) in &definition.outputs {
             let name = text.name(*id, name, &mut taken);
             text.outputs.push((*id, name));
         }
@@ -210,7 +252,16 @@ impl<'a, S: Writes> Text<'a, S> {
             text.name(*id, name, &mut taken);
         }
         for id in text.shared() {
-            text.names.insert(id, taken.free("x"));
+            let name = match table.node(id).shape() {
+                Shape::Output { call, output } => &table.calls[call].definition.outputs[output].1,
+                Shape::Is
+                | Shape::Input
+                | Shape::Choose { .. }
+                | Shape::Earlier(_)
+                | Shape::Each(_)
+                | Shape::Operation => "x",
+            };
+            text.names.insert(id, taken.free(&word(name)));
         }
         text
     }
@@ -231,12 +282,25 @@ impl<'a, S: Writes> Text<'a, S> {
         name
     }
 
-    /// The layers without a name that are used more than once by what the text shows, in the order of the table.
+    /// The layers without a name that need one, in the order of the table: those that are used more than once by what the
+    /// text shows, each with places that a call hears or gives, and each that is used of a call with several outputs.
     fn shared(&self) -> Vec<Id> {
         let mut uses = BTreeMap::<Id, usize>::new();
         let mut open: Vec<Id> = self.names.keys().copied().collect();
+        let mut called = BTreeSet::new();
+        let many = |id: Id| self.table.node(id).places > 1;
+        let mut whole = BTreeSet::new();
         while let Some(id) = open.pop() {
-            for part in self.table.node(id).parts() {
+            if let Shape::Output { call, output: _ } = self.table.node(id).shape() {
+                // The text says once what a call hears, however many of its outputs are used.
+                if !called.insert(call) {
+                    continue;
+                }
+                let inputs = &self.table.calls[call].inputs;
+                let inputs = inputs.iter().map(|input| self.seen(*input));
+                whole.extend(inputs.filter(|input| many(*input)));
+            }
+            for part in self.table.parts(id) {
                 let part = self.seen(part);
                 let uses = uses.entry(part).or_default();
                 *uses += 1;
@@ -245,13 +309,25 @@ impl<'a, S: Writes> Text<'a, S> {
                 }
             }
         }
+        let needs = |id: Id, uses: usize| match self.table.node(id).shape() {
+            Shape::Is => false,
+            Shape::Output { call, output: _ } => {
+                uses > 1 || whole.contains(&id) || many(id) || self.outputs_of(call) > 1
+            }
+            Shape::Input
+            | Shape::Choose { .. }
+            | Shape::Earlier(_)
+            | Shape::Each(_)
+            | Shape::Operation => uses > 1 || whole.contains(&id),
+        };
         uses.into_iter()
-            .filter(|(id, uses)| {
-                let constant = self.table.node(*id).shape() == Shape::Is;
-                *uses > 1 && !self.names.contains_key(id) && !constant
-            })
+            .filter(|(id, uses)| !self.names.contains_key(id) && needs(*id, *uses))
             .map(|(id, _)| id)
             .collect()
+    }
+
+    fn outputs_of(&self, call: usize) -> usize {
+        self.table.calls[call].definition.outputs.len()
     }
 
     /// The layer that the text shows for `id`: one value for each place is written as that value.
@@ -263,7 +339,8 @@ impl<'a, S: Writes> Text<'a, S> {
             | Shape::Input
             | Shape::Choose { .. }
             | Shape::Earlier(_)
-            | Shape::Operation => id,
+            | Shape::Operation
+            | Shape::Output { .. } => id,
         }
     }
 
@@ -293,11 +370,59 @@ impl<'a, S: Writes> Text<'a, S> {
                 if from == node.clock {
                     "delay".to_owned()
                 } else {
-                    format!("latest {}", self.clocks[&from])
+                    format!("latest {}", self.book.clock(from))
                 }
             },
+            call: &|call| self.call(call),
         };
         S::answer(&node.layer, define)
+    }
+
+    /// A call: `f(a, b)`, with each of `a` and `b` in all its places.
+    fn call(&self, call: usize) -> Piece {
+        let Call {
+            definition,
+            first: _,
+            inputs,
+        } = &self.table.calls[call];
+        let name = self
+            .book
+            .definitions
+            .name(definition, &word(&definition.name));
+        let given: Vec<_> = inputs
+            .iter()
+            .map(|input| {
+                let input = self.seen(*input);
+                let name = self.names.get(&input).cloned();
+                name.unwrap_or_else(|| self.definition(input).1)
+            })
+            .collect();
+        (Close::Atom, format!("{name}({})", given.join(", ")))
+    }
+
+    /// The left side of the equation of the layer `id`, which is called `name`. The first output of a call that has a name
+    /// brings all of them, and the others have no equation.
+    fn left(&self, id: Id, name: &str) -> Option<String> {
+        match self.table.node(id).shape() {
+            Shape::Output { call, output } => {
+                let first = id.0 - output;
+                let outputs = (first..first + self.outputs_of(call)).map(Id);
+                let mut named = outputs.clone().filter(|id| self.names.contains_key(id));
+                (named.next() == Some(id)).then(|| {
+                    let name = |id: Id| match self.names.get(&id) {
+                        Some(name) => format!("{name}{}", self.clock(id)),
+                        None => "_".to_owned(),
+                    };
+                    outputs.map(name).collect::<Vec<_>>().join(", ")
+                })
+            }
+            Shape::Is
+            | Shape::Input
+            | Shape::Choose { .. }
+            | Shape::Earlier(_)
+            | Shape::Each(_)
+            | Shape::Operation => Some(format!("{name}{}{}", self.place(id), self.clock(id))),
+        }
     }
 
     /// `[n]` after the name of a layer that has places.
@@ -312,10 +437,10 @@ impl<'a, S: Writes> Text<'a, S> {
     /// ` on Frame`, for a layer that is not on the clock of the circuit.
     fn clock(&self, id: Id) -> String {
         let clock = self.table.node(id).clock;
-        if clock == self.home {
+        if clock == self.book.home {
             String::new()
         } else {
-            format!(" on {}", self.clocks[&clock])
+            format!(" on {}", self.book.clock(clock))
         }
     }
 
@@ -337,43 +462,56 @@ impl<'a, S: Writes> Text<'a, S> {
 
 impl<S: Writes, F: Faces<S>> fmt::Display for Circuit<S, F> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let text = Text::new(self);
-        let (inputs, defined): (Vec<_>, Vec<_>) = text
+        let book = Book {
+            home: F::clock(),
+            clocks: Said::new(Taken::default()),
+            definitions: Said::new(words::<S>()),
+        };
+        book.clock(book.home);
+        book.definitions
+            .name(&self.definition, &word(&self.definition.name));
+        // A text says definitions that come later in the list, so the list grows while it is written.
+        for at in 0.. {
+            let Some((definition, name)) = book.definitions.after(at) else {
+                break;
+            };
+            if at > 0 {
+                writeln!(f)?;
+            }
+            Text::new(&book, definition).write(&name, f)?;
+        }
+        Ok(())
+    }
+}
+
+impl<S: Writes> Text<'_, S> {
+    fn write(&self, name: &str, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (inputs, defined): (Vec<_>, Vec<_>) = self
             .names
             .iter()
             .partition(|(id, _)| self.table.is_input(**id));
         let ports = |ports: &mut dyn Iterator<Item = (&Id, &String)>| {
             ports
-                .map(|(id, name)| text.port(*id, name))
+                .map(|(id, name)| self.port(*id, name))
                 .collect::<Vec<_>>()
                 .join(", ")
         };
         let given = ports(&mut inputs.into_iter());
-        let outputs = ports(&mut text.outputs.iter().map(|(id, name)| (id, name)));
-        writeln!(
-            f,
-            "{}({given}) -> {}",
-            self.name,
-            if outputs.is_empty() { "()" } else { &outputs }
-        )?;
+        let outputs = ports(&mut self.outputs.iter().map(|(id, name)| (id, name)));
+        let outputs = if outputs.is_empty() { "()" } else { &outputs };
+        writeln!(f, "{name}({given}) -> {outputs}")?;
 
-        let equation = |id: Id, name: &str, is: String| {
-            (format!("{name}{}{}", text.place(id), text.clock(id)), is)
-        };
-        let equations: Vec<_> = defined
-            .into_iter()
-            .map(|(id, name)| equation(*id, name, text.definition(*id).1))
-            .chain(
-                text.others
-                    .iter()
-                    .map(|(id, name)| equation(*id, name, text.part(*id, Close::Open))),
-            )
-            .collect();
-        let widest = equations
-            .iter()
-            .map(|(name, _)| name.len())
-            .max()
-            .unwrap_or(0);
+        let equations = defined.into_iter().filter_map(|(id, name)| {
+            let left = self.left(*id, name)?;
+            Some((left, self.definition(*id).1))
+        });
+        let again = self.others.iter().map(|(id, name)| {
+            let left = format!("{name}{}{}", self.place(*id), self.clock(*id));
+            (left, self.part(*id, Close::Open))
+        });
+        let equations: Vec<_> = equations.chain(again).collect();
+        let widest = equations.iter().map(|(name, _)| name.len()).max();
+        let widest = widest.unwrap_or(0);
         equations
             .iter()
             .try_for_each(|(name, is)| writeln!(f, "  {name:widest$} = {is}"))

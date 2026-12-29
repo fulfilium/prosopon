@@ -9,7 +9,9 @@ pub mod pair;
 use std::collections::VecDeque;
 
 use chrono::DateTime;
-use components::{Answered, Back, By, Go, Message, Reached, button, column, label, page, talk};
+use components::{
+    Answered, Back, By, Go, Message, Reached, Tap, button, column, label, page, talk,
+};
 use prodrome::change::mk_change;
 use prodrome::dag::Dag;
 use prodrome::declared::{Declaration, Declared};
@@ -171,7 +173,7 @@ fn row(message: &pair::Message) -> Message {
     Message {
         by,
         at: message.at,
-        words: message.words.clone(),
+        said: message.words.clone(),
     }
 }
 
@@ -251,7 +253,7 @@ impl Program for OneTalk {
             &(),
             |_, message, ()| row(message),
             |(_, name)| name.to_hex(),
-            |_, ()| Msg::Said,
+            |_, Tap::Again| Msg::Said,
         );
         page(
             "Ada and Bo",

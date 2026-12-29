@@ -22,8 +22,8 @@ supplies.
   readings and keys its host keeps), the pure parts of reading an answer, and what a device keeps for a page
   (`Device`, `Thing`, `Root`, `Keeping`).
 - **`circuits`**: the language of [circuit-language.md](circuit-language.md): signals in Rust that write a circuit as a table of
-  equations over a set of operations, of which `circuits::numbers` is one, and the readings of that table: its run, its text,
-  its delays, its work and its classes. It depends on `clocked` alone, and nothing here depends on it.
+  equations and calls over a set of operations, of which `circuits::numbers` is one, and the readings of that table: its run,
+  its text, its delays, its work and its classes. It depends on `clocked` alone, and nothing here depends on it.
 - **`prosopon-counter`**: a counter, the smallest page and the README's first command.
 - **`prosopon-balancingpole`**: a toy pole on a cart, whose four parts run on clocks that drift apart. It depends on
   `clocked` and `scene` for the toy, and on `viewtree` and `components` for its page ([balancingpole.md](balancingpole.md)).
@@ -79,6 +79,9 @@ A reader who has the last message of a talk in view holds another place: the end
 as in each list, and `scroll.ts` keeps the end where it stands on the glass, so the row comes into view and is not news. Whose the
 row is changes nothing in this. A person who sends a message goes to the end, and rows that waited for a press on "Show" are shown
 with it.
+A row that is still being written says so (`aria-busy`, which `talk` sets for `Bubble::Growing`). While it is the last row
+in view, a reading may add to it, and may end it: that moves no other row in view, and its reader waits for the rest. With other
+rows in view under it, it waits as each row does.
 A row is an item of a list and nothing else: the parts of a `row`, a `column` or an `item`, and the groups of a grouped list, have names for the
 diff and are not rows, so a message under the last row in view shows at once above the box to write in.
 A list is one lazy part and each of its rows is a lazy part in it (`Rows` in `viewtree::optic`), so a letter typed

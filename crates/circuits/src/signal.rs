@@ -6,13 +6,24 @@ use std::marker::PhantomData;
 
 use clocked::Clock;
 
-use crate::circuit::{ClockName, Node, Table};
-use crate::layer::{All, At, Id, Layer};
+use crate::circuit::{Call, Circuit, ClockName, Node, On, Table, Values};
+use crate::layer::{All, At, Id, Layer, listed};
 use crate::set::{Kind, Set};
 
 /// The table that a circuit is written in. `'p` belongs to one table, so signals of two circuits do not meet.
 #[derive(Clone, Copy)]
 pub struct Sheet<'p, S: Set>(&'p RefCell<Table<S>>, PhantomData<Cell<&'p ()>>);
+
+/// Where signals come from that no layer of the table gives.
+#[derive(Clone, Copy)]
+pub enum Source {
+    Outside,
+    /// The outputs of a call, of which the layer `first` is the first one.
+    Call {
+        call: usize,
+        first: usize,
+    },
+}
 
 /// A function from the ticks of the clock `C` to values of the kind `K` of the set `S`, or `N` such functions, one for each
 /// place.
@@ -52,11 +63,76 @@ impl<'p, S: Set> Sheet<'p, S> {
         }
     }
 
-    pub(crate) fn input<C: Clock, K: Kind<S>, const N: usize>(
+    /// The next signal that `from` gives.
+    pub(crate) fn brought<C: Clock, K: Kind<S>, const N: usize>(
         self,
-        name: &str,
+        from: Source,
     ) -> Signal<'p, S, C, K, N> {
-        self.write(Layer::Input).named(name)
+        let layer = match from {
+            Source::Outside => Layer::Input,
+            Source::Call { call, first } => Layer::Output {
+                call,
+                output: self.0.borrow().nodes.len() - first,
+            },
+        };
+        self.write(layer)
+    }
+
+    fn called(self, call: Call<S>) -> Source {
+        let calls = &mut self.0.borrow_mut().calls;
+        let first = call.first;
+        calls.push(call);
+        Source::Call {
+            call: calls.len() - 1,
+            first,
+        }
+    }
+
+    /// Gives names to layers.
+    pub(crate) fn named(self, name: impl FnOnce(&mut Vec<(Id, String)>)) {
+        name(&mut self.0.borrow_mut().names);
+    }
+
+    /// The outputs of `circuit` when it hears `inputs`. Each call has a state of its own. The circuit that is written here
+    /// has `circuit` as a definition, with those of the same name and the same equations as one.
+    ///
+    /// ```
+    /// use circuits::{On, delay, numbers::Circuit};
+    /// struct Sound;
+    /// impl clocked::Clock for Sound {}
+    ///
+    /// let sum = Circuit::<On<Sound, f32, f32>>::new("total", ("x", "all"), |p, x| {
+    ///     p.feedback(delay(0.0), |last| {
+    ///         let all = last + x;
+    ///         (all, all)
+    ///     })
+    /// });
+    /// let twice = Circuit::<On<Sound, f32, f32>>::new("twice", ("x", "out"), |p, x| {
+    ///     p.call(&sum, p.call(&sum, x))
+    /// });
+    /// let mut sound = clocked::Runner::new(Sound);
+    /// let mut run = twice.start();
+    /// assert_eq!([1.0; 3].map(|x| run.step(sound.tick(), x)), [1.0, 3.0, 6.0]);
+    /// assert_eq!(
+    ///     twice.to_string(),
+    ///     "twice(x) -> out\n  out = total(total(x))\n\ntotal(x) -> all\n  all = delay 0 all + x\n",
+    /// );
+    /// ```
+    pub fn call<C: Clock, I: Values<S>, O: Values<S>>(
+        self,
+        circuit: &Circuit<S, On<C, I, O>>,
+        inputs: I::Signals<'p, C>,
+    ) -> O::Signals<'p, C> {
+        let inputs = I::ports::<C>(&inputs);
+        let inputs = listed(|to| {
+            I::moved(&inputs, to);
+        });
+        let call = Call {
+            definition: circuit.definition.clone(),
+            first: self.0.borrow().nodes.len(),
+            inputs,
+        };
+        O::signals::<C>(self, self.called(call))
     }
 
     /// The signal that is `value` at each tick.
@@ -215,10 +291,7 @@ impl<S: Set, C: Clock, K: Kind<S>, const N: usize> Signal<'_, S, C, K, N> {
     #[must_use]
     pub fn named(self, name: &str) -> Self {
         self.sheet
-            .0
-            .borrow_mut()
-            .names
-            .push((self.at.id(), name.to_owned()));
+            .named(|names| names.push((self.at.id(), name.to_owned())));
         self
     }
 }
@@ -261,6 +334,128 @@ impl<'p, S: Set, C: Clock, K: Kind<S>, const N: usize> Signal<'p, S, C, K, N> {
     ) -> Signal<'p, S, C, L> {
         self.sheet.write(Layer::Operation(operation(self.at.all())))
     }
+}
+
+/// Signals of one clock that go into a definition or come out of it: one, or a tuple of these.
+pub trait Signals<'p, S: Set, C: Clock>: Sized {
+    /// What they carry at a tick.
+    type Values: Values<S>;
+
+    #[doc(hidden)]
+    fn sheet(&self) -> Sheet<'p, S>;
+    /// These signals, as [`Values`] knows them. They are the same type, which Rust would lose for other sheets if it were a
+    /// bound here.
+    #[doc(hidden)]
+    fn known(self) -> Within<'p, S, C, Self::Values>;
+    #[doc(hidden)]
+    fn from_known(known: Within<'p, S, C, Self::Values>) -> Self;
+}
+
+impl<'p, S: Set, C: Clock, K: Kind<S>, const N: usize> Signals<'p, S, C>
+    for Signal<'p, S, C, K, N>
+{
+    type Values = [K; N];
+
+    fn sheet(&self) -> Sheet<'p, S> {
+        self.sheet
+    }
+
+    fn known(self) -> Self {
+        self
+    }
+
+    fn from_known(known: Self) -> Self {
+        known
+    }
+}
+
+macro_rules! signals {
+    ($($signals:ident $at:tt),+) => {
+        impl<'p, S: Set, C: Clock, $($signals: Signals<'p, S, C>),+> Signals<'p, S, C> for ($($signals,)+) {
+            type Values = ($($signals::Values,)+);
+
+            fn sheet(&self) -> Sheet<'p, S> {
+                self.0.sheet()
+            }
+
+            fn known(self) -> Within<'p, S, C, Self::Values> {
+                ($(self.$at.known(),)+)
+            }
+
+            fn from_known(known: Within<'p, S, C, Self::Values>) -> Self {
+                ($($signals::from_known(known.$at),)+)
+            }
+        }
+    };
+}
+signals!(A 0, B 1);
+signals!(A 0, B 1, D 2);
+signals!(A 0, B 1, D 2, E 3);
+signals!(A 0, B 1, D 2, E 3, G 4);
+signals!(A 0, B 1, D 2, E 3, G 4, H 5);
+signals!(A 0, B 1, D 2, E 3, G 4, H 5, J 6);
+signals!(A 0, B 1, D 2, E 3, G 4, H 5, J 6, L 7);
+
+type Within<'q, S, C, V> = <V as Values<S>>::Signals<'q, C>;
+
+/// A call of the circuit that `body` writes, for a function that is a definition of the circuit that it is called in. The
+/// body runs at each call, and [`Sheet::call`] says which calls are of one definition. The inputs say which circuit it is
+/// called in, so a definition without inputs is a [`Circuit`] and is called with [`Sheet::call`].
+///
+/// ```
+/// use circuits::{On, define, numbers::{Circuit, Signal}};
+/// struct Sound;
+/// impl clocked::Clock for Sound {}
+///
+/// fn square<'p>(x: Signal<'p, Sound, f32>) -> Signal<'p, Sound, f32> {
+///     define("square", ("x", "out"), x, |_, x| x * x)
+/// }
+/// let fourth = Circuit::<On<Sound, f32, f32>>::new("fourth", ("x", "out"), |_, x| square(square(x)));
+/// assert_eq!(
+///     fourth.to_string(),
+///     "fourth(x) -> out\n  out = square(square(x))\n\nsquare(x) -> out\n  out = x * x\n",
+/// );
+/// ```
+///
+/// A function that writes other equations for another number is another definition for each:
+///
+/// ```
+/// # struct Sound;
+/// # impl clocked::Clock for Sound {}
+/// use circuits::{On, define, numbers::{Circuit, Signal}};
+/// fn times<'p>(x: Signal<'p, Sound, f32>, by: f32) -> Signal<'p, Sound, f32> {
+///     define("times", ("x", "out"), x, |_, x| x * by)
+/// }
+/// let sum = Circuit::<On<Sound, f32, f32>>::new("both", ("x", "out"), |_, x| times(x, 2.0) + times(x, 3.0));
+/// assert_eq!(
+///     sum.to_string(),
+///     "both(x) -> out\n  out = times(x) + times2(x)\n\n\
+///      times(x) -> out\n  out = x * 2\n\n\
+///      times2(x) -> out\n  out = x * 3\n",
+/// );
+/// ```
+///
+/// What the body hears are its inputs, and not the signals of the caller:
+///
+/// ```compile_fail
+/// # struct Sound;
+/// # impl clocked::Clock for Sound {}
+/// use circuits::{define, numbers::Signal};
+/// fn sum<'p>(x: Signal<'p, Sound, f32>, y: Signal<'p, Sound, f32>) -> Signal<'p, Sound, f32> {
+///     define("sum", ("x", "out"), x, |_, x| x + y)
+/// }
+/// ```
+pub fn define<'p, S: Set, C: Clock, I: Signals<'p, S, C>, O: Signals<'p, S, C>>(
+    name: &str,
+    names: (
+        <I::Values as Values<S>>::Names,
+        <O::Values as Values<S>>::Names,
+    ),
+    inputs: I,
+    body: impl for<'q> FnOnce(Sheet<'q, S>, Within<'q, S, C, I::Values>) -> Within<'q, S, C, O::Values>,
+) -> O {
+    let circuit = Circuit::<S, On<C, I::Values, O::Values>>::new(name, names, body);
+    O::from_known(inputs.sheet().call(&circuit, inputs.known()))
 }
 
 /// Each `let` in it, with the name of its variable as the name in the text.

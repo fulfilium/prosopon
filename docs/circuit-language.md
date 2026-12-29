@@ -2,9 +2,9 @@
 
 What a `clocked::Circuit` does is Rust today, and only the compiler sees it. This note gives it a syntax, so that one
 definition can be run, drawn, counted, changed and compiled for another target. `crates/circuits` has the syntax, the
-signals in Rust that write it, its text, its run, starting again, the delay from an input, the work of a tick, and which
-layers of a changed circuit are still the same. The compiler and the page are not built. §7 says what is tested there and
-what only a trial outside this repository tried.
+signals in Rust that write it, definitions and calls, its text, its run, starting again, the delay from an input, the work
+of a tick, and which layers of a changed circuit are still the same. The compiler and the page are not built. §7 says what
+is tested there and what only a trial outside this repository tried.
 
 The language knows wiring and nothing of what a wire carries. What it carries, and the operations on that, come with a use,
 as a **set of operations**. The numbers of sound are one set (§5), and the examples here are written over it.
@@ -25,7 +25,7 @@ wires, with delays and loops, and the drawing of a circuit is its string diagram
 §1 gives the same meaning to a `clocked::Circuit`, which is written in Rust as a step; a circuit of this note is written
 with signals.
 
-**The core has six constructs.** Nothing in them asks what a value is, but that a truth is `true` or `false`. In words of
+**The core has seven constructs.** Nothing in them asks what a value is, but that a truth is `true` or `false`. In words of
 the literature it is the free category with products and feedback over the operations of a set.
 
 | Construct | Its value at tick `t` | Why the others and a set cannot say it |
@@ -36,22 +36,31 @@ the literature it is the free category with products and feedback over the opera
 | `latest k x a` | `a` at the last tick of the clock `k` before this one, or `x` when there was none | an operation sees one tick |
 | one value in each place, `a` for a group | `a` at `t`, in each place | starting again gives one truth to each place of a delay, and no operation gives more places than it is given |
 | an operation of the set, on its parts | what the set says, of the values of its parts at `t` | it is where the set comes in |
+| a call `f(a, b)`, for one output of the definition `f` | what that output of `f` is at `t` when its inputs are `a` and `b` | its value they can say, with the equations of `f`. They cannot say that two calls are of one `f`, which is what somebody reads once and changes in one place. An operation of a set cannot, because `f` may hold delays |
 
-These are written with the six:
+These are written with the others:
 
 | Written | What it is |
 |---|---|
 | `delay x a` | `x` at the first tick, then `a` at `t - 1` |
 | a loop | an equation that needs itself through a `delay` or a `latest` |
-| a call `f(a, b)` | `f`'s output, with `a` and `b` in the places of its inputs |
 
 `delay x a` is `latest k x a` where `k` is the clock that it is on: the last tick of its own clock before this one is
 `t - 1`. The syntax has one case for both, and the text says `delay` where the two clocks are one.
 
-A `clocked::Circuit` inside a circuit of this note would be one more construct, a box. No program needs one, so there is none (§9).
+A `clocked::Circuit` inside a circuit of this note would be one more construct, a box. No program needs one, so there is
+none (§9).
 
-An equation may use any name of the circuit. A name that needs itself in the same tick is refused: a loop passes a `delay`
-or a `latest`, which both read an earlier tick.
+**A definition is a circuit whose inputs and outputs are on one clock**, with a name. A call names one and gives it its
+inputs. **A circuit with calls has the run of the one in which each call is written out**, that is, in which the equations
+of the definition stand in the place of the call, with what it is given in the places of the inputs. So two calls of one
+definition have a state each, as two instances of a node of Lustre have. A definition is not a value, so no call chooses
+what it calls, and it does not call itself, so the work of a tick is known before the circuit runs.
+
+An equation may use any name of its circuit or definition, and no other. A name that needs itself in the same tick is
+refused: a loop passes a `delay` or a `latest`, which both read an earlier tick. A call counts as hearing all its inputs in
+the same tick, also where the definition delays them. So a loop through a call passes a `delay` or a `latest` that stands
+beside the call, or lies whole inside the definition.
 
 A circuit has one list of inputs. A factor that never changes is an input like a knob. What does not depend on a tick can
 be seen in the equations, so a compiler works it out once, and nobody has to declare it.
@@ -70,8 +79,12 @@ equation: `held = if c then x else delay 0 held`.
 **Starting again is an operation on a circuit, not on a term.** For a circuit `f` on one clock, `f` started again by `r`
 gives at each tick what a new `f` gives that hears its inputs from the last tick where `r` held. This is said of the
 function `f` and not of its text, so it does not matter how `f` is written. It needs no construct: put
-`if r then x else delay x a` for each `delay x a` in the equations of `f` and of what it calls. What `f` is given as an
-input is not `f`'s, and goes on. A term is not enough: `count = delay 0 (count + 1)` has its delay in the equation and not
+`if r then x else delay x a` for each `delay x a` in the equations of `f` and of what it calls. A definition that `f` calls
+and that holds a delay gets `r` as one more input, in a version of its own, so a call of it outside `f` goes on. One that
+holds no delay stays as it is. What `f` is given as an
+input is not `f`'s, and goes on. To start one call of `count` again and leave another alone, wrap the one: the circuit
+`Circuit::new("again", names, |_, x| count(x)).restart("r")` is a definition like any other, and no equation of `count` is
+written a second time in Rust. A term is not enough: `count = delay 0 (count + 1)` has its delay in the equation and not
 in the word `count`. A circuit with a `latest` is refused, because the rewrite does not reach what the other clock holds.
 
 ## 3. Different clocks
@@ -79,6 +92,9 @@ in the word `count`. A circuit with a `latest` is refused, because the rewrite d
 An operation on signals of two clocks is refused, and `latest` is the one way across. It names the clock that it reads, so
 `latest sound 0 c` means the same when `c` is replaced by its definition, also when that is a number. A name that is not on
 the clock of its circuit says its own: `level on Frame = …`.
+
+The inputs and outputs of a definition are on one clock, which is the clock of each of its callers. A definition may hold a
+`latest` of something of its own that is on another clock. A crossing of a signal of the caller stands in the caller.
 
 Which tick comes before which is not in the circuit: a sound card and a display decide it. So **the order of the ticks is
 one more input**, and the meaning is a function of the inputs and that order. A replay needs the order or what each
@@ -93,12 +109,18 @@ An instrument with a string for each key is a product whose size is known, and t
 What comes and goes is only whether a string sounds.
 
 **A name can have places.** `cos[8]` in the list of inputs is eight signals, `s[n] = …` is one equation for each place, and
-`sum n: s[n]` puts them together. The size is in the type of the signal and is known before the circuit runs.
+`sum n: s[n]` puts them together. The size is in the type of the signal and is known before the circuit runs. A definition
+has its sizes in its type too: one for a signal of one place is not eight calls when it is given eight, and Rust refuses it.
+`power` in §6 has one place, and no circuit yet calls a definition for each place.
+
+**A call takes and gives whole signals.** In `many = share(v)` one call hears all eight places of `v` and gives all of
+`many`, so neither has its `[n]` there. Such a signal has a name on each side of a call, and `many[n] * 2` is then an
+equation for each place. A signal of one place that is given where eight are due is that value in each of them.
 
 **`sum` is an operation of the set and not a fold of the core.** An operation may hear all places of a part, and then it has
 one place itself. The type of the part says so, and Rust refuses an operation that hears all places where one with its own
-place is due. In which order it takes them is the set's to say, because it is part of the value:
-the sum of §5 adds down eight lanes, for the sake of a processor, and that order would give the letters of a text in disorder.
+place is due. In which order it takes them is the set's to say, because it is part of the value: the sum of §5 adds down
+eight lanes, for the sake of a processor, and that order would give the letters of a text in disorder.
 
 **A place at rest can be left out**, and the equations say when. Put 0 for what wakes it, the first value for each delay,
 and "some finite number" for the rest, with `0 * finite = 0`. When each delay gets its first value again and the output is
@@ -144,9 +166,9 @@ Sines, exponentials and powers are definitions in the language, from these. The 
 and the strings write their own for that reason already.
 
 **What a fulfillment shares with this.** Its terms have no plain arithmetic: they are means, offsets, curves and deadlines.
-So it brings a set of its own, and the core does not change. A term is folded today to a number at one time, and the same fold
-can give the syntax of a circuit whose input is the time. Then one definition of each mean and offset serves the store and
-the compiled circuit, and the law is that both give the same number. This is the last step in §9.
+So it brings a set of its own, and the core does not change. A term is folded today to a number at one time, and the same
+fold can give the syntax of a circuit whose input is the time. Then one definition of each mean and offset serves the store
+and the compiled circuit, and the law is that both give the same number. This is the last step in §9.
 
 ## 6. The hammer
 
@@ -157,30 +179,25 @@ This is the text that `crates/circuits` writes for the hammer with its string, a
 
 ```text
 key(cos[8], sin[8], touch[8], mass: f64, root: f64, half: f64, give: f64, second: f64, strike: f64) -> out
-  v[n]    = delay 0 (turn[n] + touch[n] * narrow(if flies then push else 0))
+  v[n]    = delay 0 (turn[n] + touch[n] * narrow(blow))
   hit[n]  = delay 0 s[n] - 0.001 * delay 0 out
   turn[n] = v[n] * cos[n] - hit[n] * sin[n]
   s[n]    = v[n] * sin[n] + hit[n] * cos[n]
+  string  = wide(sum n: touch[n] * turn[n])
+  blow    = hammer(mass, root, half, give, second, strike, string)
+  out     = sum n: s[n]
+
+hammer(mass: f64, root: f64, half: f64, give: f64, second: f64, strike: f64, string: f64) -> out: f64
   struck  = strike > 0
   flies   = if struck then true else delay false (if flies then pressed > -0.002 else false)
   speed   = (if struck then strike else delay 0 (if flies then speed - push / mass else 0)) - 9.81 * second
   deep    = if struck then 0 else delay 0 pressed
   wound   = if struck then 0 else delay 0 winding
-  closing = speed - wide(sum n: touch[n] * turn[n])
+  closing = speed - string
   moved   = 1 / mass + give
   middle  = deep + 0.5 * second * closing
   touches = middle > 0
-  near    = scale(middle, 0 - exponent(middle))
-  above   = near > 1.4142135623730951
-  m       = if above then near / 2 else near
-  part    = (m - 1) / (m + 1)
-  q       = part * part
-  series  = (((((((((((0 * q + 0.043478260869565216) * q + 0.047619047619047616) * q + 0.05263157894736842) * q + 0.058823529411764705) * q + 0.06666666666666667) * q + 0.07692307692307693) * q + 0.09090909090909091) * q + 0.1111111111111111) * q + 0.14285714285714285) * q + 0.2) * q + 0.3333333333333333) * q + 1
-  raised  = half * ((if above then exponent(middle) + 1 else exponent(middle)) * 0.6931471805599453 + 2 * part * series)
-  whole   = floor(raised / 0.6931471805599453 + 0.5)
-  r       = raised - whole * 0.6931471805599453
-  series2 = 1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + 1 * r / 13) * r / 12) * r / 11) * r / 10) * r / 9) * r / 8) * r / 7) * r / 6) * r / 5) * r / 4) * r / 3) * r / 2) * r / 1
-  stiff   = if touches then root * scale(series2, whole) else 0
+  stiff   = if touches then root * power(middle, half) else 0
   slope   = 0.5 * stiff * stiff * second + 0.15 * stiff * wound
   force   = (stiff * wound + slope * closing) / (1 + 0.5 * moved * second * slope)
   push    = if force > 0 then force * second else 0
@@ -188,21 +205,45 @@ key(cos[8], sin[8], touch[8], mass: f64, root: f64, half: f64, give: f64, second
   wind    = wound + stiff * second * mean
   winding = if flies then (if touches then (if wind > 0 then wind else 0) else 0) else 0
   pressed = if flies then deep + second * mean else 0
-  out     = sum n: s[n]
+  out     = if flies then push else 0
+
+power(x: f64, y: f64) -> out: f64
+  out = exp(y * ln(x))
+
+exp(x: f64) -> out: f64
+  whole  = floor(x / 0.6931471805599453 + 0.5)
+  r      = x - whole * 0.6931471805599453
+  series = 1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + 1 * r / 13) * r / 12) * r / 11) * r / 10) * r / 9) * r / 8) * r / 7) * r / 6) * r / 5) * r / 4) * r / 3) * r / 2) * r / 1
+  out    = scale(series, whole)
+
+ln(x: f64) -> out: f64
+  near   = scale(x, 0 - exponent(x))
+  above  = near > 1.4142135623730951
+  m      = if above then near / 2 else near
+  part   = (m - 1) / (m + 1)
+  q      = part * part
+  series = (((((((((((0 * q + 0.043478260869565216) * q + 0.047619047619047616) * q + 0.05263157894736842) * q + 0.058823529411764705) * q + 0.06666666666666667) * q + 0.07692307692307693) * q + 0.09090909090909091) * q + 0.1111111111111111) * q + 0.14285714285714285) * q + 0.2) * q + 0.3333333333333333) * q + 1
+  whole  = if above then exponent(x) + 1 else exponent(x)
+  out    = whole * 0.6931471805599453 + 2 * part * series
 ```
 
-In Rust it is a function for the key, which has the string, and one each for `hammer`, `power`, `exp`, `ln` and `positive`,
-with the operations of §5. A call leaves no equation of its own, so the text has what they do where they are used. The two
-series are written by a `fold`.
+In Rust it is a function for the key, which has the string, and one each for `hammer`, `power`, `exp` and `ln`, with the
+operations of §5. The body of each of these four is a `define` (§8), so the text has it as a definition, after the
+circuit that calls it. `positive` is a function without a `define`, and leaves its `if wind > 0` in `winding`. The two
+series are written by a `fold`. The string of the key is eight modes at once and calls one hammer for all of them, so no
+definition here is on one place and called with eight.
+
+Another series can be put into `exp` from outside, with `Circuit::replace`. With three terms the key gives other samples,
+and a count of the ticks that stands beside the key keeps its class.
 
 `strike` is heard in `out` after one tick, and `cos` in the same tick, by `Circuit::delay`. A tick takes 237 operations, by
 `Circuit::work`. A bank of eight counts eight for each of its equations, and both sides of an `if` count.
 
 **When a name is worth writing.** A signal that is used once and has no name is written where it is used, and the text
 calls a signal that is used twice `x`, or `x2`, when nobody named it. So a name is worth writing in two places: where a
-signal is used more than once, and where its definition would hide the equation that uses it, as `series2` would hide
-`stiff`. What the hammer puts out and what is left of its speed have no name in the text above, because the two equations
-that use them read as well without.
+signal is used more than once, and where its definition would hide the equation that uses it, as `series` would hide
+`scale` in `exp`. What is left of the hammer's speed has no name in the text above, because `speed` reads as well
+without.
 
 **How it is said once.** The names are those of Rust's own `let`:
 
@@ -231,25 +272,33 @@ that of the hammer is tested over two sets: the numbers of §5, and texts, with 
 `joined`, which does so with all places, and `empty`, which gives a truth. A text is not a number, Rust does not copy it by
 itself, and `after` hears the order of its parts. The second set is a file of the tests and three lines that name it.
 
+The random circuits call up to three definitions, each at several places, on both clocks and inside loops. The definitions
+have delays and crossings in them and call each other, and some calls have no output. One tape of numbers grows a circuit in
+two ways: with its calls, and with the function of Rust that writes a definition writing its equations at each call.
+
 | Law | Tested on |
 |---|---|
-| a run that keeps one number for each delay and each crossing gives the meaning of §1 | 500 random circuits on two clocks, each with a random order of 48 ticks |
+| a circuit with calls is, written out, the one that has the equations at each call: the same layers in the same order, the same delays from the inputs to the outputs, and the same circuit when it is started again | 500 random circuits on two clocks, and on one for starting again |
+| a definition that is replaced from outside gives the circuit that Rust writes with the new definition | the same circuits, with one equation of one definition changed |
+| a run that keeps one number for each delay and each crossing gives the meaning of §1, which is worked out on the circuit that has no calls | 500 random circuits on two clocks, each with a random order of 48 ticks |
 | a definition can take the place of its name, also under a `delay` and a `latest` | the same kind of circuits |
 | a circuit in which a shared value is written out at each use has the run of the one that shares it, and each copy is in the class of its original by `Circuit::same` | the same kind of circuits |
-| a circuit started again is a new one that hears its inputs from there | 500 random circuits on one clock |
+| a circuit started again is a new one that hears its inputs from there, also in what it calls | 500 random circuits on one clock |
 | the circuit of §6 is the looper's hammer on a group of eight modes, and its text is the one above | 48,000 samples |
+| another series in `exp` is heard in the key, and a count beside the key keeps its class | the circuit of §6 with a count beside it |
 | a change of one input from some tick on is not heard in a layer before that tick and the layer's delay from the input | the circuits on two clocks |
-| what `Circuit::same` pairs has the same value at each tick, also within one circuit | the circuits on two clocks, each beside itself with one equation changed: a constant, another first value, the other way of a choice, or another operation |
-| the work of a tick is how many operations the meaning of §1 does for it | the circuits on two clocks |
+| what `Circuit::same` pairs has the same value at each tick, also within one circuit | the circuits on two clocks, each beside itself with one equation changed, of its own or of a definition: a constant, another first value, the other way of a choice, or another operation |
+| the work of a tick is how many operations the meaning of §1 does for it, worked out on the circuit that has no calls | the circuits on two clocks |
 | two circuits with one text give the same | the circuits on two clocks, each beside itself changed in the same way |
 
 The values are compared by their bytes and not by the sameness of the set, which is under test itself. That two values are
 the same, and have one constant in the text, just when their bytes are, is tested for each kind on the values where an
 operation is most likely to be wrong. (All NaN count as one.)
 
-One more test counts how many random circuits choose, cross and loop, in how many the change of one equation parts some
-delays and leaves others the same, and in how many a change of the inputs is heard at a delay exactly when its delay says,
-for each set, because a circuit that does none of these proves little.
+One more test counts how many random circuits choose, cross and loop, how many call one definition with a state more than
+once, in how many the change of one equation parts some delays and leaves others the same, and in how many a change of the
+inputs is heard at a delay exactly when its delay says, for each set, because a circuit that does none of these proves
+little.
 
 The law of the text is one for these pairs and not for any two circuits: the text leaves out what §5 says it does, so the sum
 of one value in eight places reads as the sum of it in four.
@@ -265,14 +314,23 @@ Not tried: places in a compiled circuit, places inside places, the check of §4 
 
 ## 8. The syntax as a type
 
-A layer is one of the six constructs of §1, with a layer of the table in the place of each of its parts, and a circuit is a
+A layer is one of the seven constructs of §1, with a layer of the table in the place of each of its parts, and a circuit is a
 table of layers with a name for some of them. A loop goes through a `delay` or a `latest`, so with those cut open the table
 has no cycle, and a reading is one fold over the table. A new tool is a new reading and touches no other.
 
+**A call holds what it calls.** Beside its layers a table has its calls: a definition, which is a finished table with inputs
+and outputs, and a layer for each input. The seventh case of a layer says which call it is of and which output. A definition
+is a value that was finished before its call was written, so none can hold itself, and there is no list of definitions whose
+order somebody has to keep. Two calls are of one definition when their definitions are equal: the name, the equations and
+the names in them, with the clock of each layer and the definitions that they call. The text writes each definition once.
+Two definitions can have the same equations in the text and be two, because the text leaves out a layer that nothing hears.
+A definition without outputs may be called. It is heard by nobody, so the text leaves the call out, and it
+is worked out and counted as each layer is.
+
 **Two functors meet in one type.** `Layer<S, K>` is a layer whose values are of the kind `K` of the set `S`. Its first five
-cases are the wiring, and the sixth holds a `K::Operation`, which is the set's. An operation has a part `At<L>` for each
-value of the kind `L` that it takes. So an operation that gives an `f64` cannot be written where an `f32` is due, and a
-choice between two kinds cannot be written at all, in the table as in a signal.
+cases and the seventh are the wiring, and the sixth holds a `K::Operation`, which is the set's. An operation has a part
+`At<L>` for each value of the kind `L` that it takes. So an operation that gives an `f64` cannot be written where an `f32`
+is due, and a choice between two kinds cannot be written at all, in the table as in a signal.
 
 **What a set gives, and what each reading asks.** A set lists its kinds, and says which operations give a truth. Then each
 reading has one trait, and a set without it has the other readings.
@@ -304,22 +362,41 @@ list, and a reading asks a layer a question which has an answer for each kind. A
 author of a set lists its kinds with `kinds!`. Rust also refuses `+` on a foreign type, so a set outside `circuits` has
 methods from a trait of its own, and not operators.
 
-**Where definitions and calls would go.** A circuit would have a list of definitions, each a table with inputs and outputs
-as a circuit has, and a call would be the seventh construct: which definition, and a layer for each of its inputs. It may
-only name a definition that stands before it, so there is no recursion. A set cannot say it, because what is called may hold
-delays. A reading would fold each definition once, and the run would keep what a call holds for each call. `named` would
-then still name a value inside a definition, and a call would have the name of what it calls.
+**What each reading does with a call.** `Circuit::written_out` puts the equations of a definition in the place of each call,
+and it is the one function that says what a call means. The run, the delay, the work and the classes read the circuit
+written out, so the law of §1 holds for them because they have no second account of a call. The run needs each copy anyway,
+since each call has a state. The text reads the circuit as it is. A compiler may want one function for each definition: the
+circuit has the definitions, and the layers of a call stand together in the circuit written out, in the order of the
+definition, so what one call keeps is what the definition keeps, further on in the memory.
+
+The delay and the work of a definition could be found once and used at each call. They are not, because that would be a
+second account of a call beside `written_out`. The price is that each question writes the circuit out, and a definition that
+calls another twice, and that one another, doubles at each level. The run has that size too, so only a circuit too large to
+run is too large to ask.
+
+**An `Id` belongs to the circuit that gave it.** A circuit with calls and the same one written out are two circuits, and one
+layer has another number in each. `layers`, `inputs`, `outputs` and `delay` speak of the circuit they are asked of.
+`Circuit::same` speaks of two circuits that are written out, so its answer has these two circuits beside the layers, and
+nobody has to find out which ones they are. Rust does not refuse an `Id` of another circuit: that would take a type for each
+circuit, and every author would have to write it.
+
+**One definition can be changed from outside.** `circuit.replace(&old, &new)` puts `new` wherever `old` is called, at any
+depth. Both have the type of the definition, so the inputs and the outputs of each call still fit. `old` is found by being
+equal, so it is given with the same name, the same names of inputs and outputs, and the same body, and a circuit that does
+not call it stays as it is. Two things follow. One function of Rust that is called on two clocks is two definitions, and each
+is replaced by itself. And a definition is another one once something that it calls is replaced, so replace the caller first.
 
 **Two readings close the loops after the fold.** Both go on until nothing changes, and it is one function.
 
-- **The delay from an input** is the shortest way through the cut delays, in the (min, +) of `Wiring`. A `delay` counts one tick
-  and a `latest` counts one, over the ticks of all the clocks in the order in which they come. On one clock that is the
+- **The delay from an input** is the shortest way through the cut delays, in the (min, +) of `Wiring`. A `delay` counts one
+  tick and a `latest` counts one, over the ticks of all the clocks in the order in which they come. On one clock that is the
   delay of `Wiring`.
-- **Which delays are the same.** A delay in a loop is a part of its own definition. So begin with all layers in one class,
+- **Which delays are the same.** A delay in a loop is a part of its own equation. So begin with all layers in one class,
   and part those that are written differently when each part is called by its class: another construct, another first
   value, another clock or another number of places. Go on, with the classes of the round before for what a delay hears,
   until a round parts nothing. What is left together has the same value at each tick. A `latest` is kept from tick to tick
-  too, so it has a class as a delay has. An input is the same as itself alone.
+  too, so it has a class as a delay has. An input is the same as itself alone. The classes are those of the circuit written
+  out. So equations that are moved into a definition are in the classes that they were in.
 
 **The same number means the same bits.** This is what the set of numbers says when it is asked. `-0` and `0` are two first
 values and two numbers in an equation, though `<` cannot tell them apart: `1 / x` can. A NaN is the same as each other NaN,
@@ -343,26 +420,42 @@ What follows:
 
   where `v` and `s` are the values one tick earlier, and what the function returns first are the same two for the next tick.
 - **The text is a reading.** A circuit can be written out as the equations of this note, for a reader.
-- **A call leaves no layer yet.** It is a function of Rust, and the equations of what it calls stand in the circuit that calls it.
+- **A call is a call of a function in Rust.** `power(middle, half)` is written so. The body of the function says
+  `define("power", (("x", "y"), "out"), (x, y), |_, (x, y)| exp(y * ln(x)))`, and Rust refuses a body that uses a signal of
+  the caller. The body runs at each call, and what it gives is compared. So when one function gives other equations at its
+  second call, because of a number it was given, that is a second definition, and the text calls it `power2`. Two functions
+  that give one name to other equations are two definitions for the same reason. A function without `define` leaves its
+  equations where it is called, as `positive` does in §6.
+- **`named` names a value**, in a definition as in a circuit. A call has the name of what it calls. An output of a call that
+  needs a name and was given none has the name that it has in the definition. Where a definition has several outputs, the
+  text writes `a, b = f(x)`, and `_` for one that nothing hears.
 - **`Wiring` becomes a reading.** It is this syntax with what the operations do forgotten, so it is computed and not a second
   description.
 - **A page stays outside.** It hears events and talks to a store. Turning it into a `clocked::Circuit` need not wait for this
   language.
-- **Names mean nothing to the circuit and much to its reader.** `Circuit::same` does not read them. The text and the diagram keep them,
-  to group what is shown.
+- **Names mean nothing to the circuit and much to its reader.** `Circuit::same` does not read them. The text and the diagram
+  keep them, to group what is shown.
 
-**Changing a circuit while it runs.** State goes with a definition and not with a name. A delay of the new circuit that is in
+**Changing a circuit while it runs.** State goes with an equation and not with a name. A delay of the new circuit that is in
 one class with a delay of the old one takes its value. Another starts at its first value, or is played again from the
 recorded input. The new circuit is one that Rust built while the old one played. A knob is an input, so turning it
 changes no circuit.
 
+When a definition changes, it changes in each call, and the delays of each call are compared for themselves: one that hears
+the change is in another class, in every call, and one that does not hear it keeps its class and its value. Moving equations
+into a definition keeps all of them. The classes say what is surely the same, and no more. In §6 the push of the hammer goes
+into the string and the string into the hammer, so another line in `power` parts every delay of the key, and the key is
+played again from its recorded input. Somebody who changes that line while the string sounds expects the string to sound on.
+Taking a value over from a delay of another class would do that, and is a choice for the program that changes a running
+circuit.
+
 ## 9. In this order
 
-0. Done: the syntax, the signals in Rust that build it, its text, and the readings run, delay, work and classes, with the laws
-   of §7 as tests on random circuits, and §6 against its Rust. The core knows wiring, a use brings the operations (§8), and the
-   laws hold over two sets. A box waits until a program needs one.
-1. Definitions and calls inside a circuit, first order and without recursion, so that `power(middle, half)` stands in the text
-   and one function can be changed (§8 says where they go).
+0. Done: the syntax, the signals in Rust that build it, its text, and the readings run, delay, work and classes, with the
+   laws of §7 as tests on random circuits, and §6 against its Rust. The core knows wiring, a use brings the operations (§8),
+   and the laws hold over two sets. A box waits until a program needs one.
+1. Done: definitions and calls inside a circuit, first order and without recursion, so that `power(middle, half)` stands in
+   the text and one function can be changed in one place (§8).
 2. The compiler to WebAssembly: a block at a time, `sum` in lanes. **It goes on only if the compiled `key` gives the samples
    of the Rust, and takes at most twice its time, both at rest and in contact.** Otherwise the looper keeps its Rust, and
    the language is for drawing and trying.
