@@ -935,7 +935,7 @@ app.scene("an answer is written with its end in view, and what the person asks n
   await app.page.evaluate(`window.posts[1].answer("done")`);
   await app.page.waitFor(`window.writers.length === 2`);
   await app.page.evaluate(`window.writers[1].says({ type: "More", words: "A spoon of it" })`);
-  await app.page.waitFor(`${bubble}.innerText.includes("A spoon of it")`);
+  await app.page.waitFor(`${message(7)}.innerText.includes("A spoon of it")`);
   await app.page.type(`[data-field="write"]`, "And salt?");
   await app.page.evaluate(settled);
   await app.page.evaluate(`${send}.click()`);
