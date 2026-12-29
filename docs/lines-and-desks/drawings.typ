@@ -61,10 +61,10 @@
   at(1440pt - 116pt, 6pt, app("Beside…", "none"))
 }
 
-#let phone(tab, crumbs, title, body, beside: none) = window(412pt, 732pt, {
+#let phone(tab, crumbs, title, body, beside: none, close: none) = window(412pt, 732pt, {
   let top = if crumbs == none { 0pt } else { tap }
   if crumbs != none { at(0pt, 0pt, box(width: 412pt, height: tap, inset: (x: 16pt), align(horizon, crumbs))) }
-  pane(0pt, top, 412pt, 732pt - top - bar, title, body)
+  pane(0pt, top, 412pt, 732pt - top - bar, title, body, close: close)
   at(0pt, 732pt - bar, rect(width: 412pt, height: bar, fill: raised, stroke: (top: 1pt + rule)))
   at(0pt, 732pt - bar, grid(columns: (1fr,) * 4, rows: bar, align: center + horizon,
     ..("Mail", "Calendar", "Notes", "Today").map(n => app(n, if n == tab { "focus" } else if n == beside { "shown" } else { "none" }))))
@@ -77,7 +77,7 @@
 // 1 to 3: the phone.
 #phone("Mail", [#link[Inbox] #h(12pt) *The plan*], [The plan for Friday], thread(6))
 #phone("Calendar", none, [Thursday], day())
-#phone("Mail", [#link[Inbox] #h(12pt) *The plan* #h(1fr) #link[Today]], [The plan for Friday], thread(6), beside: "Today")
+#phone("Mail", [#link[Inbox] #h(12pt) *The plan* #h(1fr) #link[Today]], [The plan for Friday], thread(6), beside: "Today", close: [Close Mail])
 
 // 4 to 6: the window with one desk.
 #wide(("focus", "none", "none", "none"), {
@@ -171,3 +171,6 @@
   at(24pt, 340pt, box(width: mid - z(gap) / 2 - z(16pt) - 36pt, align(right)[here the text of the pane ends]))
   at(mid - z(gap) / 2 - z(16pt), 0pt, line(length: 400pt, angle: 90deg, stroke: (paint: danger, dash: "dotted", thickness: 1.5pt)))
 })
+
+// 14: the phone of picture 3, after a press on "Today" in the row of crumbs.
+#phone("Today", [#link[The plan] #h(1fr) *Today*], [Today], today, beside: "Mail", close: [Close Today])

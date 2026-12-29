@@ -20,6 +20,12 @@ A design note for `crates/tiles`, `crates/tileshost` and the host in `web/src/pr
 - A press on Mail from the second picture gives the first one again: the message, not the inbox. Back from the second picture gives the first one too, because that is where you came from.
 - The third picture is a desk that holds two panes, made in a wide window and then looked at on 412 px. The pane that has no room is a name in the row of crumbs that the phone has today. No row is added.
 
+| "Today" is pressed in the third picture |
+|---|
+| ![Today fills the screen, with Close Today at its head and the message named above it](lines-and-desks/14.png) |
+
+- Today fills the screen, and "Close Today" stands at its head as it does in a wide window. After it, the message is back and the desk has one pane. So a phone alone is enough to get rid of a pane.
+
 ### The window, 1440 wide, with one desk
 
 Mail alone. Nothing on the screen speaks of desks.
@@ -211,11 +217,21 @@ The second law costs a behaviour. Today a press on the application you are in go
 | The button of one on another pane | That pane fills the screen | That pane takes the focus | The same, on this desk only |
 | The button of one that is on no pane | It fills the screen, where you were in it | The focused pane shows it, where you were in it | The same; the other desk does not change |
 | "Beside…", then an application | Not shown: no room | A new pane after the focused one; shown while one more fits | The same |
-| "Close Today", at the head of a pane | Not shown: a pane out of sight is only a name in the crumbs, and is closed where the window is wide | The neighbour takes its room; shown while there are two panes | The same |
-| A crumb | That page | That page | The same |
+| "Close Today", at the head of a pane | The neighbour fills the screen. Shown while the desk has two panes; a pane out of sight is brought in by its crumb first, so two presses | The neighbour takes its room; shown while the desk has two panes | The same |
+| A crumb | That page; no page is closed | That page; no page is closed | The same |
 | A link | That page, after this one | That page, beside this one | The same |
 | Back | Where you came from | Where you came from | Where you came from, on the desk it was on |
 | A desk's name | There is none | There is none | That desk, exactly as you left it |
+
+## One row, two widths
+
+A path is one row of pages, and a window shows a part of it. The phone and the wide window differ in how much they show, and in nothing that is kept.
+
+- **What is drawn:** the longest run of neighbouring pages that holds the page in focus and in which each page has its least size. Of two runs of one length, the one that reaches further after the focus. This is the rule of `walk.rs` today. The desk applies it to its panes first, and each drawn pane then to the pages of its path. On 412 px the run is one page; in 1440 px it is the inbox and the message.
+- **What is not drawn** is a name in the row of crumbs, in its order in the row.
+- **Moving along it on a phone:** a crumb goes to its page and closes nothing, so the message is still there after a look at the inbox. Back goes to where you came from. After a link that is the page before, and the page the link opened is gone, because the address before did not have it; Forward brings it again.
+- **No swipe of our own.** On many phones a swipe from the edge is already the browser's Back. A swipe inside a page would take the scroll of a wide table. A crumb does the same with one press. A swipe would only move the focus, so it can be added later and nothing that is kept changes.
+- **Turning the phone writes nothing.** The run is computed from the row, the focus and the window's size. Turned to 732 px, the phone shows two pages if both have their least size; turned back, it shows the page in focus, and the row and its lines are what they were.
 
 ## The states a person can be in
 
@@ -232,11 +248,14 @@ For `n` applications:
 
 No, not in the first build.
 
+- What a person collects by hand on a second desktop of a window manager, a path collects by itself. The item, its message and the talk about it stand together because each was opened from the one before. Nobody makes, names or tidies that group. It leaves the screen whole when another application is opened, and `left` brings it back whole.
 - It saves presses only for a person who goes back and forth between two arrangements of two panes. With one desk that takes about three presses each way; with two it takes one. I have no evidence that anybody here does that.
 - It costs everybody a second row of names, a way to name, make and remove a desk, and the question "on which desk did I leave it?".
 - Nothing is lost by waiting. Every act is a function from a desk to a desk, so desks can be put side by side in one more zipper later, and no act changes.
 
-Build it when somebody rearranges the same two ways day after day.
+**Where the path is not enough:** two applications that belong together, side by side, such as Mail with Today. No page was opened from the other, so they are two paths. Press Calendar while Mail has the focus, and Calendar stands beside Today; Mail comes back from `left` alone. The pair came apart, and it takes the presses above to make it again.
+
+If that happens to somebody day after day, a desk with a name is not the first thing to build. The smaller step is that paths a person put side by side leave and come back together. That needs no name and no second row on the screen. It has a price too: Today would then no longer stay in sight when Mail gives way to Calendar, which it does with one desk.
 
 ## Levels, and making a pane bigger
 
