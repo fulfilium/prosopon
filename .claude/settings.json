@@ -1,3 +1,6 @@
 {
-  "autoCompactWindow": 200000
+  "autoCompactWindow": 256000,
+  "permissions": {
+    "deny": ["mcp__claude-artifacts"]
+  }
 }
