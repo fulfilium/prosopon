@@ -1,9 +1,10 @@
-//! What can be said of a circuit without running it: the delay from one layer to another.
+//! What can be said of a circuit without running it: the delay from one layer to another, and the work of a tick.
 
+use clocked::Clock;
 use clocked::wiring::Delay;
 
-use crate::circuit::{Circuit, Faces, Node};
-use crate::layer::Id;
+use crate::circuit::{Circuit, ClockName, Face, Faces, Node};
+use crate::layer::{Id, Layer, Narrow, Number, Term, Truth, Wide};
 
 /// The greatest answer for each layer that agrees with the answers for its parts, around the loops too. Each layer begins
 /// with `greatest`, and rounds go over the table until one changes nothing. In a round a delay or a crossing hears what the
@@ -77,5 +78,64 @@ impl<F: Faces> Circuit<F> {
             }
         });
         delays[to.0]
+    }
+
+    /// How many operations on numbers and truths a tick of `C` takes, at one for each place of a layer: `+ - * /`, `root`,
+    /// `floor`, `exponent`, `scale`, a change of kind, a comparison and a choice. A sum of `n` places has `n - 1`. What
+    /// only brings a value has none. A layer counts once, however many layers it is a part of.
+    ///
+    /// ```
+    /// use circuits::{Circuit, On, delay};
+    /// struct Sound;
+    /// impl clocked::Clock for Sound {}
+    ///
+    /// let bank = Circuit::<On<Sound, ([f32; 8], f32), f32>>::new(
+    ///     "bank",
+    ///     (("gain", "a"), "out"),
+    ///     |_, (gain, a)| {
+    ///         let half = a * 0.5;
+    ///         (gain * (half + half).each()).sum()
+    ///     },
+    /// );
+    /// // `half`, the sum of two of them, eight products and seven sums.
+    /// assert_eq!(bank.work::<Sound, _>(), 1 + 1 + 8 + 7);
+    /// ```
+    #[must_use]
+    pub fn work<C: Clock, P>(&self) -> usize
+    where
+        F: Face<C, P>,
+    {
+        let clock = ClockName::of::<C>();
+        let nodes = self.layers().filter(|(_, node)| node.clock == clock);
+        nodes
+            .map(|(_, node)| {
+                node.places * operations(node.layer.read(|part| self.layer(part).places))
+            })
+            .sum()
+    }
+}
+
+/// The operations of one place of a layer, which has the number of places of each part in the place of the part.
+fn operations(layer: Layer<usize, usize, usize>) -> usize {
+    fn term<K>(term: &Term<K, usize, usize>) -> usize {
+        match term {
+            Term::Is(_) | Term::Input | Term::Earlier { .. } | Term::Each(_) => 0,
+            Term::Choose { .. } => 1,
+        }
+    }
+    fn number<K>(number: &Number<K, usize, usize>) -> usize {
+        match number {
+            Number::Term(of) => term(of),
+            Number::Operation(..) | Number::Root(_) => 1,
+            Number::Sum(places) => places.saturating_sub(1),
+        }
+    }
+    match &layer {
+        Layer::Narrow(Narrow::Number(of)) => number(of),
+        Layer::Wide(Wide::Number(of)) => number(of),
+        Layer::Truth(Truth::Term(of)) => term(of),
+        Layer::Narrow(Narrow::OfWide(_))
+        | Layer::Wide(Wide::OfNarrow(_) | Wide::Floor(_) | Wide::Exponent(_) | Wide::Scale(..))
+        | Layer::Truth(Truth::Narrow(..) | Truth::Wide(..)) => 1,
     }
 }

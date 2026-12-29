@@ -6,7 +6,7 @@
 //! - [`Circuit::start`] runs it, one tick at a time.
 //! - Its `Display` is its text, as equations.
 //! - [`Circuit::restart`] is the circuit that a truth starts again.
-//! - [`Circuit::delay`] is the delay from an input.
+//! - [`Circuit::delay`] is the delay from an input, and [`Circuit::work`] counts the operations of a tick.
 
 mod circuit;
 #[cfg(test)]
