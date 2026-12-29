@@ -74,6 +74,8 @@ pub struct Table<S: Set> {
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Call<S: Set> {
     pub definition: Arc<Definition<S>>,
+    /// How many layers stand before it. Its outputs come next, when it has some.
+    pub first: usize,
     /// The layer that each input of the definition hears.
     pub inputs: Vec<Id>,
 }

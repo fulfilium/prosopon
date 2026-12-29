@@ -565,12 +565,28 @@ impl<'t, 'c> Growth<'t, 'c> {
         let which = self.tape.below(self.callable);
         let inputs = pool.picked(sheet, self.tape);
         let (choices, how) = (self.tape.choices, (self.clocks, self.calls));
-        pool.put(match self.calls {
-            Calls::Copied => body(choices, how, which, sheet, inputs),
-            Calls::Kept | Calls::Changed(_) => {
-                sheet.call(&definition::<S, C>(choices, how, which), inputs)
+        let heard = self.tape.below(8) > 0;
+        match self.calls {
+            Calls::Copied => {
+                let outputs = body(choices, how, which, sheet, inputs);
+                if heard {
+                    pool.put(outputs);
+                }
             }
-        });
+            Calls::Kept | Calls::Changed(_) => {
+                let called = definition::<S, C>(choices, how, which);
+                if heard {
+                    pool.put(sheet.call(&called, inputs));
+                } else {
+                    let names = (SOUND, ());
+                    let silent =
+                        Circuit::<S, On<C, Port<S>, ()>>::new("silent", names, |sheet, inputs| {
+                            sheet.call(&called, inputs);
+                        });
+                    sheet.call(&silent, inputs);
+                }
+            }
+        }
     }
 
     fn earlier<'p, S: Grows, C: Side, F: Side, K: Drawn<S>, const N: usize>(

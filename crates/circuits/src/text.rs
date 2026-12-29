@@ -372,7 +372,11 @@ impl<'a, S: Writes> Text<'a, S> {
 
     /// A call: `f(a, b)`.
     fn call(&self, call: usize) -> Piece {
-        let Call { definition, inputs } = &self.table.calls[call];
+        let Call {
+            definition,
+            first: _,
+            inputs,
+        } = &self.table.calls[call];
         let name = self
             .book
             .definitions

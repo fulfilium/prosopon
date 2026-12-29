@@ -16,16 +16,15 @@ impl<S: Set> Table<S> {
     fn write(&mut self, definition: &Definition<S>, given: &[Id]) -> Vec<Id> {
         let layers = &definition.table.nodes;
         let mut went = Vec::with_capacity(layers.len());
+        let mut calls = definition.table.calls.iter().peekable();
         let (mut own, mut last_call) = (vec![], vec![]);
         for (at, node) in layers.iter().enumerate() {
+            while let Some(call) = calls.next_if(|call| call.first == at) {
+                last_call = self.write_call(call, &went);
+            }
             let to = match node.shape() {
                 Shape::Input => given[at],
-                Shape::Output { call, output } => {
-                    if output == 0 {
-                        last_call = self.write_call(&definition.table.calls[call], &went);
-                    }
-                    last_call[output]
-                }
+                Shape::Output { call: _, output } => last_call[output],
                 Shape::Is
                 | Shape::Choose { .. }
                 | Shape::Earlier(_)
@@ -37,6 +36,9 @@ impl<S: Set> Table<S> {
                 }
             };
             went.push(to);
+        }
+        for call in calls {
+            self.write_call(call, &went);
         }
         // What a delay hears may be later in the table, so the parts move once each layer has its place.
         for at in own {
@@ -109,8 +111,9 @@ impl<S: Set, F: Faces<S>> Circuit<S, F> {
 
 impl<S: Set, F: Faces<S>> Circuit<S, F> {
     /// The circuit with `new` in the place of `old` in each call, also in the definitions that it calls. `old` is each
-    /// definition that is equal to it: the name, the equations and the names in them. A circuit that does not call it stays
-    /// as it is.
+    /// definition that is equal to it: the name, the equations, the names in them, their clocks and the definitions that
+    /// they call. A circuit that does not call it stays as it is. So of two definitions replace the one that calls the other
+    /// first, because it is another one after the other is replaced.
     ///
     /// [`restart`](Circuit::restart) gives a definition with a delay one more input, which makes it another one, so replace
     /// first.
@@ -208,15 +211,19 @@ impl<S: Set> Definition<S> {
         // The last, so that the names of the circuit stay when `again` is one of them.
         table.names.push((input.id(), again.to_owned()));
         for call in &self.table.calls {
+            let before = call.first.checked_sub(1);
+            let first = before.map_or(1, |before| went[before].0 + 1);
             let inputs = call.inputs.iter().map(|input| to(*input));
             table.calls.push(if call.definition.holds() {
                 Call {
                     definition: Arc::new(call.definition.started(clock, again).0),
+                    first,
                     inputs: [input.id()].into_iter().chain(inputs).collect(),
                 }
             } else {
                 Call {
                     definition: call.definition.clone(),
+                    first,
                     inputs: inputs.collect(),
                 }
             });

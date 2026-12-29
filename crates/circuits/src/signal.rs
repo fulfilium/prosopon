@@ -79,11 +79,12 @@ impl<'p, S: Set> Sheet<'p, S> {
     }
 
     fn called(self, call: Call<S>) -> Source {
-        let table = &mut *self.0.borrow_mut();
-        table.calls.push(call);
+        let calls = &mut self.0.borrow_mut().calls;
+        let first = call.first;
+        calls.push(call);
         Source::Call {
-            call: table.calls.len() - 1,
-            first: table.nodes.len(),
+            call: calls.len() - 1,
+            first,
         }
     }
 
@@ -128,6 +129,7 @@ impl<'p, S: Set> Sheet<'p, S> {
         });
         let call = Call {
             definition: circuit.definition.clone(),
+            first: self.0.borrow().nodes.len(),
             inputs,
         };
         O::signals::<C>(self, self.called(call))
@@ -397,7 +399,8 @@ signals!(A 0, B 1, D 2, E 3, G 4, H 5, J 6, L 7);
 type Within<'q, S, C, V> = <V as Values<S>>::Signals<'q, C>;
 
 /// A call of the circuit that `body` writes, for a function that is a definition of the circuit that it is called in. The
-/// body runs at each call, and [`Sheet::call`] says which calls are of one definition.
+/// body runs at each call, and [`Sheet::call`] says which calls are of one definition. The inputs say which circuit it is
+/// called in, so a definition without inputs is a [`Circuit`] and is called with [`Sheet::call`].
 ///
 /// ```
 /// use circuits::{On, define, numbers::{Circuit, Signal}};
