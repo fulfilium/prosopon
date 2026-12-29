@@ -1,4 +1,4 @@
-//! One layer of a program: a construct of `docs/signals.md` §1 with something in the place of each of its parts.
+//! One layer of a circuit: a construct of `docs/circuit-language.md` §1 with something in the place of each of its parts.
 
 use std::cell::RefCell;
 use std::fmt::Debug;
@@ -7,7 +7,7 @@ use std::ops;
 
 use crate::store::Stored;
 
-/// A layer of a program's table, whatever its kind.
+/// A layer of a circuit's table, whatever its kind.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub struct Id(pub(crate) usize);
 
@@ -110,7 +110,7 @@ pub enum Layer<N, W, T> {
     Truth(Truth<N, W, T>),
 }
 
-/// A layer as a program holds it.
+/// A layer as a circuit holds it.
 pub type Held = Layer<At<f32>, At<f64>, At<bool>>;
 
 impl<K, A, T> Term<K, A, T> {

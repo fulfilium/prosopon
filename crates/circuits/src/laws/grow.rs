@@ -1,11 +1,11 @@
-//! Random programs on two clocks, written with the signals that everybody has. A tape of numbers makes each choice, so a
-//! shorter tape with smaller numbers is a smaller program.
+//! Random circuits on two clocks, written with the signals that everybody has. A tape of numbers makes each choice, so a
+//! shorter tape with smaller numbers is a smaller circuit.
 
 use clocked::Clock;
 
 use super::bits::Bits;
+use crate::circuit::{Circuit, On, Values};
 use crate::layer::{Id, Kind, Numeric};
-use crate::program::{On, Program, Values};
 use crate::signal::{Sheet, Signal, choose, latest};
 
 /// More than the eight lanes of a sum.
@@ -195,7 +195,7 @@ impl Side for Frame {
 }
 
 impl<'p, C: Clock> Pool<'p, C> {
-    /// With an input of each kind and size, or with nothing for a clock that the program does not have.
+    /// With an input of each kind and size, or with nothing for a clock that the circuit does not have.
     fn new(inputs: Option<Ports<'p, C>>) -> Self {
         let mut pool = Pool {
             one: Shelves::new(),
@@ -303,7 +303,7 @@ impl<'p, C: Clock, const N: usize> Shelves<'p, C, N> {
     }
 }
 
-/// How a program grows: on one clock, or on two.
+/// How a circuit grows: on one clock, or on two.
 struct Growth<'t, 'a> {
     tape: &'t mut Tape<'a>,
     clocks: usize,
@@ -384,7 +384,7 @@ impl<'t, 'c> Growth<'t, 'c> {
         to(C::pool(pools)).put(latest(self.tape.value()).of(now));
     }
 
-    /// Two signals that need each other, with more of the program inside the loop.
+    /// Two signals that need each other, with more of the circuit inside the loop.
     fn feedback<'p, C: Side, F: Side, K: Drawn, L: Drawn, const N: usize>(
         &mut self,
         sheet: Sheet<'p>,
@@ -415,8 +415,8 @@ const FRAME: Names = ("d", "e", "f", "ds", "es", "fs");
 const HEARD: Names = ("u", "v", "w", "us", "vs", "ws");
 const DRAWN: Names = ("x", "y", "z", "xs", "ys", "zs");
 
-pub fn one(tape: &mut Tape<'_>) -> Program<One> {
-    Program::new("one", (SOUND, HEARD), |sheet, inputs| {
+pub fn one(tape: &mut Tape<'_>) -> Circuit<One> {
+    Circuit::new("one", (SOUND, HEARD), |sheet, inputs| {
         let mut pools = Pools {
             sound: Pool::new(Some(inputs)),
             frame: Pool::new(None),
@@ -427,8 +427,8 @@ pub fn one(tape: &mut Tape<'_>) -> Program<One> {
     })
 }
 
-pub fn two(tape: &mut Tape<'_>) -> Program<Two> {
-    Program::new(
+pub fn two(tape: &mut Tape<'_>) -> Circuit<Two> {
+    Circuit::new(
         "two",
         ((SOUND, HEARD), (FRAME, DRAWN)),
         |sheet, (sound, frame)| {

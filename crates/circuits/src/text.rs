@@ -1,4 +1,4 @@
-//! The text of a program: the equations of `docs/signals.md`.
+//! The text of a circuit: the equations of `docs/circuit-language.md`.
 //!
 //! There is an equation for each output, for each layer with a name, and for each layer but a constant that is used more
 //! than once, which gets a name here when it has none. All others stand where they are used. So a loop always goes through a name: the
@@ -8,8 +8,8 @@ use std::collections::btree_map::{BTreeMap, Entry};
 use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 
+use crate::circuit::{Circuit, ClockName, Faces, Node};
 use crate::layer::{Comparison, Id, Kind, Layer, Narrow, Number, Operation, Term, Truth, Wide};
-use crate::program::{ClockName, Faces, Node, Program};
 
 /// How closely a piece of text holds together. A piece stands in parentheses where a closer one is needed.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -24,7 +24,7 @@ enum Close {
 }
 
 struct Text<'a, F: Faces> {
-    program: &'a Program<F>,
+    circuit: &'a Circuit<F>,
     names: BTreeMap<Id, String>,
     /// Each later name of a layer that has one.
     others: Vec<(Id, String)>,
@@ -67,9 +67,9 @@ impl Taken {
 }
 
 impl<'a, F: Faces> Text<'a, F> {
-    fn new(program: &'a Program<F>) -> Self {
+    fn new(circuit: &'a Circuit<F>) -> Self {
         let mut text = Text {
-            program,
+            circuit,
             names: BTreeMap::new(),
             others: vec![],
             outputs: vec![],
@@ -78,7 +78,7 @@ impl<'a, F: Faces> Text<'a, F> {
         let mut clocks = Taken::default();
         for clock in [F::clock()]
             .into_iter()
-            .chain(program.layers().map(|(_, node)| node.clock))
+            .chain(circuit.layers().map(|(_, node)| node.clock))
         {
             text.clocks
                 .entry(clock)
@@ -86,14 +86,14 @@ impl<'a, F: Faces> Text<'a, F> {
         }
         let mut taken = Taken(WORDS.map(str::to_owned).into());
         let mut inner = vec![];
-        for (id, name) in &program.table.names {
-            if is_input(program, *id) && !text.names.contains_key(id) {
+        for (id, name) in &circuit.table.names {
+            if is_input(circuit, *id) && !text.names.contains_key(id) {
                 text.name(*id, name, &mut taken);
             } else {
                 inner.push((id, name));
             }
         }
-        for (id, name) in &program.outputs {
+        for (id, name) in &circuit.outputs {
             let name = text.name(*id, name, &mut taken);
             text.outputs.push((*id, name));
         }
@@ -127,7 +127,7 @@ impl<'a, F: Faces> Text<'a, F> {
         let mut uses = BTreeMap::<Id, usize>::new();
         let mut open: Vec<Id> = self.names.keys().copied().collect();
         while let Some(id) = open.pop() {
-            for part in self.program.layer(id).layer.parts() {
+            for part in self.circuit.layer(id).layer.parts() {
                 let part = self.seen(part);
                 let uses = uses.entry(part).or_default();
                 *uses += 1;
@@ -138,7 +138,7 @@ impl<'a, F: Faces> Text<'a, F> {
         }
         uses.into_iter()
             .filter(|(id, uses)| {
-                let constant = matches!(self.program.layer(*id).layer.term(), Some(Term::Is(())));
+                let constant = matches!(self.circuit.layer(*id).layer.term(), Some(Term::Is(())));
                 *uses > 1 && !self.names.contains_key(id) && !constant
             })
             .map(|(id, _)| id)
@@ -147,7 +147,7 @@ impl<'a, F: Faces> Text<'a, F> {
 
     /// The layer that the text shows for `id`: one value for each place is written as that value.
     fn seen(&self, id: Id) -> Id {
-        match self.program.layer(id).layer.term() {
+        match self.circuit.layer(id).layer.term() {
             Some(Term::Each(one)) if !self.names.contains_key(&id) => self.seen(one),
             Some(_) | None => id,
         }
@@ -175,7 +175,7 @@ impl<'a, F: Faces> Text<'a, F> {
                 format!("{name}({})", self.part(x, Close::Open)),
             )
         };
-        match self.program.layer(id).layer.read(|id| id) {
+        match self.circuit.layer(id).layer.read(|id| id) {
             Layer::Narrow(narrow) => match narrow {
                 Narrow::Number(number) => self.number(id, number),
                 Narrow::OfWide(x) => call("narrow", x),
@@ -248,11 +248,11 @@ impl<'a, F: Faces> Text<'a, F> {
                     (Close::Atom, first) => first,
                     (_, first) => format!("({first})"),
                 };
-                let from = self.program.layer(of).clock;
+                let from = self.circuit.layer(of).clock;
                 let of = self.part(of, Close::Atom);
                 (
                     Close::Earlier,
-                    if from == self.program.layer(id).clock {
+                    if from == self.circuit.layer(id).clock {
                         format!("delay {first} {of}")
                     } else {
                         format!("latest {} {first} {of}", self.clocks[&from])
@@ -265,16 +265,16 @@ impl<'a, F: Faces> Text<'a, F> {
 
     /// `[n]` after the name of a layer that has places.
     fn place(&self, id: Id) -> &'static str {
-        if self.program.layer(id).places == 1 {
+        if self.circuit.layer(id).places == 1 {
             ""
         } else {
             "[n]"
         }
     }
 
-    /// ` on Frame`, for a layer that is not on the clock of the program.
+    /// ` on Frame`, for a layer that is not on the clock of the circuit.
     fn clock(&self, id: Id) -> String {
-        let clock = self.program.layer(id).clock;
+        let clock = self.circuit.layer(id).clock;
         if clock == F::clock() {
             String::new()
         } else {
@@ -284,7 +284,7 @@ impl<'a, F: Faces> Text<'a, F> {
 
     /// An input or an output, as the first line has it: `cos[8]`, `mass: f64`.
     fn port(&self, id: Id, name: &str) -> String {
-        let Node { places, layer, .. } = *self.program.layer(id);
+        let Node { places, layer, .. } = *self.circuit.layer(id);
         let places = if places == 1 {
             String::new()
         } else {
@@ -299,8 +299,8 @@ impl<'a, F: Faces> Text<'a, F> {
     }
 }
 
-fn is_input<F: Faces>(program: &Program<F>, id: Id) -> bool {
-    matches!(program.layer(id).layer.term(), Some(Term::Input))
+fn is_input<F: Faces>(circuit: &Circuit<F>, id: Id) -> bool {
+    matches!(circuit.layer(id).layer.term(), Some(Term::Input))
 }
 
 /// A number as short as it can be and still the same.
@@ -315,7 +315,7 @@ fn constant<K: Kind>(value: K) -> (Close, String) {
     (close, text.to_owned())
 }
 
-impl<F: Faces> fmt::Display for Program<F> {
+impl<F: Faces> fmt::Display for Circuit<F> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let text = Text::new(self);
         let (inputs, defined): (Vec<_>, Vec<_>) =

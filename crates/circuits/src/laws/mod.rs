@@ -1,4 +1,4 @@
-//! The laws of the language on random programs, for each random order of the ticks of their two clocks.
+//! The laws of the language on random circuits, for each random order of the ticks of their two clocks.
 
 mod bits;
 mod grow;
@@ -13,8 +13,8 @@ use proptest::test_runner::TestRunner;
 use self::bits::row;
 use self::grow::{Frame, Port, Sound, Tape, Two, values};
 use self::meaning::Meaning;
+use crate::circuit::{Circuit, ClockName, Node, Table, Values};
 use crate::layer::{Held, Id, Term};
-use crate::program::{ClockName, Node, Program, Table, Values};
 
 const TICKS: usize = 48;
 
@@ -49,10 +49,10 @@ struct Heard {
 }
 
 /// The run at each tick of the order. The inputs are those of `ports`.
-fn history(program: &Program<Two>, order: &[bool], ports: &[u32]) -> Vec<Heard> {
-    let ((sound_in, frame_in), (sound_out, frame_out)) = &program.ports;
+fn history(circuit: &Circuit<Two>, order: &[bool], ports: &[u32]) -> Vec<Heard> {
+    let ((sound_in, frame_in), (sound_out, frame_out)) = &circuit.ports;
     let (mut sound, mut frame) = (Runner::new(Sound), Runner::new(Frame));
-    let (mut run, mut ports) = (program.start(), Tape::new(ports));
+    let (mut run, mut ports) = (circuit.start(), Tape::new(ports));
     let step = |of_frame: &bool| {
         let port = ports.port();
         let (given, gave) = if *of_frame {
@@ -62,7 +62,7 @@ fn history(program: &Program<Two>, order: &[bool], ports: &[u32]) -> Vec<Heard> 
             let out = run.step(sound.tick(), port);
             (values(sound_in, port), values(sound_out, out))
         };
-        let rows = program.layers().map(|layer| row(run.now(), layer));
+        let rows = circuit.layers().map(|layer| row(run.now(), layer));
         Heard {
             rows: rows.collect(),
             given,
@@ -72,12 +72,12 @@ fn history(program: &Program<Two>, order: &[bool], ports: &[u32]) -> Vec<Heard> 
     order.iter().map(step).collect()
 }
 
-/// The program with a copy of a layer in the place of each use of it for which `written` holds, down through the copies
+/// The circuit with a copy of a layer in the place of each use of it for which `written` holds, down through the copies
 /// too, until there are `MOST` layers. Answers where each layer went.
-fn written_out(program: &Program<Two>, written: impl Fn(Id) -> bool) -> (Program<Two>, Vec<Id>) {
+fn written_out(circuit: &Circuit<Two>, written: impl Fn(Id) -> bool) -> (Circuit<Two>, Vec<Id>) {
     const MOST: usize = 400;
     struct Copies<'a, W> {
-        program: &'a Program<Two>,
+        circuit: &'a Circuit<Two>,
         written: W,
         went: Vec<Id>,
         nodes: RefCell<Vec<Node>>,
@@ -86,7 +86,7 @@ fn written_out(program: &Program<Two>, written: impl Fn(Id) -> bool) -> (Program
     }
     impl<W: Fn(Id) -> bool> Copies<'_, W> {
         fn put(&self, id: Id) -> Id {
-            let node = *self.program.layer(id);
+            let node = *self.circuit.layer(id);
             let layer = if node.layer.kept().is_some() {
                 node.layer
             } else {
@@ -103,7 +103,7 @@ fn written_out(program: &Program<Two>, written: impl Fn(Id) -> bool) -> (Program
 
         fn parts(&self, layer: Held) -> Held {
             layer.moved(|part| {
-                let input = matches!(self.program.layer(part).layer.term(), Some(Term::Input));
+                let input = matches!(self.circuit.layer(part).layer.term(), Some(Term::Input));
                 if !input && (self.written)(part) && self.nodes.borrow().len() < MOST {
                     self.put(part)
                 } else {
@@ -114,13 +114,13 @@ fn written_out(program: &Program<Two>, written: impl Fn(Id) -> bool) -> (Program
     }
 
     let mut copies = Copies {
-        program,
+        circuit,
         written,
         went: vec![],
         nodes: RefCell::default(),
         cuts: RefCell::default(),
     };
-    for (id, _) in program.layers() {
+    for (id, _) in circuit.layers() {
         let went = copies.put(id);
         copies.went.push(went);
     }
@@ -128,15 +128,15 @@ fn written_out(program: &Program<Two>, written: impl Fn(Id) -> bool) -> (Program
     loop {
         let next = copies.cuts.borrow().get(cut).copied();
         let Some((put, was)) = next else { break };
-        let layer = copies.parts(program.layer(was).layer);
+        let layer = copies.parts(circuit.layer(was).layer);
         copies.nodes.borrow_mut()[put.0].layer = layer;
         cut += 1;
     }
     let Copies { went, nodes, .. } = copies;
     let new = |id: Id| went[id.0];
-    let ((sound, frame), (heard, drawn)) = &program.ports;
-    let written = Program {
-        name: program.name.clone(),
+    let ((sound, frame), (heard, drawn)) = &circuit.ports;
+    let written = Circuit {
+        name: circuit.name.clone(),
         table: Table {
             nodes: nodes.into_inner(),
             names: vec![],
@@ -154,24 +154,24 @@ fn is_the_same_written_out(
     tape: &[u32],
     order: &[bool],
     ports: &[u32],
-    written: impl FnOnce(&Program<Two>, &mut Tape<'_>) -> Box<dyn Fn(Id) -> bool>,
+    written: impl FnOnce(&Circuit<Two>, &mut Tape<'_>) -> Box<dyn Fn(Id) -> bool>,
 ) -> Result<(), TestCaseError> {
     let mut tape = Tape::new(tape);
-    let program = grow::two(&mut tape);
-    let written = written(&program, &mut tape);
-    let (written, went) = written_out(&program, written);
+    let circuit = grow::two(&mut tape);
+    let written = written(&circuit, &mut tape);
+    let (written, went) = written_out(&circuit, written);
     let (once, often) = (
-        history(&program, order, ports),
+        history(&circuit, order, ports),
         history(&written, order, ports),
     );
     for (once, often) in once.iter().zip(&often) {
-        for (id, _) in program.layers() {
+        for (id, _) in circuit.layers() {
             prop_assert_eq!(
                 &once.rows[id.0],
                 &often.rows[went[id.0].0],
                 "{:?} of {}",
                 id,
-                program
+                circuit
             );
         }
     }
@@ -183,37 +183,37 @@ proptest! {
 
     #[test]
     fn a_run_gives_the_meaning(tape in choices(300), order in order(), ports in choices(200)) {
-        let program = grow::two(&mut Tape::new(&tape));
-        let heard = history(&program, &order, &ports);
+        let circuit = grow::two(&mut Tape::new(&tape));
+        let heard = history(&circuit, &order, &ports);
         let clocks = clocks(&order);
         // The rows of the ticks of one clock, one for each.
         let ticks = |clock: ClockName| heard.iter().zip(&clocks).filter(move |(_, at)| **at == clock);
         let at = |id: Id, tick: usize| {
-            let (heard, _) = ticks(program.layer(id).clock).nth(tick).expect("a tick of the order");
+            let (heard, _) = ticks(circuit.layer(id).clock).nth(tick).expect("a tick of the order");
             heard
         };
-        let meaning = Meaning::new(&program, &clocks, |id, place, tick| {
+        let meaning = Meaning::new(&circuit, &clocks, |id, place, tick| {
             let given = at(id, tick).given.iter().find(|(input, _)| *input == id);
             given.expect("an input of the clock").1[place]
         });
-        for (id, node) in program.layers() {
+        for (id, node) in circuit.layers() {
             for tick in 0..ticks(node.clock).count() {
                 let meant: Vec<u64> = (0..node.places).map(|place| meaning.bits(id, place, tick)).collect();
-                prop_assert_eq!(&at(id, tick).rows[id.0], &meant, "{:?} at its tick {} of {}", id, tick, program);
+                prop_assert_eq!(&at(id, tick).rows[id.0], &meant, "{:?} at its tick {} of {}", id, tick, circuit);
             }
         }
         for heard in &heard {
             for (id, gave) in &heard.gave {
-                prop_assert_eq!(gave, &heard.rows[id.0], "the output {:?} of {}", id, program);
+                prop_assert_eq!(gave, &heard.rows[id.0], "the output {:?} of {}", id, circuit);
             }
         }
     }
 
     #[test]
     fn a_definition_takes_the_place_of_its_name(tape in choices(300), order in order(), ports in choices(200)) {
-        is_the_same_written_out(&tape, &order, &ports, |program, tape| {
-            let used = program.layers().flat_map(|(_, node)| node.layer.parts());
-            let defined: Vec<Id> = used.filter(|id| !matches!(program.layer(*id).layer.term(), Some(Term::Input))).collect();
+        is_the_same_written_out(&tape, &order, &ports, |circuit, tape| {
+            let used = circuit.layers().flat_map(|(_, node)| node.layer.parts());
+            let defined: Vec<Id> = used.filter(|id| !matches!(circuit.layer(*id).layer.term(), Some(Term::Input))).collect();
             let name = (!defined.is_empty()).then(|| defined[tape.below(defined.len())]);
             Box::new(move |id| Some(id) == name)
         })?;
@@ -225,31 +225,31 @@ proptest! {
     }
 
     #[test]
-    fn a_program_started_again_is_a_new_one(
+    fn a_circuit_started_again_is_a_new_one(
         tape in choices(300),
         again in prop::collection::vec(prop::bool::weighted(0.15), TICKS),
         ports in choices(200),
     ) {
-        let program = grow::one(&mut Tape::new(&tape));
-        let restarted = program.restart("again").expect("it has one clock");
+        let circuit = grow::one(&mut Tape::new(&tape));
+        let restarted = circuit.restart("again").expect("it has one clock");
         let (mut sound, mut ports) = (Runner::new(Sound), Tape::new(&ports));
-        let (mut run, mut new) = (restarted.start(), program.start());
+        let (mut run, mut new) = (restarted.start(), circuit.start());
         for again in again {
             if again {
-                new = program.start();
+                new = circuit.start();
             }
             let port = ports.port();
             // The text of a number is its own, with the sign of a zero, and all NaN have one.
             let heard = format!("{:?}", run.step(sound.tick(), (again, port)));
-            prop_assert_eq!(heard, format!("{:?}", new.step(sound.tick(), port)), "{}", program);
+            prop_assert_eq!(heard, format!("{:?}", new.step(sound.tick(), port)), "{}", circuit);
         }
     }
 }
 
-/// How many of 1,000 programs do what the laws are about: a choice goes both ways, a crossing brings a value and then
+/// How many of 1,000 circuits do what the laws are about: a choice goes both ways, a crossing brings a value and then
 /// another, and a loop comes back to itself with a value that changes.
 #[test]
-fn the_random_programs_branch_cross_and_loop() {
+fn the_random_circuits_branch_cross_and_loop() {
     let mut runner = TestRunner::deterministic();
     let (mut branch, mut cross, mut back) = (0, 0, 0);
     for _ in 0..1000 {
@@ -265,11 +265,11 @@ fn the_random_programs_branch_cross_and_loop() {
             sample(prop::collection::vec(0..2_u32, TICKS).boxed()),
         );
         let order: Vec<bool> = order.iter().map(|clock| *clock == 1).collect();
-        let program = grow::two(&mut Tape::new(&tape));
-        let heard = history(&program, &order, &ports);
+        let circuit = grow::two(&mut Tape::new(&tape));
+        let heard = history(&circuit, &order, &ports);
         let clocks = clocks(&order);
         let changes = |id: Id| {
-            let clock = program.layer(id).clock;
+            let clock = circuit.layer(id).clock;
             let mut values = heard
                 .iter()
                 .zip(&clocks)
@@ -279,31 +279,31 @@ fn the_random_programs_branch_cross_and_loop() {
             values.any(|value| Some(value) != first)
         };
         let comes_back = |id: Id| {
-            let (mut seen, mut next) = (vec![], program.layer(id).layer.parts());
+            let (mut seen, mut next) = (vec![], circuit.layer(id).layer.parts());
             while let Some(part) = next.pop() {
                 if !seen.contains(&part) {
                     seen.push(part);
-                    next.extend(program.layer(part).layer.parts());
+                    next.extend(circuit.layer(part).layer.parts());
                 }
             }
             seen.contains(&id)
         };
         let some = |does: &dyn Fn(Id, Term<(), Id, Id>) -> bool| {
             usize::from(
-                program
+                circuit
                     .layers()
                     .any(|(id, node)| node.layer.term().is_some_and(|term| does(id, term))),
             )
         };
         branch += some(&|_, term| matches!(term, Term::Choose { when, .. } if changes(when)));
         cross += some(&|id, term| {
-            matches!(term, Term::Earlier { of, .. } if program.layer(of).clock != program.layer(id).clock)
+            matches!(term, Term::Earlier { of, .. } if circuit.layer(of).clock != circuit.layer(id).clock)
                 && changes(id)
         });
         back +=
             some(&|id, term| matches!(term, Term::Earlier { .. }) && comes_back(id) && changes(id));
     }
-    println!("of 1,000 programs {branch} branch, {cross} cross and {back} loop");
+    println!("of 1,000 circuits {branch} branch, {cross} cross and {back} loop");
     assert!(
         branch.min(cross).min(back) > 400,
         "{branch} branch, {cross} cross, {back} loop"

@@ -21,7 +21,7 @@ supplies.
   and `Slot`, each generic over what an application adds (its context, its own effects, the
   readings and keys its host keeps), the pure parts of reading an answer, and what a device keeps for a page
   (`Device`, `Thing`, `Root`, `Keeping`).
-- **`signals`**: the language of [signals.md](signals.md): signals in Rust that write a program as a table of
+- **`circuits`**: the language of [circuit-language.md](circuit-language.md): signals in Rust that write a circuit as a table of
   equations, and the readings of that table. It depends on `clocked` alone, and nothing here depends on it.
 - **`prosopon-counter`**: a counter, the smallest page and the README's first command.
 - **`prosopon-balancingpole`**: a toy pole on a cart, whose four parts run on clocks that drift apart. It depends on
@@ -167,7 +167,7 @@ prosopon-example, prosopon-slides, prosopon-viewer -> prosopon -> viewtree -> Pr
                                                    \-----------> viewtree -> clocked
 prosopon-viewer -> prosopon-store -> prosopon
 prosopon-viewer -> components
-signals -> clocked
+circuits -> clocked
 clocked-derive (a proc macro; its expansion names clocked and viewtree)
 tiles
 ```

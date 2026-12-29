@@ -1,25 +1,25 @@
-//! The run of a program, one tick at a time.
+//! The run of a circuit, one tick at a time.
 
 use clocked::Tick;
 
+use crate::circuit::{Circuit, ClockName, Face, Faces, Node, Values};
 use crate::layer::{
     At, Comparison, Kept, Kind, Layer, Narrow, Number, Numeric, Operation, Term, Truth, Wide,
 };
 use crate::numbers::{exponent, scale};
-use crate::program::{ClockName, Face, Faces, Node, Program, Values};
 use crate::store::Store;
 
-/// A program that runs, with one kept number for each delay and each crossing, and for each of its places.
+/// A circuit that runs, with one kept number for each delay and each crossing, and for each of its places.
 pub struct Run<'a, F: Faces> {
-    program: &'a Program<F>,
+    circuit: &'a Circuit<F>,
     /// The value of each layer at the last tick of its clock.
     now: Store,
     /// What each delay and each crossing gives at its next tick.
     kept: Store,
 }
 
-impl<F: Faces> Program<F> {
-    /// The program before its first tick.
+impl<F: Faces> Circuit<F> {
+    /// The circuit before its first tick.
     #[must_use]
     pub fn start(&self) -> Run<'_, F> {
         fn first<K: Kind>(kept: &mut Store, at: At<K>, places: usize, value: K) {
@@ -38,7 +38,7 @@ impl<F: Faces> Program<F> {
             }
         }
         Run {
-            program: self,
+            circuit: self,
             now: Store::new(nodes, |_| true),
             kept,
         }
@@ -58,10 +58,10 @@ impl<F: Faces> Run<'_, F> {
         F: Face<C, P>,
     {
         let clock = ClockName::of::<C>();
-        let nodes = &self.program.table.nodes;
-        input.put(F::into(&self.program.ports.0), &mut self.now);
+        let nodes = &self.circuit.table.nodes;
+        input.put(F::into(&self.circuit.ports.0), &mut self.now);
         for (id, node) in self
-            .program
+            .circuit
             .layers()
             .filter(|(_, node)| node.clock == clock)
         {
@@ -104,7 +104,7 @@ impl<F: Faces> Run<'_, F> {
             }
         }
         // All of `now` is worked out, so what one of these takes never depends on another.
-        for (id, node) in self.program.layers() {
+        for (id, node) in self.circuit.layers() {
             match node.layer.kept() {
                 Some(Kept::Narrow(cut)) => {
                     keep(&mut self.kept, &self.now, nodes, clock, At::new(id), cut.of);
@@ -118,7 +118,7 @@ impl<F: Faces> Run<'_, F> {
                 None => {}
             }
         }
-        F::Output::get(F::from(&self.program.ports.1), &self.now)
+        F::Output::get(F::from(&self.circuit.ports.1), &self.now)
     }
 
     fn term<K: Kind>(&self, itself: At<K>, term: Term<K, At<K>, At<bool>>, place: usize) -> K {
@@ -157,7 +157,7 @@ impl<F: Faces> Run<'_, F> {
             Number::Operation(Operation::Divide, x, y) => at(x) / at(y),
             Number::Root(x) => at(x).root(),
             Number::Sum(x) => {
-                let places = self.program.table.nodes[x.id().0].places;
+                let places = self.circuit.table.nodes[x.id().0].places;
                 let mut lanes = [K::NOTHING; 8];
                 for place in 0..places {
                     lanes[place % 8] = lanes[place % 8] + self.now.get(x, place);

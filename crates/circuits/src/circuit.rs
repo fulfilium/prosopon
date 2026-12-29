@@ -1,4 +1,4 @@
-//! A program: a table of layers, with names for some of them, and what goes in and out of it on each of its clocks.
+//! A circuit: a table of layers, with names for some of them, and what goes in and out of it on each of its clocks.
 
 use std::any::{TypeId, type_name};
 use std::cell::RefCell;
@@ -53,22 +53,22 @@ pub struct Table {
 ///
 /// A layer has only earlier layers of the table as its parts, except through a delay or a crossing, so the order of the
 /// table is an order in which a tick can be worked out.
-pub struct Program<F: Faces> {
+pub struct Circuit<F: Faces> {
     pub(crate) name: String,
     pub(crate) table: Table,
     pub(crate) outputs: Vec<(Id, String)>,
     pub(crate) ports: (F::Into, F::From),
 }
 
-impl<F: Faces> Program<F> {
-    /// The program that `body` writes. `names` are for the text: those of the inputs, and those of the outputs.
+impl<F: Faces> Circuit<F> {
+    /// The circuit that `body` writes. `names` are for the text: those of the inputs, and those of the outputs.
     ///
     /// ```
-    /// use signals::{On, Program, delay};
+    /// use circuits::{Circuit, On, delay};
     /// struct Sound;
     /// impl clocked::Clock for Sound {}
     ///
-    /// let string = Program::<On<Sound, (f32, f32, f32), f32>>::new(
+    /// let string = Circuit::<On<Sound, (f32, f32, f32), f32>>::new(
     ///     "string",
     ///     (("cos", "sin", "kick"), "out"),
     ///     |p, (cos, sin, kick)| {
@@ -89,8 +89,8 @@ impl<F: Faces> Program<F> {
     /// ```compile_fail,E0308
     /// # struct Sound;
     /// # impl clocked::Clock for Sound {}
-    /// use signals::{On, Program};
-    /// Program::<On<Sound, (f32, f64), f32>>::new("p", (("a", "b"), "out"), |_, (a, b)| a + b);
+    /// use circuits::{Circuit, On};
+    /// Circuit::<On<Sound, (f32, f64), f32>>::new("p", (("a", "b"), "out"), |_, (a, b)| a + b);
     /// ```
     ///
     /// Nor do two sizes:
@@ -98,8 +98,8 @@ impl<F: Faces> Program<F> {
     /// ```compile_fail,E0308
     /// # struct Sound;
     /// # impl clocked::Clock for Sound {}
-    /// use signals::{On, Program};
-    /// Program::<On<Sound, ([f32; 8], [f32; 4]), f32>>::new("p", (("a", "b"), "out"), |_, (a, b)| (a + b).sum());
+    /// use circuits::{Circuit, On};
+    /// Circuit::<On<Sound, ([f32; 8], [f32; 4]), f32>>::new("p", (("a", "b"), "out"), |_, (a, b)| (a + b).sum());
     /// ```
     ///
     /// Nor two clocks:
@@ -109,8 +109,8 @@ impl<F: Faces> Program<F> {
     /// # struct Frame;
     /// # impl clocked::Clock for Sound {}
     /// # impl clocked::Clock for Frame {}
-    /// use signals::{On, Program};
-    /// Program::<(On<Sound, f32, f32>, On<Frame, f32, ()>)>::new(
+    /// use circuits::{Circuit, On};
+    /// Circuit::<(On<Sound, f32, f32>, On<Frame, f32, ()>)>::new(
     ///     "p",
     ///     (("a", "out"), ("b", ())),
     ///     |_, (a, b)| (a + b, ()),
@@ -122,8 +122,8 @@ impl<F: Faces> Program<F> {
     /// ```compile_fail,E0277
     /// # struct Sound;
     /// # impl clocked::Clock for Sound {}
-    /// use signals::{On, Program};
-    /// Program::<On<Sound, f32, f32>>::new("p", ("a", "out"), |_, a| a.above(0.0) + a.above(1.0));
+    /// use circuits::{Circuit, On};
+    /// Circuit::<On<Sound, f32, f32>>::new("p", ("a", "out"), |_, a| a.above(0.0) + a.above(1.0));
     /// ```
     ///
     /// And a loop goes through a delay, because only `feedback` names what comes later:
@@ -131,8 +131,8 @@ impl<F: Faces> Program<F> {
     /// ```compile_fail,E0425
     /// # struct Sound;
     /// # impl clocked::Clock for Sound {}
-    /// use signals::{On, Program};
-    /// Program::<On<Sound, f32, f32>>::new("p", ("a", "out"), |_, a| { let sum = sum + a; sum });
+    /// use circuits::{Circuit, On};
+    /// Circuit::<On<Sound, f32, f32>>::new("p", ("a", "out"), |_, a| { let sum = sum + a; sum });
     /// ```
     #[expect(
         clippy::needless_pass_by_value,
@@ -148,7 +148,7 @@ impl<F: Faces> Program<F> {
         let sheet = Sheet::new(&table);
         let (inputs, into) = F::inputs(&names, sheet);
         let from = F::outputs(&names, &body(sheet, inputs), &mut outputs);
-        Program {
+        Circuit {
             name: name.to_owned(),
             table: table.into_inner(),
             outputs,
@@ -171,29 +171,29 @@ impl<F: Faces> Program<F> {
     }
 }
 
-/// A program has more than one clock.
+/// A circuit has more than one clock.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct TwoClocks;
 
 impl fmt::Display for TwoClocks {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("the program has more than one clock, and starting again does not reach what a crossing holds")
+        f.write_str("the circuit has more than one clock, and starting again does not reach what a crossing holds")
     }
 }
 
 impl std::error::Error for TwoClocks {}
 
-impl<C: Clock, I: Values, O: Values> Program<On<C, I, O>> {
-    /// The program started again by its new first input: at each tick, what a new one gives that hears its inputs from the
+impl<C: Clock, I: Values, O: Values> Circuit<On<C, I, O>> {
+    /// The circuit started again by its new first input: at each tick, what a new one gives that hears its inputs from the
     /// last tick where that input held. It has `if again then x else delay x a` for each `delay x a`.
     ///
     /// # Errors
-    /// A program with a layer on a second clock.
+    /// A circuit with a layer on a second clock.
     #[expect(
         clippy::type_complexity,
-        reason = "the first input is new, and the rest is the program's"
+        reason = "the first input is new, and the rest is the circuit's"
     )]
-    pub fn restart(&self, again: &str) -> Result<Program<On<C, (bool, I), O>>, TwoClocks> {
+    pub fn restart(&self, again: &str) -> Result<Circuit<On<C, (bool, I), O>>, TwoClocks> {
         /// `if again then first else (first, and then of)`, in four rows that begin at `row`.
         fn started<K: Kind>(cut: Cut<K>, again: At<bool>, row: usize) -> [Held; 4] {
             let Cut { first, of } = cut;
@@ -244,11 +244,11 @@ impl<C: Clock, I: Values, O: Values> Program<On<C, I, O>> {
                 .map(|(id, name)| (new(*id), name.clone()))
                 .collect()
         };
-        // The last, so that the names of the program stay when `again` is one of them.
+        // The last, so that the names of the circuit stay when `again` is one of them.
         let mut names = renamed(&self.table.names);
         names.push((input.id(), again.to_owned()));
         let (inputs, outputs) = &self.ports;
-        Ok(Program {
+        Ok(Circuit {
             name: self.name.clone(),
             table: Table { nodes, names },
             outputs: renamed(&self.outputs),
@@ -257,7 +257,7 @@ impl<C: Clock, I: Values, O: Values> Program<On<C, I, O>> {
     }
 }
 
-/// What goes in or out of a program at a tick: a number, a truth, an array of one of these, or a tuple.
+/// What goes in or out of a circuit at a tick: a number, a truth, an array of one of these, or a tuple.
 pub trait Values: Sized {
     /// A name for each, as the text says it.
     type Names;
@@ -391,7 +391,7 @@ values!(A 0, B 1, D 2, E 3, G 4, H 5, J 6, L 7);
 /// At each tick of `C`, `I` goes in and `O` comes out.
 pub struct On<C, I, O>(PhantomData<fn(C, I) -> O>);
 
-/// What goes in and out of a program: [`On`], or a pair of these for a program on two clocks.
+/// What goes in and out of a circuit: [`On`], or a pair of these for a circuit on two clocks.
 pub trait Faces {
     /// Names for the inputs and for the outputs.
     type Names;
@@ -472,8 +472,8 @@ impl<F: Faces, G: Faces> Faces for (F, G) {
     }
 }
 
-/// The face of a program at the clock `C`. `P` says where in the pair it is; Rust finds it, and refuses a clock that the
-/// program does not have and one that it has twice.
+/// The face of a circuit at the clock `C`. `P` says where in the pair it is; Rust finds it, and refuses a clock that the
+/// circuit does not have and one that it has twice.
 pub trait Face<C, P>: Faces {
     type Input: Values;
     type Output: Values;

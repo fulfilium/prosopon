@@ -1,4 +1,4 @@
-//! Values of Rust that stand for signals. Each operation writes a layer in the table of its program and gives the signal
+//! Values of Rust that stand for signals. Each operation writes a layer in the table of its circuit and gives the signal
 //! of that layer.
 
 use std::cell::{Cell, RefCell};
@@ -7,12 +7,12 @@ use std::ops;
 
 use clocked::Clock;
 
+use crate::circuit::{ClockName, Node, Table};
 use crate::layer::{
     At, Comparison, Held, Id, Kind, Layer, Narrow, Number, Numeric, Operation, Term, Wide,
 };
-use crate::program::{ClockName, Node, Table};
 
-/// The table that a program is written in. `'p` belongs to one table, so signals of two programs do not meet.
+/// The table that a circuit is written in. `'p` belongs to one table, so signals of two circuits do not meet.
 #[derive(Clone, Copy)]
 pub struct Sheet<'p>(&'p RefCell<Table>, PhantomData<Cell<&'p ()>>);
 

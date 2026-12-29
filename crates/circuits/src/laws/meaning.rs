@@ -1,19 +1,19 @@
-//! The meaning of a program: each layer is a function of the tick, written here straight from the table of
-//! `docs/signals.md` §1. It keeps nothing from one tick to another but what it already knows of the same function.
+//! The meaning of a circuit: each layer is a function of the tick, written here straight from the table of
+//! `docs/circuit-language.md` §1. It keeps nothing from one tick to another but what it already knows of the same function.
 
 use std::cell::RefCell;
 
 use clocked::Lanes;
 
 use super::bits::Bits;
+use crate::circuit::{Circuit, ClockName, Faces};
 use crate::layer::{
     At, Comparison, Id, Layer, Narrow, Number, Numeric, Operation, Term, Truth, Wide,
 };
 use crate::numbers::{exponent, scale};
-use crate::program::{ClockName, Faces, Program};
 
 pub struct Meaning<'a, F: Faces> {
-    program: &'a Program<F>,
+    circuit: &'a Circuit<F>,
     /// The clock of each tick, in the order in which they come.
     order: &'a [ClockName],
     /// The value of each layer in each place at each tick of its clock, once it is known.
@@ -23,25 +23,25 @@ pub struct Meaning<'a, F: Faces> {
 impl<'a, F: Faces> Meaning<'a, F> {
     /// `inputs` gives an input in a place at a tick of its clock.
     pub fn new(
-        program: &'a Program<F>,
+        circuit: &'a Circuit<F>,
         order: &'a [ClockName],
         inputs: impl Fn(Id, usize, usize) -> u64,
     ) -> Self {
-        let known = program.layers().map(|(id, node)| {
+        let known = circuit.layers().map(|(id, node)| {
             let ticks = order.iter().filter(|clock| **clock == node.clock).count();
             let input = matches!(node.layer.term(), Some(Term::Input));
             let known = |at| input.then(|| inputs(id, at % node.places, at / node.places));
             (0..ticks * node.places).map(known).collect()
         });
         Meaning {
-            program,
+            circuit,
             order,
             known: RefCell::new(known.collect()),
         }
     }
 
     pub fn bits(&self, id: Id, place: usize, tick: usize) -> u64 {
-        let at = tick * self.program.layer(id).places + place;
+        let at = tick * self.circuit.layer(id).places + place;
         let known = self.known.borrow()[id.0][at];
         known.unwrap_or_else(|| {
             let bits = self.worked_out(id, place, tick);
@@ -59,11 +59,11 @@ impl<'a, F: Faces> Meaning<'a, F> {
         reason = "`narrow` is the nearest `f32`"
     )]
     fn worked_out(&self, id: Id, p: usize, t: usize) -> u64 {
-        match self.program.layer(id).layer {
+        match self.circuit.layer(id).layer {
             Layer::Narrow(Narrow::Number(Number::Sum(x))) => {
                 let mut lanes = vec![];
-                for from in (0..self.program.layer(x.id()).places).step_by(8) {
-                    let places = from..self.program.layer(x.id()).places;
+                for from in (0..self.circuit.layer(x.id()).places).step_by(8) {
+                    let places = from..self.circuit.layer(x.id()).places;
                     lanes.push(Lanes(std::array::from_fn(|lane| {
                         let place = places.clone().nth(lane);
                         place.map_or(-0.0, |place| self.at(x, place, t))
@@ -109,7 +109,7 @@ impl<'a, F: Faces> Meaning<'a, F> {
             Number::Operation(Operation::Divide, x, y) => self.at(x, p, t) / self.at(y, p, t),
             Number::Root(x) => self.at(x, p, t).root(),
             Number::Sum(x) => {
-                let places = 0..self.program.layer(x.id()).places;
+                let places = 0..self.circuit.layer(x.id()).places;
                 let lane = |lane| {
                     let lane = places.clone().skip(lane).step_by(8);
                     lane.fold(K::NOTHING, |sum, place| sum + self.at(x, place, t))
@@ -135,8 +135,8 @@ impl<'a, F: Faces> Meaning<'a, F> {
                 }
             }
             Term::Earlier { first, of } => {
-                let clock = self.program.layer(id).clock;
-                let from = self.program.layer(of.id()).clock;
+                let clock = self.circuit.layer(id).clock;
+                let from = self.circuit.layer(of.id()).clock;
                 match self.before(clock, t, from) {
                     0 => first,
                     ticks => self.at(of, p, ticks - 1),

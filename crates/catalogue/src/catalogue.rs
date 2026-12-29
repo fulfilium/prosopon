@@ -90,7 +90,7 @@ const LISTED: &[(&str, Print)] = &[
     ("prosopon", Print::Whole),
     ("prosopon-store", Print::Whole),
     ("scene", Print::Names),
-    ("signals", Print::Names),
+    ("circuits", Print::Names),
     ("simulator", Print::Names),
     ("sourcefield", Print::Names),
     ("tiles", Print::Names),

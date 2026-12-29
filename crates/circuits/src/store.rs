@@ -1,7 +1,7 @@
 //! One number for each place of each layer that has a row.
 
+use crate::circuit::Node;
 use crate::layer::{At, Kind, Layer};
-use crate::program::Node;
 
 #[derive(Clone, Debug)]
 pub struct Store {

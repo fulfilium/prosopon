@@ -1,7 +1,7 @@
 //! Values as bits, so that a zero has its sign and NaN is itself. Which NaN it is differs from one platform to another.
 
+use crate::circuit::Node;
 use crate::layer::{At, Kind, Layer};
-use crate::program::Node;
 use crate::store::Store;
 
 pub trait Bits: Kind {

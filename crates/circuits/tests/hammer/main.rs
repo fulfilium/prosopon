@@ -1,10 +1,10 @@
-//! The hammer of `docs/signals.md` §6, written with signals, gives the samples of the one in Rust, bit for bit.
+//! The hammer of `docs/circuit-language.md` §6, written with signals, gives the samples of the one in Rust, bit for bit.
 
 mod rust;
 
+use circuits::{Circuit, On, Sheet, Signal, choose, delay};
 use clocked::{Clock, Runner};
 use sha2::{Digest, Sha256};
-use signals::{On, Program, Sheet, Signal, choose, delay};
 
 struct Sound;
 impl Clock for Sound {}
@@ -120,9 +120,9 @@ fn key<'p>(
 type Wides = (f64, f64, f64, f64, f64);
 type Key = On<Sound, ([f32; 8], [f32; 8], [f32; 8], Wides, f64), f32>;
 
-fn program() -> Program<Key> {
+fn circuit() -> Circuit<Key> {
     let felt = ("mass", "root", "half", "give", "second");
-    Program::new(
+    Circuit::new(
         "key",
         (("cos", "sin", "touch", felt, "strike"), "out"),
         |p, (cos, sin, touch, (mass, root, half, give, second), strike)| {
@@ -144,13 +144,13 @@ fn program() -> Program<Key> {
 
 #[test]
 fn the_hammer_of_the_note_gives_the_samples_of_the_rust() {
-    let program = program();
+    let circuit = circuit();
     let [cos, sin, touch] =
         [rust::COS, rust::SIN, rust::TOUCH].map(|bank| bank.map(f32::from_bits));
     let [mass, root, half, give] = rust::FELT.map(f64::from_bits);
     let felt = (mass, root, half, give, f64::from_bits(rust::SECOND));
 
-    let (mut sound, mut run) = (Runner::new(Sound), program.start());
+    let (mut sound, mut run) = (Runner::new(Sound), circuit.start());
     let heard: Vec<u32> = (0..rust::SAMPLES)
         .map(|t| {
             let strike = rust::STRIKES
@@ -173,10 +173,10 @@ fn the_hammer_of_the_note_gives_the_samples_of_the_rust() {
 
 #[test]
 fn the_text_of_the_key_is_the_equations_of_the_note() {
-    let note = include_str!("../../../../docs/signals.md");
+    let note = include_str!("../../../../docs/circuit-language.md");
     let text = note
         .split("```text\n")
         .find(|text| text.starts_with("key("))
         .and_then(|text| text.split("```").next());
-    assert_eq!(text, Some(program().to_string().as_str()));
+    assert_eq!(text, Some(circuit().to_string().as_str()));
 }
