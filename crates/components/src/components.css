@@ -374,8 +374,12 @@
 
 .button[aria-disabled="true"] {
   background: none;
-  color: var(--note);
   cursor: default;
+}
+
+/* Pale is refused. What waits keeps its colours. */
+.button[aria-disabled="true"]:not([data-waiting]) {
+  color: var(--note);
 }
 
 .button:is(.main, .drawn):has(> .why) {
@@ -426,7 +430,7 @@
   opacity: 0.8;
 }
 
-.button.drawn[aria-disabled="true"] > :not(.why) {
+.button.drawn[aria-disabled="true"]:not([data-waiting]) > :not(.why) {
   opacity: 0.5;
 }
 
@@ -1073,6 +1077,22 @@ textarea.field-input {
   [aria-busy="true"]:not(.choice > *, .toggle, .checkbox)::after {
     animation: busy-show 1ms linear 300ms forwards;
   }
+}
+
+/* What the view says waits (`button_waiting`) says it in what it shows. The veil and the wheel above are for the host's
+   mark, on a page that has not been drawn anew. */
+.button[data-waiting] {
+  animation: none;
+  cursor: progress;
+}
+
+.button.drawn[data-waiting] > * {
+  animation: none;
+}
+
+.button[data-waiting]::before,
+.button[data-waiting]::after {
+  content: none;
 }
 
 /* A field of Typst source (`web/src/prosopon/sourcefield.ts`): the textarea sits over its own shaded copy, so both must set

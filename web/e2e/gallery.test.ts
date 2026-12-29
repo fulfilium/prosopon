@@ -20,8 +20,12 @@ mkdirSync(PICTURES, { recursive: true });
 
 const phone = await suite("gallery", PHONE);
 
-/** What the browser holds on the button of an entry in each of these states. The wait is the attribute the host sets. */
-const HELD: readonly (readonly [state: string, mark: string])[] = [["pressed", "active"], ["keyboard ring", "focus-visible"], ["waiting", "busy"]];
+/** What the browser holds on the button of an entry in each of these states. The mark of a press that waits is the attribute
+ * the host sets; a wait of the view's own is drawn from Rust, and marked too where both stand. */
+const HELD: readonly (readonly [state: string, mark: string])[] = [
+  ["pressed", "active"], ["keyboard ring", "focus-visible"], ["waiting", "busy"],
+  ["own wait, pressed", "active"], ["own wait, keyboard ring", "focus-visible"], ["own wait, marked", "busy"],
+];
 
 /** Makes each entry's button what its heading says, and stops what then moves at one time, so a picture is the same every time. */
 const hold = async (): Promise<void> => {

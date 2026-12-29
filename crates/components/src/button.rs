@@ -152,10 +152,12 @@ pub(crate) fn way_back<A: Clone + 'static>(label: &Label, go: Go<A>) -> Node<A> 
     Go::tap(Some(go), "tap button back", label.nodes(), |e, _| e)
 }
 
-/// An edged button, or one that is a drawing, in the states a finger, a key, an answer and a refusal give it. The first
-/// four are drawn alike here: what holds a press, a ring or a wait is the browser, and the gallery's scene makes it so.
-fn held(piece: &'static str, shows: &Shows, why: &str) -> Vec<Catalogued> {
+/// An edged button, or one that is a drawing, in the states a finger, a key, an answer, a refusal and a wait of the
+/// view's give it; `waits` is what it shows then. What holds a press, a ring or the host's mark is the browser, and the
+/// gallery's scene makes it so.
+fn held(piece: &'static str, shows: &Shows, why: &str, waits: &Shows) -> Vec<Catalogued> {
     let can = || button(shows.clone(), Go::Act(()));
+    let own = || button_waiting(waits.clone());
     crate::catalogue::states(
         piece,
         [
@@ -164,6 +166,10 @@ fn held(piece: &'static str, shows: &Shows, why: &str) -> Vec<Catalogued> {
             ("keyboard ring", can()),
             ("waiting", can()),
             ("refused", button_unavailable(shows.clone(), why)),
+            ("own wait", own()),
+            ("own wait, pressed", own()),
+            ("own wait, keyboard ring", own()),
+            ("own wait, marked", own()),
         ],
     )
 }
@@ -171,9 +177,11 @@ fn held(piece: &'static str, shows: &Shows, why: &str) -> Vec<Catalogued> {
 /// The button in each of its states.
 #[must_use]
 pub(crate) fn catalogue() -> Vec<Catalogued> {
-    let dial = el_for::<Never>(Tag::Span, "", "dial")
-        .child(text("Record"))
-        .node();
+    let dial = |words: &str| {
+        el_for::<Never>(Tag::Span, "", "dial")
+            .child(text(words))
+            .node()
+    };
     let mut all = crate::catalogue::states(
         "button",
         [
@@ -193,11 +201,13 @@ pub(crate) fn catalogue() -> Vec<Catalogued> {
         "outlined_button",
         &"Stop".into(),
         "Nothing is playing",
+        &"Waiting for Ada".into(),
     ));
     all.extend(held(
         "round_button",
-        &Shows::drawn("Record", vec![dial]),
+        &Shows::drawn("Record", vec![dial("Record")]),
         "Allow the microphone first",
+        &Shows::drawn("Waiting for the microphone", vec![dial("Waiting")]),
     ));
     all
 }
