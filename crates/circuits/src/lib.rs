@@ -12,6 +12,7 @@
 //! - [`Circuit::written_out`] is the circuit with the equations of each definition in the place of its calls.
 //!   [`Circuit::replace`] puts another definition in the place of one.
 //! - [`Circuit::start`] runs a circuit, one tick at a time.
+//! - [`Circuit::compile`] gives a WebAssembly module that plays it, a block of ticks at a time.
 //! - Its `Display` is its text, as equations.
 //! - [`Circuit::restart`] is the circuit that a truth starts again.
 //! - [`Circuit::delay`] is the delay from one layer to another, and [`Circuit::work`] counts the operations of a tick.
