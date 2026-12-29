@@ -97,7 +97,7 @@ test("the stylesheet of the parts sets structure over custom properties and hold
   for (const declaration of declarations) {
     const [property = "", ...rest] = declaration.split(":");
     if (!COLOURED.test(property.trim())) continue;
-    const words = rest.join(":").replace(/var\(--[a-z0-9-]+\)/g, "").replace(/-?[0-9.]+[a-z%]*/g, "").split(/\s+/).filter((w) => w !== "");
+    const words = rest.join(":").replace(/var\(--[a-z0-9-]+\)/g, "").replace(/-?[0-9.]+[a-z%]*/g, "").split(/[\s,]+/).filter((w) => w !== "");
     for (const word of words) assert.ok(STRUCTURAL.has(word.toLowerCase()), `\`${declaration}\` sets a colour of its own: ${word}`);
   }
 });
