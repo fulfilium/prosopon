@@ -1,8 +1,8 @@
 //! The laws of the language on random circuits, for each random order of the ticks of their two clocks.
 
-mod bits;
 mod grow;
 mod meaning;
+mod numbers;
 
 use std::cell::RefCell;
 
@@ -11,11 +11,13 @@ use clocked::wiring::Delay;
 use proptest::prelude::*;
 use proptest::test_runner::TestRunner;
 
-use self::bits::row;
-use self::grow::{Drawn, Frame, Port, Sound, Tape, Two, values};
+use self::grow::{Changed, Frame, Grows, Port, Sound, Tape, Two, values};
 use self::meaning::Meaning;
 use crate::circuit::{Circuit, ClockName, Node, Table, Values};
-use crate::layer::{Held, Id, Layer, Term};
+use crate::layer::{At, Id, Layer, Shape};
+use crate::numbers::Numbers;
+use crate::set::{Ask, Kind, Question, Set};
+use crate::store::Store;
 
 const TICKS: usize = 48;
 
@@ -44,38 +46,61 @@ fn ticks(clocks: &[ClockName], clock: ClockName) -> impl Iterator<Item = usize> 
     (0..clocks.len()).filter(move |at| clocks[*at] == clock)
 }
 
-/// One tick of a run.
-struct Heard {
-    /// What each layer gives, whichever clock it is on.
-    rows: Vec<Vec<u64>>,
-    /// What went in at each input of the clock.
-    given: Vec<(Id, Vec<u64>)>,
-    /// What came out for each output of the clock.
-    gave: Vec<(Id, Vec<u64>)>,
+/// What a store holds for a layer, in each of its places. A value is the layer that is always it, so that two are equal when
+/// they are the same.
+pub struct Row<'a, S: Set> {
+    store: &'a Store<S>,
+    id: Id,
 }
 
-impl Heard {
-    fn given(&self, input: Id) -> &[u64] {
+impl<S: Set> Question<S> for Row<'_, S> {
+    type Answer = Vec<S::Layers>;
+}
+
+impl<S: Set, K: Kind<S>> Ask<S, K> for Row<'_, S> {
+    fn ask(self, _: &Layer<S, K>) -> Vec<S::Layers> {
+        let values = self.store.row::<K>(At::new(self.id)).iter();
+        values
+            .map(|value| K::held(Layer::Is(value.clone())))
+            .collect()
+    }
+}
+
+/// One tick of a run.
+struct Heard<S: Set> {
+    /// What each layer gives, whichever clock it is on.
+    rows: Vec<Vec<S::Layers>>,
+    /// What went in at each input of the clock.
+    given: Vec<(Id, Vec<S::Layers>)>,
+    /// What came out for each output of the clock.
+    gave: Vec<(Id, Vec<S::Layers>)>,
+}
+
+impl<S: Set> Heard<S> {
+    fn given(&self, input: Id) -> &[S::Layers] {
         let given = self.given.iter().find(|(id, _)| *id == input);
         &given.expect("an input of the clock").1
     }
 }
 
 /// The run at each tick of the order. The inputs are those of `ports`.
-fn history(circuit: &Circuit<Two>, order: &[bool], ports: &[u32]) -> Vec<Heard> {
+fn history<S: Grows>(circuit: &Circuit<S, Two<S>>, order: &[bool], ports: &[u32]) -> Vec<Heard<S>> {
     let ((sound_in, frame_in), (sound_out, frame_out)) = &circuit.ports;
     let (mut sound, mut frame) = (Runner::new(Sound), Runner::new(Frame));
     let (mut run, mut ports) = (circuit.start(), Tape::new(ports));
     let step = |of_frame: &bool| {
-        let port = ports.port();
+        let port = ports.port::<S>();
         let (given, gave) = if *of_frame {
-            let out = run.step(frame.tick(), port);
-            (values(frame_in, port), values(frame_out, out))
+            let out = run.step(frame.tick(), port.clone());
+            (values::<S>(frame_in, port), values::<S>(frame_out, out))
         } else {
-            let out = run.step(sound.tick(), port);
-            (values(sound_in, port), values(sound_out, out))
+            let out = run.step(sound.tick(), port.clone());
+            (values::<S>(sound_in, port), values::<S>(sound_out, out))
         };
-        let rows = circuit.layers().map(|layer| row(run.now(), layer));
+        let rows = circuit.layers().map(|(id, node)| {
+            let store = run.now();
+            S::answer(&node.layer, Row { store, id })
+        });
         Heard {
             rows: rows.collect(),
             given,
@@ -87,36 +112,39 @@ fn history(circuit: &Circuit<Two>, order: &[bool], ports: &[u32]) -> Vec<Heard> 
 
 /// The circuit with a copy of a layer in the place of each use of it for which `written` holds, down through the copies
 /// too, until there are `MOST` layers. Answers where each layer went.
-fn written_out(circuit: &Circuit<Two>, written: impl Fn(Id) -> bool) -> (Circuit<Two>, Vec<Id>) {
+fn written_out<S: Grows>(
+    circuit: &Circuit<S, Two<S>>,
+    written: impl Fn(Id) -> bool,
+) -> (Circuit<S, Two<S>>, Vec<Id>) {
     const MOST: usize = 400;
-    struct Copies<'a, W> {
-        circuit: &'a Circuit<Two>,
+    struct Copies<'a, S: Grows, W> {
+        circuit: &'a Circuit<S, Two<S>>,
         written: W,
         went: Vec<Id>,
-        nodes: RefCell<Vec<Node>>,
+        nodes: RefCell<Vec<Node<S>>>,
         /// The delays and crossings of the new table, and which layer each was. Their parts may be later in the table.
         cuts: RefCell<Vec<(Id, Id)>>,
     }
-    impl<W: Fn(Id) -> bool> Copies<'_, W> {
+    impl<S: Grows, W: Fn(Id) -> bool> Copies<'_, S, W> {
         fn put(&self, id: Id) -> Id {
-            let node = *self.circuit.layer(id);
-            let layer = if node.layer.kept().is_some() {
-                node.layer
+            let node = self.circuit.layer(id);
+            let copy = if node.is_cut() {
+                node.clone()
             } else {
-                self.parts(node.layer)
+                self.parts(node)
             };
             let mut nodes = self.nodes.borrow_mut();
             let put = Id(nodes.len());
-            nodes.push(Node { layer, ..node });
-            if node.layer.kept().is_some() {
+            nodes.push(copy);
+            if node.is_cut() {
                 self.cuts.borrow_mut().push((put, id));
             }
             put
         }
 
-        fn parts(&self, layer: Held) -> Held {
-            layer.moved(|part| {
-                let input = self.circuit.is_input(part);
+        fn parts(&self, node: &Node<S>) -> Node<S> {
+            node.moved(&|part| {
+                let input = self.circuit.table.is_input(part);
                 if !input && (self.written)(part) && self.nodes.borrow().len() < MOST {
                     self.put(part)
                 } else {
@@ -130,7 +158,7 @@ fn written_out(circuit: &Circuit<Two>, written: impl Fn(Id) -> bool) -> (Circuit
         circuit,
         written,
         went: vec![],
-        nodes: RefCell::default(),
+        nodes: RefCell::new(vec![]),
         cuts: RefCell::default(),
     };
     for (id, _) in circuit.layers() {
@@ -141,8 +169,8 @@ fn written_out(circuit: &Circuit<Two>, written: impl Fn(Id) -> bool) -> (Circuit
     loop {
         let next = copies.cuts.borrow().get(cut).copied();
         let Some((put, was)) = next else { break };
-        let layer = copies.parts(circuit.layer(was).layer);
-        copies.nodes.borrow_mut()[put.0].layer = layer;
+        let node = copies.parts(circuit.layer(was));
+        copies.nodes.borrow_mut()[put.0] = node;
         cut += 1;
     }
     let Copies { went, nodes, .. } = copies;
@@ -156,21 +184,21 @@ fn written_out(circuit: &Circuit<Two>, written: impl Fn(Id) -> bool) -> (Circuit
         },
         outputs: vec![],
         ports: (
-            (Port::moved(sound, &new), Port::moved(frame, &new)),
-            (Port::moved(heard, &new), Port::moved(drawn, &new)),
+            (Port::<S>::moved(sound, &new), Port::<S>::moved(frame, &new)),
+            (Port::<S>::moved(heard, &new), Port::<S>::moved(drawn, &new)),
         ),
     };
     (written, went)
 }
 
-fn is_the_same_written_out(
+fn is_the_same_written_out<S: Grows>(
     tape: &[u32],
     order: &[bool],
     ports: &[u32],
-    written: impl FnOnce(&Circuit<Two>, &mut Tape<'_>) -> Box<dyn Fn(Id) -> bool>,
+    written: impl FnOnce(&Circuit<S, Two<S>>, &mut Tape<'_>) -> Box<dyn Fn(Id) -> bool>,
 ) -> Result<(), TestCaseError> {
     let mut tape = Tape::new(tape);
-    let circuit = grow::two(&mut tape);
+    let circuit = grow::two::<S>(&mut tape);
     let written = written(&circuit, &mut tape);
     let (written, went) = written_out(&circuit, written);
     let (classes, copies) = (circuit.same(&circuit), circuit.same(&written));
@@ -207,144 +235,243 @@ fn is_the_same_written_out(
     Ok(())
 }
 
-proptest! {
-    #![proptest_config(ProptestConfig::with_cases(500))]
-
-    #[test]
-    fn a_run_gives_the_meaning(tape in choices(300), order in order(), ports in choices(200)) {
-        let circuit = grow::two(&mut Tape::new(&tape));
-        let heard = history(&circuit, &order, &ports);
-        let clocks = clocks(&order);
-        let at = |id: Id, tick: usize| {
-            let at = ticks(&clocks, circuit.layer(id).clock).nth(tick);
-            &heard[at.expect("a tick of the order")]
-        };
-        let meaning = Meaning::new(&circuit, &clocks, |id, place, tick| at(id, tick).given(id)[place]);
-        for (id, node) in circuit.layers() {
-            for tick in 0..ticks(&clocks, node.clock).count() {
-                let meant: Vec<u64> = (0..node.places).map(|place| meaning.bits(id, place, tick)).collect();
-                prop_assert_eq!(&at(id, tick).rows[id.0], &meant, "{:?} at its tick {} of {}", id, tick, circuit);
-            }
-        }
-        for heard in &heard {
-            for (id, gave) in &heard.gave {
-                prop_assert_eq!(gave, &heard.rows[id.0], "the output {:?} of {}", id, circuit);
-            }
-        }
-    }
-
-    #[test]
-    fn a_definition_takes_the_place_of_its_name(tape in choices(300), order in order(), ports in choices(200)) {
-        is_the_same_written_out(&tape, &order, &ports, |circuit, tape| {
-            let used = circuit.layers().flat_map(|(_, node)| node.layer.parts());
-            let defined: Vec<Id> = used.filter(|id| !circuit.is_input(*id)).collect();
-            let name = (!defined.is_empty()).then(|| defined[tape.below(defined.len())]);
-            Box::new(move |id| Some(id) == name)
-        })?;
-    }
-
-    #[test]
-    fn a_shared_value_is_its_definition_at_each_use(tape in choices(300), order in order(), ports in choices(200)) {
-        is_the_same_written_out(&tape, &order, &ports, |_, _| Box::new(|_| true))?;
-    }
-
-    #[test]
-    fn a_change_is_not_heard_before_its_delay(
-        tape in choices(300),
-        order in order(),
-        ports in choices(200),
-        others in choices(200),
-        which in any::<prop::sample::Index>(),
-        from in 0..TICKS,
-    ) {
-        let circuit = grow::two(&mut Tape::new(&tape));
-        let (heard, other) = (history(&circuit, &order, &ports), history(&circuit, &order, &others));
-        let clocks = clocks(&order);
-        let inputs: Vec<Id> = circuit.inputs().map(|(id, _)| id).collect();
-        let input = *which.get(&inputs);
-        let meaning = Meaning::new(&circuit, &clocks, |id, place, tick| {
-            let at = ticks(&clocks, circuit.layer(id).clock).nth(tick).expect("a tick of the order");
-            let heard = if id == input && at >= from { &other } else { &heard };
-            heard[at].given(id)[place]
-        });
-        for (id, node) in circuit.layers() {
-            let delay = circuit.delay(input, id);
-            for (tick, at) in ticks(&clocks, node.clock).enumerate() {
-                if Delay::After(at as u64) < Delay::After(from as u64) + delay {
-                    let meant: Vec<u64> = (0..node.places).map(|place| meaning.bits(id, place, tick)).collect();
-                    prop_assert_eq!(&heard[at].rows[id.0], &meant, "{:?} hears {:?} after {:?} in {}", id, input, delay, circuit);
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn what_is_the_same_has_the_same_value(tape in choices(300), order in order(), ports in choices(200)) {
-        let (old, new) = changed(&tape);
-        let clocks = clocks(&order);
-        let (heard, heard_new) = (history(&old, &order, &ports), history(&new, &order, &ports));
-        prop_assert_eq!(old.same(&old).len(), old.layers().count());
-        for (of, heard_of) in [(&old, &heard), (&new, &heard_new)] {
-            for (id, first) in old.same(of) {
-                for at in ticks(&clocks, of.layer(id).clock) {
-                    prop_assert_eq!(
-                        &heard_of[at].rows[id.0], &heard[at].rows[first.0],
-                        "{:?} of {} is {:?} of {}", id, of, first, old
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn a_circuit_started_again_is_a_new_one(
-        tape in choices(300),
-        again in prop::collection::vec(prop::bool::weighted(0.15), TICKS),
-        ports in choices(200),
-    ) {
-        let circuit = grow::one(&mut Tape::new(&tape));
-        let restarted = circuit.restart("again").expect("it has one clock");
-        let (mut sound, mut ports) = (Runner::new(Sound), Tape::new(&ports));
-        let (mut run, mut new) = (restarted.start(), circuit.start());
-        for again in again {
-            if again {
-                new = circuit.start();
-            }
-            let port = ports.port();
-            // The text of a number is its own, with the sign of a zero, and all NaN have one.
-            let heard = format!("{:?}", run.step(sound.tick(), (again, port)));
-            prop_assert_eq!(heard, format!("{:?}", new.step(sound.tick(), port)), "{}", circuit);
-        }
-    }
+/// The meaning of a circuit that hears `input` of an input at a tick of the order.
+fn meaning<'a, 'h, S: Grows>(
+    circuit: &'a Circuit<S, Two<S>>,
+    clocks: &'a [ClockName],
+    input: impl Fn(Id, usize) -> &'h [S::Layers],
+) -> Meaning<'a, S>
+where
+    S::Layers: 'h,
+{
+    Meaning::new(&circuit.table, clocks, |id, place, tick| {
+        let mut ticks = ticks(clocks, circuit.layer(id).clock);
+        input(id, ticks.nth(tick).expect("a tick of the order"))[place].clone()
+    })
 }
 
-/// The circuit of a tape, and the same one with a constant in the place of one of its layers. A circuit of inputs alone has
-/// no such layer, and stays as it is.
-fn changed(tape: &[u32]) -> (Circuit<Two>, Circuit<Two>) {
-    fn constant<K: Drawn>(tape: &mut Tape<'_>) -> Held {
-        K::layer(Term::Is(tape.value()))
+fn a_run_gives_the_meaning<S: Grows>(
+    tape: &[u32],
+    order: &[bool],
+    ports: &[u32],
+) -> Result<(), TestCaseError> {
+    let circuit = grow::two::<S>(&mut Tape::new(tape));
+    let heard = history(&circuit, order, ports);
+    let clocks = clocks(order);
+    let meaning = meaning(&circuit, &clocks, |id, at| heard[at].given(id));
+    for (id, node) in circuit.layers() {
+        for (tick, at) in ticks(&clocks, node.clock).enumerate() {
+            prop_assert_eq!(
+                &heard[at].rows[id.0],
+                &meaning.row(id, tick),
+                "{:?} at its tick {} of {}",
+                id,
+                tick,
+                circuit
+            );
+        }
     }
-    let old = grow::two(&mut Tape::new(tape));
+    for heard in &heard {
+        for (id, gave) in &heard.gave {
+            prop_assert_eq!(
+                gave,
+                &heard.rows[id.0],
+                "the output {:?} of {}",
+                id,
+                circuit
+            );
+        }
+    }
+    Ok(())
+}
+
+fn a_definition_takes_the_place_of_its_name<S: Grows>(
+    tape: &[u32],
+    order: &[bool],
+    ports: &[u32],
+) -> Result<(), TestCaseError> {
+    is_the_same_written_out::<S>(tape, order, ports, |circuit, tape| {
+        let used = circuit.layers().flat_map(|(_, node)| node.parts());
+        let defined: Vec<Id> = used.filter(|id| !circuit.table.is_input(*id)).collect();
+        let name = (!defined.is_empty()).then(|| defined[tape.below(defined.len())]);
+        Box::new(move |id| Some(id) == name)
+    })
+}
+
+fn a_shared_value_is_its_definition_at_each_use<S: Grows>(
+    tape: &[u32],
+    order: &[bool],
+    ports: &[u32],
+) -> Result<(), TestCaseError> {
+    is_the_same_written_out::<S>(tape, order, ports, |_, _| Box::new(|_| true))
+}
+
+fn a_change_is_not_heard_before_its_delay<S: Grows>(
+    tape: &[u32],
+    order: &[bool],
+    ports: &[u32],
+    others: &[u32],
+    which: prop::sample::Index,
+    from: usize,
+) -> Result<(), TestCaseError> {
+    let circuit = grow::two::<S>(&mut Tape::new(tape));
+    let (heard, other) = (
+        history(&circuit, order, ports),
+        history(&circuit, order, others),
+    );
+    let clocks = clocks(order);
+    let inputs: Vec<Id> = circuit.inputs().map(|(id, _)| id).collect();
+    let input = *which.get(&inputs);
+    let meaning = meaning(&circuit, &clocks, |id, at| {
+        let changed = id == input && at >= from;
+        let heard = if changed { &other } else { &heard };
+        heard[at].given(id)
+    });
+    for (id, node) in circuit.layers() {
+        let delay = circuit.delay(input, id);
+        for (tick, at) in ticks(&clocks, node.clock).enumerate() {
+            if Delay::After(at as u64) < Delay::After(from as u64) + delay {
+                let meant = meaning.row(id, tick);
+                prop_assert_eq!(
+                    &heard[at].rows[id.0],
+                    &meant,
+                    "{:?} hears {:?} after {:?} in {}",
+                    id,
+                    input,
+                    delay,
+                    circuit
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+fn what_is_the_same_has_the_same_value<S: Grows>(
+    tape: &[u32],
+    order: &[bool],
+    ports: &[u32],
+) -> Result<(), TestCaseError> {
+    let (old, new) = changed::<S>(tape);
+    let clocks = clocks(order);
+    let (heard, heard_new) = (history(&old, order, ports), history(&new, order, ports));
+    prop_assert_eq!(old.same(&old).len(), old.layers().count());
+    for (of, heard_of) in [(&old, &heard), (&new, &heard_new)] {
+        for (id, first) in old.same(of) {
+            for at in ticks(&clocks, of.layer(id).clock) {
+                prop_assert_eq!(
+                    &heard_of[at].rows[id.0],
+                    &heard[at].rows[first.0],
+                    "{:?} of {} is {:?} of {}",
+                    id,
+                    of,
+                    first,
+                    old
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The work of a tick is what the meaning does for it, in all of its layers.
+fn the_work_is_what_the_meaning_does<S: Grows>(
+    tape: &[u32],
+    order: &[bool],
+    ports: &[u32],
+) -> Result<(), TestCaseError> {
+    let circuit = grow::two::<S>(&mut Tape::new(tape));
+    let heard = history(&circuit, order, ports);
+    let clocks = clocks(order);
+    let meaning = meaning(&circuit, &clocks, |id, at| heard[at].given(id));
+    let sound = (ClockName::of::<Sound>(), circuit.work::<Sound, _>());
+    let frame = (ClockName::of::<Frame>(), circuit.work::<Frame, _>());
+    for (clock, work) in [sound, frame] {
+        let ticks = 0..ticks(&clocks, clock).count();
+        let layers = circuit.layers().filter(|(_, node)| node.clock == clock);
+        let did = layers.map(|(id, _)| {
+            for tick in ticks.clone() {
+                meaning.row(id, tick);
+            }
+            id
+        });
+        let layers: Vec<Id> = did.collect();
+        let did: usize = layers.into_iter().map(|id| meaning.did(id)).sum();
+        prop_assert_eq!(did, work * ticks.len(), "on {:?} of {}", clock, circuit);
+    }
+    Ok(())
+}
+
+/// Two circuits with one text give the same.
+fn the_text_says_what_a_circuit_gives<S: Grows>(
+    tape: &[u32],
+    order: &[bool],
+    ports: &[u32],
+) -> Result<(), TestCaseError> {
+    let (old, new) = changed::<S>(tape);
+    if old.to_string() == new.to_string() {
+        let (heard, heard_new) = (history(&old, order, ports), history(&new, order, ports));
+        for (tick, (old_tick, new_tick)) in heard.iter().zip(&heard_new).enumerate() {
+            let gave = |tick: &Heard<S>| -> Vec<Vec<S::Layers>> {
+                tick.gave.iter().map(|(_, row)| row.clone()).collect()
+            };
+            prop_assert_eq!(
+                gave(old_tick),
+                gave(new_tick),
+                "at tick {} of {}",
+                tick,
+                old
+            );
+        }
+    }
+    Ok(())
+}
+
+fn a_circuit_started_again_is_a_new_one<S: Grows>(
+    tape: &[u32],
+    again: &[bool],
+    ports: &[u32],
+) -> Result<(), TestCaseError> {
+    let circuit = grow::one::<S>(&mut Tape::new(tape));
+    let restarted = circuit.restart("again").expect("it has one clock");
+    let (mut sound, mut ports) = (Runner::new(Sound), Tape::new(ports));
+    let (mut run, mut new) = (restarted.start(), circuit.start());
+    for &again in again {
+        if again {
+            new = circuit.start();
+        }
+        let port = ports.port::<S>();
+        // The text of a number is its own, with the sign of a zero, and all NaN have one.
+        let heard = format!("{:?}", run.step(sound.tick(), (again, port.clone())));
+        prop_assert_eq!(
+            heard,
+            format!("{:?}", new.step(sound.tick(), port)),
+            "{}",
+            circuit
+        );
+    }
+    Ok(())
+}
+
+/// The circuit of a tape, and the same one with something else in the place of one of its layers. A circuit of inputs alone has
+/// no such layer, and stays as it is.
+fn changed<S: Grows>(tape: &[u32]) -> (Circuit<S, Two<S>>, Circuit<S, Two<S>>) {
+    let old = grow::two::<S>(&mut Tape::new(tape));
     let mut tape = Tape::new(tape);
-    let mut new = grow::two(&mut tape);
+    let mut new = grow::two::<S>(&mut tape);
     let written: Vec<usize> = (0..old.table.nodes.len())
-        .filter(|at| !old.is_input(Id(*at)))
+        .filter(|at| !old.table.is_input(Id(*at)))
         .collect();
     if !written.is_empty() {
         let layer = &mut new.table.nodes[written[tape.below(written.len())]].layer;
-        *layer = match layer {
-            Layer::Narrow(_) => constant::<f32>(&mut tape),
-            Layer::Wide(_) => constant::<f64>(&mut tape),
-            Layer::Truth(_) => constant::<bool>(&mut tape),
-        };
+        *layer = S::answer(layer, Changed(&mut tape));
     }
     (old, new)
 }
 
 /// How many of 1,000 circuits do what the laws are about: a choice goes both ways, a crossing brings a value and then
 /// another, a loop comes back to itself with a value that changes, and one change leaves a delay the same and not another.
-#[test]
-fn the_random_circuits_branch_cross_and_loop() {
+fn the_random_circuits_branch_cross_and_loop<S: Grows>() {
     let mut runner = TestRunner::deterministic();
     let (mut branch, mut cross, mut back, mut split) = (0, 0, 0, 0);
     for _ in 0..1000 {
@@ -360,7 +487,7 @@ fn the_random_circuits_branch_cross_and_loop() {
             sample(prop::collection::vec(0..2_u32, TICKS).boxed()),
         );
         let order: Vec<bool> = order.iter().map(|clock| *clock == 1).collect();
-        let circuit = grow::two(&mut Tape::new(&tape));
+        let circuit = grow::two::<S>(&mut Tape::new(&tape));
         let heard = history(&circuit, &order, &ports);
         let clocks = clocks(&order);
         let changes = |id: Id| {
@@ -374,38 +501,94 @@ fn the_random_circuits_branch_cross_and_loop() {
             values.any(|value| Some(value) != first)
         };
         let comes_back = |id: Id| {
-            let (mut seen, mut next) = (vec![], circuit.layer(id).layer.parts());
+            let (mut seen, mut next) = (vec![], circuit.layer(id).parts());
             while let Some(part) = next.pop() {
                 if !seen.contains(&part) {
                     seen.push(part);
-                    next.extend(circuit.layer(part).layer.parts());
+                    next.extend(circuit.layer(part).parts());
                 }
             }
             seen.contains(&id)
         };
-        let some = |does: &dyn Fn(Id, Term<(), Id, Id>) -> bool| {
-            usize::from(
-                circuit
-                    .layers()
-                    .any(|(id, node)| node.layer.term().is_some_and(|term| does(id, term))),
-            )
+        let some = |does: &dyn Fn(Id, Shape) -> bool| {
+            usize::from(circuit.layers().any(|(id, node)| does(id, node.shape())))
         };
-        branch += some(&|_, term| matches!(term, Term::Choose { when, .. } if changes(when)));
-        cross += some(&|id, term| {
-            matches!(term, Term::Earlier { of, .. } if circuit.layer(of).clock != circuit.layer(id).clock)
+        branch += some(&|_, shape| matches!(shape, Shape::Choose { when, .. } if changes(when)));
+        cross += some(&|id, shape| {
+            matches!(shape, Shape::Earlier(of) if circuit.layer(of).clock != circuit.layer(id).clock)
                 && changes(id)
         });
-        let (_, new) = changed(&tape);
+        let (_, new) = changed::<S>(&tape);
         let still = circuit.same(&new);
-        let delays = new.layers().filter(|(_, node)| node.layer.kept().is_some());
+        let delays = new.layers().filter(|(_, node)| node.is_cut());
         let (kept, lost): (Vec<_>, Vec<_>) = delays.partition(|(id, _)| still.contains_key(id));
         split += usize::from(!kept.is_empty() && !lost.is_empty());
         back +=
-            some(&|id, term| matches!(term, Term::Earlier { .. }) && comes_back(id) && changes(id));
+            some(&|id, shape| matches!(shape, Shape::Earlier(_)) && comes_back(id) && changes(id));
     }
     println!("of 1,000 circuits {branch} branch, {cross} cross, {back} loop and {split} split");
     assert!(
         branch.min(cross).min(back).min(split) > 400,
         "{branch} branch, {cross} cross, {back} loop, {split} split"
     );
+}
+
+macro_rules! laws {
+    ($($name:ident: $set:ty,)+) => {$(
+        mod $name {
+            use super::*;
+
+            proptest! {
+                #![proptest_config(ProptestConfig::with_cases(500))]
+
+                #[test]
+                fn a_run_gives_the_meaning(tape in choices(300), order in order(), ports in choices(200)) {
+                    super::a_run_gives_the_meaning::<$set>(&tape, &order, &ports)?;
+                }
+
+                #[test]
+                fn a_definition_takes_the_place_of_its_name(tape in choices(300), order in order(), ports in choices(200)) {
+                    super::a_definition_takes_the_place_of_its_name::<$set>(&tape, &order, &ports)?;
+                }
+
+                #[test]
+                fn a_shared_value_is_its_definition_at_each_use(tape in choices(300), order in order(), ports in choices(200)) {
+                    super::a_shared_value_is_its_definition_at_each_use::<$set>(&tape, &order, &ports)?;
+                }
+
+                #[test]
+                fn a_change_is_not_heard_before_its_delay(tape in choices(300), order in order(), ports in choices(200), others in choices(200), which in any::<prop::sample::Index>(), from in 0..TICKS) {
+                    super::a_change_is_not_heard_before_its_delay::<$set>(&tape, &order, &ports, &others, which, from)?;
+                }
+
+                #[test]
+                fn what_is_the_same_has_the_same_value(tape in choices(300), order in order(), ports in choices(200)) {
+                    super::what_is_the_same_has_the_same_value::<$set>(&tape, &order, &ports)?;
+                }
+
+                #[test]
+                fn the_work_is_what_the_meaning_does(tape in choices(300), order in order(), ports in choices(200)) {
+                    super::the_work_is_what_the_meaning_does::<$set>(&tape, &order, &ports)?;
+                }
+
+                #[test]
+                fn the_text_says_what_a_circuit_gives(tape in choices(300), order in order(), ports in choices(200)) {
+                    super::the_text_says_what_a_circuit_gives::<$set>(&tape, &order, &ports)?;
+                }
+
+                #[test]
+                fn a_circuit_started_again_is_a_new_one(tape in choices(300), again in prop::collection::vec(prop::bool::weighted(0.15), TICKS), ports in choices(200)) {
+                    super::a_circuit_started_again_is_a_new_one::<$set>(&tape, &again, &ports)?;
+                }
+            }
+
+            #[test]
+            fn the_random_circuits_branch_cross_and_loop() {
+                super::the_random_circuits_branch_cross_and_loop::<$set>();
+            }
+        }
+    )+};
+}
+laws! {
+    of_numbers: Numbers,
 }

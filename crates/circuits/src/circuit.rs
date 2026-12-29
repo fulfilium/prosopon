@@ -8,7 +8,8 @@ use std::marker::PhantomData;
 use clocked::Clock;
 use clocked::wiring::short;
 
-use crate::layer::{At, Cut, Held, Id, Kept, Kind, Term};
+use crate::layer::{At, Id, Layer, Shape, parts};
+use crate::set::{Kind, Set};
 use crate::signal::{Sheet, Signal};
 use crate::store::Store;
 
@@ -34,37 +35,73 @@ impl ClockName {
 }
 
 /// A layer in its table, on a clock and with its number of places.
-#[derive(Clone, Copy, Debug)]
-pub struct Node {
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+pub struct Node<S: Set> {
     pub clock: ClockName,
     pub places: usize,
-    pub layer: Held,
+    pub(crate) layer: S::Layers,
 }
 
-#[derive(Default)]
-pub struct Table {
-    pub nodes: Vec<Node>,
+impl<S: Set> Node<S> {
+    /// Its construct, with its parts when they are wiring.
+    #[must_use]
+    pub fn shape(&self) -> Shape {
+        S::shape(&self.layer)
+    }
+
+    /// The layers that it has as its parts, one for each place where it has one.
+    #[must_use]
+    pub fn parts(&self) -> Vec<Id> {
+        parts::<S>(&self.layer)
+    }
+
+    pub(crate) fn is_cut(&self) -> bool {
+        matches!(self.shape(), Shape::Earlier(_))
+    }
+
+    /// The node of a table in which each part stands where `to` puts it.
+    pub(crate) fn moved(&self, to: &dyn Fn(Id) -> Id) -> Self {
+        Node {
+            layer: S::moved(&self.layer, to),
+            ..*self
+        }
+    }
+}
+
+pub struct Table<S: Set> {
+    pub nodes: Vec<Node<S>>,
     /// In the order in which they were given. A layer may have several.
     pub names: Vec<(Id, String)>,
 }
 
-/// A function from input signals to output signals, as data. `F` says what goes in and out: [`On`] for one clock, and a
-/// pair of these for two.
+impl<S: Set> Table<S> {
+    pub fn node(&self, id: Id) -> &Node<S> {
+        &self.nodes[id.0]
+    }
+
+    pub fn is_input(&self, id: Id) -> bool {
+        matches!(self.node(id).shape(), Shape::Input)
+    }
+}
+
+/// A function from input signals to output signals, as data, over the operations of the set `S`. For numbers it is
+/// [`numbers::Circuit`](crate::numbers::Circuit), which says the set already. `F` says what goes in and out: [`On`] for
+/// one clock, and a pair of these for two.
 ///
 /// A layer has only earlier layers of the table as its parts, except through a delay or a crossing, so the order of the
 /// table is an order in which a tick can be worked out.
-pub struct Circuit<F: Faces> {
+pub struct Circuit<S: Set, F: Faces<S>> {
     pub(crate) name: String,
-    pub(crate) table: Table,
+    pub(crate) table: Table<S>,
     pub(crate) outputs: Vec<(Id, String)>,
     pub(crate) ports: (F::Into, F::From),
 }
 
-impl<F: Faces> Circuit<F> {
+impl<S: Set, F: Faces<S>> Circuit<S, F> {
     /// The circuit that `body` writes. `names` are for the text: those of the inputs, and those of the outputs.
     ///
     /// ```
-    /// use circuits::{Circuit, On, delay};
+    /// use circuits::{On, delay, numbers::Circuit};
     /// struct Sound;
     /// impl clocked::Clock for Sound {}
     ///
@@ -89,7 +126,7 @@ impl<F: Faces> Circuit<F> {
     /// ```compile_fail,E0308
     /// # struct Sound;
     /// # impl clocked::Clock for Sound {}
-    /// use circuits::{Circuit, On};
+    /// use circuits::{On, numbers::Circuit};
     /// Circuit::<On<Sound, (f32, f64), f32>>::new("p", (("a", "b"), "out"), |_, (a, b)| a + b);
     /// ```
     ///
@@ -98,7 +135,7 @@ impl<F: Faces> Circuit<F> {
     /// ```compile_fail,E0308
     /// # struct Sound;
     /// # impl clocked::Clock for Sound {}
-    /// use circuits::{Circuit, On};
+    /// use circuits::{On, numbers::Circuit};
     /// Circuit::<On<Sound, ([f32; 8], [f32; 4]), f32>>::new("p", (("a", "b"), "out"), |_, (a, b)| (a + b).sum());
     /// ```
     ///
@@ -109,7 +146,7 @@ impl<F: Faces> Circuit<F> {
     /// # struct Frame;
     /// # impl clocked::Clock for Sound {}
     /// # impl clocked::Clock for Frame {}
-    /// use circuits::{Circuit, On};
+    /// use circuits::{On, numbers::Circuit};
     /// Circuit::<(On<Sound, f32, f32>, On<Frame, f32, ()>)>::new(
     ///     "p",
     ///     (("a", "out"), ("b", ())),
@@ -122,7 +159,7 @@ impl<F: Faces> Circuit<F> {
     /// ```compile_fail,E0277
     /// # struct Sound;
     /// # impl clocked::Clock for Sound {}
-    /// use circuits::{Circuit, On};
+    /// use circuits::{On, numbers::Circuit};
     /// Circuit::<On<Sound, f32, f32>>::new("p", ("a", "out"), |_, a| a.above(0.0) + a.above(1.0));
     /// ```
     ///
@@ -131,7 +168,7 @@ impl<F: Faces> Circuit<F> {
     /// ```compile_fail,E0425
     /// # struct Sound;
     /// # impl clocked::Clock for Sound {}
-    /// use circuits::{Circuit, On};
+    /// use circuits::{On, numbers::Circuit};
     /// Circuit::<On<Sound, f32, f32>>::new("p", ("a", "out"), |_, a| { let sum = sum + a; sum });
     /// ```
     #[expect(
@@ -141,9 +178,12 @@ impl<F: Faces> Circuit<F> {
     pub fn new(
         name: &str,
         names: F::Names,
-        body: impl for<'p> FnOnce(Sheet<'p>, F::Inputs<'p>) -> F::Outputs<'p>,
+        body: impl for<'p> FnOnce(Sheet<'p, S>, F::Inputs<'p>) -> F::Outputs<'p>,
     ) -> Self {
-        let table = RefCell::default();
+        let table = RefCell::new(Table {
+            nodes: vec![],
+            names: vec![],
+        });
         let mut outputs = vec![];
         let sheet = Sheet::new(&table);
         let (inputs, into) = F::inputs(&names, sheet);
@@ -157,7 +197,7 @@ impl<F: Faces> Circuit<F> {
     }
 
     /// The layers, each after its parts.
-    pub fn layers(&self) -> impl Iterator<Item = (Id, &Node)> {
+    pub fn layers(&self) -> impl Iterator<Item = (Id, &Node<S>)> {
         self.table
             .nodes
             .iter()
@@ -166,23 +206,19 @@ impl<F: Faces> Circuit<F> {
     }
 
     #[must_use]
-    pub fn layer(&self, id: Id) -> &Node {
-        &self.table.nodes[id.0]
+    pub fn layer(&self, id: Id) -> &Node<S> {
+        self.table.node(id)
     }
 
     /// Each input, with each of its names, in the order in which they got the names: the input that
     /// [`restart`](Circuit::restart) adds comes last.
     pub fn inputs(&self) -> impl Iterator<Item = (Id, &str)> {
-        named(&self.table.names).filter(|(id, _)| self.is_input(*id))
+        named(&self.table.names).filter(|(id, _)| self.table.is_input(*id))
     }
 
     /// The layer that comes out at each output, in the order of the outputs. Two of them may be one layer.
     pub fn outputs(&self) -> impl Iterator<Item = (Id, &str)> {
         named(&self.outputs)
-    }
-
-    pub(crate) fn is_input(&self, id: Id) -> bool {
-        matches!(self.layer(id).layer.term(), Some(Term::Input))
     }
 }
 
@@ -202,7 +238,7 @@ impl fmt::Display for TwoClocks {
 
 impl std::error::Error for TwoClocks {}
 
-impl<C: Clock, I: Values, O: Values> Circuit<On<C, I, O>> {
+impl<S: Set, C: Clock, I: Values<S>, O: Values<S>> Circuit<S, On<C, I, O>> {
     /// The circuit started again by its new first input: at each tick, what a new one gives that hears its inputs from the
     /// last tick where that input held. It has `if again then x else delay x a` for each `delay x a`.
     ///
@@ -212,21 +248,7 @@ impl<C: Clock, I: Values, O: Values> Circuit<On<C, I, O>> {
         clippy::type_complexity,
         reason = "the first input is new, and the rest is the circuit's"
     )]
-    pub fn restart(&self, again: &str) -> Result<Circuit<On<C, (bool, I), O>>, TwoClocks> {
-        /// `if again then first else (first, and then of)`, in four rows that begin at `row`.
-        fn started<K: Kind>(cut: Cut<K>, again: At<bool>, row: usize) -> [Held; 4] {
-            let Cut { first, of } = cut;
-            [
-                K::layer(Term::Is(first)),
-                K::layer(Term::Earlier { first, of }),
-                bool::layer(Term::Each(again)),
-                K::layer(Term::Choose {
-                    when: At::new(Id(row + 2)),
-                    then: At::new(Id(row)),
-                    otherwise: At::new(Id(row + 1)),
-                }),
-            ]
-        }
+    pub fn restart(&self, again: &str) -> Result<Circuit<S, On<C, (bool, I), O>>, TwoClocks> {
         let clock = ClockName::of::<C>();
         if self.table.nodes.iter().any(|node| node.clock != clock) {
             return Err(TwoClocks);
@@ -236,7 +258,7 @@ impl<C: Clock, I: Values, O: Values> Circuit<On<C, I, O>> {
             .nodes
             .iter()
             .scan(0, |last, node| {
-                *last += if node.layer.kept().is_some() { 4 } else { 1 };
+                *last += if node.is_cut() { 4 } else { 1 };
                 Some(Id(*last))
             })
             .collect();
@@ -245,16 +267,10 @@ impl<C: Clock, I: Values, O: Values> Circuit<On<C, I, O>> {
         let mut nodes = vec![Node {
             clock,
             places: 1,
-            layer: bool::layer(Term::Input),
+            layer: S::truth(Layer::Input),
         }];
         for node in &self.table.nodes {
-            let layer = node.layer.moved(new);
-            let layers = match layer.kept() {
-                Some(Kept::Narrow(cut)) => started(cut, input, nodes.len()).to_vec(),
-                Some(Kept::Wide(cut)) => started(cut, input, nodes.len()).to_vec(),
-                Some(Kept::Truth(cut)) => started(cut, input, nodes.len()).to_vec(),
-                None => vec![layer],
-            };
+            let layers = S::started(S::moved(&node.layer, &new), input, nodes.len());
             nodes.extend(layers.into_iter().map(|layer| Node { layer, ..*node }));
         }
         let renamed = |names: &[(Id, String)]| -> Vec<(Id, String)> {
@@ -276,8 +292,8 @@ impl<C: Clock, I: Values, O: Values> Circuit<On<C, I, O>> {
     }
 }
 
-/// What goes in or out of a circuit at a tick: a number, a truth, an array of one of these, or a tuple.
-pub trait Values: Sized {
+/// What goes in or out of a circuit at a tick: a value of a kind of `S`, an array of these, or a tuple.
+pub trait Values<S: Set>: Sized {
     /// A name for each, as the text says it.
     type Names;
     /// The signals of these values.
@@ -287,7 +303,7 @@ pub trait Values: Sized {
     type Ports;
 
     #[doc(hidden)]
-    fn inputs<'p, C: Clock>(names: &Self::Names, sheet: Sheet<'p>) -> Self::Signals<'p, C>;
+    fn inputs<'p, C: Clock>(names: &Self::Names, sheet: Sheet<'p, S>) -> Self::Signals<'p, C>;
     #[doc(hidden)]
     fn ports<C: Clock>(signals: &Self::Signals<'_, C>) -> Self::Ports;
     #[doc(hidden)]
@@ -295,21 +311,21 @@ pub trait Values: Sized {
     #[doc(hidden)]
     fn moved(ports: &Self::Ports, new: &dyn Fn(Id) -> Id) -> Self::Ports;
     #[doc(hidden)]
-    fn put(self, ports: &Self::Ports, store: &mut Store);
+    fn put(self, ports: &Self::Ports, store: &mut Store<S>);
     #[doc(hidden)]
-    fn get(ports: &Self::Ports, store: &Store) -> Self;
+    fn get(ports: &Self::Ports, store: &Store<S>) -> Self;
 }
 
-impl<K: Kind, const N: usize> Values for [K; N] {
+impl<S: Set, K: Kind<S>, const N: usize> Values<S> for [K; N] {
     type Names = &'static str;
-    type Signals<'p, C: Clock> = Signal<'p, C, K, N>;
+    type Signals<'p, C: Clock> = Signal<'p, S, C, K, N>;
     type Ports = At<K>;
 
-    fn inputs<'p, C: Clock>(name: &&'static str, sheet: Sheet<'p>) -> Signal<'p, C, K, N> {
+    fn inputs<'p, C: Clock>(name: &&'static str, sheet: Sheet<'p, S>) -> Signal<'p, S, C, K, N> {
         sheet.input(name)
     }
 
-    fn ports<C: Clock>(signal: &Signal<'_, C, K, N>) -> At<K> {
+    fn ports<C: Clock>(signal: &Signal<'_, S, C, K, N>) -> At<K> {
         signal.at()
     }
 
@@ -321,58 +337,71 @@ impl<K: Kind, const N: usize> Values for [K; N] {
         At::new(new(at.id()))
     }
 
-    fn put(self, at: &At<K>, store: &mut Store) {
-        for (place, value) in self.into_iter().enumerate() {
-            store.set(*at, place, value);
+    fn put(self, at: &At<K>, store: &mut Store<S>) {
+        store.row_mut(*at).clone_from_slice(&self);
+    }
+
+    fn get(at: &At<K>, store: &Store<S>) -> Self {
+        std::array::from_fn(|place| store.row(*at)[place].clone())
+    }
+}
+
+/// A plain value is an array of one place. Each kind has an implementation of its own, because Rust would not believe that an
+/// array is no kind.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! plain_value {
+    ([$($set:ident)?] $of:ty, $kind:ty) => {
+        impl$(<$set: $crate::Set>)? $crate::Values<$of> for $kind {
+            type Names = &'static str;
+            type Signals<'p, C: $crate::parts::Clock> = $crate::Signal<'p, $of, C, $kind>;
+            type Ports = $crate::At<$kind>;
+
+            fn inputs<'p, C: $crate::parts::Clock>(
+                name: &&'static str,
+                sheet: $crate::Sheet<'p, $of>,
+            ) -> Self::Signals<'p, C> {
+                <[$kind; 1]>::inputs(name, sheet)
+            }
+
+            fn ports<C: $crate::parts::Clock>(signal: &Self::Signals<'_, C>) -> Self::Ports {
+                <[$kind; 1]>::ports(signal)
+            }
+
+            fn named(
+                at: &Self::Ports,
+                name: &&'static str,
+                to: &mut Vec<($crate::Id, String)>,
+            ) {
+                <[$kind; 1] as $crate::Values<$of>>::named(at, name, to);
+            }
+
+            fn moved(at: &Self::Ports, new: &dyn Fn($crate::Id) -> $crate::Id) -> Self::Ports {
+                <[$kind; 1] as $crate::Values<$of>>::moved(at, new)
+            }
+
+            fn put(self, at: &Self::Ports, store: &mut $crate::parts::Store<$of>) {
+                [self].put(at, store);
+            }
+
+            fn get(at: &Self::Ports, store: &$crate::parts::Store<$of>) -> Self {
+                let [value] = <[$kind; 1]>::get(at, store);
+                value
+            }
         }
-    }
-
-    fn get(at: &At<K>, store: &Store) -> Self {
-        std::array::from_fn(|place| store.get(*at, place))
-    }
+    };
 }
-
-/// A plain value is an array of one place.
-impl<K: Kind> Values for K {
-    type Names = &'static str;
-    type Signals<'p, C: Clock> = Signal<'p, C, K>;
-    type Ports = At<K>;
-
-    fn inputs<'p, C: Clock>(name: &&'static str, sheet: Sheet<'p>) -> Signal<'p, C, K> {
-        <[K; 1]>::inputs(name, sheet)
-    }
-
-    fn ports<C: Clock>(signal: &Signal<'_, C, K>) -> At<K> {
-        <[K; 1]>::ports(signal)
-    }
-
-    fn named(at: &At<K>, name: &&'static str, to: &mut Vec<(Id, String)>) {
-        <[K; 1]>::named(at, name, to);
-    }
-
-    fn moved(at: &At<K>, new: &dyn Fn(Id) -> Id) -> At<K> {
-        <[K; 1]>::moved(at, new)
-    }
-
-    fn put(self, at: &At<K>, store: &mut Store) {
-        [self].put(at, store);
-    }
-
-    fn get(at: &At<K>, store: &Store) -> Self {
-        let [value] = <[K; 1]>::get(at, store);
-        value
-    }
-}
+plain_value!([S] S, bool);
 
 macro_rules! values {
     ($($value:ident $at:tt),*) => {
         #[allow(clippy::unused_unit, reason = "the empty tuple is one of these")]
-        impl<$($value: Values),*> Values for ($($value,)*) {
+        impl<S: Set, $($value: Values<S>),*> Values<S> for ($($value,)*) {
             type Names = ($($value::Names,)*);
             type Signals<'p, C: Clock> = ($($value::Signals<'p, C>,)*);
             type Ports = ($($value::Ports,)*);
 
-            fn inputs<'p, C: Clock>(_names: &Self::Names, _sheet: Sheet<'p>) -> Self::Signals<'p, C> {
+            fn inputs<'p, C: Clock>(_names: &Self::Names, _sheet: Sheet<'p, S>) -> Self::Signals<'p, C> {
                 ($($value::inputs(&_names.$at, _sheet),)*)
             }
 
@@ -388,11 +417,11 @@ macro_rules! values {
                 ($($value::moved(&_ports.$at, _new),)*)
             }
 
-            fn put(self, _ports: &Self::Ports, _store: &mut Store) {
+            fn put(self, _ports: &Self::Ports, _store: &mut Store<S>) {
                 $(self.$at.put(&_ports.$at, _store);)*
             }
 
-            fn get(_ports: &Self::Ports, _store: &Store) -> Self {
+            fn get(_ports: &Self::Ports, _store: &Store<S>) -> Self {
                 ($($value::get(&_ports.$at, _store),)*)
             }
         }
@@ -411,7 +440,7 @@ values!(A 0, B 1, D 2, E 3, G 4, H 5, J 6, L 7);
 pub struct On<C, I, O>(PhantomData<fn(C, I) -> O>);
 
 /// What goes in and out of a circuit: [`On`], or a pair of these for a circuit on two clocks.
-pub trait Faces {
+pub trait Faces<S: Set> {
     /// Names for the inputs and for the outputs.
     type Names;
     type Inputs<'p>;
@@ -425,7 +454,7 @@ pub trait Faces {
     #[doc(hidden)]
     fn clock() -> ClockName;
     #[doc(hidden)]
-    fn inputs<'p>(names: &Self::Names, sheet: Sheet<'p>) -> (Self::Inputs<'p>, Self::Into);
+    fn inputs<'p>(names: &Self::Names, sheet: Sheet<'p, S>) -> (Self::Inputs<'p>, Self::Into);
     #[doc(hidden)]
     fn outputs(
         names: &Self::Names,
@@ -434,7 +463,7 @@ pub trait Faces {
     ) -> Self::From;
 }
 
-impl<C: Clock, I: Values, O: Values> Faces for On<C, I, O> {
+impl<S: Set, C: Clock, I: Values<S>, O: Values<S>> Faces<S> for On<C, I, O> {
     type Names = (I::Names, O::Names);
     type Inputs<'p> = I::Signals<'p, C>;
     type Outputs<'p> = O::Signals<'p, C>;
@@ -445,7 +474,7 @@ impl<C: Clock, I: Values, O: Values> Faces for On<C, I, O> {
         ClockName::of::<C>()
     }
 
-    fn inputs<'p>((names, _): &Self::Names, sheet: Sheet<'p>) -> (Self::Inputs<'p>, I::Ports) {
+    fn inputs<'p>((names, _): &Self::Names, sheet: Sheet<'p, S>) -> (Self::Inputs<'p>, I::Ports) {
         let signals = I::inputs::<C>(names, sheet);
         let ports = I::ports::<C>(&signals);
         (signals, ports)
@@ -462,7 +491,7 @@ impl<C: Clock, I: Values, O: Values> Faces for On<C, I, O> {
     }
 }
 
-impl<F: Faces, G: Faces> Faces for (F, G) {
+impl<S: Set, F: Faces<S>, G: Faces<S>> Faces<S> for (F, G) {
     type Names = (F::Names, G::Names);
     type Inputs<'p> = (F::Inputs<'p>, G::Inputs<'p>);
     type Outputs<'p> = (F::Outputs<'p>, G::Outputs<'p>);
@@ -473,7 +502,7 @@ impl<F: Faces, G: Faces> Faces for (F, G) {
         F::clock()
     }
 
-    fn inputs<'p>(names: &Self::Names, sheet: Sheet<'p>) -> (Self::Inputs<'p>, Self::Into) {
+    fn inputs<'p>(names: &Self::Names, sheet: Sheet<'p, S>) -> (Self::Inputs<'p>, Self::Into) {
         let (one, into_one) = F::inputs(&names.0, sheet);
         let (two, into_two) = G::inputs(&names.1, sheet);
         ((one, two), (into_one, into_two))
@@ -493,24 +522,24 @@ impl<F: Faces, G: Faces> Faces for (F, G) {
 
 /// The face of a circuit at the clock `C`. `P` says where in the pair it is; Rust finds it, and refuses a clock that the
 /// circuit does not have and one that it has twice.
-pub trait Face<C, P>: Faces {
-    type Input: Values;
-    type Output: Values;
+pub trait Face<S: Set, C, P>: Faces<S> {
+    type Input: Values<S>;
+    type Output: Values<S>;
 
     #[doc(hidden)]
-    fn into(ports: &Self::Into) -> &<Self::Input as Values>::Ports;
+    fn into(ports: &Self::Into) -> &<Self::Input as Values<S>>::Ports;
     #[doc(hidden)]
-    fn from(ports: &Self::From) -> &<Self::Output as Values>::Ports;
+    fn from(ports: &Self::From) -> &<Self::Output as Values<S>>::Ports;
 }
 
 #[doc(hidden)]
-pub struct Here;
+pub struct Only;
 #[doc(hidden)]
 pub struct First<P>(PhantomData<P>);
 #[doc(hidden)]
 pub struct Second<P>(PhantomData<P>);
 
-impl<C: Clock, I: Values, O: Values> Face<C, Here> for On<C, I, O> {
+impl<S: Set, C: Clock, I: Values<S>, O: Values<S>> Face<S, C, Only> for On<C, I, O> {
     type Input = I;
     type Output = O;
 
@@ -525,18 +554,18 @@ impl<C: Clock, I: Values, O: Values> Face<C, Here> for On<C, I, O> {
 
 macro_rules! face {
     ($side:ident $face:ident $at:tt) => {
-        impl<C, P, F: Faces, G: Faces> Face<C, $side<P>> for (F, G)
+        impl<S: Set, C, P, F: Faces<S>, G: Faces<S>> Face<S, C, $side<P>> for (F, G)
         where
-            $face: Face<C, P>,
+            $face: Face<S, C, P>,
         {
             type Input = $face::Input;
             type Output = $face::Output;
 
-            fn into(ports: &Self::Into) -> &<Self::Input as Values>::Ports {
+            fn into(ports: &Self::Into) -> &<Self::Input as Values<S>>::Ports {
                 $face::into(&ports.$at)
             }
 
-            fn from(ports: &Self::From) -> &<Self::Output as Values>::Ports {
+            fn from(ports: &Self::From) -> &<Self::Output as Values<S>>::Ports {
                 $face::from(&ports.$at)
             }
         }

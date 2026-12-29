@@ -1,149 +1,111 @@
 //! The meaning of a circuit: each layer is a function of the tick, written here straight from the table of
 //! `docs/circuit-language.md` §1. It keeps nothing from one tick to another but what it already knows of the same function.
 
+use std::any::Any;
 use std::cell::RefCell;
 
-use clocked::Lanes;
+use super::grow::Grows;
+use crate::circuit::{ClockName, Table};
+use crate::layer::{At, Id, Layer};
+use crate::set::{Ask, Kind, Question, Set};
 
-use super::bits::Bits;
-use crate::circuit::{Circuit, ClockName, Faces};
-use crate::layer::{
-    At, Comparison, Id, Layer, Narrow, Number, Numeric, Operation, Term, Truth, Wide,
-};
-use crate::numbers::{exponent, scale};
-
-pub struct Meaning<'a, F: Faces> {
-    circuit: &'a Circuit<F>,
-    /// The clock of each tick, in the order in which they come.
-    order: &'a [ClockName],
-    /// The value of each layer in each place at each tick of its clock, once it is known.
-    known: RefCell<Vec<Vec<Option<u64>>>>,
+/// What an operation gives, written without its run.
+pub trait Meant<S: Grows, K> {
+    fn meant(&self, there: &There<'_, S>) -> K;
 }
 
-impl<'a, F: Faces> Meaning<'a, F> {
+/// A place at a tick.
+#[derive(Clone, Copy)]
+pub struct There<'a, S: Grows> {
+    meaning: &'a Meaning<'a, S>,
+    id: Id,
+    place: usize,
+    tick: usize,
+}
+
+impl<S: Grows> There<'_, S> {
+    pub fn at<K: Kind<S>>(&self, part: At<K>) -> K {
+        self.meaning.at(part, self.place, self.tick)
+    }
+
+    pub fn all<K: Kind<S>>(&self, part: At<K>) -> Vec<K> {
+        let places = 0..self.meaning.table.node(part.id()).places;
+        places
+            .map(|place| self.meaning.at(part, place, self.tick))
+            .collect()
+    }
+
+    /// `operations` of the work of this layer are done.
+    pub fn did(&self, operations: usize) {
+        self.meaning.did.borrow_mut()[self.id.0] += operations;
+    }
+}
+
+/// The value of each place at each tick of a clock, once it is known. A value is the layer that is always it.
+type Known<S> = Vec<Option<<S as Set>::Layers>>;
+
+pub struct Meaning<'a, S: Grows> {
+    table: &'a Table<S>,
+    /// The clock of each tick, in the order in which they come.
+    order: &'a [ClockName],
+    known: RefCell<Vec<Known<S>>>,
+    /// The operations that were done for each layer.
+    did: RefCell<Vec<usize>>,
+}
+
+impl<'a, S: Grows> Meaning<'a, S> {
     /// `inputs` gives an input in a place at a tick of its clock.
     pub fn new(
-        circuit: &'a Circuit<F>,
+        table: &'a Table<S>,
         order: &'a [ClockName],
-        inputs: impl Fn(Id, usize, usize) -> u64,
+        inputs: impl Fn(Id, usize, usize) -> S::Layers,
     ) -> Self {
-        let known = circuit.layers().map(|(id, node)| {
+        let known = table.nodes.iter().enumerate().map(|(id, node)| {
+            let (id, places) = (Id(id), node.places);
             let ticks = order.iter().filter(|clock| **clock == node.clock).count();
-            let input = circuit.is_input(id);
-            let known = |at| input.then(|| inputs(id, at % node.places, at / node.places));
-            (0..ticks * node.places).map(known).collect()
+            let input = table.is_input(id);
+            let known = |at| input.then(|| inputs(id, at % places, at / places));
+            (0..ticks * places).map(known).collect()
         });
         Meaning {
-            circuit,
+            table,
             order,
             known: RefCell::new(known.collect()),
+            did: RefCell::new(vec![0; table.nodes.len()]),
         }
     }
 
-    pub fn bits(&self, id: Id, place: usize, tick: usize) -> u64 {
-        let at = tick * self.circuit.layer(id).places + place;
-        let known = self.known.borrow()[id.0][at];
+    /// The layer `id` in each place at a tick of its clock.
+    pub fn row(&self, id: Id, tick: usize) -> Vec<S::Layers> {
+        let places = 0..self.table.node(id).places;
+        places.map(|place| self.value(id, place, tick)).collect()
+    }
+
+    /// How many operations the layer took so far.
+    pub fn did(&self, id: Id) -> usize {
+        self.did.borrow()[id.0]
+    }
+
+    fn value(&self, id: Id, place: usize, tick: usize) -> S::Layers {
+        let node = self.table.node(id);
+        let at = tick * node.places + place;
+        let known = self.known.borrow()[id.0][at].clone();
         known.unwrap_or_else(|| {
-            let bits = self.worked_out(id, place, tick);
-            self.known.borrow_mut()[id.0][at] = Some(bits);
-            bits
+            let there = There {
+                meaning: self,
+                id,
+                place,
+                tick,
+            };
+            let value = S::answer(&node.layer, WorkedOut(there));
+            self.known.borrow_mut()[id.0][at] = Some(value.clone());
+            value
         })
     }
 
-    fn at<K: Bits>(&self, at: At<K>, place: usize, tick: usize) -> K {
-        K::from_bits(self.bits(at.id(), place, tick))
-    }
-
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "`narrow` is the nearest `f32`"
-    )]
-    fn worked_out(&self, id: Id, p: usize, t: usize) -> u64 {
-        match self.circuit.layer(id).layer {
-            Layer::Narrow(Narrow::Number(Number::Sum(x))) => {
-                let mut lanes = vec![];
-                for from in (0..self.circuit.layer(x.id()).places).step_by(8) {
-                    let places = from..self.circuit.layer(x.id()).places;
-                    lanes.push(Lanes(std::array::from_fn(|lane| {
-                        let place = places.clone().nth(lane);
-                        place.map_or(-0.0, |place| self.at(x, place, t))
-                    })));
-                }
-                lanes.into_iter().sum::<f32>().bits()
-            }
-            Layer::Narrow(Narrow::Number(number)) => self.number(id, number, p, t).bits(),
-            Layer::Narrow(Narrow::OfWide(x)) => (self.at(x, p, t) as f32).bits(),
-            Layer::Wide(Wide::Number(number)) => self.number(id, number, p, t).bits(),
-            Layer::Wide(Wide::OfNarrow(x)) => f64::from(self.at(x, p, t)).bits(),
-            Layer::Wide(Wide::Floor(x)) => self.at(x, p, t).floor().bits(),
-            Layer::Wide(Wide::Exponent(x)) => exponent(self.at(x, p, t)).bits(),
-            Layer::Wide(Wide::Scale(x, n)) => scale(self.at(x, p, t), self.at(n, p, t)).bits(),
-            Layer::Truth(Truth::Term(term)) => self.term(id, term, p, t).bits(),
-            Layer::Truth(Truth::Narrow(Comparison::Below, x, y)) => {
-                (self.at(x, p, t) < self.at(y, p, t)).bits()
-            }
-            Layer::Truth(Truth::Narrow(Comparison::Above, x, y)) => {
-                (self.at(x, p, t) > self.at(y, p, t)).bits()
-            }
-            Layer::Truth(Truth::Wide(Comparison::Below, x, y)) => {
-                (self.at(x, p, t) < self.at(y, p, t)).bits()
-            }
-            Layer::Truth(Truth::Wide(Comparison::Above, x, y)) => {
-                (self.at(x, p, t) > self.at(y, p, t)).bits()
-            }
-        }
-    }
-
-    fn number<K: Numeric + Bits>(
-        &self,
-        id: Id,
-        number: Number<K, At<K>, At<bool>>,
-        p: usize,
-        t: usize,
-    ) -> K {
-        match number {
-            Number::Term(term) => self.term(id, term, p, t),
-            Number::Operation(Operation::Add, x, y) => self.at(x, p, t) + self.at(y, p, t),
-            Number::Operation(Operation::Subtract, x, y) => self.at(x, p, t) - self.at(y, p, t),
-            Number::Operation(Operation::Multiply, x, y) => self.at(x, p, t) * self.at(y, p, t),
-            Number::Operation(Operation::Divide, x, y) => self.at(x, p, t) / self.at(y, p, t),
-            Number::Root(x) => self.at(x, p, t).root(),
-            Number::Sum(x) => {
-                let places = 0..self.circuit.layer(x.id()).places;
-                let lane = |lane| {
-                    let lane = places.clone().skip(lane).step_by(8);
-                    lane.fold(K::NOTHING, |sum, place| sum + self.at(x, place, t))
-                };
-                (0..8).map(lane).fold(K::NOTHING, |sum, lane| sum + lane)
-            }
-        }
-    }
-
-    fn term<K: Bits>(&self, id: Id, term: Term<K, At<K>, At<bool>>, p: usize, t: usize) -> K {
-        match term {
-            Term::Is(value) => value,
-            Term::Input => unreachable!("the inputs are known"),
-            Term::Choose {
-                when,
-                then,
-                otherwise,
-            } => {
-                if self.at(when, p, t) {
-                    self.at(then, p, t)
-                } else {
-                    self.at(otherwise, p, t)
-                }
-            }
-            Term::Earlier { first, of } => {
-                let clock = self.circuit.layer(id).clock;
-                let from = self.circuit.layer(of.id()).clock;
-                match self.before(clock, t, from) {
-                    0 => first,
-                    ticks => self.at(of, p, ticks - 1),
-                }
-            }
-            Term::Each(one) => self.at(one, 0, t),
-        }
+    fn at<K: Kind<S>>(&self, at: At<K>, place: usize, tick: usize) -> K {
+        let value = S::answer(&self.value(at.id(), place, tick), Value);
+        *value.downcast().expect("a layer has one kind")
     }
 
     /// How many ticks `from` made before the tick `t` of `clock`.
@@ -155,5 +117,67 @@ impl<'a, F: Faces> Meaning<'a, F> {
             .filter(|(_, of)| **of == clock);
         let (here, _) = ticks.nth(t).expect("a tick of the order");
         self.order[..here].iter().filter(|of| **of == from).count()
+    }
+}
+
+/// The value of a layer in a place at a tick.
+pub struct WorkedOut<'a, S: Grows>(There<'a, S>);
+
+impl<S: Grows> Question<S> for WorkedOut<'_, S> {
+    type Answer = S::Layers;
+}
+
+impl<S: Grows, K: Kind<S>> Ask<S, K> for WorkedOut<'_, S>
+where
+    K::Operation: Meant<S, K>,
+{
+    fn ask(self, layer: &Layer<S, K>) -> S::Layers {
+        let WorkedOut(there) = self;
+        let There { meaning, tick, .. } = there;
+        K::held(Layer::Is(match layer {
+            Layer::Is(value) => value.clone(),
+            Layer::Input => unreachable!("the inputs are known"),
+            Layer::Choose {
+                when,
+                then,
+                otherwise,
+            } => {
+                there.did(1);
+                if there.at(*when) {
+                    there.at(*then)
+                } else {
+                    there.at(*otherwise)
+                }
+            }
+            Layer::Earlier { first, of } => {
+                let clock = |id| meaning.table.node(id).clock;
+                match meaning.before(clock(there.id), tick, clock(of.id())) {
+                    0 => first.clone(),
+                    ticks => meaning.at(*of, there.place, ticks - 1),
+                }
+            }
+            Layer::Each(one) => meaning.at(*one, 0, tick),
+            Layer::Operation(operation) => operation.meant(&there),
+        }))
+    }
+}
+
+/// The `K` of a layer that is always it.
+pub struct Value;
+
+impl<S: Set> Question<S> for Value {
+    type Answer = Box<dyn Any>;
+}
+
+impl<S: Set, K: Kind<S>> Ask<S, K> for Value {
+    fn ask(self, layer: &Layer<S, K>) -> Box<dyn Any> {
+        match layer {
+            Layer::Is(value) => Box::new(value.clone()),
+            Layer::Input
+            | Layer::Choose { .. }
+            | Layer::Earlier { .. }
+            | Layer::Each(_)
+            | Layer::Operation(_) => unreachable!("a value is a constant"),
+        }
     }
 }

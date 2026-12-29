@@ -8,23 +8,64 @@ use std::collections::btree_map::{BTreeMap, Entry};
 use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 
-use crate::circuit::{Circuit, ClockName, Faces, Node};
-use crate::layer::{Comparison, Id, Kind, Layer, Narrow, Number, Operation, Term, Truth, Wide};
+use crate::circuit::{Circuit, ClockName, Faces, Table};
+use crate::layer::{Id, Layer, Shape};
+use crate::set::{Answers, Ask, Kind, Question, Set};
 
 /// How closely a piece of text holds together. A piece stands in parentheses where a closer one is needed.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Close {
-    /// `if` and `sum`, which reach to the end.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub enum Close {
+    /// It reaches to the end, as `if` does.
     Open,
-    Comparison,
-    Sum,
-    Product,
-    Earlier,
+    /// An operator of the set between its parts. A larger number holds closer.
+    Operator(u8),
+    /// `delay` and `latest`, before what they are applied to.
+    Applied,
+    /// A name, a call or a constant.
     Atom,
 }
 
-struct Text<'a, F: Faces> {
-    circuit: &'a Circuit<F>,
+/// A text, with how closely it holds together.
+pub type Piece = (Close, String);
+
+/// What the text asks of an operation.
+pub trait Written {
+    /// `part` writes a part, where a piece as close as it says can stand.
+    fn write(&self, part: &dyn Fn(Id, Close) -> String) -> Piece;
+}
+
+/// What the text asks of a kind.
+pub trait Constant<S: Set> {
+    /// Its name after an input or an output, or nothing for the kind that goes without saying.
+    const NAME: &'static str;
+
+    /// The text of a constant. Two that are not the same have two texts.
+    fn constant(&self) -> Piece;
+}
+
+impl<S: Set> Constant<S> for bool {
+    const NAME: &'static str = "truth";
+
+    fn constant(&self) -> Piece {
+        (Close::Atom, self.to_string())
+    }
+}
+
+/// A set whose circuits have a text: each operation is [`Written`], and each kind has a [`Constant`].
+pub trait Writes: for<'a> Answers<Define<'a>> + Answers<KindName> {
+    /// The words of its operations and constants, which no signal can have as its name.
+    const WORDS: &'static [&'static str];
+}
+
+/// The words of the core.
+const WORDS: [&str; 9] = [
+    "if", "then", "else", "n", "delay", "latest", "on", "true", "false",
+];
+
+struct Text<'a, S: Set> {
+    table: &'a Table<S>,
+    /// The clock that the text does not say.
+    home: ClockName,
     names: BTreeMap<Id, String>,
     /// Each later name of a layer that has one.
     others: Vec<(Id, String)>,
@@ -32,11 +73,72 @@ struct Text<'a, F: Faces> {
     clocks: HashMap<ClockName, String>,
 }
 
-/// What a name cannot be, because the text says something else with it.
-const WORDS: [&str; 18] = [
-    "if", "then", "else", "sum", "n", "delay", "latest", "on", "sqrt", "wide", "narrow", "floor",
-    "exponent", "scale", "inf", "NaN", "true", "false",
-];
+/// The definition of a layer.
+pub struct Define<'a> {
+    id: Id,
+    names: &'a BTreeMap<Id, String>,
+    part: &'a dyn Fn(Id, Close) -> String,
+    /// `delay`, or `latest` with the clock of a part.
+    since: &'a dyn Fn(Id) -> String,
+}
+
+impl<S: Set> Question<S> for Define<'_> {
+    type Answer = Piece;
+}
+
+impl<S: Set, K: Kind<S> + Constant<S>> Ask<S, K> for Define<'_>
+where
+    K::Operation: Written,
+{
+    fn ask(self, layer: &Layer<S, K>) -> Piece {
+        let part = self.part;
+        match layer {
+            Layer::Is(value) => value.constant(),
+            Layer::Input => (Close::Atom, self.names[&self.id].clone()),
+            Layer::Choose {
+                when,
+                then,
+                otherwise,
+            } => {
+                // Any operator is closer than `if`.
+                let (when, then) = (
+                    part(when.id(), Close::Operator(0)),
+                    part(then.id(), Close::Operator(0)),
+                );
+                let otherwise = part(otherwise.id(), Close::Open);
+                (
+                    Close::Open,
+                    format!("if {when} then {then} else {otherwise}"),
+                )
+            }
+            Layer::Earlier { first, of } => {
+                let first = match first.constant() {
+                    (Close::Atom, first) => first,
+                    (Close::Open | Close::Operator(_) | Close::Applied, first) => {
+                        format!("({first})")
+                    }
+                };
+                let (since, of) = ((self.since)(of.id()), part(of.id(), Close::Atom));
+                (Close::Applied, format!("{since} {first} {of}"))
+            }
+            Layer::Each(one) => (Close::Open, part(one.id(), Close::Open)),
+            Layer::Operation(operation) => operation.write(part),
+        }
+    }
+}
+
+/// The name of the kind of a layer.
+pub struct KindName;
+
+impl<S: Set> Question<S> for KindName {
+    type Answer = &'static str;
+}
+
+impl<S: Set, K: Kind<S> + Constant<S>> Ask<S, K> for KindName {
+    fn ask(self, _: &Layer<S, K>) -> &'static str {
+        K::NAME
+    }
+}
 
 /// `name` with a `_` for what a name in an equation does not have.
 fn word(name: &str) -> String {
@@ -66,10 +168,11 @@ impl Taken {
     }
 }
 
-impl<'a, F: Faces> Text<'a, F> {
-    fn new(circuit: &'a Circuit<F>) -> Self {
+impl<'a, S: Writes> Text<'a, S> {
+    fn new<F: Faces<S>>(circuit: &'a Circuit<S, F>) -> Self {
         let mut text = Text {
-            circuit,
+            table: &circuit.table,
+            home: F::clock(),
             names: BTreeMap::new(),
             others: vec![],
             outputs: vec![],
@@ -84,10 +187,16 @@ impl<'a, F: Faces> Text<'a, F> {
                 .entry(clock)
                 .or_insert_with(|| clocks.free(&clock.short()));
         }
-        let mut taken = Taken(WORDS.map(str::to_owned).into());
+        let mut taken = Taken(
+            WORDS
+                .iter()
+                .chain(S::WORDS)
+                .map(ToString::to_string)
+                .collect(),
+        );
         let mut inner = vec![];
         for (id, name) in &circuit.table.names {
-            if circuit.is_input(*id) && !text.names.contains_key(id) {
+            if circuit.table.is_input(*id) && !text.names.contains_key(id) {
                 text.name(*id, name, &mut taken);
             } else {
                 inner.push((id, name));
@@ -127,7 +236,7 @@ impl<'a, F: Faces> Text<'a, F> {
         let mut uses = BTreeMap::<Id, usize>::new();
         let mut open: Vec<Id> = self.names.keys().copied().collect();
         while let Some(id) = open.pop() {
-            for part in self.circuit.layer(id).layer.parts() {
+            for part in self.table.node(id).parts() {
                 let part = self.seen(part);
                 let uses = uses.entry(part).or_default();
                 *uses += 1;
@@ -138,7 +247,7 @@ impl<'a, F: Faces> Text<'a, F> {
         }
         uses.into_iter()
             .filter(|(id, uses)| {
-                let constant = matches!(self.circuit.layer(*id).layer.term(), Some(Term::Is(())));
+                let constant = self.table.node(*id).shape() == Shape::Is;
                 *uses > 1 && !self.names.contains_key(id) && !constant
             })
             .map(|(id, _)| id)
@@ -147,9 +256,14 @@ impl<'a, F: Faces> Text<'a, F> {
 
     /// The layer that the text shows for `id`: one value for each place is written as that value.
     fn seen(&self, id: Id) -> Id {
-        match self.circuit.layer(id).layer.term() {
-            Some(Term::Each(one)) if !self.names.contains_key(&id) => self.seen(one),
-            Some(_) | None => id,
+        match self.table.node(id).shape() {
+            Shape::Each(one) if !self.names.contains_key(&id) => self.seen(one),
+            Shape::Each(_)
+            | Shape::Is
+            | Shape::Input
+            | Shape::Choose { .. }
+            | Shape::Earlier(_)
+            | Shape::Operation => id,
         }
     }
 
@@ -168,104 +282,27 @@ impl<'a, F: Faces> Text<'a, F> {
         }
     }
 
-    fn definition(&self, id: Id) -> (Close, String) {
-        let call = |name: &str, x| {
-            (
-                Close::Atom,
-                format!("{name}({})", self.part(x, Close::Open)),
-            )
+    fn definition(&self, id: Id) -> Piece {
+        let node = self.table.node(id);
+        let define = Define {
+            id,
+            names: &self.names,
+            part: &|part, needed| self.part(part, needed),
+            since: &|of| {
+                let from = self.table.node(of).clock;
+                if from == node.clock {
+                    "delay".to_owned()
+                } else {
+                    format!("latest {}", self.clocks[&from])
+                }
+            },
         };
-        match self.circuit.layer(id).layer.read(|id| id) {
-            Layer::Narrow(narrow) => match narrow {
-                Narrow::Number(number) => self.number(id, number),
-                Narrow::OfWide(x) => call("narrow", x),
-            },
-            Layer::Wide(wide) => match wide {
-                Wide::Number(number) => self.number(id, number),
-                Wide::OfNarrow(x) => call("wide", x),
-                Wide::Floor(x) => call("floor", x),
-                Wide::Exponent(x) => call("exponent", x),
-                Wide::Scale(x, n) => {
-                    let (x, n) = (self.part(x, Close::Open), self.part(n, Close::Open));
-                    (Close::Atom, format!("scale({x}, {n})"))
-                }
-            },
-            Layer::Truth(truth) => match truth {
-                Truth::Term(term) => self.term(id, term),
-                Truth::Narrow(comparison, x, y) | Truth::Wide(comparison, x, y) => {
-                    let sign = match comparison {
-                        Comparison::Below => "<",
-                        Comparison::Above => ">",
-                    };
-                    let (x, y) = (self.part(x, Close::Sum), self.part(y, Close::Sum));
-                    (Close::Comparison, format!("{x} {sign} {y}"))
-                }
-            },
-        }
-    }
-
-    fn number<K: Kind>(&self, id: Id, number: Number<K, Id, Id>) -> (Close, String) {
-        match number {
-            Number::Term(term) => self.term(id, term),
-            Number::Operation(operation, x, y) => {
-                let (sign, close, right) = match operation {
-                    Operation::Add => ("+", Close::Sum, Close::Product),
-                    Operation::Subtract => ("-", Close::Sum, Close::Product),
-                    Operation::Multiply => ("*", Close::Product, Close::Earlier),
-                    Operation::Divide => ("/", Close::Product, Close::Earlier),
-                };
-                (
-                    close,
-                    format!("{} {sign} {}", self.part(x, close), self.part(y, right)),
-                )
-            }
-            Number::Root(x) => (Close::Atom, format!("sqrt({})", self.part(x, Close::Open))),
-            Number::Sum(x) => (Close::Open, format!("sum n: {}", self.part(x, Close::Open))),
-        }
-    }
-
-    fn term<K: Kind>(&self, id: Id, term: Term<K, Id, Id>) -> (Close, String) {
-        match term {
-            Term::Is(value) => constant(value),
-            Term::Input => (Close::Atom, self.names[&id].clone()),
-            Term::Choose {
-                when,
-                then,
-                otherwise,
-            } => {
-                let (when, then) = (
-                    self.part(when, Close::Comparison),
-                    self.part(then, Close::Comparison),
-                );
-                let otherwise = self.part(otherwise, Close::Open);
-                (
-                    Close::Open,
-                    format!("if {when} then {then} else {otherwise}"),
-                )
-            }
-            Term::Earlier { first, of } => {
-                let first = match constant(first) {
-                    (Close::Atom, first) => first,
-                    (_, first) => format!("({first})"),
-                };
-                let from = self.circuit.layer(of).clock;
-                let of = self.part(of, Close::Atom);
-                (
-                    Close::Earlier,
-                    if from == self.circuit.layer(id).clock {
-                        format!("delay {first} {of}")
-                    } else {
-                        format!("latest {} {first} {of}", self.clocks[&from])
-                    },
-                )
-            }
-            Term::Each(one) => (Close::Open, self.part(one, Close::Open)),
-        }
+        S::answer(&node.layer, define)
     }
 
     /// `[n]` after the name of a layer that has places.
     fn place(&self, id: Id) -> &'static str {
-        if self.circuit.layer(id).places == 1 {
+        if self.table.node(id).places == 1 {
             ""
         } else {
             "[n]"
@@ -274,8 +311,8 @@ impl<'a, F: Faces> Text<'a, F> {
 
     /// ` on Frame`, for a layer that is not on the clock of the circuit.
     fn clock(&self, id: Id) -> String {
-        let clock = self.circuit.layer(id).clock;
-        if clock == F::clock() {
+        let clock = self.table.node(id).clock;
+        if clock == self.home {
             String::new()
         } else {
             format!(" on {}", self.clocks[&clock])
@@ -284,38 +321,27 @@ impl<'a, F: Faces> Text<'a, F> {
 
     /// An input or an output, as the first line has it: `cos[8]`, `mass: f64`.
     fn port(&self, id: Id, name: &str) -> String {
-        let Node { places, layer, .. } = *self.circuit.layer(id);
-        let places = if places == 1 {
+        let node = self.table.node(id);
+        let places = if node.places == 1 {
             String::new()
         } else {
-            format!("[{places}]")
+            format!("[{}]", node.places)
         };
-        let kind = match layer {
-            Layer::Narrow(_) => "",
-            Layer::Wide(_) => ": f64",
-            Layer::Truth(_) => ": truth",
+        let kind = match S::answer(&node.layer, KindName) {
+            "" => String::new(),
+            kind => format!(": {kind}"),
         };
         format!("{name}{places}{kind}{}", self.clock(id))
     }
 }
 
-/// A number as short as it can be and still the same.
-fn constant<K: Kind>(value: K) -> (Close, String) {
-    let text = format!("{value:?}");
-    let text = text.strip_suffix(".0").unwrap_or(&text);
-    let close = if text.starts_with('-') {
-        Close::Sum
-    } else {
-        Close::Atom
-    };
-    (close, text.to_owned())
-}
-
-impl<F: Faces> fmt::Display for Circuit<F> {
+impl<S: Writes, F: Faces<S>> fmt::Display for Circuit<S, F> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let text = Text::new(self);
-        let (inputs, defined): (Vec<_>, Vec<_>) =
-            text.names.iter().partition(|(id, _)| self.is_input(**id));
+        let (inputs, defined): (Vec<_>, Vec<_>) = text
+            .names
+            .iter()
+            .partition(|(id, _)| self.table.is_input(**id));
         let ports = |ports: &mut dyn Iterator<Item = (&Id, &String)>| {
             ports
                 .map(|(id, name)| text.port(*id, name))
