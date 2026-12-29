@@ -5,7 +5,8 @@
 //! There is an equation for each output, for each layer with a name, and for each layer but a constant that is used more
 //! than once, which gets a name here when it has none. All others stand where they are used. So a loop always goes
 //! through a name: the layer where one enters it is used from outside and from the loop. A call with several outputs is one
-//! equation for all of them, so each that is used has a name.
+//! equation for all of them, so each that is used has a name. A call hears and gives all places of a signal at once, so
+//! a signal with places has a name on both sides of a call, and stands there without its `[n]`.
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -282,17 +283,22 @@ impl<'a, S: Writes> Text<'a, S> {
     }
 
     /// The layers without a name that need one, in the order of the table: those that are used more than once by what the
-    /// text shows, and each that is used of a call with several outputs.
+    /// text shows, each with places that a call hears or gives, and each that is used of a call with several outputs.
     fn shared(&self) -> Vec<Id> {
         let mut uses = BTreeMap::<Id, usize>::new();
         let mut open: Vec<Id> = self.names.keys().copied().collect();
         let mut called = BTreeSet::new();
+        let many = |id: Id| self.table.node(id).places > 1;
+        let mut whole = BTreeSet::new();
         while let Some(id) = open.pop() {
-            // The text says once what a call hears, however many of its outputs are used.
-            if let Shape::Output { call, output: _ } = self.table.node(id).shape()
-                && !called.insert(call)
-            {
-                continue;
+            if let Shape::Output { call, output: _ } = self.table.node(id).shape() {
+                // The text says once what a call hears, however many of its outputs are used.
+                if !called.insert(call) {
+                    continue;
+                }
+                let inputs = &self.table.calls[call].inputs;
+                let inputs = inputs.iter().map(|input| self.seen(*input));
+                whole.extend(inputs.filter(|input| many(*input)));
             }
             for part in self.table.parts(id) {
                 let part = self.seen(part);
@@ -305,12 +311,14 @@ impl<'a, S: Writes> Text<'a, S> {
         }
         let needs = |id: Id, uses: usize| match self.table.node(id).shape() {
             Shape::Is => false,
-            Shape::Output { call, output: _ } => uses > 1 || self.outputs_of(call) > 1,
+            Shape::Output { call, output: _ } => {
+                uses > 1 || whole.contains(&id) || many(id) || self.outputs_of(call) > 1
+            }
             Shape::Input
             | Shape::Choose { .. }
             | Shape::Earlier(_)
             | Shape::Each(_)
-            | Shape::Operation => uses > 1,
+            | Shape::Operation => uses > 1 || whole.contains(&id),
         };
         uses.into_iter()
             .filter(|(id, uses)| !self.names.contains_key(id) && needs(*id, *uses))
@@ -370,7 +378,7 @@ impl<'a, S: Writes> Text<'a, S> {
         S::answer(&node.layer, define)
     }
 
-    /// A call: `f(a, b)`.
+    /// A call: `f(a, b)`, with each of `a` and `b` in all its places.
     fn call(&self, call: usize) -> Piece {
         let Call {
             definition,
@@ -383,7 +391,11 @@ impl<'a, S: Writes> Text<'a, S> {
             .name(definition, &word(&definition.name));
         let given: Vec<_> = inputs
             .iter()
-            .map(|input| self.part(*input, Close::Open))
+            .map(|input| {
+                let input = self.seen(*input);
+                let name = self.names.get(&input).cloned();
+                name.unwrap_or_else(|| self.definition(input).1)
+            })
             .collect();
         (Close::Atom, format!("{name}({})", given.join(", ")))
     }
@@ -391,7 +403,6 @@ impl<'a, S: Writes> Text<'a, S> {
     /// The left side of the equation of the layer `id`, which is called `name`. The first output of a call that has a name
     /// brings all of them, and the others have no equation.
     fn left(&self, id: Id, name: &str) -> Option<String> {
-        let one = |id: Id, name: &str| format!("{name}{}{}", self.place(id), self.clock(id));
         match self.table.node(id).shape() {
             Shape::Output { call, output } => {
                 let first = id.0 - output;
@@ -399,7 +410,7 @@ impl<'a, S: Writes> Text<'a, S> {
                 let mut named = outputs.clone().filter(|id| self.names.contains_key(id));
                 (named.next() == Some(id)).then(|| {
                     let name = |id: Id| match self.names.get(&id) {
-                        Some(name) => one(id, name),
+                        Some(name) => format!("{name}{}", self.clock(id)),
                         None => "_".to_owned(),
                     };
                     outputs.map(name).collect::<Vec<_>>().join(", ")
@@ -410,7 +421,7 @@ impl<'a, S: Writes> Text<'a, S> {
             | Shape::Choose { .. }
             | Shape::Earlier(_)
             | Shape::Each(_)
-            | Shape::Operation => Some(one(id, name)),
+            | Shape::Operation => Some(format!("{name}{}{}", self.place(id), self.clock(id))),
         }
     }
 
